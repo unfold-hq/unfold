@@ -294,7 +294,6 @@ standards:
   - {id: oidc, name: OIDC, status: available}
   - {id: ocsf, name: OCSF, status: available}
   - {id: focus, name: FinOps FOCUS, status: available}
-  - {id: openfeature, name: "OpenFeature · OFREP", status: available}
   - {id: otlp, name: OTLP, status: available}
   - {id: intoto, name: "in-toto · Agent Trace", status: available}
   - {id: cloudevents, name: "CloudEvents · Standard Webhooks", status: experimental}

@@ -1364,7 +1364,6 @@ export const en = {
         'Work Item, pull request and Run events as CloudEvents 1.0, signed as Standard Webhooks.',
       ocsf: 'Audit records in OCSF 1.9.0, hash-chained so tampering shows.',
       focus: 'Model cost and usage as FinOps FOCUS 1.4, per Run or per Work Item and day.',
-      openfeature: 'Feature flags behind OpenFeature, evaluated over OFREP.',
       scim: 'Your identity provider adds and removes people through SCIM 2.0.',
       otlp: 'Telemetry and audit export as OpenTelemetry (OTLP).',
       intoto:

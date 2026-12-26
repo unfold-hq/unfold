@@ -26,7 +26,7 @@ Every record has `class_uid`, `activity_id`, `type_uid`, `time` (milliseconds), 
 | Account turned on or off, or its password replaced, by an administrator | Account Change (3001) | Enable (2), Password Reset (4), Disable (5) | From `npm run user:on`, `user:password` and `user:off` |
 | Account role changed | User Access Management (3005) | Assign Role (3) | `iam_role.name` is the new role, `unmapped.previous_role` the old one |
 | Tenant or Client membership added, removed or given another role | Group Management (3006) | Add User (3), Remove User (4), Assign Roles (12) | `group.type` is `Tenant` or `Client` |
-| Feature flag override, rollout or segment changed | Entity Management (3004) | Update (3) or Delete (4) | `entity.data` holds the change, the variant and the reason |
+| Feature flag override changed | Entity Management (3004) | Update (3) or Delete (4) | `entity.data` holds the change, the variant and the reason |
 | Candidate, delivery bundle, delivery ledger, flag rules, Agent Trace, audit, billing lines, FOCUS cost export or Tenant export download | Web Resources Activity (6001) | Export (7) | Declares the `host` profile, which gives this class its `actor` |
 | Tenant export started | Web Resources Activity (6001) | Export (7) | Recorded in the chain of the Tenant it exports |
 | Webhook subscription created, changed, deleted or its secret rotated | Entity Management (3004) | Create (1), Update (3), Delete (4) | `entity.type` `Webhook subscription`; a rotation has `entity.data.change` `secret_rotated`. A test delivery or a resend is API Activity |

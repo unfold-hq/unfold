@@ -16,7 +16,7 @@ import { stepDialogMarkup, stepOutcome, stepRequest } from '../core/attribution.
 import { transcriptEntryCap } from '../run-transcript.js';
 import { logText } from '../live/work-log.js';
 import { defaultLogView, logDownloadText } from '../run-log-view.js';
-import { enabled, exposed, flagValues, track } from '../core/flags.js';
+import { enabled, flagValues } from '../core/flags.js';
 import { agentsWindowAvailable, openAgentsWindow } from '../agents-window.js';
 import { actionsCsv, actionsJson, workActionRows } from '../action-log.js';
 import { linkedChangedEvent } from './linked-sessions.js';
@@ -176,7 +176,6 @@ function renderWork() {
   const logScroll = new Map([...document.querySelectorAll('#app [data-run-log]')].map(element => [element.dataset.runLog, { top: element.scrollTop, pinned: element.scrollHeight - element.scrollTop - element.clientHeight < 24 }]));
   const transcriptScroll = new Map([...document.querySelectorAll('#app [data-run-transcript]')].map(element => [element.dataset.runTranscript, { top: element.scrollTop, pinned: element.scrollHeight - element.scrollTop - element.clientHeight < 24 }]));
   renderHtml(shell(workMarkup(current), shellOptions(current)), { keepTyped: true });
-  if (current.detail) exposed('work.clear-page', { screen: 'work', workItemId: current.detail.item.id });
   for (const element of document.querySelectorAll('#app details[id]')) if (open.has(element.id)) element.open = open.get(element.id);
   for (const element of document.querySelectorAll('#app [data-run-log]')) { const kept = logScroll.get(element.dataset.runLog); element.scrollTop = !kept || kept.pinned ? element.scrollHeight : kept.top; }
   for (const element of document.querySelectorAll('#app [data-run-transcript]')) { const kept = transcriptScroll.get(element.dataset.runTranscript); element.scrollTop = !kept || kept.pinned ? element.scrollHeight : kept.top; }
@@ -1516,12 +1515,12 @@ function submitSendBack(data, form) {
     dialog.querySelector('#work-send-back-note')?.focus();
     return;
   }
-  return requeueFrom(data, form, { dialogOf: sendBackDialog, field: '#work-send-back-note', event: 'work.send_back', notice: sendBackNotice });
+  return requeueFrom(data, form, { dialogOf: sendBackDialog, field: '#work-send-back-note', notice: sendBackNotice });
 }
 
-const submitRetry = (data, form) => requeueFrom(data, form, { dialogOf: retryDialog, field: '#loop-retry-note', event: 'work.retry', notice: retryNotice });
+const submitRetry = (data, form) => requeueFrom(data, form, { dialogOf: retryDialog, field: '#loop-retry-note', notice: retryNotice });
 
-async function requeueFrom(data, form, { dialogOf, field: noteField, event, notice }) {
+async function requeueFrom(data, form, { dialogOf, field: noteField, notice }) {
   const detail = currentDetail();
   const dialog = form.closest('dialog');
   if (!detail || data.id !== detail.item.id) { dialog?.close(); return; }
@@ -1543,7 +1542,6 @@ async function requeueFrom(data, form, { dialogOf, field: noteField, event, noti
   }
   work.writeBusy = false;
   dialog.close();
-  track(event);
   notify(notice(entry, result));
   if (!visible() || work.detailId !== id) return;
   await Promise.all([loadOverview({ fresh: true, quiet: true }).catch(() => {}), loadDetail(id, { fresh: true, quiet: true }).catch(() => {})]);
@@ -1731,7 +1729,6 @@ function motion() {
 function jumpToRun(button) {
   const run = document.getElementById(`work-run-${button.dataset.id}`);
   if (!run) return;
-  track('work.run_opened');
   openRun(run);
   run.scrollIntoView({ block: 'start', behavior: motion() });
   run.querySelector('summary')?.focus({ preventScroll: true });

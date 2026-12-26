@@ -25,7 +25,6 @@ export type TenantExportOptions = {
   store: Store;
   secrets: readonly string[];
   application: { name: string; version: string };
-  flagDocument?: () => unknown;
   deliveryLedger?: (user: User) => Promise<{ rows: DeliveryRow[]; window: string } | { unavailable: string }>;
   workItemsInTenant?: (user: User, tenant: string, ids: string[]) => Promise<Set<string>>;
   now?: () => Date;
@@ -96,7 +95,6 @@ export class TenantExports {
       const sources: ExportSources = {
         db, config: this.options.config, secrets: this.options.secrets, application: this.options.application,
         requestedBy: { id: user.id, name: user.name },
-        ...(this.options.flagDocument ? { flagDocument: this.options.flagDocument } : {}),
         ...(this.options.deliveryLedger ? { deliveryLedger: () => this.options.deliveryLedger!(user) } : {}),
         ...(this.options.workItemsInTenant ? { workItemsInTenant: (ids: string[]) => this.options.workItemsInTenant!(user, job.tenant, ids) } : {}),
         ...(this.options.now ? { now: this.options.now } : {}),

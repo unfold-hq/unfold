@@ -69,7 +69,6 @@ Demo mode signs every visitor in as `demo-operator`, an administrator, with no l
 | `billing` | It writes lines into a real billing tool with its credential | `mode: live` |
 | `links` | A GitLab or ClickUp account one visitor links would act for every visitor | `mode: live` |
 | A task source's `tokenEnv`, or `reports.tokenEnv` | The tracker token would read and write for every visitor | Remove the token; a task source without one still reads public projects |
-| `apiKeyEnv` or `tokenEnv` on an OFREP provider under `flags.providers` | The flag service credential | Remove the credential |
 | `LITELLM_MASTER_KEY` in the environment | The gateway master key | Unset it |
 
 The message reads, for example, `Demo mode gives every visitor admin; it cannot use a real Ploeg. Set mode: live, or use ploeg.demo`. The refusal comes before Unfold creates its data directory. The demo already ignores `decider` and `cardThemes.ai`, refuses `UNFOLD_MCP_RESOURCE`, and files no reports. Error reports (`UNFOLD_SENTRY_DSN`, `UNFOLD_ERROR_OTLP_URL`) stay allowed: they only send, and give a visitor nothing to act with.

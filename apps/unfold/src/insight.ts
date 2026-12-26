@@ -16,8 +16,6 @@ export const insightCatalogue: Readonly<Record<string, readonly string[]>> = Obj
   'ui.u_turn': [],
   'ui.link_out_burst': ['count'],
   'report.filed': [],
-  'flag.exposed': ['feature_flag.key', 'feature_flag.result.variant'],
-  'flag.tracked': ['feature_flag.key', 'feature_flag.result.variant', 'event', 'value'],
   'run.health.changed': ['old', 'new', 'signal', 'run'],
   'run.health.judge_wrong': ['run', 'judgement', 'health', 'model'],
   'run.tripwire.verdict': ['run', 'hit', 'check', 'score', 'verdict', 'decider', 'model'],

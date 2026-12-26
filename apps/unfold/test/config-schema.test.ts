@@ -74,11 +74,12 @@ test('a configuration file with several problems stops startup with one error li
 });
 
 test('a setting of a part that left Unfold stops startup and says what happened to it', () => {
-  assert.throws(() => assertConfigFile({ intake: {}, notifications: { teams: {} }, identity: { sharedSignals: {} }, cards: { rules: { rarity: true } } }, 'config.json'), (error: Error) => {
+  assert.throws(() => assertConfigFile({ intake: {}, notifications: { teams: {} }, identity: { sharedSignals: {} }, cards: { rules: { rarity: true } }, flags: { providers: [{ kind: 'flagd' }], strategy: 'first-match', console: true } }, 'config.json'), (error: Error) => {
     assert.match(error.message, /\/intake: must not be set: Removed in/);
     assert.match(error.message, /\/notifications\/teams: must not be set: Removed in/);
     assert.match(error.message, /\/identity\/sharedSignals: must not be set: Removed in/);
     assert.match(error.message, /\/cards\/rules\/rarity: must not be set: Removed in/);
+    for (const key of ['providers', 'strategy', 'console']) assert.match(error.message, new RegExp(`/flags/${key}: must not be set: Removed in`));
     return true;
   });
 });

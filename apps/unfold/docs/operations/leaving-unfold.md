@@ -57,7 +57,6 @@ The rows are streamed from a read-only snapshot of the database to files under `
 ```text
 manifest.json               written last; lists every other file
 ploeg-data.md               what Ploeg holds and how to get it
-flags.flagd.json            the flagd rules authored rollouts compile to (default Tenant only)
 data/<entity>.jsonl         one JSON object per line, UTF-8
 schemas/<entity>.schema.json  JSON Schema 2020-12 for each line of data/<entity>.jsonl
 ```
@@ -86,7 +85,7 @@ Fields are the stored columns in camelCase. A column that holds JSON is parsed i
 | `reports`, `report-files`, `report-follow` | Reported problems, their attachments and filing state. |
 | `action-records` | Every state-changing call a person made, with secrets already redacted. |
 | `product-events`, `product-event-daily` | Product events as stored: the actor is a pseudonym, and the key that made it is not exported, so it stays a pseudonym. |
-| `flag-overrides`, `flag-rollouts`, `flag-segments`, `flag-audit`, `flag-choices` | Feature flag overrides, rollouts, segments and their audit trail, and each person's Labs choices. |
+| `flag-overrides`, `flag-rollouts`, `flag-segments`, `flag-audit`, `flag-choices` | Feature flag overrides and their audit trail, and each person's Labs choices. `flag-rollouts` and `flag-segments` hold what an earlier version stored; this one no longer applies them. |
 | `card-themes`, `card-theme-versions`, `card-assets` and the other `card-*` entities | Run card themes, their uploaded images, and each person's card collection and the records behind it. |
 | `run-judgements`, `tripwire-hits`, `tripwire-runs`, `decider-kinds` | What Unfold's judges and decider said about Runs. |
 | `course-alerts` | When a running agent went off course, what was wrong, what ended it and what a person said. |
@@ -166,4 +165,3 @@ Load the records into another system:
 * **PostgreSQL** or another database: DuckDB's `postgres` extension attaches the database and `CREATE TABLE pg.session_events AS SELECT * FROM read_json_auto('data/session-events.jsonl')` copies the rows in.
 * **Python or any language**: read a line, parse it as JSON. The schemas give the fields and types.
 * **Another Unfold installation**: there is no import endpoint yet. Users come back through the identity provider; repositories and task sources are configuration, which `repositories.jsonl` and `task-sources.jsonl` hold in the shape `config` expects, less their credentials.
-* **Flags**: `flags.flagd.json` is a flagd flag definition document, which any flagd or OpenFeature flagd provider loads as it is.

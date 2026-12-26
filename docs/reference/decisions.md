@@ -370,6 +370,7 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Unfold | [0088](../../apps/unfold/docs/adrs/0088-now-is-one-list-of-what-waits-for-you.md) | Now is one list of what waits for you | 2026-12-26 | unknown | — |
 | Unfold | [0089](../../apps/unfold/docs/adrs/0089-a-feature-flag-exists-only-while-somebody-still-has-to-choose.md) | A feature flag exists only while somebody still has to choose | 2026-12-26 | unknown | — |
 | Unfold | [0090](../../apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md) | An unfinished part leaves Unfold with its code | 2026-12-26 | unknown | — |
+| Unfold | [0091](../../apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md) | Feature flags are on or off, for everyone or per Team | 2026-12-26 | unknown | — |
 
 ## Other statuses
 

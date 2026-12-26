@@ -172,14 +172,12 @@ export function capture(request: TapRequest): Captured | undefined {
   }
   const turned = method === 'PUT' && done === 'success' ? personTarget(path) : undefined;
   if (turned?.about === 'access') return { actor: user, fact: { kind: 'account', action: request.inputs().on === true ? 'enable' : 'disable', user: person(request.userById(turned.id)) } };
-  const flag = /^\/api\/admin\/flags\/([a-z][a-z0-9.-]{2,100})\/(override|rollout)$/.exec(path);
+  const flag = /^\/api\/admin\/flags\/([a-z][a-z0-9.-]{2,100})\/override$/.exec(path);
   if (method === 'PUT' && flag) {
     const inputs = recordedInputs(request.inputs()) as Record<string, unknown>;
-    const data = flag[2] === 'override' ? { change: inputs.variant === null ? 'override_cleared' : 'override_set', variant: inputs.variant ?? null, reason: inputs.reason ?? '' } : { change: inputs.rollout === null || inputs.rollout === undefined ? 'rollout_cleared' : 'rollout_set', reason: inputs.reason ?? '' };
+    const data = { change: inputs.variant === null ? 'override_cleared' : 'override_set', variant: inputs.variant ?? null, ...(Array.isArray(inputs.teams) ? { teams: inputs.teams } : {}), reason: inputs.reason ?? '' };
     return { actor: user, fact: { kind: 'entity', action: 'update', entity: { type: 'Feature flag', uid: flag[1], data }, outcome: done, ...(reason(status) ? { reason: reason(status) } : {}) } };
   }
-  const segment = /^\/api\/admin\/flag-segments\/([a-z][a-z0-9-]{0,63})$/.exec(path);
-  if (segment && (method === 'PUT' || method === 'DELETE')) return { actor: user, fact: { kind: 'entity', action: method === 'PUT' ? 'update' : 'delete', entity: { type: 'Feature flag segment', uid: segment[1] }, outcome: done, ...(reason(status) ? { reason: reason(status) } : {}) } };
   if (method === 'POST' && path === '/api/admin/tenant-exports') {
     const tenant = text(request.inputs().tenant, 100) ?? defaultTenant;
     const tenants = namedTenant(request, 'body');

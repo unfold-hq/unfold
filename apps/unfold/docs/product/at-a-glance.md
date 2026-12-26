@@ -131,7 +131,7 @@ Works with:
 
 Standards it speaks:
 
-- MCP (revision 2026-07-28, with the Apps extension), ACP, VS Code's Agent Host Protocol, OIDC with RFC 8693 token exchange, in-toto, Agent Trace, OCSF 1.9.0 audit records, FinOps FOCUS 1.4, OpenFeature with flagd and OFREP, and OTLP. `Available` · [Tooling](../features.md#context-tooling)
+- MCP (revision 2026-07-28, with the Apps extension), ACP, VS Code's Agent Host Protocol, OIDC with RFC 8693 token exchange, in-toto, Agent Trace, OCSF 1.9.0 audit records, FinOps FOCUS 1.4, and OTLP. `Available` · [Tooling](../features.md#context-tooling)
 - CloudEvents 1.0 over Standard Webhooks, SCIM 2.0 and UBL 2.1. `Experimental` · [Tooling](../features.md#context-tooling)
 - MCP Tasks. `In Labs` · [Tooling](../features.md#context-tooling)
 

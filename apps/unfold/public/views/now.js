@@ -19,7 +19,7 @@ import { prefs } from '../core/prefs.js';
 import { applyNowCounts } from '../core/counts.js';
 import { loadSnoozes, snooze, snoozeKey, unsnooze } from '../core/snoozes.js';
 import { repoName, taskSources } from '../core/lookup.js';
-import { enabled, exposed, track } from '../core/flags.js';
+import { enabled } from '../core/flags.js';
 import { linkedWaitingCard } from '../core/linked-waiting.js';
 import { unfinishedCard } from '../core/project-links.js';
 import { handedOffCard } from '../core/handed-off.js';
@@ -185,7 +185,6 @@ const weekFor = 5 * 60 * 1000;
 
 function clearShown() {
   if (!enabled('now.clear-page')) return false;
-  exposed('now.clear-page', { screen: 'now' });
   return true;
 }
 
@@ -517,7 +516,6 @@ function openSheet(element) {
   dialog.addEventListener('close', () => { dialog.classList.remove('session-dialog', 'sheet-dialog'); const opener = start.sheet?.opener; start.sheet = null; if (opener) document.getElementById(opener)?.focus({ preventScroll: true }); }, { once: true });
   dialog.showModal();
   renderSheet();
-  track('now.start_sheet');
   loadSheet();
 }
 
@@ -540,7 +538,6 @@ async function handOff(data) {
     start.handed = [{ key: taskKey(task), sourceId: sheet.sourceId, taskId: String(task.id), title: task.title || `Task ${task.id}`, team, at: Date.now() }, ...start.handed.filter(entry => entry.key !== taskKey(task))];
     sheet.opener = '';
     sheetDialog()?.close();
-    track('now.start_handoff');
     notify(handedNotice(team, sheet.status?.teams?.find(entry => entry.id === team)?.assignee, taskSources().find(entry => entry.id === sheet.sourceId)?.provider));
     announce(`Handed to ${team}.`);
     for (const warning of status.warnings || []) notify(warning, true);
@@ -564,7 +561,6 @@ async function takeBack(element) {
   try {
     await api(`${statusPath(entry.sourceId, entry.taskId, 'handoff')}?team=${encodeURIComponent(entry.team)}`, { method: 'DELETE' });
     start.handed = start.handed.filter(item => item !== entry);
-    track('now.start_take_back');
     notify(`Taken back from ${entry.team}. Nothing was spent.`);
     announce(`Taken back from ${entry.team}.`);
     await Promise.all([loadStart(), loadNow('manual')]);
@@ -595,7 +591,6 @@ async function retry(data) {
   try {
     const result = await api(`/api/ploeg/work-items/${encodeURIComponent(entry.id)}/requeue`, { method: 'POST', body: JSON.stringify({ commandId: crypto.randomUUID(), expectedState: entry.state, ...(note ? { note } : {}) }) });
     dialog.close();
-    track('now.loop_retry');
     notify(retryNotice(entry, result));
     loadNow('manual');
   } catch (error) {
@@ -635,7 +630,6 @@ async function openCancel(element) {
 async function submitCancel(entry) {
   try {
     const result = await api(`/api/ploeg/work-items/${encodeURIComponent(entry.id)}/cancel`, { method: 'POST', body: '{}' });
-    track('now.cancel');
     const summary = cancelSummary(result);
     notify(`“${entry.title || `Work Item ${entry.id}`}”: ${summary.title}`);
     announce(summary.title);
@@ -677,7 +671,6 @@ async function setAside(element, kind) {
     view.snoozeOpen = null;
     applyNowCounts(view.data);
     renderNow();
-    track(kind === 'dismiss' ? 'now.dismiss' : 'now.snooze');
     const done = kind === 'dismiss' ? `Dismissed “${found.title}” until it changes.` : `Snoozed “${found.title}” ${untilText[until] || ''}; it comes back sooner if it changes.`;
     announce(`${done} Only your Now changed.${answer.demo ? ' This is the demo: nothing was written outside Unfold.' : ''}`);
     focusAfterSnooze(element.dataset.key);
@@ -691,7 +684,6 @@ async function endSnooze(element) {
     applyNowCounts(view.data);
     if (!(state.nowSnoozes || []).length) view.showSnoozed = false;
     renderNow();
-    track('now.unsnooze');
     announce('Unsnoozed. It shows on your Now again.');
     (document.querySelector('[data-action="now-unsnooze"]') || document.querySelector(`[data-action="now-snooze-menu"][data-key="${CSS.escape(key)}"]`) || document.getElementById('page-title'))?.focus({ preventScroll: true });
   } catch (error) { notify(error.message || 'Unfold could not unsnooze this.', true); }

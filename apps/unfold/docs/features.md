@@ -24,7 +24,7 @@ How to read it: terms in Capitalized Case are canonical model terms. "(Ploeg ter
 | Offering | Agency, Client, Client Portal, Request, Client Sign-off, Ticket, Edition. | Partly built behind flags and configuration: Tenant (Ploeg term) and Client (Ploeg term) ownership of repositories and task sources, memberships from single sign-on and SCIM, enforcement behind `tenancy.enforce`. Customer of Work (Acceptance). |
 | Billing | Size, Quote, Credit, Delivery Fee, Token Charge, Markup, Delivery, Dispute, Reversal. | Partly built: a Delivery read model downstream of Work's Acceptance and Ploeg's settled spend, and billing lines sent to the Agency's own tool. Conformist to Simplicate's API; Published Language toward any other tool (CSV, UBL 2.1 JSON) and toward FinOps tools (FOCUS 1.4). Sizes, Quotes, Credits, Delivery Fees and Markup are not built. |
 | Release | Qualification and Cutover of Unfold's own source and releases. | Generic subdomain. Conformist to the Ploeg release pin (the Helm chart carries the Ploeg chart it was tested with) and to Ploeg's consumer-expectation format ([`apps/unfold/src/ploeg-expectations.json`](../src/ploeg-expectations.json)). |
-| Tooling | External tools and protocols: AHP, OpenSpec, TechDocs, Zensical (and, in code, MCP, ACP, OFREP, Agent Trace, in-toto, OCSF, CloudEvents, Standard Webhooks, SCIM, FOCUS). | Conformist to each external Published Language. |
+| Tooling | External tools and protocols: AHP, OpenSpec, TechDocs, Zensical (and, in code, MCP, ACP, Agent Trace, in-toto, OCSF, CloudEvents, Standard Webhooks, SCIM, FOCUS). | Conformist to each external Published Language. |
 
 ### Same word, different meaning
 
@@ -625,7 +625,7 @@ How Unfold's own source and releases are proven and shipped. Terms that only mea
 
 ## Context: Tooling
 
-External tools and protocols Unfold builds on. The model names **AHP**, **OpenSpec**, **TechDocs** and **Zensical**; the code also conforms to MCP and its Apps and Tasks extensions, ACP, OFREP, Agent Trace, in-toto, OCSF, CloudEvents, Standard Webhooks, SCIM and FOCUS. Here a capability means protocol conformance; the adapters that use these protocols sit in the context they serve.
+External tools and protocols Unfold builds on. The model names **AHP**, **OpenSpec**, **TechDocs** and **Zensical**; the code also conforms to MCP and its Apps and Tasks extensions, ACP, Agent Trace, in-toto, OCSF, CloudEvents, Standard Webhooks, SCIM and FOCUS. Here a capability means protocol conformance; the adapters that use these protocols sit in the context they serve.
 
 ### Domain capabilities
 
@@ -640,11 +640,11 @@ External tools and protocols Unfold builds on. The model names **AHP**, **OpenSp
 
 | Port | Direction | Contract in code | Notes |
 | --- | --- | --- | --- |
-| Protocol catalogs | none (conformance) | [`apps/unfold/src/ahp/versions.ts`](../src/ahp/versions.ts), MCP version lists in [`apps/unfold/src/mcp.ts`](../src/mcp.ts), OFREP in [`apps/unfold/src/flag-ofrep.ts`](../src/flag-ofrep.ts), Agent Trace and in-toto types in [`apps/unfold/src/attestations.ts`](../src/attestations.ts), OCSF classes in [`apps/unfold/src/audit/ocsf.ts`](../src/audit/ocsf.ts), CloudEvents in [`apps/unfold/src/outbound/catalogue.ts`](../src/outbound/catalogue.ts) | Conformist to each external spec. |
+| Protocol catalogs | none (conformance) | [`apps/unfold/src/ahp/versions.ts`](../src/ahp/versions.ts), MCP version lists in [`apps/unfold/src/mcp.ts`](../src/mcp.ts), Agent Trace and in-toto types in [`apps/unfold/src/attestations.ts`](../src/attestations.ts), OCSF classes in [`apps/unfold/src/audit/ocsf.ts`](../src/audit/ocsf.ts), CloudEvents in [`apps/unfold/src/outbound/catalogue.ts`](../src/outbound/catalogue.ts) | Conformist to each external spec. |
 
 ### Adapters
 
-- See the AHP, ACP and MCP adapters under Participation, the OFREP adapter and audit under Shared kernel, and attestations under Participation (Candidate).
+- See the AHP, ACP and MCP adapters under Participation, audit under Shared kernel, and attestations under Participation (Candidate).
 
 ## Shared kernel / infrastructure
 
@@ -700,11 +700,11 @@ Belongs to no context. Kept here and marked as infrastructure.
 
 ### Feature flags and Labs (infrastructure)
 
-- **Flag evaluation**: in-process flagd behind an OpenFeature-shaped client, from a registry plus inline or watched flagd documents; an OFREP endpoint serves single and bulk evaluations with ETag/304 and server-owned identity attributes, and answers 404 for an inherited key; server-only flags such as `cards.health.judge`, `runs.tripwire`, `runs.progress-checks`, and `mcp.tasks`, evaluated per person, per Team or per Tenant. Shipped. Evidence: [`apps/unfold/src/flags.ts`](../src/flags.ts), [`apps/unfold/src/flag-ofrep.ts`](../src/flag-ofrep.ts), [`apps/unfold/src/flag-registry.json`](../src/flag-registry.json), [`apps/unfold/ops/helm/unfold/templates/flags.yaml`](../ops/helm/unfold/templates/flags.yaml), [`apps/unfold/docs/operations/feature-flags.md`](operations/feature-flags.md).
+- **Flag evaluation**: on or off, evaluated in process from a registry plus inline or watched flagd documents and an administrator's override for everyone or per Team; server-only flags such as `cards.health.judge`, `runs.tripwire`, `runs.progress-checks`, and `mcp.tasks`, evaluated per person, per Team or per Tenant. Shipped. Evidence: [`apps/unfold/src/flags.ts`](../src/flags.ts), [`apps/unfold/src/flag-registry.json`](../src/flag-registry.json), [`apps/unfold/ops/helm/unfold/templates/flags.yaml`](../ops/helm/unfold/templates/flags.yaml), [`apps/unfold/docs/operations/feature-flags.md`](operations/feature-flags.md).
 - **Labs (personal)**: a person turns Labs features on, off or back to default on every device, with mutual exclusions. Shipped. Evidence: [`apps/unfold/public/views/labs.js`](../public/views/labs.js), [`apps/unfold/src/http.ts`](../src/http.ts) (`/api/flags`).
 - **Backups of Unfold's own database**: a checked and encrypted copy to an S3-compatible bucket every few hours and before each upgrade, a notice to administrators when there is no recent one, and a restore at start on an empty volume or from a backup the settings name. Off without a bucket. Shipped. Evidence: [`apps/unfold/src/backup/service.ts`](../src/backup/service.ts), [`apps/unfold/src/backup/restore.ts`](../src/backup/restore.ts), [`apps/unfold/docs/operations/storage.md`](operations/storage.md#backups).
 - **Administration page**: administrators see how Unfold's backups stand, the background job queue in plain words with what gave up, run the audit trail check with each break and checkpoint problem explained, and export or delete a Tenant behind a typed confirmation, progress and Download. Shipped. Evidence: [`apps/unfold/public/views/admin.js`](../public/views/admin.js), [`apps/unfold/docs/operations/background-jobs.md`](operations/background-jobs.md), [`apps/unfold/docs/operations/leaving-unfold.md`](operations/leaving-unfold.md).
-- **Labs administration**: every flag and how it was chosen with the provider order; rollouts by audience and date window, percentage splits, ramps and prerequisites (read-only when managed in Git); an override with a required reason (kill switch); segments by role, Team, user and Tenant; experiment exposure per variant and an audit trail; export as flagd JSON. Shipped (experiments need product events). Evidence: [`apps/unfold/public/views/labs.js`](../public/views/labs.js), [`apps/unfold/src/flag-rollouts.ts`](../src/flag-rollouts.ts), [`apps/unfold/src/http.ts`](../src/http.ts) (`/api/admin/flags`).
+- **Labs administration**: every flag with where its rule comes from, its removal date and how often each side was served; an administrator turns it on or off for everyone or on for some Teams with a required reason (kill switch); an audit trail. Shipped. Evidence: [`apps/unfold/public/views/labs.js`](../public/views/labs.js), [`apps/unfold/src/flags.ts`](../src/flags.ts), [`apps/unfold/src/http.ts`](../src/http.ts) (`/api/admin/flags`).
 
 ### Product insight and error tracking (infrastructure)
 
@@ -731,9 +731,8 @@ Belongs to no context. Kept here and marked as infrastructure.
 
 | Port | Direction | Contract in code | Adapters |
 | --- | --- | --- | --- |
-| Flag provider | driven | `FlagProvider` (OpenFeature provider shape) and `FlagHook` in [`apps/unfold/src/flags.ts`](../src/flags.ts) | `FlagdProvider` (in-process), `OfrepProvider` ([`apps/unfold/src/flag-ofrep.ts`](../src/flag-ofrep.ts)); hooks `EvaluationCounter`, `ErrorLogger` |
 | Flag store | driven | `FlagStore` in [`apps/unfold/src/flags.ts`](../src/flags.ts) | `Store` ([`apps/unfold/src/store.ts`](../src/store.ts)) |
-| Flag evaluation | driving | `POST /api/ofrep/v1/evaluate/flags[/:key]`, `/api/flags`, `/api/admin/flags*` | browser [`apps/unfold/public/core/flags.js`](../public/core/flags.js) |
+| Flag evaluation | driving | `/api/flags`, `/api/admin/flags*` | browser [`apps/unfold/public/core/flags.js`](../public/core/flags.js) |
 | Error reports | driven | `ErrorReports` interface in [`apps/unfold/src/error-reports.ts`](../src/error-reports.ts) | `ErrorReporter` (Sentry envelope, OTLP logs) |
 | Insight sink | driven | implicit, no interface: `faroPayload` / `otlpPayload` posted by `InsightService` ([`apps/unfold/src/insight.ts`](../src/insight.ts)) | Grafana Faro, OTLP/HTTP |
 | Insight events | driving | `POST /api/insight/events` | browser [`apps/unfold/public/core/insight.js`](../public/core/insight.js) |
