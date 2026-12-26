@@ -12,9 +12,11 @@ export function sheetOf(numbered: Refinement, counts: (story: Story) => boolean 
   const refinement: Refinement = titled(numbered);
   const { id, name, client, language, projectId, updatedAt, essence, questions } = refinement;
   const approved = buildOrder(refinement.epics.flatMap(epic => refinement.stories.filter(story => story.epicId === epic.id && counts(story))));
-  const stories: SheetStory[] = approved.map(story => {
+  const asSheet = (story: Story): SheetStory => {
     const open = questions.filter(question => story.assumes.includes(question.id) && unsettled(question));
     return { ...story, tentative: story.outdated || story.clarity === 'unclear' || open.some(question => question.weight === 'high'), openQuestions: open.map(question => question.ask) };
-  });
-  return { refinement: { id, name, client, language, projectId, updatedAt }, essence, epics: refinement.epics.filter(epic => stories.some(story => story.epicId === epic.id)), stories, questions, heard: refinement.heard ?? [], waiting: refinement.stories.filter(story => story.state === 'proposed' && !counts(story)).length };
+  };
+  const stories = approved.map(asSheet);
+  const wishes = (refinement.wishes ?? []).flatMap(({ id, title, state, epic, changes, asideId, stories: own }) => state !== 'taken' && epic && own.length ? [{ id, title, state, why: essence?.setAside.find(entry => entry.id === asideId)?.why ?? '', epic, changes, stories: own.map(asSheet) }] : []);
+  return { refinement: { id, name, client, language, projectId, updatedAt }, essence, epics: refinement.epics.filter(epic => stories.some(story => story.epicId === epic.id)), stories, questions, heard: refinement.heard ?? [], waiting: refinement.stories.filter(story => story.state === 'proposed' && !counts(story)).length, wishes };
 }

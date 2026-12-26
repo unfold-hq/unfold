@@ -421,6 +421,13 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `refinement_question_not_found` | 404 | This question is gone, because everything was read again. | Reload the page to see where it stands now, then decide again. |
 | `refinement_entry_not_found` | 404 | This point is gone, because everything was read again. | Reload the page to see where it stands now, then decide again. |
 | `refinement_story_not_found` | 404 | This Story is gone, because the work was divided again. | Reload the page to see where it stands now, then decide again. |
+| `refinement_wish_not_found` | 404 | A colleague removed this wish, or everything was read again. | Reload the page to see where it stands now, then decide again. |
+| `refinement_wish_unfinished` | 409 | The model did not work this wish out yet, so there is nothing to take in. | Have it worked out first. |
+| `refinement_wish_taken` | 409 | The Stories of this wish are in the scope. | Take the wish out again first. |
+| `refinement_wish_started` | 409 | A Story of this wish has a ticket or work that started, so the wish cannot leave as a whole. | Leave its Stories out one by one. |
+| `refinement_wish_kept` | 409 | This point was put back into the first version, so it is no wish on top of it. | Leave it out of the first version first. |
+| `refinement_wish_known` | 409 | This point is among the wishes already. | Look at that wish. |
+| `refinement_wishes_full` | 409 | The prototype has as many wishes as Unfold keeps. | Remove a wish first. |
 | `refinement_working` | 409 | The model is still working on this prototype. | Wait until it is done, or stop it. |
 | `refinement_empty` | 409 | There is nothing to read yet. | Drop the prototype in first. |
 | `refinement_unread` | 409 | The material has not been read yet. | Have it read first, then make the Stories. |
