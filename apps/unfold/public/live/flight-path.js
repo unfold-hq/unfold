@@ -333,7 +333,7 @@ export function flightLegs(model) {
   const arriving = legs.findLast(leg => leg.kind === 'attempt')?.hops.at(-1);
   const fromHeight = arriving && !grounded(arriving.end) ? flownAt(arriving.endShare) : cruise;
   const pr = ['done', 'current'].includes(model.stages.find(stage => stage.id === 'pr')?.status);
-  const stopped = { needs_human: ['attention', 'Needs you', 'flag'], stale: ['severe', 'Stopped retrying', 'circle-slash'], withdrawn: ['neutral', 'Withdrawn', 'circle-slash'], done: model.landed ? null : ['neutral', 'Finished', 'check'] }[model.state];
+  const stopped = { needs_human: ['attention', model.waitsForClaudeCode ? 'Waits for Claude Code' : 'Needs you', 'flag'], stale: ['severe', 'Stopped retrying', 'circle-slash'], withdrawn: ['neutral', 'Withdrawn', 'circle-slash'], done: model.landed ? null : ['neutral', 'Finished', 'check'] }[model.state];
   const lastFailure = [...model.runs].reverse().find(run => run.failure || run.status === 'cancelled');
   const lastEnd = model.runs.reduce((max, run) => Math.max(max, run.finishedAt ?? run.startedAt ?? -Infinity), -Infinity);
   if (stopped) legs.push({ kind: 'stop', tone: stopped[0], label: stopped[1], glyph: stopped[2], note: lastFailure?.failure?.label ?? ({ withdrawn: 'Its Runs are kept', done: 'No pull request' }[model.state] ?? ''), from: Number.isFinite(lastEnd) ? lastEnd : null, to: model.now });

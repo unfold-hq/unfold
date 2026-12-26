@@ -41,6 +41,7 @@ export function standingAnswers(model) {
     : model.pullRequest && writers.length && model.state !== 'done' ? { answer: `After the agents. The pull request is open, but ${writers.join(' and ')} still ${writers.length === 1 ? 'changes' : 'change'} it. You get a notice when it waits for you.`, source: 'record' }
     : model.state === 'done' ? { answer: 'No pull request is recorded for this Work Item.', source: 'record' }
     : model.state === 'withdrawn' ? { answer: `Not any more. ${model.withdrawn} ${model.pullRequest ? 'Close its pull request on the forge if you do not want it.' : 'There was no pull request yet.'}`, source: 'record' }
+    : model.waitsForClaudeCode ? { answer: 'Not yet: the next Run waits for Claude Code to start it. You get a notice when the pull request waits for you.', source: 'record' }
     : model.state === 'needs_human' || model.state === 'stale' ? { answer: 'Not yet: the agents stopped, and they go on only after a person decided what happens next.', source: 'record' }
       : model.estimate ? { answer: `${model.estimate.text}. You get a notice when the pull request opens.`, source: 'estimate' }
         : { answer: 'Unfold has no estimate for this Team yet. You get a notice when the pull request opens; nothing is needed before then.', source: 'none' };
