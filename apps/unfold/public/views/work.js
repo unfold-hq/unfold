@@ -1,5 +1,6 @@
 import { workMarkup, ploegReview, awaitsReviewer, canSendBack, askDialogMarkup, contextDialogMarkup, contextErrors, ploegLanes, activePloegLane, mergeOverviews, teamOverview, appendPage, refreshOverview, reviewFacts, cancelDialogMarkup, checkoutDialogMarkup, workItemRef, workRefreshButton, laneBackLabel } from '../ploeg.js';
 import { state, onForget } from '../core/state.js';
+import { openSections, rememberFold } from '../core/folds.js';
 import { api, unauthorized, uploadRefusal } from '../core/api.js';
 import { $, renderHtml, clearTyped, notify, announce, safeUrl, download } from '../core/dom.js';
 import { buildHash, keepInAddress } from '../core/route.js';
@@ -1774,15 +1775,6 @@ function jumpToRun(button) {
   openRun(run);
   run.scrollIntoView({ block: 'start', behavior: motion() });
   run.querySelector('summary')?.focus({ preventScroll: true });
-}
-
-const openSections = () => new Set((prefs.get('openSections') ?? '').split(' ').filter(Boolean));
-
-function rememberFold(summary) {
-  const sections = openSections();
-  if (summary.parentElement.open) sections.delete(summary.dataset.id);
-  else sections.add(summary.dataset.id);
-  prefs.set('openSections', [...sections].join(' ') || null);
 }
 
 function closeMoreMenu(event) {
