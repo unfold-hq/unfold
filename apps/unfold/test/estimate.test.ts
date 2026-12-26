@@ -23,7 +23,7 @@ const sheet = (stories: SheetStory[], more: Partial<StorySheet> = {}): StoryShee
   refinement: { id: 'rf-1', name: 'Portal', client: 'Example', language: 'en', projectId: 'p', updatedAt: '' }, essence: null,
   epics: [{ id: 'ep-1', title: 'Orders', outcome: 'Orders arrive by themselves' }, { id: 'ep-2', title: 'Invoices', outcome: 'Invoices leave by themselves' }], stories, questions: [], waiting: 0, ...more,
 });
-const terms = (more: Partial<Terms> = {}): Terms => ({ rateCents: 10_000, roundToCents: 50_000, fixed: [], budgetCents: null, given: {}, dropped: [], excludes: ['Hosting'], pace: null, hoursPerWeek: null, startOn: null, deadlineOn: null, offerAs: null, once: [], monthly: [], sprintWeeks: null, ...more });
+const terms = (more: Partial<Terms> = {}): Terms => ({ rateCents: 10_000, roundToCents: 50_000, fixed: [], budgetCents: null, given: {}, dropped: [], excludes: ['Hosting'], pace: null, hoursPerWeek: null, startOn: null, deadlineOn: null, offerAs: null, once: [], monthly: [], sprintWeeks: null, from: '', ...more });
 const twenty = Array.from({ length: 20 }, (_, at) => story(`st-${at}`));
 const width = (range: { low: number; high: number }) => range.high / range.low;
 
@@ -118,15 +118,16 @@ test('the client finds back the screens of the prototype and what no screen show
   assert.deepEqual(shown.parts.map(part => part.screens), [[{ name: 'Orders', gives: ['No order gets lost'] }], [{ name: 'Invoices', gives: [] }]]);
   assert.deepEqual(shown.unseen, ['A link to the books']);
   assert.equal(shown.mostUnseen, false);
-  assert.deepEqual(shown.later, [{ what: 'Portal', why: 'A next phase' }]);
+  assert.deepEqual(shown.postponed, [{ what: 'Portal', why: 'A next phase' }]);
+  assert.deepEqual(shown.later, ['Portal']);
   assert.deepEqual(shown.core, ['Every order arrives']);
 });
 
 test('what somebody leaves out of the amount moves to later, and the summary does not promise it', () => {
   const asked = sheet(shownWork, { essence }), without = (dropped: string[]) => offer(asked, estimate(asked, calibration, terms({ dropped })), terms({ dropped }));
-  assert.deepEqual(without(['st-4']).later.map(one => one.what), ['Portal', 'Invoices']);
+  assert.deepEqual(without(['st-4']).later, ['Portal', 'Invoices']);
   assert.deepEqual(without(['st-4']).core, ['Every order arrives']);
-  assert.deepEqual(without(['st-1']).later.map(one => one.what), ['Portal', 'Orders']);
+  assert.deepEqual(without(['st-1']).later, ['Portal', 'Orders']);
   assert.deepEqual(without(['st-1']).core, []);
   assert.equal(without(['st-1']).mostUnseen, true);
 });

@@ -9,12 +9,12 @@ export type OfferPart = { title: string; outcome: string; from: number | null; t
  * shows, what comes later and why, what is not included, what it assumes and what they still have to answer. `amountCents` is
  * one amount when `low` and `high` are equal, and null while no Story is settled. `core` is empty when a Story the goal cannot do
  * without was left out, because it would promise too much. `mostUnseen` says that work no screen shows is more than half of it.
- * `once` and `monthly` come beside the amount, and `systems` are the outside systems the client has to give access to. It carries no hours, rate or Story.
+ * `once` and `monthly` come beside the amount, and `systems` are the outside systems the client has to give access to. `later` names what `postponed` also gives the reasons for. It carries no hours, rate or Story.
  */
 export type Offer = {
-  name: string; client: string; purpose: string; core: string[]; amountCents: { low: number; high: number } | null; includes: string[];
+  name: string; client: string; from: string; purpose: string; core: string[]; amountCents: { low: number; high: number } | null; includes: string[];
   once: Post[]; monthly: Post[]; weeks: number | null; sprints: { count: number; weeks: number } | null; startOn: string | null; endsOn: string | null; parts: OfferPart[]; unseen: string[]; mostUnseen: boolean;
-  later: { what: string; why: string }[]; excludes: string[]; assumes: { ask: string; answer: string }[]; open: string[]; systems: string[];
+  later: string[]; postponed: { what: string; why: string }[]; excludes: string[]; assumes: { ask: string; answer: string }[]; open: string[]; systems: string[];
 };
 
 /** The Epic that shows a screen: the one with most Stories for it, the earliest when it is a tie. */
@@ -29,7 +29,7 @@ function screensByEpic(sheet: StorySheet, kept: readonly SheetStory[]): Map<stri
 }
 
 /** What the client may miss: what was set aside, the Epics that were left out of the amount, and the screens that went with other Stories. */
-function comesLater(sheet: StorySheet, kept: readonly SheetStory[], dropped: readonly SheetStory[]): Offer['later'] {
+function comesLater(sheet: StorySheet, kept: readonly SheetStory[], dropped: readonly SheetStory[]): Offer['postponed'] {
   const gone = sheet.epics.filter(epic => dropped.some(story => story.epicId === epic.id) && !kept.some(story => story.epicId === epic.id));
   const goneIds = new Set(gone.map(epic => epic.id)), covers = (stories: readonly SheetStory[], id: string) => stories.some(story => story.covers.includes(id));
   const screens = (sheet.essence?.screens ?? []).filter(screen => !covers(kept, screen.id) && covers(dropped.filter(story => !goneIds.has(story.epicId)), screen.id));
@@ -47,9 +47,10 @@ export function offer(sheet: StorySheet, made: Estimate, terms: Terms): Offer {
   const spans = new Map(made.timeline?.phases.map(phase => [phase.epicId, phase])), screens = screensByEpic(sheet, kept);
   const screenIds = new Set(sheet.essence?.screens.map(screen => screen.id)), covered = new Set(kept.flatMap(story => story.covers));
   const hours = new Map(made.stories.map(story => [story.storyId, story.hours.expected])), hoursOf = (stories: readonly SheetStory[]) => stories.reduce((total, story) => total + (hours.get(story.id) ?? 0), 0);
+  const postponed = comesLater(sheet, kept, dropped);
   const asksClient = sheet.questions.filter(question => question.state === 'for_client').map(question => question.ask);
   return {
-    name: sheet.refinement.name, client: sheet.refinement.client, purpose: sheet.essence?.purpose ?? '',
+    name: sheet.refinement.name, client: sheet.refinement.client, from: terms.from, purpose: sheet.essence?.purpose ?? '',
     core: dropped.some(story => story.worth === 'must') ? [] : sheet.essence?.core ?? [],
     amountCents: one ? { low: one, high: one } : expected > 0 ? { low: Math.floor(low / step) * step, high: Math.ceil(high / step) * step } : null,
     includes: made.surcharges.map(entry => entry.name),
@@ -57,7 +58,7 @@ export function offer(sheet: StorySheet, made: Estimate, terms: Terms): Offer {
     parts: sheet.epics.filter(epic => kept.some(story => story.epicId === epic.id)).map(epic => ({ title: epic.title, outcome: epic.outcome, from: spans.get(epic.id)?.from ?? null, to: spans.get(epic.id)?.to ?? null, screens: screens.get(epic.id) ?? [] })),
     unseen: (sheet.essence?.hidden ?? []).filter(work => covered.has(work.id)).map(work => work.what),
     mostUnseen: screenIds.size > 0 && hoursOf(kept.filter(story => !story.covers.some(id => screenIds.has(id)))) > hoursOf(kept) / 2,
-    later: comesLater(sheet, kept, dropped), excludes: made.excludes, assumes: made.assumed,
+    later: postponed.map(one => one.what), postponed, excludes: made.excludes, assumes: made.assumed,
     open: [...new Set([...kept.filter(story => story.tentative).flatMap(story => story.openQuestions), ...asksClient])], systems: outsideSystems(kept),
   };
 }

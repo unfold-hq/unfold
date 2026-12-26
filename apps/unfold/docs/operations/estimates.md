@@ -86,7 +86,7 @@ An administrator sends finished work, the rate and the step an offer is rounded 
 
 `PUT /api/estimate-rules/<tenant>` measures the work and keeps the outcome, not the work itself. It needs at least 60 finished pieces with estimated and spent hours, from at least two groups with 40 pieces outside each, such as clients. `size` may be left out; then size changes nothing. `finishedAt` may be left out too; the pace needs it for three projects of at least ten pieces. Finished work already includes only what was booked on it, so meetings and testing booked elsewhere belong in the surcharges.
 
-`once` and `monthly` hold amounts the agency always asks beside the work, such as setting up and hosting: `[{ "name": "Hosting", "cents": 5000 }]`. The client sees them as they are, and nothing when they are empty. `sprintWeeks` says how long a sprint takes, so the time also reads in sprints.
+`once` and `monthly` hold amounts the agency always asks beside the work, such as setting up and hosting: `[{ "name": "Hosting", "cents": 5000 }]`. The client sees them as they are, and nothing when they are empty. `sprintWeeks` says how long a sprint takes, so the time also reads in sprints. `from` is what the agency calls itself on the document for the client.
 
 A `calibration` measured elsewhere can be sent instead of `work`. That is also how surcharges, hours per acceptance criterion and the comparable pieces a person sees with a Story are set. The [API contract](../contracts/api.md#estimates) lists the fields.
 
@@ -102,7 +102,7 @@ A measure comes from the material, such as a Story that already looks into a sys
 
 ## The document for the client
 
-**See what the client sees** opens the client's side as a proposal in the language of the refinement: a summary, the amount and the date, what the client gets with the screens they know from the prototype, what no screen shows, what comes later and why, what is not included, what it assumes, and which answers the agency still needs. **Save as PDF** prints only that document. **Copy as text** gives the same in plain text.
+**See what the client sees** opens the client's side as a proposal in the language of the refinement, with the client as its title and the agency and the day under it: a summary, the amount and the date, what the client gets with the screens they know from the prototype, what no screen shows, what comes later and why, what is not included, what it assumes, and which answers the agency still needs. **Save as PDF** prints only that document. **Copy as text** gives the same in plain text.
 
 Under each screen stand the outcomes of its approved Stories, not what the prototype does there, because a prototype often shows more than was agreed. An Epic or screen that somebody left out of the amount moves to what comes later. When a Story the goal cannot do without is left out, the summary drops its list, because that would promise too much. Amounts are without VAT, so set the rate without VAT.
 

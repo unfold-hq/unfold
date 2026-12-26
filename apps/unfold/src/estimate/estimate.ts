@@ -13,7 +13,7 @@ export type Terms = {
   rateCents: number; roundToCents: number; fixed: { name: string; hours: number }[];
   budgetCents: number | null; given: Record<string, GivenHours>; dropped: string[]; excludes: string[];
   pace: Pace | null; hoursPerWeek: number | null; startOn: string | null; deadlineOn: string | null; offerAs: OfferAs | null;
-  once: Post[]; monthly: Post[]; sprintWeeks: number | null;
+  once: Post[]; monthly: Post[]; sprintWeeks: number | null; from: string;
 };
 /** An amount the agency always asks beside the work, once or every month, such as hosting. */
 export type Post = { name: string; cents: number };
