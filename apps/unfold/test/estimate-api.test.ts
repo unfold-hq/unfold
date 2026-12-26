@@ -90,3 +90,16 @@ test('removing a refinement removes what was decided about its amount', async t 
   store.save(refinement([story('st-1')]));
   assert.equal((await operator('GET', path)).body.choices.yearlyWorthCents, null);
 });
+
+test('a person sets the hours a week, the dates and how the client hears the amount, and wrong ones are refused', async t => {
+  const { admin, operator } = await office(t);
+  await admin('PUT', '/api/estimate-rules/default', { work, ...money, pace: { hoursPerWeek: 10, spread: 0.3, projects: 4 } });
+  const first = (await operator('GET', path)).body;
+  assert.equal(first.estimate.timeline.paceBy, 'history');
+  const planned = (await operator('PATCH', path, { hoursPerWeek: 20, startOn: '2027-01-18', deadlineOn: '2027-05-01', offerAs: 'range' })).body;
+  assert.equal(planned.estimate.timeline.paceBy, 'person');
+  assert.equal(planned.offer.startOn, '2027-01-18');
+  assert.ok(planned.offer.amountCents.low < planned.offer.amountCents.high);
+  for (const wrong of [{ startOn: '2027-02-30' }, { deadlineOn: 'soon' }, { offerAs: 'guess' }, { hoursPerWeek: 0 }]) assert.equal((await operator('PATCH', path, wrong)).status, 400);
+  assert.equal((await admin('PUT', '/api/estimate-rules/default', { pace: { hoursPerWeek: 0, spread: 0.3, projects: 4 } })).status, 400);
+});
