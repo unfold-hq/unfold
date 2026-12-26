@@ -152,3 +152,15 @@
 .estimate-switch[aria-checked="true"] > span { translate: 1rem 0; }
 @media (prefers-reduced-motion: reduce) { .estimate-switch > span { transition: none; } }
 @media (max-width: 40rem) { .estimate-amount { font-size: var(--text-3xl); } }
+
+.refine-readers { display: grid; gap: var(--space-3); min-width: 0; margin: 0; padding: 0; border: 0; }
+.refine-readers legend { margin-bottom: var(--space-3); padding: 0; }
+.refine-readers p { margin: 0; }
+.refine-reader { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); margin: 0; }
+.refine-reader > span { display: grid; flex: 1; gap: var(--space-1); min-width: 0; }
+.refine-reader .meta { flex-basis: 100%; }
+.refine-runs { display: grid; gap: var(--space-6); }
+.refine-runs > div { display: grid; gap: var(--space-2); align-content: start; min-width: 0; overflow-wrap: anywhere; }
+.refine-runs h3, .refine-runs h4 { margin: 0; }
+.refine-runs h4 { color: var(--text-muted); font-size: var(--text-sm); }
+@media (min-width: 48rem) { .refine-runs { grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); } }

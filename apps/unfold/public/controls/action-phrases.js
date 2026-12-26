@@ -14,6 +14,7 @@ const phrases = [
   ['DELETE', `refinements/${id}/files`, 'took a file off a prototype'],
   ['POST', `refinements/${id}/notes`, 'added notes to a prototype'],
   ['POST', `refinements/${id}/read`, 'had a prototype read'],
+  ['POST', `refinements/${id}/again`, 'had a prototype read by another model'],
   ['POST', `refinements/${id}/write`, 'had stories made'],
   ['POST', `refinements/${id}/refresh`, 'had stories brought up to date'],
   ['POST', `refinements/${id}/stop`, 'stopped the reading of a prototype'],

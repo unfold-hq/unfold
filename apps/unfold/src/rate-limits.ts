@@ -31,7 +31,7 @@ export function rateLimitSettings(raw: unknown): RateLimits {
 
 const reads = new Set(['GET', 'HEAD', 'OPTIONS']);
 const pollsByPost = [/^\/api\/ofrep\/v1\/evaluate\/flags(?:\/[^/]+)?$/, /^\/api\/linked-sessions\/[^/]+\/conversation\/wants$/, /^\/api\/linked-sessions\/conversation\/wants$/];
-const asks = [/^\/api\/ploeg\/work-items\/[^/]+\/asks$/, /^\/api\/card-art\/generate$/, /^\/api\/refinements\/[^/]+\/(?:read|write|refresh)$/, /^\/api\/refinements\/[^/]+\/stories\/[^/]+\/revise$/];
+const asks = [/^\/api\/ploeg\/work-items\/[^/]+\/asks$/, /^\/api\/card-art\/generate$/, /^\/api\/refinements\/[^/]+\/(?:read|write|refresh|again)$/, /^\/api\/refinements\/[^/]+\/stories\/[^/]+\/revise$/];
 const exportRoutes: [string, RegExp][] = [
   ['GET', /^\/api\/ploeg\/cost-export$/],
   ['GET', /^\/api\/admin\/flags\/export$/],

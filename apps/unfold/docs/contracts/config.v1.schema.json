@@ -608,6 +608,8 @@
       "required": ["baseUrl", "model"],
       "description": "The model that reads a prototype and writes Stories (Refine). Absent, or in demo mode, nothing is read by a model.",
       "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Name people choose the model by. Without it they see the model." },
+        "goesTo": { "type": "string", "minLength": 1, "maxLength": 160, "description": "Where the material goes with this model, in words for the people who choose it, such as: Our own server, nothing leaves the building." },
         "baseUrl": { "$ref": "#/$defs/httpUrl", "description": "OpenAI-compatible base URL, such as https://litellm.example/v1." },
         "keyEnv": { "$ref": "#/$defs/unfoldEnvName", "default": "UNFOLD_REFINER_KEY", "description": "UNFOLD_ environment variable holding Unfold's own virtual key; it must be set, and its budget at the gateway is the most refining can spend." },
         "model": { "$ref": "#/$defs/modelName", "description": "Model the endpoint serves. A strong one: it reads a whole prototype at once." },
@@ -615,7 +617,29 @@
         "readChars": { "type": "number", "minimum": 10000, "maximum": 3000000, "default": 400000, "description": "Characters of the prototype one question may hold; four are about one token." },
         "outputTokens": { "type": "number", "minimum": 2000, "maximum": 128000, "default": 32000, "description": "Tokens one answer may use." },
         "timeoutSeconds": { "type": "number", "minimum": 30, "maximum": 3600, "default": 600, "description": "How long one answer may take." },
-        "parallel": { "type": "number", "minimum": 1, "maximum": 12, "default": 4, "description": "Questions asked at the same time." }
+        "parallel": { "type": "number", "minimum": 1, "maximum": 12, "default": 4, "description": "Questions asked at the same time." },
+        "others": {
+          "type": "array",
+          "maxItems": 7,
+          "description": "More models people can choose from, each with a name and usually a key of its own.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["baseUrl", "model"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Name people choose the model by. Without it they see the model." },
+              "goesTo": { "type": "string", "minLength": 1, "maxLength": 160, "description": "Where the material goes with this model, in words for the people who choose it, such as: Our own server, nothing leaves the building." },
+              "baseUrl": { "$ref": "#/$defs/httpUrl", "description": "OpenAI-compatible base URL, such as https://litellm.example/v1." },
+              "keyEnv": { "$ref": "#/$defs/unfoldEnvName", "default": "UNFOLD_REFINER_KEY", "description": "UNFOLD_ environment variable holding Unfold's own virtual key; it must be set, and its budget at the gateway is the most refining can spend." },
+              "model": { "$ref": "#/$defs/modelName", "description": "Model the endpoint serves. A strong one: it reads a whole prototype at once." },
+              "effort": { "enum": ["low", "medium", "high"], "description": "How long the model may think, sent as reasoning_effort. Leave it out for a model that does not take it." },
+              "readChars": { "type": "number", "minimum": 10000, "maximum": 3000000, "default": 400000, "description": "Characters of the prototype one question may hold; four are about one token." },
+              "outputTokens": { "type": "number", "minimum": 2000, "maximum": 128000, "default": 32000, "description": "Tokens one answer may use." },
+              "timeoutSeconds": { "type": "number", "minimum": 30, "maximum": 3600, "default": 600, "description": "How long one answer may take." },
+              "parallel": { "type": "number", "minimum": 1, "maximum": 12, "default": 4, "description": "Questions asked at the same time." }
+            }
+          }
+        }
       }
     },
     "runHealth": {

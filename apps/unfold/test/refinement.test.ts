@@ -5,13 +5,17 @@ import { deflateRawSync } from 'node:zlib';
 import { hashPassword } from '../src/auth.ts';
 import { unpackMaterial } from '../src/refinement/files.ts';
 import { pdfText } from '../src/refinement/pdf.ts';
+import { languageOf } from '../src/refinement/language.ts';
 import { excerpt } from '../src/refinement/refiner.ts';
-import { StructuredModel } from '../src/refinement/model.ts';
+import { loggedReason, StructuredModel } from '../src/refinement/model.ts';
 import { RefinementDesk } from '../src/refinement/desk.ts';
 import { RefinementStore } from '../src/refinement/store.ts';
 import type { Refinement, StorySheet } from '../src/refinement/types.ts';
-import type { User } from '../src/types.ts';
+import type { AppConfig, User } from '../src/types.ts';
 import { packFiles, storiesPage } from '../public/core/refine.js';
+import { comparePage, onlyIn } from '../public/core/refine-compare.js';
+import { refinerSettings } from '../src/config.ts';
+import { knownSecrets } from '../src/redaction.ts';
 import { alike, gaps } from '../public/core/refine-scope.js';
 import { application, login, request } from './api-support.ts';
 import { modelStandIn, plannerAnswers } from './refiner-stand-in.ts';
@@ -141,7 +145,7 @@ test('a restart stops model work, says so and asks the model nothing by itself',
   const store = new RefinementStore(app.app.store.db);
   store.save({ ...store.get(id)!, work: { kind: 'write', startedAt: '2026-01-01T00:00:00Z', done: 1, of: 2, step: 'write', latest: '', storyId: '' } });
   const before = model.asked.length;
-  new RefinementDesk({ store, reach: { reachedTenants: () => ['default'], mayEdit: () => true, project: () => ({ tenant: 'default', name: '', text: '' }) }, model: new StructuredModel(settings(model.url)), settings: { readChars: 1000, parallel: 1 } });
+  new RefinementDesk({ store, reach: { reachedTenants: () => ['default'], mayEdit: () => true, project: () => ({ tenant: 'default', name: '', text: '' }) }, readers: [{ name: 'stand-in', goesTo: '', readChars: 1000, parallel: 1, model: new StructuredModel(settings(model.url)) }] });
   const left = store.get(id)!;
   assert.equal(left.work, null);
   assert.equal(left.failure?.code, 'interrupted');
@@ -221,6 +225,35 @@ test('an endpoint that refuses a JSON schema gets the shape in words, and a brok
   await assert.rejects(model.ask(question), { code: 'bad_reply' });
   world.status = 429;
   await assert.rejects(model.ask(question), { code: 'rate_limited' });
+  world.status = 400;
+  const logged = t.mock.method(console, 'error', () => {});
+  await assert.rejects(model.ask(question), { code: 'refused', message: /trying again does not help/ });
+  assert.deepEqual(JSON.parse(String(logged.mock.calls[0].arguments[0])), { level: 'error', event: 'refiner.refused', model: model.model, question: 'outline', status: 400, code: 'refused', reason: 'refused' });
+});
+
+test('the log says why the gateway refused, without the key and without the material', () => {
+  const parts = [{ text: 'Anna said the hours go to the ledger every night, except on Sunday.' }];
+  const said = (message: string) => loggedReason(JSON.stringify({ error: { message } }), { parts }, ['the-secret-key']);
+  assert.equal(said('temperature is not supported for the-secret-key'), 'temperature is not supported for [redacted]');
+  assert.doesNotMatch(said('invalid input: said the hours go to the ledger every night'), /ledger/);
+  assert.equal(loggedReason('upstream says no', { parts }, []), 'upstream says no');
+});
+
+test('the Stories follow the language of what was said, until a person chooses', async t => {
+  const text = (value: string) => () => value;
+  const dutch = 'De klant wil dat het overzicht niet te vol wordt. Een monteur moet zijn bonnen ook onderweg zien, maar geen prijzen.';
+  assert.equal(languageOf([{ path: 'gesprek.txt', origin: 'context', text: text(dutch) }, { path: 'a.html', origin: 'prototype', text: text('<p>The customer and you will have the list when they are there, not every day.</p>') }]), 'nl');
+  assert.equal(languageOf([{ path: 'a.html', origin: 'prototype', text: text(`<script>the and you are not</script><p>${dutch}</p>`) }]), 'nl');
+  assert.equal(languageOf([{ path: 'a.tsx', origin: 'prototype', text: text('export const x = 1') }]), null);
+
+  const { operator: { call, drop } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner', language: 'en' })).body.refinement;
+  await drop(id, 'gesprek.txt', dutch);
+  const { language, languageFrom } = (await call('GET', `/${id}`)).body.refinement;
+  assert.deepEqual([language, languageFrom], ['nl', 'material']);
+  assert.equal((await call('PATCH', `/${id}`, { language: 'fr' })).body.refinement.language, 'fr');
+  await drop(id, 'nog-een.txt', dutch);
+  assert.equal((await call('GET', `/${id}`)).body.refinement.language, 'fr');
 });
 
 const pdfOf = (lines: string[]) => {
@@ -368,4 +401,75 @@ test('an excerpt keeps the text around the words that were found', () => {
   assert(shown.includes('first place') && shown.includes('second place') && shown.length < 400);
   assert.match(excerpt(text, [], 100), /^a a [\s\S]*\[the rest of this file is left out\]$/);
   assert.equal(excerpt('short', [], 100), 'short');
+});
+
+test('a second model reads the same files in a refinement of its own, and both outcomes stand side by side', async t => {
+  const strong = await modelStandIn();
+  t.after(() => strong.close());
+  const own = await modelStandIn();
+  t.after(() => own.close());
+  own.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, hidden: [{ what: 'Certificate as a file', why: 'It was said', evidence: [] }] });
+  own.refuseFiles = true;
+  const app = await application('live', config => { config.refiner = { ...settings(strong.url), name: 'Strong', goesTo: 'A cloud in Europe', others: [{ ...settings(own.url), model: 'own', name: 'Own', goesTo: 'Our own server' }] }; });
+  t.after(() => app.close());
+  const password = randomBytes(24).toString('hex');
+  app.app.store.addUser({ id: 'po', name: 'po', role: 'operator', passwordHash: await hashPassword(password) });
+  const { cookie } = await login(app.url, 'po', password);
+  const call = async (method: string, path: string, body?: object) => request(app.url, `/api/refinements${path}`, { method, cookie, ...(body ? { body } : {}) });
+  const rested = async (id: string) => { for (;;) { const { body } = await call('GET', `/${id}`); if (!body.refinement.work) return body; await new Promise(resolve => setTimeout(resolve, 10)); } };
+  const { id } = (await call('POST', '', { name: 'Planner', client: 'Client' })).body.refinement;
+  assert.deepEqual((await call('GET', `/${id}`)).body.readers, [{ name: 'Strong', goesTo: 'A cloud in Europe' }, { name: 'Own', goesTo: 'Our own server' }]);
+  for (const [name, content] of [['planner.zip', zipOf(planner)], ['scan.pdf', Buffer.from('%PDF-1.4 no text')]] as const) assert.equal((await fetch(`${app.url}/api/refinements/${id}/files?${new URLSearchParams({ name, origin: name === 'scan.pdf' ? 'context' : '' })}`, { method: 'POST', headers: { cookie, 'x-unfold-request': '1', 'content-type': 'application/octet-stream' }, body: new Uint8Array(content) })).status, 201);
+  assert.equal((await call('POST', `/${id}/read`, { reader: 'Nobody' })).status, 400);
+  assert.equal((await call('POST', `/${id}/read`, { reader: 'Strong' })).status, 202);
+  assert.deepEqual((await rested(id)).runs, [], 'one reading is nothing to compare');
+  await call('POST', `/${id}/write`, {});
+  await rested(id);
+  const before = own.asked.length;
+  const again = await call('POST', `/${id}/again`, { reader: 'Own' });
+  assert.equal(again.status, 202);
+  const other = again.body.refinement.id;
+  assert.notEqual(other, id);
+  const { refinement, runs } = await rested(other);
+  assert.equal(before, 0, 'the other model saw nothing until somebody chose it');
+  assert.deepEqual([refinement.reader, refinement.model, refinement.client, refinement.materials.length, refinement.stories.length], ['Own', 'own', 'Client', 3, 0]);
+  assert.match(refinement.unread[0].why, /Own does not open PDF files|could not be read|PDF/);
+  assert.equal(refinement.unread[0].path, 'scan.pdf');
+  assert.deepEqual(runs.map((run: { reader: string; epics: object[]; hidden: string[] }) => [run.reader, run.epics.length, run.hidden]), [['Strong', 2, ['Hours to the ledger']], ['Own', 0, ['Certificate as a file']]]);
+  assert.deepEqual(onlyIn(runs[1], runs), [{ label: 'Not on any screen', entries: ['Certificate as a file'] }]);
+  await call('POST', `/${other}/write`, {});
+  await rested(other);
+  assert(own.asked.some(entry => entry.name === 'stories'), 'the Stories come from the model that read');
+  const shown = await rested(id);
+  assert.equal(shown.refinement.reader, 'Strong');
+  assert.match(comparePage({ ...shown, open: new Set() }), /The outcomes side by side[\s\S]*What only one of them found[\s\S]*How each divides the work/);
+});
+
+test('a refinement whose model is no longer set says so, and one from before there was a choice goes on', async t => {
+  const { app, operator: { call, drop, rested } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  const store = new RefinementStore(app.app.store.db);
+  const { reader, ...older } = store.get(id)!;
+  assert.equal(reader, undefined);
+  store.save({ ...older, model: 'stand-in' } as Refinement);
+  assert.equal((await call('POST', `/${id}/read`)).status, 202);
+  assert.equal((await rested(id)).reader, 'stand-in');
+  store.save({ ...store.get(id)!, reader: 'Gone', model: 'gone' });
+  const refused = await call('POST', `/${id}/write`, {});
+  assert.deepEqual([refused.status, refused.body.error.code], [409, 'refiner_gone']);
+});
+
+test('every model to choose from has a name and a key of its own that Unfold never shows', t => {
+  const name = 'UNFOLD_REFINER_TEST_OTHER';
+  process.env[name] = randomBytes(12).toString('hex');
+  t.after(() => { delete process.env[name]; });
+  const one = { baseUrl: 'https://litellm.test/v1', keyEnv: 'UNFOLD_REFINER_TEST_KEY', model: 'one' };
+  const both = refinerSettings({ ...one, others: [{ ...one, keyEnv: name, model: 'two', name: 'Two', goesTo: 'Our own server', parallel: 1 }] }, 'live')!;
+  assert.deepEqual([both.model, both.others?.[0].name, both.others?.[0].parallel, both.parallel], ['one', 'Two', 1, 4]);
+  assert.equal('others' in refinerSettings(one, 'live')!, false);
+  assert(knownSecrets({ runtime: {}, auth: {}, refiner: both } as unknown as AppConfig).includes(process.env[name]!));
+  assert.throws(() => refinerSettings({ ...one, others: [one] }, 'live'), /names one twice/);
+  assert.throws(() => refinerSettings({ ...one, others: [{ ...one, name: 'Two', others: [] }] }, 'live'), /others\[0\]\.others is not a setting/);
+  assert.throws(() => refinerSettings({ ...one, others: [{ ...one, name: 'Two', keyEnv: 'UNFOLD_REFINER_UNSET_X' }] }, 'live'), /others\[0\]\.keyEnv names/);
 });

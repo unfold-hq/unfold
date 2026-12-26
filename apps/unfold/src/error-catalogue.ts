@@ -417,6 +417,7 @@ const rows: Record<ErrorArea, readonly Row[]> = {
     ['refinement_story_unapproved', [409], 'Work can only start on an approved Story.', 'Approve the Story first.'],
     ['stopped', [409], 'Somebody stopped the model. What it wrote is kept.', 'Go on when you are ready.'],
     ['refiner_off', [409], 'No model is set for reading prototypes.', 'An administrator adds one under refiner in the settings of Unfold.'],
+    ['refiner_gone', [409], 'The model that read this material is no longer set.', 'Read the material again with another model.'],
   ],
   'Estimates': [
     ['estimate_invalid', [400], 'A field of the estimate, or of how the Tenant estimates, is missing, holds a value Unfold does not accept, or goes over a limit.', fixInput],

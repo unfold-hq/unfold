@@ -80,6 +80,7 @@
       {"entries": "DELETE /api/refinements/{refinementId}/files", "step": "refine.material.collect"},
       {"entries": "POST /api/refinements/{refinementId}/notes", "step": "refine.material.collect"},
       {"entries": "POST /api/refinements/{refinementId}/read", "step": "refine.material.read"},
+      {"entries": "POST /api/refinements/{refinementId}/again", "step": "refine.material.read"},
       {"entries": "POST /api/refinements/{refinementId}/stop", "step": "refine.material.read"},
       {"entries": "POST /api/refinements/{refinementId}/questions/{questionId}", "step": "refine.stories.answer"},
       {"entries": "POST /api/refinements/{refinementId}/assume", "step": "refine.stories.answer"},
