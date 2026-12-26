@@ -100,7 +100,7 @@ const forDeveloper = ['criteria_disagree', 'hours_not_confirmed'];
 function firstSteps({ attention, readiness: { findOut }, narrows: { questions, confirm }, budget, safe }, titles, language) {
   const said = text => `<span lang="${escape(language)}">${escape(text)}</span>`, title = id => `“${said(titles.get(id) ?? id)}”`;
   const lowers = ({ byCents, byWeeks }) => byCents > 0 ? `${amount(byCents)}${byWeeks > 0 ? ` and ${plural(byWeeks, 'week')}` : ''} less` : 'No change in the amount yet';
-  const known = budget && safe && safe.amountCents > budget.amountCents, notes = attention.filter(entry => !forDeveloper.includes(entry.code) && !(known && entry.code === 'over_budget'));
+  const known = budget && safe && safe.amountCents > budget.amountCents, notes = attention.filter(entry => !forDeveloper.includes(entry.code) && entry.code !== 'after_deadline' && !(known && entry.code === 'over_budget'));
   const later = { cut_finer: 'Can be a lot less', outside_system: 'Can be more' };
   const steps = [
     ...notes.filter(entry => !(entry.code in later)).map(entry => [escape(attentionText(entry, titles)), '']),

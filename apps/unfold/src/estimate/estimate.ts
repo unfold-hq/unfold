@@ -60,6 +60,7 @@ export type Attention =
   | { code: 'criteria_disagree'; storyIds: string[] }
   | { code: 'every_story_open'; count: number }
   | { code: 'over_budget'; byCents: number }
+  | { code: 'after_deadline'; endsOn: string; deadlineOn: string }
   | { code: 'earlier_date'; endsOn: string; named: EarlierDate[] }
   | { code: 'cut_finer'; checksCents: number }
   | { code: 'outside_system'; storyIds: string[] }
@@ -290,6 +291,7 @@ export function estimate(sheet: StorySheet, calibration: Calibration, terms: Ter
   if (byChecks && byKind / byChecks > cutFinerFactor) attention.push({ code: 'cut_finer', checksCents: amountCents.expected - cents((byKind - byChecks) * withSurcharges(calibration)) });
   const time = timeline(kept, sheet.epics, weighed);
   const named = time?.startOn && time.endsOn ? earlierDates(sheet, kept, { startOn: time.startOn, endsOn: time.endsOn }) : [];
+  if (time?.endsOn && time.deadline?.met === false) attention.push({ code: 'after_deadline', endsOn: time.endsOn, deadlineOn: time.deadline.on });
   if (time?.endsOn && named.length) attention.push({ code: 'earlier_date', endsOn: time.endsOn, named });
   const fixed = sum(terms.fixed.map(one => one.hours)), roomFor = terms.budgetCents === null ? 0 : terms.budgetCents / terms.rateCents - fixed;
   const budget = terms.budgetCents === null || !settled.length ? null : { amountCents: terms.budgetCents, holds: roomFor > 0 ? shareBelow(Math.log(roomFor / (whole.hours.expected - fixed)) / whole.deviation) : 0 };

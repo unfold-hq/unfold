@@ -340,10 +340,11 @@ test('the parts follow each other within the promised weeks, and taking the last
 
 test('a deadline says when to start, what fits before it and the hours a week that would make it', () => {
   const at = (deadlineOn: string, more: Partial<Terms> = {}) => estimate(sheet(twoEpics), calibration, terms({ hoursPerWeek: 10, startOn: '2027-01-04', deadlineOn, ...more }));
-  const { timeline, readiness } = at('2027-03-01'), deadline = timeline!.deadline!;
+  const { timeline, readiness, attention } = at('2027-03-01'), deadline = timeline!.deadline!;
   assert.equal(deadline.met, false);
   assert.deepEqual(deadline.fits, ['ep-1']);
   assert.equal(readiness.say, 'after_deadline');
+  assert.ok(attention.some(one => one.code === 'after_deadline'));
   assert.equal(at('2027-03-01', { hoursPerWeek: deadline.hoursPerWeek }).timeline!.deadline!.met, true);
   assert.equal(at('2027-03-01', { startOn: deadline.startBy }).timeline!.deadline!.met, true);
   assert.equal(at('2027-03-01', { startOn: null }).timeline!.deadline!.met, null);
