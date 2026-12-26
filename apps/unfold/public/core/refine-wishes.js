@@ -75,12 +75,15 @@ const askForm = work => `<form data-form="refine-wish" class="refine-own"><label
 export function wishesBesideAmount(model) {
   const { refinement, reads } = model, { wishes = [], work, language } = refinement;
   if (!wishes.length && !reads) return '';
+  const free = !work || work.kind === 'wish';
   const rows = [...wishes].reverse().map(wish => {
-    const settled = !workedOn(refinement, wish) && (wish.state === 'taken' || wish.stories.length > 0);
-    const more = settled ? choices(wish, refinement) : button({ label: 'Open it', size: 'sm', action: 'refine-wish-open', data: { id: wish.id } });
-    return `<li><div><p class="refine-wish-name" lang="${escape(language)}">${escape(nameOf(wish))}</p><span class="refine-story-flags">${flag(wish, refinement)}</span></div>${wish.state === 'taken' ? '' : `<p class="refine-wish-price">${wishPrice(model, wish)}</p>`}${!work || work.kind === 'wish' ? `<div class="refine-story-actions">${more}</div>` : ''}</li>`;
+    const busy = workedOn(refinement, wish), found = wish.state !== 'taken' && !busy && (wish.question || wish.already.length) ? outcome(wish, model, !work) : wishPrice(model, wish);
+    const now = busy ? `<div id="refine-wish-now" data-private>${wishNow(refinement)}</div>` : '';
+    return `<li id="${wish.id}"><div class="estimate-wish-head"><p class="refine-wish-name" lang="${escape(language)}">${escape(nameOf(wish))}</p><span class="refine-story-flags">${flag(wish, refinement)}</span></div>${now}${found ? `<div class="refine-wish-price">${found}</div>` : ''}${free && !busy ? `<div class="refine-story-actions">${choices(wish, refinement)}${wish.stories.length ? button({ label: 'See the stories', size: 'sm', variant: 'ghost', action: 'refine-wish-open', data: { id: wish.id } }) : ''}</div>` : ''}</li>`;
   });
-  return section({ id: 'estimate-wishes', title: 'What else does the client want?', description: 'Unfold works out what it takes and what it costs. It counts once you take it in.', body: `${reads ? askForm(work) : ''}${rows.length ? `<ul class="estimate-wishes">${rows.join('')}</ul>` : ''}` });
+  const aside = reads ? (refinement.essence?.setAside ?? []).filter(entry => !entry.keep && !wishAbout(refinement, entry.id)) : [];
+  const left = aside.length ? `<details class="estimate-aside" id="estimate-aside"${model.open.has('estimate-aside') ? ' open' : ''}><summary>${plural(aside.length, 'point', 'points')} left out of the first version</summary><ul lang="${escape(language)}">${aside.map(entry => `<li><span>${escape(entry.what)}</span>${button({ label: 'What would it cost?', size: 'sm', action: 'refine-wish-aside', data: { id: entry.id }, disabled: Boolean(work) })}</li>`).join('')}</ul></details>` : '';
+  return section({ id: 'estimate-wishes', title: 'What else does the client want?', description: 'Unfold works out what it takes and what it costs. It counts once you take it in.', body: `${reads ? askForm(work) : ''}${rows.length ? `<ul class="estimate-wishes">${rows.join('')}</ul>` : ''}${left}` });
 }
 
 /** What the client asked for on top of the scope, with the field to ask for more. `storyItem` draws one Story of a wish. */

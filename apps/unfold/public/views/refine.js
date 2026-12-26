@@ -154,7 +154,7 @@ function arrive({ kind, storyId }) {
   const [step, message] = arrivals[kind];
   const wish = kind === 'wish' && view.refinement.wishes.find(({ id }) => id === storyId);
   notify(wish ? wishNews(wish) : message);
-  if (wish && view.asked === wish.id && currentStep() === 'stories') $(`#${wish.id}`)?.scrollIntoView({ block: 'start' });
+  if (wish && view.asked === wish.id && ['stories', 'estimate'].includes(currentStep())) $(`#${wish.id}`)?.scrollIntoView({ block: 'start' });
   view.asked = '';
   if (step && currentStep() !== step) location.hash = `refine/${view.id}/${step}`;
 }
@@ -336,7 +336,7 @@ async function answerWish(data, form) {
 }
 async function decideWish({ dataset: { id, state: next } }) {
   await changeWithAmount(post(address(view.id, `/wishes/${id}`), { state: next }));
-  document.querySelector(`#${id} summary`)?.focus({ preventScroll: true });
+  document.querySelector(`#${id} summary, #${id} button`)?.focus({ preventScroll: true });
 }
 
 const startReading = async () => { await saving; await change(post(address(view.id, '/read'), view.reader && !view.refinement.readAt ? { reader: view.reader } : {})); $('#refine-work')?.scrollIntoView({ block: 'center' }); };
@@ -568,6 +568,7 @@ export default {
     'refine-remove': remove,
     'refine-copy-questions': copyQuestions,
     'estimate-epic': flipEpic,
+    'estimate-later-prices': ({ dataset: { show } }) => weigh({ laterPrices: show === 'true' }),
     'estimate-story': flipStory,
     'estimate-core': onlyCore,
     'estimate-all': () => weigh({ dropped: [] }),

@@ -12,7 +12,7 @@ export type GivenHours = { hours: number; version: number; by: string };
 export type Terms = {
   rateCents: number; roundToCents: number; fixed: { name: string; hours: number }[];
   budgetCents: number | null; given: Record<string, GivenHours>; dropped: string[]; excludes: string[];
-  pace: Pace | null; hoursPerWeek: number | null; startOn: string | null; deadlineOn: string | null; offerAs: OfferAs | null;
+  pace: Pace | null; hoursPerWeek: number | null; startOn: string | null; deadlineOn: string | null; offerAs: OfferAs | null; laterPrices: boolean;
   once: Post[]; monthly: Post[]; sprintWeeks: number | null; from: string;
 };
 /** An amount the agency always asks beside the work, once or every month, such as hosting. */
@@ -28,8 +28,8 @@ export type StoryEstimate = {
 export type EpicChoice = { epicId: string; title: string; outcome: string; amountCents: number; share: number; neededBy: string[] };
 /** A Story that waits for an answer: outside the expected amount, inside the high one. */
 export type OpenStory = { storyId: string; title: string; amountCents: number; questions: string[] };
-/** What lowers the amount to agree to: the open questions to answer first, each counted after the ones before it, with the weeks that saves, and the Stories whose hours a developer had best confirm first. */
-export type Narrowing = { questions: { questionId: string; ask: string; storyIds: string[]; byCents: number; byWeeks: number }[]; confirm: { storyIds: string[]; byCents: number } | null };
+/** What lowers the amount to agree to: the open questions to answer first, each counted after the ones before it, with the weeks that saves, and the Stories whose hours a developer had best confirm first. `answeredCents` is the amount to agree to once those questions are answered. */
+export type Narrowing = { questions: { questionId: string; ask: string; storyIds: string[]; byCents: number; byWeeks: number }[]; answeredCents: number | null; confirm: { storyIds: string[]; byCents: number } | null };
 /** On how many of the agency's finished projects an amount would have been enough. Null while it knows none. */
 export type Past = { within: number; of: number } | null;
 
@@ -203,7 +203,8 @@ function narrowing(sheet: StorySheet, waiting: readonly SheetStory[], weighed: W
   const confirmed = (ids: ReadonlySet<string>) => cents(safeHours(weighed).all) - cents(safeHours({ ...weighed, settled: weighed.settled.map(one => ids.has(one.storyId) ? { ...one, basis: 'person' as const } : one) }).all);
   const first = weighed.settled.filter(one => one.basis === 'history').map(one => ({ id: one.storyId, byCents: confirmed(new Set([one.storyId])) }))
     .filter(one => one.byCents > 0).sort((left, right) => right.byCents - left.byCents).slice(0, confirmsShown).map(one => one.id);
-  return { questions, confirm: first.length ? { storyIds: first, byCents: confirmed(new Set(first)) } : null };
+  const freed = freedBy(answered), then = questions.length ? safeAmount({ ...weighed, settled: [...weighed.settled, ...weighed.open.filter(one => freed.has(one.storyId))], open: weighed.open.filter(one => !freed.has(one.storyId)) }, []) : null;
+  return { questions, answeredCents: then?.amountCents ?? null, confirm: first.length ? { storyIds: first, byCents: confirmed(new Set(first)) } : null };
 }
 
 function timeline(stories: readonly SheetStory[], epics: StorySheet['epics'], weighed: Weighed): Timeline | null {

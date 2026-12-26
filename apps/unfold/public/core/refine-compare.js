@@ -1,5 +1,6 @@
 import { escape } from './dom.js';
-import { duration, count as number, plural } from './format.js';
+import { duration, count as number, namedDate, plural } from './format.js';
+import { amount, hoursText } from './refine-money.js';
 import { badge, button, disclosure, section, table } from './ui.js';
 import { alike } from './refine-scope.js';
 
@@ -22,16 +23,23 @@ export function readerChoice({ refinement, readers = [], runs = [], reader = '',
   return others.length && refinement.reader && refinement.materials.length ? `<div class="refine-readers"><p class="field-label">Compare with another model</p>${others.map(entry => `<div class="refine-reader">${readerLine(entry)}${button({ label: `Read it with ${entry.name} too`, size: 'sm', action: 'refine-other', data: { reader: entry.name } })}</div>`).join('')}<p class="meta">It reads the same files again, next to what is here. Nothing here changes.</p></div>` : '';
 }
 
-const money = cents => new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(cents / 100);
+const approvedOnly = run => run.approved < run.epics.flatMap(({ stories }) => stories).length ? `for ${plural(run.approved, 'approved story', 'approved stories')}` : '';
 
-function amountOf(run, amount) {
+/** What stands where there is no amount yet, or '' when there is one. */
+function noAmount(run, view) {
   if (!run.epics.length) return 'No stories yet';
-  if (!amount) return '…';
-  if (amount.error) return escape(amount.error);
-  if (!amount.ready) return amount.missing === 'rules' ? 'Set how you estimate first' : 'Approve stories first';
-  const { amountCents } = amount.offer;
-  return amountCents ? `${money(amountCents.low)} to ${money(amountCents.high)}${run.approved < run.epics.flatMap(({ stories }) => stories).length ? ` <span class="meta">for ${plural(run.approved, 'approved story', 'approved stories')}</span>` : ''}` : 'Nothing is settled yet';
+  if (!view) return '…';
+  if (view.error) return escape(view.error);
+  if (!view.ready) return view.missing === 'rules' ? 'Set how you estimate first' : 'Approve stories first';
+  return view.estimate?.safe || view.offer.amountCents ? '' : 'Nothing is settled yet';
 }
+
+function amountOf(run, view) {
+  const note = [view?.estimate ? `${hoursText(view.estimate.hours.expected)} expected` : '', approvedOnly(run)].filter(Boolean).join(' ');
+  return noAmount(run, view) || `<strong>${amount(view.estimate?.safe?.amountCents ?? view.offer.amountCents.high)}</strong>${note ? `<br><span class="meta">${note}</span>` : ''}`;
+}
+
+const doneOf = (run, view) => noAmount(run, view) ? '–' : view.offer.endsOn ? namedDate(`${view.offer.endsOn}T12:00`) : view.offer.weeks ? plural(view.offer.weeks, 'week') : '–';
 
 const kinds = [['screens', 'Screens'], ['hidden', 'Not on any screen'], ['setAside', 'Set aside'], ['questions', 'Questions']];
 const saidBy = (run, kind) => kind === 'questions' ? run.questions.map(({ ask }) => ask) : run[kind];
@@ -51,7 +59,8 @@ export function comparePage({ refinement, runs = [], amounts = {}, open }) {
   const after = (run, value) => run.readAt ? value : '–';
   const rows = [
     row('State', run => run.working ? badge({ tone: 'live', label: 'Working now' }) : run.failed ? badge({ tone: 'attention', label: 'Stopped' }) : run.epics.length ? badge({ tone: 'success', label: 'Stories written' }) : run.readAt ? badge({ label: 'Read, no stories yet' }) : badge({ label: 'Not read yet' })),
-    row('Expected amount', run => amountOf(run, amounts[run.id])),
+    row('Amount to agree to', run => amountOf(run, amounts[run.id])),
+    row('Done by', run => doneOf(run, amounts[run.id])),
     row('Screens found', run => after(run, number(run.screens.length))),
     row('Work no screen shows', run => after(run, number(run.hidden.length))),
     row('Set aside', run => after(run, number(run.setAside.length))),

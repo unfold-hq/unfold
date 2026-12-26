@@ -76,6 +76,10 @@ test('a wish costs what the amount moves by once it is taken in, and later it st
   await decide('later');
   const later = (await viewer('GET', path)).body;
   assert.deepEqual([later.offer.postponed.map((entry: { what: string }) => entry.what), 'estimate' in later], [['Map'], false]);
+  assert.equal('cents' in later.offer.postponed[0], false);
+  assert.equal((await operator('PATCH', path, { laterPrices: 'yes' })).status, 400);
+  assert.equal((await operator('PATCH', path, { laterPrices: true })).body.offer.postponed[0].cents, price.byCents);
+  assert.equal((await viewer('GET', path)).body.offer.postponed[0].cents, price.byCents);
   await decide('taken');
   const taken = (await operator('GET', path)).body;
   assert.deepEqual([taken.estimate.safe.amountCents, taken.estimate.safe.amountCents - before.safe.amountCents, taken.estimate.wishes, taken.offer.postponed], [price.amountCents, price.byCents, [], []]);
