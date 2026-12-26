@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { test, type TestContext } from 'node:test';
+import { hashPassword } from '../src/auth.ts';
+import { RefinementStore } from '../src/refinement/store.ts';
+import type { Refinement, Story } from '../src/refinement/types.ts';
+import type { User } from '../src/types.ts';
+import { application, login, request } from './api-support.ts';
+
+const story = (id: string, more: Partial<Story> = {}): Story => ({
+  id, epicId: 'e-1', title: `Story ${id}`, role: '', want: '', soThat: '', value: { outcome: '', basis: 'assumed' }, kind: 'crud', worth: 'must', clarity: 'clear', size: 'normal',
+  acceptance: ['It works'], outOfScope: [], systems: [], covers: [], evidence: [], assumes: [], dependsOn: [], state: 'approved', version: 1, outdated: false, written: true, changedBy: '', approvedBy: 'po', workItemId: '', ...more,
+});
+const refinement = (stories: Story[]): Refinement => ({
+  id: 'rf-000000000001', tenant: 'default', projectId: '', name: 'Portal', client: 'Example', language: 'en', brief: '', stage: 'stories', work: null, failure: null, materials: [], skipped: [], unread: [], facts: [], essence: null, questions: [],
+  epics: [{ id: 'e-1', title: 'Orders', outcome: 'Orders arrive by themselves' }], stories, readAt: '', model: '', use: { calls: 0, inputTokens: 0, outputTokens: 0 }, example: false, createdAt: '2026-01-01', createdBy: 'po', updatedAt: '2026-01-01', updatedBy: 'po',
+});
+const work = Array.from({ length: 120 }, (_, at) => ({ title: `Piece ${at}`, kind: 'crud', size: 'normal', group: `client-${at % 2}`, startedAt: `2025-01-${String(1 + at % 28).padStart(2, '0')}`, estimated: 4, spent: at % 3 ? 4 : 7 }));
+const money = { rateCents: 10_000, roundToCents: 50_000 };
+const path = '/api/refinements/rf-000000000001/estimate';
+
+async function office(t: TestContext) {
+  const app = await application('live');
+  t.after(() => app.close());
+  const store = new RefinementStore(app.app.store.db);
+  store.save(refinement([story('st-1'), story('st-2', { worth: 'could' })]));
+  const as = async (id: string, role: User['role']) => {
+    const password = randomBytes(24).toString('hex');
+    app.app.store.addUser({ id, name: id, role, passwordHash: await hashPassword(password) });
+    const { cookie } = await login(app.url, id, password);
+    return (method: string, address: string, body?: object) => request(app.url, address, { method, cookie, ...(body ? { body } : {}) });
+  };
+  return { store, admin: await as('boss', 'admin'), operator: await as('dev', 'operator'), viewer: await as('guest', 'viewer') };
+}
+
+test('there is no amount until the agency said how it estimates', async t => {
+  const { admin, operator } = await office(t);
+  assert.deepEqual((await operator('GET', path)).body, { ready: false, mayEdit: true, missing: 'rules', waiting: 0 });
+  assert.equal((await operator('PUT', '/api/estimate-rules/default', { work, ...money })).status, 403);
+  const set = await admin('PUT', '/api/estimate-rules/default', { work, ...money });
+  assert.equal(set.status, 200);
+  assert.equal(set.body.rules.proof.byHistory.tries, 2);
+  const made = (await operator('GET', path)).body;
+  assert.equal(made.ready, true);
+  assert.equal(made.estimate.amountCents.expected, 100_000);
+});
+
+test('hours a person gives count until the Story changes', async t => {
+  const { admin, operator, store } = await office(t);
+  await admin('PUT', '/api/estimate-rules/default', { work, ...money });
+  const given = (await operator('PATCH', path, { given: { 'st-1': 20 } })).body;
+  assert.equal(given.estimate.stories[0].basis, 'person');
+  assert.equal(given.estimate.stories[0].givenBy, 'dev');
+  store.save(refinement([story('st-1', { version: 2 }), story('st-2')]));
+  const later = (await operator('GET', path)).body;
+  assert.equal(later.estimate.stories[0].basis, 'history');
+  assert.equal(later.estimate.stories[0].outdated, true);
+});
+
+test('leaving a Story out lowers the amount and comes back', async t => {
+  const { admin, operator } = await office(t);
+  await admin('PUT', '/api/estimate-rules/default', { work, ...money });
+  const whole = (await operator('GET', path)).body.estimate.amountCents.expected;
+  assert.equal((await operator('PATCH', path, { dropped: ['st-2'] })).body.estimate.amountCents.expected, whole / 2);
+  assert.equal((await operator('PATCH', path, { dropped: [] })).body.estimate.amountCents.expected, whole);
+});
+
+test('someone who may only look sees no rate, hours or proof and changes nothing', async t => {
+  const { admin, viewer } = await office(t);
+  await admin('PUT', '/api/estimate-rules/default', { work, ...money });
+  assert.deepEqual(Object.keys((await viewer('GET', path)).body).sort(), ['mayEdit', 'offer', 'payback', 'ready']);
+  assert.equal((await viewer('PATCH', path, { dropped: ['st-2'] })).status, 403);
+  assert.equal((await viewer('GET', '/api/estimate-rules/default')).status, 403);
+});
+
+test('wrong input is refused with the reason', async t => {
+  const { admin, operator } = await office(t);
+  assert.equal((await admin('PUT', '/api/estimate-rules/default', money)).status, 400);
+  assert.match((await admin('PUT', '/api/estimate-rules/default', { ...money, work: work.slice(0, 10) })).body.error.message, /at least 60/);
+  assert.equal((await admin('PUT', '/api/estimate-rules/elsewhere', { work, ...money })).status, 404);
+  await admin('PUT', '/api/estimate-rules/default', { work, ...money });
+  for (const wrong of [{ given: { 'st-1': -1 } }, { given: { 'st-9': 4 } }, { dropped: ['st-9'] }, { budgetCents: 0 }, { yearlyWorthCents: 'much' }]) assert.equal((await operator('PATCH', path, wrong)).status, 400);
+});
+
+test('removing a refinement removes what was decided about its amount', async t => {
+  const { admin, operator, store } = await office(t);
+  await admin('PUT', '/api/estimate-rules/default', { work, ...money });
+  await operator('PATCH', path, { yearlyWorthCents: 1_000_000 });
+  assert.equal((await operator('DELETE', '/api/refinements/rf-000000000001')).status, 200);
+  store.save(refinement([story('st-1')]));
+  assert.equal((await operator('GET', path)).body.choices.yearlyWorthCents, null);
+});

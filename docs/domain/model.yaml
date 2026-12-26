@@ -394,9 +394,29 @@ terms:
       Conditions and a proposed Size. A refinement Role does it, asks for missing information
       through the Agency, and cannot dispatch the Work Item. Its Ready Check
       tells the Agency, before any Shift spend, whether the Work Item is ready
-      for agents. Sold on its own, it is request-to-quote.
+      for agents. Sold on its own, it is request-to-quote. On the Refine page a
+      person refines a prototype and what was said about it into Epics and
+      Stories, and Unfold computes what the approved Stories cost.
     synonyms: [request-to-quote]
-    see_also: [Request, Ready, Quote, Size, Client Profile]
+    see_also: [Request, Ready, Quote, Size, Client Profile, Epic, Story]
+  - name: Epic
+    context: Work
+    definition: >
+      A named group of Stories in one Refinement with the outcome they serve.
+      It is no unit of work: nobody assigns it and no agent runs it. Leaving an
+      Epic out of the offer leaves out its Stories.
+    see_also: [Refinement, Story]
+  - name: Story
+    context: Work
+    definition: >
+      A proposed Work Item inside a Refinement: who wants what and why, its
+      Acceptance Conditions, what it does not include and where in the material
+      it comes from. A person approves the version they read, and a change makes
+      a new version. Starting work on it makes a Work Item.
+    not_to_be_confused_with:
+      - term: Work Item
+        note: What agents and people work on. A Story becomes one when somebody starts it.
+    see_also: [Refinement, Epic, Work Item, Acceptance Conditions]
   - name: Integration Account
     context: Offering
     owner: unfold

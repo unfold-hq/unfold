@@ -148,7 +148,8 @@ export class ProjectDesk {
     this.audience = audience;
   }
 
-  private mayEdit(user: User, tenant: string): boolean { return user.role !== 'viewer' && (!this.reach.enforced || actsFor(user, { tenant })); }
+  /** Whether the person may add and change what belongs to a Tenant. */
+  mayEdit(user: User, tenant: string): boolean { return user.role !== 'viewer' && (!this.reach.enforced || actsFor(user, { tenant })); }
 
   private found(user: User, id: string): ClientProject {
     const project = this.projects.project(id);

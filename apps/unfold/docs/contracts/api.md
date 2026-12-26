@@ -19,7 +19,7 @@ Unfold counts requests in token buckets, each a `burst` that refills at `perMinu
 | Limit | Counts | Per | Default |
 | --- | --- | --- | --- |
 | `mutation` | every signed-in `POST`, `PUT`, `PATCH` and `DELETE` under `/api/`, except OFREP evaluation and the conversation read waits (`.../conversation/wants`, also the person's `/api/linked-sessions/conversation/wants`) | person | 300 a minute, burst 120 |
-| `ask` | `POST /api/ploeg/work-items/:id/asks` and `POST /api/card-art/generate`, which spend model money | person | 20 a minute, burst 10 |
+| `ask` | `POST /api/ploeg/work-items/:id/asks`, `POST /api/card-art/generate`, and `POST /api/refinements/:id/read`, `/write`, `/refresh` and `/stories/:storyId/revise`, which spend model money | person | 20 a minute, burst 10 |
 | `export` | `GET /api/ploeg/cost-export`, `GET /api/admin/flags/export`, `POST /api/admin/tenant-exports`, `GET /api/admin/tenant-exports/:id/download`, `GET /api/billing/lines`, `POST /api/billing/sync`, `GET /api/sessions/:id/candidate/download`, `GET /api/sessions/:id/delivery/download` and `GET /api/linked-sessions/:id/agent-trace` | person | 20 a minute, burst 10 |
 | `scim` | SCIM under `/scim/v2` and the Shared Signals receiver at `/ssf/events` | client address | 600 a minute, burst 300 |
 | `mcp` | `unfold-mcp` over HTTP and its OAuth metadata | client address | 300 a minute, burst 120 |
@@ -932,6 +932,43 @@ A start needs its person's confirmation ([system ADR-0037](../../../../docs/adr/
 * **Once.** The id follows from the person and the words, so the same request again is the same start. After it started, the same words answer with its Work Item for a day and are new work after that.
 * **How long.** Seven days, and the newest 20 a person has waiting. A start belongs to the person whose client asked; nobody else reads it.
 * **Starting it.** The browser sends the start as any other, with what the person changed and the id as `prepared`. The Action Record names the browser as the channel, because that is where the person agreed.
+
+### Refinements
+
+A prototype and what was said about it, read down to its essence and written as Epics and Stories ([Turn a prototype into Stories](../operations/refine-a-prototype.md), [ADR 0085](../adrs/0085-unfold-refines-a-prototype-with-its-own-model-key.md)). A refinement belongs to one Tenant: a person who does not reach that Tenant gets 404, a viewer reads and gets 403 on every change. Every route but the file ones answers `{refinement, mayEdit, reads}`; `reads` is false when no model is set. The shapes are in [openapi.yaml](openapi.yaml).
+
+| Route | What it does |
+| --- | --- |
+| `GET`, `POST /api/refinements` | The refinements a person reaches; makes one from `{name, client?, language?, brief?, projectId?}` |
+| `GET`, `PATCH`, `DELETE /api/refinements/:id` | Reads, renames or removes it with its files and what was decided about its amount |
+| `POST /api/refinements/:id/files?name=&origin=` | Adds one file, or everything in a zip, as raw bytes. `GET` with `?name=` reads one file and `DELETE` takes it off |
+| `POST /api/refinements/:id/notes` | Adds pasted text as a file |
+| `POST /api/refinements/:id/read` | 202, then the model reads. Refused once a Story is approved |
+| `POST /api/refinements/:id/questions/:questionId`, `/assume`, `/aside/:entryId` | Answers a question or keeps it for the client, accepts every open proposal, puts something back into the first version |
+| `POST /api/refinements/:id/write` | 202, then the model divides and writes. After a failure it writes only what is missing |
+| `POST /api/refinements/:id/refresh` | 202, then every Story whose answers changed is written again |
+| `POST /api/refinements/:id/stop` | Stops the model work and keeps what is there |
+| `POST`, `PATCH` on `/epics` and `/stories` | Adds or changes one by hand. A `version` that is not the latest is refused with 409 |
+| `POST /api/refinements/:id/decide` with `{stories, state}` | Approves Stories, drops them or takes that back |
+| `POST /api/refinements/:id/stories/:storyId/revise` with `{remark}` | 202, then the model rewrites that Story |
+| `POST /api/refinements/:id/stories/:storyId/work` with `{workItemId}` | Keeps which Work Item an approved Story became |
+| `GET /api/refinements/:id/sheet` | The approved Stories with their versions and the questions they wait for |
+
+While the model works, `refinement.work` says which step it is on. The browser asks again until it is null. `refinement.failure` says why it stopped, with a code from [the error codes](error-codes.md).
+
+### Estimates
+
+What the approved Stories of a refinement cost, computed on every request from the Stories, how the Tenant estimates and what people decided ([Estimate what approved Stories cost](../operations/estimates.md)). No model is asked and nothing reaches Ploeg. Amounts are whole cents.
+
+| Route | Answer |
+| --- | --- |
+| `GET /api/refinements/:id/estimate` | `{ready: false, mayEdit, missing, waiting}` while there is no amount: `missing` is `stories` when none is approved and `rules` when the Tenant has not set how it estimates. Otherwise `{ready: true, mayEdit, offer, payback}`, and for someone who may change the refinement also `estimate`, `choices`, `rateCents` and `proof` |
+| `PATCH /api/refinements/:id/estimate` with any of `{given, dropped, budgetCents, rateCents, excludes, yearlyWorthCents}` | The same as GET, after the change. `given` maps a Story to hours, or to null to take them back; hours hold for the text the Story has now. `dropped` is the whole list of Stories left out of the amount. Null clears the others. 403 for viewers |
+| `GET /api/estimate-rules/:tenant` | `{rules}`, or null when none are set. 403 for viewers |
+| `PUT /api/estimate-rules/:tenant` with `{work}` or `{calibration, proof?}`, and `{rateCents, roundToCents, fixed?, excludes?}` | `{rules}`. For an administrator. What is left out keeps its value. `work` may be 8 MiB, is measured and not kept |
+| `DELETE /api/estimate-rules/:tenant` | `{removed}`. For an administrator |
+
+`offer` holds `amountCents: {low, high}` rounded outwards to `roundToCents` (a tenth of it, or less, for a small amount, so it never shows 0 for real work) and null while no Story is settled, `parts`, `assumes`, `open` and `excludes`. `estimate` holds the hours and amounts as `{low, expected, high}`, each Story with its `basis` (`person` or `history`) and `comparables`, what each Epic adds, the smallest version that works (`core`), the Stories that wait for an answer, and `attention`: what a person should look at before the amount goes out. A wrong field answers 400 `estimate_invalid`.
 
 ### Descriptions
 

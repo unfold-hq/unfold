@@ -1,0 +1,59 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+type Json = Record<string, unknown>;
+export type AskedModel = { name: string; system: string; text: string; schema: boolean; pictures: number };
+export type StandIn = { url: string; asked: AskedModel[]; answers: Record<string, (asked: AskedModel) => Json | string | Promise<Json | string>>; refuseSchema: boolean; status: number; close: () => Promise<void> };
+
+const quoteOf = (text: string, words: string) => text.includes(words) ? words : '';
+const story = (id: string, title: string, more: Json = {}): Json => ({ id, title, role: 'planner', want: 'to see every visit of today', soThat: 'nobody waits for a technician', value: { outcome: 'Fewer missed visits', basis: 'client' }, kind: 'crud', worth: 'must', clarity: 'clear', size: 'normal', acceptance: ['A visit without a technician stands at the top', 'An empty day says so'], outOfScope: ['Planning by itself'], systems: [], evidence: [{ path: 'src/pages/Visits.tsx', quote: 'All visits of today' }, { path: 'src/pages/Visits.tsx', quote: 'words nobody wrote' }], assumes: ['q-1'], dependsOn: [], ...more });
+
+/** What the stand-in says for the small planner prototype of the tests when a test gives no other answer. */
+export const plannerAnswers: StandIn['answers'] = {
+  facts: ({ text }) => ({ facts: text.includes('ledger') ? [{ says: 'Hours go to the ledger every night', kind: 'decided', quote: quoteOf(text, 'hours go to the ledger every night') }] : [] }),
+  essence: () => ({
+    purpose: 'Planners see at once which visit has no technician.',
+    people: [{ name: 'Planner', needs: 'one list of today' }],
+    core: ['A planner gives every visit a technician'],
+    screens: [{ name: 'Visits', does: 'Shows the visits of today', evidence: [{ path: 'src/pages/Visits.tsx', quote: 'All visits of today' }] }],
+    hidden: [{ what: 'Hours to the ledger', why: 'It was said and no screen shows it', evidence: [] }],
+    setAside: [{ what: 'Weather widget', why: 'Nobody asked for it', evidence: [] }],
+    questions: [{ ask: 'Which ledger is it?', why: 'The link depends on it', proposal: 'The one they use now', options: ['The one they use now', 'A new one'], weight: 'high', evidence: [] }, { ask: 'Who may change a visit?', why: 'It decides the rights', proposal: 'Every planner', options: ['Every planner', 'Only the lead'], weight: 'normal', evidence: [] }],
+  }),
+  outline: () => ({ epics: [
+    { title: 'Planning', outcome: 'A planner runs the day', stories: [{ title: 'Visits: list of today', kind: 'crud', worth: 'must', covers: ['s-1'], files: ['src/pages/Visits.tsx'] }] },
+    { title: 'Ledger', outcome: 'Hours arrive by themselves', stories: [{ title: 'Ledger: hours every night', kind: 'external-write', worth: 'should', covers: ['h-1'], files: [] }] },
+  ] }),
+  stories: ({ text }) => ({ stories: [...text.matchAll(/\bst-\d+\b/g)].map(([id]) => id).filter((id, index, all) => all.indexOf(id) === index).map(id => story(id, id === 'st-1' ? 'Visits: list of today' : 'Ledger: hours every night')) }),
+  revision: () => ({ stories: [{ ...story('', 'Visits: list with a filter'), covers: ['s-1'] }] }),
+};
+
+/** An OpenAI-compatible endpoint that answers as `answers` says, a few words at a time, and remembers what it was asked. */
+export async function modelStandIn({ pause = 0 } = {}): Promise<StandIn> {
+  const world: StandIn = { url: '', asked: [], answers: { ...plannerAnswers }, refuseSchema: false, status: 200, close: async () => {} };
+  const server = createServer(async (req, res) => {
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    const body = JSON.parse(raw);
+    const refuse = (status: number, message: string) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { message } }));
+    if (world.status !== 200) return refuse(world.status, 'refused');
+    if (world.refuseSchema && body.response_format) return refuse(400, 'response_format json_schema is not supported');
+    const parts = body.messages[1].content as Json[];
+    const system = body.messages[0].content as string;
+    const name = body.response_format?.json_schema.name ?? Object.keys(plannerAnswers).find(key => ({ facts: /one piece of the context/, essence: /strip it down/, outline: /You divide the work/, stories: /write out the Stories/, revision: /remark about one Story/ })[key]!.test(system))!;
+    const asked = { name, system, text: parts.filter(part => part.type === 'text').map(part => part.text).join('\n'), schema: Boolean(body.response_format), pictures: parts.filter(part => part.type === 'image_url').length };
+    world.asked.push(asked);
+    const answer = await world.answers[name](asked);
+    const text = typeof answer === 'string' ? answer : JSON.stringify(answer);
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    for (let at = 0; at < text.length && !res.destroyed; at += 40) {
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: text.slice(at, at + 40) } }] })}\n\n`);
+      if (pause) await new Promise(resolve => setTimeout(resolve, pause));
+    }
+    res.end(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 50 } })}\n\ndata: [DONE]\n\n`);
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  world.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
+  world.close = () => new Promise(resolve => { server.closeAllConnections(); server.close(() => resolve()); });
+  return world;
+}

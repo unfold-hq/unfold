@@ -1,0 +1,221 @@
+import test, { type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { deflateRawSync } from 'node:zlib';
+import { hashPassword } from '../src/auth.ts';
+import { unpackMaterial } from '../src/refinement/files.ts';
+import { StructuredModel } from '../src/refinement/model.ts';
+import { RefinementDesk } from '../src/refinement/desk.ts';
+import { RefinementStore } from '../src/refinement/store.ts';
+import type { Refinement, StorySheet } from '../src/refinement/types.ts';
+import type { User } from '../src/types.ts';
+import { packFiles } from '../public/core/refine.js';
+import { application, login, request } from './api-support.ts';
+import { modelStandIn, plannerAnswers } from './refiner-stand-in.ts';
+
+const text = (value: string) => new TextEncoder().encode(value);
+const zipOf = (files: Record<string, string>) => Buffer.concat(packFiles(Object.entries(files).map(([path, content]) => ({ path, content: text(content) }))));
+const planner = { 'planner/src/pages/Visits.tsx': 'export const Visits = () => <h1>All visits of today</h1>;', 'planner/package.json': '{"name":"planner"}' };
+const settings = (baseUrl: string) => ({ baseUrl, keyEnv: 'UNFOLD_REFINER_TEST_KEY', model: 'stand-in', readChars: 100_000, outputTokens: 4000, timeoutSeconds: 30, parallel: 2 });
+process.env.UNFOLD_REFINER_TEST_KEY = randomBytes(12).toString('hex');
+
+async function agency(t: TestContext) {
+  const model = await modelStandIn();
+  t.after(() => model.close());
+  const app = await application('live', config => { config.refiner = settings(model.url); });
+  t.after(() => app.close());
+  const as = async (id: string, role: User['role']) => {
+    const password = randomBytes(24).toString('hex');
+    app.app.store.addUser({ id, name: id, role, passwordHash: await hashPassword(password) });
+    const { cookie } = await login(app.url, id, password);
+    const call = async (method: string, path: string, body?: object) => request(app.url, `/api/refinements${path}`, { method, cookie, ...(body ? { body } : {}) });
+    const drop = async (id: string, name: string, content: Buffer | string) => {
+      const response = await fetch(`${app.url}/api/refinements/${id}/files?${new URLSearchParams({ name })}`, { method: 'POST', headers: { cookie, 'x-unfold-request': '1', 'content-type': 'application/octet-stream' }, body: new Uint8Array(Buffer.from(content)) });
+      return { status: response.status, body: await response.json() as { refinement: Refinement } };
+    };
+    const rested = async (id: string): Promise<Refinement> => {
+      for (;;) {
+        const { refinement } = (await call('GET', `/${id}`)).body as { refinement: Refinement };
+        if (!refinement.work) return refinement;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+    };
+    return { call, drop, rested };
+  };
+  return { app, model, operator: await as('po', 'operator'), viewer: await as('guest', 'viewer') };
+}
+
+async function written(t: TestContext) {
+  const world = await agency(t);
+  const { call, drop, rested } = world.operator;
+  const { id } = (await call('POST', '', { name: 'Planner', language: 'nl' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await drop(id, 'conversation.txt', 'Anna: the hours go to the ledger every night.');
+  assert.equal((await call('POST', `/${id}/read`)).status, 202);
+  await rested(id);
+  assert.equal((await call('POST', `/${id}/write`, {})).status, 202);
+  return { ...world, id, refinement: await rested(id) };
+}
+
+test('a dropped prototype becomes an essence, questions, and Epics with Stories a person approves', async t => {
+  const { operator: { call, rested }, model, id, refinement } = await written(t);
+  assert.equal(refinement.failure, null);
+  assert.deepEqual(refinement.materials.map(({ path, origin }) => [path, origin]), [['src/pages/Visits.tsx', 'prototype'], ['package.json', 'prototype'], ['conversation.txt', 'context']]);
+  assert.deepEqual(refinement.facts.map(fact => fact.evidence), [[{ path: 'conversation.txt', quote: 'hours go to the ledger every night' }]]);
+  assert.deepEqual(refinement.epics.map(epic => epic.title), ['Planning', 'Ledger']);
+  assert.deepEqual(refinement.stories.map(story => [story.id, story.epicId, story.covers, story.state]), [['st-1', 'e-1', ['s-1'], 'proposed'], ['st-2', 'e-2', ['h-1'], 'proposed']]);
+  assert(model.asked.every(asked => asked.system.includes('Write every text in Dutch')));
+
+  assert.equal((await call('POST', `/${id}/decide`, { stories: ['st-1', 'st-2'], state: 'approved' })).status, 200);
+  const sheet = (await call('GET', `/${id}/sheet`)).body as StorySheet;
+  assert.deepEqual(sheet.stories.map(story => [story.id, story.tentative]), [['st-1', true], ['st-2', true]], 'the important question is still open');
+  assert.equal((await call('POST', `/${id}/read`)).body.error.code, 'refinement_approved');
+
+  await call('POST', `/${id}/questions/q-1`, { state: 'answered', answer: 'A new one' });
+  const after = await rested(id);
+  assert(after.stories.every(story => story.outdated));
+  assert.equal((await call('POST', `/${id}/refresh`)).status, 202);
+  const fresh = await rested(id);
+  assert.deepEqual(fresh.stories.map(story => [story.outdated, story.state, story.version]), [[false, 'proposed', 2], [false, 'proposed', 2]]);
+  assert.match(model.asked.at(-1)!.text, /answered\): A new one/);
+  assert.equal((await call('POST', `/${id}/refresh`)).body.error.code, 'refinement_fresh');
+});
+
+test('Unfold keeps only words that are really in the file, and calls a value the client’s only when the client said it', async t => {
+  const { refinement } = await written(t);
+  const [story] = refinement.stories;
+  assert.deepEqual(story.evidence, [{ path: 'src/pages/Visits.tsx', quote: 'All visits of today' }]);
+  assert.equal(story.value.basis, 'assumed');
+});
+
+test('a change makes a new version that has to be approved again, and nobody overwrites a colleague unseen', async t => {
+  const { operator: { call }, id } = await written(t);
+  await call('POST', `/${id}/decide`, { stories: ['st-1'], state: 'approved' });
+  const { refinement } = (await call('PATCH', `/${id}/stories/st-1`, { size: 'large', version: 1 })).body as { refinement: Refinement };
+  assert.deepEqual([refinement.stories[0].size, refinement.stories[0].version, refinement.stories[0].state], ['large', 2, 'proposed']);
+  assert.equal((await call('PATCH', `/${id}/stories/st-1`, { size: 'small', version: 1 })).status, 409);
+  assert.equal((await call('PATCH', `/${id}/stories/st-1`, { size: 'huge' })).status, 400);
+  assert.equal((await call('POST', `/${id}/stories/st-1/work`, { workItemId: '12' })).body.error.code, 'refinement_story_unapproved');
+  await call('POST', `/${id}/decide`, { stories: ['st-1'], state: 'approved' });
+  assert.equal((await call('POST', `/${id}/stories/st-1/work`, { workItemId: '12' })).body.refinement.stories[0].workItemId, '12');
+  const added = (await call('POST', `/${id}/stories`, { epicId: 'e-1', title: 'Visits: print' })).body.refinement as Refinement;
+  assert.deepEqual(added.stories.map(story => story.id), ['st-1', 'st-3', 'st-2']);
+  assert.equal((await call('POST', `/${id}/decide`, { stories: ['st-3'], state: 'approved' })).body.error.code, 'refinement_story_unfinished');
+});
+
+test('viewers read and change nothing, and a refinement of another Tenant does not exist for them', async t => {
+  const { viewer, operator, id, app } = await written(t);
+  assert.equal((await viewer.call('GET', `/${id}`)).body.mayEdit, false);
+  for (const [method, path, body] of [['POST', '', { name: 'x' }], ['PATCH', `/${id}`, { name: 'x' }], ['DELETE', `/${id}`], ['POST', `/${id}/read`], ['POST', `/${id}/write`, {}], ['POST', `/${id}/refresh`], ['POST', `/${id}/stop`], ['POST', `/${id}/assume`], ['POST', `/${id}/decide`, { stories: ['st-1'], state: 'approved' }], ['PATCH', `/${id}/stories/st-1`, { title: 'x' }], ['POST', `/${id}/stories/st-1/revise`, { remark: 'x' }]] as const) assert.equal((await viewer.call(method, path, body)).status, 403, `${method} ${path}`);
+  const store = new RefinementStore(app.app.store.db);
+  store.save({ ...store.get(id)!, id: 'rf-0123456789ab', tenant: 'elsewhere' });
+  assert.equal((await viewer.call('GET', '/rf-0123456789ab')).status, 404);
+  assert.deepEqual((await viewer.call('GET', '')).body.refinements.map((entry: { id: string }) => entry.id), [id]);
+  assert.equal((await operator.call('DELETE', `/${id}`)).status, 200);
+  assert.equal(store.content(id, 'conversation.txt'), undefined);
+});
+
+test('an Epic that fails keeps the others, and going on writes only what is missing', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  model.answers.stories = asked => /of e-2/.test(asked.text) ? 'no JSON' : plannerAnswers.stories(asked);
+  await call('POST', `/${id}/write`, {});
+  const half = await rested(id);
+  assert.deepEqual(half.stories.map(story => story.written), [true, false]);
+  assert.equal(half.failure?.code, 'bad_reply');
+  model.answers.stories = plannerAnswers.stories;
+  const before = model.asked.length;
+  await call('POST', `/${id}/write`, {});
+  assert.deepEqual((await rested(id)).stories.map(story => story.written), [true, true]);
+  assert.equal(model.asked.length - before, 1);
+});
+
+test('a restart stops model work, says so and asks the model nothing by itself', async t => {
+  const { app, id, model } = await written(t);
+  const store = new RefinementStore(app.app.store.db);
+  store.save({ ...store.get(id)!, work: { kind: 'write', startedAt: '2026-01-01T00:00:00Z', done: 1, of: 2, step: 'write', latest: '', storyId: '' } });
+  const before = model.asked.length;
+  new RefinementDesk({ store, reach: { reachedTenants: () => ['default'], mayEdit: () => true, project: () => ({ tenant: 'default', name: '', text: '' }) }, model: new StructuredModel(settings(model.url)), settings: { readChars: 1000, parallel: 1 } });
+  const left = store.get(id)!;
+  assert.equal(left.work, null);
+  assert.equal(left.failure?.code, 'interrupted');
+  assert.equal(model.asked.length, before);
+});
+
+test('without a model the material can be collected but not read', async t => {
+  const app = await application('live');
+  t.after(() => app.close());
+  const { cookie } = await login(app.url, 'admin', 'test-admin-password-314159');
+  const { id } = (await request(app.url, '/api/refinements', { method: 'POST', cookie, body: { name: 'Planner' } })).body.refinement;
+  assert.equal((await request(app.url, `/api/refinements/${id}/notes`, { method: 'POST', cookie, body: { text: 'Something' } })).status, 201);
+  const refused = await request(app.url, `/api/refinements/${id}/read`, { method: 'POST', cookie });
+  assert.deepEqual([refused.status, refused.body.error.code], [409, 'refiner_off']);
+});
+
+test('the demo shows a labelled example and calls no model', async t => {
+  const app = await application('demo');
+  t.after(() => app.close());
+  const { refinements, reads } = (await request(app.url, '/api/refinements')).body;
+  assert.equal(reads, false);
+  assert.deepEqual(refinements.map((entry: { name: string; example: boolean }) => [entry.name, entry.example]), [['Visit planner (example)', true]]);
+  const { refinement } = (await request(app.url, `/api/refinements/${refinements[0].id}`)).body as { refinement: Refinement };
+  assert.deepEqual(refinement.use, { calls: 0, inputTokens: 0, outputTokens: 0 });
+  for (const { evidence } of [...refinement.stories, ...refinement.essence!.screens, ...refinement.essence!.hidden, ...refinement.essence!.setAside]) for (const { path, quote } of evidence) {
+    const { file } = (await request(app.url, `/api/refinements/${refinement.id}/files?${new URLSearchParams({ name: path })}`)).body;
+    assert(file.content.includes(quote), quote);
+  }
+});
+
+test('a zip leaves out installed packages, generated code and files that may hold a key, and says so', () => {
+  const { files, skipped } = unpackMaterial('app.zip', 'prototype', zipOf({ 'app/src/App.tsx': 'export default 1', 'app/node_modules/x/index.js': 'x', 'app/.env': 'KEY=secret', 'app/dist/index.js': 'x', 'app/docs/plan.md': '# Plan', 'app/package-lock.json': '{}' }));
+  assert.deepEqual(files.map(({ path, origin }) => [path, origin]), [['src/App.tsx', 'prototype'], ['docs/plan.md', 'context']]);
+  assert.deepEqual(skipped.map(({ path }) => path).sort(), ['.env', 'dist/', 'node_modules/', 'package-lock.json']);
+  assert.deepEqual(unpackMaterial('app.zip', 'prototype', Buffer.from('not a zip')).files, []);
+});
+
+test('a second project whose files have the same names does not overwrite the first, and a newer version does', async t => {
+  const { operator: { call, drop } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  const other = await drop(id, 'site.zip', zipOf({ 'site/package.json': '{"name":"site"}', 'site/a.ts': '1', 'site/b.ts': '2' }));
+  assert.deepEqual(other.body.refinement.materials.map(({ path }) => path), ['src/pages/Visits.tsx', 'package.json', 'site/package.json', 'a.ts', 'b.ts']);
+  const newer = await drop(id, 'planner.zip', zipOf({ ...planner, 'planner/package.json': '{"name":"planner","version":"2"}' }));
+  assert.equal(newer.body.refinement.materials.length, 5);
+});
+
+test('a mail, a long table and a compressed zip are read as text', () => {
+  const mail = unpackMaterial('hours.eml', 'context', Buffer.from('Subject: Hours\r\nFrom: a@example.com\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nThe rate is 95 an hour.'));
+  assert.match(mail.files[0].content.toString(), /The rate is 95 an hour/);
+  const table = unpackMaterial('list.csv', 'context', Buffer.from(`name;kind\n${Array.from({ length: 500 }, (_, at) => `Machine ${at};${at % 2 ? 'boiler' : 'pump'}`).join('\n')}`)).files[0].content.toString();
+  assert.match(table, /500 rows/);
+  assert(table.length < 6000);
+  const name = text('note.md'), content = deflateRawSync(Buffer.from('# Hello'));
+  const local = Buffer.alloc(30), central = Buffer.alloc(46), end = Buffer.alloc(22);
+  local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(8, 8); local.writeUInt32LE(content.length, 18); local.writeUInt32LE(7, 22); local.writeUInt16LE(name.length, 26);
+  central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(8, 10); central.writeUInt32LE(content.length, 20); central.writeUInt32LE(7, 24); central.writeUInt16LE(name.length, 28);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 10); end.writeUInt32LE(46 + name.length, 12); end.writeUInt32LE(30 + name.length + content.length, 16);
+  assert.equal(unpackMaterial('x.zip', 'context', Buffer.concat([local, name, content, central, name, end])).files[0].content.toString(), '# Hello');
+});
+
+test('an endpoint that refuses a JSON schema gets the shape in words, and a broken reply is asked for once more', async t => {
+  const world = await modelStandIn();
+  t.after(() => world.close());
+  const model = new StructuredModel(settings(world.url));
+  world.refuseSchema = true;
+  const heard: string[] = [];
+  const question = { name: 'outline', system: 'You divide the work.', parts: [{ text: 'x' }], schema: { type: 'object' } };
+  const { value } = await model.ask({ ...question, onText: soFar => heard.push(soFar) });
+  assert.equal((value.epics as unknown[]).length, 2);
+  assert(heard.length > 1);
+  assert.match(world.asked[0].system, /Answer with one JSON object/);
+  let times = 0;
+  world.answers.outline = asked => (times += 1) === 1 ? 'Sorry, here it is' : plannerAnswers.outline(asked);
+  assert.equal((await model.ask(question)).use.inputTokens, 200);
+  world.answers.outline = () => 'never';
+  await assert.rejects(model.ask(question), { code: 'bad_reply' });
+  world.status = 429;
+  await assert.rejects(model.ask(question), { code: 'rate_limited' });
+});

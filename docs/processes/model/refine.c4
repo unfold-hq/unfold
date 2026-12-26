@@ -1,0 +1,155 @@
+model {
+  refine = process 'Turn a prototype into stories and an amount' {
+    description 'Somebody has a clickable prototype and a conversation about it. This is how that becomes work a client can say yes to.'
+    metadata {
+      begins 'A product owner has a prototype'
+      ends 'Every approved story has its place in one amount, and work on it can start'
+      flow 'alongside'
+      checked '2026-12-26'
+      guide ['unfold:apps/unfold/docs/operations/refine-a-prototype.md', 'unfold:apps/unfold/docs/operations/estimates.md']
+    }
+
+    material = part 'Hand in a prototype' {
+
+      collect = step 'Drop the prototype and what was said' {
+        description 'A folder, a zip, documents, mails and notes go in together. Installed packages, generated code and files that may hold a key are left out, and the page says so.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/refinement/files.ts#unpackMaterial'
+          test 'unfold:apps/unfold/test/refinement.test.ts#"a zip leaves out installed packages"'
+        }
+      }
+
+      read = step 'Read it down to the essence' {
+        description '''
+          A model reads every piece, then says what it is for, which screens carry it, what the screens do not show and what nobody asked for. A quote that is not in the file is dropped.
+
+          **Watch out:** Without a model of its own Unfold collects material and cannot read it.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/refinement/desk.ts#read'
+          test 'unfold:apps/unfold/test/refinement.test.ts#"Unfold keeps only words that are really in the file"'
+        }
+      }
+    }
+
+    stories = part 'Make stories of it' {
+
+      answer = step 'Answer what is still unclear' {
+        description 'Every question comes with a proposal, so one press settles it. A question for the client stays open, and the stories that lean on it wait.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/refinement/desk.ts#answer'
+          test 'unfold:apps/unfold/test/refinement.test.ts#"a dropped prototype becomes an essence"'
+        }
+      }
+
+      write = step 'Write epics and stories' {
+        description 'The model divides the essence and writes each epic by itself, so an epic that fails keeps the others.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/refinement/desk.ts#write'
+          test 'unfold:apps/unfold/test/refinement.test.ts#"an Epic that fails keeps the others"'
+        }
+      }
+
+      approve = step 'Change and approve them' {
+        description 'A person changes the text or tells the model what is wrong. A changed story is a new version and has to be approved again.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/refinement/desk.ts#changeStory'
+          test 'unfold:apps/unfold/test/refinement.test.ts#"a change makes a new version"'
+        }
+      }
+    }
+
+    amount = part 'Say what it costs' {
+
+      rules = step 'Set how the agency estimates' {
+        description 'An administrator sends finished work with the hours it took, and the rate. Unfold ships no figures of its own.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/estimate/desk.ts#setRules'
+          test 'unfold:apps/unfold/test/estimate-api.test.ts#"there is no amount until the agency said how it estimates"'
+        }
+      }
+
+      offer = step 'Choose what is in the amount' {
+        description 'The amount is computed from the approved stories and moves when somebody leaves a part out. No model names hours or money.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/estimate/desk.ts#decide'
+          test 'unfold:apps/unfold/test/estimate-api.test.ts#"leaving a Story out lowers the amount and comes back"'
+        }
+      }
+
+      begin = step 'Start work on a story' {
+        description 'An approved story opens the start of work with its text. The story then keeps which Work Item it became.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/refinement/desk.ts#started'
+          test 'unfold:apps/unfold/test/refinement.test.ts#"a change makes a new version"'
+        }
+      }
+    }
+  }
+
+  product-owner -[does]-> refine.material.collect
+  refine.material.collect -[uses]-> product.unfold
+  product.unfold -[does]-> refine.material.read
+  refine.material.read -[uses]-> gateway
+  product-owner -[does]-> refine.stories.answer
+  refine.stories.answer -[uses]-> product.unfold
+  product.unfold -[does]-> refine.stories.write
+  refine.stories.write -[uses]-> gateway
+  product-owner -[does]-> refine.stories.approve
+  refine.stories.approve -[uses]-> product.unfold
+  administrator -[does]-> refine.amount.rules
+  refine.amount.rules -[uses]-> product.unfold
+  product-owner -[does]-> refine.amount.offer
+  refine.amount.offer -[uses]-> product.unfold
+  developer -[does]-> refine.amount.begin
+  refine.amount.begin -[uses]-> product.unfold
+}
+
+views {
+  dynamic view refine_material {
+    title 'Hand in a prototype'
+    variant sequence
+    product-owner -> product.unfold 'Drop the prototype and what was said' {
+      notes '[[refine.material.collect]]'
+    }
+    product.unfold -> gateway 'Read it down to the essence' {
+      notes '[[refine.material.read]]'
+    }
+  }
+
+  dynamic view refine_stories {
+    title 'Make stories of it'
+    variant sequence
+    product-owner -> product.unfold 'Answer what is still unclear' {
+      notes '[[refine.stories.answer]]'
+    }
+    product.unfold -> gateway 'Write epics and stories' {
+      notes '[[refine.stories.write]]'
+    }
+    product-owner -> product.unfold 'Change and approve them' {
+      notes '[[refine.stories.approve]]'
+    }
+  }
+
+  dynamic view refine_amount {
+    title 'Say what it costs'
+    variant sequence
+    administrator -> product.unfold 'Set how the agency estimates' {
+      notes '[[refine.amount.rules]]'
+    }
+    product-owner -> product.unfold 'Choose what is in the amount' {
+      notes '[[refine.amount.offer]]'
+    }
+    developer -> product.unfold 'Start work on a story' {
+      notes '[[refine.amount.begin]]'
+    }
+  }
+}

@@ -1,0 +1,55 @@
+---
+type: how-to
+audience: [owner, operator, contributor]
+owner: unfold
+last_verified: 2026-12-26
+verified_by: "Written with the implementation: src/refinement/ (files.ts, refiner.ts, desk.ts, routes.ts, model.ts) and public/views/refine.js; test/refinement.test.ts passed and the whole way was walked in Chromium against a stand-in model."
+---
+
+# Turn a prototype into Stories
+
+Use this when you have a clickable prototype and want to know what has to be built and what it costs. Result: Epics and Stories you approved, each with the place in the material it comes from.
+
+## Before you start
+
+An administrator gives Unfold a model of its own. Without one the **Refine** page collects material and does not read it.
+
+```json
+{
+  "refiner": { "baseUrl": "https://litellm.example/v1", "keyEnv": "UNFOLD_REFINER_KEY", "model": "refiner" }
+}
+```
+
+The key is one Unfold uses for nothing else, with its own limit at the gateway: these calls are not in Ploeg's Budgets. [Configuration](configuration.md) lists the other settings. Lower `readChars` for a model with a small context window. The model has to read the language of the material, and does not need to read images or PDF files; what it cannot read is listed as unread.
+
+Everything you hand in goes to that model. Choose one that may see what clients send you.
+
+## Hand in the material
+
+1. Open **Refine** and make a new one. Choose the language the Stories are written in; that is the client's, not yours.
+2. Drop the prototype as a folder or a zip, and everything that was said about it: notes of a conversation, mails (`.eml`), Word, Excel and CSV files, text.
+3. Look at what was left out. Installed packages, generated code, lock files and files that may hold a key never go in.
+4. Press **Read everything**.
+
+## Settle what is unclear
+
+The page now shows what the prototype is for, its screens, what the screens do not show, and what was set aside because nobody asked for it. Put back what does belong in the first version.
+
+Each question has a proposal. Take it, choose another answer, or keep the question for the client. **Go by our proposal for the rest** takes every one that is left. An important question that waits for the client keeps the Stories that lean on it outside the expected amount.
+
+## Work through the Stories
+
+1. Press **Make the stories**. Each Epic appears when it is written. When one fails, the others stay and you can go on with what is missing.
+2. Open a Story. Under **Where this comes from** you read the exact words in the material.
+3. Change the text yourself, or say what is wrong and let the model rewrite it. Either makes a new version.
+4. Approve it, or drop it.
+
+When you change an answer later, the Stories that lean on it are marked. **Bring them up to date** rewrites all of them at once; they need your approval again.
+
+## After that
+
+- [What it costs](estimates.md) is in the next tab, from your own finished work.
+- **Start work** on an approved Story opens the start of a Work Item with its text.
+- Download the Stories as Markdown or CSV for a tracker.
+
+When Unfold restarts while a model is reading, the page says so and waits for you: nothing is asked again by itself.

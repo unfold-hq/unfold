@@ -34,11 +34,12 @@ function billingSecrets(config: AppConfig): string[] {
   return value ? [value, ...value.split(':').filter(part => part.length >= 8)] : [];
 }
 
-/** The configured secret values the workbench never serves: card theme, delivery verifier and publisher, gateway, runtime, bootstrap, Ploeg, token exchange, task source, reports and billing credentials, task source and reports app private keys, every secret remembered while running, the Sentry DSN, the keys of the audit and backup buckets, the ntfy token, the VAPID private key and the Slack bot token and signing secret. */
+/** The configured secret values the workbench never serves: card theme, decider, refiner, delivery verifier and publisher, gateway, runtime, bootstrap, Ploeg, token exchange, task source, reports and billing credentials, task source and reports app private keys, every secret remembered while running, the Sentry DSN, the keys of the audit and backup buckets, the ntfy token, the VAPID private key and the Slack bot token and signing secret. */
 export function knownSecrets(config: AppConfig): string[] {
   return [
     config.cardThemes?.ai ? process.env[config.cardThemes.ai.keyEnv] : undefined,
     config.decider ? process.env[config.decider.keyEnv] : undefined,
+    config.refiner ? process.env[config.refiner.keyEnv] : undefined,
     config.delivery?.verifierTokenEnv ? process.env[config.delivery.verifierTokenEnv] : undefined,
     config.delivery?.publisher ? process.env[config.delivery.publisher.tokenEnv] : undefined,
     config.litellm?.masterKey, config.runtime.password, config.auth.bootstrapPassword,

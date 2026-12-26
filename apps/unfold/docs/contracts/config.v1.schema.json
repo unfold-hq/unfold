@@ -602,6 +602,22 @@
         "requestsPerMinute": { "type": "number", "minimum": 1, "maximum": 60, "default": 8, "description": "Screens allowed per minute." }
       }
     },
+    "refiner": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baseUrl", "model"],
+      "description": "The model that reads a prototype and writes Stories (Refine). Absent, or in demo mode, nothing is read by a model.",
+      "properties": {
+        "baseUrl": { "$ref": "#/$defs/httpUrl", "description": "OpenAI-compatible base URL, such as https://litellm.example/v1." },
+        "keyEnv": { "$ref": "#/$defs/unfoldEnvName", "default": "UNFOLD_REFINER_KEY", "description": "UNFOLD_ environment variable holding Unfold's own virtual key; it must be set, and its budget at the gateway is the most refining can spend." },
+        "model": { "$ref": "#/$defs/modelName", "description": "Model the endpoint serves. A strong one: it reads a whole prototype at once." },
+        "effort": { "enum": ["low", "medium", "high"], "description": "How long the model may think, sent as reasoning_effort. Leave it out for a model that does not take it." },
+        "readChars": { "type": "number", "minimum": 10000, "maximum": 3000000, "default": 400000, "description": "Characters of the prototype one question may hold; four are about one token." },
+        "outputTokens": { "type": "number", "minimum": 2000, "maximum": 128000, "default": 32000, "description": "Tokens one answer may use." },
+        "timeoutSeconds": { "type": "number", "minimum": 30, "maximum": 3600, "default": 600, "description": "How long one answer may take." },
+        "parallel": { "type": "number", "minimum": 1, "maximum": 12, "default": 4, "description": "Questions asked at the same time." }
+      }
+    },
     "runHealth": {
       "type": "object",
       "additionalProperties": false,

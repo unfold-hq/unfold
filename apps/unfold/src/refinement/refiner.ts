@@ -1,0 +1,291 @@
+import { ModelError, type ModelPart, type ModelUse, type StructuredModel } from './model.ts';
+import { aboutText, divisionText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, factsText, outlinePrompt, outlineSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
+import { storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story } from './types.ts';
+
+/** A kept file with its content, as the reader works on it. */
+export type SourceFile = { path: string; origin: MaterialOrigin; kind: MaterialKind; mediaType: string; content: Buffer };
+/** How far a piece of model work is. `latest` is the last thing the model wrote down. */
+export type Progress = (state: { step?: string; done?: number; of?: number; latest?: string }) => void;
+/** What reading the material gives. */
+export type Reading = { facts: Fact[]; essence: Essence; questions: Question[]; unread: SkippedMaterial[] };
+/** What a Story says, without who decided what about it. */
+export type StoryBody = Pick<Story, 'title' | 'role' | 'want' | 'soThat' | 'value' | 'kind' | 'worth' | 'clarity' | 'size' | 'acceptance' | 'outOfScope' | 'systems' | 'covers' | 'evidence' | 'assumes' | 'dependsOn'>;
+export type RefinerSettings = { readChars: number; parallel: number };
+
+const pieceChars = 14_000;
+const mostPictures = 20;
+const epicChars = 120_000;
+type Json = Record<string, unknown>;
+
+const words = (value: unknown, most = 600): string => typeof value === 'string' ? value.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, most) : '';
+const entries = (value: unknown, most: number): Json[] => Array.isArray(value) ? value.filter((entry): entry is Json => Boolean(entry) && typeof entry === 'object' && !Array.isArray(entry)).slice(0, most) : [];
+const texts = (value: unknown, most: number, length = 600): string[] => Array.isArray(value) ? [...new Set(value.map(entry => words(entry, length)).filter(Boolean))].slice(0, most) : [];
+const among = <T extends string>(value: unknown, choices: readonly T[], otherwise: T): T => choices.includes(value as T) ? value as T : otherwise;
+const bare = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/** Checks where the model says it found something: only files that exist, and only words that are really in them. */
+export class Sources {
+  private readonly files: Map<string, SourceFile>;
+  private readonly plain = new Map<string, string>();
+  constructor(files: SourceFile[]) { this.files = new Map(files.map(file => [file.path, file])); }
+
+  private find(path: string): SourceFile | undefined {
+    const exact = this.files.get(path.replace(/^\.?\//, ''));
+    if (exact) return exact;
+    const ending = [...this.files.values()].filter(file => path.length > 3 && file.path.endsWith(`/${path.replace(/^\.?\//, '')}`));
+    return ending.length === 1 ? ending[0] : undefined;
+  }
+
+  has(path: string, quote: string): boolean {
+    const file = this.find(path);
+    const said = bare(quote);
+    if (!file || file.kind !== 'text' || said.length < 4) return false;
+    if (!this.plain.has(file.path)) this.plain.set(file.path, bare(file.content.toString('utf8')));
+    return this.plain.get(file.path)!.includes(said);
+  }
+
+  checked(value: unknown, most = 4): Evidence[] {
+    const found = entries(value, 20).flatMap(entry => {
+      const file = this.find(words(entry.path, 300));
+      const quote = words(entry.quote, 300);
+      return file ? [{ path: file.path, quote: quote && this.has(file.path, quote) ? quote : '' }] : [];
+    });
+    return found.filter((entry, index) => found.findIndex(other => other.path === entry.path && other.quote === entry.quote) === index && (entry.quote || !found.some(other => other.path === entry.path && other.quote))).slice(0, most);
+  }
+
+  fromContext(evidence: Evidence[]): boolean { return evidence.some(({ path, quote }) => this.files.get(path)?.origin === 'context' && (quote || this.files.get(path)?.kind !== 'text')); }
+
+  text(path: string): string | undefined { const file = this.find(path); return file?.kind === 'text' ? file.content.toString('utf8') : undefined; }
+}
+
+const ranks: [RegExp, number][] = [
+  [/(?:^|\/)(readme|agents|claude)[^/]*\.md$/i, 1], [/(?:^|\/)index\.html$/i, 1], [/(?:^|\/)(app|main|router|routes?|navigation|sidebar)\.[a-z]+$/i, 0], [/(?:^|\/)(pages|screens|views|routes|app)\//i, 0],
+  [/(?:^|\/)(types?|models?|schemas?|entities|domain)(?:\/|\.)/i, 1], [/(?:^|\/)(mocks?|data|fixtures|seeds?)(?:\/|\.)/i, 2], [/(?:^|\/)(components|features|modules|layouts?)\//i, 2], [/\.(css|scss)$/i, 6], [/(?:^|\/)[^/]*\.config\.[a-z]+$|(?:^|\/)tsconfig[^/]*\.json$|(?:^|\/)components\.json$/i, 7], [/\.(test|spec|stories)\.[a-z]+$/i, 5],
+];
+const rank = (path: string) => ranks.find(([pattern]) => pattern.test(path))?.[1] ?? 3;
+const tagged = (path: string, text: string) => `<file path="${path.replace(/"/g, '')}">\n${text.replace(/<\/?file\b/gi, '[file')}\n</file>`;
+
+/**
+ * Lays the text files out for one question to the model within `budget` characters: screens and routes first, styling
+ * last. When not everything fits, small files stay whole and the largest are cut, and every cut is named.
+ */
+export function layOut(files: SourceFile[], budget: number): { text: string; cut: SkippedMaterial[] } {
+  const all = files.filter(file => file.kind === 'text').map(file => ({ path: file.path, rank: rank(file.path), text: file.content.toString('utf8') })).sort((a, b) => a.rank - b.rank || a.path.localeCompare(b.path));
+  const cut: SkippedMaterial[] = [];
+  const styling = all.filter(file => file.rank >= 6);
+  const wanted = all.reduce((sum, file) => sum + file.text.length, 0) > budget ? all.filter(file => file.rank < 6) : all;
+  if (wanted !== all) for (const file of styling) cut.push({ path: file.path, why: 'Styling or build settings, left out to make room.' });
+  let left = budget;
+  let share = 0;
+  const bySize = [...wanted].sort((a, b) => a.text.length - b.text.length);
+  bySize.forEach((file, index) => { share = Math.max(share, Math.floor(left / (bySize.length - index))); left -= Math.min(file.text.length, Math.floor(left / (bySize.length - index))); });
+  const text = wanted.map(file => {
+    if (file.text.length <= share) return tagged(file.path, file.text);
+    cut.push({ path: file.path, why: `Read the first ${share.toLocaleString('en-US')} of ${file.text.length.toLocaleString('en-US')} characters.` });
+    return tagged(file.path, `${file.text.slice(0, share)}\n[the rest of this file is left out]`);
+  }).join('\n');
+  return { text, cut };
+}
+
+/** Cuts a long text into pieces of at most {@link pieceChars}, between lines where it can. */
+export function pieces(text: string, size = pieceChars): string[] {
+  const found: string[] = [];
+  let rest = text;
+  while (rest.length > size) {
+    const line = rest.lastIndexOf('\n', size);
+    const at = line > size / 2 ? line + 1 : size;
+    found.push(rest.slice(0, at));
+    rest = rest.slice(at);
+  }
+  return rest.trim() ? [...found, rest] : found;
+}
+
+/** Runs `work` on every item, at most `parallel` at a time, and gives every outcome. */
+export async function together<T, R>(items: T[], parallel: number, work: (item: T) => Promise<R>): Promise<PromiseSettledResult<R>[]> {
+  const results: PromiseSettledResult<R>[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(parallel, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next; next += 1;
+      results[index] = await work(items[index]).then(value => ({ status: 'fulfilled' as const, value }), reason => ({ status: 'rejected' as const, reason }));
+    }
+  }));
+  return results;
+}
+
+const lastWritten = (soFar: string) => { const found = [...soFar.slice(-1500).matchAll(/"(?:title|name|what|ask|says)"\s*:\s*"((?:[^"\\]|\\.)+)"/g)].at(-1)?.[1]; try { return found ? words(JSON.parse(`"${found}"`), 160) : ''; } catch { return ''; } };
+
+function essenceOf(value: Json, sources: Sources): Essence {
+  return {
+    purpose: words(value.purpose, 1500), core: texts(value.core, 10),
+    people: entries(value.people, 20).map(person => ({ name: words(person.name, 100), needs: words(person.needs) })).filter(person => person.name),
+    screens: entries(value.screens, 120).map(screen => ({ name: words(screen.name, 160), does: words(screen.does), evidence: sources.checked(screen.evidence) })).filter(screen => screen.name).map((screen, index) => ({ id: `s-${index + 1}`, ...screen })),
+    hidden: entries(value.hidden, 60).map(entry => ({ what: words(entry.what, 300), why: words(entry.why), evidence: sources.checked(entry.evidence) })).filter(entry => entry.what).map((entry, index) => ({ id: `h-${index + 1}`, ...entry })),
+    setAside: entries(value.setAside, 60).map(entry => ({ what: words(entry.what, 300), why: words(entry.why), evidence: sources.checked(entry.evidence), keep: false })).filter(entry => entry.what).map((entry, index) => ({ id: `x-${index + 1}`, ...entry })),
+  };
+}
+
+function questionsOf(value: Json, sources: Sources): Question[] {
+  return entries(value.questions, 20).map(entry => ({ ask: words(entry.ask), why: words(entry.why), proposal: words(entry.proposal), options: texts(entry.options, 5, 300), weight: among(entry.weight, ['high', 'normal'] as const, 'normal'), evidence: sources.checked(entry.evidence), state: 'open' as const, answer: '', answeredBy: '' }))
+    .filter(entry => entry.ask).sort((a, b) => Number(b.weight === 'high') - Number(a.weight === 'high')).map((entry, index) => ({ id: `q-${index + 1}`, ...entry }));
+}
+
+/** What a Refinement knows that a Story may point at. */
+type Known = { covers: Set<string>; questions: Set<string>; stories: Set<string> };
+const known = (refinement: Refinement): Known => ({
+  covers: new Set([...(refinement.essence?.screens ?? []), ...(refinement.essence?.hidden ?? []), ...(refinement.essence?.setAside.filter(entry => entry.keep) ?? [])].map(entry => entry.id)),
+  questions: new Set(refinement.questions.map(question => question.id)), stories: new Set(refinement.stories.map(story => story.id)),
+});
+
+/** Reads what the model wrote for one Story: lengths bounded, places checked, and only ids that exist. A value counts as the client's own only when the words were found in the context. */
+export function storyBody(entry: Json, id: string, to: Known, sources: Sources): StoryBody {
+  const evidence = sources.checked(entry.evidence);
+  const value = entry.value && typeof entry.value === 'object' ? entry.value as Json : {};
+  return {
+    title: words(entry.title, 200), role: words(entry.role, 120), want: words(entry.want), soThat: words(entry.soThat),
+    value: { outcome: words(value.outcome), basis: value.basis === 'client' && sources.fromContext(evidence) ? 'client' : 'assumed' },
+    kind: among(entry.kind, storyKinds, 'crud'), worth: among(entry.worth, storyWorths, 'should'), clarity: among(entry.clarity, storyClarities, 'partly'), size: among(entry.size, storySizes, 'normal'),
+    acceptance: texts(entry.acceptance, 40), outOfScope: texts(entry.outOfScope, 12), systems: texts(entry.systems, 10, 80), covers: texts(entry.covers, 40, 20).filter(cover => to.covers.has(cover)),
+    evidence, assumes: texts(entry.assumes, 12, 20).filter(question => to.questions.has(question)), dependsOn: texts(entry.dependsOn, 20, 20).filter(story => story !== id && to.stories.has(story)),
+  };
+}
+
+/** Does the reading, dividing, writing and rewriting of a Refinement with a model, and checks everything the model says against the material. */
+export class Refiner {
+  private readonly model: Pick<StructuredModel, 'ask' | 'model'>;
+  private readonly settings: RefinerSettings;
+  private readonly used: (use: ModelUse) => void;
+
+  constructor(model: Pick<StructuredModel, 'ask' | 'model'>, settings: RefinerSettings, used: (use: ModelUse) => void) { this.model = model; this.settings = settings; this.used = used; }
+
+  private async ask(question: Parameters<StructuredModel['ask']>[0]): Promise<Json> {
+    try { const { value, use } = await this.model.ask(question); this.used(use); return value; }
+    catch (error) { if (error instanceof ModelError) this.used(error.use); throw error; }
+  }
+
+  /** Reads the context piece by piece and then the prototype as a whole. A piece that could not be read is named; the rest goes on. */
+  async read(refinement: Refinement, files: SourceFile[], project: string, progress: Progress, signal?: AbortSignal): Promise<Reading> {
+    const sources = new Sources(files);
+    const unread: SkippedMaterial[] = [];
+    const context = files.filter(file => file.origin === 'context');
+    const parts = context.flatMap((file): { file: SourceFile; label: string; part: ModelPart }[] => {
+      if (file.kind === 'pdf') return [{ file, label: '', part: { pdf: { name: file.path.split('/').at(-1)!, content: file.content } } }];
+      if (file.kind === 'picture') return [{ file, label: '', part: { picture: { mediaType: file.mediaType, content: file.content } } }];
+      const cut = pieces(file.content.toString('utf8'));
+      return cut.map((text, index) => ({ file, label: cut.length > 1 ? `, piece ${index + 1} of ${cut.length}` : '', part: { text: tagged(file.path, text) } }));
+    });
+    const of = parts.length + 1;
+    let done = 0;
+    progress({ step: parts.length ? 'context' : 'prototype', done, of });
+    const about = aboutText(refinement, project);
+    const read = await together(parts, this.settings.parallel, async ({ file, label, part }) => {
+      const value = await this.ask({ name: 'facts', system: factsPrompt(refinement.language), schema: factsSchema, signal, parts: [{ text: `${about}\n\nThe piece: ${file.path}${label}` }, part], onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); } });
+      progress({ done: done += 1 });
+      return entries(value.facts, 80).flatMap(entry => {
+        const says = words(entry.says);
+        const quote = words(entry.quote, 300);
+        const proven = file.kind === 'text' && sources.has(file.path, quote);
+        return says && (proven || file.kind !== 'text') ? [{ says, kind: among<FactKind>(entry.kind, ['decided', 'wish', 'later', 'fact'], 'fact'), evidence: [{ path: file.path, quote: proven ? quote : '' }] }] : [];
+      });
+    });
+    const failed = new Map<string, unknown>();
+    read.forEach((result, index) => { if (result.status === 'rejected') failed.set(parts[index].file.path, result.reason); });
+    for (const [path, reason] of failed) {
+      if (!(reason instanceof ModelError) || !['file_refused', 'bad_reply', 'cut_off', 'filtered', 'too_long'].includes(reason.code)) throw reason;
+      unread.push({ path, why: reason.code === 'file_refused' ? 'The model that is set does not take this kind of file. Drop its text instead.' : `Not fully read. ${reason.message}` });
+    }
+    const facts = read.flatMap(result => result.status === 'fulfilled' ? result.value : []).map((fact, index) => ({ id: `f-${index + 1}`, ...fact }));
+    progress({ step: 'prototype', latest: '' });
+    const { text, cut } = layOut(files.filter(file => file.origin === 'prototype'), this.settings.readChars);
+    const pictures = files.filter(file => file.origin === 'prototype' && file.kind === 'picture');
+    const pages = files.filter(file => file.origin === 'prototype' && file.kind === 'pdf');
+    for (const picture of pictures.slice(mostPictures)) unread.push({ path: picture.path, why: `Unfold looks at ${mostPictures} pictures at most.` });
+    const seen: ModelPart[] = [...pictures.slice(0, mostPictures).flatMap((file): ModelPart[] => [{ text: `Picture ${file.path}:` }, { picture: { mediaType: file.mediaType, content: file.content } }]), ...pages.map((file): ModelPart => ({ pdf: { name: file.path, content: file.content } }))];
+    const question = (withFiles: boolean) => ({
+      name: 'essence', system: essencePrompt(refinement.language), schema: essenceSchema, signal, parts: [{ text: [about, factsText(facts), text || 'The prototype has no text files.'].filter(Boolean).join('\n\n') }, ...(withFiles ? seen : [])],
+      onText: (soFar: string) => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
+    });
+    let value: Json;
+    try { value = await this.ask(question(true)); }
+    catch (error) {
+      if (!(error instanceof ModelError) || error.code !== 'file_refused' || (!text && !facts.length)) throw error;
+      for (const file of [...pictures.slice(0, mostPictures), ...pages]) unread.push({ path: file.path, why: 'The model that is set does not take this kind of file.' });
+      value = await this.ask(question(false));
+    }
+    const essence = essenceOf(value, sources);
+    if (!essence.purpose || !(essence.screens.length + essence.hidden.length)) throw new ModelError('nothing_found', 'The model found nothing to build in this material. Check that the prototype itself is in it.');
+    progress({ done: of, latest: '' });
+    return { facts, essence, questions: questionsOf(value, sources), unread: [...unread, ...cut] };
+  }
+
+  /** Divides the work into Epics and Stories that are named but not written out yet. */
+  async divide(refinement: Refinement, files: SourceFile[], project: string, progress: Progress, signal?: AbortSignal): Promise<{ epics: Epic[]; stories: Story[]; files: Map<string, string[]> }> {
+    const essence = refinement.essence!;
+    const paths = files.filter(file => file.kind === 'text' && file.origin === 'prototype').map(file => file.path);
+    const value = await this.ask({
+      name: 'outline', system: outlinePrompt(refinement.language), schema: outlineSchema, signal,
+      parts: [{ text: [aboutText(refinement, project), essenceText(essence), questionsText(refinement.questions), factsText(refinement.facts), `Files of the prototype:\n${paths.slice(0, 600).join('\n')}`].filter(Boolean).join('\n\n') }],
+      onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
+    });
+    const { covers } = known(refinement);
+    const toRead = new Map<string, string[]>();
+    const epics: Epic[] = [];
+    const stories: Story[] = [];
+    for (const entry of entries(value.epics, 40)) {
+      const inside = entries(entry.stories, 60).filter(story => words(story.title));
+      if (!words(entry.title) || !inside.length) continue;
+      const epic: Epic = { id: `e-${epics.length + 1}`, title: words(entry.title, 160), outcome: words(entry.outcome) };
+      epics.push(epic);
+      for (const story of inside) {
+        const id = `st-${stories.length + 1}`;
+        toRead.set(id, texts(story.files, 8, 300));
+        stories.push({ id, epicId: epic.id, title: words(story.title, 200), role: '', want: '', soThat: '', value: { outcome: '', basis: 'assumed' }, kind: among(story.kind, storyKinds, 'crud'), worth: among(story.worth, storyWorths, 'should'), clarity: 'partly', size: 'normal', acceptance: [], outOfScope: [], systems: [], covers: texts(story.covers, 40, 20).filter(cover => covers.has(cover)), evidence: [], assumes: [], dependsOn: [], state: 'proposed', version: 1, outdated: false, written: false, changedBy: '', approvedBy: '', workItemId: '' });
+      }
+    }
+    if (!stories.length) throw new ModelError('nothing_found', 'The model did not divide this into any work. Try again, or set a stronger model.');
+    return { epics, stories, files: toRead };
+  }
+
+  /** Writes the Stories of each Epic that are not written yet, several Epics at a time. `written` gets them as soon as an Epic is done; the errors of Epics that failed come back. */
+  async write(refinement: Refinement, files: SourceFile[], project: string, toRead: Map<string, string[]>, written: (epic: Epic, bodies: Map<string, StoryBody>) => void, progress: Progress, signal?: AbortSignal): Promise<unknown[]> {
+    const sources = new Sources(files);
+    const to = known(refinement);
+    const essence = refinement.essence!;
+    const open = refinement.epics.filter(epic => refinement.stories.some(story => story.epicId === epic.id && !story.written && story.state !== 'left_out'));
+    const about = [aboutText(refinement, project), essenceText(essence), questionsText(refinement.questions), factsText(refinement.facts), `The whole division:\n${divisionText(refinement.epics, refinement.stories)}`].filter(Boolean).join('\n\n');
+    const places = new Map([...essence.screens, ...essence.hidden, ...essence.setAside].map(entry => [entry.id, entry.evidence.map(place => place.path)]));
+    const results = await together(open, this.settings.parallel, async epic => {
+      const mine = refinement.stories.filter(story => story.epicId === epic.id && !story.written && story.state !== 'left_out');
+      const paths = new Set(mine.flatMap(story => [...toRead.get(story.id) ?? [], ...story.covers.flatMap(cover => places.get(cover) ?? [])]));
+      const shown = files.filter(file => file.origin === 'prototype' && [...paths].some(path => file.path === path || file.path.endsWith(`/${path}`)));
+      const value = await this.ask({
+        name: 'stories', system: storiesPrompt(refinement.language), schema: storiesSchema, signal,
+        parts: [{ text: about }, { text: `${layOut(shown, Math.min(epicChars, this.settings.readChars)).text}\n\nWrite out these Stories of ${epic.id} ${epic.title}:\n${mine.map(story => `- ${story.id} ${story.title}`).join('\n')}` }],
+        onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
+      });
+      const bodies = new Map(entries(value.stories, 80).flatMap(entry => {
+        const story = mine.find(candidate => candidate.id === words(entry.id, 20));
+        if (!story) return [];
+        const body = storyBody(entry, story.id, to, sources);
+        return body.title && body.want && body.acceptance.length ? [[story.id, { ...body, covers: story.covers }] as const] : [];
+      }));
+      if (!bodies.size) throw new ModelError('bad_reply', `The model did not write out ${epic.title}. Try again.`);
+      written(epic, bodies);
+    });
+    return results.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
+  }
+
+  /** Rewrites one Story after a remark, or splits it. The first body belongs to the Story itself, the others are new. */
+  async revise(refinement: Refinement, story: Story, remark: string, files: SourceFile[], project: string, progress: Progress, signal?: AbortSignal): Promise<StoryBody[]> {
+    const sources = new Sources(files);
+    const shown = files.filter(file => file.kind === 'text' && story.evidence.some(place => place.path === file.path));
+    const value = await this.ask({
+      name: 'revision', system: revisionPrompt(refinement.language), schema: revisionSchema, signal,
+      parts: [{ text: [aboutText(refinement, project), refinement.essence ? essenceText(refinement.essence) : '', questionsText(refinement.questions), `The whole division:\n${divisionText(refinement.epics, refinement.stories)}`, layOut(shown, 40_000).text, `The Story ${story.id}:\n${storyText(story)}`, `<remark>\n${remark}\n</remark>`].filter(Boolean).join('\n\n') }],
+      onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
+    });
+    const bodies = entries(value.stories, 4).map(entry => storyBody(entry, story.id, known(refinement), sources)).filter(body => body.title && body.want && body.acceptance.length);
+    if (!bodies.length) throw new ModelError('bad_reply', 'The model did not come back with a usable Story. Say it differently, or change the Story yourself.');
+    return bodies;
+  }
+}

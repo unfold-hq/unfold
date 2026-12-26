@@ -6,6 +6,8 @@ import { copyBeforeUpgrade, restoreAtStart } from './backup/restore.ts';
 import { Engine } from './engine.ts';
 import { DemoRuntime } from './runtime/demo.ts';
 import { seedDemoProject } from './demo-project.ts';
+import { seedDemoRefinement } from './demo-refinement.ts';
+import { RefinementStore } from './refinement/store.ts';
 import { OpenCodeRuntime } from './runtime/opencode.ts';
 import { CommandRuntime } from './runtime/command.ts';
 import { WorkspaceManager } from './runtime/workspace.ts';
@@ -31,7 +33,11 @@ export async function createApplication(config: AppConfig, options: { runtimes?:
   const store = new Store(databasePath, storeKeysFromEnvironment());
   const connections = new TrackerConnections(store, config, { enforced: config.tenancy?.enforce === true });
   connections.sync();
-  if (config.mode === 'demo') seedDemoProject(connections.projects, new Date().toISOString());
+  if (config.mode === 'demo') {
+    const at = new Date().toISOString();
+    seedDemoProject(connections.projects, at);
+    seedDemoRefinement(new RefinementStore(store.db), at);
+  }
   const errors = new ErrorReporter(config.errorReports, knownSecrets(config));
   const relay = new WorkerRelay(storedCredentials(store));
   const runtimes = typeof options.runtimes === 'function' ? options.runtimes(relay) : options.runtimes || new Map<RuntimeKind, AgentRuntime>();
