@@ -85,9 +85,7 @@ only when the subscription was saved.
 
 Only an administrator SHALL list, create, change, rotate or delete
 subscriptions. While `tenancy.enforce` is on, the administrator MUST hold an
-Admin Access Role in the subscription's Tenant. The `events.webhooks` flag
-SHALL be evaluated per Tenant and is off by default; while it is off, Unfold
-queues nothing for that Tenant.
+Admin Access Role in the subscription's Tenant.
 
 #### Scenario: An administrator of another Tenant
 

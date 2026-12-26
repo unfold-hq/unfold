@@ -58,11 +58,11 @@ on an allowed Power Automate host. The API MUST NOT show the URL back.
 - **WHEN** a Work Item title contains `[this](https://evil.example)`
 - **THEN** the card shows it as text and carries no link but the one into Unfold
 
-### Requirement: Chat channels are off until their own flag is on
+### Requirement: Chat channels are there only when they can send
 
-Slack and Teams SHALL be available to a person only while `notifications.push`
-and the channel's own flag are on for them. A waiting notice for a channel
-whose flag went off MUST be dropped, not sent.
+Slack SHALL be available to a person only while it is configured, and Teams
+only while its own flag is on for them. A waiting notice for a channel that is
+no longer available MUST be dropped, not sent.
 
 #### Scenario: The Teams flag is off
 

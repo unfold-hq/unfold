@@ -1854,7 +1854,7 @@
         "billing": {
           "type": "object",
           "additionalProperties": false,
-          "description": "One line per accepted Work Item into the Agency's billing tool (system ADR-0006); also behind the billing.export flag. Refused in demo mode.",
+          "description": "One line per accepted Work Item into the Agency's billing tool (system ADR-0006). Refused in demo mode.",
           "properties": {
             "exporter": { "type": "string", "enum": ["simplicate", "file"], "description": "Billing adapter; only its own block below is read." },
             "currency": { "type": "string", "pattern": "^[A-Z]{3}$", "default": "EUR", "description": "ISO 4217 currency of the lines." },

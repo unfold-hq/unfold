@@ -90,7 +90,6 @@ export type SubscriptionView = Subscription & { deliveries: Record<'pending' | '
 export type OutboundOptions = {
   settings?: OutboundEventsSettings;
   tenancy: TenantScope;
-  enabled: (tenant: string) => Promise<boolean>;
   ploeg?: OutboundPloeg;
   ploegTeams?: readonly string[];
   baseUrl?: string;
@@ -160,12 +159,6 @@ export class OutboundEvents {
   /** One round of every source and then of delivery; public so a test can drive it. */
   async tick(): Promise<void> { await this.collectSignOffs(); await this.followPloeg(); await this.dispatch(); }
 
-  private async enabledTenants(tenants: Iterable<string>): Promise<Map<string, boolean>> {
-    const result = new Map<string, boolean>();
-    for (const tenant of new Set(tenants)) result.set(tenant, await this.options.enabled(tenant).catch(() => false));
-    return result;
-  }
-
   private ownerOf(facts: WorkItemFacts | undefined): EventOwner | undefined {
     const owner = this.options.tenancy.workItemOwner(facts?.workItem.target ?? null);
     return owner ? { tenant: owner.tenant, ...(owner.client !== undefined ? { client: owner.client } : {}) } : undefined;
@@ -231,12 +224,11 @@ export class OutboundEvents {
           const built = await this.fromPloeg(entry, cache);
           if (built) events.push({ event: built, source: entry });
         }
-        const enabled = await this.enabledTenants(events.map(entry => entry.event.tenant));
         const at = this.now();
         const next = read.lastCursor;
         queued += this.store.store.transaction(() => {
           let count = 0;
-          for (const { event, source } of events) count += this.store.enqueue(event, at, tenant => enabled.get(tenant) === true) + (this.options.sink?.(event, source, cache.get(source.workItemId), at) ?? 0);
+          for (const { event, source } of events) count += this.store.enqueue(event, at) + (this.options.sink?.(event, source, cache.get(source.workItemId), at) ?? 0);
           this.store.setCursor(cursorName, next, at);
           return count;
         });
@@ -274,11 +266,10 @@ export class OutboundEvents {
         data: { workItem: this.workItemData(facts, workItemId, ''), signOff: { id: change.signOffId, answer: body.answer, state: change.state, headSha: body.headSha, pullRequestUrl: prUrl, attribution: person.attribution === 'proven' ? 'proven' : 'asserted' } },
       }));
     }
-    const enabled = await this.enabledTenants(events.map(entry => entry.tenant));
     const at = this.now();
     return this.store.store.transaction(() => {
       let count = 0;
-      for (const entry of events) count += this.store.enqueue(entry, at, tenant => enabled.get(tenant) === true);
+      for (const entry of events) count += this.store.enqueue(entry, at);
       this.store.dropSignOffChanges(last);
       return count;
     });
@@ -311,9 +302,8 @@ export class OutboundEvents {
         if (!read.nextBefore) break;
         before = read.nextBefore;
       }
-      const enabled = await this.enabledTenants(events.map(entry => entry.tenant));
-      const at = this.now();
-      return this.store.store.transaction(() => events.reduce((count, entry) => count + this.store.enqueue(entry, at, tenant => enabled.get(tenant) === true), 0));
+        const at = this.now();
+      return this.store.store.transaction(() => events.reduce((count, entry) => count + this.store.enqueue(entry, at), 0));
     } finally { this.busy.ledger = false; }
   }
 
@@ -359,14 +349,13 @@ export class OutboundEvents {
     if (!entry || entry.delivery.status !== 'pending') return { done: true };
     const subscription = this.store.subscription(entry.delivery.subscriptionId);
     if (!subscription) return { done: true };
-    if (!subscription.active || !await this.options.enabled(subscription.tenant).catch(() => false)) return { later: this.clock() + 60_000 };
+    if (!subscription.active) return { later: this.clock() + 60_000 };
     return this.attempt(entry.delivery, entry.body, subscription);
   }
 
   /**
    * Sends every delivery that is due, up to 50 per round and 8 at once, through the job queue. A delivery whose
-   * subscription is paused or whose Tenant's flag is off waits a minute and is not counted; turning the subscription
-   * on again wakes it.
+   * subscription is paused waits a minute and is not counted; turning the subscription on again wakes it.
    */
   async dispatch(): Promise<number> { return this.stopped ? 0 : this.jobs.drain(deliveryJob, 50); }
 
@@ -399,10 +388,9 @@ export class OutboundEvents {
   /** The admin API's answer to `GET /api/admin/webhooks`. */
   async list(user: User): Promise<Record<string, unknown>> {
     const tenants = this.options.tenancy.enforced ? (user.memberships ?? []).filter(held => held.kind === 'tenant' && held.role === 'admin').map(held => held.tenant) : [defaultTenant];
-    const enabled = await this.enabledTenants(tenants);
     return {
       demo: this.options.demo === true, sources: { ploeg: Boolean(this.options.ploeg), signOffs: true },
-      tenants: tenants.map(tenant => ({ tenant, enabled: enabled.get(tenant) === true })),
+      tenants: tenants.map(tenant => ({ tenant })),
       eventTypes: eventTypes.map(spec => ({ type: `dev.unfold.${spec.type}`, title: spec.title, summary: spec.summary })),
       allowedPrivateTargets: this.allow.entries,
       subscriptions: this.store.subscriptions().filter(entry => this.administers(user, entry.tenant)).map(entry => this.view(entry)),
@@ -427,7 +415,6 @@ export class OutboundEvents {
       if (!validTenancyId(tenant)) fail(400, 'webhook_scope', 'Name the Tenant as lower-case letters, digits and inner hyphens.');
       if (data.client !== undefined && data.client !== null && !validTenancyId(data.client)) fail(400, 'webhook_scope', 'Name the Client as lower-case letters, digits and inner hyphens, or leave it out for the whole Tenant.');
       if (!this.administers(user, tenant as string)) fail(403, 'forbidden', 'Only an administrator of this Tenant manages its webhooks.');
-      if (!await this.options.enabled(tenant as string).catch(() => false)) fail(409, 'webhooks_off', 'Webhooks are off for this Tenant. An administrator turns them on with the events.webhooks flag.');
       const description = data.description === undefined ? '' : typeof data.description === 'string' && data.description.length <= 200 ? data.description.trim() : fail(400, 'webhook_description', 'A description is at most 200 characters.');
       const url = await this.target(data.url);
       const types = this.types(data.types);

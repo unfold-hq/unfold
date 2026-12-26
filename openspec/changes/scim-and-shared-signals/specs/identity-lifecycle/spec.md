@@ -52,10 +52,10 @@ without acting on it.
 
 ### Requirement: Both parts are off by default
 
-`/scim/v2` and `/ssf/events` SHALL answer 404 while their flag is off or their
-`identity` settings are absent.
+`/scim/v2` and `/ssf/events` SHALL answer 404 while their `identity` settings
+are absent, and `/ssf/events` also while the Shared Signals flag is off.
 
 #### Scenario: A fresh install
 
-- **WHEN** a workbench starts without the flags turned on
+- **WHEN** a workbench starts without `identity` settings
 - **THEN** a SCIM or SET request is 404 and changes nothing

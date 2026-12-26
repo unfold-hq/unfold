@@ -77,7 +77,6 @@ model {
           certainty 'observed'
           source 'unfold:apps/unfold/src/linked-conversation.ts#read'
           test 'unfold:apps/unfold/test/linked-conversation.test.ts#"through the API the owner reads what their plugin relays, nobody else does, and nothing of it is stored"'
-          changes-with 'linked.split-page'
         }
       }
 

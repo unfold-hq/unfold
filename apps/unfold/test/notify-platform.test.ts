@@ -33,7 +33,7 @@ function fixture(options: { platforms?: Record<string, Platform>; demo?: boolean
   const view: { platform: Platform; per: Record<string, Platform>; fails: boolean } = { platform: {}, per: options.platforms ?? {}, fails: false };
   const settings = notificationSettings({ ntfy: { server: 'https://ntfy.example.org' } });
   const make = () => new Notifications(store, {
-    settings, demo: options.demo, baseUrl: 'https://unfold.example.org', clock: () => clock.now, enabled: async () => true, canRead: () => true,
+    settings, demo: options.demo, baseUrl: 'https://unfold.example.org', clock: () => clock.now, canRead: () => true,
     platform: async user => { if (view.fails) throw new Error('unreadable'); return reading(view.per[user.id] ?? view.platform); },
     channels: [new NtfyChannel(new NotifyStore(store), settings.ntfy, transport, {})],
   });

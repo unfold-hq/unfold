@@ -60,7 +60,7 @@ The page lists every account with its role, where it is signed in and which noti
    }
    ```
 
-3. Turn the flags on in the flag document ([feature flags](feature-flags.md)): `identity.scim` and `identity.shared-signals`.
+3. For Shared Signals, turn the `identity.shared-signals` flag on in the flag document ([feature flags](feature-flags.md)). SCIM works as soon as it is configured.
 
 | Setting | Meaning |
 | --- | --- |
@@ -107,7 +107,7 @@ When a Group changes, each member whose Groups changed gets their memberships re
 
 An Agency's own identity provider, such as Entra ID or Okta, pushes its people straight to Unfold with a token of its Tenant, without going through the sign-in broker ([ADR 0059](../adrs/0059-the-identity-provider-provisions-and-deprovisions-people-through-scim-and-pushed-shared-signals.md#amendment-2026-11-27-each-tenants-identity-provider-pushes-scim-straight-to-unfold)). The URL is the same `/scim/v2`; the token decides the Tenant.
 
-1. The operator configures `identity.scim` (a `tokenEnv` is optional) and turns on the `identity.scim` flag for the Tenant. A Tenant's token is evaluated against the flag for its own Tenant.
+1. The operator configures `identity.scim` (a `tokenEnv` is optional).
 2. A Tenant administrator opens **Settings → SCIM provisioning** (`#settings/scim`) and chooses **Issue token**, or calls `POST /api/admin/scim/tenants/{tenant}/token` from a browser session. Unfold shows the token (`unfold_scim_…`) once and keeps only its SHA-256 hash. **New token** replaces it, and the old one stops working at once; **Withdraw** removes it.
 3. The administrator pastes the SCIM base URL and the token into the identity provider.
 

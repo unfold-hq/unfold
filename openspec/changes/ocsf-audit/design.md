@@ -42,8 +42,8 @@ confirmation. ADR-0017 makes the Tenant the boundary of what a person sees.
   exist in 1.9.0 only through the AI Operation profile, and Web Resources
   Activity has `actor` only through the Host profile, so records that use them
   declare those profiles.
-- **Export is a flag per Tenant.** `audit.export` is evaluated with the
-  Tenant in the context, so one Tenant can stream to its SIEM before another.
+- **Export follows the endpoint.** Records leave as OTLP logs once an endpoint
+  is configured; administrators read their own Tenant's records at any time.
 
 ## Open Questions
 

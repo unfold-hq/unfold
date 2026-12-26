@@ -370,7 +370,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const jobs = new JobWorker(new JobQueue(store));
   const trackerConnections = connections ?? new TrackerConnections(store, config, { enforced: config.tenancy?.enforce === true });
   if (!connections) trackerConnections.sync();
-  const audit = new AuditTrail({ store, jobs, settings: config.audit, config, owner: path => trackerConnections.ownerOf(path), exportEnabled: tenant => flags.getBooleanValue('audit.export', false, { targetingKey: `tenant:${tenant}`, tenantId: tenant, mode: config.mode }), schedule: true });
+  const audit = new AuditTrail({ store, jobs, settings: config.audit, config, owner: path => trackerConnections.ownerOf(path), schedule: true });
   const auth = new Auth(store, config);
   auth.onFamilyRevoked = signIns => { for (const signIn of signIns) agentHost?.revokeSignIn(signIn); };
   const ploeg = new PloegClient(withReaderTeams(config), ploegCompatibility);
@@ -490,35 +490,29 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   agentHost?.useChat(new ChatService(chatAuthority, chatTools, { demo: config.mode === 'demo', gatewayUrl: config.litellm?.baseUrl, secrets }));
   const flags = new FeatureFlags({ registry: loadRegistry(), settings: config.flags ?? { document: {}, unknown: [] }, store });
   flags.watch();
-  const storedRepositories = async (): Promise<boolean> => {
-    const on = await flags.getBooleanValue('repositories.stored', false, { targetingKey: `tenant:${defaultTenant}`, tenantId: defaultTenant, mode: config.mode });
-    trackerConnections.joinStoredRepositories(on);
-    return on;
-  };
-  const storedRepositoryWrites = async (): Promise<void> => { if (!await storedRepositories()) fault(404, 'repositories_off', 'Adding repositories from the screen is off: turn on the repositories.stored flag.'); };
-  void storedRepositories();
   const usesRepository = (id: string) => trackerConnections.sources().filter(source => source.repositoryId === id).map(source => source.name);
   const github = new GithubConnections({
-    db: store.db, store, ploeg, steps: onboarding, repositories: trackerConnections.repositories, stored: storedRepositories, usedBy: usesRepository,
+    db: store.db, store, ploeg, steps: onboarding, repositories: trackerConnections.repositories, usedBy: usesRepository,
     audit: (user, fact) => audit.record({ actor: auditActor(user), tenants: [defaultTenant], fact: { kind: 'entity', action: fact.action, entity: { type: fact.type, uid: fact.uid, name: fact.name, ...(fact.data ? { data: fact.data } : {}) }, outcome: 'success' } }),
     baseUrl: config.baseUrl, pinned: pinnedRelease(), plan: ploegSteps,
   });
   const gitlab = new GitlabConnections({
-    db: store.db, store, ploeg, steps: onboarding, repositories: trackerConnections.repositories, stored: storedRepositories, usedBy: usesRepository,
+    db: store.db, store, ploeg, steps: onboarding, repositories: trackerConnections.repositories, usedBy: usesRepository,
     audit: (user, fact) => audit.record({ actor: auditActor(user), tenants: [defaultTenant], fact: { kind: 'entity', action: fact.action, entity: { type: fact.type, uid: fact.uid, name: fact.name, ...(fact.data ? { data: fact.data } : {}) }, outcome: 'success' } }),
     gitlabUrl: config.links?.gitlab?.baseUrl ?? 'https://gitlab.com', application: connectionApplication(config), pinned: pinnedRelease(), plan: ploegSteps,
   });
   const maintainers = new RepositoryMaintainers({ links, forges: [github, gitlab] });
-  const projectSetup = new ProjectSetup({ desk: projectDesk, links: trackerConnections, ploeg, targets, steps: onboarding, maintainers, guide: readinessPrepare, forges: [github, gitlab], trackers: [clickup], joinRepositories: async () => { await storedRepositories(); trackerConnections.sync(); }, addsRepositories: storedRepositories });
+  const projectSetup = new ProjectSetup({ desk: projectDesk, links: trackerConnections, ploeg, targets, steps: onboarding, maintainers, guide: readinessPrepare, forges: [github, gitlab], trackers: [clickup], joinRepositories: () => trackerConnections.sync() });
   const claudeRoutines = new ClaudeRoutines({ ploeg, steps: onboarding, store });
   const screenTools = (user: User) => Promise.all([github.tool(user), gitlab.tool(user), clickup.tool(user)]);
   onboarding.useTools(screenTools);
   const connectionWatch = new ConnectionWatch(screenTools);
   const repairableBy = (user: User, broken: BrokenConnection): BrokenConnection => onboarding.manages(user) ? broken : { ...broken, href: null };
   onboarding.useStepLines((manage, context) => ({ ...clickup.lines(manage), ...gitlab.lines(github.lines(manage, context), manage), 'connect-claude': claudeRoutines.line(context.user) }));
-  const lifecycle = new IdentityLifecycle({ config, store, auth, agentHost, proof, enabled: (flag, tenant = defaultTenant) => flags.getBooleanValue(flag, false, { targetingKey: `tenant:${tenant}`, tenantId: tenant, mode: config.mode }) });
+  const sharedSignalsEnabled = () => flags.getBooleanValue('identity.shared-signals', false, { targetingKey: `tenant:${defaultTenant}`, tenantId: defaultTenant, mode: config.mode });
+  const lifecycle = new IdentityLifecycle({ config, store, auth, agentHost, proof, signalsEnabled: sharedSignalsEnabled });
   if (oidc) oidc.provisioned = person => lifecycle.tenantProvisioned(person);
-  const scimAdmin = new ScimAdministration({ accounts: identityAccounts(store.db), store, configured: Boolean(config.identity?.scim && config.auth.oidc), installationToken: Boolean(config.identity?.scim?.tokenEnv), ...(config.identity?.scim?.userIdClaim ? { userIdClaim: config.identity.scim.userIdClaim } : {}), enforced: tenants.enforced, enabled: tenant => flags.getBooleanValue('identity.scim', false, { targetingKey: `tenant:${tenant}`, tenantId: tenant, mode: config.mode }), location: `${(config.baseUrl ?? '').replace(/\/+$/, '')}${scimBase}` });
+  const scimAdmin = new ScimAdministration({ accounts: identityAccounts(store.db), store, configured: Boolean(config.identity?.scim && config.auth.oidc), installationToken: Boolean(config.identity?.scim?.tokenEnv), ...(config.identity?.scim?.userIdClaim ? { userIdClaim: config.identity.scim.userIdClaim } : {}), enforced: tenants.enforced, location: `${(config.baseUrl ?? '').replace(/\/+$/, '')}${scimBase}` });
   const flagContext = (user: User): FlagContext => {
     const choices = store.flagChoices(user.id);
     return { targetingKey: user.id, userId: user.id, role: user.role, tenantId: defaultTenant, mode: config.mode, teams: [...teamsGiven(config.ploeg, user)], labs: Object.keys(choices).filter(key => choices[key]), labsOff: Object.keys(choices).filter(key => !choices[key]) };
@@ -546,8 +540,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     judging: async (user, team) => Boolean(runJudge) && await judgeEnabled(user, team),
     expectations: pinnedExpectations,
   });
-  const courseAlertsEnabled = (team: string) => flags.getBooleanValue('runs.course-alerts', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team });
-  const courseAlerts = new CourseAlerts(store, ploeg, runCourses, { demo: askDemo, enabled: courseAlertsEnabled, told: since => notifications.store.toldOffCourse(since), record: recordWork, secrets });
+  const courseAlerts = new CourseAlerts(store, ploeg, runCourses, { demo: askDemo, told: since => notifications.store.toldOffCourse(since), record: recordWork, secrets });
   const economicsOf = async (user: User, window: EconomicsWindow, fresh = false) => readDeliveryEconomics(ploeg, { window, teams: (await ploeg.teams(user, fresh)).map(team => team.id), reaches: facts => tenants.reachesWorkItem(user, facts.workItem.target), fresh });
   const weekOf = async (user: User) => {
     const [economics, { totals }] = await Promise.all([economicsOf(user, '7d'), ploeg.summary(user, '7d')]);
@@ -557,11 +550,11 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const lookFirst = new LookFirstService({ detail: (user, id) => ploeg.detail(user, id), personNotes: detail => ploeg.personNotes(detail), workItemFacts: id => ploeg.workItemFacts(id), factsSince: async (team, since) => (await ploeg.factsPage({ team, since, limit: 25 })).facts, waitingBeside: (user, detail) => ploeg.waitingBeside(user, detail), course: async (user, id) => courseAlerts.on(await runCourses.course(user, id)) }, { demo: askDemo, repositories: config.cards?.rules?.repositories });
   const wording = new WordingService({ detail: (user, id) => ploeg.detail(user, id), personNotes: detail => ploeg.personNotes(detail), workItemFacts: id => ploeg.workItemFacts(id) }, links, { demo: askDemo, repositories: config.cards?.rules?.repositories });
   const tripwireHits = new TripwireService(store, ploeg, { demo: askDemo, connected: tripwireConnected, decider: decider?.identity ?? null, enabled: async team => await tripwireEnabled(team) || await progressEnabled(team), record: recordWork });
-  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', enabled: user => flags.getBooleanValue('notifications.push', false, flagContext(user)), flagOn: (user, flag) => flags.getBooleanValue(flag, false, flagContext(user)), permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm), audit: audit.changesFor(user), notices: notifications.standing(), backup: backups.news() }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), teams: async user => (await ploeg.teams(user)).map(({ id }) => ({ team: id, reads: person => ploeg.allows(person, id) })), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, priority: async (user, id) => (await ploeg.detail(user, id)).item.priority, ...(config.productEvents === false ? {} : { arrived: noticeArrived }), ...(config.ploeg && !ploeg.isDemo ? { week: weekOf, waiting: waitingOf } : {}), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, preparedStarts, ...(config.ploeg && !ploeg.isDemo ? { ploeg, projects: projectSetup, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
+  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', flagOn: (user, flag) => flags.getBooleanValue(flag, false, flagContext(user)), permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm), audit: audit.changesFor(user), notices: notifications.standing(), backup: backups.news() }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), teams: async user => (await ploeg.teams(user)).map(({ id }) => ({ team: id, reads: person => ploeg.allows(person, id) })), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, priority: async (user, id) => (await ploeg.detail(user, id)).item.priority, ...(config.productEvents === false ? {} : { arrived: noticeArrived }), ...(config.ploeg && !ploeg.isDemo ? { week: weekOf, waiting: waitingOf } : {}), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, preparedStarts, ...(config.ploeg && !ploeg.isDemo ? { ploeg, projects: projectSetup, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
   const people = new People({
     store, accounts: identityAccounts(store.db), administration: new AccountAdministration(store, { revocation: lifecycle.revocation }), enforced: tenants.enforced,
     singleSignOn: Boolean(config.auth.oidc), sessionHours: config.auth.sessionHours,
-    providerReports: async user => (Boolean(config.identity?.sharedSignals) && await flags.getBooleanValue('identity.shared-signals', false, { targetingKey: `tenant:${defaultTenant}`, tenantId: defaultTenant, mode: config.mode })) || await scimAdmin.reports(user),
+    providerReports: async user => (Boolean(config.identity?.sharedSignals) && await sharedSignalsEnabled()) || await scimAdmin.reports(user),
     noticesTo: userId => notifications.reachedOn(userId),
     alerted: async user => (await notifications.platformAudience(user))?.told,
     unlink: async userId => { for (const provider of linkProviders()) await links?.revoke(provider, userId); },
@@ -606,13 +599,12 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   });
   const coordinationDesk = new CoordinationDesk({ store: coordination, demo: askDemo, answers: answersFound, projects: projectDesk, reads: (user, id) => mayRead(() => ploeg.detail(user, id)), name: id => store.getUser(id)?.name ?? id });
   const mcpEvents = new McpEvents(store, { jobs, settings: config.outboundEvents, tenancy: tenants, enabled: user => flags.getBooleanValue('mcp.events', false, flagContext(user)), allowsTeam: (user, team) => ploeg.allows(user, team), findUser: mcpPerson, baseUrl: config.baseUrl });
-  const outbound = new OutboundEvents(store, { jobs, settings: config.outboundEvents, tenancy: tenants, enabled: tenant => flags.getBooleanValue('events.webhooks', false, { targetingKey: `tenant:${tenant}`, tenantId: tenant, mode: config.mode }), ...(config.ploeg && !ploeg.isDemo ? { ploeg, ploegTeams: config.ploeg.teams } : {}), baseUrl: config.baseUrl, calendar: config.acceptanceCalendar, demo: config.mode === 'demo', sink: (event, source, facts, at) => mcpEvents.sink(event, source, facts, at) });
+  const outbound = new OutboundEvents(store, { jobs, settings: config.outboundEvents, tenancy: tenants, ...(config.ploeg && !ploeg.isDemo ? { ploeg, ploegTeams: config.ploeg.teams } : {}), baseUrl: config.baseUrl, calendar: config.acceptanceCalendar, demo: config.mode === 'demo', sink: (event, source, facts, at) => mcpEvents.sink(event, source, facts, at) });
   outbound.start();
   mcpEvents.start();
   const tenantExports = new TenantExports({
     config, store, application: { name: 'unfold', version: applicationVersion },
     secrets: [...secrets, ...(config.repositories ?? []).flatMap(entry => entry.access?.password ? [entry.access.password] : [])],
-    enabled: user => flags.getBooleanValue('tenant.export', false, flagContext(user)),
     flagDocument: () => flags.exportDocument(),
     ...(config.ploeg && !ploeg.isDemo ? {
       deliveryLedger: async (user: User) => ({ window: '30d', rows: (await readDeliveryLedger(ploeg, { window: '30d', teams: (await ploeg.teams(user)).map(team => team.id), calendar: config.acceptanceCalendar })).rows }),
@@ -625,7 +617,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     ...(config.billing && billingDefinition ? { settings: config.billing, definition: billingDefinition, exporter: billingDefinition.create(config.billing.options, { fetch, env: process.env, dataDir: config.dataDir, timeoutMs: 20_000 }) } : {}),
     ...(config.ploeg && !ploeg.isDemo ? { facts: ploeg } : {}),
     tenants, calendar: config.acceptanceCalendar, demo: config.mode === 'demo', markups: linkedUsage.markups,
-    enabled: tenant => flags.getBooleanValue('billing.export', false, { targetingKey: `tenant:${tenant}`, tenantId: tenant, mode: config.mode }),
   });
   jobs.start();
   ploeg.useRarity(user => rarityShown(config.cards?.rules?.rarity, () => flags.getBooleanValue('cards.rarity', false, flagContext(user))));
@@ -1006,13 +997,12 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         if (path === '/api/onboarding/github/targets') {
           if (method !== 'POST') fault(405, 'method', 'Check or register a repository with POST.');
           const outcome = await github.register(user, await body(req));
-          if (outcome.repository) { await storedRepositories(); trackerConnections.sync(); }
+          if (outcome.repository) trackerConnections.sync();
           return json(res, outcome.repository ? 201 : 200, sanitize(outcome));
         }
         const githubAdded = path.match(/^\/api\/onboarding\/github\/targets\/([a-z0-9][a-z0-9-]{0,63})$/);
         if (githubAdded) {
           if (method !== 'DELETE') fault(405, 'method', 'Remove a repository with DELETE.');
-          await storedRepositoryWrites();
           const removed = await github.unregister(user, githubAdded[1]);
           trackerConnections.sync();
           return json(res, 200, removed);
@@ -1058,13 +1048,12 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         if (path === '/api/onboarding/gitlab/targets') {
           if (method !== 'POST') fault(405, 'method', 'Check or register a GitLab project with POST.');
           const outcome = await gitlab.register(user, await body(req));
-          if (outcome.repository) { await storedRepositories(); trackerConnections.sync(); }
+          if (outcome.repository) trackerConnections.sync();
           return json(res, outcome.repository ? 201 : 200, sanitize(outcome));
         }
         const gitlabAdded = path.match(/^\/api\/onboarding\/gitlab\/targets\/([a-z0-9][a-z0-9-]{0,63})$/);
         if (gitlabAdded) {
           if (method !== 'DELETE') fault(405, 'method', 'Remove a GitLab project with DELETE.');
-          await storedRepositoryWrites();
           const removed = await gitlab.unregister(user, gitlabAdded[1]);
           trackerConnections.sync();
           return json(res, 200, removed);
@@ -1079,7 +1068,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           if (method === 'DELETE') return json(res, 200, sanitize(await claudeRoutines.remove(user, claudeRoutine[1])));
           fault(405, 'method', 'Connect your Claude routine for a Team with PUT, or remove it with DELETE.');
         }
-        if (method === 'GET' && path === '/api/onboarding') { await storedRepositories(); if (onboarding.manages(user)) await clickup.refresh(user).catch(() => undefined); return json(res, 200, sanitize(await onboarding.checklist(user, url.searchParams.get('refresh') === '1'))); }
+        if (method === 'GET' && path === '/api/onboarding') { if (onboarding.manages(user)) await clickup.refresh(user).catch(() => undefined); return json(res, 200, sanitize(await onboarding.checklist(user, url.searchParams.get('refresh') === '1'))); }
         if (method === 'GET' && path === '/api/bootstrap') return json(res, 200, sanitize({
           user, mode: config.mode, version: applicationVersion, onboarding: onboarding.landing(user), sharedExecution: Boolean(config.execution), agentHost: Boolean(agentHost), deliveryRepositories: config.delivery?.policies.map(policy => policy.repositoryId) ?? [], deliveryPublisher: Boolean(config.delivery?.publisher), gateway: config.litellm ? new URL(config.litellm.baseUrl).host : undefined,
           gatewayPolicy: config.gatewayPolicy ?? null,
@@ -1219,15 +1208,15 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           fault(405, 'method', 'Change a task source with PATCH or remove it with DELETE.');
         }
         if (path === '/api/repositories') {
-          if (method === 'GET') { await storedRepositories(); return json(res, 200, sanitize({ repositories: trackerConnections.repositories.list(user), manageTenants: trackerConnections.managedTenants(user) })); }
-          if (method === 'POST') { await storedRepositoryWrites(); const repository = trackerConnections.repositories.create(user, await body(req)); trackerConnections.sync(); res.setHeader('Location', `/api/repositories/${repository.id}`); return json(res, 201, sanitize({ repository })); }
+          if (method === 'GET') return json(res, 200, sanitize({ repositories: trackerConnections.repositories.list(user), manageTenants: trackerConnections.managedTenants(user) }));
+          if (method === 'POST') { const repository = trackerConnections.repositories.create(user, await body(req)); trackerConnections.sync(); res.setHeader('Location', `/api/repositories/${repository.id}`); return json(res, 201, sanitize({ repository })); }
           fault(405, 'method', 'List stored repositories with GET and add one with POST.');
         }
         const repositoryRoute = path.match(/^\/api\/repositories\/([a-z0-9][a-z0-9-]{0,63})$/);
         if (repositoryRoute) {
           const repositoryId = repositoryRoute[1];
-          if (method === 'PATCH') { await storedRepositoryWrites(); const repository = trackerConnections.repositories.update(user, repositoryId, await body(req)); trackerConnections.sync(); return json(res, 200, sanitize({ repository })); }
-          if (method === 'DELETE') { await storedRepositoryWrites(); trackerConnections.repositories.remove(user, repositoryId, usesRepository); trackerConnections.sync(); return json(res, 200, { removed: repositoryId }); }
+          if (method === 'PATCH') { const repository = trackerConnections.repositories.update(user, repositoryId, await body(req)); trackerConnections.sync(); return json(res, 200, sanitize({ repository })); }
+          if (method === 'DELETE') { trackerConnections.repositories.remove(user, repositoryId, usesRepository); trackerConnections.sync(); return json(res, 200, { removed: repositoryId }); }
           fault(405, 'method', 'Change a stored repository with PATCH or remove it with DELETE.');
         }
         if (isBoardRoute(path)) {

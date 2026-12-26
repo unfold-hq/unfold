@@ -756,7 +756,7 @@ The public Request intake.
 
 ### `billing`
 
-One line per accepted Work Item into the Agency's billing tool (system ADR-0006); also behind the billing.export flag. Refused in demo mode.
+One line per accepted Work Item into the Agency's billing tool (system ADR-0006). Refused in demo mode.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |

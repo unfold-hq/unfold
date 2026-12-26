@@ -49,8 +49,7 @@ model {
           certainty 'observed'
           source 'unfold:apps/unfold/src/notify/preferences.ts#parsePreferences'
           test 'unfold:apps/unfold/test/notifications.test.ts#"quiet hours hold a notice until they end, in the person\"'
-          behind 'notifications.push'
-          changes-with ['notifications.slack', 'notifications.teams']
+          changes-with 'notifications.teams'
         }
       }
 
@@ -67,7 +66,6 @@ model {
         metadata {
           certainty 'implemented'
           source 'unfold:apps/unfold/src/notify/service.ts#attempt'
-          behind 'notifications.push'
           changes-with 'mcp.events'
         }
       }
@@ -78,7 +76,6 @@ model {
           certainty 'observed'
           source 'unfold:apps/unfold/src/notify/service.ts#collectOver'
           test 'unfold:apps/unfold/test/notifications.test.ts#"a notice leaves the phone once a colleague dealt with it, and the others stay"'
-          behind 'notifications.push'
         }
       }
     }
@@ -154,7 +151,6 @@ model {
         metadata {
           certainty 'implemented'
           source 'unfold:apps/unfold/src/run-health/alerts.ts#settle'
-          behind 'runs.course-alerts'
           changes-with 'runs.progress-checks'
         }
       }

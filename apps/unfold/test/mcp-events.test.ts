@@ -221,7 +221,7 @@ function harness(store: Store, w: World, mcp: McpEvents, world: { events: PloegE
     workItemFacts: async id => { const found = world.facts.get(id); if (!found) throw Object.assign(new Error('nope'), { status: 404 }); return found; },
     factsPage: async () => ({ facts: [], nextBefore: null }),
   };
-  return new OutboundEvents(store, { tenancy, enabled: async () => false, ploeg, clock: () => w.now.value, random: () => 0.5, transport: async () => ({ status: 500 }), sink: (event, source, found, at) => mcp.sink(event, source, found, at) });
+  return new OutboundEvents(store, { tenancy, ploeg, clock: () => w.now.value, random: () => 0.5, transport: async () => ({ status: 500 }), sink: (event, source, found, at) => mcp.sink(event, source, found, at) });
 }
 
 const ploegEvent = (id: string, action: string, workItemId: string, team: string, detail: Json = {}): PloegEvent => ({ id, at: '2026-10-30T10:05:00Z', actor: 'ploeg', action, workItemId, team, detail });

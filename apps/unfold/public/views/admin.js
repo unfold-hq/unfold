@@ -5,7 +5,6 @@ import { count, dateTime, plural, relativeWords } from '../core/format.js';
 import { icon } from '../core/icons.js';
 import { badge, button, callout, disclosure, emptyState, skeleton, table, timeAt } from '../core/ui.js';
 import { failureCallout, failureOf } from '../core/failure.js';
-import { enabled } from '../core/flags.js';
 import { shell } from '../shell.js';
 import { confirmAction } from './dialogs.js';
 
@@ -203,7 +202,6 @@ function exportRow(job) {
 }
 
 function exportBody() {
-  if (!enabled('tenant.export') || view.exportsError?.code === 'tenant_export_off') return callout({ tone: 'neutral', title: 'Tenant export is off', body: '<p>Turn on the <code>tenant.export</code> flag on the <a href="#settings/labs">Labs</a> page to export everything Unfold holds for a Tenant.</p>' });
   if (view.exportsError && !view.exports) return failureCallout({ title: 'Could not read your exports', failure: view.exportsError, action: 'admin-exports-refresh' });
   if (!view.exports) return skeleton({ rows: 2, variant: 'table' });
   const running = view.exports.some(job => job.state === 'running');
@@ -249,7 +247,6 @@ async function backUpNow() {
 }
 
 async function loadExports() {
-  if (!enabled('tenant.export')) return;
   try { view.exports = (await api('/api/admin/tenant-exports')).exports; view.exportsError = null; }
   catch (error) { if (error.status !== 401) view.exportsError = failureOf(error); }
 }

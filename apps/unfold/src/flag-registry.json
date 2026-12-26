@@ -145,22 +145,6 @@
         "excludes": ["now.clear-page"]
       }
     },
-    "linked.split-page": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "targeting": { "$ref": "labs-choice" },
-      "metadata": {
-        "kind": "release",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-25",
-        "expires": "2027-03-01",
-        "title": "Agent session page in two columns",
-        "description": "Lays out the page of one of your agent sessions by what you do on it. A head says its state, when it was last heard, where it works, its Work Items, its API-price estimate and how to resume it. Below, wide pages put what you act on (tool prompts waiting for you, Messages, and one Hand to Ploeg card to let Ploeg finish a Work Item or start a new one) on the left, and Work Items, Telemetry, Commits and Details on the right. Narrow pages stack them in that order.",
-        "client": true,
-        "labs": true
-      }
-    },
     "teams.builder": {
       "state": "ENABLED",
       "variants": { "on": true, "off": false },
@@ -193,20 +177,6 @@
         "labs": true
       }
     },
-    "repositories.stored": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "on",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-11-17",
-        "title": "Repositories added from the screen",
-        "description": "Lets administrators add, change and remove repositories from the screen, as part of a project or with POST, PATCH and DELETE /api/repositories, and lets those stored repositories join the repositories the workbench uses: task sources, hand-off, sessions and the Tenant checks. While it is off, those routes answer 404 repositories_off, stored repositories stay in the database marked off and nothing uses them. Evaluated for the default Tenant at start-up and on each request to /api/repositories.",
-        "client": false,
-        "labs": false
-      }
-    },
     "cards.health.judge": {
       "state": "ENABLED",
       "variants": { "on": true, "off": false },
@@ -217,20 +187,6 @@
         "created": "2026-10-18",
         "title": "Run health judge",
         "description": "Lets a model judge whether a running Run is still working on its Work Item, as a Ploeg Ask paid from the Team's Ask Allowance, on Hetzner's free EU-hosted inference only. Shadow only: the verdict can raise a Run's health badge, never lower it, and never stops, requeues, steers or grades a Run. Evaluated per Team: the context carries the Run's team.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "identity.scim": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-30",
-        "title": "SCIM provisioning",
-        "description": "Serves the SCIM 2.0 service provider at /scim/v2 for the identity provider, with the bearer token identity.scim.tokenEnv names or a token a Tenant administrator issued for one Tenant: Users and Groups, where a Group named unfold/<tenant>/<role> or unfold/<tenant>/client/<client>, or one the Tenant mapped, grants that membership. A Tenant's token reaches only that Tenant; while a Tenant has one, its memberships come from SCIM only, not from sign-in groups, and a person it provisioned whose sign-in entitles no role signs in as viewer. Deactivating or deleting a User turns the account off and ends every browser session, editor credential, Agents-window token and kept sign-in at once; under a Tenant's token only for a User linked by the identity provider's user id whose person is in no other Tenant, and otherwise only that Tenant's memberships go. While off, /scim/v2 answers 404. Evaluated for the default Tenant with the installation token, and for the token's Tenant otherwise.",
         "client": false,
         "labs": false
       }
@@ -305,76 +261,6 @@
         "labs": false
       }
     },
-    "audit.export": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-30",
-        "title": "Audit export",
-        "description": "Lets a Tenant's OCSF security audit leave Unfold: as OTLP logs to UNFOLD_AUDIT_OTLP_URL, and as NDJSON from GET /api/admin/audit for the Tenant's administrators. Recording, retention and chain verification run whatever the flag says. Evaluated per Tenant: the context carries tenantId, with targetingKey tenant:<id>.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "tenant.export": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-30",
-        "title": "Tenant export",
-        "description": "Lets an administrator export everything Unfold holds for a Tenant as one bundle (system ADR-0050 rule 6): a gzip-compressed tar of JSON Lines, one file per entity, a JSON Schema per entity and a manifest with row counts and SHA-256 checksums. No secrets are exported. The export runs as a background job and its download expires after 24 hours. Browser sign-in only, on Settings › Administration; every start, download and deletion is logged and kept as an Action Record.",
-        "client": true,
-        "labs": false
-      }
-    },
-    "billing.export": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-30",
-        "title": "Bill accepted Work Items in the Agency's tool",
-        "description": "Writes one line per accepted Work Item (merged, approved or silent, system ADR-0006), and one credit line per Reversal an administrator confirms, into the billing tool the billing block configures, such as Simplicate, at the Agency's own price per Client. Needs a billing block and a mapping per Client in Settings. The tool makes and sends the invoice; Unfold never does. Evaluated per Tenant: the context carries the Tenant.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "notifications.push": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "on",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-30",
-        "title": "Notifications over ntfy and Web Push",
-        "description": "Lets a person choose to be told, over ntfy or Web Push, when a Work Item needs them, a question or tool permission waits for them, a pull request is ready for review, a Client Sign-off was recorded, a budget threshold was crossed or, for an administrator, agents stop starting or a connection breaks (docs/operations/notifications.md). On by default: each person still opts in per channel and trigger, with optional quiet hours, and nobody receives anything before choosing a channel. Evaluated per person on the server; while an administrator turns it off for a person, Unfold queues nothing for them and refuses changes to their choices. The demo sends nothing.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "notifications.slack": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-30",
-        "title": "Notifications in Slack",
-        "description": "Lets a person whose notifications.push flag is on link their Slack account and get their notices as Slack direct messages with an Open link (docs/operations/notifications.md#slack). With notifications.slack.permissionAnswers set, the owner of a tool-permission prompt may review and answer it from Slack after a confirmation; nothing that spends money is ever offered there. Needs a notifications.slack block with the bot token and signing secret. Evaluated per person on the server. The demo refuses a Slack block.",
-        "client": false,
-        "labs": false
-      }
-    },
     "notifications.teams": {
       "state": "ENABLED",
       "variants": { "on": true, "off": false },
@@ -384,7 +270,7 @@
         "owner": "Ryan Grippeling",
         "created": "2026-10-30",
         "title": "Notifications in Microsoft Teams",
-        "description": "Lets a person whose notifications.push flag is on add a Power Automate Workflows webhook and get their notices as Adaptive Cards with an Open link in the Teams chat or channel that workflow posts to (docs/operations/notifications.md#microsoft-teams). The cards offer no action. Needs a notifications.teams block. Evaluated per person on the server. The demo sends nothing.",
+        "description": "Lets a person add a Power Automate Workflows webhook and get their notices as Adaptive Cards with an Open link in the Teams chat or channel that workflow posts to (docs/operations/notifications.md#microsoft-teams). The cards offer no action. Needs a notifications.teams block. Evaluated per person on the server. The demo sends nothing.",
         "client": false,
         "labs": false
       }
@@ -413,20 +299,6 @@
         "created": "2026-10-18",
         "title": "Decider tripwire",
         "description": "Lets Unfold's tripwire screen every new tool call of the Team's running Runs with the decider (RFC-0008): five checks scored 0 to 3, on Hetzner's free EU-hosted model through Unfold's own zero-budget gateway key, off the Run's path. Hits scoring 2 or more show on the Work Item page with right and wrong controls. Shadow only: it never stops, cancels, steers or notes a Run. Evaluated per Team: the context carries the Run's team.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "runs.course-alerts": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "on",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-12-25",
-        "title": "Off course alerts",
-        "description": "Calls a person when a running agent of the Team goes off course (ADR 0081): Unfold reads the course of every running Run once a minute, whether or not a page is open, lists the ones that need a person on Now under Going off course, and sends one notice per Run to whoever chose it and to who handed the work off. Without a decider it sees a severe tripwire, the same command again and again, change-and-test circles, no change at all and endless reading; with one, and runs.progress-checks on, also an agent that says it does something else, thinks the work is done or says it is stuck. It never stops, cancels, steers or notes a Run. Evaluated per Team: the context carries the Run's team.",
         "client": false,
         "labs": false
       }
@@ -469,20 +341,6 @@
         "created": "2026-11-19",
         "title": "Skills over MCP",
         "description": "Lets unfold-mcp over HTTPS serve the Unfold plugin's skills unfold and link-work-item through the MCP Skills extension (SEP-2640, io.modelcontextprotocol/skills), so a client without the plugin, such as a Copilot agent session in VS Code 1.147, can load them once the person allows skills from the server. The text is read at start-up from the files the plugin ships (extensions/claude-code/skills), each with its SHA-256 digest and size, so a changed skill shows as a changed manifest. Read-only. While on, initialize and server/discover declare the extension and resources, and skills/list, skills/get, resources/list and resources/read serve the skill:// files; while off, none of that exists. Evaluated per person on the server. The stdio server never serves skills. Keep it off until one exchange in VS Code 1.147 is captured.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "events.webhooks": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-30",
-        "title": "Outbound webhooks",
-        "description": "Lets an administrator subscribe a URL to Unfold's product events, delivered as signed CloudEvents over Standard Webhooks from a durable outbox with retries (docs/operations/outbound-events.md). Evaluated per Tenant on the server: the context carries tenantId and a targetingKey of tenant:<id>. While it is off for a Tenant, Unfold refuses new subscriptions there and queues and sends nothing for it.",
         "client": false,
         "labs": false
       }

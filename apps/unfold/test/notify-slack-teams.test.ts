@@ -73,7 +73,6 @@ async function fixture(t: test.TestContext, options: { flags?: Record<string, bo
   const facts: Record<string, any> = {};
   const notify = new Notifications(store, {
     settings, demo: options.demo, baseUrl: 'https://unfold.example.org', clock: () => clock.now,
-    enabled: async () => true,
     flagOn: async (_user, flag) => options.flags?.[flag] ?? true,
     canRead: options.readable ?? ((_user, team) => team === 'bronze'),
     ploeg: {
@@ -454,20 +453,6 @@ test('Slack marks a notice as dealt with once nothing waits any more, and leaves
   assert.deepEqual(prompted.blocks[1].elements.map((element: any) => element.action_id), ['unfold.open'], 'no button that answers what is answered');
 });
 
-test('a notice waiting for a channel whose flag went off is dropped, not sent', async t => {
-  const flags: Record<string, boolean> = { 'notifications.slack': true };
-  const f = await fixture(t, { flags });
-  const ann = f.user('ann');
-  await linkSlack(f, ann, 'U0ANN');
-  await f.notify.route(ann, 'PUT', '/api/me/notifications', body({ channels: ['slack'], triggers: ['review'] }));
-  await f.notify.route(ann, 'POST', '/api/me/notifications/test', body({}));
-  flags['notifications.slack'] = false;
-  await f.notify.dispatch();
-  assert.deepEqual([f.notify.store.recent('ann', 1)[0].state, f.notify.store.recent('ann', 1)[0].lastError], ['dropped', 'channel_off']);
-  const confirmed = await interact(f, { user: { id: 'U0ANN', team_id: 'T0AGENCY' }, actions: [{ action_id: slackActions.permissionReview, value: 'x' }] });
-  assert.deepEqual(confirmed.body, { answered: false, code: 'notifications_off' });
-});
-
 test('the demo serves no Slack interactions', async t => {
   const f = await fixture(t, { demo: true });
   await assert.rejects(interact(f, { actions: [{ action_id: slackActions.open }] }), { status: 404 });
@@ -486,7 +471,7 @@ test('the Slack interactions route is public, outside the browser guard, and ref
   const good = await fetch(`${app.url}/api/notifications/channels/slack/interactions`, { method: 'POST', headers: signed(raw, at, 'api-test-signing-secret'), body: raw });
   assert.equal(good.status, 200);
   const admin = await login(app.url);
-  assert.equal((await request(app.url, '/api/me/notifications/channels/slack/link', { method: 'POST', cookie: admin.cookie, body: { email: 'a@b.example' } })).status, 404, 'off while notifications.slack is off');
+  assert.notEqual((await request(app.url, '/api/me/notifications/channels/slack/link', { method: 'POST', cookie: admin.cookie, body: { email: 'a@b.example' } })).status, 404, 'Slack linking is there as soon as Slack is configured');
 });
 
 test('Teams shows each line of a summary as a line', () => {

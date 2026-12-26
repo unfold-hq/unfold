@@ -21,10 +21,9 @@ Every event's `dataschema` is the schema's `$id`, `https://docs.unfoldhq.dev/unf
 
 ## Turn it on
 
-1. Turn on the `events.webhooks` flag for your Tenant ([feature flags](feature-flags.md)). It is off by default and evaluated per Tenant.
-2. In **Settings › Webhooks**, add a receiver: its URL, the event types, and optionally a Client to limit it to that Client's work.
-3. Copy the signing secret it shows. Unfold shows it once; **New secret** makes another, and the old one keeps signing for 24 hours so you can switch without missing a delivery.
-4. Choose **Send test event** and check that your receiver got a `dev.unfold.webhook.test` event.
+1. In **Settings › Webhooks**, add a receiver: its URL, the event types, and optionally a Client to limit it to that Client's work.
+2. Copy the signing secret it shows. Unfold shows it once; **New secret** makes another, and the old one keeps signing for 24 hours so you can switch without missing a delivery.
+3. Choose **Send test event** and check that your receiver got a `dev.unfold.webhook.test` event.
 
 Unfold refuses a URL that is not `https`, or that resolves to a loopback, private, link-local, unique-local, carrier-grade NAT or reserved address. It checks every address again each time it connects, so a host name that later resolves inward is refused at that moment. A receiver inside your own network, such as a self-hosted n8n, needs an entry in the server configuration, which also allows plain `http` for it:
 

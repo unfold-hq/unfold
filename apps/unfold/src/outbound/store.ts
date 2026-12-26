@@ -185,14 +185,13 @@ export class OutboundStore {
 
   /**
    * Writes an event once, and one pending delivery to each subscription that wants it: active, scoped to its Tenant
-   * (and Client, when the subscription names one), its filter matching the type, created no later than the event, and
-   * its Tenant's flag on. Writing the same event again changes nothing. Returns how many deliveries were queued.
+   * (and Client, when the subscription names one), its filter matching the type, created no later than the event.
+   * Writing the same event again changes nothing. Returns how many deliveries were queued.
    */
-  enqueue(event: CloudEvent, recorded: string, tenantEnabled: (tenant: string) => boolean): number {
+  enqueue(event: CloudEvent, recorded: string): number {
     const db = this.store.db;
     const at = new Date(recorded).toISOString();
     db.prepare('INSERT OR IGNORE INTO outbound_events(id,type,tenant,client,time,recorded_at,body) VALUES(?,?,?,?,?,?,?)').run(event.id, event.type, event.tenant, event.client ?? null, event.time, at, JSON.stringify(event));
-    if (!tenantEnabled(event.tenant)) return 0;
     const insert = db.prepare("INSERT OR IGNORE INTO outbound_deliveries(subscription_id,event_id,event_type,status,attempts,next_attempt_at,created_at) VALUES(?,?,?,'pending',0,?,?)");
     let queued = 0;
     for (const subscription of this.subscriptions()) {

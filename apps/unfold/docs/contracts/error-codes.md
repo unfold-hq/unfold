@@ -401,7 +401,6 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `repository_exists` | 409 | This Tenant already has a repository with this forge host and owner/name. | Use the repository that is there, or remove it first. |
 | `repository_not_found` | 404 | There is no such repository, or it is outside what your account may see. | Reload the page to see the repositories there are. |
 | `repository_read_only` | 409 | This repository is in the server configuration, so it cannot be changed or removed from the screen. | Ask an administrator to change the server configuration. |
-| `repositories_off` | 404 | Adding and changing repositories from the screen is off on this workbench. | An administrator turns it on with the repositories.stored flag. |
 | `repository_in_use` | 409 | Lists or other task sources added from the screen still send tasks to this repository, so it cannot be removed. | Remove the ones the message names or point them at another repository first, then remove the repository. |
 | `task_timeout` | 504 | The tracker did not answer in time. | Try again in a minute. |
 | `task_unreachable` | 502 | The tracker could not be reached. | Try again in a minute. If it keeps failing, an administrator must check its address. |
@@ -642,7 +641,7 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 
 | Code | HTTP | What happened | What to do next |
 | --- | --- | --- | --- |
-| `notifications_off` | 404 | Notifications are not switched on for you. | Ask an administrator to switch them on. |
+| `notifications_off` | 404 | This channel cannot send you notices. | Check your channels under Settings, Notifications. |
 | `notify_preferences` | 400 | The preferences are not in the expected form. | Send channels, triggers and quietHours. |
 | `notify_channel` | 400 | The channel is not configured here. | Choose a channel the message lists. |
 | `notify_trigger` | 400 | The trigger is not one Unfold offers. | Choose triggers from the listed ones. |
@@ -667,7 +666,6 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 
 | Code | HTTP | What happened | What to do next |
 | --- | --- | --- | --- |
-| `webhooks_off` | 409 | Webhooks are off for this Tenant. | An administrator turns them on with the events.webhooks flag. |
 | `webhook_url` | 400 | The receiver's URL is missing, too long or not a full https URL. | Give the receiver's full https URL without credentials or a #fragment. |
 | `webhook_url_scheme` | 400 | The receiver's URL is not https. | Use an https URL. |
 | `webhook_target_private` | 400 | The receiver is on a private address. | Use a public receiver, or ask an administrator to allow the address. |
@@ -702,7 +700,6 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | Code | HTTP | What happened | What to do next |
 | --- | --- | --- | --- |
 | `job_kind` | 400 | The background jobs filter names no job kind Unfold could have. | Name a job kind such as outbound.delivery, or leave the filter out. |
-| `audit_export_off` | 404 | Audit export is off for this Tenant. | An administrator turns it on with the audit.export flag. |
 | `audit_tenant` | 400 | The request names no Tenant. | Name the Tenant with ?tenant=. |
 | `audit_tenant_forbidden` | 403 | You are not an administrator of this Tenant. | Ask one of its administrators. |
 | `audit_cursor` | 400 | The cursor is not a record sequence number. | Pass the sequence number of the last record you read. |
@@ -714,7 +711,6 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `cost_export_filter` | 400 | A cost export filter is not valid. | Fix the parameter the message names. |
 | `tenant` | 400 | The Tenant id is not valid. | Use lower-case letters, digits and inner hyphens. |
 | `tenant_not_found` | 404 | There is no such Tenant here. | Use the Tenant the message names. |
-| `tenant_export_off` | 403 | Tenant export is off. | An administrator turns it on with the flag the message names. |
 | `tenant_export_confirm` | 400 | The export was not confirmed. | Type the Tenant id to confirm. |
 | `tenant_export_running` | 409 | An export is already running. | Wait for it to finish. |
 | `tenant_export_not_ready` | 409 | The export is still running or failed. | Wait for it, or start a new one if it failed. |

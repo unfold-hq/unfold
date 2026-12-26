@@ -102,7 +102,7 @@ function gitlabDotCom(t: TestContext): Gitlab {
   return gitlab;
 }
 
-export async function workbench(t: TestContext, { addsRepositories = true, taskBudgetUsd }: { addsRepositories?: boolean; taskBudgetUsd?: number } = {}) {
+export async function workbench(t: TestContext, { taskBudgetUsd }: { taskBudgetUsd?: number } = {}) {
   const { world, url } = await connectedPloeg(t);
   const gitlab = gitlabDotCom(t);
   const env = `UNFOLD_PLOEG_TEST_${randomBytes(8).toString('hex').toUpperCase()}`;
@@ -112,7 +112,6 @@ export async function workbench(t: TestContext, { addsRepositories = true, taskB
     config.repositories = [];
     config.links = { gitlab: { baseUrl: 'https://gitlab.com', scopes: ['read_api'] } };
     if (taskBudgetUsd) config.maxBudgetUsd = taskBudgetUsd;
-    if (!addsRepositories) config.flags = { document: { flags: { 'repositories.stored': { defaultVariant: 'off' } } }, unknown: [] };
   });
   t.after(async () => { await app.close(); delete process.env[env]; });
   app.app.store.addUser({ id: 'op', name: 'op', role: 'operator', passwordHash: await hashPassword('op-password-271828') });

@@ -36,7 +36,7 @@ const env = { UNFOLD_VAPID_PUBLIC_KEY: vapid.publicKey, UNFOLD_VAPID_PRIVATE_KEY
 const settings = notificationSettings({ ntfy: { server: 'https://ntfy.example.org/', tokenEnv: 'UNFOLD_NTFY_TOKEN' }, webPush: { subject: 'mailto:ops@example.org', publicKeyEnv: 'UNFOLD_VAPID_PUBLIC_KEY', privateKeyEnv: 'UNFOLD_VAPID_PRIVATE_KEY' } });
 
 type Fixture = { store: Store; notify: Notifications; sent: Sent[]; cleared: Sent[]; restarted: () => Notifications; events: PloegEvent[]; facts: Record<string, any>; clock: { now: number }; user: (id: string, extra?: Partial<User>) => User };
-function fixture(options: { demo?: boolean; flag?: (user: User) => boolean; answer?: (sent: Sent) => HttpResult; readable?: (user: User, team: string, target: any) => boolean; readsNoTeam?: (user: User) => boolean; arrived?: (user: User, trigger: string) => void } = {}): Fixture {
+function fixture(options: { demo?: boolean; answer?: (sent: Sent) => HttpResult; readable?: (user: User, team: string, target: any) => boolean; readsNoTeam?: (user: User) => boolean; arrived?: (user: User, trigger: string) => void } = {}): Fixture {
   const store = new Store(':memory:');
   const { sent, cleared, transport } = recording(options.answer);
   const events: PloegEvent[] = [];
@@ -50,7 +50,6 @@ function fixture(options: { demo?: boolean; flag?: (user: User) => boolean; answ
   };
   const start = () => new Notifications(store, {
     settings, demo: options.demo, baseUrl: 'https://unfold.example.org', clock: () => clock.now, ploeg,
-    enabled: async user => options.flag ? options.flag(user) : true,
     readsNoTeam: options.readsNoTeam,
     ...(options.arrived ? { arrived: options.arrived } : {}),
     canRead: options.readable ?? ((user, team) => user.role === 'admin' || team === 'bronze'),
@@ -475,21 +474,6 @@ test('a person can only remove their own subscription, and forgetting removes ev
   assert.equal(f.notify.store.targets('ann', 'web-push').length, 0);
   assert.equal(f.notify.store.targets('ann', 'ntfy').length, 0);
   assert.deepEqual(f.notify.store.preferences('ann').channels, []);
-});
-
-test('while the flag is off for a person, nothing is queued and changes are refused', async () => {
-  let on = true;
-  const f = fixture({ flag: () => on });
-  const ann = f.user('ann');
-  await optIn(f, ann, ['ntfy'], ['needs_you']);
-  on = false;
-  assert.deepEqual((await f.notify.route(ann, 'GET', '/api/me/notifications', body(undefined))).body, { enabled: false, demo: false });
-  await assert.rejects(optIn(f, ann, ['ntfy'], ['needs_you']), { status: 404, code: 'notifications_off' });
-  await f.notify.tick();
-  f.facts['7'] = facts('Fix login');
-  f.events.push(event('1', 'work_item.needs_human'));
-  await f.notify.tick();
-  assert.equal(f.notify.store.recent('ann', 5).length, 0);
 });
 
 test('the demo follows nothing and sends nothing, and says so', async () => {

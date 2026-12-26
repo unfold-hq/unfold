@@ -192,15 +192,6 @@ test('an operator makes a project from what is there and adds no repository or L
   assert.equal((await op('POST', `/api/client-projects/${own.body.project.id}/guide`, { repository: 'acme-website', usd: 20, period: 'day', guideUsd: 2 })).status, 403);
 });
 
-test('an installation that turned adding repositories off offers only those it has', async t => {
-  const { admin } = await workbench(t, { addsRepositories: false });
-  const offered = await admin('GET', '/api/client-projects/options');
-  assert.deepEqual(offered.body.forges, []);
-  assert.deepEqual(offered.body.trackers.map((tool: any) => tool.kind), ['clickup']);
-  const refused = await admin('POST', '/api/client-projects/setup', { name: 'Website', team: 'silver', repository: website });
-  assert.equal(refused.body.error.code, 'repositories_off');
-});
-
 test('a List that is linked outside any project joins the project that asks for it', async t => {
   const { world, admin, list } = await workbench(t);
   await admin('POST', '/api/onboarding/gitlab/targets', { connection: 'gitlab-acme', repository: 'acme/website', key: 'acme-website', dryRun: false });

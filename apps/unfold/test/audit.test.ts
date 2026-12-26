@@ -235,20 +235,19 @@ async function collector(answer: () => number) {
   return { received, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/logs`, close: () => new Promise(resolve => server.close(resolve)) };
 }
 
-test('OTLP export sends each enabled Tenant\'s records once, and resends from the last accepted one after a refusal', async t => {
+test('OTLP export sends each Tenant\'s records once, and resends from the last accepted one after a refusal', async t => {
   let status = 200;
   const fake = await collector(() => status);
   t.after(() => fake.close());
-  const { audit } = trail({ settings: { retentionDays: 400, otlp: { url: fake.url, headers: { authorization: 'Bearer collector-token' } } }, exportEnabled: async tenant => tenant === 'default' });
+  const { audit } = trail({ settings: { retentionDays: 400, otlp: { url: fake.url, headers: { authorization: 'Bearer collector-token' } } } });
   audit.record({ fact: { kind: 'sign_in', method: 'password', user: ada, outcome: 'success' }, actor: { user: ada } });
-  audit.record({ fact: { kind: 'membership', action: 'add', user: ada, tenant: 'quiet', role: 'viewer' }, actor: {} });
   await audit.flush();
   assert.equal(fake.received.length, 1);
   const sent = fake.received[0];
   assert.equal(sent.headers.authorization, 'Bearer collector-token');
   const scope = sent.body.resourceLogs[0].scopeLogs[0];
   assert.equal(scope.scope.name, 'unfold.audit');
-  assert.equal(scope.logRecords.length, 1, 'a Tenant with export off sends nothing');
+  assert.equal(scope.logRecords.length, 1);
   const log = scope.logRecords[0];
   const attribute = (key: string) => log.attributes.find((entry: any) => entry.key === key)?.value;
   assert.deepEqual([attribute('ocsf.class_uid'), attribute('unfold.tenant'), attribute('ocsf.version')], [{ intValue: '3002' }, { stringValue: 'default' }, { stringValue: '1.9.0' }]);

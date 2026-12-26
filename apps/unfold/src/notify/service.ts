@@ -57,9 +57,7 @@ export type NotifyPloeg = {
 /** The options of {@link Notifications}. */
 export type NotificationsOptions = {
   settings?: NotificationSettings;
-  /** Whether the `notifications.push` flag is on for a person. */
-  enabled: (user: User) => Promise<boolean>;
-  /** Whether a channel's own flag, such as `notifications.slack`, is on for a person. Absent, every channel with a flag is off. */
+  /** Whether a channel's own flag, such as `notifications.teams`, is on for a person. Absent, every channel with a flag is off. */
   flagOn?: (user: User, flag: string) => Promise<boolean>;
   /** The tool-permission answers a chat channel may give for a session's owner. */
   permissions?: SlackPermissions;
@@ -236,7 +234,7 @@ export class Notifications {
       if (!preferences.triggers.includes(want)) continue;
       const user = this.userOf(userId);
       if (!user) continue;
-      if (!filter(user) || !await this.options.enabled(user).catch(() => false)) continue;
+      if (!filter(user)) continue;
       found.push({ user, preferences, channels: await this.usable(user) });
     }
     return found;
@@ -309,7 +307,7 @@ export class Notifications {
     for (const { userId, preferences } of this.listening()) {
       if (!ids.has(userId) || !followsHandedOff(preferences)) continue;
       const user = this.userOf(userId);
-      if (!user || !readers(user) || !await this.options.enabled(user).catch(() => false)) continue;
+      if (!user || !readers(user)) continue;
       found.push({ user, preferences, channels: await this.usable(user) });
     }
     return found;
@@ -561,7 +559,7 @@ export class Notifications {
       if (isAway(preferences.away, this.clock())) continue;
       const user = this.userOf(userId);
       const sameDay = morningOf(this.clock(), timeZone, 0)!.date === until;
-      if (user && preferences.channels.length && await this.options.enabled(user).catch(() => false)) {
+      if (user && preferences.channels.length) {
         const work = await (this.options.waiting?.(user) ?? Promise.resolve([])).catch((error: Error) => { this.log('notify.back_unread', { message: String(error?.message ?? error).slice(0, 200) }); return null; });
         if (!work && sameDay) continue;
         const news = followsReports(preferences) ? this.options.reports?.news(user).length ?? 0 : 0;
@@ -611,7 +609,7 @@ export class Notifications {
   /** The channels `user` counts on that carry nothing to them; undefined while each one works, for somebody who asked for no notices, and in the demo. */
   async silence(user: User): Promise<OwnSilence | undefined> {
     const chosen = this.store.subscribers().find(entry => entry.userId === user.id)?.preferences.channels ?? [];
-    if (this.options.demo || !chosen.length || !await this.options.enabled(user).catch(() => false)) return undefined;
+    if (this.options.demo || !chosen.length) return undefined;
     const usable = await this.usable(user);
     const own = new Map(silentChannels(this.store.untold(user.id)).map(entry => [entry.channel, entry]));
     const everybody = new Set(this.standing().silent.map(entry => entry.channel));
@@ -631,7 +629,7 @@ export class Notifications {
   async reachedOn(userId: string): Promise<string[]> {
     const user = this.userOf(userId);
     const chosen = this.store.subscribers().find(entry => entry.userId === userId)?.preferences.channels ?? [];
-    if (this.options.demo || !user || !chosen.length || !await this.options.enabled(user).catch(() => false)) return [];
+    if (this.options.demo || !user || !chosen.length) return [];
     const usable = await this.usable(user);
     return this.registry.list().filter(channel => chosen.includes(channel.id) && usable.has(channel.id) && this.carries(userId, channel.id)).map(channel => channel.label);
   }
@@ -641,7 +639,7 @@ export class Notifications {
    * installation offers them a channel; undefined for anyone but an administrator, and in the demo.
    */
   async platformAudience(user: User): Promise<{ told: number; you: boolean; possible: boolean } | undefined> {
-    if (this.options.demo || !this.options.platform || user.role !== 'admin' || !await this.options.enabled(user).catch(() => false)) return undefined;
+    if (this.options.demo || !this.options.platform || user.role !== 'admin') return undefined;
     const told = await this.reached('platform', entry => entry.role === 'admin');
     return { told: told.length, you: told.some(entry => entry.id === user.id), possible: (await this.usable(user)).size > 0 };
   }
@@ -658,7 +656,7 @@ export class Notifications {
    * work they handed off is not counted.
    */
   async workAudience(user: User, readers: readonly ((person: User) => boolean)[]): Promise<WorkAudience | undefined> {
-    if (this.options.demo || !this.options.ploeg || !readers.length || !await this.options.enabled(user).catch(() => false)) return undefined;
+    if (this.options.demo || !this.options.ploeg || !readers.length) return undefined;
     const told = new Map<string, string>();
     const untold: WorkMoment[] = [];
     for (const moment of workMoments) {
@@ -698,7 +696,7 @@ export class Notifications {
     for (const { userId, preferences } of this.listening()) {
       const user = followsReports(preferences) ? this.userOf(userId) : undefined;
       const news = user ? reports.news(user).filter(entry => recent(entry.at)) : [];
-      if (!user || !news.length || !await this.options.enabled(user).catch(() => false)) continue;
+      if (!user || !news.length) continue;
       const recipient = { user, preferences, channels: await this.usable(user) };
       for (const entry of news) queued += this.queue([recipient], `own-report:${entry.id}:${entry.kind}:${entry.at}`, ownReportMessage(entry, baseUrl));
     }
@@ -713,7 +711,7 @@ export class Notifications {
     for (const { userId, preferences } of this.listening()) {
       const user = followsHandedOff(preferences) ? this.userOf(userId) : undefined;
       const unanswered = user ? preparedStarts.waiting(userId).filter(start => isUnanswered(start, this.clock()) && this.clock() - Date.parse(start.preparedAt) < maxNoticeAgeMs) : [];
-      if (!user || !unanswered.length || !await this.options.enabled(user).catch(() => false)) continue;
+      if (!user || !unanswered.length) continue;
       const recipient = { user, preferences, channels: await this.usable(user) };
       for (const start of unanswered) queued += this.queue([recipient], `prepared-start:${start.id}:${start.preparedAt}`, preparedStartMessage(start, baseUrl));
     }
@@ -876,15 +874,14 @@ export class Notifications {
     return this.jobs.drain(noticeJob, 50);
   }
 
-  private async view(user: User, enabled: boolean): Promise<Record<string, unknown>> {
+  private async view(user: User): Promise<Record<string, unknown>> {
     const demo = this.options.demo === true;
-    if (!enabled) return { enabled: false, demo };
     const [usable, silence, cover] = await Promise.all([this.usable(user), this.silence(user), this.cover(user)]);
     return {
-      enabled: true, demo, triggers: triggers.filter(trigger => !trigger.administrators || user.role === 'admin'), readsNoTeam: this.options.readsNoTeam?.(user) ?? false,
+      demo, triggers: triggers.filter(trigger => !trigger.administrators || user.role === 'admin'), readsNoTeam: this.options.readsNoTeam?.(user) ?? false,
       preferences: this.store.preferences(user.id),
       ...(silence ? { silence } : {}), ...(cover ? { cover } : {}),
-      channels: this.registry.list().filter(channel => !channel.flag || usable.has(channel.id)).map(channel => ({ id: channel.id, label: channel.label, available: usable.has(channel.id), ...(usable.has(channel.id) ? channel.describe(user.id) : channel.missing ? { missing: channel.missing } : {}) })),
+      channels: this.registry.list().filter(channel => channel.missing || usable.has(channel.id)).map(channel => ({ id: channel.id, label: channel.label, available: usable.has(channel.id), ...(usable.has(channel.id) ? channel.describe(user.id) : channel.missing ? { missing: channel.missing } : {}) })),
       recent: this.store.recent(user.id, 20).map(entry => ({ id: entry.id, trigger: entry.message.trigger, title: entry.message.title, body: entry.message.body, route: entry.message.route ?? null, channel: entry.channel, state: entry.state, attempts: entry.attempts, createdAt: entry.createdAt, updatedAt: entry.updatedAt, nextAt: entry.nextAt, lastError: entry.lastError })),
     };
   }
@@ -894,28 +891,26 @@ export class Notifications {
    * everything, send themselves a test notice, and each channel's own routes under `channels/<id>/`.
    */
   async route(user: User, method: string, path: string, readBody: () => Promise<unknown>): Promise<{ status: number; body: unknown }> {
-    const enabled = await this.options.enabled(user).catch(() => false);
     const rest = path.slice('/api/me/notifications'.length).split('/').filter(Boolean);
     const at = this.now();
-    if (!rest.length && method === 'GET') return { status: 200, body: await this.view(user, enabled) };
-    if (!enabled) return refuse(404, 'notifications_off', 'Notifications are not switched on for you.');
+    if (!rest.length && method === 'GET') return { status: 200, body: await this.view(user) };
     if (!rest.length && method === 'PUT') {
       const preferences = parsePreferences(await readBody(), [...await this.usable(user)]);
       for (const id of preferences.channels) this.registry.get(id)!.enable(user.id, at);
       const { away } = this.store.preferences(user.id);
       this.store.setPreferences(user.id, { ...preferences, ...(away ? { away } : {}) }, at);
       this.store.recheck(user.id, at);
-      return { status: 200, body: await this.view(user, true) };
+      return { status: 200, body: await this.view(user) };
     }
     if (!rest.length && method === 'DELETE') {
       for (const channel of this.registry.list()) channel.forget?.(user.id);
       this.store.forget(user.id);
-      return { status: 200, body: await this.view(user, true) };
+      return { status: 200, body: await this.view(user) };
     }
     if (rest.length === 1 && rest[0] === 'away' && (method === 'PUT' || method === 'DELETE')) {
       if (method === 'PUT') this.store.setPreferences(user.id, { ...this.store.preferences(user.id), away: parseAway(await readBody(), this.clock()) }, at);
       else this.endAway(user.id);
-      return { status: 200, body: await this.view(user, true) };
+      return { status: 200, body: await this.view(user) };
     }
     if (rest.length === 1 && rest[0] === 'test' && method === 'POST') {
       if (this.options.demo) return { status: 200, body: { demo: true, queued: 0, message: 'The demo sends no notifications.' } };
@@ -927,7 +922,7 @@ export class Notifications {
       const channel = this.registry.get(rest[1]);
       if (!channel?.route || (channel.flag && !(await this.usable(user)).has(channel.id))) return refuse(404, 'not_found', 'Unknown notification channel.');
       const answer = await channel.route(user.id, method, rest.slice(2), readBody, at);
-      return { status: answer.status, body: { ...await this.view(user, true), result: answer.body } };
+      return { status: answer.status, body: { ...await this.view(user), result: answer.body } };
     }
     return refuse(rest.length ? 404 : 405, rest.length ? 'not_found' : 'method', rest.length ? 'Unknown notifications route.' : 'Unsupported method.');
   }
@@ -947,7 +942,7 @@ export class Notifications {
     if (this.options.demo || !channel.available()) return refuse(404, 'not_found', 'Unknown notification channel.');
     const allowed = async (userId: string) => {
       const user = this.userOf(userId);
-      return Boolean(user) && await this.options.enabled(user!).catch(() => false) && (await this.usable(user!)).has(channel.id);
+      return Boolean(user) && (await this.usable(user!)).has(channel.id);
     };
     return channel.publicRoute({ method, rest, headers, rawBody, at: this.now() }, { allowed });
   }

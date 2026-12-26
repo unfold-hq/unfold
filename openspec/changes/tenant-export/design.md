@@ -61,8 +61,7 @@ under `<dataDir>/exports/` until it expires (24 hours) or is deleted, and a
 restart deletes every bundle. Unfold has no step-up sign-in, so the routes
 refuse editor and MCP credentials and starting an export repeats the Tenant
 id. Starting and deleting are recorded like every mutation; the download is
-recorded explicitly as an Action Record. All of it sits behind
-`tenant.export`, off by default.
+recorded explicitly as an Action Record.
 
 ### D6. What Ploeg holds stays Ploeg's
 
