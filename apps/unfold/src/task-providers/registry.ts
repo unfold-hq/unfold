@@ -63,6 +63,22 @@ export interface IssueFiling {
   reopen?(source: TaskSourceConfig, project: string, issue: FiledIssue, call: FileRequest): Promise<void>;
 }
 
+/** A field of a project that every new ticket can start with. `choice` takes one of its options, `number` a number. */
+export type BoardField = { id: string; name: string; kind: 'choice' | 'number'; required: boolean; options: { id: string; name: string }[] };
+/** What a new ticket in one project can hold: the status it starts in, its fields and its ticket types. `elsewhere` names required fields that a person fills in on the tracker itself. */
+export type BoardShape = { name: string; path: string[]; archived: boolean; status: string; fields: BoardField[]; types: { id: string; name: string }[]; elsewhere: string[] };
+/** One ticket to make. `values` holds an option id for a choice and a number for a number field. */
+export type BoardTicket = { title: string; body: string; hours: number | null; type: string; values: { field: BoardField; value: string | number }[] };
+
+/** Putting written-out work in a project as tickets, with the account of the person who does it. Nobody is assigned: in a List that Ploeg reads, that would start work. */
+export interface TaskBoard {
+  shape(project: string, request: TaskRequest): Promise<BoardShape>;
+  create(project: string, ticket: BoardTicket, call: FileRequest): Promise<FiledIssue>;
+  /** The ticket made since `since` whose text holds `mark`, for a create whose answer never came. */
+  find(project: string, mark: string, since: string, request: TaskRequest): Promise<FiledIssue | undefined>;
+  waitsOn(ticket: string, other: string, call: FileRequest): Promise<void>;
+}
+
 /** The app identity a source authenticates as instead of a static token: the app, its installation when configured, and where its private key is read. */
 export type SourceApp = { id: string; installationId?: string; privateKey: { env: string } | { file: string } };
 
@@ -150,6 +166,7 @@ export interface TaskProviderAdapter {
   readonly handoff?: TaskHandoff;
   readonly issues?: IssueFiling;
   readonly setup?: TaskSetup;
+  readonly board?: TaskBoard;
   /** Present when a source may authenticate as an app instead of with a token. */
   readonly appAuth?: AppAuthentication;
   /** One sentence on how often the tracker lets one account ask, for a rate-limit message. */

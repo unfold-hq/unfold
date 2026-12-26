@@ -744,6 +744,17 @@ test('a question with a PDF that a gateway refuses in its own words counts as a 
   await assert.rejects(ask(answering(400, 'Failed to deserialize').model, [{ text: 'x' }]), { code: 'refused' });
 });
 
+test('what is set aside says what comes instead only when that rests on what stays', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  const before = plannerAnswers.essence;
+  model.answers.essence = asked => ({ ...before(asked) as object, setAside: [{ what: 'Route map', why: 'For later', instead: 'The planner sees every visit in a list', evidence: [] }, { what: 'Weather', why: 'Nobody asked', instead: 'Customers call us', evidence: [] }, { what: 'Dark mode', why: 'Decoration', instead: '', evidence: [] }] });
+  await call('POST', `/${id}/read`);
+  const { essence } = await rested(id);
+  assert.deepEqual(essence!.setAside.map(entry => entry.instead), ['The planner sees every visit in a list', undefined, undefined]);
+});
+
 test('a question asks for the room it needs, and for all of it when the answer was cut off', async () => {
   const rooms: number[] = [];
   const short: typeof fetch = async (_url, init) => {

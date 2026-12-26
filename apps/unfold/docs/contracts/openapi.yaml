@@ -2832,6 +2832,84 @@ paths:
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/board:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    get:
+      tags: [Tasks]
+      operationId: getRefinementBoard
+      summary: 'Where the approved Stories can go as tickets'
+      description: 'The trackers that take tickets, with whether the caller linked an account there, and the usual hours per approved Story when there is an estimate. With `provider` and `project` also what a ticket in that project can hold, read with the caller''s own account.'
+      x-unfold-role: operator
+      parameters:
+        - { name: provider, in: query, required: false, schema: { type: string, maxLength: 64 } }
+        - { name: project, in: query, required: false, schema: { type: string, maxLength: 64 } }
+      responses:
+        '200':
+          description: 'The trackers and the shape of the project'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementBoardView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/GatewayTimeout' }
+    post:
+      tags: [Tasks]
+      operationId: putRefinementOnBoard
+      summary: 'Make tickets of approved Stories'
+      description: 'Makes the next few tickets in build order with the caller''s own account, and once all are there, records what they wait on. Send the same request until `left` is 0. A Story never gets a second ticket: what was made is kept per Story, and a ticket whose answer never came is looked for first. Nobody is assigned.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefinementBoardInput' }
+      responses:
+        '200':
+          description: 'How far it is'
+          content:
+            application/json:
+              schema: { type: object, required: [refinement, made, left], properties: { refinement: { $ref: '#/components/schemas/Refinement' }, made: { type: integer }, left: { type: integer } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/GatewayTimeout' }
+    delete:
+      tags: [Tasks]
+      operationId: forgetRefinementTickets
+      summary: 'Forget the tickets of the Stories'
+      description: 'Every Story can get a new ticket after this. The tickets themselves stay on the tracker.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: 'The refinement without its tickets'
+          content:
+            application/json:
+              schema: { type: object, required: [refinement], properties: { refinement: { $ref: '#/components/schemas/Refinement' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/refinements/{refinementId}/estimate:
     parameters:
       - $ref: '#/components/parameters/RefinementId'
@@ -12755,6 +12833,63 @@ components:
         assumes: { type: array, items: { type: string } }
         dependsOn: { type: array, items: { type: string } }
         version: { type: integer }
+    RefinementTicket:
+      type: object
+      description: 'A Story that stands on a tracker. `version` is the version of the Story it was made from. An empty `id` means the tracker never answered, so the ticket may exist.'
+      required: [storyId, version, title, provider, project, id, url, at, by, waitsOn]
+      properties:
+        storyId: { type: string }
+        version: { type: integer }
+        title: { type: string }
+        provider: { type: string }
+        project: { type: string }
+        id: { type: string }
+        url: { type: string }
+        at: { type: string, format: date-time }
+        by: { type: string }
+        waitsOn: { type: array, description: 'The Stories whose tickets it waits on there.', items: { type: string } }
+    RefinementBoard:
+      type: object
+      description: 'The project that takes the Stories and what every ticket there starts with. `former` are tickets of Stories that an earlier division had.'
+      required: [provider, project, name, type, values, epicInTitle, tickets]
+      properties:
+        provider: { type: string }
+        project: { type: string }
+        name: { type: string }
+        type: { type: string }
+        values: { type: object, additionalProperties: { type: string } }
+        epicInTitle: { type: boolean }
+        tickets: { type: array, items: { $ref: '#/components/schemas/RefinementTicket' } }
+        former: { type: array, items: { $ref: '#/components/schemas/RefinementTicket' } }
+    RefinementBoardInput:
+      type: object
+      required: [provider, project, stories]
+      properties:
+        provider: { type: string, maxLength: 64 }
+        project: { type: string, maxLength: 64 }
+        type: { type: string, maxLength: 64, description: 'The id of a ticket type, or empty for an ordinary task.' }
+        values: { type: object, description: 'One option id per choice field, or `order` for a number field that takes the place in the build order.', additionalProperties: { type: string } }
+        epicInTitle: { type: boolean, default: true }
+        stories: { type: array, minItems: 1, items: { type: string } }
+    RefinementBoardView:
+      type: object
+      required: [providers, hours, shape]
+      properties:
+        providers: { type: array, items: { type: object, additionalProperties: true } }
+        hours: { type: object, additionalProperties: { type: number } }
+        shape:
+          anyOf:
+            - type: 'null'
+            - type: object
+              required: [name, path, archived, status, fields, types, elsewhere]
+              properties:
+                name: { type: string }
+                path: { type: array, items: { type: string } }
+                archived: { type: boolean }
+                status: { type: string }
+                fields: { type: array, items: { type: object, required: [id, name, kind, required, options], properties: { id: { type: string }, name: { type: string }, kind: { type: string, enum: [choice, number] }, required: { type: boolean }, options: { type: array, items: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } } } } } }
+                types: { type: array, items: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } } }
+                elsewhere: { type: array, description: 'Required fields a person fills in on the tracker.', items: { type: string } }
     RefinementStory:
       type: object
       description: 'A proposed Work Item. `version` rises with every change to what it says.'
@@ -12811,7 +12946,7 @@ components:
         core: { type: array, items: { type: string } }
         screens: { type: array, items: { type: object, required: [id, name, does, evidence], properties: { id: { type: string }, name: { type: string }, does: { type: string }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } } } } }
         hidden: { type: array, items: { type: object, required: [id, what, why, evidence], properties: { id: { type: string }, what: { type: string }, why: { type: string }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } } } } }
-        setAside: { type: array, items: { type: object, required: [id, what, why, evidence, keep], properties: { id: { type: string }, what: { type: string }, why: { type: string }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }, keep: { type: boolean } } } }
+        setAside: { type: array, items: { type: object, required: [id, what, why, evidence, keep], properties: { id: { type: string }, what: { type: string }, why: { type: string }, instead: { type: string, description: 'What the first version does do on this point. Absent when the material does not say.' }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }, keep: { type: boolean } } } }
     RefinementHeard:
       type: object
       description: 'What the client said about time and money. The amounts are what the client named, for `worth` per year, and null when they named none.'
@@ -12838,6 +12973,7 @@ components:
         client: { type: string }
         language: { type: string }
         joined: { type: boolean, description: 'Whether the Stories were read together for data that one counts on and none fills in.' }
+        board: { $ref: '#/components/schemas/RefinementBoard' }
         heard: { type: array, description: 'Absent on material that was read before Unfold listened for it.', items: { $ref: '#/components/schemas/RefinementHeard' } }
         languageFrom: { type: string, enum: [material, person], description: 'Whether the language follows the material or somebody chose it. Absent while neither is so.' }
         brief: { type: string }
@@ -13704,6 +13840,11 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     BadGateway:
       description: 'Ploeg, a tracker or another upstream answered something Unfold cannot use; `code` names it, such as `ploeg_response` or `task_response_invalid`.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    GatewayTimeout:
+      description: '`task_timeout`: the tracker did not answer in time.'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

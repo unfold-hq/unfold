@@ -430,7 +430,11 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `refinement_approved` | 409 | Some Stories are approved, and this would replace them. | Take their approval off first. |
 | `refinement_story_changed` | 409 | A colleague changed this Story after you opened it. | Reload the page, read what changed, then make your change. |
 | `refinement_story_unfinished` | 409 | The Story is not written, has no checks, or rests on an answer that changed, so it cannot be approved. | Write it out or bring it up to date first. |
-| `refinement_story_unapproved` | 409 | Work can only start on an approved Story. | Approve the Story first. |
+| `refinement_story_unapproved` | 409 | Work starts on, and tickets are made of, approved Stories only. | Approve the Story first. |
+| `refinement_board_invalid` | 400 | The List, the ticket type, a field value or the choice of Stories is missing or does not exist on the tracker any more. | Correct the value the message names and send it again. |
+| `refinement_board_archived` | 409 | The chosen List is archived on the tracker. | Choose another List, or bring it back there first. |
+| `refinement_board_busy` | 409 | Tickets for these Stories are being made right now. | Wait a moment and look again. |
+| `refinement_board_refused` | 502 | The tracker refused to make or change a ticket. The tickets that were made stay. | Read what the message says, ask for access to the List or link another account, and press the button again. |
 | `stopped` | 409 | Somebody stopped the model. What it wrote is kept. | Go on when you are ready. |
 | `refiner_off` | 409 | No model is set for reading prototypes. | An administrator adds one under refiner in the settings of Unfold. |
 | `refiner_gone` | 409 | The model that read this material is no longer set. | Read the material again with another model. |

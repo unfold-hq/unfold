@@ -14,8 +14,8 @@ export type Fact = { id: string; says: string; kind: FactKind; evidence: Evidenc
 
 /** A screen of the prototype, or another part a person can point at. */
 export type EssenceScreen = { id: string; name: string; does: string; evidence: Evidence[] };
-/** Something the prototype shows that the first version can do without, and why. A person may put it back. */
-export type SetAside = { id: string; what: string; why: string; evidence: Evidence[]; keep: boolean };
+/** Something the prototype shows that the first version can do without, and why. `instead` says what the first version does do on this point, when what stays in it says so. A person may put it back. */
+export type SetAside = { id: string; what: string; why: string; instead?: string; evidence: Evidence[]; keep: boolean };
 /** Something the product needs that no screen shows, such as an integration, mail, rights or an import. */
 export type HiddenWork = { id: string; what: string; why: string; evidence: Evidence[] };
 /** The prototype reduced to what it is for. `core` holds the few things without which it is worth nothing. */
@@ -70,13 +70,18 @@ export const heardKinds = ['deadline', 'budget', 'worth'] as const;
 /** What the client said about time and money, with the words it rests on. `date` is a day or ''. The amounts are the lowest and highest the client named, for `worth` per year, and null when they named no such amount: Unfold computes none. `firm` says it was settled and no impression. */
 export type Heard = { about: typeof heardKinds[number]; says: string; firm: boolean; date: string; fromCents: number | null; toCents: number | null; evidence: Evidence[] };
 
+/** A Story that stands on a tracker as a ticket. `version` is the version of the Story it was made from and `waitsOn` the Stories whose tickets it waits on there. Without an `id` the tracker never answered, so the ticket may exist. */
+export type StoryTicket = { storyId: string; version: number; title: string; provider: string; project: string; id: string; url: string; at: string; by: string; waitsOn: string[] };
+/** The project on a tracker that takes the Stories, what every ticket there starts with, and the tickets made. `values` holds an option id per field, or `order` for the place in the build order. `former` are tickets of Stories that an earlier division had. */
+export type Board = { provider: string; project: string; name: string; type: string; values: Record<string, string>; epicInTitle: boolean; tickets: StoryTicket[]; former?: StoryTicket[] };
+
 /** The material of one prototype on its way to approved Stories, with everything people decided about it. `readAt` is when the model last read the material; what was added later is not in the Stories. `reader` is the name of the model that was chosen for it, and `sameAs` the first Refinement of the same material, when this one was made to compare models. `languageFrom` says whether the language follows the material or somebody chose it. `joined` says the model went through the Stories together for data that one counts on and none fills in. */
 export type Refinement = {
   id: string; tenant: string; projectId: string; name: string; client: string; language: string; brief: string;
   stage: RefinementStage; work: RefinementWork | null; failure: RefinementFailure | null;
   materials: Material[]; skipped: SkippedMaterial[]; unread: SkippedMaterial[];
   facts: Fact[]; essence: Essence | null; questions: Question[]; epics: Epic[]; stories: Story[];
-  readAt: string; model: string; reader?: string; sameAs?: string; languageFrom?: 'material' | 'person'; joined?: boolean; heard?: Heard[]; use: RefinementUse; example: boolean;
+  readAt: string; model: string; reader?: string; sameAs?: string; languageFrom?: 'material' | 'person'; joined?: boolean; heard?: Heard[]; board?: Board; use: RefinementUse; example: boolean;
   createdAt: string; createdBy: string; updatedAt: string; updatedBy: string;
 };
 

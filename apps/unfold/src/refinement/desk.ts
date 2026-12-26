@@ -11,7 +11,7 @@ import { questionsText, refinementLanguages } from './prompts.ts';
 import { blankStory, Refiner, together, type Progress, type RefinerSettings, type StoryBody, type Unfilled } from './refiner.ts';
 import { sheetOf } from './sheet.ts';
 import type { RefinementStore } from './store.ts';
-import { storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Material, type MaterialOrigin, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type Story, type StorySheet } from './types.ts';
+import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Epic, type Material, type MaterialOrigin, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type Story, type StorySheet } from './types.ts';
 
 /** Who reaches and edits which Tenant's Refinements, and what a Client Project says that every question to the model starts with. `projectText` gives that text for work that goes on after a restart, when nobody asks. */
 export type RefinementReach = { reachedTenants(user: User): string[]; mayEdit(user: User, tenant: string): boolean; project(user: User, id: string): { tenant: string; name: string; text: string }; projectText(id: string): string };
@@ -101,6 +101,8 @@ function besideOthers(files: ReadyFile[], name: string, materials: Refinement['m
   return files.map(file => taken.has(file.path) ? { ...file, path: `${folder}/${file.path}` } : file);
 }
 
+
+const withoutTickets = ({ board }: Refinement): Pick<Partial<Refinement>, 'board'> => board ? { board: { ...board, tickets: [], former: [...board.former ?? [], ...board.tickets.filter(ticket => ticket.id)] } } : {};
 
 /**
  * Refining a prototype: material goes in, a model reads it and asks what is missing, a person answers, the model writes
@@ -364,7 +366,7 @@ export class RefinementDesk {
     return this.start(reader, refinement, by, { kind: 'read', of: 1, step: 'context' }, async (refiner, progress, signal, current) => {
       const { facts, essence, questions, heard, unread } = await refiner.read({ ...current, brief }, this.store.files(current), project, progress, signal);
       const kept = answered.map((question, index) => ({ ...question, id: `q-${questions.length + index + 1}`, evidence: question.evidence }));
-      this.update(id, now => ({ ...now, stage: 'questions', facts, essence, heard, questions: [...questions, ...kept], unread, epics: [], stories: [], readAt: current.updatedAt }));
+      this.update(id, now => ({ ...now, stage: 'questions', facts, essence, heard, questions: [...questions, ...kept], unread, epics: [], stories: [], ...withoutTickets(now), readAt: current.updatedAt }));
       this.store.dropPieces(id);
     }, restarts);
   }
@@ -411,7 +413,7 @@ export class RefinementDesk {
     const unwritten = () => this.store.get(id)!.stories.filter(story => !story.written && story.state !== 'left_out');
     const epicsToWrite = () => new Set(unwritten().map(story => story.epicId)).size;
     const step = fresh ? 'divide' : epicsToWrite() ? 'write' : 'join';
-    return this.start(reader, { ...refinement, stage: 'stories', ...(fresh ? { epics: [], stories: [], joined: false } : {}) }, by, { kind: 'write', of: Math.max(1, fresh ? 1 : epicsToWrite()), step }, async (refiner, progress, signal, current) => {
+    return this.start(reader, { ...refinement, stage: 'stories', ...(fresh ? { epics: [], stories: [], joined: false, ...withoutTickets(refinement) } : {}) }, by, { kind: 'write', of: Math.max(1, fresh ? 1 : epicsToWrite()), step }, async (refiner, progress, signal, current) => {
       const files = this.store.files(current);
       if (fresh) {
         const { epics, stories, files: plan } = await refiner.divide(current, files, project, progress, signal);
@@ -489,6 +491,12 @@ export class RefinementDesk {
     const workItemId = line(input.workItemId, 'The Work Item', 20);
     if (!/^[1-9]\d*$/.test(workItemId)) invalid('Name the Work Item by its number.');
     return this.saved({ ...refinement, stories: refinement.stories.map(entry => entry.id === storyId ? { ...entry, workItemId } : entry) }, user.name);
+  }
+
+  /** Records which board takes the Stories and what stands on it. Nobody's approval changes by it. */
+  boarded(user: User, id: string, change: (board: Board | undefined) => Board | undefined): Refinement {
+    const refinement = this.editable(user, id);
+    return this.saved({ ...refinement, board: change(refinement.board) }, user.name);
   }
 
   addEpic(user: User, id: string, input: Record<string, unknown>): Refinement {
