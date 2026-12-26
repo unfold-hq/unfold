@@ -10,7 +10,7 @@ const story = (id: string, title: string, more: Json = {}): Json => ({ id, title
 
 /** What the stand-in says for the small planner prototype of the tests when a test gives no other answer. */
 export const plannerAnswers: StandIn['answers'] = {
-  facts: ({ text }) => ({ facts: text.includes('ledger') ? [{ says: 'Hours go to the ledger every night', kind: 'decided', quote: quoteOf(text, 'hours go to the ledger every night') }] : [] }),
+  facts: ({ text }) => ({ facts: text.includes('ledger') ? [{ point: 'Hours go to the ledger every night', kind: 'decided', quote: quoteOf(text, 'hours go to the ledger every night') }] : [] }),
   essence: () => ({
     purpose: 'Planners see at once which visit has no technician.',
     people: [{ name: 'Planner', needs: 'one list of today' }],

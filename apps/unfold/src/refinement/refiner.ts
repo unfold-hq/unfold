@@ -113,7 +113,7 @@ export async function together<T, R>(items: T[], parallel: number, work: (item: 
   return results;
 }
 
-const lastWritten = (soFar: string) => { const found = [...soFar.slice(-1500).matchAll(/"(?:title|name|what|ask|says)"\s*:\s*"((?:[^"\\]|\\.)+)"/g)].at(-1)?.[1]; try { return found ? words(JSON.parse(`"${found}"`), 160) : ''; } catch { return ''; } };
+const lastWritten = (soFar: string) => { const found = [...soFar.slice(-1500).matchAll(/"(?:title|name|what|ask|point)"\s*:\s*"((?:[^"\\]|\\.)+)"/g)].at(-1)?.[1]; try { return found ? words(JSON.parse(`"${found}"`), 160) : ''; } catch { return ''; } };
 
 function essenceOf(value: Json, sources: Sources): Essence {
   return {
@@ -182,7 +182,7 @@ export class Refiner {
       const value = await this.ask({ name: 'facts', system: factsPrompt(refinement.language), schema: factsSchema, signal, parts: [{ text: `${about}\n\nThe piece: ${file.path}${label}` }, part], onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); } });
       progress({ done: done += 1 });
       return entries(value.facts, 80).flatMap(entry => {
-        const says = words(entry.says);
+        const says = words(entry.point);
         const quote = words(entry.quote, 300);
         const proven = file.kind === 'text' && sources.has(file.path, quote);
         return says && (proven || file.kind !== 'text') ? [{ says, kind: among<FactKind>(entry.kind, ['decided', 'wish', 'later', 'fact'], 'fact'), evidence: [{ path: file.path, quote: proven ? quote : '' }] }] : [];
