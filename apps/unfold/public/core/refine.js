@@ -2,7 +2,7 @@ import { answerChoices } from './refine-question.js';
 import { readerChoice, readerMissing } from './refine-compare.js';
 import { ticketButton, ticketFlag } from './refine-tickets.js';
 import { ownIdea, spoken, storyMarkdown, wordsOf } from './refine-text.js';
-import { asideOf, gaps, quotePlace, titled } from './refine-scope.js';
+import { asideOf, corePoints, gaps, quotePlace, titled } from './refine-scope.js';
 import { escape } from './dom.js';
 import { icon } from './icons.js';
 import { count as number, dateTime, listed, plural } from './format.js';
@@ -72,7 +72,7 @@ export function refineList({ refinements, reads, error, sending, mayStart }) {
 /** The steps, with the one a person looks at marked. Comparing is one only when several models read the material. */
 export const stepLinks = (refinement, current, runs = []) => segmented({ label: 'Steps', items: steps.filter(([id]) => id !== 'compare' || runs.length > 1).map(([id, label], index) => ({ id, label: id === 'compare' ? label : `${index + 1}. ${label}`, href: `#refine/${refinement.id}/${id}`, selected: id === current, count: id === 'material' ? refinement.materials.length || null : id === 'questions' ? openQuestions(refinement).length || null : id === 'stories' ? inScope(refinement).length || null : null })) });
 
-const stepTexts = { context: 'Reading what was said', parts: 'Reading the prototype in parts', prototype: 'Reading the prototype', divide: 'Dividing the work into epics and stories', merge: 'Joining what was cut too small', write: 'Writing the stories', join: 'Checking that everything the stories use is filled in somewhere', revise: 'Changing the story', refresh: 'Bringing the stories up to date', wish: 'Working out what the wish takes' };
+const stepTexts = { context: 'Reading what was said', parts: 'Reading the prototype in parts', prototype: 'Reading the prototype', pages: 'Checking that no page is missed', divide: 'Dividing the work into epics and stories', merge: 'Joining what was cut too small', write: 'Writing the stories', join: 'Checking that everything the stories use is filled in somewhere', revise: 'Changing the story', refresh: 'Bringing the stories up to date', wish: 'Working out what the wish takes' };
 const unitOf = { context: 'pieces read', parts: 'pieces read', write: 'epics written', refresh: 'stories done' };
 
 const waitTexts = { provider_error: 'is not answering right now', unreachable: 'cannot be reached right now', timeout: 'took too long to answer', rate_limited: 'is busy right now', budget_exceeded: 'has no room left in its budget right now', spend_limit_reached: 'has no room left in its budget right now' };
@@ -266,7 +266,7 @@ const area = (id, name, value, rows, most, hint = '') => `<textarea id="${id}" n
 export function storyForm(refinement, numbered, epicId, covers = []) {
   const story = numbered && titled(refinement).stories.find(({ id }) => id === numbered.id);
   const { essence } = refinement;
-  const points = [...essence?.screens ?? [], ...essence?.hidden ?? [], ...essence?.setAside.filter(entry => entry.keep) ?? []];
+  const points = [...corePoints(essence), ...essence?.screens ?? [], ...essence?.hidden ?? [], ...essence?.setAside.filter(entry => entry.keep) ?? []];
   const has = new Set(story?.covers ?? covers);
   const pick = (id, name, values, selected) => `<select id="${id}" name="${name}">${options(values, selected)}</select>`;
   return `<form data-form="refine-story" class="sheet" novalidate><header class="dialog-header sheet-header"><div class="sheet-heading"><h2 id="confirm-title">${story ? 'Edit story' : 'Add a story'}</h2></div>${iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body sheet-body" lang="${escape(refinement.language)}">

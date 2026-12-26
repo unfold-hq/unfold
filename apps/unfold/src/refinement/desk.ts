@@ -1,4 +1,4 @@
-import { gaps, inAmount } from '../../public/core/refine-scope.js';
+import { corePoints, gaps, inAmount } from '../../public/core/refine-scope.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { cleanText } from '../ask/service.ts';
 import { TaskError } from '../task-providers/shared.ts';
@@ -51,7 +51,7 @@ const fields: { [Key in keyof StoryBody]?: (value: unknown, story: Story, refine
   kind: value => oneOf(value, storyKinds, 'Kind'), worth: value => oneOf(value, storyWorths, 'Worth'), clarity: value => oneOf(value, storyClarities, 'Clarity'), size: value => oneOf(value, storySizes, 'Size'),
   acceptance: value => lines(value, 'Checks', 40), outOfScope: value => lines(value, 'Not included', 12), systems: value => lines(value, 'Systems', 10),
   value: (value, story) => ({ outcome: line((value as { outcome?: unknown } | null)?.outcome, 'Value', 600), basis: oneOf((value as { basis?: unknown } | null)?.basis ?? story.value.basis, ['client', 'assumed'] as const, 'Basis') }),
-  covers: (value, _, refinement) => { const ids = new Set([...refinement.essence?.screens ?? [], ...refinement.essence?.hidden ?? [], ...refinement.essence?.setAside ?? []].map(entry => entry.id)); return lines(value, 'What it covers', 60).filter(id => ids.has(id)); },
+  covers: (value, _, refinement) => { const ids = new Set([...refinement.essence?.screens ?? [], ...refinement.essence?.hidden ?? [], ...refinement.essence?.setAside ?? [], ...corePoints(refinement.essence)].map(entry => entry.id)); return lines(value, 'What it covers', 60).filter(id => ids.has(id)); },
   assumes: (value, _, refinement) => lines(value, 'Questions', 20).filter(id => refinement.questions.some(question => question.id === id)),
   dependsOn: (value, story, refinement) => lines(value, 'Stories that come first', 20).filter(id => id !== story.id && refinement.stories.some(other => other.id === id)),
 };
@@ -455,7 +455,7 @@ export class RefinementDesk {
       if (fresh) {
         const { epics, stories, files: plan } = await refiner.divide(current, files, project, progress, signal);
         this.store.savePlan(id, plan);
-        this.update(id, now => ({ ...now, epics, stories }));
+        this.update(id, now => ({ ...now, epics, stories, traced: true }));
       }
       const writeAll = async () => {
         if (!unwritten().length) return;

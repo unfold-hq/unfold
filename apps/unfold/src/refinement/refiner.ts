@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { alike, asideExactly, asideOf, gaps, pointsToDeliver, quotePlace } from '../../public/core/refine-scope.js';
+import { alike, asideExactly, asideOf, corePoints, gaps, pointsToDeliver, quotePlace } from '../../public/core/refine-scope.js';
 import { foreignTo, spotsIn } from './letters.ts';
+import { pagePaths } from './pages.ts';
 import { pdfText } from './pdf.ts';
 import { ModelError, type ModelPart, type ModelUse, type ModelWait, type StructuredModel } from './model.ts';
-import { aboutText, answersText, divisionText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, joiningPrompt, joiningSchema, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
+import { aboutText, answersText, divisionText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, joiningPrompt, joiningSchema, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, pagesPrompt, pagesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
 import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story, type Wish } from './types.ts';
 
 /** Data a Story counts on and no Story fills in, with the check that fills it in: on an existing Story, or as a Story of its own. */
@@ -32,6 +33,7 @@ const partChars = 100_000;
 const mostParts = 40;
 const mostUnfilled = 12;
 const mostWished = 4;
+const pagesAtOnce = 8;
 const fewestToMerge = 8;
 const outside: readonly string[] = ['connection', 'sync', 'external-write', 'research'];
 const natureOf = ({ kind }: Pick<Story, 'kind'>) => outside.includes(kind) ? kind : 'inside';
@@ -218,13 +220,13 @@ function heardOf(value: Json, sources: Sources): Heard[] {
 /** What a Refinement knows that a Story may point at. */
 type Known = { covers: Set<string>; questions: Set<string>; stories: Set<string> };
 const known = (refinement: Refinement): Known => ({
-  covers: new Set([...(refinement.essence?.screens ?? []), ...(refinement.essence?.hidden ?? []), ...(refinement.essence?.setAside.filter(entry => entry.keep) ?? [])].map(entry => entry.id)),
+  covers: new Set([...corePoints(refinement.essence), ...(refinement.essence?.screens ?? []), ...(refinement.essence?.hidden ?? []), ...(refinement.essence?.setAside.filter(entry => entry.keep) ?? [])].map(entry => entry.id)),
   questions: new Set(refinement.questions.map(question => question.id)), stories: new Set(refinement.stories.map(story => story.id)),
 });
 
 /** The points a model named by id or, where an endpoint does not hold it to the ids, by their name. */
 function pointsNamed(value: unknown, essence: Essence): string[] {
-  const points = pointsToDeliver(essence);
+  const points = [...corePoints(essence), ...pointsToDeliver(essence)];
   return [...new Set(texts(value, 40, 300).flatMap(named => (points.find(({ id }) => named === id || named.startsWith(`${id} `)) ?? points.find(({ what }) => alike(what, named) >= 0.6))?.id ?? []))];
 }
 
@@ -385,8 +387,10 @@ export class Refiner {
     const pages = files.filter(file => file.origin === 'prototype' && file.kind === 'pdf');
     for (const picture of pictures.slice(mostPictures)) unread.push({ path: picture.path, why: `Unfold looks at ${mostPictures} pictures at most.` });
     const seen: ModelPart[] = [...pictures.slice(0, mostPictures).flatMap((file): ModelPart[] => [{ text: `Picture ${file.path}:` }, { picture: { mediaType: file.mediaType, content: file.content } }]), ...pages.map((file): ModelPart => ({ pdf: { name: file.path, content: file.content } }))];
+    const ofPages = pagePaths(files.filter(file => file.origin === 'prototype' && file.kind === 'text').map(file => file.path));
+    const pageList = ofPages.length ? `Every page of the prototype. Each one belongs in screens or setAside, with its path in the evidence:\n${ofPages.slice(0, 200).join('\n')}` : '';
     const question = (withFiles: boolean, instead = '') => ({
-      name: 'essence', system: essencePrompt(refinement.language), schema: essenceSchema, signal, parts: [{ text: [about, factsText(facts), [text, instead].filter(Boolean).join('\n\n') || 'The prototype has no text files.'].filter(Boolean).join('\n\n') }, ...(withFiles ? seen : [])],
+      name: 'essence', system: essencePrompt(refinement.language), schema: essenceSchema, signal, parts: [{ text: [about, factsText(facts), [text, instead].filter(Boolean).join('\n\n') || 'The prototype has no text files.', pageList].filter(Boolean).join('\n\n') }, ...(withFiles ? seen : [])],
       onText: (soFar: string) => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
     });
     let value: Json;
@@ -400,10 +404,45 @@ export class Refiner {
       if (!text && !facts.length && !instead) throw error;
       value = await this.ask(question(false, instead));
     }
-    const essence = essenceOf(value, sources);
-    if (!essence.purpose || !(essence.screens.length + essence.hidden.length)) throw new ModelError('nothing_found', 'The model found nothing to build in this material. Check that the prototype itself is in it.');
+    const first = essenceOf(value, sources);
+    if (!first.purpose || !(first.screens.length + first.hidden.length)) throw new ModelError('nothing_found', 'The model found nothing to build in this material. Check that the prototype itself is in it.');
+    const { essence, unplaced } = await this.paged(first, files.filter(file => ofPages.includes(file.path)), [about, factsText(facts)].filter(Boolean).join('\n\n'), refinement.language, sources, progress, signal);
+    for (const path of unplaced) unread.push({ path, why: 'The model gave this page no place. Look at it yourself, and add what is missing.' });
     progress({ done: of, latest: '' });
     return { facts, essence, questions: questionsOf(value, sources), heard: heardOf(value, sources), unread: [...unread, ...cut] };
+  }
+
+  /** Asks about the pages that no screen and nothing set aside points to, until each has its place. What the model leaves out twice comes back by name. */
+  private async paged(found: Essence, pages: SourceFile[], about: string, language: string, sources: Sources, progress: Progress, signal?: AbortSignal, rounds = 2): Promise<{ essence: Essence; unplaced: string[] }> {
+    const placed = new Set([...found.screens, ...found.setAside].flatMap(entry => entry.evidence.map(place => place.path)));
+    const left = pages.filter(page => !placed.has(page.path));
+    if (!left.length || !rounds) return { essence: found, unplaced: left.map(page => page.path) };
+    progress({ step: 'pages', latest: '' });
+    const groups = Array.from({ length: Math.ceil(left.length / pagesAtOnce) }, (_, index) => left.slice(index * pagesAtOnce, (index + 1) * pagesAtOnce));
+    const answers = await together(groups, this.settings.parallel, async group => entries((await this.askOnce({
+      name: 'pages', system: pagesPrompt(language), schema: pagesSchema(group.map(page => page.path), found.screens.map(screen => screen.id)), signal,
+      parts: [{ text: [about, essenceText(found), layOut(group, Math.min(partChars, this.settings.readChars)).text, `The pages without a place:\n${group.map(page => page.path).join('\n')}`].join('\n\n') }],
+      onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
+    })).pages, pagesAtOnce * 2));
+    for (const answer of answers) if (answer.status === 'rejected' && (!(answer.reason instanceof ModelError) || answer.reason.code === 'stopped')) throw answer.reason;
+    const essence: Essence = { ...found, screens: [...found.screens], setAside: [...found.setAside] };
+    const open = new Set(left.map(page => page.path));
+    const nowhere = new Set<string>();
+    for (const entry of answers.flatMap(answer => answer.status === 'fulfilled' ? answer.value : [])) {
+      const path = verbatim(entry.path, 300), name = words(entry.name, 160);
+      if (!open.has(path)) continue;
+      const quote = verbatim(entry.quote, 300);
+      const evidence = [{ path, quote: sources.has(path, quote) ? quote : '' }];
+      const list = entry.is === 'aside' ? essence.setAside : essence.screens;
+      const same = entry.is === 'part' ? essence.screens.findIndex(({ id }) => id === entry.screen) : name ? list.findIndex(known => alike('what' in known ? known.what : known.name, name) >= 0.6) : -1;
+      if (entry.is === 'none') nowhere.add(path);
+      else if (same >= 0) list[same] = { ...list[same], evidence: [...list[same].evidence, ...evidence] } as typeof list[number];
+      else if (!name || entry.is === 'part') continue;
+      else if (entry.is === 'aside') essence.setAside.push({ id: `x-${essence.setAside.length + 1}`, what: name, why: words(entry.why), evidence, keep: false });
+      else essence.screens.push({ id: `s-${essence.screens.length + 1}`, name, does: words(entry.does), evidence });
+      open.delete(path);
+    }
+    return this.paged(essence, pages.filter(page => !nowhere.has(page.path)), about, language, sources, progress, signal, rounds - 1);
   }
 
   /** The prototype as one question holds it. What does not fit goes in parts of its own, so that no screen is missed because its file is long. */
@@ -432,7 +471,7 @@ export class Refiner {
     const essence = refinement.essence!;
     const paths = files.filter(file => file.kind === 'text' && file.origin === 'prototype').map(file => file.path);
     const value = await this.ask({
-      name: 'outline', system: outlinePrompt(refinement.language), schema: outlineSchema(pointsToDeliver(essence).map(point => point.id)), signal,
+      name: 'outline', system: outlinePrompt(refinement.language), schema: outlineSchema([...corePoints(essence), ...pointsToDeliver(essence)].map(point => point.id)), signal,
       parts: [{ text: [aboutText(refinement, project), essenceText(essence), questionsText(refinement.questions), factsText(refinement.facts), `Files of the prototype:\n${paths.slice(0, 600).join('\n')}`].filter(Boolean).join('\n\n') }],
       onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
     });
@@ -494,7 +533,7 @@ export class Refiner {
   /** Has the model give every point that is in no Story a place. What it leaves out stays a gap that people see. */
   private async placed(refinement: Refinement, epics: Epic[], stories: Story[], progress: Progress, signal?: AbortSignal, rounds = 2): Promise<Story[]> {
     const essence = refinement.essence!;
-    const missing = gaps({ essence, stories });
+    const missing = gaps({ essence, stories, traced: true });
     if (!missing.length || !rounds) return stories;
     const leftOut = stories.filter(story => story.state === 'left_out');
     progress({ latest: '' });
@@ -518,7 +557,7 @@ export class Refiner {
       if (home) home.covers.push(point);
       else if (epic && words(entry.title)) all.push({ ...blankStory(`st-${all.length + 1}`, epic.id), title: words(entry.title, 200), kind: among(entry.kind, storyKinds, 'crud'), worth: among(entry.worth, storyWorths, 'should'), covers: [point] });
     }
-    return gaps({ essence, stories: all }).length < missing.length ? this.placed(refinement, epics, all, progress, signal, rounds - 1) : all;
+    return gaps({ essence, stories: all, traced: true }).length < missing.length ? this.placed(refinement, epics, all, progress, signal, rounds - 1) : all;
   }
 
   /** Writes the Stories of each Epic that are not written yet, several Epics at a time. `written` gets them as soon as an Epic is done; the errors of Epics that failed come back. */
@@ -528,7 +567,7 @@ export class Refiner {
     const essence = refinement.essence!;
     const open = refinement.epics.filter(epic => refinement.stories.some(story => story.epicId === epic.id && !story.written && story.state !== 'left_out'));
     const about = [aboutText(refinement, project), essenceText(essence), questionsText(refinement.questions), factsText(refinement.facts), `The whole division:\n${divisionText(refinement.epics, refinement.stories)}`].filter(Boolean).join('\n\n');
-    const points = new Map(pointsToDeliver(essence).map(({ id, what }) => [id, what]));
+    const points = new Map([...corePoints(essence), ...pointsToDeliver(essence)].map(({ id, what }) => [id, what]));
     const places = new Map([...essence.screens, ...essence.hidden, ...essence.setAside].map(entry => [entry.id, entry.evidence]));
     const results = await together(open, this.settings.parallel, async epic => {
       const mine = refinement.stories.filter(story => story.epicId === epic.id && !story.written && story.state !== 'left_out');

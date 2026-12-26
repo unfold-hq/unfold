@@ -53,6 +53,12 @@ With more models set, the page asks which one reads, and says where the material
 
 With more than one model, Unfold picks none: a person chooses who reads it, because that decides where the material goes. The choice stands once the material is read. Below the files, **Read it with … too** then has another model read the same files in a page of its own; nothing in the first one changes. Unfold first says where the files go and asks you to confirm. **Compare** then shows both outcomes side by side: what each found, what only one of them found, how it divides the work, how long it took and the expected amount once Stories are approved in each.
 
+## Every page has a place
+
+After reading, Unfold compares the pages in the prototype with the screens the model named: files in a folder such as `pages`, `screens`, `views` or `routes`, and otherwise every HTML file. It asks the model again about each page without a place. A page is then a screen, part of one, or left out of the first version. A page that still has no place is listed under **Not fully read**, so that you look at it yourself.
+
+Each point of the core also needs a Story. One without a Story is listed above the Epics. Stories made before this check are not held to it until you divide the work again.
+
 ## Settle what is unclear
 
 The page now shows what the prototype is for, its screens, what the screens do not show, and what was set aside because nobody asked for it. Put back what does belong in the first version.

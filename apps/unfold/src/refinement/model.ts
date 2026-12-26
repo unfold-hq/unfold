@@ -55,7 +55,7 @@ const longestRest = 65_000;
 const wordsInARow = 6;
 
 /** The most tokens an answer to each kind of question gets at first. A gateway sets money aside for all of them while it answers, so a short answer must not hold the room of a long one. A kind that is not here gets all the room there is. */
-export const roomAtFirst: Readonly<Record<string, number>> = { facts: 16_000, prototype: 16_000, placing: 16_000, merging: 16_000, joining: 16_000, spelling: 16_000, revision: 16_000, wish: 16_000, stories: 24_000 };
+export const roomAtFirst: Readonly<Record<string, number>> = { facts: 16_000, prototype: 16_000, placing: 16_000, pages: 16_000, merging: 16_000, joining: 16_000, spelling: 16_000, revision: 16_000, wish: 16_000, stories: 24_000 };
 
 const retryAfterOf = (header: string | null): number => {
   if (!header) return 0;

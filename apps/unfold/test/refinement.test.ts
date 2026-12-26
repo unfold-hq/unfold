@@ -7,6 +7,7 @@ import { unpackMaterial } from '../src/refinement/files.ts';
 import { pdfText } from '../src/refinement/pdf.ts';
 import { languageOf } from '../src/refinement/language.ts';
 import { excerpt, Refiner, type RefinerSettings } from '../src/refinement/refiner.ts';
+import { pagePaths } from '../src/refinement/pages.ts';
 import { foreignTo, spotsIn } from '../src/refinement/letters.ts';
 import { loggedReason, StructuredModel, type StructuredAnswer } from '../src/refinement/model.ts';
 import { RefinementDesk } from '../src/refinement/desk.ts';
@@ -71,7 +72,7 @@ test('a dropped prototype becomes an essence, questions, and Epics with Stories 
   assert.deepEqual(refinement.materials.map(({ path, origin }) => [path, origin]), [['src/pages/Visits.tsx', 'prototype'], ['package.json', 'prototype'], ['conversation.txt', 'context']]);
   assert.deepEqual(refinement.facts.map(fact => fact.evidence), [[{ path: 'conversation.txt', quote: 'hours go to the ledger every night' }]]);
   assert.deepEqual(refinement.epics.map(epic => epic.title), ['Planning', 'Ledger']);
-  assert.deepEqual(refinement.stories.map(story => [story.id, story.epicId, story.covers, story.state]), [['st-1', 'e-1', ['s-1'], 'proposed'], ['st-2', 'e-2', ['h-1'], 'proposed']]);
+  assert.deepEqual(refinement.stories.map(story => [story.id, story.epicId, story.covers, story.state]), [['st-1', 'e-1', ['c-1', 's-1'], 'proposed'], ['st-2', 'e-2', ['h-1'], 'proposed']]);
   assert(model.asked.every(asked => asked.system.includes('Write every text in Dutch')));
 
   assert.equal((await call('POST', `/${id}/decide`, { stories: ['st-1', 'st-2'], state: 'approved' })).status, 200);
@@ -257,7 +258,7 @@ test('a needed point of a Story that is left out gets another place', async t =>
   model.answers.placing = () => ({ points: [{ point: 's-1', story: '', epic: 'e-1', title: 'Visits: list of today', kind: 'crud', worth: 'must' }] });
   await call('POST', `/${id}/write`, {});
   const { stories } = await rested(id);
-  assert.deepEqual(stories.map(({ state, covers }) => [state, covers]), [['left_out', ['s-1']], ['proposed', ['h-1']], ['proposed', ['s-1']]]);
+  assert.deepEqual(stories.map(({ state, covers }) => [state, covers]), [['left_out', ['c-1', 's-1']], ['proposed', ['h-1']], ['proposed', ['s-1']]]);
   assert.match(model.asked.find(({ name }) => name === 'placing')!.text, /Left out, because they are about something that was set aside:\n- The weather widget/);
 });
 
@@ -442,6 +443,7 @@ test('what no Story delivers gets a place, and what still has none is shown', as
     { point: 'h-2', story: '', epic: 'e-1', title: 'Certificate: made as a file', kind: 'logic', worth: 'must' },
     { point: 'h-3', story: 'st-1', epic: 'e-1', title: 'Visits: list of today', kind: 'crud', worth: 'must' },
     { point: 's-1', story: '', epic: 'e-1', title: 'Visits once more', kind: 'crud', worth: 'must' },
+    { point: 'c-1', story: '', epic: 'e-1', title: 'Visits: give one to a technician', kind: 'crud', worth: 'must' },
   ] });
   const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
   await drop(id, 'planner.zip', zipOf(planner));
@@ -449,10 +451,11 @@ test('what no Story delivers gets a place, and what still has none is shown', as
   await rested(id);
   await call('POST', `/${id}/write`, {});
   const refinement = await rested(id);
-  assert.deepEqual(refinement.stories.map(story => [story.id, story.covers]), [['st-1', ['s-1', 'h-1', 'h-3']], ['st-2', ['h-2']]]);
+  assert.deepEqual(refinement.stories.map(story => [story.id, story.covers]), [['st-1', ['s-1', 'h-1', 'h-3']], ['st-2', ['h-2']], ['st-3', ['c-1']]], 'a core point without a Story gets one');
   assert.deepEqual(gaps(refinement).map(point => point.what), ['Surcharge at night']);
+  assert.deepEqual(gaps({ ...refinement, stories: refinement.stories.slice(0, 1), traced: undefined }).map(point => point.id), ['h-2', 'h-4'], 'Stories made before they named the core are not asked for it');
   const asked = model.asked.find(entry => entry.name === 'placing')!;
-  assert.match(asked.text, /Points without a Story:\n- h-2 Certificate as a file\n- h-3 Work without a connection\n- h-4 Surcharge at night/);
+  assert.match(asked.text, /Points without a Story:\n- c-1 A planner gives every visit a technician\n- h-2 Certificate as a file\n- h-3 Work without a connection\n- h-4 Surcharge at night/);
   assert.match(model.asked.find(entry => entry.name === 'stories')!.text, /st-1 Visits: list of today\. It delivers: Visits; Hours to the ledger; Work without a connection/);
 });
 
@@ -1025,4 +1028,41 @@ test('a wish that fails keeps its words, and one the first version covers takes 
   const covered = await rested(id);
   assert.deepEqual([covered.failure, covered.wishes![0].already, covered.wishes![0].epic], [null, ['st-1'], null]);
   assert.match(storiesPage({ refinement: covered, mayEdit: true, reads: true, filter: 'all', open: new Set(['w-1']) }), /takes no extra work/);
+});
+
+test('a page of the prototype is known by its place', () => {
+  assert.deepEqual(pagePaths(['p/src/pages/invoices.tsx', 'p/src/pages/not-found.tsx', 'p/src/pages/components/row.tsx', 'p/src/pages/invoices.test.tsx', 'p/src/routes.tsx', 'p/src/components/ui.tsx', 'p/index.html']), ['p/src/pages/invoices.tsx']);
+  assert.deepEqual(pagePaths(['app/orders/page.tsx', 'app/orders/layout.tsx', 'src/routes/stock/+page.svelte', 'src/views/Home.vue']), ['app/orders/page.tsx', 'src/routes/stock/+page.svelte', 'src/views/Home.vue']);
+  assert.deepEqual(pagePaths(['index.html', 'orders.html', 'app.js']), ['index.html', 'orders.html']);
+});
+
+test('a page the model does not name is asked about until it has a place', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  const page = (name: string) => `export const ${name} = () => <h1>${name} here</h1>;`;
+  const files = { ...planner, ...Object.fromEntries(['Invoices', 'Day', 'Portal', 'Blank', 'Lost'].map(name => [`planner/src/pages/${name}.tsx`, page(name)])) };
+  const answer = (name: string, is: string, more: object = {}) => ({ path: `src/pages/${name}.tsx`, is, screen: '', name: '', does: '', why: '', quote: `${name} here`, ...more });
+  model.answers.pages = () => ({ pages: [
+    answer('Invoices', 'screen', { name: 'Invoices', does: 'Sends an invoice to the ledger' }), answer('Day', 'part', { screen: 's-1' }),
+    answer('Portal', 'aside', { name: 'Client portal', why: 'Nobody asked for it' }), answer('Blank', 'none'), { ...answer('Visits', 'screen', { name: 'Again' }) },
+  ] });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(files));
+  await call('POST', `/${id}/read`);
+  const { failure, essence, unread } = await rested(id);
+  assert.equal(failure, null);
+  assert.deepEqual(essence!.screens.map(screen => [screen.id, screen.name, screen.evidence.map(({ path }) => path)]), [['s-1', 'Visits', ['src/pages/Visits.tsx', 'src/pages/Day.tsx']], ['s-2', 'Invoices', ['src/pages/Invoices.tsx']]]);
+  assert.deepEqual(essence!.setAside.map(entry => [entry.id, entry.what]), [['x-1', 'Weather widget'], ['x-2', 'Client portal']]);
+  assert.deepEqual(unread.map(({ path }) => path), ['src/pages/Lost.tsx'], 'what gets no place is named');
+  const asked = model.asked.filter(entry => entry.name === 'pages').map(({ text }) => text.split('The pages without a place:\n')[1].split('\n').length);
+  assert.deepEqual(asked, [5, 1]);
+});
+
+test('a reading does not stop when the question about its pages fails', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.answers.pages = () => 'no answer';
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf({ ...planner, 'planner/src/pages/Invoices.tsx': 'export default 1' }));
+  await call('POST', `/${id}/read`);
+  const { failure, essence, unread } = await rested(id);
+  assert.deepEqual([failure, essence!.screens.length, unread.map(({ path }) => path)], [null, 1, ['src/pages/Invoices.tsx']]);
 });
