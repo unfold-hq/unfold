@@ -157,7 +157,7 @@ standards:
     date: '2026-12-24'
     url: https://github.com/modelcontextprotocol/registry/releases
   watch:
-  - {kind: github-releases, ref: modelcontextprotocol/registry, current: "v1.8.42"}
+  - {kind: github-releases, ref: modelcontextprotocol/registry, current: "v1.8.44"}
   adoption:
   - 'Public registry announced in preview 2025-09-08: https://blog.modelcontextprotocol.io/posts/2025-09-08-mcp-registry-preview/'
   relations:
