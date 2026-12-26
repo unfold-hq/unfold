@@ -51,11 +51,13 @@ With more models set, the page asks which one reads, and says where the material
 }
 ```
 
-The choice stands once the material is read. **Read it with … too** has another model read the same files in a page of its own; nothing in the first one changes. **Compare** then shows both outcomes side by side: what each found, what only one of them found, how it divides the work, how long it took and the expected amount once Stories are approved in each.
+With more than one model, Unfold picks none: a person chooses who reads it, because that decides where the material goes. The choice stands once the material is read. Below the files, **Read it with … too** then has another model read the same files in a page of its own; nothing in the first one changes. Unfold first says where the files go and asks you to confirm. **Compare** then shows both outcomes side by side: what each found, what only one of them found, how it divides the work, how long it took and the expected amount once Stories are approved in each.
 
 ## Settle what is unclear
 
 The page now shows what the prototype is for, its screens, what the screens do not show, and what was set aside because nobody asked for it. Put back what does belong in the first version.
+
+Under the summary stands what the client said about the deadline, the budget and what it is worth to them, with their own words. Unfold shows only amounts the client named and computes none.
 
 Where both the prototype and the conversations have words about the same work, **The prototype next to what was said** shows one quote of each. Press a quote to read it in its place. A button leads to the question about it when there is one.
 
@@ -82,6 +84,8 @@ When you change an answer later, the Stories that lean on it are marked. **Bring
 
 When Unfold restarts while a model is reading or writing, it goes on by itself and the page says so. It asks only about the parts it had not finished. After three restarts during the same work it stops and waits for you.
 
-When the model is busy, fails or cannot be reached, Unfold asks the same question again after a few seconds, at most twice, before it tells you.
+When the model is busy, fails or cannot be reached, Unfold asks the same question again after a few seconds, at most twice, before it tells you. A gateway with a spending limit sets money aside for every answer that is still being written. When it refuses for money while other answers run, Unfold waits until one is done and asks again. It says the money is used up only when nothing runs and the gateway refuses twice. What was read and written stays, and **Go on** works again once there is room.
+
+A model that refuses a PDF gets its text instead, taken out by Unfold. A picture it refuses is named on the page as not read.
 
 A reading you stopped, or one that failed, waits for you. **Go on reading** asks only about the parts the model had not read, as long as you change nothing about the material, the language or what the model should know.

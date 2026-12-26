@@ -253,7 +253,11 @@ function keepDetail(element) {
 }
 
 const startReading = async () => { await saving; await change(post(address(view.id, '/read'), view.reader && !view.refinement.readAt ? { reader: view.reader } : {})); $('#refine-work')?.scrollIntoView({ block: 'center' }); };
-async function readWithOther({ dataset: { reader } }) {
+function readWithOther({ dataset: { reader } }) {
+  const placeOf = name => { const goesTo = view.readers.find(entry => entry.name === name)?.goesTo; return goesTo ? `${name}: ${goesTo}` : name; };
+  confirmAction(`Send the material to ${reader}?`, `All files, conversations included, then also go to ${placeOf(reader)}. Until now they went to ${placeOf(view.refinement.reader)}. Check that the client agrees.`, `Read it with ${reader}`, () => sendToOther(reader));
+}
+async function sendToOther(reader) {
   await saving;
   const { refinement } = await post(address(view.id, '/again'), { reader });
   notify(`${reader} reads the same files now.`);
@@ -472,6 +476,6 @@ export default {
     'refine-export': () => openPloegDialog(exportForm(view.refinement)),
     'refine-download': save,
   },
-  changes: { '#refine-files': picked, '#refine-folder': picked, '[name="refine-reader"]': input => { view.reader = input.value; }, '[data-form="refine-details"] :is(input, select, textarea)': keepDetail, '[data-form="estimate-terms"] :is(input, textarea)': keepTerm, '#estimate-rules': setRules },
+  changes: { '#refine-files': picked, '#refine-folder': picked, '[name="refine-reader"]': input => { view.reader = input.value; renderDetail(); }, '[data-form="refine-details"] :is(input, select, textarea)': keepDetail, '[data-form="estimate-terms"] :is(input, textarea)': keepTerm, '#estimate-rules': setRules },
   forms: { 'estimate-terms': () => {}, 'estimate-hours': giveHours, 'refine-details': () => {}, 'refine-note': addNote, 'refine-answer': ownAnswer, 'refine-remark': remark, 'refine-story': saveStory, 'refine-epic': saveEpic },
 };

@@ -140,7 +140,7 @@ export class RefinementDesk {
   /** Whether a model is set, so material can be read here. */
   get reads(): boolean { return this.models.length > 0; }
 
-  /** The models a person can choose from, the first of which is meant when nobody chose. */
+  /** The models a person can choose from. With more than one, nobody is chosen for them. */
   get readers(): Reader[] { return this.models.map(({ name, goesTo }) => ({ name, goesTo })); }
 
   private chosen(name: string): ReadingModel {
@@ -350,6 +350,7 @@ export class RefinementDesk {
   /** Has the model read all material: what it is for, what no screen shows, what can wait and what is not known. `reader` chooses the model, until it has read. */
   read(user: User, id: string, input: Record<string, unknown> = {}): Refinement {
     const refinement = this.editable(user, id, { idle: true });
+    if (input.reader === undefined && !refinement.reader && this.models.length > 1) invalid('Choose which model reads it. The material goes there.');
     const reader = input.reader === undefined ? this.readerOf(refinement) : this.chosen(line(input.reader, 'Model', nameLimit));
     if (!refinement.materials.length) conflict('refinement_empty', 'Drop the prototype in first.');
     if (refinement.stories.some(story => story.state === 'approved')) conflict('refinement_approved', 'Some Stories are approved already. Take their approval off before everything is read again.');
@@ -361,9 +362,9 @@ export class RefinementDesk {
     const answered = refinement.questions.filter(question => question.state === 'answered');
     const brief = [refinement.brief, answered.length ? `Answered by the team before; do not ask these again.\n${questionsText(answered)}` : ''].filter(Boolean).join('\n\n');
     return this.start(reader, refinement, by, { kind: 'read', of: 1, step: 'context' }, async (refiner, progress, signal, current) => {
-      const { facts, essence, questions, unread } = await refiner.read({ ...current, brief }, this.store.files(current), project, progress, signal);
+      const { facts, essence, questions, heard, unread } = await refiner.read({ ...current, brief }, this.store.files(current), project, progress, signal);
       const kept = answered.map((question, index) => ({ ...question, id: `q-${questions.length + index + 1}`, evidence: question.evidence }));
-      this.update(id, now => ({ ...now, stage: 'questions', facts, essence, questions: [...questions, ...kept], unread, epics: [], stories: [], readAt: current.updatedAt }));
+      this.update(id, now => ({ ...now, stage: 'questions', facts, essence, heard, questions: [...questions, ...kept], unread, epics: [], stories: [], readAt: current.updatedAt }));
       this.store.dropPieces(id);
     }, restarts);
   }

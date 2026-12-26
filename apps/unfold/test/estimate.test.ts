@@ -20,7 +20,7 @@ const story = (id: string, more: Partial<SheetStory> = {}): SheetStory => ({
 const question = (id: string, more: Partial<Question> = {}): Question => ({ id, ask: `Ask ${id}?`, why: '', proposal: 'Yes', options: [], weight: 'high', evidence: [], state: 'assumed', answer: '', answeredBy: '', ...more });
 const sheet = (stories: SheetStory[], more: Partial<StorySheet> = {}): StorySheet => ({
   refinement: { id: 'rf-1', name: 'Portal', client: 'Example', language: 'en', projectId: 'p', updatedAt: '' }, essence: null,
-  epics: [{ id: 'ep-1', title: 'Orders', outcome: 'Orders arrive by themselves' }, { id: 'ep-2', title: 'Invoices', outcome: 'Invoices leave by themselves' }], stories, questions: [], waiting: 0, ...more,
+  epics: [{ id: 'ep-1', title: 'Orders', outcome: 'Orders arrive by themselves' }, { id: 'ep-2', title: 'Invoices', outcome: 'Invoices leave by themselves' }], stories, questions: [], heard: [], waiting: 0, ...more,
 });
 const terms = (more: Partial<Terms> = {}): Terms => ({ rateCents: 10_000, roundToCents: 50_000, fixed: [], budgetCents: null, given: {}, dropped: [], excludes: ['Hosting'], pace: null, hoursPerWeek: null, startOn: null, deadlineOn: null, offerAs: null, ...more });
 const twenty = Array.from({ length: 20 }, (_, at) => story(`st-${at}`));

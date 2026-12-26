@@ -3,7 +3,7 @@ import { alike, asideOf, gaps, pointsToDeliver, quotePlace } from '../../public/
 import { pdfText } from './pdf.ts';
 import { ModelError, type ModelPart, type ModelUse, type StructuredModel } from './model.ts';
 import { aboutText, answersText, divisionText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, joiningPrompt, joiningSchema, mergingPrompt, mergingSchema, storiesText, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
-import { storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story } from './types.ts';
+import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story } from './types.ts';
 
 /** Data a Story counts on and no Story fills in, with the check that fills it in: on an existing Story, or as a Story of its own. */
 export type Unfilled = { what: string; usedBy: string; check: string } & ({ storyId: string } | { epicId: string; title: string; kind: Story['kind'] });
@@ -12,7 +12,7 @@ export type SourceFile = { path: string; origin: MaterialOrigin; kind: MaterialK
 /** How far a piece of model work is. `latest` is the last thing the model wrote down. */
 export type Progress = (state: { step?: string; done?: number; of?: number; latest?: string }) => void;
 /** What reading the material gives. */
-export type Reading = { facts: Fact[]; essence: Essence; questions: Question[]; unread: SkippedMaterial[] };
+export type Reading = { facts: Fact[]; essence: Essence; questions: Question[]; heard: Heard[]; unread: SkippedMaterial[] };
 /** What a Story says, without who decided what about it. */
 export type StoryBody = Pick<Story, 'title' | 'role' | 'want' | 'soThat' | 'value' | 'kind' | 'worth' | 'clarity' | 'size' | 'acceptance' | 'outOfScope' | 'systems' | 'covers' | 'evidence' | 'assumes' | 'dependsOn'>;
 export type RefinerSettings = { name: string; readChars: number; parallel: number };
@@ -179,6 +179,20 @@ function questionsOf(value: Json, sources: Sources): Question[] {
   return apart.map((question, index) => ({ id: `q-${index + 1}`, ...question, weight: index < mostHeavy ? question.weight : 'normal' }));
 }
 
+const centsOf = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1_000_000_000 ? Math.round(value * 100) : null;
+const dayOf = (value: unknown) => { const day = words(value, 10); return /^\d{4}-\d{2}-\d{2}$/.test(day) && new Date(`${day}T00:00:00Z`).toJSON()?.startsWith(day) ? day : ''; };
+/** What the client said about time and money. Only what stands in the context with its words is kept. */
+function heardOf(value: Json, sources: Sources): Heard[] {
+  return entries(value.heard, 12).flatMap(entry => {
+    const about = heardKinds.find(kind => kind === entry.about);
+    const says = words(entry.says, 400);
+    const evidence = sources.checked(entry.evidence).filter(place => place.quote && sources.fromContext([place]));
+    if (!about || !says || !evidence.length) return [];
+    const amounts = about === 'deadline' ? [] : [centsOf(entry.from), centsOf(entry.to)].filter(amount => amount !== null).sort((a, b) => a - b);
+    return [{ about, says, firm: entry.firm === true, date: about === 'deadline' ? dayOf(entry.date) : '', fromCents: amounts[0] ?? null, toCents: amounts.at(-1) ?? null, evidence }];
+  });
+}
+
 /** What a Refinement knows that a Story may point at. */
 type Known = { covers: Set<string>; questions: Set<string>; stories: Set<string> };
 const known = (refinement: Refinement): Known => ({
@@ -332,7 +346,7 @@ export class Refiner {
     const essence = essenceOf(value, sources);
     if (!essence.purpose || !(essence.screens.length + essence.hidden.length)) throw new ModelError('nothing_found', 'The model found nothing to build in this material. Check that the prototype itself is in it.');
     progress({ done: of, latest: '' });
-    return { facts, essence, questions: questionsOf(value, sources), unread: [...unread, ...cut] };
+    return { facts, essence, questions: questionsOf(value, sources), heard: heardOf(value, sources), unread: [...unread, ...cut] };
   }
 
   /** The prototype as one question holds it. What does not fit goes in parts of its own, so that no screen is missed because its file is long. */

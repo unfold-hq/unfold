@@ -19,6 +19,7 @@ export const plannerAnswers: StandIn['answers'] = {
     hidden: [{ what: 'Hours to the ledger', why: 'It was said and no screen shows it', evidence: [] }],
     setAside: [{ what: 'Weather widget', why: 'Nobody asked for it', evidence: [] }],
     questions: [{ ask: 'Which ledger is it?', why: 'The link depends on it', proposal: 'The one they use now', options: ['The one they use now', 'A new one'], weight: 'high', evidence: [] }, { ask: 'Who may change a visit?', why: 'It decides the rights', proposal: 'Every planner', options: ['Every planner', 'Only the lead'], weight: 'normal', evidence: [] }],
+    heard: [],
   }),
   outline: () => ({ epics: [
     { title: 'Planning', outcome: 'A planner runs the day', stories: [{ title: 'Visits: list of today', kind: 'crud', worth: 'must', covers: ['s-1'], files: ['src/pages/Visits.tsx'] }] },

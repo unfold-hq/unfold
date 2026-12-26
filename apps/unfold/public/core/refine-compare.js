@@ -5,11 +5,14 @@ import { alike } from './refine-scope.js';
 
 const readerLine = ({ name, goesTo }) => `<strong>${escape(name)}</strong>${goesTo ? `<span class="meta">${escape(goesTo)}</span>` : ''}`;
 
-/** The models to read with. Before the first reading a person chooses one; after it the choice stands, and another model reads the same material in a refinement of its own. */
+/** Whether a person still has to say which model reads the material. With several models Unfold picks none, because the choice decides where the material goes. */
+export const readerMissing = ({ refinement, readers = [], reader = '' }) => readers.length > 1 && !refinement.readAt && !readers.some(({ name }) => name === (reader || refinement.reader));
+
+/** The models to read with. Before the first reading a person chooses one; after it is done the choice stands, and another model reads the same material in a refinement of its own. */
 export function readerChoice({ refinement, readers = [], runs = [], reader = '', mayEdit }) {
-  const chosen = readers.find(({ name }) => name === (reader || refinement.reader)) ?? readers[0];
-  const read = Boolean(refinement.readAt || refinement.work);
-  if (!chosen) return '';
+  const chosen = readers.find(({ name }) => name === (reader || refinement.reader)) ?? (readers.length === 1 ? readers[0] : undefined);
+  const read = Boolean(refinement.readAt);
+  if (!readers.length || refinement.work) return '';
   if (!read) {
     if (!mayEdit) return '';
     if (readers.length === 1) return chosen.goesTo ? `<p class="refine-reader">${readerLine(chosen)}</p>` : '';

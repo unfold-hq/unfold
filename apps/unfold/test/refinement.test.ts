@@ -12,7 +12,7 @@ import { RefinementDesk } from '../src/refinement/desk.ts';
 import { RefinementStore } from '../src/refinement/store.ts';
 import type { Refinement, StorySheet } from '../src/refinement/types.ts';
 import type { AppConfig, User } from '../src/types.ts';
-import { differences, packFiles, questionsPage, storiesMarkdown, storiesPage, workNote } from '../public/core/refine.js';
+import { differences, materialPage, packFiles, questionsPage, storiesMarkdown, storiesPage, workNote } from '../public/core/refine.js';
 import { comparePage, onlyIn } from '../public/core/refine-compare.js';
 import { refinerSettings } from '../src/config.ts';
 import { knownSecrets } from '../src/redaction.ts';
@@ -652,6 +652,85 @@ test('a model that fails for a moment is asked again, and a refusal that stays i
   assert.deepEqual((await patient.ask(question)).value, { missing: [] });
 });
 
+test('a refusal for money waits for a running answer, and is final only when nothing runs', async t => {
+  const model = await modelStandIn();
+  t.after(() => model.close());
+  const question = { name: 'joining', system: 'nobody can fill in', parts: [{ text: 'x' }], schema: { type: 'object' } };
+  const answer = '{"choices":[{"message":{"content":"{\\"missing\\":[]}"},"finish_reason":"stop"}]}';
+  const spent = () => new Response('{"error":{"message":"Budget has been exceeded! Current cost: 9.9, Max budget: 10","type":"budget_exceeded"}}', { status: 400 });
+  let release = () => {};
+  let running = false, refused = 0;
+  const reserving: typeof fetch = async () => {
+    if (running) { refused += 1; return spent(); }
+    running = true;
+    const body = new ReadableStream({ start: stream => { release = () => { running = false; stream.enqueue(new TextEncoder().encode(answer)); stream.close(); }; } });
+    return new Response(body, { headers: { 'content-type': 'application/json' } });
+  };
+  const shared = new StructuredModel(settings(model.url), { waits: [1, 1], fetch: reserving });
+  const first = shared.ask(question);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  const second = shared.ask(question);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(refused, 1);
+  release();
+  assert.deepEqual((await first).value, { missing: [] });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  release();
+  assert.deepEqual((await second).value, { missing: [] });
+  let calls = 0;
+  await assert.rejects(new StructuredModel(settings(model.url), { waits: [1, 1], fetch: async () => { calls += 1; return spent(); } }).ask(question), (error: Error & { code: string }) => ['budget_exceeded', 'spend_limit_reached'].includes(error.code) && /Go on later today or tomorrow/.test(error.message));
+  assert.equal(calls, 2);
+});
+
+test('twelve questions at once get through a gateway that has room for two, even before the first one answers', async t => {
+  const model = await modelStandIn();
+  t.after(() => model.close());
+  let out = 0, refused = 0;
+  const narrow: typeof fetch = async () => {
+    if (out >= 2) { refused += 1; return new Response('{"error":{"message":"Budget has been exceeded! Current cost: 9.9, Max budget: 10","type":"budget_exceeded"}}', { status: 400 }); }
+    out += 1;
+    await new Promise(resolve => setTimeout(resolve, 30));
+    out -= 1;
+    return Response.json({ choices: [{ message: { content: '{"missing":[]}' }, finish_reason: 'stop' }] });
+  };
+  const shared = new StructuredModel(settings(model.url), { waits: [1, 1], fetch: narrow });
+  const answers = await Promise.all(Array.from({ length: 12 }, () => shared.ask({ name: 'joining', system: '', parts: [{ text: 'x' }], schema: {} })));
+  assert.equal(answers.length, 12);
+  assert(refused >= 10 && refused < 80, String(refused));
+  let calls = 0;
+  const empty = new StructuredModel(settings(model.url), { waits: [1, 1], fetch: async () => { calls += 1; return new Response('{"error":{"message":"Budget has been exceeded!","type":"budget_exceeded"}}', { status: 400 }); } });
+  const failed = await Promise.allSettled(Array.from({ length: 12 }, () => empty.ask({ name: 'joining', system: '', parts: [{ text: 'x' }], schema: {} })));
+  assert(failed.every(({ status }) => status === 'rejected'));
+  assert(calls < 40, String(calls));
+});
+
+test('a question with a PDF that a gateway refuses in its own words counts as a refused file', async () => {
+  const parts = [{ text: 'x' }, { pdf: { name: 'a.pdf', content: Buffer.from('%PDF') } }];
+  const answering = (status: number, message: string, count = { calls: 0 }) => ({ count, model: new StructuredModel(settings('http://model.example'), { waits: [1, 1], fetch: async () => { count.calls += 1; return Response.json({ error: { message } }, { status }); } }) });
+  const ask = (model: StructuredModel, given: typeof parts | { text: string }[] = parts) => model.ask({ name: 'facts', system: '', parts: given, schema: {} });
+  await assert.rejects(ask(answering(400, 'Failed to deserialize the JSON body into the target type: messages[1]: data did not match any variant of untagged enum MessageContent').model), { code: 'file_refused' });
+  await assert.rejects(ask(answering(401, 'Invalid API key').model), { code: 'key_rejected' });
+  const broken = answering(500, 'Internal server error');
+  await assert.rejects(ask(broken.model), { code: 'file_refused' });
+  assert.equal(broken.count.calls, 3, 'a failure that may pass is tried again first');
+  await assert.rejects(ask(answering(400, 'Failed to deserialize').model, [{ text: 'x' }]), { code: 'refused' });
+});
+
+test('a question asks for the room it needs, and for all of it when the answer was cut off', async () => {
+  const rooms: number[] = [];
+  const short: typeof fetch = async (_url, init) => {
+    rooms.push(JSON.parse(String(init?.body)).max_tokens);
+    const whole = rooms.length > 1;
+    return Response.json({ choices: [{ message: { content: whole ? '{"missing":[]}' : '{"missing":[' }, finish_reason: whole ? 'stop' : 'length' }] });
+  };
+  const roomy = { ...settings('http://model.example'), outputTokens: 64_000 };
+  await new StructuredModel(roomy, { fetch: short }).ask({ name: 'joining', system: '', parts: [{ text: 'x' }], schema: {} });
+  assert.deepEqual(rooms, [16_000, 64_000]);
+  rooms.length = 0;
+  await assert.rejects(new StructuredModel(roomy, { fetch: short }).ask({ name: 'outline', system: '', parts: [{ text: 'x' }], schema: {} }), { code: 'cut_off' });
+  assert.deepEqual(rooms, [64_000]);
+});
+
 test('the prototype stands next to what was said where both have words, with the way to its question', () => {
   const both = [{ path: 'app.tsx', quote: 'a year later' }, { path: 'talk.txt', quote: 'every quarter' }];
   const refinement = { id: 'rf-1', language: 'en', work: null, stories: [], facts: [], materials: [{ path: 'app.tsx', origin: 'prototype' }, { path: 'talk.txt', origin: 'context' }], questions: [{ id: 'q-1', ask: 'How often?', why: 'It moves the work', proposal: 'Every quarter', options: [], weight: 'high', state: 'open', answer: '', evidence: [both[1]] }], essence: { purpose: 'Checks', people: [], core: [], screens: [], setAside: [], hidden: [{ id: 'h-1', what: 'Next check by size', why: 'Large ones go more often', evidence: both }, { id: 'h-2', what: 'Mail', why: 'It was said', evidence: [both[1]] }] } };
@@ -659,4 +738,49 @@ test('the prototype stands next to what was said where both have words, with the
   const html = questionsPage({ refinement, mayEdit: true, open: new Set<string>() });
   assert.match(html, /The prototype<[^]*a year later[^]*What was said<[^]*every quarter[^]*data-id="q-1"[^]*id="q-1"[^]*data-id="h-1"/);
   assert.equal(html.match(/id="h-1"/g)?.length, 2);
+});
+
+test('what the client said about time and money is kept only with their own words, and no amount is made up', async t => {
+  const { model, operator: { call, drop, rested } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await drop(id, 'talk.txt', 'Anna: we must be over before 1 May 2027. I had forty to fifty thousand in mind. Three percent of the orders gets lost.');
+  const heard = (about: string, says: string, quote: string, more = {}, path = 'talk.txt') => ({ about, says, firm: false, date: '', from: 0, to: 0, evidence: [{ path, quote }], ...more });
+  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, heard: [
+    heard('deadline', 'It has to work before 1 May 2027', 'before 1 May 2027', { firm: true, date: '2027-05-01', from: 5 }),
+    heard('deadline', 'A day that does not exist', 'before 1 May 2027', { date: '2027-02-31' }),
+    heard('budget', 'Forty to fifty thousand euros', 'forty to fifty thousand', { from: 50_000, to: 40_000 }),
+    heard('worth', 'Three percent of the orders gets lost', 'Three percent of the orders'),
+    heard('budget', 'A hundred thousand', 'a hundred thousand', { from: 100_000, to: 100_000 }),
+    heard('budget', 'Words of the prototype', 'All visits of today', { from: 1 }, 'src/pages/Visits.tsx'),
+  ] });
+  await call('POST', `/${id}/read`);
+  const refinement = await rested(id);
+  assert.deepEqual(refinement.heard!.map(({ about, firm, date, fromCents, toCents }) => [about, firm, date, fromCents, toCents]), [
+    ['deadline', true, '2027-05-01', null, null], ['deadline', false, '', null, null], ['budget', false, '', 4_000_000, 5_000_000], ['worth', false, '', null, null],
+  ]);
+  assert.match(questionsPage({ refinement, mayEdit: true, open: new Set<string>() }), /When<[^]*before 1 May 2027[^]*Budget<[^]*Not settled yet[^]*forty to fifty thousand/);
+  assert.deepEqual((await call('GET', `/${id}/sheet`)).body.heard, refinement.heard);
+});
+
+test('with several models nobody is chosen for a person, and a second one is offered only after the reading', async t => {
+  const { app, model, operator: { call, drop } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  const store = new RefinementStore(app.app.store.db);
+  const user = { id: 'u-1', name: 'Sam', role: 'operator' } as User;
+  const reader = (name: string) => ({ name, goesTo: '', readChars: 100_000, parallel: 1, model: new StructuredModel(settings(model.url)) });
+  const desk = new RefinementDesk({ store, reach: { reachedTenants: () => ['default'], mayEdit: () => true, project: () => ({ tenant: 'default', name: '', text: '' }), projectText: () => '' }, readers: [reader('Strong'), reader('Own')] });
+  assert.throws(() => desk.read(user, id), /Choose which model reads it/);
+  assert.equal(model.asked.length, 0);
+  const page = (refinement: Refinement, chosen = '') => materialPage({ refinement, readers: desk.readers, runs: [], reader: chosen, mayEdit: true, reads: true, projects: [], sending: '', open: new Set<string>() });
+  const readButton = (html: string) => /<button[^>]*data-action="refine-read"[^>]*>/.exec(html)![0];
+  assert.doesNotMatch(page(store.get(id)!), / checked/);
+  assert.match(readButton(page(store.get(id)!)), /disabled/);
+  assert.doesNotMatch(readButton(page(store.get(id)!, 'Own')), /disabled/);
+  assert.doesNotMatch(page(desk.read(user, id, { reader: 'Own' })), /Read it with Strong too/);
+  await desk.settled(id);
+  assert.match(page(store.get(id)!), /Read it with Strong too/);
+  assert.equal(desk.read(user, id).reader, 'Own');
+  await desk.settled(id);
 });

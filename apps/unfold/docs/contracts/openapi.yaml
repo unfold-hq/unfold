@@ -12794,6 +12794,18 @@ components:
         screens: { type: array, items: { type: object, required: [id, name, does, evidence], properties: { id: { type: string }, name: { type: string }, does: { type: string }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } } } } }
         hidden: { type: array, items: { type: object, required: [id, what, why, evidence], properties: { id: { type: string }, what: { type: string }, why: { type: string }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } } } } }
         setAside: { type: array, items: { type: object, required: [id, what, why, evidence, keep], properties: { id: { type: string }, what: { type: string }, why: { type: string }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }, keep: { type: boolean } } } }
+    RefinementHeard:
+      type: object
+      description: 'What the client said about time and money. The amounts are what the client named, for `worth` per year, and null when they named none.'
+      required: [about, says, firm, date, fromCents, toCents, evidence]
+      properties:
+        about: { type: string, enum: [deadline, budget, worth] }
+        says: { type: string }
+        firm: { type: boolean, description: 'Whether it was settled, and no impression.' }
+        date: { type: string, description: 'The day as YYYY-MM-DD, or empty.' }
+        fromCents: { type: [integer, 'null'] }
+        toCents: { type: [integer, 'null'] }
+        evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }
     Refinement:
       type: object
       description: 'A prototype on its way to approved Stories.'
@@ -12808,6 +12820,7 @@ components:
         client: { type: string }
         language: { type: string }
         joined: { type: boolean, description: 'Whether the Stories were read together for data that one counts on and none fills in.' }
+        heard: { type: array, description: 'Absent on material that was read before Unfold listened for it.', items: { $ref: '#/components/schemas/RefinementHeard' } }
         languageFrom: { type: string, enum: [material, person], description: 'Whether the language follows the material or somebody chose it. Absent while neither is so.' }
         brief: { type: string }
         stage: { type: string, enum: [material, questions, stories] }
@@ -12879,13 +12892,14 @@ components:
     StorySheet:
       type: object
       description: 'The approved Stories in build order. A `tentative` Story waits for an answer that may change what is built.'
-      required: [refinement, essence, epics, stories, questions, waiting]
+      required: [refinement, essence, epics, stories, questions, heard, waiting]
       properties:
         refinement: { type: object, required: [id, name, client, language, projectId, updatedAt], properties: { id: { type: string }, name: { type: string }, client: { type: string }, language: { type: string }, projectId: { type: string }, updatedAt: { type: string } } }
         essence: { anyOf: [{ $ref: '#/components/schemas/RefinementEssence' }, { type: 'null' }] }
         epics: { type: array, items: { type: object, required: [id, title, outcome], properties: { id: { type: string }, title: { type: string }, outcome: { type: string } } } }
         stories: { type: array, items: { allOf: [{ $ref: '#/components/schemas/RefinementStory' }, { type: object, required: [tentative, openQuestions], properties: { tentative: { type: boolean }, openQuestions: { type: array, items: { type: string } } } }] } }
         questions: { type: array, items: { $ref: '#/components/schemas/RefinementQuestion' } }
+        heard: { type: array, items: { $ref: '#/components/schemas/RefinementHeard' } }
         waiting: { type: integer }
     EstimateView:
       type: object
