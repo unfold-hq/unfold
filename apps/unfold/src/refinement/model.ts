@@ -27,7 +27,7 @@ const reasons: Record<string, string> = {
   no_key: 'The key of the model is not set on the server. An administrator must set it.',
   key_rejected: 'The model gateway refused Unfold’s key. An administrator must check it.',
   budget_exceeded: 'The budget of Unfold’s key at the model gateway is used up for now. What is already read and written stays. Go on later today or tomorrow, or ask an administrator to raise it.',
-  spend_limit_reached: 'The spending limit at the model gateway is used up for now. What is already read and written stays. Go on later today or tomorrow, or ask an administrator to raise it.',
+  spend_limit_reached: 'A shared spending limit at the model gateway is used up for now; it is not the one of Unfold’s own key. What is already read and written stays. Go on later today or tomorrow, or ask an administrator to raise it.',
   model_unavailable: 'The model gateway does not offer the model that is set for this. An administrator must check the setting.',
   too_long: 'This is more than the model can read at once. Leave out files that do not matter, or set a model that reads more.',
   rate_limited: 'The model is busy right now. Try again in a minute.',
