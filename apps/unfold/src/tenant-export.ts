@@ -70,10 +70,10 @@ export const tableEntities: readonly TableEntity[] = [
   { entity: 'action-records', table: 'action_records', scope: person('user_id'), json: ['inputs'], description: 'Every state-changing call a person made through Unfold, with its channel and outcome (system ADR-0037). Inputs are stored with secrets already redacted.' },
   { entity: 'product-events', table: 'product_event', scope: { by: 'tenant', column: 'tenant_id' }, json: ['props'], description: 'Product events as stored: the actor is a pseudonym that cannot be reversed without the Tenant actor key, which is not exported.' },
   { entity: 'product-event-daily', table: 'product_event_daily', scope: { by: 'tenant', column: 'tenant_id' }, description: 'Daily product event counts.' },
-  { entity: 'flag-overrides', table: 'flag_overrides', scope: installation, description: 'Feature flag variants an administrator forced.' },
-  { entity: 'flag-rollouts', table: 'flag_rollouts', scope: installation, json: ['spec'], description: 'Authored feature flag rollouts.' },
-  { entity: 'flag-segments', table: 'flag_segments', scope: installation, json: ['spec'], description: 'Named audiences rollouts target.' },
-  { entity: 'flag-audit', table: 'flag_audit', scope: installation, description: 'Every change to a flag override, rollout or segment.' },
+  { entity: 'flag-overrides', table: 'flag_overrides', scope: installation, json: ['teams'], description: 'Feature flag variants an administrator forced, for everyone or for the Teams named.' },
+  { entity: 'flag-rollouts', table: 'flag_rollouts', scope: installation, json: ['spec'], description: 'Feature flag rollouts an earlier version stored. They no longer apply.' },
+  { entity: 'flag-segments', table: 'flag_segments', scope: installation, json: ['spec'], description: 'Named audiences those rollouts used.' },
+  { entity: 'flag-audit', table: 'flag_audit', scope: installation, description: 'Every change to a flag override, and to a rollout or segment before they left Unfold.' },
   { entity: 'flag-choices', table: 'flag_choices', scope: person('user_id'), description: 'Labs choices each person made.' },
   { entity: 'now-snoozes', table: 'now_snoozes', scope: person('user_id'), description: 'Rows each person snoozed on Now.' },
   { entity: 'agent-host-views', table: 'agent_host_views', scope: person('user_id'), description: 'What each person has seen of an editor agent host session.' },
@@ -179,8 +179,6 @@ export type ExportSources = {
   secrets: readonly string[];
   application: { name: string; version: string };
   requestedBy: { id: string; name: string };
-  /** The flagd document the authored rollouts compile to, when flags are available. */
-  flagDocument?: () => unknown;
   /** The delivery ledger rows for the widest window, or a reason they are unavailable. */
   deliveryLedger?: () => Promise<{ rows: DeliveryRow[]; window: string } | { unavailable: string }>;
   /** Which of the given Work Item ids belong to the Tenant. Only consulted while Tenant checks are enforced. */
@@ -504,7 +502,6 @@ export async function buildTenantExport(sources: ExportSources, tenant: string, 
   await finish(ledger, { name: 'delivery-ledger', schemaVersion: 1, sources: ['Ploeg delivery facts'], scope: scopeLabel('derived'), description: `${String(curatedSchemas['delivery-ledger'].description)}${'window' in read ? ` Window: ${read.window}.` : ''}`, derived: true, ...('unavailable' in read ? { unavailable: read.unavailable } : {}) }, curatedSchema('delivery-ledger'));
 
   const extras: { path: string; content: Buffer }[] = [{ path: ploegPointerFile, content: Buffer.from(ploegPointer(tenant)) }];
-  if (sources.flagDocument && scope.installation) extras.push({ path: 'flags.flagd.json', content: Buffer.from(`${withoutKnownSecrets(JSON.stringify(sources.flagDocument(), null, 2), sources.secrets)}\n`) });
 
   const sha = (content: Buffer) => createHash('sha256').update(content).digest('hex');
   const files: ManifestFile[] = [

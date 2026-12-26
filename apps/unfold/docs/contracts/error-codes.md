@@ -703,11 +703,7 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `flag_not_found` | 404 | There is no such flag here. | Choose a flag from Labs. |
 | `flag_choice` | 400 | The choice is not on, off or default. | Choose on, off or default. |
 | `flag_variant` | 400 | The variant is not one the flag offers. | Choose a variant the message lists. |
-| `flag_rollout` | 400 | The rollout rule is not valid. | Correct the value the message names and send it again. |
-| `flag_segment` | 400 | The segment rule is not valid. | Correct the value the message names and send it again. |
-| `flag_segment_in_use` | 409 | Rollouts still use this segment. | Remove it from the rollouts the message names first. |
-| `flag_store` | 409 | This workbench keeps no flag store. | Ask an administrator of this workbench to fix its configuration. |
-| `flag_console_off` | 409 | Rollouts are managed in Git on this workbench. | Change them in the flags file in Git. |
+| `flag_teams` | 400 | The Teams are not a list of one to fifty Team ids. | Correct the value the message names and send it again. |
 | `git_validation` | 409 | Git did not accept the captured change. | Capture the change again from the workspace. |
 | `publication_disabled` | 409 | Publishing pull requests is not turned on here. | Ask an administrator of this workbench to fix its configuration. |
 | `publication_binding_required` | 400 | Publishing needs the Work Item's Ploeg binding. | Reload the session and try again. |

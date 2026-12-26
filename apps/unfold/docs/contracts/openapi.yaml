@@ -24,8 +24,8 @@ info:
       under `/api/ploeg/`, `/api/task-sources/` and `/api/task-imports` lists 502 and 503.
     * JSON request bodies need `Content-Type: application/json`; an action without input sends `{}`.
     * Every `POST`, `PUT`, `PATCH` and `DELETE` needs `X-Unfold-Request: 1` (security scheme `unfoldRequest`) and
-      passes same-origin checks, except the editor sign-in under `/api/auth/editor`, OFREP evaluation and the
-      workspace relay. A refused header or origin answers 403 `csrf` or `origin`.
+      passes same-origin checks, except the editor sign-in under `/api/auth/editor` and the workspace
+      relay. A refused header or origin answers 403 `csrf` or `origin`.
     * `x-unfold-role` is the lowest role that may call an operation: `viewer`, `operator` or `admin`. A route that
       also needs a Tenant membership or object access says so in its description.
     * `x-unfold-requires` names configuration a route needs: `oidc` (single sign-on configured) or
@@ -52,7 +52,7 @@ tags:
   - name: Workbench
     description: 'Bootstrap, status, health, reports, product events and the API description.'
   - name: Flags
-    description: 'Feature flags, Labs choices and OpenFeature Remote Evaluation (OFREP).'
+    description: 'Feature flags and Labs choices.'
   - name: Sessions
     description: 'Sessions Unfold executes, their events, candidates and delivery.'
   - name: Tasks
@@ -1309,35 +1309,20 @@ paths:
     get:
       tags: [Flags]
       operationId: getAdminFlags
-      summary: 'Every flag with its rule, source, override, rollout and experiment readout'
+      summary: 'Every flag with its rule, source and override'
       x-unfold-role: admin
       responses:
         '200': { $ref: '#/components/responses/AdminFlags' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
-  /api/admin/flags/export:
-    get:
-      tags: [Flags]
-      operationId: exportFlags
-      summary: 'The flagd rules the authored rollouts compile to'
-      x-unfold-role: admin
-      responses:
-        '200':
-          description: '`{flags}`, with segments inlined.'
-          content:
-            application/json:
-              schema: { type: object, properties: { flags: { type: object } } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/admin/flags/{flagKey}/override:
     parameters:
       - $ref: '#/components/parameters/FlagKey'
     put:
       tags: [Flags]
       operationId: setFlagOverride
-      summary: 'Force or clear a flag''s variant for everyone'
-      description: '404 `flag_not_found`, 400 `flag_variant` for a variant the flag lacks. Appended to the audit trail.'
+      summary: 'Turn a flag on or off for everyone or for some Teams, or let it follow the settings again'
+      description: '404 `flag_not_found`, 400 `flag_variant` for a variant the flag lacks, 400 `flag_teams` for Teams that are not 1 to 50 Team ids. Appended to the audit trail.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -1351,6 +1336,12 @@ paths:
               required: [variant]
               properties:
                 variant: { type: [string, 'null'], maxLength: 64 }
+                teams:
+                  type: [array, 'null']
+                  description: 'The Teams it holds for; everyone when absent.'
+                  minItems: 1
+                  maxItems: 50
+                  items: { type: string }
                 reason: { type: string, maxLength: 300, description: Required unless `variant` is null. }
       responses:
         '200': { $ref: '#/components/responses/AdminFlags' }
@@ -1360,161 +1351,6 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/admin/flags/{flagKey}/rollout:
-    parameters:
-      - $ref: '#/components/parameters/FlagKey'
-    put:
-      tags: [Flags]
-      operationId: setFlagRollout
-      summary: 'Store or remove an authored rollout'
-      x-unfold-role: admin
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [rollout]
-              properties:
-                rollout:
-                  type: [object, 'null']
-                  properties:
-                    state: { type: string }
-                    defaultVariant: { type: string }
-                    respectLabs: { type: boolean }
-                    rules: { type: array, items: { type: object } }
-                reason: { type: string, maxLength: 300, description: Required unless `rollout` is null. }
-      responses:
-        '200': { $ref: '#/components/responses/AdminFlags' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/admin/flag-segments/{segment}:
-    parameters:
-      - name: segment
-        in: path
-        required: true
-        schema: { type: string, pattern: '^[a-z][a-z0-9-]{0,63}$' }
-        example: beta-testers
-    put:
-      tags: [Flags]
-      operationId: setFlagSegment
-      summary: 'Store a segment'
-      description: 'Every rollout that uses it recompiles.'
-      x-unfold-role: admin
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                description: { type: string }
-                audience: { type: object, description: 'Any of `roles`, `teams`, `users`, `tenants`.' }
-      responses:
-        '200': { $ref: '#/components/responses/AdminFlags' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-    delete:
-      tags: [Flags]
-      operationId: deleteFlagSegment
-      summary: 'Delete a segment'
-      description: '409 `flag_segment_in_use` while a rollout uses it.'
-      x-unfold-role: admin
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      responses:
-        '200': { $ref: '#/components/responses/AdminFlags' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/ofrep/v1/evaluate/flags:
-    post:
-      tags: [Flags]
-      operationId: ofrepEvaluateAll
-      summary: 'OFREP bulk evaluation'
-      description: 'OFREP 0.4.0 for the signed-in person or editor; only browser-visible flags. Identity attributes come from the session; a client may add up to 32 scalar attributes. Needs no `X-Unfold-Request` header and records no Action Record.'
-      x-unfold-role: viewer
-      security:
-        - sessionCookie: []
-        - editorBearer: []
-      parameters:
-        - { name: If-None-Match, in: header, required: false, schema: { type: string } }
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/OfrepRequest' }
-      responses:
-        '200':
-          description: 'Every client flag; `ETag` names this answer.'
-          headers:
-            ETag: { schema: { type: string } }
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  flags: { type: array, items: { $ref: '#/components/schemas/OfrepFlag' } }
-        '304': { description: Unchanged since the `If-None-Match` tag. }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-  /api/ofrep/v1/evaluate/flags/{ofrepKey}:
-    parameters:
-      - name: ofrepKey
-        in: path
-        required: true
-        schema: { type: string, pattern: '^[A-Za-z0-9_.-]{1,200}$' }
-        example: now.clear-page
-    post:
-      tags: [Flags]
-      operationId: ofrepEvaluateOne
-      summary: 'OFREP single evaluation'
-      description: '404 `{key, errorCode: "FLAG_NOT_FOUND"}` for a flag clients cannot see, 400 with `errorCode` when evaluation failed. Needs no `X-Unfold-Request` header.'
-      x-unfold-role: viewer
-      security:
-        - sessionCookie: []
-        - editorBearer: []
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/OfrepRequest' }
-      responses:
-        '200':
-          description: 'The evaluation.'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/OfrepFlag' }
-        '400':
-          description: 'Evaluation failed.'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/OfrepError' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404':
-          description: 'No client-visible flag has this key.'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/OfrepError' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
   /api/now/snoozes:
     get:
       tags: [Flags]
@@ -13107,24 +12943,6 @@ components:
     Window:
       type: string
       enum: [24h, 7d, 30d]
-    OfrepRequest:
-      type: object
-      properties:
-        context: { type: object, additionalProperties: true }
-    OfrepFlag:
-      type: object
-      properties:
-        key: { type: string }
-        value: {}
-        reason: { type: string }
-        variant: { type: string }
-        metadata: { type: object }
-    OfrepError:
-      type: object
-      properties:
-        key: { type: string }
-        errorCode: { type: string }
-        errorDetails: { type: string }
     UsageMarkup:
       type: object
       properties:
@@ -13255,14 +13073,14 @@ components:
               values: { type: object, additionalProperties: true }
               labs: { type: array, items: { type: object } }
     AdminFlags:
-      description: '`{flags, segments, audit, file, providers, strategy, console}`'
+      description: '`{flags, teams, audit, file}`'
       content:
         application/json:
           schema:
             type: object
             properties:
               flags: { type: array, items: { type: object } }
-              segments: { type: array, items: { type: object } }
+              teams: { type: array, items: { type: string } }
               audit: { type: array, items: { type: object } }
     Snoozes:
       description: '`{snoozes, limit, demo}`'

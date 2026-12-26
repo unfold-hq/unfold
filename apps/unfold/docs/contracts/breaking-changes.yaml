@@ -127,3 +127,51 @@ breaks:
     pointer: /schema/properties/config/properties/cards/properties/rules/properties/rarity
     adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
     without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /components/responses/AdminFlags/content/application~1json/schema/properties/segments
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and Unfold's own Settings page was the only known caller.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1admin~1flags~1export
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and Unfold's own Settings page was the only known caller.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1admin~1flags~1{flagKey}~1rollout
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and Unfold's own Settings page was the only known caller.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1admin~1flag-segments~1{segment}
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and Unfold's own Settings page was the only known caller.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ofrep~1v1~1evaluate~1flags
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and no known installation has a client that asks it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ofrep~1v1~1evaluate~1flags~1{ofrepKey}
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and no known installation has a client that asks it.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/flags/properties/providers
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and no known installation sets it.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/flags/properties/strategy
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and no known installation sets it.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/flags/properties/console
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and no known installation sets it.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/flags/properties/providers
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and no known installation sets it.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/flags/properties/strategy
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and no known installation sets it.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/flags/properties/console
+    adr: apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md
+    without_warning: No stable release exists yet, and no known installation sets it.

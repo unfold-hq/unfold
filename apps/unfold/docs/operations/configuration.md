@@ -566,30 +566,23 @@ The Work Kind expectations each Team pins over the defaults (RFC-0009).
 
 ### `flags`
 
-Feature flag rules (ADR 0043): an inline flagd document, an optional watched file and the providers asked.
+Feature flag rules (ADR 0091): which flags are on, for everyone or per Team, here or in a watched file.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `flags.$schema` | string |  | The flagd schema an editor checks the document against. |
-| `flags.metadata` | object |  | flagd document metadata; Unfold ignores it. |
+| `flags.$schema` | string |  | A schema an editor checks the document against; Unfold ignores it. |
+| `flags.metadata` | object |  | Document metadata; Unfold ignores it. |
 | `flags.flags` | map of flag to object |  | Rules per flag key; a key the registry does not know is reported and left out. |
 | `flags.flags.<flag>.state` | one of `ENABLED`, `DISABLED` |  | Whether the rule applies. |
-| `flags.flags.<flag>.variants` | object |  | Variant values by name. |
+| `flags.flags.<flag>.variants` | map of name to boolean |  | Variant values by name; each is true or false. |
 | `flags.flags.<flag>.defaultVariant` | string |  | Variant served when targeting matches none. |
 | `flags.flags.<flag>.targeting` | object |  | JsonLogic targeting rule. |
 | `flags.flags.<flag>.metadata` | refused |  | Never set here: flag metadata belongs to the code's registry. |
 | `flags.$evaluators` | object |  | Shared JsonLogic fragments the rules refer to. |
-| `flags.file` | string |  | flagd file that wins over the inline rules and is watched. UNFOLD_FLAGS_FILE overrides it. |
-| `flags.providers` | list of object (1–5 entries) |  | Flag providers asked in order; the in-process flagd evaluator is always one of them. |
-| `flags.providers[].kind` | one of `flagd`, `ofrep` |  | flagd is the in-process evaluator; ofrep asks an OFREP service. |
-| `flags.providers[].name` | string |  | Name of an OFREP provider; ofrep-<position> when absent. |
-| `flags.providers[].url` | string |  | OFREP base URL. |
-| `flags.providers[].apiKeyEnv` | string |  | Environment variable holding the OFREP API key. |
-| `flags.providers[].tokenEnv` | string |  | Environment variable holding the OFREP bearer token. |
-| `flags.providers[].timeoutMs` | integer, 100–60000 | `10000` | How long one OFREP request may take, in milliseconds. |
-| `flags.providers[].cacheMs` | integer, 0–3600000 | `30000` | How long an OFREP answer is reused, in milliseconds. |
-| `flags.strategy` | one of `first-match`, `first-successful` | `first-match` | How providers combine: the first that knows the flag, or the first that answers without an error. |
-| `flags.console` | boolean | `true` | Whether administrators may author rollouts in Unfold. |
+| `flags.file` | string |  | Flag file that wins over the inline rules and is watched. UNFOLD_FLAGS_FILE overrides it. |
+| `flags.providers` | refused |  | Removed in 0.5. Unfold no longer asks another flag service. |
+| `flags.strategy` | refused |  | Removed in 0.5. Unfold no longer asks another flag service. |
+| `flags.console` | refused |  | Removed in 0.5. Administrators turn a flag on or off for everyone or for some Teams. |
 
 ### `delivery`
 

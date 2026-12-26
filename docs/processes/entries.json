@@ -44,7 +44,6 @@
       {"entries": "* /api/reports*", "step": "upkeep.report.report-problem"},
       {"entries": "* /api/flags*", "step": "operate.settings.flags"},
       {"entries": "* /api/admin/flag*", "step": "operate.settings.flags"},
-      {"entries": "* /api/ofrep/*", "step": "operate.settings.flags"},
       {"entries": "* /api/now/snoozes", "step": "follow.now.snooze"},
       {"entries": "GET /api/handoffs", "step": "follow.now.own-hand-offs"},
       {"entries": "GET /api/actions*", "step": "account.audit.record-action"},

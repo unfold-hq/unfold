@@ -89,7 +89,6 @@ import { TripwireReader } from './tripwire/reader.ts';
 import { TripwireService } from './tripwire/service.ts';
 import { noErrorReports, type ErrorReports } from './error-reports.ts';
 import { FeatureFlags, loadRegistry, type FlagContext } from './flags.ts';
-import { clientContext, ofrepBulk, ofrepFlag } from './flag-ofrep.ts';
 import { defaultTenant } from './insight.ts';
 import { createMcpHttp } from './mcp-http.ts';
 import { taskKeyRing } from './mcp-tasks.ts';
@@ -296,6 +295,12 @@ function placementInput(value: unknown): 'local' | 'docker' | 'kubernetes' | und
   if (value === undefined || value === null || value === '') return undefined;
   if (typeof value !== 'string' || !['local', 'docker', 'kubernetes'].includes(value)) fault(400, 'placement', 'Choose a workspace placement enabled on this workbench.');
   return value as 'local' | 'docker' | 'kubernetes';
+}
+
+function overrideTeams(value: unknown): string[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value) || !value.every(team => typeof team === 'string')) fault(400, 'flag_teams', 'teams lists Team ids.');
+  return value as string[];
 }
 
 function text(value: unknown, name: string, max: number, optional = false): string {
@@ -520,13 +525,13 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     if (user.role === 'viewer') return;
     try { insight.ingest([{ name: 'notice.sent', at: new Date().toISOString(), session: '', screen: '', props: { trigger } }], user); } catch { return; }
   };
-  const judgeEnabled = (user: User, team: string) => flags.getBooleanValue('cards.health.judge', false, { ...flagContext(user), team });
+  const judgeEnabled = async (user: User, team: string) => flags.enabled('cards.health.judge', { ...flagContext(user), team });
   const pinnedExpectations = (team: string) => config.judgement?.teams[team]?.expectations ?? null;
   const runHealth = new RunHealthService(store, ploeg, { demo: askDemo, judge: runJudge, judgeEnabled, record: recordWork, expectations: pinnedExpectations });
-  const tripwireEnabled = (team: string) => flags.getBooleanValue('runs.tripwire', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team });
+  const tripwireEnabled = async (team: string) => flags.enabled('runs.tripwire', { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team });
   const decider = config.decider ? new WatchedDecider(new ChatDecider({ baseUrl: config.decider.baseUrl, model: config.decider.model, name: config.decider.name, key: () => process.env[config.decider!.keyEnv] })) : undefined;
   const tripwireConnected = Boolean(config.ploeg) && !ploeg.isDemo;
-  const progressEnabled = (team: string) => flags.getBooleanValue('runs.progress-checks', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team });
+  const progressEnabled = async (team: string) => flags.enabled('runs.progress-checks', { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team });
   const tripwire = new TripwireReader(store, ploeg, { decider: tripwireConnected ? decider : undefined, enabled: tripwireEnabled, progress: progressEnabled, demo: askDemo, requestsPerMinute: config.decider?.requestsPerMinute ?? 8, secrets });
   const runCourses = new RunCourseService(store, ploeg, {
     demo: askDemo,
@@ -595,7 +600,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const tenantExports = new TenantExports({
     config, store, application: { name: 'unfold', version: applicationVersion },
     secrets: [...secrets, ...(config.repositories ?? []).flatMap(entry => entry.access?.password ? [entry.access.password] : [])],
-    flagDocument: () => flags.exportDocument(),
     ...(config.ploeg && !ploeg.isDemo ? {
       deliveryLedger: async (user: User) => ({ window: '30d', rows: (await readDeliveryLedger(ploeg, { window: '30d', teams: (await ploeg.teams(user)).map(team => team.id), calendar: config.acceptanceCalendar })).rows }),
       workItemsInTenant: (user: User, tenant: string, ids: string[]) => ploeg.reachableWorkItems({ ...user, memberships: [{ kind: 'tenant', tenant, role: 'admin' }] }, ids),
@@ -608,28 +612,16 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     tenants, calendar: config.acceptanceCalendar, demo: config.mode === 'demo', markups: linkedUsage.markups,
   });
   jobs.start();
-  const labsView = async (user: User) => {
+  const labsView = (user: User) => {
     const context = flagContext(user);
     const choices = store.flagChoices(user.id);
     return {
-      values: await flags.clientValues(context),
-      labs: (await flags.labs(context)).map(({ key, metadata, evaluation }) => ({ key, title: metadata.title, description: metadata.description, kind: metadata.kind, expires: metadata.expires ?? null, value: evaluation.value, variant: evaluation.variant ?? null, reason: evaluation.reason, choice: Object.hasOwn(choices, key) ? (choices[key] ? 'on' : 'off') : 'default', excludes: metadata.excludes ?? [] })),
+      values: flags.clientValues(context),
+      labs: flags.labs(context).map(({ key, metadata, evaluation }) => ({ key, title: metadata.title, description: metadata.description, kind: metadata.kind, expires: metadata.expires ?? null, value: evaluation.value, variant: evaluation.variant ?? null, reason: evaluation.reason, choice: Object.hasOwn(choices, key) ? (choices[key] ? 'on' : 'off') : 'default' })),
     };
   };
-  const experimentDays = 30;
-  const adminFlags = async (user: User) => {
-    const since = new Date(Date.now() - experimentDays * 86_400_000).toISOString();
-    const listed = await flags.list(flagContext(user));
-    return sanitize({
-      flags: listed.map(view => ({ ...view, experiment: view.metadata.kind === 'experiment' || Object.keys(view.rule.variants).length > 2 ? { days: experimentDays, ...store.flagExperiment(view.key, since) } : null })),
-      segments: flags.segmentList(),
-      audit: store.flagAudit(50),
-      file: flags.fileStatus(),
-      providers: flags.providerStatus(),
-      strategy: flags.strategy,
-      console: flags.console,
-    });
-  };
+  const flagTeams = (user: User) => ploeg.teams(user).then(teams => teams.map(team => team.id), () => [...(config.ploeg?.teams ?? [])]);
+  const adminFlags = async (user: User) => sanitize({ flags: flags.list(flagContext(user)), teams: await flagTeams(user), audit: store.flagAudit(50), file: flags.fileStatus() });
   agentHost?.useDelivery(delivery);
   function sanitize<T>(value: T): T {
     if (typeof value === 'string') return withoutKnownSecrets(value, secrets) as T;
@@ -654,7 +646,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     audit: entry => audit.mcp(entry),
     version: applicationVersion,
     tasks: {
-      enabled: user => flags.getBooleanValue('mcp.tasks', false, flagContext(user)),
+      enabled: async user => flags.enabled('mcp.tasks', flagContext(user)),
       keys: () => taskKeyRing(store, Date.now()),
       tenantOf: (user, id) => { const source = tenants.source(user, id); return source ? ownership(source).tenant : undefined; },
     },
@@ -700,8 +692,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
       if (notifications.handlesPublic(path)) { const answer = await notifications.publicRoute(method, path, req.headers, await rawBody(req, 262_144)); return json(res, answer.status, answer.body); }
       const editorExchange = path === '/api/auth/editor/exchange';
       const editorCollect = editorExchange ? null : path.match(/^\/api\/auth\/editor\/([A-Za-z0-9_-]{8,32})$/);
-      const ofrep = path.startsWith('/api/ofrep/v1/evaluate/flags');
-      if (['POST','PUT','PATCH','DELETE'].includes(method) && path !== '/api/auth/editor' && !editorCollect && !editorExchange && !ofrep) mutationGuard(req, config);
+      if (['POST','PUT','PATCH','DELETE'].includes(method) && path !== '/api/auth/editor' && !editorCollect && !editorExchange) mutationGuard(req, config);
       if (method === 'POST' && path === '/api/login') {
         if (!localLoginEnabled(config)) throw localLoginOff();
         const data = await body(req);
@@ -856,38 +847,17 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           insight.ingest(events, user);
           return json(res, 202, { accepted: events.length, dropped: posted - events.length });
         }
-        if (ofrep) {
-          if (method !== 'POST') fault(405, 'method', 'OFREP evaluation uses POST.');
-          const requested = req.headers['content-type']?.startsWith('application/json') ? await body(req) : {};
-          const context = { ...clientContext(requested.context), ...flagContext(user) };
-          const single = path.match(/^\/api\/ofrep\/v1\/evaluate\/flags\/([A-Za-z0-9_.-]{1,200})$/);
-          if (single) {
-            const key = decodeURIComponent(single[1]);
-            if (!Object.hasOwn(flags.provider.registry.flags, key) || !flags.provider.registry.flags[key].metadata.client) return json(res, 404, { key, errorCode: 'FLAG_NOT_FOUND', errorDetails: 'No flag by this key is visible to clients.' });
-            const flag = ofrepFlag(await flags.details(key, context));
-            return json(res, 'errorCode' in flag ? 400 : 200, flag);
-          }
-          if (path !== '/api/ofrep/v1/evaluate/flags') fault(404, 'not_found', 'Unknown OFREP path.');
-          const { body: answer, etag } = ofrepBulk(await flags.clientDetails(context));
-          if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag, 'Cache-Control': 'no-store' }); return res.end(); }
-          res.setHeader('ETag', etag);
-          return json(res, 200, answer);
-        }
-        if (method === 'GET' && path === '/api/flags') return json(res, 200, await labsView(user));
+        if (method === 'GET' && path === '/api/flags') return json(res, 200, labsView(user));
         const flagChoice = path.match(/^\/api\/flags\/([a-z][a-z0-9.-]{2,100})\/choice$/);
         if (flagChoice && method === 'PUT') {
           const key = flagChoice[1];
-          if (!Object.hasOwn(flags.provider.registry.flags, key) || !flags.provider.registry.flags[key].metadata.labs) fault(404, 'flag_not_found', 'This flag is not offered in Labs.');
+          if (!Object.hasOwn(flags.registry.flags, key) || !flags.registry.flags[key].metadata.labs) fault(404, 'flag_not_found', 'This flag is not offered in Labs.');
           const data = await body(req);
           if (!['on', 'off', 'default'].includes(String(data.choice))) fault(400, 'flag_choice', 'Choose on, off or default.');
           const at = new Date().toISOString();
           store.setFlagChoice(user.id, key, data.choice === 'default' ? null : data.choice === 'on', at);
           console.log(JSON.stringify({ level: 'info', event: 'flag.choice', actor: user.id, 'feature_flag.key': key, choice: data.choice }));
-          if (data.choice === 'on') for (const other of flags.provider.registry.flags[key].metadata.excludes ?? []) {
-            store.setFlagChoice(user.id, other, false, at);
-            console.log(JSON.stringify({ level: 'info', event: 'flag.choice', actor: user.id, 'feature_flag.key': other, choice: 'off', excludedBy: key }));
-          }
-          return json(res, 200, await labsView(user));
+          return json(res, 200, labsView(user));
         }
         if (path === '/api/me/notifications' || path.startsWith('/api/me/notifications/')) { const answer = await notifications.route(user, method, path, () => body(req)); return json(res, answer.status, answer.body); }
         if (path === '/api/now/snoozes') {
@@ -911,30 +881,14 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           catch (error) { if (error instanceof OutboundError) return json(res, error.status, { error: { code: error.code, message: error.message } }); throw error; }
         }
         const flagOverride = path.match(/^\/api\/admin\/flags\/([a-z][a-z0-9.-]{2,100})\/override$/);
-        const flagRollout = path.match(/^\/api\/admin\/flags\/([a-z][a-z0-9.-]{2,100})\/rollout$/);
-        const flagSegment = path.match(/^\/api\/admin\/flag-segments\/([a-z][a-z0-9-]{0,63})$/);
-        if ((path.startsWith('/api/admin/flags') || path.startsWith('/api/admin/flag-segments')) && user.role !== 'admin') fault(403, 'forbidden', 'Only administrators manage feature flags.');
+        if (path.startsWith('/api/admin/flags') && user.role !== 'admin') fault(403, 'forbidden', 'Only administrators manage feature flags.');
         if (method === 'GET' && path === '/api/admin/flags') return json(res, 200, await adminFlags(user));
-        if (method === 'GET' && path === '/api/admin/flags/export') return json(res, 200, flags.exportDocument());
-        if (flagRollout && method === 'PUT') {
-          const data = await body(req);
-          const reason = data.rollout === null ? text(data.reason, 'Reason', 300, true) : text(data.reason, 'Reason', 300);
-          const spec = flags.setRollout(flagRollout[1], data.rollout ?? null, user.name, reason);
-          console.log(JSON.stringify({ level: 'info', event: spec ? 'flag.rollout_set' : 'flag.rollout_cleared', actor: user.id, 'feature_flag.key': flagRollout[1], rules: spec?.rules.length ?? 0 }));
-          return json(res, 200, await adminFlags(user));
-        }
-        if (flagSegment && (method === 'PUT' || method === 'DELETE')) {
-          const data = method === 'PUT' ? await body(req) : null;
-          flags.setSegment(flagSegment[1], data, user.name);
-          console.log(JSON.stringify({ level: 'info', event: method === 'PUT' ? 'flag.segment_set' : 'flag.segment_deleted', actor: user.id, segment: flagSegment[1] }));
-          return json(res, 200, await adminFlags(user));
-        }
         if (flagOverride && method === 'PUT') {
           const data = await body(req);
           const variant = data.variant === null ? null : text(data.variant, 'Variant', 64);
           const reason = variant === null ? text(data.reason, 'Reason', 300, true) : text(data.reason, 'Reason', 300);
-          const override = flags.setOverride(flagOverride[1], variant, user.name, reason);
-          console.log(JSON.stringify({ level: 'info', event: override ? 'flag.override_set' : 'flag.override_cleared', actor: user.id, 'feature_flag.key': flagOverride[1], variant }));
+          const override = flags.setOverride(flagOverride[1], variant, user.name, reason, variant === null ? undefined : overrideTeams(data.teams));
+          console.log(JSON.stringify({ level: 'info', event: override ? 'flag.override_set' : 'flag.override_cleared', actor: user.id, 'feature_flag.key': flagOverride[1], variant, ...(override?.teams ? { teams: override.teams } : {}) }));
           return json(res, 200, await adminFlags(user));
         }
         if (isPeopleRoute(path)) {
@@ -1074,7 +1028,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           runtimes: runtimeKinds.map(id => ({ id, name: id === 'demo' ? 'Demonstration' : id === 'opencode' ? 'OpenCode' : 'Command bridge', available: true })),
           placements: placements(config),
           maxBudgetUsd: config.maxBudgetUsd, maxConcurrentSessions: config.maxConcurrentSessions,
-          flags: await flags.clientValues(flagContext(user))
+          flags: flags.clientValues(flagContext(user))
         }));
         if (method === 'GET' && path === '/api/status') return json(res, 200, sanitize({ ...await status.report(user), alerts: await notifications.platformAudience(user), ownSilence: await notifications.silence(user), away: notifications.awayUntil(user) ?? null, ...(user.role === 'admin' ? { silentChannels: notifications.standing().silent } : {}), ...personProofLine(attribution.status(user.id, proof?.status(user.id, auth.scope(req) === 'browser' ? auth.signIn(req) : undefined))) }));
         if (method === 'POST' && path === '/api/status/notes') return json(res, 201, sanitize(status.addNote(user, await body(req))));

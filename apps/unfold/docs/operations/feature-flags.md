@@ -3,19 +3,19 @@ type: how-to
 audience: [owner, operator, contributor]
 owner: unfold
 last_verified: 2026-12-26
-verified_by: "On 2026-12-26 the cards.rarity row was removed with its registry entry and code (ADR 0090); npm run check, the flag tests and the flags browser flow passed. On 2026-12-26 five rows were removed with their registry entries and code: work.live-view, work.unified, now.fleet, now.loop and teams.builder (ADR 0090); npm run check, the flag tests and the flags browser flow passed. Before that: On 2026-12-26 ten rows were removed with their registry entries and the paths without them (ADR 0089); npm run check and the flag tests passed. On 2026-12-26 the now.clear-page row was written with the implementation: src/flag-registry.json, public/live/clear-now.js and public/views/now.js; test/clear-now.test.mjs, test/flags.test.ts and the clear-now browser flow passed. On 2026-12-26 the work.clear-page row was written with the implementation: src/flag-registry.json, public/live/clear-page.js and public/views/work.js; test/clear-page.test.mjs, test/flags.test.ts and test/api-flags.test.ts passed. On 2026-12-24 the work.projects and work.start rows were removed with their registry entries and the paths without them, and the repositories.stored row changed to on by default with src/flag-registry.json; test/project-setup.test.ts covers both states. On 2026-12-24 the removal dates of the six Labs flags due in January and the weekly overview sentence were checked against src/flag-registry.json, scripts/check.mjs and scripts/scheduled-ci.mjs with its tests. On 2026-11-20 the notifications.push row changed to on by default with the implementation on branch feat/phone-notifications-open-the-decision: src/flag-registry.json and src/http.ts; test/api-notifications.test.ts passed. On 2026-11-01 the teams.builder row written with the implementation on branch feat/team-builder-labs: src/flag-registry.json, public/shell.js, public/views/teams.js and public/teams.js; test/teams-model.test.mjs and the teams browser flow passed. On 2026-10-30 the mcp.events row written with the implementation on branch feat/mcp-events: src/flag-registry.json, src/http.ts and src/mcp-events.ts; test/mcp-events.test.ts passed. On 2026-10-30 the mcp.tasks row written with the implementation on branch feat/mcp-tasks-hand-off: src/flag-registry.json, src/http.ts, src/mcp.ts and src/mcp-tasks.ts; test/mcp-tasks.test.ts and test/mcp-http.test.ts passed. On 2026-10-25 the linked.split-page row written with the implementation on branch feat/session-page-layout: src/flag-registry.json, public/core/linked-sessions.js linkedSessionPage and public/views/linked-sessions.js; test/linked-sessions-view.test.mjs passed and the page rendered in Playwright at 1400 and 390 px. On 2026-10-24 the linked.trace-comment row written with the implementation on branch feat/agent-trace-for-reviewers: src/flag-registry.json, src/http.ts and src/agent-trace-comments.ts; test/agent-trace-reviewers.test.ts passed. On 2026-10-19 the runs.progress-checks row written with the implementation on branch feat/decider-checks: src/flag-registry.json, src/http.ts and src/tripwire/reader.ts; test/decider-checks.test.ts passed. On 2026-10-19 the now.loop row rewritten with the clean-up on branch fix/loop-cleanup: public/now.js loopMarkup and loopCounts, public/core/counts.js countsFromNow, public/start.js; test/start.test.mjs, test/counts.test.mjs and the loop, now and fleet browser flows passed. On 2026-10-18 the now.loop row written with the implementation on branch feat/dogfood-loop: src/flag-registry.json, public/now.js loopMarkup, public/start.js and public/views/now.js; test/start.test.mjs and the loop browser flow passed. On 2026-10-18 the excludes rule and the work.live-view and work.unified pair checked against src/flags.ts checkRegistry, the choice route in src/http.ts, public/views/labs.js and public/views/work.js; test/flags.test.ts and test/api-flags.test.ts passed, the API test failed with the exclusion removed, and test:workbench rendered every demo Work Item with work.unified on. On 2026-10-18 the work.unified row checked against src/flag-registry.json, public/ploeg.js onePageMarkup, public/views/work.js, public/views/session.js attachSession and onePageFor, and public/live/pages.js; test/live-work.test.mjs and the work-kit and work-pages workbench stories passed. On 2026-10-18 the now.fleet row checked against src/flag-registry.json, public/views/now.js and public/live/fleet.js; test/live-fleet.test.mjs and the fleet-board workbench stories passed. On 2026-10-13 written with the implementation on branch feat/feature-flips: src/flags.ts, src/flag-rollouts.ts, src/flag-ofrep.ts, src/flag-registry.json, src/http.ts flag and OFREP routes, public/core/flags.js, public/views/labs.js, ops/helm/unfold featureFlags (helm template rendered with providers), scripts/check.mjs; test/flags.test.ts, test/flag-ofrep.test.ts (against a local OFREP server), test/api-flags.test.ts and the flags browser flow passed. Not checked: a real flagd, Flipt or GO Feature Flag server, and the YAML examples on a cluster. On 2026-10-17 the cards.rarity row checked against src/flag-registry.json, src/http.ts and src/ploeg.ts useRarity; test/cards-service.test.ts and the rarity browser flow passed. On 2026-10-18 the cards.health.judge row checked against src/flag-registry.json, src/http.ts and src/run-health/service.ts; test/run-health-judge.test.ts passed. On 2026-10-18 the runs.tripwire row written with the implementation on branch feat/tripwire-reader: src/flag-registry.json, src/http.ts and src/tripwire/reader.ts; test/tripwire.test.ts passed."
+verified_by: "On 2026-12-26 the page was rewritten with the smaller flag system (ADR 0091): src/flags.ts, src/http.ts and public/views/labs.js; test/flags.test.ts, test/api-flags.test.ts, npm run check and the flags browser flow passed."
 ---
 
 # Feature flags
 
-A feature flag lets Unfold ship a change switched off, then turn it on without a release for some people, a Team, a percentage, a schedule or everyone. Rules are [flagd](https://flagd.dev/reference/flag-definitions/) documents, so they run on any flagd-compatible evaluator. They live in Git or are authored in Unfold and exported to Git. Unfold evaluates them on the server, behind OpenFeature's interface ([ADR 0043](../adrs/0043-feature-flags-are-flagd-rules-evaluated-in-process-behind-openfeature-s-interface.md)), sends the browser values only, and can ask, or be asked by, any flag service that speaks OFREP.
+A feature flag lets Unfold ship a change switched off, then turn it on without a release for everyone, for some Teams, or for the people who choose it. A flag is on or off, nothing in between ([ADR 0091](../adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md)). Unfold evaluates it on the server. Its settings use the format of a [flagd](https://flagd.dev/reference/flag-definitions/) document and a small part of its rules.
 
 ## The flags in this version
 
 | Key | Kind | Default | Labs | Remove by | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `work.clear-page` | experiment | off | yes | 2027-03-26 | **Clear Work Item page** (`public/live/clear-page.js` `clearPage`): the Work Item page built around two questions, what waits for you and is this good ([ADR 0087](../adrs/0087-the-work-item-page-answers-what-waits-for-you-and-whether-it-is-good.md)). One sentence with the button that fits, a row of steps as wide as the time they took for every attempt (`public/live/step-row.js`), what was asked next to what was delivered with what the checks, the agent reviewer, the course and the merge say (`public/core/review-proof.js`), what it took in plain words, and one log with clock times where a failed command stands open (`public/live/work-log.js`). The same records, buttons and boxes as the other page. `#session/<id>` opens the session's Work Item. Tracks the `work.clear-page` exposure |
-| `now.clear-page` | experiment | off | yes | 2027-03-26 | **Clear Now page** (`public/live/clear-now.js` `clearNowMarkup`): Now built around one question, what waits for you ([ADR 0088](../adrs/0088-now-is-one-list-of-what-waits-for-you.md)). One sentence with the number the Now badge shows, then one list with each thing once and the first five open: a sentence that says what is needed, one button, and the rest behind the arrow of the row. Work Items that stopped on one shared cause are one row. **At work** lists what agents have in hand without anything to do. **Up next** and **Finished lately** stay folded until opened, and a fold a person opens stays open for them. There is no spend on the page. Snooze, dismiss, held-back new rows and `j`, `k`, `o` and `h` work as on the desk. Tracks the `now.clear-page` exposure |
+| `work.clear-page` | release | off | yes | 2027-03-26 | **Clear Work Item page** (`public/live/clear-page.js` `clearPage`): the Work Item page built around two questions, what waits for you and is this good ([ADR 0087](../adrs/0087-the-work-item-page-answers-what-waits-for-you-and-whether-it-is-good.md)). One sentence with the button that fits, a row of steps as wide as the time they took for every attempt (`public/live/step-row.js`), what was asked next to what was delivered with what the checks, the agent reviewer, the course and the merge say (`public/core/review-proof.js`), what it took in plain words, and one log with clock times where a failed command stands open (`public/live/work-log.js`). The same records, buttons and boxes as the other page. `#session/<id>` opens the session's Work Item. Tracks the `work.clear-page` exposure |
+| `now.clear-page` | release | off | yes | 2027-03-26 | **Clear Now page** (`public/live/clear-now.js` `clearNowMarkup`): Now built around one question, what waits for you ([ADR 0088](../adrs/0088-now-is-one-list-of-what-waits-for-you.md)). One sentence with the number the Now badge shows, then one list with each thing once and the first five open: a sentence that says what is needed, one button, and the rest behind the arrow of the row. Work Items that stopped on one shared cause are one row. **At work** lists what agents have in hand without anything to do. **Up next** and **Finished lately** stay folded until opened, and a fold a person opens stays open for them. There is no spend on the page. Snooze, dismiss, held-back new rows and `j`, `k`, `o` and `h` work as on the desk. Tracks the `now.clear-page` exposure |
 | `cards.health.judge` | permission | off | no | — | Lets a model judge, while a Run runs, whether it is still working on its Work Item ([RFC-0007](../../../../docs/design/rfc-0007-run-health.md), [ADR 0046](../adrs/0046-a-running-runs-health-is-computed-from-its-own-facts-and-a-judge-only-advises.md)). Each judgement is a Ploeg Ask paid from the Team's Ask Allowance, on the models `runHealth.judgeModels` lists (Hetzner's free EU-hosted inference by default) and never another. Shadow only: the verdict can raise the Run's health badge, never lower it, and it never stops, requeues, steers or grades a Run. Evaluated on the server with the Run's `team` in the context, so target it per Team, for example `"targeting": {"if": [{"in": [{"var": "team"}, ["bronze"]]}, "on", null]}`. A viewer's read never starts a judgement, and the demo never judges |
 | `mcp.tasks` | permission | off | no | — | Lets `unfold-mcp` over HTTPS answer a confirmed `unfold_hand_off` or `unfold_start_work` with an MCP task ([Tasks extension 2026-07-28](https://github.com/modelcontextprotocol/ext-tasks/blob/main/specification/2026-07-28/tasks.md), `src/mcp-tasks.ts`) to a client that declares `io.modelcontextprotocol/tasks` on that request. Claude Code then follows the work in its tasks panel: `working` with why it waits, the agent's questions to answer there, and the pull request or the end as the result ([Follow a hand-off as a task](../../../../docs/how-to/ask-from-an-ai-client.md#follow-a-hand-off-as-a-task)). Cancelling the task only stops following; the Work Item keeps running. `server/discover` advertises the extension and `tasks/get`, `tasks/update` and `tasks/cancel` answer only while it is on. Evaluated per person on the server. Stdio and 2025 clients always get the synchronous result |
 | `runs.tripwire` | permission | off | no | — | Lets the decider tripwire screen every new tool call of the Team's running Runs ([RFC-0008](../../../../docs/design/rfc-0008-decision-models.md), [ADR-0042](../../../../docs/adr/adr-0042-a-self-hosted-decider-reads-what-agents-do-and-starts-as-a-shadow-tripwire.md)): five checks scored 0 to 3 by the configured `decider`, off the Run's path. Hits scoring 2 or more show in the Run's Tripwire list and the clear Work Item page's warning, with Right and Wrong controls. Shadow only: it never stops, cancels, steers or notes a Run. Needs a `decider` block ([live operation](live.md#decider-tripwire)); without one the route says `no_decider`. Evaluated on the server by the reader, for no person, with only the Run's `team` in the context, so target it per Team: `"targeting": {"if": [{"in": [{"var": "team"}, ["bronze"]]}, "on", null]}`. The demo never screens |
@@ -27,11 +27,10 @@ A feature flag lets Unfold ship a change switched off, then turn it on without a
 
 Each layer changes only the fields it names, and later layers win:
 
-1. **Code:** [`src/flag-registry.json`](../../src/flag-registry.json) defines every flag in full, with its metadata: `kind`, `owner`, `created`, `expires`, `title`, `description`, `client` (its value goes to the browser), `labs` (people may opt in or out) and optional `excludes` (Labs flags that cannot be on together for one person; both flags name each other, and the registry refuses a one-sided pair).
+1. **Code:** [`src/flag-registry.json`](../../src/flag-registry.json) defines every flag in full, with its metadata: `kind`, `owner`, `created`, `expires`, `title`, `description`, `client` (its value goes to the browser) and `labs` (people may opt in or out).
 2. **Configuration file:** `flags` in the JSON configuration, as a flagd document.
 3. **Flag file:** the flagd document named by `UNFOLD_FLAGS_FILE`, polled every 5 seconds. The Helm chart mounts the `featureFlags` value there as its own ConfigMap, so a change applies in about a minute without a restart. An invalid file is logged as `flag.file_invalid`, and the previous rules stay in force.
-4. **Rollout:** rules an administrator authored under Settings › Labs (see [Rollouts in Unfold](#rollouts-in-unfold)). Set `flags.console: false` to keep every rule in Git.
-5. **Override:** an administrator's forced variant under Settings › Labs, stored by Unfold and recorded in the audit trail.
+4. **Override:** an administrator's choice under Settings › Labs, for everyone or for the Teams they name, stored by Unfold and recorded in the audit trail.
 
 A deployment may change a known flag's `state`, `variants`, `defaultVariant` and `targeting`, never its metadata. A flag this version does not know is logged as `flag.unknown` and ignored, so a deployment can name a flag before the release that adds it.
 
@@ -60,18 +59,6 @@ featureFlags:
           - if: [{ in: [bronze, { var: teams }] }, "on", null]
 ```
 
-A fifth of people, chosen by a stable hash of the flag and the person, so each person keeps their variant:
-
-```yaml
-featureFlags:
-  flags:
-    work.clear-page:
-      targeting:
-        or:
-          - $ref: labs-choice
-          - fractional: [["on", 20], ["off", 80]]
-```
-
 Administrators only:
 
 ```yaml
@@ -91,57 +78,35 @@ featureFlags:
       state: DISABLED
 ```
 
-Writing targeting by hand is the same language rollouts compile to. Targeting reads `targetingKey` and `userId` (the user id), `role` (`admin`, `operator` or `viewer`), `teams` (from `ploeg.userTeams` and `ploeg.sharedTeams`), `tenantId`, `mode` (`live` or `demo`), `labs` and `labsOff`, plus `$flagd.flagKey` and `$flagd.timestamp`. Operators are JsonLogic's `var`, `if`, `==`, `===`, `!=`, `!==`, `!`, `!!`, `and`, `or`, `<`, `<=`, `>`, `>=`, `+`, `-`, `*`, `/`, `%`, `min`, `max`, `in`, `cat`, `merge`, `missing`, `some`, `all` and `none`, plus flagd's `fractional`, `sem_ver`, `starts_with` and `ends_with`. `fractional` weights are relative whole numbers, or expressions such as `{"-": [{"var": "$flagd.timestamp"}, 1761955200]}` for a linear ramp, exactly as in flagd. Shared rules go under `$evaluators` and are used with `$ref`. Any other operator makes the flag resolve to its code default and logs `flag.evaluation_failed` once.
-
-## Rollouts in Unfold
-
-Under Settings › Labs, an administrator opens a flag and authors a rollout. Rules are tried from the top, and the first whose people and dates match decides.
-
-| Rule part | Choices |
-| --- | --- |
-| Who | Everyone, a segment, roles, Teams, people (user ids), Tenants, or another flag's variant (a prerequisite) |
-| When | Optionally from and until a date and time: a scheduled launch or a time-boxed trial |
-| Serves | One variant, a percentage split (shares to 0.01 %, kept per person, per Tenant or per role), or a ramp from one share to another between two dates, in twenty even steps |
-
-The rollout also sets the variant when nothing matches and a switch that serves the code's default to everyone. For a Labs flag, people's opt-ins and opt-outs win over the rules unless you untick that.
-
-A person always lands in the same bucket. The bucket is flagd's hash of the flag key and their id (or Tenant, or role). Raising a share from 10 % to 20 % keeps the first 10 % on, and a ramp only ever adds people.
-
-**Segments** are named groups (roles, Teams, people, Tenants) that rules reuse. Changing a segment changes every rollout that uses it. A segment in use cannot be deleted.
-
-**Prerequisites** make a rule match only when another flag serves one of its variants, one level deep. Unfold evaluates the other flag first and passes `flagVariants` (`key=variant`) on, so a remote flag service's rules can read it too.
-
-A rollout compiles to a plain flagd rule: segments inlined, windows as `$flagd.timestamp` bounds, splits as `fractional`, ramps as twenty `fractional` steps. **Export rollouts as flagd JSON** downloads them as a flagd document. Paste it into `featureFlags` in Git (then remove the rollout here) or load it into any flagd-compatible service.
-
-## Experiments
-
-Give a flag more than two variants, or the kind `experiment`, and split people between the variants with a rollout. The browser records:
-
-* `flag.exposed` the first time a person reaches the flag in a page load;
-* `flag.tracked` whenever code calls `track('event-name', { value })` from `public/core/flags.js`, attributed to every flag the person reached in that page load.
-
-The flag's card under Labs shows, for the last 30 days, the people who saw each variant and the share of them who did each tracked event. No significance test is applied. Opening a Run is tracked as `work.run_opened`, so turning `work.clear-page` on for half the people compares how often each half opens a Run.
+Targeting reads `targetingKey` and `userId` (the user id), `role` (`admin`, `operator` or `viewer`), `teams` (from `ploeg.userTeams` and `ploeg.sharedTeams`), `tenantId`, `mode` (`live` or `demo`), `labs` and `labsOff`, plus `$flagd.flagKey`. A flag that Unfold asks about one Team, such as `runs.tripwire`, reads that Team as `team`. The operators are `var`, `if`, `==`, `===`, `!=`, `!==`, `!`, `!!`, `and`, `or` and `in`. Shared rules go under `$evaluators` and are used with `$ref`. Any other operator, such as flagd's `fractional`, makes the flag resolve to its code default and logs `flag.evaluation_failed` once.
 
 ## Labs and overrides
 
-Settings › Labs lists every flag marked `labs`. Each person picks on, off or default, and the choice follows their account to every device. Choosing a flag on also records off for each flag it `excludes`, and its Labs row says so; choosing it off or default leaves the others as they were. Administrators also see every flag with:
+Settings › Labs lists every flag marked `labs`. Each person picks on, off or default, and the choice follows their account to every device. Administrators also see every flag with:
 
 * its effective rule and the layer it came from;
 * its removal date, marked when it has passed;
-* its value for them, with the OpenFeature reason;
+* its value for them, with the reason;
 * how often each variant was served since the process started.
 
-An administrator can force a variant for everyone with a reason. That is the kill switch: it wins over every rule and every Labs choice until cleared. Every override set or cleared is recorded with who, when and why.
+Under **Change who gets it**, an administrator chooses with a reason:
+
+| Choice | What it does |
+| --- | --- |
+| Follow the settings | The flag follows the code, the configuration file and the flag file |
+| On for everyone, off for everyone | Wins over every rule and every person's choice. Off is the kill switch |
+| On for the Teams below | On for the ticked Teams. People in them can still opt out of a Labs flag, and everybody else follows the settings |
+
+Every change is recorded with who, when and why.
 
 ## Adding a flag
 
 Add one only while somebody still has to choose: a trial that waits for a judgement, or a part not yet proven on a live installation. A part that does nothing until it is configured needs no flag ([ADR 0089](../adrs/0089-a-feature-flag-exists-only-while-somebody-still-has-to-choose.md)).
 
-1. Add it to `src/flag-registry.json`. Name the key `area.feature-name` in lowercase, and give it a `kind` (`release` for unfinished work, `experiment` for a comparison, `ops` for a kill switch, `permission` for something only some people get), your name as `owner`, today as `created` and, for release and experiment flags, an `expires` date at most three months out. Ship it off.
-2. Read it where the behaviour forks. In the browser use `enabled('area.feature-name')` or `flag(key, fallback)` from [`public/core/flags.js`](../../public/core/flags.js), or pass `flagValues()` into a view model and read `model.flags?.['area.feature-name']`. On the server use `flags.getBooleanValue(key, false, context)` or another typed call, with the context from `flagContext(user)` in `src/http.ts`. Set `client: true` only when the browser needs the value.
-3. Call `exposed(key, { screen })` from `public/core/flags.js` where a person reaches the flagged path. It records `flag.exposed` once per page load, with `feature_flag.key` and `feature_flag.result.variant`.
-4. Test both paths: one test with the flag on and one with it off.
-5. Add a row to the table above.
+1. Add it to `src/flag-registry.json`. Name the key `area.feature-name` in lowercase, and give it a `kind` (`release` for unfinished work or a trial, `ops` for a kill switch, `permission` for something only some people get), your name as `owner`, today as `created` and, for a release flag, an `expires` date at most three months out. Ship it off.
+2. Read it where the behaviour forks. In the browser use `enabled('area.feature-name')` or `flag(key, fallback)` from [`public/core/flags.js`](../../public/core/flags.js), or pass `flagValues()` into a view model and read `model.flags?.['area.feature-name']`. On the server use `flags.enabled(key, context)`, with the context from `flagContext(user)` in `src/http.ts`. Set `client: true` only when the browser needs the value.
+3. Test both paths: one test with the flag on and one with it off.
+4. Add a row to the table above.
 
 ## Removing a flag
 
@@ -149,39 +114,10 @@ When a release flag has been on everywhere long enough, or its removal date is n
 
 ## Seeing what flags do
 
-* `flag.exposed` product events carry the flag and the variant a person saw. With `UNFOLD_INSIGHT_EXPORT` set, they reach Faro or OTLP like every product event.
 * The server logs these as JSON lines:
   * `flag.choice`
   * `flag.override_set` and `flag.override_cleared`
-  * `flag.rollout_set` and `flag.rollout_cleared`
-  * `flag.segment_set` and `flag.segment_deleted`
   * `flag.file_reloaded`, `flag.file_invalid` and `flag.unknown`
-  * `flag.provider_refused`
-  * `flag.evaluation_failed`, with `feature_flag.key`, `feature_flag.provider.name` and `error.type`
+  * `flag.rollout_ignored`, for a rollout an earlier version stored and this one no longer applies
+  * `flag.evaluation_failed`, with `feature_flag.key` and `error.type`
 * Administrators see each release flag that served one variant at least fifty times since the last restart marked "ready to remove".
-
-## Using a flag service (OFREP)
-
-Unfold can ask any service that speaks [OFREP](https://github.com/open-feature/protocol), the OpenFeature Remote Evaluation Protocol, before its own evaluator. Known OFREP servers include flagd (`--ofrep-port`, 8016), Flipt, GO Feature Flag's relay proxy and the ConfigCat proxy. Configure providers in `config.flags`, next to the Helm `featureFlags` rules:
-
-```yaml
-config:
-  flags:
-    strategy: first-successful
-    providers:
-      - kind: ofrep
-        name: flagd
-        url: http://flagd.flags.svc:8016
-        apiKeyEnv: UNFOLD_FLAGD_KEY
-        cacheMs: 30000
-```
-
-* Providers are asked in order, and Unfold's own evaluator is always the last.
-* `first-match` stops at the first provider that knows the flag. `first-successful` also skips a provider that is down, so the Git rules answer during an outage.
-* Unfold asks a service's bulk endpoint once per person and keeps the answer for `cacheMs`, revalidating with its ETag.
-* A 401 or 403 stops that provider until Unfold restarts. A 429 waits for its `Retry-After`.
-* `apiKeyEnv` sends `X-API-Key`, and `tokenEnv` sends a bearer token, both read from the environment.
-* The service's rules see the same context: `targetingKey`, `role`, `teams`, `tenantId`, `labs`, `labsOff`, `flagVariants`.
-* An override still wins before any provider is asked.
-
-Unfold also **answers** OFREP at `POST /api/ofrep/v1/evaluate/flags` (bulk, with ETag and 304) and `POST /api/ofrep/v1/evaluate/flags/{key}`, for the signed-in person or editor. Only browser-visible flags are answered. Point any OpenFeature web or editor provider that speaks OFREP at `https://<workbench>/api`.

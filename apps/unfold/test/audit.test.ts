@@ -296,8 +296,7 @@ test('the request tap classifies each security-relevant route and leaves the res
   assert.equal(kind(tap('DELETE', `/api/agent-host/tokens/${'b'.repeat(64)}`, 200)), 'credential:revoke:success');
   assert.equal(kind(tap('PUT', '/api/links/gitlab', 200)), 'credential:issue:success');
   assert.equal(kind(tap('DELETE', '/api/links/clickup', 200)), 'credential:revoke:success');
-  assert.equal(kind(tap('PUT', '/api/admin/flags/work.clear-page/rollout', 200)), 'entity:update:success');
-  assert.equal(kind(tap('DELETE', '/api/admin/flag-segments/beta-testers', 200)), 'entity:delete:success');
+  assert.equal(kind(tap('PUT', '/api/admin/flags/work.clear-page/override', 200)), 'entity:update:success');
   assert.equal(kind(tap('GET', '/api/sessions/s-1/candidate/download?format=bundle', 200)), 'download:success');
   assert.equal(kind(tap('GET', '/api/ploeg/deliveries?format=csv', 200)), 'download:success');
   assert.equal(kind(tap('POST', '/api/sessions/s-1/budget', 403)), 'api:failure');

@@ -174,7 +174,6 @@ test('with Tenant checks enforced, the bundle holds only what the Tenant owns', 
   assert.deepEqual(rows(acme, 'delivery-ledger').map(row => row.workItemId), ['101']);
   assert.deepEqual(rows(acme, 'changeset-reviews').map(row => [row.userId, row.sessionId, row.fileId]), [['alice', 's-acme', 'src/order.js']], 'reviewed-file ticks go with the person who made them');
   assert.deepEqual(rows(acme, 'flag-overrides'), [], 'installation-wide rows go only with the default Tenant');
-  assert.equal(acme.members.has('flags.flagd.json'), false);
   assert.deepEqual([...new Set(asked)].sort(), ['101', '202']);
   assert.equal(acme.manifest.tenant, 'acme');
   assert.equal(acme.manifest.tenancyEnforced, true);
@@ -260,14 +259,14 @@ test('the manifest lists every file with its row count and SHA-256, and every ro
   for (let index = 0; index < 3; index++) store.db.prepare('INSERT INTO events(session_id,type,at,actor,run_id,data) VALUES(?,?,?,?,?,?)').run('s1', 'message', '2026-10-30T00:00:00.000Z', 'agent', index ? null : 'run-1', JSON.stringify({ index }));
   store.db.prepare('INSERT INTO card_assets(id,purpose,media_type,bytes,created_at,created_by,content) VALUES(?,?,?,?,?,?,?)').run('asset', 'art', 'image/png', 3, '2026-10-30T00:00:00.000Z', 'alice', Buffer.from([1, 2, 3]));
   store.recordAction({ at: '2026-10-30T00:00:00.000Z', userId: 'alice', userName: 'alice', role: 'operator', channel: 'browser', action: 'POST /api/sessions', method: 'POST', target: null, inputs: { title: 't' }, confirmation: null, status: 201, outcome: 'done' });
-  const bundle = await exported(dir, { ...base(store), flagDocument: () => ({ flags: {} }) });
+  const bundle = await exported(dir, base(store));
 
   assert.equal(bundle.manifest.format, 'unfold-tenant-export');
   assert.equal(bundle.manifest.formatVersion, 2);
   assert.equal(bundle.sha256, createHash('sha256').update(await readFile(join(dir, 'bundle.tar.gz'))).digest('hex'));
   const listed = new Set(bundle.manifest.files.map(file => file.path));
   assert.deepEqual([...bundle.members.keys()].filter(name => name !== 'manifest.json').sort(), [...listed].sort(), 'the manifest lists every other member');
-  assert.ok(listed.has('ploeg-data.md') && listed.has('flags.flagd.json'));
+  assert.ok(listed.has('ploeg-data.md'));
   for (const file of bundle.manifest.files) {
     const content = bundle.members.get(file.path)!;
     assert.equal(createHash('sha256').update(content).digest('hex'), file.sha256, `${file.path} matches its checksum`);

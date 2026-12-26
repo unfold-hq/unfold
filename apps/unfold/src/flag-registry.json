@@ -41,7 +41,7 @@
         "$ref": "labs-choice"
       },
       "metadata": {
-        "kind": "experiment",
+        "kind": "release",
         "owner": "Ryan Grippeling",
         "created": "2026-12-26",
         "expires": "2027-03-26",
@@ -57,7 +57,7 @@
       "defaultVariant": "off",
       "targeting": { "$ref": "labs-choice" },
       "metadata": {
-        "kind": "experiment",
+        "kind": "release",
         "owner": "Ryan Grippeling",
         "created": "2026-12-26",
         "expires": "2027-03-26",

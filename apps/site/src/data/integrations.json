@@ -299,11 +299,6 @@
       "status": "available"
     },
     {
-      "id": "openfeature",
-      "name": "OpenFeature · OFREP",
-      "status": "available"
-    },
-    {
       "id": "otlp",
       "name": "OTLP",
       "status": "available"

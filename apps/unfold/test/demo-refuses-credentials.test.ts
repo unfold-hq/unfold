@@ -29,7 +29,6 @@ const refused: [string, Record<string, unknown>, RegExp][] = [
   ['a task source token', { taskSources: [{ ...vikunja, tokenEnv: 'UNFOLD_TASK_VIKUNJA_TOKEN' }] }, /cannot use the token of task source board \(tokenEnv\)/],
   ['a reports connection', { reports: { provider: 'forgejo', baseUrl: 'https://forge.example', project: 'acme/unfold', tokenEnv: 'UNFOLD_REPORTS_TOKEN' } }, /cannot use reports\.tokenEnv/],
   ['a Slack app', { notifications: { slack: { tokenEnv: 'UNFOLD_SLACK_BOT_TOKEN', signingSecretEnv: 'UNFOLD_SLACK_SIGNING_SECRET' } } }, /cannot use notifications\.slack: its bot token and signing secret would act in a real Slack workspace for every visitor\. Remove notifications\.slack, or set mode: live$/],
-  ['a flag provider credential', { flags: { providers: [{ kind: 'ofrep', url: 'https://flags.example', apiKeyEnv: 'UNFOLD_FLAGS_KEY' }] } }, /cannot use a flag provider credential/],
 ];
 
 async function demoConfig(t: test.TestContext, value: Record<string, unknown>) {
@@ -72,7 +71,7 @@ test('validatePloeg refuses a real Ploeg in demo mode and keeps the demo Ploeg',
 });
 
 test('demo mode keeps what reaches nobody with a credential: task sources without a token and error reports', () => {
-  assert.doesNotThrow(() => refuseDemoCredentials({ taskSources: [vikunja], reports: false, ploeg: { url: realPloeg.url, demo: true }, flags: { providers: [{ kind: 'ofrep', url: 'https://flags.example' }] } }, { UNFOLD_SENTRY_DSN: 'https://key@sentry.example/1', UNFOLD_ERROR_OTLP_URL: 'https://otel.example/v1/logs' }));
+  assert.doesNotThrow(() => refuseDemoCredentials({ taskSources: [vikunja], reports: false, ploeg: { url: realPloeg.url, demo: true } }, { UNFOLD_SENTRY_DSN: 'https://key@sentry.example/1', UNFOLD_ERROR_OTLP_URL: 'https://otel.example/v1/logs' }));
 });
 
 test('the deterministic demo and the replay recorder still start, with and without the demo Ploeg, and say they are a demo', { timeout: testTimeout(30_000) }, async t => {

@@ -17,7 +17,7 @@ test('the bootstrap carries evaluated client flags, and a Labs choice turns the 
   const labs = await request(app.url, '/api/flags', { cookie: viewer.cookie });
   assert.equal(labs.status, 200);
   const entry = labs.body.labs.find((item: any) => item.key === 'work.clear-page');
-  assert.deepEqual({ choice: entry.choice, value: entry.value, reason: entry.reason, kind: entry.kind }, { choice: 'default', value: false, reason: 'DEFAULT', kind: 'experiment' });
+  assert.deepEqual({ choice: entry.choice, value: entry.value, reason: entry.reason, kind: entry.kind }, { choice: 'default', value: false, reason: 'DEFAULT', kind: 'release' });
 
   const chosen = await request(app.url, '/api/flags/work.clear-page/choice', { method: 'PUT', cookie: viewer.cookie, body: { choice: 'on' } });
   assert.equal(chosen.status, 200, chosen.text);
@@ -73,57 +73,21 @@ test('a deployment rolls a flag out from its configuration, and a person can sti
   assert.equal((await request(app.url, '/api/admin/flags', { cookie: admin.cookie })).body.flags.find((item: any) => item.key === 'work.clear-page').source, 'config');
 });
 
-test('Unfold answers OFREP for the signed-in person: bulk with an ETag and 304, single flags, and only client flags', async t => {
-  const app = await application('live');
+test('an administrator turns a flag on for one Team, which reaches its members and survives a restart', async t => {
+  const app = await application('live', config => { config.ploeg = { url: 'http://127.0.0.1:9', teams: ['bronze', 'silver'], userTeams: { 'bronze-bo': ['bronze'], 'silver-si': ['silver'] } } as typeof config.ploeg; });
   t.after(() => app.close());
   const admin = await login(app.url);
-  const bulk = await request(app.url, '/api/ofrep/v1/evaluate/flags', { method: 'POST', cookie: admin.cookie, body: { context: { targetingKey: 'someone-else', screen: 'work' } }, csrf: false });
-  assert.equal(bulk.status, 200, bulk.text);
-  const flag = bulk.body.flags.find((entry: any) => entry.key === 'work.clear-page');
-  assert.deepEqual({ value: flag.value, reason: flag.reason, variant: flag.variant }, { value: false, reason: 'STATIC', variant: 'off' });
-  const etag = bulk.response.headers.get('etag');
-  assert.ok(etag);
-  const again = await request(app.url, '/api/ofrep/v1/evaluate/flags', { method: 'POST', cookie: admin.cookie, body: { context: {} }, headers: { 'if-none-match': etag! }, csrf: false });
-  assert.equal(again.status, 304);
-  const single = await request(app.url, '/api/ofrep/v1/evaluate/flags/work.clear-page', { method: 'POST', cookie: admin.cookie, body: { context: {} }, csrf: false });
-  assert.deepEqual({ key: single.body.key, value: single.body.value }, { key: 'work.clear-page', value: false });
-  const missing = await request(app.url, '/api/ofrep/v1/evaluate/flags/work.nothing', { method: 'POST', cookie: admin.cookie, body: { context: {} }, csrf: false });
-  assert.deepEqual([missing.status, missing.body.errorCode], [404, 'FLAG_NOT_FOUND']);
-  assert.equal((await request(app.url, '/api/ofrep/v1/evaluate/flags', { method: 'POST', body: { context: {} }, csrf: false })).status, 401, 'OFREP needs a signed-in person or editor');
+  app.app.store.addUser({ id: 'bronze-bo', name: 'bo@example.test', role: 'operator', passwordHash: await hashPassword('operator-password-1414') });
+  app.app.store.addUser({ id: 'silver-si', name: 'si@example.test', role: 'operator', passwordHash: await hashPassword('operator-password-1414') });
+  const path = '/api/admin/flags/work.clear-page/override';
+  for (const teams of ['bronze', [], [7], ['no team']]) assert.equal((await request(app.url, path, { method: 'PUT', cookie: admin.cookie, body: { variant: 'on', teams, reason: 'x' } })).body.error.code, 'flag_teams');
+  const saved = await request(app.url, path, { method: 'PUT', cookie: admin.cookie, body: { variant: 'on', teams: ['bronze'], reason: 'Bronze tries it' } });
+  assert.equal(saved.status, 200, saved.text);
+  assert.deepEqual(saved.body.teams, ['bronze', 'silver']);
+  assert.deepEqual(saved.body.flags.find((item: any) => item.key === 'work.clear-page').override.teams, ['bronze']);
+  assert.deepEqual([saved.body.audit[0].action, saved.body.audit[0].variant], ['override_set', 'on for bronze']);
+  await app.restart();
+  const value = async (name: string) => (await request(app.url, '/api/bootstrap', { cookie: (await login(app.url, name, 'operator-password-1414')).cookie })).body.flags['work.clear-page'];
+  assert.equal(await value('bo@example.test'), true);
+  assert.equal(await value('si@example.test'), false);
 });
-
-test('administrators author a percentage rollout and segments in Unfold, export it as flagd, and read an experiment', async t => {
-  const app = await application('live');
-  t.after(() => app.close());
-  const admin = await login(app.url);
-  const segment = await request(app.url, '/api/admin/flag-segments/admins', { method: 'PUT', cookie: admin.cookie, body: { description: 'Administrators', audience: { roles: ['admin'] } } });
-  assert.equal(segment.status, 200, segment.text);
-  assert.deepEqual(segment.body.segments.map((entry: any) => entry.name), ['admins']);
-  assert.equal((await request(app.url, '/api/admin/flags/work.clear-page/rollout', { method: 'PUT', cookie: admin.cookie, body: { rollout: { defaultVariant: 'off', rules: [] } } })).status, 400, 'a rollout needs a reason');
-  const bad = await request(app.url, '/api/admin/flags/work.clear-page/rollout', { method: 'PUT', cookie: admin.cookie, body: { reason: 'x', rollout: { defaultVariant: 'off', rules: [{ audience: {}, serve: { kind: 'split', weights: { on: 1, off: 1 } } }] } } });
-  assert.deepEqual([bad.status, bad.body.error.code], [400, 'flag_rollout']);
-  const set = await request(app.url, '/api/admin/flags/work.clear-page/rollout', { method: 'PUT', cookie: admin.cookie, body: { reason: 'Admins first, everyone else at 0 %', rollout: { defaultVariant: 'off', rules: [{ id: 'admins', audience: { segment: 'admins' }, serve: { kind: 'split', weights: { on: 10000, off: 0 } } }] } } });
-  assert.equal(set.status, 200, set.text);
-  const flag = set.body.flags.find((entry: any) => entry.key === 'work.clear-page');
-  assert.equal(flag.source, 'console');
-  assert.equal(flag.rollout.rules[0].id, 'admins');
-  assert.equal((await request(app.url, '/api/bootstrap', { cookie: admin.cookie })).body.flags['work.clear-page'], true);
-  const exported = await request(app.url, '/api/admin/flags/export', { cookie: admin.cookie });
-  assert.deepEqual(Object.keys(exported.body.flags), ['work.clear-page']);
-  assert.match(JSON.stringify(exported.body), /"role"/);
-  assert.equal((await request(app.url, '/api/admin/flag-segments/admins', { method: 'DELETE', cookie: admin.cookie })).status, 409, 'a segment in use stays');
-  const audit = (await request(app.url, '/api/admin/flags', { cookie: admin.cookie })).body.audit.map((entry: any) => entry.action);
-  assert.deepEqual(audit.slice(0, 2), ['rollout_set', 'segment_set']);
-  const cleared = await request(app.url, '/api/admin/flags/work.clear-page/rollout', { method: 'PUT', cookie: admin.cookie, body: { rollout: null } });
-  assert.equal(cleared.body.flags.find((entry: any) => entry.key === 'work.clear-page').source, 'code');
-
-  const posted = await request(app.url, '/api/insight/events', { method: 'POST', cookie: admin.cookie, body: { events: [
-    { name: 'flag.exposed', at: new Date().toISOString(), session: 's1', props: { 'feature_flag.key': 'work.clear-page', 'feature_flag.result.variant': 'true' } },
-    { name: 'flag.tracked', at: new Date().toISOString(), session: 's1', props: { 'feature_flag.key': 'work.clear-page', 'feature_flag.result.variant': 'true', event: 'run.opened', value: 1 } },
-  ] } });
-  assert.equal(posted.body.accepted, 2, posted.text);
-  const operatorStore = app.app.store;
-  const readout = operatorStore.flagExperiment('work.clear-page', '2000-01-01T00:00:00Z');
-  assert.deepEqual(readout, { exposures: { true: 1 }, conversions: [{ event: 'run.opened', variant: 'true', people: 1, value: 1 }] });
-});
-

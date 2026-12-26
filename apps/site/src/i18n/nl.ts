@@ -1372,7 +1372,6 @@ export const nl: Dictionary = {
         'Gebeurtenissen rond Work Items, pull requests en Runs als CloudEvents 1.0, ondertekend als Standard Webhooks.',
       ocsf: 'Auditregels in OCSF 1.9.0, aan elkaar gehasht zodat knoeien opvalt.',
       focus: 'Modelkosten en -verbruik als FinOps FOCUS 1.4, per Run of per Work Item en dag.',
-      openfeature: 'Feature flags achter OpenFeature, uitgelezen via OFREP.',
       scim: 'Je identityprovider maakt mensen aan en haalt ze weg via SCIM 2.0.',
       otlp: 'Telemetrie en audit gaan de deur uit als OpenTelemetry (OTLP).',
       intoto:
