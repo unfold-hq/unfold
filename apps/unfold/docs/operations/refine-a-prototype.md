@@ -55,9 +55,9 @@ With more than one model, Unfold picks none: a person chooses who reads it, beca
 
 ## Nothing that was said disappears
 
-Every point Unfold takes from a conversation rests on words in it. When the model gives no words, or words that are not there, Unfold asks for them once more. A point that still has none is not used, and stands by name under **Not fully read**.
+Unfold numbers the sentences of a conversation, mail or note, and the model says for each number what it decides, also when that is nothing. The sentence itself is then the quote. A number without an answer is asked about once more. What still has none stands under **Not fully read**, so that you look at those sentences yourself.
 
-Unfold then has the model read conversations, mails and notes again, up to two times, with the points it has so far. It asks only for what those do not say yet, and stops when nothing new comes. This is not done for tables, code, pictures or PDFs. When reading again fails, the points so far stay and the page says so.
+Tables, code, pictures and PDFs are read as a whole. When the model gives no words for a point from a table, or words that are not there, Unfold asks for them once more. A point that still has none is not used, and stands by name under **Not fully read**.
 
 ## All of the work is divided
 

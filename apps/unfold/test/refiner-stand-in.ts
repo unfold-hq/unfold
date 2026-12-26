@@ -8,8 +8,16 @@ export type StandIn = { url: string; asked: AskedModel[]; answers: Record<string
 const quoteOf = (text: string, words: string) => text.includes(words) ? words : '';
 const story = (id: string, title: string, more: Json = {}): Json => ({ id, title, role: 'planner', want: 'to see every visit of today', soThat: 'nobody waits for a technician', value: { outcome: 'Fewer missed visits', basis: 'client' }, kind: 'crud', worth: 'must', clarity: 'clear', size: 'normal', acceptance: ['A visit without a technician stands at the top', 'An empty day says so'], outOfScope: ['Planning by itself'], systems: [], evidence: [{ path: 'src/pages/Visits.tsx', quote: 'All visits of today' }, { path: 'src/pages/Visits.tsx', quote: 'words nobody wrote' }], assumes: ['q-1'], dependsOn: [], ...more });
 
+/** An answer about the numbered sentences the question asks for, with the points `say` finds in each. */
+export function sentencesSaying(text: string, say: (asked: { number: number; sentence: string }) => Json[]): Json {
+  const range = text.match(/The numbers: (\d+) to (\d+)\./), list = text.match(/These numbers have no entry yet: ([\d, ]+)\./);
+  const wanted = range ? Array.from({ length: Number(range[2]) - Number(range[1]) + 1 }, (_, index) => Number(range[1]) + index) : (list?.[1] ?? '').split(', ').map(Number);
+  return { sentences: wanted.map(number => ({ number, points: say({ number, sentence: text.match(new RegExp(`^${number}\\. (.*)$`, 'm'))?.[1] ?? '' }) })) };
+}
+
 /** What the stand-in says for the small planner prototype of the tests when a test gives no other answer. */
 export const plannerAnswers: StandIn['answers'] = {
+  lines: ({ text }) => sentencesSaying(text, ({ sentence }) => /hours go to the ledger every night/i.test(sentence) ? [{ point: 'Hours go to the ledger every night', kind: 'decided' }] : []),
   facts: ({ text }) => ({ facts: text.includes('ledger') ? [{ point: 'Hours go to the ledger every night', kind: 'decided', quote: quoteOf(text, 'hours go to the ledger every night') }] : [] }),
   essence: () => ({
     purpose: 'Planners see at once which visit has no technician.',
@@ -27,7 +35,6 @@ export const plannerAnswers: StandIn['answers'] = {
   pages: () => ({ pages: [] }),
   quotes: () => ({ quotes: [] }),
   mending: () => ({ texts: [] }),
-  missed: () => ({ facts: [] }),
   heard: () => ({ heard: [] }),
   prototype: () => ({ found: [] }),
   placing: () => ({ points: [] }),
@@ -55,7 +62,7 @@ export async function modelStandIn({ pause = 0 } = {}): Promise<StandIn> {
     const parts = body.messages[1].content as Json[];
     if (world.refuseFiles && parts.some(part => part.type === 'file')) return refuse(400, 'Unknown part type: file');
     const system = body.messages[0].content as string;
-    const name = body.response_format?.json_schema.name ?? Object.keys(plannerAnswers).find(key => ({ heard: /Find only what the client said about time and money/, mending: /words named in front of it/, missed: /Read the whole piece again/, facts: /You read one piece of the context/, essence: /strip it down/, outline: /You divide the work/, pages: /The pages below are not among them/, quotes: /Find for each point the words/, prototype: /You read one part of the code/, placing: /some points are in none/, joining: /nobody can fill in/, merging: /cut too small/, holding: /whether it is in the first version when that answer holds/, splitting: /an estimate would come out too low/, stories: /write out the Stories/, wish: /asks for one thing more/, revision: /remark about one Story/ })[key]!.test(system))!;
+    const name = body.response_format?.json_schema.name ?? Object.keys(plannerAnswers).find(key => ({ heard: /Find only what the client said about time and money/, mending: /words named in front of it/, lines: /It is cut into numbered sentences/, facts: /You read one piece of the context/, essence: /strip it down/, outline: /You divide the work/, pages: /The pages below are not among them/, quotes: /Find for each point the words/, prototype: /You read one part of the code/, placing: /some points are in none/, joining: /nobody can fill in/, merging: /cut too small/, holding: /whether it is in the first version when that answer holds/, splitting: /an estimate would come out too low/, stories: /write out the Stories/, wish: /asks for one thing more/, revision: /remark about one Story/ })[key]!.test(system))!;
     const asked = { name, system, text: parts.filter(part => part.type === 'text').map(part => part.text).join('\n'), schema: Boolean(body.response_format), pictures: parts.filter(part => part.type === 'image_url').length };
     world.asked.push(asked);
     const answer = await world.answers[name](asked);

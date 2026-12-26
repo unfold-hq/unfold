@@ -1190,7 +1190,7 @@
               "type": "number",
               "minimum": 0,
               "maximum": 2,
-              "description": "How freely the model words its answers, for everything but reading what was said, where its own default finds more. Leave it out for a model that does not take it, such as Claude."
+              "description": "How freely the model words its answers, for everything but listing the points of a whole table or file, where its own default finds more. Leave it out for a model that does not take it, such as Claude."
             },
             "topP": { "type": "number", "minimum": 0.01, "maximum": 1, "description": "Sent as top_p next to temperature, for the same questions." },
             "readChars": {
@@ -1248,7 +1248,7 @@
                     "type": "number",
                     "minimum": 0,
                     "maximum": 2,
-                    "description": "How freely the model words its answers, for everything but reading what was said, where its own default finds more. Leave it out for a model that does not take it, such as Claude."
+                    "description": "How freely the model words its answers, for everything but listing the points of a whole table or file, where its own default finds more. Leave it out for a model that does not take it, such as Claude."
                   },
                   "topP": { "type": "number", "minimum": 0.01, "maximum": 1, "description": "Sent as top_p next to temperature, for the same questions." },
                   "readChars": {

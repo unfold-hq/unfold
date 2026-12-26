@@ -67,7 +67,7 @@ const longestRest = 65_000;
 const wordsInARow = 6;
 
 /** The most tokens an answer to each kind of question gets at first. A gateway sets money aside for all of them while it answers, so a short answer must not hold the room of a long one. A kind that is not here gets all the room there is. */
-export const roomAtFirst: Readonly<Record<string, number>> = { facts: 16_000, quotes: 16_000, prototype: 16_000, placing: 16_000, pages: 16_000, merging: 16_000, holding: 16_000, splitting: 16_000, joining: 16_000, spelling: 16_000, mending: 16_000, heard: 16_000, revision: 16_000, wish: 16_000, stories: 24_000 };
+export const roomAtFirst: Readonly<Record<string, number>> = { facts: 16_000, lines: 16_000, quotes: 16_000, prototype: 16_000, placing: 16_000, pages: 16_000, merging: 16_000, holding: 16_000, splitting: 16_000, joining: 16_000, spelling: 16_000, mending: 16_000, heard: 16_000, revision: 16_000, wish: 16_000, stories: 24_000 };
 
 const retryAfterOf = (header: string | null): number => {
   if (!header) return 0;
@@ -75,8 +75,8 @@ const retryAfterOf = (header: string | null): number => {
   return Number.isFinite(milliseconds) ? Math.max(0, milliseconds) : 0;
 };
 
-/** The questions about what was said. They keep the model's own sampling, because it finds more that way than with a cooler one that writes better. */
-const asTheModelDoes = new Set(['facts', 'quotes', 'missed']);
+/** The questions that list the points of a whole piece at once. They keep the model's own sampling, because it finds more that way than with a cooler one that writes better. */
+const asTheModelDoes = new Set(['facts', 'quotes']);
 
 /** Why the gateway refused, for the log. A reason that repeats the material is left out, since the log is no place for what a client said. */
 export function loggedReason(body: string, question: Pick<StructuredQuestion, 'parts'>, secrets: readonly string[]): string {
