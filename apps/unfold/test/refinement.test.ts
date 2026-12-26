@@ -12,7 +12,7 @@ import { RefinementDesk } from '../src/refinement/desk.ts';
 import { RefinementStore } from '../src/refinement/store.ts';
 import type { Refinement, StorySheet } from '../src/refinement/types.ts';
 import type { AppConfig, User } from '../src/types.ts';
-import { packFiles, storiesPage } from '../public/core/refine.js';
+import { packFiles, storiesMarkdown, storiesPage } from '../public/core/refine.js';
 import { comparePage, onlyIn } from '../public/core/refine-compare.js';
 import { refinerSettings } from '../src/config.ts';
 import { knownSecrets } from '../src/redaction.ts';
@@ -137,7 +137,7 @@ test('an Epic that fails keeps the others, and going on writes only what is miss
   const before = model.asked.length;
   await call('POST', `/${id}/write`, {});
   assert.deepEqual((await rested(id)).stories.map(story => story.written), [true, true]);
-  assert.equal(model.asked.length - before, 1);
+  assert.deepEqual(model.asked.slice(before).map(({ name }) => name), ['stories', 'joining']);
 });
 
 test('a restart stops model work, says so and asks the model nothing by itself', async t => {
@@ -181,6 +181,50 @@ test('a reading that Unfold cut off says so, and going on asks only about the re
   };
   assert.deepEqual(await asked(), ['second.txt']);
   assert.deepEqual(await asked(), ['first.txt', 'second.txt']);
+});
+
+test('what a Story uses and nobody fills in is added, only when that Story really uses it', async t => {
+  const { model, operator: { call, drop, rested } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  model.answers.stories = async asked => { const { stories } = await plannerAnswers.stories(asked) as { stories: { acceptance: string[] }[] }; for (const { acceptance } of stories) acceptance.push('The travel zone counts in the total, as st-1 says'); return { stories }; };
+  const entry = { usedBy: 'st-2', words: 'travel zone counts in the total', epic: 'e-1', kind: 'crud' };
+  model.answers.joining = () => ({ missing: [
+    { ...entry, data: 'Travel zone', story: 'st-1', title: 'Visits', check: 'The technician chooses the travel zone on the visit' },
+    { ...entry, data: 'Used parts', story: '', title: 'Parts: choose what was used', check: 'The technician finds a part by its name' },
+    { ...entry, data: 'Shoe size', story: 'st-1', title: 'Visits', words: 'the shoe size is printed', check: 'Somebody types a shoe size' },
+  ] });
+  await call('POST', `/${id}/write`, {});
+  const refinement = await rested(id);
+  assert.equal(refinement.failure, null);
+  const [visits, parts, ledger] = refinement.stories;
+  assert.deepEqual([visits.id, parts.title === '', ledger.id, refinement.stories.length], ['st-1', false, 'st-2', 3]);
+  assert(visits.acceptance.includes('The technician chooses the travel zone on the visit'));
+  assert.deepEqual([visits.fills, parts.fills], [[{ what: 'Travel zone', usedBy: 'st-2' }], [{ what: 'Used parts', usedBy: 'st-2' }]]);
+  assert.equal(parts.written, true);
+  assert.match(model.asked.filter(({ name }) => name === 'stories').at(-1)!.text, /Another Story counts on it, and nobody could fill it in yet: Used parts/);
+  assert.doesNotMatch(JSON.stringify(refinement), /shoe size/i);
+  assert.equal((await call('POST', `/${id}/write`, {})).status, 409);
+
+  const text = storiesMarkdown(refinement);
+  assert.match(text, /as “.*Visits: list of today”/);
+  assert.doesNotMatch(text, /\bst-\d/);
+});
+
+test('a needed point of a Story that is left out gets another place', async t => {
+  const { model, operator: { call, drop, rested } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  model.answers.outline = async asked => { const { epics } = await plannerAnswers.outline(asked) as { epics: { stories: { title: string }[] }[] }; epics[0].stories[0].title = 'Visits: list with the weather widget'; return { epics }; };
+  model.answers.placing = () => ({ points: [{ point: 's-1', story: '', epic: 'e-1', title: 'Visits: list of today', kind: 'crud', worth: 'must' }] });
+  await call('POST', `/${id}/write`, {});
+  const { stories } = await rested(id);
+  assert.deepEqual(stories.map(({ state, covers }) => [state, covers]), [['left_out', ['s-1']], ['proposed', ['h-1']], ['proposed', ['s-1']]]);
+  assert.match(model.asked.find(({ name }) => name === 'placing')!.text, /Left out, because they are about something that was set aside:\n- Visits: list with the weather widget/);
 });
 
 test('without a model the material can be collected but not read', async t => {

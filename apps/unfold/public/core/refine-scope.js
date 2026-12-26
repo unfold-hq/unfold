@@ -43,3 +43,10 @@ export function quotePlace(text, quote) {
   const found = new RegExp(pattern, 'i').exec(text);
   return found ? [found.index, found.index + found[0].length] : null;
 }
+
+/** The Refinement with the titles of its Stories and Epics where a text names them by their number, which a reader does not know. */
+export function titled(refinement) {
+  const titles = new Map([...refinement.epics, ...refinement.stories].map(entry => [entry.id, entry.title]));
+  const named = text => text.replace(/\b(?:st|e)-\d+\b/g, id => titles.has(id) ? `“${titles.get(id)}”` : id);
+  return { ...refinement, stories: refinement.stories.map(story => ({ ...story, title: named(story.title), role: named(story.role), want: named(story.want), soThat: named(story.soThat), value: { ...story.value, outcome: named(story.value.outcome) }, acceptance: story.acceptance.map(named), outOfScope: story.outOfScope.map(named) })) };
+}

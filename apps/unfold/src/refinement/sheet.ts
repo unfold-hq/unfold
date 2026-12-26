@@ -1,3 +1,4 @@
+import { titled } from '../../public/core/refine-scope.js';
 import type { Question, Refinement, SheetStory, Story, StorySheet } from './types.ts';
 
 /** Puts Stories in the order they can be built in: each after the Stories it depends on, otherwise in the order they stand. A circle is broken at the Story that stands first. */
@@ -19,7 +20,8 @@ export function buildOrder(stories: Story[]): Story[] {
 export const unsettled = (question: Question): boolean => question.state === 'open' || question.state === 'for_client';
 
 /** The approved Stories of a Refinement as an estimate and an export read them. */
-export function sheetOf(refinement: Refinement): StorySheet {
+export function sheetOf(numbered: Refinement): StorySheet {
+  const refinement: Refinement = titled(numbered);
   const { id, name, client, language, projectId, updatedAt, essence, questions } = refinement;
   const approved = buildOrder(refinement.epics.flatMap(epic => refinement.stories.filter(story => story.epicId === epic.id && story.state === 'approved')));
   const stories: SheetStory[] = approved.map(story => {

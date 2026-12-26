@@ -12703,6 +12703,7 @@ components:
         assumes: { type: array, items: { type: string } }
         dependsOn: { type: array, items: { type: string } }
         evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }
+        fills: { type: array, description: 'Data this Story lets somebody fill in, because another Story counts on it and none did.', items: { type: object, required: [what, usedBy], properties: { what: { type: string }, usedBy: { type: string } } } }
         state: { type: string, enum: [proposed, approved, left_out] }
         version: { type: integer }
         outdated: { type: boolean }
@@ -12749,6 +12750,7 @@ components:
         sameAs: { type: string, description: 'The first refinement of the same material, when this one was made to compare models.' }
         client: { type: string }
         language: { type: string }
+        joined: { type: boolean, description: 'Whether the Stories were read together for data that one counts on and none fills in.' }
         languageFrom: { type: string, enum: [material, person], description: 'Whether the language follows the material or somebody chose it. Absent while neither is so.' }
         brief: { type: string }
         stage: { type: string, enum: [material, questions, stories] }

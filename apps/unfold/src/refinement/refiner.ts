@@ -2,9 +2,11 @@ import { createHash } from 'node:crypto';
 import { alike, asideOf, gaps, pointsToDeliver, quotePlace } from '../../public/core/refine-scope.js';
 import { pdfText } from './pdf.ts';
 import { ModelError, type ModelPart, type ModelUse, type StructuredModel } from './model.ts';
-import { aboutText, answersText, divisionText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
+import { aboutText, answersText, divisionText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, joiningPrompt, joiningSchema, storiesText, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
 import { storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story } from './types.ts';
 
+/** Data a Story counts on and no Story fills in, with the check that fills it in: on an existing Story, or as a Story of its own. */
+export type Unfilled = { what: string; usedBy: string; check: string } & ({ storyId: string } | { epicId: string; title: string; kind: Story['kind'] });
 /** A kept file with its content, as the reader works on it. */
 export type SourceFile = { path: string; origin: MaterialOrigin; kind: MaterialKind; mediaType: string; content: Buffer };
 /** How far a piece of model work is. `latest` is the last thing the model wrote down. */
@@ -22,6 +24,7 @@ const mostPictures = 20;
 const epicChars = 120_000;
 const partChars = 100_000;
 const mostParts = 40;
+const mostUnfilled = 12;
 const unreadable = ['file_refused', 'bad_reply', 'cut_off', 'filtered', 'too_long'];
 type Json = Record<string, unknown>;
 /** What the model answered about the pieces of a reading that stopped, by a digest of each question, so going on asks only the rest. */
@@ -371,8 +374,9 @@ export class Refiner {
         const id = `st-${stories.length + 1}`;
         toRead.set(id, texts(story.files, 8, 300));
         const title = words(story.title, 200);
-        const aside = asideOf(essence, { title }, epic);
-        stories.push({ ...blankStory(id, epic.id), title, kind: among(story.kind, storyKinds, 'crud'), worth: among(story.worth, storyWorths, 'should'), covers: pointsNamed(story.covers, essence), state: aside ? 'left_out' : 'proposed' });
+        const covers = pointsNamed(story.covers, essence);
+        const aside = asideOf(essence, { title }, covers.length ? undefined : epic);
+        stories.push({ ...blankStory(id, epic.id), title, kind: among(story.kind, storyKinds, 'crud'), worth: among(story.worth, storyWorths, 'should'), covers, state: aside ? 'left_out' : 'proposed' });
       }
     }
     if (!stories.length) throw new ModelError('nothing_found', 'The model did not divide this into any work. Try again, or set a stronger model.');
@@ -380,16 +384,17 @@ export class Refiner {
   }
 
   /** Has the model give every point that is in no Story a place. What it leaves out stays a gap that people see. */
-  private async placed(refinement: Refinement, epics: Epic[], stories: Story[], progress: Progress, signal?: AbortSignal): Promise<Story[]> {
+  private async placed(refinement: Refinement, epics: Epic[], stories: Story[], progress: Progress, signal?: AbortSignal, rounds = 2): Promise<Story[]> {
     const essence = refinement.essence!;
     const missing = gaps({ essence, stories });
-    if (!missing.length) return stories;
+    if (!missing.length || !rounds) return stories;
+    const leftOut = stories.filter(story => story.state === 'left_out');
     progress({ latest: '' });
     let value: Json;
     try {
       value = await this.ask({
         name: 'placing', system: placingPrompt(refinement.language), schema: placingSchema(missing.map(point => point.id), epics.map(epic => epic.id)), signal,
-        parts: [{ text: [essenceText(essence), `The whole division:\n${divisionText(epics, stories)}`, `Points without a Story:\n${missing.map(({ id, what }) => `- ${id} ${what}`).join('\n')}`].join('\n\n') }],
+        parts: [{ text: [essenceText(essence), `The whole division:\n${divisionText(epics, stories)}`, leftOut.length ? `Left out, because they are about something that was set aside:\n${leftOut.map(story => `- ${story.title}`).join('\n')}` : '', `Points without a Story:\n${missing.map(({ id, what }) => `- ${id} ${what}`).join('\n')}`].filter(Boolean).join('\n\n') }],
         onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
       });
     } catch (error) {
@@ -399,13 +404,13 @@ export class Refiner {
     const all = stories.map(story => ({ ...story, covers: [...story.covers] }));
     for (const entry of entries(value.points, 200)) {
       const [point] = pointsNamed([entry.point], essence);
-      if (!missing.some(({ id }) => id === point) || all.some(story => story.covers.includes(point))) continue;
+      if (!missing.some(({ id }) => id === point) || all.some(story => story.state !== 'left_out' && story.covers.includes(point))) continue;
       const home = all.find(story => story.id === words(entry.story, 20) && story.state !== 'left_out');
       const epic = epics.find(({ id }) => id === entry.epic);
       if (home) home.covers.push(point);
       else if (epic && words(entry.title)) all.push({ ...blankStory(`st-${all.length + 1}`, epic.id), title: words(entry.title, 200), kind: among(entry.kind, storyKinds, 'crud'), worth: among(entry.worth, storyWorths, 'should'), covers: [point] });
     }
-    return all;
+    return gaps({ essence, stories: all }).length < missing.length ? this.placed(refinement, epics, all, progress, signal, rounds - 1) : all;
   }
 
   /** Writes the Stories of each Epic that are not written yet, several Epics at a time. `written` gets them as soon as an Epic is done; the errors of Epics that failed come back. */
@@ -424,19 +429,41 @@ export class Refiner {
       const shown = files.filter(file => file.origin === 'prototype' && [...paths].some(path => file.path === path || file.path.endsWith(`/${path}`)));
       const value = await this.ask({
         name: 'stories', system: storiesPrompt(refinement.language), schema: storiesSchema(mine.map(story => story.id), refinement.questions.map(question => question.id)), signal,
-        parts: [{ text: about }, { text: `${layOut(shown, Math.min(epicChars, this.settings.readChars), quotesIn(found)).text}\n\n${answersText(refinement.questions)}\n\nWrite out these Stories of ${epic.id} ${epic.title}:\n${mine.map(story => `- ${story.id} ${story.title}${story.covers.length ? `. It delivers: ${story.covers.map(cover => points.get(cover) ?? cover).join('; ')}` : ''}`).join('\n')}` }],
+        parts: [{ text: about }, { text: `${layOut(shown, Math.min(epicChars, this.settings.readChars), quotesIn(found)).text}\n\n${answersText(refinement.questions)}\n\nWrite out these Stories of ${epic.id} ${epic.title}:\n${mine.map(story => `- ${story.id} ${story.title}${story.covers.length ? `. It delivers: ${story.covers.map(cover => points.get(cover) ?? cover).join('; ')}` : ''}${story.fills?.length ? `. Another Story counts on it, and nobody could fill it in yet: ${story.fills.map(({ what }) => what).join('; ')}. It must hold that: ${story.acceptance.join(' ')}` : ''}`).join('\n')}` }],
         onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
       });
       const bodies = new Map(entries(value.stories, 80).flatMap(entry => {
         const story = mine.find(candidate => candidate.id === words(entry.id, 20));
         if (!story) return [];
         const body = storyBody(entry, story.id, to, sources);
-        return body.title && body.want && body.acceptance.length ? [[story.id, { ...body, covers: story.covers }] as const] : [];
+        return body.title && body.want && body.acceptance.length ? [[story.id, { ...body, covers: story.covers, evidence: body.evidence.length ? body.evidence : story.covers.flatMap(cover => places.get(cover) ?? []).slice(0, 4) }] as const] : [];
       }));
       if (!bodies.size) throw new ModelError('bad_reply', `The model did not write out ${epic.title}. Try again.`);
       written(epic, bodies);
     });
     return results.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
+  }
+
+  /** Goes through all written Stories together for data that one counts on and none fills in. Only what the Story that counts on it really says is kept. */
+  async join(refinement: Refinement, progress: Progress, signal?: AbortSignal): Promise<Unfilled[]> {
+    const stories = refinement.stories.filter(story => story.written && story.state !== 'left_out');
+    const value = await this.ask({
+      name: 'joining', system: joiningPrompt(refinement.language), schema: joiningSchema(stories.map(story => story.id), refinement.epics.map(epic => epic.id)), signal,
+      parts: [{ text: [refinement.essence ? essenceText(refinement.essence) : '', questionsText(refinement.questions), `The Epics:\n${refinement.epics.map(epic => `- ${epic.id} ${epic.title}: ${epic.outcome}`).join('\n')}`, `The Stories:\n${storiesText(stories)}`].filter(Boolean).join('\n\n').slice(0, this.settings.readChars) }],
+      onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
+    });
+    const found: Unfilled[] = [];
+    for (const entry of entries(value.missing, 40)) {
+      const user = stories.find(story => story.id === entry.usedBy);
+      const home = stories.find(story => story.id === words(entry.story, 20) && story.state !== 'approved');
+      const epic = refinement.epics.find(({ id }) => id === entry.epic);
+      const [what, check, title] = [words(entry.data, 200), words(entry.check), words(entry.title, 200)];
+      const said = user && [user.title, user.want, ...user.acceptance].some(text => quotePlace(text, words(entry.words, 300)));
+      if (!what || !check || !said || found.some(other => alike(other.what, what) >= 0.6) || home?.acceptance.some(other => alike(other, check) >= 0.6)) continue;
+      if (home) found.push({ what, usedBy: user.id, check, storyId: home.id });
+      else if (epic && title) found.push({ what, usedBy: user.id, check, epicId: epic.id, title, kind: among(entry.kind, storyKinds, 'crud') });
+    }
+    return found.slice(0, mostUnfilled);
   }
 
   /** Rewrites one Story after a remark, or splits it. The first body belongs to the Story itself, the others are new. */
