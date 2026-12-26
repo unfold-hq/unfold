@@ -44,16 +44,20 @@ export type StoryState = 'proposed' | 'approved' | 'left_out';
 export type StoryValue = { outcome: string; basis: 'client' | 'assumed' };
 /** A group of Stories that together give the client one result. */
 export type Epic = { id: string; title: string; outcome: string };
+/** What of an approved Story decides how much work it is, kept to show what changed since. */
+export type ApprovedText = { title: string; kind: StoryKind; size: StorySize; acceptance: string[] };
 /**
  * One piece of work the client would recognise: a proposed Work Item. `version` rises with every change to what it says,
  * so an estimate can tell which text it was made for. `assumes` names the questions its text depends on, `covers` the
  * screens and the hidden work it delivers, `outdated` that one of those questions got another answer since, `fills` the data it lets somebody fill in because the Story `usedBy` counts on it and no other did, and `workItemId` the Work Item it became.
+ * `lastApproved` is the text a person approved before it was written again, or null for a Story that came out of splitting one, until somebody decides on it.
  */
 export type Story = {
   id: string; epicId: string; title: string; role: string; want: string; soThat: string; value: StoryValue;
   kind: StoryKind; worth: StoryWorth; clarity: StoryClarity; size: StorySize; acceptance: string[]; outOfScope: string[]; systems: string[];
   covers: string[]; evidence: Evidence[]; assumes: string[]; dependsOn: string[];
   fills?: { what: string; usedBy: string }[];
+  lastApproved?: ApprovedText | null;
   state: StoryState; version: number; outdated: boolean; written: boolean; changedBy: string; approvedBy: string; workItemId: string;
 };
 

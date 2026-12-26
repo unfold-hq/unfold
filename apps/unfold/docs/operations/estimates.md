@@ -39,7 +39,7 @@ Next to it stands how many of the agency's own finished projects would have stay
 | Too uncertain to agree to yet | More than a quarter of the work waits for an answer, or more than 35% is of a kind the agency finished little of |
 | Not for this budget | The amount to agree to is above the client's budget |
 | Not before the deadline | The date to agree to is after the deadline |
-| Settle a few things before you agree | A question is open, a Story is not approved yet, or somebody's hours are for an older text |
+| Settle a few things before you agree | A question is open, a Story is not approved yet or goes by an answer that changed, or somebody's hours are for an older text |
 | You can agree to this amount | None of these |
 
 What the client said about the deadline, the budget and what it is worth stands under **What you decide**, with their words. One click takes it over; nothing is filled in by itself. Of a range Unfold takes the most they want to spend and the least it is worth to them.
@@ -69,6 +69,8 @@ The number of acceptance criteria is only a check. How many there are depends on
 The estimate names what helps most: up to three open questions in the order to answer them, and up to five Stories whose hours a developer had best confirm first, each with how much lower the amount to agree to gets. The figures assume that the answer or the developer leaves the work and the hours as they are.
 
 Each of those questions opens on the spot, with our proposal, the other answers and room for your own. After an answer the amount and the date follow at once, with what they were before. They stay in view in a narrow bar while you scroll.
+
+Another answer than our proposal can make the work larger or smaller. The approved Stories that rest on it then count as open work, like Stories that wait for an answer, and the amount cannot be agreed to yet. **Bring them up to date** has the model write them again from the same page. A Story that was approved and written again stays in the amount as it is written now, with what changed since, until somebody approves it or leaves it out. So work never drops out of the amount because it waits for approval. The sheet and the tickets still take approved Stories only.
 
 It also points out Stories that name an outside system but count as ordinary work. Connecting to a system or writing to it usually takes longer, so a person checks the kind.
 

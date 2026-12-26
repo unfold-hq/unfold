@@ -31,7 +31,7 @@ function asking(wish, idle) {
 }
 
 function outcome(wish, refinement, idle, storyItem) {
-  if (wish.state === 'taken') return `<p lang="en">These stories are in the scope now, approved.</p>${titleList(titlesOf(refinement, wish.took))}`;
+  if (wish.state === 'taken') return `<p lang="en">These stories are in the scope now.</p>${titleList(titlesOf(refinement, wish.took))}`;
   if (wish.question) return asking(wish, idle);
   if (wish.already.length) return `<p lang="en">The first version does this already, so it takes no extra work:</p>${titleList(titlesOf(refinement, wish.already))}`;
   if (!wish.stories.length) return '';

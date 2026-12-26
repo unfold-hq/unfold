@@ -84,7 +84,7 @@ At each point under **Left out of the first version**, **What would it take?** d
 
 A wish stands apart and counts for nothing until you decide:
 
-- **Take it in** puts its Stories in the scope, approved by you. A point that was set aside is then back in the first version.
+- **Take it in** puts its Stories in the scope, approved by you. A point that was set aside is then back in the first version. A Story that rests on an answer that changed since has to be brought up to date first.
 - **Leave it for later** keeps it with what was worked out.
 - **Take it out again** undoes taking it in, until one of its Stories has a ticket or work that started.
 

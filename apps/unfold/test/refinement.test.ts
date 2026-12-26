@@ -85,6 +85,7 @@ test('a dropped prototype becomes an essence, questions, and Epics with Stories 
   assert.equal((await call('POST', `/${id}/refresh`)).status, 202);
   const fresh = await rested(id);
   assert.deepEqual(fresh.stories.map(story => [story.outdated, story.state, story.version]), [[false, 'proposed', 2], [false, 'proposed', 2]]);
+  assert.deepEqual(fresh.stories.map(story => story.lastApproved?.title), after.stories.map(story => story.title));
   assert.match(model.asked.at(-1)!.text, /answered\): A new one/);
   assert.equal((await call('POST', `/${id}/refresh`)).body.error.code, 'refinement_fresh');
 });
@@ -983,6 +984,11 @@ test('a wish asks what decides the work, and one about a point that was set asid
   assert.deepEqual(gaps(taken), []);
   const out = (await call('POST', `/${id}/wishes/w-2`, { state: 'open' })).body.refinement as Refinement;
   assert.equal(out.essence!.setAside[0].keep, false);
+
+  await call('POST', `/${id}/questions/q-1`, { state: 'answered', answer: 'A new one' });
+  const stale = (await call('POST', `/${id}/wishes/w-1`, { state: 'taken' })).body.refinement as Refinement;
+  assert.deepEqual(stale.stories.slice(-2).map(story => [story.state, story.outdated]), [['proposed', true], ['proposed', true]], 'what rests on another answer is not approved unseen');
+  await call('POST', `/${id}/wishes/w-1`, { state: 'open' });
 
   await call('POST', `/${id}/write`, { again: true });
   const again = await rested(id);

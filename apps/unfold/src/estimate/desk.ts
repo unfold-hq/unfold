@@ -21,7 +21,7 @@ export type ViewerView = { ready: true; mayEdit: false; offer: Offer; payback: {
 export type NotReady = { ready: false; mayEdit: boolean; missing: 'rules' | 'stories'; waiting: number };
 /** Who may change the Refinements of a Tenant, which Tenants a person reaches, and who sets how a Tenant estimates. */
 export type EstimateReach = { reachedTenants(user: User): string[]; mayEdit(user: User, tenant: string): boolean };
-export type EstimateDeskOptions = { store: EstimateStore; refinements: Pick<RefinementDesk, 'sheet' | 'shown'>; reach: EstimateReach; now?: () => string };
+export type EstimateDeskOptions = { store: EstimateStore; refinements: Pick<RefinementDesk, 'sheetToEstimate' | 'shown'>; reach: EstimateReach; now?: () => string };
 
 const mostHours = 2000;
 const mostCents = 100_000_000_00;
@@ -79,7 +79,7 @@ function readable<T>(read: () => T): T {
  */
 export class EstimateDesk {
   private readonly store: EstimateStore;
-  private readonly refinements: Pick<RefinementDesk, 'sheet' | 'shown'>;
+  private readonly refinements: Pick<RefinementDesk, 'sheetToEstimate' | 'shown'>;
   private readonly reach: EstimateReach;
   private readonly now: () => string;
 
@@ -99,7 +99,7 @@ export class EstimateDesk {
   }
 
   shown(user: User, id: string): AgencyView | ViewerView | NotReady {
-    const sheet = this.refinements.sheet(user, id), { refinement, mayEdit } = this.refinements.shown(user, id);
+    const sheet = this.refinements.sheetToEstimate(user, id), { refinement, mayEdit } = this.refinements.shown(user, id);
     return this.view(sheet, this.store.rules(refinement.tenant), this.choices(id), mayEdit);
   }
 
