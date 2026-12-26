@@ -40,6 +40,8 @@ Chosen option: **Unfold calls a model itself**, as it does for the [tripwire](..
 7. **A restart stops.** Work that was running when Unfold stopped ends with a message and a button, and is never asked again by itself.
 8. **A PDF the model refuses becomes text.** Many models an agency hosts take no PDF. Unfold then reads the selectable text itself with [`unpdf`](https://github.com/unjs/unpdf), pinned as a runtime dependency under the policy of [ADR 0036](0036-the-agent-host-speaks-websocket-through-ws.md). It is MIT-licensed, has no dependencies and carries a build of Mozilla's PDF.js. A parser of our own would fail on the fonts real documents use, and a program such as `pdftotext` is not in the image. Only `src/refinement/pdf-worker.ts` imports it, in a thread without the environment, with 256 MiB and 30 seconds, because clients send the files. A scan has no text and is listed as unread.
 9. **What a small model repeats is put together.** Questions that say almost the same, with almost the same proposal, become one. At most four are heavy, because every heavy question keeps Stories outside the expected amount. A point the model lists as hidden work and as set aside stays set aside, where a person can put it back.
+10. **Nothing goes missing in the division.** Every screen, every hidden point and everything a person put back belongs in a Story. The model gets the points that are in none once more, and the page lists what still has no place. A Story about something that was set aside is left out in sight, outside the amount, until a person brings it back. The match is on words, so it can be wrong either way.
+11. **An answer wins over the prototype.** The model gets the answers again right before the Stories it writes.
 
 ### Consequences
 

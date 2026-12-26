@@ -1,3 +1,4 @@
+import { asideOf, gaps } from './refine-scope.js';
 import { escape } from './dom.js';
 import { icon } from './icons.js';
 import { count as number, dateTime, listed, plural } from './format.js';
@@ -45,14 +46,6 @@ const ready = story => story.state === 'proposed' && story.written && !story.out
 
 /** The Stories a person can approve now. */
 export const readyStories = refinement => refinement.stories.filter(ready);
-/** The screens, the hidden work and what a person put back that no Story in the scope delivers. */
-export function gaps(refinement) {
-  const { essence } = refinement;
-  if (!essence || !refinement.stories.length) return [];
-  const covered = new Set(inScope(refinement).flatMap(story => story.covers));
-  return [...essence.screens.map(({ id, name }) => ({ id, what: name })), ...essence.hidden, ...essence.setAside.filter(entry => entry.keep)].filter(entry => !covered.has(entry.id)).map(({ id, what }) => ({ id, what }));
-}
-
 /** The box that takes a prototype and everything around it, dropped or chosen. */
 export function dropBox({ sending = '', compact = false } = {}) {
   return `<div class="refine-drop${compact ? ' compact' : ''}" data-refine-drop>${icon('download')}<p class="refine-drop-title">${sending ? escape(sending) : compact ? 'Drop more files anywhere on this page' : 'Drop the prototype here, with everything that explains it'}</p>${compact ? '' : '<p class="refine-drop-hint">A zip, a folder or a single HTML file. Add the notes of your conversations, the design, mails, spreadsheets and screenshots at the same time. Installed packages and keys are left out.</p>'}<div class="refine-drop-actions"${sending ? ' hidden' : ''}><label class="button ${compact ? '' : 'primary'} refine-pick">Choose files<input class="sr-only" id="refine-files" type="file" multiple></label><label class="button refine-pick">Choose a folder<input class="sr-only" id="refine-folder" type="file" webkitdirectory></label></div></div>`;
@@ -184,6 +177,8 @@ export function storiesPage(model) {
   const bar = `<div class="refine-bar"><p><strong>${plural(epics.length, 'epic')}, ${plural(scope.length, 'story', 'stories')}</strong> <span class="meta">${plural(checks, 'check')} · ${approved.length} approved</span></p><progress max="${Math.max(1, scope.length)}" value="${approved.length}" aria-label="Approved">${approved.length}</progress>${approved.length && approved.length === scope.length ? `<div>${button({ label: 'See what it costs', icon: 'coins', variant: 'primary', href: `#refine/${refinement.id}/estimate` })}</div>` : ''}</div>`;
   const tools = `<div class="refine-tools">${segmented({ label: 'Show', action: 'refine-filter', items: [['all', 'All'], ['todo', 'To decide'], ['approved', 'Approved'], ['left_out', 'Left out']].map(([id, label]) => ({ id, label, count: total(id), selected: id === filter })) })}<span class="refine-tools-end">${mayEdit && canApprove ? button({ label: `Approve ${plural(canApprove, 'story', 'stories')}`, size: 'sm', icon: 'check', action: 'refine-approve-all' }) : ''}${button({ label: 'Download', size: 'sm', icon: 'download', action: 'refine-export' })}</span></div>`;
   const gapNote = missing.length ? callout({ tone: 'attention', title: `${plural(missing.length, 'point')} of the prototype ${missing.length === 1 ? 'is' : 'are'} in no story`, body: `<ul class="refine-gaps">${missing.map(entry => `<li>${escape(entry.what)}${mayEdit ? ` ${button({ label: 'Add a story', size: 'xs', variant: 'ghost', action: 'refine-add', data: { covers: entry.id } })}` : ''}</li>`).join('')}</ul>` }) : scope.length && !refinement.work && scope.every(story => story.written) ? `<p class="refine-complete">${icon('check-circle')} Everything in the prototype that you kept is in a story.</p>` : '';
+  const again = stories.filter(story => story.state === 'left_out' && asideOf(refinement.essence, story, epics.find(epic => epic.id === story.epicId)));
+  const againNote = again.length ? callout({ tone: 'neutral', title: `${plural(again.length, 'story is', 'stories are')} left out, because ${again.length === 1 ? 'it is' : 'they are'} about something that was set aside`, body: `<ul class="refine-gaps">${again.map(story => `<li>${escape(story.title)}${mayEdit ? ` ${button({ label: 'Bring back', size: 'xs', variant: 'ghost', action: 'refine-decide', data: { id: story.id, state: 'proposed' } })}` : ''}</li>`).join('')}</ul>` }) : '';
   const old = scope.filter(story => story.outdated).length;
   const oldNote = old ? callout({ tone: 'attention', title: `${plural(old, 'story rests', 'stories rest')} on an answer that changed`, actions: mayEdit && !refinement.work ? button({ label: old === 1 ? 'Bring it up to date' : 'Bring them up to date', icon: 'spark', size: 'sm', action: 'refine-refresh' }) : '' }) : '';
   const shown = epics.map(epic => {
@@ -192,7 +187,7 @@ export function storiesPage(model) {
     const own = mine.filter(ready);
     return section({ id: `epic-${epic.id}`, title: epic.title, count: mine.length, description: epic.outcome, actions: mayEdit ? `${own.length > 1 ? button({ label: 'Approve these', size: 'sm', variant: 'ghost', action: 'refine-approve-epic', data: { id: epic.id } }) : ''}${button({ label: 'Edit', size: 'sm', variant: 'ghost', action: 'refine-epic', data: { id: epic.id } })}${button({ label: 'Add a story', size: 'sm', variant: 'ghost', icon: 'plus', action: 'refine-add', data: { epic: epic.id } })}` : '', body: mine.length ? `<ul class="refine-stories">${mine.map(story => storyItem(story, model)).join('')}</ul>` : '<p class="meta">No stories here yet.</p>' });
   }).join('');
-  return `${bar}${tools}${oldNote}${gapNote}<div lang="${escape(refinement.language)}">${shown}</div>${mayEdit && !refinement.work ? `<div class="refine-end">${button({ label: 'Add an epic', size: 'sm', icon: 'plus', action: 'refine-epic' })}${approved.length ? '' : button({ label: 'Divide the work again', size: 'sm', variant: 'ghost', action: 'refine-again' })}</div>` : ''}`;
+  return `${bar}${tools}${oldNote}${gapNote}${againNote}<div lang="${escape(refinement.language)}">${shown}</div>${mayEdit && !refinement.work ? `<div class="refine-end">${button({ label: 'Add an epic', size: 'sm', icon: 'plus', action: 'refine-epic' })}${approved.length ? '' : button({ label: 'Divide the work again', size: 'sm', variant: 'ghost', action: 'refine-again' })}</div>` : ''}`;
 }
 
 const formField = (id, label, control) => `<div class="field"><label class="field-label" for="${id}">${label}</label>${control}</div>`;
