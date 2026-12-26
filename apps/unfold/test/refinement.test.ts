@@ -6,7 +6,7 @@ import { hashPassword } from '../src/auth.ts';
 import { unpackMaterial } from '../src/refinement/files.ts';
 import { pdfText } from '../src/refinement/pdf.ts';
 import { languageOf } from '../src/refinement/language.ts';
-import { blankStory, excerpt, Refiner, type RefinerSettings, sentencesIn, untouched, byNumber } from '../src/refinement/refiner.ts';
+import { blankStory, excerpt, Refiner, type RefinerSettings, sentencesIn, byNumber } from '../src/refinement/refiner.ts';
 import { pagePaths } from '../src/refinement/pages.ts';
 import { foreignTo, spotsIn } from '../src/refinement/letters.ts';
 import { loggedReason, StructuredModel, type StructuredAnswer, repeatsItself } from '../src/refinement/model.ts';
@@ -1217,7 +1217,7 @@ test('a division that stops too early is asked for once more, and a point no epi
   assert.match(outlines[1].text, /only these Stories:\n- Project: setup\n- Rights: roles\nThese points were in no Story:\n- c-1/);
 });
 
-test('a conversation is read a second time for the sentences no point rests on', async t => {
+test('a conversation is read again until it gives nothing new, at most twice', async t => {
   const { operator: { call, drop, rested }, model } = await agency(t);
   model.answers.facts = ({ text }) => ({ facts: text.includes('talk.txt') ? [{ point: 'Work is written down in quarters', kind: 'decided', quote: 'we write our work down in quarters' }] : [] });
   model.answers.missed = ({ text }) => ({ facts: text.includes('talk.txt') ? [
@@ -1233,11 +1233,12 @@ test('a conversation is read a second time for the sentences no point rests on',
   assert.deepEqual(facts.map(({ says }) => says), ['Work is written down in quarters', 'The invoice starts as a draft']);
   assert.deepEqual(unread, [{ path: 'talk.txt', why: 'The model wrote this down but found no words for it here, so it is not used: They sell flowers' }]);
   const asked = model.asked.filter(({ name }) => name === 'missed');
-  assert.equal(asked.length, 1, 'a table has no sentences to look at again');
-  assert.match(asked[0].text, /points so far:\n- Work is written down in quarters\nThe sentences no point rests on:\n1\. The invoice always starts as a draft\.\n2\. See you on Monday then, Anna\.$/);
+  assert.equal(asked.length, 2, 'a table has no sentences to read again, and the second time gives nothing new');
+  assert.match(asked[0].text, /points so far:\n- Work is written down in quarters$/);
+  assert.match(asked[1].text, /points so far:\n- Work is written down in quarters\n- The invoice starts as a draft\n- They sell flowers$/);
 });
 
-test('a second look that gives nothing Unfold can use is said, and the first reading stays', async t => {
+test('reading again that gives nothing Unfold can use is said, and the first reading stays', async t => {
   const { operator: { call, drop, rested }, model } = await agency(t);
   model.answers.missed = () => 'no idea';
   const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
@@ -1247,13 +1248,12 @@ test('a second look that gives nothing Unfold can use is said, and the first rea
   const { facts, unread, failure } = await rested(id);
   assert.equal(failure, null);
   assert.equal(facts.length, 1);
-  assert.deepEqual(unread, [{ path: 'talk.txt', why: 'The second look at this did not work, so a point may be missing.' }]);
+  assert.deepEqual(unread, [{ path: 'talk.txt', why: 'Reading this again did not work, so a point may be missing.' }]);
 });
 
-test('sentences are found in lines, and one that a quote touches is not open', () => {
+test('sentences are found in lines', () => {
   const text = 'Travel costs € 25 per zone. "Is that so?" Yes, that is how it is.\nOK.\n- a minimum of one hour';
   assert.deepEqual(sentencesIn(text).map(([from, to]) => text.slice(from, to)), ['Travel costs € 25 per zone.', 'Yes, that is how it is.', '- a minimum of one hour']);
-  assert.deepEqual(untouched(text, ['costs € 25', '', 'nobody said this']), ['Yes, that is how it is.', '- a minimum of one hour']);
 });
 
 test('answers to numbered texts are taken in their order when a model writes nonsense for the number', () => {

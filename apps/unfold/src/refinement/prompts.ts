@@ -95,12 +95,13 @@ export const quotesPrompt = `Somebody read a piece of the context around a softw
 - When nothing in the piece says it, leave quote empty.`;
 
 /** The system text for a second look at one piece of the context, at the sentences that no point rests on yet. */
-export const missedPrompt = (language: string) => `Somebody read one piece of the context around a software prototype and wrote down the points that decide what has to be built. The numbered sentences below stand in the piece, and none of the points rests on them yet. Go through them one by one and write down every point that is still missing.
+export const missedPrompt = (language: string) => `Somebody read one piece of the context around a software prototype and wrote down the points that decide what has to be built. After one reading a good part of such points is still missing. Read the whole piece again, sentence by sentence, and write down only what the list of points does not say yet.
 ${ground(language)}
 - point: what is true, wanted or decided, as a whole sentence that somebody who did not read the piece understands. One point per entry. Kinds: decided (settled by someone), wish (somebody wants it, not settled), later (explicitly for after the first version), fact (how things are now: systems in use, numbers, people, rules, dates).
+- One sentence often says more than one thing: a rule and its exception, or a wish and who may do it. Look also at sentences the list already uses.
 - When somebody corrects something, such as what the prototype shows, the point is how it has to be, with what that replaces. What somebody took back later in the piece is no point.
 - quote: the words it rests on, copied letter for letter from the piece, at most 200 characters.
-- Small talk, questions without an answer and what a point in the list says already need nothing. An empty list is a good answer.`;
+- Small talk, questions without an answer and what the list already says in other words need nothing. An empty list is a good answer.`;
 
 /** The system text for reading one part of a prototype that is too long to read at once. */
 export const prototypePrompt = (language: string) => `You read one part of the code of a clickable software prototype. The parts are read apart, and somebody else puts together what is found. Write down everything in this part that says what has to be built.

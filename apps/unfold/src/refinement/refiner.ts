@@ -118,17 +118,15 @@ const tagged = (path: string, text: string) => `<file path="${path.replace(/"/g,
 const withoutSentences = /\.(csv|tsv|xlsx?|ods|json|ya?ml|toml|xml|sql|s?css|[cm]?[jt]sx?|vue|svelte|astro|php|py|rb|go|java|kt|cs)$/i;
 const fewestWordsInSentence = 4;
 
+/** How often a conversation is read again for what the points do not say yet. */
+const looksAgain = 2;
+type Point = { says: string; kind: FactKind; quote: string };
+
 /** Where the sentences of a text begin and end. A stretch of fewer than four words is none. */
 export function sentencesIn(text: string): [number, number][] {
   const found: [number, number][] = [];
   for (const line of text.matchAll(/[^\n]+/g)) for (const part of line[0].matchAll(/\S.*?(?:[.!?:]["”')]?(?=\s+["“'(]?[\p{Lu}\d])|$)/gu)) found.push([line.index + part.index, line.index + part.index + part[0].length]);
   return found.filter(([from, to]) => (text.slice(from, to).match(/\p{L}{2,}/gu) ?? []).length >= fewestWordsInSentence);
-}
-
-/** The sentences of a text that none of the quotes touches. */
-export function untouched(text: string, quotes: string[]): string[] {
-  const places = quotes.flatMap(quote => { const place = quotePlace(text, quote); return place ? [place] : []; });
-  return sentencesIn(text).filter(([from, to]) => !places.some(([start, end]) => start < to && from < end)).map(([from, to]) => text.slice(from, to));
 }
 
 /** The pieces of a long text around the words that were found in it, together at most `size` characters. Without such words its beginning. */
@@ -447,21 +445,21 @@ export class Refiner {
       }
     };
     const readOnce = new Set<string>();
-    const missedIn = async ({ file, label, part, said = '' }: typeof parts[number], points: { says: string; quote: string }[]) => {
-      const open = untouched(said, points.map(({ quote }) => quote));
-      if (!open.length) return [];
+    const missedIn = async ({ file, label, part, said = '' }: typeof parts[number], points: { says: string; quote: string }[], looks = looksAgain): Promise<Point[]> => {
+      if (!looks || !sentencesIn(said).length) return [];
       const known = points.map(({ says }) => `- ${says}`).join('\n') || 'none';
-      const numbered = open.map((sentence, index) => `${index + 1}. ${sentence}`).join('\n');
+      let found: Point[];
       try {
-        const answer = await this.askOnce({ name: 'missed', system: missedPrompt(refinement.language), schema: factsSchema, signal, room: 500 + 120 * open.length, parts: [{ text: `The piece: ${file.path}${label}` }, part, { text: `The points so far:\n${known}` }, { text: `The sentences no point rests on:\n${numbered}` }], onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); } });
-        return pointsOf(entries(answer.facts, 80)).filter(({ says }) => !points.some(point => point.says === says));
+        const answer = await this.askOnce({ name: 'missed', system: missedPrompt(refinement.language), schema: factsSchema, signal, room: 1000 + Math.ceil(said.length / 2), parts: [{ text: `The piece: ${file.path}${label}` }, part, { text: `The points so far:\n${known}` }], onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); } });
+        found = pointsOf(entries(answer.facts, 80)).filter(({ says }) => !points.some(point => point.says === says));
       } catch (error) {
         if (!(error instanceof ModelError) || !unreadable.includes(error.code)) throw error;
         readOnce.add(file.path);
         return [];
       }
+      return found.length ? [...found, ...await missedIn({ file, label, part, said }, [...points, ...found], looks - 1)] : [];
     };
-    const pointsOf = (found: Json[]) => found.map(entry => ({ says: words(entry.point), kind: among<FactKind>(entry.kind, ['decided', 'wish', 'later', 'fact'], 'fact'), quote: verbatim(entry.quote, 300) })).filter(({ says }) => says);
+    const pointsOf = (found: Json[]): Point[] => found.map(entry => ({ says: words(entry.point), kind: among<FactKind>(entry.kind, ['decided', 'wish', 'later', 'fact'], 'fact'), quote: verbatim(entry.quote, 300) })).filter(({ says }) => says);
     const read = await together(parts, this.settings.parallel, async piece => {
       const { file } = piece;
       const points = pointsOf(await factsIn(piece));
@@ -486,7 +484,7 @@ export class Refiner {
       unread.push({ path, why: reason.code === 'file_refused' ? path.toLowerCase().endsWith('.pdf') ? reason.message : `${this.settings.name} does not take this kind of file. Drop its text instead.` : `Not fully read. ${reason.message}` });
     }
     for (const [path, points] of baseless) unread.push({ path, why: `The model wrote this down but found no words for it here, so it is not used: ${points.join(' ')}` });
-    for (const path of readOnce) unread.push({ path, why: 'The second look at this did not work, so a point may be missing.' });
+    for (const path of readOnce) unread.push({ path, why: 'Reading this again did not work, so a point may be missing.' });
     const facts = read.flatMap(result => result.status === 'fulfilled' ? result.value : []).map((fact, index) => ({ id: `f-${index + 1}`, ...fact }));
     progress({ step: long.length ? 'parts' : 'prototype', latest: '' });
     const inParts = await together(long, this.settings.parallel, async part => {
