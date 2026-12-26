@@ -42,7 +42,6 @@ import { offeredKinds } from './connect-kinds.ts';
 import { teamsGiven } from './ploeg-teams.ts';
 import { CardService, importStatusLine } from './cards/service.ts';
 import { CardStore } from './cards/card-store.ts';
-import { rarityShown } from './cards/settings.ts';
 import { PloegClient, PloegContractIncompatible, PloegError, contextInput, contextUploadLimit, demoNoteRefusal, type PloegContextItem, type PloegDecision, type PloegEvent, type PloegState } from './ploeg.ts';
 import type { PloegCompatibilityMonitor } from './ploeg-compatibility.ts';
 import { DeliveryService } from './delivery.ts';
@@ -609,7 +608,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     tenants, calendar: config.acceptanceCalendar, demo: config.mode === 'demo', markups: linkedUsage.markups,
   });
   jobs.start();
-  ploeg.useRarity(user => rarityShown(config.cards?.rules?.rarity, () => flags.getBooleanValue('cards.rarity', false, flagContext(user))));
   const labsView = async (user: User) => {
     const context = flagContext(user);
     const choices = store.flagChoices(user.id);

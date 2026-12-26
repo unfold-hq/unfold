@@ -217,14 +217,8 @@ export type PloegGate = 'development' | 'test' | 'acceptance' | 'done';
 export type RunCardGates = { current: PloegGate; history: { gate: PloegGate; enteredAt: string; leftAt: string | null }[]; bounces: { from: PloegGate; to: PloegGate; at: string; reason: string; actor: string }[]; rightFirstTime: Partial<Record<'test' | 'acceptance' | 'done', number>> };
 /** The card's place in its epic's set (Ploeg ADR-0053). `children` is listed on the epic's own card only; `position` is null there. */
 export type RunCardSet = { role: 'epic' | 'child'; epic: { workItemId: string | null; ref: string; title: string }; position: number | null; size: number; children: { workItemId: string; title: string; state: string; settled: boolean; cracked: boolean }[]; complete: boolean };
-/** A rarity tier (Ploeg ADR-0056, proposed), lowest first. */
-export type PloegRarityTier = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
-/** The facts a rarity score used (Ploeg ADR-0056, proposed). null is a fact Ploeg does not know. */
-export type RunCardRarityInputs = { reach: { modules: number | null; repos: number | null }; sensitive: { files: number | null; paths: string[] }; novelty: { share: number | null; files: number | null; novel: number | null }; size: { countedLines: number | null }; set: boolean | null; truncated: boolean; notCollected: string[] };
-/** A card's rarity (Ploeg ADR-0056, proposed): how exceptional its change was, as a challenge score from 0 to 100, predicted before the merge and revealed at release, tiered by percentile in its repository and quarter. */
-export type RunCardRarity = { formula: string; predicted: PloegRarityTier | null; revealed: PloegRarityTier | null; tier: PloegRarityTier; score: number | null; percentile: number | null; cohort: { target: string; quarter: string; size: number } | null; inputs: RunCardRarityInputs | null; revealedAt: string | null };
-/** A Run card: one per Work Item, its pull requests as plays, as Unfold assembles it from Ploeg's delivery facts (root ADR-0030). Facts only; an unknown value is absent or null, never zero. `finish` is always `matte`; the browser derives the finish from `release`. `rarity`, `grade`, `condition`, `gates` and `set` are validated, and a shape the browser cannot read becomes null. `deployments`, `release`, `live`, `gates`, `evolved`, `set`, `flow`, `pipeline` and `shape`, and a play's `timeline`, `ciTiming` and `shape`, are absent when the card has none, and an unreadable one is null. */
-export type RunCard = { workItemId: string; title: string; externalRef: string; url: string; team: string; target: { forge: string; owner: string; repo: string } | null; style: RunCardStyle; state: string; rarity: RunCardRarity | null; finish: 'matte'; grade: RunCardGrade | null; condition: RunCardCondition | null; steward: { name: string; source: string } | null; roster: { name: string; roles: string[] }[]; roles: RunCardRole[]; /** @deprecated The same list as `roles`, sent for one release (system ADR-0036). */ crew: RunCardRole[]; plays: RunCardPlay[]; totals: RunCardTotals; events: RunCardEvent[]; deployments?: RunCardDeployment[]; release?: RunCardRelease | null; live?: RunCardLive | null; gates?: RunCardGates | null; evolved?: true; set?: RunCardSet | null; flow?: RunCardFlow | null; pipeline?: RunCardPipeline | null; shape?: RunCardShape | null; demo: boolean };
+/** A Run card: one per Work Item, its pull requests as plays, as Unfold assembles it from Ploeg's delivery facts (root ADR-0030). Facts only; an unknown value is absent or null, never zero. `finish` is always `matte`; the browser derives the finish from `release`. `grade`, `condition`, `gates` and `set` are validated, and a shape the browser cannot read becomes null. `deployments`, `release`, `live`, `gates`, `evolved`, `set`, `flow`, `pipeline` and `shape`, and a play's `timeline`, `ciTiming` and `shape`, are absent when the card has none, and an unreadable one is null. */
+export type RunCard = { workItemId: string; title: string; externalRef: string; url: string; team: string; target: { forge: string; owner: string; repo: string } | null; style: RunCardStyle; state: string; finish: 'matte'; grade: RunCardGrade | null; condition: RunCardCondition | null; steward: { name: string; source: string } | null; roster: { name: string; roles: string[] }[]; roles: RunCardRole[]; /** @deprecated The same list as `roles`, sent for one release (system ADR-0036). */ crew: RunCardRole[]; plays: RunCardPlay[]; totals: RunCardTotals; events: RunCardEvent[]; deployments?: RunCardDeployment[]; release?: RunCardRelease | null; live?: RunCardLive | null; gates?: RunCardGates | null; evolved?: true; set?: RunCardSet | null; flow?: RunCardFlow | null; pipeline?: RunCardPipeline | null; shape?: RunCardShape | null; demo: boolean };
 export type RunCardView = { card: RunCard; demo: boolean; fetchedAt: string };
 /** A Work Item named in an attribution. */
 export type PloegCrackItem = { workItemId: string; title: string; externalRef: string };
@@ -1085,49 +1079,7 @@ function cardSet(value: unknown): RunCardSet | null {
     };
   });
 }
-const rarityTiers: PloegRarityTier[] = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
-function rarityTier(value: unknown): PloegRarityTier { if (!rarityTiers.includes(value as PloegRarityTier)) throw invalid(); return value as PloegRarityTier; }
-function share(value: unknown): number { const number = numeric(value); if (number > 1) throw invalid(); return number; }
-function rarityInputs(value: unknown): RunCardRarityInputs | null {
-  if (absent(value)) return null;
-  const data = record(value);
-  const part = (key: string) => absent(data[key]) ? {} : record(data[key]);
-  const whole = (entry: unknown) => maybe(entry, item => numeric(item, true));
-  const reach = part('reach');
-  const sensitive = part('sensitive');
-  const novelty = part('novelty');
-  const size = part('size');
-  return {
-    reach: { modules: whole(reach.modules), repos: whole(reach.repos) },
-    sensitive: { files: whole(sensitive.files), paths: cardList(sensitive.paths, entry => field(entry, 1024), 20) },
-    novelty: { share: maybe(novelty.share, share), files: whole(novelty.files), novel: whole(novelty.novel) },
-    size: { countedLines: whole(size.countedLines) },
-    set: maybe(data.set, boolean),
-    truncated: absent(data.truncated) ? false : boolean(data.truncated),
-    notCollected: cardList(data.notCollected, entry => field(entry, 64), 20).filter(entry => /^[a-z][A-Za-z.]{0,63}$/.test(entry)),
-  };
-}
-/** Reads a card's rarity (Ploeg ADR-0056, proposed): strict on every field it knows, blind to fields it does not, and null when absent, null or unreadable. */
-export function cardRarity(value: unknown): RunCardRarity | null {
-  if (absent(value)) return null;
-  return readable(() => {
-    const data = record(value);
-    const formula = field(data.formula, 32);
-    if (!/^[0-9A-Za-z][0-9A-Za-z.-]{0,31}$/.test(formula)) throw invalid();
-    const score = maybe(data.score, numeric);
-    if (score !== null && score > 100) throw invalid();
-    const percentile = maybe(data.percentile, numeric);
-    if (percentile !== null && (percentile === 0 || percentile > 100)) throw invalid();
-    const cohortData = absent(data.cohort) ? null : record(data.cohort);
-    const cohort = cohortData ? { target: field(cohortData.target, 512), quarter: field(cohortData.quarter, 8), size: numeric(cohortData.size, true) } : null;
-    if (cohort && (cohort.target.length < 3 || !/^[0-9]{4}Q[1-4]$/.test(cohort.quarter) || cohort.size < 1)) throw invalid();
-    return {
-      formula, predicted: maybe(data.predicted, rarityTier), revealed: maybe(data.revealed, rarityTier), tier: rarityTier(data.tier),
-      score, percentile, cohort, inputs: rarityInputs(data.inputs), revealedAt: cardTime(data.revealedAt),
-    };
-  });
-}
-/** Validates a Run card Unfold assembled from Ploeg's delivery facts: known fields only, safe links, bounded lists, absent values kept absent. It drops Ploeg's finish, and keeps a rarity, grade, condition, gates or set only in the shape the card contract defines; KPI figures pass through figure by figure (`card-kpis.ts`). */
+/** Validates a Run card Unfold assembled from Ploeg's delivery facts: known fields only, safe links, bounded lists, absent values kept absent. It drops Ploeg's finish, and keeps a grade, condition, gates or set only in the shape the card contract defines; KPI figures pass through figure by figure (`card-kpis.ts`). */
 export function parseCard(value: unknown): RunCard {
   const data = record(value);
   const style = absent(data.style) ? {} : record(data.style);
@@ -1146,7 +1098,7 @@ export function parseCard(value: unknown): RunCard {
     target: targetData ? { forge: field(targetData.forge, 100), owner: field(targetData.owner), repo: field(targetData.repo) } : null,
     style: { skin: currentSkin(styleName(style.skin) ?? defaultSkin), theme: styleName(style.theme) },
     state: cardToken(data.state, 'drafting'),
-    rarity: cardRarity(data.rarity), finish: 'matte', grade: cardGrade(data.grade), condition: cardCondition(data.condition),
+    finish: 'matte', grade: cardGrade(data.grade), condition: cardCondition(data.condition),
     steward,
     roster: cardList(data.roster, entry => { const person = record(entry); return { name: field(person.name, 256), roles: cardList(person.roles, role => cardToken(role), 10) }; }, 50),
     roles,
@@ -1421,16 +1373,9 @@ export class PloegClient {
   private notesRoute: boolean | undefined;
   private cancelGuard: boolean | undefined;
   private readonly notes = new PersonNotesReader(runId => this.briefing(runId));
-  private rarityShown: (user: User) => Promise<boolean>;
   private readonly contract: PloegContractGate | undefined;
   /** Throws `PloegContractIncompatible` while the connected Ploeg does not serve what this Unfold requires; for callers that reach Ploeg without this client. */
   refuseWhenIncompatible(): void { const refusal = contractRefusal(this.contract); if (refusal) throw refusal; }
-  /** Decides per person whether the cards they read keep their rarity; a card read without it carries `rarity: null` (Unfold ADR 0045). */
-  useRarity(shown: (user: User) => Promise<boolean>): void { this.rarityShown = shown; }
-  private async withRarity(user: User, cards: RunCard[]): Promise<RunCard[]> {
-    if (cards.length && !(await this.rarityShown(user))) for (const card of cards) card.rarity = null;
-    return cards;
-  }
   /** Lets Unfold's own card domain (root ADR-0030) serve every card and crack route outside the demo. */
   useCards(service: CardService): void { this.cardService = service; }
   private async cards(fresh = false): Promise<CardService> {
@@ -1463,7 +1408,7 @@ export class PloegClient {
     if (!/^[1-9][0-9]{0,18}$/.test(id) || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(key)) throw new PloegError(400, 'comment_invalid', 'Name a Work Item and a comment key.');
     return this.port.putPullRequestComment(id, key, body);
   }
-  constructor(config: AppConfig, contract?: PloegContractGate) { this.contract = contract; this.config = config.ploeg; this.pathSettings = config.cards?.rules?.repositories; this.taskSources = config.taskSources ?? []; this.tenancy = new TenantScope(config); this.observability = config.observability; this.demo = config.mode === 'demo' && (!config.ploeg || config.ploeg.demo === true); this.port = this.demo ? new DemoPloegPort() : new HttpPloegPort((path, fresh, options) => this.request(path, fresh, options), Boolean(this.config)); const setting = config.cards?.rules?.rarity; this.rarityShown = async () => setting === true; }
+  constructor(config: AppConfig, contract?: PloegContractGate) { this.contract = contract; this.config = config.ploeg; this.pathSettings = config.cards?.rules?.repositories; this.taskSources = config.taskSources ?? []; this.tenancy = new TenantScope(config); this.observability = config.observability; this.demo = config.mode === 'demo' && (!config.ploeg || config.ploeg.demo === true); this.port = this.demo ? new DemoPloegPort() : new HttpPloegPort((path, fresh, options) => this.request(path, fresh, options), Boolean(this.config)); }
   private allowed(user: User, team: string): boolean { return (!this.config?.teams || this.config.teams.includes(team)) && (user.role === 'admin' || teamsGiven(this.config, user).includes(team)); }
   /**
    * Sends each operator change made for a person with that person's token when one can be had (RFC-0011, Unfold ADR
@@ -1696,11 +1641,11 @@ export class PloegClient {
     if (this.demo) {
       const card = ploegDemo.cards[id];
       if (!card || card.workItemId !== id || !this.allowed(user, card.team) || !this.reachesCard(user, card)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no Work Item with this id in the Teams you can see.');
-      return { card: (await this.withRarity(user, [structuredClone(card)]))[0], demo: true, fetchedAt: new Date().toISOString() };
+      return { card: structuredClone(card), demo: true, fetchedAt: new Date().toISOString() };
     }
     const owned = parseCard(await (await this.cards(fresh)).card(id, fresh));
     if (owned.workItemId !== id || !this.allowed(user, owned.team) || !this.reachesCard(user, owned)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no Work Item with this id in the Teams you can see.');
-    return { card: (await this.withRarity(user, [owned]))[0], demo: false, fetchedAt: new Date().toISOString() };
+    return { card: owned, demo: false, fetchedAt: new Date().toISOString() };
   }
   /** Lists the cards whose roster or steward names any of `logins`, newest activity first, across the caller's teams. The demo lists the demo cards. Without Ploeg's delivery facts it refuses with 503 `cards_facts_unavailable`. */
   async memberCards(user: User, logins: string[], fresh = false): Promise<RunCardList> {
@@ -1708,17 +1653,17 @@ export class PloegClient {
     const wanted = new Set(logins.map(login => login.toLowerCase()));
     const holds = (card: RunCard) => card.roster.some(person => wanted.has(person.name.toLowerCase())) || Boolean(card.steward && wanted.has(card.steward.name.toLowerCase()));
     if (!wanted.size) return { cards: [], source: { kind: this.demo ? 'demo' : 'list', scanned: 0, truncated: false } };
-    if (this.demo) return { cards: await this.withRarity(user, Object.values(ploegDemo.cards).filter(card => this.allowed(user, card.team) && this.reachesCard(user, card) && holds(card)).map(card => structuredClone(card))), source: { kind: 'demo', scanned: 0, truncated: false } };
+    if (this.demo) return { cards: Object.values(ploegDemo.cards).filter(card => this.allowed(user, card.team) && this.reachesCard(user, card) && holds(card)).map(card => structuredClone(card)), source: { kind: 'demo', scanned: 0, truncated: false } };
     const owned = await (await this.cards(fresh)).memberCards([...wanted], fresh);
-    return { cards: await this.withRarity(user, owned.cards.map(card => parseCard(card)).filter(card => this.allowed(user, card.team) && this.reachesCard(user, card) && holds(card))), source: { kind: 'list', scanned: owned.scanned, truncated: owned.truncated } };
+    return { cards: owned.cards.map(card => parseCard(card)).filter(card => this.allowed(user, card.team) && this.reachesCard(user, card) && holds(card)), source: { kind: 'list', scanned: owned.scanned, truncated: owned.truncated } };
   }
   /** Lists one Team's cards for its team page; the demo lists the demo cards. Without Ploeg's delivery facts it refuses with 503 `cards_facts_unavailable`. */
   async teamCards(user: User, team: string, since: string | undefined, fresh = false): Promise<RunCardList> {
     this.authorize(user);
     if (!this.allowed(user, team)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no such Team, or it is not one of your Teams.');
-    if (this.demo) return { cards: await this.withRarity(user, Object.values(ploegDemo.cards).filter(card => card.team === team && this.reachesCard(user, card)).map(card => structuredClone(card))), source: { kind: 'demo', scanned: 0, truncated: false } };
+    if (this.demo) return { cards: Object.values(ploegDemo.cards).filter(card => card.team === team && this.reachesCard(user, card)).map(card => structuredClone(card)), source: { kind: 'demo', scanned: 0, truncated: false } };
     const owned = await (await this.cards(fresh)).teamCards(team, since, fresh);
-    return { cards: await this.withRarity(user, owned.cards.map(card => parseCard(card)).filter(card => card.team === team && this.reachesCard(user, card))), source: { kind: 'list', scanned: owned.scanned, truncated: owned.truncated } };
+    return { cards: owned.cards.map(card => parseCard(card)).filter(card => card.team === team && this.reachesCard(user, card)), source: { kind: 'list', scanned: owned.scanned, truncated: owned.truncated } };
   }
   /** Reads per-team counts and spend for a window, scoped to the caller's teams. */
   async summary(user: User, window: string, fresh = false): Promise<PloegSummary> {

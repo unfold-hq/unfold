@@ -7983,7 +7983,6 @@ paths:
                       target: { type: object }
                       style: { type: object }
                       state: { type: string }
-                      rarity: { type: [object, 'null'] }
                       finish: { type: string }
                       grade: { type: [object, 'null'] }
                       condition: {}

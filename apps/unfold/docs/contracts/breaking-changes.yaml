@@ -115,3 +115,15 @@ breaks:
     pointer: /schema/properties/config/properties/identity/properties/sharedSignals
     adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
     without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1card/get/responses/200/content/application~1json/schema/properties/card/properties/rarity
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/cards/properties/rules/properties/rarity
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/cards/properties/rules/properties/rarity
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.

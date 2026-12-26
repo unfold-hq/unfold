@@ -93,7 +93,7 @@ export const tableEntities: readonly TableEntity[] = [
   { entity: 'card-file-touches', table: 'card_file_touches', scope: workItem('work_item_id'), description: 'Files each merged pull request touched.' },
   { entity: 'card-cracks', table: 'card_cracks', scope: workItem('card_work_item_id'), description: 'Bugs linked back to the Work Item that caused them.' },
   { entity: 'card-crack-audit', table: 'card_crack_audit', scope: workItem('card_work_item_id'), json: ['detail'], description: 'Every change to a crack.' },
-  { entity: 'card-rarity', table: 'card_rarity', scope: workItem('work_item_id'), json: ['inputs'], description: 'The rarity each Run card was given and its inputs.' },
+  { entity: 'card-rarity', table: 'card_rarity', scope: workItem('work_item_id'), json: ['inputs'], description: 'The rarity Run cards were given by an Unfold that rated them, and its inputs.' },
   { entity: 'card-play-shapes', table: 'card_play_shapes', scope: workItem('work_item_id'), description: 'The play shape of each pull request.' },
   { entity: 'card-comments', table: 'card_comments', scope: workItem('work_item_id'), description: 'The Run card comment Unfold keeps on each pull request.' },
   { entity: 'run-judgements', table: 'run_judgements', scope: workItem('work_item_id'), json: ['body'], description: 'Run health judgements Unfold made while a Run ran.' },

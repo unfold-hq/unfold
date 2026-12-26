@@ -465,13 +465,13 @@ Run cards and their binders and packs.
 | `cards.rules` | object |  | The card rules Unfold owns (root ADR-0030); each unset rule takes Ploeg's old default. |
 | `cards.rules.bots` | list of string (at most 50 entries) |  | Forge logins counted as bots. |
 | `cards.rules.flow` | boolean | `true` | Whether cards show flow (status time and gates). |
-| `cards.rules.rarity` | boolean |  | true shows rarity to everyone, false turns it off; unset, the cards.rarity flag decides per person. |
+| `cards.rules.rarity` | refused |  | Removed in 0.5. A Run card has no rarity any more. |
 | `cards.rules.repositories` | map of owner/name to object |  | Card rules per repository. |
 | `cards.rules.repositories.<owner/name>.style` | object |  | The repository's card skin and theme. |
 | `cards.rules.repositories.<owner/name>.style.skin` | string |  | Skin name. |
 | `cards.rules.repositories.<owner/name>.style.theme` | string |  | Theme name. |
 | `cards.rules.repositories.<owner/name>.releaseEnvironment` | string |  | Deployment environment that counts as a release. |
-| `cards.rules.repositories.<owner/name>.rarity` | object |  | Path patterns rarity weighs. |
+| `cards.rules.repositories.<owner/name>.rarity` | object |  | Sensitive and uncounted paths: Look first and a play's size read them. |
 | `cards.rules.repositories.<owner/name>.rarity.sensitivePaths` | list of string (at most 100 entries) |  | Paths that make a change sensitive. |
 | `cards.rules.repositories.<owner/name>.rarity.attentionPaths` | list of string (at most 100 entries) |  | Paths that need attention. |
 | `cards.rules.repositories.<owner/name>.rarity.sizeExclude` | list of string (at most 100 entries) |  | Paths left out of the change size. |

@@ -1,5 +1,5 @@
 import { cardView } from '../../card-model.js';
-import { clockText, emitMoments, kpiStrip, rarityFrame, rarityMark } from '../../skin-kit.js';
+import { clockText, emitMoments, kpiStrip } from '../../skin-kit.js';
 import { clockChoices } from '../../card-kpis.js';
 
 /** The skin's name, matching its folder and manifest. */
@@ -11,9 +11,8 @@ const restingLight = Object.freeze({ x: 0.82, y: 0.12 });
 const idleFinishes = new Set(['foil', 'holo', 'infinity']);
 const movingLimit = 3;
 const lightProperties = [['--gc-dx', 'number', String(restingLight.x)], ['--gc-dy', 'number', String(restingLight.y)], ['--gc-orbit', 'angle', '220deg'], ['--gc-sweep', 'angle', '0deg']];
-const rarityTones = Object.freeze({ common: 'silver', uncommon: 'gold', rare: 'silver', epic: 'gold', legendary: 'prism' });
 const momentTones = Object.freeze({ merged: 'gold', released: 'live', finish: 'prism', cracked: 'ink', mended: 'gold', graded: 'silver', set: 'gold' });
-const momentTargets = Object.freeze({ merged: '[data-slot="state"]', released: '.day, [data-slot="state"]', rarity: '.uc-rarity', finish: '.day', cracked: '[data-slot="condition"]', mended: '[data-slot="condition"]', graded: '[data-slot="state"]', set: '[data-slot="set"]' });
+const momentTargets = Object.freeze({ merged: '[data-slot="state"]', released: '.day, [data-slot="state"]', finish: '.day', cracked: '[data-slot="condition"]', mended: '[data-slot="condition"]', graded: '[data-slot="state"]', set: '[data-slot="set"]' });
 
 function register() {
   if (typeof CSS === 'undefined' || typeof CSS.registerProperty !== 'function') return false;
@@ -133,10 +132,10 @@ function front(v, h) {
   const signed = v.steward.signed;
   const initials = signed ? v.steward.name.replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase() : '';
   return `<article class="card" data-tone="${e(v.state.tone)}" data-finish="${e(v.finish.key)}" data-finish-level="${e(v.finish.level)}" aria-label="Run card: ${e(v.title)}">
-    ${layers(v)}${rarityFrame(v)}<header class="hd">
+    ${layers(v)}<header class="hd">
       <span class="role" aria-hidden="true">${h.icon(v.pr ? 'pull-request' : 'work')}</span>
       <div class="who"><b>Ticket card</b><span>${e(v.repo || v.team || 'No repository')}</span></div>
-      <span class="hd-end">${rarityMark(v, h)}${v.demo ? '<span class="demo" title="Illustrative record: no model calls, no spend">Demo</span>' : ''}</span>
+      <span class="hd-end">${v.demo ? '<span class="demo" title="Illustrative record: no model calls, no spend">Demo</span>' : ''}</span>
     </header>
     <div class="tl">
       <h3 class="title" data-slot="title">${e(v.title)}</h3>
@@ -336,8 +335,7 @@ function rollNumber(element, from, to, ms, signal) {
 
 /**
  * Unfold Native's restrained reaction to a moment the effects director plays: a border sweep in the moment's tone, the
- * chip that changed popping once, the day count rolling up for a release or a finish step, and for a rarity reveal the
- * frame ring lighting up in its metal. Calm only lights the
+ * chip that changed popping once, the day count rolling up for a release or a finish step. Calm only lights the
  * chip and the border in that tone, without movement. It draws inside the card and resolves when it is done.
  * @param {{ kind: string, at?: string }} moment
  * @param {{ front: Element, mode: 'full' | 'calm', durationMs: number, before?: object, view?: object, signal?: AbortSignal }} api
@@ -348,9 +346,7 @@ export function onMoment(moment, api) {
   const chip = card.querySelector(momentTargets[moment.kind] ?? '[data-slot="state"]');
   const length = Math.max(300, Math.min(api.durationMs ?? 900, 1400));
   const calm = api.mode !== 'full';
-  const frame = moment.kind === 'rarity' && !calm ? card.querySelector('.uc-frame') : null;
-  card.dataset.fxSweep = moment.kind === 'rarity' ? rarityTones[moment.detail?.tier] ?? 'gold' : momentTones[moment.kind] ?? 'gold';
-  if (frame) { frame.style.setProperty('--uc-reveal-ms', `${length}ms`); frame.dataset.reveal = ''; }
+  card.dataset.fxSweep = momentTones[moment.kind] ?? 'gold';
   card.dataset.fxMode = calm ? 'calm' : 'full';
   if (chip) chip.dataset.fxPop = calm ? 'calm' : 'full';
   const rolls = [];
@@ -360,7 +356,7 @@ export function onMoment(moment, api) {
     rolls.push(rollNumber(card.querySelector('.day b'), earlier ?? 0, api.view.release.days, 520, api.signal));
   }
   return new Promise(resolve => {
-    const end = () => { delete card.dataset.fxSweep; delete card.dataset.fxMode; if (chip) delete chip.dataset.fxPop; if (frame) delete frame.dataset.reveal; resolve(); };
+    const end = () => { delete card.dataset.fxSweep; delete card.dataset.fxMode; if (chip) delete chip.dataset.fxPop; resolve(); };
     const timer = setTimeout(() => Promise.all(rolls).then(end), length);
     api.signal?.addEventListener?.('abort', () => { clearTimeout(timer); end(); }, { once: true });
   });
