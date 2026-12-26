@@ -6,11 +6,11 @@ last_verified: 2026-12-25
 verified_by: "On 2026-12-25 the notices that do not arrive with src/notify/arrival.ts and public/core/silent-notices.js: test/silent-notices.test.ts passed, and in a lab with a real ntfy 2.39.0 server that was stopped a person's Now, their Notifications page and an administrator's Now and Status said so within a minute; after it started again and a test notice arrived, the notice that waited followed in the same second and every message was gone. On 2026-12-25 the notices about reports written with the implementation (src/notify/report-notices.ts, src/notify/service.ts, src/reports.ts, public/views/report.js); test/notify-reports.test.ts passed, and a real ntfy 2.39.0 server received the notice to the administrator and the one to the reporter from a running Unfold, whose link opened that report. A Web Push notice about a report was not received on a real phone. The same day the notices about the platform and Web Push without configuration were written with src/notify/platform.ts: test/notify-platform.test.ts passed, and on a kind cluster with a real GitLab and a real ntfy 2.17 server a test notice and the notices about the platform arrived. No notice went through a real browser push service, because that lab has no route to one. The same day the re-check of a held notice, the summary after quiet hours, the two levels of urgency and the Team in a notice written with the implementation: src/notify/ (service.ts, triggers.ts, channels.ts, store.ts, teams.ts) and public/views/notifications.js; test/notifications.test.ts, test/notify-*.test.ts passed, and a real ntfy server received a working day's notices. On 2026-11-20 the default, the phone offer and the links rewritten with the implementation on branch feat/phone-notifications-open-the-decision: src/flag-registry.json, src/notify/triggers.ts, src/notify/channels.ts, public/sw.js, public/core/push-offer.js and public/views/now.js; test/api-notifications.test.ts, test/notifications.test.ts, test/push-offer.test.mjs and test/service-worker.test.mjs passed. The offer was not opened on a real phone and no notice went through a real push service. Before that, written with the implementation: src/notify/ (settings.ts, channels.ts, web-push.ts, slack.ts, teams.ts, service.ts, store.ts, triggers.ts, preferences.ts, handed-off.ts), public/sw.js and public/views/notifications.js. test/notify-web-push.test.ts reproduced the RFC 8291 section 5 message and verified the RFC 8292 section 2.4 token; test/notify-handed-off.test.ts covers notices about handed-off work and their dedupe; test/notifications.test.ts published to a local HTTP server standing in for ntfy; test/notify-slack-teams.test.ts drove local HTTP servers standing in for the Slack Web API and a Teams workflow. Slack and Teams request shapes were checked against docs.slack.dev and learn.microsoft.com on 2026-10-30. Not checked: a real ntfy server, delivery through a real browser push service, a real Slack workspace and a real Teams workflow."
 ---
 
-# Get notified (ntfy, Web Push, Slack and Microsoft Teams)
+# Get notified (ntfy, Web Push and Slack)
 
-Unfold can tell people when something waits for them, while Unfold is closed. It sends from the server over two open channels you can host yourself, [ntfy](https://docs.ntfy.sh/) and Web Push ([RFC 8030](https://www.rfc-editor.org/rfc/rfc8030), encrypted with [RFC 8291](https://www.rfc-editor.org/rfc/rfc8291) and signed with [VAPID, RFC 8292](https://www.rfc-editor.org/rfc/rfc8292)), and over the two chat tools agencies and their clients already use: [Slack](#slack) and [Microsoft Teams](#microsoft-teams). This builds the notifier of [system ADR-0026](../../../../docs/adr/adr-0026-unfold-is-an-installable-web-app-that-notifies-from-the-server.md), which is still proposed.
+Unfold can tell people when something waits for them, while Unfold is closed. It sends from the server over two open channels you can host yourself, [ntfy](https://docs.ntfy.sh/) and Web Push ([RFC 8030](https://www.rfc-editor.org/rfc/rfc8030), encrypted with [RFC 8291](https://www.rfc-editor.org/rfc/rfc8291) and signed with [VAPID, RFC 8292](https://www.rfc-editor.org/rfc/rfc8292)), and over [Slack](#slack). This builds the notifier of [system ADR-0026](../../../../docs/adr/adr-0026-unfold-is-an-installable-web-app-that-notifies-from-the-server.md), which is still proposed.
 
-Every person can choose how to be told, but nobody gets anything until they choose a channel under **Settings › Notifications** or accept the offer on Now ([below](#the-offer-on-now)). With a channel chosen, notices about work they handed off and about what they reported are on until they turn them off; every other moment is off until they choose it. Slack is there once it is [configured](#slack). Teams also needs the `notifications.teams` [feature flag](feature-flags.md), off for everyone.
+Every person can choose how to be told, but nobody gets anything until they choose a channel under **Settings › Notifications** or accept the offer on Now ([below](#the-offer-on-now)). With a channel chosen, notices about work they handed off and about what they reported are on until they turn them off; every other moment is off until they choose it. Slack is there once it is [configured](#slack).
 
 The page shows the four moments that ask something of a person already ticked for whoever chose nothing yet: a Work Item needs you, a question or tool permission waits for you, a running agent goes off course, and a pull request is ready for review. An administrator also finds **Agents stop starting, a connection breaks, backups stop, or somebody changed the audit trail** ticked. Saving a channel turns them on; untick what you do not want.
 
@@ -23,7 +23,6 @@ The page shows the four moments that ask something of a person already ticked fo
 | A question or tool permission waits for you | `work_item.needs_human` after the Shift closed `question_for_person`, or with a question Ploeg asks before the first Run (its reason starts with `premise check:`); or a tool-permission request waits in a person's own agent session | Readers of the Work Item; the session's owner only |
 | A running agent goes off course | Unfold's own look at a running Run finds something a person should correct ([off-course alerts](live.md#off-course-alerts)): one notice per Run, and one more when it crosses a tripwire | Readers of the Work Item |
 | A pull request is ready for review, opening with [where to look first](../browser-ui.md#look-here-first) when something stands out | `work_item.awaiting_review` | Readers of the Work Item |
-| A Client Sign-off was recorded | A current Client Sign-off is stored | Readers of the Work Item |
 | A budget threshold was crossed | After a Run's outcome, the latest Shift's spent and held money reaches 80 % or 100 % of its budget (`notifications.budgetThresholds`) | Readers of the Work Item, once per Shift and share |
 | Work that waits longer than a day, once every working day ([below](#work-that-keeps-waiting)) | From nine in the morning, Monday to Friday, in the time zone of the person's quiet hours, or the server's without them | Whoever chose it, about the Teams and Clients they read |
 | The past week in short, on Monday morning ([below](#the-week-in-short)) | From eight on Monday morning in the time zone of the person's quiet hours, or the server's without them | Whoever chose it, about the Teams and Clients they read |
@@ -126,14 +125,13 @@ With a single channel for everybody, only Now and Status can tell that it is dow
 
 ### When a colleague was first
 
-Everyone who chose a moment gets the notice, so the first to answer leaves the others with one that asks for nothing. Unfold takes such a notice back, without a sound, as soon as nothing in it waits any more: the question was answered, the pull request was merged or closed, the agent is back on course, the tool prompt or the report was dealt with. It also takes back an older notice when a newer one about the same Work Item arrives. News that waits for nobody, such as a Client Sign-off or a budget threshold, stays.
+Everyone who chose a moment gets the notice, so the first to answer leaves the others with one that asks for nothing. Unfold takes such a notice back, without a sound, as soon as nothing in it waits any more: the question was answered, the pull request was merged or closed, the agent is back on course, the tool prompt or the report was dealt with. It also takes back an older notice when a newer one about the same Work Item arrives. News that waits for nobody, such as a budget threshold, stays.
 
 | Channel | What the person sees |
 | --- | --- |
 | ntfy, server 2.16 or later | The notice leaves the notifications of an Android phone and of the web app. ntfy's own list of a topic keeps it, as read. The iPhone app keeps showing it, because ntfy's [clearing](https://docs.ntfy.sh/publish/#clearing-notifications) does not reach it. An older server answers 404 and keeps the notice. |
 | Web Push | The browser closes it when the next notice arrives. A push of its own would need something to show: browsers warn the person about, or stop, a site whose pushes show nothing. |
 | Slack | The message now starts with "Dealt with", and only its links are left. |
-| Microsoft Teams | It stays. A workflow URL can only add messages. |
 
 * Unfold looks at a Work Item again only when Ploeg reports something about it, and at all of them once after a start, so what was dealt with while Unfold was down goes away too. That takes up to 15 seconds.
 * After quiet hours, the one message for several notices goes away once all of them were dealt with.
@@ -152,7 +150,7 @@ Under **When you are away** on **Settings › Notifications** a person gives the
 
 ### What interrupts
 
-Three moments mean agents stopped until somebody acts: a Work Item needs you, a question or tool permission waits for you, and the platform needs an administrator. A fourth means an agent spends its time on the wrong thing: it goes off course. A fifth means a colleague stopped: somebody is stuck and reported it. Those, and a summary that holds one, go out with high urgency: ntfy priority 4 and Web Push urgency `high`, which may sound and wake the screen. A pull request to review, a budget threshold, a Client Sign-off, work that waits longer than a day, the past week in short, the news that the platform works again, every other notice about a report and the test notice use the normal level: ntfy priority 3 and urgency `normal`. Slack and Teams know no urgency.
+Three moments mean agents stopped until somebody acts: a Work Item needs you, a question or tool permission waits for you, and the platform needs an administrator. A fourth means an agent spends its time on the wrong thing: it goes off course. A fifth means a colleague stopped: somebody is stuck and reported it. Those, and a summary that holds one, go out with high urgency: ntfy priority 4 and Web Push urgency `high`, which may sound and wake the screen. A pull request to review, a budget threshold, work that waits longer than a day, the past week in short, the news that the platform works again, every other notice about a report and the test notice use the normal level: ntfy priority 3 and urgency `normal`. Slack and Teams know no urgency.
 
 A task that somebody marked urgent in its tracker (ClickUp's **Urgent**, Vikunja's **urgent** and **do now**) changes this for the notices that wait for a person: the headline starts with "Urgent:", as in "Urgent: a pull request is ready for review", and a review goes out with high urgency too. Unfold reads the priority from Ploeg when it writes the notice; when that read fails, the notice goes out as usual.
 * The demo follows nothing and sends nothing; the page says so.
@@ -276,7 +274,7 @@ A notice opens the page that holds its decision, the deepest route the workbench
 | --- | --- |
 | Work an AI client prepared and nobody started for ten minutes | `#start/<id>`, the Start work sheet with what the client wrote, or its Work Item once it started |
 | More work stopped for the same reason | `#now`, which lists the Work Items under that reason with **Try all again** |
-| A Work Item needs you, a question waits, an agent goes off course, a pull request is ready for review, a budget threshold, a Client Sign-off, and the hand-off notices | `#work/<id>`, the Work Item page, whose decision box holds the question with **Answer**, why it needs you with its budget meter, or **Look here first** and the **Before you merge** checklist |
+| A Work Item needs you, a question waits, an agent goes off course, a pull request is ready for review, a budget threshold, and the hand-off notices | `#work/<id>`, the Work Item page, whose decision box holds the question with **Answer**, why it needs you with its budget meter, or **Look here first** and the **Before you merge** checklist |
 | A tool permission waits for you | `#linked-session/<id>`, the session page that lists the prompt with **Approve** and **Deny** |
 | Agents stop starting, a spend cap, Ploeg, the gateway or the workspaces | `#status` |
 | A connection broke | Its page under Settings › Connections, which reconnects it |
@@ -393,41 +391,6 @@ Unfold sends the modal as a JSON object in a JSON body. Slack's method pages des
 ### Slack delivery
 
 Unfold treats an HTTP 429 or Slack's `ratelimited` error as retry-later and honours `Retry-After` ([rate limits](https://docs.slack.dev/apis/web-api/rate-limits)); Slack's `internal_error`, `fatal_error`, `service_unavailable` and `request_timeout` are retried too. `channel_not_found`, `is_archived`, `user_disabled`, `user_not_found` and `cannot_dm_bot` mean the direct message is gone: Unfold deletes the target and the person links again. Any other error, such as `invalid_auth` or `token_revoked`, gives the notice up.
-
-## Microsoft Teams
-
-Office 365 Connectors in Teams, including connector-based Incoming Webhooks, were retired in May 2026; Microsoft's replacement is a webhook in the Teams **Workflows** app, powered by Power Automate ([Create an Incoming Webhook](https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook), checked 2026-10-30). Unfold posts to such a workflow. It needs no Azure registration and no bot.
-
-A notice is an Adaptive Card in a `message` with one `application/vnd.microsoft.card.adaptive` attachment, the body the [Teams webhook trigger](https://learn.microsoft.com/en-us/connectors/teams/#microsoft-teams-webhook) expects. The headline and the Work Item's number and masked title are `TextRun`s in `RichTextBlock`s, which [render no Markdown](https://learn.microsoft.com/en-us/adaptive-cards/authoring-cards/text-features), so a title cannot add a link; the only action is `Action.OpenUrl` into Unfold. The cards carry nothing Unfold answers.
-
-### Add a workflow
-
-1. In Teams, open the chat or channel that should get the notices, choose **Workflows** and pick the template **Send webhook alerts to a chat** or **Send webhook alerts to a channel**. A personal chat suits one person; a channel suits a team, and everyone who reads it sees the notices.
-2. Let **Anyone** trigger the flow. Unfold sends no Microsoft sign-in token, and the trigger refuses a request without one under the other two choices.
-3. Save and copy the webhook URL.
-4. On **Settings › Notifications**, paste it under **Microsoft Teams**, give it a name and press **Add workflow**, then **Send a test notice**.
-
-The URL is the only secret: whoever holds it can post to that chat or channel. Unfold keeps it in its target table, never shows it back (only its host), never exports it, and posts to it only over HTTPS to a public address. A person keeps up to five.
-
-### Configure Teams in Unfold
-
-```json
-{
-  "notifications": {
-    "teams": { "allowedHosts": ["logic.azure.com", "api.powerplatform.com"] }
-  }
-}
-```
-
-`teams.allowedHosts` (optional, the default shown) lists the host suffixes a workflow URL may end in. Microsoft's connector reference shows `https://xxxxx.logic.azure.com:443/…`; newer workflows use `…environment.api.powerplatform.com`, which is **not verified** against a Microsoft document. Turn `notifications.teams` on for the people who may use it.
-
-### Teams delivery
-
-Unfold treats 2xx as delivered, 404 and 410 as a deleted workflow whose target goes (**not verified**: which status a deleted or turned-off workflow answers), and 408, 429 and 5xx as retry-later. Microsoft documents throttling above four requests a second per webhook and a 28 KB message limit; one notice is far below it.
-
-### Interactive cards: a follow-up
-
-Buttons that answer from Teams need a Teams app with a bot: a Microsoft Entra app registration and an Azure Bot resource, the Bot Framework or Microsoft 365 Agents SDK to receive `Action.Execute` invokes with a validated Bot Framework token, and Microsoft Graph or a proactive message to reach a person. That is an Azure registration per installation and a token check of its own, so phase 1 offers Open links only. When it is built it keeps the Slack rules: only the linked owner, a review and a confirmation, nothing that spends money.
 
 ## Adding a channel
 

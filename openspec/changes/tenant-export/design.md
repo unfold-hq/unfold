@@ -13,8 +13,7 @@
   rows mostly do not. `TenantScope.workItemOwner` places a Work Item by its
   Ploeg target.
 - Unfold keeps all its state in one SQLite database. Tables are created by
-  `src/store.ts` and by stores in `src/linked-*.ts`, `src/client-sign-off.ts`,
-  `src/chat/store.ts` and `src/cards/card-store.ts`.
+  `src/store.ts` and by stores in `src/linked-*.ts`, `src/chat/store.ts` and `src/cards/card-store.ts`.
 - The delivery ledger (`src/delivery-ledger.ts`) is not stored: it is read
   from Ploeg's delivery facts for a window of at most 30 days.
 - Unfold has no outbound webhooks.

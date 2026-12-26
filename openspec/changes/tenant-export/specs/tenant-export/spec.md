@@ -54,7 +54,7 @@ with the Tenant's id. Installation-wide rows SHALL go with `default` only.
 #### Scenario: Two Tenants on one installation
 
 - **WHEN** an Admin of `acme` exports `acme` while `globex` also has people,
-  sessions, chats, Sign-offs and product events
+  sessions, chats and product events
 - **THEN** no row of `globex` is in the bundle
 
 ### Requirement: Running an export

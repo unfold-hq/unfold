@@ -9,7 +9,6 @@ model {
   developer -[talks]-> tracker 'assigns the ticket'
   developer -[talks]-> idp 'signs in'
   developer -[talks]-> logs 'reads a Run\'s log'
-  product-owner -[talks]-> tracker 'writes the ticket'
   administrator -[talks]-> tracker 'hands over the first ticket'
   administrator -[talks]-> forge 'installs the GitHub App'
   administrator -[talks]-> cluster 'installs and upgrades'

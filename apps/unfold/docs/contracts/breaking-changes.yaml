@@ -31,3 +31,87 @@ breaks:
     pointer: /paths/~1api~1admin~1scim/get/responses/200/content/application~1json/schema/properties/tenants/items/properties/enabled
     adr: apps/unfold/docs/adrs/0089-a-feature-flag-exists-only-while-somebody-still-has-to-choose.md
     without_warning: No stable release exists yet, and the value only reported a feature flag that is gone.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1client-sign-off
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1client-sign-off~1withdraw
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1client-sign-off~1exclusions
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1me~1notifications~1channels~1teams~1webhooks
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1me~1notifications~1channels~1teams~1webhooks~1{teamsWebhookId}
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1intake~1{intakeSourceId}
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1intake~1templates
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1intake~1sources
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1intake~1sources~1{intakeSourceId}
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1intake~1sources~1{intakeSourceId}~1secret
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1intake~1requests
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1intake~1requests~1{intakeRequestId}
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/events.asyncapi.yaml
+    pointer: /components/messages/clientSignOffRecorded
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/events.asyncapi.yaml
+    pointer: /components/messages/clientSignOffWithdrawn
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/events.asyncapi.yaml
+    pointer: /components/messages/clientSignOffDismissed
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/notifications/properties/teams
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/intake
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/identity/properties/sharedSignals
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/notifications/properties/teams
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/intake
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/identity/properties/sharedSignals
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.

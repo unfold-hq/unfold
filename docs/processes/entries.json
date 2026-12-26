@@ -175,8 +175,6 @@
       {"entries": "POST /api/ploeg/work-items/{workItemId}/claim", "step": "own-claude.carry.start-mine"},
       {"entries": "POST /api/ploeg/work-items/{workItemId}/claude-session", "step": "own-claude.carry.start-mine"},
       {"entries": "POST /api/ploeg/work-items/{workItemId}/fire-routine", "step": "own-claude.carry.fire-routine"},
-      {"entries": "* /api/ploeg/work-items/{workItemId}/client-sign-off*", "step": "decide.sign-off.record"},
-      {"entries": "* /api/client-sign-off/exclusions", "step": "decide.sign-off.choose-paths"},
       {"entries": "* /api/ploeg/work-items/{workItemId}/asks", "step": "follow.question.ask"},
       {"entries": "GET /api/ploeg/work-items/{workItemId}/runs/{runId}/logs", "step": "follow.inside.pod-logs"},
       {"entries": "GET /api/ploeg/work-items/{workItemId}/runs/{runId}/transcript", "step": "follow.inside.read-transcript"},
@@ -204,10 +202,6 @@
       {"entries": "POST /api/billing/sync", "step": "money.bill.make-line"},
       {"entries": "POST /api/billing/lines/{billingLineId}/reverse", "step": "money.bill.reverse-line"},
       {"entries": "* /api/billing*", "step": "money.bill.send-line"},
-      {"entries": "POST /api/intake/{intakeSourceId}", "step": "start.request.send"},
-      {"entries": "* /api/intake/sources*", "step": "start.request.add-source"},
-      {"entries": "GET /api/intake/templates", "step": "start.request.add-source"},
-      {"entries": "GET /api/intake/requests*", "step": "start.request.write-ticket"},
       {"entries": "* /api/me/notifications*", "step": "follow.notice.choose-channel"},
       {"entries": "POST /api/notifications/*", "step": "follow.notice.send-notice"},
       {"entries": "GET /api/admin/audit*", "step": "account.audit.check-audit"},
@@ -226,8 +220,7 @@
       {"entries": "/.well-known/oauth-protected-resource", "step": "access.tools.ask-code"},
       {"entries": "/mcp", "step": "follow.question.ask"},
       {"entries": "/ahp", "step": "session.talk.instruct"},
-      {"entries": "/scim/v2", "step": "access.leave.tell-unfold"},
-      {"entries": "/ssf/events", "step": "access.leave.tell-unfold"}
+      {"entries": "/scim/v2", "step": "access.leave.tell-unfold"}
     ]
   },
   {
@@ -285,7 +278,6 @@
       {"entries": "connect-forge", "step": "connect.code.github-app"},
       {"entries": "connect-clickup", "step": "connect.board.member"},
       {"entries": "task-setup", "step": "connect.board.other-boards"},
-      {"entries": "intake", "step": "start.request.add-source"},
       {"entries": "billing", "step": "money.bill.make-line"},
       {"entries": "admin", "step": "recover.unfold-restart.redo-jobs"},
       {"entries": "linked-sessions", "step": "own-claude.remote.waiting"},
@@ -366,7 +358,6 @@
       {"entries": "POST /api/v1/operator/work-items/{id}/cancel", "step": "steer.stop.cancel"},
       {"entries": "POST /api/v1/operator/work-items/{id}/requeue", "step": "steer.stop.try-again"},
       {"entries": "* /api/v1/operator/work-items/{id}/asks*", "step": "follow.question.ask"},
-      {"entries": "* /api/v1/operator/work-items/{id}/pull-request-comments/{key}", "step": "decide.sign-off.comment"},
       {"entries": "POST /api/v1/operator/work-items/{id}/knowledge-notes", "step": "learn.write-down.write-note"},
       {"entries": "GET /api/v1/operator/work-items/{id}/facts", "step": "decide.watch.poll"},
       {"entries": "GET /api/v1/operator/facts", "step": "decide.watch.poll"},
@@ -399,6 +390,7 @@
       {"entries": "GET /api/v1/operator/runs/{id}/briefing", "step": "build.worker.brief"},
       {"entries": "GET /api/v1/operator/runs*", "step": "follow.now.needs-you"},
       {"entries": "GET /api/v1/operator/events", "step": "follow.notice.follow-events"},
+      {"entries": "* /api/v1/operator/work-items/{id}/pull-request-comments/{key}", "step": "learn.look-back.run-card"},
       {"entries": "GET /api/v1/operator/route-refusals", "step": "start.intake.refuse"},
       {"entries": "GET /api/v1/operator/summary", "step": "money.see-costs.economics"},
       {"entries": "POST /api/v1/operator/unsettled-accounts/{id}/settle", "step": "money.unresolved.settle-hand"},
@@ -561,13 +553,10 @@
     ],
     "rules": [
       {"entries": "linked.usage", "step": "own-claude.join.session-cost"},
-      {"entries": "agent_trace.comment", "step": "own-claude.join.trace-lines"},
       {"entries": "billing.line", "step": "money.bill.send-line"},
-      {"entries": "client_sign_off.comment", "step": "decide.sign-off.comment"},
       {"entries": "report.file", "step": "upkeep.report.file-report"},
       {"entries": "notify.notice", "step": "follow.notice.send-notice"},
       {"entries": "outbound.delivery", "step": "account.webhooks.send-event"},
-      {"entries": "mcp_events.delivery", "step": "follow.notice.send-notice"},
       {"entries": "audit.export", "step": "account.audit.to-siem"}
     ]
   },
@@ -719,7 +708,6 @@
       {"entries": "provision-and-deprovision-people.md", "step": "access.leave.tell-unfold"},
       {"entries": "release-notes.md", "step": "ship.unfold-release.train"},
       {"entries": "release.md", "step": "ship.unfold-release.mend"},
-      {"entries": "request-intake.md", "step": "start.request.add-source"},
       {"entries": "run-cards-upgrade.md", "step": "operate.upgrade.read-notes"},
       {"entries": "storage.md", "step": "operate.upgrade.back-up"},
       {"entries": "task-connections.md", "step": "start.ticket.pick"},

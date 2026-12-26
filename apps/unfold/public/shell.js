@@ -45,9 +45,9 @@ const quick = ['now', 'take-on', 'work', 'runs'];
 const settingsSections = [
   { label: 'You', pages: [['preferences', '#settings/preferences', 'Preferences'], ['notifications', '#settings/notifications', 'Notifications'], ['account', '#settings/accounts', 'Linked accounts'], ['editors', '#settings/editors', 'Signed-in editors'], ['linked-sessions', '#settings/agent-sessions', 'Agent sessions'], ['usage', '#settings/usage', 'Your usage'], ['labs', '#settings/labs', 'Labs']], within: ['card-identity', 'designer'] },
   { label: 'Connections', pages: [['connections', '#settings/connections', 'Connections']], within: ['connect-clickup', 'connect-forge', 'task-setup'] },
-  { label: 'Workbench', pages: [['system', '#settings/environment', 'Environment'], ['admin', '#settings/admin', 'Administration', 'admin'], ['billing', '#settings/billing', 'Billing', 'admin'], ['webhooks', '#settings/webhooks', 'Webhooks', 'admin'], ['people', '#settings/people', 'People', 'admin'], ['scim', '#settings/scim', 'SCIM provisioning', 'admin'], ['intake', '#settings/intake', 'Request intake', 'admin']], within: [] },
+  { label: 'Workbench', pages: [['system', '#settings/environment', 'Environment'], ['admin', '#settings/admin', 'Administration', 'admin'], ['billing', '#settings/billing', 'Billing', 'admin'], ['webhooks', '#settings/webhooks', 'Webhooks', 'admin'], ['people', '#settings/people', 'People', 'admin'], ['scim', '#settings/scim', 'SCIM provisioning', 'admin']], within: [] },
 ];
-const areas = { 'new-project': 'projects', admin: 'settings', actions: 'activity', session: 'sessions', account: 'settings', system: 'settings', connections: 'settings', 'task-setup': 'settings', 'connect-clickup': 'settings', 'connect-forge': 'settings', webhooks: 'settings', people: 'settings', scim: 'settings', intake: 'settings', billing: 'settings', preferences: 'settings', notifications: 'settings', labs: 'settings', design: 'settings', 'card-identity': 'settings', designer: 'settings', editors: 'settings', 'editor-sign-in': 'settings', usage: 'settings' };
+const areas = { 'new-project': 'projects', admin: 'settings', actions: 'activity', session: 'sessions', account: 'settings', system: 'settings', connections: 'settings', 'task-setup': 'settings', 'connect-clickup': 'settings', 'connect-forge': 'settings', webhooks: 'settings', people: 'settings', scim: 'settings', billing: 'settings', preferences: 'settings', notifications: 'settings', labs: 'settings', design: 'settings', 'card-identity': 'settings', designer: 'settings', editors: 'settings', 'editor-sign-in': 'settings', usage: 'settings' };
 const groupOf = { binder: 'Your cards', card: 'Your cards', packs: 'Your cards', season: 'Your cards', settings: 'Settings' };
 const themes = [['system', 'monitor', 'System'], ['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']];
 const ploegStates = {
@@ -203,12 +203,12 @@ function headerMarkup(page) {
 /**
  * The Settings sub-navigation: one row with the sections You, Connections and Workbench, and under it the pages of
  * the section the person is in. A section with one page takes that page's name and needs no second row. A page marked
- * `admin` shows to administrators only, and Request intake also needs the `intake.requests` flag.
+ * `admin` shows to administrators only.
  * @param {string} view The current view id.
- * @param {{ admin: boolean, intake: boolean }} access
+ * @param {{ admin: boolean }} access
  */
-export function settingsNavMarkup(view, { admin, intake }) {
-  const offered = ([id, , , only]) => (only !== 'admin' || admin) && (id !== 'intake' || intake);
+export function settingsNavMarkup(view, { admin }) {
+  const offered = ([, , , only]) => only !== 'admin' || admin;
   const sections = settingsSections.map(section => ({ ...section, pages: section.pages.filter(offered) }));
   const current = sections.find(section => section.within.includes(view) || section.pages.some(([id]) => id === view));
   const link = (href, label, state) => `<li><a href="${href}"${state ? ` aria-current="${state}"` : ''}>${escape(label)}</a></li>`;
@@ -228,7 +228,7 @@ export const underConnections = title => ({ title, back: { label: 'Back', href: 
 function settingsMarkup() {
   if (area() !== 'settings') return '';
   const admin = state.bootstrap?.user?.role === 'admin';
-  return settingsNavMarkup(state.view, { admin, intake: admin && enabled('intake.requests') });
+  return settingsNavMarkup(state.view, { admin });
 }
 
 function tabbarMarkup() {

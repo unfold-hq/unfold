@@ -3,7 +3,7 @@ type: how-to
 audience: [operator, owner]
 owner: unfold
 last_verified: 2026-10-31
-verified_by: "Read against public/views/task-setup.js and src/tracker-connections.ts (adding a connection from the screen), public/start.js (the hand-off sheet, Take back), public/now.js and public/ploeg.js (Now rows, the Work Item page and its task chip), public/core/trackers.js, src/notify/triggers.ts, slack.ts, teams.ts and channels.ts (the task link in notices), src/task-providers/clickup.ts and src/flag-registry.json (client.sign-off); covered by test/trackers-view.test.mjs, test/start.test.mjs and test/notify-task-link.test.ts. Not checked against a real ClickUp Workspace."
+verified_by: "Read against public/views/task-setup.js and src/tracker-connections.ts (adding a connection from the screen), public/start.js (the hand-off sheet, Take back), public/now.js and public/ploeg.js (Now rows, the Work Item page and its task chip), public/core/trackers.js, src/notify/triggers.ts, slack.ts and channels.ts (the task link in notices), and src/task-providers/clickup.ts; covered by test/trackers-view.test.mjs, test/start.test.mjs and test/notify-task-link.test.ts. Not checked against a real ClickUp Workspace."
 ---
 
 # Working with Unfold from ClickUp
@@ -48,7 +48,7 @@ Once a worker has started it, open the Work Item and choose **Cancel**. That sto
 
 * **Now** shows what waits for you first, then what runs and what finished. Every row names the task as ClickUp shows it, such as **ClickUp #86c0abc12** or **ClickUp WEB-12**, and has an **Open in ClickUp** button.
 * The **Work Item page** shows the task's title, the Team and the ClickUp task at the top. Select the ClickUp chip to open the task in a new tab. The page says in plain words what happens next and what you can do.
-* **Notifications** reach you in Slack, Microsoft Teams, ntfy or your browser when work needs you or a pull request is ready. Each one names the ClickUp task. In Slack, Microsoft Teams and ntfy it has two links, **Open in Unfold** and **Open in ClickUp**; a browser notice opens Unfold. You choose which ones you get on the Notifications page, as [Get notified](notifications.md) explains.
+* **Notifications** reach you in Slack, ntfy or your browser when work needs you or a pull request is ready. Each one names the ClickUp task. In Slack and ntfy it has two links, **Open in Unfold** and **Open in ClickUp**; a browser notice opens Unfold. You choose which ones you get on the Notifications page, as [Get notified](notifications.md) explains.
 
 ## When it needs you
 
@@ -71,10 +71,6 @@ You decide on the forge, in the pull request:
 * **Close without merging**: the Work Item comes back to you under Needs you.
 
 Unfold never merges for you.
-
-## Client Sign-off
-
-When your agency has the Client Sign-off feature turned on, someone at the agency can record what the Client thought of a pull request, on the Client's behalf: **looks good** or **needs changes**. A **Client Sign-off** is input to your Acceptance, never Acceptance itself: it merges nothing and changes nothing in ClickUp. It holds for the pull request as it was when it was recorded; a newer commit sets it aside, and the Client is asked again.
 
 ## What Unfold does not show yet
 

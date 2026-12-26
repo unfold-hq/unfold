@@ -44,12 +44,11 @@ model {
     notice = part 'Get a notification' {
 
       choose-channel = step 'Choose how and when' {
-        description 'The choices are ntfy, the browser, Slack and Teams, with quiet hours and a first day back after a holiday. Nobody gets anything until they choose.'
+        description 'The choices are ntfy, the browser and Slack, with quiet hours and a first day back after a holiday. Nobody gets anything until they choose.'
         metadata {
           certainty 'observed'
           source 'unfold:apps/unfold/src/notify/preferences.ts#parsePreferences'
           test 'unfold:apps/unfold/test/notifications.test.ts#"quiet hours hold a notice until they end, in the person\"'
-          changes-with 'notifications.teams'
         }
       }
 
@@ -66,12 +65,11 @@ model {
         metadata {
           certainty 'implemented'
           source 'unfold:apps/unfold/src/notify/service.ts#attempt'
-          changes-with 'mcp.events'
         }
       }
 
       take-back = step 'Take it back once handled' {
-        description 'Once nothing in a message waits any more it leaves the phone without a sound, and Slack shows it as dealt with. A browser closes it with the next one. Teams and the iPhone keep it.'
+        description 'Once nothing in a message waits any more it leaves the phone without a sound, and Slack shows it as dealt with. A browser closes it with the next one. The iPhone keeps it.'
         metadata {
           certainty 'observed'
           source 'unfold:apps/unfold/src/notify/service.ts#collectOver'

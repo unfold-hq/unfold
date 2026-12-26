@@ -1,6 +1,5 @@
 import { randomBytes } from 'node:crypto';
 import type { Store } from '../store.ts';
-import { ClientSignOffStore } from '../client-sign-off.ts';
 import { matchesFilter, type CloudEvent } from './catalogue.ts';
 import { JobQueue } from '../jobs/queue.ts';
 
@@ -8,10 +7,6 @@ import { JobQueue } from '../jobs/queue.ts';
 export const deliveryJob = 'outbound.delivery';
 /** The queue's own cap on a delivery's attempts; the delivery gives up by its retry schedule before it. */
 export const deliveryJobAttempts = 12;
-/** The job kind of one MCP event's delivery to one MCP client's subscription. */
-export const mcpDeliveryJob = 'mcp_events.delivery';
-/** The queue's own cap on an MCP delivery's attempts; the delivery gives up by the SEP-3415 schedule before it. */
-export const mcpDeliveryJobAttempts = 8;
 const jobKey = (subscriptionId: string, eventId: string) => `${subscriptionId}:${eventId}`;
 
 /** One webhook subscription, without its secret. */
@@ -28,15 +23,8 @@ export type Delivery = {
 };
 /** A subscription's secrets: the current one, and the one it replaced while that one still signs. */
 export type SubscriptionSecrets = { current: string; previous?: string; previousUntil?: string };
-/** A Client Sign-off state change the triggers recorded, waiting to become an event. */
-export type SignOffChange = { seq: number; signOffId: string; state: string; at: string };
-
-/** Who made a subscription: an administrator in Settings, or an MCP client through `events/subscribe`. */
-export type SubscriptionKind = 'webhook' | 'mcp';
 
 const secretId = (id: string) => `outbound-secret:${id}`;
-const mcpOnly = 'id IN (SELECT id FROM mcp_event_subscriptions)';
-const adminOnly = `NOT ${mcpOnly}`;
 
 function subscriptionFrom(row: Record<string, unknown>): Subscription {
   return {
@@ -56,11 +44,8 @@ function deliveryFrom(row: Record<string, unknown>): Delivery {
 }
 
 /**
- * The outbound event tables in Unfold's store: subscriptions, the events and their deliveries (the outbox), source
- * cursors, and the Client Sign-off changes that triggers on `client_sign_offs` record in the Sign-off's own transaction.
- * A subscription an MCP client made through `events/subscribe` is a subscription row with its MCP key, lifetime and
- * delivery status in `mcp_event_subscriptions`, and `mcp_event_verifications` remembers which callback URLs a person
- * proved; `src/mcp-events.ts` owns both.
+ * The outbound event tables in Unfold's store: subscriptions, the events and their deliveries (the outbox), and source
+ * cursors.
  */
 export class OutboundStore {
   readonly store: Store;
@@ -69,7 +54,6 @@ export class OutboundStore {
   constructor(store: Store) {
     this.store = store;
     this.jobs = new JobQueue(store);
-    new ClientSignOffStore(store.db);
     store.db.exec(`
       CREATE TABLE IF NOT EXISTS outbound_subscriptions (id TEXT PRIMARY KEY, tenant TEXT NOT NULL, client TEXT, url TEXT NOT NULL, types TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL, disabled_reason TEXT, created_at TEXT NOT NULL, created_by TEXT NOT NULL, updated_at TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS outbound_events (id TEXT PRIMARY KEY, type TEXT NOT NULL, tenant TEXT NOT NULL, client TEXT, time TEXT NOT NULL, recorded_at TEXT NOT NULL, body TEXT NOT NULL);
@@ -78,57 +62,46 @@ export class OutboundStore {
       CREATE INDEX IF NOT EXISTS outbound_deliveries_due ON outbound_deliveries(status, next_attempt_at);
       CREATE INDEX IF NOT EXISTS outbound_deliveries_subscription ON outbound_deliveries(subscription_id, id);
       CREATE TABLE IF NOT EXISTS outbound_cursors (name TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS outbound_sign_off_changes (seq INTEGER PRIMARY KEY AUTOINCREMENT, sign_off_id TEXT NOT NULL, state TEXT NOT NULL, at TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS mcp_event_subscriptions (id TEXT PRIMARY KEY REFERENCES outbound_subscriptions(id) ON DELETE CASCADE, principal TEXT NOT NULL, name TEXT NOT NULL, arguments TEXT NOT NULL, scope TEXT NOT NULL, expires_at TEXT, verified_at TEXT NOT NULL, last_delivery_at TEXT, last_error TEXT, failed_since TEXT);
-      CREATE INDEX IF NOT EXISTS mcp_event_subscriptions_principal ON mcp_event_subscriptions(principal);
-      CREATE TABLE IF NOT EXISTS mcp_event_verifications (principal TEXT NOT NULL, url TEXT NOT NULL, verified_until TEXT NOT NULL, PRIMARY KEY (principal, url));
-      CREATE TRIGGER IF NOT EXISTS outbound_sign_off_recorded AFTER INSERT ON client_sign_offs BEGIN
-        INSERT INTO outbound_sign_off_changes(sign_off_id, state, at) VALUES (NEW.id, NEW.state, NEW.recorded_at);
-      END;
-      CREATE TRIGGER IF NOT EXISTS outbound_sign_off_ended AFTER UPDATE OF state ON client_sign_offs WHEN NEW.state <> OLD.state BEGIN
-        INSERT INTO outbound_sign_off_changes(sign_off_id, state, at) VALUES (NEW.id, NEW.state, COALESCE(json_extract(NEW.body, '$.endedAt'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now')));
-      END;
     `);
+    this.forgetMcpSubscriptions();
     this.adoptPending();
   }
 
-  private jobOf(subscriptionId: string): { kind: string; maxAttempts: number } | undefined {
-    if (this.subscription(subscriptionId)) return { kind: deliveryJob, maxAttempts: deliveryJobAttempts };
-    if (this.subscription(subscriptionId, 'mcp')) return { kind: mcpDeliveryJob, maxAttempts: mcpDeliveryJobAttempts };
-    return undefined;
+  private forgetMcpSubscriptions(): void {
+    const { db } = this.store;
+    db.exec('DROP TRIGGER IF EXISTS outbound_sign_off_recorded; DROP TRIGGER IF EXISTS outbound_sign_off_ended;');
+    if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='mcp_event_subscriptions'").get()) return;
+    for (const { id } of db.prepare('SELECT id FROM mcp_event_subscriptions').all() as { id: string }[]) this.deleteSubscription(id);
+    db.exec('DROP TABLE mcp_event_subscriptions; DROP TABLE IF EXISTS mcp_event_verifications;');
   }
 
   /**
-   * Queues the job of the pending delivery of `eventId` to `subscriptionId`, of the kind its subscription needs, due at
+   * Queues the job of the pending delivery of `eventId` to `subscriptionId`, due at
    * `at`; a delivery with a job keeps it. Call inside the transaction that inserted the delivery.
    */
   queueDelivery(subscriptionId: string, eventId: string, at: string): void {
-    const job = this.jobOf(subscriptionId);
-    if (!job) return;
     const id = (this.store.db.prepare('SELECT id FROM outbound_deliveries WHERE subscription_id=? AND event_id=?').get(subscriptionId, eventId) as { id: number }).id;
-    this.jobs.enqueue(job.kind, jobKey(subscriptionId, eventId), { deliveryId: id }, Date.parse(at), { maxAttempts: job.maxAttempts });
+    this.jobs.enqueue(deliveryJob, jobKey(subscriptionId, eventId), { deliveryId: id }, Date.parse(at), { maxAttempts: deliveryJobAttempts });
   }
 
   private adoptPending(): void {
-    for (const [kind, maxAttempts, which] of [[deliveryJob, deliveryJobAttempts, adminOnly], [mcpDeliveryJob, mcpDeliveryJobAttempts, mcpOnly]] as const) {
-      const rows = this.store.db.prepare(`SELECT d.id, d.subscription_id, d.event_id, d.next_attempt_at, d.created_at FROM outbound_deliveries d LEFT JOIN jobs j ON j.kind=? AND j.key=d.subscription_id || ':' || d.event_id WHERE d.status='pending' AND j.id IS NULL AND ${which.replaceAll('id IN', 'd.subscription_id IN')}`).all(kind) as Record<string, string | number>[];
-      for (const row of rows) {
-        const at = Date.parse(String(row.created_at));
-        this.jobs.enqueue(kind, jobKey(String(row.subscription_id), String(row.event_id)), { deliveryId: Number(row.id) }, at, { runAt: Date.parse(String(row.next_attempt_at ?? row.created_at)), maxAttempts });
-      }
+    const rows = this.store.db.prepare("SELECT d.id, d.subscription_id, d.event_id, d.next_attempt_at, d.created_at FROM outbound_deliveries d LEFT JOIN jobs j ON j.kind=? AND j.key=d.subscription_id || ':' || d.event_id WHERE d.status='pending' AND j.id IS NULL").all(deliveryJob) as Record<string, string | number>[];
+    for (const row of rows) {
+      const at = Date.parse(String(row.created_at));
+      this.jobs.enqueue(deliveryJob, jobKey(String(row.subscription_id), String(row.event_id)), { deliveryId: Number(row.id) }, at, { runAt: Date.parse(String(row.next_attempt_at ?? row.created_at)), maxAttempts: deliveryJobAttempts });
     }
   }
 
-  /** Every administrator's subscription, oldest first; an MCP client's subscriptions are not among them. */
+  /** Every subscription, oldest first. */
   subscriptions(): Subscription[] {
-    return (this.store.db.prepare(`SELECT * FROM outbound_subscriptions WHERE ${adminOnly} ORDER BY created_at, id`).all() as Record<string, unknown>[]).map(subscriptionFrom);
+    return (this.store.db.prepare('SELECT * FROM outbound_subscriptions ORDER BY created_at, id').all() as Record<string, unknown>[]).map(subscriptionFrom);
   }
-  /** One administrator's subscription, or `undefined`; with `mcp`, one an MCP client made instead. */
-  subscription(id: string, kind: SubscriptionKind = 'webhook'): Subscription | undefined {
-    const row = this.store.db.prepare(`SELECT * FROM outbound_subscriptions WHERE id=? AND ${kind === 'mcp' ? mcpOnly : adminOnly}`).get(id) as Record<string, unknown> | undefined;
+  /** One subscription, or `undefined`. */
+  subscription(id: string): Subscription | undefined {
+    const row = this.store.db.prepare('SELECT * FROM outbound_subscriptions WHERE id=?').get(id) as Record<string, unknown> | undefined;
     return row ? subscriptionFrom(row) : undefined;
   }
-  /** Whether any active subscription, of an administrator or an MCP client, exists, so sources that cost a Ploeg read can stay idle without one. */
+  /** Whether any active subscription exists, so sources that cost a Ploeg read can stay idle without one. */
   hasActive(): boolean { return Boolean(this.store.db.prepare('SELECT 1 FROM outbound_subscriptions WHERE active=1 LIMIT 1').get()); }
 
   /** Stores a new subscription and its secret. */
@@ -143,23 +116,20 @@ export class OutboundStore {
   }
   /** Changes a subscription's URL, types, description or active state; turning it active clears its disabled reason. */
   updateSubscription(id: string, change: Partial<Pick<Subscription, 'url' | 'types' | 'description' | 'active' | 'disabledReason'>>, at: string): Subscription | undefined {
-    const kind: SubscriptionKind = this.subscription(id, 'mcp') ? 'mcp' : 'webhook';
-    const now = this.subscription(id, kind);
+    const now = this.subscription(id);
     if (!now) return undefined;
     const next = { ...now, ...change };
     if (change.active === true) next.disabledReason = null;
     this.store.db.prepare('UPDATE outbound_subscriptions SET url=?, types=?, description=?, active=?, disabled_reason=?, updated_at=? WHERE id=?')
       .run(next.url, JSON.stringify(next.types), next.description, next.active ? 1 : 0, next.disabledReason, at, id);
-    if (change.active === true) this.jobs.wake(kind === 'mcp' ? mcpDeliveryJob : deliveryJob, `${id}:`, Date.parse(at));
-    return this.subscription(id, kind);
+    if (change.active === true) this.jobs.wake(deliveryJob, `${id}:`, Date.parse(at));
+    return this.subscription(id);
   }
   /** Deletes a subscription, its deliveries and its secret. */
   deleteSubscription(id: string): boolean {
     const remove = () => {
       this.store.db.prepare('DELETE FROM outbound_deliveries WHERE subscription_id=?').run(id);
-      this.store.db.prepare('DELETE FROM mcp_event_subscriptions WHERE id=?').run(id);
       this.jobs.drop(deliveryJob, `${id}:`);
-      this.jobs.drop(mcpDeliveryJob, `${id}:`);
       this.store.deleteSecret(secretId(id));
       return Number(this.store.db.prepare('DELETE FROM outbound_subscriptions WHERE id=?').run(id).changes) === 1;
     };
@@ -243,23 +213,9 @@ export class OutboundStore {
     return this.store.transaction(() => {
       if (Number(this.store.db.prepare("UPDATE outbound_deliveries SET status='pending', attempts=0, next_attempt_at=?, last_error=NULL WHERE id=? AND status='dead'").run(at, id).changes) !== 1) return false;
       const delivery = this.delivery(id)!;
-      const job = this.jobOf(delivery.subscriptionId);
-      if (job && !this.jobs.resend(job.kind, jobKey(delivery.subscriptionId, delivery.eventId), Date.parse(at))) this.queueDelivery(delivery.subscriptionId, delivery.eventId, at);
+      if (!this.jobs.resend(deliveryJob, jobKey(delivery.subscriptionId, delivery.eventId), Date.parse(at))) this.queueDelivery(delivery.subscriptionId, delivery.eventId, at);
       return true;
     });
-  }
-
-  /** The Client Sign-off changes the triggers recorded, oldest first. */
-  signOffChanges(limit: number): SignOffChange[] {
-    return (this.store.db.prepare('SELECT * FROM outbound_sign_off_changes ORDER BY seq LIMIT ?').all(limit) as Record<string, unknown>[])
-      .map(row => ({ seq: Number(row.seq), signOffId: String(row.sign_off_id), state: String(row.state), at: String(row.at) }));
-  }
-  /** Removes the changes up to and including `seq`. Call inside the transaction that queued their events. */
-  dropSignOffChanges(seq: number): void { this.store.db.prepare('DELETE FROM outbound_sign_off_changes WHERE seq<=?').run(seq); }
-  /** The stored body of one Client Sign-off, or `undefined`. */
-  signOffBody(id: string): Record<string, unknown> | undefined {
-    const row = this.store.db.prepare('SELECT body FROM client_sign_offs WHERE id=?').get(id) as { body: string } | undefined;
-    return row ? JSON.parse(row.body) : undefined;
   }
 
   /** Deletes finished deliveries and events older than `cutoff` that no pending delivery still needs. */
@@ -267,7 +223,6 @@ export class OutboundStore {
     return this.store.transaction(() => {
       const removed = Number(this.store.db.prepare("DELETE FROM outbound_deliveries WHERE status IN ('delivered','dead') AND created_at < ?").run(cutoff).changes);
       this.jobs.prune(Date.parse(cutoff), deliveryJob);
-      this.jobs.prune(Date.parse(cutoff), mcpDeliveryJob);
       this.store.db.prepare('DELETE FROM outbound_events WHERE recorded_at < ? AND id NOT IN (SELECT event_id FROM outbound_deliveries)').run(cutoff);
       return removed;
     });

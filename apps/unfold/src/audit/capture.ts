@@ -69,9 +69,6 @@ const entityRules: readonly EntityRule[] = [
   { method: 'DELETE', pattern: /^\/api\/admin\/scim\/tenants\/([^/]+)\/token$/, entity: 'SCIM token', action: 'delete', tenant: 'path' },
   { method: 'PUT', pattern: /^\/api\/admin\/scim\/tenants\/([^/]+)\/group-mappings$/, entity: 'SCIM group mapping', action: 'update', tenant: 'path' },
   { method: 'DELETE', pattern: /^\/api\/admin\/people\/([^/]+)\/data$/, entity: 'Personal data', action: 'delete' },
-  { method: 'POST', pattern: /^\/api\/intake\/sources$/, entity: 'Intake source', action: 'create', tenant: 'body' },
-  { method: 'DELETE', pattern: /^\/api\/intake\/sources\/([^/]+)$/, entity: 'Intake source', action: 'delete' },
-  { method: 'POST', pattern: /^\/api\/intake\/sources\/([^/]+)\/secret$/, entity: 'Intake source', action: 'update', change: 'secret_replaced' },
   { method: 'PUT', pattern: /^\/api\/billing\/mappings$/, entity: 'Billing mapping', action: 'update', tenant: 'body', owner: true },
   { method: 'DELETE', pattern: /^\/api\/billing\/mappings$/, entity: 'Billing mapping', action: 'delete', tenant: 'query', owner: true },
   { method: 'POST', pattern: /^\/api\/billing\/lines\/([^/]+)\/send$/, entity: 'Billing line', action: 'update', change: 'sent_again' },
@@ -130,7 +127,7 @@ function entityChange(request: TapRequest, user: User): Captured | undefined {
 
 /**
  * The security-relevant fact one finished request carries, or undefined. Sign-in, sign-out, credentials, linked
- * accounts, feature flags and Client Sign-off map to their own OCSF classes; downloads to Web Resources Activity; every
+ * accounts, and feature flags map to their own OCSF classes; downloads to Web Resources Activity; every
  * other Action (system ADR-0037) to API Activity. Requests nobody was signed in for are left out, except sign-ins.
  */
 export function capture(request: TapRequest): Captured | undefined {
@@ -183,15 +180,6 @@ export function capture(request: TapRequest): Captured | undefined {
   }
   const segment = /^\/api\/admin\/flag-segments\/([a-z][a-z0-9-]{0,63})$/.exec(path);
   if (segment && (method === 'PUT' || method === 'DELETE')) return { actor: user, fact: { kind: 'entity', action: method === 'PUT' ? 'update' : 'delete', entity: { type: 'Feature flag segment', uid: segment[1] }, outcome: done, ...(reason(status) ? { reason: reason(status) } : {}) } };
-  const signOff = /^\/api\/ploeg\/work-items\/([^/]+)\/client-sign-off(\/withdraw)?$/.exec(path);
-  if (method === 'POST' && signOff) {
-    const inputs = recordedInputs(request.inputs()) as Record<string, unknown>;
-    return { actor: user, target: { kind: 'work-item', id: signOff[1] }, fact: { kind: 'entity', action: signOff[2] ? 'deactivate' : 'create', entity: { type: 'Client Sign-off', uid: signOff[1], name: `Client Sign-off on Work Item ${signOff[1]}`, ...(signOff[2] ? {} : { data: { answer: inputs.answer ?? null } }) }, outcome: done, ...(reason(status) ? { reason: reason(status) } : {}) } };
-  }
-  if (method === 'PUT' && path === '/api/client-sign-off/exclusions') {
-    const repository = text(request.inputs().repository, 300);
-    return { actor: user, fact: { kind: 'entity', action: 'update', entity: { type: 'Client Sign-off exclusions', ...(repository ? { uid: repository } : {}), name: `Client Sign-off exclusions${repository ? ` of ${repository}` : ''}` }, outcome: done, ...(reason(status) ? { reason: reason(status) } : {}) } };
-  }
   if (method === 'POST' && path === '/api/admin/tenant-exports') {
     const tenant = text(request.inputs().tenant, 100) ?? defaultTenant;
     const tenants = namedTenant(request, 'body');

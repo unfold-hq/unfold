@@ -24,7 +24,7 @@ export type PublicContext = { allowed: (userId: string) => Promise<boolean> };
 
 /**
  * A notification channel adapter. Unfold knows channels only through this interface and the registry: a new
- * channel (Slack, Microsoft Teams, e-mail) is a new adapter registered by id, with its own targets and routes.
+ * channel (Slack, e-mail) is a new adapter registered by id, with its own targets and routes.
  */
 export interface NotificationChannel {
   /** The registry id, as preferences and the API name it. */
@@ -45,8 +45,6 @@ export interface NotificationChannel {
   describe(userId: string): Record<string, unknown>;
   /** Answers the channel's own routes, such as subscribing a browser. */
   route?(userId: string, method: string, rest: string[], readBody: () => Promise<unknown>, at: string): Promise<ChannelAnswer>;
-  /** The feature flag that must be on for a person before they may use this channel. */
-  readonly flag?: string;
   /** Answers a request the channel's provider sends without an Unfold sign-in, such as a signed Slack interaction. */
   publicRoute?(request: PublicRequest, context: PublicContext): Promise<ChannelAnswer>;
   /** Forgets what the channel keeps about a person outside the target table, such as a linked chat account. */

@@ -4,12 +4,6 @@ import { DatabaseSync } from 'node:sqlite';
 import { LinkedSessions, parseLinkedEvent, type LinkedPloeg } from '../src/linked-sessions.ts';
 import { foreignTool, parseAgentTrace, type AgentTraceRecord } from '../src/agent-trace.ts';
 import { aiHunksFirst, attributeHunks } from '../src/agent-trace-hunks.ts';
-import { Store } from '../src/store.ts';
-import { JobQueue } from '../src/jobs/queue.ts';
-import { JobWorker } from '../src/jobs/worker.ts';
-import { AgentTraceComments, agentTraceCommentJob, agentTraceCommentKey, agentTraceCommentMarkdown, commentPullRequest, sameRepository, type AgentTraceCommentSource } from '../src/agent-trace-comments.ts';
-import type { CommentRequest } from '../src/cards/service.ts';
-import type { FactsPullRequest } from '../src/cards/facts.ts';
 import type { AppConfig, User } from '../src/types.ts';
 import { linkedSessionPage } from '../public/core/linked-sessions.js';
 
@@ -32,18 +26,6 @@ function ploegFor(readable: string[] = ['184']): LinkedPloeg {
   };
 }
 
-const pullRequest = (fields: Partial<FactsPullRequest> = {}) => ({ id: '9', forge: 'forgejo', owner: 'acme', repo: 'unfold', number: 42, url: 'https://forgejo.example.org/acme/unfold/pulls/42', state: 'open', openedAt: '2026-10-24T08:00:00Z', firstSeenAt: '2026-10-24T08:00:00Z', branch: 'feat/vik-2051-login', ...fields }) as FactsPullRequest;
-
-function fakeSource(pullRequests: FactsPullRequest[] = [pullRequest()], team = 'bronze') {
-  const puts: { id: string; key: string; body: CommentRequest }[] = [];
-  const source: AgentTraceCommentSource = {
-    async factsSupported() { return true; },
-    async workItemFacts(id) { return { workItem: { id, team } as never, pullRequests }; },
-    async putPullRequestComment(id, key, body) { puts.push({ id, key, body }); return { pullRequest: { id: '9', forge: 'forgejo', owner: 'acme', repo: 'unfold', number: body.number ?? 42 }, commentId: 7, imageUrl: null, created: puts.length === 1 }; },
-  };
-  return { source, puts };
-}
-
 async function linkedWithTraces() {
   const linked = new LinkedSessions(new DatabaseSync(':memory:'), {} as AppConfig, ploegFor(), { now: () => at });
   const id = '0f6c1c9e-1111-4222-8333-944445555666';
@@ -64,66 +46,6 @@ test('records from any tool are stored, and a commit names the tool when it is n
   assert.match(html, /<span class="mono" title="Agent Trace record written by cursor 1\.0\.0, not by Unfold's plugin">cursor 1\.0\.0<\/span> · /);
   assert.doesNotMatch(html, /claude-code 2\.1\.302<\/span> · /, 'the plugin’s own records name no tool');
   assert.equal((await linked.tracesFor(owner, shaB))[0].record.tool?.name, 'cursor');
-});
-
-test('the comment goes on the newest open pull request, for sessions of its repository, with counts and session links only', async () => {
-  assert.equal(commentPullRequest([pullRequest({ state: 'merged' })]), null);
-  assert.equal(commentPullRequest([pullRequest({ number: 1, openedAt: '2026-10-01T00:00:00Z' }), pullRequest({ number: 2, openedAt: '2026-10-02T00:00:00Z' }), pullRequest({ number: 3, state: 'closed' })])?.number, 2);
-  assert.equal(sameRepository({ repository: 'forgejo.example.org:acme/unfold.git' }, pullRequest()), true);
-  assert.equal(sameRepository({ repository: 'https://forgejo.example.org/acme/unfold-site' }, pullRequest()), false);
-  assert.equal(sameRepository({ repository: '' }, pullRequest()), true);
-  const { linked, id } = await linkedWithTraces();
-  const session = linked.store.get(id)!;
-  const markdown = agentTraceCommentMarkdown([{ session, records: [record(shaA), record(shaB, { ranges: [{ start_line: 1, end_line: 1 }], timestamp: '2026-10-24T09:30:00Z' })] }], `${base}/`)!;
-  assert.match(markdown, /Agents wrote \*\*5 lines\*\* in 2 commits, from 1 linked agent session/);
-  assert.match(markdown, new RegExp(`\\| \`aaaaaaaaaa\` feat: login \\\\\\| form \\| 4 \\| 1 \\| \\[session 1\\]\\(${base}/#linked-session/${id}\\) \\|`));
-  assert.doesNotMatch(markdown, /claude-opus|cost|token|\$|telemetry/i, 'no model, cost or telemetry');
-  assert.equal(agentTraceCommentMarkdown([{ session, records: [] }], base), null);
-});
-
-test('stored records schedule one comment write per Work Item and window, a repeat with the same text writes nothing, and a Team without the flag gets none', async () => {
-  const { linked, id } = await linkedWithTraces();
-  const { source, puts } = fakeSource();
-  const now = { value: at.getTime() };
-  const jobStore = new Store(':memory:');
-  const jobs = new JobWorker(new JobQueue(jobStore, now.value), { clock: () => now.value, log: () => {} });
-  let flag = true;
-  const logged: string[] = [];
-  const comments = new AgentTraceComments(source, linked.store, { enabled: async team => flag && team === 'bronze', jobs, clock: () => now.value, log: (_level, event, detail) => logged.push(`${event}:${detail.outcome ?? detail.message}`) });
-  comments.notice(['184'], base);
-  comments.notice(['184', '184'], base);
-  assert.deepEqual(comments.pending(), ['184']);
-  assert.equal(jobs.queue.get(agentTraceCommentJob, '184')!.runAt, new Date(now.value + 300_000).toISOString(), 'a burst of records makes one durable write five minutes later');
-  now.value += 299_999;
-  assert.equal(await jobs.drain(agentTraceCommentJob), 0);
-  now.value += 1;
-  assert.equal(await jobs.drain(agentTraceCommentJob), 1);
-  assert.deepEqual(comments.pending(), []);
-  assert.equal(puts.length, 1);
-  assert.equal(puts[0].key, agentTraceCommentKey);
-  assert.equal(puts[0].body.number, 42);
-  assert.match(puts[0].body.markdown, /4 lines/);
-  assert.deepEqual(logged, ['agent_trace.comment:published']);
-
-  assert.equal(await comments.publish('184', base), 'unchanged', 'the same records give the same text, so nothing is written');
-  linked.addTrace(owner, id, record(shaB, { ranges: [{ start_line: 1, end_line: 2 }] }));
-  assert.equal(await comments.publish('184', base), 'published');
-  assert.equal(puts.length, 2, 'Ploeg replaces the keyed comment; Unfold writes it again instead of appending');
-  assert.match(puts[1].body.markdown, /6 lines\*\* in 2 commits/);
-
-  flag = false;
-  linked.addTrace(owner, id, record('e'.repeat(40)));
-  assert.equal(await comments.publish('184', base), 'flag_off');
-  assert.equal(await new AgentTraceComments(fakeSource([pullRequest({ state: 'merged' })]).source, linked.store, { enabled: async () => true }).publish('184', base), 'no_pull_request');
-  assert.equal(await new AgentTraceComments(fakeSource([pullRequest({ repo: 'other' })]).source, linked.store, { enabled: async () => true }).publish('184', base), 'no_records', 'sessions of another repository are left out');
-  const failing = { ...fakeSource().source, async putPullRequestComment(): Promise<never> { throw new Error('ploeg down'); } };
-  const failingJobs = new JobWorker(new JobQueue(new Store(':memory:'), now.value), { clock: () => now.value, log: () => {} });
-  new AgentTraceComments(failing, linked.store, { enabled: async () => true, jobs: failingJobs, delayMs: 0, clock: () => now.value, log: (_level, event, detail) => logged.push(`${event}:${detail.message}`) }).notice(['184'], base);
-  assert.equal(await failingJobs.drain(agentTraceCommentJob), 1);
-  assert.equal(logged.at(-1), 'agent_trace.comment_failed:ploeg down', 'a failed write is logged, never thrown into the request');
-  const retried = failingJobs.queue.get(agentTraceCommentJob, '184')!;
-  assert.deepEqual([retried.state, retried.lastError], ['pending', 'ploeg down'], 'and retried later with backoff');
-  jobStore.close();
 });
 
 test('each hunk of a diff carries its AI-written line count, and AI hunks read first', () => {

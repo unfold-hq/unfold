@@ -59,8 +59,6 @@ export const tableEntities: readonly TableEntity[] = [
   { entity: 'linked-session-messages', table: 'linked_session_messages', scope: { by: 'parent', parent: 'linked-sessions', column: 'session_id' }, json: ['body'], description: 'Messages and notices sent to a Linked Session.' },
   { entity: 'linked-session-permissions', table: 'linked_session_permissions', scope: { by: 'parent', parent: 'linked-sessions', column: 'session_id' }, json: ['body'], description: 'Permission prompts a Linked Session forwarded and their answers.' },
   { entity: 'linked-session-remote-approval', table: 'linked_session_remote_approval', scope: person('owner_id'), description: 'Whether a person allowed approving a Linked Session from Unfold.' },
-  { entity: 'client-sign-offs', table: 'client_sign_offs', scope: workItem('work_item_id'), json: ['body'], description: 'Client Sign-offs recorded on Work Items, with their state and history.' },
-  { entity: 'client-sign-off-exclusions', table: 'client_sign_off_exclusions', scope: { by: 'repository', column: 'repository' }, json: ['body'], description: 'The paths a Client Sign-off leaves out, per Client and repository.' },
   { entity: 'asks', table: 'asks', scope: person('asker_id'), json: ['body'], description: 'Questions people asked about a Work Item and the answers.' },
   { entity: 'chats', table: 'chats', scope: person('owner_id'), json: ['body'], collect: 'id', description: 'Chats with Unfold.' },
   { entity: 'chat-turns', table: 'chat_turns', scope: { by: 'parent', parent: 'chats', column: 'chat_id' }, json: ['body'], description: 'The turns of each chat.' },
@@ -116,11 +114,8 @@ export const tableEntities: readonly TableEntity[] = [
   { entity: 'scim-group-members', table: 'scim_group_members', scope: { by: 'parent', parent: 'scim-users', column: 'member_id' }, description: 'Which SCIM group each provisioned person is in.' },
   { entity: 'scim-group-mappings', table: 'scim_group_mappings', scope: byTenant('tenant'), json: ['clients'], description: 'The customer group names or externalIds the Tenant maps to an Access Role and Client memberships.' },
   { entity: 'idp-user-ids', table: 'idp_user_ids', scope: person('user_id'), description: 'The customer identity provider\'s user id each person\'s last sign-in carried, which links a Tenant\'s SCIM Users to them.' },
-  { entity: 'intake-sources', table: 'intake_sources', scope: byTenant('tenant'), json: ['body'], description: 'Request intake sources: where Requests arrive and how they are mapped. No signing secret.' },
-  { entity: 'intake-requests', table: 'intake_requests', scope: byTenant('tenant'), json: ['body'], collect: 'id', description: 'Requests received through intake, with their state.' },
-  { entity: 'intake-messages', table: 'intake_messages', scope: { by: 'parent', parent: 'intake-requests', column: 'request_id' }, description: 'Which mail message belongs to which Request, so replies stay on their Request.' },
   { entity: 'notify-preferences', table: 'notify_preferences', scope: person('user_id'), json: ['body'], description: 'The channels and triggers each person chose to be notified on.' },
-  { entity: 'notify-targets', table: 'notify_targets', scope: person('user_id'), drop: ['address_key', 'address'], description: 'Which notification targets each person has (ntfy, Web Push, Slack and Microsoft Teams), by channel and date. The ntfy topic, the push endpoint and its keys, the Slack direct-message id and the Teams workflow URL are left out; people subscribe again at the destination.' },
+  { entity: 'notify-targets', table: 'notify_targets', scope: person('user_id'), drop: ['address_key', 'address'], description: 'Which notification targets each person has (ntfy, Web Push and Slack), by channel and date. The ntfy topic, the push endpoint and its keys and the Slack direct-message id are left out; people subscribe again at the destination.' },
   { entity: 'outbound-subscriptions', table: 'outbound_subscriptions', scope: byTenant('tenant'), json: ['types'], credentialUrls: ['url'], collect: 'id', description: 'Outbound webhook subscriptions: the origin of the receiver URL with a SHA-256 fingerprint of the full URL, the event types and whether each is active. No signing secret, and no URL path or query, which receivers such as Slack and Power Automate use as a credential.' },
   { entity: 'outbound-events', table: 'outbound_events', scope: byTenant('tenant'), json: ['body'], description: 'Webhook events still in the outbox, as the CloudEvents they are sent as. They are signed when sent, so no secret is stored with them.' },
   { entity: 'outbound-deliveries', table: 'outbound_deliveries', scope: { by: 'parent', parent: 'outbound-subscriptions', column: 'subscription_id' }, description: 'Each webhook delivery to a subscription still in the delivery log: its status, attempts and the receiver\'s last answer.' },
@@ -155,26 +150,21 @@ export const excludedTables: readonly ExcludedTable[] = [
   { table: 'notify_slack_pending', reason: 'Operational: Slack link requests waiting for their confirmation, with the hash of a one-time code, kept 15 minutes.' },
   { table: 'audit_exports', reason: 'Operational: how far the audit trail of each Tenant was sent to its log collector.' },
   { table: 'scim_tokens', reason: 'Secret: SHA-256 hashes of each Tenant\'s SCIM bearer token. A Tenant administrator issues a new token at the destination.' },
-  { table: 'ssf_seen', reason: 'Deduplication: the ids of Shared Signals events already handled, forgotten after a while.' },
-  { table: 'intake_deliveries', reason: 'Deduplication: the delivery ids each intake source already received and their outcome, kept for a few hours.' },
-  { table: 'notify_outbox', reason: 'Delivery queue: notices waiting to be sent, or already sent, over ntfy, Web Push, Slack and Microsoft Teams.' },
+  { table: 'notify_outbox', reason: 'Delivery queue: notices waiting to be sent, or already sent, over ntfy, Web Push and Slack.' },
   { table: 'jobs', reason: 'Operational: the background job queue, when each pending delivery, notice, billing line, report or comment runs next. The records it works on are exported or excluded under their own tables.' },
   { table: 'notify_shown', reason: 'Operational: which notices a device or chat still shows, so that Unfold can take them back once nothing waits. Kept 14 days.' },
   { table: 'notify_cursors', reason: 'Operational: how far notifications have read each source.' },
   { table: 'notify_incidents', reason: 'Operational: what administrators were told stopped on the platform, until it works again, so it is told once. It holds Team and tool names, no person.' },
   { table: 'notify_handed_transitions', reason: 'Operational: the last moment each handed-off Work Item notified about, so a repeat notifies nobody. It holds Work Item and Ploeg event ids, no person.' },
   { table: 'outbound_cursors', reason: 'Operational: how far outbound webhooks have read each source.' },
-  { table: 'mcp_event_subscriptions', reason: 'Operational: the MCP key, lifetime and delivery status of subscriptions MCP clients made. The client owns its subscriptions and subscribes again at the destination; the subscription rows are exported as outbound-subscriptions.' },
-  { table: 'mcp_event_verifications', reason: 'Operational: which callback URLs a person proved to receive MCP events, kept 24 hours.' },
   { table: 'tracker_connections', reason: 'Duplicate: the copy of the tracker Integration Accounts that an Unfold image from before them reads after a rollback. The same rows are exported as integration-accounts.' },
-  { table: 'outbound_sign_off_changes', reason: 'Operational: Client Sign-off changes waiting to become webhook events. The sign-offs are exported as client-sign-offs.' },
 ];
 
 /** What the bundle never contains, as the manifest states it. */
 export const secretsStatement = {
   exported: false,
-  statement: 'This bundle contains no secrets. Password hashes, sign-in and editor token hashes, access and refresh tokens, encryption keys, the product event actor key, task source and repository credentials, gateway keys, webhook and intake signing secrets, push subscription keys and the path and query of webhook receiver URLs are left out, and every configured secret value is replaced by [redacted] wherever it appears in a record.',
-  omitted: ['password hashes', 'sign-in token hashes', 'editor credential hashes', 'OIDC access and refresh tokens', 'the store encryption key', 'the product event actor key', 'task source tokens', 'tracker connection tokens', 'repository access passwords', 'model gateway keys', 'webhook secrets', 'intake source signing secrets', 'Web Push subscription keys and ntfy topics', 'the path and query of webhook receiver URLs'],
+  statement: 'This bundle contains no secrets. Password hashes, sign-in and editor token hashes, access and refresh tokens, encryption keys, the product event actor key, task source and repository credentials, gateway keys, webhook signing secrets, push subscription keys and the path and query of webhook receiver URLs are left out, and every configured secret value is replaced by [redacted] wherever it appears in a record.',
+  omitted: ['password hashes', 'sign-in token hashes', 'editor credential hashes', 'OIDC access and refresh tokens', 'the store encryption key', 'the product event actor key', 'task source tokens', 'tracker connection tokens', 'repository access passwords', 'model gateway keys', 'webhook secrets', 'Web Push subscription keys and ntfy topics', 'the path and query of webhook receiver URLs'],
 };
 
 /** A person as the bundle holds them: no password hash. */
@@ -527,7 +517,7 @@ export async function buildTenantExport(sources: ExportSources, tenant: string, 
     tenant, tenancyEnforced: scope.enforced, createdAt: now.toISOString(),
     application: sources.application, requestedBy: sources.requestedBy,
     secrets: secretsStatement, entities, files, excluded: [...excludedTables],
-    notExported: [{ what: 'signing secrets of outbound webhook subscriptions and intake sources', reason: 'They are secrets. Issue new ones at the destination and configure the senders and receivers with them again.' }, { what: 'tokens of tracker connections added from the screen', reason: 'They are secrets. At the destination each connection shows that its token is missing until an administrator pastes one again under Replace token.' }],
+    notExported: [{ what: 'signing secrets of outbound webhook subscriptions', reason: 'They are secrets. Issue new ones at the destination and configure the receivers with them again.' }, { what: 'tokens of tracker connections added from the screen', reason: 'They are secrets. At the destination each connection shows that its token is missing until an administrator pastes one again under Replace token.' }],
     elsewhere: { holder: 'Ploeg', what: 'Work Items as Ploeg records them, Shifts, Runs, Run transcripts, checkpoints, spend and Ploeg\'s audit log', file: ploegPointerFile },
   };
 

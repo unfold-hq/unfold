@@ -44,8 +44,7 @@ secret.
 Unfold SHALL write an event, its deliveries and the source cursor that
 produced it in one transaction, and SHALL send only what that transaction
 committed. A restart MUST resume every delivery not yet answered with 2xx,
-with the same `webhook-id`. A Client Sign-off change MUST be recorded in the
-same transaction as the Sign-off itself.
+with the same `webhook-id`.
 
 #### Scenario: A crash between sending and recording
 

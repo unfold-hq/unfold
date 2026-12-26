@@ -65,12 +65,11 @@ export const FEATURES = [
   f('intCodex', 'integrations', 'experimental', 'd', 'unfold'),
   f('intHarness', 'integrations', 'available', 'pd', 'ploeg'),
   f('intHarnessOthers', 'integrations', 'experimental', 'p', 'ploeg'),
-  f('intChat', 'integrations', 'labs', 'td', 'unfold'),
+  f('intChat', 'integrations', 'experimental', 'td', 'unfold'),
   f('intFocus', 'integrations', 'available', 'atp', 'unfold'),
-  f('intBilling', 'integrations', 'labs', 'a', 'unfold'),
+  f('intBilling', 'integrations', 'experimental', 'a', 'unfold'),
   f('intIdentity', 'integrations', 'available', 'tp', 'unfold'),
-  f('intScim', 'integrations', 'labs', 'tp', 'unfold'),
-  f('intIntake', 'integrations', 'labs', 'a', 'unfold'),
+  f('intScim', 'integrations', 'experimental', 'tp', 'unfold'),
   f('intObservability', 'integrations', 'available', 'p', 'unfold'),
 
   // Control
@@ -87,7 +86,6 @@ export const FEATURES = [
   f('ctlRouting', 'control', 'available', 'p', 'ploeg'),
   f('ctlMerge', 'control', 'available', 'atdp', 'unfold'),
   f('ctlRoles', 'control', 'available', 'tp', 'unfold'),
-  f('ctlSignOff', 'control', 'labs', 'a', 'unfold'),
 
   // Security and isolation
   f('secSandbox', 'security', 'available', 'pt', 'unfold'),
@@ -108,7 +106,7 @@ export const FEATURES = [
   f('secReleases', 'security', 'available', 'p', 'ploeg'),
   f('secThreatModel', 'security', 'available', 'p', 'ploeg'),
   f('secHardened', 'security', 'available', 'p', 'unfold'),
-  f('secLeavers', 'security', 'labs', 'tp', 'unfold'),
+  f('secLeavers', 'security', 'experimental', 'tp', 'unfold'),
 
   // Cost
   f('costRun', 'cost', 'available', 'td', 'unfold'),
@@ -119,7 +117,7 @@ export const FEATURES = [
   f('costAlerts', 'cost', 'available', 'd', 'unfold'),
   f('costAskFree', 'cost', 'available', 'd', 'unfold'),
   f('costOwnAgents', 'cost', 'available', 'dt', 'unfold'),
-  f('costBill', 'cost', 'labs', 'a', 'unfold'),
+  f('costBill', 'cost', 'experimental', 'a', 'unfold'),
 
   // Visibility and evidence
   f('visNeedsYou', 'visibility', 'available', 'tda', 'unfold'),
@@ -136,8 +134,8 @@ export const FEATURES = [
   f('visBrief', 'visibility', 'available', 'd', 'unfold'),
   f('visCards', 'visibility', 'available', 't', 'unfold'),
   f('visMetrics', 'visibility', 'available', 'p', 'ploeg'),
-  f('visSiem', 'visibility', 'labs', 'p', 'unfold'),
-  f('visEvents', 'visibility', 'labs', 'p', 'unfold'),
+  f('visSiem', 'visibility', 'experimental', 'p', 'unfold'),
+  f('visEvents', 'visibility', 'experimental', 'p', 'unfold'),
 
   // Where you work
   f('whereBrowser', 'where', 'available', 'atdp', 'unfold'),
@@ -148,7 +146,6 @@ export const FEATURES = [
   f('whereMessages', 'where', 'available', 'd', 'unfold'),
   f('whereAcp', 'where', 'experimental', 'd', 'unfold'),
   f('whereMcpTask', 'where', 'labs', 'd', 'unfold'),
-  f('whereMcpEvents', 'where', 'labs', 'd', 'unfold'),
 
   // Open, self-hosted, no lock-in
   f('openSource', 'open', 'available', 'atdp', 'unfold'),
@@ -161,7 +158,7 @@ export const FEATURES = [
   f('openDrills', 'open', 'available', 'p', 'ploeg'),
   f('openContracts', 'open', 'available', 'p', 'ploeg'),
   f('openUpgrade', 'open', 'experimental', 'p', 'ploeg'),
-  f('openExport', 'open', 'labs', 'ap', 'unfold'),
+  f('openExport', 'open', 'experimental', 'ap', 'unfold'),
 
   // What's new here
   f('newBudget', 'new', 'available', 'atp', 'ploeg'),
@@ -171,8 +168,7 @@ export const FEATURES = [
   f('newInHouse', 'new', 'available', 'pt', 'unfold'),
   f('newTakeOver', 'new', 'available', 'd', 'unfold'),
   f('newOwnSessions', 'new', 'available', 'dt', 'unfold'),
-  f('newClientApproves', 'new', 'labs', 'a', 'unfold'),
-  f('newBillPerItem', 'new', 'labs', 'a', 'unfold'),
+  f('newBillPerItem', 'new', 'experimental', 'a', 'unfold'),
   f('newMcpTask', 'new', 'labs', 'd', 'unfold'),
 
   // Coming next: the owner's order, no dates
@@ -198,16 +194,7 @@ export type FeatureId = (typeof FEATURES)[number]['id'];
 
 /** The six to eight features that matter most to each audience, in reading order. */
 export const AUDIENCE_KEY: Record<Audience, readonly FeatureId[]> = {
-  agencies: [
-    'ctlBudget',
-    'costClient',
-    'costBill',
-    'ctlSignOff',
-    'secTenants',
-    'intIntake',
-    'visEvidence',
-    'openExport',
-  ],
+  agencies: ['ctlBudget', 'costClient', 'costBill', 'secTenants', 'visEvidence', 'openExport'],
   teams: [
     'ctlBudget',
     'ctlTeamCaps',

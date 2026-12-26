@@ -1,4 +1,4 @@
-import { bucketRate, TokenBuckets, type BucketRate } from './intake/limiter.ts';
+import { bucketRate, TokenBuckets, type BucketRate } from './token-buckets.ts';
 
 /** A limit counted per person: every mutation, the Asks and image generations that spend model money, and the exports that read a lot at once. */
 export type PersonLimit = 'mutation' | 'ask' | 'export';

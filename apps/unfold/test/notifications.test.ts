@@ -235,19 +235,6 @@ test('a tool-permission request notifies only the owner of the Linked Session', 
   assert.doesNotMatch(readable(f.sent[0]), /Bash|rm -rf/);
 });
 
-test('a Client Sign-off notifies the readers of its Work Item', async () => {
-  const f = fixture();
-  const ann = f.user('ann');
-  await optIn(f, ann, ['ntfy'], ['sign_off']);
-  f.store.db.exec('CREATE TABLE IF NOT EXISTS client_sign_offs (id TEXT PRIMARY KEY, work_item_id TEXT NOT NULL, pull_request_id TEXT NOT NULL, head_sha TEXT NOT NULL, state TEXT NOT NULL, recorded_at TEXT NOT NULL, body TEXT NOT NULL)');
-  await f.notify.tick();
-  f.facts['7'] = facts('Landing page');
-  f.store.db.prepare('INSERT INTO client_sign_offs VALUES (?,?,?,?,?,?,?)').run('s1', '7', 'pr', 'abc', 'current', '2026-10-30T12:00:00Z', JSON.stringify({ note: 'client secret note' }));
-  await f.notify.tick();
-  assert.equal(JSON.parse(f.sent[0].body.toString()).title, 'A Client Sign-off was recorded');
-  assert.doesNotMatch(readable(f.sent[0]), /secret note/);
-});
-
 test('quiet hours hold a notice until they end, in the person\'s time zone', async () => {
   assert.equal(quietUntil({ start: '22:00', end: '07:00', timeZone: 'Europe/Amsterdam' }, Date.parse('2026-10-30T22:30:00Z')), Date.parse('2026-10-31T06:00:00Z'));
   assert.equal(quietUntil({ start: '22:00', end: '07:00', timeZone: 'Europe/Amsterdam' }, Date.parse('2026-10-30T12:00:00Z')), null);
@@ -521,7 +508,7 @@ test('nobody receives anything until they choose a channel, even with moments ch
 
 test('each notice carries the route of its decision: the Work Item page, the session with the tool prompt, or the Notifications page', () => {
   const item = { id: '42', title: 'Fix the login' };
-  for (const trigger of ['needs_you', 'question', 'review', 'budget', 'sign_off'] as const) {
+  for (const trigger of ['needs_you', 'question', 'review', 'budget'] as const) {
     const message = workItemMessage(trigger, item, 'https://unfold.example.org/', 0.8);
     assert.equal(message.route, 'work/42', trigger);
     assert.equal(message.url, 'https://unfold.example.org/#work/42', trigger);
@@ -539,7 +526,7 @@ const waits = (id: string, state = 'needs_human') => ({ workItem: { title: `Task
 const receiptOf = (entry: Sent) => { const { topic, sequence_id: receipt } = JSON.parse(entry.body.toString()); return `https://ntfy.example.org/${topic}/${receipt}/clear`; };
 async function waiting(f: Fixture, ids: string[], channels = ['ntfy']) {
   const ann = f.user('ann');
-  await optIn(f, ann, channels, ['needs_you', 'question', 'review', 'sign_off']);
+  await optIn(f, ann, channels, ['needs_you', 'question', 'review']);
   await f.notify.tick();
   for (const id of ids) { f.facts[id] = waits(id); f.events.push(event(String(f.events.length + 1), 'work_item.needs_human', id)); }
   await f.notify.tick();
