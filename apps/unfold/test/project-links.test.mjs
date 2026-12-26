@@ -121,3 +121,11 @@ test('Now names the one thing left in a project the person set going, and nothin
   assert.equal(unfinishedCard(null), '');
   assert.match(card(unfinished({}, { name: '<b>' })), /&lt;b&gt;/);
 });
+
+test('the page says whose tasks the agent of the project does', () => {
+  const card = lists => linksCard(project({ agent: 'acp/opencode' }), links({ lists }), true);
+  assert.match(card([]), /Work here is done by OpenCode</);
+  assert.match(card([list('works', { agent: 'acp/opencode' }), list('waiting')]), /Work here is done by OpenCode</);
+  assert.match(card([list('works', { agent: '' })]), /Work you start here is done by OpenCode\. Tasks from a List go to the Team’s own agent\./);
+  assert.doesNotMatch(linksCard(project(), links({}), true), /is done by/);
+});

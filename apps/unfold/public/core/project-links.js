@@ -54,9 +54,16 @@ function taskLinks(project, { lists, manage, repositories, team }, mayEdit) {
   return `<h3 class="project-links-title">Tasks</h3>${rows ? `<ul class="project-links">${rows}</ul>` : '<p class="meta">You start work in Unfold.</p>'}${assignNote(lists)}${route}${add}`;
 }
 
-function teamLink(project, team) {
+function agentNote(project, lists) {
+  if (!project.team || !project.agent) return '';
+  const reached = lists.every(list => list.state === 'waiting' || list.agent === project.agent);
+  const name = escape(agentName(project.agent));
+  return `<p class="meta">${reached ? `Work here is done by ${name}` : `Work you start here is done by ${name}. Tasks from a List go to the Team’s own agent.`}</p>`;
+}
+
+function teamLink(project, team, lists) {
   const cap = team?.spendCap ? `<p class="meta">At most ${escape(capWording(team.spendCap))}</p>` : team?.spendCap === null ? '<p class="meta">No spending limit yet</p>' : '';
-  return `<h3 class="project-links-title">Team</h3><p class="project-link-name">${escape(project.team || 'Chosen at each start')}</p>${cap}${project.team && project.agent ? `<p class="meta">Work you start here is done by ${escape(agentName(project.agent))}</p>` : ''}`;
+  return `<h3 class="project-links-title">Team</h3><p class="project-link-name">${escape(project.team || 'Chosen at each start')}</p>${cap}${agentNote(project, lists)}`;
 }
 
 const unlinked = own => Boolean(own) && (own.state === 'unlinked' || own.state === 'relink');
@@ -71,7 +78,7 @@ function whoElse(links, mayEdit) {
 /** The card beside a project with its code, its Lists and its Team, each with how it fares and, for whoever may, how to change it; somebody else reads who can. */
 export function linksCard(project, links, mayEdit) {
   if (!links) return card({ id: 'project-links', title: 'Connected', body: skeleton({ rows: 3 }) });
-  return card({ id: 'project-links', title: 'Connected', body: `${codeLinks(project, links, mayEdit)}${taskLinks(project, links, mayEdit)}${teamLink(project, links.team)}${whoElse(links, mayEdit)}` });
+  return card({ id: 'project-links', title: 'Connected', body: `${codeLinks(project, links, mayEdit)}${taskLinks(project, links, mayEdit)}${teamLink(project, links.team, links.lists)}${whoElse(links, mayEdit)}` });
 }
 
 const checkAgain = button({ id: 'project-check', label: 'Check again', icon: 'refresh', size: 'sm', action: 'project-check' });
