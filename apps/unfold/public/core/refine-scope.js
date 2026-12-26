@@ -32,3 +32,14 @@ export function gaps({ essence, stories }) {
   const covered = new Set(stories.filter(story => story.state !== 'left_out').flatMap(story => story.covers));
   return pointsToDeliver(essence).filter(entry => !covered.has(entry.id));
 }
+
+const loose = text => text.toLowerCase().replace(/\s+/g, ' ');
+/** Where a quote stands in a text, also when its spaces and capitals differ. */
+export function quotePlace(text, quote) {
+  if (!quote) return null;
+  const exact = text.indexOf(quote);
+  if (exact >= 0) return [exact, exact + quote.length];
+  const pattern = loose(quote.trim()).split(' ').map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+');
+  const found = new RegExp(pattern, 'i').exec(text);
+  return found ? [found.index, found.index + found[0].length] : null;
+}
