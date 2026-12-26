@@ -8,7 +8,7 @@ import { likelyOrigin, materialLimits, unpackMaterial, type ReadyFile } from './
 import { languageOf } from './language.ts';
 import { ModelError, type ModelUse, type StructuredModel } from './model.ts';
 import { questionsText, refinementLanguages } from './prompts.ts';
-import { blankStory, Refiner, sameQuestion, together, type Progress, type RefinerSettings, type StoryBody, type Unfilled, type WorkedWish } from './refiner.ts';
+import { blankStory, Refiner, alreadyAsks, together, type Progress, type RefinerSettings, type StoryBody, type Unfilled, type WorkedWish } from './refiner.ts';
 import { sheetOf } from './sheet.ts';
 import type { RefinementStore } from './store.ts';
 import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Epic, type Material, type MaterialOrigin, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type Story, type StorySheet, type Wish } from './types.ts';
@@ -129,7 +129,7 @@ function withQuestions(refinement: Refinement, asked: ReadonlyMap<string, Omit<Q
   const questions = [...refinement.questions];
   const places = new Map<string, Question>();
   for (const [storyId, question] of asked) {
-    const known = questions.find(other => sameQuestion(other, question));
+    const known = questions.find(other => alreadyAsks(other, question));
     const place = known ?? { id: nextId('q', questions), ...question };
     if (!known) questions.push(place);
     places.set(storyId, place);

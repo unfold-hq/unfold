@@ -90,7 +90,7 @@ Above the Epics the page lists the points of the prototype that are in no Story,
 
 A question can decide whether a part belongs in the first version at all. When the answer, or the proposal while nobody answered, leaves that part out, its Stories stand apart under that question. They are not written, not in the amount and not on the board. When the answer changes, the page asks you to decide again, and **Bring them all back** takes them in.
 
-A Story can turn out to rest on something nobody said and no question asks. The model then adds a question with a proposal and choices, and writes the Story by that proposal. The Story says **Waits for an answer** until you agree or choose something else.
+A Story can turn out to rest on something nobody said and no question asks. The model then adds a question with a proposal and choices, and writes the Story by that proposal. You agree with it like any other question, or choose something else and have the Story brought up to date.
 
 Stories never wait on each other in a circle. When the model writes one, Unfold lets the later Story wait on the earlier one.
 

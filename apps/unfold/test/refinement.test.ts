@@ -7,7 +7,7 @@ import { unpackMaterial } from '../src/refinement/files.ts';
 import { pdfText } from '../src/refinement/pdf.ts';
 import { languageOf } from '../src/refinement/language.ts';
 import { blankStory, excerpt, Refiner, type RefinerSettings, sentencesIn, byNumber } from '../src/refinement/refiner.ts';
-import { pagePaths } from '../src/refinement/pages.ts';
+import { isWrongAddress, pagePaths } from '../src/refinement/pages.ts';
 import { foreignTo, spotsIn } from '../src/refinement/letters.ts';
 import { loggedReason, StructuredModel, type StructuredAnswer, repeatsItself } from '../src/refinement/model.ts';
 import { RefinementDesk } from '../src/refinement/desk.ts';
@@ -522,7 +522,7 @@ test('the screen the model names decides what is set aside, and what rests on it
     const essence = await plannerAnswers.essence(asked) as { screens: object[]; hidden: object[] };
     return { ...essence, screens: [...essence.screens, { name: 'Weather', does: 'Shows rain', evidence: [] }, { name: 'Stock', does: 'Counts parts', evidence: [] }],
       hidden: [...essence.hidden, { what: 'Forecast from a weather service', why: 'It is made up', evidence: [{ path, quote }] }, { what: 'Hosting', why: 'It has to run', evidence: [{ path, quote }] }],
-      setAside: [{ what: 'Rain and wind for the week, with a forecast', screen: 'Weather', why: 'Nobody asked', instead: '', evidence: [{ path, quote: quote.toUpperCase() }] }, { what: 'Stock colours', screen: '', why: 'Decoration', instead: '', evidence: [] }] };
+      setAside: [{ what: 'The weather with rain and wind for the week, and a forecast', screen: 'Weather', why: 'Nobody asked', instead: '', evidence: [{ path, quote: quote.toUpperCase() }] }, { what: 'Colours of parts', screen: '', why: 'Decoration', instead: '', evidence: [] }, { what: 'Prices seen by the office', screen: 'Stock', why: 'Later', instead: '', evidence: [] }] };
   };
   model.answers.outline = async asked => { const { epics } = await plannerAnswers.outline(asked) as { epics: { stories: object[] }[] }; epics[0].stories.push({ title: 'Outlook for the planner', kind: 'dashboard', worth: 'must', covers: ['Weather'], files: [] }); return { epics }; };
   const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
@@ -535,7 +535,7 @@ test('the screen the model names decides what is set aside, and what rests on it
   assert.equal(hidden.includes('Forecast from a weather service'), false);
   assert.equal(hidden.includes('Hosting'), true, 'one sentence can say two things');
   const names = pointsToDeliver(essence!).map(({ what }: { what: string }) => what);
-  assert.deepEqual([names.includes('Weather'), names.includes('Stock')], [false, true], 'an empty name means that only a part goes');
+  assert.deepEqual([names.includes('Weather'), names.includes('Stock')], [false, true], 'a part does not take a screen along, also when the model names one it is not about');
   assert.equal(stories.find(story => story.title === 'Outlook for the planner')!.state, 'left_out');
 });
 
@@ -554,7 +554,7 @@ test('what nobody said becomes one question that both Stories go by', async t =>
   const { questions, stories } = await rested(id);
   assert.equal(questions.length, before + 1);
   const added = questions.at(-1)!;
-  assert.deepEqual([added.id, added.weight, added.state, added.options], [`q-${before + 1}`, 'high', 'open', ['The technician too']]);
+  assert.deepEqual([added.id, added.weight, added.state, added.options], [`q-${before + 1}`, 'normal', 'open', ['The technician too']]);
   assert.deepEqual(stories.map(story => [story.assumes, story.clarity, story.outdated]), stories.map(() => [[added.id], 'partly', false]));
 });
 
@@ -592,6 +592,28 @@ test('a Story that delivers three points is split when no point gets lost', asyn
   model.answers.splitting = parts(['s-1'], ['h-1']);
   assert.deepEqual(await divided(), [['st-1', ['c-1', 's-1', 'h-1', 'h-2']], ['st-2', ['h-3']]], 'a split that loses a point is not taken');
   assert.equal(model.asked.some(({ name }) => name === 'merging'), false, 'fewer Stories than points have nothing to join');
+});
+
+test('a Story the model skips is asked for again, and ids stay out of titles', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  const part = (title: string, covers: string[]) => ({ title, kind: 'crud', worth: 'must', covers, files: [] });
+  model.answers.outline = () => ({ epics: [{ title: 'e-1: Planning', outcome: 'It runs', stories: [part('st-1 Visits: list', ['c-1', 's-1']), part('Hours: ledger', ['h-1'])] }, { title: 'Wrong address', outcome: 'Nobody gets lost', stories: [part('Pagina niet gevonden', [])] }] });
+  const asked: string[][] = [];
+  model.answers.stories = async said => {
+    const { stories } = await plannerAnswers.stories(said) as { stories: { id: string }[] };
+    asked.push([...said.text.split('Write out these Stories of')[1].matchAll(/^- (st-\d+)/gm)].map(([, id]) => id));
+    return { stories: stories.filter(({ id }) => id === (asked.length < 3 ? 'st-1' : 'st-2')).map(entry => ({ ...entry, title: entry.id })) };
+  };
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await drop(id, 'conversation.txt', 'Anna: the hours go to the ledger every night.');
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  await call('POST', `/${id}/write`, {});
+  const { epics, stories, failure } = await rested(id);
+  assert.equal(failure, null);
+  assert.deepEqual(asked, [['st-1', 'st-2'], ['st-2'], ['st-2']]);
+  assert.deepEqual([epics.map(({ title }) => title), stories.map(({ title, written }) => [title, written])], [['Planning'], [['Visits: list', true], ['Hours: ledger', true]]]);
 });
 
 test('Stories never wait on each other in a circle', () => {
@@ -1399,4 +1421,8 @@ test('findings of a long page share the room, lose their quotes first, and are n
   assert(short.left.length > 0 && short.left.length < 15);
   assert(short.text.includes('Finding 1 ') && short.text.includes('Finding 21 '));
   assert(short.text.length < 850);
+});
+
+test('the page for a wrong address is no screen, and a customer who does not exist is something else', () => {
+  assert.deepEqual(['Pagina niet gevonden', 'Page not found', '404', 'Not found page', 'Klant niet gevonden', 'Pagina Klanten'].map(isWrongAddress), [true, true, true, true, false, false]);
 });

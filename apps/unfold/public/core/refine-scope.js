@@ -7,6 +7,12 @@ export function alike(one, other) {
   return both / (first.size + second.size - both || 1);
 }
 
+/** How much of the shorter of two texts the other says too, from 0 to 1, by the words that carry meaning. */
+export function within(one, other) {
+  const [first, second] = [one, other].map(text => new Set(wordsOf(text).filter(word => word.length >= 4)));
+  return [...first].filter(word => second.has(word)).length / (Math.min(first.size, second.size) || 1);
+}
+
 const mentions = (aside, text) => {
   const telling = wordsOf(aside).filter(word => word.length >= 5);
   const said = new Set(wordsOf(text));
@@ -27,8 +33,10 @@ const namesScreen = (aside, name) => screenWord.test(aside) && ` ${wordsOf(aside
 /** Whether what was set aside is this very screen, also when it says more about it. A part of a screen is not. */
 export const isScreen = (aside, name) => alike(aside.replace(/\([^)]*\)/g, ' '), name) >= 0.5 || namesScreen(aside, name);
 
-/** Whether something set aside takes this whole screen along. The screen the model named decides; without one its words do, as in what was read before models named it. */
-export const takesScreen = (aside, name) => aside.screen === undefined ? isScreen(aside.what, name) : [aside.screen, aside.what].some(said => wordsOf(said).join(' ') === wordsOf(name).join(' ')) || (aside.screen === '' ? namesScreen(aside.what, name) : alike(aside.screen, name) >= 0.6);
+const saysAll = (text, name) => wordsOf(name).every(word => wordsOf(text).includes(word));
+const sharesWord = (one, other) => { const starts = text => wordsOf(text).filter(word => word.length >= 5).map(word => word.slice(0, 5)); return starts(one).some(start => starts(other).includes(start)); };
+/** Whether something set aside takes this whole screen along. The screen the model named decides, as long as what is set aside is about it; without one the words do, as in what was read before models named it. */
+export const takesScreen = (aside, name) => aside.screen === undefined ? isScreen(aside.what, name) : wordsOf(aside.what).join(' ') === wordsOf(name).join(' ') || namesScreen(aside.what, name) || (alike(aside.screen, name) >= 0.6 && (saysAll(aside.what, name) || sharesWord(aside.what, name)));
 
 /** Everything in the essence a Story has to deliver: the screens and the hidden work that are not set aside, and what a person put back. */
 export function pointsToDeliver(essence) {
