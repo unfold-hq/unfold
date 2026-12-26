@@ -169,7 +169,7 @@ export function storyBody(entry: Json, id: string, to: Known, sources: Sources):
   const evidence = sources.checked(entry.evidence);
   const value = entry.value && typeof entry.value === 'object' ? entry.value as Json : {};
   return {
-    title: words(entry.title, 200), role: words(entry.role, 120), want: words(entry.want), soThat: words(entry.soThat),
+    title: words(entry.title, 200).replace(/^st-\d+[:.]?\s+/, ''), role: words(entry.role, 120), want: words(entry.want), soThat: words(entry.soThat),
     value: { outcome: words(value.outcome), basis: value.basis === 'client' && sources.fromContext(evidence) ? 'client' : 'assumed' },
     kind: among(entry.kind, storyKinds, 'crud'), worth: among(entry.worth, storyWorths, 'should'), clarity: among(entry.clarity, storyClarities, 'partly'), size: among(entry.size, storySizes, 'normal'),
     acceptance: texts(entry.acceptance, 40), outOfScope: texts(entry.outOfScope, 12), systems: texts(entry.systems, 10, 80), covers: texts(entry.covers, 40, 20).filter(cover => to.covers.has(cover)),
@@ -286,7 +286,7 @@ export class Refiner {
       for (const story of inside) {
         const id = `st-${stories.length + 1}`;
         toRead.set(id, texts(story.files, 8, 300));
-const title = words(story.title, 200);
+        const title = words(story.title, 200);
         const aside = asideOf(essence, { title }, epic);
         stories.push({ ...blankStory(id, epic.id), title, kind: among(story.kind, storyKinds, 'crud'), worth: among(story.worth, storyWorths, 'should'), covers: pointsNamed(story.covers, essence), state: aside ? 'left_out' : 'proposed' });
       }

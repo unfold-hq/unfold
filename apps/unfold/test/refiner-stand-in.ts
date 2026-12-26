@@ -25,7 +25,7 @@ export const plannerAnswers: StandIn['answers'] = {
     { title: 'Ledger', outcome: 'Hours arrive by themselves', stories: [{ title: 'Ledger: hours every night', kind: 'external-write', worth: 'should', covers: ['h-1'], files: [] }] },
   ] }),
   placing: () => ({ points: [] }),
-  stories: ({ text }) => ({ stories: [...text.matchAll(/\bst-\d+\b/g)].map(([id]) => id).filter((id, index, all) => all.indexOf(id) === index).map(id => story(id, id === 'st-1' ? 'Visits: list of today' : 'Ledger: hours every night')) }),
+  stories: ({ text }) => ({ stories: [...text.matchAll(/\bst-\d+\b/g)].map(([id]) => id).filter((id, index, all) => all.indexOf(id) === index).map(id => story(id, id === 'st-1' ? 'st-1 Visits: list of today' : 'Ledger: hours every night')) }),
   revision: () => ({ stories: [{ ...story('', 'Visits: list with a filter'), covers: ['s-1'] }] }),
 };
 

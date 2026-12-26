@@ -27,9 +27,9 @@ export const outlineSchema = (points: string[]) => shape({
 /** Where the points go that no Story delivers yet: an existing Story by its id, or a new one with an empty id. */
 export const placingSchema = (points: string[], epics: string[]) => shape({ points: listOf(shape({ point: oneOf(points), story: text, epic: oneOf(epics), title: text, kind: oneOf(storyKinds), worth: oneOf(storyWorths) })) });
 const storyBody = (questions: string[]) => ({
-  title: text, role: text, want: text, soThat: text, value: shape({ outcome: text, basis: oneOf(['client', 'assumed']) }),
+  assumes: idsOf(questions), title: text, role: text, want: text, soThat: text, value: shape({ outcome: text, basis: oneOf(['client', 'assumed']) }),
   kind: oneOf(storyKinds), worth: oneOf(storyWorths), clarity: oneOf(storyClarities), size: oneOf(storySizes), acceptance: listOf(text), outOfScope: listOf(text), systems: listOf(text),
-  evidence, assumes: idsOf(questions), dependsOn: listOf(text),
+  evidence, dependsOn: listOf(text),
 });
 /** The written-out Stories of one Epic, by the ids the outline gave them. */
 export const storiesSchema = (stories: string[], questions: string[]) => shape({ stories: listOf(shape({ id: oneOf(stories), ...storyBody(questions) })) });
@@ -103,7 +103,7 @@ ${ground(language)}
 - clarity: clear when it can be built today, partly when a detail is missing, unclear when what has to be built is not known.
 - size: small for one small change or one field, normal for one screen or one set of rules with the usual cases, large for a new foundation, a calculation core, the first link to a system or many exceptions. Compare the Stories with each other. Never mention hours or money.
 - evidence: the file by its exact path with words copied letter for letter from it, or the point that was said with its path and quote. A Story without any place in the material needs none; do not make one up.
-- assumes: the ids of the questions this Story would be written differently for when the answer were another. Most Stories have none or one. dependsOn: the ids of the Stories that must be done first.`;
+- assumes: first the ids of the questions whose answer says how this very Story has to work, mostly none or one; then write the Story with those answers. A question about other work does not belong here. dependsOn: the ids of the Stories that must be done first.`;
 
 /** The system text for changing one Story after a remark. */
 export const revisionPrompt = (language: string) => `You are the product owner of a software agency. Somebody made a remark about one Story. Rewrite the Story so that the remark is honoured, and change nothing it does not touch.
