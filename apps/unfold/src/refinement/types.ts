@@ -1,5 +1,5 @@
-/** What a piece of material is: text the model reads, a picture it looks at, or a file kept out of its reach with the reason. */
-export type MaterialKind = 'text' | 'picture';
+/** What a piece of material is: text the model reads, a picture it looks at, or a PDF it opens itself. */
+export type MaterialKind = 'text' | 'picture' | 'pdf';
 /** Where material came from: the prototype itself, or what explains it, such as notes, a design or a conversation. */
 export type MaterialOrigin = 'prototype' | 'context';
 /** One file of a Refinement as people see it, without its content. */
@@ -8,6 +8,9 @@ export type Material = { path: string; origin: MaterialOrigin; kind: MaterialKin
 export type SkippedMaterial = { path: string; why: string };
 /** Where something was found: a file of the material, and the words in it when the model quoted them exactly. */
 export type Evidence = { path: string; quote: string };
+/** What the context says about one point: something decided, wished for, moved to later, or simply so. */
+export type FactKind = 'decided' | 'wish' | 'later' | 'fact';
+export type Fact = { id: string; says: string; kind: FactKind; evidence: Evidence[] };
 
 /** A screen of the prototype, or another part a person can point at. */
 export type EssenceScreen = { id: string; name: string; does: string; evidence: Evidence[] };
@@ -24,30 +27,36 @@ export type QuestionState = 'open' | 'answered' | 'assumed' | 'for_client';
 export type Question = { id: string; ask: string; why: string; proposal: string; options: string[]; weight: 'high' | 'normal'; evidence: Evidence[]; state: QuestionState; answer: string; answeredBy: string };
 
 /** The kinds of work a Story can be, in the terms an estimate is calibrated on. */
-export const storyKinds = ['foundation', 'screen', 'logic', 'dashboard', 'data_sync', 'integration', 'external_write', 'import', 'notification', 'access', 'operations', 'research'] as const;
+export const storyKinds = ['foundation', 'connection', 'sync', 'crud', 'logic', 'dashboard', 'external-write', 'infrastructure', 'research', 'engine'] as const;
 export type StoryKind = typeof storyKinds[number];
 /** How much the client's goal depends on a Story. */
 export const storyWorths = ['must', 'should', 'could'] as const;
 export type StoryWorth = typeof storyWorths[number];
+/** How much of a Story is known well enough to build it. */
+export const storyClarities = ['clear', 'partly', 'unclear'] as const;
+export type StoryClarity = typeof storyClarities[number];
 /** Where a Story is: proposed by the model or a person, approved by a person, or left out of the scope. */
 export type StoryState = 'proposed' | 'approved' | 'left_out';
+/** What a Story gives the client, and whether the client said so or the model assumed it. */
+export type StoryValue = { outcome: string; basis: 'client' | 'assumed' };
 /** A group of Stories that together give the client one result. */
 export type Epic = { id: string; title: string; outcome: string };
 /**
  * One piece of work the client would recognise: a proposed Work Item. `version` rises with every change to what it says,
- * so an estimate can tell which text it was made for. `assumes` names the questions its text depends on.
+ * so an estimate can tell which text it was made for. `assumes` names the questions its text depends on, `covers` the
+ * screens and the hidden work it delivers, and `outdated` that one of those questions got another answer since.
  */
 export type Story = {
-  id: string; epicId: string; title: string; role: string; want: string; soThat: string;
-  kind: StoryKind; worth: StoryWorth; acceptance: string[]; outOfScope: string[]; systems: string[];
-  screens: string[]; evidence: Evidence[]; assumes: string[]; dependsOn: string[];
-  state: StoryState; version: number; changedBy: string; approvedBy: string;
+  id: string; epicId: string; title: string; role: string; want: string; soThat: string; value: StoryValue;
+  kind: StoryKind; worth: StoryWorth; clarity: StoryClarity; acceptance: string[]; outOfScope: string[]; systems: string[];
+  covers: string[]; evidence: Evidence[]; assumes: string[]; dependsOn: string[];
+  state: StoryState; version: number; outdated: boolean; written: boolean; changedBy: string; approvedBy: string;
 };
 
 /** Where a Refinement is, in the order a person goes through it. */
 export type RefinementStage = 'material' | 'questions' | 'stories';
-/** What the model is doing now: how many parts are done out of how many. */
-export type RefinementWork = { kind: 'read' | 'outline' | 'write'; startedAt: string; done: number; of: number; now: string };
+/** What the model is doing now: how many parts are done out of how many, and the last thing it wrote down. */
+export type RefinementWork = { kind: 'read' | 'write' | 'revise'; startedAt: string; done: number; of: number; step: string; latest: string; storyId: string };
 /** Why the last piece of model work stopped, in words a person can act on. */
 export type RefinementFailure = { kind: RefinementWork['kind']; code: string; message: string; at: string };
 /** What the model calls of a Refinement used, as the gateway counted it. */
@@ -57,14 +66,16 @@ export type RefinementUse = { calls: number; inputTokens: number; outputTokens: 
 export type Refinement = {
   id: string; tenant: string; projectId: string; name: string; client: string; language: string; brief: string;
   stage: RefinementStage; work: RefinementWork | null; failure: RefinementFailure | null;
-  materials: Material[]; skipped: SkippedMaterial[]; unread: string[];
-  essence: Essence | null; questions: Question[]; epics: Epic[]; stories: Story[];
+  materials: Material[]; skipped: SkippedMaterial[]; unread: SkippedMaterial[];
+  facts: Fact[]; essence: Essence | null; questions: Question[]; epics: Epic[]; stories: Story[];
   model: string; use: RefinementUse; example: boolean;
   createdAt: string; createdBy: string; updatedAt: string; updatedBy: string;
 };
 
-/** What an estimate reads: the approved Stories in build order with their Epics, and the answers they stand on. */
+/** A Story as an estimate reads it. `tentative` says it hangs on a question that may change what has to be built, so its hours stay outside the total. */
+export type SheetStory = Story & { tentative: boolean; openQuestions: string[] };
+/** What an estimate reads: the approved Stories in build order with their Epics, and the answers they stand on. `waiting` counts the Stories nobody approved or left out yet. */
 export type StorySheet = {
   refinement: Pick<Refinement, 'id' | 'name' | 'client' | 'language' | 'projectId' | 'updatedAt'>;
-  essence: Essence | null; epics: Epic[]; stories: Story[]; questions: Question[]; waiting: number;
+  essence: Essence | null; epics: Epic[]; stories: SheetStory[]; questions: Question[]; waiting: number;
 };
