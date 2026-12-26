@@ -92,7 +92,7 @@ Route only `/mcp` and `/.well-known/oauth-protected-resource` on that host to Un
 
 With [Auto-connect](https://claude.com/docs/connectors/building/enterprise-managed-auth) an owner of a Claude Team or Enterprise organisation turns Unfold on once, and members have it without pressing **Connect** or signing in. Claude signs a short statement of who the member is, and Unfold exchanges it for a one-hour token of the account with the same email address ([ADR-0032, entry of 2026-12-26](../adr/adr-0032-unfold-also-serves-its-own-read-only-mcp-tools-next-to-ploeg-mcp.md#more-information)). This has been tested against a local stand-in for Claude's issuer, not yet against Claude itself.
 
-1. Give Claude [a URL of its own](#a-second-url-for-claudeai) if other clients sign in through a browser. At the Auto-connect URL Unfold is the authorization server, so nobody can sign in through a browser there any more. On that host, also route `/mcp/token` and `/.well-known/oauth-authorization-server` to Unfold.
+1. Give Claude [a URL of its own](#a-second-url-for-claudeai) if other clients sign in through a browser. At the Auto-connect URL Unfold is the authorization server, so nobody can sign in through a browser there any more. Pressing **Connect** there opens Unfold: signing in gives the account Auto-connect needs, but does not finish that window. On that host, also route `/mcp/token` and `/.well-known/oauth-authorization-server` to Unfold.
 2. In Claude, open **Organization settings > Connectors**, choose the Unfold connector, then **Auto-connect > Set up > Claude-issued**, and copy the issuer URL.
 3. Set the variables on the Unfold Deployment:
 
