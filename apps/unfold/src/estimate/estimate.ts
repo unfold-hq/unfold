@@ -25,6 +25,7 @@ export type Attention =
   | { code: 'hours_not_confirmed'; count: number; of: number }
   | { code: 'hours_outdated'; storyIds: string[] }
   | { code: 'criteria_disagree'; storyIds: string[] }
+  | { code: 'every_story_open'; count: number }
   | { code: 'over_budget'; byCents: number }
   | { code: 'needs_dropped_story'; storyIds: string[] };
 /** An amount for a Story sheet, with everything it stands on. `core` is the smallest version that still works: the Stories the goal cannot do without and what they need, when that is less than everything. This is the agency's own view; `offer` makes the client's. */
@@ -33,9 +34,9 @@ export type Estimate = {
   surcharges: { name: string; hours: number }[]; hours: Range; amountCents: Range;
   epics: EpicChoice[]; core: { storyIds: string[]; amountCents: Range } | null; open: OpenStory[]; assumed: { ask: string; answer: string }[]; excludes: string[]; attention: Attention[];
 };
-/** What the client sees: one range, what it buys, what it assumes and what it leaves out. No hours, rate or Story figures. */
+/** What the client sees: one range, or null while no Story is settled, what it buys, what it assumes and what it leaves out. No hours, rate or Story figures. */
 export type Offer = {
-  name: string; client: string; amountCents: { low: number; high: number };
+  name: string; client: string; amountCents: { low: number; high: number } | null;
   parts: { title: string; outcome: string }[]; assumes: { ask: string; answer: string }[]; open: string[]; excludes: string[];
 };
 
@@ -127,6 +128,7 @@ export function estimate(sheet: StorySheet, calibration: Calibration, terms: Ter
   const core = coreIds.size && coreIds.size < settled.length ? { storyIds: [...coreIds], amountCents: { low: cents(least.low), expected: cents(least.expected), high: cents(least.high) } } : null;
   const attention: Attention[] = [];
   if (sheet.waiting) attention.push({ code: 'stories_waiting', count: sheet.waiting });
+  if (waiting.length && !settled.length) attention.push({ code: 'every_story_open', count: waiting.length });
   const unconfirmed = estimates.filter(one => one.basis === 'history'), outdated = [...byId.values()].filter(one => one.outdated), apart = estimates.filter(one => one.criteria?.apart);
   if (unconfirmed.length) attention.push({ code: 'hours_not_confirmed', count: unconfirmed.length, of: estimates.length });
   if (outdated.length) attention.push({ code: 'hours_outdated', storyIds: outdated.map(one => one.storyId) });
@@ -145,12 +147,16 @@ export function estimate(sheet: StorySheet, calibration: Calibration, terms: Ter
   };
 }
 
-/** The client's side of an estimate, rounded outwards to the agency's step. It carries nothing that shows how the amount was built. */
+function stepFor(low: number, step: number): number {
+  return low > 0 && step > low / 2 && step >= 1000 ? stepFor(low, Math.round(step / 10)) : step;
+}
+
+/** The client's side of an estimate, rounded outwards to the agency's step, or to a tenth of it as often as a small amount needs to stay above 0. It carries nothing that shows how the amount was built. */
 export function offer(sheet: StorySheet, made: Estimate, terms: Terms): Offer {
-  const step = terms.roundToCents;
+  const { low, expected, high } = made.amountCents, step = stepFor(low, terms.roundToCents);
   return {
     name: sheet.refinement.name, client: sheet.refinement.client,
-    amountCents: { low: Math.floor(made.amountCents.low / step) * step, high: Math.ceil(made.amountCents.high / step) * step },
+    amountCents: expected > 0 ? { low: Math.floor(low / step) * step, high: Math.ceil(high / step) * step } : null,
     parts: made.epics.map(epic => ({ title: epic.title, outcome: epic.outcome })),
     assumes: made.assumed, open: [...new Set(made.open.flatMap(one => one.questions))], excludes: made.excludes,
   };
@@ -158,7 +164,7 @@ export function offer(sheet: StorySheet, made: Estimate, terms: Terms): Offer {
 
 /** Months until the client has earned the amount back, from what the client said it is worth per year. Undefined without the client's own figure. */
 export function paybackMonths(made: Pick<Offer, 'amountCents'>, yearlyWorthCents: number | null): { soonest: number; latest: number } | undefined {
-  if (yearlyWorthCents === null || !(yearlyWorthCents > 0)) return undefined;
+  if (!made.amountCents || yearlyWorthCents === null || !(yearlyWorthCents > 0)) return undefined;
   const months = (cents: number) => Math.ceil(cents / yearlyWorthCents * 12);
   return { soonest: months(made.amountCents.low), latest: months(made.amountCents.high) };
 }

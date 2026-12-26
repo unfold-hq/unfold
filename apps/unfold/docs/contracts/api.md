@@ -945,7 +945,7 @@ What the approved Stories of a refinement cost, computed on every request from t
 | `PUT /api/estimate-rules/:tenant` with `{work}` or `{calibration, proof?}`, and `{rateCents, roundToCents, fixed?, excludes?}` | `{rules}`. For an administrator. What is left out keeps its value. `work` may be 8 MiB, is measured and not kept |
 | `DELETE /api/estimate-rules/:tenant` | `{removed}`. For an administrator |
 
-`offer` holds `amountCents: {low, high}` rounded outwards to `roundToCents`, `parts`, `assumes`, `open` and `excludes`. `estimate` holds the hours and amounts as `{low, expected, high}`, each Story with its `basis` (`person` or `history`) and `comparables`, what each Epic adds, the smallest version that works (`core`), the Stories that wait for an answer, and `attention`: what a person should look at before the amount goes out. A wrong field answers 400 `estimate_invalid`.
+`offer` holds `amountCents: {low, high}` rounded outwards to `roundToCents` (a tenth of it, or less, for a small amount, so it never shows 0 for real work) and null while no Story is settled, `parts`, `assumes`, `open` and `excludes`. `estimate` holds the hours and amounts as `{low, expected, high}`, each Story with its `basis` (`person` or `history`) and `comparables`, what each Epic adds, the smallest version that works (`core`), the Stories that wait for an answer, and `attention`: what a person should look at before the amount goes out. A wrong field answers 400 `estimate_invalid`.
 
 ### Descriptions
 

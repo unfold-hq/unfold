@@ -93,12 +93,12 @@ test('a Story shows finished work of its own kind, the most alike first', () => 
 });
 
 test('the client sees a range, assumptions and exclusions, and nothing about hours or the rate', () => {
-  const asked = sheet([story('st-1', { assumes: ['q1'] })], { questions: [question('q1'), question('q2')] });
+  const asked = sheet([...twenty, story('st-20', { assumes: ['q1'] })], { questions: [question('q1'), question('q2')] });
   const shown = offer(asked, estimate(asked, calibration, terms()), terms());
   assert.deepEqual(shown.assumes, [{ ask: 'Ask q1?', answer: 'Yes' }]);
   assert.deepEqual(shown.excludes, ['Hosting']);
-  assert.equal(shown.amountCents.low % 50_000, 0);
-  assert.equal(shown.amountCents.high % 50_000, 0);
+  assert.equal(shown.amountCents!.low % 50_000, 0);
+  assert.equal(shown.amountCents!.high % 50_000, 0);
   assert.doesNotMatch(JSON.stringify(shown), /hour|rate|surcharge/i);
 });
 
@@ -144,4 +144,15 @@ test('the smallest version that works holds the Stories that must be there and w
   assert.deepEqual(new Set(made.core?.storyIds), new Set(['st-1', 'st-2']));
   assert.ok(made.core!.amountCents.expected < made.amountCents.expected);
   assert.equal(estimate(sheet(twenty), calibration, terms()).core, null);
+});
+
+test('a small amount is rounded on a smaller step, so the client never sees 0 for real work', () => {
+  const stories = sheet([story('st-1')]), step = terms({ roundToCents: 250_000 }), made = estimate(stories, calibration, step), { amountCents } = offer(stories, made, step);
+  assert.ok(amountCents && amountCents.low > 0 && amountCents.low <= made.amountCents.low && amountCents.high >= made.amountCents.high);
+});
+
+test('there is no amount for the client while every Story waits for an answer', () => {
+  const stories = sheet([story('st-1', { tentative: true, openQuestions: ['Which system?'] })]), made = estimate(stories, calibration, terms());
+  assert.equal(offer(stories, made, terms()).amountCents, null);
+  assert.ok(made.attention.some(one => one.code === 'every_story_open'));
 });
