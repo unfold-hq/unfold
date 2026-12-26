@@ -64,13 +64,6 @@ export type Estimate = {
   safe: SafeAmount | null; timeline: Timeline | null; readiness: Readiness; budget: { amountCents: number; holds: number } | null;
   narrows: Narrowing; epics: EpicChoice[]; core: { storyIds: string[]; amountCents: Range } | null; open: OpenStory[]; assumed: { ask: string; answer: string }[]; excludes: string[]; attention: Attention[];
 };
-/** What the client sees: one amount or a range (`low` and `high` are equal for one amount), or null while no Story is settled, how long it takes, what it buys, what it assumes and what it leaves out. No hours, rate or Story figures. */
-export type Offer = {
-  name: string; client: string; amountCents: { low: number; high: number } | null;
-  weeks: number | null; startOn: string | null; endsOn: string | null; later: string[];
-  parts: { title: string; outcome: string; from: number | null; to: number | null }[]; assumes: { ask: string; answer: string }[]; open: string[]; excludes: string[];
-};
-
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
 const around = (expected: number, deviation: number): Range => {
   const factor = Math.exp(rangeHolds.deviations * deviation);
@@ -298,27 +291,7 @@ export function estimate(sheet: StorySheet, calibration: Calibration, terms: Ter
   };
 }
 
-function stepFor(low: number, step: number): number {
+/** The step an amount is rounded to: the agency's own, or a tenth of it as often as rounding would otherwise stretch a small amount. */
+export function stepFor(low: number, step: number): number {
   return low > 0 && step > low / 5 && step >= 1000 ? stepFor(low, Math.round(step / 10)) : step;
-}
-
-/** The client's side of an estimate. It is one amount that carries the risk, unless a person chose the range or too much is still uncertain for one amount. A range is rounded outwards to the agency's step, or to a tenth of it as often as rounding would otherwise stretch a small amount. It carries nothing that shows how the amount was built. */
-export function offer(sheet: StorySheet, made: Estimate, terms: Terms): Offer {
-  const dropped = new Set(terms.dropped), { low, expected, high } = made.amountCents, step = stepFor(low, terms.roundToCents);
-  const as = terms.offerAs ?? (made.readiness.say === 'find_out_first' ? 'range' : 'amount'), one = as === 'amount' && made.safe ? made.safe.amountCents : null;
-  const spans = new Map(made.timeline?.phases.map(phase => [phase.epicId, phase]));
-  return {
-    name: sheet.refinement.name, client: sheet.refinement.client,
-    amountCents: one ? { low: one, high: one } : expected > 0 ? { low: Math.floor(low / step) * step, high: Math.ceil(high / step) * step } : null,
-    weeks: made.timeline?.weeks ?? null, startOn: made.timeline?.startOn ?? null, endsOn: made.timeline?.endsOn ?? null, later: sheet.essence?.setAside.filter(one => !one.keep).map(one => one.what) ?? [],
-    parts: made.epics.map(epic => ({ title: epic.title, outcome: epic.outcome, from: spans.get(epic.epicId)?.from ?? null, to: spans.get(epic.epicId)?.to ?? null })),
-    assumes: made.assumed, open: [...new Set(sheet.stories.filter(story => story.tentative && !dropped.has(story.id)).flatMap(story => story.openQuestions))], excludes: made.excludes,
-  };
-}
-
-/** Months until the client has earned the amount back, from what the client said it is worth per year. Undefined without the client's own figure. */
-export function paybackMonths(made: Pick<Offer, 'amountCents'>, yearlyWorthCents: number | null): { soonest: number; latest: number } | undefined {
-  if (!made.amountCents || yearlyWorthCents === null || !(yearlyWorthCents > 0)) return undefined;
-  const months = (cents: number) => Math.ceil(cents / yearlyWorthCents * 12);
-  return { soonest: months(made.amountCents.low), latest: months(made.amountCents.high) };
 }

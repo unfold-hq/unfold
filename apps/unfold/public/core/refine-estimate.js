@@ -1,5 +1,6 @@
 import { escape } from './dom.js';
 import { namedDate, decimal, formatLocale, listed, plural } from './format.js';
+import { clientSide } from './refine-proposal.js';
 import { badge, button, callout, card, disclosure, emptyState, section, skeleton } from './ui.js';
 
 const amount = cents => new Intl.NumberFormat(formatLocale() === 'nl' ? 'nl-NL' : undefined, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(cents / 100);
@@ -33,31 +34,6 @@ function attentionText(entry, titles) {
     cut_finer: () => `Counted by checks, this comes to about ${amount(entry.checksCents)}. The stories may be cut finer than your finished work, and then the amount is too high. Put small ones together, or have a developer give the hours.`,
     over_budget: () => `The expected amount is ${amount(entry.byCents)} above the budget.`,
   }[entry.code]?.() ?? '';
-}
-
-const words = {
-  nl: { locale: 'nl-NL', expect: 'Wij verwachten', costs: 'Het kost', to: 'tot', buys: 'Daarvoor krijgt u', assumes: 'Waar wij van uitgaan', open: 'Nog open, en van invloed op het bedrag', out: 'Niet inbegrepen', later: 'Bewust niet in deze versie', for: 'Voor', ask: 'Wat vindt u daarvan?', waits: 'Het bedrag volgt zodra de vragen hieronder beantwoord zijn.', nothing: 'Er is nog niets gekozen.', week: 'week', weeks: 'weken', takes: weeks => `Klaar binnen ${weeks}`, between: (from, to) => `van ${from} tot ${to}`, earned: 'Terugverdiend in', month: 'maand', months: 'maanden', basis: 'met wat u zelf noemde als opbrengst per jaar' },
-  en: { locale: 'en-IE', expect: 'We expect', costs: 'It costs', to: 'to', buys: 'For that you get', assumes: 'What we go by', open: 'Still open, and able to move the amount', out: 'Not included', later: 'Left out of this version on purpose', for: 'For', ask: 'What do you think?', waits: 'The amount follows once the questions below are answered.', nothing: 'Nothing is chosen yet.', week: 'week', weeks: 'weeks', takes: weeks => `Done within ${weeks}`, between: (from, to) => `from ${from} to ${to}`, earned: 'Earned back in', month: 'month', months: 'months', basis: 'from what you said it brings in per year' },
-};
-const inLanguage = language => {
-  const say = words[language] ?? words.en, { locale } = say;
-  const money = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }), day = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-  const span = (low, high, one, many) => `${low === high ? low : `${low} ${say.to} ${high}`} ${high === 1 ? one : many}`;
-  return {
-    say, sum: ({ low, high }) => low === high ? money.format(low / 100) : `${money.format(low / 100)} ${say.to} ${money.format(high / 100)}`,
-    takes: ({ weeks, startOn, endsOn }) => weeks ? `${say.takes(span(weeks, weeks, say.week, say.weeks))}${startOn && endsOn ? `, ${say.between(day.format(new Date(startOn)), day.format(new Date(endsOn)))}` : ''}` : '',
-    when: ({ from, to }) => from ? from === to ? `${say.week} ${from}` : `${say.week} ${from} ${say.to} ${to}` : '',
-    earned: ({ soonest, latest }) => `${say.earned} ${span(soonest, latest, say.month, say.months)}, ${say.basis}`,
-  };
-};
-
-/** What the client sees, all of it in the client's language: the amount, how long it takes, what it buys, what it goes by and what is not in it. */
-function clientSide(offer, payback, language) {
-  const { say, sum: total, takes, when, earned } = inLanguage(language);
-  const known = Boolean(words[language]);
-  const parts = offer.parts.map(part => `<li><p><strong>${escape(part.title)}</strong></p>${part.from ? `<span class="meta">${escape(when(part))}</span>` : ''}<p>${escape(part.outcome)}</p></li>`).join('');
-  const list = (title, entries) => entries.length ? `<div class="refine-part"><h3>${escape(title)}</h3><ul>${entries.map(entry => `<li>${entry}</li>`).join('')}</ul></div>` : '';
-  return `<article class="estimate-client" lang="${escape(known ? language : 'en')}"><header><p class="estimate-client-name">${escape(offer.name)}${offer.client && offer.client !== offer.name ? ` · ${say.for} ${escape(offer.client)}` : ''}</p>${offer.amountCents ? `<p class="estimate-amount">${total(offer.amountCents)}</p>` : `<p class="estimate-client-waits">${offer.open.length ? say.waits : say.nothing}</p>`}${offer.weeks ? `<p class="estimate-client-takes">${escape(takes(offer))}</p>` : ''}${payback ? `<p class="meta">${escape(earned(payback))}</p>` : ''}</header>${parts ? `<div class="refine-part"><h3>${say.buys}</h3><ul class="estimate-client-parts">${parts}</ul></div>` : ''}${list(say.assumes, offer.assumes.map(entry => `${escape(entry.ask)} <strong>${escape(entry.answer)}</strong>`))}${list(say.open, offer.open.map(escape))}${list(say.later, offer.later.map(escape))}${list(say.out, offer.excludes.map(escape))}</article>`;
 }
 
 const toggle = ({ on, label, action, data }) => `<button type="button" role="switch" class="estimate-switch" aria-checked="${on ? 'true' : 'false'}" aria-label="${escape(label)}" data-action="${action}" data-id="${escape(data)}"><span></span></button>`;
@@ -101,8 +77,8 @@ function decision(model) {
   const verdict = readiness[made.readiness.say], { safe, timeline } = made;
   const risky = made.readiness.say === 'find_out_first';
   const named = offer.amountCents && offer.amountCents.low === offer.amountCents.high;
-  const figures = `<div class="estimate-figure"><p class="overline">${named ? 'The amount to agree to' : 'What it will probably cost'}</p><p class="estimate-amount">${sum(offer)}</p>${offer.amountCents ? `<p class="meta">Expected ${amount(made.amountCents.expected)}, ${hoursText(made.hours.expected)} at ${amount(rateCents)} an hour${payback ? ` · earned back in ${months(payback)}` : ''}</p>` : ''}</div>${timeline ? `<div class="estimate-figure"><p class="overline">The time to agree to</p><p class="estimate-amount">${timeline.endsOn ? day(timeline.endsOn) : plural(timeline.weeks, 'week')}</p><p class="meta">${timeline.endsOn ? `${plural(timeline.weeks, 'week')}. ` : ''}Expected ${timeline.expectedOn ? day(timeline.expectedOn) : plural(timeline.expectedWeeks, 'week')} at ${decimal(timeline.hoursPerWeek, 0)} building hours a week${timeline.paceBy === 'history' ? ', as earlier projects got' : ''}</p></div>` : ''}`;
-  const lead = safe ? `<p>${risky ? `With every risk in it, it would be ${amount(safe.amountCents)}. ` : ''}${pastText(safe.past)}${made.budget ? ` ${budgetText(made.budget)}` : ''}</p>${riskBar(safe)}` : '';
+  const figures = `<div class="estimate-figure"><p class="overline">${named ? 'The amount to agree to' : 'What it will probably cost'}</p><p class="estimate-amount">${sum(offer)}</p>${offer.amountCents ? `<p class="meta">Expected ${amount(made.amountCents.expected)}, at ${amount(rateCents)} an hour${payback ? ` · earned back in ${months(payback)}` : ''}</p>` : ''}</div>${timeline ? `<div class="estimate-figure"><p class="overline">The time to agree to</p><p class="estimate-amount">${timeline.endsOn ? day(timeline.endsOn) : plural(timeline.weeks, 'week')}</p><p class="meta">${timeline.endsOn ? `${plural(timeline.weeks, 'week')}. ` : ''}Expected ${timeline.expectedOn ? day(timeline.expectedOn) : plural(timeline.expectedWeeks, 'week')} at ${decimal(timeline.hoursPerWeek, 0)} building hours a week${timeline.paceBy === 'history' ? ', as earlier projects got' : ''}</p></div>` : ''}`;
+  const lead = safe ? `<p>${risky ? `With every risk in it, it would be ${amount(safe.amountCents)}. ` : ''}That covers ${hoursText(safe.amountCents / rateCents)}, and we expect ${hoursText(made.hours.expected)}. ${pastText(safe.past)}${made.budget ? ` ${budgetText(made.budget)}` : ''}</p>${riskBar(safe)}` : '';
   return `<div class="estimate-total" aria-live="polite">${badge(verdict)}<div class="estimate-figures">${figures}</div>${lead}<div class="refine-tools-end">${button({ label: 'See what the client sees', icon: 'eye', action: 'estimate-side' })}${button({ label: 'Copy for the client', icon: 'copy', action: 'estimate-copy' })}${offer.amountCents && safe ? button({ label: named ? 'Give the client a range' : 'Give the client one amount', action: 'estimate-as', data: { as: named ? 'range' : 'amount' } }) : ''}</div></div>`;
 }
 
@@ -155,8 +131,8 @@ export function estimatePage(model) {
   if (amountError) return callout({ tone: 'danger', title: 'Could not work out the amount', body: `<p>${escape(amountError)}</p>`, actions: button({ label: 'Try again', action: 'refine-reload' }) });
   if (!view) return skeleton({ rows: 4 });
   if (!view.ready) return notYet(view, refinement, model.admin);
-  if (!view.mayEdit) return clientSide(view.offer, view.payback, refinement.language);
-  return side === 'client' ? `<div class="refine-tools-end">${button({ label: 'Back to our own view', icon: 'back', action: 'estimate-side' })}${button({ label: 'Copy for the client', icon: 'copy', action: 'estimate-copy' })}</div>${clientSide(view.offer, view.payback, refinement.language)}` : agencySide(model);
+  if (!view.mayEdit) return `<div class="refine-tools-end">${button({ label: 'Save as PDF', icon: 'download', action: 'estimate-print' })}</div>${clientSide(view.offer, view.payback, refinement.language)}`;
+  return side === 'client' ? `<div class="refine-tools-end">${button({ label: 'Back to our own view', icon: 'back', action: 'estimate-side' })}${button({ label: 'Copy as text', icon: 'copy', action: 'estimate-copy' })}${button({ label: 'Save as PDF', variant: 'primary', icon: 'download', action: 'estimate-print' })}</div>${clientSide(view.offer, view.payback, refinement.language)}` : agencySide(model);
 }
 
 /** An amount or a number of hours as somebody typed it, also with a decimal comma or thousands points. Null when empty, NaN when it is no number. */
@@ -166,12 +142,4 @@ export function typedNumber(text) {
   const mark = /[.,](?=\d{1,2}$)/.exec(plain);
   const [whole, part = ''] = mark ? [plain.slice(0, mark.index), plain.slice(mark.index + 1)] : [plain];
   return /^\d{1,3}(?:[.,]?\d{3})*$|^\d+$/.test(whole) ? Number(`${whole.replace(/[.,]/g, '')}.${part || 0}`) : Number.NaN;
-}
-
-/** The client's side as a text to send. */
-export function offerText(offer, language) {
-  const { say, sum: total, takes, when } = inLanguage(language);
-  const list = (title, entries) => entries.length ? `${title}:\n${entries.map(entry => `- ${entry}`).join('\n')}` : '';
-  const costs = offer.amountCents ? `${offer.amountCents.low === offer.amountCents.high ? say.costs : say.expect} ${total(offer.amountCents)}.` : '';
-  return `${[offer.name, [costs, offer.weeks ? `${takes(offer)}.` : ''].filter(Boolean).join(' '), list(say.buys, offer.parts.map(part => `${part.title}${part.from ? ` (${when(part)})` : ''}: ${part.outcome}`)), list(say.assumes, offer.assumes.map(entry => `${entry.ask} ${entry.answer}`)), list(say.open, offer.open), list(say.later, offer.later), list(say.out, offer.excludes), offer.amountCents ? say.ask : ''].filter(Boolean).join('\n\n')}\n`;
 }

@@ -85,6 +85,12 @@ An administrator sends finished work, the rate and the step an offer is rounded 
 
 A `calibration` measured elsewhere can be sent instead of `work`. That is also how surcharges, hours per acceptance criterion and the comparable pieces a person sees with a Story are set. The [API contract](../contracts/api.md#estimates) lists the fields.
 
+## The document for the client
+
+**See what the client sees** opens the client's side as a proposal in the language of the refinement: a summary, the amount and the date, what the client gets with the screens they know from the prototype, what no screen shows, what comes later and why, what is not included, what it assumes, and which answers the agency still needs. **Save as PDF** prints only that document. **Copy as text** gives the same in plain text.
+
+Under each screen stand the outcomes of its approved Stories, not what the prototype does there, because a prototype often shows more than was agreed. An Epic or screen that somebody left out of the amount moves to what comes later. When a Story the goal cannot do without is left out, the summary drops its list, because that would promise too much. Amounts are without VAT, so set the rate without VAT.
+
 ## Who sees what
 
 People who may change the refinement see the hours, the rate, the comparable work and the client's side. Viewers see the client's side only, in the language of the refinement: the amount, how long it takes, what it buys, what it assumes, which questions are open, what was set aside and what it leaves out.
