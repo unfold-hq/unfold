@@ -31,10 +31,10 @@ const planner = { 'planner/src/pages/Visits.tsx': 'export const Visits = () => <
 const settings = (baseUrl: string) => ({ baseUrl, keyEnv: 'UNFOLD_REFINER_TEST_KEY', model: 'stand-in', readChars: 100_000, outputTokens: 4000, timeoutSeconds: 30, parallel: 2 });
 process.env.UNFOLD_REFINER_TEST_KEY = randomBytes(12).toString('hex');
 
-async function agency(t: TestContext) {
+async function agency(t: TestContext, more: object = {}) {
   const model = await modelStandIn();
   t.after(() => model.close());
-  const app = await application('live', config => { config.refiner = settings(model.url); });
+  const app = await application('live', config => { config.refiner = { ...settings(model.url), ...more }; });
   t.after(() => app.close());
   const as = async (id: string, role: User['role']) => {
     const password = randomBytes(24).toString('hex');
@@ -1451,6 +1451,34 @@ test('findings of a long page share the room, lose their quotes first, and are n
   assert(short.left.length > 0 && short.left.length < 15);
   assert(short.text.includes('Finding 1 ') && short.text.includes('Finding 21 '));
   assert(short.text.length < 850);
+});
+
+test('a checker answers only the questions that look over the Stories', async t => {
+  const checker = await modelStandIn();
+  t.after(() => checker.close());
+  const { operator: { call, drop, rested }, model } = await agency(t, { checker: { ...settings(checker.url), model: 'thinks' } });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  await call('POST', `/${id}/write`, {});
+  assert.equal((await rested(id)).failure, null);
+  assert.deepEqual([...new Set(checker.asked.map(({ name }) => name))], ['joining']);
+  assert.equal(model.asked.some(({ name }) => name === 'joining'), false);
+});
+
+test('a checker shares the endpoint, key and limits of the model that writes, but not its sampling', () => {
+  const name = 'UNFOLD_REFINER_CHECKER_X';
+  process.env[name] = 'sk-check';
+  try {
+    const one = { baseUrl: 'https://litellm.example/v1', keyEnv: name, model: 'writes', effort: 'low', temperature: 0.7, topP: 0.8, timeoutSeconds: 700 };
+    const { checker } = refinerSettings({ ...one, checker: { model: 'thinks', outputTokens: 64_000 } }, 'live')!;
+    assert.deepEqual([checker!.model, checker!.baseUrl, checker!.keyEnv, checker!.outputTokens, checker!.timeoutSeconds, checker!.effort, checker!.temperature, checker!.topP], ['thinks', one.baseUrl, name, 64_000, 700, undefined, undefined, undefined]);
+    assert.equal(refinerSettings({ ...one, others: [{ ...one, name: 'Two', checker: { model: 'three' } }] }, 'live')!.others![0].checker!.model, 'three');
+    assert.throws(() => refinerSettings({ ...one, checker: { model: 'thinks', baseUrl: 'https://elsewhere.example' } }, 'live'), /refiner\.checker\.baseUrl is not a setting/);
+    assert.throws(() => refinerSettings({ ...one, checker: 'thinks' }, 'live'), /refiner\.checker must be an object/);
+    assert.throws(() => refinerSettings({ ...one, checker: {} }, 'live'), /refiner\.checker\.model must name/);
+  } finally { delete process.env[name]; }
 });
 
 test('the page for a wrong address is no screen, and a customer who does not exist is something else', () => {

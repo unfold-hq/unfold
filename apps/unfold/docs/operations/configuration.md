@@ -533,6 +533,13 @@ The model that reads a prototype and writes Stories (Refine). Absent, or in demo
 | `refiner.outputTokens` | number, 2000–128000 | `32000` | Tokens one answer may use. |
 | `refiner.timeoutSeconds` | number, 30–3600 | `600` | How long one answer may take. |
 | `refiner.parallel` | number, 1–32 | `4` | Questions asked at the same time. |
+| `refiner.checker` | object |  | Another model that looks over the written Stories. Without it the model that wrote them does. The material goes to it as well, so goesTo has to be true for both. |
+| `refiner.checker.model` | string |  | Model that checks, on the same endpoint and with the same key. One that thinks before it answers finds more. |
+| `refiner.checker.effort` | one of `low`, `medium`, `high` |  | How long the checker may think, sent as reasoning_effort. Leave it out for a model that does not take it. |
+| `refiner.checker.temperature` | number, 0–2 |  | How freely the checker words its answers. Not taken over from the model that writes. |
+| `refiner.checker.topP` | number, 0.01–1 |  | Sent as top_p next to temperature. Not taken over from the model that writes. |
+| `refiner.checker.outputTokens` | number, 2000–128000 |  | Tokens one answer may use, thinking included. Without it as for the model that writes. |
+| `refiner.checker.timeoutSeconds` | number, 30–3600 |  | How long one answer may take. Without it as for the model that writes. |
 | `refiner.others` | list of object (at most 7 entries) |  | More models people can choose from, each with a name and usually a key of its own. |
 | `refiner.others[].name` | string |  | Name people choose the model by. Without it they see the model. |
 | `refiner.others[].goesTo` | string |  | Where the material goes with this model, in words for the people who choose it, such as: Our own server, nothing leaves the building. |
@@ -546,6 +553,13 @@ The model that reads a prototype and writes Stories (Refine). Absent, or in demo
 | `refiner.others[].outputTokens` | number, 2000–128000 | `32000` | Tokens one answer may use. |
 | `refiner.others[].timeoutSeconds` | number, 30–3600 | `600` | How long one answer may take. |
 | `refiner.others[].parallel` | number, 1–32 | `4` | Questions asked at the same time. |
+| `refiner.others[].checker` | object |  | Another model that looks over the written Stories. Without it the model that wrote them does. The material goes to it as well, so goesTo has to be true for both. |
+| `refiner.others[].checker.model` | string |  | Model that checks, on the same endpoint and with the same key. One that thinks before it answers finds more. |
+| `refiner.others[].checker.effort` | one of `low`, `medium`, `high` |  | How long the checker may think, sent as reasoning_effort. Leave it out for a model that does not take it. |
+| `refiner.others[].checker.temperature` | number, 0–2 |  | How freely the checker words its answers. Not taken over from the model that writes. |
+| `refiner.others[].checker.topP` | number, 0.01–1 |  | Sent as top_p next to temperature. Not taken over from the model that writes. |
+| `refiner.others[].checker.outputTokens` | number, 2000–128000 |  | Tokens one answer may use, thinking included. Without it as for the model that writes. |
+| `refiner.others[].checker.timeoutSeconds` | number, 30–3600 |  | How long one answer may take. Without it as for the model that writes. |
 
 ### `runHealth`
 

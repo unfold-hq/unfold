@@ -27,7 +27,11 @@ export type Progress = (state: { step?: string; done?: number; of?: number; late
 export type Reading = { facts: Fact[]; essence: Essence; questions: Question[]; heard: Heard[]; unread: SkippedMaterial[] };
 /** What a Story says, without who decided what about it. */
 export type StoryBody = Pick<Story, 'title' | 'role' | 'want' | 'soThat' | 'value' | 'kind' | 'worth' | 'clarity' | 'size' | 'acceptance' | 'outOfScope' | 'systems' | 'covers' | 'evidence' | 'assumes' | 'dependsOn'>;
-export type RefinerSettings = { name: string; readChars: number; parallel: number };
+export type AskedModel = Pick<StructuredModel, 'ask' | 'model'>;
+export type RefinerSettings = { name: string; readChars: number; parallel: number; checker?: AskedModel };
+
+/** The questions that look over what was written, which a model that thinks answers better. */
+const checks = new Set(['joining']);
 
 const pieceChars = 14_000;
 const mostHeavy = 4;
@@ -381,7 +385,7 @@ export class Refiner {
   }
 
   private digest({ name, system, schema, parts }: Parameters<StructuredModel['ask']>[0]): string {
-    const hash = createHash('sha256').update(JSON.stringify([this.settings.name, this.model.model, name, system, schema]));
+    const hash = createHash('sha256').update(JSON.stringify([this.settings.name, this.modelFor(name).model, name, system, schema]));
     for (const part of parts) {
       const [kind, content] = 'text' in part ? ['text', Buffer.from(part.text)] as const : 'picture' in part ? [part.picture.mediaType, part.picture.content] as const : [part.pdf.name, part.pdf.content] as const;
       hash.update(`\n${kind} ${content.length}\n`).update(content);
@@ -437,11 +441,13 @@ export class Refiner {
     return [...left];
   }
 
+  private modelFor(name: string): AskedModel { return checks.has(name) && this.settings.checker || this.model; }
+
   private async askAs(question: Parameters<StructuredModel['ask']>[0]): Promise<Json> {
     const turn = Symbol(question.name);
     this.asked.set(turn, null);
     this.tellWait();
-    try { const { value, use } = await this.model.ask({ ...question, onWait: waiting => { this.asked.set(turn, waiting); this.tellWait(); } }); this.used(use); return value; }
+    try { const { value, use } = await this.modelFor(question.name).ask({ ...question, onWait: waiting => { this.asked.set(turn, waiting); this.tellWait(); } }); this.used(use); return value; }
     catch (error) { if (error instanceof ModelError) this.used(error.use); throw error; }
     finally { this.asked.delete(turn); this.tellWait(); }
   }

@@ -28,6 +28,19 @@ When the gateway refuses a question, Unfold's log holds a `refiner.refused` line
 
 Everything you hand in goes to that model. Choose one that may see what clients send you.
 
+Another model on the same endpoint can look over what the first one wrote. Give it as `checker`; one that thinks before it answers finds more:
+
+```json
+{
+  "refiner": {
+    "baseUrl": "https://litellm.example/v1", "keyEnv": "UNFOLD_REFINER_KEY", "model": "refiner",
+    "checker": { "model": "refiner-that-thinks", "timeoutSeconds": 1200 }
+  }
+}
+```
+
+It answers the question what Stories count on and nobody fills in. The key must allow both models, and `goesTo` must be true for both. `effort`, `temperature` and `topP` are not taken over from the first model. Each model under `others` can have a `checker` of its own.
+
 ## Hand in the material
 
 1. Open **Refine** and drop the prototype as a folder or a zip, and everything that was said about it: notes of a conversation, mails (`.eml`), PDF, Word, Excel and CSV files, text.
