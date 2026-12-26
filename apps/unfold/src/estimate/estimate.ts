@@ -1,6 +1,7 @@
 import { unsettled } from '../refinement/sheet.ts';
 import type { SheetStory, StoryKind, StorySheet } from '../refinement/types.ts';
 import { calibrationNeeds, rangeHolds, usualHours, type Calibration, type Comparable, type Pace } from './calibration.ts';
+import { risksOf, type Risk } from './risks.ts';
 
 /** A low, expected and high figure. Of ten comparable projects, about eight are meant to end between low and high. */
 export type Range = { low: number; expected: number; high: number };
@@ -11,7 +12,10 @@ export type Terms = {
   rateCents: number; roundToCents: number; fixed: { name: string; hours: number }[];
   budgetCents: number | null; given: Record<string, GivenHours>; dropped: string[]; excludes: string[];
   pace: Pace | null; hoursPerWeek: number | null; startOn: string | null; deadlineOn: string | null; offerAs: OfferAs | null;
+  once: Post[]; monthly: Post[]; sprintWeeks: number | null;
 };
+/** An amount the agency always asks beside the work, once or every month, such as hosting. */
+export type Post = { name: string; cents: number };
 /** Whether the client gets one amount that carries the risk, or the range. */
 export type OfferAs = 'amount' | 'range';
 /** Why a Story has its hours. `amountCents` includes the surcharges, so Stories add up to their Epic. `outdated` means a person gave hours for an earlier text, so they no longer count. */
@@ -62,7 +66,7 @@ export type Estimate = {
   refinementId: string; measuredAt: string; stories: StoryEstimate[]; build: Range;
   surcharges: { name: string; hours: number }[]; hours: Range; amountCents: Range;
   safe: SafeAmount | null; timeline: Timeline | null; readiness: Readiness; budget: { amountCents: number; holds: number } | null;
-  narrows: Narrowing; epics: EpicChoice[]; core: { storyIds: string[]; amountCents: Range } | null; open: OpenStory[]; assumed: { ask: string; answer: string }[]; excludes: string[]; attention: Attention[];
+  narrows: Narrowing; risks: Risk[]; epics: EpicChoice[]; core: { storyIds: string[]; amountCents: Range } | null; open: OpenStory[]; assumed: { ask: string; answer: string }[]; excludes: string[]; attention: Attention[];
 };
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
 const around = (expected: number, deviation: number): Range => {
@@ -280,11 +284,11 @@ export function estimate(sheet: StorySheet, calibration: Calibration, terms: Ter
   if (time?.endsOn && time.deadline?.met === false) attention.push({ code: 'after_deadline', endsOn: time.endsOn, deadlineOn: time.deadline.on });
   const fixed = sum(terms.fixed.map(one => one.hours)), roomFor = terms.budgetCents === null ? 0 : terms.budgetCents / terms.rateCents - fixed;
   const budget = terms.budgetCents === null || !settled.length ? null : { amountCents: terms.budgetCents, holds: roomFor > 0 ? shareBelow(Math.log(roomFor / (whole.hours.expected - fixed)) / whole.deviation) : 0 };
-  const used = new Set(kept.flatMap(story => story.assumes));
+  const used = new Set(kept.flatMap(story => story.assumes)), narrows = narrowing(sheet, waiting, weighed);
   return {
     refinementId: sheet.refinement.id, measuredAt: calibration.measuredAt, stories: [...byId.values()], build: project.build,
     surcharges: [...calibration.surcharges.map(one => ({ name: one.name, hours: project.build.expected * one.share })), ...terms.fixed.map(one => ({ name: one.name, hours: one.hours }))],
-    hours, amountCents, safe, timeline: time, readiness: readinessOf(sheet, kept, byId, Boolean(safe && terms.budgetCents !== null && safe.amountCents > terms.budgetCents)), budget, narrows: narrowing(sheet, waiting, weighed), epics, core,
+    hours, amountCents, safe, timeline: time, readiness: readinessOf(sheet, kept, byId, Boolean(safe && terms.budgetCents !== null && safe.amountCents > terms.budgetCents)), budget, narrows, risks: risksOf(sheet, kept, { byId, narrows, timeline: time, researchHours: calibration.kinds.research.hours }), epics, core,
     open: waiting.map(story => ({ storyId: story.id, title: story.title, amountCents: byId.get(story.id)!.amountCents, questions: story.openQuestions })),
     assumed: sheet.questions.filter(question => question.state === 'assumed' && used.has(question.id)).map(question => ({ ask: question.ask, answer: question.answer || question.proposal })),
     excludes: terms.excludes, attention,

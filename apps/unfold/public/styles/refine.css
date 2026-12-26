@@ -179,6 +179,9 @@
 .refine-runs h4 { color: var(--text-muted); font-size: var(--text-sm); }
 @media (min-width: 48rem) { .refine-runs { grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); } }
 
+.estimate-risks { min-width: 36rem; table-layout: fixed; }
+.estimate-risks :is(th, td) { white-space: normal; vertical-align: top; overflow-wrap: anywhere; }
+
 .proposal { display: grid; gap: var(--space-12); max-width: 54rem; padding: var(--space-12); border: var(--border-width) solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--bg-surface); line-height: var(--leading-prose); overflow-wrap: anywhere; }
 .proposal :is(h1, h2, h3, p, ul, table) { margin: 0; }
 .proposal > header { display: grid; gap: var(--space-1); }

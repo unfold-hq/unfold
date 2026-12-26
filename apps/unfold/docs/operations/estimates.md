@@ -83,7 +83,19 @@ An administrator sends finished work, the rate and the step an offer is rounded 
 
 `PUT /api/estimate-rules/<tenant>` measures the work and keeps the outcome, not the work itself. It needs at least 60 finished pieces with estimated and spent hours, from at least two groups with 40 pieces outside each, such as clients. `size` may be left out; then size changes nothing. `finishedAt` may be left out too; the pace needs it for three projects of at least ten pieces. Finished work already includes only what was booked on it, so meetings and testing booked elsewhere belong in the surcharges.
 
+`once` and `monthly` hold amounts the agency always asks beside the work, such as setting up and hosting: `[{ "name": "Hosting", "cents": 5000 }]`. The client sees them as they are, and nothing when they are empty. `sprintWeeks` says how long a sprint takes, so the time also reads in sprints.
+
 A `calibration` measured elsewhere can be sent instead of `work`. That is also how surcharges, hours per acceptance criterion and the comparable pieces a person sees with a Story are set. The [API contract](../contracts/api.md#estimates) lists the fields.
+
+## What can go wrong
+
+The page lists at most five risks, the most expensive first, with what each one does and what to do about it:
+
+- An open question holds an amount and weeks in the promise until somebody answers it. Without an answer the agency builds its own proposal.
+- Large work of a kind the agency finished little of can take that much more.
+- When an outside system is late or does not do what is needed, the work that connects to it stands still.
+
+A measure comes from the material, such as a Story that already looks into a system. Where there is none, the page says to look into it first and how long that usually takes. The amounts overlap, so they are not added up.
 
 ## The document for the client
 

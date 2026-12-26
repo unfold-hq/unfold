@@ -22,7 +22,7 @@ const sheet = (stories: SheetStory[], more: Partial<StorySheet> = {}): StoryShee
   refinement: { id: 'rf-1', name: 'Portal', client: 'Example', language: 'en', projectId: 'p', updatedAt: '' }, essence: null,
   epics: [{ id: 'ep-1', title: 'Orders', outcome: 'Orders arrive by themselves' }, { id: 'ep-2', title: 'Invoices', outcome: 'Invoices leave by themselves' }], stories, questions: [], waiting: 0, ...more,
 });
-const terms = (more: Partial<Terms> = {}): Terms => ({ rateCents: 10_000, roundToCents: 50_000, fixed: [], budgetCents: null, given: {}, dropped: [], excludes: ['Hosting'], pace: null, hoursPerWeek: null, startOn: null, deadlineOn: null, offerAs: null, ...more });
+const terms = (more: Partial<Terms> = {}): Terms => ({ rateCents: 10_000, roundToCents: 50_000, fixed: [], budgetCents: null, given: {}, dropped: [], excludes: ['Hosting'], pace: null, hoursPerWeek: null, startOn: null, deadlineOn: null, offerAs: null, once: [], monthly: [], sprintWeeks: null, ...more });
 const twenty = Array.from({ length: 20 }, (_, at) => story(`st-${at}`));
 const width = (range: { low: number; high: number }) => range.high / range.low;
 
@@ -138,6 +138,27 @@ test('a question for the client stands under what the agency needs, also when it
 test('a part that still waits for an answer stands in what the client gets', () => {
   const asked = sheet([...twenty, story('st-20', { epicId: 'ep-2', tentative: true, openQuestions: ['Which system?'] })]);
   assert.deepEqual(offer(asked, estimate(asked, calibration, terms()), terms()).parts.map(part => part.title), ['Orders', 'Invoices']);
+});
+
+test('risks come from open questions, large work without comparable work and systems of others, the most expensive first', () => {
+  const rare: Calibration = { ...calibration, kinds: { ...calibration.kinds, engine: { hours: 12, pieces: 3 } } };
+  const asked = sheet([
+    ...twenty, story('st-20', { kind: 'engine', size: 'large' }), story('st-21', { kind: 'sync', systems: ['Books'] }), story('st-22', { systems: ['Books'] }),
+    story('st-23', { tentative: true, assumes: ['q1'], openQuestions: ['Ask q1?'] }),
+  ], { questions: [question('q1', { state: 'open', proposal: 'Once a day' })] });
+  const { risks } = estimate(asked, rare, terms({ hoursPerWeek: 10 })), of = (kind: string) => risks.find(risk => risk.kind === kind)!;
+  assert.deepEqual(risks.map(risk => risk.byCents), risks.map(risk => risk.byCents).sort((one, other) => other - one));
+  assert.equal(of('question').proposal, 'Once a day');
+  assert.deepEqual(of('unproven').storyIds, ['st-20']);
+  assert.equal(of('unproven').lookHours, 4);
+  assert.deepEqual([of('outside').what, of('outside').storyIds, of('outside').byCents, of('outside').byWeeks], ['Books', ['st-21'], 50_000, 1]);
+  assert.deepEqual(offer(asked, estimate(asked, rare, terms()), terms()).systems, ['Books']);
+});
+
+test('a risk names the Story that already looks into a system', () => {
+  const asked = sheet([...twenty, story('st-20', { kind: 'research', systems: ['Books'] }), story('st-21', { kind: 'connection', systems: ['Books'] })]);
+  const [risk] = estimate(asked, calibration, terms()).risks;
+  assert.deepEqual([risk!.firstStoryId, risk!.lookHours], ['st-20', null]);
 });
 
 test('payback needs a figure the client gave', () => {

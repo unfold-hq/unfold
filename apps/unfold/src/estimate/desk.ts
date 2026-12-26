@@ -10,7 +10,7 @@ import type { EstimateStore } from './store.ts';
 /** How the hours of a Tenant's estimates did on its own finished work: from history, and from hours a person gave. */
 export type MeasuredProof = { byHistory: Proof; byPerson: Proof };
 /** How a Tenant estimates: what its finished work says, and what it decided about money. */
-export type EstimateRules = Pick<Terms, 'rateCents' | 'roundToCents' | 'fixed' | 'excludes' | 'pace'> & { calibration: Calibration; proof: MeasuredProof | null; changedBy: string; changedAt: string };
+export type EstimateRules = Pick<Terms, 'rateCents' | 'roundToCents' | 'fixed' | 'excludes' | 'pace' | 'once' | 'monthly' | 'sprintWeeks'> & { calibration: Calibration; proof: MeasuredProof | null; changedBy: string; changedAt: string };
 /** What people decided about the amount of one Refinement. `yearlyWorthCents` is what the client said it is worth to them per year, never a guess. */
 export type EstimateChoices = Pick<Terms, 'given' | 'dropped' | 'budgetCents' | 'hoursPerWeek' | 'startOn' | 'deadlineOn' | 'offerAs'> & { rateCents: number | null; excludes: string[] | null; yearlyWorthCents: number | null; changedBy: string; changedAt: string };
 /** What someone of the agency sees: the amount, everything under it and the client's side of it. */
@@ -55,6 +55,17 @@ function fixedHours(value: unknown): Terms['fixed'] {
     return { name: name.trim(), hours: hoursOf(hours, name.trim()) };
   });
 }
+function posts(value: unknown): Terms['monthly'] {
+  if (!Array.isArray(value) || value.length > 20) return invalid('Amounts beside the work must be a list of at most 20 entries.');
+  return value.map(entry => {
+    const { name, cents: asked } = (entry ?? {}) as { name?: unknown; cents?: unknown };
+    if (typeof name !== 'string' || !name.trim() || name.length > 120) return invalid('Give each amount beside the work a name.');
+    return { name: name.trim(), cents: cents(asked, name.trim()) };
+  });
+}
+function sprintLength(value: unknown): number | null {
+  return value === null || (Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 8) ? value as number | null : invalid('A sprint takes 1 to 8 whole weeks.');
+}
 function readable<T>(read: () => T): T {
   try { return read(); } catch (error) { return invalid(`${(error as Error).message}.`); }
 }
@@ -79,7 +90,7 @@ export class EstimateDesk {
     if (!sheet.stories.length) return { ready: false, mayEdit, missing: 'stories', waiting: sheet.waiting };
     if (!rules) return { ready: false, mayEdit, missing: 'rules', waiting: sheet.waiting };
     const rateCents = choices.rateCents ?? rules.rateCents;
-    const terms: Terms = { rateCents, roundToCents: rules.roundToCents, fixed: rules.fixed, excludes: choices.excludes ?? rules.excludes, given: choices.given, dropped: choices.dropped, budgetCents: choices.budgetCents, pace: rules.pace ?? null, hoursPerWeek: choices.hoursPerWeek, startOn: choices.startOn, deadlineOn: choices.deadlineOn, offerAs: choices.offerAs };
+    const terms: Terms = { rateCents, roundToCents: rules.roundToCents, fixed: rules.fixed, once: rules.once ?? [], monthly: rules.monthly ?? [], sprintWeeks: rules.sprintWeeks ?? null, excludes: choices.excludes ?? rules.excludes, given: choices.given, dropped: choices.dropped, budgetCents: choices.budgetCents, pace: rules.pace ?? null, hoursPerWeek: choices.hoursPerWeek, startOn: choices.startOn, deadlineOn: choices.deadlineOn, offerAs: choices.offerAs };
     const made = estimate(sheet, rules.calibration, terms, rules.proof?.byHistory.ratios), shown = offer(sheet, made, terms), payback = paybackMonths(shown, choices.yearlyWorthCents) ?? null;
     return mayEdit ? { ready: true, mayEdit, estimate: made, offer: shown, payback, choices, rateCents, proof: rules.proof } : { ready: true, mayEdit, offer: shown, payback };
   }
@@ -142,6 +153,9 @@ export class EstimateDesk {
       rateCents: given(input.rateCents, value => cents(value, 'The hourly rate'), before?.rateCents, 'The hourly rate'),
       roundToCents: given(input.roundToCents, value => cents(value, 'The step to round to'), before?.roundToCents, 'The step to round to'),
       fixed: given(input.fixed, fixedHours, before?.fixed ?? [], 'Fixed hours'),
+      once: given(input.once, posts, before?.once ?? [], 'What comes once'),
+      monthly: given(input.monthly, posts, before?.monthly ?? [], 'What comes every month'),
+      sprintWeeks: input.sprintWeeks === undefined ? before?.sprintWeeks ?? null : sprintLength(input.sprintWeeks),
       excludes: given(input.excludes, value => texts(value, 'What is not included'), before?.excludes ?? [], 'What is not included'),
       changedBy: user.name, changedAt: at,
     };

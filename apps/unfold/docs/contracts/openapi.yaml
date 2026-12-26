@@ -12594,9 +12594,14 @@ components:
       type: array
       maxItems: 20
       items: { type: object, required: [name, hours], properties: { name: { type: string }, hours: { type: number } } }
+    EstimatePosts:
+      type: array
+      maxItems: 20
+      description: 'Amounts the agency always asks beside the work, such as hosting. Empty shows nothing.'
+      items: { type: object, required: [name, cents], properties: { name: { type: string, maxLength: 120 }, cents: { type: integer, minimum: 1 } } }
     EstimateRules:
       type: object
-      required: [calibration, proof, rateCents, roundToCents, fixed, excludes, changedBy, changedAt]
+      required: [calibration, proof, rateCents, roundToCents, fixed, once, monthly, sprintWeeks, excludes, changedBy, changedAt]
       properties:
         pace: { $ref: '#/components/schemas/EstimatePace' }
         calibration: { $ref: '#/components/schemas/EstimateCalibration' }
@@ -12604,6 +12609,9 @@ components:
         rateCents: { type: integer }
         roundToCents: { type: integer }
         fixed: { $ref: '#/components/schemas/EstimateFixedHours' }
+        once: { $ref: '#/components/schemas/EstimatePosts' }
+        monthly: { $ref: '#/components/schemas/EstimatePosts' }
+        sprintWeeks: { type: [integer, 'null'] }
         excludes: { type: array, items: { type: string } }
         changedBy: { type: string }
         changedAt: { type: string, format: date-time }
@@ -12617,6 +12625,9 @@ components:
         rateCents: { type: integer, minimum: 1 }
         roundToCents: { type: integer, minimum: 1 }
         fixed: { $ref: '#/components/schemas/EstimateFixedHours' }
+        once: { $ref: '#/components/schemas/EstimatePosts' }
+        monthly: { $ref: '#/components/schemas/EstimatePosts' }
+        sprintWeeks: { type: [integer, 'null'], minimum: 1, maximum: 8 }
         excludes: { type: array, maxItems: 40, items: { type: string } }
     EstimateChoicesInput:
       type: object
@@ -12634,13 +12645,17 @@ components:
     EstimateOffer:
       type: object
       description: 'What the client sees. It carries no hours, rate or Story figures.'
-      required: [name, client, purpose, core, amountCents, includes, weeks, startOn, endsOn, parts, unseen, mostUnseen, later, excludes, assumes, open]
+      required: [name, client, purpose, core, amountCents, includes, once, monthly, weeks, sprints, startOn, endsOn, parts, unseen, mostUnseen, later, excludes, assumes, open, systems]
       properties:
         name: { type: string }
         client: { type: string }
         weeks: { type: [integer, 'null'] }
         startOn: { type: [string, 'null'], format: date }
         endsOn: { type: [string, 'null'], format: date }
+        once: { $ref: '#/components/schemas/EstimatePosts' }
+        monthly: { $ref: '#/components/schemas/EstimatePosts' }
+        sprints: { type: [object, 'null'], description: 'The weeks as sprints, when the agency set how long one takes.', required: [count, weeks], properties: { count: { type: integer }, weeks: { type: integer } } }
+        systems: { type: array, description: 'The outside systems the client has to give access to.', items: { type: string } }
         purpose: { type: string }
         core: { type: array, description: 'What it has to do at least. Empty when a Story the goal cannot do without was left out.', items: { type: string } }
         includes: { type: array, description: 'The work around the building that is in the amount.', items: { type: string } }
@@ -12866,7 +12881,7 @@ components:
         estimate:
           type: object
           description: 'The amount with everything under it, for whoever may change the refinement.'
-          required: [refinementId, measuredAt, stories, build, surcharges, hours, amountCents, safe, timeline, readiness, budget, narrows, epics, core, open, assumed, excludes, attention]
+          required: [refinementId, measuredAt, stories, build, surcharges, hours, amountCents, safe, timeline, readiness, budget, narrows, risks, epics, core, open, assumed, excludes, attention]
           properties:
             refinementId: { type: string }
             measuredAt: { type: string }
@@ -12880,6 +12895,7 @@ components:
             readiness: { type: object, description: 'Whether the amount can be agreed to, and the Stories to find out more about.', required: [say, openShare, unprovenShare, findOut], properties: { say: { enum: [agree, settle_first, above_budget, find_out_first] }, openShare: { type: number }, unprovenShare: { type: number }, findOut: { type: array, items: { type: object, required: [kind, storyId, amountCents] } } } }
             budget: { type: [object, 'null'], description: 'The share of comparable projects that would cost less than the budget (`holds`).', required: [amountCents, holds] }
             narrows: { type: object, required: [questions, confirm], description: 'The open questions to answer first, each counted after the ones before it, and the Stories whose hours a developer had best confirm first, each with how many cents lower the amount to agree to gets.', properties: { questions: { type: array, items: { type: object, required: [ask, storyIds, byCents, byWeeks], properties: { ask: { type: string }, storyIds: { type: array, items: { type: string } }, byCents: { type: integer }, byWeeks: { type: integer } } } }, confirm: { type: [object, 'null'], required: [storyIds, byCents], properties: { storyIds: { type: array, items: { type: string } }, byCents: { type: integer } } } } }
+            risks: { type: array, maxItems: 5, description: 'What can go wrong, the most expensive first. A `question` holds that much in the promise until it is answered, `unproven` work can take that much more, and that much work stands still when an `outside` system is late. `firstStoryId` already looks into it; otherwise `lookHours` is what that usually takes.', items: { type: object, required: [kind, what, storyIds, byCents, byWeeks, proposal, firstStoryId, lookHours], properties: { kind: { enum: [question, unproven, outside] }, what: { type: string }, storyIds: { type: array, items: { type: string } }, byCents: { type: integer }, byWeeks: { type: integer }, proposal: { type: string }, firstStoryId: { type: [string, 'null'] }, lookHours: { type: [integer, 'null'] } } } }
             epics: { type: array, items: { type: object } }
             core: { type: [object, 'null'], description: 'The smallest version that works: the Stories the goal cannot do without and what they need. Null when that is everything.' }
             open: { type: array, items: { type: object } }

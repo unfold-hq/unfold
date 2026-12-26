@@ -9,8 +9,8 @@ const model = (estimate = {}, offer = {}) => ({
   refinement: { id: 'rf-1', language: 'en', epics: [{ id: 'e-1', title: 'Billing', outcome: 'Slips leave by themselves' }], stories: [story] }, open: new Set(), admin: false, side: 'agency',
   amount: {
     ready: true, mayEdit: true, payback: null, proof: null, rateCents: 10_000, choices: { given: {}, dropped: [], budgetCents: null, yearlyWorthCents: null },
-    offer: { name: 'Portal', client: '', purpose: '', core: [], includes: [], unseen: [], mostUnseen: false, amountCents: { low: 300_000, high: 300_000 }, weeks: 6, startOn: null, endsOn: null, parts: [], assumes: [], open: [], later: [], excludes: [], ...offer },
-    estimate: { stories: [], hours: range, amountCents: range, surcharges: [], narrows: { questions: [], confirm: null }, safe: { amountCents: 300_000, hours: 30, parts: { expected: 200_000, open: 0, unconfirmed: 60_000, rest: 40_000 }, past: { within: 6, of: 7 } }, timeline: null, readiness: { say: 'agree', openShare: 0, unprovenShare: 0, findOut: [] }, budget: null, epics: [], core: null, open: [], excludes: [], attention: [], ...estimate },
+    offer: { name: 'Portal', client: '', purpose: '', core: [], includes: [], once: [], monthly: [], sprints: null, systems: [], unseen: [], mostUnseen: false, amountCents: { low: 300_000, high: 300_000 }, weeks: 6, startOn: null, endsOn: null, parts: [], assumes: [], open: [], later: [], excludes: [], ...offer },
+    estimate: { stories: [], hours: range, amountCents: range, surcharges: [], narrows: { questions: [], confirm: null }, safe: { amountCents: 300_000, hours: 30, parts: { expected: 200_000, open: 0, unconfirmed: 60_000, rest: 40_000 }, past: { within: 6, of: 7 } }, timeline: null, readiness: { say: 'agree', openShare: 0, unprovenShare: 0, findOut: [] }, budget: null, risks: [], epics: [], core: null, open: [], excludes: [], attention: [], ...estimate },
   },
 });
 
@@ -50,6 +50,7 @@ test('with nothing left to settle the estimate gives no advice', () => assert.do
 test('the client reads everything in their own language, on the page and in the copied text', () => {
   const offer = {
     client: 'Bakker', purpose: 'Bonnen raken niet meer kwijt.', core: ['Elke bon komt binnen'], includes: ['Overleg', 'Testen'], startOn: '2027-01-18', endsOn: '2027-03-01', open: ['Welk systeem?'], later: [{ what: 'Klantportaal', why: 'Fase twee' }], excludes: ['Hosting'], assumes: [{ ask: 'Wie?', answer: 'Wij' }],
+    once: [], monthly: [{ name: 'Beheer', cents: 12_550 }], sprints: { count: 3, weeks: 2 }, systems: ['het boekhoudpakket'],
     parts: [{ title: 'Facturen', outcome: 'Gaan vanzelf', from: 1, to: 3, screens: [{ name: 'Overzicht', gives: ['Alle facturen'] }] }], unseen: ['Koppeling met de boekhouding'], mostUnseen: true,
   };
   const shown = { ...model({}, offer), side: 'client' };
@@ -57,9 +58,20 @@ test('the client reads everything in their own language, on the page and in the 
   const page = estimatePage(shown), text = offerText(shown.amount.offer, null, 'nl'), article = page.slice(page.indexOf('<article'));
   assert.match(article, /week 1 tot 3/);
   for (const said of [article, text]) {
-    for (const part of ['Bonnen raken niet meer kwijt.', 'exclusief btw', 'inclusief overleg en testen', '1 maart 2027', 'binnen 6 weken, met een start op 18 januari 2027', 'Wat je krijgt: 1 scherm', 'Alle facturen', 'waar het meeste werk zit', 'Koppeling met de boekhouding', 'Wat we bewust later doen', 'Fase twee', 'Wat we van jullie nodig hebben']) assert.ok(said.includes(part), part);
+    for (const part of ['Bonnen raken niet meer kwijt.', 'exclusief btw', 'inclusief overleg en testen', '1 maart 2027', 'binnen 6 weken, met een start op 18 januari 2027', 'Wat je krijgt: 1 scherm', 'Alle facturen', 'waar het meeste werk zit', 'Koppeling met de boekhouding', 'Wat we bewust later doen', 'Fase twee', '3 sprints van 2 weken', 'Beheer', '125,50', 'Toegang tot het boekhoudpakket', 'dan kan de datum opschuiven', 'Wat we van jullie nodig hebben']) assert.ok(said.includes(part), part);
     assert.doesNotMatch(said, /Goes by|Not included|What you|\bto\b/);
   }
+});
+
+test('a risk says what it costs and what to do, and invents no measure', () => {
+  const risk = { storyIds: ['st-1'], byCents: 500_000, byWeeks: 2, proposal: '', firstStoryId: null, lookHours: null };
+  const page = estimatePage(model({ risks: [{ ...risk, kind: 'outside', what: 'The books', firstStoryId: 'st-1' }, { ...risk, kind: 'question', what: 'Which <system>?', proposal: 'The old one' }, { ...risk, kind: 'unproven', what: 'Offline', lookHours: 7 }] }));
+  assert.match(page, /and 2 weeks of work stand still/);
+  assert.match(page, /finds out, so build that first/);
+  assert.match(page, /Which &lt;system&gt;\?/);
+  assert.match(page, /build your own proposal: .*The old one/);
+  assert.match(page, /Look into it first, about 7.0 h|Look into it first, about 7 h/);
+  assert.doesNotMatch(estimatePage(model()), /What can go wrong/);
 });
 
 test('a chapter without anything in it is left out, and a range says why it is one', () => {
