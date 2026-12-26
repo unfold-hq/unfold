@@ -22,7 +22,7 @@ An administrator gives Unfold a model of its own. Without one the **Refine** pag
 
 The key is one Unfold uses for nothing else, with its own limit at the gateway: these calls are not in Ploeg's Budgets. [Configuration](configuration.md) lists the other settings. Lower `readChars` for a model with a small context window. The model has to read the language of the material, and does not need to read images or PDF files. When it refuses a PDF, Unfold gives it the text in that PDF. Pictures and scans it cannot read are listed as unread.
 
-A prototype may be one large page, up to 3 MiB of text without its styling and embedded files. What does not fit in `readChars` is read in parts, at most 40. Each part is one more question to the model, so reading takes longer. The page names what was not read.
+A prototype may be one large page, up to 3 MiB of text without its styling and embedded files. What does not fit in `readChars` is read in parts, at most 40. Each part is one more question to the model, so reading takes longer. What was found in the parts goes into one last question together. When that is too much, the quotes are left out first, and findings that still do not fit are named on the page. The page also says how much of a large page was not read, and what that was.
 
 When the gateway refuses a question, Unfold's log holds a `refiner.refused` line with the HTTP status and the reason. A reason that repeats the material is left out.
 

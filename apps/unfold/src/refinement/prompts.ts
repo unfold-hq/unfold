@@ -116,7 +116,7 @@ Give:
 - purpose: in two or three sentences, whose problem this solves and what changes for them. Not a list of features.
 - people: everyone who uses it or depends on it, with what they need from it. name is their part in the work, such as planner or bookkeeper, never just client or user.
 - core: the 3 to 7 things without which the product is worth nothing, each as a result for a person. Take them from what people said they need, not from what happens to be on a screen. Together they form one journey that works from start to end.
-- screens: every screen or large part of a screen that is really in the prototype, with what a person does there. Name the file it is in. Miss none. Leave out what every application has and nobody asked for, such as a page for an address that does not exist.
+- screens: every screen or large part of a screen that is really in the prototype, with what a person does there. Name the file it is in. Miss none. Leave out what every application has and nobody asked for, such as a page for an address that does not exist. A screen that only serves a later version or the showing of the prototype stands in setAside, not here.
 - hidden: what has to be built and no screen shows, or that the prototype only pretends. Go through all of these and name only those that apply here: signing in and rights per role, links to other systems and in which direction the data goes, bringing over existing data, mail and notices, documents such as PDFs, payments, files, calculations the prototype fakes with fixed values, what happens when something fails or two people do the same thing, history of changes, privacy and keeping periods, management of basic data, hosting and going live. Say in why how you know, from the material.
 - setAside: what the prototype shows but the first version can do without, because nobody asked for it, it was said to be for later, it is decoration, or it repeats something. Go through the screens once more for this: a part that nobody mentions in what was said, and that no core point needs, belongs here. Give in what only the name of the thing, such as "Customer portal". Be strict: this is the stripping. But when only a part goes, name only that part: a stock count can go while choosing an item from the list stays, because an invoice needs it. What stays then stands in screens or hidden. Never put a thing here that the client called necessary. A thing stands in hidden or in setAside, never in both: what was said to be for later stands here. Give in instead, in one short sentence a client can read, what the first version does do on this point, in the words of the screen or hidden work it rests on, such as "The planner enters the hours by hand". Only when a screen or hidden point of yours covers it, or it was said; otherwise leave instead empty.
 - questions: only what the material does not settle and what changes what is built or how much work it is. A contradiction between the conversations and the prototype, or between two people, is always a question, with both places as evidence. At most 12. Ask about one subject once: when the same question goes for several things, name them all in one question. weight is high for at most four, the ones that move the amount of work the most, and those come first. proposal is the answer you would choose, written so that somebody can say yes to it. options holds 1 to 3 other short answers that are really different, without the proposal. why says in one sentence what depends on it.
@@ -139,7 +139,7 @@ ${ground(language)}
 - An Epic gives the client one result they would recognise. Its outcome says what they can do when it is finished. Usually 4 to 14 Epics.
 - A Story is one piece of work that can be delivered and shown on its own, through every layer: one screen or function with everything on it, one kind of data brought in from one system, or one link to a system. An experienced developer works on it for half a day to two days. Split only what surely takes longer than two days, first the simple version and then what comes on top.
 - The overview of one thing, its search and filters, its detail and its form are one Story together. One field, one setting, one message, a menu or a page for a wrong address is never a Story: it goes in the Story of the screen it stands on, or in the project setup. People have to be able to read the whole list in one go.
-- Build order: the project itself, its hosting and house style first, then signing in and rights, then the links and data others build on, then the rest in the order it builds on itself.
+- Build order: the project itself, its hosting and house style first, then how a new environment gets its first administrator, then signing in and rights, then the links and data others build on, then the rest in the order it builds on itself.
 - What no screen shows gets its own Story: a link to a system, writing to another system, mail, an import, rights. An uncertain link to a system first gets a research Story.
 - Cover every core point, every screen, every hidden point and every kept point by its id in covers. Name a core point on the Story that finishes it for the person it is for, never on one that only comes near it. A Story almost always covers something; only the project setup and hosting cover nothing.
 - What is set aside is no work, also when it has a screen. Make no Story for it. What another Story needs from it, such as choosing an item or the page with the details, is work: give that its Story, without the part that was set aside.
@@ -188,7 +188,7 @@ ${ground(language)}
 - The answers to the questions and what people said win over the prototype. When the prototype shows a list per week and the answer says per month, write per month, and never put the answer under outOfScope.
 - role, want and soThat complete the sentence "As a <role> I want <want>, so that <soThat>". soThat is what it is worth to that person, never a repetition of want. For technical work the role is whoever suffers when it is missing.
 - value.outcome: one sentence on what the client gains. basis is client only when the client said so in the context, else assumed.
-- acceptance: what a tester does and then sees, one check per entry, that two people read the same way. Take fields, statuses, filters, limits and texts from the prototype's files. Include what happens when it is empty, wrong or not allowed, and the check that rules out the cheap way out. 3 to 8 per Story, more only when the screen really holds more. Never a technical solution.
+- acceptance: what a tester does and then sees, one check per entry, that two people read the same way. Take fields, statuses, filters, limits and texts from the prototype's files. Include what happens when it is empty, wrong or not allowed, and the check that rules out the cheap way out. 3 to 8 per Story, more only when the screen really holds more. Never a technical solution. What is set aside gets no check, also no setting for it.
 - outOfScope: what somebody could reasonably expect here but does not get, and where it goes.
 - systems: the outside systems it touches, by name, such as an accounting package. Often there is none; then leave the list empty. The browser and a programming language are no outside systems.
 ${kindsLine}
@@ -234,14 +234,31 @@ export function factsText(facts: Fact[], most = 60_000): string {
   return lines.length ? `<said>\n${lines.join('\n')}\n</said>` : '';
 }
 
-/** What was found in the parts of a prototype that was too long for one question, screens first, every part with an equal share of `most` characters, and how many findings did not fit. */
-export function partsText(parts: { path: string; kind: string; what: string; quote: string }[][], most: number): { text: string; left: number } {
-  const share = Math.floor(most / Math.max(1, parts.length));
-  const lines = parts.flatMap(found => {
-    let room = share;
-    return [...found].sort((a, b) => Number(b.kind === 'screen') - Number(a.kind === 'screen')).map(({ path, kind, what, quote }) => `- [${kind}] ${what} (${evidenceLine([{ path, quote }])})`).filter(line => (room -= line.length + 1) >= 0);
+type Finding = { path: string; kind: string; what: string; quote: string };
+const lineOf = ({ path, kind, what, quote }: Finding, quoted = true) => `- [${kind}] ${what} (${evidenceLine([{ path, quote: quoted ? quote : '' }])})`;
+
+/**
+ * What was found in the parts of a prototype that was too long for one question, in at most `most` characters, and the findings that did not
+ * fit. When not everything fits, the quotes go first, those of screens last. Room that one part does not need goes to the others.
+ */
+export function partsText(parts: Finding[][], most: number): { text: string; left: Finding[] } {
+  const sorted = parts.map(found => [...found].sort((a, b) => Number(b.kind === 'screen') - Number(a.kind === 'screen')));
+  const ways: ((finding: Finding) => string)[] = [finding => lineOf(finding), finding => lineOf(finding, finding.kind === 'screen'), finding => lineOf(finding, false)];
+  const lengthOf = (found: Finding[], way: typeof ways[number]) => found.reduce((sum, finding) => sum + way(finding).length + 1, 0);
+  const way = ways.find(way => sorted.reduce((sum, found) => sum + lengthOf(found, way), 0) <= most) ?? ways[2];
+  const share = new Map<Finding[], number>();
+  let room = most;
+  [...sorted].sort((a, b) => lengthOf(a, way) - lengthOf(b, way)).forEach((found, index) => {
+    const mine = Math.min(lengthOf(found, way), Math.floor(room / (sorted.length - index)));
+    share.set(found, mine);
+    room -= mine;
   });
-  return { text: lines.length ? `What stands in the files that were read in parts:\n<found>\n${lines.join('\n')}\n</found>` : '', left: parts.flat().length - lines.length };
+  const left: Finding[] = [];
+  const lines = sorted.flatMap(found => {
+    let mine = share.get(found)!;
+    return found.flatMap(finding => { const line = way(finding); mine -= line.length + 1; if (mine >= 0) return [line]; left.push(finding); return []; });
+  });
+  return { text: lines.length ? `What stands in the files that were read in parts:\n<found>\n${lines.join('\n')}\n</found>` : '', left };
 }
 
 /** The essence with its ids, and what is set aside apart from what a person took back. */

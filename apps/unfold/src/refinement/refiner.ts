@@ -17,6 +17,7 @@ export type SourceFile = { path: string; origin: MaterialOrigin; kind: MaterialK
 const worthTelling = 5_000;
 const spotsAtOnce = 60;
 const spotsAlone = 10;
+const mostNamed = 40;
 const readByPeople = new Set(['essence', 'outline', 'placing', 'merging', 'stories', 'joining', 'revision', 'wish']);
 const figuresIn = (text: string) => (text.match(/\d+/g) ?? []).sort().join(' ');
 
@@ -500,8 +501,11 @@ export class Refiner {
       if (!(result.reason instanceof ModelError) || !unreadable.includes(result.reason.code)) throw result.reason;
       unread.push({ path: long[index].paths[0], why: `${long[index].label} was not read. ${result.reason.message}` });
     });
-    const found = partsText(inParts.map(result => result.status === 'fulfilled' ? result.value : []), Math.floor(this.settings.readChars / 2));
-    if (found.left) unread.push({ path: long[0].paths[0], why: `${found.left.toLocaleString('en-US')} smaller findings did not fit in one question. An administrator can raise refiner.readChars when the model takes more.` });
+    const found = partsText(inParts.map(result => result.status === 'fulfilled' ? result.value : []), Math.max(Math.floor(this.settings.readChars / 2), this.settings.readChars - whole.length - factsText(facts).length));
+    for (const path of new Set(found.left.map(finding => finding.path))) {
+      const mine = found.left.filter(finding => finding.path === path).map(({ what }) => what);
+      unread.push({ path, why: `Read, but not used, because it did not fit in one question. Look whether something here is missing: ${mine.slice(0, mostNamed).join(' ')}${mine.length > mostNamed ? ` And ${mine.length - mostNamed} more.` : ''}` });
+    }
     const text = [whole, found.text].filter(Boolean).join('\n\n');
     progress({ step: 'prototype', latest: '' });
     const pictures = files.filter(file => file.origin === 'prototype' && file.kind === 'picture');

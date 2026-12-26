@@ -19,6 +19,7 @@ import { comparePage, onlyIn } from '../public/core/refine-compare.js';
 import { refinerSettings } from '../src/config.ts';
 import { knownSecrets } from '../src/redaction.ts';
 import { wrongDutch } from '../src/refinement/dutch.ts';
+import { partsText } from '../src/refinement/prompts.ts';
 import { wrongWords } from '../src/refinement/words.ts';
 import { alike, gaps, pointsToDeliver, titled } from '../public/core/refine-scope.js';
 import { application, login, request } from './api-support.ts';
@@ -502,7 +503,7 @@ test('a prototype in one large page is read in parts, and a Story is written fro
   const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
   const dropped = await drop(id, 'index.html', page);
   assert.equal(dropped.status, 201);
-  assert.match(dropped.body.refinement.skipped[0].why, /^The page is read without 259,200 characters in very long lines/);
+  assert.match(dropped.body.refinement.skipped[0].why, /^Unfold reads [\d,]+ of the 2,\d{3},\d{3} characters of this page\. Left out: 840,0\d\d of styling; 1,199,\d{3} of pictures, fonts and other files inside it; 259,200 of very long lines, such as a library or data\.$/);
   await call('POST', `/${id}/read`);
   const refinement = await rested(id);
   assert.equal(refinement.failure, null);
@@ -1263,4 +1264,19 @@ test('a Dutch text with a word that does not exist is written again, and only ta
   const asked = model.asked.filter(({ name }) => name === 'mending');
   assert.equal(asked.length, 1);
   assert.match(asked[0].text, /1\. \(inplasssen\) "De klant krijgt 25 inplasssen"/);
+});
+
+test('findings of a long page share the room, lose their quotes first, and are named when they do not fit', () => {
+  const finding = (index: number, kind = 'rule') => ({ path: 'index.html', kind, what: `Finding ${index} about the work`, quote: 'words from the page '.repeat(5) });
+  const small = [finding(1)], large = Array.from({ length: 20 }, (_, index) => finding(index + 2, index === 19 ? 'screen' : 'rule'));
+  const whole = partsText([small, large], 100_000);
+  assert.deepEqual([whole.left, whole.text.split('\n').filter(line => line.includes('words from the page')).length], [[], 21]);
+  const tight = partsText([small, large], 2_000);
+  assert.deepEqual(tight.left, [], 'the room the small part does not need goes to the large one');
+  assert.match(tight.text, /Finding 21 about the work \([^)]*words from the page/, 'a screen keeps its words longest');
+  assert.doesNotMatch(tight.text, /Finding 5 about the work \([^)]*words from/);
+  const short = partsText([small, large], 700);
+  assert(short.left.length > 0 && short.left.length < 15);
+  assert(short.text.includes('Finding 1 ') && short.text.includes('Finding 21 '));
+  assert(short.text.length < 850);
 });
