@@ -67,13 +67,16 @@ const longestRest = 65_000;
 const wordsInARow = 6;
 
 /** The most tokens an answer to each kind of question gets at first. A gateway sets money aside for all of them while it answers, so a short answer must not hold the room of a long one. A kind that is not here gets all the room there is. */
-export const roomAtFirst: Readonly<Record<string, number>> = { facts: 16_000, quotes: 16_000, prototype: 16_000, placing: 16_000, pages: 16_000, merging: 16_000, holding: 16_000, splitting: 16_000, joining: 16_000, spelling: 16_000, mending: 16_000, revision: 16_000, wish: 16_000, stories: 24_000 };
+export const roomAtFirst: Readonly<Record<string, number>> = { facts: 16_000, quotes: 16_000, prototype: 16_000, placing: 16_000, pages: 16_000, merging: 16_000, holding: 16_000, splitting: 16_000, joining: 16_000, spelling: 16_000, mending: 16_000, heard: 16_000, revision: 16_000, wish: 16_000, stories: 24_000 };
 
 const retryAfterOf = (header: string | null): number => {
   if (!header) return 0;
   const milliseconds = /^\d+(\.\d+)?$/.test(header.trim()) ? Number(header) * 1000 : Date.parse(header) - Date.now();
   return Number.isFinite(milliseconds) ? Math.max(0, milliseconds) : 0;
 };
+
+/** The questions about what was said. They keep the model's own sampling, because it finds more that way than with a cooler one that writes better. */
+const asTheModelDoes = new Set(['facts', 'quotes', 'missed']);
 
 /** Why the gateway refused, for the log. A reason that repeats the material is left out, since the log is no place for what a client said. */
 export function loggedReason(body: string, question: Pick<StructuredQuestion, 'parts'>, secrets: readonly string[]): string {
@@ -308,6 +311,7 @@ export class StructuredModel {
         body: JSON.stringify({
           model: this.model, max_tokens: way.room, stream: true, stream_options: { include_usage: true },
           ...(this.settings.effort ? { reasoning_effort: this.settings.effort } : {}),
+          ...(asTheModelDoes.has(name) ? {} : { temperature: this.settings.temperature, top_p: this.settings.topP }),
           messages: [{ role: 'system', content: system + shape }, { role: 'user', content }],
           ...(way.schema ? { response_format: { type: 'json_schema', json_schema: { name, strict: true, schema } } } : {}),
         }),

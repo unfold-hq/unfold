@@ -1100,7 +1100,7 @@ test('what the client said about time and money is kept only with their own word
   await drop(id, 'planner.zip', zipOf(planner));
   await drop(id, 'talk.txt', 'Anna: we must be over before 1 May 2027. I had forty to fifty thousand in mind. Three percent of the orders gets lost.');
   const heard = (about: string, says: string, quote: string, more = {}, path = 'talk.txt') => ({ about, says, firm: false, date: '', from: 0, to: 0, evidence: [{ path, quote }], ...more });
-  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, heard: [
+  model.answers.heard = () => ({ heard: [
     heard('deadline', 'It has to work before 1 May 2027', 'before 1 May 2027', { firm: true, date: '2027-05-01', from: 5 }),
     heard('deadline', 'A day that does not exist', 'before 1 May 2027', { date: '2027-02-31' }),
     heard('budget', 'Forty to fifty thousand euros', 'forty to fifty thousand', { from: 50_000, to: 40_000 }),
@@ -1437,5 +1437,28 @@ test('findings of a long page share the room, lose their quotes first, and are n
 });
 
 test('the page for a wrong address is no screen, and a customer who does not exist is something else', () => {
-  assert.deepEqual(['Pagina niet gevonden', 'Page not found', '404', 'Not found page', 'Klant niet gevonden', 'Pagina Klanten'].map(isWrongAddress), [true, true, true, true, false, false]);
+  assert.deepEqual(['Pagina niet gevonden', 'Page not found', '404', 'Not found page', 'Klant niet gevonden', 'Pagina Klanten'].map(name => isWrongAddress(name)), [true, true, true, true, false, false]);
+  assert.deepEqual([isWrongAddress('Not found'), isWrongAddress('Lost', ['src/pages/not-found.tsx']), isWrongAddress('Lost', ['src/pages/not-found.tsx', 'src/App.tsx'])], [true, true, false]);
+});
+
+test('the sampling that is set goes along with every question but those about what was said', async () => {
+  const sent: Record<string, unknown>[] = [];
+  const answer = async (_: unknown, init?: RequestInit) => { sent.push(JSON.parse(String(init!.body))); return Response.json({ choices: [{ message: { content: '{}' }, finish_reason: 'stop' }] }); };
+  const ask = (more: object, name: string) => new StructuredModel({ ...settings('http://127.0.0.1:1/v1'), ...more }, { fetch: answer as typeof fetch }).ask({ name, system: 'x', parts: [{ text: 'x' }], schema: {} });
+  for (const name of ['facts', 'quotes', 'missed', 'heard', 'stories']) await ask({ temperature: 0.7, topP: 0.8 }, name);
+  await ask({}, 'stories');
+  assert.deepEqual(sent.map(({ temperature, top_p }) => [temperature, top_p]), [[undefined, undefined], [undefined, undefined], [undefined, undefined], [0.7, 0.8], [0.7, 0.8], [undefined, undefined]]);
+  assert.equal('temperature' in sent.at(-1)!, false);
+});
+
+test('a Story reads as one sentence when the model repeats its own words', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.answers.stories = async asked => { const { stories } = await plannerAnswers.stories(asked) as { stories: object[] }; return { stories: stories.map((entry, index) => ({ ...entry, role: 'Als planner', want: index ? 'Ik wil graag de lijst zien' : 'ik de lijst zie', soThat: 'zodat niemand wacht' })) }; };
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  await call('POST', `/${id}/write`, {});
+  const { stories } = await rested(id);
+  assert.deepEqual([stories[0].role, stories[0].want, stories[0].soThat], ['planner', 'dat ik de lijst zie', 'niemand wacht']);
 });

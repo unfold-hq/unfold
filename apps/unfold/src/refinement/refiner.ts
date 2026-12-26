@@ -5,7 +5,7 @@ import { isWrongAddress, pagePaths } from './pages.ts';
 import { pdfText } from './pdf.ts';
 import { wrongWords } from './words.ts';
 import { ModelError, type ModelPart, type ModelUse, type ModelWait, type StructuredModel } from './model.ts';
-import { aboutText, answersText, divisionText, heldText, holdingPrompt, holdingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, missedPrompt, joiningPrompt, joiningSchema, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, pagesPrompt, pagesSchema, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
+import { aboutText, answersText, divisionText, heldText, heardPrompt, heardSchema, holdingPrompt, holdingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, missedPrompt, joiningPrompt, joiningSchema, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, pagesPrompt, pagesSchema, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
 import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story, type Wish } from './types.ts';
 
 /** Data a Story counts on and no Story fills in, with the check that fills it in: on an existing Story, or as a Story of its own. */
@@ -222,7 +222,7 @@ function essenceOf(value: Json, sources: Sources): Essence {
   return {
     purpose: words(value.purpose, 1500), core: texts(value.core, 10),
     people: entries(value.people, 20).map(person => ({ name: words(person.name, 100), needs: words(person.needs) })).filter(person => person.name),
-    screens: entries(value.screens, 120).map(screen => ({ name: words(screen.name, 160), does: words(screen.does), evidence: sources.checked(screen.evidence) })).filter(screen => screen.name && !isWrongAddress(screen.name)).map((screen, index) => ({ id: `s-${index + 1}`, ...screen })),
+    screens: entries(value.screens, 120).map(screen => ({ name: words(screen.name, 160), does: words(screen.does), evidence: sources.checked(screen.evidence) })).filter(screen => screen.name && !isWrongAddress(screen.name, screen.evidence.map(({ path }) => path))).map((screen, index) => ({ id: `s-${index + 1}`, ...screen })),
     hidden: entries(value.hidden, 60).map(entry => ({ what: words(entry.what), why: words(entry.why), evidence: sources.checked(entry.evidence) })).filter(entry => entry.what && !setAside.some(aside => alike(aside.what, entry.what) >= 0.6 || sameWords(aside, entry))).map((entry, index) => ({ id: `h-${index + 1}`, ...entry })),
     setAside: setAside.map((entry, index) => ({ id: `x-${index + 1}`, ...entry })),
   };
@@ -292,12 +292,15 @@ export const blankStory = (id: string, epicId: string): Story => ({ id, epicId, 
 /** A title without the id a model puts in front of it. Empty when there is nothing else. */
 const titleOf = (value: unknown, most = 200) => words(value, most).replace(/^[\s([]*(?:st|e)-\d+\b[\])]*[\s:.,–—-]*/i, '');
 
+/** What a Story wants, as it reads after "I want", also when the model wrote those words itself. */
+const wantOf = (text: string) => text.replace(/^(?:ik wil(?: graag)?|i want)\s+/i, '').replace(/^ik\s+/i, 'dat ik ').replace(/^I\s+/, 'that I ');
+
 /** Reads what the model wrote for one Story: lengths bounded, places checked, and only ids that exist. A value counts as the client's own only when the words were found in the context. */
 export function storyBody(entry: Json, id: string, to: Known, sources: Sources): StoryBody {
   const evidence = sources.checked(entry.evidence);
   const value = entry.value && typeof entry.value === 'object' ? entry.value as Json : {};
   return {
-    title: titleOf(entry.title), role: words(entry.role, 120), want: words(entry.want), soThat: words(entry.soThat),
+    title: titleOf(entry.title), role: words(entry.role, 120).replace(/^(?:als|as an?)\s+/i, ''), want: wantOf(words(entry.want)), soThat: words(entry.soThat).replace(/^(?:zodat|so that)\s+/i, ''),
     value: { outcome: words(value.outcome), basis: value.basis === 'client' && sources.fromContext(evidence) ? 'client' : 'assumed' },
     kind: among(entry.kind, storyKinds, 'crud'), worth: among(entry.worth, storyWorths, 'should'), clarity: among(entry.clarity, storyClarities, 'partly'), size: among(entry.size, storySizes, 'normal'),
     acceptance: texts(entry.acceptance, 40), outOfScope: texts(entry.outOfScope, 12), systems: texts(entry.systems, 10, 80), covers: texts(entry.covers, 40, 20).filter(cover => to.covers.has(cover)),
@@ -522,6 +525,8 @@ export class Refiner {
     for (const [path, points] of baseless) unread.push({ path, why: `The model wrote this down but found no words for it here, so it is not used: ${points.join(' ')}` });
     for (const path of readOnce) unread.push({ path, why: 'Reading this again did not work, so a point may be missing.' });
     const facts = read.flatMap(result => result.status === 'fulfilled' ? result.value : []).map((fact, index) => ({ id: `f-${index + 1}`, ...fact }));
+    const heard = await this.heardIn(parts.filter(({ said }) => said).map(({ file, said }) => tagged(file.path, said!)), facts.filter(fact => fact.evidence.some(({ path }) => parts.some(({ file }) => file.path === path && file.kind !== 'text'))), about, refinement.language, sources, signal);
+    if (!heard) unread.push({ path: parts[0].file.path, why: 'The model could not say what was said here about dates and budget. Look at it yourself.' });
     progress({ step: long.length ? 'parts' : 'prototype', latest: '' });
     const inParts = await together(long, this.settings.parallel, async part => {
       const found = entries((await this.askOnce({ name: 'prototype', system: prototypePrompt(refinement.language), schema: prototypeSchema, signal, parts: [{ text: `${about}\n\nThe part: ${part.label}` }, { text: part.text }], onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); } })).found, 120);
@@ -570,7 +575,25 @@ export class Refiner {
     const { essence, unplaced } = await this.paged(first, files.filter(file => ofPages.includes(file.path)), [about, factsText(facts)].filter(Boolean).join('\n\n'), refinement.language, sources, progress, signal);
     for (const path of unplaced) unread.push({ path, why: 'The model gave this page no place. Look at it yourself, and add what is missing.' });
     progress({ done: of, latest: '' });
-    return { facts, essence, questions: questionsOf(value, sources), heard: heardOf(value, sources), unread: [...unread, ...cut] };
+    return { facts, essence, questions: questionsOf(value, sources), heard: heard ?? [], unread: [...unread, ...cut] };
+  }
+
+  /** Asks what the client said about time and money, over the words themselves, because a list of points loses a guess in passing. Undefined when the model could not answer. */
+  private async heardIn(said: string[], points: Fact[], about: string, language: string, sources: Sources, signal?: AbortSignal): Promise<Heard[] | undefined> {
+    const size = Math.min(partChars, this.settings.readChars);
+    const texts = [...said, ...points.length ? [factsText(points)] : []];
+    const groups: string[] = [];
+    for (const text of texts) {
+      if (groups.length && groups.at(-1)!.length + text.length <= size) groups[groups.length - 1] += `\n\n${text}`;
+      else groups.push(text);
+    }
+    const answers = await together(groups, this.settings.parallel, async group => heardOf(await this.askOnce({ name: 'heard', system: heardPrompt(language), schema: heardSchema, signal, room: 2500, parts: [{ text: about }, { text: group }] }), sources));
+    const found: Heard[] = [];
+    for (const answer of answers) {
+      if (answer.status === 'rejected') { if (answer.reason instanceof ModelError && unreadable.includes(answer.reason.code)) return undefined; throw answer.reason; }
+      for (const entry of answer.value) if (!found.some(other => other.about === entry.about && other.date === entry.date && other.evidence[0].quote === entry.evidence[0].quote)) found.push(entry);
+    }
+    return found;
   }
 
   /** Asks about the pages that no screen and nothing set aside points to, until each has its place. What the model leaves out twice comes back by name. */

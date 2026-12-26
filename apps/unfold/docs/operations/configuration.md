@@ -527,6 +527,8 @@ The model that reads a prototype and writes Stories (Refine). Absent, or in demo
 | `refiner.keyEnv` | string | `UNFOLD_REFINER_KEY` | UNFOLD_ environment variable holding Unfold's own virtual key; it must be set, and its budget at the gateway is the most refining can spend. |
 | `refiner.model` | string |  | Model the endpoint serves. A strong one: it reads a whole prototype at once. |
 | `refiner.effort` | one of `low`, `medium`, `high` |  | How long the model may think, sent as reasoning_effort. Leave it out for a model that does not take it. |
+| `refiner.temperature` | number, 0–2 |  | How freely the model words its answers, for everything but reading what was said, where its own default finds more. Leave it out for a model that does not take it, such as Claude. |
+| `refiner.topP` | number, 0.01–1 |  | Sent as top_p next to temperature, for the same questions. |
 | `refiner.readChars` | number, 10000–3000000 | `400000` | Characters of the prototype one question may hold; four are about one token. |
 | `refiner.outputTokens` | number, 2000–128000 | `32000` | Tokens one answer may use. |
 | `refiner.timeoutSeconds` | number, 30–3600 | `600` | How long one answer may take. |
@@ -538,6 +540,8 @@ The model that reads a prototype and writes Stories (Refine). Absent, or in demo
 | `refiner.others[].keyEnv` | string | `UNFOLD_REFINER_KEY` | UNFOLD_ environment variable holding Unfold's own virtual key; it must be set, and its budget at the gateway is the most refining can spend. |
 | `refiner.others[].model` | string |  | Model the endpoint serves. A strong one: it reads a whole prototype at once. |
 | `refiner.others[].effort` | one of `low`, `medium`, `high` |  | How long the model may think, sent as reasoning_effort. Leave it out for a model that does not take it. |
+| `refiner.others[].temperature` | number, 0–2 |  | How freely the model words its answers, for everything but reading what was said, where its own default finds more. Leave it out for a model that does not take it, such as Claude. |
+| `refiner.others[].topP` | number, 0.01–1 |  | Sent as top_p next to temperature, for the same questions. |
 | `refiner.others[].readChars` | number, 10000–3000000 | `400000` | Characters of the prototype one question may hold; four are about one token. |
 | `refiner.others[].outputTokens` | number, 2000–128000 | `32000` | Tokens one answer may use. |
 | `refiner.others[].timeoutSeconds` | number, 30–3600 | `600` | How long one answer may take. |
