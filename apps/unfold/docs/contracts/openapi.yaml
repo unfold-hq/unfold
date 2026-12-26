@@ -7175,7 +7175,7 @@ paths:
                   refused: { type: [object, 'null'], properties: { code: { type: string }, message: { type: string }, install: { type: [string, 'null'] } } }
                   addressRefused: { type: [string, 'null'], description: 'Why Unfold can add no repository from this GitLab, by its address alone: no HTTPS, a port of its own, an IP address or a private name. Connecting is then refused with `forge_address_refused`.' }
                   connections: { type: array, items: { type: object, required: [id, kind, instance, method, source, state, invalidReason, account, app, canMint], properties: { id: { type: string }, kind: { type: string }, instance: { type: string }, method: { type: string }, source: { type: string, enum: [runtime, static] }, state: { type: string }, invalidReason: { type: [string, 'null'] }, account: { type: [string, 'null'] }, app: { type: [string, 'null'], description: 'The GitHub App the connection was installed from.' }, canMint: { type: [boolean, 'null'], description: 'Whether Ploeg can mint a Run''s credential through the connection; null when Ploeg does not say.' } } } }
-                  accounts: { type: array, items: { type: object, required: [id, connection, account, state, createdAt, createdBy], properties: { id: { type: string }, connection: { type: string }, account: { type: [string, 'null'] }, group: { type: string, description: 'The GitLab group a service account was made in.' }, repository: { type: string, description: 'The one repository a service account was made for.' }, state: { type: string }, createdAt: { type: string }, createdBy: { type: string } } } }
+                  accounts: { type: array, items: { type: object, required: [id, connection, account, state, createdAt, createdBy], properties: { id: { type: string }, connection: { type: string }, account: { type: [string, 'null'] }, group: { type: string, description: 'The GitLab group a service account was made in.' }, repository: { type: string, description: 'The one repository a service account was made for.' }, reads: { type: array, items: { type: string }, description: 'The other private repositories the CI of that repository uses, which the account may read.' }, unread: { type: array, items: { type: string }, description: 'The ones it may not read, so that a person starts that CI in GitLab.' }, state: { type: string }, createdAt: { type: string }, createdBy: { type: string } } } }
                   repositories: { type: array, description: 'The repositories of this forge people added from the screen, oldest first, by their path on the forge.', items: { type: object, required: [id, repository, connection], properties: { id: { type: string }, repository: { type: string }, connection: { type: string } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -7266,7 +7266,7 @@ paths:
       tags: [Ploeg]
       operationId: connectGitlabRepository
       summary: 'Give one repository a GitLab account of its own'
-      description: 'Ploeg makes a GitLab service account that belongs to this repository alone, makes it Maintainer there and keeps only its token (Ploeg ADR-0203). A repository whose own account works is left alone, and a broken one is repaired under its own connection id. When agents reach the repository through a wider connection, Ploeg moves it to the new one and keeps its key. The approval stays usable for the next repository until `DELETE /api/onboarding/gitlab/approvals/{approval}`. 409 `approval_over` when nobody approved yet, or the approval ran out or was withdrawn; 409 `gitlab_flow_refused` when GitLab refuses the account: the person is no Maintainer, or GitLab is older than 18.11; 503 `ploeg_step_unavailable` while the pinned Ploeg does not serve it.'
+      description: 'Ploeg makes a GitLab service account that belongs to this repository alone, makes it Maintainer there and keeps only its token (Ploeg ADR-0203). When the CI of the repository uses files, components, clones or packages of other private repositories, and the person is an Owner of the top-level group, the account belongs to that group instead and may read those repositories, because GitLab starts a pipeline only for an account that can. A repository whose own account works is left alone, and a broken one is repaired under its own connection id. When agents reach the repository through a wider connection, Ploeg moves it to the new one and keeps its key. The approval stays usable for the next repository until `DELETE /api/onboarding/gitlab/approvals/{approval}`. 409 `approval_over` when nobody approved yet, or the approval ran out or was withdrawn; 409 `gitlab_flow_refused` when GitLab refuses the account: the person is no Maintainer, or GitLab is older than 18.11; 503 `ploeg_step_unavailable` while the pinned Ploeg does not serve it.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -7282,17 +7282,19 @@ paths:
                 repository: { type: string, maxLength: 512, description: 'Its path in GitLab, such as `acme/shop`.' }
       responses:
         '201':
-          description: '`{repository, connection, account, moved}`; never a token.'
+          description: '`{repository, connection, account, moved, reads, unread}`; never a token.'
           content:
             application/json:
               schema:
                 type: object
-                required: [repository, connection, account, moved]
+                required: [repository, connection, account, moved, reads, unread]
                 properties:
                   repository: { type: string }
                   connection: { type: string, description: 'The Ploeg connection of this repository.' }
                   account: { type: [string, 'null'], description: 'The GitLab account agents work as there.' }
                   moved: { type: boolean, description: 'Whether agents worked there through another connection until now.' }
+                  reads: { type: array, items: { type: string }, description: 'The other private repositories its CI uses, which the account may read.' }
+                  unread: { type: array, items: { type: string }, description: 'The ones it may not read, so that a person starts that CI in GitLab.' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }

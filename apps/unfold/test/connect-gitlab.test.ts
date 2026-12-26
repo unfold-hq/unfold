@@ -17,6 +17,7 @@ import { connectionApplication } from '../src/link-providers/gitlab.ts';
 import type { AppConfig } from '../src/types.ts';
 import { ensureIntegrationSchema } from '../src/integration-store.ts';
 import { application, login, request } from './api-support.ts';
+import { projectsOfCi } from '../src/gitlab-ci-files.ts';
 import { approvingGitlab, nextLook } from './approving-gitlab.ts';
 
 const serviceToken = `glpat-${randomBytes(16).toString('hex')}`;
@@ -661,7 +662,7 @@ test('one approval gives each chosen repository an account of its own, and is wi
   const given = async () => { const answer = await gitlab.approval(admin, id); assert(answer.state === 'approved'); return answer.repositories; };
   assert.deepEqual(await given(), ['acme/closed', 'acme/shop', 'acme/web/site'].map(path => ({ path, own: false, shared: false })));
   assert(fake.pages.some(search => search.includes('min_access_level=40')), 'a Maintainer of a repository is enough');
-  assert.deepEqual(await gitlab.connectRepository(admin, id, { repository: 'acme/shop' }), { repository: 'acme/shop', connection: 'gitlab-acme-shop', account: 'unfold-acme-shop', moved: false });
+  assert.deepEqual(await gitlab.connectRepository(admin, id, { repository: 'acme/shop' }), { repository: 'acme/shop', connection: 'gitlab-acme-shop', account: 'unfold-acme-shop', moved: false, reads: [], unread: [] });
   await assert.rejects(gitlab.connectRepository(admin, id, { repository: 'acme/closed' }), (error: Error) => /need to be Maintainer of it, and your GitLab needs version 18\.11/.test(error.message));
   await gitlab.connectRepository(admin, id, { repository: 'acme/web/site' });
   assert.deepEqual(sent, ['acme/shop', 'acme/closed', 'acme/web/site'].map(project => ({ state: flowState, token: ownerToken, project })));
@@ -674,6 +675,49 @@ test('one approval gives each chosen repository an account of its own, and is wi
   assert.deepEqual(fake.revoked.sort(), [ownerToken, `${ownerToken}-refresh`]);
   await assert.rejects(gitlab.connectRepository(admin, id, { repository: 'acme/shop' }), (error: { code?: string }) => error.code === 'approval_over');
   assert(!everyRow(store.db).includes(ownerToken));
+});
+
+const ciOfShop = {
+  merged_yaml: 'check:\n  script:\n  - git clone "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/acme/tools.git"\n  - npm config set "@acme:registry" "${CI_API_V4_URL}/projects/77/packages/npm/"\n  - git clone https://gitlab.example.com/acme/shop.git\n',
+  includes: [
+    { type: 'component', location: 'gitlab.example.com/acme/ci/parts/check@1.0.0', extra: {}, context_project: 'acme/shop' },
+    { type: 'local', location: 'templates/base.yml', extra: {}, context_project: 'acme/ci/parts' },
+    { type: 'file', location: 'open.yml', extra: { project: 'acme/open', ref: 'HEAD' }, context_project: 'acme/shop' },
+  ],
+};
+const asOwner = { group_access: { access_level: 50 }, project_access: null };
+const shopWithCi = [
+  { path_with_namespace: 'acme/shop', visibility: 'private', permissions: asOwner, lint: ciOfShop },
+  { path_with_namespace: 'acme/ci/parts', visibility: 'private', permissions: asOwner },
+  { path_with_namespace: 'acme/tools', visibility: 'private', permissions: asOwner },
+  { path_with_namespace: 'acme/packages', id: 77, visibility: 'private', permissions: asOwner },
+  { path_with_namespace: 'acme/open', visibility: 'public', permissions: asOwner },
+];
+
+test('the account of a repository may also read the private repositories its CI uses, when an Owner approves', async t => {
+  const { gitlab, fake, sent, admin } = await approving(t, { held: [] });
+  fake.projects = shopWithCi;
+  const id = await approvedFor(gitlab, fake, admin, ['acme']);
+  const reads = ['acme/ci/parts', 'acme/packages', 'acme/tools'];
+  const done = await gitlab.connectRepository(admin, id, { repository: 'acme/shop' });
+  assert.deepEqual([done.reads, done.unread], [reads, []]);
+  assert.deepEqual(sent, [{ state: flowState, token: ownerToken, project: 'acme/shop', reads }]);
+  assert.deepEqual((await gitlab.overview(admin)).accounts.map(entry => [entry.repository, entry.reads, entry.unread]), [['acme/shop', reads, undefined]]);
+});
+
+test('without an Owner the account reaches its repository alone, and Unfold says which CI files it may not read', async t => {
+  const { gitlab, fake, sent, admin } = await approving(t, { held: [] });
+  fake.projects = shopWithCi.filter(({ path_with_namespace: path }) => path !== 'acme/tools');
+  const id = await approvedFor(gitlab, fake, admin, []);
+  const done = await gitlab.connectRepository(admin, id, { repository: 'acme/shop' });
+  assert.deepEqual([done.reads, done.unread], [[], ['acme/ci/parts', 'acme/packages', 'acme/tools']]);
+  assert.deepEqual(sent, [{ state: flowState, token: ownerToken, project: 'acme/shop' }]);
+});
+
+test('a CI configuration names other projects by include, component, clone and package registry, and nothing else', () => {
+  assert.deepEqual(projectsOfCi(ciOfShop, 'acme/shop', 'gitlab.example.com').sort(), ['77', 'acme/ci/parts', 'acme/open', 'acme/tools']);
+  assert.deepEqual(projectsOfCi({ merged_yaml: 'a: https://github.com/acme/other.git https://gitlab.example.com/../x.git', includes: null }, 'acme/shop', 'gitlab.example.com'), []);
+  for (const nothing of [undefined, null, 'text', { includes: 7 }]) assert.deepEqual(projectsOfCi(nothing, 'acme/shop', 'gitlab.example.com'), []);
 });
 
 const shopTarget = { key: 'acme-shop', repository: 'acme/shop', connection: 'gitlab-acme', revision: 4, source: 'runtime' };

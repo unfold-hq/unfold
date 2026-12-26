@@ -105,6 +105,13 @@ test('a repository with its own account is one row, and only a connected one wit
   assert.match(show('gitlab', { ...own, connections: [connection({ state: 'invalid', invalidReason: 'credential_refused' })] }), /Connect acme\/shop again/);
 });
 
+test('a repository says which others its account reads for its CI, and which CI a person starts', () => {
+  const own = (more, state = {}) => ({ ...each, connections: [connection(state)], accounts: [account({ repository: 'acme/shop', ...more })], repositories: [added('r1', 'acme/shop')] });
+  assert.match(show('gitlab', own({ reads: ['acme/ci', 'acme/tools'] })), /Its CI uses acme\/ci and acme\/tools, so its account may read those too/);
+  assert.match(show('gitlab', own({ unread: ['acme/ci'] })), /Its CI uses acme\/ci, which its account may not read\. Unfold cannot start that CI/);
+  assert.doesNotMatch(show('gitlab', own({})), /Its CI uses/);
+});
+
 test('repositories that share an account are offered one of their own, and afterwards the shared one can go', () => {
   const sharing = { ...each, connections: [connection()], accounts: [account({ group: 'acme' })], repositories: [added('r1', 'acme/shop'), added('r2', 'acme/site')] };
   assert.match(show('gitlab', sharing), /Give each repository its own account[\s\S]*acme\/shop and acme\/site[\s\S]*data-action="forge-narrow"/);

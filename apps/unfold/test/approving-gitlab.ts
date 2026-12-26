@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import type { TestContext } from 'node:test';
 
 type Group = { full_path: string; name: string; archived?: boolean; marked_for_deletion_on?: string };
-type Project = { path_with_namespace: string; archived?: boolean; marked_for_deletion_on?: string };
+type Project = { path_with_namespace: string; archived?: boolean; marked_for_deletion_on?: string; id?: number; visibility?: string; permissions?: unknown; lint?: unknown };
 type Outcome = { status: number; data: Record<string, unknown> };
 
 /** What the person does at the GitLab a test stands in for: approve with a token, decline, or nothing yet. */
@@ -41,6 +41,9 @@ export async function approvingGitlab(t: TestContext): Promise<ApprovingGitlab> 
       const page = Number(url.searchParams.get('page'));
       return send({ status: 200, data: (url.pathname.endsWith('groups') ? fake.groups : fake.projects).slice((page - 1) * size, page * size) });
     }
+    const [, name, lint] = /^\/api\/v4\/projects\/([^/]+)(\/ci\/lint)?$/.exec(url.pathname) ?? [];
+    const project = name && fake.projects.find(entry => entry.path_with_namespace === decodeURIComponent(name) || String(entry.id) === name);
+    if (project && (!lint || project.lint)) return send({ status: 200, data: lint ? project.lint : project });
     send({ status: 404, data: {} });
   });
   server.listen(0, '127.0.0.1');

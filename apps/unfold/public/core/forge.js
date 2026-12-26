@@ -79,7 +79,7 @@ function repositoryChoice({ approved, chosen, query }) {
   const rows = found.slice(0, shownAtOnce).map(entry => repositoryCheck(entry, chosen)).join('');
   const count = chosen.length;
   const submit = button({ id: 'forge-repositories-connect', type: 'submit', label: count ? `Connect ${count} ${count === 1 ? 'repository' : 'repositories'}` : 'Connect', variant: 'primary', disabled: !count });
-  return `<p id="forge-repositories-ask">Choose the repositories agents may work in. Each gets a GitLab account of its own that reaches nothing else.</p>${repositories.length >= searchFrom ? findField('Find a repository', query) : ''}<form data-form="forge-repositories" class="connect-form"><div class="scope-picker" role="group" aria-labelledby="forge-repositories-ask">${rows ? `<ul class="scope-list" id="forge-choices">${rows}</ul>` : `<p class="scope-empty">No repository has “${escape(query.trim())}” in its name.</p>`}</div>${beyondShown(found)}<div class="connect-actions">${submit}${all}</div></form><p class="field-hint">You approved as ${escape(login)}.</p>${approveAgain(approved)}`;
+  return `<p id="forge-repositories-ask">Choose the repositories agents may work in. Each gets a GitLab account of its own that works nowhere else. If its CI uses files from other private repositories, the account may read those too.</p>${repositories.length >= searchFrom ? findField('Find a repository', query) : ''}<form data-form="forge-repositories" class="connect-form"><div class="scope-picker" role="group" aria-labelledby="forge-repositories-ask">${rows ? `<ul class="scope-list" id="forge-choices">${rows}</ul>` : `<p class="scope-empty">No repository has “${escape(query.trim())}” in its name.</p>`}</div>${beyondShown(found)}<div class="connect-actions">${submit}${all}</div></form><p class="field-hint">You approved as ${escape(login)}.</p>${approveAgain(approved)}`;
 }
 
 function groupChoice({ approved, query }) {
@@ -93,8 +93,9 @@ function groupChoice({ approved, query }) {
 
 function approvalWords(view, repairing) {
   const own = repairing && repositoryOf(view.data, repairing);
-  if (repairing) return { ask: own ? `Approve Unfold in GitLab as a Maintainer of ${escape(own)}. There is nothing to copy or paste.` : `Approve Unfold in GitLab as an Owner of ${escape(groupOf(view.data, repairing) || 'your group')}. There is nothing to copy or paste.`, what: `Unfold uses your approval once, to make a new token for <strong>${escape(accountOf(repairing))}</strong>, its own GitLab account. Then it withdraws the approval. Agents never work as you.` };
-  if (scopeOf(view) === 'repositories') return { ask: 'Approve Unfold in GitLab, then choose the repositories agents may work in. There is nothing to copy or paste.', what: 'Unfold uses your approval once, to make a GitLab account of its own in each repository you choose. That account reaches only that repository. Then Unfold withdraws the approval. Agents never work as you.' };
+  const approver = view.data.accounts.some(({ connection, reads }) => connection === repairing?.id && reads?.length) ? `an Owner of ${escape(own.split('/')[0])}` : `a Maintainer of ${escape(own)}`;
+  if (repairing) return { ask: own ? `Approve Unfold in GitLab as ${approver}. There is nothing to copy or paste.` : `Approve Unfold in GitLab as an Owner of ${escape(groupOf(view.data, repairing) || 'your group')}. There is nothing to copy or paste.`, what: `Unfold uses your approval once, to make a new token for <strong>${escape(accountOf(repairing))}</strong>, its own GitLab account. Then it withdraws the approval. Agents never work as you.` };
+  if (scopeOf(view) === 'repositories') return { ask: 'Approve Unfold in GitLab, then choose the repositories agents may work in. There is nothing to copy or paste.', what: 'Unfold uses your approval once, to make a GitLab account of its own in each repository you choose. That account works only in that repository. Then Unfold withdraws the approval. Agents never work as you.' };
   if (scopeOf(view) === 'group') return { ask: 'Approve Unfold in GitLab as an Owner. Then you choose the group it may reach.', what: 'Unfold uses your approval once, to make a GitLab account of its own that is Maintainer of that group. Then it withdraws the approval. Agents never work as you.' };
   return { ask: 'Approve Unfold in GitLab once, as an Owner. It then reaches every group you own, and there is nothing to copy or paste.', what: 'Unfold uses your approval once, to make a GitLab account of its own that is Maintainer of your groups. Then it withdraws the approval.' };
 }
@@ -209,11 +210,17 @@ function brokenConnection(view, connection) {
   return `${callout({ tone: 'danger', title, body: `<p>${escape(text)}</p>`, actions: reconnect })}${open ? card('forge-reconnect-title', `Reconnect ${nameOf(data, connection)}`, gitlabForm(view, { submit: 'Reconnect', repairing: connection })) : ''}`;
 }
 
+function ciNote(view, entry) {
+  const { reads = [], unread = [] } = view.data.accounts.find(({ connection }) => connection === entry.connection) ?? {};
+  const notes = [reads.length ? `Its CI uses ${andList(reads)}, so its account may read ${reads.length === 1 ? 'that one' : 'those'} too.` : '', unread.length ? `Its CI uses ${andList(unread)}, which its account may not read. Unfold cannot start that CI, so start it yourself in GitLab.` : ''].filter(Boolean);
+  return notes.map(note => `<p class="field-hint">${escape(note)}</p>`).join('');
+}
+
 function repositoryRow(view, entry) {
   const connection = connectionsOf(view.data).find(found => found.id === entry.connection);
   const paused = connection && !works(connection) ? badge({ tone: 'neutral', label: 'Paused', size: 'sm' }) : '';
   const remove = view.data.manage && view.data.served.connect === true ? `<div class="connect-list-actions">${iconButton({ icon: 'trash', label: `Remove ${entry.repository}`, size: 'sm', action: 'forge-remove', data: { repository: entry.id } })}</div>` : '';
-  return `<li class="connect-list"><div class="connect-list-main"><h3 class="connect-list-name">${escape(entry.repository)}</h3></div>${paused}${remove}</li>`;
+  return `<li class="connect-list"><div class="connect-list-main"><h3 class="connect-list-name">${escape(entry.repository)}</h3>${ciNote(view, entry)}</div>${paused}${remove}</li>`;
 }
 
 function repositoriesCard(view) {
