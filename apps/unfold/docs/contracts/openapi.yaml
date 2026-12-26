@@ -13285,7 +13285,7 @@ components:
             open: { type: array, items: { type: object } }
             assumed: { type: array, items: { type: object } }
             excludes: { type: array, items: { type: string } }
-            attention: { type: array, items: { type: object, required: [code], properties: { code: { enum: [answer_changed, approve_again, stories_waiting, every_story_open, hours_not_confirmed, hours_outdated, criteria_disagree, cut_finer, over_budget, after_deadline, earlier_date, outside_system, needs_dropped_story] } } } }
+            attention: { type: array, items: { type: object, required: [code], properties: { code: { enum: [answer_changed, approve_again, stories_waiting, every_story_open, mostly_groundwork, hours_not_confirmed, hours_outdated, criteria_disagree, cut_finer, over_budget, after_deadline, earlier_date, outside_system, needs_dropped_story] } } } }
     ProjectOutcome:
       type: object
       required: [project, links, problem]
