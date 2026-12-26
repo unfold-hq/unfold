@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 import { alike, asideOf, gaps, pointsToDeliver, quotePlace } from '../../public/core/refine-scope.js';
 import { pdfText } from './pdf.ts';
 import { ModelError, type ModelPart, type ModelUse, type StructuredModel } from './model.ts';
-import { aboutText, answersText, divisionText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, joiningPrompt, joiningSchema, storiesText, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
-import { storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story } from './types.ts';
+import { aboutText, answersText, divisionText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, joiningPrompt, joiningSchema, mergingPrompt, mergingSchema, storiesText, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
+import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story } from './types.ts';
 
 /** Data a Story counts on and no Story fills in, with the check that fills it in: on an existing Story, or as a Story of its own. */
 export type Unfilled = { what: string; usedBy: string; check: string } & ({ storyId: string } | { epicId: string; title: string; kind: Story['kind'] });
@@ -12,7 +12,7 @@ export type SourceFile = { path: string; origin: MaterialOrigin; kind: MaterialK
 /** How far a piece of model work is. `latest` is the last thing the model wrote down. */
 export type Progress = (state: { step?: string; done?: number; of?: number; latest?: string }) => void;
 /** What reading the material gives. */
-export type Reading = { facts: Fact[]; essence: Essence; questions: Question[]; unread: SkippedMaterial[] };
+export type Reading = { facts: Fact[]; essence: Essence; questions: Question[]; heard: Heard[]; unread: SkippedMaterial[] };
 /** What a Story says, without who decided what about it. */
 export type StoryBody = Pick<Story, 'title' | 'role' | 'want' | 'soThat' | 'value' | 'kind' | 'worth' | 'clarity' | 'size' | 'acceptance' | 'outOfScope' | 'systems' | 'covers' | 'evidence' | 'assumes' | 'dependsOn'>;
 export type RefinerSettings = { name: string; readChars: number; parallel: number };
@@ -25,6 +25,9 @@ const epicChars = 120_000;
 const partChars = 100_000;
 const mostParts = 40;
 const mostUnfilled = 12;
+const fewestToMerge = 8;
+const outside: readonly string[] = ['connection', 'sync', 'external-write', 'research'];
+const natureOf = ({ kind }: Pick<Story, 'kind'>) => outside.includes(kind) ? kind : 'inside';
 const unreadable = ['file_refused', 'bad_reply', 'cut_off', 'filtered', 'too_long'];
 type Json = Record<string, unknown>;
 /** What the model answered about the pieces of a reading that stopped, by a digest of each question, so going on asks only the rest. */
@@ -174,6 +177,20 @@ function questionsOf(value: Json, sources: Sources): Question[] {
     same.evidence = [...same.evidence, ...question.evidence.filter(place => !same.evidence.some(({ path, quote }) => path === place.path && quote === place.quote))].slice(0, 4);
   }
   return apart.map((question, index) => ({ id: `q-${index + 1}`, ...question, weight: index < mostHeavy ? question.weight : 'normal' }));
+}
+
+const centsOf = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1_000_000_000 ? Math.round(value * 100) : null;
+const dayOf = (value: unknown) => { const day = words(value, 10); return /^\d{4}-\d{2}-\d{2}$/.test(day) && new Date(`${day}T00:00:00Z`).toJSON()?.startsWith(day) ? day : ''; };
+/** What the client said about time and money. Only what stands in the context with its words is kept. */
+function heardOf(value: Json, sources: Sources): Heard[] {
+  return entries(value.heard, 12).flatMap(entry => {
+    const about = heardKinds.find(kind => kind === entry.about);
+    const says = words(entry.says, 400);
+    const evidence = sources.checked(entry.evidence).filter(place => place.quote && sources.fromContext([place]));
+    if (!about || !says || !evidence.length) return [];
+    const amounts = about === 'deadline' ? [] : [centsOf(entry.from), centsOf(entry.to)].filter(amount => amount !== null).sort((a, b) => a - b);
+    return [{ about, says, firm: entry.firm === true, date: about === 'deadline' ? dayOf(entry.date) : '', fromCents: amounts[0] ?? null, toCents: amounts.at(-1) ?? null, evidence }];
+  });
 }
 
 /** What a Refinement knows that a Story may point at. */
@@ -329,7 +346,7 @@ export class Refiner {
     const essence = essenceOf(value, sources);
     if (!essence.purpose || !(essence.screens.length + essence.hidden.length)) throw new ModelError('nothing_found', 'The model found nothing to build in this material. Check that the prototype itself is in it.');
     progress({ done: of, latest: '' });
-    return { facts, essence, questions: questionsOf(value, sources), unread: [...unread, ...cut] };
+    return { facts, essence, questions: questionsOf(value, sources), heard: heardOf(value, sources), unread: [...unread, ...cut] };
   }
 
   /** The prototype as one question holds it. What does not fit goes in parts of its own, so that no screen is missed because its file is long. */
@@ -380,7 +397,41 @@ export class Refiner {
       }
     }
     if (!stories.length) throw new ModelError('nothing_found', 'The model did not divide this into any work. Try again, or set a stronger model.');
-    return { epics, stories: await this.placed(refinement, epics, stories, progress, signal), files: toRead };
+    const all = await this.placed(refinement, epics, stories, progress, signal);
+    const merged = await this.merged(refinement, epics, all, toRead, progress, signal);
+    return { epics: epics.filter(epic => merged.some(story => story.epicId === epic.id)), stories: merged, files: toRead };
+  }
+
+  /** Joins Stories that the model cut too small. A Story takes over what the others in its group deliver and the files they need; work of another nature, such as writing to another system, stays apart. */
+  private async merged(refinement: Refinement, epics: Epic[], stories: Story[], toRead: Map<string, string[]>, progress: Progress, signal?: AbortSignal): Promise<Story[]> {
+    const active = stories.filter(story => story.state !== 'left_out');
+    if (active.length < fewestToMerge) return stories;
+    const points = pointsToDeliver(refinement.essence!).length;
+    progress({ step: 'merge', latest: '' });
+    let value: Json;
+    try {
+      value = await this.ask({
+        name: 'merging', system: mergingPrompt(refinement.language), schema: mergingSchema(active.map(story => story.id)), signal,
+        parts: [{ text: [essenceText(refinement.essence!), `The whole division, ${active.length} Stories for ${points} screens and hidden points:\n${divisionText(epics, stories)}`].join('\n\n') }],
+        onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
+      });
+    } catch (error) {
+      if (error instanceof ModelError && ['bad_reply', 'cut_off', 'filtered'].includes(error.code)) return stories;
+      throw error;
+    }
+    const all = new Map(stories.map(story => [story.id, story]));
+    const named = new Set<string>();
+    for (const group of entries(value.groups, 100)) {
+      const keep = all.get(words(group.keep, 20));
+      if (!keep || keep.state === 'left_out' || named.has(keep.id)) continue;
+      const others = [...new Set(texts(group.join, 4, 20))].flatMap(id => all.get(id) ?? []).filter(story => story.id !== keep.id && story.state !== 'left_out' && !named.has(story.id) && natureOf(story) === natureOf(keep));
+      if (!others.length) continue;
+      const together = [keep, ...others];
+      together.forEach(story => { named.add(story.id); all.delete(story.id); });
+      all.set(keep.id, { ...keep, title: words(group.title, 200) || keep.title, worth: storyWorths.find(worth => together.some(story => story.worth === worth)) ?? keep.worth, covers: [...new Set(together.flatMap(story => story.covers))] });
+      toRead.set(keep.id, [...new Set(together.flatMap(story => toRead.get(story.id) ?? []))].slice(0, 12));
+    }
+    return stories.flatMap(story => all.get(story.id) ?? []);
   }
 
   /** Has the model give every point that is in no Story a place. What it leaves out stays a gap that people see. */

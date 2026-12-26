@@ -98,3 +98,23 @@ test('the proposal keeps its styles to itself, because other pages have a .propo
   const styles = readFileSync(new URL('../public/styles/refine.css', import.meta.url), 'utf8');
   assert.deepEqual(styles.split('\n').filter(line => /(?<!\.refine-option)\.proposal\b/.test(line)), []);
 });
+
+test('the difference between the expected and the named amount says what it is for', () => assert.match(estimatePage(model()), /The [^<]*1.000 on top of that is for hours no developer looked at and what can still turn out differently\./));
+
+test('what the client said about time and money is taken over with one click, and says when it is used', () => {
+  const heard = [
+    { about: 'budget', says: 'Forty to fifty', firm: false, date: '', fromCents: 4_000_000, toCents: 5_000_000, evidence: [{ path: 'a.md', quote: 'forty, <fifty>' }] },
+    { about: 'deadline', says: 'Before May', firm: true, date: '2027-05-01', fromCents: null, toCents: null, evidence: [{ path: 'a.md', quote: 'first of May' }] },
+    { about: 'worth', says: 'A lot', firm: false, date: '', fromCents: null, toCents: null, evidence: [] },
+  ];
+  const shown = model(); shown.refinement.heard = heard;
+  const page = estimatePage(shown);
+  assert.match(page, /data-action="estimate-take"[^>]*data-field="budgetCents"[^>]*data-value="5000000"/);
+  assert.match(page, /data-field="deadlineOn"[^>]*data-value="2027-05-01"/);
+  assert.doesNotMatch(page, /data-field="yearlyWorthCents"/);
+  assert.match(page, /Budget, not settled yet/);
+  assert.match(page, /forty, &lt;fifty&gt;/);
+  shown.amount.choices.budgetCents = 5_000_000;
+  assert.match(estimatePage(shown), /Uses [^<]*50.000/);
+  assert.doesNotMatch(estimatePage(model()), /estimate-heard/);
+});

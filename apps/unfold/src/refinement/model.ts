@@ -1,3 +1,4 @@
+import { setTimeout } from 'node:timers/promises';
 import { cleanText, gatewayFailure } from '../ask/service.ts';
 import { replyObject } from '../run-health/judge.ts';
 import type { AppConfig } from '../types.ts';
@@ -39,6 +40,9 @@ const failure = (code: string, use?: ModelUse) => new ModelError(code, reasons[c
 const refusesSchema = /response_format|json_schema|structured output|schema/i;
 const refusesFiles = /\bfile\b|pdf|document|content type|content\[|image_url|unsupported|multimodal|vision/i;
 
+/** How long Unfold waits before it asks again after a failure that passes by itself. */
+export const retryWaits: readonly number[] = [2_000, 8_000];
+const passing: Record<string, number> = { rate_limited: 2, provider_error: 2, unreachable: 2, timeout: 1 };
 const wordsInARow = 6;
 
 /** Why the gateway refused, for the log. A reason that repeats the material is left out, since the log is no place for what a client said. */
@@ -85,31 +89,46 @@ async function streamed(response: Response, refused: (status: number, body: stri
  * Asks one model on an OpenAI-compatible `/chat/completions` endpoint for JSON of a given shape, with Unfold's own key,
  * whose budget the gateway holds. The answer is streamed, so a long one does not run into a proxy's time limit. An
  * endpoint that refuses a JSON schema gets the shape in words, one that refuses a picture or a PDF fails with
- * `file_refused`, and a reply that is not JSON is asked for once more. Every caller checks the values itself: the model's words are data.
+ * `file_refused`, and a reply that is not JSON is asked for once more. A busy or unreachable model is asked again after a few seconds, at most twice. Every caller checks the values itself: the model's words are data.
  */
 export class StructuredModel {
   readonly model: string;
   private readonly settings: NonNullable<AppConfig['refiner']>;
   private readonly key: () => string | undefined;
   private readonly fetch: typeof fetch;
+  private readonly waits: readonly number[];
 
-  constructor(settings: NonNullable<AppConfig['refiner']>, options: { key?: () => string | undefined; fetch?: typeof fetch } = {}) {
+  constructor(settings: NonNullable<AppConfig['refiner']>, options: { key?: () => string | undefined; fetch?: typeof fetch; waits?: readonly number[] } = {}) {
     this.settings = settings; this.model = settings.model;
     this.key = options.key ?? (() => process.env[settings.keyEnv]);
-    this.fetch = options.fetch ?? fetch;
+    this.fetch = options.fetch ?? fetch; this.waits = options.waits ?? retryWaits;
   }
 
   async ask(question: StructuredQuestion): Promise<StructuredAnswer> {
     const spent: ModelUse = { inputTokens: 0, outputTokens: 0 };
     const way = { schema: true };
     for (let attempt = 1; ; attempt += 1) {
-      const reply = await this.send(question, way);
+      const reply = await this.patiently(question, way, spent);
       spent.inputTokens += reply.use.inputTokens; spent.outputTokens += reply.use.outputTokens;
       const value = replyObject(reply.text);
       if (value && typeof value === 'object' && !Array.isArray(value)) return { value: value as Record<string, unknown>, use: spent };
       if (reply.finish === 'length') throw failure('cut_off', spent);
       if (reply.finish === 'content_filter') throw failure('filtered', spent);
       if (attempt === 2) throw failure('bad_reply', spent);
+    }
+  }
+
+  private async patiently(question: StructuredQuestion, way: { schema: boolean }, spent: ModelUse): Promise<Reply> {
+    for (let failed = 0; ; failed += 1) {
+      try { return await this.send(question, way); }
+      catch (error) {
+        if (!(error instanceof ModelError)) throw error;
+        spent.inputTokens += error.use.inputTokens; spent.outputTokens += error.use.outputTokens;
+        if (failed >= Math.min(passing[error.code] ?? 0, this.waits.length)) throw new ModelError(error.code, error.message, { ...spent });
+        console.error(JSON.stringify({ level: 'warn', event: 'refiner.asked_again', model: this.model, question: question.name, code: error.code, attempt: failed + 2 }));
+        try { await setTimeout(this.waits[failed], undefined, { signal: question.signal }); }
+        catch { throw new ModelError('stopped', 'You stopped this.', { ...spent }); }
+      }
     }
   }
 

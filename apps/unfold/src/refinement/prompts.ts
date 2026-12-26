@@ -1,5 +1,5 @@
 import type { Epic, Essence, Fact, Question, Refinement, Story } from './types.ts';
-import { storyClarities, storyKinds, storySizes, storyWorths } from './types.ts';
+import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths } from './types.ts';
 
 const text = { type: 'string' } as const;
 const listOf = (items: Record<string, unknown>) => ({ type: 'array', items });
@@ -20,12 +20,15 @@ export const essenceSchema = shape({
   hidden: listOf(shape({ what: text, why: text, evidence })),
   setAside: listOf(shape({ what: text, why: text, evidence })),
   questions: listOf(shape({ ask: text, why: text, proposal: text, options: listOf(text), weight: oneOf(['high', 'normal']), evidence })),
+  heard: listOf(shape({ about: oneOf(heardKinds), says: text, firm: { type: 'boolean' }, date: text, from: { type: 'number' }, to: { type: 'number' }, evidence })),
 });
 const idsOf = (ids: string[]) => ids.length ? listOf(oneOf(ids)) : listOf(text);
 /** The division of the work the model proposes before it writes any Story out, with the ids of the points it may name. */
 export const outlineSchema = (points: string[]) => shape({
   epics: listOf(shape({ title: text, outcome: text, stories: listOf(shape({ title: text, kind: oneOf(storyKinds), worth: oneOf(storyWorths), covers: idsOf(points), files: listOf(text) })) })),
 });
+/** Which Stories belong together in one, by their ids. */
+export const mergingSchema = (stories: string[]) => shape({ groups: listOf(shape({ keep: oneOf(stories), join: listOf(oneOf(stories)), title: text })) });
 /** Where the points go that no Story delivers yet: an existing Story by its id, or a new one with an empty id. */
 export const placingSchema = (points: string[], epics: string[]) => shape({ points: listOf(shape({ point: oneOf(points), story: text, epic: oneOf(epics), title: text, kind: oneOf(storyKinds), worth: oneOf(storyWorths) })) });
 const storyBody = (questions: string[]) => ({
@@ -75,13 +78,15 @@ Give:
 - hidden: what has to be built and no screen shows, or that the prototype only pretends. Go through all of these and name only those that apply here: signing in and rights per role, links to other systems and in which direction the data goes, bringing over existing data, mail and notices, documents such as PDFs, payments, files, calculations the prototype fakes with fixed values, what happens when something fails or two people do the same thing, history of changes, privacy and keeping periods, management of basic data, hosting and going live. Say in why how you know, from the material.
 - setAside: what the prototype shows but the first version can do without, because nobody asked for it, it was said to be for later, it is decoration, or it repeats something. Go through the screens once more for this: a part that nobody mentions in what was said, and that no core point needs, belongs here. Give in what only the name of the thing, such as "Customer portal". Be strict: this is the stripping. But when only a part goes, name only that part: a stock count can go while choosing an item from the list stays, because an invoice needs it. What stays then stands in screens or hidden. Never put a thing here that the client called necessary. A thing stands in hidden or in setAside, never in both: what was said to be for later stands here.
 - questions: only what the material does not settle and what changes what is built or how much work it is. A contradiction between the conversations and the prototype, or between two people, is always a question, with both places as evidence. At most 12. Ask about one subject once: when the same question goes for several things, name them all in one question. weight is high for at most four, the ones that move the amount of work the most, and those come first. proposal is the answer you would choose, written so that somebody can say yes to it. options holds 1 to 3 other short answers that are really different, without the proposal. why says in one sentence what depends on it.
+- heard: what the client said about time and money, only from what was said and always with that quote as evidence. about is deadline (when it has to work), budget (what they want to spend) or worth (what it costs or brings them now). says is that in one sentence. firm is true only when it was settled, false for an impression or a guess. date is the day as YYYY-MM-DD when the day, the month and the year follow from the material, otherwise empty. from and to are the lowest and highest amount in whole euros they named, both the same for one amount, and 0 when they named none. For worth, fill them only when they named an amount per year; give every other figure, such as a percentage or an amount per order, as an entry of its own with 0. Never compute, estimate or complete an amount. Leave the list empty when nobody spoke about it.
 - evidence: the file, by its exact path, and in quote the words copied letter for letter from it, at most 200 characters. For something said in the context, use the path and quote of that point. Leave quote empty when no words fit.`;
 
 /** The system text for dividing the work into Epics and Stories. */
 export const outlinePrompt = (language: string) => `You are the most experienced product owner of a software agency. You divide the work behind a prototype into Epics and Stories that a team can estimate and build.
 ${ground(language)}
 - An Epic gives the client one result they would recognise. Its outcome says what they can do when it is finished. Usually 4 to 14 Epics.
-- A Story is one piece of work that can be delivered and shown on its own, through every layer: one screen or function with its overview and detail, one kind of data brought in from one system, or one link to a system. Something an experienced developer finishes in a day or less, at most two. Split what is larger, first the simple version and then what comes on top, and put a small wish with the Story it belongs to.
+- A Story is one piece of work that can be delivered and shown on its own, through every layer: one screen or function with everything on it, one kind of data brought in from one system, or one link to a system. An experienced developer works on it for half a day to two days. Split only what surely takes longer than two days, first the simple version and then what comes on top.
+- The overview of one thing, its search and filters, its detail and its form are one Story together. One field, one setting, one message, a menu or a page for a wrong address is never a Story: it goes in the Story of the screen it stands on, or in the project setup. People have to be able to read the whole list in one go.
 - Build order: the project itself, its hosting and house style first, then signing in and rights, then the links and data others build on, then the rest in the order it builds on itself.
 - What no screen shows gets its own Story: a link to a system, writing to another system, mail, an import, rights. An uncertain link to a system first gets a research Story.
 - Cover every screen, every hidden point and every kept point by its id in covers. A Story almost always covers something; only the project setup and hosting cover nothing.
@@ -91,6 +96,14 @@ ${ground(language)}
 - kind: foundation (project setup, sign-in, roles), connection (the first link to an outside system), sync (bringing in one kind of data), crud (lists, details and forms), logic (rules and calculations), dashboard, external-write (changing something in another system), infrastructure (hosting, pipeline, monitoring), research (finding out, in a fixed time), engine (a parser, configurator or formula engine).
 - worth: must when the core does not work without it, should when it can come a little later, could for the rest. Be honest: not everything is a must.
 - files: the paths of the prototype the writer of this Story needs to read, at most 6.`;
+
+/** The system text for joining Stories that were cut too small. */
+export const mergingPrompt = (language: string) => `You are the most experienced product owner of a software agency. The work behind a prototype is divided into Stories, and some are cut too small. Too many small Stories make a list nobody reads and an estimate that is too high. Say which ones belong together.
+${ground(language)}
+- Join Stories that a developer builds in one go: the overview and the detail of the same thing, a form and its rules on the same screen, parts of one calculation, one field or message and the screen it stands on.
+- Do not join work on different things, or a link to another system with a screen. Never join so much that one Story surely takes more than two days.
+- keep: the id of the Story that stays, the largest part or the one that comes first. join: the ids that go into it, at most 4. title: what the whole does, as "the part: what changes".
+- Name every Story at most once. A Story that is right as it is does not belong in the answer.`;
 
 /** The system text for giving the points that no Story delivers a place. */
 export const placingPrompt = (language: string) => `You are the most experienced product owner of a software agency. The work behind a prototype is divided into Stories, and some points are in none of them. Without a place they are forgotten.

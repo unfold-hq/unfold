@@ -30,7 +30,7 @@ The large figure carries the risk: about eight in ten comparable projects cost l
 | Hours no developer looked at | A developer who gives the hours |
 | What can still turn out differently | Nothing: also confirmed work turns out differently |
 
-Next to it stands how many of the agency's own finished projects would have stayed inside the same margin, without the extra for open questions. Seven projects are few, so read it as a check and not as a guarantee. With a budget filled in, the page also says how many in ten comparable projects would stay inside that budget.
+Next to it stands how many of the agency's own finished projects would have stayed inside the same margin, without the extra for open questions. Seven projects are few, so read it as a check and not as a guarantee. One sentence says what the difference with the expected amount is for. With a budget filled in, the page also says how many in ten comparable projects would stay inside that budget.
 
 ## When it is too early to agree
 
@@ -41,6 +41,8 @@ Next to it stands how many of the agency's own finished projects would have stay
 | Not before the deadline | The date to agree to is after the deadline |
 | Settle a few things before you agree | A question is open, a Story is not approved yet, or somebody's hours are for an older text |
 | You can agree to this amount | None of these |
+
+What the client said about the deadline, the budget and what it is worth stands under **What you decide**, with their words. One click takes it over; nothing is filled in by itself. Of a range Unfold takes the most they want to spend and the least it is worth to them.
 
 A budget and a deadline can both be missed, and then both show. For a deadline the page gives the ways to still make it: more hours a week, an earlier start, or two steps with what fits before that day. **What to do first** is one list, each entry with what it does to the amount and the time. It also points out a text for the client that names an earlier day than the promised one.
 
