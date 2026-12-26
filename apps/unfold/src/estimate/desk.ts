@@ -3,7 +3,8 @@ import type { StorySheet } from '../refinement/types.ts';
 import { TaskError } from '../task-providers/shared.ts';
 import type { User } from '../types.ts';
 import { measure, readCalibration, readFinishedWork, readPace, readProof, type Calibration, type Proof } from './calibration.ts';
-import { estimate, offer, paybackMonths, type Estimate, type GivenHours, type Offer, type OfferAs, type Terms } from './estimate.ts';
+import { estimate, type Estimate, type GivenHours, type OfferAs, type Terms } from './estimate.ts';
+import { offer, paybackMonths, type Offer } from './offer.ts';
 import type { EstimateStore } from './store.ts';
 
 /** How the hours of a Tenant's estimates did on its own finished work: from history, and from hours a person gave. */

@@ -6,7 +6,8 @@ import { live } from '../core/live.js';
 import { plural } from '../core/format.js';
 import { clientQuestions, epicForm, epicsOpen, exportForm, failureNote, fileSheet, isWasteFolder, materialPage, openedStory, packFiles, questionsPage, readyStories, refineList, stepLinks, steps, storiesCsv, storiesMarkdown, storiesPage, storyBrief, storyForm, storyInput, updatedText, workNote } from '../core/refine.js';
 import { comparePage } from '../core/refine-compare.js';
-import { estimatePage, offerText, typedNumber } from '../core/refine-estimate.js';
+import { estimatePage, typedNumber } from '../core/refine-estimate.js';
+import { offerText } from '../core/refine-proposal.js';
 import { ticketsPage } from '../core/refine-tickets.js';
 import { noTickets, ticketsStep } from './refine-tickets.js';
 import { shell } from '../shell.js';
@@ -427,9 +428,15 @@ async function keepTerm(element) {
   await weigh({ [element.name]: euros === null ? null : Math.round(euros * 100) }).catch(error => notify(error.message, true));
 }
 async function copyOffer() {
-  const text = offerText(view.amount.offer, view.refinement.language);
+  const text = offerText(view.amount.offer, view.amount.payback, view.refinement.language);
   try { await navigator.clipboard.writeText(text); notify('Copied. Paste it in a mail to the client.'); }
   catch { download(fileName('txt').replace('-stories', '-estimate'), text); }
+}
+function printOffer() {
+  const shown = document.title;
+  document.title = view.refinement.name;
+  addEventListener('afterprint', () => { document.title = shown; }, { once: true });
+  print();
 }
 async function setRules(input) {
   try { await api(`/api/estimate-rules/${encodeURIComponent(view.refinement.tenant)}`, { method: 'PUT', body: JSON.stringify(JSON.parse(await input.files[0].text())) }); notify('Unfold now knows how you estimate.'); await loadAmount(); }
@@ -482,6 +489,7 @@ export default {
     'estimate-side': () => { view.side = view.side === 'client' ? 'agency' : 'client'; renderDetail(); },
     'estimate-as': ({ dataset: { as } }) => weigh({ offerAs: as }),
     'estimate-copy': copyOffer,
+    'estimate-print': printOffer,
     'refine-export': () => openPloegDialog(exportForm(view.refinement)),
     'refine-download': save,
     ...tickets.actions,
