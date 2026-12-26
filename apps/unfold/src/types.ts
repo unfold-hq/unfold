@@ -18,6 +18,9 @@ import type { AcceptanceCalendar } from './delivery-ledger.ts';
 import type { BillingSettings } from './billing-export.ts';
 import type { NotificationSettings } from './notify/settings.ts';
 
+/** A model that reads prototypes, with its limits. `name` is what people choose and see, `goesTo` where the material goes. */
+export type RefinerModel = { name?: string; goesTo?: string; baseUrl: string; keyEnv: string; model: string; effort?: 'low' | 'medium' | 'high'; readChars: number; outputTokens: number; timeoutSeconds: number; parallel: number };
+
 export type SessionStatus = 'queued' | 'running' | 'waiting_input' | 'exporting' | 'paused' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 export type RunStatus = 'queued' | 'running' | 'waiting_input' | 'completed' | 'failed' | 'cancelled' | 'paused';
 export type UserRole = 'admin' | 'operator' | 'viewer';
@@ -77,7 +80,7 @@ export type AppConfig = {
   /** What each Team pinned of the Work Kind expectations Run health judges against (RFC-0009), by Team and Work Kind. */
   judgement?: { teams: Record<string, { expectations: Record<string, { readMinutes?: number; firstChangeMinutes?: number; cycles?: number; verifyBeforeShip?: boolean }> }> };
   /** The model that reads a prototype and writes Stories: an OpenAI-compatible address, Unfold's own key named by `keyEnv`, whose budget the gateway holds, and how much is read, written and done at once. Absent, refining is off. */
-  refiner?: { baseUrl: string; keyEnv: string; model: string; effort?: 'low' | 'medium' | 'high'; readChars: number; outputTokens: number; timeoutSeconds: number; parallel: number };
+  refiner?: RefinerModel & { others?: RefinerModel[] };
   /** The decider the tripwire asks (RFC-0008): an OpenAI-compatible gateway, Unfold's own key named by `keyEnv`, and a cap on requests per minute. Absent, the tripwire is off. */
   decider?: { baseUrl: string; keyEnv: string; model: string; name: string; requestsPerMinute: number };
   cardThemes?: { directory?: string; assetQuotaMb: number; ai?: { baseUrl: string; model: string; keyEnv: string; maxTokens: number; timeoutMs: number; requestsPerHour: number } };

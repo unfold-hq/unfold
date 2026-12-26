@@ -2,7 +2,7 @@ import { defaultWorkspaceRetentionDays } from './runtime/retention.ts';
 import { readFileSync, existsSync, mkdirSync, chmodSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AppConfig, GitRewrite, Repository, Team, Placement, WorkspaceBackend } from './types.ts';
+import type { AppConfig, RefinerModel, GitRewrite, Repository, Team, Placement, WorkspaceBackend } from './types.ts';
 import { mcpHttpSettings } from './mcp-auth.ts';
 import { isAgentHostOriginPattern } from './ahp/upgrade-auth.ts';
 import { validateTaskSources } from './tasks.ts';
@@ -224,29 +224,49 @@ export function runHealthSettings(raw: unknown): NonNullable<AppConfig['runHealt
   return { judgeModels: models as string[] };
 }
 
+const refinerKeys = ['name', 'goesTo', 'baseUrl', 'keyEnv', 'model', 'effort', 'readChars', 'outputTokens', 'timeoutSeconds', 'parallel'];
+
+function refinerModel(raw: unknown, at: string, more: string[] = []): RefinerModel {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(`${at} must be an object`);
+  const value = raw as Record<string, unknown>;
+  for (const key of Object.keys(value)) if (![...refinerKeys, ...more].includes(key)) throw new Error(`${at}.${key} is not a setting; put the key in the environment variable keyEnv names`);
+  if (typeof value.baseUrl !== 'string') throw new Error(`${at}.baseUrl must be the OpenAI-compatible base URL, for example https://litellm.example/v1`);
+  const keyEnv = value.keyEnv ?? 'UNFOLD_REFINER_KEY';
+  if (typeof keyEnv !== 'string' || !/^UNFOLD_[A-Z0-9_]{1,100}$/.test(keyEnv)) throw new Error(`${at}.keyEnv must name a UNFOLD_ environment variable that holds Unfold’s own virtual key`);
+  if (typeof value.model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,127}$/.test(value.model)) throw new Error(`${at}.model must name a model the endpoint serves`);
+  if (value.effort !== undefined && !['low', 'medium', 'high'].includes(value.effort as string)) throw new Error(`${at}.effort must be low, medium or high`);
+  const said = (name: 'name' | 'goesTo', most: number) => {
+    const text = value[name];
+    if (text === undefined) return {};
+    if (typeof text !== 'string' || !text.trim() || text.length > most) throw new Error(`${at}.${name} must be a text of at most ${most} characters`);
+    return { [name]: text.trim() };
+  };
+  const key = process.env[keyEnv];
+  if (!key || key.length > 4096 || /[^\x21-\x7e]/.test(key)) throw new Error(`${at}.keyEnv names ${keyEnv}, which is not set to a valid key`);
+  if (process.env.LITELLM_MASTER_KEY && key === process.env.LITELLM_MASTER_KEY) throw new Error(`${at} must use its own virtual key with a budget, never the LiteLLM master key`);
+  const whole = (name: string, otherwise: number, least: number, most: number) => Math.floor(number(value[name], otherwise, least, most, `${at}.${name}`));
+  return {
+    ...said('name', 64), ...said('goesTo', 160), baseUrl: configuredUrl(value.baseUrl, `${at}.baseUrl`), keyEnv, model: value.model, ...(value.effort ? { effort: value.effort as 'low' | 'medium' | 'high' } : {}),
+    readChars: whole('readChars', 400_000, 10_000, 3_000_000), outputTokens: whole('outputTokens', 32_000, 2_000, 128_000), timeoutSeconds: whole('timeoutSeconds', 600, 30, 3600), parallel: whole('parallel', 4, 1, 12),
+  };
+}
+
 /**
  * Checks the `refiner` block that reads prototypes: an OpenAI-compatible base URL, the model, the `UNFOLD_` environment
  * variable holding Unfold's own virtual key (default `UNFOLD_REFINER_KEY`), which must be set and must not be the
- * gateway master key, and the limits of one question. Absent, or in the demo, nothing is read by a model.
+ * gateway master key, and the limits of one question. `others` holds more models of the same shape to choose from, each
+ * with a name of its own. Absent, or in the demo, nothing is read by a model.
  */
 export function refinerSettings(raw: unknown, mode: AppConfig['mode']): AppConfig['refiner'] {
   if (raw === undefined || mode === 'demo') return undefined;
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('refiner must be an object');
-  const value = raw as Record<string, unknown>;
-  for (const key of Object.keys(value)) if (!['baseUrl', 'keyEnv', 'model', 'effort', 'readChars', 'outputTokens', 'timeoutSeconds', 'parallel'].includes(key)) throw new Error(`refiner.${key} is not a setting; put the key in the environment variable keyEnv names`);
-  if (typeof value.baseUrl !== 'string') throw new Error('refiner.baseUrl must be the OpenAI-compatible base URL, for example https://litellm.example/v1');
-  const keyEnv = value.keyEnv ?? 'UNFOLD_REFINER_KEY';
-  if (typeof keyEnv !== 'string' || !/^UNFOLD_[A-Z0-9_]{1,100}$/.test(keyEnv)) throw new Error('refiner.keyEnv must name a UNFOLD_ environment variable that holds Unfold’s own virtual key');
-  if (typeof value.model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,127}$/.test(value.model)) throw new Error('refiner.model must name a model the endpoint serves');
-  if (value.effort !== undefined && !['low', 'medium', 'high'].includes(value.effort as string)) throw new Error('refiner.effort must be low, medium or high');
-  const key = process.env[keyEnv];
-  if (!key || key.length > 4096 || /[^\x21-\x7e]/.test(key)) throw new Error(`refiner.keyEnv names ${keyEnv}, which is not set to a valid key`);
-  if (process.env.LITELLM_MASTER_KEY && key === process.env.LITELLM_MASTER_KEY) throw new Error('refiner must use its own virtual key with a budget, never the LiteLLM master key');
-  const whole = (name: string, otherwise: number, least: number, most: number) => Math.floor(number(value[name], otherwise, least, most, `refiner.${name}`));
-  return {
-    baseUrl: configuredUrl(value.baseUrl, 'refiner.baseUrl'), keyEnv, model: value.model, ...(value.effort ? { effort: value.effort as 'low' | 'medium' | 'high' } : {}),
-    readChars: whole('readChars', 400_000, 10_000, 3_000_000), outputTokens: whole('outputTokens', 32_000, 2_000, 128_000), timeoutSeconds: whole('timeoutSeconds', 600, 30, 3600), parallel: whole('parallel', 4, 1, 12),
-  };
+  const first = refinerModel(raw, 'refiner', ['others']);
+  const { others = [] } = raw as { others?: unknown };
+  if (!Array.isArray(others) || others.length > 7) throw new Error('refiner.others must be a list of at most 7 models');
+  const models = [first, ...others.map((other, index) => refinerModel(other, `refiner.others[${index}]`))];
+  const names = models.map(({ name, model }) => name ?? model);
+  const twice = names.find((name, index) => names.indexOf(name) !== index);
+  if (twice) throw new Error(`refiner names ${twice} twice; give each model a name of its own`);
+  return { ...first, ...(others.length ? { others: models.slice(1) } : {}) };
 }
 
 /**

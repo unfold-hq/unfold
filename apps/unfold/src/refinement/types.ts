@@ -61,17 +61,17 @@ export type RefinementStage = 'material' | 'questions' | 'stories';
 /** What the model is doing now: how many parts are done out of how many, and the last thing it wrote down. */
 export type RefinementWork = { kind: 'read' | 'write' | 'revise'; startedAt: string; done: number; of: number; step: string; latest: string; storyId: string };
 /** Why the last piece of model work stopped, in words a person can act on. */
-export type RefinementFailure = { kind: RefinementWork['kind']; code: string; message: string; at: string };
-/** What the model calls of a Refinement used, as the gateway counted it. */
-export type RefinementUse = { calls: number; inputTokens: number; outputTokens: number };
+export type RefinementFailure = { kind: RefinementWork['kind']; code: string; message: string; at: string; kept?: number };
+/** What the model calls of a Refinement used, as the gateway counted it, and how long the model work took. */
+export type RefinementUse = { calls: number; inputTokens: number; outputTokens: number; seconds?: number };
 
-/** The material of one prototype on its way to approved Stories, with everything people decided about it. `readAt` is when the model last read the material; what was added later is not in the Stories. */
+/** The material of one prototype on its way to approved Stories, with everything people decided about it. `readAt` is when the model last read the material; what was added later is not in the Stories. `reader` is the name of the model that was chosen for it, and `sameAs` the first Refinement of the same material, when this one was made to compare models. `languageFrom` says whether the language follows the material or somebody chose it. */
 export type Refinement = {
   id: string; tenant: string; projectId: string; name: string; client: string; language: string; brief: string;
   stage: RefinementStage; work: RefinementWork | null; failure: RefinementFailure | null;
   materials: Material[]; skipped: SkippedMaterial[]; unread: SkippedMaterial[];
   facts: Fact[]; essence: Essence | null; questions: Question[]; epics: Epic[]; stories: Story[];
-  readAt: string; model: string; use: RefinementUse; example: boolean;
+  readAt: string; model: string; reader?: string; sameAs?: string; languageFrom?: 'material' | 'person'; use: RefinementUse; example: boolean;
   createdAt: string; createdBy: string; updatedAt: string; updatedBy: string;
 };
 
@@ -82,5 +82,12 @@ export type StorySheet = {
   refinement: Pick<Refinement, 'id' | 'name' | 'client' | 'language' | 'projectId' | 'updatedAt'>;
   essence: Essence | null; epics: Epic[]; stories: SheetStory[]; questions: Question[]; waiting: number;
 };
+/** A model a person can choose to read with, and where the material goes then. */
+export type Reader = { name: string; goesTo: string };
+/** One of several Refinements of the same material, as the comparison shows it. */
+export type RefinementRun = Pick<Refinement, 'id' | 'model' | 'readAt' | 'use'> & {
+  reader: string; working: boolean; failed: boolean; screens: string[]; hidden: string[]; setAside: string[]; questions: { ask: string; heavy: boolean }[];
+  epics: { title: string; stories: string[] }[]; checks: number; approved: number; missing: string[]; unread: number;
+};
 /** A Refinement in a list. */
-export type RefinementSummary = Pick<Refinement, 'id' | 'name' | 'client' | 'projectId' | 'stage' | 'example' | 'updatedAt' | 'updatedBy'> & { working: boolean; failed: boolean; openQuestions: number; stories: number; approved: number; mayEdit: boolean };
+export type RefinementSummary = Pick<Refinement, 'id' | 'name' | 'client' | 'projectId' | 'stage' | 'example' | 'updatedAt' | 'updatedBy'> & { reader: string; working: boolean; failed: boolean; openQuestions: number; stories: number; approved: number; mayEdit: boolean };

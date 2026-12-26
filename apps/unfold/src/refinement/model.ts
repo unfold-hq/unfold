@@ -1,4 +1,4 @@
-import { gatewayFailure } from '../ask/service.ts';
+import { cleanText, gatewayFailure } from '../ask/service.ts';
 import { replyObject } from '../run-health/judge.ts';
 import type { AppConfig } from '../types.ts';
 
@@ -29,6 +29,7 @@ const reasons: Record<string, string> = {
   filtered: 'The model withheld its answer under its content rules.',
   timeout: 'The model took too long, so Unfold stopped waiting. Try again.',
   provider_error: 'The model failed to answer. Try again in a minute.',
+  refused: 'The model gateway refused what Unfold asked, so trying again does not help. An administrator must check the setting of this model; the reason is in the log of Unfold.',
   unreachable: 'The model could not be reached. Try again in a minute; if it keeps failing, an administrator must check the address.',
   bad_reply: 'The model answered with something Unfold cannot use, twice. Try again, or set a stronger model.',
   file_refused: 'The model does not take this kind of file.',
@@ -38,11 +39,23 @@ const failure = (code: string, use?: ModelUse) => new ModelError(code, reasons[c
 const refusesSchema = /response_format|json_schema|structured output|schema/i;
 const refusesFiles = /\bfile\b|pdf|document|content type|content\[|image_url|unsupported|multimodal|vision/i;
 
+const wordsInARow = 6;
+
+/** Why the gateway refused, for the log. A reason that repeats the material is left out, since the log is no place for what a client said. */
+export function loggedReason(body: string, question: Pick<StructuredQuestion, 'parts'>, secrets: readonly string[]): string {
+  let said = body;
+  try { const { error, message } = JSON.parse(body); said = String(error?.message ?? message ?? (typeof error === 'string' ? error : body)); } catch {}
+  const words = cleanText(said, 500, secrets).split(/\s+/).filter(Boolean);
+  const material = question.parts.map(part => 'text' in part ? part.text : '').join(' ').split(/\s+/).join(' ');
+  const repeats = words.some((_, start) => start + wordsInARow <= words.length && material.includes(words.slice(start, start + wordsInARow).join(' '))) || words.some(word => word.length >= 60);
+  return repeats ? 'The reason repeats the material, so it is not logged.' : words.join(' ');
+}
+
 type Reply = { text: string; finish: string | null; use: ModelUse };
 
 const tokens = (usage: any): ModelUse => ({ inputTokens: Number(usage?.prompt_tokens) || 0, outputTokens: Number(usage?.completion_tokens) || 0 });
 
-async function streamed(response: Response, onText?: (soFar: string) => void): Promise<Reply> {
+async function streamed(response: Response, refused: (status: number, body: string, use: ModelUse) => ModelError, onText?: (soFar: string) => void): Promise<Reply> {
   const reply: Reply = { text: '', finish: null, use: { inputTokens: 0, outputTokens: 0 } };
   const take = (line: string) => {
     if (!line.startsWith('data:')) return;
@@ -50,7 +63,7 @@ async function streamed(response: Response, onText?: (soFar: string) => void): P
     if (!data || data === '[DONE]') return;
     let event: any;
     try { event = JSON.parse(data); } catch { return; }
-    if (event.error) throw failure(gatewayFailure(Number(event.error.code) || 500, data), reply.use);
+    if (event.error) throw refused(Number(event.error.code) || 500, data, reply.use);
     if (event.usage) reply.use = tokens(event.usage);
     const choice = event.choices?.[0];
     if (typeof choice?.finish_reason === 'string') reply.finish = choice.finish_reason;
@@ -105,7 +118,7 @@ export class StructuredModel {
       const response = await this.post(question, way);
       if (response.ok) {
         try {
-          if (response.headers.get('content-type')?.includes('text/event-stream')) return await streamed(response, question.onText);
+          if (response.headers.get('content-type')?.includes('text/event-stream')) return await streamed(response, (status, body, use) => this.refused(question, status, body, use), question.onText);
           const data = await response.json() as any;
           const choice = data?.choices?.[0];
           return { text: typeof choice?.message?.content === 'string' ? choice.message.content : '', finish: choice?.finish_reason ?? null, use: tokens(data?.usage) };
@@ -113,9 +126,16 @@ export class StructuredModel {
       }
       const body = await response.text().catch(() => '');
       if (response.status === 400 && way.schema && refusesSchema.test(body)) { way.schema = false; continue; }
-      if ([400, 404, 415, 422, 500, 501].includes(response.status) && question.parts.some(part => !('text' in part)) && refusesFiles.test(body)) throw failure('file_refused');
-      throw failure(gatewayFailure(response.status, body));
+      if ([400, 404, 415, 422, 500, 501].includes(response.status) && question.parts.some(part => !('text' in part)) && refusesFiles.test(body)) throw this.refused(question, response.status, body, undefined, 'file_refused');
+      throw this.refused(question, response.status, body);
     }
+  }
+
+  private refused(question: StructuredQuestion, status: number, body: string, use?: ModelUse, known?: string): ModelError {
+    const read = gatewayFailure(status, body);
+    const code = known ?? (read === 'provider_error' && status >= 400 && status < 500 ? 'refused' : read);
+    console.error(JSON.stringify({ level: 'error', event: 'refiner.refused', model: this.model, question: question.name, status, code, reason: loggedReason(body, question, [this.key() ?? '']) }));
+    return failure(code, use);
   }
 
   private lost(error: unknown, signal?: AbortSignal): Error {

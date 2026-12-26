@@ -18,7 +18,7 @@ const named = (query: URLSearchParams) => query.get('name') ?? '';
 
 const routes: [RegExp, Partial<Record<string, Handler>>][] = [
   [/^\/api\/refinements$/, {
-    GET: (desk, { user }) => ({ status: 200, body: { refinements: desk.list(user), reads: desk.reads } }),
+    GET: (desk, { user }) => ({ status: 200, body: { refinements: desk.list(user), reads: desk.reads, readers: desk.readers } }),
     POST: async (desk, { user, body }) => { const refinement = desk.create(user, await body()); return { ...changed(refinement, 201), location: `/api/refinements/${refinement.id}` }; },
   }],
   [/^\/api\/refinements\/([^/]+)$/, {
@@ -33,7 +33,8 @@ const routes: [RegExp, Partial<Record<string, Handler>>][] = [
     DELETE: (desk, { user, query }, [id]) => changed(desk.removeFile(user, id, named(query))),
   }],
   [/^\/api\/refinements\/([^/]+)\/notes$/, { POST: async (desk, { user, body }, [id]) => changed(await desk.addText(user, id, await body()), 201) }],
-  [/^\/api\/refinements\/([^/]+)\/read$/, { POST: (desk, { user }, [id]) => changed(desk.read(user, id), 202) }],
+  [/^\/api\/refinements\/([^/]+)\/read$/, { POST: async (desk, { user, body }, [id]) => changed(desk.read(user, id, await body()), 202) }],
+  [/^\/api\/refinements\/([^/]+)\/again$/, { POST: async (desk, { user, body }, [id]) => { const refinement = desk.again(user, id, await body()); return { ...changed(refinement, 202), location: `/api/refinements/${refinement.id}` }; } }],
   [/^\/api\/refinements\/([^/]+)\/write$/, { POST: async (desk, { user, body }, [id]) => changed(desk.write(user, id, await body()), 202) }],
   [/^\/api\/refinements\/([^/]+)\/refresh$/, { POST: (desk, { user }, [id]) => changed(desk.refresh(user, id), 202) }],
   [/^\/api\/refinements\/([^/]+)\/stop$/, { POST: async (desk, { user }, [id]) => changed(await desk.stop(user, id)) }],

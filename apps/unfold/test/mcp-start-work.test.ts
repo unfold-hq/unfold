@@ -48,8 +48,8 @@ test('a start names an agent the way people do, and leaves it to the Team when i
 });
 
 test('the confirmation says what the agents get besides the brief, and what bounds the money', () => {
-  assert.equal(startExtras(project()), ' The agents also get the goal and brief of the project and its files (terms.md).');
-  assert.equal(startExtras(project({ files: [] })), ' The agents also get the goal and brief of the project.');
+  assert.equal(startExtras(project()), ' The agents also get what the project tells every agent and its files (terms.md).');
+  assert.equal(startExtras(project({ files: [] })), ' The agents also get what the project tells every agent.');
   assert.equal(startExtras(null), '');
   assert.equal(startSpend('delivery', cap, 3, false), "Its Runs spend from Team delivery's budget, at most $3.00 for one attempt, as the project sets. Ploeg starts no Run for Team delivery that would take its spend this day (UTC) over $20.00, and $12.50 of that is left until 2026-12-26 00:00 UTC.");
   assert.equal(startSpend('delivery', null, 3, false), "Its Runs spend from Team delivery's budget, at most $3.00 for one attempt, as the project sets.");
@@ -106,7 +106,7 @@ test('unfold_start_work states the exact start, starts it once the person agrees
   const { posted, call } = served(offered());
   const asked = await call('unfold_start_work', work);
   const { message } = asked.inputRequests.confirm_action.params;
-  assert.equal(message, `Start "Round half up" in example/order-service with Team delivery, for the project Checkout? Ploeg queues it and the Team's agents work on it. ${startSpend('delivery', cap, 3, false)} The agents also get the goal and brief of the project and its files (terms.md). Brief: Make totals round half up.`);
+  assert.equal(message, `Start "Round half up" in example/order-service with Team delivery, for the project Checkout? Ploeg queues it and the Team's agents work on it. ${startSpend('delivery', cap, 3, false)} The agents also get what the project tells every agent and its files (terms.md). Brief: Make totals round half up.`);
   assert.equal(posted.length, 0, 'asking starts nothing');
 
   const refused = await call('unfold_start_work', { ...work, brief: 'Delete everything.' }, accept(asked.requestState));

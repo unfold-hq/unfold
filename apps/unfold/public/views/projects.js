@@ -3,6 +3,7 @@ import { api, unauthorized, uploadRefusal } from '../core/api.js';
 import { $, renderHtml, notify } from '../core/dom.js';
 import { button } from '../core/ui.js';
 import { live } from '../core/live.js';
+import { readDeliveryForm } from '../core/project-delivery.js';
 import { projectBody, projectDetail, projectFailure, projectFileError, projectForm, projectList, projectProblems, projectTeams, projectValues } from '../core/projects.js';
 import { linkOwnAccount } from '../core/own-account.js';
 import { updateLanguage, updateSheet } from '../core/project-update.js';
@@ -179,7 +180,7 @@ function keepDraft(element) {
   if (!view.editing) return;
   const data = new FormData(element.form);
   const text = name => String(data.get(name) ?? '');
-  view.editing.values = { name: text('name'), goal: text('goal'), brief: text('brief'), team: text('team'), agent: text('agent'), budget: text('budget') };
+  view.editing.values = { name: text('name'), goal: text('goal'), brief: text('brief'), team: text('team'), agent: text('agent'), budget: text('budget'), delivery: readDeliveryForm(data) };
   view.drafts.set(view.editing.project.id, view.editing.values);
 }
 

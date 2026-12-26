@@ -517,6 +517,8 @@ The model that reads a prototype and writes Stories (Refine). Absent, or in demo
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
+| `refiner.name` | string |  | Name people choose the model by. Without it they see the model. |
+| `refiner.goesTo` | string |  | Where the material goes with this model, in words for the people who choose it, such as: Our own server, nothing leaves the building. |
 | `refiner.baseUrl` | string |  | OpenAI-compatible base URL, such as https://litellm.example/v1. |
 | `refiner.keyEnv` | string | `UNFOLD_REFINER_KEY` | UNFOLD_ environment variable holding Unfold's own virtual key; it must be set, and its budget at the gateway is the most refining can spend. |
 | `refiner.model` | string |  | Model the endpoint serves. A strong one: it reads a whole prototype at once. |
@@ -525,6 +527,17 @@ The model that reads a prototype and writes Stories (Refine). Absent, or in demo
 | `refiner.outputTokens` | number, 2000–128000 | `32000` | Tokens one answer may use. |
 | `refiner.timeoutSeconds` | number, 30–3600 | `600` | How long one answer may take. |
 | `refiner.parallel` | number, 1–12 | `4` | Questions asked at the same time. |
+| `refiner.others` | list of object (at most 7 entries) |  | More models people can choose from, each with a name and usually a key of its own. |
+| `refiner.others[].name` | string |  | Name people choose the model by. Without it they see the model. |
+| `refiner.others[].goesTo` | string |  | Where the material goes with this model, in words for the people who choose it, such as: Our own server, nothing leaves the building. |
+| `refiner.others[].baseUrl` | string |  | OpenAI-compatible base URL, such as https://litellm.example/v1. |
+| `refiner.others[].keyEnv` | string | `UNFOLD_REFINER_KEY` | UNFOLD_ environment variable holding Unfold's own virtual key; it must be set, and its budget at the gateway is the most refining can spend. |
+| `refiner.others[].model` | string |  | Model the endpoint serves. A strong one: it reads a whole prototype at once. |
+| `refiner.others[].effort` | one of `low`, `medium`, `high` |  | How long the model may think, sent as reasoning_effort. Leave it out for a model that does not take it. |
+| `refiner.others[].readChars` | number, 10000–3000000 | `400000` | Characters of the prototype one question may hold; four are about one token. |
+| `refiner.others[].outputTokens` | number, 2000–128000 | `32000` | Tokens one answer may use. |
+| `refiner.others[].timeoutSeconds` | number, 30–3600 | `600` | How long one answer may take. |
+| `refiner.others[].parallel` | number, 1–12 | `4` | Questions asked at the same time. |
 
 ### `runHealth`
 
