@@ -111,7 +111,7 @@ export function runChecks(root, { cspViolations = [] } = {}) {
     const box = element.getBoundingClientRect();
     const inline = element.localName === 'a' && getComputedStyle(element).display === 'inline';
     if ((box.width < 24 || box.height < 24) && !inline && !spaced(element, box)) add(failures, 'target-size', element, `${Math.round(box.width)}×${Math.round(box.height)}px, under 24×24 and too close to another target`);
-    else if (box.height < 44 && !element.matches('a.lv-row, summary.lv-move-head, input')) add(warnings, 'target-size', element, `${Math.round(box.height)}px tall, under 44`);
+    else if (box.height < 44 && !element.matches('input')) add(warnings, 'target-size', element, `${Math.round(box.height)}px tall, under 44`);
     if (!name(element)) add(failures, 'name', element, 'no accessible name');
   }
   for (const svg of root.querySelectorAll('svg')) {

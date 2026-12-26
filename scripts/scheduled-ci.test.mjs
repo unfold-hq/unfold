@@ -135,8 +135,8 @@ test('the CVE budget\'s until dates and the OpenVEX statements\' Expires phrases
 });
 
 test('a feature flag with a removal date is listed with what fails after it, and one without a date is not', () => {
-  const registry = JSON.stringify({ flags: { 'now.loop': { metadata: { kind: 'release', expires: '2027-03-01' } }, 'audit.export': { metadata: { kind: 'permission' } } } });
-  assert.deepEqual(flagExpiries(registry), [{ file: 'apps/unfold/src/flag-registry.json', date: '2027-03-01', what: 'the feature flag `now.loop` reaches its removal date, and from the day after `npm run check` fails and nothing merges' }]);
+  const registry = JSON.stringify({ flags: { 'now.clear-page': { metadata: { kind: 'release', expires: '2027-03-01' } }, 'audit.export': { metadata: { kind: 'permission' } } } });
+  assert.deepEqual(flagExpiries(registry), [{ file: 'apps/unfold/src/flag-registry.json', date: '2027-03-01', what: 'the feature flag `now.clear-page` reaches its removal date, and from the day after `npm run check` fails and nothing merges' }]);
 });
 
 test('only dates within thirty days, or already passed, are due', () => {
@@ -177,7 +177,7 @@ function fixtureRepository(t, secretsPage = '### `A_ID`\n\n- **Ends:** never\n')
   writeFileSync(join(directory, '.github/workflows/on_push.yml'), "name: Push\n\non:\n  push:\n");
   writeFileSync(join(directory, 'apps/unfold/ops/security/cve-budgets.yaml'), 'images:\n  unfold-agent:\n    until: 2027-01-31\n');
   writeFileSync(join(directory, 'apps/unfold/ops/vex/statements/agent.openvex.json'), JSON.stringify({ statements: [{ vulnerability: { name: 'CVE-9' }, impact_statement: 'Expires 2027-01-02' }] }));
-  writeFileSync(join(directory, 'apps/unfold/src/flag-registry.json'), JSON.stringify({ flags: { 'now.loop': { metadata: { expires: '2027-01-18' } } } }));
+  writeFileSync(join(directory, 'apps/unfold/src/flag-registry.json'), JSON.stringify({ flags: { 'now.clear-page': { metadata: { expires: '2027-01-18' } } } }));
   return directory;
 }
 
@@ -197,7 +197,7 @@ test('the weekly overview opens its issue the first time and lists what needs at
   assert.match(created.body.body, /\*\*\[Workflow\] On Nightly\*\* \(`on_nightly\.yml`\): \[failure\]\(https:\/\/run\/n\) on 2026-12-20/);
   assert.match(created.body.body, /\[#12\]\(https:\/\/pr\/12\) chore\(deps\): update all \(20 days\)/);
   assert.match(created.body.body, /2027-01-02: 1 OpenVEX statement needs a re-review \(CVE-9\)/);
-  assert.match(created.body.body, /2027-01-18: the feature flag `now\.loop` reaches its removal date/);
+  assert.match(created.body.body, /2027-01-18: the feature flag `now\.clear-page` reaches its removal date/);
   assert.doesNotMatch(created.body.body, /2027-01-31/, 'a date 41 days out is not due yet');
 });
 

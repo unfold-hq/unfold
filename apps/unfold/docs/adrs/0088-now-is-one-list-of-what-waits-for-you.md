@@ -75,4 +75,6 @@ The page uses the same records, buttons and counts as the other layouts. Ploeg a
 
 ## More Information
 
+**Update, 2026-12-26.** `now.loop` and `now.fleet` left Unfold ([ADR 0090](0090-an-unfinished-part-leaves-unfold-with-its-code.md)), so this flag excludes nothing any more. Up next and the hand-off sheet of the loop are on this page.
+
 [ADR 0087](0087-the-work-item-page-answers-what-waits-for-you-and-whether-it-is-good.md) did the same for the Work Item page. [ADR 0056](0056-a-person-snoozes-rows-on-their-own-now-and-nothing-shared-changes.md) describes Snooze, which works here too.

@@ -30,7 +30,6 @@ import { announcesTripwire, tripwireCheckLabel } from '../core/tripwire.js';
 import { correctDialogMarkup, correctionProblem } from '../core/correction.js';
 import { takeControlDialogMarkup, takeControlOffer } from '../core/take-over.js';
 import { answerAlerts } from '../core/off-course.js';
-import { tracksRangeEvent } from '../core/time-cursor.js';
 import { laterChanges, laterChangesNote } from '../core/look-first.js';
 import { undoStart } from '../core/undo.js';
 import { linkOwnAccount } from '../core/own-account.js';
@@ -48,9 +47,9 @@ const transcriptInterval = 4000;
 const healthInterval = 30_000;
 const transcriptPages = 10;
 const transcriptPanel = /^work-run-transcript-([1-9][0-9]{0,19})$/;
-const work = { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), stickyObserver: null, savedTeam: false, pickLane: null, card: null, cardRequest: 0, stream: null, streamRequest: 0, streamZoom: 'all', tracksRange: null, trace: null, traceRequest: 0, traceBusy: false, traceResult: null, context: null, contextRequest: 0, contextBusy: false, contextResult: null, asks: null, askRequest: 0, linked: null, linkedRequest: 0, actions: null, actionsRequest: 0, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, tab: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, landing: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: 0, routineBusy: false, routineFire: null };
+const work = { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), stickyObserver: null, savedTeam: false, pickLane: null, card: null, cardRequest: 0, stream: null, streamRequest: 0, streamZoom: 'all', trace: null, traceRequest: 0, traceBusy: false, traceResult: null, context: null, contextRequest: 0, contextBusy: false, contextResult: null, asks: null, askRequest: 0, linked: null, linkedRequest: 0, actions: null, actionsRequest: 0, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: 0, routineBusy: false, routineFire: null };
 
-onForget(() => Object.assign(work, { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, stream: null, streamRequest: work.streamRequest + 1, streamZoom: 'all', tracksRange: null, trace: null, traceRequest: work.traceRequest + 1, traceBusy: false, traceResult: null, context: null, contextRequest: work.contextRequest + 1, contextBusy: false, contextResult: null, asks: null, askRequest: work.askRequest + 1, linked: null, linkedRequest: work.linkedRequest + 1, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, tab: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, landing: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: work.routinesRequest + 1, routineBusy: false, routineFire: null }));
+onForget(() => Object.assign(work, { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, stream: null, streamRequest: work.streamRequest + 1, streamZoom: 'all', trace: null, traceRequest: work.traceRequest + 1, traceBusy: false, traceResult: null, context: null, contextRequest: work.contextRequest + 1, contextBusy: false, contextResult: null, asks: null, askRequest: work.askRequest + 1, linked: null, linkedRequest: work.linkedRequest + 1, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: work.routinesRequest + 1, routineBusy: false, routineFire: null }));
 
 const laneOfState = { needs_human: 'needs_human', stale: 'stale', awaiting_review: 'awaiting_review', leased: 'leased', queued: 'queued', done: 'closed', withdrawn: 'closed' };
 const laneFor = item => laneOfState[item?.state] || 'open';
@@ -100,7 +99,6 @@ function model() {
     userId: state.bootstrap?.user?.id,
     userName: state.bootstrap?.user?.name,
     session: onePage() ? sessionParts(sessionOf(work.detailId)?.id) : null,
-    workTab: work.tab?.id === work.detailId ? work.tab.value : null,
     logFilter: work.logFilter?.id === work.detailId ? work.logFilter.value : 'all',
     intentMode: work.intent?.id === work.detailId ? work.intent.value : null,
     trackerUrl: state.ploeg?.trackerUrl,
@@ -114,7 +112,6 @@ function model() {
     flags: flagValues(),
     publisher: Boolean(state.bootstrap?.deliveryPublisher),
     streamZoom: work.streamZoom,
-    tracksRange: work.tracksRange?.id === work.detailId ? work.tracksRange.range : null,
     trace: work.trace?.id === work.detailId ? work.trace.data : null,
     traceBusy: work.traceBusy,
     traceResult: work.traceResult?.id === work.detailId ? work.traceResult : null,
@@ -134,7 +131,6 @@ function model() {
     lookFirst: work.lookFirst?.id === work.detailId ? work.lookFirst : null,
     wording: work.wording?.id === work.detailId ? work.wording : null,
     tripwire: work.tripwire?.id === work.detailId ? work.tripwire : null,
-    landingHistory: work.landing && work.landing.team === state.ploegDetail?.item?.team ? work.landing.runs : null,
     actions: work.actions?.id === work.detailId ? work.actions.data : null,
     userRole: state.bootstrap?.user?.role,
     takeOverBusy: work.takeOverBusy,
@@ -180,9 +176,7 @@ function renderWork() {
   const logScroll = new Map([...document.querySelectorAll('#app [data-run-log]')].map(element => [element.dataset.runLog, { top: element.scrollTop, pinned: element.scrollHeight - element.scrollTop - element.clientHeight < 24 }]));
   const transcriptScroll = new Map([...document.querySelectorAll('#app [data-run-transcript]')].map(element => [element.dataset.runTranscript, { top: element.scrollTop, pinned: element.scrollHeight - element.scrollTop - element.clientHeight < 24 }]));
   renderHtml(shell(workMarkup(current), shellOptions(current)), { keepTyped: true });
-  if (current.detail && current.flags['work.clear-page'] === true) exposed('work.clear-page', { screen: 'work', workItemId: current.detail.item.id });
-  else if (current.detail && current.flags['work.unified'] === true) exposed('work.unified', { screen: 'work', workItemId: current.detail.item.id });
-  else if (current.detail) exposed('work.live-view', { screen: 'work', workItemId: current.detail.item.id });
+  if (current.detail) exposed('work.clear-page', { screen: 'work', workItemId: current.detail.item.id });
   for (const element of document.querySelectorAll('#app details[id]')) if (open.has(element.id)) element.open = open.get(element.id);
   for (const element of document.querySelectorAll('#app [data-run-log]')) { const kept = logScroll.get(element.dataset.runLog); element.scrollTop = !kept || kept.pinned ? element.scrollHeight : kept.top; }
   for (const element of document.querySelectorAll('#app [data-run-transcript]')) { const kept = transcriptScroll.get(element.dataset.runTranscript); element.scrollTop = !kept || kept.pinned ? element.scrollHeight : kept.top; }
@@ -192,7 +186,6 @@ function renderWork() {
   loadUnreadLookFirst();
   loadUnreadWording();
   loadUnreadTripwire();
-  loadLandingHistory();
   const list = $('.work-list-pane .work-list');
   if (list && listTop) list.scrollTop = listTop;
   if (target && (!document.activeElement || document.activeElement === document.body)) (document.querySelector(target) || (target.includes('ploeg-refresh') ? $('[data-action="ploeg-refresh"][data-id="toolbar"]') : null))?.focus({ preventScroll: true });
@@ -201,7 +194,7 @@ function renderWork() {
   followSession();
 }
 
-const onePage = () => enabled('work.unified') || enabled('work.clear-page');
+const onePage = () => enabled('work.clear-page');
 
 function sessionOf(workItemId) {
   if (!workItemId) return null;
@@ -220,15 +213,10 @@ function followSession() {
 
 function showEvidence() {
   const fold = document.getElementById(`wp-session-${work.detailId}`);
-  if (fold) { fold.open = true; fold.scrollIntoView({ block: 'start', behavior: motion() }); return; }
-  const radio = document.querySelector('#app .lv-desk-radio.is-evidence');
-  if (!radio) return;
-  radio.checked = true;
-  work.tab = { id: work.detailId, value: 'evidence' };
-  radio.closest('.lv-desk-main')?.scrollIntoView({ block: 'start', behavior: motion() });
+  if (!fold) return;
+  fold.open = true;
+  fold.scrollIntoView({ block: 'start', behavior: motion() });
 }
-
-function keepTab(element) { work.tab = { id: work.detailId, value: element.value }; }
 
 function keepLogFilter(element) {
   work.logFilter = { id: work.detailId, value: element.value };
@@ -240,8 +228,6 @@ function keepIntent(element) { work.intent = { id: work.detailId, value: element
 
 function openRun(run) {
   for (let parent = run.parentElement?.closest('details'); parent; parent = parent.parentElement?.closest('details')) parent.open = true;
-  const log = run.closest('.lv-desk-main')?.querySelector('.lv-desk-radio.is-log');
-  if (log && !log.checked) { log.checked = true; work.tab = { id: work.detailId, value: 'log' }; }
   run.open = true;
 }
 
@@ -403,14 +389,6 @@ async function loadStream(id, { fresh = false } = {}) {
   work.stream = { id, data: stream, signature: next };
   if (visible() && !state.ploegDetailLoading) renderWork();
 }
-
-function zoomTracks(range) {
-  if (!work.detailId) return;
-  work.tracksRange = range ? { id: work.detailId, range } : null;
-  renderWork();
-}
-
-if (globalThis.window) window.addEventListener(tracksRangeEvent, event => { if (visible()) zoomTracks(event.detail); });
 
 function zoomStream(button) {
   const zoom = button.dataset.id === 'agents' ? 'agents' : 'all';
@@ -884,10 +862,7 @@ const openLogRuns = () => [...document.querySelectorAll('#app details[data-log-r
 
 function followedTranscripts() {
   if (enabled('work.clear-page')) return [...new Set([...openLogRuns(), ...runningRuns().slice(-1)])];
-  const open = openTranscriptPanels();
-  if (!enabled('work.live-view') && !enabled('work.unified')) return open;
-  const running = runningRuns().at(-1);
-  return running && !open.includes(running) ? [...open, running] : open;
+  return openTranscriptPanels();
 }
 
 function transcriptIsLive(runId) {
@@ -993,7 +968,7 @@ async function pollRunHealth() {
   return true;
 }
 
-const drawsCourse = () => onePage() || flagValues()['work.live-view'] === true || runningRuns().length > 0;
+const drawsCourse = () => onePage() || runningRuns().length > 0;
 const courseStamp = () => (state.ploegDetail?.runs || []).map(run => `${run.id}:${run.state}`).join(' ');
 const courseShape = entry => JSON.stringify([(entry.data?.runs || []).map(run => [run.runId, run.share, run.trend, run.points.length, run.problems.length, run.reason, run.judgements.length, (run.alerts || []).map(alert => [alert.problem, alert.endedAt])]), entry.data?.reading, entry.data?.judging]);
 
@@ -1125,21 +1100,6 @@ async function loadTripwire() {
 function loadUnreadTripwire() {
   if (!visible() || !work.detailId || String(state.ploegDetail?.item?.id) !== String(work.detailId)) return;
   if (work.tripwire?.id !== work.detailId) void loadTripwire();
-}
-
-const landingAge = 10 * 60 * 1000;
-
-function loadLandingHistory() {
-  const team = String(state.ploegDetail?.item?.id) === String(work.detailId) ? state.ploegDetail?.item?.team : '';
-  if (!visible() || !team || !state.ploegDetail.runs?.some(run => run.state === 'running' && run.writes)) return;
-  if (work.landing?.team === team && (work.landing.busy || Date.now() - work.landing.at < landingAge)) return;
-  const entry = { team, runs: work.landing?.team === team ? work.landing.runs : null, at: Date.now(), busy: true };
-  work.landing = entry;
-  void api(`/api/ploeg/runs?${new URLSearchParams({ team, state: 'finished', outcome: 'pr_opened' })}`).then(page => {
-    if (work.landing !== entry) return;
-    entry.runs = page.runs || [];
-    if (visible()) renderWork();
-  }, () => {}).finally(() => { entry.busy = false; });
 }
 
 async function pollTripwire() {
@@ -1771,7 +1731,7 @@ function motion() {
 function jumpToRun(button) {
   const run = document.getElementById(`work-run-${button.dataset.id}`);
   if (!run) return;
-  track(button.closest('.lv-fp') ? 'work.run_opened_from_flight' : 'work.run_opened');
+  track('work.run_opened');
   openRun(run);
   run.scrollIntoView({ block: 'start', behavior: motion() });
   run.querySelector('summary')?.focus({ preventScroll: true });
@@ -1865,7 +1825,6 @@ export default {
     'work-brief': () => toggleBrief(),
     'work-run': jumpToRun,
     'work-stream-zoom': zoomStream,
-    'work-tracks-whole': () => zoomTracks(null),
     'work-run-logs-retry': retryRunLogs,
     'work-run-log-level': setLogLevel,
     'work-run-log-toggle': toggleLogDisplay,
@@ -1903,8 +1862,7 @@ export default {
   inputs: { '[data-run-log-search]': searchRunLog },
   changes: {
     '#ploeg-team': changeTeam,
-    '#app .lv-unified .lv-desk-radio': keepTab,
-    '#app .lv-unified .lv-intent-radio, #app .wp .lv-intent-radio': keepIntent,
+    '#app .wp .lv-intent-radio': keepIntent,
     '#app .wp .wp-filter-radio': keepLogFilter,
   },
   keys: [workKeys],

@@ -1,4 +1,4 @@
-/** The clear Now page: turning it on under Labs turns the loop off, the headline equals the Now badge, no Work Item stands on the page twice, only the first row has the primary button, the rest opens on request, a row opens and closes on its arrow and keeps the focus, a fold stays open after a reload, h opens the hand-off sheet, and nothing widens the page at 390px. */
+/** The clear Now page: turning it on under Labs, the headline equals the Now badge, no Work Item stands on the page twice, only the first row has the primary button, the rest opens on request, a row opens and closes on its arrow and keeps the focus, a fold stays open after a reload, h opens the hand-off sheet, and nothing widens the page at 390px. */
 export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
@@ -7,16 +7,13 @@ export async function run({ app, page, assert, screenshot }) {
     await page.getByRole('group', { name: `${name}: your choice` }).getByRole('button', { name: label, exact: true }).click();
   };
   await page.setViewportSize({ width: 1440, height: 1040 });
-  await choose('The loop on Now', 'On');
-  await page.getByText(/On for you · Your choice: on/).first().waitFor();
   await choose('Clear Now page', 'On');
-  await page.waitForFunction(() => document.querySelector('[role="group"][aria-label="The loop on Now: your choice"] [aria-pressed="true"]')?.textContent.trim() === 'Off');
+  await page.getByText(/On for you · Your choice: on/).first().waitFor();
 
   await page.goto(`${origin}/#now`);
   const clear = page.locator('.nc');
   await clear.locator('[data-now-row]').first().waitFor();
   await page.locator('.boot').first().waitFor({ state: 'detached' });
-  assert.equal(await page.locator('.now-loop').count(), 0, 'the loop still shows');
   const counted = Number((await clear.locator('#now-clear-head').textContent()).match(/^(\d+) things wait for you$/)?.[1]);
   assert.equal(Number(await page.locator('[data-count-for="waiting"]').first().textContent()), counted, 'the headline and the Now badge disagree');
   const waiting = clear.locator('.nc-list[aria-labelledby="now-clear-head"]');
@@ -61,7 +58,6 @@ export async function run({ app, page, assert, screenshot }) {
 
   await page.setViewportSize({ width: 1440, height: 1040 });
   await choose('Clear Now page', 'Default');
-  await choose('The loop on Now', 'Default');
   await page.goto(`${origin}/#now`);
   await page.locator('.now-waiting [data-now-row]').first().waitFor();
   assert.equal(await clear.count(), 0, 'Default leaves the clear page on');

@@ -71,4 +71,6 @@ The page uses the same records, buttons and boxes as the other two. Ploeg and th
 
 ## More Information
 
+**Update, 2026-12-26.** `work.live-view` and `work.unified` left Unfold ([ADR 0090](0090-an-unfinished-part-leaves-unfold-with-its-code.md)), so this flag excludes nothing any more.
+
 [ADR 0080](0080-the-plane-flies-as-high-as-a-run-is-on-course-and-the-flight-stays.md) describes the flight, which stays on the other two pages.

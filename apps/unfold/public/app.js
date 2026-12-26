@@ -23,7 +23,6 @@ import { createConfusionRules, startConfusionDetector } from './core/confusion.j
 import { startCapture } from './core/report-capture.js';
 import { receiveShares } from './core/shared-picture.js';
 import { popOnHover } from './core/motion.js';
-import { followTimeCursor } from './core/time-cursor.js';
 import { flyWhileLoading } from './core/boot-flight.js';
 import { startWhatsNew, onWhatsNew } from './views/whats-new.js';
 import { startGuides } from './views/walk.js';
@@ -165,7 +164,6 @@ window.addEventListener('storage', preferencesChanged);
 window.addEventListener('hashchange', () => { closeTransientChrome(); state.focusHeading = true; void route(); });
 window.addEventListener('beforeunload', disconnect);
 popOnHover(document, '.app-brand, .signin-brand', { ink: 'brand-ink', fold: 'brand-fold' });
-followTimeCursor(document);
 flyWhileLoading(document.querySelector('#app > .boot'));
 receiveShares();
 void boot();

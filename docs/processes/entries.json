@@ -283,7 +283,6 @@
       {"entries": "linked-sessions", "step": "own-claude.remote.waiting"},
       {"entries": "linked-permissions", "step": "own-claude.remote.allow"},
       {"entries": "usage", "step": "money.see-costs.my-usage"},
-      {"entries": "teams", "step": "connect.team.roles"},
       {"entries": "whats-new", "step": "operate.upgrade.read-notes"}
     ]
   },

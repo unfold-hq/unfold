@@ -78,6 +78,8 @@ Chosen option: **replay the health checks over the kept transcript, and draw the
 
 ## More Information
 
+**Update, 2026-12-26.** The drawing of the flight and the Course panel left Unfold with the pages they stood on ([ADR 0090](0090-an-unfinished-part-leaves-unfold-with-its-code.md)). The share on course, its problems and the route stay: the off-course alert and the clear Work Item page read them.
+
 [Browser UI](../browser-ui.md) describes the page and the [HTTP contract](../contracts/api.md) the route. ADR 0046 stands: health is still computed on the server and the judge still only advises. This record adds the percentage and the time after the Run.
 
 * 2026-12-25: checked on 14 real Runs ([record](../../../../docs/research/2026-12-25-run-course-on-real-runs.md)). A Run is judged after five tool calls instead of only after a plan or five minutes, an edit no longer counts as a repeated command, and a push without a test run is at most Watch and fades.

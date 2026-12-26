@@ -9,7 +9,6 @@ import { keyLabel, openShortcuts, singleKeysEnabled } from './core/keys.js';
 import { sessionsNeedingYou } from './core/counts.js';
 import { lockupSvg, markSvg } from './core/brand.js';
 import { avatar } from './core/ui.js';
-import { enabled } from './core/flags.js';
 import { readsReports } from './core/report-follow.js';
 import { contractBanner } from './core/status-signal.js';
 import { unreadReleases } from './views/whats-new.js';
@@ -29,7 +28,6 @@ const groups = [
     { id: 'reports', href: '#reports', glyph: 'flag', label: 'Reports', count: 'reports', describe: n => `${n} waiting for an answer`, tone: 'attention', shown: readsReports },
     { id: 'take-on', href: '#take-on', glyph: 'check-circle', label: 'Take on' },
     { id: 'tasks', href: '#tasks', glyph: 'tasks', label: 'Tasks' },
-    { id: 'teams', href: '#teams', glyph: 'layers', label: 'Teams', when: () => enabled('teams.builder') },
   ] },
   { id: 'follow', items: [
     { id: 'runs', href: '#runs', glyph: 'runs', label: 'Runs' },

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { courseLanes, courseReads, problemLabels, runCourse, trendWords } from '../public/core/run-course.js';
+import { courseLanes, courseReads, problemLabels, runCourse } from '../public/core/run-course.js';
 import { healthSignals } from '../public/core/run-health.js';
 import { progressChecks } from '../public/core/checks.js';
 import { tailAdd, tailEntries, tailSize, transcriptTail } from '../public/core/transcript-tail.js';
@@ -112,11 +112,10 @@ test('a long Run is read at most about ninety times, plus its events and the end
   assert.ok(course.points.length <= courseReads + 2, `${course.points.length}`);
 });
 
-test('every signal and every progress check has words and a lane, and every trend has words', () => {
+test('every signal and every progress check has words and a lane', () => {
   for (const key of healthSignals.filter(key => key !== 'checks')) assert.ok(problemLabels[key], key);
   const lines = courseLanes.find(lane => lane.key === 'lines').problems;
   for (const key of lines) assert.ok(problemLabels[key] || progressChecks.some(check => check.key === key), key);
-  assert.deepEqual(Object.keys(trendWords), ['new', 'worse', 'easing', 'steady', 'gone', 'open']);
 });
 
 test('the transcript tail reads how a test run ended, and which file a change touched when the agent says that late', () => {

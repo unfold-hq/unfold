@@ -26,13 +26,10 @@
 @import url('styles/effects.css') layer(views);
 @import url('styles/designer.css') layer(views);
 @import url('styles/live.css') layer(views);
-@import url('styles/fleet.css') layer(views);
 @import url('styles/loop.css') layer(views);
 @import url('styles/clear-now.css') layer(views);
 @import url('styles/live-work.css') layer(views);
 @import url('styles/clear-page.css') layer(views);
-@import url('styles/tracks.css') layer(views);
-@import url('styles/teams.css') layer(views);
 @import url('styles/projects.css') layer(views);
 @import url('styles/refine.css') layer(views);
 @import url('styles/guides.css') layer(views);
