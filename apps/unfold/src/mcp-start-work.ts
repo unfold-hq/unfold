@@ -57,7 +57,7 @@ export function coveringPermission({ project, target, team }: StartChoice): Stan
 
 /** What the agents get besides the brief, as the confirmation says it, or '' when that is nothing. */
 export function startExtras(project: StartProject | null): string {
-  const parts = [project?.gives ? 'the goal and brief of the project' : '', project?.files.length ? `its files (${project.files.map(file => file.name).join(', ')})` : ''].filter(Boolean);
+  const parts = [project?.gives ? 'what the project tells every agent' : '', project?.files.length ? `its files (${project.files.map(file => file.name).join(', ')})` : ''].filter(Boolean);
   return parts.length ? ` The agents also get ${parts.join(' and ')}.` : '';
 }
 

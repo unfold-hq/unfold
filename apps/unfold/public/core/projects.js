@@ -4,6 +4,7 @@ import { markdown } from './markdown.js';
 import { amountText, money, parseAmount, plural } from './format.js';
 import { workItemState } from './states.js';
 import { badge, budgetInput, button, callout, card, demoNote, disclosure, dl, emptyState, iconButton, section, skeleton, stateBadge, timeAgo } from './ui.js';
+import { deliveryBody, deliveryFields, deliveryShown, deliveryValues } from './project-delivery.js';
 import { linksCard, nextCard } from './project-links.js';
 import { workAudience } from './work-audience.js';
 import { permissionCard } from './start-permission-view.js';
@@ -65,8 +66,8 @@ export function projectList({ tenants, repositories = null, error = '' }) {
 function givesSection(project, gives, mayEdit, links) {
   const lists = links?.lists.length ? '<p class="meta">Tasks from a List do not carry this yet. Put what those need in the AGENTS.md of the repository.</p>' : '';
   if (!gives) return section({ id: 'project-gives', title: 'What every agent gets', body: `<p class="meta">Nothing yet. ${mayEdit ? 'Write a brief and Unfold adds it to all work started here.' : 'An operator writes the brief.'}</p>${mayEdit ? button({ label: 'Write the brief', icon: 'plus', size: 'sm', action: 'project-edit' }) : ''}${lists}` });
-  const brief = project.brief ? `<div data-private class="prose project-brief">${markdown(project.brief)}</div>` : '<p class="meta">Only the goal: there is no brief yet.</p>';
-  return section({ id: 'project-gives', title: 'What every agent gets', description: 'Unfold adds this after the task you write. Where the two disagree, the task wins.', body: `${brief}${lists}${disclosure({ summary: 'The exact text agents read', body: `<pre data-private class="project-exact">${escape(gives)}</pre>`, plain: true })}` });
+  const brief = project.brief ? `<div data-private class="prose project-brief">${markdown(project.brief)}</div>` : '<p class="meta">There is no brief yet.</p>';
+  return section({ id: 'project-gives', title: 'What every agent gets', description: 'Unfold adds this after the task you write. Where the two disagree, the task wins.', body: `${brief}${deliveryShown(project.delivery)}${lists}${disclosure({ summary: 'The exact text agents read', body: `<pre data-private class="project-exact">${escape(gives)}</pre>`, plain: true })}` });
 }
 
 /** The files of a project, each to download, with a button that takes it off for whoever may edit. */
@@ -134,8 +135,8 @@ export function projectDetail({ detail, links = null, notices = null, error = ''
 }
 
 /** What the project form shows for a project: every field as the text a person edits. */
-export function projectValues({ name, goal, brief, team, agent = '', budgetUsd }) {
-  return { name, goal, brief, team, agent, budget: budgetUsd === null ? '' : amountText(budgetUsd) };
+export function projectValues({ name, goal, brief, team, agent = '', budgetUsd, delivery }) {
+  return { name, goal, brief, team, agent, budget: budgetUsd === null ? '' : amountText(budgetUsd), delivery: deliveryValues(delivery) };
 }
 
 /** The fields of the project form that cannot be saved, each with what is wrong. An empty budget means that the project sets none. */
@@ -152,7 +153,7 @@ export function projectProblems(values) {
 
 /** The body the project form is saved with. `updatedAt` is the version the person read, so a colleague's change is never overwritten unseen. */
 export function projectBody(values, { updatedAt }) {
-  return { name: values.name.trim(), goal: values.goal.trim(), brief: values.brief.trim(), team: values.team, agent: values.agent, budgetUsd: values.budget.trim() ? parseAmount(values.budget) : null, updatedAt };
+  return { name: values.name.trim(), goal: values.goal.trim(), brief: values.brief.trim(), team: values.team, agent: values.agent, budgetUsd: values.budget.trim() ? parseAmount(values.budget) : null, delivery: deliveryBody(values.delivery), updatedAt };
 }
 
 function projectAgent({ values, agents = null }) {
@@ -179,6 +180,7 @@ export function projectForm(model) {
     <div class="field"><label class="field-label" for="project-name">Name</label><input id="project-name" name="name" maxlength="80" required autocomplete="off" value="${escape(values.name)}"${own ? ' readonly' : ''} aria-describedby="${own ? 'project-name-hint ' : ''}project-name-error">${own ? '<p class="field-hint" id="project-name-hint">Own work is where everything without a Client belongs, so it keeps its name.</p>' : ''}<p class="field-error" id="project-name-error" data-error-for="project-name" hidden></p></div>
     <div class="field"><label class="field-label" for="project-goal">Goal</label><textarea id="project-goal" name="goal" rows="2" maxlength="500" placeholder="Who is better off when this works, and how do you notice?">${escape(values.goal)}</textarea></div>
     <div class="field"><label class="field-label" for="project-brief">What should every agent know?</label><textarea id="project-brief" name="brief" rows="10" maxlength="10000" aria-describedby="project-brief-hint" placeholder="${escape('- What this is and who uses it\n- What must never happen\n- How you like changes made')}">${escape(values.brief)}</textarea><p class="field-hint" id="project-brief-hint">Agents read this with every task started here. Never write a password or key in it. What holds for one repository belongs in its AGENTS.md. Work already started keeps the text it started with.</p></div>
+    ${deliveryFields(values.delivery)}
     <div class="field" id="project-teams">${projectTeams(model)}</div>
     <div class="field"><label class="field-label" for="project-budget">Budget for one attempt</label>${budgetInput({ id: 'project-budget', name: 'budget', value: values.budget, required: false, attrs: 'aria-describedby="project-budget-hint project-budget-error"' })}<p class="field-hint" id="project-budget-hint">Optional. It can only lower what the Team may spend.</p><p class="field-error" id="project-budget-error" data-error-for="project-budget" hidden></p></div></div>
     <div id="project-failure" role="alert"></div>

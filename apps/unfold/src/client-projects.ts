@@ -4,6 +4,7 @@ import type { ClientProject, ClientProjects, ProjectFile, ProjectSettings } from
 import type { WorkAudience } from './notify/service.ts';
 import type { ShownPermission, StandingPermission } from './start-permissions.ts';
 import { PloegError, contextInput, type PloegClient, type PloegConnectionRepository } from './ploeg.ts';
+import { deliveryText, readDelivery, type Delivery } from './project-delivery.ts';
 import { projectUpdate, updateDays, updateReads, type ProjectUpdate } from './project-update.ts';
 import { TaskError } from './task-providers/shared.ts';
 import { actsFor, type TenantScope } from './tenant-scope.ts';
@@ -23,7 +24,7 @@ const waitingStates: ReadonlySet<string> = new Set(['needs_human', 'awaiting_rev
 const targetPattern = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 
 /** A Client Project as people see it: every setting present, with its files. */
-export type PublicProject = { id: string; tenant: string; client?: string; slug: string; name: string; isDefault: boolean; goal: string; brief: string; targets: string[]; team: string; agent: string; budgetUsd: number | null; files: ProjectFile[]; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string };
+export type PublicProject = { id: string; tenant: string; client?: string; slug: string; name: string; isDefault: boolean; goal: string; brief: string; targets: string[]; team: string; agent: string; budgetUsd: number | null; delivery: Delivery | null; files: ProjectFile[]; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string };
 /** The Client Projects of one Tenant. `visible` says whether the Tenant has a Client; `mayEdit` whether the person may add and change projects there. */
 export type TenantProjects = { tenant: string; visible: boolean; mayEdit: boolean; projects: PublicProject[] };
 /** A Work Item of a project, as the person's Teams let them see it: started there by `startedBy`, or from a task in `list`. */
@@ -87,6 +88,11 @@ function projectBudget(value: unknown): number | undefined {
   return Math.round(value * 100) / 100;
 }
 
+function projectDelivery(value: unknown): Delivery | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  return readDelivery(value) ?? invalid('Choose a proof for every kind of work, from the list.');
+}
+
 const readers: { [Key in keyof ProjectSettings]-?: (value: unknown) => ProjectSettings[Key] } = {
   goal: value => written(value, 'Goal', goalLimit) || undefined,
   brief: value => written(value, 'Brief', briefLimit) || undefined,
@@ -94,6 +100,7 @@ const readers: { [Key in keyof ProjectSettings]-?: (value: unknown) => ProjectSe
   team: value => projectTeam(value) || undefined,
   agent: value => projectAgent(value) || undefined,
   budgetUsd: projectBudget,
+  delivery: projectDelivery,
 };
 
 function settings(input: Record<string, unknown>): Partial<ProjectSettings> {
@@ -101,18 +108,18 @@ function settings(input: Record<string, unknown>): Partial<ProjectSettings> {
 }
 
 /**
- * The text a project adds after what a person wrote, or '' when it has no goal and no brief. It names its source and
+ * The text a project adds after what a person wrote, or '' when it has no goal, no brief and no delivery. It names its source and
  * says that the task wins, so an agent can tell the standing brief from the work it was asked for.
  */
-export function projectText(project: Pick<ClientProject, 'name' | 'goal' | 'brief'>): string {
-  if (!project.goal && !project.brief) return '';
-  return [`## Project: ${project.name}`, project.goal ? `Goal: ${project.goal}` : '', project.brief ?? '', 'This section comes from the project in Unfold and goes with all work started there. Where it and the task above disagree, follow the task.'].filter(Boolean).join('\n\n');
+export function projectText(project: Pick<ClientProject, 'name' | 'goal' | 'brief'> & { delivery?: Delivery | null }): string {
+  if (!project.goal && !project.brief && !project.delivery) return '';
+  return [`## Project: ${project.name}`, project.goal ? `Goal: ${project.goal}` : '', project.brief ?? '', project.delivery ? deliveryText(project.delivery) : '', 'This section comes from the project in Unfold and goes with all work started there. Where it and the task above disagree, follow the task.'].filter(Boolean).join('\n\n');
 }
 
 function presented(project: ClientProject, files: ProjectFile[]): PublicProject {
   return {
     id: project.id, tenant: project.tenant, ...(project.client ? { client: project.client } : {}), slug: project.slug, name: project.name, isDefault: project.isDefault,
-    goal: project.goal ?? '', brief: project.brief ?? '', targets: project.targets ?? [], team: project.team ?? '', agent: project.agent ?? '', budgetUsd: project.budgetUsd ?? null, files,
+    goal: project.goal ?? '', brief: project.brief ?? '', targets: project.targets ?? [], team: project.team ?? '', agent: project.agent ?? '', budgetUsd: project.budgetUsd ?? null, delivery: project.delivery ?? null, files,
     createdAt: project.createdAt, createdBy: project.createdBy, updatedAt: project.updatedAt ?? project.createdAt, updatedBy: project.updatedBy ?? project.createdBy,
   };
 }
@@ -125,8 +132,8 @@ function starter(user: User): string {
   return `${user.name}, through ${client && client !== 'unnamed client' ? client : 'an AI client'}`;
 }
 
-const revisionOf = (project: PublicProject) => createHash('sha256').update(JSON.stringify([project.name, project.goal, project.brief, project.targets, project.team, project.agent, project.budgetUsd, project.files.map(file => [file.name, file.sha256])])).digest('hex').slice(0, 16);
-const givesNothing = (project: PublicProject) => !project.goal && !project.brief && !project.targets.length && !project.team && project.budgetUsd === null && !project.files.length;
+const revisionOf = (project: PublicProject) => createHash('sha256').update(JSON.stringify([project.name, project.goal, project.brief, project.targets, project.team, project.agent, project.budgetUsd, project.files.map(file => [file.name, file.sha256]), ...(project.delivery ? [project.delivery] : [])])).digest('hex').slice(0, 16);
+const givesNothing = (project: PublicProject) => !project.goal && !project.brief && !project.targets.length && !project.team && project.budgetUsd === null && !project.delivery && !project.files.length;
 
 /**
  * Client Projects as the place work starts from: what people write once, a goal, a brief, files, repositories, a default

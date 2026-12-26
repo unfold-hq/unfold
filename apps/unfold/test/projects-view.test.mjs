@@ -56,6 +56,21 @@ test('the page shows the exact text agents read, and asks for a brief while ther
   assert.doesNotMatch(projectDetail({ detail: detail({ isDefault: true, name: 'Own work' }) }), /project-remove/, 'Own work cannot be removed');
 });
 
+test('the form offers a proof for each kind of work, keeps what was chosen, and saves none while the choice is off', () => {
+  const delivery = { proof: { behaviour: 'tests', looks: 'none', bug: 'tests', other: 'film' }, choices: true };
+  const off = projectValues(project({ delivery: null }));
+  assert.equal(projectBody(off, project()).delivery, null);
+  assert.doesNotMatch(projectForm({ values: off, project: project() }), /name="delivery" checked/);
+  const on = projectValues(project({ delivery }));
+  assert.deepEqual(projectBody(on, project()).delivery, delivery);
+  const form = projectForm({ values: on, project: project() });
+  assert.match(form, /name="delivery" checked/);
+  assert.match(form, /name="proof-looks">[\s\S]*?<option value="none" selected>/);
+  assert.match(form, /name="proof-bug">[\s\S]*?selected>A test that failed before the fix</);
+  const page = projectDetail({ detail: detail({ delivery }, { gives: '## Project: Payments' }) });
+  assert.match(page, /Proof in a pull request[\s\S]*Only looks or wording<\/dt><dd>Only the description/);
+});
+
 test('a project whose Lists still start agents says what comes off first instead of offering a removal Unfold refuses', () => {
   const links = { repositories: [], lists: [{ id: 'l1', name: 'Webshop', state: 'works' }], waiting: [], team: 'web', manage: true };
   const administrator = projectDetail({ detail: detail({}), links });
@@ -109,7 +124,7 @@ test('the form refuses a missing name and a budget it cannot read, and an empty 
 test('an edit is saved with the version that was read, and leaves the repositories alone', () => {
   const read = project({ goal: 'Pay once', targets: ['orders'], team: 'delivery', budgetUsd: 5 });
   const body = projectBody(projectValues(read), read);
-  assert.deepEqual(body, { name: 'Payments', goal: 'Pay once', brief: '', team: 'delivery', agent: '', budgetUsd: 5, updatedAt: read.updatedAt });
+  assert.deepEqual(body, { name: 'Payments', goal: 'Pay once', brief: '', team: 'delivery', agent: '', budgetUsd: 5, delivery: null, updatedAt: read.updatedAt });
   assert.match(projectFailure({ code: 'project_changed', message: 'Alex changed it.' }), /Load their version/);
   assert.doesNotMatch(projectFailure({ code: 'project_name_taken', message: 'Taken.' }), /Load their version/);
 });

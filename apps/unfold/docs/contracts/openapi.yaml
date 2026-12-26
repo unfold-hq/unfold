@@ -12172,7 +12172,7 @@ components:
     ClientProject:
       type: object
       description: 'A grouping inside one Client, or inside the Tenant''s own work when it has no Client (system ADR-0048), with what the work started from it gets.'
-      required: [id, tenant, slug, name, isDefault, goal, brief, targets, team, budgetUsd, files, createdAt, createdBy, updatedAt, updatedBy]
+      required: [id, tenant, slug, name, isDefault, goal, brief, targets, team, budgetUsd, delivery, files, createdAt, createdBy, updatedAt, updatedBy]
       properties:
         id: { type: string }
         tenant: { type: string }
@@ -12185,6 +12185,11 @@ components:
         targets: { type: array, items: { type: string }, description: 'The keys of the Work Targets the project is meant for; empty means any. They grant nothing.' }
         team: { type: string, description: 'The Team the Start work form suggests, or empty.' }
         budgetUsd: { type: [number, 'null'], description: 'The most one attempt may spend, or null. It only lowers what Ploeg allows.' }
+        delivery:
+          description: 'How its pull requests show their work, or null when the project leaves that to the agents.'
+          oneOf:
+            - { $ref: '#/components/schemas/ClientProjectDelivery' }
+            - { type: 'null' }
         files:
           type: array
           items:
@@ -12210,6 +12215,28 @@ components:
         targets: { type: [array, 'null'], maxItems: 20, items: { type: string } }
         team: { type: [string, 'null'], maxLength: 128 }
         budgetUsd: { type: [number, 'null'], minimum: 0.01, maximum: 10000 }
+        delivery:
+          oneOf:
+            - { $ref: '#/components/schemas/ClientProjectDelivery' }
+            - { type: 'null' }
+    ClientProjectDelivery:
+      type: object
+      description: 'How the pull requests of work started from a project show their work.'
+      additionalProperties: false
+      required: [proof, choices]
+      properties:
+        proof:
+          type: object
+          description: 'The proof for each kind of work.'
+          additionalProperties: false
+          required: [behaviour, looks, bug, other]
+          properties:
+            behaviour: { $ref: '#/components/schemas/ClientProjectProof' }
+            looks: { $ref: '#/components/schemas/ClientProjectProof' }
+            bug: { $ref: '#/components/schemas/ClientProjectProof' }
+            other: { $ref: '#/components/schemas/ClientProjectProof' }
+        choices: { type: boolean, description: 'Whether each pull request names what the agent decided and what could go wrong.' }
+    ClientProjectProof: { type: string, enum: [film, pictures, tests, none] }
     ClientProjectAnswer:
       type: object
       required: [project]
