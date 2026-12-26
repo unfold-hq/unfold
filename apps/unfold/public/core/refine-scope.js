@@ -24,7 +24,7 @@ export const asideExactly = (essence, title) => essence?.setAside.find(entry => 
 
 const screenWord = /^(?:(?:the|a|het|de|een|das|der|die|la|le|el|un|une)\s+)?(?:screen|page|scherm|pagina|bildschirm|seite|écran|pantalla|página)\s+/i;
 /** Whether what was set aside is this very screen, also when it says more about it. A part of a screen is not. */
-const isScreen = (aside, name) => alike(aside, name) >= 0.5 || (screenWord.test(aside) && ` ${wordsOf(aside.replace(screenWord, '')).join(' ')} `.startsWith(` ${wordsOf(name).join(' ')} `));
+export const isScreen = (aside, name) => alike(aside.replace(/\([^)]*\)/g, ' '), name) >= 0.5 || (screenWord.test(aside) && ` ${wordsOf(aside.replace(screenWord, '')).join(' ')} `.startsWith(` ${wordsOf(name).join(' ')} `));
 
 /** Everything in the essence a Story has to deliver: the screens and the hidden work that are not set aside, and what a person put back. */
 export function pointsToDeliver(essence) {

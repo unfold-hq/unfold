@@ -57,6 +57,10 @@ With more than one model, Unfold picks none: a person chooses who reads it, beca
 
 Every point Unfold takes from a conversation rests on words in it. When the model gives no words, or words that are not there, Unfold asks for them once more. A point that still has none is not used, and stands by name under **Not fully read**.
 
+## All of the work is divided
+
+When a model divides less than half of the points into Stories, Unfold asks it once more with the missed points and keeps the division that covers most. Work that no Epic is about gets an Epic of its own.
+
 ## Every page has a place
 
 After reading, Unfold compares the pages in the prototype with the screens the model named: files in a folder such as `pages`, `screens`, `views` or `routes`, and otherwise every HTML file. It asks the model again about each page without a place. A page is then a screen, part of one, or left out of the first version. A page that still has no place is listed under **Not fully read**, so that you look at it yourself.
