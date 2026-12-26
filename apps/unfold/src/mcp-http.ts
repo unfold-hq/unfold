@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { AccessTokenVerifier, KeysUnavailable, TokenRefused, challenge, metadataPath, resourceMetadata, type AccessToken, type McpHttpSettings } from './mcp-auth.ts';
+import { AccessTokenVerifier, KeysUnavailable, TokenRefused, challenge, metadataPath, resourceMetadata, settingsAtHost, type AccessToken, type McpHttpSettings } from './mcp-auth.ts';
 import { confirmationLedger, createMcpServer, mcpModernProtocolVersions, mcpProtocolVersions, type McpOutbound } from './mcp.ts';
 import type { McpTasks, TaskKeyRing } from './mcp-tasks.ts';
 import { lowerRole, subjectUserId } from './oidc.ts';
@@ -122,7 +122,6 @@ export function createMcpHttp(options: McpHttpOptions) {
   const confirmations = confirmationLedger();
   const icons = unfoldMcpIcons(resource.origin);
   const taskCache: McpTasks['cache'] = new Map();
-  const metadata = resourceMetadata(settings);
   const appClients = new Map<string, { until: number; apps: boolean; elicitation: boolean; tasks?: true }>();
   const waiting = new Map<string, Waiting>();
   const now = () => options.now?.() ?? Date.now();
@@ -136,20 +135,21 @@ export function createMcpHttp(options: McpHttpOptions) {
   if (settings.audience === 'client-id') console.error(JSON.stringify({ level: 'warn', event: 'mcp.client_audience', message: 'UNFOLD_MCP_TOKEN_AUDIENCE=client-id: a token whose aud names a client id in UNFOLD_MCP_CLIENT_IDS is accepted instead of one for UNFOLD_MCP_RESOURCE, so a token that client got for another resource is accepted too' }));
 
   async function serveEndpoint(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const reached = settingsAtHost(settings, header(req, 'host'));
     const caller = { ...(req.socket.remoteAddress ? { ip: clientAddress(req, options.trustedProxies) } : {}), ...(header(req, 'user-agent') ? { userAgent: header(req, 'user-agent') } : {}), issuer: settings.issuer };
     const refused = (status: number, reason: string, user?: User, client?: string) => options.audit?.({ ...caller, status, outcome: 'failure', reason, ...(user ? { user } : {}), ...(client ? { client } : {}) });
     const authorization = /^Bearer\s+([A-Za-z0-9._~+/-]+=*)\s*$/i.exec(header(req, 'authorization') ?? '');
-    if (!authorization) return problem(res, 401, 'unauthorized', 'Sign in to use this MCP server.', { 'WWW-Authenticate': challenge(settings) });
+    if (!authorization) return problem(res, 401, 'unauthorized', 'Sign in to use this MCP server.', { 'WWW-Authenticate': challenge(reached) });
     let token: AccessToken;
     try { token = await verifier.verify(authorization[1]); }
     catch (error) {
-      if (error instanceof TokenRefused) { refused(401, `token_refused: ${error.reason}`.slice(0, 120)); return problem(res, 401, 'unauthorized', `The access token was refused: ${error.reason}.`, { 'WWW-Authenticate': challenge(settings, { code: 'invalid_token', description: error.reason }) }); }
+      if (error instanceof TokenRefused) { refused(401, `token_refused: ${error.reason}`.slice(0, 120)); return problem(res, 401, 'unauthorized', `The access token was refused: ${error.reason}.`, { 'WWW-Authenticate': challenge(reached, { code: 'invalid_token', description: error.reason }) }); }
       if (error instanceof KeysUnavailable) return problem(res, 503, 'service_unavailable', 'The identity provider\'s signing keys are unavailable; try again shortly.');
       throw error;
     }
-    if (!token.scopes.includes(settings.scope)) { refused(403, 'insufficient_scope', undefined, token.client); return problem(res, 403, 'forbidden', `The access token lacks the scope ${settings.scope}; sign in again and grant it.`, { 'WWW-Authenticate': challenge(settings, { code: 'insufficient_scope', description: `requires ${settings.scope}` }) }); }
+    if (!token.scopes.includes(settings.scope)) { refused(403, 'insufficient_scope', undefined, token.client); return problem(res, 403, 'forbidden', `The access token lacks the scope ${settings.scope}; sign in again and grant it.`, { 'WWW-Authenticate': challenge(reached, { code: 'insufficient_scope', description: `requires ${settings.scope}` }) }); }
     const origin = header(req, 'origin');
-    if (origin !== undefined && origin !== resource.origin) return problem(res, 403, 'forbidden', 'This request came from another origin.');
+    if (origin !== undefined && origin !== new URL(reached.resource).origin) return problem(res, 403, 'forbidden', 'This request came from another origin.');
     if (req.method !== 'POST') return problem(res, 405, 'method_not_allowed', 'This MCP endpoint is stateless and accepts only POST.', { Allow: 'POST' });
     const who = token.email ?? token.username ?? token.subject;
     const account = options.findUser(subjectUserId(options.subjectNamespace, token.subject));
@@ -248,7 +248,7 @@ export function createMcpHttp(options: McpHttpOptions) {
         const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Allow-Headers': 'MCP-Protocol-Version' };
         if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
         if (req.method !== 'GET' && req.method !== 'HEAD') return problem(res, 405, 'method_not_allowed', 'Read the metadata with GET.', { Allow: 'GET, HEAD, OPTIONS' });
-        return send(res, 200, metadata, { ...cors, 'Cache-Control': 'public, max-age=300' });
+        return send(res, 200, resourceMetadata(settingsAtHost(settings, header(req, 'host'))), { ...cors, 'Cache-Control': 'public, max-age=300', ...(settings.additionalResources ? { Vary: 'Host' } : {}) });
       }
       return serveEndpoint(req, res);
     },
