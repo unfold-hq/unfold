@@ -668,7 +668,7 @@ test('a model that fails for a moment is asked again, and a refusal that stays i
   assert.deepEqual((await patient.ask(question)).value, { missing: [] });
 });
 
-test('an outage of minutes is waited out with longer pauses and told, and a question with a file gives up sooner', async t => {
+test('an outage of minutes is waited out with longer pauses and told, and only a model that breaks on a file gives up sooner', async t => {
   const model = await modelStandIn();
   t.after(() => model.close());
   let calls = 0;
@@ -678,7 +678,12 @@ test('an outage of minutes is waited out with longer pauses and told, and a ques
   await assert.rejects(new StructuredModel(settings(model.url), { waits, fetch: down }).ask(question), { code: 'provider_error' });
   assert.equal(calls, 6);
   calls = 0;
-  await assert.rejects(new StructuredModel(settings(model.url), { waits, fetch: down }).ask({ ...question, parts: [{ pdf: { name: 'a.pdf', content: Buffer.from('x') } }] }), { code: 'provider_error' });
+  const withFile = { ...question, parts: [{ pdf: { name: 'a.pdf', content: Buffer.from('x') } }] };
+  await assert.rejects(new StructuredModel(settings(model.url), { waits, fetch: down }).ask(withFile), { code: 'provider_error' });
+  assert.equal(calls, 6, 'a model that is down says nothing about the file');
+  calls = 0;
+  const broken: typeof fetch = async () => { calls += 1; return new Response('{"error":{"message":"internal error"}}', { status: 500 }); };
+  await assert.rejects(new StructuredModel(settings(model.url), { waits, fetch: broken }).ask(withFile), { code: 'file_refused' });
   assert.equal(calls, 3);
   const told: unknown[] = [];
   const back: typeof fetch = async (url, init) => calls++ < 4 ? down(url, init) : fetch(url, init);
