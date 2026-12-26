@@ -12901,7 +12901,7 @@ components:
         unseen: { type: array, description: 'What the client gets that no screen shows.', items: { type: string } }
         mostUnseen: { type: boolean, description: 'Whether work that no screen shows is more than half of it.' }
         later: { type: array, deprecated: true, description: 'What was set aside for a later version or left out of the amount. `postponed` also says why.', items: { type: string } }
-        postponed: { type: array, description: 'What was set aside for a later version or left out of the amount, and why when somebody said so.', items: { type: object, required: [what, why], properties: { what: { type: string }, why: { type: string }, instead: { type: string, description: 'What the first version does do on this point. Absent when nobody said so.' }, cents: { type: integer, description: 'What a wish left for later would add to the amount. Only with `laterPrices`, and absent while part of it waits for an answer.' } } } }
+        postponed: { type: array, description: 'What was set aside for a later version or left out of the amount, and why when somebody said so.', items: { type: object, required: [what, why], properties: { what: { type: string }, why: { type: string }, instead: { type: string, description: 'What the first version does do on this point. Absent when nobody said so.' }, cents: { type: integer, description: 'What a wish left for later would add to the amount. Only with `laterPrices`, and absent while part of it waits for an answer.' }, askedFor: { type: boolean, description: 'True for a wish of the client that was never among what was set aside. Absent otherwise.' } } } }
         amountCents: { type: [object, 'null'], description: 'One amount when low and high are equal. Null while no Story is settled.', required: [low, high], properties: { low: { type: integer }, high: { type: integer } } }
         parts: { type: array, items: { type: object, required: [title, outcome, from, to, screens], properties: { title: { type: string }, outcome: { type: string }, from: { type: [integer, 'null'] }, to: { type: [integer, 'null'] }, screens: { type: array, items: { type: object, required: [name, gives], properties: { name: { type: string }, gives: { type: array, items: { type: string } } } } } } } }
         assumes: { type: array, items: { type: object, required: [ask, answer], properties: { ask: { type: string }, answer: { type: string } } } }
@@ -13127,7 +13127,7 @@ components:
       properties:
         id: { type: string }
         ask: { type: string }
-        asideId: { type: string, description: 'The point that was set aside, or empty.' }
+        asideId: { type: string, description: 'The point that was set aside and the wish is about, named by a person or by the model. Otherwise empty.' }
         title: { type: string }
         question: { type: string, description: 'What has to be known before it can be worked out.' }
         options: { type: array, items: { type: string } }

@@ -68,7 +68,7 @@ export type WishChange = { storyId: string; check: string };
 /**
  * Something the client asked for on top of the scope, worked out apart from it. Its `stories` have the ids they keep, but
  * stand here and count for nothing until a person takes the wish in; then `took` names them. `epic` is an existing one or
- * one that comes with the wish. `asideId` names the point that was set aside when the wish is about that. `question` is
+ * one that comes with the wish. `asideId` names the point that was set aside when the wish is about that, as a person or the model said. `question` is
  * what has to be known first, with `options` to choose from and the `answer` a person gave. `already` names the Stories
  * that do what is asked.
  */

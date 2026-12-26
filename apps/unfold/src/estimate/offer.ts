@@ -14,7 +14,7 @@ export type OfferPart = { title: string; outcome: string; from: number | null; t
 export type Offer = {
   name: string; client: string; from: string; purpose: string; core: string[]; amountCents: { low: number; high: number } | null; includes: string[];
   once: Post[]; monthly: Post[]; weeks: number | null; sprints: { count: number; weeks: number } | null; startOn: string | null; endsOn: string | null; parts: OfferPart[]; unseen: string[]; mostUnseen: boolean;
-  later: string[]; postponed: { what: string; why: string; instead?: string; cents?: number }[]; excludes: string[]; assumes: { ask: string; answer: string }[]; open: string[]; systems: string[];
+  later: string[]; postponed: { what: string; why: string; instead?: string; cents?: number; askedFor?: true }[]; excludes: string[]; assumes: { ask: string; answer: string }[]; open: string[]; systems: string[];
 };
 
 /** The Epic that shows a screen: the one with most Stories for it, the earliest when it is a tie. */
@@ -37,7 +37,7 @@ function comesLater(sheet: StorySheet, kept: readonly SheetStory[], dropped: rea
   const screens = (sheet.essence?.screens ?? []).filter(screen => !covers(kept, screen.id) && covers(dropped.filter(story => !goneIds.has(story.epicId)), screen.id));
   return [
     ...(sheet.essence?.setAside ?? []).filter(one => !one.keep).map(({ id, what, why, instead }) => ({ what, why, ...(instead ? { instead } : {}), ...costs(later.find(wish => wish.asideId === id)) })),
-    ...later.filter(wish => !sheet.essence?.setAside.some(one => one.id === wish.asideId)).map(wish => ({ what: wish.title, why: wish.why, ...costs(wish) })),
+    ...later.filter(wish => !sheet.essence?.setAside.some(one => one.id === wish.asideId)).map(wish => ({ what: wish.title, why: wish.why, askedFor: true as const, ...costs(wish) })),
     ...gone.map(epic => ({ what: epic.title, why: '' })), ...screens.map(screen => ({ what: screen.name, why: '' })),
   ];
 }

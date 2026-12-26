@@ -995,6 +995,24 @@ test('a wish asks what decides the work, and one about a point that was set asid
   assert.deepEqual(again.wishes!.map(wish => [wish.ask, wish.stories.length, wish.state]), [['something with maps', 0, 'open'], ['Weather widget', 0, 'open']]);
 });
 
+test('a wish in words about a point that was set aside is that point, whether the model says so or it has the same name', async t => {
+  const { operator: { call, rested }, model, id } = await written(t);
+  const { wish } = model.answers;
+  const work = async (title: string, aside: string) => {
+    model.answers.wish = async asked => ({ ...await wish(asked) as object, title, aside });
+    await call('POST', `/${id}/wishes`, { ask: 'Show me if it will rain' });
+    const [made] = (await rested(id)).wishes!;
+    const { wishes } = (await call('GET', `/${id}/sheet`)).body as StorySheet;
+    await call('DELETE', `/${id}/wishes/${made.id}`);
+    return [made.asideId, made.stories.flatMap(story => story.covers), wishes[0].why];
+  };
+  const aboutIt = ['x-1', ['x-1'], 'Nobody asked for it'];
+  assert.deepEqual(await work('Rain on screen', 'x-1'), aboutIt);
+  assert.match(model.asked.at(-1)!.text, /set aside, by id:\nx-1 Weather widget/);
+  assert.deepEqual(await work('Weather widget', 'none'), aboutIt);
+  assert.deepEqual(await work('Rain on screen', 'none'), ['', [], '']);
+});
+
 test('a wish that fails keeps its words, and one the first version covers takes no work', async t => {
   const { operator: { call, rested }, model, id } = await written(t);
   const { wish } = model.answers;

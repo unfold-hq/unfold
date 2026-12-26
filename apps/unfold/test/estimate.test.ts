@@ -431,5 +431,5 @@ test('a wish costs exactly what the amount and the time move by when it is taken
   assert.equal(now.safe!.amountCents, without.safe!.amountCents);
   assert.deepEqual(price, { id: 'w-1', amountCents: taken.safe!.amountCents, byCents: taken.safe!.amountCents - now.safe!.amountCents, byWeeks: taken.timeline!.weeks - now.timeline!.weeks, endsOn: taken.timeline!.endsOn, uncertain: false });
   assert.ok(price!.byCents > 0);
-  assert.deepEqual(offer(wished, now, plan).postponed, [{ what: 'A map', why: '' }]);
+  assert.deepEqual(offer(wished, now, plan).postponed, [{ what: 'A map', why: '', askedFor: true }]);
 });

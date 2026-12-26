@@ -36,9 +36,9 @@ const storyBody = (questions: string[]) => ({
   kind: oneOf(storyKinds), worth: oneOf(storyWorths), clarity: oneOf(storyClarities), size: oneOf(storySizes), acceptance: listOf(text), outOfScope: listOf(text), systems: listOf(text),
   evidence, dependsOn: listOf(text),
 });
-/** What a wish on top of the scope takes: new Stories, checks for existing ones, or one question first. */
+/** What a wish on top of the scope takes: new Stories, checks for existing ones, or one question first. `aside` names the point of `points` it is about, or none. */
 export const wishSchema = (points: string[], questions: string[], epics: string[], stories: string[]) => shape({
-  title: text, question: text, options: listOf(text), already: idsOf(stories), epic: oneOf([...epics, 'new']), epicTitle: text, epicOutcome: text,
+  title: text, aside: oneOf([...points, 'none']), question: text, options: listOf(text), already: idsOf(stories), epic: oneOf([...epics, 'new']), epicTitle: text, epicOutcome: text,
   stories: listOf(shape({ id: text, covers: idsOf(points), ...storyBody(questions) })), changes: listOf(shape({ story: oneOf(stories), check: text })),
 });
 /** The written-out Stories of one Epic, by the ids the outline gave them. */
@@ -166,6 +166,7 @@ ${ground(language)}
 export const wishPrompt = (language: string) => `You are the most experienced product owner of a software agency. The work behind a prototype is divided and written out. Now the client asks for one thing more, and wants to know what it takes. Work out only what comes on top.
 ${ground(language)}
 - title: the wish in at most eight words, as the client would say it.
+- aside: the point that was set aside when the client now asks for that very thing, also in other words. When it only touches the wish, or nothing fits, none.
 - stories: 1 to 4 new Stories that together deliver the wish and nothing more. An experienced developer works on a Story for half a day to two days. One screen with its overview, detail and form is one Story; a link to another system is its own. Take the smallest form of the wish that is worth something to the client, and put the rest under outOfScope.
 - What the existing Stories already do is not work again. When they already do everything that is asked, name them in already and give no Stories.
 - changes: an existing Story that needs a small addition because of the wish, with that addition as one check a tester can carry out. When the addition is real work, it is a new Story instead. Often the list is empty.
