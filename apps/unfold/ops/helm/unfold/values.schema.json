@@ -28,7 +28,7 @@
     "decider": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The decider the tripwire asks (RFC-0008). Off unless enabled; live mode only.",
+      "description": "The decider that reads along with agents (RFC-0009). Off unless enabled; live mode only.",
       "properties": {
         "enabled": { "type": "boolean" },
         "baseUrl": { "type": "string", "pattern": "^(https?://.+)?$" },
@@ -1132,7 +1132,7 @@
         "decider": {
           "type": "object",
           "additionalProperties": false,
-          "description": "The decider the tripwire asks (RFC-0008, ADR-0042). Absent, or in demo mode, the tripwire is off.",
+          "description": "The decider that reads along with agents (RFC-0009, ADR-0042). Absent, or in demo mode, nothing is read.",
           "properties": {
             "baseUrl": {
               "type": "string",
@@ -1255,22 +1255,7 @@
             }
           }
         },
-        "runHealth": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "Run health's shadow judge (RFC-0007).",
-          "properties": {
-            "judgeModels": {
-              "type": "array",
-              "minItems": 1,
-              "maxItems": 8,
-              "uniqueItems": true,
-              "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,127}$" },
-              "default": ["hetzner-qwen3-8-27b", "hetzner-qwen3-6-35b-a3b"],
-              "description": "Gateway models the judge may use, in order of preference; it never falls back to another."
-            }
-          }
-        },
+        "runHealth": { "not": {}, "description": "Removed in 0.5. No model judges a running Run any more." },
         "judgement": {
           "type": "object",
           "additionalProperties": false,

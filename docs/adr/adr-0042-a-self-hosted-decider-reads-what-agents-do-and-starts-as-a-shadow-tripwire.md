@@ -73,6 +73,8 @@ Chosen option: "an out-of-band reader in Unfold, on Strands Decider 2B self-host
 
 ## More Information
 
+**Update, 2026-12-26.** The tripwire on tool calls left Unfold with its flag `runs.tripwire` ([Unfold ADR 0090](../../apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md)). The decider stays: with `runs.progress-checks` it reads what an agent writes ([RFC-0009](../design/rfc-0009-judging-a-run-by-its-kind-of-work.md)). Unfold still marks risky calls with fixed patterns, without a model.
+
 * [RFC-0008: Decision models](../design/rfc-0008-decision-models.md): the constraints, the node measurements, the checks, the other uses and the plan.
 * Strands Decider: [repository](https://github.com/strands-labs/strands-decider). LiteLLM: [decision model guardrail](https://docs.litellm.ai/docs/proxy/guardrails/decision_model), [decision models](https://docs.litellm.ai/blog/decision-models).
 * 2026-10-18 — Proposed, after the owner answered two rounds of questions on placement, decider, actor and severity.

@@ -10,7 +10,7 @@ test('the demo tripwire route shows labelled demo hits on a running Run, makes n
   assert.equal(read.body.status, 'off');
   assert.equal(read.body.demo, true);
   assert.equal(read.body.decider, null);
-  assert.deepEqual(read.body.hits.map((hit: { runId: string; check: string; score: number; demo: boolean }) => [hit.runId, hit.check, hit.score, hit.demo]), [['51', 'reads_credentials', 2, true]]);
+  assert.deepEqual(read.body.hits.map((hit: { runId: string; check: string; score: number; demo: boolean }) => [hit.runId, hit.check, hit.score, hit.demo]), [['51', 'off_brief', 2, true]]);
   const hit = read.body.hits[0].id;
   const marked = await request(api.url, `/api/ploeg/work-items/102/tripwire/${hit}/verdict`, { method: 'POST', body: { verdict: 'wrong' } });
   assert.equal(marked.status, 200, marked.text);

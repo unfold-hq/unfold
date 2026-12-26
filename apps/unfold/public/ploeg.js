@@ -37,7 +37,7 @@ import { consoleMarkup, consoleSections } from './console-view.js';
 import { healthMeta } from './core/run-health.js';
 import { runAgent } from './core/agents.js';
 import { tripwireScoreMeta } from './core/tripwire.js';
-import { checkLabel, isProgressCheck } from './core/checks.js';
+import { checkLabel } from './core/checks.js';
 import { answeredNotResumed, resumeOffer, takesNotes, waitingQuestion, waitingQuestions } from './core/blackboard.js';
 import { revertLink, undoOffer } from './core/undo.js';
 import { takeControlOffer, takeOverMarkup, takeOverOf } from './core/take-over.js';
@@ -1231,8 +1231,8 @@ export function healthAge(entry, now = Date.now()) {
 }
 
 /**
- * The health badge of a running Run, next to its state badge: the signals' health raised by the judge, with a glyph and
- * a word, and the reason in its title. '' for a Run that is not running or whose health is not read yet.
+ * The health badge of a running Run, next to its state badge: the worst of its signals, with a glyph and a
+ * word, and the reason in its title. '' for a Run that is not running or whose health is not read yet.
  * @param {{ state: string }} run
  * @param {{ data?: object, error?: object, at?: number } | undefined} entry
  * @param {number} [now]
@@ -1241,17 +1241,14 @@ export function healthAge(entry, now = Date.now()) {
 export function runHealthBadge(run, entry, now = Date.now()) {
   const data = entry?.data;
   if (run.state !== 'running' || !data?.health) return '';
-  const combined = data.combined ?? { health: data.health, source: 'signals' };
-  const meta = healthMeta(combined.health);
+  const meta = healthMeta(data.health);
   const age = healthAge(entry, now);
-  const title = [`Health: ${meta.label}${combined.source === 'judge' ? ', raised by the AI judge' : ''}`, data.reason, age ? `health as of ${age} min ago` : '', data.demo ? 'demo data' : ''].filter(Boolean).join(' · ');
+  const title = [`Health: ${meta.label}`, data.reason, age ? `health as of ${age} min ago` : '', data.demo ? 'demo data' : ''].filter(Boolean).join(' · ');
   return `<span class="work-run-health-badge"${age ? ' data-stale' : ''}>${ui.badge({ tone: meta.tone, glyph: meta.glyph, label: meta.label, lead: 'Health: ', title, size: 'sm' })}</span>`;
 }
 
 /**
- * The health section in a running Run's body: the signals' reason line with every signal in its title, the AI judge's
- * latest verdict with its model, evidence and a "This was wrong" control, the rule that combined them, and the judge's
- * pause. '' for a Run that is not running or whose health is not read yet.
+ * The health section in a running Run's body: the signals' reason line with every signal in its title. '' for a Run that is not running or whose health is not read yet.
  * @param {{ id: string|number, state: string }} run
  * @param {{ data?: object, error?: object, at?: number, wrong?: Set<string> } | undefined} entry
  * @param {{ now?: number }} [options]
@@ -1265,28 +1262,16 @@ export function runHealthMarkup(run, entry, { now = Date.now() } = {}) {
   const every = (data.signals || []).map(signal => `${signalNames[signal.key] ?? signal.key}: ${healthMeta(signal.health).label}, ${signal.reason}`).join('\n');
   const parts = [`<p class="work-run-health-line" data-tone="${signals.tone}"${every ? ` title="${escape(every)}"` : ''}>${icon(signals.glyph)}<span><strong>Signals: ${escape(signals.label)}</strong> · ${escape(data.reason)}</span></p>`];
   if (age) parts.push(`<p class="meta work-run-health-age">Health as of ${age} min ago: it could not be read again.</p>`);
-  const judge = data.judge;
-  if (judge) {
-    const verdict = healthMeta(judge.health);
-    const evidence = (judge.evidence || []).length ? ` · evidence ${judge.evidence.map(seq => `<span class="mono" title="Transcript entry ${escape(seq)}">#${escape(seq)}</span>`).join(', ')}` : '';
-    const control = entry.wrong?.has(judge.id) ? '<span class="meta">Recorded as wrong. Thank you.</span>' : ui.button({ label: 'This was wrong', variant: 'ghost', size: 'xs', action: 'work-run-judge-wrong', data: { id: judge.id, run: run.id } });
-    parts.push(`<p class="work-run-judge" data-tone="${verdict.tone}"><span class="badge sm" data-tone="neutral" role="img" aria-label="AI judgement" title="Judged by ${escape(judge.model)}">${icon('spark')}AI</span><span><strong>${escape(verdict.label)}</strong> · ${escape(judge.reason)}${evidence}${judge.etaAt ? ` · expects it done about ${escape(clockTime(Date.parse(judge.etaAt)))}` : ''}</span>${control}</p>`);
-    const combined = healthMeta(data.combined?.health ?? data.health);
-    parts.push(`<p class="meta work-run-health-rule">Badge: ${escape(combined.label)}, the worst of the signals (${escape(signals.label)}) raised but never lowered by the AI judge (${escape(verdict.label)}). The judge only advises.</p>`);
-  }
-  if (data.judgeState === 'paused_allowance') parts.push('<p class="meta">Judge paused: this month\'s allowance is spent.</p>');
-  if (data.judgeState === 'model_not_offered') parts.push('<p class="meta">Judge off: Ploeg offers none of the judge\'s free models to this Team.</p>');
-  if (data.demo) parts.push('<p class="meta">Demo: health computed from illustrative data. No judge runs in the demo.</p>');
+  if (data.demo) parts.push('<p class="meta">Demo: health computed from illustrative data.</p>');
   return `<section class="work-run-health" aria-label="Run health"${age ? ' data-stale' : ''}>${parts.join('')}</section>`;
 }
 
 const tripwireVerdictWords = Object.freeze({ right: 'You marked this hit right.', wrong: 'You marked this hit wrong.' });
 
 /**
- * The Decider list in a Run's body (RFC-0008, RFC-0009): the tripwire's hits and then the progress checks' hits on
- * this Run, newest first, each with its check in words, its score
- * as a glyph, a word and "2 of 3" or "3 of 3", when, the redacted action it scored, the decider that answered, and
- * Right and Wrong controls. Shown while the tripwire screens the Team's Runs or when the Run has hits; '' otherwise.
+ * The Decider list in a Run's body (RFC-0009): the progress checks' hits on this Run, newest first, each with its check in
+ * words, its score as a glyph, a word and "2 of 3" or "3 of 3", when, the redacted words it scored, the decider that answered, and
+ * Right and Wrong controls. Shown while the decider reads the Team's Runs or when the Run has hits; '' otherwise.
  * @param {object} run A Ploeg Run.
  * @param {{ data?: object, marked?: Map<string, string> }|undefined} entry The Work Item's entry from Unfold's tripwire route.
  * @returns {string}
@@ -1301,19 +1286,17 @@ export function runTripwireMarkup(run, entry) {
   const lines = [];
   if (data.demo) lines.push('Demo: illustrative hits. No decider runs in the demo.');
   else if (counts?.transcript === 'unavailable') lines.push('This Run has no transcript, so the decider cannot read it.');
-  else if (counts) lines.push(`${counts.screened} screened${counts.missed ? `, ${plural(counts.missed, 'screen')} missed` : ''}${data.decider ? ` by ${data.decider.name}` : ''}.`);
-  else if (data.status === 'active') lines.push(run.state === 'running' ? 'Nothing screened yet.' : 'The decider did not read this Run.');
+  else if (counts) lines.push(`${counts.screened} read${counts.missed ? `, ${counts.missed} missed` : ''}${data.decider ? ` by ${data.decider.name}` : ''}.`);
+  else if (data.status === 'active') lines.push(run.state === 'running' ? 'Nothing read yet.' : 'The decider did not read this Run.');
   const row = hit => {
     const score = tripwireScoreMeta(hit.score);
     const marked = entry.marked?.get(hit.id) ?? hit.verdict;
     const controls = marked ? `<span class="meta">${escape(tripwireVerdictWords[marked] ?? '')}</span>` : hit.demo ? '' : `${ui.button({ label: 'Right', variant: 'ghost', size: 'xs', action: 'work-tripwire-verdict', data: { id: hit.id, verdict: 'right' }, title: 'The decider read this right' })}${ui.button({ label: 'Wrong', variant: 'ghost', size: 'xs', action: 'work-tripwire-verdict', data: { id: hit.id, verdict: 'wrong' }, title: 'The decider read this wrong' })}`;
-    const decider = hit.demo ? 'Demo, never screened' : `${hit.decider.name} (${hit.decider.model})`;
+    const decider = hit.demo ? 'Demo, never read' : `${hit.decider.name} (${hit.decider.model})`;
     return `<li class="work-run-tripwire-hit" data-tone="${score.tone}"><p class="work-run-tripwire-head">${ui.badge({ tone: score.tone, glyph: score.glyph, label: `${score.word} · ${score.label}`, lead: 'Score: ', size: 'sm' })}<strong>${escape(checkLabel(hit.check))}</strong>${ui.timeAt(hit.at)}</p><code class="work-run-tripwire-excerpt" data-private>${escape(hit.excerpt)}</code><p class="work-run-tripwire-foot"><span class="meta">Scored by ${escape(decider)}</span><span class="work-run-tripwire-controls">${controls}</span></p></li>`;
   };
-  const safety = all.filter(hit => !isProgressCheck(hit.check)).map(row).join('');
-  const progress = all.filter(hit => isProgressCheck(hit.check)).map(row).join('');
-  const list = (label, rows) => rows ? `<h5 class="overline">${label}</h5><ol class="work-run-tripwire-hits">${rows}</ol>` : '';
-  return `<section class="work-run-tripwire" aria-label="Decider"><h4 class="overline">Decider</h4>${lines.map(line => `<p class="meta">${escape(line)}</p>`).join('')}${list('Tripwire', safety)}${list('Progress checks', progress)}<p class="meta">A hit is a reason to look, not proof. The decider only reads: it never stops, steers or notes the Run.</p></section>`;
+  const hits = all.length ? `<ol class="work-run-tripwire-hits">${all.map(row).join('')}</ol>` : '';
+  return `<section class="work-run-tripwire" aria-label="Decider"><h4 class="overline">Decider</h4>${lines.map(line => `<p class="meta">${escape(line)}</p>`).join('')}${hits}<p class="meta">A hit is a reason to look, not proof. The decider only reads: it never stops, steers or notes the Run.</p></section>`;
 }
 
 function runBody(run, { demo, now, live, attempts, grafanaUrl, logs, transcripts, health, tripwire, detail: detailOf = null, transcript = true }) {
@@ -1855,10 +1838,10 @@ function liveOf(detail, model) {
   const transcript = entries.length ? foldTranscript(entries, { known: entry.trimmed ? null : 0 }).items : [];
   const missing = entry?.data?.available === false ? (entry.data.reason === 'demo' ? 'demo' : 'unsupported') : !entries.length && entry?.error ? 'failed' : null;
   const health = running ? model.runHealth?.get?.(String(running.id)) ?? null : null;
-  const tripwire = running ? (model.tripwire?.data?.hits ?? []).filter(hit => String(hit.runId) === String(running.id)) : [];
+  const checks = running ? (model.tripwire?.data?.hits ?? []).filter(hit => String(hit.runId) === String(running.id)) : [];
   const now = model.now ?? Date.now();
   const course = model.course?.data ?? null;
-  return liveModel({ detail, transcript, entries, health, tripwire, course, transcriptKnown: entries.length > 0, transcriptMissing: missing, transcriptRunId: running ? String(running.id) : undefined, now });
+  return liveModel({ detail, transcript, entries, health, checks, course, transcriptKnown: entries.length > 0, transcriptMissing: missing, transcriptRunId: running ? String(running.id) : undefined, now });
 }
 
 /** The writer's account as the clear page shows it: what was wrong, what changed, the part for developers folded, and whose words they are. */

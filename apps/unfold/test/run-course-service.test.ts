@@ -28,7 +28,7 @@ function setup({ runs, entries, pageSize = 500, reading = 'active' as CourseRead
       return { workItemId, runId, available: true, entries: page, nextAfter: page.at(-1)?.seq ?? Number(after), hasMore: left.length > page.length, truncated: false, complete: left.length <= page.length && runs.find(each => each.id === runId)!.state !== 'running', demo: false, fetchedAt: '' };
     },
   };
-  const service = new RunCourseService(store, workItems, { demo: false, reading: async () => reading, judging: async () => false, now: () => new Date(started + state.minutes * 60_000) });
+  const service = new RunCourseService(store, workItems, { demo: false, reading: async () => reading, now: () => new Date(started + state.minutes * 60_000) });
   return { service, store, reads, state };
 }
 
@@ -37,7 +37,7 @@ test('the course covers every started Run, oldest first, over all transcript pag
   const { service, reads } = setup({ runs: [run('8', 24, 38), run('7', 0, 14)], entries, pageSize: 5 });
   const first = await service.course(user, '42');
   assert.deepEqual(first.runs.map(each => each.runId), ['7', '8']);
-  assert.deepEqual([first.reading, first.judging, first.demo], ['active', false, false]);
+  assert.deepEqual([first.reading, first.demo], ['active', false]);
   assert.ok(first.runs.every(each => each.share === 100 && each.points.length > 10));
   assert.deepEqual(reads.filter(each => each.startsWith('7@')), ['7@0', '7@5', '7@10']);
   await service.course(user, '42');
@@ -89,7 +89,7 @@ test('the demo shows an illustrative course, labelled demo, that agrees with the
   t.after(() => api.close());
   const flying = await request(api.url, '/api/ploeg/work-items/102/course');
   assert.equal(flying.status, 200, flying.text);
-  assert.deepEqual([flying.body.demo, flying.body.reading, flying.body.judging], [true, 'off', false]);
+  assert.deepEqual([flying.body.demo, flying.body.reading], [true, 'off']);
   const health = await request(api.url, '/api/ploeg/work-items/102/runs/51/health');
   assert.equal(flying.body.runs[0].health, health.body.health);
   assert.ok(flying.body.runs[0].lowest.share < 60);

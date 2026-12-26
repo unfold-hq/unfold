@@ -29,8 +29,6 @@ export const OnTrack = {};
 export const Watch = { args: { scenario: 'run305Watch' } };
 export const OffTrack = { args: { scenario: 'run305OffTrack' } };
 export const OffTrackByTripwire = { args: { scenario: 'hijacked' } };
-export const RaisedByTheAiJudge = { args: { scenario: 'judgeRaises' } };
 export const NotKnown = { args: { scenario: 'running' } };
 export const NotJudgedYet = { render: () => view(startingRun()) };
-export const JudgePaused = { args: { scenario: 'run305Watch' }, render: ({ scenario }) => view(modelOf(scenario), { judgeState: 'paused_allowance' }) };
 export const Stale = { args: { scenario: 'run305Watch' }, render: ({ scenario }) => view(modelOf(scenario), { staleMinutes: 2 }) };

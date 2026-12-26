@@ -83,20 +83,6 @@
         "labs": true
       }
     },
-    "cards.health.judge": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-18",
-        "title": "Run health judge",
-        "description": "Lets a model judge whether a running Run is still working on its Work Item, as a Ploeg Ask paid from the Team's Ask Allowance, on Hetzner's free EU-hosted inference only. Shadow only: the verdict can raise a Run's health badge, never lower it, and never stops, requeues, steers or grades a Run. Evaluated per Team: the context carries the Run's team.",
-        "client": false,
-        "labs": false
-      }
-    },
     "mcp.tasks": {
       "state": "ENABLED",
       "variants": { "on": true, "off": false },
@@ -107,20 +93,6 @@
         "created": "2026-10-30",
         "title": "Follow work as an MCP task",
         "description": "Lets unfold-mcp over HTTPS answer a confirmed unfold_hand_off or unfold_start_work with an MCP task (Tasks extension 2026-07-28) to a client that declares the extension on that request, such as Claude Code, which then follows it in its tasks panel: working with the reason it waits, the agent's questions to answer there, and the pull request or the end as the result. Cancelling the task only stops following; the Work Item keeps running. Advertised in server/discover and served by tasks/get, tasks/update and tasks/cancel only while on. Evaluated per person on the server. Stdio and 2025 clients always get the synchronous result.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "runs.tripwire": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-18",
-        "title": "Decider tripwire",
-        "description": "Lets Unfold's tripwire screen every new tool call of the Team's running Runs with the decider (RFC-0008): five checks scored 0 to 3, on Hetzner's free EU-hosted model through Unfold's own zero-budget gateway key, off the Run's path. Hits scoring 2 or more show on the Work Item page with right and wrong controls. Shadow only: it never stops, cancels, steers or notes a Run. Evaluated per Team: the context carries the Run's team.",
         "client": false,
         "labs": false
       }

@@ -762,7 +762,7 @@ export const nl: Dictionary = {
       },
       visJudge: {
         title: 'Een second opinion op lopend werk',
-        text: 'Een gratis model beoordeelt hoe een Run ervoor staat, en een struikeldraad markeert riskante toolaanroepen. Ze adviseren alleen en grijpen nooit in.',
+        text: 'Een gratis model leest mee met wat een agent schrijft en zegt het als die lijkt vast te lopen of van de taak afwijkt. Het adviseert alleen.',
       },
       visStatus: {
         title: 'Kan er nieuw werk starten?',

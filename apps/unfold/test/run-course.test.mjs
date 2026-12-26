@@ -74,15 +74,6 @@ test('a silence in the past is seen at its deepest, although the transcript show
   assert.equal(quiet.to >= at(9.9), true);
 });
 
-test('the AI judge counts from its verdict on, and its newest verdict replaces the one before', () => {
-  const judgements = [{ id: 'b', runId: '7', at: iso(18), health: 'on_track', reason: 'Back on the page the task names' }, { id: 'a', runId: '7', at: iso(8), health: 'off_track', reason: 'It restyles a page nobody asked for' }];
-  const course = runCourse({ item, run: landed(25), entries: steady(24), judgements, now: at(25) });
-  assert.equal(near(course, 7.5).share, 100);
-  assert.deepEqual([course.points.find(point => point.at === at(8)).share, course.points.find(point => point.at === at(18)).share], [0, 100]);
-  assert.deepEqual([course.lowest.share, course.lowest.label, course.lowest.reason], [0, 'Off the task, says the AI judge', 'It restyles a page nobody asked for']);
-  assert.equal(problemOf(course, 'judge').to, at(18));
-});
-
 test('what a Run spent is known only for now, so its budget counts at the head of a running Run and nowhere else', () => {
   const spent = { usage: { costUsd: 0.8 } };
   const flying = runCourse({ item, run: run(spent), entries: steady(20), now: at(20) });

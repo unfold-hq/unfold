@@ -51,7 +51,7 @@ function readBeforeTheRepair(runs: PloegDetail['runs'], pullRequest: FactsPullRe
 /** What a later writing Run settles: how the change was tested before it says nothing about the change as it is now. */
 const aboutTheLastPush = new Set(['failing_ship', 'order']);
 /** What a person settles who saw it, said what they want instead and got a change back. */
-const settledByWords = new Set(['bent_test', 'off_brief', 'judge']);
+const settledByWords = new Set(['bent_test', 'off_brief']);
 
 /**
  * What the Runs did that a reviewer should know, oldest first, without what a person already said is fine and without

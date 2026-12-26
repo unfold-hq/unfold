@@ -83,7 +83,6 @@ import { Corrections } from './corrections/service.ts';
 import { LookFirstService } from './review/service.ts';
 import { WordingService } from './review/wording-service.ts';
 import { RunHealthService } from './run-health/service.ts';
-import { RunJudge, defaultJudgeModels } from './run-health/judge.ts';
 import { ChatDecider } from './decider/decider.ts';
 import { WatchedDecider } from './decider/watch.ts';
 import { TripwireReader } from './tripwire/reader.ts';
@@ -511,7 +510,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     const choices = store.flagChoices(user.id);
     return { targetingKey: user.id, userId: user.id, role: user.role, tenantId: defaultTenant, mode: config.mode, teams: [...teamsGiven(config.ploeg, user)], labs: Object.keys(choices).filter(key => choices[key]), labsOff: Object.keys(choices).filter(key => !choices[key]) };
   };
-  const runJudge = askAuthority && config.litellm?.baseUrl ? new RunJudge(askAuthority, { gatewayUrl: config.litellm.baseUrl, models: config.runHealth?.judgeModels ?? defaultJudgeModels, secrets }) : undefined;
   const recordWork = (user: User, name: string, workItemId: string, props: Record<string, string | number | boolean>) => {
     if (config.productEvents === false) return;
     try { insight.ingest([{ name, at: new Date().toISOString(), session: '', screen: 'work', ...(/^\d{1,15}$/.test(workItemId) ? { workItemId: Number(workItemId) } : {}), props }], user); } catch { return; }
@@ -520,18 +518,15 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     if (user.role === 'viewer') return;
     try { insight.ingest([{ name: 'notice.sent', at: new Date().toISOString(), session: '', screen: '', props: { trigger } }], user); } catch { return; }
   };
-  const judgeEnabled = (user: User, team: string) => flags.getBooleanValue('cards.health.judge', false, { ...flagContext(user), team });
   const pinnedExpectations = (team: string) => config.judgement?.teams[team]?.expectations ?? null;
-  const runHealth = new RunHealthService(store, ploeg, { demo: askDemo, judge: runJudge, judgeEnabled, record: recordWork, expectations: pinnedExpectations });
-  const tripwireEnabled = (team: string) => flags.getBooleanValue('runs.tripwire', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team });
+  const runHealth = new RunHealthService(store, ploeg, { demo: askDemo, record: recordWork, expectations: pinnedExpectations });
   const decider = config.decider ? new WatchedDecider(new ChatDecider({ baseUrl: config.decider.baseUrl, model: config.decider.model, name: config.decider.name, key: () => process.env[config.decider!.keyEnv] })) : undefined;
   const tripwireConnected = Boolean(config.ploeg) && !ploeg.isDemo;
   const progressEnabled = (team: string) => flags.getBooleanValue('runs.progress-checks', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team });
-  const tripwire = new TripwireReader(store, ploeg, { decider: tripwireConnected ? decider : undefined, enabled: tripwireEnabled, progress: progressEnabled, demo: askDemo, requestsPerMinute: config.decider?.requestsPerMinute ?? 8, secrets });
+  const tripwire = new TripwireReader(store, ploeg, { decider: tripwireConnected ? decider : undefined, enabled: progressEnabled, demo: askDemo, requestsPerMinute: config.decider?.requestsPerMinute ?? 8, secrets });
   const runCourses = new RunCourseService(store, ploeg, {
     demo: askDemo,
     reading: async team => !tripwireConnected ? 'off' : !decider ? 'no_decider' : await progressEnabled(team) ? 'active' : 'flag_off',
-    judging: async (user, team) => Boolean(runJudge) && await judgeEnabled(user, team),
     expectations: pinnedExpectations,
   });
   const courseAlerts = new CourseAlerts(store, ploeg, runCourses, { demo: askDemo, told: since => notifications.store.toldOffCourse(since), record: recordWork, secrets });
@@ -543,7 +538,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const waitingOf = async (user: User) => (await ploeg.waitingOnPeople(user)).map(({ id, title, state, updatedAt }) => ({ id, title, state: state as WaitingWork['state'], since: updatedAt }));
   const lookFirst = new LookFirstService({ detail: (user, id) => ploeg.detail(user, id), personNotes: detail => ploeg.personNotes(detail), workItemFacts: id => ploeg.workItemFacts(id), factsSince: async (team, since) => (await ploeg.factsPage({ team, since, limit: 25 })).facts, waitingBeside: (user, detail) => ploeg.waitingBeside(user, detail), course: async (user, id) => courseAlerts.on(await runCourses.course(user, id)) }, { demo: askDemo, repositories: config.cards?.rules?.repositories });
   const wording = new WordingService({ detail: (user, id) => ploeg.detail(user, id), personNotes: detail => ploeg.personNotes(detail), workItemFacts: id => ploeg.workItemFacts(id) }, links, { demo: askDemo, repositories: config.cards?.rules?.repositories });
-  const tripwireHits = new TripwireService(store, ploeg, { demo: askDemo, connected: tripwireConnected, decider: decider?.identity ?? null, enabled: async team => await tripwireEnabled(team) || await progressEnabled(team), record: recordWork });
+  const tripwireHits = new TripwireService(store, ploeg, { demo: askDemo, connected: tripwireConnected, decider: decider?.identity ?? null, enabled: progressEnabled, record: recordWork });
   const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm), audit: audit.changesFor(user), notices: notifications.standing(), backup: backups.news() }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), teams: async user => (await ploeg.teams(user)).map(({ id }) => ({ team: id, reads: person => ploeg.allows(person, id) })), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, priority: async (user, id) => (await ploeg.detail(user, id)).item.priority, ...(config.productEvents === false ? {} : { arrived: noticeArrived }), ...(config.ploeg && !ploeg.isDemo ? { week: weekOf, waiting: waitingOf } : {}), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, preparedStarts, ...(config.ploeg && !ploeg.isDemo ? { ploeg, projects: projectSetup, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
   const people = new People({
     store, accounts: identityAccounts(store.db), administration: new AccountAdministration(store, { revocation: lifecycle.revocation }), enforced: tenants.enforced,
@@ -1473,7 +1468,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const lookFirstOf = /^\/api\/ploeg\/work-items\/([^/]+)\/look-first$/.exec(path);
           const wordingOf = /^\/api\/ploeg\/work-items\/([^/]+)\/wording$/.exec(path);
           const courseVerdict = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/course\/verdict$/.exec(path);
-          const wrong = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/health\/judgements\/([A-Za-z0-9-]{1,64})\/wrong$/.exec(path);
           const tripwireRead = /^\/api\/ploeg\/work-items\/([^/]+)\/tripwire$/.exec(path);
           const fireRoutine = /^\/api\/ploeg\/work-items\/([^/]+)\/fire-routine$/.exec(path);
           if (fireRoutine) {
@@ -1497,11 +1491,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               throw error;
             }
           }
-          if (health || wrong) {
+          if (health) {
             try {
-              if (health) { if (method !== 'GET') fault(405, 'method', 'Read Run health with GET.'); return json(res, 200, sanitize(await runHealth.health(user, health[1], health[2]))); }
-              if (method !== 'POST') fault(405, 'method', 'Report a wrong judgement with POST.');
-              return json(res, 202, await runHealth.wrong(user, wrong![1], wrong![2], wrong![3]));
+              if (method !== 'GET') fault(405, 'method', 'Read Run health with GET.');
+              return json(res, 200, sanitize(await runHealth.health(user, health[1], health[2])));
             } catch (error) {
               if (error instanceof PloegError) return json(res, error.status, { error: { code: error.code, message: error.message } });
               throw error;

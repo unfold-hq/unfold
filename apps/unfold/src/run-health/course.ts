@@ -8,7 +8,6 @@ import { guardSignals, transcriptCalls } from '../../public/core/guard.js';
 import { isProgressCheck } from '../../public/core/checks.js';
 import { demoCourseRecord } from './demo-course.ts';
 import { CourseAlertStore } from './alert-store.ts';
-import type { RunJudgement } from './judge.ts';
 import type { RunHealthWorkItems } from './service.ts';
 
 /** Whether something reads what the agent writes against its task: `active`, `flag_off` for the Team, `no_decider`, or `off` in the demo and without Ploeg. */
@@ -21,12 +20,11 @@ export type RunCourse = {
   lowest: { share: number; at: string; label: string; reason: string } | null; lanes: { key: string; label: string; share: number | null }[]; points: { at: string; share: number | null; problem: string | null }[];
   problems: CourseProblem[]; remarks: CourseProblem[]; checks: { judged: number; fine: number; missing: string[] }; reason: string;
 };
-/** What the course route answers for one Work Item: every started Run's course and AI judge verdicts, oldest first, and whether a decider or an AI judge reads the work against the task for its Team. */
-export type WorkCourse = { workItemId: string; runs: (RunCourse & { runId: string; judgements: RunJudgement[] })[]; reading: CourseReading; judging: boolean; demo: boolean; asOf: string };
+/** What the course route answers for one Work Item: every started Run's course, oldest first, and whether a decider reads the work against the task for its Team. */
+export type WorkCourse = { workItemId: string; runs: (RunCourse & { runId: string })[]; reading: CourseReading; demo: boolean; asOf: string };
 export type RunCourseOptions = {
   demo: boolean;
   reading: (team: string) => Promise<CourseReading>;
-  judging: (user: User, team: string) => Promise<boolean>;
   expectations?: (team: string) => Record<string, Record<string, unknown>> | null;
   now?: () => Date;
 };
@@ -42,7 +40,6 @@ const isoMoments = (course: ReturnType<typeof runCourse>) => withMoments(course,
 
 /** The most Runs of one Work Item the route reads, transcripts read at once, transcript pages per read, transcripts and courses kept in memory, how long a running Run's transcript is served without a new read, and how long after its end a transcript may still grow. */
 export const courseLimits = Object.freeze({ runs: 40, together: 4, pages: 12, transcripts: 30, courses: 400, freshMs: 5000, settleMs: 120_000 });
-const verdictsRead = 20;
 const settled = Infinity;
 
 function oldestOut<T>(kept: Map<string, T>, most: number): void {
@@ -76,9 +73,9 @@ export class RunCourseService {
     const runs: WorkCourse['runs'] = [];
     for (let index = 0; index < started.length; index += courseLimits.together) {
       const group = started.slice(index, index + courseLimits.together);
-      runs.push(...await Promise.all(group.map(async run => ({ runId: run.id, judgements: demo ? [] : this.store.runJudgements(run.id, verdictsRead), ...(demo ? this.sampled(detail, run) : await this.read(detail, run, hits.filter(hit => hit.runId === run.id), after => this.workItems.runTranscript(user, workItemId, run.id, after, false))) }))));
+      runs.push(...await Promise.all(group.map(async run => ({ runId: run.id, ...(demo ? this.sampled(detail, run) : await this.read(detail, run, hits.filter(hit => hit.runId === run.id), after => this.workItems.runTranscript(user, workItemId, run.id, after, false))) }))));
     }
-    return { workItemId, runs, reading: demo ? 'off' : await this.options.reading(detail.item.team), judging: !demo && await this.options.judging(user, detail.item.team), demo, asOf: new Date(this.clock()).toISOString() };
+    return { workItemId, runs, reading: demo ? 'off' : await this.options.reading(detail.item.team), demo, asOf: new Date(this.clock()).toISOString() };
   }
 
   /** The course of one running Run for no viewer, over the transcript `read` answers, and what the decider said about it. */
@@ -102,10 +99,9 @@ export class RunCourseService {
   private hits(workItemId: string): DeciderHit[] { return this.store.tripwireHits(workItemId).filter(hit => isProgressCheck(hit.check)); }
 
   private async read(detail: PloegDetail, run: PloegRun, checks: DeciderHit[], read: TranscriptReader): Promise<RunCourse> {
-    const judgements = this.store.runJudgements(run.id, verdictsRead);
     const kind = this.store.deciderKind(run.id) ?? null;
     const accepted = this.acceptedAt(run.id);
-    const key = JSON.stringify([run.finishedAt, accepted, checks.map(hit => [hit.id, hit.verdict]), judgements.map(judgement => judgement.id), kind?.kind]);
+    const key = JSON.stringify([run.finishedAt, accepted, checks.map(hit => [hit.id, hit.verdict]), kind?.kind]);
     const kept = this.courses.get(run.id);
     if (kept?.key === key && kept.readAt === settled) return kept.course;
     const transcript = await this.transcript(run, read);
@@ -114,7 +110,7 @@ export class RunCourseService {
     const tripwires = (guardSignals(transcriptCalls(transcript.entries)) as Hit[]).filter(hit => hit.at === null || hit.at > accepted);
     const course = isoMoments(runCourse({
       item: detail.item, run, entries: transcript.entries, now: this.clock(),
-      tripwires, checks, judgements, expectations: this.options.expectations?.(run.team) ?? null, kind, runs: detail.runs,
+      tripwires, checks, expectations: this.options.expectations?.(run.team) ?? null, kind, runs: detail.runs,
     }));
     if (transcript.complete) this.transcripts.delete(run.id);
     this.courses.set(run.id, { key, readAt: transcript.complete ? settled : transcript.readAt, course });

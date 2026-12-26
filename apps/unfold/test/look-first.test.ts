@@ -276,9 +276,9 @@ test('how the last push was tested is about the newest Run that wrote, and a fad
 
 test('what a person saw and asked to be different is settled once an agent delivered it', () => {
   const problem = (key: string) => ({ key, peak: 100, peakAt: '2026-12-20T09:10:00Z', reason: key });
-  const course = { runs: [{ runId: '7', problems: ['off_brief', 'judge', 'tripwire'].map(problem), remarks: ['bent_test', 'out_of_role'].map(problem), alerts: [] }] } as unknown as AlertedCourse;
+  const course = { runs: [{ runId: '7', problems: ['off_brief', 'tripwire'].map(problem), remarks: ['bent_test', 'out_of_role'].map(problem), alerts: [] }] } as unknown as AlertedCourse;
   const told = (outcome: string | null, startedAt: string, askedAt: string | null) => runRemarks({ runs: [{ id: '7', role: 'builder', round: 1, writes: true, startedAt: '2026-12-20T09:00:00Z' }, { id: '9', role: 'builder', round: 2, writes: true, startedAt, outcome }] } as unknown as PloegDetail, course, askedAt).map(found => found.problem);
-  const all = ['off_brief', 'judge', 'tripwire', 'bent_test', 'out_of_role'];
+  const all = ['off_brief', 'tripwire', 'bent_test', 'out_of_role'];
   assert.deepEqual(told('pr_updated', '2026-12-20T10:00:00Z', '2026-12-20T09:50:00Z'), ['tripwire', 'out_of_role'], 'what an agent should never do stays');
   assert.deepEqual(told('pr_updated', '2026-12-20T10:00:00Z', null), all, 'agents that repair by themselves settle nothing for a person');
   assert.deepEqual(told('stuck', '2026-12-20T10:00:00Z', '2026-12-20T09:50:00Z'), all, 'nothing came back yet');

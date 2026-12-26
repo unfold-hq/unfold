@@ -757,7 +757,7 @@ export const en = {
       },
       visJudge: {
         title: 'Second opinions on running work',
-        text: 'A free model judges a Run’s health, and a tripwire flags risky tool calls. Both only advise; neither acts.',
+        text: 'A free model reads along with what an agent writes and says when it seems stuck or leaves its task. It only advises.',
       },
       visStatus: {
         title: 'Can new work start?',

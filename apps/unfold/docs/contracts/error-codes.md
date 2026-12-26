@@ -243,7 +243,6 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `context_too_large` | 413 | The context file is larger than 20 MiB. | Upload a smaller file. |
 | `transcript_cursor` | 400 | The transcript cursor is not one Unfold gave out. | Reload the transcript from the start. |
 | `comment_invalid` | 400 | The comment request names no Work Item or comment key. | Send it again from the Work Item page. |
-| `judgement_not_found` | 404 | The Run has no judgement with this id. | Reload the Run health panel. |
 | `course_alert_not_found` | 404 | Nothing calls a person on this Run any more: the agent found its way back, the Run ended or somebody answered already. | Reload the Work Item. |
 | `course_verdict` | 400 | The verdict on the alert is not right or fine. | Say right or fine. |
 | `tripwire_hit_not_found` | 404 | The Work Item has no tripwire hit with this id. | Reload the Work Item. |

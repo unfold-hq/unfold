@@ -4,7 +4,6 @@ import { dirname, join } from 'node:path';
 import { randomBytes, createCipheriv, createDecipheriv } from 'node:crypto';
 import type { Session, Event, PermissionRequest, User } from './types.ts';
 import type { Ask } from './ask/types.ts';
-import type { RunJudgement } from './run-health/judge.ts';
 import type { DeciderKindGuess, TripwireHit, TripwireRunState, TripwireVerdict } from './tripwire/reader.ts';
 import { type ActionRecord, type ActionTarget, startActions } from './action-records.ts';
 import type { IssueState } from './tasks.ts';
@@ -364,29 +363,7 @@ export class Store {
     return (this.db.prepare('SELECT body FROM asks WHERE work_item_id=? ORDER BY created_at DESC, id DESC LIMIT ?').all(workItemId, limit) as { body: string }[]).map(row => restoreAsk(row.body));
   }
 
-  /** Stores one judge verdict on a running Run (RFC-0007). Verdicts live apart from Session events, so none can become an instruction to an agent. */
-  saveRunJudgement(judgement: RunJudgement): void {
-    this.db.prepare('INSERT INTO run_judgements(id,run_id,work_item_id,at,body) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body')
-      .run(judgement.id, judgement.runId, judgement.workItemId, judgement.at, JSON.stringify(judgement));
-  }
-
-  /** At most `limit` judge verdicts on one Run, newest first. */
-  runJudgements(runId: string, limit = 20): RunJudgement[] {
-    return (this.db.prepare('SELECT body FROM run_judgements WHERE run_id=? ORDER BY at DESC, id DESC LIMIT ?').all(runId, limit) as { body: string }[]).map(row => JSON.parse(row.body) as RunJudgement);
-  }
-
-  /** How many judge verdicts one Run has. */
-  countRunJudgements(runId: string): number {
-    return Number((this.db.prepare('SELECT COUNT(*) AS count FROM run_judgements WHERE run_id=?').get(runId) as { count: number }).count);
-  }
-
-  /** One judge verdict by id. */
-  getRunJudgement(id: string): RunJudgement | undefined {
-    const row = this.db.prepare('SELECT body FROM run_judgements WHERE id=?').get(id) as { body: string } | undefined;
-    return row ? JSON.parse(row.body) as RunJudgement : undefined;
-  }
-
-  /** The tripwire reader's state for one Run: its cursor, counts and the tool calls it already screened. */
+  /** The decider reader's state for one Run: its cursor, counts and the messages it already read. */
   tripwireRun(runId: string): TripwireRunState | undefined {
     const row = this.db.prepare('SELECT * FROM tripwire_runs WHERE run_id=?').get(runId) as Record<string, any> | undefined;
     return row ? tripwireRunOf(row) : undefined;
@@ -397,7 +374,7 @@ export class Store {
     return (this.db.prepare('SELECT * FROM tripwire_runs WHERE work_item_id=? ORDER BY run_id').all(workItemId) as Record<string, any>[]).map(tripwireRunOf);
   }
 
-  /** Stores a Run's new tripwire state and the hits found since the last one in one transaction, so a restart never screens a tool call twice or loses a hit. */
+  /** Stores a Run's new tripwire state and the hits found since the last one in one transaction, so a restart never reads a message twice or loses a hit. */
   recordTripwire(state: TripwireRunState, hits: TripwireHit[]): void {
     this.transaction(() => {
       const insert = this.db.prepare('INSERT INTO tripwire_hits(id,run_id,work_item_id,team,seq,at,check_name,score,decider,model,excerpt) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING');

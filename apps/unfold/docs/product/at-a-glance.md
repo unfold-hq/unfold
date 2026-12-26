@@ -102,7 +102,7 @@ Works with:
 - **Who did what, from where.** Every change records the person, the app they used and whether they confirmed, exportable as CSV or JSON. `Available` · [Participation](../features.md#context-participation)
 - **Can new work start?** A status page answers in plain words and names what to fix. `Available` · [System](../features.md#context-system)
 - **Run health.** Running Runs are marked On track, Watch or Off track from their own behaviour. `Available` · [Execution](../features.md#context-execution)
-- **Second opinions on running work.** A free model judges a Run's health, and a tripwire flags risky tool calls; both only advise and never act. `In Labs` · [Execution](../features.md#context-execution)
+- **Second opinions on running work.** A free model reads along with what an agent writes and says when it seems stuck or leaves its task; it only advises and never acts. `In Labs` · [Execution](../features.md#context-execution)
 - **AI-written lines per commit.** Agent Trace records which lines an agent wrote in each commit. `Available` · [Participation](../features.md#context-participation)
 - **Your own sessions in the picture.** Claude Code, OpenCode and Codex sessions report their state and commits next to Ploeg's Runs, never their prompt text. `Available` · [Participation](../features.md#context-participation)
 - **A delivery brief you can hand on.** The Claude Code plugin turns the commands that proved a change into one page per audience, each claim marked verified or not. `Available` · [Work](../features.md#context-work)

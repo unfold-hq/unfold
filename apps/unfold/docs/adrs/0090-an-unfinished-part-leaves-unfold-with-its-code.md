@@ -41,8 +41,10 @@ Chosen option: **remove the part with its code, settings, documents and flag**, 
 | Live Work Item view and Unified Work Item page (`work.live-view`, `work.unified`) | The Work Item page, and the clear page of [ADR 0087](0087-the-work-item-page-answers-what-waits-for-you-and-whether-it-is-good.md) while its flag is on |
 | The loop and the Fleet board on Now (`now.loop`, `now.fleet`) | Now, and the clear page of [ADR 0088](0088-now-is-one-list-of-what-waits-for-you.md) while its flag is on |
 | Team builder, a demo (`teams.builder`) | Ploeg's Teams, chosen per List under Connections; the [design](../design/2026-11-01-agent-team-builder.md) stays proposed |
+| The AI judge of a running Run (`cards.health.judge`) | Run health from the Run's own facts ([ADR 0046](0046-a-running-runs-health-is-computed-from-its-own-facts-and-a-judge-only-advises.md)) and the decider's progress checks |
+| The decider's checks on tool calls (`runs.tripwire`) | The fixed patterns that mark risky calls, which count in Run health |
 
-A removed setting is refused with the reason, so nobody believes it still works: `intake`, `notifications.teams` and `identity.sharedSignals`.
+A removed setting is refused with the reason, so nobody believes it still works: `intake`, `notifications.teams`, `identity.sharedSignals` and `runHealth`.
 
 Nothing deletes stored data. The tables of a removed part stay in the database of an installation that used it, unread. An account a Shared Signals event turned off stays off until an administrator turns it on under People.
 

@@ -115,3 +115,43 @@ breaks:
     pointer: /schema/properties/config/properties/identity/properties/sharedSignals
     adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
     without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/runHealth
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/runHealth
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1runs~1{runId}~1health/get/responses/200/content/application~1json/schema/properties/judge
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1runs~1{runId}~1health/get/responses/200/content/application~1json/schema/properties/judgements
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1runs~1{runId}~1health/get/responses/200/content/application~1json/schema/properties/history
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1runs~1{runId}~1health/get/responses/200/content/application~1json/schema/properties/combined
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1runs~1{runId}~1health/get/responses/200/content/application~1json/schema/properties/judgeState
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1runs~1{runId}~1health~1judgements~1{judgementId}~1wrong
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1course/get/responses/200/content/application~1json/schema/properties/runs/items/properties/judgements
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1course/get/responses/200/content/application~1json/schema/properties/judging
+    adr: apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md
+    without_warning: No stable release exists yet, and the part was behind a feature flag that was off by default.

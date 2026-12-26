@@ -8750,7 +8750,7 @@ paths:
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{runId, state, judge, judgements, history, demo, health, signals, deciding, reason, combined, judgeState, stale, asOf, work}`'
+          description: '`{runId, state, demo, health, signals, deciding, reason, stale, asOf, work, doing}`'
           content:
             application/json:
               schema:
@@ -8758,16 +8758,11 @@ paths:
                 properties:
                   runId: { type: string }
                   state: { type: string }
-                  judge: {}
-                  judgements: { type: integer }
-                  history: { type: array, items: {} }
                   demo: { type: boolean }
                   health: { type: [string, 'null'] }
                   signals: { type: array, items: { type: object } }
                   deciding: {}
                   reason: { type: string }
-                  combined: { type: [object, 'null'], properties: { health: { type: string }, source: { type: string } } }
-                  judgeState: { type: string }
                   stale: { type: boolean }
                   asOf: { type: string }
                   work:
@@ -8782,38 +8777,6 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '502': { $ref: '#/components/responses/BadGateway' }
-        '503': { $ref: '#/components/responses/ServiceUnavailable' }
-  /api/ploeg/work-items/{workItemId}/runs/{runId}/health/judgements/{judgementId}/wrong:
-    parameters:
-      - $ref: '#/components/parameters/WorkItemId'
-      - $ref: '#/components/parameters/RunId'
-      - name: judgementId
-        in: path
-        required: true
-        schema: { type: string, pattern: '^[A-Za-z0-9-]{1,64}$' }
-        example: judge-1
-    post:
-      tags: [Ploeg]
-      operationId: reportWrongJudgement
-      summary: 'Report that a health verdict was wrong'
-      description: 'Any role that can see the Work Item; an unknown judgement answers 404.'
-      x-unfold-role: viewer
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody: { $ref: '#/components/requestBodies/Empty' }
-      responses:
-        '202':
-          description: '`{recorded: true}`'
-          content:
-            application/json:
-              schema: { type: object, properties: { recorded: { const: true } } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/ploeg/work-items/{workItemId}/look-first:
@@ -8936,7 +8899,7 @@ paths:
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{workItemId, runs, reading, judging, demo, asOf}`'
+          description: '`{workItemId, runs, reading, demo, asOf}`'
           content:
             application/json:
               schema:
@@ -8963,10 +8926,8 @@ paths:
                         remarks: { type: array, items: { type: object } }
                         checks: { type: object }
                         reason: { type: string }
-                        judgements: { type: array, items: { type: object } }
                         alerts: { type: array, items: { type: object } }
                   reading: { type: string, enum: ['off', no_decider, flag_off, active] }
-                  judging: { type: boolean }
                   demo: { type: boolean }
                   asOf: { type: string }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -9016,7 +8977,7 @@ paths:
     get:
       tags: [Ploeg]
       operationId: getTripwire
-      summary: 'What the decider tripwire stored for the Work Item''s Runs'
+      summary: 'What the decider said about the Work Item''s Runs'
       x-unfold-role: viewer
       responses:
         '200':
@@ -9050,7 +9011,7 @@ paths:
     post:
       tags: [Ploeg]
       operationId: markTripwireHit
-      summary: 'Store a person''s verdict on one tripwire hit'
+      summary: 'Store a person''s verdict on one of the decider''s hits'
       description: '400 `tripwire_verdict` for another verdict.'
       x-unfold-role: viewer
       security:

@@ -2,7 +2,6 @@ import { askedPicture } from '../core/asked-picture.js';
 import { icon } from '../core/icons.js';
 import { personNotesMarkup } from '../core/person-notes.js';
 import { button } from '../core/ui.js';
-import { tripwireCheckLabel } from '../core/tripwire.js';
 import { containmentHeadline, needsContainment } from './containment.js';
 import { clock, currentMove, cx, escape, healthTone, healthWarning, liveSentence, moveWords, span, tokens, usd } from './parts.js';
 import { stepRows } from './step-row.js';
@@ -46,9 +45,7 @@ function warnings(live) {
     const call = calls.get(signal.callId);
     return { at: signal.at, label: signal.label, code: (call && changesFiles.has(call.kind) ? call.paths[0] : call?.input) || signal.evidence, end: signal.blocked ? 'Blocked' : 'Not blocked', held: signal.blocked };
   });
-  const scored = (live.tripwire ?? []).map(hit => ({ at: hit.at, label: tripwireCheckLabel(hit.check), code: hit.excerpt, end: hit.demo ? 'Example' : '' }));
-  const judged = (live.judgements ?? []).filter(entry => entry.health !== 'on_track').slice(-1).map(entry => ({ at: entry.at, label: entry.reason, code: '', end: 'Says an AI judge' }));
-  const rows = [...tried, ...scored, ...judged].sort((a, b) => (a.at ?? 0) - (b.at ?? 0)).map(row => `<li><span class="wp-line-time">${escape(clock(row.at))}</span><span class="wp-warn-what"><strong data-private>${escape(row.label)}</strong>${row.code ? `<code data-private>${escape(row.code)}</code>` : ''}</span><span class="${cx('wp-warn-end', row.held ? 'is-held' : '')}">${escape(row.end)}</span></li>`).join('');
+  const rows = tried.sort((a, b) => (a.at ?? 0) - (b.at ?? 0)).map(row => `<li><span class="wp-line-time">${escape(clock(row.at))}</span><span class="wp-warn-what"><strong data-private>${escape(row.label)}</strong>${row.code ? `<code data-private>${escape(row.code)}</code>` : ''}</span><span class="${cx('wp-warn-end', row.held ? 'is-held' : '')}">${escape(row.end)}</span></li>`).join('');
   return `<section class="wp-warn" aria-labelledby="wp-warn-${escape(live.id)}"><h2 id="wp-warn-${escape(live.id)}">${icon('alert')}${escape(containmentHeadline(live))}</h2>${rows ? `<ol>${rows}</ol>` : ''}<p class="wp-hint">A pattern in what the agent did matched. That is a reason to look, not proof. The agent goes on until you stop it.</p></section>`;
 }
 

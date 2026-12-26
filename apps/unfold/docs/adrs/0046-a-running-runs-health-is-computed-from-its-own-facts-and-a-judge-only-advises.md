@@ -84,6 +84,8 @@ Chosen option: "Signals computed in the browser, plus a judge model as a Ploeg A
 
 ## More Information
 
+**Update, 2026-12-26.** The judge left Unfold with its flag `cards.health.judge` ([ADR 0090](0090-an-unfinished-part-leaves-unfold-with-its-code.md)). Everything here about health from a Run's own facts stands; nothing here about the judge does.
+
 * [RFC-0007: Run health on the Run card](../../../../docs/design/rfc-0007-run-health.md): evidence, job stories, wording, signals, state matrix, measures and plan.
 * Owner request and choice: 2026-10-17. No paid test runs: owner, 2026-10-13; the judge is off by default for that reason.
 * Related: [ADR 0043](0043-feature-flags-are-flagd-rules-evaluated-in-process-behind-openfeature-s-interface.md) (flags), [ADR 0045](0045-unfold-records-the-run-card-rules-it-computes.md) (Run card rules), Ploeg ADR-0082 (Asks), ADR-0090 (transcripts), ADR-0091 (Run configuration), ADR-0096 (a shadow reader records its verdict and never acts).

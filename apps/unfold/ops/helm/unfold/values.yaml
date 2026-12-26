@@ -41,10 +41,10 @@ errorReports:
 ploegMcp:
   url: ""
   clientId: ""
-# The decider the tripwire asks (RFC-0008, apps/unfold/docs/operations/live.md#decider-tripwire).
+# The decider that reads along with agents (apps/unfold/docs/operations/live.md#the-decider).
 # Off unless enabled, and only in live mode. Unfold's own zero-budget virtual key comes from
 # existingSecret/secretKey into keyEnv, or, with existingSecret empty, from credentialsSecret under keyEnv.
-# The runs.tripwire flag then turns screening on per Team.
+# The runs.progress-checks flag then turns reading on per Team.
 decider:
   enabled: false
   baseUrl: ""

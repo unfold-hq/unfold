@@ -139,7 +139,6 @@ model {
         metadata {
           certainty 'implemented'
           source 'unfold:apps/unfold/src/run-health/service.ts#health'
-          changes-with 'cards.health.judge'
         }
       }
 
@@ -152,17 +151,16 @@ model {
         }
       }
 
-      tripwire = step 'Watch for risky commands' {
+      read-along = step 'Read along with the agent' {
         description '''
-          A small model scores the commands of a Run and keeps the risky ones for a person.
+          A small model reads what the agent writes and keeps what a person should see: it thinks the work is already done, needs somebody, or leaves its task.
 
           **Watch out:** It never stops a Run. A person has to look.
         '''
         metadata {
           certainty 'implemented'
-          source 'unfold:apps/unfold/src/tripwire/reader.ts#screen'
-          behind 'runs.tripwire'
-          changes-with 'runs.progress-checks'
+          source 'unfold:apps/unfold/src/tripwire/reader.ts#readMessage'
+          behind 'runs.progress-checks'
         }
       }
     }
@@ -220,8 +218,8 @@ model {
   follow.inside.pod-logs -[uses]-> logs
   product.unfold -[does]-> follow.inside.health
   product.unfold -[does]-> follow.inside.off-course
-  product.unfold -[does]-> follow.inside.tripwire
-  follow.inside.tripwire -[uses]-> gateway
+  product.unfold -[does]-> follow.inside.read-along
+  follow.inside.read-along -[uses]-> gateway
   product-owner -[does]-> follow.tell.write
   follow.tell.write -[uses]-> product.unfold
   product-owner -[does]-> follow.tell.send
@@ -302,8 +300,8 @@ views {
     product.unfold -> developer 'Hear that an agent goes off course' {
       notes '[[follow.inside.off-course]]'
     }
-    product.unfold -> gateway 'Watch for risky commands' {
-      notes '[[follow.inside.tripwire]]'
+    product.unfold -> gateway 'Read along with the agent' {
+      notes '[[follow.inside.read-along]]'
     }
   }
 }

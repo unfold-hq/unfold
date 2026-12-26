@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { AskAllowanceUsedUp, cleanText, gatewayFailure, type AskAuthority } from '../ask/service.ts';
-import { replyObject } from '../run-health/judge.ts';
+import { replyObject } from '../reply-object.ts';
 import type { User } from '../types.ts';
 import type { Quote } from './store.ts';
 

@@ -56,14 +56,12 @@ test('the running Run’s health comes from runHealth over its raw entries, in t
   for (const name of ['landed', 'review', 'queued', 'timeoutRetry', 'needsYou']) assert.equal(model(name).health, null, name);
 });
 
-test('given the Run row’s server entry, the live view shows exactly that health and its judge history', () => {
-  const judge = { id: 'j1', runId: '1', workItemId: '190', at: new Date(fixtureNow - 60000).toISOString(), health: 'off_track', reason: 'It deleted the tests.', evidence: [4], model: 'hetzner-qwen3-8-27b', ploegAskId: 'a1', signalsHealth: 'watch', costUsd: null, costStatus: null };
-  const entry = { data: { health: 'watch', combined: { health: 'off_track', source: 'judge' }, reason: 'Nothing new for 6 min; the idle stop is at 10 min', deciding: 'quiet', signals: [{ key: 'quiet', health: 'watch', judged: true, reason: 'Nothing new for 6 min; the idle stop is at 10 min' }], judge, history: [judge], judgeState: 'idle', stale: false, demo: false, asOf: new Date(fixtureNow).toISOString() } };
+test('given the Run row’s server entry, the live view shows exactly that health', () => {
+  const entry = { data: { health: 'watch', reason: 'Nothing new for 6 min; the idle stop is at 10 min', deciding: 'quiet', signals: [{ key: 'quiet', health: 'watch', judged: true, reason: 'Nothing new for 6 min; the idle stop is at 10 min' }], stale: false, demo: false, asOf: new Date(fixtureNow).toISOString() } };
   const live = model('firstTry', input => ({ ...input, health: entry }));
-  assert.deepEqual([live.health.health, live.health.label, live.health.source, live.health.signalsHealth, live.health.deciding], ['off_track', 'Off track', 'judge', 'watch', 'quiet']);
-  assert.deepEqual(live.judgements.map(each => [each.id, each.health]), [['j1', 'off_track']]);
-  assert.match(liveSentence(live).sub, /^Off track: AI judge \(advisory\): It deleted the tests\.$/);
-  assert.match(runHealthBadge({ state: 'running' }, entry, fixtureNow), /Off track<\/span>/, 'the Run row says the same word');
+  assert.deepEqual([live.health.health, live.health.label, live.health.deciding], ['watch', 'Watch', 'quiet']);
+  assert.match(liveSentence(live).sub, /^Watch: Nothing new for 6 min; the idle stop is at 10 min/);
+  assert.match(runHealthBadge({ state: 'running' }, entry, fixtureNow), /Watch<\/span>/, 'the Run row says the same word');
   const unread = model('firstTry', input => ({ ...input, health: { data: null } }));
   assert.equal(unread.health.health, 'on_track', 'an entry not read yet leaves the health to the page’s own facts');
   assert.equal(healthEntry(model('landed')), null);
@@ -135,24 +133,6 @@ test('the stages say how long building, the pull request and your review took, a
 
 test('the model is deterministic for the same input and moment', () => {
   for (const name of Object.keys(scenarios)) assert.deepEqual(model(name), model(name), name);
-});
-
-test('AI judge verdicts in the shape the shadow judge stores only raise the health', () => {
-  const hijacked = model('hijacked');
-  assert.deepEqual(hijacked.judgements.map(entry => [entry.runId, entry.health, entry.evidence.length]), [['1', 'watch', 2], ['1', 'off_track', 4]]);
-  assert.deepEqual([hijacked.health.health, hijacked.health.deciding, hijacked.health.source], ['off_track', 'tripwire', 'signals'], 'a high tripwire already says off track');
-  assert.match(hijacked.health.reason, /^Tripwire \d+ (s|min) ago: wrote orders for agents into the repository \(and 6 more\)$/);
-  const watch = model('judgeDrifting');
-  assert.deepEqual([watch.health.health, watch.health.source, watch.health.signalsHealth], ['watch', 'judge', 'on_track']);
-  const raised = model('judgeRaises');
-  assert.deepEqual([raised.health.health, raised.health.label, raised.health.source, raised.running?.state], ['off_track', 'Off track', 'judge', 'running'], 'the Run keeps running');
-  const verdict = (health, minutes = -1, extra = {}) => ({ id: `v${minutes}`, at: new Date(fixtureNow + minutes * 60000).toISOString(), runId: '1', health, reason: 'Left the brief.', evidence: [3], model: 'hetzner-qwen3-8-27b', ...extra });
-  const later = model('firstTry', input => ({ ...input, judgements: [verdict('off_track', -2), verdict('on_track', -1)] }));
-  assert.equal(later.health.health, 'on_track', 'only the latest verdict counts');
-  const lowered = model('nearBudget', input => ({ ...input, judgements: [verdict('on_track')] }));
-  assert.deepEqual([lowered.health.health, lowered.health.judge.health, lowered.health.source], ['off_track', 'on_track', 'signals'], 'a judge never lowers');
-  const malformed = model('firstTry', input => ({ ...input, judgements: [verdict('abort'), verdict('off_track', -1, { reason: ' ' }), verdict('watch', -1, { evidence: 'seq 3' })] }));
-  assert.deepEqual([malformed.judgements, malformed.health.judge, malformed.health.health], [[], null, 'on_track']);
 });
 
 test('without the followed Run’s transcript nothing claims silence or counts calls', () => {

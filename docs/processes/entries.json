@@ -181,7 +181,7 @@
       {"entries": "* /api/ploeg/work-items/{workItemId}/runs/{runId}/health*", "step": "follow.inside.health"},
       {"entries": "GET /api/ploeg/work-items/{workItemId}/course", "step": "follow.inside.health"},
       {"entries": "POST /api/ploeg/work-items/{workItemId}/runs/{runId}/course/verdict", "step": "follow.inside.off-course"},
-      {"entries": "* /api/ploeg/work-items/{workItemId}/tripwire*", "step": "follow.inside.tripwire"},
+      {"entries": "* /api/ploeg/work-items/{workItemId}/tripwire*", "step": "follow.inside.read-along"},
       {"entries": "* /api/ploeg/work-items/{workItemId}/crack*", "step": "learn.look-back.link-bug"},
       {"entries": "POST /api/ploeg/work-items/{workItemId}/evolved", "step": "learn.look-back.link-bug"},
       {"entries": "GET /api/ploeg/work-items/{workItemId}/card", "step": "learn.look-back.run-card"},

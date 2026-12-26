@@ -58,9 +58,9 @@ When Unfold upgrades from a version that sent a kind of delivery on its own loop
 
 Every other timer and unawaited promise in the server is one of these: it reads saved state again, belongs to one request, has its own recovery, or may lose what it sends by design.
 
-* **Pollers** that read a durable cursor or saved state: following Ploeg's events, the Acceptance and billing syncs, notice sources, filed reports' tracker state, card sweeps, workspace volume retention, the daily audit checkpoint, insight upkeep and its daily export, the tripwire reader and the Ploeg compatibility check. A missed tick reads the same state next time.
+* **Pollers** that read a durable cursor or saved state: following Ploeg's events, the Acceptance and billing syncs, notice sources, filed reports' tracker state, card sweeps, workspace volume retention, the daily audit checkpoint, insight upkeep and its daily export, the decider's reader and the Ploeg compatibility check. A missed tick reads the same state next time.
 * **Sweeps** that delete what has run out: expired MCP subscriptions every minute, expired tenant export bundles, idle agent host sessions.
-* **Live views** that refresh what a person is looking at: the agent host's and VS Code's Work Item, automation and Run feeds, and the Run health judge, which judges again on the next read.
+* **Live views** that refresh what a person is looking at: the agent host's and VS Code's Work Item, automation and Run feeds.
 * **Request-scoped timers**: body and answer deadlines, the event stream's ticks, confirmation and client-answer timeouts, the wait for a report refresh, and the per-session queues that order a request's own steps.
 * **Session execution** in the engine and the agent host: starting, resuming, cancelling and delivering a session, heartbeats, batching its streamed text, workspace start-up notices, and the spend and reconcile maintenance. A session's record is its durable state, and Unfold reconciles it, and any publication in progress, at start.
 * **Best-effort sends** whose loss is documented: the `events`-level insight export drops a batch the collector refuses while the stored rows stay ([Live](live.md)), and finishing a chat tells Ploeg early what it would otherwise expire on its own.

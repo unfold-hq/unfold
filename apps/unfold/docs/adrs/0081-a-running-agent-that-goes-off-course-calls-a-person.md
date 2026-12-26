@@ -96,4 +96,6 @@ Chosen option: **call on named problems, each with its own bar**, because a perc
 
 ## More Information
 
+**Update, 2026-12-26.** The AI judge left Unfold ([ADR 0090](0090-an-unfinished-part-leaves-unfold-with-its-code.md)), so it calls nobody any more.
+
 [Notifications](../operations/notifications.md) lists the moments, [live operation](../operations/live.md#off-course-alerts) the loop, and the [HTTP contract](../contracts/api.md) the answers. ADR 0046 stands: nothing here acts on a Run.

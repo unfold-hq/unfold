@@ -188,7 +188,7 @@ Unfold records product events from the browser in its own database ([RFC-0001](.
 | `errorReports.sentry.existingSecret` | `""` | Secret holding a Sentry-protocol DSN; sets `UNFOLD_SENTRY_DSN` for Sentry, GlitchTip or Bugsink. |
 | `errorReports.sentry.secretKey` | `sentry-dsn` | Key in that Secret. |
 | `errorReports.environment` | `""` | `UNFOLD_ERROR_ENVIRONMENT`, the environment reports carry, such as `staging`; empty uses the mode. Either destination, both or neither; failures are always logged. |
-| `decider.enabled` | `false` | Adds `config.decider` for the tripwire (RFC-0008, [live operation](../../../docs/operations/live.md#decider-tripwire)). Live mode only; the `runs.tripwire` flag then turns screening on per Team. |
+| `decider.enabled` | `false` | Adds `config.decider` for the decider ([live operation](../../../docs/operations/live.md#the-decider)). Live mode only; the `runs.progress-checks` flag then lets it read a Team's agents. |
 | `decider.baseUrl`, `model`, `name`, `requestsPerMinute` | `""`, `hetzner-qwen3-8-27b`, `Hetzner Qwen`, `8` | The OpenAI-compatible gateway URL (required when enabled), the model, the name each hit shows, and the most screens a minute. |
 | `decider.keyEnv`, `existingSecret`, `secretKey` | `UNFOLD_DECIDER_KEY`, `""`, `key` | Unfold's own zero-budget virtual key. With `existingSecret` set, that Secret's key becomes `keyEnv` in the workbench container only; empty, `keyEnv` comes from `credentialsSecret`. Never the LiteLLM master key. |
 

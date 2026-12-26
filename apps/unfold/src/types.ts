@@ -74,8 +74,6 @@ export type AppConfig = {
   links?: { gitlab?: { baseUrl: string; clientId?: string; scopes: string[] }; clickup?: { clientId?: string; clientSecret?: string; apiUrl: string; appUrl: string } };
   gatewayPolicy?: { providers?: string[]; regions?: string[] };
   cards?: { backfillPeriods: number; teams: Record<string, { lengthDays: number; anchor: string }>; publishPullRequestComment?: boolean; rules?: CardRuleSettings };
-  /** The Run health judge's gateway models, in order of preference (RFC-0007). */
-  runHealth?: { judgeModels: string[] };
   /** What each Team pinned of the Work Kind expectations Run health judges against (RFC-0009), by Team and Work Kind. */
   judgement?: { teams: Record<string, { expectations: Record<string, { readMinutes?: number; firstChangeMinutes?: number; cycles?: number; verifyBeforeShip?: boolean }> }> };
   /** The model that reads a prototype and writes Stories: an OpenAI-compatible address, Unfold's own key named by `keyEnv`, whose budget the gateway holds, and how much is read, written and done at once. Absent, refining is off. */

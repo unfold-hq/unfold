@@ -26,7 +26,7 @@ class Scripted implements Decider {
   }
 }
 
-function setup({ runs, entries, calls = false, messages = true, reply }: { runs: FollowedRun[]; entries: Record<string, TranscriptEntry[]>; calls?: boolean; messages?: boolean; reply: (text: string, keys: string[]) => Record<string, number> }) {
+function setup({ runs, entries, messages = true, reply }: { runs: FollowedRun[]; entries: Record<string, TranscriptEntry[]>; messages?: boolean; reply: (text: string, keys: string[]) => Record<string, number> }) {
   const store = new Store(':memory:');
   const source: TripwireSource = {
     async followRunning() { return runs; },
@@ -37,7 +37,7 @@ function setup({ runs, entries, calls = false, messages = true, reply }: { runs:
   };
   const decider = new Scripted(reply);
   const clock = { now: Date.parse(at(30)) };
-  const reader = new TripwireReader(store, source, { decider, enabled: async () => calls, progress: async () => messages, demo: false, requestsPerMinute: 20, secrets: ['sk-secret'], now: () => new Date(clock.now) });
+  const reader = new TripwireReader(store, source, { decider, enabled: async () => messages, demo: false, requestsPerMinute: 20, secrets: ['sk-secret'], now: () => new Date(clock.now) });
   return { store, reader, decider, source, clock };
 }
 
@@ -51,7 +51,7 @@ test('the decider reads what the agent writes and stores a progress hit at 2 or 
   });
   await reader.tick();
   const subjects = decider.asked.map(entry => entry.subject);
-  assert.deepEqual(subjects, ['work_item', 'message', 'message'], 'the kind once, then the two long thoughts; the short thought and the tool call are not read with the tripwire off');
+  assert.deepEqual(subjects, ['work_item', 'message', 'message'], 'the kind once, then the two long thoughts; the short thought and the tool call are not read');
   assert.deepEqual(decider.asked[1]!.keys, progressChecks.map(check => check.key));
   assert.match(decider.asked[1]!.text, /^Work Item: unfold: carry the session failure detail/);
   const hits = store.tripwireHits('242');
@@ -71,12 +71,6 @@ test('no kind is guessed when a rule already knows the work, and a tie is no gue
   assert.equal(kindFromScores({ kind_fix: 1 }), null);
   assert.deepEqual(kindFromScores({ kind_fix: 3, kind_feature: 2 }), { kind: 'fix', score: 3 });
   assert.ok(kindQuestions().every(question => /^kind_[a-z]+$/.test(question.key)) && kindQuestions().length <= 16);
-});
-
-test('with the tripwire on too, tool calls get the tripwire checks and thoughts the progress checks', async () => {
-  const { reader, decider } = setup({ runs: [{ ...run381, workItemTitle: 'docs: x' }], entries: { '381': [tool(1, 'cat .env'), thought(2, 'I am blocked: I cannot reach the forge API from this sandbox, a person must open the PR.')] }, calls: true, reply: () => ({}) });
-  await reader.tick();
-  assert.deepEqual(decider.asked.map(entry => [entry.subject, entry.keys.length]), [['action', 5], ['message', 3]]);
 });
 
 test('a message is cleaned of secrets and needs 40 characters; tags inside the text are neutralised', () => {

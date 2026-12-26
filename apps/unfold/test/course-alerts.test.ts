@@ -33,7 +33,7 @@ function setup({ entries = stuck, team = 'bronze', told }: { entries?: Transcrip
     async detail() { return detail(); },
     async runTranscript(_user: User, _workItemId: string, runId: string, after = '0') { return page(runId, Number(after)); },
   };
-  const courses = new RunCourseService(store, source, { demo: false, reading: async () => 'active', judging: async () => false, now });
+  const courses = new RunCourseService(store, source, { demo: false, reading: async () => 'active', now });
   const alerts = new CourseAlerts(store, source, courses, { demo: false, ...(told ? { told } : {}), now, log: line => lines.push(line), record: (_user, name, _id, props) => recorded.push({ name, props }) });
   const rows = () => state.running as unknown as PloegRunRow[];
   const remark = (...hits: TripwireHit[]) => store.recordTripwire({ runId: '7', workItemId: '42', team, cursor: 1, screened: 1, missed: 0, transcript: 'available', seen: [], updatedAt: iso(0) }, hits);

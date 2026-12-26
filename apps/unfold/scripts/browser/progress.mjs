@@ -12,7 +12,7 @@ export async function run({ page, app, assert, screenshot }) {
   const health = route => {
     const runId = new URL(route.request().url()).pathname.split('/').at(-2);
     const reason = 'no activity for 41 min';
-    route.fulfill({ json: { runId, state: 'running', health: 'off_track', signals: [{ key: 'quiet', health: 'off_track', reason, judged: true }], deciding: 'quiet', reason, combined: { health: 'off_track', source: 'signals' }, judge: null, judgeState: 'off', judgements: 0, history: [], stale: false, asOf: new Date().toISOString(), demo: false } });
+    route.fulfill({ json: { runId, state: 'running', health: 'off_track', signals: [{ key: 'quiet', health: 'off_track', reason, judged: true }], deciding: 'quiet', reason, stale: false, asOf: new Date().toISOString(), demo: false } });
   };
   const sessions = async route => {
     if (route.request().method() !== 'GET') return route.continue();

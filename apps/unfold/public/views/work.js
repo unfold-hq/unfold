@@ -26,7 +26,6 @@ import { detailReason, retryable } from '../core/reasons.js';
 import { retryMarkup, retryNotice, sendBackMarkup, sendBackNotice } from '../start.js';
 import { attachSession, sessionParts } from './session.js';
 import { startWorkButton, startWorkFrom } from './start-work.js';
-import { announcesTripwire, tripwireCheckLabel } from '../core/tripwire.js';
 import { correctDialogMarkup, correctionProblem } from '../core/correction.js';
 import { takeControlDialogMarkup, takeControlOffer } from '../core/take-over.js';
 import { answerAlerts } from '../core/off-course.js';
@@ -925,7 +924,7 @@ function runHealthEntry(runId) {
   return entry;
 }
 
-const healthShape = entry => JSON.stringify([entry.data?.combined, entry.data?.reason, entry.data?.judge?.id, entry.data?.judgeState, entry.data?.doing, entry.data?.stale, Boolean(entry.error)]);
+const healthShape = entry => JSON.stringify([entry.data?.health, entry.data?.reason, entry.data?.doing, entry.data?.stale, Boolean(entry.error)]);
 
 function runningRuns() {
   return (state.ploegDetail?.runs || []).filter(run => run.state === 'running' && String(state.ploegDetail?.item?.id) === String(work.detailId)).map(run => String(run.id));
@@ -944,7 +943,7 @@ async function loadRunHealth(runId) {
     entry.data = data;
     entry.at = Date.now();
     entry.error = null;
-    const offTrack = data.combined?.health === 'off_track';
+    const offTrack = data.health === 'off_track';
     if (offTrack && !entry.announced) announce(`Run ${runId} is off track: ${data.reason}`);
     entry.announced = offTrack;
   } catch (error) {
@@ -970,7 +969,7 @@ async function pollRunHealth() {
 
 const drawsCourse = () => onePage() || runningRuns().length > 0;
 const courseStamp = () => (state.ploegDetail?.runs || []).map(run => `${run.id}:${run.state}`).join(' ');
-const courseShape = entry => JSON.stringify([(entry.data?.runs || []).map(run => [run.runId, run.share, run.trend, run.points.length, run.problems.length, run.reason, run.judgements.length, (run.alerts || []).map(alert => [alert.problem, alert.endedAt])]), entry.data?.reading, entry.data?.judging]);
+const courseShape = entry => JSON.stringify([(entry.data?.runs || []).map(run => [run.runId, run.share, run.trend, run.points.length, run.problems.length, run.reason, (run.alerts || []).map(alert => [alert.problem, alert.endedAt])]), entry.data?.reading]);
 
 async function loadCourse() {
   const id = work.detailId;
@@ -1053,22 +1052,8 @@ async function sayFine(button) {
     void loadCourse();
   } catch (error) { button.disabled = false; notify(error.message, true); }
 }
-
-async function judgeWrong(button) {
-  const { id: judgement, run: runId } = button.dataset;
-  const id = work.detailId;
-  if (!judgement || !runId || !id) return;
-  button.disabled = true;
-  try {
-    await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}/health/judgements/${encodeURIComponent(judgement)}/wrong`, { method: 'POST', body: '{}' });
-    runHealthEntry(runId).wrong.add(judgement);
-    announce('Recorded: this judgement was wrong.');
-    renderWork();
-  } catch (error) { button.disabled = false; notify(error.message, true); }
-}
-
 function tripwireEntry() {
-  if (work.tripwire?.id !== work.detailId) work.tripwire = { id: work.detailId, data: null, error: null, busy: false, marked: new Map(), announced: new Set() };
+  if (work.tripwire?.id !== work.detailId) work.tripwire = { id: work.detailId, data: null, error: null, busy: false, marked: new Map() };
   return work.tripwire;
 }
 
@@ -1086,9 +1071,6 @@ async function loadTripwire() {
     if (work.tripwire !== entry) return false;
     entry.data = data;
     entry.error = null;
-    const fresh = (data.hits || []).filter(hit => announcesTripwire(hit) && !entry.announced.has(hit.id));
-    for (const hit of fresh) entry.announced.add(hit.id);
-    if (fresh.length) announce(fresh.length === 1 ? `Tripwire on Run ${fresh[0].runId}: ${tripwireCheckLabel(fresh[0].check)}, clearly, 3 of 3.` : `Tripwire: ${fresh.length} hits scored 3 of 3.`);
   } catch (error) {
     if (work.tripwire !== entry) return false;
     entry.error = { message: error.message, code: error.code || '' };
@@ -1832,7 +1814,6 @@ export default {
     'work-run-log-clear': clearLogFilters,
     'work-run-log-download': downloadRunLog,
     'work-run-transcript-retry': retryRunTranscript,
-    'work-run-judge-wrong': judgeWrong,
     'work-tripwire-verdict': tripwireVerdict,
     'work-course-fine': sayFine,
     'work-section': jumpToSection,

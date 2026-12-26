@@ -1755,8 +1755,7 @@ button.stream-bar:hover {
   overflow-wrap: anywhere;
 }
 
-.work-run-health-line,
-.work-run-judge {
+.work-run-health-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

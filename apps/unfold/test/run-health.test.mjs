@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { budgetOffTrack, budgetWatch, combineHealth, healthMeta, healthSignals, healthStates, progressSignals, transcriptStates, tripwireHealth, paceOffTrackAfter, paceOffTrackOverrun, paceWatchAfter, quietOffTrack, quietWatch, recentToolCalls, repeatOffTrack, repeatWatch, repeatWindow, runHealth, startupSeconds, timeOffTrack, timeWatch } from '../public/core/run-health.js';
+import { budgetOffTrack, budgetWatch, healthMeta, healthSignals, healthStates, progressSignals, transcriptStates, tripwireHealth, paceOffTrackAfter, paceOffTrackOverrun, paceWatchAfter, quietOffTrack, quietWatch, recentToolCalls, repeatOffTrack, repeatWatch, repeatWindow, runHealth, startupSeconds, timeOffTrack, timeWatch } from '../public/core/run-health.js';
 import { tones } from '../public/core/states.js';
 import { money } from '../public/core/format.js';
 import { icons } from '../public/core/icons.js';
@@ -224,17 +224,6 @@ test('running, transcript poll failing: the last health comes back marked stale 
   assert.equal(stale.stale, true);
   assert.equal(stale.health, 'watch');
   assert.equal(stale.reason, last.reason);
-});
-
-test('the judge raises the badge and never lowers it', () => {
-  assert.deepEqual(combineHealth({ health: 'off_track' }, { health: 'on_track' }), { health: 'off_track', source: 'signals' });
-  assert.deepEqual(combineHealth({ health: 'watch' }, { health: 'on_track' }), { health: 'watch', source: 'signals' });
-  assert.deepEqual(combineHealth({ health: 'on_track' }, { health: 'watch' }), { health: 'watch', source: 'judge' });
-  assert.deepEqual(combineHealth({ health: 'watch' }, { health: 'off_track' }), { health: 'off_track', source: 'judge' });
-  assert.deepEqual(combineHealth({ health: 'unknown' }, { health: 'on_track' }), { health: 'unknown', source: 'signals' });
-  assert.deepEqual(combineHealth({ health: 'not_yet' }, { health: 'watch' }), { health: 'watch', source: 'judge' });
-  assert.deepEqual(combineHealth({ health: 'on_track' }, null), { health: 'on_track', source: 'signals' });
-  assert.deepEqual(combineHealth({ health: 'on_track' }, { health: 'great' }), { health: 'on_track', source: 'signals' });
 });
 
 test('limits with a +02:00 offset read the same instant as UTC', () => {

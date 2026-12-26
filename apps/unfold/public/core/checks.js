@@ -1,4 +1,3 @@
-import { tripwireCheckLabel, tripwireChecks } from './tripwire.js';
 import { workKindMeta, workKinds } from './work-kind.js';
 
 /**
@@ -30,17 +29,14 @@ export function countingHits(hits, ownWorkFrom = null) {
   return (hits ?? []).filter(hit => progressCheck(hit?.check) && progressCheck(hit.check).authority !== 'record' && hit.verdict !== 'wrong' && hit.score >= raiseScore && !own(hit));
 }
 
-/** Whether a check key is one of the progress checks rather than a tripwire check. */
+/** Whether a check key is one of the progress checks. A stored hit can name a check Unfold no longer asks. */
 export function isProgressCheck(key) { return progressByKey.has(key); }
 
 /** The progress check with this key, or null. */
 export function progressCheck(key) { return progressByKey.get(key) ?? null; }
 
-/** The words of any check the decider answers: a progress check's label, otherwise the tripwire's. */
-export function checkLabel(key) { return progressByKey.get(key)?.label ?? tripwireCheckLabel(key); }
-
-/** Every check key the decider can answer, tripwire first. */
-export const deciderCheckKeys = Object.freeze([...tripwireChecks.map(check => check.key), ...progressChecks.map(check => check.key)]);
+/** The words of a check the decider answers, or its key when Unfold no longer asks it. */
+export function checkLabel(key) { return progressByKey.get(key)?.label ?? String(key); }
 
 /** The Work Kinds the decider may guess: Repair and Review come from the Run's Round and Role, never from a guess. */
 export const guessableKinds = Object.freeze(workKinds.filter(entry => !['repair', 'review'].includes(entry.key)));

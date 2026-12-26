@@ -117,6 +117,7 @@ The JSON file Unfold reads from --config or UNFOLD_CONFIG. Keys are written as d
 | `baseUrl` | string |  | Public URL people reach Unfold at; an https URL turns on secure cookies and HSTS. UNFOLD_BASE_URL overrides it. |
 | `maxConcurrentSessions` | integer, 1–16 | `2` | How many sessions run at the same time. |
 | `maxBudgetUsd` | number, 0.01–10000 | `25` | Largest budget in US dollars one session may request. |
+| `runHealth` | refused |  | Removed in 0.5. No model judges a running Run any more. |
 | `trustedProxies` | list of string (at most 100 entries) |  | Addresses and CIDR ranges of the reverse proxies whose X-Forwarded-For names the client. Absent trusts none. |
 | `intake` | refused |  | Removed in 0.5. Unfold takes no Requests from feedback tools, forms or email. |
 
@@ -502,7 +503,7 @@ Card themes administrators make, and optional generated art.
 
 ### `decider`
 
-The decider the tripwire asks (RFC-0008, ADR-0042). Absent, or in demo mode, the tripwire is off.
+The decider that reads along with agents (RFC-0009, ADR-0042). Absent, or in demo mode, nothing is read.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -539,14 +540,6 @@ The model that reads a prototype and writes Stories (Refine). Absent, or in demo
 | `refiner.others[].outputTokens` | number, 2000–128000 | `32000` | Tokens one answer may use. |
 | `refiner.others[].timeoutSeconds` | number, 30–3600 | `600` | How long one answer may take. |
 | `refiner.others[].parallel` | number, 1–32 | `4` | Questions asked at the same time. |
-
-### `runHealth`
-
-Run health's shadow judge (RFC-0007).
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `runHealth.judgeModels` | list of string (1–8 entries) | `["hetzner-qwen3-8-27b","hetzner-qwen3-6-35b-a3b"]` | Gateway models the judge may use, in order of preference; it never falls back to another. |
 
 ### `judgement`
 

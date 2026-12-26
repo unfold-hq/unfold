@@ -6,7 +6,7 @@ import { button, disclosure, timeAt } from './ui.js';
 
 /** The most points shown at once: a reviewer reads three things, not ten. */
 export const shownPoints = 3;
-const grave = new Set(['empty', 'tripwire', 'tests_removed', 'secrets', 'off_brief', 'judge']);
+const grave = new Set(['empty', 'tripwire', 'tests_removed', 'secrets', 'off_brief']);
 const notable = point => point.asked === false || point.kind === 'later_merges' || point.kind === 'same_files';
 
 function where(point) {

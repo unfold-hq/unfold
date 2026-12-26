@@ -30,7 +30,7 @@ export const tripwireHealth = Object.freeze({ medium: 'watch', high: 'off_track'
 
 /** Checks, Order and a medium Tripwire: what an agent wrote, shipped or touched counts less as it ages and no longer counts after this long. */
 export const checkFadeSeconds = 600;
-/** How far off course a signal is that is on at Watch or not at all, and one a judge or a rule put at Watch. */
+/** How far off course a signal is that is on at Watch or not at all, and one a rule put at Watch. */
 export const watchLevel = 50;
 
 /** The signals, in the order a reason lists them; on a tie of the worst health the first one decides. The seven after `time` judge a Run against its Work Kind's expectations (RFC-0009) and appear only when Unfold knows its Activities. */
@@ -320,19 +320,4 @@ export function runHealth({ run, entries = [], now, transcriptState, transcriptA
   }
   if (worst.health === 'on_track') return { health: 'on_track', signals, deciding: null, reason: onTrackReason(signals) };
   return { health: worst.health, signals, deciding: worst.key, reason: capital(worst.reason) };
-}
-
-/**
- * The badge a person sees: the signals' health, raised but never lowered by a judge verdict. A judge never turns Not
- * known or Not judged yet into On track. `source` says which of the two decided.
- * @param {{ health: string }} signals
- * @param {{ health: string } | null} [judge]
- * @returns {{ health: string, source: 'signals' | 'judge' }}
- */
-export function combineHealth(signals, judge) {
-  const base = signals?.health ?? 'unknown';
-  const verdict = judge?.health;
-  if (!Object.hasOwn(rank, verdict) || verdict === 'on_track') return { health: base, source: 'signals' };
-  const baseRank = Object.hasOwn(rank, base) ? rank[base] : -1;
-  return rank[verdict] > baseRank ? { health: verdict, source: 'judge' } : { health: base, source: 'signals' };
 }

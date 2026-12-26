@@ -20,8 +20,7 @@ export async function run({ app, page, assert, screenshot }) {
     const health = row.locator('section.work-run-health');
     await health.waitFor();
     assert.match(await health.innerText(), /Signals: Off track · .*command/);
-    assert.match(await health.innerText(), /Demo: health computed from illustrative data\. No judge runs in the demo\./);
-    assert.equal(await health.locator('[aria-label="AI judgement"]').count(), 0, 'the demo never shows a judge verdict');
+    assert.match(await health.innerText(), /Demo: health computed from illustrative data\./);
     const wide = await page.evaluate(() => [...document.querySelectorAll('#work-run-51, #work-run-51 *')].filter(element => element.getBoundingClientRect().right > innerWidth + 1).slice(-6).map(element => `${element.tagName}.${element.className} ${Math.round(element.getBoundingClientRect().right)}`));
     assert.deepEqual(wide, [], `the running Run's row runs past the viewport at ${width}px`);
     assert.equal(await page.locator('#work-run-50 .work-run-health-badge').count(), 0, 'a finished Run has no health badge');

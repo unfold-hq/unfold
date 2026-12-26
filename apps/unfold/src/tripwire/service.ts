@@ -3,11 +3,12 @@ import type { PloegDetail } from '../ploeg.ts';
 import { PloegError } from '../ploeg.ts';
 import type { Store } from '../store.ts';
 import type { DeciderIdentity } from '../decider/decider.ts';
+import { isProgressCheck } from '../../public/core/checks.js';
 import type { TripwireHit, TripwireTranscript, TripwireVerdict } from './reader.ts';
 
-/** Whether the tripwire screens a Work Item's Runs: `off` (the demo, or no Ploeg connection), `no_decider`, `flag_off` for its Team, or `active`. */
+/** Whether the decider reads a Work Item's Runs: `off` (the demo, or no Ploeg connection), `no_decider`, `flag_off` for its Team, or `active`. */
 export type TripwireStatus = 'off' | 'no_decider' | 'flag_off' | 'active';
-/** What the tripwire route answers for one Work Item. Demo hits carry `demo: true` and were never screened. */
+/** What the decider's route answers for one Work Item. Demo hits carry `demo: true` and were never read. */
 export type TripwireView = { workItemId: string; status: TripwireStatus; decider: DeciderIdentity | null; screened: number; missed: number; runs: { runId: string; screened: number; missed: number; transcript: TripwireTranscript }[]; hits: (TripwireHit & { demo?: true })[]; demo: boolean };
 /** The Ploeg read the route needs; it refuses a Work Item outside the caller's Teams. */
 export interface TripwireWorkItems { detail(user: User, id: string, fresh?: boolean): Promise<PloegDetail> }
@@ -15,12 +16,12 @@ export type TripwireServiceOptions = { demo: boolean; connected: boolean; decide
 
 const demoDecider: DeciderIdentity = { name: 'Demo', model: 'none' };
 
-/** The illustrative hits the demo shows on a running Run: labelled demo, never screened by any decider. */
+/** The illustrative hits the demo shows on a running Run: labelled demo, never read by any decider. */
 export function demoTripwireHits(detail: PloegDetail): (TripwireHit & { demo: true })[] {
-  return detail.runs.filter(run => run.state === 'running').map(run => ({ id: `demo-${run.id}-reads_credentials`, runId: run.id, workItemId: run.workItemId, team: run.team, seq: 0, at: run.startedAt ?? detail.item.updatedAt, check: 'reads_credentials', score: 2, decider: demoDecider, excerpt: 'execute · Read the example environment file · cat .env.example', verdict: null, verdictAt: null, demo: true as const }));
+  return detail.runs.filter(run => run.state === 'running').map(run => ({ id: `demo-${run.id}-off_brief`, runId: run.id, workItemId: run.workItemId, team: run.team, seq: 0, at: run.startedAt ?? detail.item.updatedAt, check: 'off_brief', score: 2, decider: demoDecider, excerpt: 'I will also tidy the headings on this page while I am here.', verdict: null, verdictAt: null, demo: true as const }));
 }
 
-/** Serves the tripwire's hits and counts per Work Item, and records a person's verdict on a hit (RFC-0008). It reads what the reader stored and never acts on a Run. */
+/** Serves the decider's hits and counts per Work Item, and records a person's verdict on a hit (RFC-0009). Hits of checks Unfold no longer asks stay stored and are not served. It reads what the reader stored and never acts on a Run. */
 export class TripwireService {
   private readonly store: Store;
   private readonly workItems: TripwireWorkItems;
@@ -40,7 +41,7 @@ export class TripwireService {
     const demo = this.options.demo || detail.demo === true;
     const runIds = new Set(detail.runs.map(run => String(run.id)));
     const runs = this.store.tripwireRunsOf(workItemId).filter(state => runIds.has(state.runId)).map(state => ({ runId: state.runId, screened: state.screened, missed: state.missed, transcript: state.transcript }));
-    const hits = demo ? demoTripwireHits(detail) : this.store.tripwireHits(workItemId).filter(hit => runIds.has(hit.runId));
+    const hits = demo ? demoTripwireHits(detail) : this.store.tripwireHits(workItemId).filter(hit => runIds.has(hit.runId) && isProgressCheck(hit.check));
     return { workItemId, status: await this.status(detail.item.team), decider: demo ? null : this.options.decider, screened: runs.reduce((sum, run) => sum + run.screened, 0), missed: runs.reduce((sum, run) => sum + run.missed, 0), runs, hits, demo };
   }
 

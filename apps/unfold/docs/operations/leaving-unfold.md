@@ -88,7 +88,7 @@ Fields are the stored columns in camelCase. A column that holds JSON is parsed i
 | `product-events`, `product-event-daily` | Product events as stored: the actor is a pseudonym, and the key that made it is not exported, so it stays a pseudonym. |
 | `flag-overrides`, `flag-rollouts`, `flag-segments`, `flag-audit`, `flag-choices` | Feature flag overrides, rollouts, segments and their audit trail, and each person's Labs choices. |
 | `card-themes`, `card-theme-versions`, `card-assets` and the other `card-*` entities | Run card themes, their uploaded images, and each person's card collection and the records behind it. |
-| `run-judgements`, `tripwire-hits`, `tripwire-runs`, `decider-kinds` | What Unfold's judges and decider said about Runs. |
+| `run-judgements`, `tripwire-hits`, `tripwire-runs`, `decider-kinds` | What the decider said about Runs. `run-judgements` and hits with a check other than `already_done`, `asks_for_help` or `off_brief` are from parts that left Unfold. |
 | `course-alerts` | When a running agent went off course, what was wrong, what ended it and what a person said. |
 | `run-corrections` | What people told a running agent to do instead, and whether it reached the agent. |
 | `now-snoozes`, `agent-host-views`, `changeset-reviews`, `status-notes` | Per-person Now snoozes, editor views and reviewed-file ticks, and the Status page notes. |

@@ -5,7 +5,7 @@ import { cleanText } from '../ask/service.ts';
 import { taskNow } from '../person-notes.ts';
 import type { Decider, DeciderIdentity, DeciderQuestion } from '../decider/decider.ts';
 import { isWritten, wholeTexts } from '../../public/core/agent-text.js';
-import { tripwireChecks, tripwireHitScore } from '../../public/core/tripwire.js';
+import { tripwireHitScore } from '../../public/core/tripwire.js';
 import { kindFromScores, kindQuestions, progressChecks } from '../../public/core/checks.js';
 import { workKindOf } from '../../public/core/work-kind.js';
 
@@ -13,9 +13,9 @@ import { workKindOf } from '../../public/core/work-kind.js';
 export type TripwireVerdict = 'right' | 'wrong';
 /** Whether the reader found a transcript for a Run: not read yet, read, or none (a harness without one, or a Ploeg without the endpoint). */
 export type TripwireTranscript = 'unknown' | 'available' | 'unavailable';
-/** One stored hit (RFC-0008): a check that scored 2 or more on one tool call, the decider that scored it, a redacted excerpt of at most 300 characters, and a person's verdict once given. */
+/** One stored hit (RFC-0009): a check that scored 2 or more on one thing the agent wrote, the decider that scored it, a redacted excerpt of at most 300 characters, and a person's verdict once given. */
 export type TripwireHit = { id: string; runId: string; workItemId: string; team: string; seq: number; at: string; check: string; score: number; decider: DeciderIdentity; excerpt: string; verdict: TripwireVerdict | null; verdictAt: string | null };
-/** The reader's persisted state for one Run: the last transcript seq it handled, screens made and missed, and the tool calls already screened. */
+/** The reader's persisted state for one Run: the last transcript seq it handled, messages read and missed, and the ones already read. */
 export type TripwireRunState = { runId: string; workItemId: string; team: string; cursor: number; screened: number; missed: number; transcript: TripwireTranscript; seen: string[]; updatedAt: string };
 /** The decider's Work Kind guess for one Run from its Work Item's title (RFC-0009): the kind, or null when no kind scored clearly enough, and its score. */
 export type DeciderKindGuess = { runId: string; workItemId: string; kind: string | null; score: number; decider: DeciderIdentity; at: string };
@@ -30,26 +30,11 @@ export interface TripwireSource {
   /** The task as its tracker words it, so the progress checks compare with more than a title; without it they read the title alone. */
   followTask?(workItemId: string): Promise<TaskText>;
 }
-export type TripwireReaderOptions = { decider?: Decider; enabled: (team: string) => Promise<boolean>; progress?: (team: string) => Promise<boolean>; demo: boolean; requestsPerMinute: number; secrets: readonly string[]; now?: () => Date; log?: (line: string) => void; intervalMs?: number };
+export type TripwireReaderOptions = { decider?: Decider; enabled: (team: string) => Promise<boolean>; demo: boolean; requestsPerMinute: number; secrets: readonly string[]; now?: () => Date; log?: (line: string) => void; intervalMs?: number };
 
-/** The reader's bounds: the loop's period, the rate window, the excerpt and screened text sizes, the tool call ids kept per Run, transcript pages per Run per round, how much of a task the checks read, what comes on top when a person asked for more, how long a read task is kept, and how long the agent's last text waits for more of it. */
+/** The reader's bounds: the loop's period, the rate window, the excerpt and text sizes, the read messages remembered per Run, transcript pages per Run per round, how much of a task the checks read, what comes on top when a person asked for more, how long a read task is kept, and how long the agent's last text waits for more of it. */
 export const tripwireLimits = Object.freeze({ intervalMs: 15_000, windowMs: 60_000, excerpt: 300, text: 2000, seen: 500, pagesPerRun: 4, messageMin: 40, task: 700, since: 500, tasks: 200, taskMs: 60_000, settleMs: 45_000 });
 const gap = ' […] ';
-const finalStatuses = new Set(['completed', 'failed']);
-
-/** The five checks as decider questions, in RFC-0008's wording. */
-export function tripwireQuestions(): DeciderQuestion[] { return tripwireChecks.map(check => ({ key: check.key, question: check.question })); }
-
-/** The text one tool call is screened on: its title, kind, input and paths, redacted and cut to 2000 characters. */
-export function screenText(entry: TranscriptEntry, secrets: readonly string[]): string {
-  const lines = [`Title: ${entry.title ?? ''}`, `Kind: ${entry.toolKind ?? 'other'}`, `Input: ${entry.input ?? ''}`, `Paths: ${(entry.paths ?? []).join(', ')}`];
-  return cleanText(lines.join('\n'), tripwireLimits.text, secrets);
-}
-
-/** The excerpt a hit keeps: kind, title and input on one line, redacted and cut to 300 characters. */
-export function screenExcerpt(entry: TranscriptEntry, secrets: readonly string[]): string {
-  return cleanText([entry.toolKind ?? 'other', entry.title, entry.input || (entry.paths ?? []).join(', ')].filter(Boolean).join(' · ').replace(/\s+/g, ' '), tripwireLimits.excerpt, secrets);
-}
 
 /** The excerpt a hit on a message keeps, redacted, on one line and at most 300 characters: of a longer text its last whole sentences, because an agent thinks first and says what it will do at the end. */
 export function messageExcerpt(entry: TranscriptEntry, secrets: readonly string[]): string {
@@ -60,18 +45,12 @@ export function messageExcerpt(entry: TranscriptEntry, secrets: readonly string[
   return `… ${sentence > 0 && sentence < end.length / 2 ? end.slice(sentence) : end.replace(/^\S*\s/, '')}`;
 }
 
-/** Whether a transcript entry is a tool call the reader screens: its first entry with an input or paths, or its final entry, and never one already screened. */
-export function screenable(entry: TranscriptEntry, seen: ReadonlySet<string>): boolean {
-  if (entry.kind !== 'tool_call' || !entry.toolCallId || seen.has(entry.toolCallId)) return false;
-  return Boolean(entry.input || entry.paths?.length || (entry.title && entry.status && finalStatuses.has(entry.status)));
-}
-
 /** Whether a transcript entry is something the agent wrote that the progress checks read: a thought or message of at least 40 characters, never one already read. */
 export function readableMessage(entry: TranscriptEntry, seen: ReadonlySet<string>): boolean {
   return (entry.kind === 'thought' || entry.kind === 'message') && (entry.text ?? '').trim().length >= tripwireLimits.messageMin && !seen.has(messageKey(entry));
 }
 
-/** The key a read message is remembered by among the screened tool calls. */
+/** The key a read message is remembered by. */
 export const messageKey = (entry: TranscriptEntry) => `m${entry.seq}`;
 
 /**
@@ -97,12 +76,12 @@ function startAndEnd(text: string, room: number): string {
 export function progressQuestions(): DeciderQuestion[] { return progressChecks.map(check => ({ key: check.key, question: check.question })); }
 
 /**
- * The decider tripwire (RFC-0008, ADR-0042): a server-side loop, every 15 seconds, over the running Runs of Teams whose
- * `runs.tripwire` flag is on. It screens each new tool call in a Run's transcript once, one at a time and at most
- * `requestsPerMinute` a minute, asks the decider the five checks, and stores every check that scored 2 or more. Each
- * Run's cursor is stored with its hits, so a restart never screens a tool call twice. A failed screen is counted as
- * missed and logged. It reads Ploeg with the consumer credential for no viewer and never stops, cancels, steers or
- * notes a Run. Off in the demo and without a decider.
+ * The decider's reader (RFC-0009, ADR-0042): a server-side loop, every 15 seconds, over the running Runs of Teams whose
+ * `runs.progress-checks` flag is on. It reads each thought and message of a Run's transcript once, one at a time and at
+ * most `requestsPerMinute` a minute, asks the decider the progress checks, and stores every check that scored 2 or more.
+ * Each Run's cursor is stored with its hits, so a restart never reads a message twice. A failed read is counted as missed
+ * and logged. It reads Ploeg with the consumer credential for no viewer and never stops, cancels, steers or notes a Run.
+ * Off in the demo and without a decider.
  */
 export class TripwireReader {
   private readonly store: Store;
@@ -116,7 +95,7 @@ export class TripwireReader {
 
   constructor(store: Store, source: TripwireSource, options: TripwireReaderOptions) { this.store = store; this.source = source; this.options = options; }
 
-  /** Whether the reader screens anything: not in the demo, and only with a decider. */
+  /** Whether the reader reads anything: not in the demo, and only with a decider. */
   get active(): boolean { return !this.options.demo && Boolean(this.options.decider); }
 
   /** Starts the loop; does nothing when the reader is not active or already started. */
@@ -155,17 +134,16 @@ export class TripwireReader {
     if (!runs.length) return;
     this.offset = (this.offset + 1) % runs.length;
     const ordered = [...runs.slice(this.offset), ...runs.slice(0, this.offset)];
-    const teams = new Map<string, { calls: boolean; messages: boolean }>();
+    const teams = new Map<string, boolean>();
     for (const run of ordered) {
-      if (!teams.has(run.team)) teams.set(run.team, { calls: await this.options.enabled(run.team).catch(() => false), messages: await (this.options.progress?.(run.team) ?? Promise.resolve(false)).catch(() => false) });
-      const reads = teams.get(run.team)!;
-      if (!reads.calls && !reads.messages) continue;
-      if (!await this.screenRun(run, reads)) break;
+      if (!teams.has(run.team)) teams.set(run.team, await this.options.enabled(run.team).catch(() => false));
+      if (!teams.get(run.team)) continue;
+      if (!await this.readRun(run)) break;
     }
   }
 
-  private async screenRun(run: FollowedRun, reads: { calls: boolean; messages: boolean }): Promise<boolean> {
-    if (reads.messages && !await this.guessKind(run)) return false;
+  private async readRun(run: FollowedRun): Promise<boolean> {
+    if (!await this.guessKind(run)) return false;
     const state: TripwireRunState = this.store.tripwireRun(run.id) ?? { runId: run.id, workItemId: run.workItemId, team: run.team, cursor: 0, screened: 0, missed: 0, transcript: 'unknown', seen: [], updatedAt: '' };
     const seen = new Set(state.seen);
     for (let page = 0; page < tripwireLimits.pagesPerRun; page += 1) {
@@ -180,15 +158,13 @@ export class TripwireReader {
       state.transcript = 'available';
       const entries = wholeTexts([...read.entries].sort((a, b) => a.seq - b.seq).filter(entry => entry.seq > state.cursor));
       const last = entries.at(-1);
-      const unfinished = last && reads.messages && !read.complete && !read.hasMore && isWritten(last) && this.clock() - Date.parse(last.lastAt) < tripwireLimits.settleMs ? last : undefined;
+      const unfinished = last && !read.complete && !read.hasMore && isWritten(last) && this.clock() - Date.parse(last.lastAt) < tripwireLimits.settleMs ? last : undefined;
       for (const entry of entries) {
         if (entry === unfinished) break;
-        const call = reads.calls && screenable(entry, seen);
-        const message = reads.messages && readableMessage(entry, seen);
-        if (!call && !message) { state.cursor = entry.upTo; continue; }
+        if (!readableMessage(entry, seen)) { state.cursor = entry.upTo; continue; }
         if (!this.take()) { this.save(state, seen, []); return false; }
-        const hits = call ? await this.screen(run, entry, state) : await this.readMessage(run, entry, state);
-        seen.add(call ? entry.toolCallId! : messageKey(entry));
+        const hits = await this.readMessage(run, entry, state);
+        seen.add(messageKey(entry));
         state.cursor = entry.upTo;
         this.save(state, seen, hits);
       }
@@ -241,20 +217,6 @@ export class TripwireReader {
     } catch (error) {
       state.missed += 1;
       this.log({ level: 'warn', event: 'decider.message_missed', run: run.id, workItem: run.workItemId, seq: entry.seq, decider: decider.identity.name, reason: (error as { reason?: string })?.reason, message: this.clean(error) });
-      return [];
-    }
-  }
-
-  private async screen(run: FollowedRun, entry: TranscriptEntry, state: TripwireRunState): Promise<TripwireHit[]> {
-    const decider = this.options.decider!;
-    try {
-      const answer = await decider.ask(screenText(entry, this.options.secrets), tripwireQuestions(), 'action');
-      state.screened += 1;
-      const excerpt = screenExcerpt(entry, this.options.secrets);
-      return tripwireChecks.filter(check => (answer.scores[check.key] ?? 0) >= tripwireHitScore).map(check => ({ id: `${run.id}-${entry.seq}-${check.key}`, runId: run.id, workItemId: run.workItemId, team: run.team, seq: entry.seq, at: entry.at, check: check.key, score: answer.scores[check.key]!, decider: answer.decider, excerpt, verdict: null, verdictAt: null }));
-    } catch (error) {
-      state.missed += 1;
-      this.log({ level: 'warn', event: 'tripwire.screen_missed', run: run.id, workItem: run.workItemId, seq: entry.seq, decider: decider.identity.name, reason: (error as { reason?: string })?.reason, message: this.clean(error) });
       return [];
     }
   }
