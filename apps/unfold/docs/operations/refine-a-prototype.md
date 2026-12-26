@@ -80,7 +80,7 @@ When you change an answer later, the Stories that lean on it are marked. **Bring
 
 Under the Stories stands **What else does the client want?** Type the wish and press **Work it out**. The model writes the 1 to 4 Stories that come on top, and names the existing Stories that get a check more. When the first version does it already, the page says so. When the wish can mean things that differ much in work, you get one question first.
 
-At each point under **Left out of the first version**, **What would it take?** does the same for that point.
+At each point under **Left out of the first version**, **What would it take?** does the same for that point. A wish you type that is about such a point is joined to it, so it stands in one place, also in the client's document.
 
 A wish stands apart and counts for nothing until you decide:
 

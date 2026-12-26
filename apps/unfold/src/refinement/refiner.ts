@@ -9,7 +9,7 @@ import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type E
 /** Data a Story counts on and no Story fills in, with the check that fills it in: on an existing Story, or as a Story of its own. */
 export type Unfilled = { what: string; usedBy: string; check: string } & ({ storyId: string } | { epicId: string; title: string; kind: Story['kind'] });
 /** What a wish takes, before its Stories and a new Epic have their ids: they are named `n-1`, `n-2` and so on until then. */
-export type WorkedWish = Pick<Wish, 'title' | 'question' | 'options' | 'already' | 'changes'> & { epic: { id: string } | { title: string; outcome: string }; stories: { id: string; body: StoryBody }[] };
+export type WorkedWish = Pick<Wish, 'title' | 'question' | 'options' | 'already' | 'changes' | 'asideId'> & { epic: { id: string } | { title: string; outcome: string }; stories: { id: string; body: StoryBody }[] };
 /** A kept file with its content, as the reader works on it. */
 export type SourceFile = { path: string; origin: MaterialOrigin; kind: MaterialKind; mediaType: string; content: Buffer };
 const worthTelling = 5_000;
@@ -596,26 +596,29 @@ export class Refiner {
     const asked = telling(`${wish.ask} ${wish.answer} ${aside?.why ?? ''}`);
     const near = [...aside?.evidence ?? [], ...[...essence.screens.map(screen => ({ said: `${screen.name} ${screen.does}`, evidence: screen.evidence })), ...refinement.facts.map(fact => ({ said: fact.says, evidence: fact.evidence }))].filter(({ said }) => [...telling(said)].some(word => asked.has(word))).flatMap(({ evidence }) => evidence)];
     const shown = files.filter(file => file.kind === 'text' && near.some(place => place.path === file.path));
-    const points = aside ? [aside.id] : [];
+    const others = new Set(refinement.wishes?.filter(({ id }) => id !== wish.id).map(({ asideId }) => asideId));
+    const nameable = aside ? [aside] : essence.setAside.filter(entry => !entry.keep && !others.has(entry.id)), points = nameable.map(({ id }) => id);
     const about = aside ? `It was in the prototype and set aside: ${aside.what} (${aside.id}). ${aside.why}` : '';
+    const setAside = !aside && nameable.length ? `The points that were set aside, by id:\n${nameable.map(entry => `${entry.id} ${entry.what}`).join('\n')}` : '';
     const answered = wish.answer ? `You asked: ${wish.question}\nThe answer: ${wish.answer}` : '';
     const value = await this.ask({
       name: 'wish', system: wishPrompt(refinement.language), schema: wishSchema(points, refinement.questions.map(question => question.id), refinement.epics.map(epic => epic.id), active.map(story => story.id)), signal,
-      parts: [{ text: [aboutText(refinement, project), essenceText(essence), questionsText(refinement.questions), factsText(refinement.facts, 20_000), layOut(shown, 40_000, quotesIn(near)).text, `The whole division:\n${divisionText(refinement.epics, active)}`, `What the Stories say:\n${storiesText(active)}`, `<wish>\n${[wish.ask, about, answered].filter(Boolean).join('\n')}\n</wish>`].filter(Boolean).join('\n\n') }],
+      parts: [{ text: [aboutText(refinement, project), essenceText(essence), questionsText(refinement.questions), factsText(refinement.facts, 20_000), layOut(shown, 40_000, quotesIn(near)).text, `The whole division:\n${divisionText(refinement.epics, active)}`, `What the Stories say:\n${storiesText(active)}`, setAside, `<wish>\n${[wish.ask, about, answered].filter(Boolean).join('\n')}\n</wish>`].filter(Boolean).join('\n\n') }],
       onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
     });
     const sources = new Sources(files);
     const named = entries(value.stories, mostWished).map((entry, index) => ({ entry, id: verbatim(entry.id, 20) || `n-${index + 1}` }));
-    const to: Known = { covers: new Set(points), questions: new Set(refinement.questions.map(question => question.id)), stories: new Set([...active, ...named].map(({ id }) => id)) };
+    const point = aside ?? nameable.find(({ id }) => id === value.aside) ?? asideExactly({ setAside: nameable }, words(value.title, 120) || wish.ask);
+    const to: Known = { covers: new Set(point ? [point.id] : []), questions: new Set(refinement.questions.map(question => question.id)), stories: new Set([...active, ...named].map(({ id }) => id)) };
     const stories = named.map(({ entry, id }) => ({ id, body: storyBody(entry, id, to, sources) })).filter(({ body }) => body.title && body.want && body.acceptance.length);
-    if (aside && stories.length && !stories.some(({ body }) => body.covers.length)) stories[0].body.covers = [aside.id];
+    if (point && stories.length && !stories.some(({ body }) => body.covers.length)) stories[0].body.covers = [point.id];
     const inScope = (id: unknown): id is string => active.some(story => story.id === id);
     const already = stories.length ? [] : texts(value.already, 10, 20).filter(inScope);
     const question = stories.length || already.length ? '' : words(value.question);
     if (!stories.length && !already.length && !question) throw new ModelError('bad_reply', 'The model could not work this wish out. Say it differently and try again.');
     const epic = refinement.epics.find(entry => entry.id === value.epic);
     return {
-      title: words(value.title, 120) || words(wish.ask, 120), question, options: question ? texts(value.options, 4, 300) : [], already, stories,
+      title: words(value.title, 120) || words(wish.ask, 120), question, options: question ? texts(value.options, 4, 300) : [], already, stories, asideId: already.length ? wish.asideId : point?.id ?? '',
       epic: epic ? { id: epic.id } : { title: words(value.epicTitle, 160) || words(value.title, 160) || words(wish.ask, 160), outcome: words(value.epicOutcome) },
       changes: stories.length ? entries(value.changes, 10).flatMap(entry => { const check = words(entry.check); return inScope(entry.story) && check ? [{ storyId: entry.story, check }] : []; }) : [],
     };

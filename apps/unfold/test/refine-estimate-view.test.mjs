@@ -269,3 +269,8 @@ test('in the client view one button shows or hides what a later wish costs', () 
   assert.match(page(false), /data-show="true"[^>]*>[\s\S]*Show what a later wish costs/);
   assert.match(page(true), /data-show="false"[^>]*>[\s\S]*Hide what a later wish costs/);
 });
+
+test('a wish nobody gave a reason for says that it came up in the talks', () => {
+  const { offer } = model({}, { postponed: [{ what: 'Kaart', why: '', askedFor: true }] }).amount;
+  assert.match(offerText(offer, null, 'nl'), /- Kaart: Kwam er in het gesprek bij\./);
+});
