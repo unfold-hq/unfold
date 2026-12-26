@@ -18,7 +18,7 @@ Unfold had the answers but not in one place. [ADR 0046](0046-a-running-runs-heal
 * One look says whether the agent is on course, by how much, and what pulls it off.
 * A percentage must have a definition a person can check, and must not claim a precision nobody has.
 * The flight of a finished Run stays, also for Runs that ran before this change.
-* No new model call decides anything, and Ploeg does not change: it is in a scope freeze.
+* No new model call decides anything, and Ploeg does not change.
 * What could not be judged is named and never reads as fine.
 
 ## Considered Options

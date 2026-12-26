@@ -11,7 +11,7 @@ review-by: 2027-06-24
 
 An Admin can only connect a forge and a tracker from the screen when about a dozen values of two charts agree with each other: a Team with a spend cap, four opt-ins on Unfold's consumer in Ploeg, connection flows, runtime registration and bindings, proven attribution with person tokens on both sides, a secret store and a feature flag ([section 1 of the design](../../../../openspec/changes/self-serve-onboarding/design.md)). Most of them are not reported by either application, so a missing one shows up as a refusal several screens later. Ask 4 of that design is one onboarding profile, so an installer sets a few names instead.
 
-A Helm parent chart cannot compute values for its subchart, and Ploeg is in a scope freeze ([Ploeg ADR-0210](https://github.com/ploeg-hq/ploeg/blob/development/docs/adrs/0210-scope-is-frozen-until-an-outside-design-partner-runs-real-tickets.md)). Where does the profile live, and what does an installer write?
+A Helm parent chart cannot compute values for its subchart. Where does the profile live, and what does an installer write?
 
 ## Decision Drivers
 
