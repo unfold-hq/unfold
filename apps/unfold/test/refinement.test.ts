@@ -652,6 +652,85 @@ test('a model that fails for a moment is asked again, and a refusal that stays i
   assert.deepEqual((await patient.ask(question)).value, { missing: [] });
 });
 
+test('a refusal for money waits for a running answer, and is final only when nothing runs', async t => {
+  const model = await modelStandIn();
+  t.after(() => model.close());
+  const question = { name: 'joining', system: 'nobody can fill in', parts: [{ text: 'x' }], schema: { type: 'object' } };
+  const answer = '{"choices":[{"message":{"content":"{\\"missing\\":[]}"},"finish_reason":"stop"}]}';
+  const spent = () => new Response('{"error":{"message":"Budget has been exceeded! Current cost: 9.9, Max budget: 10","type":"budget_exceeded"}}', { status: 400 });
+  let release = () => {};
+  let running = false, refused = 0;
+  const reserving: typeof fetch = async () => {
+    if (running) { refused += 1; return spent(); }
+    running = true;
+    const body = new ReadableStream({ start: stream => { release = () => { running = false; stream.enqueue(new TextEncoder().encode(answer)); stream.close(); }; } });
+    return new Response(body, { headers: { 'content-type': 'application/json' } });
+  };
+  const shared = new StructuredModel(settings(model.url), { waits: [1, 1], fetch: reserving });
+  const first = shared.ask(question);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  const second = shared.ask(question);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(refused, 1);
+  release();
+  assert.deepEqual((await first).value, { missing: [] });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  release();
+  assert.deepEqual((await second).value, { missing: [] });
+  let calls = 0;
+  await assert.rejects(new StructuredModel(settings(model.url), { waits: [1, 1], fetch: async () => { calls += 1; return spent(); } }).ask(question), (error: Error & { code: string }) => ['budget_exceeded', 'spend_limit_reached'].includes(error.code) && /Go on later today or tomorrow/.test(error.message));
+  assert.equal(calls, 2);
+});
+
+test('twelve questions at once get through a gateway that has room for two, even before the first one answers', async t => {
+  const model = await modelStandIn();
+  t.after(() => model.close());
+  let out = 0, refused = 0;
+  const narrow: typeof fetch = async () => {
+    if (out >= 2) { refused += 1; return new Response('{"error":{"message":"Budget has been exceeded! Current cost: 9.9, Max budget: 10","type":"budget_exceeded"}}', { status: 400 }); }
+    out += 1;
+    await new Promise(resolve => setTimeout(resolve, 30));
+    out -= 1;
+    return Response.json({ choices: [{ message: { content: '{"missing":[]}' }, finish_reason: 'stop' }] });
+  };
+  const shared = new StructuredModel(settings(model.url), { waits: [1, 1], fetch: narrow });
+  const answers = await Promise.all(Array.from({ length: 12 }, () => shared.ask({ name: 'joining', system: '', parts: [{ text: 'x' }], schema: {} })));
+  assert.equal(answers.length, 12);
+  assert(refused >= 10 && refused < 80, String(refused));
+  let calls = 0;
+  const empty = new StructuredModel(settings(model.url), { waits: [1, 1], fetch: async () => { calls += 1; return new Response('{"error":{"message":"Budget has been exceeded!","type":"budget_exceeded"}}', { status: 400 }); } });
+  const failed = await Promise.allSettled(Array.from({ length: 12 }, () => empty.ask({ name: 'joining', system: '', parts: [{ text: 'x' }], schema: {} })));
+  assert(failed.every(({ status }) => status === 'rejected'));
+  assert(calls < 40, String(calls));
+});
+
+test('a question with a PDF that a gateway refuses in its own words counts as a refused file', async () => {
+  const parts = [{ text: 'x' }, { pdf: { name: 'a.pdf', content: Buffer.from('%PDF') } }];
+  const answering = (status: number, message: string, count = { calls: 0 }) => ({ count, model: new StructuredModel(settings('http://model.example'), { waits: [1, 1], fetch: async () => { count.calls += 1; return Response.json({ error: { message } }, { status }); } }) });
+  const ask = (model: StructuredModel, given: typeof parts | { text: string }[] = parts) => model.ask({ name: 'facts', system: '', parts: given, schema: {} });
+  await assert.rejects(ask(answering(400, 'Failed to deserialize the JSON body into the target type: messages[1]: data did not match any variant of untagged enum MessageContent').model), { code: 'file_refused' });
+  await assert.rejects(ask(answering(401, 'Invalid API key').model), { code: 'key_rejected' });
+  const broken = answering(500, 'Internal server error');
+  await assert.rejects(ask(broken.model), { code: 'file_refused' });
+  assert.equal(broken.count.calls, 3, 'a failure that may pass is tried again first');
+  await assert.rejects(ask(answering(400, 'Failed to deserialize').model, [{ text: 'x' }]), { code: 'refused' });
+});
+
+test('a question asks for the room it needs, and for all of it when the answer was cut off', async () => {
+  const rooms: number[] = [];
+  const short: typeof fetch = async (_url, init) => {
+    rooms.push(JSON.parse(String(init?.body)).max_tokens);
+    const whole = rooms.length > 1;
+    return Response.json({ choices: [{ message: { content: whole ? '{"missing":[]}' : '{"missing":[' }, finish_reason: whole ? 'stop' : 'length' }] });
+  };
+  const roomy = { ...settings('http://model.example'), outputTokens: 64_000 };
+  await new StructuredModel(roomy, { fetch: short }).ask({ name: 'joining', system: '', parts: [{ text: 'x' }], schema: {} });
+  assert.deepEqual(rooms, [16_000, 64_000]);
+  rooms.length = 0;
+  await assert.rejects(new StructuredModel(roomy, { fetch: short }).ask({ name: 'outline', system: '', parts: [{ text: 'x' }], schema: {} }), { code: 'cut_off' });
+  assert.deepEqual(rooms, [64_000]);
+});
+
 test('the prototype stands next to what was said where both have words, with the way to its question', () => {
   const both = [{ path: 'app.tsx', quote: 'a year later' }, { path: 'talk.txt', quote: 'every quarter' }];
   const refinement = { id: 'rf-1', language: 'en', work: null, stories: [], facts: [], materials: [{ path: 'app.tsx', origin: 'prototype' }, { path: 'talk.txt', origin: 'context' }], questions: [{ id: 'q-1', ask: 'How often?', why: 'It moves the work', proposal: 'Every quarter', options: [], weight: 'high', state: 'open', answer: '', evidence: [both[1]] }], essence: { purpose: 'Checks', people: [], core: [], screens: [], setAside: [], hidden: [{ id: 'h-1', what: 'Next check by size', why: 'Large ones go more often', evidence: both }, { id: 'h-2', what: 'Mail', why: 'It was said', evidence: [both[1]] }] } };

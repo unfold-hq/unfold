@@ -84,6 +84,8 @@ When you change an answer later, the Stories that lean on it are marked. **Bring
 
 When Unfold restarts while a model is reading or writing, it goes on by itself and the page says so. It asks only about the parts it had not finished. After three restarts during the same work it stops and waits for you.
 
-When the model is busy, fails or cannot be reached, Unfold asks the same question again after a few seconds, at most twice, before it tells you.
+When the model is busy, fails or cannot be reached, Unfold asks the same question again after a few seconds, at most twice, before it tells you. A gateway with a spending limit sets money aside for every answer that is still being written. When it refuses for money while other answers run, Unfold waits until one is done and asks again. It says the money is used up only when nothing runs and the gateway refuses twice. What was read and written stays, and **Go on** works again once there is room.
+
+A model that refuses a PDF gets its text instead, taken out by Unfold. A picture it refuses is named on the page as not read.
 
 A reading you stopped, or one that failed, waits for you. **Go on reading** asks only about the parts the model had not read, as long as you change nothing about the material, the language or what the model should know.
