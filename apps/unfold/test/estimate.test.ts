@@ -109,7 +109,7 @@ const essence: NonNullable<StorySheet['essence']> = {
   purpose: 'Orders no longer get lost.', people: [], core: ['Every order arrives'],
   screens: [{ id: 's-1', name: 'Orders', does: 'All orders', evidence: [] }, { id: 's-2', name: 'Invoices', does: 'All invoices', evidence: [] }],
   hidden: [{ id: 'h-1', what: 'A link to the books', why: '', evidence: [] }, { id: 'h-2', what: 'Mail', why: '', evidence: [] }],
-  setAside: [{ id: 'x-1', what: 'Portal', why: 'A next phase', evidence: [], keep: false }, { id: 'x-2', what: 'Search', why: '', evidence: [], keep: true }],
+  setAside: [{ id: 'x-1', what: 'Portal', why: 'A next phase', instead: 'A mail per order', evidence: [], keep: false }, { id: 'x-2', what: 'Search', why: '', evidence: [], keep: true }],
 };
 const shownWork = [story('st-1', { covers: ['s-1'], value: { outcome: 'No order gets lost', basis: 'client' } }), story('st-2', { covers: ['h-1'] }), story('st-3', { covers: ['h-1'] }), story('st-4', { epicId: 'ep-2', covers: ['s-2'], worth: 'should' })];
 
@@ -118,7 +118,7 @@ test('the client finds back the screens of the prototype and what no screen show
   assert.deepEqual(shown.parts.map(part => part.screens), [[{ name: 'Orders', gives: ['No order gets lost'] }], [{ name: 'Invoices', gives: [] }]]);
   assert.deepEqual(shown.unseen, ['A link to the books']);
   assert.equal(shown.mostUnseen, false);
-  assert.deepEqual(shown.postponed, [{ what: 'Portal', why: 'A next phase' }]);
+  assert.deepEqual(shown.postponed, [{ what: 'Portal', why: 'A next phase', instead: 'A mail per order' }]);
   assert.deepEqual(shown.later, ['Portal']);
   assert.deepEqual(shown.core, ['Every order arrives']);
 });
