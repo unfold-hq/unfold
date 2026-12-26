@@ -5,7 +5,7 @@ import { pagePaths } from './pages.ts';
 import { pdfText } from './pdf.ts';
 import { wrongWords } from './words.ts';
 import { ModelError, type ModelPart, type ModelUse, type ModelWait, type StructuredModel } from './model.ts';
-import { aboutText, answersText, divisionText, heldText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, missedPrompt, joiningPrompt, joiningSchema, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, pagesPrompt, pagesSchema, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
+import { aboutText, answersText, divisionText, heldText, holdingPrompt, holdingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, missedPrompt, joiningPrompt, joiningSchema, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, pagesPrompt, pagesSchema, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
 import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story, type Wish } from './types.ts';
 
 /** Data a Story counts on and no Story fills in, with the check that fills it in: on an existing Story, or as a Story of its own. */
@@ -42,6 +42,8 @@ const pagesAtOnce = 8;
 const fewestToAskAgain = 6;
 const givenUp = ['bad_reply', 'cut_off', 'filtered'];
 const fewestToMerge = 8;
+const fewestToSplit = 3;
+const alwaysFirst = ['foundation', 'infrastructure'];
 const outside: readonly string[] = ['connection', 'sync', 'external-write', 'research'];
 const natureOf = ({ kind }: Pick<Story, 'kind'>) => outside.includes(kind) ? kind : 'inside';
 const unreadable = ['file_refused', 'bad_reply', 'cut_off', 'filtered', 'too_long'];
@@ -277,6 +279,8 @@ function onlyAside(value: unknown, essence: Essence) {
   return found.every(Boolean) ? found[0] : undefined;
 }
 
+const pointsNamedIn = (story: Story, essence: Essence) => [...corePoints(essence), ...pointsToDeliver(essence)].filter(({ id }) => story.covers.includes(id)).map(({ id, what }) => `- ${id} ${what}`).join('\n');
+
 const nextEpic = (epics: Epic[]) => `e-${Math.max(0, ...epics.map(({ id }) => Number(id.slice(2)) || 0)) + 1}`;
 
 /** A Story nobody wrote out yet. */
@@ -320,7 +324,7 @@ function outlineOf(value: Json, essence: Essence, questions: Question[]): { epic
       const title = words(story.title, 200);
       const covers = pointsNamed(story.covers, essence);
       const aside = covers.length ? asideExactly(essence, title) : asideOf(essence, { title }, epic) ?? onlyAside(story.covers, essence);
-      const heldBy = aside || covers.some(cover => core.has(cover)) ? undefined : questions.find(question => question.id === verbatim(story.leftOutBy, 20))?.id;
+      const heldBy = aside || covers.some(cover => core.has(cover)) || alwaysFirst.includes(verbatim(story.kind, 30)) ? undefined : questions.find(question => question.id === verbatim(story.leftOutBy, 20))?.id;
       stories.push({ ...blankStory(id, epic.id), title, kind: among(story.kind, storyKinds, 'crud'), worth: among(story.worth, storyWorths, 'should'), covers, state: aside || heldBy ? 'left_out' : 'proposed', ...(heldBy ? { heldBy } : {}) });
     }
   }
@@ -636,16 +640,64 @@ export class Refiner {
     }
     const { epics, stories, toRead } = division;
     if (!stories.length) throw new ModelError('nothing_found', 'The model did not divide this into any work. Try again, or set a stronger model.');
-    const all = await this.placed(refinement, epics, stories, progress, signal);
+    const all = await this.placed(refinement, epics, await this.held(refinement, stories, progress, signal), progress, signal);
     const merged = await this.merged(refinement, epics, all, toRead, progress, signal);
-    return { epics: epics.filter(epic => merged.some(story => story.epicId === epic.id)), stories: merged, files: toRead };
+    const joined = new Set(merged.filter(story => !all.includes(story)).map(({ id }) => id));
+    const cut = await this.split(refinement, epics, merged, joined, toRead, progress, signal);
+    return { epics: epics.filter(epic => cut.some(story => story.epicId === epic.id)), stories: cut, files: toRead };
   }
 
-  /** Joins Stories that the model cut too small. A Story takes over what the others in its group deliver and the files they need; work of another nature, such as writing to another system, stays apart. */
+  /** Asks once more about the Stories that a question leaves out of the first version. Only a plain no keeps one out, and never most of the work at once. */
+  private async held(refinement: Refinement, stories: Story[], progress: Progress, signal?: AbortSignal): Promise<Story[]> {
+    const doubtful = stories.filter(story => story.heldBy);
+    if (!doubtful.length) return stories;
+    progress({ latest: '' });
+    const goesBy = (id?: string) => { const question = refinement.questions.find(entry => entry.id === id)!; return `${question.ask} We go by: ${question.state === 'answered' ? question.answer : question.proposal}`; };
+    const value = await this.ask({
+      name: 'holding', system: holdingPrompt(refinement.language), schema: holdingSchema(doubtful.map(story => story.id)), signal, room: 300 + 120 * doubtful.length,
+      parts: [{ text: `The Stories:\n${doubtful.map(story => `${story.id} ${story.title}\n  ${goesBy(story.heldBy)}`).join('\n')}` }],
+    }).catch((error): Json => { if (error instanceof ModelError && givenUp.includes(error.code)) return {}; throw error; });
+    const answers = new Map(entries(value.stories, doubtful.length * 2).map(entry => [verbatim(entry.id, 20), entry.first]));
+    const out = new Set(doubtful.filter(({ id }) => answers.get(id) === 'no').map(({ id }) => id));
+    const all = stories.filter(story => story.heldBy || story.state !== 'left_out').length;
+    if (out.size * 2 > all) out.clear();
+    return stories.map((story): Story => { const { heldBy, ...rest } = story; return !heldBy || out.has(story.id) ? story : { ...rest, state: 'proposed' }; });
+  }
+
+  /** Splits Stories that deliver so many points that their estimate would come out too low. A split that loses a point is not taken, and what was only just joined stays together. */
+  private async split(refinement: Refinement, epics: Epic[], stories: Story[], joined: ReadonlySet<string>, toRead: Map<string, string[]>, progress: Progress, signal?: AbortSignal): Promise<Story[]> {
+    const essence = refinement.essence!;
+    const points = new Map(pointsToDeliver(essence).map(({ id, what }) => [id, what]));
+    const pointsOf = (story: Story) => story.covers.filter(cover => points.has(cover));
+    const large = stories.filter(story => story.state !== 'left_out' && !joined.has(story.id) && pointsOf(story).length >= fewestToSplit);
+    if (!large.length) return stories;
+    progress({ step: 'divide', latest: '' });
+    const value = await this.ask({
+      name: 'splitting', system: splittingPrompt(refinement.language), schema: splittingSchema(large.map(story => story.id), [...new Set(large.flatMap(story => story.covers))]), signal, room: 500 + 200 * large.flatMap(pointsOf).length,
+      parts: [{ text: [essenceText(essence), questionsText(refinement.questions), `The whole division:\n${divisionText(epics, stories)}`, `Split these Stories:\n${large.map(story => `${story.id} ${story.title}\n${pointsNamedIn(story, essence)}`).join('\n')}`].filter(Boolean).join('\n\n') }],
+      onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
+    }).catch((error): Json => { if (error instanceof ModelError && givenUp.includes(error.code)) return {}; throw error; });
+    const answers = new Map(entries(value.stories, large.length * 2).map(entry => [verbatim(entry.id, 20), entry.parts]));
+    let last = Math.max(...stories.map(({ id }) => Number(id.slice(3)) || 0));
+    return stories.flatMap(story => {
+      const parts = large.includes(story) ? entries(answers.get(story.id), 12).map(part => ({ title: words(part.title, 200), kind: among(part.kind, storyKinds, story.kind), worth: among(part.worth, storyWorths, story.worth), covers: pointsNamed(part.covers, essence).filter(cover => story.covers.includes(cover)) })).filter(part => part.title && part.covers.length) : [];
+      const placed = new Set(parts.flatMap(part => part.covers));
+      if (parts.length < 2 || pointsOf(story).some(cover => !placed.has(cover))) return [story];
+      parts.at(-1)!.covers.push(...story.covers.filter(cover => !placed.has(cover)));
+      return parts.map((part, index): Story => {
+        const id = index ? `st-${last += 1}` : story.id;
+        toRead.set(id, toRead.get(story.id) ?? []);
+        return { ...story, ...part, id };
+      });
+    });
+  }
+
+  /** Joins Stories that the model cut too small, which only happens when there are more of them than screens and hidden points. A Story takes over what the others in its group deliver and the files they need; work of another nature, such as writing to another system, stays apart. */
   private async merged(refinement: Refinement, epics: Epic[], stories: Story[], toRead: Map<string, string[]>, progress: Progress, signal?: AbortSignal): Promise<Story[]> {
     const active = stories.filter(story => story.state !== 'left_out');
-    if (active.length < fewestToMerge) return stories;
-    const points = pointsToDeliver(refinement.essence!).length;
+    const later = new Set(stories.filter(story => story.heldBy).flatMap(story => story.covers));
+    const points = pointsToDeliver(refinement.essence!).filter(({ id }) => !later.has(id)).length;
+    if (active.length < fewestToMerge || active.length <= points) return stories;
     progress({ step: 'merge', latest: '' });
     let value: Json;
     try {

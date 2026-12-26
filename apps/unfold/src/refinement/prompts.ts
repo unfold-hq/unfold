@@ -34,6 +34,10 @@ export const outlineSchema = (points: string[], questions: string[]) => shape({
 });
 /** Which Stories belong together in one, by their ids. */
 export const mergingSchema = (stories: string[]) => shape({ groups: listOf(shape({ keep: oneOf(stories), join: listOf(oneOf(stories)), title: text })) });
+/** Whether Stories are in the first version when the answer to their question holds, by their ids. */
+export const holdingSchema = (stories: string[]) => shape({ stories: listOf(shape({ id: oneOf(stories), because: text, first: oneOf(['yes', 'no']) })) });
+/** The parts of Stories that hold too much, by the id of the Story. */
+export const splittingSchema = (stories: string[], points: string[]) => shape({ stories: listOf(shape({ id: oneOf(stories), parts: listOf(shape({ title: text, kind: oneOf(storyKinds), worth: oneOf(storyWorths), covers: idsOf(points) })) })) });
 /** Where the points go that no Story delivers yet: an existing Story by its id, or a new one with an empty id. */
 export const placingSchema = (points: string[], epics: string[]) => shape({ points: listOf(shape({ point: oneOf(points), story: text, epic: oneOf([...epics, 'new']), epicTitle: text, epicOutcome: text, title: text, kind: oneOf(storyKinds), worth: oneOf(storyWorths) })) });
 const storyBody = (questions: string[]) => ({
@@ -158,6 +162,24 @@ ${ground(language)}
 - Do not join work on different things, or a link to another system with a screen. Never join so much that one Story surely takes more than two days.
 - keep: the id of the Story that stays, the largest part or the one that comes first. join: the ids that go into it, at most 4. title: what the whole does, as "the part: what changes".
 - Name every Story at most once. A Story that is right as it is does not belong in the answer.`;
+
+/** The system text for asking once more whether an answer really leaves Stories out of the first version. */
+export const holdingPrompt = (language: string) => `You are the product owner of a software agency. Below are Stories, each with a question and the answer the team goes by. Say for each Story whether it is in the first version when that answer holds.
+${ground(language)}
+- because: what the answer says about this Story, in at most fifteen words.
+- first: yes when the answer says the work is done, changes how it is done or says nothing about it. no only when the answer says that this very work is not in the first version, comes later or stays in another system.
+- A Story that only depends on the question is in the first version: yes. When in doubt, yes.
+- Answer once for every Story.`;
+
+/** The system text for splitting Stories that hold too much. */
+export const splittingPrompt = (language: string) => `You are the most experienced product owner of a software agency. The work behind a prototype is divided into Stories, and the ones below hold so much that an estimate would come out too low. Split each into the pieces a developer delivers one after the other.
+${ground(language)}
+- A part is something that can be delivered and shown on its own: one screen with everything on it, one set of rules, one document, one way of working such as without a connection. An experienced developer works on it for half a day to two days.
+- covers: the ids of the points this part delivers, only from those of the Story. Every point of the Story stands in at least one part, and every part covers at least one point.
+- Points that a developer really builds in one go stay together in one part. The first part is the one the others build on.
+- title: the part, a colon, and what changes. Never "part 1" or "part 2".
+${kindsLine}
+- worth: must when the core does not work without it, should when it can come a little later, could for the rest.`;
 
 /** The system text for giving the points that no Story delivers a place. */
 export const placingPrompt = (language: string) => `You are the most experienced product owner of a software agency. The work behind a prototype is divided into Stories, and some points are in none of them. Without a place they are forgotten.

@@ -81,7 +81,7 @@ Each question has a proposal. Take it, choose another answer, or keep the questi
 
 ## Work through the Stories
 
-1. Press **Make the stories**. The model divides the work, joins Stories that were cut too small, and writes them out. Each Epic appears when it is written. When one fails, the others stay and you can go on with what is missing.
+1. Press **Make the stories**. The model divides the work, joins Stories that were cut too small, splits those that hold too much, and writes them out. Each Epic appears when it is written. When one fails, the others stay and you can go on with what is missing.
 2. Open a Story. Under **Where this comes from** you read the exact words in the material.
 3. Change the text yourself, or say what is wrong and let the model rewrite it. Either makes a new version.
 4. Approve it, or drop it.

@@ -33,6 +33,8 @@ export const plannerAnswers: StandIn['answers'] = {
   placing: () => ({ points: [] }),
   joining: () => ({ missing: [] }),
   merging: () => ({ groups: [] }),
+  holding: ({ text }) => ({ stories: [...text.matchAll(/^(st-\d+) /gm)].map(([, id]) => ({ id, because: 'The answer says so', first: 'no' })) }),
+  splitting: () => ({ stories: [] }),
   stories: ({ text }) => ({ stories: [...text.matchAll(/\bst-\d+\b/g)].map(([id]) => id).filter((id, index, all) => all.indexOf(id) === index).map(id => story(id, id === 'st-1' ? 'st-1 Visits: list of today' : 'Ledger: hours every night')) }),
   wish: ({ text }) => text.includes('The answer:') || !text.includes('something with maps')
     ? { title: 'Visits on a map', question: '', options: [], already: [], epic: 'new', epicTitle: 'Map', epicOutcome: 'A planner sees where everyone is', stories: [{ ...story('n-1', 'Map: visits of today'), covers: [], dependsOn: ['st-1'] }, { ...story('n-2', 'Map: technicians on it'), covers: [], dependsOn: ['n-1'] }], changes: [{ story: 'st-1', check: 'A visit opens on the map' }] }
@@ -53,7 +55,7 @@ export async function modelStandIn({ pause = 0 } = {}): Promise<StandIn> {
     const parts = body.messages[1].content as Json[];
     if (world.refuseFiles && parts.some(part => part.type === 'file')) return refuse(400, 'Unknown part type: file');
     const system = body.messages[0].content as string;
-    const name = body.response_format?.json_schema.name ?? Object.keys(plannerAnswers).find(key => ({ mending: /words named in front of it/, missed: /Read the whole piece again/, facts: /You read one piece of the context/, essence: /strip it down/, outline: /You divide the work/, pages: /The pages below are not among them/, quotes: /Find for each point the words/, prototype: /You read one part of the code/, placing: /some points are in none/, joining: /nobody can fill in/, merging: /cut too small/, stories: /write out the Stories/, wish: /asks for one thing more/, revision: /remark about one Story/ })[key]!.test(system))!;
+    const name = body.response_format?.json_schema.name ?? Object.keys(plannerAnswers).find(key => ({ mending: /words named in front of it/, missed: /Read the whole piece again/, facts: /You read one piece of the context/, essence: /strip it down/, outline: /You divide the work/, pages: /The pages below are not among them/, quotes: /Find for each point the words/, prototype: /You read one part of the code/, placing: /some points are in none/, joining: /nobody can fill in/, merging: /cut too small/, holding: /whether it is in the first version when that answer holds/, splitting: /an estimate would come out too low/, stories: /write out the Stories/, wish: /asks for one thing more/, revision: /remark about one Story/ })[key]!.test(system))!;
     const asked = { name, system, text: parts.filter(part => part.type === 'text').map(part => part.text).join('\n'), schema: Boolean(body.response_format), pictures: parts.filter(part => part.type === 'image_url').length };
     world.asked.push(asked);
     const answer = await world.answers[name](asked);

@@ -558,6 +558,42 @@ test('what nobody said becomes one question that both Stories go by', async t =>
   assert.deepEqual(stories.map(story => [story.assumes, story.clarity, story.outdated]), stories.map(() => [[added.id], 'partly', false]));
 });
 
+test('a Story is only left out by a question when the answer plainly says so, and never most of the work', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  const part = (title: string, more = {}) => ({ title, kind: 'crud', worth: 'must', covers: [], files: [], leftOutBy: 'q-1', ...more });
+  model.answers.outline = () => ({ epics: [{ title: 'Planning', outcome: 'It runs', stories: [part('Project setup', { kind: 'foundation' }), part('Visits: list', { covers: ['c-1', 's-1'] }), part('Hours: import'), part('Hours: ledger', { covers: ['h-1'] }), part('Rates per zone'), part('Reports', { leftOutBy: 'none' })] }] });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  const out = async () => { await call('POST', `/${id}/write`, { again: true }); const { stories, failure } = await rested(id); assert.equal(failure, null); return stories.filter(story => story.heldBy).map(({ title }) => title); };
+  model.answers.holding = () => ({ stories: [{ id: 'st-3', because: 'It is done', first: 'yes' }, { id: 'st-4', because: 'It comes later', first: 'no' }] });
+  assert.deepEqual(await out(), ['Hours: ledger'], 'without an answer a Story stays in');
+  assert.match(model.asked.find(({ name }) => name === 'holding')!.text, /^The Stories:\nst-3 Hours: import\n  .+ We go by: .+\nst-4 Hours: ledger/);
+  model.answers.holding = () => 'no idea';
+  assert.deepEqual(await out(), []);
+  model.answers.outline = () => ({ epics: [{ title: 'Planning', outcome: 'It runs', stories: [part('Visits: list', { covers: ['c-1', 's-1'] }), part('Hours: import'), part('Hours: ledger', { covers: ['h-1'] })] }] });
+  model.answers.holding = plannerAnswers.holding;
+  assert.deepEqual(await out(), [], 'when most of the work would go, all of it stays');
+});
+
+test('a Story that delivers three points is split when no point gets lost', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, hidden: ['Work without a connection', 'Certificate as a file', 'Mail to the client'].map(what => ({ what, why: 'It was said', evidence: [] })) });
+  model.answers.outline = () => ({ epics: [{ title: 'Technician', outcome: 'Work on site', stories: [{ title: 'Visits: everything on site', kind: 'crud', worth: 'must', covers: ['c-1', 's-1', 'h-1', 'h-2'], files: ['src/pages/Visits.tsx'] }, { title: 'Mail', kind: 'logic', worth: 'should', covers: ['h-3'], files: [] }] }] });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  const divided = async () => { await call('POST', `/${id}/write`, { again: true }); const { stories, failure } = await rested(id); assert.equal(failure, null); return stories.map(story => [story.id, story.covers]); };
+  const parts = (...covers: string[][]) => () => ({ stories: [{ id: 'st-1', parts: covers.map((these, index) => ({ title: `Visits: piece ${index}`, kind: 'crud', worth: 'must', covers: these })) }] });
+  model.answers.splitting = parts(['s-1', 'h-2'], ['h-1', 'h-3']);
+  assert.deepEqual(await divided(), [['st-1', ['s-1', 'h-2']], ['st-3', ['h-1', 'c-1']], ['st-2', ['h-3']]]);
+  model.answers.splitting = parts(['s-1'], ['h-1']);
+  assert.deepEqual(await divided(), [['st-1', ['c-1', 's-1', 'h-1', 'h-2']], ['st-2', ['h-3']]], 'a split that loses a point is not taken');
+  assert.equal(model.asked.some(({ name }) => name === 'merging'), false, 'fewer Stories than points have nothing to join');
+});
+
 test('Stories never wait on each other in a circle', () => {
   const waits = (stories: [string, string[]][]) => withoutCircles(stories.map(([id, dependsOn]) => ({ ...blankStory(id, 'e-1'), dependsOn }))).map(({ id, dependsOn }: Story) => [id, dependsOn]);
   assert.deepEqual(waits([['a', ['b', 'c']], ['b', ['a']], ['c', []]]), [['a', ['c']], ['b', ['a']], ['c', []]], 'a wait on a later Story stays when it closes no circle');
