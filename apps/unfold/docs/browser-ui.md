@@ -171,6 +171,19 @@ On phones the primary button also sits in a sticky bar above the bottom bar, hid
 
 **Cancel Work Item** shows only to operators and administrators, and only when Ploeg would stop something: the Work Item is `ingested`, `queued` or `leased`, its latest Shift is still open, one of its Runs has not finished, or it waits on a person and no tracker holds its task (work a person started in Unfold, or that an agent proposed). Any other stopped Work Item with a closed Shift gets no button: closing its task in the tracker settles it. It opens a confirmation that lists what Ploeg then does (withdraws the Work Item and closes its open Shift, stops running Runs and cancels waiting ones, blocks their model keys, revokes their forge tokens, comments on the tracker task when there is one, and leaves an open pull request on the forge), the spend so far, and how to start it again: from the tracker, or as new work when no tracker holds it. Focus starts on **Keep it**. Confirming posts `POST /api/ploeg/work-items/<id>/cancel` and shows Ploeg's answer: Runs stopped, Runs cancelled before they started, and whether the model keys are blocked, with "not reported" for a figure Ploeg left out. In the demo the dialog says nothing runs, so there is nothing to cancel; its confirm button is disabled and Unfold never sends the request.
 
+### The clear Work Item page
+
+Behind `work.clear-page` ([ADR 0087](adrs/0087-the-work-item-page-answers-what-waits-for-you-and-whether-it-is-good.md)) the Work Item page is drawn by [`clearPage`](../public/live/clear-page.js). From top to bottom:
+
+1. **Where it stands**: one sentence, the button that fits, **Send back** in a review, and **More** for what people seldom need.
+2. **Steps** ([`step-row.js`](../public/live/step-row.js)): the wait, every agent, your review and the merge. A box is as wide as the time it took and has its start under it. Each earlier attempt has its own row. The latest row stays in view while you scroll. A click on an agent opens it in the log.
+3. **Is it good?** in a review, **What went in** after the merge: what was asked next to what was delivered, then **Checks**, **Agent reviewer**, **Kept to the task** and **Merge** ([`review-proof.js`](../public/core/review-proof.js)). What nobody reported reads **Not known**. Look here first and Words and amounts that change follow.
+4. **What it took**: agent time, cost and size of the change, each with one sentence that says what the number means.
+5. **Log** ([`work-log.js`](../public/live/work-log.js)): agents and people on one clock. The agent at work, or the one that stopped, starts open. A failed command shows the end of its output where it happened. **Errors only** and **Changes only** filter it; **Copy log** and **Download log** give it as text.
+6. **Steer, Ask or Add context**, and the card for your own Claude Code, folded.
+
+While agents work or when they stopped, the log comes before the task. Below 46 rem the steps stand under each other.
+
 ### Take on
 
 Take on is the phone's list of work a person can act on with one thumb ([`take-on.js`](../public/take-on.js), [`views/take-on.js`](../public/views/take-on.js)). It is a page of its own, not a Work lane: a lane holds one Ploeg state and gives way to the Work Item page, while Take on gathers three kinds of work from one `GET /api/ploeg/now` read, and Proposed's cards carry the full brief that a phone row leaves out. It sits in the Work group and in the phone's bottom bar, and works at every width.

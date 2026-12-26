@@ -79,6 +79,9 @@ test('the page of a Work Item says what a broken connection means for it, and no
     assert.match(live, /Waiting for GitLab\. Its agents go on once GitLab is connected again\./, flag);
     assert.doesNotMatch(live, /Between Runs/, flag);
   }
+  const clear = page({ brokenConnection: broken }, { 'work.clear-page': true });
+  assert.match(clear, /Waiting for GitLab/);
+  assert.doesNotMatch(clear, /Between Runs|Nothing is needed now/);
   assert.match(page({ brokenConnection: broken, runs: [{ ...run, state: 'running', outcome: null, finishedAt: null }] }), /cannot push their work.*Running now/, 'an agent at work is still shown at work');
   assert.match(heldWorkMarkup({ brokenConnection: { ...broken, href: null }, item: { state: 'awaiting_review' } }), /does not see a review or a merge there until GitLab is connected again\. Ask an administrator/);
   assert.equal(heldWorkMarkup({ item }), '');

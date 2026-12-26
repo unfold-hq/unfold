@@ -366,6 +366,7 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Unfold | [0084](../../apps/unfold/docs/adrs/0084-a-reviewer-reads-the-words-and-amounts-that-change-next-to-the-task.md) | A reviewer reads the words and amounts that change next to the task | 2026-12-25 | unknown | — |
 | Unfold | [0085](../../apps/unfold/docs/adrs/0085-unfold-refines-a-prototype-with-its-own-model-key.md) | Unfold refines a prototype with its own model key | 2026-12-26 | unknown | — |
 | Unfold | [0086](../../apps/unfold/docs/adrs/0086-a-coordinator-lets-the-agents-of-a-project-work-together.md) | A coordinator lets the agents of a project work together | 2026-12-26 | unknown | — |
+| Unfold | [0087](../../apps/unfold/docs/adrs/0087-the-work-item-page-answers-what-waits-for-you-and-whether-it-is-good.md) | The Work Item page answers what waits for you and whether it is good | 2026-12-26 | unknown | — |
 
 ## Other statuses
 

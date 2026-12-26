@@ -111,7 +111,7 @@ export const guideGroups = [
       answer: 'You do not have to watch. If you want to, open the Work Item to see who works on it, for how long and what comes next.',
       steps: [
         { page: 'now', target: ['[aria-labelledby="now-running-title"]'], text: '**In flight** shows what the agents work on now, for how long and what it costs. Open one to follow it.', none: 'Is it not there? Then nothing is running or waiting.' },
-        { page: anyWorkItem, target: ['#work-rounds', '[id^="lv-unified-flight"]'], text: 'A Work Item shows which agents worked on it, when, and what comes next.' },
+        { page: anyWorkItem, target: ['#work-rounds', '[id^="lv-unified-flight"]', '.wp-latest'], text: 'A Work Item shows which agents worked on it, when, and what comes next.' },
       ] },
     { id: 'answer', title: 'answer an agent’s question', keywords: 'question reply unclear waiting needs you vraag antwoord beantwoorden reageren onduidelijk', when: acts,
       answer: 'Choose **Answer** and type what the agent needs to know. The work continues with your answer.',

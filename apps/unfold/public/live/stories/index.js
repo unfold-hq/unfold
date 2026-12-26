@@ -17,6 +17,7 @@ export const storyFiles = {
   'fleet-board': () => import('./fleet-board.stories.js'),
   'work-kit': () => import('./work-kit.stories.js'),
   'work-pages': () => import('./work-pages.stories.js'),
+  'clear-page': () => import('./clear-page.stories.js'),
   'time-picker': () => import('../../controls/stories/time-picker.stories.js'),
 };
 

@@ -29,6 +29,7 @@
 @import url('styles/fleet.css') layer(views);
 @import url('styles/loop.css') layer(views);
 @import url('styles/live-work.css') layer(views);
+@import url('styles/clear-page.css') layer(views);
 @import url('styles/tracks.css') layer(views);
 @import url('styles/teams.css') layer(views);
 @import url('styles/projects.css') layer(views);
