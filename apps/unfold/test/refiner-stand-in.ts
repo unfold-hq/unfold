@@ -27,6 +27,7 @@ export const plannerAnswers: StandIn['answers'] = {
   ] }),
   pages: () => ({ pages: [] }),
   quotes: () => ({ quotes: [] }),
+  missed: () => ({ facts: [] }),
   prototype: () => ({ found: [] }),
   placing: () => ({ points: [] }),
   joining: () => ({ missing: [] }),
@@ -51,7 +52,7 @@ export async function modelStandIn({ pause = 0 } = {}): Promise<StandIn> {
     const parts = body.messages[1].content as Json[];
     if (world.refuseFiles && parts.some(part => part.type === 'file')) return refuse(400, 'Unknown part type: file');
     const system = body.messages[0].content as string;
-    const name = body.response_format?.json_schema.name ?? Object.keys(plannerAnswers).find(key => ({ facts: /one piece of the context/, essence: /strip it down/, outline: /You divide the work/, pages: /The pages below are not among them/, quotes: /Find for each point the words/, prototype: /You read one part of the code/, placing: /some points are in none/, joining: /nobody can fill in/, merging: /cut too small/, stories: /write out the Stories/, wish: /asks for one thing more/, revision: /remark about one Story/ })[key]!.test(system))!;
+    const name = body.response_format?.json_schema.name ?? Object.keys(plannerAnswers).find(key => ({ missed: /none of the points rests on them/, facts: /You read one piece of the context/, essence: /strip it down/, outline: /You divide the work/, pages: /The pages below are not among them/, quotes: /Find for each point the words/, prototype: /You read one part of the code/, placing: /some points are in none/, joining: /nobody can fill in/, merging: /cut too small/, stories: /write out the Stories/, wish: /asks for one thing more/, revision: /remark about one Story/ })[key]!.test(system))!;
     const asked = { name, system, text: parts.filter(part => part.type === 'text').map(part => part.text).join('\n'), schema: Boolean(body.response_format), pictures: parts.filter(part => part.type === 'image_url').length };
     world.asked.push(asked);
     const answer = await world.answers[name](asked);

@@ -4,7 +4,7 @@ import { foreignTo, spotsIn, type Spot } from './letters.ts';
 import { pagePaths } from './pages.ts';
 import { pdfText } from './pdf.ts';
 import { ModelError, type ModelPart, type ModelUse, type ModelWait, type StructuredModel } from './model.ts';
-import { aboutText, answersText, divisionText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, joiningPrompt, joiningSchema, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, pagesPrompt, pagesSchema, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
+import { aboutText, answersText, divisionText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, missedPrompt, joiningPrompt, joiningSchema, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, pagesPrompt, pagesSchema, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
 import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story, type Wish } from './types.ts';
 
 /** Data a Story counts on and no Story fills in, with the check that fills it in: on an existing Story, or as a Story of its own. */
@@ -102,6 +102,22 @@ const ranks: [RegExp, number][] = [
 ];
 const rank = (path: string) => ranks.find(([pattern]) => pattern.test(path))?.[1] ?? 3;
 const tagged = (path: string, text: string) => `<file path="${path.replace(/"/g, '')}">\n${text.replace(/<\/?file\b/gi, '[file')}\n</file>`;
+
+const withoutSentences = /\.(csv|tsv|xlsx?|ods|json|ya?ml|toml|xml|sql|s?css|[cm]?[jt]sx?|vue|svelte|astro|php|py|rb|go|java|kt|cs)$/i;
+const fewestWordsInSentence = 4;
+
+/** Where the sentences of a text begin and end. A stretch of fewer than four words is none. */
+export function sentencesIn(text: string): [number, number][] {
+  const found: [number, number][] = [];
+  for (const line of text.matchAll(/[^\n]+/g)) for (const part of line[0].matchAll(/\S.*?(?:[.!?:]["”')]?(?=\s+["“'(]?[\p{Lu}\d])|$)/gu)) found.push([line.index + part.index, line.index + part.index + part[0].length]);
+  return found.filter(([from, to]) => (text.slice(from, to).match(/\p{L}{2,}/gu) ?? []).length >= fewestWordsInSentence);
+}
+
+/** The sentences of a text that none of the quotes touches. */
+export function untouched(text: string, quotes: string[]): string[] {
+  const places = quotes.flatMap(quote => { const place = quotePlace(text, quote); return place ? [place] : []; });
+  return sentencesIn(text).filter(([from, to]) => !places.some(([start, end]) => start < to && from < end)).map(([from, to]) => text.slice(from, to));
+}
 
 /** The pieces of a long text around the words that were found in it, together at most `size` characters. Without such words its beginning. */
 export function excerpt(text: string, quotes: string[], size: number): string {
@@ -357,11 +373,11 @@ export class Refiner {
     const sources = new Sources(files);
     const unread: SkippedMaterial[] = [];
     const context = files.filter(file => file.origin === 'context');
-    const parts = context.flatMap((file): { file: SourceFile; label: string; part: ModelPart }[] => {
+    const parts = context.flatMap((file): { file: SourceFile; label: string; part: ModelPart; said?: string }[] => {
       if (file.kind === 'pdf') return [{ file, label: '', part: { pdf: { name: file.path.split('/').at(-1)!, content: file.content } } }];
       if (file.kind === 'picture') return [{ file, label: '', part: { picture: { mediaType: file.mediaType, content: file.content } } }];
       const cut = pieces(file.content.toString('utf8'));
-      return cut.map((text, index) => ({ file, label: cut.length > 1 ? `, piece ${index + 1} of ${cut.length}` : '', part: { text: tagged(file.path, text) } }));
+      return cut.map((text, index) => ({ file, label: cut.length > 1 ? `, piece ${index + 1} of ${cut.length}` : '', part: { text: tagged(file.path, text) }, said: withoutSentences.test(file.path) ? '' : text }));
     });
     const { whole, long, cut } = this.prototypeOf(files.filter(file => file.origin === 'prototype'));
     const of = parts.length + long.length + 1;
@@ -394,16 +410,34 @@ export class Refiner {
         return new Map();
       }
     };
+    const readOnce = new Set<string>();
+    const missedIn = async ({ file, label, part, said = '' }: typeof parts[number], points: { says: string; quote: string }[]) => {
+      const open = untouched(said, points.map(({ quote }) => quote));
+      if (!open.length) return [];
+      const known = points.map(({ says }) => `- ${says}`).join('\n') || 'none';
+      const numbered = open.map((sentence, index) => `${index + 1}. ${sentence}`).join('\n');
+      try {
+        const answer = await this.askOnce({ name: 'missed', system: missedPrompt(refinement.language), schema: factsSchema, signal, room: 500 + 120 * open.length, parts: [{ text: `The piece: ${file.path}${label}` }, part, { text: `The points so far:\n${known}` }, { text: `The sentences no point rests on:\n${numbered}` }], onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); } });
+        return pointsOf(entries(answer.facts, 80)).filter(({ says }) => !points.some(point => point.says === says));
+      } catch (error) {
+        if (!(error instanceof ModelError) || !unreadable.includes(error.code)) throw error;
+        readOnce.add(file.path);
+        return [];
+      }
+    };
+    const pointsOf = (found: Json[]) => found.map(entry => ({ says: words(entry.point), kind: among<FactKind>(entry.kind, ['decided', 'wish', 'later', 'fact'], 'fact'), quote: verbatim(entry.quote, 300) })).filter(({ says }) => says);
     const read = await together(parts, this.settings.parallel, async piece => {
       const { file } = piece;
-      const found = await factsIn(piece);
-      progress({ done: done += 1 });
-      const points = found.map(entry => ({ says: words(entry.point), kind: among<FactKind>(entry.kind, ['decided', 'wish', 'later', 'fact'], 'fact'), quote: verbatim(entry.quote, 300) })).filter(({ says }) => says);
+      const points = pointsOf(await factsIn(piece));
       const unproven = points.filter(({ quote }) => !sources.has(file.path, quote));
       if (file.kind === 'text' && unproven.length) {
         const quotes = await wordsFor(piece, unproven.map(({ says }) => says));
-        unproven.forEach((point, index) => { point.quote = quotes.get(index) ?? ''; if (!point.quote) baseless.set(file.path, [...baseless.get(file.path) ?? [], point.says]); });
+        unproven.forEach((point, index) => { point.quote = quotes.get(index) ?? ''; });
       }
+      points.push(...await missedIn(piece, points));
+      progress({ done: done += 1 });
+      const wordless = file.kind === 'text' ? points.filter(({ quote }) => !sources.has(file.path, quote)).map(({ says }) => says) : [];
+      if (wordless.length) baseless.set(file.path, [...baseless.get(file.path) ?? [], ...wordless]);
       return points.flatMap(({ says, kind, quote }) => {
         const proven = sources.has(file.path, quote);
         return proven || file.kind !== 'text' ? [{ says, kind, evidence: [{ path: file.path, quote: proven ? quote : '' }] }] : [];
@@ -416,6 +450,7 @@ export class Refiner {
       unread.push({ path, why: reason.code === 'file_refused' ? path.toLowerCase().endsWith('.pdf') ? reason.message : `${this.settings.name} does not take this kind of file. Drop its text instead.` : `Not fully read. ${reason.message}` });
     }
     for (const [path, points] of baseless) unread.push({ path, why: `The model wrote this down but found no words for it here, so it is not used: ${points.join(' ')}` });
+    for (const path of readOnce) unread.push({ path, why: 'The second look at this did not work, so a point may be missing.' });
     const facts = read.flatMap(result => result.status === 'fulfilled' ? result.value : []).map((fact, index) => ({ id: `f-${index + 1}`, ...fact }));
     progress({ step: long.length ? 'parts' : 'prototype', latest: '' });
     const inParts = await together(long, this.settings.parallel, async part => {
