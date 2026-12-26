@@ -211,6 +211,13 @@ The plan an Agency is on: Freelancer, Studio, White label or Enterprise. It sets
 
 **See also:** [Agency](#agency), [Credit](#credit)  
 
+## Epic
+*Context: Work*
+
+A named group of Stories in one Refinement with the outcome they serve. It is no unit of work: nobody assigns it and no agent runs it. Leaving an Epic out of the offer leaves out its Stories.
+
+**See also:** [Refinement](#refinement), [Story](#story)  
+
 ## Evidence
 *Context: Work*
 
@@ -380,10 +387,10 @@ A Work Item is ready when it states something we have decided to do, or describe
 ## Refinement
 *Context: Work*
 
-Turning a Request into one or more Ready Work Items, each with Acceptance Conditions and a proposed Size. A refinement Role does it, asks for missing information through the Agency, and cannot dispatch the Work Item. Its Ready Check tells the Agency, before any Shift spend, whether the Work Item is ready for agents. Sold on its own, it is request-to-quote.
+Turning a Request into one or more Ready Work Items, each with Acceptance Conditions and a proposed Size. A refinement Role does it, asks for missing information through the Agency, and cannot dispatch the Work Item. Its Ready Check tells the Agency, before any Shift spend, whether the Work Item is ready for agents. Sold on its own, it is request-to-quote. On the Refine page a person refines a prototype and what was said about it into Epics and Stories, and Unfold computes what the approved Stories cost.
 
 **Also known as:** request-to-quote  
-**See also:** [Request](#request), [Ready](#ready), [Quote](#quote), [Size](#size), [Client Profile](#client-profile)  
+**See also:** [Request](#request), [Ready](#ready), [Quote](#quote), [Size](#size), [Client Profile](#client-profile), [Epic](#epic), [Story](#story)  
 
 ## Repository Grant
 *Context: Offering · Owner: Unfold*
@@ -505,6 +512,14 @@ The person a Run Card names as answering for its change while it runs, with firs
 
 **Do not use:** owner (of a card)  
 **See also:** [Run Card](#run-card), [Roster](#roster), [Crack](#crack), [Mend](#mend)  
+
+## Story
+*Context: Work*
+
+A proposed Work Item inside a Refinement: who wants what and why, its Acceptance Conditions, what it does not include and where in the material it comes from. A person approves the version they read, and a change makes a new version. Starting work on it makes a Work Item.
+
+**Not to be confused with** [Work Item](../reference/glossary.md#work-item): What agents and people work on. A Story becomes one when somebody starts it.  
+**See also:** [Refinement](#refinement), [Epic](#epic), [Work Item](../reference/glossary.md#work-item), [Acceptance Conditions](#acceptance-conditions)  
 
 ## Supervision
 *Context: Participation · Owner: Unfold*

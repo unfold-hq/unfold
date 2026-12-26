@@ -1,0 +1,69 @@
+---
+status: proposed
+date: 2026-12-26
+decision-makers: Ryan Grippeling
+review-by: 2027-03-26
+---
+
+# Unfold refines a prototype with its own model key
+
+## Context and Problem Statement
+
+A client sees a clickable prototype and asks what it costs. Between the prototype and the answer somebody reads the code, the notes and the mails, finds out what is really asked, cuts that into work and estimates it. It takes days, and what the prototype hides (a link to the bookkeeping, rights, messages) is where the estimate goes wrong.
+
+Reading a prototype is a job for a model. How does Unfold do it, when Ploeg executes every agent Run ([system ADR 0002](../../../../docs/adr/adr-0002-ploeg-is-the-only-engine.md)) and takes only fixes for now?
+
+## Decision Drivers
+
+* A person has to be able to check every claim, and to change every sentence.
+* No repository exists yet, so there is nothing for a Run to work in.
+* No sum of money may come from a model.
+* A restart never repeats paid work by itself.
+* It has to work with a model an agency hosts, which can be small, slow and without support for documents.
+
+## Considered Options
+
+* Unfold calls a model itself, with its own key
+* A Ploeg Run with a refinement Role
+* An AI client the person already has, over MCP
+
+## Decision Outcome
+
+Chosen option: **Unfold calls a model itself**, as it does for the [tripwire](../../../../docs/adr/adr-0042-a-self-hosted-decider-reads-what-agents-do-and-starts-as-a-shadow-tripwire.md). The calls read text and return text. They use no tools, touch no repository and start no work, so nothing a Run guards against applies.
+
+1. **Its own setting.** `refiner` names an OpenAI-compatible address, a model and the environment variable with Unfold's own key. Without it people can collect material and nothing is read.
+2. **In steps that each stay small.** Every long piece is read by itself into facts, then the essence and the questions are made, then the work is divided, then each Epic is written on its own. A small model manages each step, an Epic shows as soon as it is ready, and one that fails keeps the rest.
+3. **Everything points at its source.** The model gives the words it leans on. Unfold looks them up in the material and drops what is not there, so a link on a Story always opens real text. A value counts as said by the client only with such words.
+4. **A question carries a proposal.** Nobody has to think of an answer to go on. What only the client can say stays open, and the Stories that lean on it say so.
+5. **A person approves a version.** A change makes a new version that nobody has approved yet. A different answer marks the Stories that lean on it, and does not rewrite them.
+6. **No money in a prompt.** The model names a kind and a size next to the other Stories, never hours, a rate or a budget. The amount is [computed](../operations/estimates.md) from the agency's finished work.
+7. **A restart stops.** Work that was running when Unfold stopped ends with a message and a button, and is never asked again by itself.
+
+### Consequences
+
+* Good: a product owner goes from a zip to Stories without a repository, a Team or a Ploeg.
+* Good: the material stays in the store of Unfold and goes only to the model the administrator chose.
+* Bad: the spend is on Unfold's own key and not in Ploeg's Budgets. The key's own limit at the gateway bounds it, and the page shows the tokens used.
+* Bad: material can hold text that is written to steer the model. The worst it can do is a wrong sentence in a proposal a person reads; the model has no tools.
+
+### Confirmation
+
+`test/refinement.test.ts` runs the whole way against an endpoint that answers as a gateway does: made-up quotes are dropped, versions and approval, rights between Tenants, a failing Epic, a restart, and an endpoint that refuses a JSON schema.
+
+## Pros and Cons of the Options
+
+### A Ploeg Run with a refinement Role
+
+* Good: Budgets, evidence and keys are there already.
+* Bad: a Run needs a Work Target, and a prototype from a client has none.
+* Bad: it needs a change in Ploeg.
+
+### An AI client over MCP
+
+* Good: no key in Unfold.
+* Bad: each person gets another result in another place, and nobody can approve a version of it.
+
+## More Information
+
+* [Turn a prototype into Stories](../operations/refine-a-prototype.md)
+* [Estimate what approved Stories cost](../operations/estimates.md)

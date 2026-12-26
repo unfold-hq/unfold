@@ -3,7 +3,7 @@
   "intro": "Every process in Unfold and Ploeg, from connecting a repository to shipping a release. Each step says who does it, where it happens, and which line of code or test shows it.",
   "groups": [
     { "title": "The main line", "intro": "What happens to one ticket.", "numbered": true, "processes": ["connect", "start", "build", "review", "decide"] },
-    { "title": "Other ways to work", "intro": "Work that does not start with a ticket and a Team.", "processes": ["follow-up", "own-claude", "session"] },
+    { "title": "Other ways to work", "intro": "Work that does not start with a ticket and a Team.", "processes": ["refine", "follow-up", "own-claude", "session"] },
     { "title": "While work runs", "intro": "What people and Ploeg do around the agents.", "processes": ["follow", "steer", "money", "recover", "learn"] },
     { "title": "Around it", "intro": "Who gets in, how it is installed, and what is kept.", "processes": ["access", "operate", "account"] },
     { "title": "Making Unfold", "intro": "How people find Unfold, and how Unfold and Ploeg themselves change.", "processes": ["interest", "ship", "upkeep", "project"] }
