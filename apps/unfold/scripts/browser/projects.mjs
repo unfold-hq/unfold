@@ -98,7 +98,7 @@ export async function run({ app, page, assert, screenshot }) {
   await sheet.getByRole('button', { name: 'Save' }).click();
   await page.getByText('Saved Payments.').first().waitFor();
   await page.getByText('Nobody pays twice').first().waitFor();
-  await page.getByText('Work you start here is done by Claude Code').waitFor();
+  await page.getByText('is done by Claude Code').waitFor();
   await page.locator('#main, main').getByRole('button', { name: 'Start work', exact: true }).first().click();
   assert.equal(await sheet.getByLabel('Agent', { exact: true }).inputValue(), 'claude-code', 'the project does not set its agent');
   await sheet.getByRole('button', { name: 'Close', exact: true }).click();

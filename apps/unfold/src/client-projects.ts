@@ -15,7 +15,7 @@ const goalLimit = 500;
 const briefLimit = 10_000;
 const targetLimit = 20;
 const budgetLimit = 10_000;
-const agentPattern = /^[a-z0-9][a-z0-9._-]{0,63}(?:\/[a-z0-9][a-z0-9._-]{0,63})?$/;
+export const agentPattern = /^[a-z0-9][a-z0-9._-]{0,63}(?:\/[a-z0-9][a-z0-9._-]{0,63})?$/;
 /** The most files a Client Project holds, the largest one, and how much they may be together, in bytes. */
 export const projectFileLimits = { files: 10, bytes: 5 * 1024 * 1024, total: 20 * 1024 * 1024 } as const;
 const workShown = 12;

@@ -87,7 +87,7 @@ Ploeg queues a Work Item under your name; no task is made in the tracker. Unfold
 When you explain the same things with every task, put them in a project.
 
 1. Open **Projects** and choose the project, or make one with **New project**.
-2. Choose **Write the brief** and write what every agent should know. **Edit** also has a goal and a budget for one attempt. The budget can only lower what the Team may spend. When the Team allows more than one coding agent, **Agent** there sets which one does the work people start in this project; a task from the tracker goes to the Team's own.
+2. Choose **Write the brief** and write what every agent should know. **Edit** also has a goal and a budget for one attempt. The budget can only lower what the Team may spend. When the Team allows more than one coding agent, **Agent** there sets which one does the work of this project, also the tasks of its Lists.
 3. Add the files agents should have, such as a list of terms or a design.
 4. Choose **Start work** there. The sheet shows the exact text the project adds before you start.
 

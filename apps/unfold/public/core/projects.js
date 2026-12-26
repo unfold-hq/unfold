@@ -160,7 +160,7 @@ function projectAgent({ values, agents = null }) {
   if (!offered) return values.agent && !agents ? `<input type="hidden" name="agent" value="${escape(values.agent)}">` : '';
   const own = offered.own.join(' and ');
   const choices = [['', `The Team’s own: ${own}`], ...offered.choices.map(({ key, name }) => [key, name])];
-  return `<label class="field-label" for="project-agent">Agent</label><select id="project-agent" name="agent" aria-describedby="project-agent-hint">${choices.map(([key, name]) => `<option value="${escape(key)}"${key === values.agent ? ' selected' : ''}>${escape(name)}</option>`).join('')}</select><p class="field-hint" id="project-agent-hint">Does the work people start in Unfold; they can still choose another. Tasks from a List go to the Team’s own.</p>`;
+  return `<label class="field-label" for="project-agent">Agent</label><select id="project-agent" name="agent" aria-describedby="project-agent-hint">${choices.map(([key, name]) => `<option value="${escape(key)}"${key === values.agent ? ' selected' : ''}>${escape(name)}</option>`).join('')}</select><p class="field-hint" id="project-agent-hint">Does the work of this project. When you start work, you can still choose another.</p>`;
 }
 
 /** The choice of Team on the project form, once Ploeg said which Teams the person has, and of an agent where that Team offers more than its own. */
