@@ -6,7 +6,7 @@ import { hashPassword } from '../src/auth.ts';
 import { unpackMaterial } from '../src/refinement/files.ts';
 import { pdfText } from '../src/refinement/pdf.ts';
 import { languageOf } from '../src/refinement/language.ts';
-import { excerpt, Refiner, type RefinerSettings, sentencesIn, untouched } from '../src/refinement/refiner.ts';
+import { excerpt, Refiner, type RefinerSettings, sentencesIn, untouched, byNumber } from '../src/refinement/refiner.ts';
 import { pagePaths } from '../src/refinement/pages.ts';
 import { foreignTo, spotsIn } from '../src/refinement/letters.ts';
 import { loggedReason, StructuredModel, type StructuredAnswer, repeatsItself } from '../src/refinement/model.ts';
@@ -18,7 +18,7 @@ import { differences, materialPage, packFiles, questionsPage, storiesMarkdown, s
 import { comparePage, onlyIn } from '../public/core/refine-compare.js';
 import { refinerSettings } from '../src/config.ts';
 import { knownSecrets } from '../src/redaction.ts';
-import { alike, gaps, pointsToDeliver } from '../public/core/refine-scope.js';
+import { alike, gaps, pointsToDeliver, titled } from '../public/core/refine-scope.js';
 import { application, login, request } from './api-support.ts';
 import { modelStandIn, plannerAnswers } from './refiner-stand-in.ts';
 
@@ -1210,4 +1210,28 @@ test('sentences are found in lines, and one that a quote touches is not open', (
   const text = 'Travel costs € 25 per zone. "Is that so?" Yes, that is how it is.\nOK.\n- a minimum of one hour';
   assert.deepEqual(sentencesIn(text).map(([from, to]) => text.slice(from, to)), ['Travel costs € 25 per zone.', 'Yes, that is how it is.', '- a minimum of one hour']);
   assert.deepEqual(untouched(text, ['costs € 25', '', 'nobody said this']), ['Yes, that is how it is.', '- a minimum of one hour']);
+});
+
+test('answers to numbered texts are taken in their order when a model writes nonsense for the number', () => {
+  const places = (numbers: unknown[], count: number) => byNumber(numbers.map(number => ({ number })), count).map(([place, { number }]) => [place, number]);
+  assert.deepEqual(places([2, 1], 2), [[1, 2], [0, 1]]);
+  assert.deepEqual(places(['quote', ',', 3], 3), [[0, 'quote'], [1, ','], [2, 3]]);
+  assert.deepEqual(places([1, 1], 2), [[0, 1], [1, 1]]);
+  assert.deepEqual(places(['[1]', 2], 3), [[1, 2]], 'with one missing nobody knows which');
+});
+
+test('quotation marks that a model puts around a text it wrote again are taken off', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, purpose: 'Every visit in one 목록' });
+  model.answers.spelling = () => ({ texts: [{ number: ';', text: '"Every visit in one list"' }] });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  assert.equal((await rested(id)).essence!.purpose, 'Every visit in one list');
+});
+
+test('a reader sees words where a text names a question or point by its number', () => {
+  const story = { id: 'st-1', title: 'Visits', role: '', want: '', soThat: '', value: { outcome: '' }, acceptance: ['Rounds up to a quarter (q-1)', 'After st-2, see q-1 (st-2)', 'Fits a bus (q-9) and s-1', 'Two sources (q-1, h-1)'], outOfScope: [] };
+  const refinement = { epics: [], stories: [story, { ...story, id: 'st-2', title: 'Hours', acceptance: [] }], questions: [{ id: 'q-1', ask: 'How to round?' }], facts: [], essence: { core: [], screens: [{ id: 's-1', name: 'Stock' }], hidden: [{ id: 'h-1', what: 'Mail' }], setAside: [] } };
+  assert.deepEqual(titled(refinement).stories[0].acceptance, ['Rounds up to a quarter', 'After “Hours”, see “How to round?” (“Hours”)', 'Fits a bus (q-9) and “Stock”', 'Two sources']);
 });

@@ -54,6 +54,14 @@ const words = (value: unknown, most = 600): string => {
   return `${(end > most / 2 ? cut.slice(0, end) : cut.slice(0, -1)).replace(/[\s,.;:]+$/, '')}…`;
 };
 const entries = (value: unknown, most: number): Json[] => Array.isArray(value) ? value.filter((entry): entry is Json => Boolean(entry) && typeof entry === 'object' && !Array.isArray(entry)).slice(0, most) : [];
+/** The answers to numbered texts, each with the place of its text. Small models write nonsense in place of the number; then as many answers as texts stand in the order of the texts. */
+export function byNumber(answers: Json[], count: number): [number, Json][] {
+  const numbered = answers.map((entry): [number, Json] => [Number(entry.number) - 1, entry]).filter(([place]) => Number.isInteger(place) && place >= 0 && place < count);
+  const clear = numbered.length === answers.length && new Set(numbered.map(([place]) => place)).size === numbered.length;
+  return !clear && answers.length === count ? answers.map((entry, place) => [place, entry]) : numbered;
+}
+const quoted = /^["“„'‘](.*)["”'’]$/s;
+const unquoted = (text: string, was: string) => quoted.test(was) ? text : text.replace(quoted, '$1').trim();
 const texts = (value: unknown, most: number, length = 600): string[] => Array.isArray(value) ? [...new Set(value.map(entry => words(entry, length)).filter(Boolean))].slice(0, most) : [];
 const among = <T extends string>(value: unknown, choices: readonly T[], otherwise: T): T => choices.includes(value as T) ? value as T : otherwise;
 const bare = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -342,9 +350,9 @@ export class Refiner {
     const left = new Set(spots);
     try {
       const answer = await this.askAs({ name: 'spelling', system: spellingPrompt(this.language), schema: spellingSchema, signal, room: 200 + spots.reduce((sum, { text }) => sum + text.length + 30, 0), parts: [{ text: spots.map(({ text }, index) => `${index + 1}. ${JSON.stringify(text)}`).join('\n') }] });
-      for (const entry of entries(answer.texts, spots.length)) {
-        const spot = spots[Number(entry.number) - 1], text = words(entry.text, 1500);
-        if (spot && text && !wrong(text)) { spot.put(text); left.delete(spot); }
+      for (const [place, entry] of byNumber(entries(answer.texts, spots.length * 2), spots.length)) {
+        const spot = spots[place], text = unquoted(words(entry.text, 1500), spot.text);
+        if (text && !wrong(text)) { spot.put(text); left.delete(spot); }
       }
     } catch (error) { if (!(error instanceof ModelError) || error.code === 'stopped') throw error; }
     return [...left];
@@ -404,7 +412,7 @@ export class Refiner {
     const wordsFor = async ({ file, label, part }: typeof parts[number], points: string[]): Promise<Map<number, string>> => {
       try {
         const answer = await this.askOnce({ name: 'quotes', system: quotesPrompt, schema: quotesSchema, signal, room: 200 + 150 * points.length, parts: [{ text: `The points:\n${points.map((says, index) => `${index + 1}. ${says}`).join('\n')}\n\nThe piece: ${file.path}${label}` }, part] });
-        return new Map(entries(answer.quotes, points.length * 2).map((entry): [number, string] => [Number(entry.number) - 1, verbatim(entry.quote, 300)]).filter(([, quote]) => sources.has(file.path, quote)));
+        return new Map(byNumber(entries(answer.quotes, points.length * 2), points.length).map(([place, entry]): [number, string] => [place, verbatim(entry.quote, 300)]).filter(([, quote]) => sources.has(file.path, quote)));
       } catch (error) {
         if (!(error instanceof ModelError) || error.code === 'stopped') throw error;
         return new Map();

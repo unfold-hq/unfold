@@ -11,7 +11,7 @@ const evidence = listOf(shape({ path: text, quote: text }));
 /** What the model answers for one piece of context. */
 export const factsSchema = shape({ facts: listOf(shape({ point: text, kind: oneOf(['decided', 'wish', 'later', 'fact']), quote: text })) });
 /** The words in a piece that points rest on, by the number of the point. */
-export const quotesSchema = shape({ quotes: listOf(shape({ number: text, quote: text })) });
+export const quotesSchema = shape({ quotes: listOf(shape({ number: { type: 'integer' }, quote: text })) });
 /** What the model answers for one part of a prototype that is too long for one question. */
 export const prototypeSchema = shape({ found: listOf(shape({ what: text, kind: oneOf(['screen', 'action', 'rule', 'data', 'pretended']), quote: text })) });
 /** What the model answers after reading the whole prototype. */
@@ -53,7 +53,7 @@ export const storiesSchema = (stories: string[], questions: string[]) => shape({
 export const revisionSchema = (points: string[], questions: string[]) => shape({ stories: listOf(shape({ ...storyBody(questions), covers: idsOf(points) })) });
 
 /** Texts written again in the right letters, by their number. */
-export const spellingSchema = shape({ texts: listOf(shape({ number: text, text })) });
+export const spellingSchema = shape({ texts: listOf(shape({ number: { type: 'integer' }, text })) });
 
 const languages: Record<string, string> = { nl: 'Dutch', en: 'English', de: 'German', fr: 'French', es: 'Spanish' };
 /** The languages a Refinement can be written in, by code. */
