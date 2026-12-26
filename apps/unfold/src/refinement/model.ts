@@ -55,7 +55,7 @@ const longestRest = 65_000;
 const wordsInARow = 6;
 
 /** The most tokens an answer to each kind of question gets at first. A gateway sets money aside for all of them while it answers, so a short answer must not hold the room of a long one. A kind that is not here gets all the room there is. */
-export const roomAtFirst: Readonly<Record<string, number>> = { facts: 16_000, prototype: 16_000, placing: 16_000, merging: 16_000, joining: 16_000, revision: 16_000, stories: 24_000 };
+export const roomAtFirst: Readonly<Record<string, number>> = { facts: 16_000, prototype: 16_000, placing: 16_000, merging: 16_000, joining: 16_000, spelling: 16_000, revision: 16_000, stories: 24_000 };
 
 const retryAfterOf = (header: string | null): number => {
   if (!header) return 0;
@@ -108,7 +108,7 @@ async function streamed(response: Response, refused: (status: number, body: stri
  * Asks one model on an OpenAI-compatible `/chat/completions` endpoint for JSON of a given shape, with Unfold's own key,
  * whose budget the gateway holds. The answer is streamed, so a long one does not run into a proxy's time limit. An
  * endpoint that refuses a JSON schema gets the shape in words, one that refuses a question with a picture or a
- * PDF fails with `file_refused`, whatever words it uses, unless it names money, the key, load or length, and a reply that is not JSON is asked for once more. A failing or unreachable model is asked again up to five times in a little over two minutes, and twice when the question carries a file, so that a file it cannot take is known soon. A gateway sets aside what every running answer could cost, so a refusal for money waits for another question to end and counts only when none is out. A model that takes no more questions at once is treated the same, and when none is out Unfold waits as long as `retry-after` says, about a minute at most. An answer that runs out of room is asked for once more with all the room. Every caller checks the values itself: the model's words are data.
+ * PDF fails with `file_refused`, whatever words it uses, unless it names money, the key, load or length, and a reply that is not JSON is asked for once more. A failing or unreachable model is asked again up to five times in a little over two minutes, and twice when it breaks with 500 or 501 on a question with a file, so that a file it cannot take is known soon. A gateway sets aside what every running answer could cost, so a refusal for money waits for another question to end and counts only when none is out. A model that takes no more questions at once is treated the same, and when none is out Unfold waits as long as `retry-after` says, about a minute at most. An answer that runs out of room is asked for once more with all the room. Every caller checks the values itself: the model's words are data.
  */
 export class StructuredModel {
   readonly model: string;
@@ -173,9 +173,9 @@ export class StructuredModel {
             continue;
           }
         }
-        const withFile = question.parts.some(part => !('text' in part));
-        const times = Math.min(passing[error.code] ?? 0, withFile ? passingWithFile : Infinity, this.waits.length);
-        if (withFile && error.code === 'provider_error' && brokeOnFile.includes(error.status) && failed >= times) throw new ModelError('file_refused', reasons.file_refused, { ...spent });
+        const maybeFile = error.code === 'provider_error' && brokeOnFile.includes(error.status) && question.parts.some(part => !('text' in part));
+        const times = Math.min(passing[error.code] ?? 0, maybeFile ? passingWithFile : Infinity, this.waits.length);
+        if (maybeFile && failed >= times) throw new ModelError('file_refused', reasons.file_refused, { ...spent });
         if (failed >= times) throw new ModelError(error.code, error.message, { ...spent });
         console.error(JSON.stringify({ level: 'warn', event: 'refiner.asked_again', model: this.model, question: question.name, code: error.code, attempt: failed + 2 }));
         await this.pause(Math.max(this.waits[failed], Math.min(error.retryAfter, longestRest)), error.code, question, spent);

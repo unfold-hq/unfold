@@ -7,6 +7,7 @@ import { unpackMaterial } from '../src/refinement/files.ts';
 import { pdfText } from '../src/refinement/pdf.ts';
 import { languageOf } from '../src/refinement/language.ts';
 import { excerpt, Refiner, type RefinerSettings } from '../src/refinement/refiner.ts';
+import { foreignTo, spotsIn } from '../src/refinement/letters.ts';
 import { loggedReason, StructuredModel, type StructuredAnswer } from '../src/refinement/model.ts';
 import { RefinementDesk } from '../src/refinement/desk.ts';
 import { RefinementStore } from '../src/refinement/store.ts';
@@ -667,7 +668,7 @@ test('a model that fails for a moment is asked again, and a refusal that stays i
   assert.deepEqual((await patient.ask(question)).value, { missing: [] });
 });
 
-test('an outage of minutes is waited out with longer pauses and told, and a question with a file gives up sooner', async t => {
+test('an outage of minutes is waited out with longer pauses and told, and only a model that breaks on a file gives up sooner', async t => {
   const model = await modelStandIn();
   t.after(() => model.close());
   let calls = 0;
@@ -677,7 +678,12 @@ test('an outage of minutes is waited out with longer pauses and told, and a ques
   await assert.rejects(new StructuredModel(settings(model.url), { waits, fetch: down }).ask(question), { code: 'provider_error' });
   assert.equal(calls, 6);
   calls = 0;
-  await assert.rejects(new StructuredModel(settings(model.url), { waits, fetch: down }).ask({ ...question, parts: [{ pdf: { name: 'a.pdf', content: Buffer.from('x') } }] }), { code: 'provider_error' });
+  const withFile = { ...question, parts: [{ pdf: { name: 'a.pdf', content: Buffer.from('x') } }] };
+  await assert.rejects(new StructuredModel(settings(model.url), { waits, fetch: down }).ask(withFile), { code: 'provider_error' });
+  assert.equal(calls, 6, 'a model that is down says nothing about the file');
+  calls = 0;
+  const broken: typeof fetch = async () => { calls += 1; return new Response('{"error":{"message":"internal error"}}', { status: 500 }); };
+  await assert.rejects(new StructuredModel(settings(model.url), { waits, fetch: broken }).ask(withFile), { code: 'file_refused' });
   assert.equal(calls, 3);
   const told: unknown[] = [];
   const back: typeof fetch = async (url, init) => calls++ < 4 ? down(url, init) : fetch(url, init);
@@ -692,7 +698,7 @@ test('the page hears of a wait only when every question waits', async () => {
   const model = { model: 'm', ask: (question: Parameters<StructuredModel['ask']>[0]) => new Promise<StructuredAnswer>(resolve => { asked.push({ onWait: question.onWait!, answer: () => resolve({ value: {}, use: { inputTokens: 0, outputTokens: 0 } }) }); }) };
   const told: (string | undefined)[] = [];
   const refiner = new Refiner(model, { ...settings('http://model.example'), name: 'Stand-in', goesTo: '' } as RefinerSettings, () => {}, undefined, waiting => told.push(waiting?.code));
-  const ask = (name: string) => (refiner as unknown as { ask(question: object): Promise<unknown> }).ask({ name });
+  const ask = (name: string) => (refiner as unknown as { ask(question: object): Promise<unknown> }).ask({ name, parts: [] });
   const both = [ask('one'), ask('two')];
   asked[0].onWait({ code: 'provider_error', until: until(40) });
   assert.deepEqual(told, []);
@@ -828,6 +834,30 @@ test('a long text ends at a whole word, and a reading is dated when it is done',
   assert.match(essence!.hidden[0].why, / (surcharge|rules|per|contract)…$/);
   assert.ok(essence!.hidden[0].why.length <= 600);
   assert.ok(readAt > body.refinement.work.startedAt);
+});
+
+test('a text with letters that the material does not use is written again, and only that text', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  const before = plannerAnswers.essence;
+  model.answers.essence = asked => ({ ...before(asked) as object, purpose: 'The biggest customer组 sees every visit', core: ['A planner算 calculates nothing', 'Visits are in one list'] });
+  model.answers.spelling = () => ({ texts: [{ number: '1', text: 'The biggest customer group sees every visit' }, { number: '2', text: 'Still算 wrong' }, { number: '9', text: 'Nothing asked for this' }] });
+  await call('POST', `/${id}/read`);
+  const { essence, failure } = await rested(id);
+  assert.equal(failure, null);
+  assert.equal(essence!.purpose, 'The biggest customer group sees every visit');
+  assert.deepEqual(essence!.core, ['A planner算 calculates nothing', 'Visits are in one list']);
+  const asked = model.asked.filter(({ name }) => name === 'spelling');
+  assert.equal(asked.length, 1);
+  assert.doesNotMatch(asked[0].text, /one list/);
+});
+
+test('letters that the material uses itself and quotes are left alone', () => {
+  assert.equal(foreignTo(['Клиент wil een lijst'])('Клиент'), false);
+  assert.equal(foreignTo(['A list'])('Клиент'), true);
+  assert.equal(foreignTo(['A list'])('Café, 5 µm, € 12'), false);
+  assert.deepEqual(spotsIn({ quote: '組', facts: [{ point: '組', path: '組' }] }, foreignTo([])).map(({ text }) => text), ['組']);
 });
 
 test('a question asks for the room it needs, and for all of it when the answer was cut off', async () => {
