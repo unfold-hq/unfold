@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { measure, readCalibration, type Calibration, type FinishedWork } from '../src/estimate/calibration.ts';
+import { measure, measurePace, readCalibration, type Calibration, type FinishedWork } from '../src/estimate/calibration.ts';
 import { estimate, offer, paybackMonths, type Terms } from '../src/estimate/estimate.ts';
 import { storyKinds, type Question, type SheetStory, type StoryKind, type StorySheet } from '../src/refinement/types.ts';
 
@@ -21,7 +21,7 @@ const sheet = (stories: SheetStory[], more: Partial<StorySheet> = {}): StoryShee
   refinement: { id: 'rf-1', name: 'Portal', client: 'Example', language: 'en', projectId: 'p', updatedAt: '' }, essence: null,
   epics: [{ id: 'ep-1', title: 'Orders', outcome: 'Orders arrive by themselves' }, { id: 'ep-2', title: 'Invoices', outcome: 'Invoices leave by themselves' }], stories, questions: [], waiting: 0, ...more,
 });
-const terms = (more: Partial<Terms> = {}): Terms => ({ rateCents: 10_000, roundToCents: 50_000, fixed: [], budgetCents: null, given: {}, dropped: [], excludes: ['Hosting'], ...more });
+const terms = (more: Partial<Terms> = {}): Terms => ({ rateCents: 10_000, roundToCents: 50_000, fixed: [], budgetCents: null, given: {}, dropped: [], excludes: ['Hosting'], pace: null, hoursPerWeek: null, startOn: null, deadlineOn: null, offerAs: null, ...more });
 const twenty = Array.from({ length: 20 }, (_, at) => story(`st-${at}`));
 const width = (range: { low: number; high: number }) => range.high / range.low;
 
@@ -92,11 +92,12 @@ test('a Story shows finished work of its own kind, the most alike first', () => 
   assert.deepEqual(made.stories[0]!.comparables.map(one => one.title), ['Orders overview', 'Invoice list']);
 });
 
-test('the client sees a range, assumptions and exclusions, and nothing about hours or the rate', () => {
+test('the client sees one amount, assumptions and exclusions, and nothing about hours or the rate', () => {
   const asked = sheet([...twenty, story('st-20', { assumes: ['q1'] })], { questions: [question('q1'), question('q2')] });
   const shown = offer(asked, estimate(asked, calibration, terms()), terms());
   assert.deepEqual(shown.assumes, [{ ask: 'Ask q1?', answer: 'Yes' }]);
   assert.deepEqual(shown.excludes, ['Hosting']);
+  assert.equal(shown.amountCents!.low, shown.amountCents!.high);
   assert.equal(shown.amountCents!.low % 50_000, 0);
   assert.equal(shown.amountCents!.high % 50_000, 0);
   assert.doesNotMatch(JSON.stringify(shown), /hour|rate|surcharge/i);
@@ -147,7 +148,7 @@ test('the smallest version that works holds the Stories that must be there and w
 });
 
 test('a small amount is rounded on a smaller step, so the client never sees 0 for real work', () => {
-  const stories = sheet([story('st-1')]), step = terms({ roundToCents: 250_000 }), made = estimate(stories, calibration, step), { amountCents } = offer(stories, made, step);
+  const stories = sheet([story('st-1')]), step = terms({ roundToCents: 250_000, offerAs: 'range' }), made = estimate(stories, calibration, step), { amountCents } = offer(stories, made, step);
   assert.ok(amountCents && amountCents.low > 0 && amountCents.low <= made.amountCents.low && amountCents.high >= made.amountCents.high);
 });
 
@@ -167,12 +168,13 @@ test('groundwork such as setting up and hosting counts while it is unclear, and 
 const held = (id: string, more: Partial<SheetStory>) => story(id, { tentative: true, ...more });
 const open = (id: string) => question(id, { state: 'open' });
 
-test('the questions that move the range most come first, and answering them does what was said', () => {
+test('the questions that lower the amount to agree to most come first, and answering them does what was said', () => {
   const small = held('st-20', { size: 'small', assumes: ['small'] }), large = held('st-21', { size: 'large', assumes: ['large'] }), questions = [open('small'), open('large')];
-  const { narrows, amountCents } = estimate(sheet([...twenty, small, large], { questions }), calibration, terms());
+  const { narrows, safe } = estimate(sheet([...twenty, small, large], { questions }), calibration, terms());
   assert.deepEqual(narrows.questions.map(one => one.ask), ['Ask large?', 'Ask small?']);
-  const after = estimate(sheet([...twenty, small, { ...large, tentative: false }], { questions }), calibration, terms()).amountCents;
-  assert.equal(amountCents.high - amountCents.low - (after.high - after.low), narrows.questions[0]!.byCents);
+  const after = estimate(sheet([...twenty, small, { ...large, tentative: false }], { questions }), calibration, terms()).safe!;
+  assert.ok(Math.abs((safe!.hours - after.hours) * 10_000 - narrows.questions[0]!.byCents) <= 1);
+  assert.ok(narrows.questions[0]!.byCents > 0);
 });
 
 test('a question is only credited with the Stories it frees, after the questions before it', () => {
@@ -181,13 +183,13 @@ test('a question is only credited with the Stories it frees, after the questions
   assert.deepEqual(questions.map(one => one.storyIds), [['st-20'], ['st-21']]);
 });
 
-test('confirming the Stories that are named narrows the range by what was said', () => {
+test('confirming the Stories that are named lowers the amount to agree to by what was said', () => {
   const stories = [...twenty, story('st-20', { kind: 'external-write', size: 'large' })], before = estimate(sheet(stories), calibration, terms()), confirm = before.narrows.confirm!;
   assert.equal(confirm.storyIds[0], 'st-20');
   assert.equal(confirm.storyIds.length, 5);
   const given = Object.fromEntries(confirm.storyIds.map(id => [id, { hours: before.stories.find(one => one.storyId === id)!.hours.expected, version: 1, by: 'dev' }]));
-  const after = estimate(sheet(stories), calibration, terms({ given })).amountCents;
-  assert.equal(before.amountCents.high - before.amountCents.low - (after.high - after.low), confirm.byCents);
+  const after = estimate(sheet(stories), calibration, terms({ given })).safe!;
+  assert.ok(Math.abs((before.safe!.hours - after.hours) * 10_000 - confirm.byCents) <= 1);
 });
 
 test('ordinary work that names an outside system is pointed out until a person gives its hours', () => {
@@ -195,4 +197,94 @@ test('ordinary work that names an outside system is pointed out until a person g
   const pointed = (more = {}) => estimate(stories, calibration, terms(more)).attention.find(one => one.code === 'outside_system');
   assert.deepEqual(pointed(), { code: 'outside_system', storyIds: ['st-1'] });
   assert.equal(pointed({ given: { 'st-1': { hours: 6, version: 1, by: 'dev' } } }), undefined);
+});
+
+test('the amount to agree to lies between expected and high, adds up, and counts the finished projects it would have covered', () => {
+  const stories = sheet([...twenty, held('st-20', { size: 'large', assumes: ['a'] })], { questions: [open('a')] }), made = estimate(stories, calibration, terms(), [0.8, 1, 1.2, 9]), { amountCents, parts, past } = made.safe!;
+  assert.ok(amountCents > made.amountCents.expected);
+  assert.equal(parts.expected + parts.open + parts.unconfirmed + parts.rest, amountCents);
+  assert.equal(parts.expected, made.amountCents.expected);
+  assert.ok(Object.values(parts).every(part => part > 0));
+  assert.deepEqual(past, { within: 3, of: 4 });
+  assert.equal(amountCents % 50_000, 0);
+});
+
+test('an assignment that hangs on open questions is too uncertain, and answering them makes it one to agree to', () => {
+  const waiting = twenty.map((one, at) => at < 10 ? { ...one, tentative: true, assumes: ['a'] } : one), questions = [open('a')];
+  const before = estimate(sheet(waiting, { questions }), calibration, terms()), shown = offer(sheet(waiting, { questions }), before, terms());
+  assert.equal(before.readiness.say, 'find_out_first');
+  assert.notEqual(shown.amountCents!.low, shown.amountCents!.high);
+  const few = estimate(sheet(waiting.map((one, at) => at < 8 ? { ...one, tentative: false } : one), { questions }), calibration, terms());
+  assert.equal(few.readiness.say, 'settle_first');
+  const after = estimate(sheet(twenty), calibration, terms());
+  assert.equal(after.readiness.say, 'agree');
+  assert.ok(after.safe!.amountCents < before.safe!.amountCents);
+});
+
+test('work the agency hardly did before makes an assignment uncertain, and names what to try first', () => {
+  const rare = { ...calibration, kinds: { ...calibration.kinds, engine: { hours: 12, pieces: 3 } } }, stories = [...twenty.slice(0, 5), story('st-20', { kind: 'engine', size: 'large' })];
+  const { readiness } = estimate(sheet(stories), rare, terms());
+  assert.equal(readiness.say, 'find_out_first');
+  assert.deepEqual(readiness.findOut.map(one => [one.kind, one.storyId]), [['unproven', 'st-20']]);
+});
+
+test('a budget below the amount to agree to is refused, and says how many projects would cost less', () => {
+  const free = estimate(sheet(twenty), calibration, terms()), tight = estimate(sheet(twenty), calibration, terms({ budgetCents: free.amountCents.expected })), wide = estimate(sheet(twenty), calibration, terms({ budgetCents: free.safe!.amountCents }));
+  assert.equal(tight.readiness.say, 'above_budget');
+  assert.ok(Math.abs(tight.budget!.holds - 0.5) < 0.001);
+  assert.equal(wide.readiness.say, 'agree');
+  assert.ok(wide.budget!.holds >= 0.8);
+});
+
+const pace = { hoursPerWeek: 10, spread: 0.4, projects: 5 };
+const twoEpics = twenty.map((one, at) => at < 10 ? one : { ...one, epicId: 'ep-2' });
+
+test('there is no timeline without a pace, and hours a person can give it leave less to chance', () => {
+  assert.equal(estimate(sheet(twenty), calibration, terms()).timeline, null);
+  const earlier = estimate(sheet(twenty), calibration, terms({ pace })).timeline!, planned = estimate(sheet(twenty), calibration, terms({ pace, hoursPerWeek: 10 })).timeline!;
+  assert.equal(earlier.expectedWeeks, 8);
+  assert.equal(earlier.paceBy, 'history');
+  assert.ok(planned.weeks > planned.expectedWeeks && planned.weeks < earlier.weeks);
+});
+
+test('the parts follow each other within the promised weeks, and taking the last one over in time still makes the promise', () => {
+  const { weeks, expectedWeeks, roomWeeks, phases } = estimate(sheet(twoEpics), calibration, terms({ pace })).timeline!;
+  assert.deepEqual(phases.map(phase => phase.epicId), ['ep-1', 'ep-2']);
+  assert.equal(phases[0]!.from, 1);
+  assert.equal(phases[1]!.to, weeks);
+  assert.equal(roomWeeks, weeks - expectedWeeks);
+  assert.equal(phases[0]!.takeOverBy, roomWeeks);
+  assert.ok(phases[1]!.takeOverBy + expectedWeeks / 2 <= weeks);
+});
+
+test('a deadline says when to start, what fits before it and the hours a week that would make it', () => {
+  const at = (deadlineOn: string, more: Partial<Terms> = {}) => estimate(sheet(twoEpics), calibration, terms({ hoursPerWeek: 10, startOn: '2027-01-04', deadlineOn, ...more }));
+  const { timeline, attention } = at('2027-03-01'), deadline = timeline!.deadline!;
+  assert.equal(deadline.met, false);
+  assert.deepEqual(deadline.fits, ['ep-1']);
+  assert.ok(attention.some(one => one.code === 'after_deadline'));
+  assert.equal(at('2027-03-01', { hoursPerWeek: deadline.hoursPerWeek }).timeline!.deadline!.met, true);
+  assert.equal(at('2027-03-01', { startOn: deadline.startBy }).timeline!.deadline!.met, true);
+  assert.equal(at('2027-03-01', { startOn: null }).timeline!.deadline!.met, null);
+});
+
+test('stories cut much finer than their checks suggest are pointed out', () => {
+  const thin = twenty.map(one => ({ ...one, acceptance: ['a', 'b'] })), found = estimate(sheet(thin), calibration, terms()).attention.find(one => one.code === 'cut_finer');
+  assert.deepEqual(found, { code: 'cut_finer', checksCents: 500_000 });
+  assert.equal(estimate(sheet(twenty), calibration, terms()).attention.some(one => one.code === 'cut_finer'), false);
+});
+
+test('the pace is measured from when finished work ended, and needs several projects', () => {
+  const dated = (group: string, spent: number): FinishedWork[] => Array.from({ length: 11 }, (_, at) => ({ title: `${group} ${at}`, kind: 'crud', size: null, group, startedAt: '2025-01-01', finishedAt: new Date(Date.UTC(2025, 0, 6 + at * 7)).toISOString(), estimated: 4, spent }));
+  assert.equal(measurePace([...dated('a', 10), ...dated('b', 20)]), null);
+  const found = measurePace([...dated('a', 10), ...dated('b', 20), ...dated('c', 40)])!;
+  assert.equal(found.hoursPerWeek, 22);
+  assert.equal(found.projects, 3);
+});
+
+test('a kind with little finished work already counts for what it took', () => {
+  const work = [...finished('first', 1, 60, 1), ...finished('second', 3, 40, 1), ...Array.from({ length: 5 }, (_, at): FinishedWork => ({ title: `Engine ${at}`, kind: 'engine', size: null, group: 'second', startedAt: '2025-04-01', estimated: 20, spent: 20 }))];
+  const { kinds } = measure(work, '2026-01-01').calibration;
+  assert.ok(kinds.engine.hours > 10 && kinds.engine.hours < 20);
+  assert.ok(kinds.research.hours < 5);
 });

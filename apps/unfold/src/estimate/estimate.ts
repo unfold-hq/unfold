@@ -1,6 +1,6 @@
 import { unsettled } from '../refinement/sheet.ts';
 import type { SheetStory, StoryKind, StorySheet } from '../refinement/types.ts';
-import { rangeHolds, usualHours, type Calibration, type Comparable } from './calibration.ts';
+import { calibrationNeeds, rangeHolds, usualHours, type Calibration, type Comparable, type Pace } from './calibration.ts';
 
 /** A low, expected and high figure. Of ten comparable projects, about eight are meant to end between low and high. */
 export type Range = { low: number; expected: number; high: number };
@@ -10,18 +10,41 @@ export type GivenHours = { hours: number; version: number; by: string };
 export type Terms = {
   rateCents: number; roundToCents: number; fixed: { name: string; hours: number }[];
   budgetCents: number | null; given: Record<string, GivenHours>; dropped: string[]; excludes: string[];
+  pace: Pace | null; hoursPerWeek: number | null; startOn: string | null; deadlineOn: string | null; offerAs: OfferAs | null;
 };
-/** Why a Story has its hours. `outdated` means a person gave hours for an earlier text, so they no longer count. */
+/** Whether the client gets one amount that carries the risk, or the range. */
+export type OfferAs = 'amount' | 'range';
+/** Why a Story has its hours. `amountCents` includes the surcharges, so Stories add up to their Epic. `outdated` means a person gave hours for an earlier text, so they no longer count. */
 export type StoryEstimate = {
-  storyId: string; epicId: string; version: number; hours: Range; basis: 'person' | 'history'; givenBy: string; outdated: boolean;
+  storyId: string; epicId: string; version: number; hours: Range; amountCents: number; basis: 'person' | 'history'; givenBy: string; outdated: boolean;
   pieces: number; comparables: Comparable[]; criteria: { count: number; hours: number; apart: boolean } | null;
 };
 /** What the amount does when an Epic goes, and the Stories elsewhere that cannot be built without it. */
 export type EpicChoice = { epicId: string; title: string; outcome: string; amountCents: number; share: number; neededBy: string[] };
 /** A Story that waits for an answer: outside the expected amount, inside the high one. */
 export type OpenStory = { storyId: string; title: string; amountCents: number; questions: string[] };
-/** What makes the range narrower: the open questions to answer first, each counted after the ones before it, and the Stories whose hours a developer had best confirm first, with how much closer low and high come. */
-export type Narrowing = { questions: { ask: string; storyIds: string[]; byCents: number }[]; confirm: { storyIds: string[]; byCents: number } | null };
+/** What lowers the amount to agree to: the open questions to answer first, each counted after the ones before it, with the weeks that saves, and the Stories whose hours a developer had best confirm first. */
+export type Narrowing = { questions: { ask: string; storyIds: string[]; byCents: number; byWeeks: number }[]; confirm: { storyIds: string[]; byCents: number } | null };
+/**
+ * One amount the agency can agree to: about eight in ten comparable projects cost less. `parts` says what it is made of: the
+ * expected amount, the work that waits for an answer (each such Story at its own high hours, because one answer moves them together), what goes when a developer confirms the hours, and what stays uncertain
+ * even then. `past` counts the agency's own finished projects that would have stayed inside the same margin, without the extra for open questions.
+ */
+export type SafeAmount = { amountCents: number; hours: number; parts: { expected: number; open: number; unconfirmed: number; rest: number }; past: { within: number; of: number } | null };
+/**
+ * How long it takes in whole weeks, for a period about eight in ten comparable projects stay inside. `paceBy` says whether a
+ * person gave the building hours a week or earlier projects did. `roomWeeks` is the promise minus what is expected: as long as
+ * an Epic is still tried another way, such as with agents, a developer takes it over at the latest after week `takeOverBy`.
+ */
+export type Timeline = {
+  weeks: number; expectedWeeks: number; roomWeeks: number; hoursPerWeek: number; paceBy: 'person' | 'history';
+  phases: { epicId: string; from: number; to: number; takeOverBy: number }[]; startOn: string | null; endsOn: string | null; expectedOn: string | null;
+  deadline: { on: string; startBy: string; met: boolean | null; hoursPerWeek: number | null; fits: string[] } | null;
+};
+/** A Story to find out more about before agreeing: nobody knows yet what it has to do, or the agency finished little work of its kind. */
+export type FindOut = { kind: 'unclear' | 'unproven'; storyId: string; amountCents: number };
+/** Whether the amount can be agreed to now, after a few answers, not for the client's budget, or only after finding out more. */
+export type Readiness = { say: 'agree' | 'settle_first' | 'above_budget' | 'find_out_first'; openShare: number; unprovenShare: number; findOut: FindOut[] };
 /** Something a person should look at before the amount goes to the client. */
 export type Attention =
   | { code: 'stories_waiting'; count: number }
@@ -30,18 +53,22 @@ export type Attention =
   | { code: 'criteria_disagree'; storyIds: string[] }
   | { code: 'every_story_open'; count: number }
   | { code: 'over_budget'; byCents: number }
+  | { code: 'after_deadline'; endsOn: string; deadlineOn: string }
+  | { code: 'cut_finer'; checksCents: number }
   | { code: 'outside_system'; storyIds: string[] }
   | { code: 'needs_dropped_story'; storyIds: string[] };
 /** An amount for a Story sheet, with everything it stands on. `core` is the smallest version that still works: the Stories the goal cannot do without and what they need, when that is less than everything. This is the agency's own view; `offer` makes the client's. */
 export type Estimate = {
   refinementId: string; measuredAt: string; stories: StoryEstimate[]; build: Range;
   surcharges: { name: string; hours: number }[]; hours: Range; amountCents: Range;
+  safe: SafeAmount | null; timeline: Timeline | null; readiness: Readiness; budget: { amountCents: number; holds: number } | null;
   narrows: Narrowing; epics: EpicChoice[]; core: { storyIds: string[]; amountCents: Range } | null; open: OpenStory[]; assumed: { ask: string; answer: string }[]; excludes: string[]; attention: Attention[];
 };
-/** What the client sees: one range, or null while no Story is settled, what it buys, what it assumes and what it leaves out. No hours, rate or Story figures. */
+/** What the client sees: one amount or a range (`low` and `high` are equal for one amount), or null while no Story is settled, how long it takes, what it buys, what it assumes and what it leaves out. No hours, rate or Story figures. */
 export type Offer = {
   name: string; client: string; amountCents: { low: number; high: number } | null;
-  parts: { title: string; outcome: string }[]; assumes: { ask: string; answer: string }[]; open: string[]; excludes: string[];
+  weeks: number | null; startOn: string | null; endsOn: string | null; later: string[];
+  parts: { title: string; outcome: string; from: number | null; to: number | null }[]; assumes: { ask: string; answer: string }[]; open: string[]; excludes: string[];
 };
 
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
@@ -49,7 +76,12 @@ const around = (expected: number, deviation: number): Range => {
   const factor = Math.exp(rangeHolds.deviations * deviation);
   return { low: expected / factor, expected, high: expected * factor };
 };
-const comparablesShown = 3, apartFactor = 2.5, questionsShown = 3, confirmsShown = 5;
+const comparablesShown = 3, apartFactor = 2.5, cutFinerFactor = 1.4, questionsShown = 3, confirmsShown = 5, findOutShown = 4;
+/** An amount to agree to holds for the same share of projects as a range, but only has to hold on one side. */
+const safeDeviations = 0.8416;
+/** Above these shares of the work, an amount rests on too little to agree to. */
+const tooUncertain = { open: 0.25, unproven: 0.35 } as const;
+const dayMs = 86_400_000;
 const ordinaryKinds: readonly StoryKind[] = ['crud', 'logic', 'dashboard', 'engine'];
 const alwaysNeeded: readonly StoryKind[] = ['foundation', 'infrastructure'];
 const waits = (story: SheetStory) => story.tentative && !alwaysNeeded.includes(story.kind);
@@ -62,6 +94,8 @@ function closest(story: SheetStory, hours: number, calibration: Calibration): Co
     .slice(0, comparablesShown);
 }
 
+const withSurcharges = (calibration: Calibration) => 1 + sum(calibration.surcharges.map(one => one.share));
+
 function storyEstimate(story: SheetStory, calibration: Calibration, terms: Terms): StoryEstimate {
   const given = Object.hasOwn(terms.given, story.id) ? terms.given[story.id] : undefined;
   const counts = given?.version === story.version;
@@ -69,7 +103,7 @@ function storyEstimate(story: SheetStory, calibration: Calibration, terms: Terms
   const spread = counts ? calibration.byPerson : calibration.byHistory;
   const checked = calibration.perCriterion && story.acceptance.length ? story.acceptance.length * calibration.perCriterion.hours : 0;
   return {
-    storyId: story.id, epicId: story.epicId, version: story.version, hours: around(expected, Math.hypot(spread.shared, spread.perStory)),
+    storyId: story.id, epicId: story.epicId, version: story.version, hours: around(expected, Math.hypot(spread.shared, spread.perStory)), amountCents: Math.round(expected * withSurcharges(calibration) * terms.rateCents),
     basis: counts ? 'person' : 'history', givenBy: counts ? given!.by : '', outdated: Boolean(given) && !counts,
     pieces: counts ? calibration.pieces : calibration.kinds[story.kind].pieces, comparables: closest(story, expected, calibration),
     criteria: checked ? { count: story.acceptance.length, hours: checked, apart: Math.abs(Math.log(checked / expected)) > Math.log(apartFactor) } : null,
@@ -94,24 +128,103 @@ function projectHours(stories: readonly StoryEstimate[], calibration: Calibratio
   return { build, hours: { low: moving.low + fixed, expected: moving.expected + fixed, high: moving.high + fixed }, deviation };
 }
 
-function narrowing(sheet: StorySheet, waiting: readonly SheetStory[], settled: readonly StoryEstimate[], byId: ReadonlyMap<string, StoryEstimate>, widthOf: (settled: readonly StoryEstimate[], open: readonly StoryEstimate[]) => number): Narrowing {
-  const open = waiting.map(story => byId.get(story.id)!), now = widthOf(settled, open);
+/** The share of cases below `deviations` standard deviations of a normal distribution. */
+function shareBelow(deviations: number): number {
+  const t = 1 / (1 + 0.2316419 * Math.abs(deviations));
+  const tail = Math.exp(-(deviations ** 2) / 2) / Math.sqrt(2 * Math.PI) * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  return deviations > 0 ? 1 - tail : tail;
+}
+
+const daysLater = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * dayMs).toISOString().slice(0, 10);
+
+type Weighed = { settled: readonly StoryEstimate[]; open: readonly StoryEstimate[]; calibration: Calibration; terms: Terms };
+const spreadOf = (story: StoryEstimate, calibration: Calibration) => { const { shared, perStory } = story.basis === 'person' ? calibration.byPerson : calibration.byHistory; return Math.hypot(shared, perStory); };
+const safely = (deviation: number) => Math.exp(safeDeviations * deviation);
+
+function safeHours({ settled, open, calibration, terms }: Weighed): { all: number; settled: number } {
+  const { build, deviation } = projectHours(settled, calibration, terms), fixed = settled.length ? sum(terms.fixed.map(one => one.hours)) : 0, share = withSurcharges(calibration);
+  const sure = build.expected * share * safely(deviation) + fixed;
+  return { settled: sure, all: sure + sum(open.map(one => one.hours.expected * share * safely(spreadOf(one, calibration)))) };
+}
+
+/** The weeks a period to agree to takes, and the building hours it holds without the uncertainty about the pace. */
+function safeWeeks({ settled, open, calibration, terms }: Weighed): { weeks: number; hours: number; hoursPerWeek: number } | null {
+  const own = terms.hoursPerWeek, hoursPerWeek = own ?? terms.pace?.hoursPerWeek;
+  if (!hoursPerWeek || !settled.length && !open.length) return null;
+  const { range, deviation } = buildRange(settled, calibration);
+  const within = (pace: number) => range.expected * safely(Math.hypot(deviation, pace)) + sum(open.map(one => one.hours.expected * safely(Math.hypot(spreadOf(one, calibration), pace))));
+  return { weeks: Math.ceil(within(own === null ? terms.pace!.spread : 0) / hoursPerWeek), hours: within(0), hoursPerWeek };
+}
+
+function safeAmount(weighed: Weighed, past: readonly number[]): SafeAmount | null {
+  const { settled, open, calibration, terms } = weighed;
+  if (!settled.length) return null;
+  const cents = (hours: number) => Math.round(hours * terms.rateCents), hours = safeHours(weighed);
+  const fixed = sum(terms.fixed.map(one => one.hours)), confirmed = safeHours({ ...weighed, settled: settled.map(one => ({ ...one, basis: 'person' as const })) }).settled;
+  const step = stepFor(cents(hours.all), terms.roundToCents), amountCents = Math.ceil(cents(hours.all) / step) * step;
+  const margin = safely(projectHours([...settled, ...open], calibration, terms).deviation);
+  const parts = { expected: cents(sum(settled.map(one => one.hours.expected)) * withSurcharges(calibration) + fixed), open: cents(hours.all) - cents(hours.settled), unconfirmed: Math.max(0, cents(hours.settled) - cents(confirmed)) };
+  return { amountCents, hours: hours.all, parts: { ...parts, rest: amountCents - parts.expected - parts.open - parts.unconfirmed }, past: past.length ? { within: past.filter(ratio => ratio <= margin).length, of: past.length } : null };
+}
+
+function narrowing(sheet: StorySheet, waiting: readonly SheetStory[], weighed: Weighed): Narrowing {
+  const cents = (hours: number) => Math.round(hours * weighed.terms.rateCents);
   const heavy = sheet.questions.filter(question => question.weight === 'high' && unsettled(question));
   const held = new Map(waiting.filter(story => story.clarity !== 'unclear').map(story => [story.id, heavy.filter(question => story.assumes.includes(question.id)).map(question => question.id)]));
   const freedBy = (answered: ReadonlySet<string>) => new Set([...held].filter(([, ids]) => ids.length && ids.every(id => answered.has(id))).map(([id]) => id));
-  const widthAfter = (freed: ReadonlySet<string>) => widthOf([...settled, ...open.filter(one => freed.has(one.storyId))], open.filter(one => !freed.has(one.storyId)));
+  const after = (freed: ReadonlySet<string>) => {
+    const then: Weighed = { ...weighed, settled: [...weighed.settled, ...weighed.open.filter(one => freed.has(one.storyId))], open: weighed.open.filter(one => !freed.has(one.storyId)) };
+    return { cents: cents(safeHours(then).all), weeks: safeWeeks(then)?.weeks ?? 0 };
+  };
   const questions: Narrowing['questions'] = [], answered = new Set<string>();
   while (questions.length < questionsShown) {
-    const before = freedBy(answered), width = widthAfter(before);
-    const [best] = heavy.filter(question => !answered.has(question.id)).map(question => { const freed = freedBy(new Set([...answered, question.id])); return { id: question.id, ask: question.ask, storyIds: [...freed].filter(id => !before.has(id)), byCents: width - widthAfter(freed) }; }).sort((left, right) => right.byCents - left.byCents);
-    if (!best || best.byCents <= 0) break;
+    const before = freedBy(answered), now = after(before);
+    const [best] = heavy.filter(question => !answered.has(question.id)).map(question => {
+      const freed = freedBy(new Set([...answered, question.id])), then = after(freed);
+      return { id: question.id, entry: { ask: question.ask, storyIds: [...freed].filter(id => !before.has(id)), byCents: now.cents - then.cents, byWeeks: now.weeks - then.weeks } };
+    }).filter(one => one.entry.storyIds.length).sort((left, right) => right.entry.byCents - left.entry.byCents);
+    if (!best) break;
     answered.add(best.id);
-    questions.push({ ask: best.ask, storyIds: best.storyIds, byCents: best.byCents });
+    questions.push(best.entry);
   }
-  const confirmed = (ids: ReadonlySet<string>) => now - widthOf(settled.map(one => ids.has(one.storyId) ? { ...one, basis: 'person' as const } : one), open);
-  const first = settled.filter(one => one.basis === 'history').map(one => ({ id: one.storyId, byCents: confirmed(new Set([one.storyId])) }))
+  const confirmed = (ids: ReadonlySet<string>) => cents(safeHours(weighed).all) - cents(safeHours({ ...weighed, settled: weighed.settled.map(one => ids.has(one.storyId) ? { ...one, basis: 'person' as const } : one) }).all);
+  const first = weighed.settled.filter(one => one.basis === 'history').map(one => ({ id: one.storyId, byCents: confirmed(new Set([one.storyId])) }))
     .filter(one => one.byCents > 0).sort((left, right) => right.byCents - left.byCents).slice(0, confirmsShown).map(one => one.id);
   return { questions, confirm: first.length ? { storyIds: first, byCents: confirmed(new Set(first)) } : null };
+}
+
+function timeline(stories: readonly SheetStory[], epics: StorySheet['epics'], weighed: Weighed): Timeline | null {
+  const safe = safeWeeks(weighed);
+  if (!safe) return null;
+  const { terms } = weighed, { weeks, hoursPerWeek } = safe, all = [...weighed.settled, ...weighed.open], whole = sum(all.map(one => one.hours.expected));
+  const expected = whole / hoursPerWeek, expectedWeeks = Math.min(weeks, Math.ceil(expected)), roomWeeks = weeks - expectedWeeks;
+  const hoursOf = new Map(all.map(one => [one.storyId, one.hours.expected])), spans = new Map<string, { from: number; to: number; takeOverBy: number }>();
+  let done = 0;
+  for (const story of stories) {
+    const from = Math.min(weeks, Math.floor(done / whole * weeks + 1e-9) + 1), takeOverBy = Math.floor(done / whole * expected + 1e-9) + roomWeeks;
+    done += hoursOf.get(story.id)!;
+    const span = spans.get(story.epicId) ?? { from, takeOverBy };
+    spans.set(story.epicId, { ...span, to: Math.min(weeks, Math.max(from, Math.ceil(done / whole * weeks - 1e-9))) });
+  }
+  const { startOn, deadlineOn } = terms, after = (count: number) => startOn && daysLater(startOn, count * 7), endsOn = after(weeks);
+  const left = startOn && deadlineOn ? Math.floor((Date.parse(deadlineOn) - Date.parse(startOn)) / (7 * dayMs)) : 0;
+  const phases = epics.flatMap(epic => { const span = spans.get(epic.id); return span ? [{ epicId: epic.id, ...span }] : []; }).sort((one, other) => one.from - other.from || one.to - other.to);
+  return {
+    weeks, expectedWeeks, roomWeeks, hoursPerWeek, paceBy: terms.hoursPerWeek === null ? 'history' : 'person', phases, startOn, endsOn, expectedOn: after(expectedWeeks),
+    deadline: deadlineOn ? { on: deadlineOn, startBy: daysLater(deadlineOn, weeks * -7), met: endsOn ? endsOn <= deadlineOn : null, hoursPerWeek: left > 0 ? Math.ceil(safe.hours / left) : null, fits: startOn ? phases.filter(phase => phase.to <= left).map(phase => phase.epicId) : [] } : null,
+  };
+}
+
+function readinessOf(sheet: StorySheet, kept: readonly SheetStory[], byId: ReadonlyMap<string, StoryEstimate>, aboveBudget: boolean): Readiness {
+  const hoursOf = (stories: readonly SheetStory[]) => sum(stories.map(story => byId.get(story.id)!.hours.expected)), whole = hoursOf(kept);
+  const waiting = kept.filter(waits), unclear = waiting.filter(story => story.clarity === 'unclear');
+  const unproven = kept.filter(story => { const own = byId.get(story.id)!; return !alwaysNeeded.includes(story.kind) && own.basis === 'history' && own.pieces < calibrationNeeds.perKind; });
+  const openShare = whole ? hoursOf(waiting) / whole : 0, unprovenShare = whole ? hoursOf(unproven) / whole : 0;
+  const entries = (kind: FindOut['kind'], stories: readonly SheetStory[]) => stories.map((story): FindOut => ({ kind, storyId: story.id, amountCents: byId.get(story.id)!.amountCents })).sort((left, right) => right.amountCents - left.amountCents);
+  const findOut = [...entries('unclear', unclear), ...entries('unproven', unproven.filter(story => !unclear.includes(story) && story.size === 'large'))].slice(0, findOutShown);
+  const outdated = kept.some(story => byId.get(story.id)!.outdated);
+  const say = !whole || waiting.length === kept.length || openShare > tooUncertain.open || unprovenShare > tooUncertain.unproven ? 'find_out_first' : aboveBudget ? 'above_budget' : waiting.length || sheet.waiting || outdated ? 'settle_first' : 'agree';
+  return { say, openShare, unprovenShare, findOut };
 }
 
 function check(calibration: Calibration, terms: Terms): void {
@@ -119,6 +232,7 @@ function check(calibration: Calibration, terms: Terms): void {
   if (!Number.isSafeInteger(terms.roundToCents) || terms.roundToCents <= 0) throw new Error('An amount needs a step above 0 to round to');
   for (const [id, one] of Object.entries(terms.given)) if (!(one.hours > 0) || !Number.isFinite(one.hours)) throw new Error(`The hours for ${id} must be above 0`);
   for (const one of terms.fixed) if (!(one.hours >= 0) || !Number.isFinite(one.hours)) throw new Error(`The hours for ${one.name} must be at least 0`);
+  if (terms.hoursPerWeek !== null && !(terms.hoursPerWeek > 0)) throw new Error('The building hours a week must be above 0');
   if (!calibration.pieces) throw new Error('An estimate needs finished work to stand on');
 }
 
@@ -132,21 +246,17 @@ function coreStories(settled: readonly SheetStory[]): Set<string> {
 /**
  * Turns approved Stories into hours and an amount. It calls no model and reads no clock, so the same Stories always give the
  * same amount. A budget never moves the hours; it is only compared afterwards. The groundwork, such as setting up, hosting
- * and signing in, is always needed, so it counts also while it is unclear.
+ * and signing in, is always needed, so it counts also while it is unclear. `past` is what finished projects took over what
+ * this way of estimating expected of them.
  */
-export function estimate(sheet: StorySheet, calibration: Calibration, terms: Terms): Estimate {
+export function estimate(sheet: StorySheet, calibration: Calibration, terms: Terms, past: readonly number[] = []): Estimate {
   check(calibration, terms);
   const dropped = new Set(terms.dropped), kept = sheet.stories.filter(story => !dropped.has(story.id));
   const byId = new Map(kept.map(story => [story.id, storyEstimate(story, calibration, terms)]));
   const settled = kept.filter(story => !waits(story)), estimates = settled.map(story => byId.get(story.id)!);
   const project = projectHours(estimates, calibration, terms), whole = projectHours(kept.map(story => byId.get(story.id)!), calibration, terms);
   const cents = (hours: number) => Math.round(hours * terms.rateCents);
-  const share = 1 + sum(calibration.surcharges.map(one => one.share));
-  const waiting = kept.filter(waits);
-  const widthOf = (counted: readonly StoryEstimate[], open: readonly StoryEstimate[]) => {
-    const range = projectHours(counted, calibration, terms).hours, high = open.length ? projectHours([...counted, ...open], calibration, terms).hours.high : 0;
-    return cents(Math.max(range.high, high)) - cents(range.low);
-  };
+    const waiting = kept.filter(waits);
   const hours: Range = { ...project.hours, high: Math.max(project.hours.high, waiting.length ? whole.hours.high : 0) };
   const amountCents: Range = { low: cents(hours.low), expected: cents(hours.expected), high: cents(hours.high) };
   const epics = sheet.epics.flatMap(epic => {
@@ -170,12 +280,19 @@ export function estimate(sheet: StorySheet, calibration: Calibration, terms: Ter
   const orphans = kept.filter(story => story.dependsOn.some(id => dropped.has(id)));
   if (orphans.length) attention.push({ code: 'needs_dropped_story', storyIds: orphans.map(story => story.id) });
   if (terms.budgetCents !== null && amountCents.expected > terms.budgetCents) attention.push({ code: 'over_budget', byCents: amountCents.expected - terms.budgetCents });
+  const weighed: Weighed = { settled: estimates, open: waiting.map(story => byId.get(story.id)!), calibration, terms }, safe = safeAmount(weighed, past);
+  const checked = estimates.filter(one => one.basis === 'history' && one.criteria), byKind = sum(checked.map(one => one.hours.expected)), byChecks = sum(checked.map(one => one.criteria!.hours));
+  if (byChecks && byKind / byChecks > cutFinerFactor) attention.push({ code: 'cut_finer', checksCents: amountCents.expected - cents((byKind - byChecks) * withSurcharges(calibration)) });
+  const time = timeline(kept, sheet.epics, weighed);
+  if (time?.endsOn && time.deadline?.met === false) attention.push({ code: 'after_deadline', endsOn: time.endsOn, deadlineOn: time.deadline.on });
+  const fixed = sum(terms.fixed.map(one => one.hours)), roomFor = terms.budgetCents === null ? 0 : terms.budgetCents / terms.rateCents - fixed;
+  const budget = terms.budgetCents === null || !settled.length ? null : { amountCents: terms.budgetCents, holds: roomFor > 0 ? shareBelow(Math.log(roomFor / (whole.hours.expected - fixed)) / whole.deviation) : 0 };
   const used = new Set(kept.flatMap(story => story.assumes));
   return {
     refinementId: sheet.refinement.id, measuredAt: calibration.measuredAt, stories: [...byId.values()], build: project.build,
     surcharges: [...calibration.surcharges.map(one => ({ name: one.name, hours: project.build.expected * one.share })), ...terms.fixed.map(one => ({ name: one.name, hours: one.hours }))],
-    hours, amountCents, narrows: narrowing(sheet, waiting, estimates, byId, widthOf), epics, core,
-    open: waiting.map(story => ({ storyId: story.id, title: story.title, amountCents: cents(byId.get(story.id)!.hours.expected * share), questions: story.openQuestions })),
+    hours, amountCents, safe, timeline: time, readiness: readinessOf(sheet, kept, byId, Boolean(safe && terms.budgetCents !== null && safe.amountCents > terms.budgetCents)), budget, narrows: narrowing(sheet, waiting, weighed), epics, core,
+    open: waiting.map(story => ({ storyId: story.id, title: story.title, amountCents: byId.get(story.id)!.amountCents, questions: story.openQuestions })),
     assumed: sheet.questions.filter(question => question.state === 'assumed' && used.has(question.id)).map(question => ({ ask: question.ask, answer: question.answer || question.proposal })),
     excludes: terms.excludes, attention,
   };
@@ -185,13 +302,16 @@ function stepFor(low: number, step: number): number {
   return low > 0 && step > low / 5 && step >= 1000 ? stepFor(low, Math.round(step / 10)) : step;
 }
 
-/** The client's side of an estimate, rounded outwards to the agency's step, or to a tenth of it as often as rounding would otherwise stretch a small amount. It carries nothing that shows how the amount was built. */
+/** The client's side of an estimate. It is one amount that carries the risk, unless a person chose the range or too much is still uncertain for one amount. A range is rounded outwards to the agency's step, or to a tenth of it as often as rounding would otherwise stretch a small amount. It carries nothing that shows how the amount was built. */
 export function offer(sheet: StorySheet, made: Estimate, terms: Terms): Offer {
   const dropped = new Set(terms.dropped), { low, expected, high } = made.amountCents, step = stepFor(low, terms.roundToCents);
+  const as = terms.offerAs ?? (made.readiness.say === 'find_out_first' ? 'range' : 'amount'), one = as === 'amount' && made.safe ? made.safe.amountCents : null;
+  const spans = new Map(made.timeline?.phases.map(phase => [phase.epicId, phase]));
   return {
     name: sheet.refinement.name, client: sheet.refinement.client,
-    amountCents: expected > 0 ? { low: Math.floor(low / step) * step, high: Math.ceil(high / step) * step } : null,
-    parts: made.epics.map(epic => ({ title: epic.title, outcome: epic.outcome })),
+    amountCents: one ? { low: one, high: one } : expected > 0 ? { low: Math.floor(low / step) * step, high: Math.ceil(high / step) * step } : null,
+    weeks: made.timeline?.weeks ?? null, startOn: made.timeline?.startOn ?? null, endsOn: made.timeline?.endsOn ?? null, later: sheet.essence?.setAside.filter(one => !one.keep).map(one => one.what) ?? [],
+    parts: made.epics.map(epic => ({ title: epic.title, outcome: epic.outcome, from: spans.get(epic.epicId)?.from ?? null, to: spans.get(epic.epicId)?.to ?? null })),
     assumes: made.assumed, open: [...new Set(sheet.stories.filter(story => story.tentative && !dropped.has(story.id)).flatMap(story => story.openQuestions))], excludes: made.excludes,
   };
 }

@@ -377,7 +377,9 @@ async function giveHours(data) {
 }
 async function keepTerm(element) {
   if (element.name === 'excludes') return weigh({ excludes: element.value.split('\n').map(entry => entry.trim()).filter(Boolean) }).catch(error => notify(error.message, true));
+  if (element.type === 'date') return weigh({ [element.name]: element.value || null }).catch(error => notify(error.message, true));
   const euros = typedNumber(element.value);
+  if (element.name === 'hoursPerWeek') return Number.isNaN(euros) ? notify('Write the hours as a number, such as 24.', true) : weigh({ hoursPerWeek: euros }).catch(error => notify(error.message, true));
   if (Number.isNaN(euros)) { notify('Write the amount as a number, such as 50000.', true); return; }
   await weigh({ [element.name]: euros === null ? null : Math.round(euros * 100) }).catch(error => notify(error.message, true));
 }
@@ -433,6 +435,7 @@ export default {
     'estimate-core': onlyCore,
     'estimate-all': () => weigh({ dropped: [] }),
     'estimate-side': () => { view.side = view.side === 'client' ? 'agency' : 'client'; renderDetail(); },
+    'estimate-as': ({ dataset: { as } }) => weigh({ offerAs: as }),
     'estimate-copy': copyOffer,
     'refine-export': () => openPloegDialog(exportForm(view.refinement)),
     'refine-download': save,

@@ -8,16 +8,48 @@ verified_by: "Written with the implementation: src/estimate/ (calibration.ts, es
 
 # Estimate what approved Stories cost
 
-Unfold turns the approved Stories of a refined prototype into an amount for the client: a low, an expected and a high figure, with the assumptions under it. The hours come from the agency's own finished work. No model names hours or money, and Unfold ships no figures, so there is no amount until an administrator set how the agency estimates.
+Unfold turns the approved Stories of a refined prototype into one amount and one date the agency can agree to, and says when it is too early to agree. The assumptions stand under it. The hours come from the agency's own finished work. No model names hours or money, and Unfold ships no figures, so there is no amount until an administrator set how the agency estimates.
 
 ## What an amount is made of
 
 1. Each Story has a kind (such as `crud`, `sync` or `external-write`) and a size next to the other Stories (`small`, `normal` or `large`). A model proposes both and a person can change them.
-2. A Story takes the average hours that finished work of its kind took, times what its size does to them. When a person gives hours for a Story, those count instead, until the text of the Story changes.
+2. A Story takes the average hours that finished work of its kind took, times what its size does to them. The fewer finished pieces a kind has, the more the average of all work counts along. When a person gives hours for a Story, those count instead, until the text of the Story changes.
 3. Surcharges, such as project management and testing with the client, are a share of the building hours. Fixed hours, such as going live, are added once.
 4. The hours times the hourly rate make the amount. A budget never moves the hours; the estimate only says how far it is over.
 
 A Story that waits for an important question stays outside the expected amount and inside the high one. Answering the question moves it in and can narrow the range. Groundwork, such as setting up, hosting and signing in, is the exception: it is always needed, so it counts also while it is unclear.
+
+## The amount to agree to
+
+The large figure carries the risk: about eight in ten comparable projects cost less. The bar under it shows what it is made of:
+
+| Part | What makes it smaller |
+| --- | --- |
+| What we expect it to cost | Leaving work out |
+| Questions nobody answered yet | Answering them. Each waiting Story counts at its own high hours |
+| Hours no developer looked at | A developer who gives the hours |
+| What can still turn out differently | Nothing: also confirmed work turns out differently |
+
+Next to it stands how many of the agency's own finished projects would have stayed inside the same margin, without the extra for open questions. Seven projects are few, so read it as a check and not as a guarantee. With a budget filled in, the page also says how many in ten comparable projects would stay inside that budget.
+
+## When it is too early to agree
+
+| The page says | When |
+| --- | --- |
+| Too uncertain to agree to yet | More than a quarter of the work waits for an answer, or more than 35% is of a kind the agency finished little of |
+| Not for this budget | The amount to agree to is above the client's budget |
+| Settle a few things before you agree | A question is open, a Story is not approved yet, or somebody's hours are for an older text |
+| You can agree to this amount | None of these |
+
+With the first one it names what to find out first, and the client's side shows a range instead of one amount. A person can still choose either.
+
+## How long it takes
+
+Weeks come from the building hours and how many of those a project gets in a week. A person fills in the hours a week, or Unfold takes the pace of earlier projects. The promised date is the one about eight in ten comparable projects make; the expected date stands next to it.
+
+The weeks between the two are room. The room is spread over the Epics, and each one names the last day a developer has to take it over. Until that day the agency can try another way, such as with agents, without risking the date. With a deadline filled in, the page says when to start, how many hours a week it needs, and which Epics are done before that day.
+
+A pace measured from the closing dates of tickets is rough, because a ticket is often closed later than it was built.
 
 ## What the range means
 
@@ -25,11 +57,11 @@ The range is meant to hold about eight in ten comparable projects. It has two pa
 
 Hours a developer gave are usually closer than hours from kind and size. The estimate says how many Stories nobody confirmed yet.
 
-The number of acceptance criteria is only a check. How many there are depends on who or what wrote them, so they never set the hours.
+The number of acceptance criteria is only a check. How many there are depends on who or what wrote them, so they never set the hours. When the criteria together come to much less than the Stories, the page warns that the Stories may be cut finer than the finished work, which makes the amount too high.
 
-## Make the range smaller
+## Make the amount lower
 
-The estimate names what helps most: up to three open questions in the order to answer them, and up to five Stories whose hours a developer had best confirm first, each with how much closer low and high come. The figures assume that the answer or the developer leaves the work and the hours as they are.
+The estimate names what helps most: up to three open questions in the order to answer them, and up to five Stories whose hours a developer had best confirm first, each with how much lower the amount to agree to gets. The figures assume that the answer or the developer leaves the work and the hours as they are.
 
 It also points out Stories that name an outside system but count as ordinary work. Connecting to a system or writing to it usually takes longer, so a person checks the kind.
 
@@ -40,7 +72,7 @@ An administrator sends finished work, the rate and the step an offer is rounded 
 ```json
 {
   "work": [
-    { "title": "Orders: overview", "kind": "crud", "size": "normal", "group": "client-a", "startedAt": "2026-03-01", "estimated": 4, "spent": 5 }
+    { "title": "Orders: overview", "kind": "crud", "size": "normal", "group": "client-a", "startedAt": "2026-03-01", "finishedAt": "2026-03-08", "estimated": 4, "spent": 5 }
   ],
   "rateCents": 10000,
   "roundToCents": 100000,
@@ -49,12 +81,12 @@ An administrator sends finished work, the rate and the step an offer is rounded 
 }
 ```
 
-`PUT /api/estimate-rules/<tenant>` measures the work and keeps the outcome, not the work itself. It needs at least 60 finished pieces with estimated and spent hours, from at least two groups with 40 pieces outside each, such as clients. `size` may be left out; then size changes nothing. Finished work already includes only what was booked on it, so meetings and testing booked elsewhere belong in the surcharges.
+`PUT /api/estimate-rules/<tenant>` measures the work and keeps the outcome, not the work itself. It needs at least 60 finished pieces with estimated and spent hours, from at least two groups with 40 pieces outside each, such as clients. `size` may be left out; then size changes nothing. `finishedAt` may be left out too; the pace needs it for three projects of at least ten pieces. Finished work already includes only what was booked on it, so meetings and testing booked elsewhere belong in the surcharges.
 
 A `calibration` measured elsewhere can be sent instead of `work`. That is also how surcharges, hours per acceptance criterion and the comparable pieces a person sees with a Story are set. The [API contract](../contracts/api.md#estimates) lists the fields.
 
 ## Who sees what
 
-People who may change the refinement see the hours, the rate, the comparable work and the client's side. Viewers see the client's side only: one range, what it buys, what it assumes, which questions are open and what it leaves out.
+People who may change the refinement see the hours, the rate, the comparable work and the client's side. Viewers see the client's side only, in the language of the refinement: the amount, how long it takes, what it buys, what it assumes, which questions are open, what was set aside and what it leaves out.
 
 What the client earns with it is never guessed. The payback time appears only after someone recorded what the client said it is worth per year.

@@ -1,7 +1,7 @@
 import { storyKinds, storySizes, type StoryKind, type StorySize } from '../refinement/types.ts';
 
 /** One finished piece of work an agency measures itself on: what a person expected and what it took, in hours. */
-export type FinishedWork = { title: string; kind: StoryKind; size: StorySize | null; group: string; startedAt: string; estimated: number; spent: number };
+export type FinishedWork = { title: string; kind: StoryKind; size: StorySize | null; group: string; startedAt: string; finishedAt?: string | null; estimated: number; spent: number };
 /** A finished piece of work shown next to a Story, so a person can see why its hours are what they are. */
 export type Comparable = { title: string; kind: StoryKind; estimated: number; spent: number };
 /** How far off one way of estimating was. `shared` is the error a whole project has in common, `perStory` the error each Story adds; both are standard deviations of the logarithm of spent over expected hours. */
@@ -17,13 +17,15 @@ export type Calibration = {
   perCriterion: { hours: number; pieces: number } | null;
   surcharges: Surcharge[]; comparables: Comparable[];
 };
-/** How the way of estimating did on finished work it had not seen: of `tries` groups of Stories, how many ended inside the range, and the middle error. */
-export type Proof = { tries: number; inside: number; middleError: number };
+/** How the way of estimating did on finished work it had not seen: of `tries` groups of Stories, how many ended inside the range, the middle error, and per group what it took over what was expected. */
+export type Proof = { tries: number; inside: number; middleError: number; ratios?: number[] };
+/** How many building hours a week earlier projects got, with the spread between them as a standard deviation of the logarithm. */
+export type Pace = { hoursPerWeek: number; spread: number; projects: number };
 
 /** The share of comparable projects a range is meant to hold, and how many standard deviations that is. */
 export const rangeHolds = { share: 0.8, deviations: 1.2816 } as const;
-/** How much finished work a measurement needs before it says anything. */
-export const calibrationNeeds = { pieces: 60, perKind: 15, others: 40, batches: [10, 20, 40] } as const;
+/** How much finished work a measurement needs before it says anything. The hours of a kind lean on all work as if there were `kindWeight` average pieces more, so a kind with a few pieces already counts and none jumps on one more. */
+export const calibrationNeeds = { pieces: 60, perKind: 15, kindWeight: 5, others: 40, batches: [10, 20, 40], pacePieces: 10, paceProjects: 3 } as const;
 
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
 const mean = (values: readonly number[]) => sum(values) / values.length;
@@ -41,7 +43,7 @@ function kindHours(work: readonly FinishedWork[]): Calibration['kinds'] {
   const overall = mean(work.map(piece => piece.spent));
   return Object.fromEntries(storyKinds.map(kind => {
     const own = work.filter(piece => piece.kind === kind);
-    return [kind, { hours: own.length >= calibrationNeeds.perKind ? mean(own.map(piece => piece.spent)) : overall, pieces: own.length }];
+    return [kind, { hours: (sum(own.map(piece => piece.spent)) + calibrationNeeds.kindWeight * overall) / (own.length + calibrationNeeds.kindWeight), pieces: own.length }];
   })) as Calibration['kinds'];
 }
 
@@ -86,14 +88,26 @@ function spreadOf(found: readonly Try[]): Spread {
 function proofOf(found: readonly Try[], spread: Spread): Proof {
   const largest = found.filter(one => one.size === Math.max(...found.map(each => each.size)));
   const inside = largest.filter(one => Math.abs(one.error) <= rangeHolds.deviations * Math.hypot(spread.shared, spread.perStory * Math.sqrt(one.concentration)));
-  return { tries: largest.length, inside: inside.length, middleError: middle(largest.map(one => Math.abs(1 - Math.exp(-one.error)))) };
+  return { tries: largest.length, inside: inside.length, middleError: middle(largest.map(one => Math.abs(1 - Math.exp(-one.error)))), ratios: largest.map(one => Math.exp(one.error)) };
+}
+
+/** The building hours a week earlier projects got, from the first to the last piece they finished. Null when too few projects say when their work finished. */
+export function measurePace(work: readonly FinishedWork[]): Pace | null {
+  const paces = [...new Set(work.map(piece => piece.group))].flatMap(group => {
+    const days = work.filter(piece => piece.group === group && piece.spent > 0).flatMap(piece => { const day = Date.parse(piece.finishedAt ?? ''); return Number.isNaN(day) ? [] : [{ day, spent: piece.spent }]; });
+    const weeks = (Math.max(...days.map(one => one.day)) - Math.min(...days.map(one => one.day))) / (7 * 86_400_000);
+    return days.length >= calibrationNeeds.pacePieces && weeks >= 1 ? [sum(days.map(one => one.spent)) / weeks] : [];
+  });
+  if (paces.length < calibrationNeeds.paceProjects) return null;
+  const hoursPerWeek = middle(paces);
+  return { hoursPerWeek, spread: Math.sqrt(mean(paces.map(pace => Math.log(pace / hoursPerWeek) ** 2))), projects: paces.length };
 }
 
 /**
  * Measures an agency's finished work. Every group, such as a client, is estimated only from the work of
  * other groups, so the proof says how a project the agency did not know yet would have gone.
  */
-export function measure(work: readonly FinishedWork[], measuredAt: string, comparables: readonly Comparable[] = []): { calibration: Calibration; proof: { byHistory: Proof; byPerson: Proof } } {
+export function measure(work: readonly FinishedWork[], measuredAt: string, comparables: readonly Comparable[] = []): { calibration: Calibration; proof: { byHistory: Proof; byPerson: Proof }; pace: Pace | null } {
   const usable = work.filter(piece => piece.estimated > 0 && piece.spent > 0);
   if (usable.length < calibrationNeeds.pieces) throw new Error(`Measuring needs at least ${calibrationNeeds.pieces} finished pieces of work with estimated and spent hours, and there are ${usable.length}`);
   const byHistoryTries = tries(usable, others => {
@@ -106,6 +120,7 @@ export function measure(work: readonly FinishedWork[], measuredAt: string, compa
   return {
     calibration: { measuredAt, pieces: usable.length, kinds, sizes: sizeTimes(usable, kinds), byHistory, byPerson: { ...byPerson, ratio: ratioOf(usable) }, perCriterion: null, surcharges: [], comparables: [...comparables] },
     proof: { byHistory: proofOf(byHistoryTries, byHistory), byPerson: proofOf(byPersonTries, byPerson) },
+    pace: measurePace(work),
   };
 }
 
@@ -165,7 +180,7 @@ export function readFinishedWork(raw: unknown): FinishedWork[] {
   return list(raw, 'work').map((entry, at) => {
     const name = `work[${at}]`, one = block(entry, name);
     if (one.size !== undefined && one.size !== null && !storySizes.includes(one.size as StorySize)) throw new Error(`${name}.size must be one of ${storySizes.join(', ')}`);
-    return { title: text(one.title, `${name}.title`), kind: storyKind(one.kind, `${name}.kind`), size: (one.size ?? null) as StorySize | null, group: text(one.group, `${name}.group`), startedAt: text(one.startedAt, `${name}.startedAt`), estimated: number(one.estimated, `${name}.estimated`), spent: number(one.spent, `${name}.spent`) };
+    return { title: text(one.title, `${name}.title`), kind: storyKind(one.kind, `${name}.kind`), size: (one.size ?? null) as StorySize | null, group: text(one.group, `${name}.group`), startedAt: text(one.startedAt, `${name}.startedAt`), finishedAt: one.finishedAt === undefined || one.finishedAt === null ? null : text(one.finishedAt, `${name}.finishedAt`), estimated: number(one.estimated, `${name}.estimated`), spent: number(one.spent, `${name}.spent`) };
   });
 }
 
@@ -175,7 +190,15 @@ export function readProof(raw: unknown): { byHistory: Proof; byPerson: Proof } {
   const one = (name: 'byHistory' | 'byPerson'): Proof => {
     const found = block(value[name], `proof.${name}`), tries = number(found.tries, `proof.${name}.tries`, true), inside = number(found.inside, `proof.${name}.inside`);
     if (inside > tries) throw new Error(`proof.${name}.inside must be at most the number of tries`);
-    return { tries, inside, middleError: number(found.middleError, `proof.${name}.middleError`) };
+    const ratios = found.ratios === undefined ? undefined : list(found.ratios, `proof.${name}.ratios`).map((ratio, at) => number(ratio, `proof.${name}.ratios[${at}]`, true));
+    if (ratios && ratios.length !== tries) throw new Error(`proof.${name}.ratios must hold one figure for each try`);
+    return { tries, inside, middleError: number(found.middleError, `proof.${name}.middleError`), ...(ratios && { ratios }) };
   };
   return { byHistory: one('byHistory'), byPerson: one('byPerson') };
+}
+
+/** Reads the pace of earlier projects, for one that was measured elsewhere. */
+export function readPace(raw: unknown): Pace {
+  const value = block(raw, 'pace');
+  return { hoursPerWeek: number(value.hoursPerWeek, 'pace.hoursPerWeek', true), spread: number(value.spread, 'pace.spread'), projects: number(value.projects, 'pace.projects', true) };
 }
