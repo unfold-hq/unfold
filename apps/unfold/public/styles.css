@@ -32,6 +32,7 @@
 @import url('styles/tracks.css') layer(views);
 @import url('styles/teams.css') layer(views);
 @import url('styles/projects.css') layer(views);
+@import url('styles/refine.css') layer(views);
 @import url('styles/guides.css') layer(views);
 @import url('styles/help.css') layer(views);
 @import url('styles/practice.css') layer(views);

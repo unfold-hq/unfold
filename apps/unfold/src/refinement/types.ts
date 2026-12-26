@@ -47,13 +47,13 @@ export type Epic = { id: string; title: string; outcome: string };
 /**
  * One piece of work the client would recognise: a proposed Work Item. `version` rises with every change to what it says,
  * so an estimate can tell which text it was made for. `assumes` names the questions its text depends on, `covers` the
- * screens and the hidden work it delivers, and `outdated` that one of those questions got another answer since.
+ * screens and the hidden work it delivers, `outdated` that one of those questions got another answer since, and `workItemId` the Work Item it became.
  */
 export type Story = {
   id: string; epicId: string; title: string; role: string; want: string; soThat: string; value: StoryValue;
   kind: StoryKind; worth: StoryWorth; clarity: StoryClarity; size: StorySize; acceptance: string[]; outOfScope: string[]; systems: string[];
   covers: string[]; evidence: Evidence[]; assumes: string[]; dependsOn: string[];
-  state: StoryState; version: number; outdated: boolean; written: boolean; changedBy: string; approvedBy: string;
+  state: StoryState; version: number; outdated: boolean; written: boolean; changedBy: string; approvedBy: string; workItemId: string;
 };
 
 /** Where a Refinement is, in the order a person goes through it. */

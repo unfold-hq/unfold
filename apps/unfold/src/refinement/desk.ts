@@ -47,7 +47,16 @@ const fields: { [Key in keyof StoryBody]?: (value: unknown, story: Story, refine
   dependsOn: (value, story, refinement) => lines(value, 'Stories that come first', 20).filter(id => id !== story.id && refinement.stories.some(other => other.id === id)),
 };
 
-const blankStory = (id: string, epicId: string): Story => ({ id, epicId, title: '', role: '', want: '', soThat: '', value: { outcome: '', basis: 'assumed' }, kind: 'crud', worth: 'should', clarity: 'partly', size: 'normal', acceptance: [], outOfScope: [], systems: [], covers: [], evidence: [], assumes: [], dependsOn: [], state: 'proposed', version: 1, outdated: false, written: true, changedBy: '', approvedBy: '' });
+/** A zip that brings mostly files already here is a newer version and replaces them. Of any other zip, a file whose path is taken goes in a folder of its own, so that two projects do not overwrite each other. */
+function besideOthers(files: ReadyFile[], name: string, materials: Refinement['materials']): ReadyFile[] {
+  const taken = new Set(materials.map(material => material.path));
+  const same = files.filter(file => taken.has(file.path)).length;
+  if (!/\.zip$/i.test(name) || same * 2 > files.length) return files;
+  const folder = name.replace(/^.*[/\\]/, '').replace(/\.zip$/i, '');
+  return files.map(file => taken.has(file.path) ? { ...file, path: `${folder}/${file.path}` } : file);
+}
+
+const blankStory = (id: string, epicId: string): Story => ({ id, epicId, title: '', role: '', want: '', soThat: '', value: { outcome: '', basis: 'assumed' }, kind: 'crud', worth: 'should', clarity: 'partly', size: 'normal', acceptance: [], outOfScope: [], systems: [], covers: [], evidence: [], assumes: [], dependsOn: [], state: 'proposed', version: 1, outdated: false, written: true, changedBy: '', approvedBy: '', workItemId: '' });
 
 /**
  * Refining a prototype: material goes in, a model reads it and asks what is missing, a person answers, the model writes
@@ -154,8 +163,9 @@ export class RefinementDesk {
   async addFile(user: User, id: string, name: string, origin: unknown, read: () => Promise<Buffer>): Promise<Refinement> {
     this.editable(user, id, { idle: true });
     const from: MaterialOrigin = oneOf(origin || likelyOrigin(name), ['prototype', 'context'] as const, 'Origin');
-    const { files, skipped } = unpackMaterial(name, from, await read());
+    const { files: unpacked, skipped } = unpackMaterial(name, from, await read());
     const refinement = this.editable(user, id, { idle: true });
+    const files = besideOthers(unpacked, name, refinement.materials);
     const materials = new Map(refinement.materials.map(material => [material.path, material]));
     const refused = [...skipped];
     let total = refinement.materials.reduce((sum, material) => sum + material.bytes, 0);
@@ -352,6 +362,16 @@ export class RefinementDesk {
     const unfit = refinement.stories.find(story => ids.has(story.id) && state === 'approved' && (!story.written || story.outdated || !story.acceptance.length));
     if (unfit) conflict('refinement_story_unfinished', unfit.outdated ? `“${unfit.title}” rests on an answer that changed. Bring it up to date first.` : `“${unfit.title}” has no checks yet. Write it out first.`);
     return this.saved({ ...refinement, stories: refinement.stories.map(story => ids.has(story.id) && story.state !== state ? { ...story, state, approvedBy: state === 'approved' ? user.name : '' } : story) }, user.name);
+  }
+
+  /** Records which Work Item an approved Story became. */
+  started(user: User, id: string, storyId: string, input: Record<string, unknown>): Refinement {
+    const refinement = this.editable(user, id);
+    const story = this.storyOf(refinement, storyId);
+    if (story.state !== 'approved') conflict('refinement_story_unapproved', 'Approve this Story before work starts on it.');
+    const workItemId = line(input.workItemId, 'The Work Item', 20);
+    if (!/^[1-9]\d*$/.test(workItemId)) invalid('Name the Work Item by its number.');
+    return this.saved({ ...refinement, stories: refinement.stories.map(entry => entry.id === storyId ? { ...entry, workItemId } : entry) }, user.name);
   }
 
   addEpic(user: User, id: string, input: Record<string, unknown>): Refinement {

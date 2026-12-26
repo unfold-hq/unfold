@@ -90,13 +90,13 @@ function nextDraft() { view.draft = view.kept.pop() ?? emptyDraft(); }
  * before comes back once this work has started or its text is cleared. `started` hears the number of the Work Item, so
  * that what the text came from can stay linked to it. `ofUnfold` says that it is about a page of Unfold itself: the
  * repository used last for other work says nothing about that, so it is remembered apart and starts without a project.
- * `where` says that it is about one repository, for the Team that worked there, and starts without a project too.
- * @param {{ title: string, brief: string, files?: File[], ofUnfold?: boolean, where?: { team: string, repository: string, baseBranch: string }, started?: (workItemId: string) => Promise<unknown> }} given
+ * `project` is the Client Project it belongs to. `where` says that it is about one repository, for the Team that worked there, and starts without a project too.
+ * @param {{ title: string, brief: string, files?: File[], ofUnfold?: boolean, where?: { team: string, repository: string, baseBranch: string }, project?: string | null, started?: (workItemId: string) => Promise<unknown> }} given
  */
-export function startWorkFrom({ title, brief, files = [], ofUnfold = false, where = null, started = null }) {
+export function startWorkFrom({ title, brief, files = [], ofUnfold = false, where = null, project = null, started = null }) {
   if (!canStartWork()) return;
   if (view.draft.brief.trim()) view.kept.push(view.draft);
-  view.draft = { ...emptyDraft(), title, titled: true, brief, files, started, ...(ofUnfold ? { ofUnfold, project: '' } : {}), ...(where ? { ...where, project: '' } : {}) };
+  view.draft = { ...emptyDraft(), title, titled: true, brief, files, started, project, ...(ofUnfold ? { ofUnfold, project: '' } : {}), ...(where ? { ...where, project: '' } : {}) };
   openStartWork();
 }
 

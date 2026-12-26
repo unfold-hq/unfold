@@ -56,6 +56,7 @@ export async function refinementRoute(desk: RefinementDesk, { method, path, quer
   }
   if (part === 'questions' && !act) return changed(desk.answer(user, id, partId, await body()));
   if (part === 'aside' && !act) return changed(desk.keep(user, id, partId, await body()));
+  if (part === 'stories' && act === 'work') return changed(desk.started(user, id, partId, await body()));
   if (part === 'stories' && act === 'revise') return changed(desk.revise(user, id, partId, await body()), 202);
   return unknownRoute();
 }

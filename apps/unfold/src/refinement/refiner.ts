@@ -238,7 +238,7 @@ export class Refiner {
       for (const story of inside) {
         const id = `st-${stories.length + 1}`;
         toRead.set(id, texts(story.files, 8, 300));
-        stories.push({ id, epicId: epic.id, title: words(story.title, 200), role: '', want: '', soThat: '', value: { outcome: '', basis: 'assumed' }, kind: among(story.kind, storyKinds, 'crud'), worth: among(story.worth, storyWorths, 'should'), clarity: 'partly', size: 'normal', acceptance: [], outOfScope: [], systems: [], covers: texts(story.covers, 40, 20).filter(cover => covers.has(cover)), evidence: [], assumes: [], dependsOn: [], state: 'proposed', version: 1, outdated: false, written: false, changedBy: '', approvedBy: '' });
+        stories.push({ id, epicId: epic.id, title: words(story.title, 200), role: '', want: '', soThat: '', value: { outcome: '', basis: 'assumed' }, kind: among(story.kind, storyKinds, 'crud'), worth: among(story.worth, storyWorths, 'should'), clarity: 'partly', size: 'normal', acceptance: [], outOfScope: [], systems: [], covers: texts(story.covers, 40, 20).filter(cover => covers.has(cover)), evidence: [], assumes: [], dependsOn: [], state: 'proposed', version: 1, outdated: false, written: false, changedBy: '', approvedBy: '', workItemId: '' });
       }
     }
     if (!stories.length) throw new ModelError('nothing_found', 'The model did not divide this into any work. Try again, or set a stronger model.');
