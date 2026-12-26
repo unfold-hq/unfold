@@ -17,7 +17,8 @@ export class ModelError extends Error {
   readonly code: string;
   readonly use: ModelUse;
   readonly status: number;
-  constructor(code: string, message: string, use: ModelUse = { inputTokens: 0, outputTokens: 0 }, status = 0) { super(message); this.name = 'ModelError'; this.code = code; this.use = use; this.status = status; }
+  readonly retryAfter: number;
+  constructor(code: string, message: string, use: ModelUse = { inputTokens: 0, outputTokens: 0 }, status = 0, retryAfter = 0) { super(message); this.name = 'ModelError'; this.code = code; this.use = use; this.status = status; this.retryAfter = retryAfter; }
 }
 
 const reasons: Record<string, string> = {
@@ -37,29 +38,35 @@ const reasons: Record<string, string> = {
   file_refused: 'The model does not take this kind of file.',
   cut_off: 'The model ran out of room before it was done. Try again, or raise the output limit in the settings.',
 };
-const failure = (code: string, use?: ModelUse, status?: number) => new ModelError(code, reasons[code] ?? reasons.provider_error, use, status);
+const failure = (code: string, use?: ModelUse, status?: number, retryAfter?: number) => new ModelError(code, reasons[code] ?? reasons.provider_error, use, status, retryAfter);
 const refusesSchema = /response_format|json_schema|structured output|schema/i;
 const refusesFiles = /\bfile\b|pdf|document|content type|content\[|image_url|unsupported|multimodal|vision/i;
 
 /** How long Unfold waits before it asks again after a failure that passes by itself. */
 export const retryWaits: readonly number[] = [2_000, 8_000];
-const passing: Record<string, number> = { rate_limited: 2, provider_error: 2, unreachable: 2, timeout: 1 };
+const passing: Record<string, number> = { provider_error: 2, unreachable: 2, timeout: 1 };
 const refusedOnFile = [400, 404, 415, 422];
 const brokeOnFile = [500, 501];
-const spendingRefusals = ['budget_exceeded', 'spend_limit_reached'];
-const refusalsBeforeGivingUp = 2;
+const turnsBeforeGivingUp: Record<string, number> = { budget_exceeded: 2, spend_limit_reached: 2, rate_limited: 3 };
+const longestRest = 65_000;
 const wordsInARow = 6;
 
 /** The most tokens an answer to each kind of question gets at first. A gateway sets money aside for all of them while it answers, so a short answer must not hold the room of a long one. A kind that is not here gets all the room there is. */
 export const roomAtFirst: Readonly<Record<string, number>> = { facts: 16_000, prototype: 16_000, placing: 16_000, merging: 16_000, joining: 16_000, revision: 16_000, stories: 24_000 };
 
+const retryAfterOf = (header: string | null): number => {
+  if (!header) return 0;
+  const milliseconds = /^\d+(\.\d+)?$/.test(header.trim()) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+  return Number.isFinite(milliseconds) ? Math.max(0, milliseconds) : 0;
+};
+
 /** Why the gateway refused, for the log. A reason that repeats the material is left out, since the log is no place for what a client said. */
 export function loggedReason(body: string, question: Pick<StructuredQuestion, 'parts'>, secrets: readonly string[]): string {
   let said = body;
   try { const { error, message } = JSON.parse(body); said = String(error?.message ?? message ?? (typeof error === 'string' ? error : body)); } catch {}
-  const words = cleanText(said, 500, secrets).split(/\s+/).filter(Boolean);
+  const words = cleanText(said, 500, secrets).split(/\s+/).filter(Boolean).map(word => word.length >= 60 ? '[left out]' : word);
   const material = question.parts.map(part => 'text' in part ? part.text : '').join(' ').split(/\s+/).join(' ');
-  const repeats = words.some((_, start) => start + wordsInARow <= words.length && material.includes(words.slice(start, start + wordsInARow).join(' '))) || words.some(word => word.length >= 60);
+  const repeats = words.some((_, start) => start + wordsInARow <= words.length && material.includes(words.slice(start, start + wordsInARow).join(' ')));
   return repeats ? 'The reason repeats the material, so it is not logged.' : words.join(' ');
 }
 
@@ -98,7 +105,7 @@ async function streamed(response: Response, refused: (status: number, body: stri
  * Asks one model on an OpenAI-compatible `/chat/completions` endpoint for JSON of a given shape, with Unfold's own key,
  * whose budget the gateway holds. The answer is streamed, so a long one does not run into a proxy's time limit. An
  * endpoint that refuses a JSON schema gets the shape in words, one that refuses a question with a picture or a
- * PDF fails with `file_refused`, whatever words it uses, unless it names money, the key, load or length, and a reply that is not JSON is asked for once more. A busy or unreachable model is asked again after a few seconds, at most twice. A gateway sets aside what every running answer could cost, so a refusal for money waits for another question to end and counts only when none is out. An answer that runs out of room is asked for once more with all the room. Every caller checks the values itself: the model's words are data.
+ * PDF fails with `file_refused`, whatever words it uses, unless it names money, the key, load or length, and a reply that is not JSON is asked for once more. A busy or unreachable model is asked again after a few seconds, at most twice. A gateway sets aside what every running answer could cost, so a refusal for money waits for another question to end and counts only when none is out. A model that takes no more questions at once is treated the same, and when none is out Unfold waits as long as `retry-after` says, about a minute at most. An answer that runs out of room is asked for once more with all the room. Every caller checks the values itself: the model's words are data.
  */
 export class StructuredModel {
   readonly model: string;
@@ -108,9 +115,10 @@ export class StructuredModel {
   private readonly waits: readonly number[];
   private asking = 0;
   private answered = 0;
-  private usedUpAt = -1;
+  private noMoreAt = -1;
+  private restsUntil = 0;
   private readonly short = new Set<symbol>();
-  private readonly waitingForMoney = new Set<() => void>();
+  private readonly waitingForRoom = new Set<() => void>();
 
   constructor(settings: NonNullable<AppConfig['refiner']>, options: { key?: () => string | undefined; fetch?: typeof fetch; waits?: readonly number[] } = {}) {
     this.settings = settings; this.model = settings.model;
@@ -136,7 +144,7 @@ export class StructuredModel {
   private async patiently(question: StructuredQuestion, way: Way, spent: ModelUse): Promise<Reply> {
     const turn = Symbol(question.name);
     try { return await this.inTurn(turn, question, way, spent); }
-    finally { if (this.short.delete(turn) && !this.short.size) this.usedUpAt = -1; }
+    finally { if (this.short.delete(turn) && !this.short.size) this.noMoreAt = -1; }
   }
 
   private async inTurn(turn: symbol, question: StructuredQuestion, way: Way, spent: ModelUse): Promise<Reply> {
@@ -147,16 +155,17 @@ export class StructuredModel {
       catch (error) {
         if (!(error instanceof ModelError)) throw error;
         spent.inputTokens += error.use.inputTokens; spent.outputTokens += error.use.outputTokens;
-        if (spendingRefusals.includes(error.code)) {
+        if (error.code in turnsBeforeGivingUp) {
           this.short.add(turn);
           if (this.answered !== seen) { refusals = 0; seen = this.answered; }
           const others = this.asking > 0;
           if (!others) refusals += 1;
-          if (refusals >= refusalsBeforeGivingUp) this.usedUpAt = this.answered;
-          if (this.usedUpAt !== this.answered) {
-            console.error(JSON.stringify({ level: 'warn', event: 'refiner.waits_for_budget', model: this.model, question: question.name, code: error.code, asking: this.asking }));
+          if (refusals >= turnsBeforeGivingUp[error.code]) this.noMoreAt = this.answered;
+          if (this.noMoreAt !== this.answered) {
+            console.error(JSON.stringify({ level: 'warn', event: error.code === 'rate_limited' ? 'refiner.waits_for_turn' : 'refiner.waits_for_budget', model: this.model, question: question.name, code: error.code, asking: this.asking }));
             if (others) await this.oneDone(question.signal);
-            await this.pause(this.waits[others ? 0 : 1] ?? 0, question.signal, spent);
+            else this.restsUntil = Date.now() + (error.code === 'rate_limited' ? Math.min(error.retryAfter || (this.waits[refusals - 1] ?? 0), longestRest) : this.waits[1] ?? 0);
+            await this.pause(Math.max(others ? this.waits[0] ?? 0 : 0, this.answered === seen ? this.restsUntil - Date.now() : 0), question.signal, spent);
             failed -= 1;
             continue;
           }
@@ -177,8 +186,8 @@ export class StructuredModel {
 
   private oneDone(signal?: AbortSignal): Promise<void> {
     return new Promise(resolve => {
-      const go = () => { this.waitingForMoney.delete(go); signal?.removeEventListener('abort', go); resolve(); };
-      this.waitingForMoney.add(go);
+      const go = () => { this.waitingForRoom.delete(go); signal?.removeEventListener('abort', go); resolve(); };
+      this.waitingForRoom.add(go);
       signal?.addEventListener('abort', go, { once: true });
       if (signal?.aborted) go();
     });
@@ -186,17 +195,17 @@ export class StructuredModel {
 
   private async send(question: StructuredQuestion, way: Way): Promise<Reply> {
     this.asking += 1;
-    let refusedForMoney = false;
+    let turnedAway = false;
     try {
       const reply = await this.sent(question, way);
       this.answered += 1;
       return reply;
     } catch (error) {
-      refusedForMoney = error instanceof ModelError && spendingRefusals.includes(error.code);
+      turnedAway = error instanceof ModelError && error.code in turnsBeforeGivingUp;
       throw error;
     } finally {
       this.asking -= 1;
-      if (!refusedForMoney || !this.asking) [...this.waitingForMoney].forEach(go => go());
+      if (!turnedAway || !this.asking) [...this.waitingForRoom].forEach(go => go());
     }
   }
 
@@ -215,15 +224,15 @@ export class StructuredModel {
       if (response.status === 400 && way.schema && refusesSchema.test(body)) { way.schema = false; continue; }
       const withFile = question.parts.some(part => !('text' in part)) && gatewayFailure(response.status, body) === 'provider_error';
       if (withFile && (refusedOnFile.includes(response.status) || (brokeOnFile.includes(response.status) && refusesFiles.test(body)))) throw this.refused(question, response.status, body, undefined, 'file_refused');
-      throw this.refused(question, response.status, body);
+      throw this.refused(question, response.status, body, undefined, undefined, retryAfterOf(response.headers.get('retry-after')));
     }
   }
 
-  private refused(question: StructuredQuestion, status: number, body: string, use?: ModelUse, known?: string): ModelError {
+  private refused(question: StructuredQuestion, status: number, body: string, use?: ModelUse, known?: string, retryAfter?: number): ModelError {
     const read = gatewayFailure(status, body);
     const code = known ?? (read === 'provider_error' && status >= 400 && status < 500 ? 'refused' : read);
     console.error(JSON.stringify({ level: 'error', event: 'refiner.refused', model: this.model, question: question.name, status, code, reason: loggedReason(body, question, [this.key() ?? '']) }));
-    return failure(code, use, status);
+    return failure(code, use, status, retryAfter);
   }
 
   private lost(error: unknown, signal?: AbortSignal): Error {
