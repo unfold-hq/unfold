@@ -23,18 +23,18 @@ test('a shell argument survives any quote, and the take-over command switches to
   assert.match(takeOverCommand(noBranch), /^UNFOLD_WORK_ITEM='184' claude '/, 'without a branch it only starts the linked session');
 });
 
-test('the total cost adds the visible sessions’ API-price estimate to Ploeg’s spend and says what it cannot see', () => {
-  const linked = { sessions: [{ id: 'a', harness: 'claude-code', telemetry: telemetry(2) }, { id: 'b', harness: 'claude-code' }, { id: 'c', harness: 'claude-code', telemetry: telemetry(null) }, { id: 'ses_d', harness: 'opencode' }] };
+test('the cost of the work is what its agents cost, and each linked session stands apart with its own estimate or why there is none', () => {
+  const linked = { sessions: [{ id: 'a', mine: true, harness: 'claude-code', displayTitle: 'Look at <this>', workItems: [{ id: '184', how: 'mention' }, { id: '9' }, { id: '10' }], telemetry: telemetry(2) }, { id: 'b', harness: 'claude-code', ownerName: 'Sam' }, { id: 'c', harness: 'claude-code', telemetry: telemetry(null) }, { id: 'ses_d', harness: 'opencode' }] };
   assert.deepEqual(workCost(detail(), linked), { ploegUsd: 1.75, sessionsUsd: 2, sessions: 4, priced: 1, untracked: 1, hidden: 1, unknown: 1 }, 'an OpenCode session is not counted as hidden: it reports no cost at all');
   const html = linkedWorkMarkup(detail(), { linkedSessions: linked, userId: 'op' });
-  assert.match(html, /Ploeg, metered/);
-  assert.match(html, /Linked sessions, estimated/);
+  assert.match(html, /Cost of this work[\s\S]*US\$\s1,75[\s\S]*What the models of Ploeg’s agents cost, over 2 attempts/);
+  assert.match(html, /Sessions people linked to this work[\s\S]*Not part of the cost above\. Each amount is what the whole session would cost at API prices, with everything else it did\. A Claude plan is not billed this/);
+  assert.match(html, /href="#linked-session\/a">Look at &lt;this&gt;[\s\S]*Claude Code · you · linked because a prompt named it · also linked to 2 other Work Items[\s\S]*≈ US\$\s2,00/);
   assert.doesNotMatch(html, /Total cost|3,75/, 'a metered and an estimated amount are never added');
-  assert.match(html, /API-price estimate\. A Claude plan is not billed this/);
-  assert.match(html, /The cost of 1 linked session is not counted: only its owner and administrators see it/);
-  assert.match(html, /1 session sent no cost/);
-  assert.match(html, /1 linked session ran in OpenCode, Codex or an ACP editor, which report no cost\. Only Claude Code sessions are counted/);
-  assert.doesNotMatch(linkedWorkMarkup(detail(), { linkedSessions: { sessions: [] } }), /Ploeg, metered/, 'no linked session, no cost card');
+  assert.match(html, /Claude Code · Sam[\s\S]*Only its owner and administrators see the cost/);
+  assert.match(html, /Sent no cost/);
+  assert.match(html, /OpenCode reports no cost/);
+  assert.doesNotMatch(linkedWorkMarkup(detail(), { linkedSessions: { sessions: [] } }), /Cost of this work/, 'no linked session, no cost card');
   assert.equal(workCost(detail(), { sessions: [{ id: 'b' }] }).sessionsUsd, null);
 });
 

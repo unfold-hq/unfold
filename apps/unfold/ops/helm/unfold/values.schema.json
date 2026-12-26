@@ -175,7 +175,7 @@
               "sessionLinks": {
                 "type": "boolean",
                 "default": false,
-                "description": "Whether the commits and pull requests of linked sessions on this repository carry the address of their session page. When off, no session is asked to write this installation's address into the repository."
+                "description": "Whether the commits and pull requests of linked sessions on this repository carry the address of their session page. When off, no session is asked to write this installation's address into the repository. For a repository added on screen, **Link commits to Unfold** on the page of its project says the same."
               },
               "access": {
                 "type": "object",

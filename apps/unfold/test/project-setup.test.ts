@@ -154,6 +154,27 @@ test('a second repository reaches the Lists of the project, and Lists come off b
   assert.deepEqual((await admin('GET', '/api/repositories')).body.repositories.map((entry: any) => entry.grants.length), [1, 1]);
 });
 
+test('commits on a repository added on screen link to Unfold only after someone who may change it chose that', async t => {
+  const { admin, op } = await workbench(t);
+  const made = await admin('POST', '/api/client-projects/setup', { name: 'Website', team: 'silver', repository: website });
+  const path = `/api/client-projects/${made.body.project.id}/repositories/acme-website`;
+  const told = async () => {
+    const answer = await admin('POST', '/api/linked-sessions/events', { harness: 'claude-code', sessionId: 'session-0001', event: 'start', repository: 'https://gitlab.com/acme/website' });
+    assert.match(answer.text, /Assisted-by/);
+    return answer.text;
+  };
+  assert.equal(made.body.links.repositories[0].sessionLinks, false);
+  assert.doesNotMatch(await told(), /Unfold-Session/);
+  assert.equal((await op('PATCH', path, { sessionLinks: true })).status, 403);
+  assert.equal((await admin('PATCH', path, { sessionLinks: 'yes' })).status, 400);
+  assert.equal((await admin('PATCH', path.replace('acme-website', 'acme-api'), { sessionLinks: true })).status, 404);
+  const on = await admin('PATCH', path, { sessionLinks: true });
+  assert.deepEqual([on.status, on.body.links.repositories[0].sessionLinks], [200, true], on.text);
+  assert.match(await told(), /Unfold-Session/);
+  assert.equal((await admin('PATCH', path, { sessionLinks: false })).body.links.repositories[0].sessionLinks, false);
+  assert.doesNotMatch(await told(), /Unfold-Session/);
+});
+
 test('an operator makes a project from what is there and adds no repository or List', async t => {
   const { world, admin, op, list } = await workbench(t);
   await admin('POST', '/api/client-projects/setup', { name: 'Website', team: 'silver', repository: website });

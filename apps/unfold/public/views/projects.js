@@ -137,6 +137,11 @@ function removeRepository({ dataset: { key, name } }) {
   confirmAction(`Take ${name} off this project?`, 'It stays connected to Unfold, and other projects keep using it.', 'Take it off', () => step('removing', `/repositories/${encodeURIComponent(key)}`, { method: 'DELETE' }, `${name} is off this project.`), { tone: 'danger' });
 }
 
+async function linkSessions({ id, value, checked, dataset: { name } }) {
+  await step('linking', `/repositories/${encodeURIComponent(value)}`, { method: 'PATCH', body: JSON.stringify({ sessionLinks: checked }) }, checked ? `New commits on ${name} name their session in Unfold.` : `New commits on ${name} no longer name Unfold.`);
+  focus(id);
+}
+
 function removeList({ dataset: { list, name } }) {
   confirmAction(`Take ${name} off this project?`, 'A task you assign there no longer starts an agent. Nothing changes in the tracker.', 'Take it off', () => step('removing', `/lists/${encodeURIComponent(list)}`, { method: 'DELETE' }, `${name} is off this project.`), { tone: 'danger' });
 }
@@ -337,6 +342,6 @@ export default {
     'start-permission-end': endPermission,
   },
   inputs: { [fields]: keepDraft, [limits]: readStartPermission },
-  changes: { [fields]: keepDraft, [limits]: readStartPermission, '#project-team': changeTeam, '#project-file': addFiles, '#update-days': chooseUpdateDays, '#update-language': chooseUpdateLanguage },
+  changes: { [fields]: keepDraft, [limits]: readStartPermission, '#project-team': changeTeam, '[name="session-links"]': linkSessions, '#project-file': addFiles, '#update-days': chooseUpdateDays, '#update-language': chooseUpdateLanguage },
   forms: { project: saveProject, 'start-permission': saveStartPermission, coordination: saveCoordination, 'coordination-tell': saveTell },
 };
