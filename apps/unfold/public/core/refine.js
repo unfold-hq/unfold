@@ -116,7 +116,7 @@ export function materialPage({ refinement, mayEdit, reads, sending, projects, op
 }
 
 const evidenceButtons = evidence => evidence.map(({ path, quote }) => `<li><button type="button" class="refine-quote" data-action="refine-file" data-path="${escape(path)}" data-quote="${escape(quote)}">${quote ? `<q>${escape(quote)}</q>` : ''}<span class="meta">${escape(path)}</span></button></li>`).join('');
-const evidenceList = evidence => evidence.length ? `<ul class="refine-evidence">${evidenceButtons(evidence)}</ul>` : '';
+const evidenceList = evidence => evidence.length ? `<ul class="refine-evidence" data-private>${evidenceButtons(evidence)}</ul>` : '';
 const sources = (id, evidence, open) => evidence.length ? disclosure({ id, open: open.has(id), plain: true, summary: evidence.length === 1 ? 'Where this comes from' : `Where this comes from · ${evidence.length}`, body: evidenceList(evidence) }) : '';
 
 const stateNames = { assumed: 'Goes by the proposal', answered: 'Answered', for_client: 'For the client' };
@@ -237,7 +237,7 @@ export function fileSheet({ path, file, quote, error }) {
   const text = file?.kind === 'text' ? file.content : '';
   const place = quotePlace(text, quote);
   const from = place ? Math.max(0, place[0] - around) : 0;
-  const body = error ? callout({ tone: 'danger', title: 'Could not open this file', body: `<p>${escape(error)}</p>` }) : !file ? skeleton({ variant: 'text', rows: 6 }) : file.kind === 'picture' ? `<img class="refine-picture" alt="${escape(path)}" src="data:${escape(file.mediaType)};base64,${file.content}">` : file.kind === 'pdf' ? '<p>A PDF. The model read it as it is.</p>' : `<pre class="refine-source">${from ? '…\n' : ''}${place ? `${escape(text.slice(from, place[0]))}<mark id="refine-mark">${escape(text.slice(...place))}</mark>${escape(text.slice(place[1], place[1] + around * 4))}` : escape(text.slice(0, 60_000))}</pre>`;
+  const body = error ? callout({ tone: 'danger', title: 'Could not open this file', body: `<p>${escape(error)}</p>` }) : !file ? skeleton({ variant: 'text', rows: 6 }) : file.kind === 'picture' ? `<img data-private class="refine-picture" alt="${escape(path)}" src="data:${escape(file.mediaType)};base64,${file.content}">` : file.kind === 'pdf' ? '<p>A PDF. The model read it as it is.</p>' : `<pre data-private class="refine-source">${from ? '…\n' : ''}${place ? `${escape(text.slice(from, place[0]))}<mark id="refine-mark">${escape(text.slice(...place))}</mark>${escape(text.slice(place[1], place[1] + around * 4))}` : escape(text.slice(0, 60_000))}</pre>`;
   return `<div class="sheet"><header class="dialog-header sheet-header"><div class="sheet-heading"><h2 id="confirm-title">${escape(path.split('/').at(-1))}</h2><p class="meta">${escape(path)}</p></div>${iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body sheet-body">${body}</div></div>`;
 }
 
