@@ -62,13 +62,13 @@ export type RefinementFailure = { kind: RefinementWork['kind']; code: string; me
 /** What the model calls of a Refinement used, as the gateway counted it. */
 export type RefinementUse = { calls: number; inputTokens: number; outputTokens: number };
 
-/** The material of one prototype on its way to approved Stories, with everything people decided about it. */
+/** The material of one prototype on its way to approved Stories, with everything people decided about it. `readAt` is when the model last read the material; what was added later is not in the Stories. */
 export type Refinement = {
   id: string; tenant: string; projectId: string; name: string; client: string; language: string; brief: string;
   stage: RefinementStage; work: RefinementWork | null; failure: RefinementFailure | null;
   materials: Material[]; skipped: SkippedMaterial[]; unread: SkippedMaterial[];
   facts: Fact[]; essence: Essence | null; questions: Question[]; epics: Epic[]; stories: Story[];
-  model: string; use: RefinementUse; example: boolean;
+  readAt: string; model: string; use: RefinementUse; example: boolean;
   createdAt: string; createdBy: string; updatedAt: string; updatedBy: string;
 };
 
@@ -79,3 +79,5 @@ export type StorySheet = {
   refinement: Pick<Refinement, 'id' | 'name' | 'client' | 'language' | 'projectId' | 'updatedAt'>;
   essence: Essence | null; epics: Epic[]; stories: SheetStory[]; questions: Question[]; waiting: number;
 };
+/** A Refinement in a list. */
+export type RefinementSummary = Pick<Refinement, 'id' | 'name' | 'client' | 'projectId' | 'stage' | 'example' | 'updatedAt' | 'updatedBy'> & { working: boolean; failed: boolean; openQuestions: number; stories: number; approved: number; mayEdit: boolean };

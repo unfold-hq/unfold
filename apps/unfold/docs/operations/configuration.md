@@ -510,6 +510,21 @@ The decider the tripwire asks (RFC-0008, ADR-0042). Absent, or in demo mode, the
 | `decider.name` | string | `Hetzner Qwen` | Name a hit shows. |
 | `decider.requestsPerMinute` | number, 1–60 | `8` | Screens allowed per minute. |
 
+### `refiner`
+
+The model that reads a prototype and writes Stories (Refine). Absent, or in demo mode, nothing is read by a model.
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `refiner.baseUrl` | string |  | OpenAI-compatible base URL, such as https://litellm.example/v1. |
+| `refiner.keyEnv` | string | `UNFOLD_REFINER_KEY` | UNFOLD_ environment variable holding Unfold's own virtual key; it must be set, and its budget at the gateway is the most refining can spend. |
+| `refiner.model` | string |  | Model the endpoint serves. A strong one: it reads a whole prototype at once. |
+| `refiner.effort` | one of `low`, `medium`, `high` |  | How long the model may think, sent as reasoning_effort. Leave it out for a model that does not take it. |
+| `refiner.readChars` | number, 10000–3000000 | `400000` | Characters of the prototype one question may hold; four are about one token. |
+| `refiner.outputTokens` | number, 2000–128000 | `32000` | Tokens one answer may use. |
+| `refiner.timeoutSeconds` | number, 30–3600 | `600` | How long one answer may take. |
+| `refiner.parallel` | number, 1–12 | `4` | Questions asked at the same time. |
+
 ### `runHealth`
 
 Run health's shadow judge (RFC-0007).

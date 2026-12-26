@@ -1,0 +1,62 @@
+import type { DatabaseSync } from 'node:sqlite';
+import type { SourceFile } from './refiner.ts';
+import type { Material, Refinement } from './types.ts';
+
+type Row = { body: string };
+
+/** Unfold's record of every Refinement, the files it was made from and which files each Story was planned from. Nothing of it reaches Ploeg. */
+export class RefinementStore {
+  private readonly db: DatabaseSync;
+  constructor(db: DatabaseSync) {
+    this.db = db;
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS refinements (id TEXT PRIMARY KEY, tenant TEXT NOT NULL, updated_at TEXT NOT NULL, body TEXT NOT NULL, plan TEXT NOT NULL DEFAULT '{}');
+      CREATE INDEX IF NOT EXISTS refinements_tenant ON refinements(tenant, updated_at);
+      CREATE TABLE IF NOT EXISTS refinement_files (refinement_id TEXT NOT NULL REFERENCES refinements(id), path TEXT NOT NULL, content BLOB NOT NULL, PRIMARY KEY (refinement_id, path));
+    `);
+  }
+
+  list(tenants: string[]): Refinement[] {
+    if (!tenants.length) return [];
+    return (this.db.prepare(`SELECT body FROM refinements WHERE tenant IN (${tenants.map(() => '?').join(',')}) ORDER BY updated_at DESC, id LIMIT 200`).all(...tenants) as Row[]).map(row => JSON.parse(row.body) as Refinement);
+  }
+
+  working(): Refinement[] { return (this.db.prepare("SELECT body FROM refinements WHERE json_type(body,'$.work')='object'").all() as Row[]).map(row => JSON.parse(row.body) as Refinement); }
+
+  get(id: string): Refinement | undefined {
+    const row = this.db.prepare('SELECT body FROM refinements WHERE id=?').get(id) as Row | undefined;
+    return row && JSON.parse(row.body) as Refinement;
+  }
+
+  save(refinement: Refinement): void {
+    this.db.prepare('INSERT INTO refinements(id,tenant,updated_at,body) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at, body=excluded.body').run(refinement.id, refinement.tenant, refinement.updatedAt, JSON.stringify(refinement));
+  }
+
+  /** Which files of the prototype each Story was planned from. */
+  plan(id: string): Map<string, string[]> {
+    const row = this.db.prepare('SELECT plan FROM refinements WHERE id=?').get(id) as { plan: string } | undefined;
+    return new Map(Object.entries(JSON.parse(row?.plan ?? '{}') as Record<string, string[]>));
+  }
+
+  savePlan(id: string, plan: Map<string, string[]>): void { this.db.prepare('UPDATE refinements SET plan=? WHERE id=?').run(JSON.stringify(Object.fromEntries(plan)), id); }
+
+  putFile(id: string, path: string, content: Buffer): void {
+    this.db.prepare('INSERT INTO refinement_files(refinement_id,path,content) VALUES(?,?,?) ON CONFLICT(refinement_id,path) DO UPDATE SET content=excluded.content').run(id, path, content);
+  }
+
+  content(id: string, path: string): Buffer | undefined {
+    const row = this.db.prepare('SELECT content FROM refinement_files WHERE refinement_id=? AND path=?').get(id, path) as { content: Uint8Array } | undefined;
+    return row && Buffer.from(row.content);
+  }
+
+  files(refinement: Refinement): SourceFile[] {
+    return refinement.materials.flatMap(({ path, origin, kind, mediaType }: Material) => { const content = this.content(refinement.id, path); return content ? [{ path, origin, kind, mediaType, content }] : []; });
+  }
+
+  removeFile(id: string, path: string): void { this.db.prepare('DELETE FROM refinement_files WHERE refinement_id=? AND path=?').run(id, path); }
+
+  remove(id: string): void {
+    this.db.prepare('DELETE FROM refinement_files WHERE refinement_id=?').run(id);
+    this.db.prepare('DELETE FROM refinements WHERE id=?').run(id);
+  }
+}

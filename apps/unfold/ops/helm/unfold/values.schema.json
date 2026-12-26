@@ -1156,6 +1156,44 @@
             "requestsPerMinute": { "type": "number", "minimum": 1, "maximum": 60, "default": 8, "description": "Screens allowed per minute." }
           }
         },
+        "refiner": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The model that reads a prototype and writes Stories (Refine). Absent, or in demo mode, nothing is read by a model.",
+          "properties": {
+            "baseUrl": {
+              "type": "string",
+              "maxLength": 2048,
+              "pattern": "^https?://\\S+$",
+              "description": "OpenAI-compatible base URL, such as https://litellm.example/v1."
+            },
+            "keyEnv": {
+              "type": "string",
+              "pattern": "^UNFOLD_[A-Z0-9_]{1,100}$",
+              "default": "UNFOLD_REFINER_KEY",
+              "description": "UNFOLD_ environment variable holding Unfold's own virtual key; it must be set, and its budget at the gateway is the most refining can spend."
+            },
+            "model": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,127}$",
+              "description": "Model the endpoint serves. A strong one: it reads a whole prototype at once."
+            },
+            "effort": {
+              "enum": ["low", "medium", "high"],
+              "description": "How long the model may think, sent as reasoning_effort. Leave it out for a model that does not take it."
+            },
+            "readChars": {
+              "type": "number",
+              "minimum": 10000,
+              "maximum": 3000000,
+              "default": 400000,
+              "description": "Characters of the prototype one question may hold; four are about one token."
+            },
+            "outputTokens": { "type": "number", "minimum": 2000, "maximum": 128000, "default": 32000, "description": "Tokens one answer may use." },
+            "timeoutSeconds": { "type": "number", "minimum": 30, "maximum": 3600, "default": 600, "description": "How long one answer may take." },
+            "parallel": { "type": "number", "minimum": 1, "maximum": 12, "default": 4, "description": "Questions asked at the same time." }
+          }
+        },
         "runHealth": {
           "type": "object",
           "additionalProperties": false,

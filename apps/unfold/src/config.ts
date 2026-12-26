@@ -225,6 +225,31 @@ export function runHealthSettings(raw: unknown): NonNullable<AppConfig['runHealt
 }
 
 /**
+ * Checks the `refiner` block that reads prototypes: an OpenAI-compatible base URL, the model, the `UNFOLD_` environment
+ * variable holding Unfold's own virtual key (default `UNFOLD_REFINER_KEY`), which must be set and must not be the
+ * gateway master key, and the limits of one question. Absent, or in the demo, nothing is read by a model.
+ */
+export function refinerSettings(raw: unknown, mode: AppConfig['mode']): AppConfig['refiner'] {
+  if (raw === undefined || mode === 'demo') return undefined;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('refiner must be an object');
+  const value = raw as Record<string, unknown>;
+  for (const key of Object.keys(value)) if (!['baseUrl', 'keyEnv', 'model', 'effort', 'readChars', 'outputTokens', 'timeoutSeconds', 'parallel'].includes(key)) throw new Error(`refiner.${key} is not a setting; put the key in the environment variable keyEnv names`);
+  if (typeof value.baseUrl !== 'string') throw new Error('refiner.baseUrl must be the OpenAI-compatible base URL, for example https://litellm.example/v1');
+  const keyEnv = value.keyEnv ?? 'UNFOLD_REFINER_KEY';
+  if (typeof keyEnv !== 'string' || !/^UNFOLD_[A-Z0-9_]{1,100}$/.test(keyEnv)) throw new Error('refiner.keyEnv must name a UNFOLD_ environment variable that holds Unfold’s own virtual key');
+  if (typeof value.model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,127}$/.test(value.model)) throw new Error('refiner.model must name a model the endpoint serves');
+  if (value.effort !== undefined && !['low', 'medium', 'high'].includes(value.effort as string)) throw new Error('refiner.effort must be low, medium or high');
+  const key = process.env[keyEnv];
+  if (!key || key.length > 4096 || /[^\x21-\x7e]/.test(key)) throw new Error(`refiner.keyEnv names ${keyEnv}, which is not set to a valid key`);
+  if (process.env.LITELLM_MASTER_KEY && key === process.env.LITELLM_MASTER_KEY) throw new Error('refiner must use its own virtual key with a budget, never the LiteLLM master key');
+  const whole = (name: string, otherwise: number, least: number, most: number) => Math.floor(number(value[name], otherwise, least, most, `refiner.${name}`));
+  return {
+    baseUrl: configuredUrl(value.baseUrl, 'refiner.baseUrl'), keyEnv, model: value.model, ...(value.effort ? { effort: value.effort as 'low' | 'medium' | 'high' } : {}),
+    readChars: whole('readChars', 400_000, 10_000, 3_000_000), outputTokens: whole('outputTokens', 32_000, 2_000, 128_000), timeoutSeconds: whole('timeoutSeconds', 600, 30, 3600), parallel: whole('parallel', 4, 1, 12),
+  };
+}
+
+/**
  * Checks the `decider` block the tripwire asks (RFC-0008, ADR-0042): an OpenAI-compatible base URL, the `UNFOLD_`
  * environment variable holding Unfold's own virtual key (default `UNFOLD_DECIDER_KEY`), which must be set and must not
  * be the gateway master key, the model (default Hetzner's free `hetzner-qwen3-8-27b`), the name a hit shows, and at
@@ -574,6 +599,7 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
     cards,
     cardThemes: cardThemeSettings(raw.cardThemes, mode),
     decider: deciderSettings(raw.decider, mode),
+    refiner: refinerSettings(raw.refiner, mode),
     runHealth: runHealthSettings(raw.runHealth),
     judgement: judgementSettings(raw.judgement),
     flags: flagSettings(raw.flags, loadRegistry()),
