@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 
 type Json = Record<string, unknown>;
 export type AskedModel = { name: string; system: string; text: string; schema: boolean; pictures: number };
-export type StandIn = { url: string; asked: AskedModel[]; answers: Record<string, (asked: AskedModel) => Json | string | Promise<Json | string>>; refuseSchema: boolean; status: number; close: () => Promise<void> };
+export type StandIn = { url: string; asked: AskedModel[]; answers: Record<string, (asked: AskedModel) => Json | string | Promise<Json | string>>; refuseSchema: boolean; refuseFiles: boolean; status: number; close: () => Promise<void> };
 
 const quoteOf = (text: string, words: string) => text.includes(words) ? words : '';
 const story = (id: string, title: string, more: Json = {}): Json => ({ id, title, role: 'planner', want: 'to see every visit of today', soThat: 'nobody waits for a technician', value: { outcome: 'Fewer missed visits', basis: 'client' }, kind: 'crud', worth: 'must', clarity: 'clear', size: 'normal', acceptance: ['A visit without a technician stands at the top', 'An empty day says so'], outOfScope: ['Planning by itself'], systems: [], evidence: [{ path: 'src/pages/Visits.tsx', quote: 'All visits of today' }, { path: 'src/pages/Visits.tsx', quote: 'words nobody wrote' }], assumes: ['q-1'], dependsOn: [], ...more });
@@ -30,7 +30,7 @@ export const plannerAnswers: StandIn['answers'] = {
 
 /** An OpenAI-compatible endpoint that answers as `answers` says, a few words at a time, and remembers what it was asked. */
 export async function modelStandIn({ pause = 0 } = {}): Promise<StandIn> {
-  const world: StandIn = { url: '', asked: [], answers: { ...plannerAnswers }, refuseSchema: false, status: 200, close: async () => {} };
+  const world: StandIn = { url: '', asked: [], answers: { ...plannerAnswers }, refuseSchema: false, refuseFiles: false, status: 200, close: async () => {} };
   const server = createServer(async (req, res) => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
@@ -39,6 +39,7 @@ export async function modelStandIn({ pause = 0 } = {}): Promise<StandIn> {
     if (world.status !== 200) return refuse(world.status, 'refused');
     if (world.refuseSchema && body.response_format) return refuse(400, 'response_format json_schema is not supported');
     const parts = body.messages[1].content as Json[];
+    if (world.refuseFiles && parts.some(part => part.type === 'file')) return refuse(400, 'Unknown part type: file');
     const system = body.messages[0].content as string;
     const name = body.response_format?.json_schema.name ?? Object.keys(plannerAnswers).find(key => ({ facts: /one piece of the context/, essence: /strip it down/, outline: /You divide the work/, stories: /write out the Stories/, revision: /remark about one Story/ })[key]!.test(system))!;
     const asked = { name, system, text: parts.filter(part => part.type === 'text').map(part => part.text).join('\n'), schema: Boolean(body.response_format), pictures: parts.filter(part => part.type === 'image_url').length };

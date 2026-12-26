@@ -1,3 +1,4 @@
+import { pdfText } from './pdf.ts';
 import { ModelError, type ModelPart, type ModelUse, type StructuredModel } from './model.ts';
 import { aboutText, divisionText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, factsText, outlinePrompt, outlineSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
 import { storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story } from './types.ts';
@@ -13,6 +14,8 @@ export type StoryBody = Pick<Story, 'title' | 'role' | 'want' | 'soThat' | 'valu
 export type RefinerSettings = { readChars: number; parallel: number };
 
 const pieceChars = 14_000;
+const mostHeavy = 4;
+const leastPdfText = 20;
 const mostPictures = 20;
 const epicChars = 120_000;
 type Json = Record<string, unknown>;
@@ -23,11 +26,21 @@ const texts = (value: unknown, most: number, length = 600): string[] => Array.is
 const among = <T extends string>(value: unknown, choices: readonly T[], otherwise: T): T => choices.includes(value as T) ? value as T : otherwise;
 const bare = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
+/** How much two texts say the same, from 0 to 1: the share of their words they have in common. */
+export function alike(one: string, other: string): number {
+  const [first, second] = [one, other].map(text => new Set(bare(text).split(' ').filter(Boolean)));
+  const both = [...first].filter(word => second.has(word)).length;
+  return both / (first.size + second.size - both || 1);
+}
+
 /** Checks where the model says it found something: only files that exist, and only words that are really in them. */
 export class Sources {
   private readonly files: Map<string, SourceFile>;
   private readonly plain = new Map<string, string>();
   constructor(files: SourceFile[]) { this.files = new Map(files.map(file => [file.path, file])); }
+
+  /** Remembers the text of a PDF, so that words quoted from it can be checked. */
+  heard(path: string, text: string): void { this.plain.set(path, bare(text)); }
 
   private find(path: string): SourceFile | undefined {
     const exact = this.files.get(path.replace(/^\.?\//, ''));
@@ -39,7 +52,7 @@ export class Sources {
   has(path: string, quote: string): boolean {
     const file = this.find(path);
     const said = bare(quote);
-    if (!file || file.kind !== 'text' || said.length < 4) return false;
+    if (!file || said.length < 4 || (file.kind !== 'text' && !this.plain.has(file.path))) return false;
     if (!this.plain.has(file.path)) this.plain.set(file.path, bare(file.content.toString('utf8')));
     return this.plain.get(file.path)!.includes(said);
   }
@@ -116,18 +129,29 @@ export async function together<T, R>(items: T[], parallel: number, work: (item: 
 const lastWritten = (soFar: string) => { const found = [...soFar.slice(-1500).matchAll(/"(?:title|name|what|ask|point)"\s*:\s*"((?:[^"\\]|\\.)+)"/g)].at(-1)?.[1]; try { return found ? words(JSON.parse(`"${found}"`), 160) : ''; } catch { return ''; } };
 
 function essenceOf(value: Json, sources: Sources): Essence {
+  const setAside = entries(value.setAside, 60).map(entry => ({ what: words(entry.what, 300), why: words(entry.why), evidence: sources.checked(entry.evidence), keep: false })).filter(entry => entry.what);
   return {
     purpose: words(value.purpose, 1500), core: texts(value.core, 10),
     people: entries(value.people, 20).map(person => ({ name: words(person.name, 100), needs: words(person.needs) })).filter(person => person.name),
     screens: entries(value.screens, 120).map(screen => ({ name: words(screen.name, 160), does: words(screen.does), evidence: sources.checked(screen.evidence) })).filter(screen => screen.name).map((screen, index) => ({ id: `s-${index + 1}`, ...screen })),
-    hidden: entries(value.hidden, 60).map(entry => ({ what: words(entry.what, 300), why: words(entry.why), evidence: sources.checked(entry.evidence) })).filter(entry => entry.what).map((entry, index) => ({ id: `h-${index + 1}`, ...entry })),
-    setAside: entries(value.setAside, 60).map(entry => ({ what: words(entry.what, 300), why: words(entry.why), evidence: sources.checked(entry.evidence), keep: false })).filter(entry => entry.what).map((entry, index) => ({ id: `x-${index + 1}`, ...entry })),
+    hidden: entries(value.hidden, 60).map(entry => ({ what: words(entry.what, 300), why: words(entry.why), evidence: sources.checked(entry.evidence) })).filter(entry => entry.what && !setAside.some(aside => alike(aside.what, entry.what) >= 0.6)).map((entry, index) => ({ id: `h-${index + 1}`, ...entry })),
+    setAside: setAside.map((entry, index) => ({ id: `x-${index + 1}`, ...entry })),
   };
 }
 
+const sameQuestion = (one: Omit<Question, 'id'>, other: Omit<Question, 'id'>) => alike(one.ask, other.ask) >= 0.7 && alike(one.proposal, other.proposal) >= 0.5;
+
 function questionsOf(value: Json, sources: Sources): Question[] {
-  return entries(value.questions, 20).map(entry => ({ ask: words(entry.ask), why: words(entry.why), proposal: words(entry.proposal), options: texts(entry.options, 5, 300), weight: among(entry.weight, ['high', 'normal'] as const, 'normal'), evidence: sources.checked(entry.evidence), state: 'open' as const, answer: '', answeredBy: '' }))
-    .filter(entry => entry.ask).sort((a, b) => Number(b.weight === 'high') - Number(a.weight === 'high')).map((entry, index) => ({ id: `q-${index + 1}`, ...entry }));
+  const asked = entries(value.questions, 20).map(entry => ({ ask: words(entry.ask), why: words(entry.why), proposal: words(entry.proposal), options: texts(entry.options, 5, 300).filter(option => bare(option) !== bare(words(entry.proposal))), weight: among(entry.weight, ['high', 'normal'] as const, 'normal'), evidence: sources.checked(entry.evidence), state: 'open' as const, answer: '', answeredBy: '' }))
+    .filter(entry => entry.ask).sort((a, b) => Number(b.weight === 'high') - Number(a.weight === 'high'));
+  const apart: Omit<Question, 'id'>[] = [];
+  for (const question of asked) {
+    const same = apart.find(other => sameQuestion(other, question));
+    if (!same) { apart.push(question); continue; }
+    same.why = `${same.why} ${question.ask}`.trim();
+    same.evidence = [...same.evidence, ...question.evidence.filter(place => !same.evidence.some(({ path, quote }) => path === place.path && quote === place.quote))].slice(0, 4);
+  }
+  return apart.map((question, index) => ({ id: `q-${index + 1}`, ...question, weight: index < mostHeavy ? question.weight : 'normal' }));
 }
 
 /** What a Refinement knows that a Story may point at. */
@@ -178,13 +202,30 @@ export class Refiner {
     let done = 0;
     progress({ step: parts.length ? 'context' : 'prototype', done, of });
     const about = aboutText(refinement, project);
-    const read = await together(parts, this.settings.parallel, async ({ file, label, part }) => {
-      const value = await this.ask({ name: 'facts', system: factsPrompt(refinement.language), schema: factsSchema, signal, parts: [{ text: `${about}\n\nThe piece: ${file.path}${label}` }, part], onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); } });
+    const textOf = async (file: SourceFile) => {
+      const text = await pdfText(file.content);
+      if (text.length < leastPdfText) throw new ModelError('file_refused', 'This PDF holds no text to select, such as a scan, and the model that is set does not open PDF files. Drop its text instead.');
+      sources.heard(file.path, text);
+      return text;
+    };
+    const askFacts = async (file: SourceFile, label: string, part: ModelPart) => entries((await this.ask({ name: 'facts', system: factsPrompt(refinement.language), schema: factsSchema, signal, parts: [{ text: `${about}\n\nThe piece: ${file.path}${label}` }, part], onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); } })).facts, 80);
+    const factsIn = async ({ file, label, part }: typeof parts[number]) => {
+      try { return await askFacts(file, label, part); }
+      catch (error) {
+        if (file.kind !== 'pdf' || !(error instanceof ModelError) || error.code !== 'file_refused') throw error;
+        const found: Json[] = [];
+        for (const piece of pieces(await textOf(file))) found.push(...await askFacts(file, '', { text: tagged(file.path, piece) }));
+        return found;
+      }
+    };
+    const read = await together(parts, this.settings.parallel, async piece => {
+      const { file } = piece;
+      const found = await factsIn(piece);
       progress({ done: done += 1 });
-      return entries(value.facts, 80).flatMap(entry => {
+      return found.flatMap(entry => {
         const says = words(entry.point);
         const quote = words(entry.quote, 300);
-        const proven = file.kind === 'text' && sources.has(file.path, quote);
+        const proven = sources.has(file.path, quote);
         return says && (proven || file.kind !== 'text') ? [{ says, kind: among<FactKind>(entry.kind, ['decided', 'wish', 'later', 'fact'], 'fact'), evidence: [{ path: file.path, quote: proven ? quote : '' }] }] : [];
       });
     });
@@ -192,7 +233,7 @@ export class Refiner {
     read.forEach((result, index) => { if (result.status === 'rejected') failed.set(parts[index].file.path, result.reason); });
     for (const [path, reason] of failed) {
       if (!(reason instanceof ModelError) || !['file_refused', 'bad_reply', 'cut_off', 'filtered', 'too_long'].includes(reason.code)) throw reason;
-      unread.push({ path, why: reason.code === 'file_refused' ? 'The model that is set does not take this kind of file. Drop its text instead.' : `Not fully read. ${reason.message}` });
+      unread.push({ path, why: reason.code === 'file_refused' ? path.toLowerCase().endsWith('.pdf') ? reason.message : 'The model that is set does not take this kind of file. Drop its text instead.' : `Not fully read. ${reason.message}` });
     }
     const facts = read.flatMap(result => result.status === 'fulfilled' ? result.value : []).map((fact, index) => ({ id: `f-${index + 1}`, ...fact }));
     progress({ step: 'prototype', latest: '' });
@@ -201,16 +242,20 @@ export class Refiner {
     const pages = files.filter(file => file.origin === 'prototype' && file.kind === 'pdf');
     for (const picture of pictures.slice(mostPictures)) unread.push({ path: picture.path, why: `Unfold looks at ${mostPictures} pictures at most.` });
     const seen: ModelPart[] = [...pictures.slice(0, mostPictures).flatMap((file): ModelPart[] => [{ text: `Picture ${file.path}:` }, { picture: { mediaType: file.mediaType, content: file.content } }]), ...pages.map((file): ModelPart => ({ pdf: { name: file.path, content: file.content } }))];
-    const question = (withFiles: boolean) => ({
-      name: 'essence', system: essencePrompt(refinement.language), schema: essenceSchema, signal, parts: [{ text: [about, factsText(facts), text || 'The prototype has no text files.'].filter(Boolean).join('\n\n') }, ...(withFiles ? seen : [])],
+    const question = (withFiles: boolean, instead = '') => ({
+      name: 'essence', system: essencePrompt(refinement.language), schema: essenceSchema, signal, parts: [{ text: [about, factsText(facts), [text, instead].filter(Boolean).join('\n\n') || 'The prototype has no text files.'].filter(Boolean).join('\n\n') }, ...(withFiles ? seen : [])],
       onText: (soFar: string) => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
     });
     let value: Json;
     try { value = await this.ask(question(true)); }
     catch (error) {
-      if (!(error instanceof ModelError) || error.code !== 'file_refused' || (!text && !facts.length)) throw error;
-      for (const file of [...pictures.slice(0, mostPictures), ...pages]) unread.push({ path: file.path, why: 'The model that is set does not take this kind of file.' });
-      value = await this.ask(question(false));
+      if (!(error instanceof ModelError) || error.code !== 'file_refused') throw error;
+      for (const file of pictures.slice(0, mostPictures)) unread.push({ path: file.path, why: 'The model that is set does not take this kind of file.' });
+      const written = await together(pages, this.settings.parallel, async file => tagged(file.path, (await textOf(file)).slice(0, this.settings.readChars)));
+      written.forEach((result, index) => { if (result.status === 'rejected') unread.push({ path: pages[index].path, why: result.reason instanceof Error ? result.reason.message : 'This PDF could not be read.' }); });
+      const instead = written.flatMap(result => result.status === 'fulfilled' ? [result.value] : []).join('\n\n').slice(0, Math.max(0, this.settings.readChars - text.length));
+      if (!text && !facts.length && !instead) throw error;
+      value = await this.ask(question(false, instead));
     }
     const essence = essenceOf(value, sources);
     if (!essence.purpose || !(essence.screens.length + essence.hidden.length)) throw new ModelError('nothing_found', 'The model found nothing to build in this material. Check that the prototype itself is in it.');

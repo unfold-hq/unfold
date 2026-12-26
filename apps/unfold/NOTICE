@@ -36,6 +36,12 @@ The container image includes yaml 2.9.1 (node_modules/yaml/), Copyright Eemeli
 Aro, licensed under the ISC License. Its licence text is node_modules/yaml/LICENSE
 and travels with the package.
 
+The container image includes unpdf 3.1.0 (node_modules/unpdf/), Copyright 2023
+Johann Schopplich, licensed under the MIT License, with a build of PDF.js by
+Mozilla and contributors under the Apache License 2.0 and the decoders PDF.js
+uses. Their licence texts are node_modules/unpdf/LICENSE and
+node_modules/unpdf/dist/licenses/ and travel with the package.
+
 The Claude Code plugin (extensions/claude-code/) bundles unchanged copies of
 the Agent Plugins 1.0.0 manifest and MCP configuration schemas
 (extensions/claude-code/schemas/agent-plugins/1.0.0/plugin.schema.json and

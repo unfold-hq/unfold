@@ -4,6 +4,8 @@ import { randomBytes } from 'node:crypto';
 import { deflateRawSync } from 'node:zlib';
 import { hashPassword } from '../src/auth.ts';
 import { unpackMaterial } from '../src/refinement/files.ts';
+import { pdfText } from '../src/refinement/pdf.ts';
+import { alike } from '../src/refinement/refiner.ts';
 import { StructuredModel } from '../src/refinement/model.ts';
 import { RefinementDesk } from '../src/refinement/desk.ts';
 import { RefinementStore } from '../src/refinement/store.ts';
@@ -218,4 +220,58 @@ test('an endpoint that refuses a JSON schema gets the shape in words, and a brok
   await assert.rejects(model.ask(question), { code: 'bad_reply' });
   world.status = 429;
   await assert.rejects(model.ask(question), { code: 'rate_limited' });
+});
+
+const pdfOf = (lines: string[]) => {
+  const drawn = lines.length ? `BT /F1 12 Tf 40 700 Td ${lines.map(line => `(${line}) Tj 0 -16 Td`).join(' ')} ET` : '';
+  const objects = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>', `<</Length ${drawn.length}>>stream\n${drawn}\nendstream`, '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>'];
+  let written = '%PDF-1.4\n';
+  const places = objects.map((object, index) => { const place = written.length; written += `${index + 1} 0 obj${object}endobj\n`; return place; });
+  const start = written.length;
+  return Buffer.from(`${written}xref\n0 6\n0000000000 65535 f \n${places.map(place => `${String(place).padStart(10, '0')} 00000 n \n`).join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${start}\n%%EOF`);
+};
+
+test('a PDF gives its text, and a scan or a broken file gives none', async () => {
+  assert.equal(await pdfText(pdfOf(['Work order 31877', 'hours go to the ledger every night'])), 'Work order 31877\nhours go to the ledger every night');
+  assert.equal(await pdfText(pdfOf([])), '');
+  assert.equal(await pdfText(Buffer.from('%PDF-1.4 broken')), '');
+});
+
+test('a model that refuses a PDF gets its text, and only a scan stays unread', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.refuseFiles = true;
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await drop(id, 'work-order.pdf', pdfOf(['Work order 31877', 'hours go to the ledger every night']));
+  await drop(id, 'scan.pdf', pdfOf([]));
+  await call('POST', `/${id}/read`);
+  const read = await rested(id);
+  assert.equal(read.failure, null);
+  assert.deepEqual(read.facts.map(fact => fact.evidence), [[{ path: 'work-order.pdf', quote: 'hours go to the ledger every night' }]]);
+  assert.deepEqual(read.unread.map(({ path }) => path), ['scan.pdf']);
+  assert.match(read.unread[0].why, /no text to select/);
+});
+
+test('questions that say the same become one, few are heavy, and a point stands in one list', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  const ask = (text: string, proposal: string) => ({ ask: text, why: 'It decides the screens.', proposal, options: [proposal.toUpperCase(), 'Something else'], weight: 'high', evidence: [] });
+  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object,
+    hidden: [{ what: 'Client portal', why: 'It was named', evidence: [] }, { what: 'Hours to the ledger', why: 'It was said', evidence: [] }], setAside: [{ what: 'The client portal', why: 'It is for later', evidence: [] }],
+    questions: [ask('What happens when a technician has no photo app?', 'They add the photo later'), ask('What happens when a technician has no signature app?', 'They add the signature later'), ask('Who may change the price of a visit?', 'Only the lead'), ask('Who may change the time of a visit?', 'Every planner'), ask('Which ledger is it?', 'The one they use now'), ask('Is there an app for the road?', 'No, the browser'), ask('How long are visits kept?', 'Seven years')] });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  const { questions, essence } = await rested(id);
+  assert.equal(questions.length, 6);
+  assert.match(questions[0].why, /no signature app\?$/, 'what was put together is still named');
+  assert.deepEqual(questions.map(question => question.weight), ['high', 'high', 'high', 'high', 'normal', 'normal']);
+  assert.deepEqual(questions[0].options, ['Something else']);
+  assert.deepEqual(essence!.hidden.map(entry => entry.what), ['Hours to the ledger']);
+  assert.deepEqual(essence!.setAside.map(entry => entry.what), ['The client portal']);
+});
+
+test('texts are alike by the words they share', () => {
+  assert.equal(alike('Rights per role', 'rights, per role!'), 1);
+  assert(alike('Rights per role', 'Rights per region') < 0.6);
+  assert.equal(alike('', ''), 0);
 });

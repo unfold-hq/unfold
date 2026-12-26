@@ -38,6 +38,8 @@ Chosen option: **Unfold calls a model itself**, as it does for the [tripwire](..
 5. **A person approves a version.** A change makes a new version that nobody has approved yet. A different answer marks the Stories that lean on it, and does not rewrite them.
 6. **No money in a prompt.** The model names a kind and a size next to the other Stories, never hours, a rate or a budget. The amount is [computed](../operations/estimates.md) from the agency's finished work.
 7. **A restart stops.** Work that was running when Unfold stopped ends with a message and a button, and is never asked again by itself.
+8. **A PDF the model refuses becomes text.** Many models an agency hosts take no PDF. Unfold then reads the selectable text itself with [`unpdf`](https://github.com/unjs/unpdf), pinned as a runtime dependency under the policy of [ADR 0036](0036-the-agent-host-speaks-websocket-through-ws.md). It is MIT-licensed, has no dependencies and carries a build of Mozilla's PDF.js. A parser of our own would fail on the fonts real documents use, and a program such as `pdftotext` is not in the image. Only `src/refinement/pdf-worker.ts` imports it, in a thread without the environment, with 256 MiB and 30 seconds, because clients send the files. A scan has no text and is listed as unread.
+9. **What a small model repeats is put together.** Questions that say almost the same, with almost the same proposal, become one. At most four are heavy, because every heavy question keeps Stories outside the expected amount. A point the model lists as hidden work and as set aside stays set aside, where a person can put it back.
 
 ### Consequences
 
@@ -48,7 +50,7 @@ Chosen option: **Unfold calls a model itself**, as it does for the [tripwire](..
 
 ### Confirmation
 
-`test/refinement.test.ts` runs the whole way against an endpoint that answers as a gateway does: made-up quotes are dropped, versions and approval, rights between Tenants, a failing Epic, a restart, and an endpoint that refuses a JSON schema.
+`test/refinement.test.ts` runs the whole way against an endpoint that answers as a gateway does: made-up quotes are dropped, versions and approval, rights between Tenants, a failing Epic, a restart, an endpoint that refuses a JSON schema, and one that refuses a PDF.
 
 ## Pros and Cons of the Options
 
