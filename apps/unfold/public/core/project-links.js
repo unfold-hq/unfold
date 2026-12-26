@@ -25,12 +25,19 @@ const listLooks = {
   paused: { tone: 'neutral', label: 'Paused' },
 };
 
-const linkRow = ({ name, look, remove }) => `<li class="project-link"><span class="project-link-name">${escape(name)}</span>${badge({ ...look, size: 'sm' })}${remove}</li>`;
+const linkRow = ({ name, look, remove, more = '' }) => `<li class="project-link"><span class="project-link-name">${escape(name)}</span>${badge({ ...look, size: 'sm' })}${remove}${more}</li>`;
 const addLink = (label, href) => button({ label, icon: 'plus', size: 'sm', variant: 'ghost', href });
+
+/** Whether commits on a repository name the page of the session that made them, for whoever may change that; everybody who reads the repository then sees the address of this Unfold. */
+function sessionLinksChoice({ key, name, sessionLinks }, index) {
+  if (typeof sessionLinks !== 'boolean') return '';
+  const id = `project-session-links-${index}`;
+  return `<label class="project-check project-link-choice"><input type="checkbox" id="${id}" name="session-links" value="${escape(key)}" data-name="${escape(name)}"${sessionLinks ? ' checked' : ''} aria-describedby="${id}-hint"><span>Link commits to Unfold</span></label><p class="field-hint project-link-choice" id="${id}-hint">Commits and pull requests of sessions linked to Unfold name their page here. Everyone who can read the repository sees that address.</p>`;
+}
 
 function codeLinks(project, { repositories, lists, manage }, mayEditProject) {
   const mayEdit = mayEditProject && (manage || !lists.length);
-  const rows = repositories.map((entry, index) => linkRow({ name: entry.name, look: repositoryLooks[entry.state], remove: mayEdit && (index || !lists.length) ? iconButton({ icon: 'x', label: `Take ${entry.name} off this project`, size: 'xs', action: 'project-repository-remove', data: { key: entry.key, name: entry.name } }) : '' })).join('');
+  const rows = repositories.map((entry, index) => linkRow({ name: entry.name, look: repositoryLooks[entry.state], remove: mayEdit && (index || !lists.length) ? iconButton({ icon: 'x', label: `Take ${entry.name} off this project`, size: 'xs', action: 'project-repository-remove', data: { key: entry.key, name: entry.name } }) : '', more: mayEditProject && manage ? sessionLinksChoice(entry, index) : '' })).join('');
   return `<h3 class="project-links-title">Code</h3>${rows ? `<ul class="project-links">${rows}</ul>` : '<p class="meta">Any ready repository.</p>'}${mayEdit ? addLink('Add a repository', `#projects/${project.id}/code`) : ''}`;
 }
 

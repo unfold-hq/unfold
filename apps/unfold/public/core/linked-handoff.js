@@ -2,6 +2,7 @@ import { escape } from './dom.js';
 import { button, callout, card, foldCard, stat } from './ui.js';
 import { compactCount, money, plural } from './format.js';
 import { icon } from './icons.js';
+import { harnessName, linkedHow, sessionTitle } from './linked-sessions.js';
 import { briefFacts } from '../start.js';
 
 const closedStates = new Set(['done', 'withdrawn']);
@@ -70,20 +71,37 @@ export function workCost(detail, linked) {
   return { ploegUsd, sessionsUsd, sessions: all.length, priced: priced.length, untracked: all.length - sessions.length, hidden: sessions.length - seen.length, unknown: seen.length - priced.length };
 }
 
+/** What one linked session's row says for its cost: its estimate, or why there is none to show. */
+function sessionCost(session) {
+  if ((session.harness ?? 'claude-code') !== 'claude-code') return `<span class="meta">${escape(harnessName(session.harness))} reports no cost</span>`;
+  const estimate = sessionEstimate(session);
+  if (estimate !== null) return `<span class="linked-cost-amount">≈ ${escape(money(estimate))}</span>`;
+  return `<span class="meta">${session.telemetry || session.recordedUsage ? 'Sent no cost' : 'Only its owner and administrators see the cost'}</span>`;
+}
+
+function sessionCostRow(session, workItemId) {
+  const how = session.workItems?.find(entry => entry.id === String(workItemId));
+  const others = (session.workItems?.length ?? 0) - (how ? 1 : 0);
+  const facts = [
+    `${harnessName(session.harness ?? 'claude-code')}${session.mine ? ' · you' : session.ownerName ? ` · ${session.ownerName}` : ''}`,
+    how ? how.how === 'mention' ? 'linked because a prompt named it' : `linked ${linkedHow(how)}` : '',
+    others > 0 ? `also linked to ${plural(others, 'other Work Item')}` : '',
+  ].filter(Boolean).join(' · ');
+  return `<li class="linked-session-row"><div class="linked-session-text"><a class="work-inline-link" href="#linked-session/${escape(encodeURIComponent(session.id))}">${escape(sessionTitle(session))}${icon('arrow')}</a><p class="meta">${escape(facts)}</p></div>${sessionCost(session)}</li>`;
+}
+
+/** What the agents of a Work Item cost, and apart from it each linked session with its estimate, which covers the whole session and is no part of that cost. */
 function costMarkup(detail, linked) {
   if (!linked?.sessions?.length || detail.demo) return '';
   const cost = workCost(detail, linked);
-  const notes = [
-    cost.hidden ? `The cost of ${plural(cost.hidden, 'linked session')} is not counted: only ${cost.hidden === 1 ? 'its owner' : 'their owners'} and administrators see it.` : '',
-    cost.unknown ? `${plural(cost.unknown, 'session')} sent no cost to the telemetry store.` : '',
-    cost.untracked ? `${plural(cost.untracked, 'linked session')} ran in OpenCode, Codex or an ACP editor, which report no cost. Only Claude Code sessions are counted.` : '',
-  ].filter(Boolean).map(text => `<p class="meta">${escape(text)}</p>`).join('');
-  return `<div class="stat-row linked-cost-stats">${[
-    stat({ label: 'Ploeg, metered', value: money(cost.ploegUsd), detail: `${plural(detail.shifts?.length || (detail.item?.latestShift ? 1 : 0), 'attempt')}, as the model gateway metered them`, icon: 'layers' }),
+  const attempts = detail.shifts?.length || (detail.item?.latestShift ? 1 : 0);
+  const tiles = [
+    stat({ label: 'Cost of this work', value: money(cost.ploegUsd), detail: `What the models of Ploeg’s agents cost, over ${plural(attempts, 'attempt')}.`, icon: 'layers' }),
     ploegBillableStat(linked.usage?.ploegRuns),
-    stat({ label: 'Linked sessions, estimated', value: cost.sessionsUsd === null ? 'Not visible' : `≈ ${money(cost.sessionsUsd)}`, detail: 'API-price estimate. A Claude plan is not billed this.', icon: 'bot', quiet: cost.sessionsUsd === null }),
     linkedBillableStat(linked.usage?.linkedSessions),
-  ].join('')}</div>${notes}`;
+  ].join('');
+  const what = cost.priced ? '<p class="meta">Not part of the cost above. Each amount is what the whole session would cost at API prices, with everything else it did. A Claude plan is not billed this.</p>' : '<p class="meta">Not part of the cost above.</p>';
+  return `<div class="stat-row linked-cost-stats">${tiles}</div><div class="linked-cost-sessions"><h3 class="field-label">Sessions people linked to this work</h3>${what}<ul class="linked-session-list">${linked.sessions.map(session => sessionCostRow(session, detail.item.id)).join('')}</ul></div>`;
 }
 
 const marked = usage => usage && amount(usage.billableUsd) && usage.markupPercent && usage.markupPercent !== '0';
@@ -140,16 +158,17 @@ function takeOverMarkup(detail, model) {
 }
 
 /**
- * The Work Item page's "Your Claude Code" card: the total cost with linked sessions, Start in my Claude, and Continue
- * in my Claude Code. With `openSections` it folds to one line, unless a linked session costs something or a Run waits
+ * The Work Item page's "Your Claude Code" card: what the work cost and the linked sessions beside it, Start in my
+ * Claude, and Continue in my Claude Code. With a cost it is called "Cost and Claude Code". With `openSections` it folds to one line, unless a linked session costs something or a Run waits
  * for the person.
  */
 export function linkedWorkMarkup(detail, model = {}) {
-  const news = [costMarkup(detail, model.linkedSessions), startInClaudeMarkup(detail, model)].filter(Boolean).join('');
+  const cost = costMarkup(detail, model.linkedSessions);
+  const news = [cost, startInClaudeMarkup(detail, model)].filter(Boolean).join('');
   const takeOver = takeOverMarkup(detail, model);
-  const body = `${news}${takeOver}`;
+  const body = news || takeOver ? `<div class="linked-handoff">${news}${takeOver}</div>` : '';
   if (body && !news && model.openSections) return foldCard({ id: 'work-linked-handoff', title: 'Your Claude Code', icon: 'terminal', note: 'Continue this work yourself', body, open: model.openSections.has('work-linked-handoff') });
-  return body ? card({ id: 'work-linked-handoff', title: 'Your Claude Code', subtitle: 'Cost and work between your own agent sessions and Ploeg.', icon: 'terminal', body, region: true }) : '';
+  return body ? card({ id: 'work-linked-handoff', title: cost ? 'Cost and Claude Code' : 'Your Claude Code', subtitle: cost ? '' : 'Continue this work yourself', icon: 'terminal', body, region: true }) : '';
 }
 
 /** The stat row of a person's own sessions over a window, from `GET /api/linked-sessions/digest`. */
