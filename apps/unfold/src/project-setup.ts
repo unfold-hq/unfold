@@ -31,9 +31,10 @@ export type SetupOptions = { demo: boolean; manage: boolean; tenants: string[]; 
  * Where one repository of a project stands: `ready`, `needs_guide` when only AGENTS.md is missing, `preparing` while an
  * agent writes it, `review` while its pull request waits for a person, `stopped` when that agent needs one, `not_ready`
  * for anything Ploeg offers no repair for, `unread` while its `forge` does not say how it is, `disconnected` when the
- * account behind it no longer works, or `unknown` when Ploeg does not list it.
+ * account behind it no longer works, or `unknown` when Ploeg does not list it. `sessionLinks` says whether the commits
+ * of Linked Sessions there name their page, null where the project page cannot change that.
  */
-export type RepositoryStanding = { key: string; name: string; forge: string; state: 'ready' | 'needs_guide' | 'preparing' | 'review' | 'stopped' | 'not_ready' | 'unread' | 'disconnected' | 'unknown'; reason: string; pullRequestUrl: string; workItemId: string };
+export type RepositoryStanding = { key: string; name: string; forge: string; state: 'ready' | 'needs_guide' | 'preparing' | 'review' | 'stopped' | 'not_ready' | 'unread' | 'disconnected' | 'unknown'; reason: string; pullRequestUrl: string; workItemId: string; sessionLinks: boolean | null };
 /** One List of a project: `waiting` until its repository is ready and a person links it, else how its binding fares. */
 export type ListStanding = { id: string; list: string; connection: string; name: string; member: string; repository: string; agent?: string; state: 'waiting' | 'works' | 'attention' | 'stopped' | 'paused'; text: string; action: ChecklistLine['action'] | null };
 /** What a project is connected to, read from Ploeg now. `manage` says whether the reader may change that: an administrator, or a Maintainer of every repository of the project; `own` is how a reader who may not stands at the forge of those repositories, where its Maintainers may change it. `guideUsd` is the most an agent of the Team may spend on writing a repository's AGENTS.md. */
@@ -59,7 +60,7 @@ type Sources = {
   repositoriesOf(tenant: string): Pick<Repository, 'url' | 'baseBranch'>[];
   sources(): { id: string; name: string; connection: string; project: string; clientProject?: string; binding?: { team: string; state: string } }[];
   placeSource(user: User, sourceId: string, project: ClientProject): unknown;
-  repositories: { repositories(): { id: string; key: string; tenant: string; name: string; ploeg?: { target: string } }[]; grant(user: User, id: string, project: ClientProject): void; revoke(user: User, project: ClientProject, id?: string): void };
+  repositories: { repositories(): { id: string; key: string; tenant: string; name: string; ploeg?: { target: string }; sessionLinks?: true }[]; linkSessions(user: User, id: string, on: boolean): void; grant(user: User, id: string, project: ClientProject): void; revoke(user: User, project: ClientProject, id?: string): void };
 };
 type Ploeg = { isDemo: boolean; connections(user: User, fresh?: boolean): Promise<PloegConnections>; routing(user: User, fresh?: boolean): Promise<{ all: PloegTeam[] }>; teams(user: User): Promise<PloegTeam[]> };
 /** A project somebody set going that has had no work yet, with what its page needs to name the next step. */
@@ -334,7 +335,7 @@ export class ProjectSetup {
 
   private async repositoryStanding(user: User, key: string, repositories: PloegConnectionRepository[] | null, invalid?: PloegWorkTarget): Promise<RepositoryStanding> {
     const found = repositories?.find(entry => entry.key === key);
-    const at = (state: RepositoryStanding['state'], more: Partial<RepositoryStanding> = {}): RepositoryStanding => ({ key, name: found ? named(found) : key, forge: found?.forge ?? '', state, reason: '', pullRequestUrl: '', workItemId: '', ...more });
+    const at = (state: RepositoryStanding['state'], more: Partial<RepositoryStanding> = {}): RepositoryStanding => ({ key, name: found ? named(found) : key, forge: found?.forge ?? '', state, reason: '', pullRequestUrl: '', workItemId: '', sessionLinks: this.sessionLinks(key), ...more });
     if (!found && invalid?.invalidReason === 'connection_unusable') return at('disconnected', { name: invalid.repository });
     if (!found && invalid) return at('not_ready', { name: invalid.repository, reason: unusable[invalid.invalidReason ?? ''] ?? '' });
     if (!found) return at('unknown', { reason: repositories ? 'Ploeg does not list this repository any more.' : 'Ploeg did not answer.' });
@@ -372,6 +373,19 @@ export class ProjectSetup {
     this.options.desk.change(user, id, { targets: targets.filter(entry => entry !== key) });
     for (const stored of this.stored(key)) this.options.links.repositories.revoke(user, project, stored.id);
     return this.outcome(user, id, () => this.linkAgain(person, id, lists));
+  }
+
+  /** Lets the commits of Linked Sessions on a repository of the project name their page in Unfold, or keeps that address out. Everybody who reads the repository then sees it, so only an administrator or a Maintainer of the repository chooses this. */
+  async linkSessions(user: User, id: string, key: string, input: Record<string, unknown>): Promise<SetupOutcome> {
+    const project = this.options.desk.editableProject(user, id);
+    const { sessionLinks } = input;
+    if (typeof sessionLinks !== 'boolean') return invalid('Send {sessionLinks: true} or {sessionLinks: false}.');
+    if (!project.targets?.includes(key)) throw new TaskError(404, 'repository_not_found', 'This project does not name that repository. Reload the page.');
+    const person = await this.admitHome(user, project.tenant, [{ key }]);
+    if (this.sessionLinks(key) === null) throw new TaskError(409, 'repository_read_only', 'This repository is in the server configuration, so this is chosen there with sessionLinks.');
+    for (const stored of this.stored(key)) this.options.links.repositories.linkSessions(person, stored.id, sessionLinks);
+    await this.options.joinRepositories();
+    return this.outcome(user, id, async () => {});
   }
 
   /** Links a List to a project, or the Lists that wait on it when the input names none. */
@@ -480,6 +494,11 @@ export class ProjectSetup {
 
   private stored(key: string) { return this.options.links.repositories.repositories().filter(entry => entry.tenant === defaultTenant && entry.ploeg?.target === key); }
 
+  private sessionLinks(key: string): boolean | null {
+    const stored = this.stored(key);
+    return stored.length ? stored.every(entry => entry.sessionLinks === true) : null;
+  }
+
   private grant(user: User, project: ClientProject, key: string): void {
     if (project.tenant !== defaultTenant) return;
     for (const stored of this.stored(key)) if (this.options.steps.connects(user, [stored.key])) this.options.links.repositories.grant(user, stored.id, project);
@@ -566,7 +585,8 @@ export async function projectSetupRoute(setup: ProjectSetup, { method, path, use
   const repositories = repositoriesRoute.exec(path);
   if (repositories) { only('POST', 'Add a repository to a project with POST.'); return { status: 200, body: await setup.addRepository(user, repositories[1], await body()) }; }
   const repository = repositoryRoute.exec(path);
-  if (repository) { only('DELETE', 'Take a repository off a project with DELETE.'); return { status: 200, body: await setup.removeRepository(user, repository[1], repository[2]) }; }
+  if (repository && method === 'PATCH') return { status: 200, body: await setup.linkSessions(user, repository[1], repository[2], await body()) };
+  if (repository) { only('DELETE', 'Take a repository off a project with DELETE, or change it with PATCH.'); return { status: 200, body: await setup.removeRepository(user, repository[1], repository[2]) }; }
   const lists = listsRoute.exec(path);
   if (lists) { only('POST', 'Add a List to a project with POST.'); return { status: 200, body: await setup.addList(user, lists[1], await body()) }; }
   const list = listRoute.exec(path);

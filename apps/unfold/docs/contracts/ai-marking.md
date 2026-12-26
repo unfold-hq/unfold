@@ -28,7 +28,7 @@ repositories:
     sessionLinks: true
 ```
 
-Unfold compares the host and path of the repository the session reports with that `url`. For a repository without the setting, and for one Unfold does not know, the start-up text gives the marking without the address and asks the session to keep the address out of commits, pull requests and comments. A repository somebody added on screen has no such setting yet, so it counts as not chosen.
+Unfold compares the host and path of the repository the session reports with that `url`. For a repository without the setting, and for one Unfold does not know, the start-up text gives the marking without the address and asks the session to keep the address out of commits, pull requests and comments. For a repository somebody added on screen, an administrator or a Maintainer of it turns on **Link commits to Unfold** under **Connected** on the page of its project.
 
 The setting covers Linked Sessions only. A change the trusted publisher delivers still names its session in the commit and the pull request.
 

@@ -3289,6 +3289,33 @@ paths:
     parameters:
       - $ref: '#/components/parameters/ClientProjectId'
       - { name: targetKey, in: path, required: true, description: 'The key of the repository in Ploeg.', schema: { type: string }, example: website }
+    patch:
+      tags: [Tasks]
+      operationId: changeClientProjectRepository
+      summary: 'Choose whether commits on a repository link to Unfold'
+      description: 'For a repository added from the screen: whether the commits and pull requests of Linked Sessions there name their page in Unfold. It holds for the repository, so for every project that names it. Everyone who can read the repository sees the address, so only an administrator, or a Maintainer of it on GitLab, chooses this. 409 `repository_read_only` for a repository of the server configuration.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [sessionLinks], properties: { sessionLinks: { type: boolean } } }
+      responses:
+        '200':
+          description: '`{project, links, problem}`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectOutcome' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
     delete:
       tags: [Tasks]
       operationId: removeClientProjectRepository
@@ -12527,7 +12554,7 @@ components:
           type: array
           items:
             type: object
-            required: [key, name, forge, state, reason, pullRequestUrl, workItemId]
+            required: [key, name, forge, state, reason, pullRequestUrl, workItemId, sessionLinks]
             properties:
               key: { type: string }
               name: { type: string }
@@ -12536,6 +12563,7 @@ components:
               reason: { type: string }
               pullRequestUrl: { type: string, description: 'The pull request that adds AGENTS.md while it waits for a person, or empty.' }
               workItemId: { type: string }
+              sessionLinks: { type: [boolean, 'null'], description: 'Whether the commits and pull requests of Linked Sessions there name their page in Unfold; null for a repository of the server configuration, where `repositories[].sessionLinks` says it.' }
         lists:
           type: array
           items:
