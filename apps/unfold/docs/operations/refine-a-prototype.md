@@ -127,6 +127,8 @@ When Unfold restarts while a model is reading or writing, it goes on by itself a
 
 When the model fails or cannot be reached, Unfold asks the same question again up to five times, with longer pauses in between, for a little over two minutes. The page says so and counts down to the next try. After that it stops with a message, and **Go on** picks up where it was. When the model breaks on a question with a PDF or picture, without saying that it is busy or down, Unfold asks only twice more, because the file may be the reason. When the model takes no more questions at once, because several people read at the same time or `parallel` is set higher than the key allows, a question waits its turn. Unfold waits about a minute at a time and says the model is busy only after the third refusal with nothing running. A gateway with a spending limit sets money aside for every answer that is still being written. When it refuses for money while other answers run, Unfold waits until one is done and asks again. It says the money is used up only when nothing runs and the gateway refuses twice. What was read and written stays, and **Go on** works again once there is room.
 
+Some models start to repeat the same words and would go on until their room is used up. Unfold breaks such an answer off and asks once more. When the second answer repeats itself too, that question counts as failed.
+
 A model that refuses a PDF gets its text instead, taken out by Unfold. A picture it refuses is named on the page as not read.
 
 Some open models mix a word in Chinese, Korean or another script into a text. Unfold compares with the letters in your material and in what you typed, and lets the model write those texts again. A text that is still wrong is asked once more by itself.

@@ -9,7 +9,7 @@ import { languageOf } from '../src/refinement/language.ts';
 import { excerpt, Refiner, type RefinerSettings } from '../src/refinement/refiner.ts';
 import { pagePaths } from '../src/refinement/pages.ts';
 import { foreignTo, spotsIn } from '../src/refinement/letters.ts';
-import { loggedReason, StructuredModel, type StructuredAnswer } from '../src/refinement/model.ts';
+import { loggedReason, StructuredModel, type StructuredAnswer, repeatsItself } from '../src/refinement/model.ts';
 import { RefinementDesk } from '../src/refinement/desk.ts';
 import { RefinementStore } from '../src/refinement/store.ts';
 import type { Refinement, StorySheet } from '../src/refinement/types.ts';
@@ -878,6 +878,53 @@ test('a question asks for the room it needs, and for all of it when the answer w
   rooms.length = 0;
   await assert.rejects(new StructuredModel(roomy, { fetch: short }).ask({ name: 'outline', system: '', parts: [{ text: 'x' }], schema: {} }), { code: 'cut_off' });
   assert.deepEqual(rooms, [64_000]);
+});
+
+test('a question that says what it needs gets twice that once, unless the model thinks first', async () => {
+  const roomy = { ...settings('http://model.example'), outputTokens: 64_000 };
+  const question = { name: 'quotes', system: '', parts: [{ text: 'x' }], schema: {}, room: 500 };
+  const rooms: number[] = [];
+  const cut = (message: object): typeof fetch => async (_url, init) => {
+    rooms.push(JSON.parse(String(init?.body)).max_tokens);
+    return Response.json({ choices: [{ message: { content: `{"quotes":[{"quote":"${'long '.repeat(1000)}`, ...message }, finish_reason: 'length' }] });
+  };
+  await assert.rejects(new StructuredModel(roomy, { fetch: cut({}) }).ask(question), { code: 'cut_off' });
+  assert.deepEqual(rooms.splice(0), [500, 1000]);
+  const thinking = new StructuredModel(roomy, { fetch: cut({ reasoning_content: 'Let me see' }) });
+  await assert.rejects(thinking.ask(question), { code: 'cut_off' });
+  assert.deepEqual(rooms.splice(0), [500, 64_000]);
+  await assert.rejects(thinking.ask(question), { code: 'cut_off' });
+  assert.deepEqual(rooms.splice(0), [16_000, 64_000], 'a model that thought once keeps its room');
+  await assert.rejects(new StructuredModel(roomy, { fetch: cut({ content: '' }) }).ask(question), { code: 'cut_off' });
+  assert.deepEqual(rooms.splice(0), [500, 64_000], 'room that went to no text went to thinking');
+  await assert.rejects(new StructuredModel({ ...roomy, effort: 'high' }, { fetch: cut({}) }).ask(question), { code: 'cut_off' });
+  assert.deepEqual(rooms, [16_000, 64_000]);
+});
+
+test('an answer that keeps repeating itself is broken off and asked for once more', async () => {
+  let asked = 0, closed = 0, sent = 0;
+  const endless = (field: string) => new Response(new ReadableStream({
+    pull(controller) { sent += 1; controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { [field]: 'the van goes out and the van comes back, ' } }] })}\n\n`)); },
+    cancel() { closed += 1; },
+  }), { headers: { 'content-type': 'text/event-stream' } });
+  const good = () => Response.json({ choices: [{ message: { content: '{"quotes":[]}' }, finish_reason: 'stop' }] });
+  const question = { name: 'quotes', system: '', parts: [{ text: 'x' }], schema: {} };
+  for (const field of ['content', 'reasoning_content']) {
+    asked = 0; closed = 0; sent = 0;
+    const model = new StructuredModel(settings('http://model.example'), { fetch: async () => (asked += 1) === 1 ? endless(field) : good() });
+    assert.deepEqual((await model.ask(question)).value, { quotes: [] });
+    assert.deepEqual([asked, closed], [2, 1], 'the first answer is closed, so the model stops writing');
+    assert(sent < 60);
+  }
+  await assert.rejects(new StructuredModel(settings('http://model.example'), { fetch: async () => endless('content') }).ask(question), { code: 'bad_reply' });
+});
+
+test('a list whose entries look alike does not count as repeating', () => {
+  const list = (count: number, pretty?: number) => JSON.stringify({ points: Array.from({ length: count }, (_, index) => ({ number: String(index + 1), story: '', epic: 'new', quote: '' })) }, null, pretty);
+  assert.equal(repeatsItself(list(200)), false);
+  assert.equal(repeatsItself(list(200, 2)), false);
+  assert.equal(repeatsItself(`${list(3)}${'\n'.repeat(1300)}`), true);
+  assert.equal(repeatsItself(`${list(3)}${'and so on, '.repeat(30)}`), false);
 });
 
 test('the prototype stands next to what was said where both have words, with the way to its question', () => {

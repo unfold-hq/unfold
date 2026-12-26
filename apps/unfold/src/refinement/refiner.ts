@@ -325,7 +325,7 @@ export class Refiner {
   private async respelled(spots: Spot[], wrong: (text: string) => boolean, signal?: AbortSignal): Promise<Spot[]> {
     const left = new Set(spots);
     try {
-      const answer = await this.askAs({ name: 'spelling', system: spellingPrompt(this.language), schema: spellingSchema, signal, parts: [{ text: spots.map(({ text }, index) => `${index + 1}. ${JSON.stringify(text)}`).join('\n') }] });
+      const answer = await this.askAs({ name: 'spelling', system: spellingPrompt(this.language), schema: spellingSchema, signal, room: 200 + spots.reduce((sum, { text }) => sum + text.length + 30, 0), parts: [{ text: spots.map(({ text }, index) => `${index + 1}. ${JSON.stringify(text)}`).join('\n') }] });
       for (const entry of entries(answer.texts, spots.length)) {
         const spot = spots[Number(entry.number) - 1], text = words(entry.text, 1500);
         if (spot && text && !wrong(text)) { spot.put(text); left.delete(spot); }
@@ -374,7 +374,7 @@ export class Refiner {
       sources.heard(file.path, text);
       return text;
     };
-    const askFacts = async (file: SourceFile, label: string, part: ModelPart) => entries((await this.askOnce({ name: 'facts', system: factsPrompt(refinement.language), schema: factsSchema, signal, parts: [{ text: `${about}\n\nThe piece: ${file.path}${label}` }, part], onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); } })).facts, 80);
+    const askFacts = async (file: SourceFile, label: string, part: ModelPart) => entries((await this.askOnce({ name: 'facts', system: factsPrompt(refinement.language), schema: factsSchema, signal, ...('text' in part ? { room: 1500 + Math.ceil(part.text.length / 2) } : {}), parts: [{ text: `${about}\n\nThe piece: ${file.path}${label}` }, part], onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); } })).facts, 80);
     const factsIn = async ({ file, label, part }: typeof parts[number]) => {
       try { return await askFacts(file, label, part); }
       catch (error) {
@@ -387,7 +387,7 @@ export class Refiner {
     const baseless = new Map<string, string[]>();
     const wordsFor = async ({ file, label, part }: typeof parts[number], points: string[]): Promise<Map<number, string>> => {
       try {
-        const answer = await this.askOnce({ name: 'quotes', system: quotesPrompt, schema: quotesSchema, signal, parts: [{ text: `The points:\n${points.map((says, index) => `${index + 1}. ${says}`).join('\n')}\n\nThe piece: ${file.path}${label}` }, part] });
+        const answer = await this.askOnce({ name: 'quotes', system: quotesPrompt, schema: quotesSchema, signal, room: 200 + 150 * points.length, parts: [{ text: `The points:\n${points.map((says, index) => `${index + 1}. ${says}`).join('\n')}\n\nThe piece: ${file.path}${label}` }, part] });
         return new Map(entries(answer.quotes, points.length * 2).map((entry): [number, string] => [Number(entry.number) - 1, verbatim(entry.quote, 300)]).filter(([, quote]) => sources.has(file.path, quote)));
       } catch (error) {
         if (!(error instanceof ModelError) || error.code === 'stopped') throw error;
@@ -473,7 +473,7 @@ export class Refiner {
     progress({ step: 'pages', latest: '' });
     const groups = Array.from({ length: Math.ceil(left.length / pagesAtOnce) }, (_, index) => left.slice(index * pagesAtOnce, (index + 1) * pagesAtOnce));
     const answers = await together(groups, this.settings.parallel, async group => entries((await this.askOnce({
-      name: 'pages', system: pagesPrompt(language), schema: pagesSchema(group.map(page => page.path), found.screens.map(screen => screen.id)), signal,
+      name: 'pages', system: pagesPrompt(language), schema: pagesSchema(group.map(page => page.path), found.screens.map(screen => screen.id)), signal, room: 500 + 250 * group.length,
       parts: [{ text: [about, essenceText(found), layOut(group, Math.min(partChars, this.settings.readChars)).text, `The pages without a place:\n${group.map(page => page.path).join('\n')}`].join('\n\n') }],
       onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
     })).pages, pagesAtOnce * 2));
@@ -585,7 +585,7 @@ export class Refiner {
     let value: Json;
     try {
       value = await this.ask({
-        name: 'placing', system: placingPrompt(refinement.language), schema: placingSchema(missing.map(point => point.id), epics.map(epic => epic.id)), signal,
+        name: 'placing', system: placingPrompt(refinement.language), schema: placingSchema(missing.map(point => point.id), epics.map(epic => epic.id)), signal, room: 500 + 250 * missing.length,
         parts: [{ text: [essenceText(essence), `The whole division:\n${divisionText(epics, stories)}`, leftOut.length ? `Left out, because they are about something that was set aside:\n${leftOut.map(story => `- ${story.title}`).join('\n')}` : '', `Points without a Story:\n${missing.map(({ id, what }) => `- ${id} ${what}`).join('\n')}`].filter(Boolean).join('\n\n') }],
         onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
       });
