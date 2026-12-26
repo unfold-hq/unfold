@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { alike, asideExactly, asideOf, corePoints, gaps, pointsToDeliver, quotePlace } from '../../public/core/refine-scope.js';
-import { foreignTo, spotsIn } from './letters.ts';
+import { foreignTo, spotsIn, type Spot } from './letters.ts';
 import { pagePaths } from './pages.ts';
 import { pdfText } from './pdf.ts';
 import { ModelError, type ModelPart, type ModelUse, type ModelWait, type StructuredModel } from './model.ts';
-import { aboutText, answersText, divisionText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, joiningPrompt, joiningSchema, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, pagesPrompt, pagesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
+import { aboutText, answersText, divisionText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, joiningPrompt, joiningSchema, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, pagesPrompt, pagesSchema, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
 import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story, type Wish } from './types.ts';
 
 /** Data a Story counts on and no Story fills in, with the check that fills it in: on an existing Story, or as a Story of its own. */
@@ -15,6 +15,7 @@ export type WorkedWish = Pick<Wish, 'title' | 'question' | 'options' | 'already'
 export type SourceFile = { path: string; origin: MaterialOrigin; kind: MaterialKind; mediaType: string; content: Buffer };
 const worthTelling = 5_000;
 const spotsAtOnce = 60;
+const spotsAlone = 10;
 
 /** How far a piece of model work is. `latest` is the last thing the model wrote down. */
 export type Progress = (state: { step?: string; done?: number; of?: number; latest?: string }) => void;
@@ -257,8 +258,10 @@ export class Refiner {
   private readonly asked = new Map<symbol, ModelWait | null>();
   private told: string | undefined;
   private readonly language: string;
+  private readonly clientWords?: () => string[];
+  private foreign?: (text: string) => boolean;
 
-  constructor(model: Pick<StructuredModel, 'ask' | 'model'>, settings: RefinerSettings, used: (use: ModelUse) => void, answers: PieceAnswers = { get: () => undefined, keep: () => {} }, waits: (waiting: ModelWait | undefined) => void = () => {}, language = 'en') { this.model = model; this.settings = settings; this.used = used; this.answers = answers; this.waits = waits; this.language = language; }
+  constructor(model: Pick<StructuredModel, 'ask' | 'model'>, settings: RefinerSettings, used: (use: ModelUse) => void, answers: PieceAnswers = { get: () => undefined, keep: () => {} }, waits: (waiting: ModelWait | undefined) => void = () => {}, language = 'en', clientWords?: () => string[]) { this.clientWords = clientWords; this.model = model; this.settings = settings; this.used = used; this.answers = answers; this.waits = waits; this.language = language; }
 
   private async askOnce(question: Parameters<StructuredModel['ask']>[0]): Promise<Json> {
     const key = this.digest(question);
@@ -282,18 +285,27 @@ export class Refiner {
 
   private async spelled({ parts, signal }: Parameters<StructuredModel['ask']>[0], value: Json): Promise<Json> {
     if (parts.some(part => !('text' in part))) return value;
-    const foreign = foreignTo(parts.map(part => 'text' in part ? part.text : ''));
-    const spots = spotsIn(value, foreign).slice(0, spotsAtOnce);
+    const foreign = this.foreign ??= this.clientWords && foreignTo(this.clientWords());
+    const wrong = foreign ?? foreignTo(parts.map(part => 'text' in part ? part.text : ''));
+    const spots = spotsIn(value, wrong).slice(0, spotsAtOnce);
     if (!spots.length) return value;
     console.error(JSON.stringify({ level: 'warn', event: 'refiner.foreign_letters', model: this.model.model, texts: spots.length }));
+    const left = await this.respelled(spots, wrong, signal);
+    for (const result of await together(left.slice(0, spotsAlone), this.settings.parallel, spot => this.respelled([spot], wrong, signal))) if (result.status === 'rejected') throw result.reason;
+    return value;
+  }
+
+  /** Has the model write texts again and gives back the ones that are not right yet. */
+  private async respelled(spots: Spot[], wrong: (text: string) => boolean, signal?: AbortSignal): Promise<Spot[]> {
+    const left = new Set(spots);
     try {
       const answer = await this.askAs({ name: 'spelling', system: spellingPrompt(this.language), schema: spellingSchema, signal, parts: [{ text: spots.map(({ text }, index) => `${index + 1}. ${JSON.stringify(text)}`).join('\n') }] });
       for (const entry of entries(answer.texts, spots.length)) {
         const spot = spots[Number(entry.number) - 1], text = words(entry.text, 1500);
-        if (spot && text && !foreign(text)) spot.put(text);
+        if (spot && text && !wrong(text)) { spot.put(text); left.delete(spot); }
       }
     } catch (error) { if (!(error instanceof ModelError) || error.code === 'stopped') throw error; }
-    return value;
+    return [...left];
   }
 
   private async askAs(question: Parameters<StructuredModel['ask']>[0]): Promise<Json> {
@@ -346,15 +358,29 @@ export class Refiner {
         return found;
       }
     };
+    const baseless = new Map<string, string[]>();
+    const wordsFor = async ({ file, label, part }: typeof parts[number], points: string[]): Promise<Map<number, string>> => {
+      try {
+        const answer = await this.askOnce({ name: 'quotes', system: quotesPrompt, schema: quotesSchema, signal, parts: [{ text: `The points:\n${points.map((says, index) => `${index + 1}. ${says}`).join('\n')}\n\nThe piece: ${file.path}${label}` }, part] });
+        return new Map(entries(answer.quotes, points.length * 2).map((entry): [number, string] => [Number(entry.number) - 1, verbatim(entry.quote, 300)]).filter(([, quote]) => sources.has(file.path, quote)));
+      } catch (error) {
+        if (!(error instanceof ModelError) || error.code === 'stopped') throw error;
+        return new Map();
+      }
+    };
     const read = await together(parts, this.settings.parallel, async piece => {
       const { file } = piece;
       const found = await factsIn(piece);
       progress({ done: done += 1 });
-      return found.flatMap(entry => {
-        const says = words(entry.point);
-        const quote = verbatim(entry.quote, 300);
+      const points = found.map(entry => ({ says: words(entry.point), kind: among<FactKind>(entry.kind, ['decided', 'wish', 'later', 'fact'], 'fact'), quote: verbatim(entry.quote, 300) })).filter(({ says }) => says);
+      const unproven = points.filter(({ quote }) => !sources.has(file.path, quote));
+      if (file.kind === 'text' && unproven.length) {
+        const quotes = await wordsFor(piece, unproven.map(({ says }) => says));
+        unproven.forEach((point, index) => { point.quote = quotes.get(index) ?? ''; if (!point.quote) baseless.set(file.path, [...baseless.get(file.path) ?? [], point.says]); });
+      }
+      return points.flatMap(({ says, kind, quote }) => {
         const proven = sources.has(file.path, quote);
-        return says && (proven || file.kind !== 'text') ? [{ says, kind: among<FactKind>(entry.kind, ['decided', 'wish', 'later', 'fact'], 'fact'), evidence: [{ path: file.path, quote: proven ? quote : '' }] }] : [];
+        return proven || file.kind !== 'text' ? [{ says, kind, evidence: [{ path: file.path, quote: proven ? quote : '' }] }] : [];
       });
     });
     const failed = new Map<string, unknown>();
@@ -363,6 +389,7 @@ export class Refiner {
       if (!(reason instanceof ModelError) || !unreadable.includes(reason.code)) throw reason;
       unread.push({ path, why: reason.code === 'file_refused' ? path.toLowerCase().endsWith('.pdf') ? reason.message : `${this.settings.name} does not take this kind of file. Drop its text instead.` : `Not fully read. ${reason.message}` });
     }
+    for (const [path, points] of baseless) unread.push({ path, why: `The model wrote this down but found no words for it here, so it is not used: ${points.join(' ')}` });
     const facts = read.flatMap(result => result.status === 'fulfilled' ? result.value : []).map((fact, index) => ({ id: `f-${index + 1}`, ...fact }));
     progress({ step: long.length ? 'parts' : 'prototype', latest: '' });
     const inParts = await together(long, this.settings.parallel, async part => {
@@ -602,7 +629,8 @@ export class Refiner {
     const found: Unfilled[] = [];
     for (const entry of entries(value.missing, 40)) {
       const user = stories.find(story => story.id === entry.usedBy);
-      const home = stories.find(story => story.id === verbatim(entry.story, 20) && story.state !== 'approved');
+      const small = entry.takes === 'field' || entry.kind === 'external-write';
+      const home = stories.find(story => story.id === verbatim(entry.story, 20) && story.state !== 'approved') ?? (small && user?.state !== 'approved' ? user : undefined);
       const epic = refinement.epics.find(({ id }) => id === entry.epic);
       const [what, check, title] = [words(entry.data, 200), words(entry.check), words(entry.title, 200)];
       const said = user && [user.title, user.want, ...user.acceptance].some(text => quotePlace(text, verbatim(entry.words, 300)));

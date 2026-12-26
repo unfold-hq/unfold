@@ -18,7 +18,7 @@ import { differences, materialPage, packFiles, questionsPage, storiesMarkdown, s
 import { comparePage, onlyIn } from '../public/core/refine-compare.js';
 import { refinerSettings } from '../src/config.ts';
 import { knownSecrets } from '../src/redaction.ts';
-import { alike, gaps } from '../public/core/refine-scope.js';
+import { alike, gaps, pointsToDeliver } from '../public/core/refine-scope.js';
 import { application, login, request } from './api-support.ts';
 import { modelStandIn, plannerAnswers } from './refiner-stand-in.ts';
 
@@ -225,10 +225,11 @@ test('what a Story uses and nobody fills in is added, only when that Story reall
   await call('POST', `/${id}/read`);
   await rested(id);
   model.answers.stories = async asked => { const { stories } = await plannerAnswers.stories(asked) as { stories: { acceptance: string[] }[] }; for (const { acceptance } of stories) acceptance.push('The travel zone counts in the total, as st-1 says'); return { stories }; };
-  const entry = { usedBy: 'st-2', words: 'travel zone counts in the total', epic: 'e-1', kind: 'crud' };
+  const entry = { takes: 'screen', usedBy: 'st-2', words: 'travel zone counts in the total', epic: 'e-1', kind: 'crud' };
   model.answers.joining = () => ({ missing: [
     { ...entry, data: 'Travel zone', story: 'st-1', title: 'Visits', check: 'The technician chooses the travel zone on the visit' },
     { ...entry, data: 'Used parts', story: '', title: 'Parts: choose what was used', check: 'The technician finds a part by its name' },
+    { ...entry, data: 'Year of building', takes: 'field', story: '', title: 'Year: write it down', check: 'The technician types the year of building' },
     { ...entry, data: 'Shoe size', story: 'st-1', title: 'Visits', words: 'the shoe size is printed', check: 'Somebody types a shoe size' },
   ] });
   await call('POST', `/${id}/write`, {});
@@ -239,6 +240,7 @@ test('what a Story uses and nobody fills in is added, only when that Story reall
   assert(visits.acceptance.includes('The technician chooses the travel zone on the visit'));
   assert.deepEqual([visits.fills, parts.fills], [[{ what: 'Travel zone', usedBy: 'st-2' }], [{ what: 'Used parts', usedBy: 'st-2' }]]);
   assert.equal(parts.written, true);
+  assert(ledger.acceptance.includes('The technician types the year of building'), 'one field is no Story of its own');
   assert.match(model.asked.filter(({ name }) => name === 'stories').at(-1)!.text, /Another Story counts on it, and nobody could fill it in yet: Used parts/);
   assert.doesNotMatch(JSON.stringify(refinement), /shoe size/i);
   assert.equal((await call('POST', `/${id}/write`, {})).status, 409);
@@ -846,15 +848,14 @@ test('a text with letters that the material does not use is written again, and o
   await drop(id, 'planner.zip', zipOf(planner));
   const before = plannerAnswers.essence;
   model.answers.essence = asked => ({ ...before(asked) as object, purpose: 'The biggest customer组 sees every visit', core: ['A planner算 calculates nothing', 'Visits are in one list'] });
-  model.answers.spelling = () => ({ texts: [{ number: '1', text: 'The biggest customer group sees every visit' }, { number: '2', text: 'Still算 wrong' }, { number: '9', text: 'Nothing asked for this' }] });
+  model.answers.spelling = ({ text }) => text.includes('2. ') ? ({ texts: [{ number: '1', text: 'The biggest customer group sees every visit' }, { number: '2', text: 'Still算 wrong' }, { number: '9', text: 'Nothing asked for this' }] }) : { texts: [{ number: '1', text: 'A planner calculates nothing' }] };
   await call('POST', `/${id}/read`);
   const { essence, failure } = await rested(id);
   assert.equal(failure, null);
   assert.equal(essence!.purpose, 'The biggest customer group sees every visit');
-  assert.deepEqual(essence!.core, ['A planner算 calculates nothing', 'Visits are in one list']);
+  assert.deepEqual(essence!.core, ['A planner calculates nothing', 'Visits are in one list']);
   const asked = model.asked.filter(({ name }) => name === 'spelling');
-  assert.equal(asked.length, 1);
-  assert.doesNotMatch(asked[0].text, /one list/);
+  assert.deepEqual(asked.map(({ text }) => text), ['1. "The biggest customer组 sees every visit"\n2. "A planner算 calculates nothing"', '1. "A planner算 calculates nothing"'], 'what is still wrong is asked once more by itself');
 });
 
 test('letters that the material uses itself and quotes are left alone', () => {
@@ -1065,4 +1066,38 @@ test('a reading does not stop when the question about its pages fails', async t 
   await call('POST', `/${id}/read`);
   const { failure, essence, unread } = await rested(id);
   assert.deepEqual([failure, essence!.screens.length, unread.map(({ path }) => path)], [null, 1, ['src/pages/Invoices.tsx']]);
+});
+
+test('a letter of another script that slipped into the essence does not make that script known', async t => {
+  const { operator: { call, rested }, model, id } = await written(t);
+  model.answers.wish = async asked => ({ ...await plannerAnswers.wish(asked) as object, title: 'Visits on a 地図' });
+  model.answers.spelling = () => ({ texts: [{ number: '1', text: 'Visits on a map' }] });
+  await call('POST', `/${id}/questions/q-1`, { state: 'answered', answer: 'The new one' });
+  await call('POST', `/${id}/wishes`, { ask: 'A map' });
+  assert.equal((await rested(id)).wishes![0].title, 'Visits on a map');
+  await call('POST', `/${id}/wishes`, { ask: 'Een 地図 van vandaag' });
+  assert.equal((await rested(id)).wishes![1].title, 'Visits on a 地図', 'a person who types it knows it');
+});
+
+test('a point without the words it rests on is asked about once, and named when there are none', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.answers.facts = () => ({ facts: [
+    { point: 'One invoice a month', kind: 'decided', quote: '' }, { point: 'The old package leaves in May', kind: 'fact', quote: 'the old package leaves in may, he said' },
+    { point: 'Hours go to the ledger', kind: 'decided', quote: 'hours go to the ledger' }, { point: 'They like blue', kind: 'fact', quote: '' },
+  ] });
+  model.answers.quotes = () => ({ quotes: [{ number: '1', quote: 'one invoice each month' }, { number: '2', quote: 'old package goes on 1 May' }, { number: '3', quote: 'blue is nice' }, { number: '7', quote: 'hours' }] });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await drop(id, 'conversation.txt', 'Anna: one invoice each month. The old package goes on 1 May. The hours go to the ledger every night.');
+  await call('POST', `/${id}/read`);
+  const { facts, unread } = await rested(id);
+  assert.deepEqual(facts.map(({ says, evidence }) => [says, evidence[0].quote]), [['One invoice a month', 'one invoice each month'], ['The old package leaves in May', 'old package goes on 1 May'], ['Hours go to the ledger', 'hours go to the ledger']]);
+  assert.deepEqual(unread, [{ path: 'conversation.txt', why: 'The model wrote this down but found no words for it here, so it is not used: They like blue' }]);
+  assert.doesNotMatch(model.asked.find(({ name }) => name === 'quotes')!.text.split('The piece:')[0], /ledger/);
+});
+
+test('a screen that was set aside in more words asks for no Story, and a part of one does not take the screen along', () => {
+  const essence = (...aside: string[]) => ({ core: [], screens: [{ id: 's-1', name: 'Busvoorraad' }, { id: 's-2', name: 'Planbord' }], hidden: [], setAside: aside.map((what, index) => ({ id: `x-${index}`, what, keep: false })) });
+  assert.deepEqual(pointsToDeliver(essence('Het scherm Busvoorraad met de voorraad per bus')).map(({ id }: { id: string }) => id), ['s-2']);
+  assert.deepEqual(pointsToDeliver(essence('Slepen op het planbord', 'Planbord met kleuren per monteur')).map(({ id }: { id: string }) => id), ['s-1', 's-2']);
 });

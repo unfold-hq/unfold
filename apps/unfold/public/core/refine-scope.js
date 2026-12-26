@@ -22,11 +22,15 @@ export const asideOf = (essence, story, epic) => asideNamed(essence, story.title
 /** The set aside point a title says almost word for word: enough to leave out a Story that delivers something, where a few shared words are not. */
 export const asideExactly = (essence, title) => essence?.setAside.find(entry => !entry.keep && alike(entry.what, title) >= 0.6);
 
+const screenWord = /^(?:(?:the|a|het|de|een|das|der|die|la|le|el|un|une)\s+)?(?:screen|page|scherm|pagina|bildschirm|seite|écran|pantalla|página)\s+/i;
+/** Whether what was set aside is this very screen, also when it says more about it. A part of a screen is not. */
+const isScreen = (aside, name) => alike(aside, name) >= 0.5 || (screenWord.test(aside) && ` ${wordsOf(aside.replace(screenWord, '')).join(' ')} `.startsWith(` ${wordsOf(name).join(' ')} `));
+
 /** Everything in the essence a Story has to deliver: the screens and the hidden work that are not set aside, and what a person put back. */
 export function pointsToDeliver(essence) {
   if (!essence) return [];
   const all = [...essence.screens.map(({ id, name }) => ({ id, what: name })), ...essence.hidden.map(({ id, what }) => ({ id, what }))];
-  return [...all.filter(entry => !essence.setAside.some(aside => !aside.keep && alike(aside.what, entry.what) >= 0.5)), ...essence.setAside.filter(entry => entry.keep).map(({ id, what }) => ({ id, what }))];
+  return [...all.filter(entry => !essence.setAside.some(aside => !aside.keep && isScreen(aside.what, entry.what))), ...essence.setAside.filter(entry => entry.keep).map(({ id, what }) => ({ id, what }))];
 }
 
 /** The things without which the product is worth nothing, by an id a Story can name.
