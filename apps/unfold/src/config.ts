@@ -247,7 +247,7 @@ function refinerModel(raw: unknown, at: string, more: string[] = []): RefinerMod
   const whole = (name: string, otherwise: number, least: number, most: number) => Math.floor(number(value[name], otherwise, least, most, `${at}.${name}`));
   return {
     ...said('name', 64), ...said('goesTo', 160), baseUrl: configuredUrl(value.baseUrl, `${at}.baseUrl`), keyEnv, model: value.model, ...(value.effort ? { effort: value.effort as 'low' | 'medium' | 'high' } : {}),
-    readChars: whole('readChars', 400_000, 10_000, 3_000_000), outputTokens: whole('outputTokens', 32_000, 2_000, 128_000), timeoutSeconds: whole('timeoutSeconds', 600, 30, 3600), parallel: whole('parallel', 4, 1, 12),
+    readChars: whole('readChars', 400_000, 10_000, 3_000_000), outputTokens: whole('outputTokens', 32_000, 2_000, 128_000), timeoutSeconds: whole('timeoutSeconds', 600, 30, 3600), parallel: whole('parallel', 4, 1, 32),
   };
 }
 
