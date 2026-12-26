@@ -5,8 +5,9 @@ import { deflateRawSync } from 'node:zlib';
 import { hashPassword } from '../src/auth.ts';
 import { unpackMaterial } from '../src/refinement/files.ts';
 import { pdfText } from '../src/refinement/pdf.ts';
+import { languageOf } from '../src/refinement/language.ts';
 import { excerpt } from '../src/refinement/refiner.ts';
-import { StructuredModel } from '../src/refinement/model.ts';
+import { loggedReason, StructuredModel } from '../src/refinement/model.ts';
 import { RefinementDesk } from '../src/refinement/desk.ts';
 import { RefinementStore } from '../src/refinement/store.ts';
 import type { Refinement, StorySheet } from '../src/refinement/types.ts';
@@ -224,6 +225,35 @@ test('an endpoint that refuses a JSON schema gets the shape in words, and a brok
   await assert.rejects(model.ask(question), { code: 'bad_reply' });
   world.status = 429;
   await assert.rejects(model.ask(question), { code: 'rate_limited' });
+  world.status = 400;
+  const logged = t.mock.method(console, 'error', () => {});
+  await assert.rejects(model.ask(question), { code: 'refused', message: /trying again does not help/ });
+  assert.deepEqual(JSON.parse(String(logged.mock.calls[0].arguments[0])), { level: 'error', event: 'refiner.refused', model: model.model, question: 'outline', status: 400, code: 'refused', reason: 'refused' });
+});
+
+test('the log says why the gateway refused, without the key and without the material', () => {
+  const parts = [{ text: 'Anna said the hours go to the ledger every night, except on Sunday.' }];
+  const said = (message: string) => loggedReason(JSON.stringify({ error: { message } }), { parts }, ['the-secret-key']);
+  assert.equal(said('temperature is not supported for the-secret-key'), 'temperature is not supported for [redacted]');
+  assert.doesNotMatch(said('invalid input: said the hours go to the ledger every night'), /ledger/);
+  assert.equal(loggedReason('upstream says no', { parts }, []), 'upstream says no');
+});
+
+test('the Stories follow the language of what was said, until a person chooses', async t => {
+  const text = (value: string) => () => value;
+  const dutch = 'De klant wil dat het overzicht niet te vol wordt. Een monteur moet zijn bonnen ook onderweg zien, maar geen prijzen.';
+  assert.equal(languageOf([{ path: 'gesprek.txt', origin: 'context', text: text(dutch) }, { path: 'a.html', origin: 'prototype', text: text('<p>The customer and you will have the list when they are there, not every day.</p>') }]), 'nl');
+  assert.equal(languageOf([{ path: 'a.html', origin: 'prototype', text: text(`<script>the and you are not</script><p>${dutch}</p>`) }]), 'nl');
+  assert.equal(languageOf([{ path: 'a.tsx', origin: 'prototype', text: text('export const x = 1') }]), null);
+
+  const { operator: { call, drop } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner', language: 'en' })).body.refinement;
+  await drop(id, 'gesprek.txt', dutch);
+  const { language, languageFrom } = (await call('GET', `/${id}`)).body.refinement;
+  assert.deepEqual([language, languageFrom], ['nl', 'material']);
+  assert.equal((await call('PATCH', `/${id}`, { language: 'fr' })).body.refinement.language, 'fr');
+  await drop(id, 'nog-een.txt', dutch);
+  assert.equal((await call('GET', `/${id}`)).body.refinement.language, 'fr');
 });
 
 const pdfOf = (lines: string[]) => {

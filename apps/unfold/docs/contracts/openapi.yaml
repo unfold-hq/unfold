@@ -2174,7 +2174,7 @@ paths:
       tags: [Tasks]
       operationId: createRefinement
       summary: 'Start a refinement'
-      description: '`language` is the language the Epics and Stories are written in.'
+      description: '`language` is the language the Epics and Stories are written in. It is where the refinement starts: until it is read, added material in another language changes it, unless somebody changed it with `PATCH`.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -12585,6 +12585,7 @@ components:
         sameAs: { type: string, description: 'The first refinement of the same material, when this one was made to compare models.' }
         client: { type: string }
         language: { type: string }
+        languageFrom: { type: string, enum: [material, person], description: 'Whether the language follows the material or somebody chose it. Absent while neither is so.' }
         brief: { type: string }
         stage: { type: string, enum: [material, questions, stories] }
         work: { anyOf: [{ type: object, required: [kind, startedAt, done, of, step, latest, storyId], properties: { kind: { type: string, enum: [read, write, revise] }, startedAt: { type: string }, done: { type: integer }, of: { type: integer }, step: { type: string }, latest: { type: string }, storyId: { type: string } } }, { type: 'null' }] }

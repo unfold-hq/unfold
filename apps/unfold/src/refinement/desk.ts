@@ -5,12 +5,13 @@ import { TaskError } from '../task-providers/shared.ts';
 import { defaultTenant, validTenancyId } from '../tenancy.ts';
 import type { User } from '../types.ts';
 import { likelyOrigin, materialLimits, unpackMaterial, type ReadyFile } from './files.ts';
+import { languageOf } from './language.ts';
 import { ModelError, type ModelUse, type StructuredModel } from './model.ts';
 import { questionsText, refinementLanguages } from './prompts.ts';
 import { blankStory, Refiner, together, type Progress, type RefinerSettings, type StoryBody } from './refiner.ts';
 import { sheetOf } from './sheet.ts';
 import type { RefinementStore } from './store.ts';
-import { storyClarities, storyKinds, storySizes, storyWorths, type Epic, type MaterialOrigin, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type Story, type StorySheet } from './types.ts';
+import { storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Material, type MaterialOrigin, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type Story, type StorySheet } from './types.ts';
 
 /** Who reaches and edits which Tenant's Refinements, and what a Client Project says that every question to the model starts with. */
 export type RefinementReach = { reachedTenants(user: User): string[]; mayEdit(user: User, tenant: string): boolean; project(user: User, id: string): { tenant: string; name: string; text: string } };
@@ -178,7 +179,8 @@ export class RefinementDesk {
 
   change(user: User, id: string, input: Record<string, unknown>): Refinement {
     const refinement = this.editable(user, id, { idle: true });
-    return this.saved({ ...refinement, ...this.details(user, refinement.tenant, input) }, user.name);
+    const details = this.details(user, refinement.tenant, input);
+    return this.saved({ ...refinement, ...details, ...(details.language && details.language !== refinement.language ? { languageFrom: 'person' as const } : {}) }, user.name);
   }
 
   async remove(user: User, id: string): Promise<void> {
@@ -209,7 +211,13 @@ export class RefinementDesk {
     }
     for (const file of kept) this.store.putFile(id, file.path, file.content);
     const again = new Set([...refused.map(entry => entry.path), ...kept.map(file => file.path)]);
-    return this.saved({ ...refinement, materials: [...materials.values()], skipped: [...refinement.skipped.filter(entry => !again.has(entry.path)), ...refused].slice(-500) }, user.name);
+    return this.saved({ ...refinement, ...this.spoken(refinement, [...materials.values()]), materials: [...materials.values()], skipped: [...refinement.skipped.filter(entry => !again.has(entry.path)), ...refused].slice(-500) }, user.name);
+  }
+
+  private spoken({ id, languageFrom, readAt }: Refinement, materials: Material[]): Pick<Partial<Refinement>, 'language' | 'languageFrom'> {
+    if (languageFrom === 'person' || readAt) return {};
+    const language = languageOf(materials.filter(({ kind }) => kind === 'text').map(({ path, origin }) => ({ path, origin, text: () => this.store.content(id, path)?.toString('utf8') ?? '' })));
+    return language ? { language, languageFrom: 'material' } : {};
   }
 
   /** Text somebody pasted or typed, kept as a file of the context. */
@@ -286,8 +294,8 @@ export class RefinementDesk {
     const refinement = this.editable(user, id);
     const reader = this.chosen(line(input.reader, 'Model', nameLimit));
     if (!refinement.materials.length) conflict('refinement_empty', 'Drop the prototype in first.');
-    const { projectId, name, client, brief, language, materials, skipped } = refinement;
-    const copy = { ...this.create(user, { tenant: refinement.tenant, projectId, name, client, brief, language }), materials, skipped, sameAs: refinement.sameAs || id };
+    const { projectId, name, client, brief, language, languageFrom, materials, skipped } = refinement;
+    const copy = { ...this.create(user, { tenant: refinement.tenant, projectId, name, client, brief, language }), materials, skipped, ...(languageFrom ? { languageFrom } : {}), sameAs: refinement.sameAs || id };
     this.store.save(copy);
     this.store.copyFiles(id, copy.id);
     return this.read(user, copy.id, { reader: reader.name });

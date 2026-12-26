@@ -65,13 +65,13 @@ export type RefinementFailure = { kind: RefinementWork['kind']; code: string; me
 /** What the model calls of a Refinement used, as the gateway counted it, and how long the model work took. */
 export type RefinementUse = { calls: number; inputTokens: number; outputTokens: number; seconds?: number };
 
-/** The material of one prototype on its way to approved Stories, with everything people decided about it. `readAt` is when the model last read the material; what was added later is not in the Stories. `reader` is the name of the model that was chosen for it, and `sameAs` the first Refinement of the same material, when this one was made to compare models. */
+/** The material of one prototype on its way to approved Stories, with everything people decided about it. `readAt` is when the model last read the material; what was added later is not in the Stories. `reader` is the name of the model that was chosen for it, and `sameAs` the first Refinement of the same material, when this one was made to compare models. `languageFrom` says whether the language follows the material or somebody chose it. */
 export type Refinement = {
   id: string; tenant: string; projectId: string; name: string; client: string; language: string; brief: string;
   stage: RefinementStage; work: RefinementWork | null; failure: RefinementFailure | null;
   materials: Material[]; skipped: SkippedMaterial[]; unread: SkippedMaterial[];
   facts: Fact[]; essence: Essence | null; questions: Question[]; epics: Epic[]; stories: Story[];
-  readAt: string; model: string; reader?: string; sameAs?: string; use: RefinementUse; example: boolean;
+  readAt: string; model: string; reader?: string; sameAs?: string; languageFrom?: 'material' | 'person'; use: RefinementUse; example: boolean;
   createdAt: string; createdBy: string; updatedAt: string; updatedBy: string;
 };
 

@@ -24,13 +24,15 @@ The key is one Unfold uses for nothing else, with its own limit at the gateway: 
 
 A prototype may be one large page, up to 3 MiB of text without its styling and embedded files. What does not fit in `readChars` is read in parts, at most 40. Each part is one more question to the model, so reading takes longer. The page names what was not read.
 
+When the gateway refuses a question, Unfold's log holds a `refiner.refused` line with the HTTP status and the reason. A reason that repeats the material is left out.
+
 Everything you hand in goes to that model. Choose one that may see what clients send you.
 
 ## Hand in the material
 
-1. Open **Refine** and make a new one. Choose the language the Stories are written in; that is the client's, not yours.
-2. Drop the prototype as a folder or a zip, and everything that was said about it: notes of a conversation, mails (`.eml`), PDF, Word, Excel and CSV files, text.
-3. Look at what was left out. Installed packages, generated code, lock files and files that may hold a key never go in.
+1. Open **Refine** and drop the prototype as a folder or a zip, and everything that was said about it: notes of a conversation, mails (`.eml`), PDF, Word, Excel and CSV files, text.
+2. Look at what was left out. Installed packages, generated code, lock files and files that may hold a key never go in.
+3. Look at **Write the stories in**. Unfold takes the language of what was said about the prototype, or else of the prototype itself, until you choose one or it has been read.
 4. Press **Read everything**.
 
 ## Compare models
