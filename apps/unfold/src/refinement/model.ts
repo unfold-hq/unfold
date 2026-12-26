@@ -5,8 +5,8 @@ import type { AppConfig } from '../types.ts';
 
 /** What one model call is given to read: text, a picture or a PDF. */
 export type ModelPart = { text: string } | { picture: { mediaType: string; content: Buffer } } | { pdf: { name: string; content: Buffer } };
-/** One question to the model that has to come back as JSON of `schema`. */
-export type StructuredQuestion = { name: string; system: string; parts: ModelPart[]; schema: Record<string, unknown>; signal?: AbortSignal; onText?: (soFar: string) => void; onWait?: (waiting: ModelWait | null) => void };
+/** One question to the model that has to come back as JSON of `schema`. `room` is the most tokens a normal answer to it takes, where the asker can tell. */
+export type StructuredQuestion = { name: string; system: string; parts: ModelPart[]; schema: Record<string, unknown>; room?: number; signal?: AbortSignal; onText?: (soFar: string) => void; onWait?: (waiting: ModelWait | null) => void };
 /** Why a question waits before it is asked again, and until when. */
 export type ModelWait = { code: string; until: string };
 /** What a call used, as the gateway counted it. */
@@ -55,7 +55,7 @@ const longestRest = 65_000;
 const wordsInARow = 6;
 
 /** The most tokens an answer to each kind of question gets at first. A gateway sets money aside for all of them while it answers, so a short answer must not hold the room of a long one. A kind that is not here gets all the room there is. */
-export const roomAtFirst: Readonly<Record<string, number>> = { facts: 16_000, prototype: 16_000, placing: 16_000, pages: 16_000, merging: 16_000, joining: 16_000, spelling: 16_000, revision: 16_000, wish: 16_000, stories: 24_000 };
+export const roomAtFirst: Readonly<Record<string, number>> = { facts: 16_000, quotes: 16_000, prototype: 16_000, placing: 16_000, pages: 16_000, merging: 16_000, joining: 16_000, spelling: 16_000, revision: 16_000, wish: 16_000, stories: 24_000 };
 
 const retryAfterOf = (header: string | null): number => {
   if (!header) return 0;
@@ -74,12 +74,35 @@ export function loggedReason(body: string, question: Pick<StructuredQuestion, 'p
 }
 
 type Way = { schema: boolean; room: number };
-type Reply = { text: string; finish: string | null; use: ModelUse };
+type Reply = { text: string; finish: string | null; use: ModelUse; thought: boolean; repeats: boolean };
+
+const repeatTail = 60;
+const repeatLength = 1200;
+const repeatTimes = 8;
+const checkEvery = 400;
+
+/** Whether a text ends in the same words over and over, at least eight times and 1,200 characters long. */
+export function repeatsItself(text: string): boolean {
+  if (text.length < repeatLength) return false;
+  const before = text.lastIndexOf(text.slice(-repeatTail), text.length - repeatTail - 1);
+  const period = text.length - repeatTail - before;
+  const length = Math.max(repeatLength, period * repeatTimes);
+  if (before < 0 || length > text.length) return false;
+  const end = text.slice(-length);
+  return end.slice(period) === end.slice(0, -period);
+}
 
 const tokens = (usage: any): ModelUse => ({ inputTokens: Number(usage?.prompt_tokens) || 0, outputTokens: Number(usage?.completion_tokens) || 0 });
 
 async function streamed(response: Response, refused: (status: number, body: string, use: ModelUse) => ModelError, onText?: (soFar: string) => void): Promise<Reply> {
-  const reply: Reply = { text: '', finish: null, use: { inputTokens: 0, outputTokens: 0 } };
+  const reply: Reply = { text: '', finish: null, use: { inputTokens: 0, outputTokens: 0 }, thought: false, repeats: false };
+  const written = { text: { all: '', checked: 0 }, thinking: { all: '', checked: 0 } };
+  const add = (part: { all: string; checked: number }, more: string) => {
+    part.all += more;
+    if (part.all.length - part.checked < checkEvery) return;
+    part.checked = part.all.length;
+    reply.repeats ||= repeatsItself(part.all);
+  };
   const take = (line: string) => {
     if (!line.startsWith('data:')) return;
     const data = line.slice(5).trim();
@@ -90,7 +113,9 @@ async function streamed(response: Response, refused: (status: number, body: stri
     if (event.usage) reply.use = tokens(event.usage);
     const choice = event.choices?.[0];
     if (typeof choice?.finish_reason === 'string') reply.finish = choice.finish_reason;
-    if (typeof choice?.delta?.content === 'string' && choice.delta.content) { reply.text += choice.delta.content; onText?.(reply.text); }
+    if (typeof choice?.delta?.content === 'string' && choice.delta.content) { reply.text += choice.delta.content; add(written.text, choice.delta.content); onText?.(reply.text); }
+    const thinking = choice?.delta?.reasoning_content ?? choice?.delta?.reasoning;
+    if (typeof thinking === 'string' && thinking) { reply.thought = true; add(written.thinking, thinking); }
   };
   const decoder = new TextDecoder();
   let rest = '';
@@ -99,6 +124,7 @@ async function streamed(response: Response, refused: (status: number, body: stri
     const lines = rest.split('\n');
     rest = lines.pop() ?? '';
     lines.forEach(take);
+    if (reply.repeats) return reply;
   }
   take(rest);
   return reply;
@@ -108,7 +134,7 @@ async function streamed(response: Response, refused: (status: number, body: stri
  * Asks one model on an OpenAI-compatible `/chat/completions` endpoint for JSON of a given shape, with Unfold's own key,
  * whose budget the gateway holds. The answer is streamed, so a long one does not run into a proxy's time limit. An
  * endpoint that refuses a JSON schema gets the shape in words, one that refuses a question with a picture or a
- * PDF fails with `file_refused`, whatever words it uses, unless it names money, the key, load or length, and a reply that is not JSON is asked for once more. A failing or unreachable model is asked again up to five times in a little over two minutes, and twice when it breaks with 500 or 501 on a question with a file, so that a file it cannot take is known soon. A gateway sets aside what every running answer could cost, so a refusal for money waits for another question to end and counts only when none is out. A model that takes no more questions at once is treated the same, and when none is out Unfold waits as long as `retry-after` says, about a minute at most. An answer that runs out of room is asked for once more with all the room. Every caller checks the values itself: the model's words are data.
+ * PDF fails with `file_refused`, whatever words it uses, unless it names money, the key, load or length, and a reply that is not JSON is asked for once more. A failing or unreachable model is asked again up to five times in a little over two minutes, and twice when it breaks with 500 or 501 on a question with a file, so that a file it cannot take is known soon. A gateway sets aside what every running answer could cost, so a refusal for money waits for another question to end and counts only when none is out. A model that takes no more questions at once is treated the same, and when none is out Unfold waits as long as `retry-after` says, about a minute at most. An answer that runs out of room is asked for once more: with twice the room when the question says what it needs, and with all of it when it does not or when the model thinks before it answers, because thinking takes room nobody can tell. An answer that keeps repeating itself is broken off and asked for once more. Every caller checks the values itself: the model's words are data.
  */
 export class StructuredModel {
   readonly model: string;
@@ -116,6 +142,7 @@ export class StructuredModel {
   private readonly key: () => string | undefined;
   private readonly fetch: typeof fetch;
   private readonly waits: readonly number[];
+  private thinks: boolean;
   private asking = 0;
   private answered = 0;
   private noMoreAt = -1;
@@ -124,20 +151,28 @@ export class StructuredModel {
   private readonly waitingForRoom = new Set<() => void>();
 
   constructor(settings: NonNullable<AppConfig['refiner']>, options: { key?: () => string | undefined; fetch?: typeof fetch; waits?: readonly number[] } = {}) {
-    this.settings = settings; this.model = settings.model;
+    this.settings = settings; this.model = settings.model; this.thinks = Boolean(settings.effort);
     this.key = options.key ?? (() => process.env[settings.keyEnv]);
     this.fetch = options.fetch ?? fetch; this.waits = options.waits ?? retryWaits;
   }
 
   async ask(question: StructuredQuestion): Promise<StructuredAnswer> {
     const spent: ModelUse = { inputTokens: 0, outputTokens: 0 };
-    const way = { schema: true, room: Math.min(roomAtFirst[question.name] ?? Infinity, this.settings.outputTokens) };
+    const way = { schema: true, room: Math.min(this.thinks ? Infinity : question.room ?? Infinity, roomAtFirst[question.name] ?? Infinity, this.settings.outputTokens) };
+    let widened = false;
     for (let attempt = 1; ; attempt += 1) {
       const reply = await this.patiently(question, way, spent);
       spent.inputTokens += reply.use.inputTokens; spent.outputTokens += reply.use.outputTokens;
+      this.thinks ||= reply.thought || (reply.finish === 'length' && reply.text.length < way.room);
+      if (reply.repeats) {
+        console.error(JSON.stringify({ level: 'warn', event: 'refiner.repeats_itself', model: this.model, question: question.name, attempt }));
+        if (attempt === 2) throw failure('bad_reply', spent);
+        continue;
+      }
       const value = replyObject(reply.text);
       if (value && typeof value === 'object' && !Array.isArray(value)) return { value: value as Record<string, unknown>, use: spent };
-      if (reply.finish === 'length' && way.room < this.settings.outputTokens) { way.room = this.settings.outputTokens; attempt -= 1; continue; }
+      const wider = question.room && !this.thinks ? Math.min(way.room * 2, this.settings.outputTokens) : this.settings.outputTokens;
+      if (reply.finish === 'length' && way.room < wider && !(widened && question.room && !this.thinks)) { way.room = wider; widened = true; attempt -= 1; continue; }
       if (reply.finish === 'length') throw failure('cut_off', spent);
       if (reply.finish === 'content_filter') throw failure('filtered', spent);
       if (attempt === 2) throw failure('bad_reply', spent);
@@ -223,7 +258,7 @@ export class StructuredModel {
           if (response.headers.get('content-type')?.includes('text/event-stream')) return await streamed(response, (status, body, use) => this.refused(question, status, body, use), question.onText);
           const data = await response.json() as any;
           const choice = data?.choices?.[0];
-          return { text: typeof choice?.message?.content === 'string' ? choice.message.content : '', finish: choice?.finish_reason ?? null, use: tokens(data?.usage) };
+          return { text: typeof choice?.message?.content === 'string' ? choice.message.content : '', finish: choice?.finish_reason ?? null, use: tokens(data?.usage), thought: Boolean(choice?.message?.reasoning_content ?? choice?.message?.reasoning), repeats: false };
         } catch (error) { throw error instanceof ModelError ? error : this.lost(error, question.signal); }
       }
       const body = await response.text().catch(() => '');

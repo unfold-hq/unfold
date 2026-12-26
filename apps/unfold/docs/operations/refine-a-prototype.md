@@ -53,6 +53,14 @@ With more models set, the page asks which one reads, and says where the material
 
 With more than one model, Unfold picks none: a person chooses who reads it, because that decides where the material goes. The choice stands once the material is read. Below the files, **Read it with … too** then has another model read the same files in a page of its own; nothing in the first one changes. Unfold first says where the files go and asks you to confirm. **Compare** then shows both outcomes side by side: what each found, what only one of them found, how it divides the work, how long it took and the expected amount once Stories are approved in each.
 
+## Nothing that was said disappears
+
+Every point Unfold takes from a conversation rests on words in it. When the model gives no words, or words that are not there, Unfold asks for them once more. A point that still has none is not used, and stands by name under **Not fully read**.
+
+## All of the work is divided
+
+When a model divides less than half of the points into Stories, Unfold asks it once more with the missed points and keeps the division that covers most. Work that no Epic is about gets an Epic of its own.
+
 ## Every page has a place
 
 After reading, Unfold compares the pages in the prototype with the screens the model named: files in a folder such as `pages`, `screens`, `views` or `routes`, and otherwise every HTML file. It asks the model again about each page without a place. A page is then a screen, part of one, or left out of the first version. A page that still has no place is listed under **Not fully read**, so that you look at it yourself.
@@ -78,7 +86,7 @@ Each question has a proposal. Take it, choose another answer, or keep the questi
 
 Above the Epics the page lists the points of the prototype that are in no Story, with a button to add one. It also lists the Stories it left out because they are about something that was set aside. **Bring back** puts such a Story in the work again; open it and press **Write it out**.
 
-When all Stories are written, the model reads them once more together. It looks for data that one Story counts on and no Story lets anybody fill in, such as a travel zone an invoice uses. Unfold adds a check to the Story it belongs to, or a Story of its own, and lists what it added above the Epics. Stories made before this check have a **Check it now** button. A Story marked **No source** rests on nothing in the material: the model added it, so decide whether you want it.
+When all Stories are written, the model reads them once more together. It looks for data that one Story counts on and no Story lets anybody fill in, such as a travel zone an invoice uses. Unfold adds a check to the Story it belongs to, or a Story of its own when it takes a screen, and lists what it added above the Epics. Stories made before this check have a **Check it now** button. A Story marked **No source** rests on nothing in the material: the model added it, so decide whether you want it.
 
 When you change an answer later, the Stories that lean on it are marked. **Bring them up to date** rewrites all of them at once; they need your approval again.
 
@@ -119,8 +127,10 @@ When Unfold restarts while a model is reading or writing, it goes on by itself a
 
 When the model fails or cannot be reached, Unfold asks the same question again up to five times, with longer pauses in between, for a little over two minutes. The page says so and counts down to the next try. After that it stops with a message, and **Go on** picks up where it was. When the model breaks on a question with a PDF or picture, without saying that it is busy or down, Unfold asks only twice more, because the file may be the reason. When the model takes no more questions at once, because several people read at the same time or `parallel` is set higher than the key allows, a question waits its turn. Unfold waits about a minute at a time and says the model is busy only after the third refusal with nothing running. A gateway with a spending limit sets money aside for every answer that is still being written. When it refuses for money while other answers run, Unfold waits until one is done and asks again. It says the money is used up only when nothing runs and the gateway refuses twice. What was read and written stays, and **Go on** works again once there is room.
 
+Some models start to repeat the same words and would go on until their room is used up. Unfold breaks such an answer off and asks once more. When the second answer repeats itself too, that question counts as failed.
+
 A model that refuses a PDF gets its text instead, taken out by Unfold. A picture it refuses is named on the page as not read.
 
-Some open models mix a word in Chinese, Korean or another script into a text. Unfold sees that and lets the model write those texts again.
+Some open models mix a word in Chinese, Korean or another script into a text. Unfold compares with the letters in your material and in what you typed, and lets the model write those texts again. A text that is still wrong is asked once more by itself.
 
 A reading you stopped, or one that failed, waits for you. **Go on reading** asks only about the parts the model had not read, as long as you change nothing about the material, the language or what the model should know.

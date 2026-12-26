@@ -327,8 +327,8 @@ export class RefinementDesk {
     return this.saved({ ...refinement, materials: refinement.materials.filter(material => material.path !== path) }, user.name);
   }
 
-  private start(reader: ReadingModel, refinement: Refinement, by: string, work: Pick<RefinementWork, 'kind' | 'of' | 'step'> & { storyId?: string }, run: (refiner: Refiner, progress: Progress, signal: AbortSignal, current: Refinement) => Promise<void>, restarts = 0): Refinement {
-    const { id } = refinement;
+  private start(reader: ReadingModel, refinement: Refinement, by: string, job: Pick<RefinementWork, 'kind' | 'of' | 'step'> & { storyId?: string; typed?: string }, run: (refiner: Refiner, progress: Progress, signal: AbortSignal, current: Refinement) => Promise<void>, restarts = 0): Refinement {
+    const { id } = refinement, { typed = '', ...work } = job;
     const started = this.saved({ ...refinement, failure: null, reader: reader.name, model: reader.model.model, work: { startedAt: this.now(), done: 0, latest: '', storyId: '', ...(restarts ? { restarts } : {}), ...work } }, by);
     const stop = new AbortController();
     const used = (use: ModelUse) => this.update(id, current => ({ ...current, use: { ...current.use, calls: current.use.calls + 1, inputTokens: current.use.inputTokens + use.inputTokens, outputTokens: current.use.outputTokens + use.outputTokens } }));
@@ -338,7 +338,7 @@ export class RefinementDesk {
       told = Date.now();
       this.update(id, current => current.work ? { ...current, work: { ...current.work, ...state, trail: trailOf(current.work, state.latest) } } : current);
     };
-    const refiner = new Refiner(reader.model, reader, used, { get: key => this.store.piece(id, key), keep: (key, answer) => { if (this.store.get(id)) this.store.keepPiece(id, key, answer); } }, waiting => this.update(id, current => current.work ? { ...current, work: { ...current.work, waiting } } : current), refinement.language);
+    const refiner = new Refiner(reader.model, reader, used, { get: key => this.store.piece(id, key), keep: (key, answer) => { if (this.store.get(id)) this.store.keepPiece(id, key, answer); } }, waiting => this.update(id, current => current.work ? { ...current, work: { ...current.work, waiting } } : current), refinement.language, () => this.clientWords(refinement, typed));
     const done = run(refiner, progress, stop.signal, started).then(() => null, error => error).then(error => {
       this.running.delete(id);
       const stopped = stop.signal.aborted;
@@ -351,6 +351,19 @@ export class RefinementDesk {
     }).catch(error => console.error(JSON.stringify({ level: 'error', event: 'refinement.unsaved', refinement: id, message: String(error?.message ?? error).slice(0, 300) })));
     this.running.set(id, { stop, done });
     return started;
+  }
+
+  private projectWords(projectId: string): string { try { return projectId ? this.reach.projectText(projectId) : ''; } catch { return ''; } }
+
+  /** Everything here that people wrote and no model: the files, what the team typed, and what was read from a file that is no text. */
+  private clientWords(refinement: Refinement, typed: string): string[] {
+    const { projectId, name, client, brief, questions, wishes = [], materials, facts } = refinement;
+    const texts = new Set(materials.filter(({ kind }) => kind === 'text').map(({ path }) => path));
+    return [
+      name, client, brief, typed, this.projectWords(projectId), ...questions.map(({ answer }) => answer), ...wishes.flatMap(({ ask, answer }) => [ask, answer]),
+      ...facts.filter(({ evidence }) => evidence.some(({ path }) => !texts.has(path))).map(({ says }) => says),
+      ...this.store.files(refinement).filter(({ kind }) => kind === 'text').map(({ content }) => content.toString('utf8')),
+    ];
   }
 
   /** Waits until the model work of a Refinement ended. */
@@ -556,7 +569,7 @@ export class RefinementDesk {
     const story = this.storyOf(refinement, storyId);
     const remark = line(input.remark, 'The remark', remarkLimit) || (story.outdated ? answersChanged(story) : !story.written ? 'This Story only has a title. Write it out.' : invalid('Say what should be different.'));
     const project = this.projectText(user, refinement);
-    return this.start(this.readerOf(refinement), refinement, user.name, { kind: 'revise', of: 1, step: 'revise', storyId }, async (refiner, progress, signal, current) => {
+    return this.start(this.readerOf(refinement), refinement, user.name, { kind: 'revise', of: 1, step: 'revise', storyId, typed: remark }, async (refiner, progress, signal, current) => {
       this.rewrite(id, story, await refiner.revise(current, story, remark, this.store.files(current), project, progress, signal), user.name);
     });
   }
