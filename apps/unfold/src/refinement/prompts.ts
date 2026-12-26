@@ -1,5 +1,5 @@
 import type { Epic, Essence, Fact, Question, Refinement, Story } from './types.ts';
-import { storyClarities, storyKinds, storySizes, storyWorths } from './types.ts';
+import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths } from './types.ts';
 
 const text = { type: 'string' } as const;
 const listOf = (items: Record<string, unknown>) => ({ type: 'array', items });
@@ -20,6 +20,7 @@ export const essenceSchema = shape({
   hidden: listOf(shape({ what: text, why: text, evidence })),
   setAside: listOf(shape({ what: text, why: text, evidence })),
   questions: listOf(shape({ ask: text, why: text, proposal: text, options: listOf(text), weight: oneOf(['high', 'normal']), evidence })),
+  heard: listOf(shape({ about: oneOf(heardKinds), says: text, firm: { type: 'boolean' }, date: text, from: { type: 'number' }, to: { type: 'number' }, evidence })),
 });
 const idsOf = (ids: string[]) => ids.length ? listOf(oneOf(ids)) : listOf(text);
 /** The division of the work the model proposes before it writes any Story out, with the ids of the points it may name. */
@@ -77,6 +78,7 @@ Give:
 - hidden: what has to be built and no screen shows, or that the prototype only pretends. Go through all of these and name only those that apply here: signing in and rights per role, links to other systems and in which direction the data goes, bringing over existing data, mail and notices, documents such as PDFs, payments, files, calculations the prototype fakes with fixed values, what happens when something fails or two people do the same thing, history of changes, privacy and keeping periods, management of basic data, hosting and going live. Say in why how you know, from the material.
 - setAside: what the prototype shows but the first version can do without, because nobody asked for it, it was said to be for later, it is decoration, or it repeats something. Go through the screens once more for this: a part that nobody mentions in what was said, and that no core point needs, belongs here. Give in what only the name of the thing, such as "Customer portal". Be strict: this is the stripping. But when only a part goes, name only that part: a stock count can go while choosing an item from the list stays, because an invoice needs it. What stays then stands in screens or hidden. Never put a thing here that the client called necessary. A thing stands in hidden or in setAside, never in both: what was said to be for later stands here.
 - questions: only what the material does not settle and what changes what is built or how much work it is. A contradiction between the conversations and the prototype, or between two people, is always a question, with both places as evidence. At most 12. Ask about one subject once: when the same question goes for several things, name them all in one question. weight is high for at most four, the ones that move the amount of work the most, and those come first. proposal is the answer you would choose, written so that somebody can say yes to it. options holds 1 to 3 other short answers that are really different, without the proposal. why says in one sentence what depends on it.
+- heard: what the client said about time and money, only from what was said and always with that quote as evidence. about is deadline (when it has to work), budget (what they want to spend) or worth (what it costs or brings them now). says is that in one sentence. firm is true only when it was settled, false for an impression or a guess. date is the day as YYYY-MM-DD when the day, the month and the year follow from the material, otherwise empty. from and to are the lowest and highest amount in whole euros they named, both the same for one amount, and 0 when they named none. For worth, fill them only when they named an amount per year; give every other figure, such as a percentage or an amount per order, as an entry of its own with 0. Never compute, estimate or complete an amount. Leave the list empty when nobody spoke about it.
 - evidence: the file, by its exact path, and in quote the words copied letter for letter from it, at most 200 characters. For something said in the context, use the path and quote of that point. Leave quote empty when no words fit.`;
 
 /** The system text for dividing the work into Epics and Stories. */

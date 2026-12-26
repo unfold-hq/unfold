@@ -660,3 +660,26 @@ test('the prototype stands next to what was said where both have words, with the
   assert.match(html, /The prototype<[^]*a year later[^]*What was said<[^]*every quarter[^]*data-id="q-1"[^]*id="q-1"[^]*data-id="h-1"/);
   assert.equal(html.match(/id="h-1"/g)?.length, 2);
 });
+
+test('what the client said about time and money is kept only with their own words, and no amount is made up', async t => {
+  const { model, operator: { call, drop, rested } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await drop(id, 'talk.txt', 'Anna: we must be over before 1 May 2027. I had forty to fifty thousand in mind. Three percent of the orders gets lost.');
+  const heard = (about: string, says: string, quote: string, more = {}, path = 'talk.txt') => ({ about, says, firm: false, date: '', from: 0, to: 0, evidence: [{ path, quote }], ...more });
+  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, heard: [
+    heard('deadline', 'It has to work before 1 May 2027', 'before 1 May 2027', { firm: true, date: '2027-05-01', from: 5 }),
+    heard('deadline', 'A day that does not exist', 'before 1 May 2027', { date: '2027-02-31' }),
+    heard('budget', 'Forty to fifty thousand euros', 'forty to fifty thousand', { from: 50_000, to: 40_000 }),
+    heard('worth', 'Three percent of the orders gets lost', 'Three percent of the orders'),
+    heard('budget', 'A hundred thousand', 'a hundred thousand', { from: 100_000, to: 100_000 }),
+    heard('budget', 'Words of the prototype', 'All visits of today', { from: 1 }, 'src/pages/Visits.tsx'),
+  ] });
+  await call('POST', `/${id}/read`);
+  const refinement = await rested(id);
+  assert.deepEqual(refinement.heard!.map(({ about, firm, date, fromCents, toCents }) => [about, firm, date, fromCents, toCents]), [
+    ['deadline', true, '2027-05-01', null, null], ['deadline', false, '', null, null], ['budget', false, '', 4_000_000, 5_000_000], ['worth', false, '', null, null],
+  ]);
+  assert.match(questionsPage({ refinement, mayEdit: true, open: new Set<string>() }), /When<[^]*before 1 May 2027[^]*Budget<[^]*Not settled yet[^]*forty to fifty thousand/);
+  assert.deepEqual((await call('GET', `/${id}/sheet`)).body.heard, refinement.heard);
+});

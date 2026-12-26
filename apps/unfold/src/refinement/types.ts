@@ -66,13 +66,17 @@ export type RefinementFailure = { kind: RefinementWork['kind']; code: string; me
 /** What the model calls of a Refinement used, as the gateway counted it, and how long the model work took. */
 export type RefinementUse = { calls: number; inputTokens: number; outputTokens: number; seconds?: number };
 
+export const heardKinds = ['deadline', 'budget', 'worth'] as const;
+/** What the client said about time and money, with the words it rests on. `date` is a day or ''. The amounts are the lowest and highest the client named, for `worth` per year, and null when they named no such amount: Unfold computes none. `firm` says it was settled and no impression. */
+export type Heard = { about: typeof heardKinds[number]; says: string; firm: boolean; date: string; fromCents: number | null; toCents: number | null; evidence: Evidence[] };
+
 /** The material of one prototype on its way to approved Stories, with everything people decided about it. `readAt` is when the model last read the material; what was added later is not in the Stories. `reader` is the name of the model that was chosen for it, and `sameAs` the first Refinement of the same material, when this one was made to compare models. `languageFrom` says whether the language follows the material or somebody chose it. `joined` says the model went through the Stories together for data that one counts on and none fills in. */
 export type Refinement = {
   id: string; tenant: string; projectId: string; name: string; client: string; language: string; brief: string;
   stage: RefinementStage; work: RefinementWork | null; failure: RefinementFailure | null;
   materials: Material[]; skipped: SkippedMaterial[]; unread: SkippedMaterial[];
   facts: Fact[]; essence: Essence | null; questions: Question[]; epics: Epic[]; stories: Story[];
-  readAt: string; model: string; reader?: string; sameAs?: string; languageFrom?: 'material' | 'person'; joined?: boolean; use: RefinementUse; example: boolean;
+  readAt: string; model: string; reader?: string; sameAs?: string; languageFrom?: 'material' | 'person'; joined?: boolean; heard?: Heard[]; use: RefinementUse; example: boolean;
   createdAt: string; createdBy: string; updatedAt: string; updatedBy: string;
 };
 
@@ -81,7 +85,7 @@ export type SheetStory = Story & { tentative: boolean; openQuestions: string[] }
 /** What an estimate reads: the approved Stories in build order with their Epics, and the answers they stand on. `waiting` counts the Stories nobody approved or left out yet. */
 export type StorySheet = {
   refinement: Pick<Refinement, 'id' | 'name' | 'client' | 'language' | 'projectId' | 'updatedAt'>;
-  essence: Essence | null; epics: Epic[]; stories: SheetStory[]; questions: Question[]; waiting: number;
+  essence: Essence | null; epics: Epic[]; stories: SheetStory[]; questions: Question[]; heard: Heard[]; waiting: number;
 };
 /** A model a person can choose to read with, and where the material goes then. */
 export type Reader = { name: string; goesTo: string };

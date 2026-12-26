@@ -63,6 +63,10 @@
 .refine-core { display: grid; gap: var(--space-2); margin: 0; padding-inline-start: var(--space-5); font-size: var(--text-md); line-height: var(--leading-md); }
 .refine-core li::marker { color: var(--accent-fg); font-weight: var(--weight-semibold); }
 
+.refine-heard { display: grid; gap: var(--space-3); margin: var(--space-4) 0 0; }
+.refine-heard > div { display: grid; grid-template-columns: minmax(6rem, 9rem) minmax(0, 1fr); gap: var(--space-3); }
+.refine-heard dt { color: var(--text-muted); }
+.refine-heard dd { margin: 0; overflow-wrap: anywhere; }
 .refine-findings { display: grid; gap: var(--space-6); }
 .refine-asking, .refine-rest { display: grid; align-content: start; gap: var(--space-6); min-width: 0; }
 .refine-apart { min-width: 0; }

@@ -57,6 +57,8 @@ The choice stands once the material is read. **Read it with … too** has anothe
 
 The page now shows what the prototype is for, its screens, what the screens do not show, and what was set aside because nobody asked for it. Put back what does belong in the first version.
 
+Under the summary stands what the client said about the deadline, the budget and what it is worth to them, with their own words. Unfold shows only amounts the client named and computes none.
+
 Where both the prototype and the conversations have words about the same work, **The prototype next to what was said** shows one quote of each. Press a quote to read it in its place. A button leads to the question about it when there is one.
 
 Each question has a proposal. Take it, choose another answer, or keep the question for the client. A question that changes little stands on one line with its proposal, and **Agree with the smaller ones** settles all of those at once, so the questions that move the amount of work stay open for you. An important question that waits for the client keeps the Stories that lean on it outside the expected amount.

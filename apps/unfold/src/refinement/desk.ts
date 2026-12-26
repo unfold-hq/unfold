@@ -361,9 +361,9 @@ export class RefinementDesk {
     const answered = refinement.questions.filter(question => question.state === 'answered');
     const brief = [refinement.brief, answered.length ? `Answered by the team before; do not ask these again.\n${questionsText(answered)}` : ''].filter(Boolean).join('\n\n');
     return this.start(reader, refinement, by, { kind: 'read', of: 1, step: 'context' }, async (refiner, progress, signal, current) => {
-      const { facts, essence, questions, unread } = await refiner.read({ ...current, brief }, this.store.files(current), project, progress, signal);
+      const { facts, essence, questions, heard, unread } = await refiner.read({ ...current, brief }, this.store.files(current), project, progress, signal);
       const kept = answered.map((question, index) => ({ ...question, id: `q-${questions.length + index + 1}`, evidence: question.evidence }));
-      this.update(id, now => ({ ...now, stage: 'questions', facts, essence, questions: [...questions, ...kept], unread, epics: [], stories: [], readAt: current.updatedAt }));
+      this.update(id, now => ({ ...now, stage: 'questions', facts, essence, heard, questions: [...questions, ...kept], unread, epics: [], stories: [], readAt: current.updatedAt }));
       this.store.dropPieces(id);
     }, restarts);
   }
