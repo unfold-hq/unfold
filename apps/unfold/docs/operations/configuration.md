@@ -526,7 +526,7 @@ The model that reads a prototype and writes Stories (Refine). Absent, or in demo
 | `refiner.readChars` | number, 10000–3000000 | `400000` | Characters of the prototype one question may hold; four are about one token. |
 | `refiner.outputTokens` | number, 2000–128000 | `32000` | Tokens one answer may use. |
 | `refiner.timeoutSeconds` | number, 30–3600 | `600` | How long one answer may take. |
-| `refiner.parallel` | number, 1–12 | `4` | Questions asked at the same time. |
+| `refiner.parallel` | number, 1–32 | `4` | Questions asked at the same time. |
 | `refiner.others` | list of object (at most 7 entries) |  | More models people can choose from, each with a name and usually a key of its own. |
 | `refiner.others[].name` | string |  | Name people choose the model by. Without it they see the model. |
 | `refiner.others[].goesTo` | string |  | Where the material goes with this model, in words for the people who choose it, such as: Our own server, nothing leaves the building. |
@@ -537,7 +537,7 @@ The model that reads a prototype and writes Stories (Refine). Absent, or in demo
 | `refiner.others[].readChars` | number, 10000–3000000 | `400000` | Characters of the prototype one question may hold; four are about one token. |
 | `refiner.others[].outputTokens` | number, 2000–128000 | `32000` | Tokens one answer may use. |
 | `refiner.others[].timeoutSeconds` | number, 30–3600 | `600` | How long one answer may take. |
-| `refiner.others[].parallel` | number, 1–12 | `4` | Questions asked at the same time. |
+| `refiner.others[].parallel` | number, 1–32 | `4` | Questions asked at the same time. |
 
 ### `runHealth`
 

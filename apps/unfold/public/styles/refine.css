@@ -63,6 +63,19 @@
 .refine-core { display: grid; gap: var(--space-2); margin: 0; padding-inline-start: var(--space-5); font-size: var(--text-md); line-height: var(--leading-md); }
 .refine-core li::marker { color: var(--accent-fg); font-weight: var(--weight-semibold); }
 
+.refine-findings { display: grid; gap: var(--space-6); }
+.refine-asking, .refine-rest { display: grid; align-content: start; gap: var(--space-6); min-width: 0; }
+.refine-apart { min-width: 0; }
+.refine-differences { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.refine-differences > li { display: grid; gap: var(--space-3); padding: var(--space-4); border: var(--border-width) solid var(--attention-border); border-radius: var(--radius-lg); background: var(--bg-surface); }
+.refine-differences p { margin: 0; overflow-wrap: anywhere; }
+.refine-differences > li:focus, .refine-question:focus { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+.refine-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: var(--space-2); }
+.refine-side-quote { display: grid; align-content: start; gap: var(--space-1); padding: var(--space-3); border: 0; border-radius: var(--radius-md); background: var(--bg-canvas); color: var(--text); font: inherit; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+.refine-side-quote:hover { background: var(--bg-hover); }
+.refine-side-quote + .refine-side-quote { background: var(--attention-bg); }
+.refine-side-label { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+@media (min-width: 75rem) { .refine-findings { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; } .refine-asking { grid-column: 2; grid-row: 1 / span 2; } .refine-apart, .refine-rest { grid-column: 1; } }
 .refine-questions { display: grid; gap: var(--space-3); max-width: 52rem; }
 .refine-question { display: grid; gap: var(--space-2); padding: var(--space-4); border: var(--border-width) solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); }
 .refine-question.settled { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding-block: var(--space-3); background: transparent; }

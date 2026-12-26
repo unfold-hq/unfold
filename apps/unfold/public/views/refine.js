@@ -273,6 +273,12 @@ async function ownAnswer(data, form) {
   view.open.delete(`change-${data.id}`);
   await change(post(address(view.id, `/questions/${data.id}`), { state: 'answered', answer }));
 }
+function goTo({ dataset: { id } }) {
+  const place = document.getElementById(id);
+  place?.scrollIntoView({ block: 'center' });
+  place?.setAttribute('tabindex', '-1');
+  place?.focus({ preventScroll: true });
+}
 function foldEpics() {
   const shut = epicsOpen(model());
   for (const { id } of view.refinement.epics) {
@@ -430,6 +436,7 @@ export default {
     'refine-change-answer': changeAnswer,
     'refine-assume': ({ dataset: { light } }) => change(post(address(view.id, '/assume'), light ? { weight: 'normal' } : {})),
     'refine-epics': foldEpics,
+    'refine-go': goTo,
     'refine-keep': ({ dataset: { id, keep } }) => change(post(address(view.id, `/aside/${id}`), { keep: Boolean(keep) })),
     'refine-filter': ({ dataset: { id } }) => { view.filter = id; renderDetail(); },
     'refine-decide': decideOne,

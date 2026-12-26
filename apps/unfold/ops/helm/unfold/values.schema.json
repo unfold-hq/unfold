@@ -1198,7 +1198,7 @@
             },
             "outputTokens": { "type": "number", "minimum": 2000, "maximum": 128000, "default": 32000, "description": "Tokens one answer may use." },
             "timeoutSeconds": { "type": "number", "minimum": 30, "maximum": 3600, "default": 600, "description": "How long one answer may take." },
-            "parallel": { "type": "number", "minimum": 1, "maximum": 12, "default": 4, "description": "Questions asked at the same time." },
+            "parallel": { "type": "number", "minimum": 1, "maximum": 32, "default": 4, "description": "Questions asked at the same time." },
             "others": {
               "type": "array",
               "maxItems": 7,
@@ -1249,7 +1249,7 @@
                   },
                   "outputTokens": { "type": "number", "minimum": 2000, "maximum": 128000, "default": 32000, "description": "Tokens one answer may use." },
                   "timeoutSeconds": { "type": "number", "minimum": 30, "maximum": 3600, "default": 600, "description": "How long one answer may take." },
-                  "parallel": { "type": "number", "minimum": 1, "maximum": 12, "default": 4, "description": "Questions asked at the same time." }
+                  "parallel": { "type": "number", "minimum": 1, "maximum": 32, "default": 4, "description": "Questions asked at the same time." }
                 }
               }
             }

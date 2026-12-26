@@ -12,7 +12,7 @@ import { RefinementDesk } from '../src/refinement/desk.ts';
 import { RefinementStore } from '../src/refinement/store.ts';
 import type { Refinement, StorySheet } from '../src/refinement/types.ts';
 import type { AppConfig, User } from '../src/types.ts';
-import { packFiles, questionsPage, storiesMarkdown, storiesPage, workNote } from '../public/core/refine.js';
+import { differences, packFiles, questionsPage, storiesMarkdown, storiesPage, workNote } from '../public/core/refine.js';
 import { comparePage, onlyIn } from '../public/core/refine-compare.js';
 import { refinerSettings } from '../src/config.ts';
 import { knownSecrets } from '../src/redaction.ts';
@@ -609,4 +609,54 @@ test('the last things the model wrote down stay in sight while it works, and a r
   const work = { kind: 'read', step: 'context', startedAt: '2026-01-01T00:00:00Z', done: 1, of: 3, latest: 'Newest', trail: ['Oldest', 'Older'], storyId: '', restarts: 1 };
   const html = workNote({ language: 'en', work }, true);
   assert.match(html, /Unfold restarted in between[^]*Newest[^]*Older[^]*Oldest/);
+});
+
+test('Stories that were cut too small become one that delivers all of it, and work on another system stays apart', async t => {
+  const { model, operator: { call, drop, rested } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  const cut = (title: string, more = {}) => ({ title, kind: 'crud', worth: 'should', covers: [], files: [], ...more });
+  model.answers.outline = () => ({ epics: [
+    { title: 'Planning', outcome: 'A planner runs the day', stories: [cut('Visits: list', { covers: ['s-1'] }), cut('Visits: detail', { worth: 'must', files: ['src/pages/Visits.tsx'] }), cut('Visits: one field'), cut('Visits: form'), cut('Rights: roles'), cut('Setup: project', { kind: 'foundation' }), cut('Setup: page for a wrong address')] },
+    { title: 'Ledger', outcome: 'Hours arrive by themselves', stories: [cut('Ledger: hours every night', { kind: 'external-write', covers: ['h-1'] })] },
+  ] });
+  model.answers.merging = () => ({ groups: [{ keep: 'st-1', join: ['st-2', 'st-3', 'st-4', 'st-8'], title: 'Visits: list, detail and form' }, { keep: 'st-6', join: ['st-7', 'st-2'], title: '' }] });
+  await call('POST', `/${id}/write`, {});
+  const { stories, epics, failure } = await rested(id);
+  assert.equal(failure, null);
+  assert.deepEqual(stories.map(story => story.id), ['st-1', 'st-5', 'st-6', 'st-8']);
+  assert.deepEqual([stories[0].covers, epics.length], [['s-1'], 2]);
+  assert.match(model.asked.find(({ name }) => name === 'merging')!.text, /8 Stories for 2 screens/);
+});
+
+test('a model that fails for a moment is asked again, and a refusal that stays is not', async t => {
+  const model = await modelStandIn();
+  t.after(() => model.close());
+  const question = { name: 'joining', system: 'nobody can fill in', parts: [{ text: 'x' }], schema: { type: 'object' } };
+  const patient = new StructuredModel(settings(model.url), { waits: [1, 1] });
+  let left = 2;
+  const flaky: typeof fetch = async (url, init) => { if (left) { left -= 1; return new Response('{"error":{"message":"overloaded"}}', { status: 503 }); } return fetch(url, init); };
+  assert.deepEqual((await new StructuredModel(settings(model.url), { waits: [1, 1], fetch: flaky }).ask(question)).value, { missing: [] });
+  let calls = 0;
+  const count = (status: number): typeof fetch => async () => { calls += 1; return new Response('{"error":{"message":"no"}}', { status }); };
+  await assert.rejects(new StructuredModel(settings(model.url), { waits: [1, 1], fetch: count(503) }).ask(question), { code: 'provider_error' });
+  assert.equal(calls, 3);
+  calls = 0;
+  await assert.rejects(new StructuredModel(settings(model.url), { waits: [1, 1], fetch: count(401) }).ask(question), { code: 'key_rejected' });
+  assert.equal(calls, 1);
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(), 20);
+  await assert.rejects(new StructuredModel(settings(model.url), { waits: [60_000, 60_000], fetch: count(503) }).ask({ ...question, signal: stop.signal }), { code: 'stopped' });
+  assert.deepEqual((await patient.ask(question)).value, { missing: [] });
+});
+
+test('the prototype stands next to what was said where both have words, with the way to its question', () => {
+  const both = [{ path: 'app.tsx', quote: 'a year later' }, { path: 'talk.txt', quote: 'every quarter' }];
+  const refinement = { id: 'rf-1', language: 'en', work: null, stories: [], facts: [], materials: [{ path: 'app.tsx', origin: 'prototype' }, { path: 'talk.txt', origin: 'context' }], questions: [{ id: 'q-1', ask: 'How often?', why: 'It moves the work', proposal: 'Every quarter', options: [], weight: 'high', state: 'open', answer: '', evidence: [both[1]] }], essence: { purpose: 'Checks', people: [], core: [], screens: [], setAside: [], hidden: [{ id: 'h-1', what: 'Next check by size', why: 'Large ones go more often', evidence: both }, { id: 'h-2', what: 'Mail', why: 'It was said', evidence: [both[1]] }] } };
+  assert.deepEqual(differences(refinement).map((entry: { id: string }) => entry.id), ['h-1']);
+  const html = questionsPage({ refinement, mayEdit: true, open: new Set<string>() });
+  assert.match(html, /The prototype<[^]*a year later[^]*What was said<[^]*every quarter[^]*data-id="q-1"[^]*id="q-1"[^]*data-id="h-1"/);
+  assert.equal(html.match(/id="h-1"/g)?.length, 2);
 });
