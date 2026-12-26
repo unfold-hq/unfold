@@ -410,6 +410,13 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `task_sensitive_response` | 502 | The tracker put a credential in a task link, so Unfold refused to import it. | Remove the credential from the task in the tracker. |
 | `task_service_failed` | 502 | The tracker failed to finish the request. | Try again in a minute. If it keeps failing, report a problem from the page and say when it happened. |
 
+## Estimates
+
+| Code | HTTP | What happened | What to do next |
+| --- | --- | --- | --- |
+| `estimate_invalid` | 400 | A field of the estimate, or of how the Tenant estimates, is missing, holds a value Unfold does not accept, or goes over a limit. | Correct the value the message names and send it again. |
+| `estimate_rules_not_found` | 404 | There is no such Tenant, or it is outside what your account may see. | Check the Tenant, or ask an administrator to add you to it. |
+
 ## Projects
 
 | Code | HTTP | What happened | What to do next |

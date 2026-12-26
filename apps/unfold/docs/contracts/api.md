@@ -933,6 +933,20 @@ A start needs its person's confirmation ([system ADR-0037](../../../../docs/adr/
 * **How long.** Seven days, and the newest 20 a person has waiting. A start belongs to the person whose client asked; nobody else reads it.
 * **Starting it.** The browser sends the start as any other, with what the person changed and the id as `prepared`. The Action Record names the browser as the channel, because that is where the person agreed.
 
+### Estimates
+
+What the approved Stories of a refinement cost, computed on every request from the Stories, how the Tenant estimates and what people decided ([Estimate what approved Stories cost](../operations/estimates.md)). No model is asked and nothing reaches Ploeg. Amounts are whole cents.
+
+| Route | Answer |
+| --- | --- |
+| `GET /api/refinements/:id/estimate` | `{ready: false, mayEdit, missing, waiting}` while there is no amount: `missing` is `stories` when none is approved and `rules` when the Tenant has not set how it estimates. Otherwise `{ready: true, mayEdit, offer, payback}`, and for someone who may change the refinement also `estimate`, `choices`, `rateCents` and `proof` |
+| `PATCH /api/refinements/:id/estimate` with any of `{given, dropped, budgetCents, rateCents, excludes, yearlyWorthCents}` | The same as GET, after the change. `given` maps a Story to hours, or to null to take them back; hours hold for the text the Story has now. `dropped` is the whole list of Stories left out of the amount. Null clears the others. 403 for viewers |
+| `GET /api/estimate-rules/:tenant` | `{rules}`, or null when none are set. 403 for viewers |
+| `PUT /api/estimate-rules/:tenant` with `{work}` or `{calibration, proof?}`, and `{rateCents, roundToCents, fixed?, excludes?}` | `{rules}`. For an administrator. What is left out keeps its value. `work` may be 8 MiB, is measured and not kept |
+| `DELETE /api/estimate-rules/:tenant` | `{removed}`. For an administrator |
+
+`offer` holds `amountCents: {low, high}` rounded outwards to `roundToCents`, `parts`, `assumes`, `open` and `excludes`. `estimate` holds the hours and amounts as `{low, expected, high}`, each Story with its `basis` (`person` or `history`) and `comparables`, what each Epic adds, the smallest version that works (`core`), the Stories that wait for an answer, and `attention`: what a person should look at before the amount goes out. A wrong field answers 400 `estimate_invalid`.
+
 ### Descriptions
 
 Every Work Item in the overview lanes, the work-item pages, the detail and the proposed list carries `descriptionMarkdown` beside the untouched `description`. For a Vikunja item whose description looks like HTML it is that HTML converted to the Markdown subset the browser's renderer reads, with relative links resolved against the item's `url`. For every other item it equals `description`. Render it with the escape-first renderer; never insert `description` as HTML. [`rich-text.ts`](../../src/rich-text.ts) and [`markdown.ts`](../../src/markdown.ts) implement it.

@@ -2,7 +2,7 @@
 export type CatalogueEntry = { readonly status: readonly number[]; readonly area: ErrorArea; readonly happened: string; readonly next: string };
 
 /** The parts of Unfold the error codes page groups its codes under, in page order. */
-export const errorAreas = ['Requests', 'Sign-in and accounts', 'Sessions', 'Ploeg and Work Items', 'Take-over and hand-off', 'Asks and chat', 'Tasks and trackers', 'Projects', 'Linked Sessions', 'Client Sign-off', 'Run Cards', 'Card themes and art', 'Reports', 'Billing', 'Notifications', 'Webhooks', 'Request intake', 'Audit and export', 'Feature flags', 'MCP', 'Browser'] as const;
+export const errorAreas = ['Requests', 'Sign-in and accounts', 'Sessions', 'Ploeg and Work Items', 'Take-over and hand-off', 'Asks and chat', 'Tasks and trackers', 'Estimates', 'Projects', 'Linked Sessions', 'Client Sign-off', 'Run Cards', 'Card themes and art', 'Reports', 'Billing', 'Notifications', 'Webhooks', 'Request intake', 'Audit and export', 'Feature flags', 'MCP', 'Browser'] as const;
 /** One part of Unfold on the error codes page. */
 export type ErrorArea = typeof errorAreas[number];
 
@@ -396,6 +396,10 @@ const rows: Record<ErrorArea, readonly Row[]> = {
     ['task_response_too_large', [502], 'The tracker sent more than Unfold reads at once.', 'Shorten the task, or choose another one.'],
     ['task_sensitive_response', [502], 'The tracker put a credential in a task link, so Unfold refused to import it.', 'Remove the credential from the task in the tracker.'],
     ['task_service_failed', [502], 'The tracker failed to finish the request.', tryAgain],
+  ],
+  'Estimates': [
+    ['estimate_invalid', [400], 'A field of the estimate, or of how the Tenant estimates, is missing, holds a value Unfold does not accept, or goes over a limit.', fixInput],
+    ['estimate_rules_not_found', [404], 'There is no such Tenant, or it is outside what your account may see.', 'Check the Tenant, or ask an administrator to add you to it.'],
   ],
   'Projects': [
     ['project_invalid', [400], 'A field of the project is missing, holds a value Unfold does not accept, or goes over a limit.', fixInput],

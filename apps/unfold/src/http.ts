@@ -102,6 +102,9 @@ import { StartPermissionDesk, StartPermissions, startPermissionRoute } from './s
 import { PreparedStartDesk, PreparedStarts, preparedStartRoute } from './prepared-starts.ts';
 import { ListWork } from './list-work.ts';
 import { ProjectDesk, clientProjectRoute, isClientProjectRoute, projectText } from './client-projects.ts';
+import { EstimateDesk } from './estimate/desk.ts';
+import { estimateRoute, finishedWorkLimit, isEstimateRoute, isEstimateRulesRoute } from './estimate/routes.ts';
+import { EstimateStore } from './estimate/store.ts';
 import { RefinementDesk } from './refinement/desk.ts';
 import { StructuredModel } from './refinement/model.ts';
 import { isRefinementRoute, refinementRoute } from './refinement/routes.ts';
@@ -207,8 +210,8 @@ function sendOpenApi(res: ServerResponse): void {
 
 const parsedBodies = new WeakMap<IncomingMessage, Record<string, unknown>>();
 
-async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
-  const parsed = await readBody(req);
+async function body(req: IncomingMessage, limit?: number): Promise<Record<string, unknown>> {
+  const parsed = await readBody(req, limit);
   parsedBodies.set(req, parsed);
   return parsed;
 }
@@ -224,13 +227,13 @@ async function rawBody(req: IncomingMessage, limit: number): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function readBody(req: IncomingMessage, limit = 131072): Promise<Record<string, unknown>> {
   if (!req.headers['content-type']?.startsWith('application/json')) fault(415, 'content_type', 'Send the body as JSON with Content-Type: application/json.');
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 131072) fault(413, 'body_too_large', 'The request is larger than the 128 KiB a JSON body may be. Send less at once.');
+    if (size > limit) fault(413, 'body_too_large', `The request is larger than the ${limit >= 1048576 ? `${Math.round(limit / 1048576)} MiB` : `${Math.round(limit / 1024)} KiB`} a JSON body may be. Send less at once.`);
     chunks.push(chunk);
   }
   try {
@@ -400,6 +403,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     store: refinementStore, secrets: knownSecrets(config), settings: { readChars: config.refiner?.readChars ?? 0, parallel: config.refiner?.parallel ?? 1 }, ...(config.refiner ? { model: new StructuredModel(config.refiner) } : {}),
     reach: { reachedTenants: user => trackerConnections.reachedTenants(user), mayEdit: (user, tenant) => projectDesk.mayEdit(user, tenant), project: (user, id) => { const project = projectDesk.held(user, id); return { tenant: project.tenant, name: project.name, text: projectText(project) }; } },
   });
+  const estimates = new EstimateDesk({ store: new EstimateStore(store.db), refinements, reach: { reachedTenants: user => trackerConnections.reachedTenants(user), mayEdit: (user, tenant) => projectDesk.mayEdit(user, tenant) } });
   const startPermissions = new StartPermissions(store.db);
   /** An Action Record with the name of the person or project it was about: today's name where `user` may know it, otherwise the name recorded with the action. */
   const withTargetName = (user: User, record: ActionRecord): ActionRecord & { target: (ActionTarget & { name?: string }) | null } => {
@@ -1202,6 +1206,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           if (method === 'PATCH') { await storedRepositoryWrites(); const repository = trackerConnections.repositories.update(user, repositoryId, await body(req)); trackerConnections.sync(); return json(res, 200, sanitize({ repository })); }
           if (method === 'DELETE') { await storedRepositoryWrites(); trackerConnections.repositories.remove(user, repositoryId, usesRepository); trackerConnections.sync(); return json(res, 200, { removed: repositoryId }); }
           fault(405, 'method', 'Change a stored repository with PATCH or remove it with DELETE.');
+        }
+        if (isEstimateRoute(path)) {
+          const answer = await estimateRoute(estimates, { method, path, user, body: () => body(req, isEstimateRulesRoute(path) ? finishedWorkLimit : undefined) });
+          return json(res, answer.status, sanitize(answer.body));
         }
         if (isRefinementRoute(path)) {
           const answer = await refinementRoute(refinements, { method, path, query: url.searchParams, user, body: () => body(req), upload: limit => upload(req, limit, 'refinement_file_too_large') });
