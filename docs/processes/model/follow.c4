@@ -16,7 +16,7 @@ model {
         metadata {
           certainty 'implemented'
           source 'unfold:apps/unfold/src/ploeg.ts#waitingItems'
-          changes-with ['now.fleet', 'now.loop']
+          changes-with ['now.fleet', 'now.loop', 'now.clear-page']
         }
       }
 
