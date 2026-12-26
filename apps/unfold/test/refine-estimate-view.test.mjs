@@ -7,7 +7,7 @@ import { offerText } from '../public/core/refine-proposal.js';
 const range = { low: 100_000, expected: 200_000, high: 400_000 };
 const story = { id: 'st-1', epicId: 'e-1', title: 'Send <slips>', state: 'approved' };
 const model = (estimate = {}, offer = {}) => ({
-  refinement: { id: 'rf-1', language: 'en', epics: [{ id: 'e-1', title: 'Billing', outcome: 'Slips leave by themselves' }], stories: [story] }, open: new Set(), admin: false, side: 'agency',
+  refinement: { id: 'rf-1', language: 'en', epics: [{ id: 'e-1', title: 'Billing', outcome: 'Slips leave by themselves' }], stories: [story], questions: [] }, open: new Set(), admin: false, side: 'agency',
   amount: {
     ready: true, mayEdit: true, payback: null, proof: null, rateCents: 10_000, choices: { given: {}, dropped: [], budgetCents: null, yearlyWorthCents: null },
     offer: { name: 'Portal', client: '', from: '', purpose: '', core: [], includes: [], once: [], monthly: [], sprints: null, systems: [], unseen: [], mostUnseen: false, amountCents: { low: 300_000, high: 300_000 }, weeks: 6, startOn: null, endsOn: null, parts: [], assumes: [], open: [], postponed: [], excludes: [], ...offer },
@@ -127,4 +127,40 @@ test('what the client said about time and money is taken over with one click, an
   shown.amount.choices.budgetCents = 5_000_000;
   assert.match(estimatePage(shown), /Uses [^<]*50.000/);
   assert.doesNotMatch(estimatePage(model()), /estimate-heard/);
+});
+
+const asked = { id: 'q-1', ask: 'Who cleans the list?', why: 'It decides the import.', state: 'open', answer: '', proposal: 'You do', options: ['You do', 'We <do>'] };
+const withQuestion = question => {
+  const page = model({ readiness: { say: 'find_out_first', openShare: 0.4, unprovenShare: 0, findOut: [] }, narrows: { questions: [{ questionId: 'q-1', ask: asked.ask, storyIds: ['st-1'], byCents: 120_000, byWeeks: 2 }], confirm: null } });
+  page.refinement.questions = [question];
+  return page;
+};
+
+test('a question that lowers the amount can be answered beside it', () => {
+  const page = estimatePage(withQuestion(asked));
+  assert.match(page, /<details id="answer-q-1"/);
+  assert.match(page, /data-action="refine-settle" data-id="q-1" data-state="assumed"/);
+  assert.match(page, /data-answer="We &lt;do&gt;"/);
+  assert.match(page, /data-form="refine-answer"/);
+  assert.match(estimatePage({ ...withQuestion(asked), open: new Set(['answer-q-1']) }), /<details id="answer-q-1" class="estimate-answer" open>/);
+});
+
+test('an answered question offers no answers again while the amount is counted', () => {
+  const page = estimatePage(withQuestion({ ...asked, state: 'answered' }));
+  assert.match(page, /Counting/);
+  assert.doesNotMatch(page, /data-form="refine-answer"/);
+});
+
+test('after a change the amount and the time show what they were, also in the bar', () => {
+  const now = model({}, { amountCents: { low: 250_000, high: 250_000 } }), page = estimatePage({ ...now, was: model().amount });
+  assert.equal(page.match(/was <s>[^<]*3.000<\/s>/g).length, 2);
+  assert.match(page, /class="estimate-bar" data-covered/);
+  assert.match(estimatePage({ ...now, barShown: true }), /class="estimate-bar"><p>/);
+  assert.doesNotMatch(estimatePage(now), /was <s>/);
+});
+
+test('screens that give the same share one line for the client', () => {
+  const screens = ['Installaties', 'Installatie'].map(name => ({ name, gives: ['Alles van een pand'] }));
+  const { offer } = model({}, { parts: [{ title: 'Panden', outcome: 'Op orde', from: 1, to: 2, screens }] }).amount;
+  assert.match(offerText(offer, null, 'nl'), /  Installaties en Installatie: Alles van een pand/);
 });

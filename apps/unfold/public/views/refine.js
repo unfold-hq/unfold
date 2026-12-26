@@ -48,6 +48,7 @@ function renderDetail() {
   const note = refinement.example ? '<p class="meta">Example. The model was never called for it.</p>' : '';
   const remove = mayEdit && currentStep() === 'material' ? button({ label: 'Remove', variant: 'danger-ghost', action: 'refine-remove' }) : '';
   renderHtml(shell(`<div class="refine">${note}${stepLinks(refinement, currentStep(), view.runs)}<div id="refine-work">${workNote(refinement, mayEdit)}</div>${failureNote(refinement, mayEdit)}${pages[currentStep()](model())}</div>`, { title: refinement.name, subtitle: [refinement.client, updatedText(refinement)].filter(Boolean).join(' · '), actions: remove, ...page }), { keepTyped: true });
+  watchAmount();
 }
 
 const tickets = ticketsStep({ page: view, path: address, visible, show: () => { if (view.refinement && currentStep() === 'tickets') renderDetail(); }, take: show });
@@ -88,9 +89,28 @@ async function loadAmounts() {
   if (currentStep() === 'compare') renderDetail();
 }
 
+const figuresOf = ({ offer }) => JSON.stringify([offer.amountCents, offer.endsOn, offer.weeks]);
+/** Keeps what the amount was before the last change, so that the page can show both. */
+function takeAmount(amount) {
+  const { amount: before } = view;
+  if (!amount.ready) view.was = null;
+  else if (before?.ready && figuresOf(before) !== figuresOf(amount)) view.was = before;
+  view.amount = amount;
+}
+
+let amountObserver = null;
+/** Shows the line with the amount only while the amount itself is out of view above it. */
+function watchAmount() {
+  amountObserver?.disconnect();
+  const figures = $('.estimate-figures'), bar = $('.estimate-bar');
+  if (!figures || !bar || typeof IntersectionObserver !== 'function') return;
+  amountObserver = new IntersectionObserver(([{ isIntersecting }]) => { view.barShown = !isIntersecting; bar.toggleAttribute('data-covered', isIntersecting); }, { rootMargin: '-48px 0px 0px 0px' });
+  amountObserver.observe(figures);
+}
+
 async function loadAmount() {
   const { id } = view;
-  try { const amount = await api(address(id, '/estimate')); if (visible(id)) Object.assign(view, { amount, amountError: '' }); }
+  try { const amount = await api(address(id, '/estimate')); if (visible(id)) { takeAmount(amount); view.amountError = ''; } }
   catch (error) { if (error.status !== 401 && visible(id)) view.amountError = error.message; }
   if (visible(id) && view.refinement && currentStep() === 'estimate') renderDetail();
 }
@@ -142,7 +162,7 @@ function openStory() {
 async function enter({ id = '', step = '', story = '' } = {}) {
   disconnect(); state.session = null; state.view = 'refine';
   const same = id && id === view.id && view.refinement;
-  if (!same) Object.assign(view, { id, refinement: null, error: '', filter: 'all', open: new Set(), amount: null, amountError: '', side: 'agency', runs: [], reader: '', amounts: {}, tickets: noTickets() });
+  if (!same) Object.assign(view, { id, refinement: null, error: '', filter: 'all', open: new Set(), amount: null, was: null, barShown: false, amountError: '', side: 'agency', runs: [], reader: '', amounts: {}, tickets: noTickets() });
   view.step = step;
   view.story = story;
   render();
@@ -287,13 +307,21 @@ function read() {
 const write = () => change(post(address(view.id, '/write')), { step: 'stories' });
 const again = () => confirmAction('Divide the work again?', 'Every epic and story here is replaced, also the ones you changed.', 'Divide again', () => change(post(address(view.id, '/write'), { again: true })), { tone: 'danger' });
 
-const settle = ({ dataset: { id, state: next, answer } }) => { view.open.delete(`change-${id}`); return change(post(address(view.id, `/questions/${id}`), { state: next, answer })); };
+/** Settles a question. Where the amount is on the page, the amount follows at once. */
+async function settleWith(id, body) {
+  view.open.delete(`change-${id}`);
+  view.open.delete(`answer-${id}`);
+  await change(post(address(view.id, `/questions/${id}`), body));
+  if (currentStep() !== 'estimate') return;
+  await loadAmount();
+  $('.estimate-answer > summary')?.focus({ preventScroll: true });
+}
+const settle = ({ dataset: { id, state: next, answer } }) => settleWith(id, { state: next, answer });
 async function ownAnswer(data, form) {
   const answer = String(data.answer).trim();
   if (!answer) { form.querySelector('textarea').focus(); return; }
   clearTyped(form);
-  view.open.delete(`change-${data.id}`);
-  await change(post(address(view.id, `/questions/${data.id}`), { state: 'answered', answer }));
+  await settleWith(data.id, { state: 'answered', answer });
 }
 function goTo({ dataset: { id } }) {
   const place = document.getElementById(id);
@@ -400,7 +428,7 @@ const weigh = async input => {
   const { id } = view;
   const amount = await patch(address(id, '/estimate'), input);
   if (!visible(id)) return;
-  view.amount = amount;
+  takeAmount(amount);
   renderDetail();
 };
 const approvedStories = () => view.refinement.stories.filter(story => story.state === 'approved');

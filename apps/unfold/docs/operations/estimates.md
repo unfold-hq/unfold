@@ -68,6 +68,8 @@ The number of acceptance criteria is only a check. How many there are depends on
 
 The estimate names what helps most: up to three open questions in the order to answer them, and up to five Stories whose hours a developer had best confirm first, each with how much lower the amount to agree to gets. The figures assume that the answer or the developer leaves the work and the hours as they are.
 
+Each of those questions opens on the spot, with our proposal, the other answers and room for your own. After an answer the amount and the date follow at once, with what they were before. They stay in view in a narrow bar while you scroll.
+
 It also points out Stories that name an outside system but count as ordinary work. Connecting to a system or writing to it usually takes longer, so a person checks the kind.
 
 ## Set how the agency estimates
@@ -106,7 +108,7 @@ A measure comes from the material, such as a Story that already looks into a sys
 
 **See what the client sees** opens the client's side as a proposal in the language of the refinement, with the client as its title and the agency and the day under it: a summary, the amount and the date, what the client gets with the screens they know from the prototype, what no screen shows, what comes later and why, what is not included, what it assumes, and which answers the agency still needs. **Save as PDF** prints only that document. **Copy as text** gives the same in plain text.
 
-Under each screen stand the outcomes of its approved Stories, not what the prototype does there, because a prototype often shows more than was agreed. An Epic or screen that somebody left out of the amount moves to what comes later. When a Story the goal cannot do without is left out, the summary drops its list, because that would promise too much. Amounts are without VAT, so set the rate without VAT.
+Under each screen stand the outcomes of its approved Stories, not what the prototype does there, because a prototype often shows more than was agreed. Screens with the same outcomes share one line. An Epic or screen that somebody left out of the amount moves to what comes later. When a Story the goal cannot do without is left out, the summary drops its list, because that would promise too much. Amounts are without VAT, so set the rate without VAT.
 
 ## Who sees what
 

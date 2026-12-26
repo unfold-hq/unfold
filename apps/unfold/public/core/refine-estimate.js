@@ -1,5 +1,6 @@
 import { escape } from './dom.js';
 import { namedDate, decimal, formatLocale, listed, plural } from './format.js';
+import { answerChoices } from './refine-question.js';
 import { clientSide } from './refine-proposal.js';
 import { badge, button, callout, card, disclosure, emptyState, section, skeleton } from './ui.js';
 
@@ -91,12 +92,21 @@ function doneText({ often, of, seldom }, titles, language) {
   return `<p>For ${often} of the ${plural(of, 'story', 'stories')} you finished enough comparable work to go by.${named.length ? ` Not enough for ${listed([...named, ...(seldom.length > namesShown ? [`${seldom.length - namesShown} more`] : [])])}.` : ''}</p>`;
 }
 
+const endOf = ({ offer }) => offer.endsOn ? day(offer.endsOn) : offer.weeks ? plural(offer.weeks, 'week') : '';
+const wasNote = (before, now) => before && before !== now ? `<span class="estimate-was">was <s>${before}</s></span>` : '';
+
+/** The amount and the time in one line that stays in view once the page is scrolled past them, with what they were before the last change. */
+function amountBar({ amount: view, was, barShown }) {
+  const figures = [[sum(view.offer), was && sum(was.offer)], [endOf(view), was && endOf(was)]].filter(([now]) => now);
+  return `<div class="estimate-bar"${barShown ? '' : ' data-covered'}><p>${figures.map(([now, before]) => `<span><strong>${now}</strong>${wasNote(before, now)}</span>`).join('')}</p></div>`;
+}
+
 function decision(model, titles) {
   const { estimate: made, offer, payback, rateCents } = model.amount;
   const { safe, timeline } = made, epics = new Map(model.refinement.epics.map(epic => [epic.id, epic.title]));
   const risky = made.readiness.say === 'find_out_first';
   const named = offer.amountCents && offer.amountCents.low === offer.amountCents.high;
-  const figures = `<div class="estimate-figure"><p class="overline">${named ? 'The amount to agree to' : 'What it will probably cost'}</p><p class="estimate-amount">${sum(offer)}</p>${offer.amountCents ? `<p class="meta">Expected ${amount(made.amountCents.expected)}, at ${amount(rateCents)} an hour${payback ? ` · earned back in ${months(payback)}` : ''}</p>` : ''}</div>${timeline ? `<div class="estimate-figure"><p class="overline">The time to agree to</p><p class="estimate-amount">${timeline.endsOn ? day(timeline.endsOn) : plural(timeline.weeks, 'week')}</p><p class="meta">${timeline.endsOn ? `${plural(timeline.weeks, 'week')}. ` : ''}Expected ${timeline.expectedOn ? day(timeline.expectedOn) : plural(timeline.expectedWeeks, 'week')} at ${decimal(timeline.hoursPerWeek, 0)} building hours a week${timeline.paceBy === 'history' ? ', as earlier projects got' : ''}</p></div>` : ''}`;
+  const figures = `<div class="estimate-figure"><p class="overline">${named ? 'The amount to agree to' : 'What it will probably cost'}</p><p class="estimate-amount">${sum(offer)}</p>${model.was ? wasNote(sum(model.was.offer), sum(offer)) : ''}${offer.amountCents ? `<p class="meta">Expected ${amount(made.amountCents.expected)}, at ${amount(rateCents)} an hour${payback ? ` · earned back in ${months(payback)}` : ''}</p>` : ''}</div>${timeline ? `<div class="estimate-figure"><p class="overline">The time to agree to</p><p class="estimate-amount">${timeline.endsOn ? day(timeline.endsOn) : plural(timeline.weeks, 'week')}</p>${model.was ? wasNote(endOf(model.was), endOf(model.amount)) : ''}<p class="meta">${timeline.endsOn ? `${plural(timeline.weeks, 'week')}. ` : ''}Expected ${timeline.expectedOn ? day(timeline.expectedOn) : plural(timeline.expectedWeeks, 'week')} at ${decimal(timeline.hoursPerWeek, 0)} building hours a week${timeline.paceBy === 'history' ? ', as earlier projects got' : ''}</p></div>` : ''}`;
   const lead = safe ? `<p>${risky ? `With every risk in it, it would be ${amount(safe.amountCents)}. ` : ''}That covers ${hoursText(safe.amountCents / rateCents)}, and we expect ${hoursText(made.hours.expected)}.${onTopText(safe)} ${pastText(safe.past)}${made.budget ? ` ${budgetText(made.budget)}` : ''}</p>${riskBar(safe, made.open.length)}` : '';
   return `<div class="estimate-total" aria-live="polite"><div class="estimate-verdicts">${verdicts(made)}</div><div class="estimate-figures">${figures}</div>${timeline ? waysOut(timeline, epics) : ''}${lead}${made.done.of ? doneText(made.done, titles, model.refinement.language) : ''}<div class="refine-tools-end">${button({ label: 'See what the client sees', icon: 'eye', action: 'estimate-side' })}${button({ label: 'Copy for the client', icon: 'copy', action: 'estimate-copy' })}${offer.amountCents && safe ? button({ label: named ? 'Give the client a range' : 'Give the client one amount', action: 'estimate-as', data: { as: named ? 'range' : 'amount' } }) : ''}</div></div>`;
 }
@@ -120,19 +130,28 @@ function heardList(heard, choices, language) {
 
 const forDeveloper = ['outside_system', 'cut_finer', 'criteria_disagree', 'hours_not_confirmed'];
 
+/** A question to answer right here, so that whoever answers sees the amount move. */
+function questionStep({ ask }, question, { open, language, effect }) {
+  const words = `<span lang="${escape(language)}">${escape(ask)}</span>`;
+  if (!question) return [`Answer: ${words}`, effect];
+  if (question.state === 'answered' || question.state === 'assumed') return [words, 'Counting…'];
+  const id = `answer-${question.id}`;
+  return [`<details id="${id}" class="estimate-answer"${open.has(id) ? ' open' : ''}><summary>${words}<span class="estimate-answer-do">${question.state === 'for_client' ? 'Waits for the client' : 'Answer'}</span></summary><div lang="${escape(language)}">${question.why ? `<p class="meta">${escape(question.why)}</p>` : ''}${answerChoices(question)}</div></details>`, effect];
+}
+
 /** One list of what to do before the amount goes out, each with what it does to the amount and the time. What only a developer can judge stands apart. */
-function firstSteps({ attention, readiness: { say, findOut }, narrows: { questions, confirm }, budget, safe }, titles, language) {
+function firstSteps({ attention, readiness: { say, findOut }, narrows: { questions, confirm }, budget, safe }, titles, { language, questions: asked }, open) {
   const said = text => `<span lang="${escape(language)}">${escape(text)}</span>`, title = id => `“${said(titles.get(id) ?? id)}”`;
   const lowers = ({ byCents, byWeeks }) => byCents > 0 ? `${amount(byCents)}${byWeeks > 0 ? ` and ${plural(byWeeks, 'week')}` : ''} less` : 'No change in the amount yet';
   const known = budget && safe && safe.amountCents > budget.amountCents, notes = attention.filter(entry => !forDeveloper.includes(entry.code) && entry.code !== 'after_deadline' && !(known && entry.code === 'over_budget'));
   const steps = [
     ...notes.map(entry => [escape(attentionText(entry, titles)), '']),
-    ...questions.map(entry => [`Answer: ${said(entry.ask)}`, lowers(entry)]),
+    ...questions.map(entry => questionStep(entry, asked.find(question => question.id === entry.questionId), { open, language, effect: lowers(entry) })),
     ...findOut.map(({ kind, storyId, amountCents }) => [kind === 'unclear' ? `Find out what ${title(storyId)} has to do.` : `Try ${title(storyId)} in a short test, because you finished little of this kind.`, `Now counted as ${amount(amountCents)}`]),
     ...(confirm ? [[`Let a developer give the hours of ${listed([...confirm.storyIds.slice(0, namesShown).map(title), ...(confirm.storyIds.length > namesShown ? [`${confirm.storyIds.length - namesShown} more`] : [])])}.`, lowers(confirm)]] : []),
   ];
   const checks = forDeveloper.flatMap(code => attention.filter(entry => entry.code === code)).map(entry => `<li>${escape(attentionText(entry, titles))}</li>`);
-  return steps.length || checks.length ? card({ title: say === 'agree' ? 'What makes it safer' : 'What to do first', body: `${steps.length ? `<ol class="estimate-steps">${steps.map(([what, effect]) => `<li><span>${what}</span>${effect ? `<strong>${effect}</strong>` : ''}</li>`).join('')}</ol>${questions.length ? '<p class="meta">Each answer counts after the ones above it, and only if the work stays the same.</p>' : ''}` : ''}${checks.length ? `<details class="estimate-checks"><summary>${plural(checks.length, 'thing', 'things')} for a developer to look at, which can still change the amount</summary><ul class="refine-gaps">${checks.join('')}</ul></details>` : ''}` }) : '';
+  return steps.length || checks.length ? card({ title: say === 'agree' ? 'What makes it safer' : 'What to do first', body: `${steps.length ? `<ol class="estimate-steps">${steps.map(([what, effect]) => `<li><div>${what}</div>${effect ? `<strong>${effect}</strong>` : ''}</li>`).join('')}</ol>${questions.length ? '<p class="meta">Each answer counts after the ones above it, and only if the work stays the same.</p>' : ''}` : ''}${checks.length ? `<details class="estimate-checks"><summary>${plural(checks.length, 'thing', 'things')} for a developer to look at, which can still change the amount</summary><ul class="refine-gaps">${checks.join('')}</ul></details>` : ''}` }) : '';
 }
 
 /** The ways to still make a deadline the time to agree to is after, or that there is none. */
@@ -185,7 +204,7 @@ function agencySide(model) {
   const epics = refinement.epics.map(epic => epicItem(epic, approved.filter(story => story.epicId === epic.id), model)).filter((_, index) => approved.some(story => story.epicId === refinement.epics[index].id)).join('');
   const extra = `<ul class="estimate-extra">${made.surcharges.map(entry => `<li><span>${escape(entry.name)}</span><span>${hoursText(entry.hours)} <span class="meta">${amount(entry.hours * view.rateCents)}</span></span></li>`).join('')}</ul>`;
   const terms = `<form data-form="estimate-terms" class="refine-details"><fieldset><div class="field"><label class="field-label" for="estimate-budget">Budget of the client</label><input id="estimate-budget" name="budgetCents" inputmode="decimal" placeholder="Not known" value="${euros(choices.budgetCents)}"></div><div class="field"><label class="field-label" for="estimate-pace">Building hours a week you can give it</label><input id="estimate-pace" name="hoursPerWeek" inputmode="decimal" placeholder="${made.timeline ? escape(decimal(made.timeline.hoursPerWeek, 0)) : 'Not known'}" value="${choices.hoursPerWeek ?? ''}"></div><div class="field"><label class="field-label" for="estimate-start">Start</label><input id="estimate-start" type="date" name="startOn" value="${escape(choices.startOn ?? '')}"></div><div class="field"><label class="field-label" for="estimate-deadline">Has to be done before</label><input id="estimate-deadline" type="date" name="deadlineOn" value="${escape(choices.deadlineOn ?? '')}"></div><div class="field"><label class="field-label" for="estimate-worth">Worth to the client per year, as they said</label><input id="estimate-worth" name="yearlyWorthCents" inputmode="decimal" placeholder="Not asked yet" value="${euros(choices.yearlyWorthCents)}"></div><div class="field"><label class="field-label" for="estimate-rate">Rate per hour</label><input id="estimate-rate" name="rateCents" inputmode="decimal" value="${euros(view.rateCents)}"></div><div class="field"><label class="field-label" for="estimate-excludes">Not included, one per line</label><textarea id="estimate-excludes" name="excludes" rows="3">${escape(made.excludes.join('\n'))}</textarea></div></fieldset></form>`;
-  return `${decision(model, titles)}${firstSteps(made, titles, refinement.language)}<div class="refine-columns"><div class="refine-main">${section({ id: 'estimate-parts', title: 'What it buys', description: 'Switch a part off and the amount follows. Every amount includes the work around the building.', body: `<ul class="estimate-epics" lang="${escape(refinement.language)}">${epics}</ul>` })}${timelineSection(made.timeline, refinement.epics, refinement.language)}${risksSection(made.risks, titles, refinement.language)}${made.surcharges.length ? section({ id: 'estimate-around', title: 'Around the building', body: extra }) : ''}${made.open.length ? section({ id: 'estimate-open', title: 'Waits for an answer', description: 'Not in what we expect it to cost, but in the amount to agree to.', body: disclosure({ id: 'waiting-stories', open: model.open.has('waiting-stories'), summary: plural(made.open.length, 'story', 'stories'), body: `<ul class="refine-points" lang="${escape(refinement.language)}">${made.open.map(entry => `<li><p><strong>${escape(entry.title)}</strong> ${amount(entry.amountCents)}</p>${entry.questions.length ? `<p class="meta">${entry.questions.map(escape).join(' ')}</p>` : ''}</li>`).join('')}</ul>` }) }) : ''}</div><div class="refine-side">${coreButton}${card({ title: 'What you decide', body: `${heardList(refinement.heard, choices, refinement.language)}${terms}` })}</div></div>`;
+  return `${amountBar(model)}${decision(model, titles)}${firstSteps(made, titles, refinement, model.open)}<div class="refine-columns"><div class="refine-main">${section({ id: 'estimate-parts', title: 'What it buys', description: 'Switch a part off and the amount follows. Every amount includes the work around the building.', body: `<ul class="estimate-epics" lang="${escape(refinement.language)}">${epics}</ul>` })}${timelineSection(made.timeline, refinement.epics, refinement.language)}${risksSection(made.risks, titles, refinement.language)}${made.surcharges.length ? section({ id: 'estimate-around', title: 'Around the building', body: extra }) : ''}${made.open.length ? section({ id: 'estimate-open', title: 'Waits for an answer', description: 'Not in what we expect it to cost, but in the amount to agree to.', body: disclosure({ id: 'waiting-stories', open: model.open.has('waiting-stories'), summary: plural(made.open.length, 'story', 'stories'), body: `<ul class="refine-points" lang="${escape(refinement.language)}">${made.open.map(entry => `<li><p><strong>${escape(entry.title)}</strong> ${amount(entry.amountCents)}</p>${entry.questions.length ? `<p class="meta">${entry.questions.map(escape).join(' ')}</p>` : ''}</li>`).join('')}</ul>` }) }) : ''}</div><div class="refine-side">${coreButton}${card({ title: 'What you decide', body: `${heardList(refinement.heard, choices, refinement.language)}${terms}` })}</div></div>`;
 }
 
 /** The amount for the approved Stories, with a switch for every part, or what is still missing for one. */
@@ -195,7 +214,7 @@ export function estimatePage(model) {
   if (!view) return skeleton({ rows: 4 });
   if (!view.ready) return notYet(view, refinement, model.admin);
   if (!view.mayEdit) return `<div class="refine-tools-end">${button({ label: 'Save as PDF', icon: 'download', action: 'estimate-print' })}</div>${clientSide(view.offer, view.payback, refinement.language)}`;
-  return side === 'client' ? `<div class="refine-tools-end">${button({ label: 'Back to our own view', icon: 'back', action: 'estimate-side' })}${button({ label: 'Copy as text', icon: 'copy', action: 'estimate-copy' })}${button({ label: 'Save as PDF', variant: 'primary', icon: 'download', action: 'estimate-print' })}</div>${clientSide(view.offer, view.payback, refinement.language)}` : agencySide(model);
+  return side === 'client' ? `<div class="refine-tools-end">${button({ label: 'Back to our own view', icon: 'back', action: 'estimate-side' })}${button({ label: 'Copy as text', icon: 'copy', action: 'estimate-copy' })}${button({ label: 'Save as PDF', variant: 'primary', icon: 'download', action: 'estimate-print' })}</div>${clientSide(view.offer, view.payback, refinement.language)}` : `<div class="estimate-own">${agencySide(model)}</div>`;
 }
 
 /** An amount or a number of hours as somebody typed it, also with a decimal comma or thousands points. Null when empty, NaN when it is no number. */
