@@ -83,6 +83,9 @@ test('the Auto-connect URL names Unfold as its authorization server and the othe
   assert.equal(metadata.issuer, issuer);
   assert.equal(metadata.token_endpoint, `${issuer}/mcp/token`);
   assert.deepEqual(metadata.grant_types_supported, [jwtBearer]);
+  assert.ok(['http:', 'https:'].includes(new URL(metadata.authorization_endpoint).protocol), 'MCP clients refuse metadata without an authorization endpoint');
+  assert.deepEqual(metadata.response_types_supported, ['code']);
+  assert.deepEqual(metadata.code_challenge_methods_supported, ['S256']);
   assert.equal((await at('/.well-known/oauth-authorization-server', 'unfold.example.test')).status, 404);
 });
 

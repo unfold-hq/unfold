@@ -69,9 +69,13 @@ export class AutoConnect {
 
   handles(path: string): boolean { return path === this.tokenPath || path === '/.well-known/oauth-authorization-server'; }
 
-  /** The RFC 8414 metadata document. */
+  /**
+   * The RFC 8414 metadata document. MCP clients refuse one that lacks what a browser sign-in needs, and then fall back
+   * to an issuer they knew before, so it names Unfold's own sign-in page: whoever Claude sends there gets the account
+   * Auto-connect looks for. `grant_types_supported` keeps telling that no code can be redeemed here.
+   */
   metadata(): Record<string, unknown> {
-    return { issuer: this.issuer, token_endpoint: `${this.issuer}${this.tokenPath}`, grant_types_supported: [jwtBearer], response_types_supported: [], token_endpoint_auth_methods_supported: ['none'], client_id_metadata_document_supported: true, scopes_supported: [this.options.scope] };
+    return { issuer: this.issuer, authorization_endpoint: this.options.signInUrl, token_endpoint: `${this.issuer}${this.tokenPath}`, grant_types_supported: [jwtBearer], response_types_supported: ['code'], code_challenge_methods_supported: ['S256'], token_endpoint_auth_methods_supported: ['none'], client_id_metadata_document_supported: true, scopes_supported: [this.options.scope] };
   }
 
   /** Answers one token request, or throws GrantRefused. */
