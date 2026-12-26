@@ -98,7 +98,7 @@ const alwaysNeeded: readonly StoryKind[] = ['foundation', 'infrastructure'];
 const goesByWhatWasApproved = (story: SheetStory) => story.state === 'approved' && !story.outdated;
 const groundworkAtMost = { stories: 4, share: 1 / 3 };
 const groundworkIn = (kept: readonly SheetStory[]) => kept.filter(story => alwaysNeeded.includes(story.kind)).length;
-/** Whether so many Stories are called groundwork that the kinds cannot be right. It is about a tenth of finished work, and a model that calls everything groundwork would hide every open question. */
+/** Whether so many Stories are called groundwork that the kinds cannot be right. A model that calls everything groundwork would hide every open question. */
 const kindsInDoubt = (kept: readonly SheetStory[]) => groundworkIn(kept) > groundworkAtMost.stories && groundworkIn(kept) > kept.length * groundworkAtMost.share;
 const waitsAmong = (kept: readonly SheetStory[]) => { const doubted = kindsInDoubt(kept); return (story: SheetStory) => story.tentative && (doubted || !alwaysNeeded.includes(story.kind)); };
 
