@@ -14,7 +14,7 @@ const calibration: Calibration = {
 const story = (id: string, more: Partial<SheetStory> = {}): SheetStory => ({
   id, epicId: 'ep-1', title: `Story ${id}`, role: '', want: '', soThat: '', value: { outcome: '', basis: 'assumed' }, kind: 'crud', worth: 'must', size: 'normal', clarity: 'clear',
   acceptance: ['a', 'b', 'c', 'd'], outOfScope: [], systems: [], covers: [], evidence: [], assumes: [], dependsOn: [], state: 'approved', version: 1, outdated: false,
-  written: true, changedBy: '', approvedBy: 'po', tentative: false, openQuestions: [], ...more,
+  written: true, changedBy: '', approvedBy: 'po', workItemId: '', tentative: false, openQuestions: [], ...more,
 });
 const question = (id: string, more: Partial<Question> = {}): Question => ({ id, ask: `Ask ${id}?`, why: '', proposal: 'Yes', options: [], weight: 'high', evidence: [], state: 'assumed', answer: '', answeredBy: '', ...more });
 const sheet = (stories: SheetStory[], more: Partial<StorySheet> = {}): StorySheet => ({

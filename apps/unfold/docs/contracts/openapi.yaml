@@ -2155,6 +2155,636 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements:
+    get:
+      tags: [Tasks]
+      operationId: listRefinements
+      summary: 'The refinements a person reaches'
+      description: 'Newest first. `reads` says whether a model is set, so material can be read.'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: 'The refinements a person reaches'
+          content:
+            application/json:
+              schema: { type: object, required: [refinements, reads], properties: { refinements: { type: array, items: { $ref: '#/components/schemas/RefinementSummary' } }, reads: { type: boolean } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Tasks]
+      operationId: createRefinement
+      summary: 'Start a refinement'
+      description: '`language` is the language the Epics and Stories are written in.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefinementInput' }
+      responses:
+        '201':
+          description: 'Start a refinement'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    get:
+      tags: [Tasks]
+      operationId: getRefinement
+      summary: 'One refinement with everything decided about it'
+      description: 'While `work` is set the model is at it; read again to follow it.'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: 'One refinement with everything decided about it'
+          content:
+            application/json:
+              schema: { type: object, required: [refinement, mayEdit, reads], properties: { refinement: { $ref: '#/components/schemas/Refinement' }, mayEdit: { type: boolean }, reads: { type: boolean } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Tasks]
+      operationId: changeRefinement
+      summary: 'Change what a refinement is about'
+      description: 'Refused while the model works.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefinementInput' }
+      responses:
+        '200':
+          description: 'Change what a refinement is about'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    delete:
+      tags: [Tasks]
+      operationId: removeRefinement
+      summary: 'Remove a refinement with its files'
+      description: 'Stops the model first. Work that started from a Story keeps running.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: 'Remove a refinement with its files'
+          content:
+            application/json:
+              schema: { type: object, required: [removed], properties: { removed: { type: string } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/sheet:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    get:
+      tags: [Tasks]
+      operationId: getRefinementSheet
+      summary: 'The approved Stories in build order'
+      description: 'What an estimate and an export read.'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: 'The approved Stories in build order'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StorySheet' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/refinements/{refinementId}/files:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    get:
+      tags: [Tasks]
+      operationId: getRefinementFile
+      summary: 'One file of the material'
+      description: 'Text as it is, a picture or PDF as base64.'
+      x-unfold-role: viewer
+      parameters:
+        - { name: name, in: query, required: true, schema: { type: string, maxLength: 300 }, description: 'The path of the file inside the refinement.' }
+      responses:
+        '200':
+          description: 'One file of the material'
+          content:
+            application/json:
+              schema: { type: object, required: [file], properties: { file: { type: object, required: [path, kind, mediaType, content], properties: { path: { type: string }, kind: { type: string, enum: [text, picture, pdf] }, mediaType: { type: string }, content: { type: string } } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Tasks]
+      operationId: addRefinementFile
+      summary: 'Add a file to the material'
+      description: 'At most 40 MiB. A zip becomes its files, without installed packages, generated code or files that may hold a key. A Word document, workbook, presentation or mail becomes text. What is left out is in `skipped` with the reason.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      parameters:
+        - { name: name, in: query, required: true, schema: { type: string, maxLength: 300 }, description: 'The path of the file inside the refinement.' }
+        - { name: origin, in: query, required: false, schema: { type: string, enum: [prototype, context] }, description: 'Whether it is part of the prototype or explains it. Left out, Unfold goes by the name.' }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '201':
+          description: 'Add a file to the material'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    delete:
+      tags: [Tasks]
+      operationId: removeRefinementFile
+      summary: 'Take a file out of the material'
+      description: 'The Stories written from it stay.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      parameters:
+        - { name: name, in: query, required: true, schema: { type: string, maxLength: 300 }, description: 'The path of the file inside the refinement.' }
+      responses:
+        '200':
+          description: 'Take a file out of the material'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/notes:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: addRefinementNote
+      summary: 'Add pasted text to the material'
+      description: 'Kept as a file of the context.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [text], properties: { name: { type: string, maxLength: 100 }, text: { type: string } } }
+      responses:
+        '201':
+          description: 'Add pasted text to the material'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/read:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: readRefinement
+      summary: 'Have the model read all material'
+      description: 'Answers at once; the reading goes on. Ends in an essence and questions, and replaces earlier Stories. Refused when a Story is approved or no model is set.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '202':
+          description: 'Have the model read all material'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/refresh:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: refreshRefinementStories
+      summary: 'Have the model bring outdated Stories up to date'
+      description: 'Answers at once. A Story is outdated when a question it rests on got another answer. Each has to be approved again.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '202':
+          description: 'Have the model bring outdated Stories up to date'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/write:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: writeRefinement
+      summary: 'Have the model make Epics and Stories'
+      description: 'Answers at once. Goes on with the Stories that are not written yet; `again` divides the work anew.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { again: { type: boolean } } }
+      responses:
+        '202':
+          description: 'Have the model make Epics and Stories'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/stop:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: stopRefinement
+      summary: 'Stop the model'
+      description: 'What it wrote is kept.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: 'Stop the model'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/assume:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: assumeRefinementAnswers
+      summary: 'Settle every open question on the proposed answer'
+      description: 'The Stories go by the proposals.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: 'Settle every open question on the proposed answer'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/decide:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: decideRefinementStories
+      summary: 'Approve Stories, take that back or leave them out'
+      description: 'A Story that is not written, has no checks or rests on an answer that changed cannot be approved.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [stories, state], properties: { stories: { type: array, items: { type: string } }, state: { type: string, enum: [proposed, approved, left_out] } } }
+      responses:
+        '200':
+          description: 'Approve Stories, take that back or leave them out'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/questions/{questionId}:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+      - $ref: '#/components/parameters/RefinementQuestionId'
+    post:
+      tags: [Tasks]
+      operationId: answerRefinementQuestion
+      summary: 'Answer a question or leave it for the client'
+      description: 'Stories that rest on it are marked `outdated` when the answer they go by changes.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [state], properties: { state: { type: string, enum: [open, answered, assumed, for_client] }, answer: { type: string, maxLength: 2000 } } }
+      responses:
+        '200':
+          description: 'Answer a question or leave it for the client'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/aside/{entryId}:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+      - $ref: '#/components/parameters/RefinementEntryId'
+    post:
+      tags: [Tasks]
+      operationId: keepRefinementEntry
+      summary: 'Put something back into the first version'
+      description: 'Or leave it out again.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [keep], properties: { keep: { type: boolean } } }
+      responses:
+        '200':
+          description: 'Put something back into the first version'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/epics:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: addRefinementEpic
+      summary: 'Add an Epic'
+      description: 'After the work is divided.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefinementEpicInput' }
+      responses:
+        '201':
+          description: 'Add an Epic'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/epics/{epicId}:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+      - $ref: '#/components/parameters/RefinementEpicId'
+    patch:
+      tags: [Tasks]
+      operationId: changeRefinementEpic
+      summary: 'Change an Epic'
+      description: 'Only what is sent changes.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefinementEpicInput' }
+      responses:
+        '200':
+          description: 'Change an Epic'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/stories:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: addRefinementStory
+      summary: 'Add a Story'
+      description: 'It is proposed until somebody approves it.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefinementStoryInput' }
+      responses:
+        '201':
+          description: 'Add a Story'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/stories/{storyId}:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+      - $ref: '#/components/parameters/RefinementStoryId'
+    patch:
+      tags: [Tasks]
+      operationId: changeRefinementStory
+      summary: 'Change a Story'
+      description: 'Only what is sent changes, and an approved Story has to be approved again. With the `version` the person read, a change a colleague made since answers 409.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefinementStoryInput' }
+      responses:
+        '200':
+          description: 'Change a Story'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/stories/{storyId}/revise:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+      - $ref: '#/components/parameters/RefinementStoryId'
+    post:
+      tags: [Tasks]
+      operationId: reviseRefinementStory
+      summary: 'Have the model rewrite or split a Story'
+      description: 'Answers at once. Without a remark it writes the Story out or brings it up to date with the answers.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { remark: { type: string, maxLength: 2000 } } }
+      responses:
+        '202':
+          description: 'Have the model rewrite or split a Story'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/stories/{storyId}/work:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+      - $ref: '#/components/parameters/RefinementStoryId'
+    post:
+      tags: [Tasks]
+      operationId: linkRefinementStoryWork
+      summary: 'Record which Work Item an approved Story became'
+      description: 'It starts nothing.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [workItemId], properties: { workItemId: { type: string } } }
+      responses:
+        '200':
+          description: 'Record which Work Item an approved Story became'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/refinements/{refinementId}/estimate:
     parameters:
       - $ref: '#/components/parameters/RefinementId'
@@ -11088,6 +11718,30 @@ components:
       required: true
       schema: { type: string, pattern: '^[a-zA-Z0-9_-]+$' }
       example: 6b1f0c2e-5d4a-4c3b-9a8e-7f6d5c4b3a21
+    RefinementQuestionId:
+      name: questionId
+      in: path
+      required: true
+      schema: { type: string, pattern: '^q-[0-9]+$' }
+      example: q-1
+    RefinementEntryId:
+      name: entryId
+      in: path
+      required: true
+      schema: { type: string, pattern: '^x-[0-9]+$' }
+      example: x-1
+    RefinementEpicId:
+      name: epicId
+      in: path
+      required: true
+      schema: { type: string, pattern: '^e-[0-9]+$' }
+      example: e-1
+    RefinementStoryId:
+      name: storyId
+      in: path
+      required: true
+      schema: { type: string, pattern: '^st-[0-9]+$' }
+      example: st-1
     RefinementId:
       name: refinementId
       in: path
@@ -11775,6 +12429,170 @@ components:
         assumes: { type: array, items: { type: object, required: [ask, answer], properties: { ask: { type: string }, answer: { type: string } } } }
         open: { type: array, items: { type: string } }
         excludes: { type: array, items: { type: string } }
+    RefinementChanged:
+      type: object
+      required: [refinement]
+      properties:
+        refinement: { $ref: '#/components/schemas/Refinement' }
+    RefinementInput:
+      type: object
+      description: 'Only what is sent changes.'
+      properties:
+        name: { type: string, maxLength: 120 }
+        client: { type: string, maxLength: 120 }
+        language: { type: string, enum: [nl, en, de, fr, es] }
+        brief: { type: string, maxLength: 8000 }
+        projectId: { type: string }
+        tenant: { type: string, description: "Only when it is created without a project." }
+    RefinementEvidence:
+      type: object
+      description: 'Where something was found. `quote` holds words Unfold found in the file, or nothing.'
+      required: [path, quote]
+      properties:
+        path: { type: string }
+        quote: { type: string }
+    RefinementEpicInput:
+      type: object
+      properties:
+        title: { type: string, maxLength: 160 }
+        outcome: { type: string, maxLength: 600 }
+    RefinementStoryInput:
+      type: object
+      description: 'Only what is sent changes.'
+      properties:
+        epicId: { type: string }
+        title: { type: string }
+        role: { type: string }
+        want: { type: string }
+        soThat: { type: string }
+        value: { type: object, required: [outcome, basis], properties: { outcome: { type: string }, basis: { type: string, enum: [client, assumed] } } }
+        kind: { type: string, enum: [foundation, connection, sync, crud, logic, dashboard, external-write, infrastructure, research, engine] }
+        worth: { type: string, enum: [must, should, could] }
+        clarity: { type: string, enum: [clear, partly, unclear] }
+        size: { type: string, enum: [small, normal, large] }
+        acceptance: { type: array, items: { type: string } }
+        outOfScope: { type: array, items: { type: string } }
+        systems: { type: array, items: { type: string } }
+        covers: { type: array, items: { type: string } }
+        assumes: { type: array, items: { type: string } }
+        dependsOn: { type: array, items: { type: string } }
+        version: { type: integer }
+    RefinementStory:
+      type: object
+      description: 'A proposed Work Item. `version` rises with every change to what it says.'
+      required: [id, epicId, title, role, want, soThat, value, kind, worth, clarity, size, acceptance, outOfScope, systems, covers, assumes, dependsOn, evidence, state, version, outdated, written, changedBy, approvedBy, workItemId]
+      properties:
+        id: { type: string }
+        epicId: { type: string }
+        title: { type: string }
+        role: { type: string }
+        want: { type: string }
+        soThat: { type: string }
+        value: { type: object, required: [outcome, basis], properties: { outcome: { type: string }, basis: { type: string, enum: [client, assumed] } } }
+        kind: { type: string, enum: [foundation, connection, sync, crud, logic, dashboard, external-write, infrastructure, research, engine] }
+        worth: { type: string, enum: [must, should, could] }
+        clarity: { type: string, enum: [clear, partly, unclear] }
+        size: { type: string, enum: [small, normal, large] }
+        acceptance: { type: array, items: { type: string } }
+        outOfScope: { type: array, items: { type: string } }
+        systems: { type: array, items: { type: string } }
+        covers: { type: array, items: { type: string } }
+        assumes: { type: array, items: { type: string } }
+        dependsOn: { type: array, items: { type: string } }
+        evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }
+        state: { type: string, enum: [proposed, approved, left_out] }
+        version: { type: integer }
+        outdated: { type: boolean }
+        written: { type: boolean }
+        changedBy: { type: string }
+        approvedBy: { type: string }
+        workItemId: { type: string }
+    RefinementQuestion:
+      type: object
+      description: 'What the material does not say, with the answer the Stories go by until somebody gives another.'
+      required: [id, ask, why, proposal, options, weight, evidence, state, answer, answeredBy]
+      properties:
+        id: { type: string }
+        ask: { type: string }
+        why: { type: string }
+        proposal: { type: string }
+        options: { type: array, items: { type: string } }
+        weight: { type: string, enum: [high, normal] }
+        evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }
+        state: { type: string, enum: [open, answered, assumed, for_client] }
+        answer: { type: string }
+        answeredBy: { type: string }
+    RefinementEssence:
+      type: object
+      description: 'What the prototype is for. `hidden` is work no screen shows and `setAside` what the first version can do without.'
+      required: [purpose, people, core, screens, hidden, setAside]
+      properties:
+        purpose: { type: string }
+        people: { type: array, items: { type: object, required: [name, needs], properties: { name: { type: string }, needs: { type: string } } } }
+        core: { type: array, items: { type: string } }
+        screens: { type: array, items: { type: object, required: [id, name, does, evidence], properties: { id: { type: string }, name: { type: string }, does: { type: string }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } } } } }
+        hidden: { type: array, items: { type: object, required: [id, what, why, evidence], properties: { id: { type: string }, what: { type: string }, why: { type: string }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } } } } }
+        setAside: { type: array, items: { type: object, required: [id, what, why, evidence, keep], properties: { id: { type: string }, what: { type: string }, why: { type: string }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }, keep: { type: boolean } } } }
+    Refinement:
+      type: object
+      description: 'A prototype on its way to approved Stories.'
+      required: [id, tenant, projectId, name, client, language, brief, stage, work, failure, materials, skipped, unread, facts, essence, questions, epics, stories, readAt, model, use, example, createdAt, createdBy, updatedAt, updatedBy]
+      properties:
+        id: { type: string }
+        tenant: { type: string }
+        projectId: { type: string }
+        name: { type: string }
+        client: { type: string }
+        language: { type: string }
+        brief: { type: string }
+        stage: { type: string, enum: [material, questions, stories] }
+        work: { anyOf: [{ type: object, required: [kind, startedAt, done, of, step, latest, storyId], properties: { kind: { type: string, enum: [read, write, revise] }, startedAt: { type: string }, done: { type: integer }, of: { type: integer }, step: { type: string }, latest: { type: string }, storyId: { type: string } } }, { type: 'null' }] }
+        failure: { anyOf: [{ type: object, required: [kind, code, message, at], properties: { kind: { type: string }, code: { type: string }, message: { type: string }, at: { type: string } } }, { type: 'null' }] }
+        materials: { type: array, items: { type: object, required: [path, origin, kind, mediaType, bytes, sha256, addedBy, addedAt], properties: { path: { type: string }, origin: { type: string, enum: [prototype, context] }, kind: { type: string, enum: [text, picture, pdf] }, mediaType: { type: string }, bytes: { type: integer }, sha256: { type: string }, addedBy: { type: string }, addedAt: { type: string } } } }
+        skipped: { type: array, items: { type: object, required: [path, why], properties: { path: { type: string }, why: { type: string } } } }
+        unread: { type: array, items: { type: object, required: [path, why], properties: { path: { type: string }, why: { type: string } } } }
+        facts: { type: array, items: { type: object, required: [id, says, kind, evidence], properties: { id: { type: string }, says: { type: string }, kind: { type: string, enum: [decided, wish, later, fact] }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } } } } }
+        essence: { anyOf: [{ $ref: '#/components/schemas/RefinementEssence' }, { type: 'null' }] }
+        questions: { type: array, items: { $ref: '#/components/schemas/RefinementQuestion' } }
+        epics: { type: array, items: { type: object, required: [id, title, outcome], properties: { id: { type: string }, title: { type: string }, outcome: { type: string } } } }
+        stories: { type: array, items: { $ref: '#/components/schemas/RefinementStory' } }
+        readAt: { type: string }
+        model: { type: string }
+        use: { type: object, required: [calls, inputTokens, outputTokens], properties: { calls: { type: integer }, inputTokens: { type: integer }, outputTokens: { type: integer } } }
+        example: { type: boolean }
+        createdAt: { type: string }
+        createdBy: { type: string }
+        updatedAt: { type: string }
+        updatedBy: { type: string }
+    RefinementSummary:
+      type: object
+      required: [id, name, client, projectId, stage, example, updatedAt, updatedBy, working, failed, openQuestions, stories, approved, mayEdit]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        client: { type: string }
+        projectId: { type: string }
+        stage: { type: string }
+        example: { type: boolean }
+        updatedAt: { type: string }
+        updatedBy: { type: string }
+        working: { type: boolean }
+        failed: { type: boolean }
+        openQuestions: { type: integer }
+        stories: { type: integer }
+        approved: { type: integer }
+        mayEdit: { type: boolean }
+    StorySheet:
+      type: object
+      description: 'The approved Stories in build order. A `tentative` Story waits for an answer that may change what is built.'
+      required: [refinement, essence, epics, stories, questions, waiting]
+      properties:
+        refinement: { type: object, required: [id, name, client, language, projectId, updatedAt], properties: { id: { type: string }, name: { type: string }, client: { type: string }, language: { type: string }, projectId: { type: string }, updatedAt: { type: string } } }
+        essence: { anyOf: [{ $ref: '#/components/schemas/RefinementEssence' }, { type: 'null' }] }
+        epics: { type: array, items: { type: object, required: [id, title, outcome], properties: { id: { type: string }, title: { type: string }, outcome: { type: string } } } }
+        stories: { type: array, items: { allOf: [{ $ref: '#/components/schemas/RefinementStory' }, { type: object, required: [tentative, openQuestions], properties: { tentative: { type: boolean }, openQuestions: { type: array, items: { type: string } } } }] } }
+        questions: { type: array, items: { $ref: '#/components/schemas/RefinementQuestion' } }
+        waiting: { type: integer }
     EstimateView:
       type: object
       required: [ready, mayEdit]

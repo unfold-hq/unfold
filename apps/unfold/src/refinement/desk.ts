@@ -6,7 +6,7 @@ import type { User } from '../types.ts';
 import { likelyOrigin, materialLimits, unpackMaterial, type ReadyFile } from './files.ts';
 import { ModelError, type ModelUse, type StructuredModel } from './model.ts';
 import { questionsText, refinementLanguages } from './prompts.ts';
-import { Refiner, type Progress, type RefinerSettings, type StoryBody } from './refiner.ts';
+import { Refiner, together, type Progress, type RefinerSettings, type StoryBody } from './refiner.ts';
 import { sheetOf } from './sheet.ts';
 import type { RefinementStore } from './store.ts';
 import { storyClarities, storyKinds, storySizes, storyWorths, type Epic, type MaterialOrigin, type Question, type Refinement, type RefinementSummary, type RefinementWork, type Story, type StorySheet } from './types.ts';
@@ -46,6 +46,8 @@ const fields: { [Key in keyof StoryBody]?: (value: unknown, story: Story, refine
   assumes: (value, _, refinement) => lines(value, 'Questions', 20).filter(id => refinement.questions.some(question => question.id === id)),
   dependsOn: (value, story, refinement) => lines(value, 'Stories that come first', 20).filter(id => id !== story.id && refinement.stories.some(other => other.id === id)),
 };
+
+const answersChanged = (story: Story) => `The answers to ${story.assumes.join(', ')} changed since this was written. Bring the Story in line with the answers as they are now. Keep it one Story.`;
 
 /** A zip that brings mostly files already here is a newer version and replaces them. Of any other zip, a file whose path is taken goes in a folder of its own, so that two projects do not overwrite each other. */
 function besideOthers(files: ReadyFile[], name: string, materials: Refinement['materials']): ReadyFile[] {
@@ -228,7 +230,7 @@ export class RefinementDesk {
       if (error && !stopped && !(error instanceof ModelError)) console.error(JSON.stringify({ level: 'error', event: 'refinement.failed', refinement: id, message: String(error?.message ?? error).slice(0, 300) }));
       this.update(id, current => ({
         ...current, work: null,
-        failure: stopped ? { kind: work.kind, code: 'stopped', message: 'You stopped this. What was written is kept.', at: this.now() } : error ? { kind: work.kind, code: error instanceof ModelError ? error.code : 'internal_error', message: error instanceof ModelError ? cleanText(error.message, 400, this.secrets) : 'Something went wrong in Unfold. Try again; if it keeps failing, report a problem.', at: this.now() } : null,
+        failure: stopped ? { kind: work.kind, code: 'stopped', message: 'You stopped this. What was written is kept.', at: this.now() } : error ? { kind: work.kind, code: error instanceof ModelError ? error.code : 'internal_error', message: error instanceof ModelError ? cleanText(error.message, 400, this.secrets) : 'Unfold could not finish this. Try again; if it keeps failing, report a problem.', at: this.now() } : null,
       }));
     }).catch(error => console.error(JSON.stringify({ level: 'error', event: 'refinement.unsaved', refinement: id, message: String(error?.message ?? error).slice(0, 300) })));
     this.running.set(id, { stop, done });
@@ -392,18 +394,40 @@ export class RefinementDesk {
   revise(user: User, id: string, storyId: string, input: Record<string, unknown>): Refinement {
     const refinement = this.editable(user, id, { idle: true });
     const story = this.storyOf(refinement, storyId);
-    const remark = line(input.remark, 'The remark', remarkLimit) || (story.outdated ? `The answers to ${story.assumes.join(', ')} changed since this was written. Bring the Story in line with the answers as they are now.` : !story.written ? 'This Story only has a title. Write it out.' : invalid('Say what should be different.'));
+    const remark = line(input.remark, 'The remark', remarkLimit) || (story.outdated ? answersChanged(story) : !story.written ? 'This Story only has a title. Write it out.' : invalid('Say what should be different.'));
     const project = this.projectText(user, refinement);
     return this.start(refinement, user.name, { kind: 'revise', of: 1, step: 'revise', storyId }, async (refiner, progress, signal, current) => {
-      const [body, ...others] = await refiner.revise(current, story, remark, this.store.files(current), project, progress, signal);
-      this.update(id, now => {
-        const place = now.stories.findIndex(entry => entry.id === storyId);
-        if (place < 0 || now.stories[place].version !== story.version) throw new ModelError('story_changed', 'Somebody changed this Story while the model was at it, so its version was left out.');
-        const changed: Story = { ...now.stories[place], ...body, covers: body.covers.length || others.length ? body.covers : story.covers, version: story.version + 1, written: true, outdated: false, state: story.state === 'left_out' ? 'left_out' : 'proposed', approvedBy: '', changedBy: user.name };
-        const added: Story[] = [];
-        for (const other of others) added.push({ ...blankStory(nextId('st', [...now.stories, ...added]), story.epicId), ...other, changedBy: user.name });
-        return { ...now, stories: now.stories.toSpliced(place, 1, changed, ...added) };
+      this.rewrite(id, story, await refiner.revise(current, story, remark, this.store.files(current), project, progress, signal), user.name);
+    });
+  }
+
+  /** Has the model bring every Story up to date whose question got another answer, several at a time. */
+  refresh(user: User, id: string): Refinement {
+    const refinement = this.editable(user, id, { idle: true });
+    const old = refinement.stories.filter(story => story.outdated && story.state !== 'left_out');
+    if (!old.length) conflict('refinement_fresh', 'Every Story goes by the answers as they are now.');
+    const project = this.projectText(user, refinement);
+    return this.start(refinement, user.name, { kind: 'revise', of: old.length, step: 'refresh' }, async (refiner, progress, signal, current) => {
+      const files = this.store.files(current);
+      let done = 0;
+      const results = await together(old, this.settings.parallel, async story => {
+        signal.throwIfAborted();
+        this.rewrite(id, story, (await refiner.revise(current, story, answersChanged(story), files, project, progress, signal)).slice(0, 1), user.name);
+        progress({ done: done += 1 });
       });
+      const failed = results.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
+      if (failed.length) throw failed.find(error => error instanceof ModelError) ?? failed[0];
+    });
+  }
+
+  private rewrite(id: string, story: Story, [body, ...others]: StoryBody[], by: string): void {
+    this.update(id, now => {
+      const place = now.stories.findIndex(entry => entry.id === story.id);
+      if (place < 0 || now.stories[place].version !== story.version) throw new ModelError('story_changed', 'Somebody changed this Story while the model was at it, so its version was left out.');
+      const changed: Story = { ...now.stories[place], ...body, covers: body.covers.length || others.length ? body.covers : story.covers, version: story.version + 1, written: true, outdated: false, state: story.state === 'left_out' ? 'left_out' : 'proposed', approvedBy: '', changedBy: by };
+      const added: Story[] = [];
+      for (const other of others) added.push({ ...blankStory(nextId('st', [...now.stories, ...added]), story.epicId), ...other, changedBy: by });
+      return { ...now, stories: now.stories.toSpliced(place, 1, changed, ...added) };
     });
   }
 }

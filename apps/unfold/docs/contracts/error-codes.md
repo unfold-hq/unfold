@@ -410,6 +410,29 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `task_sensitive_response` | 502 | The tracker put a credential in a task link, so Unfold refused to import it. | Remove the credential from the task in the tracker. |
 | `task_service_failed` | 502 | The tracker failed to finish the request. | Try again in a minute. If it keeps failing, report a problem from the page and say when it happened. |
 
+## Refinements
+
+| Code | HTTP | What happened | What to do next |
+| --- | --- | --- | --- |
+| `refinement_invalid` | 400 | A field of the refinement, its Epics or its Stories is missing, holds a value Unfold does not accept, or goes over a limit. | Correct the value the message names and send it again. |
+| `refinement_not_found` | 404 | There is no such refinement, or it is outside what your account may see. | Reload Refine to see the prototypes there are. |
+| `refinement_file_not_found` | 404 | This file is not in the material. | Reload the page to see where it stands now, then decide again. |
+| `refinement_question_not_found` | 404 | This question is gone, because everything was read again. | Reload the page to see where it stands now, then decide again. |
+| `refinement_entry_not_found` | 404 | This point is gone, because everything was read again. | Reload the page to see where it stands now, then decide again. |
+| `refinement_story_not_found` | 404 | This Story is gone, because the work was divided again. | Reload the page to see where it stands now, then decide again. |
+| `refinement_working` | 409 | The model is still working on this prototype. | Wait until it is done, or stop it. |
+| `refinement_empty` | 409 | There is nothing to read yet. | Drop the prototype in first. |
+| `refinement_unread` | 409 | The material has not been read yet. | Have it read first, then make the Stories. |
+| `refinement_undivided` | 409 | There are no Epics yet. | Have the Stories made first. |
+| `refinement_written` | 409 | Every Story is written already. | Change a Story, or divide the work again. |
+| `refinement_fresh` | 409 | Every Story goes by the answers as they are now. | Reload the page to see where it stands now, then decide again. |
+| `refinement_approved` | 409 | Some Stories are approved, and this would replace them. | Take their approval off first. |
+| `refinement_story_changed` | 409 | A colleague changed this Story after you opened it. | Reload the page, read what changed, then make your change. |
+| `refinement_story_unfinished` | 409 | The Story is not written, has no checks, or rests on an answer that changed, so it cannot be approved. | Write it out or bring it up to date first. |
+| `refinement_story_unapproved` | 409 | Work can only start on an approved Story. | Approve the Story first. |
+| `stopped` | 409 | Somebody stopped the model. What it wrote is kept. | Go on when you are ready. |
+| `refiner_off` | 409 | No model is set for reading prototypes. | An administrator adds one under refiner in the settings of Unfold. |
+
 ## Estimates
 
 | Code | HTTP | What happened | What to do next |

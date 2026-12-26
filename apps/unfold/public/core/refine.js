@@ -73,8 +73,8 @@ export function refineList({ refinements, reads, error, sending, mayStart }) {
 /** The three steps, with the one a person looks at marked. */
 export const stepLinks = (refinement, current) => segmented({ label: 'Steps', items: steps.map(([id, label], index) => ({ id, label: `${index + 1}. ${label}`, href: `#refine/${refinement.id}/${id}`, selected: id === current, count: id === 'material' ? refinement.materials.length || null : id === 'questions' ? openQuestions(refinement).length || null : id === 'stories' ? inScope(refinement).length || null : null })) });
 
-const stepTexts = { context: 'Reading what was said', prototype: 'Reading the prototype', divide: 'Dividing the work into epics and stories', write: 'Writing the stories', revise: 'Changing the story' };
-const unitOf = { context: 'pieces read', write: 'epics written' };
+const stepTexts = { context: 'Reading what was said', prototype: 'Reading the prototype', divide: 'Dividing the work into epics and stories', write: 'Writing the stories', revise: 'Changing the story', refresh: 'Bringing the stories up to date' };
+const unitOf = { context: 'pieces read', write: 'epics written', refresh: 'stories done' };
 
 /** What the model does now, how far it is and the last thing it wrote down. */
 export function workNote(refinement, mayEdit) {
@@ -84,7 +84,7 @@ export function workNote(refinement, mayEdit) {
   return `<div class="refine-work" role="status"><span class="refine-pulse" aria-hidden="true"></span><div class="refine-work-text"><p class="refine-work-title">${stepTexts[work.step] ?? 'Working'}${far} <span class="meta" aria-hidden="true">${elapsedTag(work.startedAt)}</span></p>${work.latest ? `<p class="refine-work-latest" lang="${escape(refinement.language)}">${escape(work.latest)}</p>` : ''}${work.of > 1 ? `<progress max="${work.of}" value="${work.done}">${work.done} of ${work.of}</progress>` : ''}</div>${mayEdit ? button({ label: 'Stop', size: 'sm', action: 'refine-stop' }) : ''}</div>`;
 }
 
-const failureTitles = { read: 'Reading stopped', write: 'Writing stopped', revise: 'The story was not changed' };
+const failureTitles = { read: 'Reading stopped', write: 'Writing stopped', revise: 'Not every story was changed' };
 export function failureNote(refinement, mayEdit) {
   const { failure } = refinement;
   if (!failure || refinement.work) return '';
@@ -184,13 +184,15 @@ export function storiesPage(model) {
   const bar = `<div class="refine-bar"><p><strong>${plural(epics.length, 'epic')}, ${plural(scope.length, 'story', 'stories')}</strong> <span class="meta">${plural(checks, 'check')} · ${approved.length} approved</span></p><progress max="${Math.max(1, scope.length)}" value="${approved.length}" aria-label="Approved">${approved.length}</progress>${approved.length && approved.length === scope.length ? `<div>${button({ label: 'See what it costs', icon: 'coins', variant: 'primary', href: `#refine/${refinement.id}/estimate` })}</div>` : ''}</div>`;
   const tools = `<div class="refine-tools">${segmented({ label: 'Show', action: 'refine-filter', items: [['all', 'All'], ['todo', 'To decide'], ['approved', 'Approved'], ['left_out', 'Left out']].map(([id, label]) => ({ id, label, count: total(id), selected: id === filter })) })}<span class="refine-tools-end">${mayEdit && canApprove ? button({ label: `Approve ${plural(canApprove, 'story', 'stories')}`, size: 'sm', icon: 'check', action: 'refine-approve-all' }) : ''}${button({ label: 'Download', size: 'sm', icon: 'download', action: 'refine-export' })}</span></div>`;
   const gapNote = missing.length ? callout({ tone: 'attention', title: `${plural(missing.length, 'point')} of the prototype ${missing.length === 1 ? 'is' : 'are'} in no story`, body: `<ul class="refine-gaps">${missing.map(entry => `<li>${escape(entry.what)}${mayEdit ? ` ${button({ label: 'Add a story', size: 'xs', variant: 'ghost', action: 'refine-add', data: { covers: entry.id } })}` : ''}</li>`).join('')}</ul>` }) : scope.length && !refinement.work && scope.every(story => story.written) ? `<p class="refine-complete">${icon('check-circle')} Everything in the prototype that you kept is in a story.</p>` : '';
+  const old = scope.filter(story => story.outdated).length;
+  const oldNote = old ? callout({ tone: 'attention', title: `${plural(old, 'story rests', 'stories rest')} on an answer that changed`, actions: mayEdit && !refinement.work ? button({ label: old === 1 ? 'Bring it up to date' : 'Bring them up to date', icon: 'spark', size: 'sm', action: 'refine-refresh' }) : '' }) : '';
   const shown = epics.map(epic => {
     const mine = stories.filter(story => story.epicId === epic.id && filters[filter](story));
     if (!mine.length && filter !== 'all') return '';
     const own = mine.filter(ready);
     return section({ id: `epic-${epic.id}`, title: epic.title, count: mine.length, description: epic.outcome, actions: mayEdit ? `${own.length > 1 ? button({ label: 'Approve these', size: 'sm', variant: 'ghost', action: 'refine-approve-epic', data: { id: epic.id } }) : ''}${button({ label: 'Edit', size: 'sm', variant: 'ghost', action: 'refine-epic', data: { id: epic.id } })}${button({ label: 'Add a story', size: 'sm', variant: 'ghost', icon: 'plus', action: 'refine-add', data: { epic: epic.id } })}` : '', body: mine.length ? `<ul class="refine-stories">${mine.map(story => storyItem(story, model)).join('')}</ul>` : '<p class="meta">No stories here yet.</p>' });
   }).join('');
-  return `${bar}${tools}${gapNote}<div lang="${escape(refinement.language)}">${shown}</div>${mayEdit && !refinement.work ? `<div class="refine-end">${button({ label: 'Add an epic', size: 'sm', icon: 'plus', action: 'refine-epic' })}${approved.length ? '' : button({ label: 'Divide the work again', size: 'sm', variant: 'ghost', action: 'refine-again' })}</div>` : ''}`;
+  return `${bar}${tools}${oldNote}${gapNote}<div lang="${escape(refinement.language)}">${shown}</div>${mayEdit && !refinement.work ? `<div class="refine-end">${button({ label: 'Add an epic', size: 'sm', icon: 'plus', action: 'refine-epic' })}${approved.length ? '' : button({ label: 'Divide the work again', size: 'sm', variant: 'ghost', action: 'refine-again' })}</div>` : ''}`;
 }
 
 const formField = (id, label, control) => `<div class="field"><label class="field-label" for="${id}">${label}</label>${control}</div>`;

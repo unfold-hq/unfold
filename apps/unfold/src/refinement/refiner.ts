@@ -100,7 +100,8 @@ export function pieces(text: string, size = pieceChars): string[] {
   return rest.trim() ? [...found, rest] : found;
 }
 
-async function together<T, R>(items: T[], parallel: number, work: (item: T) => Promise<R>): Promise<PromiseSettledResult<R>[]> {
+/** Runs `work` on every item, at most `parallel` at a time, and gives every outcome. */
+export async function together<T, R>(items: T[], parallel: number, work: (item: T) => Promise<R>): Promise<PromiseSettledResult<R>[]> {
   const results: PromiseSettledResult<R>[] = new Array(items.length);
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(parallel, items.length) }, async () => {

@@ -103,7 +103,7 @@ async function refresh() {
   if (changed) renderList();
 }
 
-const arrivals = { read: ['questions', 'Everything is read.'], write: ['stories', 'The stories are written.'], revise: ['', 'The story is changed.'] };
+const arrivals = { read: ['questions', 'Everything is read.'], write: ['stories', 'The stories are written.'], revise: ['', 'The stories are up to date.'] };
 function arrive(kind) {
   const [step, message] = arrivals[kind];
   notify(message);
@@ -403,6 +403,7 @@ export default {
     'refine-add': addStory,
     'refine-epic': editEpic,
     'refine-update': bringUpToDate,
+    'refine-refresh': () => change(post(address(view.id, '/refresh'))),
     'refine-start': startStory,
     'refine-file': openFile,
     'refine-file-remove': takeOut,

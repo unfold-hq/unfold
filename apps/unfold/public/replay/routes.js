@@ -30,7 +30,7 @@ const id = '[^/]+';
 export const recordedRoutes = Object.freeze([
   '/api/bootstrap', '/api/health', '/api/changelog', '/api/status', '/api/links', '/api/models', '/api/auth/methods', '/api/me/card-identity',
   '/api/binder', '/api/packs', '/api/packs/odds', `/api/packs/${id}`, '/api/season', `/api/cards/${id}/seen`,
-  '/api/client-projects', '/api/client-projects/options', '/api/client-projects/unfinished', `/api/client-projects/${id}`, `/api/client-projects/${id}/links`, '/api/ploeg/start-options', '/api/prepared-starts', '/api/now/snoozes',
+  '/api/refinements', `/api/refinements/${id}`, `/api/refinements/${id}/estimate`, `/api/refinements/${id}/files`, '/api/client-projects', '/api/client-projects/options', '/api/client-projects/unfinished', `/api/client-projects/${id}`, `/api/client-projects/${id}/links`, '/api/ploeg/start-options', '/api/prepared-starts', '/api/now/snoozes',
   '/api/card-themes', `/api/card-themes/${id}`, `/api/card-themes/${id}/versions`, `/api/card-themes/${id}/versions/${id}`,
   '/api/task-sources', `/api/task-sources/${id}/tasks`, `/api/task-sources/${id}/tasks/${id}`,
   '/api/ploeg', '/api/ploeg/teams', '/api/ploeg/summary', '/api/ploeg/economics', '/api/ploeg/course-alerts', '/api/ploeg/deliveries', '/api/ploeg/runs', '/api/ploeg/events', '/api/ploeg/proposed', '/api/ploeg/now', '/api/ploeg/connections', '/api/onboarding', '/api/onboarding/clocks',
@@ -76,6 +76,7 @@ export const refusedRoutes = Object.freeze([
   { method: 'POST', path: '/api/task-imports' }, { method: '*', path: `/api/task-sources/${id}/tasks/${id}/${id}` },
   { method: 'GET', path: '/api/task-setup' }, { method: 'GET', path: `/api/task-setup/${id}/scopes` }, { method: 'GET', path: `/api/task-setup/${id}/projects/${id}` }, { method: 'GET', path: `/api/task-sources/${id}/check` },
   { method: '*', path: '/api/tracker-connections' }, { method: '*', path: `/api/tracker-connections/${id}` }, { method: '*', path: `/api/tracker-connections/${id}/${id}` }, { method: '*', path: `/api/tracker-connections/${id}/sources/${id}` },
+  { method: '*', path: '/api/refinements' }, { method: '*', path: `/api/refinements/${id}` }, { method: '*', path: `/api/refinements/${id}/${id}` }, { method: '*', path: `/api/refinements/${id}/${id}/${id}` }, { method: '*', path: `/api/refinements/${id}/${id}/${id}/${id}` }, { method: '*', path: `/api/estimate-rules/${id}` },
   { method: '*', path: '/api/client-projects' }, { method: '*', path: `/api/client-projects/${id}` }, { method: '*', path: `/api/client-projects/${id}/${id}` }, { method: '*', path: `/api/client-projects/${id}/${id}/${id}` },
   { method: 'POST', path: '/api/ploeg/work-items' },
   { method: 'GET', path: `/api/ploeg/work-items/${id}/context/${id}/picture` }, { method: 'GET', path: `/api/ploeg/work-items/${id}/runs/${id}/logs` }, { method: 'GET', path: `/api/ploeg/work-items/${id}/runs/${id}/transcript` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/runs/${id}/health/judgements/${id}/wrong` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/tripwire/${id}/verdict` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/runs/${id}/course/verdict` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/correction` },

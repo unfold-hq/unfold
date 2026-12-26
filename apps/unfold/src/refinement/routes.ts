@@ -11,52 +11,54 @@ export type RefinementAnswer = { status: number; body: unknown; location?: strin
 /** Whether a request is one of the refinement routes. */
 export const isRefinementRoute = (path: string): boolean => path === '/api/refinements' || path.startsWith('/api/refinements/');
 
-const unknownRoute = (): never => { throw new TaskError(404, 'not_found', 'There is no such address.'); };
-const wrong = (message: string): never => { throw new TaskError(405, 'method', message); };
+type Handler = (desk: RefinementDesk, request: RefinementRequest, ids: string[]) => RefinementAnswer | Promise<RefinementAnswer>;
+
+const changed = (refinement: Refinement, status = 200): RefinementAnswer => ({ status, body: { refinement } });
+const named = (query: URLSearchParams) => query.get('name') ?? '';
+
+const routes: [RegExp, Partial<Record<string, Handler>>][] = [
+  [/^\/api\/refinements$/, {
+    GET: (desk, { user }) => ({ status: 200, body: { refinements: desk.list(user), reads: desk.reads } }),
+    POST: async (desk, { user, body }) => { const refinement = desk.create(user, await body()); return { ...changed(refinement, 201), location: `/api/refinements/${refinement.id}` }; },
+  }],
+  [/^\/api\/refinements\/([^/]+)$/, {
+    GET: (desk, { user }, [id]) => ({ status: 200, body: desk.shown(user, id) }),
+    PATCH: async (desk, { user, body }, [id]) => changed(desk.change(user, id, await body())),
+    DELETE: async (desk, { user }, [id]) => { await desk.remove(user, id); return { status: 200, body: { removed: id } }; },
+  }],
+  [/^\/api\/refinements\/([^/]+)\/sheet$/, { GET: (desk, { user }, [id]) => ({ status: 200, body: desk.sheet(user, id) }) }],
+  [/^\/api\/refinements\/([^/]+)\/files$/, {
+    GET: (desk, { user, query }, [id]) => { const { content, ...file } = desk.file(user, id, named(query)); return { status: 200, body: { file: { ...file, content: content.toString(file.kind === 'text' ? 'utf8' : 'base64') } } }; },
+    POST: async (desk, { user, query, upload }, [id]) => changed(await desk.addFile(user, id, named(query), query.get('origin') ?? '', () => upload(materialLimits.upload)), 201),
+    DELETE: (desk, { user, query }, [id]) => changed(desk.removeFile(user, id, named(query))),
+  }],
+  [/^\/api\/refinements\/([^/]+)\/notes$/, { POST: async (desk, { user, body }, [id]) => changed(await desk.addText(user, id, await body()), 201) }],
+  [/^\/api\/refinements\/([^/]+)\/read$/, { POST: (desk, { user }, [id]) => changed(desk.read(user, id), 202) }],
+  [/^\/api\/refinements\/([^/]+)\/write$/, { POST: async (desk, { user, body }, [id]) => changed(desk.write(user, id, await body()), 202) }],
+  [/^\/api\/refinements\/([^/]+)\/refresh$/, { POST: (desk, { user }, [id]) => changed(desk.refresh(user, id), 202) }],
+  [/^\/api\/refinements\/([^/]+)\/stop$/, { POST: async (desk, { user }, [id]) => changed(await desk.stop(user, id)) }],
+  [/^\/api\/refinements\/([^/]+)\/assume$/, { POST: (desk, { user }, [id]) => changed(desk.assumeRest(user, id)) }],
+  [/^\/api\/refinements\/([^/]+)\/decide$/, { POST: async (desk, { user, body }, [id]) => changed(desk.decide(user, id, await body())) }],
+  [/^\/api\/refinements\/([^/]+)\/questions\/([^/]+)$/, { POST: async (desk, { user, body }, [id, question]) => changed(desk.answer(user, id, question, await body())) }],
+  [/^\/api\/refinements\/([^/]+)\/aside\/([^/]+)$/, { POST: async (desk, { user, body }, [id, entry]) => changed(desk.keep(user, id, entry, await body())) }],
+  [/^\/api\/refinements\/([^/]+)\/epics$/, { POST: async (desk, { user, body }, [id]) => changed(desk.addEpic(user, id, await body()), 201) }],
+  [/^\/api\/refinements\/([^/]+)\/epics\/([^/]+)$/, { PATCH: async (desk, { user, body }, [id, epic]) => changed(desk.changeEpic(user, id, epic, await body())) }],
+  [/^\/api\/refinements\/([^/]+)\/stories$/, { POST: async (desk, { user, body }, [id]) => changed(desk.addStory(user, id, await body()), 201) }],
+  [/^\/api\/refinements\/([^/]+)\/stories\/([^/]+)$/, { PATCH: async (desk, { user, body }, [id, story]) => changed(desk.changeStory(user, id, story, await body())) }],
+  [/^\/api\/refinements\/([^/]+)\/stories\/([^/]+)\/revise$/, { POST: async (desk, { user, body }, [id, story]) => changed(desk.revise(user, id, story, await body()), 202) }],
+  [/^\/api\/refinements\/([^/]+)\/stories\/([^/]+)\/work$/, { POST: async (desk, { user, body }, [id, story]) => changed(desk.started(user, id, story, await body())) }],
+];
+
+const decoded = (part: string) => { try { return decodeURIComponent(part); } catch { return part; } };
 
 /** Serves the refinement routes. A refusal is thrown with its status and code. */
-export async function refinementRoute(desk: RefinementDesk, { method, path, query, user, body, upload }: RefinementRequest): Promise<RefinementAnswer> {
-  const [id, part, partId, act, ...more] = path.split('/').slice(3).map(step => { try { return decodeURIComponent(step); } catch { return step; } });
-  const changed = (refinement: Refinement, status = 200): RefinementAnswer => ({ status, body: { refinement } });
-  if (!id) {
-    if (method === 'GET') return { status: 200, body: { refinements: desk.list(user), reads: desk.reads } };
-    if (method === 'POST') { const refinement = desk.create(user, await body()); return { status: 201, body: { refinement }, location: `/api/refinements/${refinement.id}` }; }
-    return wrong('List refinements with GET and start one with POST.');
+export async function refinementRoute(desk: RefinementDesk, request: RefinementRequest): Promise<RefinementAnswer> {
+  for (const [pattern, handlers] of routes) {
+    const found = pattern.exec(request.path);
+    if (!found) continue;
+    const handler = handlers[request.method];
+    if (!handler) throw new TaskError(405, 'method', `Use ${Object.keys(handlers).join(', ')} here.`);
+    return handler(desk, request, found.slice(1).map(decoded));
   }
-  if (more.length) return unknownRoute();
-  if (!part) {
-    if (method === 'GET') return { status: 200, body: desk.shown(user, id) };
-    if (method === 'PATCH') return changed(desk.change(user, id, await body()));
-    if (method === 'DELETE') { await desk.remove(user, id); return { status: 200, body: { removed: id } }; }
-    return wrong('Read a refinement with GET, change it with PATCH or remove it with DELETE.');
-  }
-  if (part === 'sheet' && !partId) return method === 'GET' ? { status: 200, body: desk.sheet(user, id) } : wrong('Read the approved Stories with GET.');
-  if (part === 'files' && !partId) {
-    const name = query.get('name') ?? '';
-    if (method === 'GET') { const { content, ...file } = desk.file(user, id, name); return { status: 200, body: { file: { ...file, content: file.kind === 'text' ? content.toString('utf8') : content.toString('base64') } } }; }
-    if (method === 'POST') return changed(await desk.addFile(user, id, name, query.get('origin') ?? '', () => upload(materialLimits.upload)), 201);
-    if (method === 'DELETE') return changed(desk.removeFile(user, id, name));
-    return wrong('Read a file with GET, add one with POST or take it out with DELETE.');
-  }
-  if (method === 'PATCH') {
-    if (part === 'stories' && partId && !act) return changed(desk.changeStory(user, id, partId, await body()));
-    if (part === 'epics' && partId && !act) return changed(desk.changeEpic(user, id, partId, await body()));
-  }
-  if (method !== 'POST') return wrong('Use POST here.');
-  if (!partId) {
-    if (part === 'notes') return changed(await desk.addText(user, id, await body()), 201);
-    if (part === 'read') return changed(desk.read(user, id), 202);
-    if (part === 'write') return changed(desk.write(user, id, await body()), 202);
-    if (part === 'stop') return changed(await desk.stop(user, id));
-    if (part === 'assume') return changed(desk.assumeRest(user, id));
-    if (part === 'decide') return changed(desk.decide(user, id, await body()));
-    if (part === 'stories') return changed(desk.addStory(user, id, await body()), 201);
-    if (part === 'epics') return changed(desk.addEpic(user, id, await body()), 201);
-    return unknownRoute();
-  }
-  if (part === 'questions' && !act) return changed(desk.answer(user, id, partId, await body()));
-  if (part === 'aside' && !act) return changed(desk.keep(user, id, partId, await body()));
-  if (part === 'stories' && act === 'work') return changed(desk.started(user, id, partId, await body()));
-  if (part === 'stories' && act === 'revise') return changed(desk.revise(user, id, partId, await body()), 202);
-  return unknownRoute();
+  throw new TaskError(404, 'not_found', 'There is no such address.');
 }

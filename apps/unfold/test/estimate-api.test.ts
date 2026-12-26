@@ -9,7 +9,7 @@ import { application, login, request } from './api-support.ts';
 
 const story = (id: string, more: Partial<Story> = {}): Story => ({
   id, epicId: 'e-1', title: `Story ${id}`, role: '', want: '', soThat: '', value: { outcome: '', basis: 'assumed' }, kind: 'crud', worth: 'must', clarity: 'clear', size: 'normal',
-  acceptance: ['It works'], outOfScope: [], systems: [], covers: [], evidence: [], assumes: [], dependsOn: [], state: 'approved', version: 1, outdated: false, written: true, changedBy: '', approvedBy: 'po', ...more,
+  acceptance: ['It works'], outOfScope: [], systems: [], covers: [], evidence: [], assumes: [], dependsOn: [], state: 'approved', version: 1, outdated: false, written: true, changedBy: '', approvedBy: 'po', workItemId: '', ...more,
 });
 const refinement = (stories: Story[]): Refinement => ({
   id: 'rf-000000000001', tenant: 'default', projectId: '', name: 'Portal', client: 'Example', language: 'en', brief: '', stage: 'stories', work: null, failure: null, materials: [], skipped: [], unread: [], facts: [], essence: null, questions: [],
