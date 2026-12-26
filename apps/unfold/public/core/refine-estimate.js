@@ -179,6 +179,20 @@ function againStep({ storyIds }, { stories, language }, open) {
   return [`<div class="estimate-changed"><p>${plural(again.length, 'story was', 'stories were')} written again and nobody approved ${again.length === 1 ? 'it' : 'them'} yet.</p><ul>${rows.join('')}</ul>${fit.length > 1 ? button({ label: `Approve all ${fit.length}`, icon: 'check', size: 'sm', variant: 'primary', action: 'estimate-approve-again' }) : ''}</div>`, 'In the amount as written now'];
 }
 
+/** A Story nobody could say yet what it has to do, to write down right here. The checks it has stay, except those that no longer hold. */
+function unclearStep(story, name, { open, language }) {
+  const what = `Find out what ${name} has to do.`;
+  if (!story?.written || story.outdated) return what;
+  const id = `settle-${story.id}`, checks = story.acceptance.map((check, at) => `<label class="refine-check"><input type="checkbox" name="holds" value="${at}" checked> <span lang="${escape(language)}">${escape(check)}</span></label>`).join('');
+  return `<details id="${id}" class="estimate-answer"${open.has(id) ? ' open' : ''}><summary>${what}<span class="estimate-answer-do">Write it down</span></summary><form data-form="estimate-settle-story" class="estimate-settle" data-id="${story.id}"><input type="hidden" name="id" value="${story.id}"><div class="field"><label class="field-label" for="${id}-what">What you agreed</label><textarea id="${id}-what" name="what" rows="2" maxlength="600" lang="${escape(language)}"></textarea></div>${checks ? `<fieldset><legend>Done when. Untick what no longer holds.</legend>${checks}</fieldset>` : ''}${button({ label: 'Save and approve', icon: 'check', size: 'sm', variant: 'primary', type: 'submit' })}</form></details>`;
+}
+
+/** The Story once it is written down what it has to do, as the server takes it. `data` is the filled in form. */
+export function settledStory({ version, acceptance }, data) {
+  const holds = new Set(data.getAll('holds')), agreed = String(data.get('what') ?? '').split('\n').map(line => line.trim()).filter(Boolean);
+  return { version, clarity: 'clear', acceptance: [...acceptance.filter((_, at) => holds.has(String(at))), ...agreed] };
+}
+
 /** What to leave for later to stay within the client's budget: whole parts by their name, and otherwise the Stories. */
 function fitStep({ amountCents, fit }, { stories, epics }, dropped, said) {
   if (!fit.storyIds.length) return [`Nothing can be left for later: the goal cannot do without any of this, and it costs more than ${amount(amountCents)}.`, ''];
@@ -192,7 +206,7 @@ function fitStep({ amountCents, fit }, { stories, epics }, dropped, said) {
 
 /** One list of what to do before the amount goes out, each with what it does to the amount and the time. What only a developer can judge stands apart. */
 function firstSteps({ attention, readiness: { say, findOut }, narrows: { questions, answeredCents, confirm }, budget, safe }, titles, refinement, open, dropped) {
-  const { language, questions: asked } = refinement;
+  const { language, questions: asked, stories } = refinement;
   const said = text => `<span lang="${escape(language)}">${escape(text)}</span>`, title = id => `“${said(titles.get(id) ?? id)}”`;
   const lowers = ({ byCents, byWeeks }) => byCents > 0 ? `${amount(byCents)}${byWeeks > 0 ? ` and ${plural(byWeeks, 'week')}` : ''} less` : 'No change in the amount yet';
   const behind = attention.find(entry => entry.code === 'answer_changed'), again = attention.find(entry => entry.code === 'approve_again');
@@ -203,7 +217,7 @@ function firstSteps({ attention, readiness: { say, findOut }, narrows: { questio
     ...questions.map(entry => questionStep(entry, asked.find(question => question.id === entry.questionId), { open, language, effect: lowers(entry) })),
     ...(budget?.fit && !answersFit ? [fitStep(budget, refinement, dropped, said)] : []),
     ...notes.map(entry => [escape(attentionText(entry, titles)), '']),
-    ...findOut.map(({ kind, storyId, amountCents }) => [kind === 'unclear' ? `Find out what ${title(storyId)} has to do.` : `Try ${title(storyId)} in a short test, because you finished little of this kind.`, `Now counted as ${amount(amountCents)}`]),
+    ...findOut.map(({ kind, storyId, amountCents }) => [kind === 'unclear' ? unclearStep(stories.find(story => story.id === storyId), title(storyId), { open, language }) : `Try ${title(storyId)} in a short test, because you finished little of this kind.`, `Now counted as ${amount(amountCents)}`]),
     ...(confirm ? [[`Let a developer give the hours of ${listed([...confirm.storyIds.slice(0, namesShown).map(title), ...(confirm.storyIds.length > namesShown ? [`${confirm.storyIds.length - namesShown} more`] : [])])}.`, lowers(confirm)]] : []),
   ];
   const checks = forDeveloper.flatMap(code => attention.filter(entry => entry.code === code)).map(entry => `<li>${escape(attentionText(entry, titles))}</li>`);
