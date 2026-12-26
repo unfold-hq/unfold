@@ -136,6 +136,19 @@ test('what has one answer is filled in, and with a List only a Team with a spend
   assert.match(open(show({ ...connected, teams: [{ id: 'gold', spendCap: null }] }, { repository: code, tasks: 'list', list })), /No Team has a spending limit yet/);
 });
 
+test('a new project shares the Team that takes the most Lists, and says with which projects', () => {
+  const several = { ...connected, teams: [{ id: 'docs', spendCap: cap, lists: 0, projects: [] }, { id: 'gold', spendCap: cap, lists: 1, projects: ['Shop'] }, { id: 'silver', spendCap: cap, lists: 2, projects: ['Website', 'Portal'] }] };
+  const filled = { repository: code, tasks: 'list', list };
+  assert.equal(withOnlyChoices(draft(filled), several).team, 'silver');
+  assert.equal(withOnlyChoices(draft({ ...filled, team: 'gold' }), several).team, 'gold');
+  const html = open(show(several, withOnlyChoices(draft(filled), several)));
+  assert.match(html, /<option value="silver" selected>/);
+  assert.match(html, /It also works on Website and Portal, within the same limit\./);
+  assert.doesNotMatch(html, /Choose a Team/);
+  const unproven = { ...several, teams: several.teams.map(team => ({ ...team, lists: 0 })) };
+  assert.equal(withOnlyChoices(draft(filled), unproven).team, '');
+});
+
 test('a repository or List added from the screen goes to the installation’s own Tenant', () => {
   const tenants = { ...connected, tenants: ['default', 'north'] };
   assert.deepEqual(tenantsFor(draft({ repository: code }), tenants), ['default']);

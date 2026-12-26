@@ -38,17 +38,21 @@ export function nameFrom(repository) {
 /** The Teams a project can name. With a List only a Team that has a spend cap can take its tasks. */
 export const teamsFor = (draft, options) => options.teams.filter(team => !draft.list || team.spendCap);
 
+/** The Team that takes tasks from the most Lists already, or none while no Team does: it is known to work, so a new project needs no Team of its own. */
+const provenTeam = teams => teams.reduce((best, team) => (team.lists ?? 0) > (best?.lists ?? 0) ? team : best, null);
+
 const addsFromScreen = draft => Boolean(draft.list || (draft.repository && !draft.repository.choice.key));
 
 /** The Tenants a project can go to. A repository or List added from the screen belongs to the installation's own Tenant. */
 export const tenantsFor = (draft, options) => addsFromScreen(draft) ? options.tenants.filter(tenant => tenant === options.home) : options.tenants;
 
-/** The draft with the answers that have one possibility filled in, and without a List, Team or Tenant that is not offered. */
+/** The draft with the answers that have one possibility filled in, the Team that takes Lists already when there are several, and without a List, Team or Tenant that is not offered. */
 export function withOnlyChoices(chosen, options) {
   const draft = chosen.repository && !choosesLists(chosen, options) ? { ...chosen, tasks: '', list: null } : chosen;
-  const teams = teamsFor(draft, options).map(team => team.id);
+  const offered = teamsFor(draft, options);
+  const teams = offered.map(team => team.id);
   const tenants = tenantsFor(draft, options);
-  return { ...draft, team: teams.includes(draft.team) ? draft.team : teams.length === 1 ? teams[0] : '', tenant: tenants.includes(draft.tenant) ? draft.tenant : tenants.includes(options.home) ? options.home : tenants[0] ?? '' };
+  return { ...draft, team: teams.includes(draft.team) ? draft.team : teams.length === 1 ? teams[0] : provenTeam(offered)?.id ?? '', tenant: tenants.includes(draft.tenant) ? draft.tenant : tenants.includes(options.home) ? options.home : tenants[0] ?? '' };
 }
 
 /**
@@ -179,6 +183,9 @@ function taskStep(view) {
 
 const capLine = team => team.spendCap ? `At most ${capWording(team.spendCap)}.` : team.spendCap === null ? 'It has no spending limit yet.' : '';
 
+const sharedWith = team => team.projects?.length ? `It also works on ${andList(team.projects)}${team.spendCap ? ', within the same limit' : ''}.` : '';
+const aboutTeam = team => [capLine(team), sharedWith(team)].filter(Boolean).join(' ');
+
 function teamField(draft, options) {
   const teams = teamsFor(draft, options);
   if (!teams.length) {
@@ -186,8 +193,8 @@ function teamField(draft, options) {
     return callout({ tone: 'attention', title: missing.title, body: `<p>${missing.text}</p>` });
   }
   const chosen = teams.find(team => team.id === draft.team);
-  if (teams.length === 1) return `<p class="project-team-fact">Team <strong>${escape(teams[0].id)}</strong> does the work. ${escape(capLine(teams[0]))}</p>`;
-  return `<div class="field"><label class="field-label" for="project-team">Team</label><select id="project-team" data-project-field="team" aria-describedby="project-team-hint"><option value="">Choose a Team</option>${teams.map(team => `<option value="${escape(team.id)}"${team === chosen ? ' selected' : ''}>${escape(team.id)}</option>`).join('')}</select><p class="field-hint" id="project-team-hint">${escape(chosen ? capLine(chosen) || 'The agents that do the work.' : 'The agents that do the work.')}</p></div>`;
+  if (teams.length === 1) return `<p class="project-team-fact">Team <strong>${escape(teams[0].id)}</strong> does the work. ${escape(aboutTeam(teams[0]))}</p>`;
+  return `<div class="field"><label class="field-label" for="project-team">Team</label><select id="project-team" data-project-field="team" aria-describedby="project-team-hint">${chosen ? '' : '<option value="">Choose a Team</option>'}${teams.map(team => `<option value="${escape(team.id)}"${team === chosen ? ' selected' : ''}>${escape(team.id)}</option>`).join('')}</select><p class="field-hint" id="project-team-hint">${escape(chosen && aboutTeam(chosen) || 'The agents that do the work.')}</p></div>`;
 }
 
 function tenantField(draft, options) {

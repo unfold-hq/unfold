@@ -42,6 +42,9 @@ test('one request makes a project whose repository and List both work', async t 
   assert.deepEqual(made.body.links.lists.map((entry: any) => [entry.name, entry.state, entry.member, entry.repository]), [['Website', 'works', 'unfold', 'acme/website']]);
   assert.deepEqual(world.bindings.map(binding => [binding.scope.id, binding.default]), [['777', 'acme-website']]);
 
+  const next = await admin('GET', '/api/client-projects/options');
+  assert.deepEqual(next.body.teams.map((team: any) => [team.id, team.lists, team.projects]), [['silver', 1, ['Website']], ['gold', 0, []]]);
+
   const repositories = await admin('GET', '/api/repositories');
   assert.deepEqual(repositories.body.repositories[0].grants.map((grant: any) => grant.name).sort(), ['Own work', 'Website']);
   const taken = await admin('POST', '/api/client-projects/setup', { name: 'Shop', team: 'silver', repository: { key: 'acme-website' }, list: list() });

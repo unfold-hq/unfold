@@ -382,6 +382,7 @@ export class ClickUpOnboarding {
     let made: Awaited<ReturnType<PloegConnectionApi['bind']>>;
     try { made = await this.ploeg(user, 'bind-lists', () => this.options.api.bind(user, team, withStatuses(statuses), false)); }
     catch (error) {
+      if (error instanceof PloegOperatorRefusal && error.code === 'binding_limit') throw new PloegOperatorRefusal(409, 'binding_limit', `Team ${team} takes tasks from as many Lists as it may. Choose another Team for this List.`, error.detail);
       if (!(error instanceof PloegOperatorRefusal && error.code === 'binding_exists')) throw error;
       throw new PloegOperatorRefusal(409, 'binding_exists', 'This List is already added for this Team with another repository. Remove it first, then add it again.', error.detail);
     }
