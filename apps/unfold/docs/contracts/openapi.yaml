@@ -2155,6 +2155,120 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/estimate:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    get:
+      tags: [Tasks]
+      operationId: getRefinementEstimate
+      summary: 'What the approved Stories of a refinement cost'
+      description: 'Computed on every request from the approved Stories, how the Tenant estimates and what people decided. It asks no model. A viewer gets the client side only.'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: 'The amount, or why there is none yet'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EstimateView' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    patch:
+      tags: [Tasks]
+      operationId: changeRefinementEstimate
+      summary: 'Change what an estimate stands on'
+      description: 'Only what is sent changes. Hours hold for the text the Story has now.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EstimateChoicesInput' }
+      responses:
+        '200':
+          description: 'The amount after the change'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EstimateView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/estimate-rules/{tenant}:
+    parameters:
+      - $ref: '#/components/parameters/EstimateTenant'
+    get:
+      tags: [Tasks]
+      operationId: getEstimateRules
+      summary: 'How a Tenant estimates'
+      description: 'The hours its finished work took, how far off that was, its rate and its surcharges. Null when none are set.'
+      x-unfold-role: operator
+      responses:
+        '200':
+          description: 'The rules, or null'
+          content:
+            application/json:
+              schema: { type: object, required: [rules], properties: { rules: { anyOf: [{ $ref: '#/components/schemas/EstimateRules' }, { type: 'null' }] } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    put:
+      tags: [Tasks]
+      operationId: setEstimateRules
+      summary: 'Set how a Tenant estimates'
+      description: 'Measures finished work, which is not kept, or takes a calibration measured elsewhere. What is left out keeps its value. The body may be 8 MiB.'
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EstimateRulesInput' }
+      responses:
+        '200':
+          description: 'The rules as they are now'
+          content:
+            application/json:
+              schema: { type: object, required: [rules], properties: { rules: { anyOf: [{ $ref: '#/components/schemas/EstimateRules' }, { type: 'null' }] } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Tasks]
+      operationId: removeEstimateRules
+      summary: 'Remove how a Tenant estimates'
+      description: 'Refinements show no amount until it is set again. What people decided about each amount is kept.'
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: 'The Tenant whose rules are gone'
+          content:
+            application/json:
+              schema: { type: object, required: [removed], properties: { removed: { type: string } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/client-projects:
     get:
       tags: [Tasks]
@@ -10974,6 +11088,18 @@ components:
       required: true
       schema: { type: string, pattern: '^[a-zA-Z0-9_-]+$' }
       example: 6b1f0c2e-5d4a-4c3b-9a8e-7f6d5c4b3a21
+    RefinementId:
+      name: refinementId
+      in: path
+      required: true
+      schema: { type: string, pattern: '^rf-[0-9a-f]{12}$' }
+      example: rf-0123456789ab
+    EstimateTenant:
+      name: tenant
+      in: path
+      required: true
+      schema: { type: string }
+      example: default
     ClientProjectId:
       name: clientProjectId
       in: path
@@ -11569,6 +11695,117 @@ components:
               text: { type: string }
               action: { type: [object, 'null'], additionalProperties: true }
         team: { oneOf: [{ $ref: '#/components/schemas/ProjectTeam' }, { type: 'null' }] }
+    EstimateRange:
+      type: object
+      required: [low, expected, high]
+      properties: { low: { type: number }, expected: { type: number }, high: { type: number } }
+    EstimateSpread:
+      type: object
+      description: 'Standard deviations of the logarithm of spent over expected hours: what a project has in common, and what each Story adds.'
+      required: [shared, perStory]
+      properties: { shared: { type: number, minimum: 0 }, perStory: { type: number, minimum: 0 }, ratio: { type: number, exclusiveMinimum: 0 } }
+    EstimateProof:
+      type: object
+      description: 'How each way of estimating did on finished work it had not seen: groups tried, groups that ended inside the range, and the middle error as a share.'
+      required: [byHistory, byPerson]
+      properties:
+        byHistory: { type: object, required: [tries, inside, middleError], properties: { tries: { type: number }, inside: { type: number }, middleError: { type: number } } }
+        byPerson: { type: object, required: [tries, inside, middleError], properties: { tries: { type: number }, inside: { type: number }, middleError: { type: number } } }
+    EstimateCalibration:
+      type: object
+      required: [measuredAt, pieces, kinds, sizes, byHistory, byPerson, perCriterion, surcharges, comparables]
+      properties:
+        measuredAt: { type: string }
+        pieces: { type: number }
+        kinds: { type: object, description: 'Hours per Story kind.', additionalProperties: { type: object, required: [hours, pieces], properties: { hours: { type: number }, pieces: { type: number } } } }
+        sizes: { type: object, description: 'What small, normal and large do to those hours.', additionalProperties: { type: object, required: [times, pieces], properties: { times: { type: number }, pieces: { type: number } } } }
+        byHistory: { $ref: '#/components/schemas/EstimateSpread' }
+        byPerson: { $ref: '#/components/schemas/EstimateSpread' }
+        perCriterion: { type: [object, 'null'], required: [hours, pieces], properties: { hours: { type: number }, pieces: { type: number } } }
+        surcharges: { type: array, items: { type: object, required: [name, share, spread], properties: { name: { type: string }, share: { type: number }, spread: { type: number } } } }
+        comparables: { type: array, items: { $ref: '#/components/schemas/EstimateComparable' } }
+    EstimateComparable:
+      type: object
+      required: [title, kind, estimated, spent]
+      properties: { title: { type: string }, kind: { type: string }, estimated: { type: number }, spent: { type: number } }
+    EstimateFixedHours:
+      type: array
+      maxItems: 20
+      items: { type: object, required: [name, hours], properties: { name: { type: string }, hours: { type: number } } }
+    EstimateRules:
+      type: object
+      required: [calibration, proof, rateCents, roundToCents, fixed, excludes, changedBy, changedAt]
+      properties:
+        calibration: { $ref: '#/components/schemas/EstimateCalibration' }
+        proof: { anyOf: [{ $ref: '#/components/schemas/EstimateProof' }, { type: 'null' }] }
+        rateCents: { type: integer }
+        roundToCents: { type: integer }
+        fixed: { $ref: '#/components/schemas/EstimateFixedHours' }
+        excludes: { type: array, items: { type: string } }
+        changedBy: { type: string }
+        changedAt: { type: string, format: date-time }
+    EstimateRulesInput:
+      type: object
+      properties:
+        work: { type: array, items: { type: object, required: [title, kind, group, startedAt, estimated, spent], properties: { title: { type: string }, kind: { type: string }, size: { enum: [small, normal, large, null] }, group: { type: string, description: 'Such as the client. Every group is estimated from the others.' }, startedAt: { type: string }, estimated: { type: number }, spent: { type: number } } } }
+        calibration: { $ref: '#/components/schemas/EstimateCalibration' }
+        proof: { $ref: '#/components/schemas/EstimateProof' }
+        rateCents: { type: integer, minimum: 1 }
+        roundToCents: { type: integer, minimum: 1 }
+        fixed: { $ref: '#/components/schemas/EstimateFixedHours' }
+        excludes: { type: array, maxItems: 40, items: { type: string } }
+    EstimateChoicesInput:
+      type: object
+      properties:
+        given: { type: object, description: 'Hours per Story, or null to take them back.', additionalProperties: { type: [number, 'null'] } }
+        dropped: { type: array, description: 'Every Story left out of the amount.', items: { type: string } }
+        budgetCents: { type: [integer, 'null'] }
+        rateCents: { type: [integer, 'null'] }
+        excludes: { type: [array, 'null'], maxItems: 40, items: { type: string } }
+        yearlyWorthCents: { type: [integer, 'null'], description: 'What the client said it is worth to them per year.' }
+    EstimateOffer:
+      type: object
+      description: 'What the client sees. It carries no hours, rate or Story figures.'
+      required: [name, client, amountCents, parts, assumes, open, excludes]
+      properties:
+        name: { type: string }
+        client: { type: string }
+        amountCents: { type: object, required: [low, high], properties: { low: { type: integer }, high: { type: integer } } }
+        parts: { type: array, items: { type: object, required: [title, outcome], properties: { title: { type: string }, outcome: { type: string } } } }
+        assumes: { type: array, items: { type: object, required: [ask, answer], properties: { ask: { type: string }, answer: { type: string } } } }
+        open: { type: array, items: { type: string } }
+        excludes: { type: array, items: { type: string } }
+    EstimateView:
+      type: object
+      required: [ready, mayEdit]
+      properties:
+        ready: { type: boolean }
+        mayEdit: { type: boolean }
+        missing: { enum: [rules, stories], description: 'Why there is no amount.' }
+        waiting: { type: integer, description: 'Stories nobody approved or left out yet.' }
+        offer: { $ref: '#/components/schemas/EstimateOffer' }
+        payback: { type: [object, 'null'], description: 'Months until the client earned it back, from their own figure.', required: [soonest, latest], properties: { soonest: { type: integer }, latest: { type: integer } } }
+        rateCents: { type: integer }
+        proof: { anyOf: [{ $ref: '#/components/schemas/EstimateProof' }, { type: 'null' }] }
+        choices: { type: object, description: 'What people decided, with who changed it last and when.' }
+        estimate:
+          type: object
+          description: 'The amount with everything under it, for whoever may change the refinement.'
+          required: [refinementId, measuredAt, stories, build, surcharges, hours, amountCents, epics, core, open, assumed, excludes, attention]
+          properties:
+            refinementId: { type: string }
+            measuredAt: { type: string }
+            stories: { type: array, items: { type: object } }
+            build: { $ref: '#/components/schemas/EstimateRange' }
+            surcharges: { type: array, items: { type: object } }
+            hours: { $ref: '#/components/schemas/EstimateRange' }
+            amountCents: { $ref: '#/components/schemas/EstimateRange' }
+            epics: { type: array, items: { type: object } }
+            core: { type: [object, 'null'], description: 'The smallest version that works: the Stories the goal cannot do without and what they need. Null when that is everything.' }
+            open: { type: array, items: { type: object } }
+            assumed: { type: array, items: { type: object } }
+            excludes: { type: array, items: { type: string } }
+            attention: { type: array, items: { type: object, required: [code], properties: { code: { enum: [stories_waiting, hours_not_confirmed, hours_outdated, criteria_disagree, over_budget, needs_dropped_story] } } } }
     ProjectOutcome:
       type: object
       required: [project, links, problem]
