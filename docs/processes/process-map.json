@@ -18,7 +18,6 @@
   "standsOut": [
     { "text": "Nobody can merge from Unfold. An agent never merges, and a person does it in GitHub, GitLab or Forgejo.", "step": "decide.judge.merge" },
     { "text": "Teams and their tools are set through Ploeg's API or a configuration file. Unfold has no screen for them that works.", "step": "connect.team.roles" },
-    { "text": "A client's message becomes a request. A person still writes the ticket by hand.", "step": "start.request.write-ticket" },
     { "text": "No version has been made stable yet, so nobody has walked the last part of a release for real.", "step": "ship.stable.promote" },
     { "text": "On 24 December 2026 the bot that looks for new versions had failed 20 times in a row, in both repositories.", "step": "upkeep.updates.find-update" },
     { "text": "One person can read a report about a security hole, and one person can replace most of the keys.", "step": "project.hole.answer-report" },

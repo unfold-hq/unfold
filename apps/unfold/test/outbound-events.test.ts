@@ -333,24 +333,6 @@ test('Ploeg\'s audit events become CloudEvents owned by the Work Item\'s Tenant 
   for (const entry of received) assert.equal(verify(secret, entry.headers as Record<string, string>, entry.body, { now: Date.parse('2026-10-30T10:00:00Z') }), undefined);
 });
 
-test('a Client Sign-off and its dismissal become events through the store\'s triggers, in the Sign-off\'s own transaction', async t => {
-  const store = new Store(scratch(t));
-  t.after(() => store.close());
-  const { ploeg } = ploegStub([], { 11: facts('11', 'agency/shop') });
-  const received: Received[] = [];
-  const outbound = service(store, { ploeg, transport: fakeTransport([{ status: 200 }], received) });
-  await subscribe(outbound, { url: 'https://hooks.example.com/x', tenant: 'agency', client: 'shop', types: ['dev.unfold.client_sign_off.*'] });
-  const body = { id: 'so-1', workItemId: '11', client: '', pullRequest: { id: 'pr-1' }, headSha: 'c'.repeat(40), answer: 'looks_good', note: 'private note', person: { id: 'olga', name: 'Olga', attribution: 'asserted' }, recordedAt: '2026-10-30T10:01:00Z', state: 'current', endedAt: null };
-  store.db.prepare('INSERT INTO client_sign_offs(id,work_item_id,pull_request_id,head_sha,state,recorded_at,body) VALUES(?,?,?,?,?,?,?)').run('so-1', '11', 'pr-1', body.headSha, 'current', body.recordedAt, JSON.stringify(body));
-  store.db.prepare('UPDATE client_sign_offs SET state=?, body=? WHERE id=?').run('dismissed', JSON.stringify({ ...body, state: 'dismissed', endedAt: '2026-10-30T10:02:00Z' }), 'so-1');
-  assert.equal(await outbound.collectSignOffs(), 2);
-  assert.equal(outbound.store.signOffChanges(10).length, 0);
-  await outbound.dispatch();
-  const events = received.map(entry => JSON.parse(entry.body) as Json);
-  assert.deepEqual(events.map(entry => [entry.type, entry.time, entry.client]), [['dev.unfold.client_sign_off.recorded', '2026-10-30T10:01:00.000Z', 'shop'], ['dev.unfold.client_sign_off.dismissed', '2026-10-30T10:02:00.000Z', 'shop']]);
-  assert(!received.some(entry => entry.body.includes('private note') || entry.body.includes('Olga')), 'no note and no person leave Unfold');
-});
-
 test('an accepted Delivery is published once, dated at its Acceptance', async t => {
   const store = new Store(scratch(t));
   t.after(() => store.close());
@@ -424,7 +406,7 @@ test('the checked-in contracts match the catalogue, resolve every reference, and
   await outbound.sweepAcceptance();
   await outbound.route(admin as never, 'POST', `/api/admin/webhooks/${subscription.id}/test`, async () => ({}));
   const built = (store.db.prepare('SELECT body FROM outbound_events').all() as { body: string }[]).map(row => JSON.parse(row.body));
-  assert.deepEqual([...new Set(built.map(entry => entry.type))].sort(), publishedTypes.filter(type => !type.includes('client_sign_off')).sort(), 'every non-Sign-off type is produced by a source');
+  assert.deepEqual([...new Set(built.map(entry => entry.type))].sort(), [...publishedTypes].sort(), 'every type is produced by a source');
   for (const entry of built) assert.deepEqual(validate(schema, entry, schema), [], entry.type);
   assert.deepEqual(validate(schema, { ...built[0], data: { workItem: { id: 'x' } } }, schema).length > 0, true, 'the schema rejects a malformed event');
   assert.equal(fullType('run.finished'), 'dev.unfold.run.finished');

@@ -47,24 +47,12 @@ chat button that retries, approves, raises a budget or asks a model.
 - **WHEN** a signed interaction names the action `unfold.work.retry`
 - **THEN** Unfold only replies that the action is done in Unfold
 
-### Requirement: Teams notices are Adaptive Cards with an Open link
+### Requirement: Slack is there only when it can send
 
-Unfold SHALL post a Teams notice as an Adaptive Card whose text renders no
-Markdown and whose only action opens Unfold, to a workflow URL that is HTTPS
-on an allowed Power Automate host. The API MUST NOT show the URL back.
+Slack SHALL be available to a person only while it is configured. A waiting
+notice for a channel that is no longer available MUST be dropped, not sent.
 
-#### Scenario: A title with a Markdown link
+#### Scenario: Slack is not configured
 
-- **WHEN** a Work Item title contains `[this](https://evil.example)`
-- **THEN** the card shows it as text and carries no link but the one into Unfold
-
-### Requirement: Chat channels are there only when they can send
-
-Slack SHALL be available to a person only while it is configured, and Teams
-only while its own flag is on for them. A waiting notice for a channel that is
-no longer available MUST be dropped, not sent.
-
-#### Scenario: The Teams flag is off
-
-- **WHEN** a person whose `notifications.teams` flag is off chooses Teams
+- **WHEN** a person chooses Slack on a workbench without Slack settings
 - **THEN** Unfold refuses the choice with `notify_channel`

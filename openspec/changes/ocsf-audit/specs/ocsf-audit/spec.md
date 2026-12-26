@@ -6,7 +6,7 @@
 
 Unfold SHALL record each sign-in attempt, sign-out, credential issue, denial
 and revocation, unfold-mcp request, account, role and membership change,
-feature flag change, Client Sign-off change, data download and Action as one
+feature flag change, data download and Action as one
 OCSF 1.9.0 record per affected Tenant. Each record MUST carry `class_uid`,
 `activity_id`, `type_uid`, `time`, `severity_id`, `status_id`,
 `metadata.product`, `metadata.version`, `metadata.tenant_uid` and the actor,

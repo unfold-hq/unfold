@@ -24,8 +24,8 @@ test('Settings shows three sections, and the pages of the section a person is in
     const links = part => [...(markup.match(new RegExp(`<ul class="app-subnav-${part}".*?</ul>`))?.[0] ?? '').matchAll(/<a href="#([^"]+)"[^>]*>([^<]+)</g)].map(([, href, label]) => [label, href]);
     return { markup, sections: links('sections'), pages: links('pages').map(([label]) => label) };
   };
-  const colleague = { admin: false, intake: false };
-  const administrator = { admin: true, intake: false };
+  const colleague = { admin: false };
+  const administrator = { admin: true };
   const own = nav('preferences', colleague);
   assert.match(own.markup, /<nav class="app-subnav" aria-label="Settings">/);
   assert.deepEqual(own.sections, [['You', 'settings/preferences'], ['Connections', 'settings/connections'], ['Environment', 'settings/environment']], 'a section with one page carries that page’s name');
@@ -36,13 +36,12 @@ test('Settings shows three sections, and the pages of the section a person is in
   assert.match(nav('system', colleague).markup, /href="#settings\/environment" aria-current="page">Environment</);
   const workbench = nav('admin', administrator);
   assert.deepEqual(workbench.sections.map(([label]) => label), ['You', 'Connections', 'Workbench']);
-  assert.deepEqual(workbench.pages, ['Environment', 'Administration', 'Billing', 'Webhooks', 'People', 'SCIM provisioning'], 'Request intake needs its flag');
+  assert.deepEqual(workbench.pages, ['Environment', 'Administration', 'Billing', 'Webhooks', 'People', 'SCIM provisioning']);
   assert.match(workbench.markup, /href="#settings\/admin" aria-current="page">Administration</);
-  assert.ok(nav('system', { admin: true, intake: true }).pages.includes('Request intake'));
 });
 
 test('a page that opens from another page keeps that section marked', () => {
-  const current = view => settingsNavMarkup(view, { admin: true, intake: false }).match(/aria-current="true">([^<]+)</)?.[1];
+  const current = view => settingsNavMarkup(view, { admin: true }).match(/aria-current="true">([^<]+)</)?.[1];
   assert.deepEqual(['connect-clickup', 'connect-forge', 'task-setup'].map(current), Array(3).fill('Connections'));
   assert.deepEqual(['card-identity', 'designer'].map(current), Array(2).fill('You'));
 });

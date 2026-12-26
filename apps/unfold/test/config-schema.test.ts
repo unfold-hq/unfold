@@ -73,6 +73,15 @@ test('a configuration file with several problems stops startup with one error li
   assert.equal(closestKey('zzz', ['repositories', 'teams']), undefined);
 });
 
+test('a setting of a part that left Unfold stops startup and says what happened to it', () => {
+  assert.throws(() => assertConfigFile({ intake: {}, notifications: { teams: {} }, identity: { sharedSignals: {} } }, 'config.json'), (error: Error) => {
+    assert.match(error.message, /\/intake: must not be set: Removed in/);
+    assert.match(error.message, /\/notifications\/teams: must not be set: Removed in/);
+    assert.match(error.message, /\/identity\/sharedSignals: must not be set: Removed in/);
+    return true;
+  });
+});
+
 test('a $ref resolves inside the schema and an unknown $ref is refused', () => {
   const schema: Schema = { $defs: { id: { type: 'string', pattern: '^[a-z]+$' } }, type: 'object', properties: { id: { $ref: '#/$defs/id' } }, additionalProperties: false };
   assert.deepEqual(schemaProblems(schema, { id: 'ok' }), []);

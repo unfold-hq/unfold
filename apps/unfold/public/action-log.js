@@ -112,7 +112,7 @@ export function outcomeText(row) {
   return row.status ? `${meta.label} · ${row.status}` : meta.label;
 }
 
-const targetNames = Object.freeze({ person: 'Person', group: 'Group', project: 'Project', repository: 'Repository', list: 'List', connection: 'Connection', account: 'Account', team: 'Team', tenant: 'Tenant', report: 'Report', flag: 'Feature flag', segment: 'Group for features', webhook: 'Webhook', 'intake-source': 'Intake source', 'billing-line': 'Billing line', export: 'Export', credential: 'Sign-in', 'linked-session': 'Own session' });
+const targetNames = Object.freeze({ person: 'Person', group: 'Group', project: 'Project', repository: 'Repository', list: 'List', connection: 'Connection', account: 'Account', team: 'Team', tenant: 'Tenant', report: 'Report', flag: 'Feature flag', segment: 'Group for features', webhook: 'Webhook', 'billing-line': 'Billing line', export: 'Export', credential: 'Sign-in', 'linked-session': 'Own session' });
 const targetPages = { project: target => `#projects/${encodeURIComponent(target.id)}`, person: () => '#settings/people' };
 
 /** What a row's target is called: its name where the API knows one, otherwise its id. */

@@ -103,7 +103,6 @@ export type OutboundOptions = {
    * Also queues a Ploeg event for subscribers other than administrators, such as MCP clients, inside the transaction that
    * queues it for administrators and moves the cursor. Returns how many deliveries it queued.
    */
-  sink?: (event: CloudEvent, source: PloegEvent, facts: WorkItemFacts | undefined, recorded: string) => number;
   /** The application's job worker; the service makes its own over the same store when absent. */
   jobs?: JobWorker;
 };
@@ -141,7 +140,7 @@ export class OutboundEvents {
   }
 
   /**
-   * Starts the background loops: Ploeg's events and Sign-offs every 15 s, Acceptance hourly. Deliveries run on the
+   * Starts the background loops: Ploeg's events every 15 s, Acceptance hourly. Deliveries run on the
    * application's job worker; a service that made its own worker drains it every 5 s.
    */
   start(): void {
@@ -150,14 +149,14 @@ export class OutboundEvents {
       this.timers.push(setTimeout(run, first).unref(), setInterval(run, ms).unref());
     };
     if (!this.options.jobs) every(5_000, () => this.dispatch());
-    every(15_000, async () => { await this.collectSignOffs(); await this.followPloeg(); });
+    every(15_000, async () => { await this.followPloeg(); });
     every(3_600_000, async () => { await this.sweepAcceptance(); this.store.prune(new Date(this.clock() - deliveryRetentionDays * 86_400_000).toISOString()); }, 60_000);
   }
   /** Stops the loops. A delivery in flight finishes; one not yet recorded is sent again after the next start. */
   stop(): void { this.stopped = true; if (!this.options.jobs) this.jobs.stop(); for (const timer of this.timers) clearTimeout(timer); this.timers = []; }
 
   /** One round of every source and then of delivery; public so a test can drive it. */
-  async tick(): Promise<void> { await this.collectSignOffs(); await this.followPloeg(); await this.dispatch(); }
+  async tick(): Promise<void> { await this.followPloeg(); await this.dispatch(); }
 
   private ownerOf(facts: WorkItemFacts | undefined): EventOwner | undefined {
     const owner = this.options.tenancy.workItemOwner(facts?.workItem.target ?? null);
@@ -218,17 +217,17 @@ export class OutboundEvents {
         const read = await ploeg.followEvents(cursor);
         const cache = new Map<string, WorkItemFacts | undefined>();
         const allowedTeams = this.options.ploegTeams;
-        const events: { event: CloudEvent; source: PloegEvent }[] = [];
+        const events: CloudEvent[] = [];
         for (const entry of read.events) {
           if (allowedTeams && !allowedTeams.includes(entry.team)) continue;
           const built = await this.fromPloeg(entry, cache);
-          if (built) events.push({ event: built, source: entry });
+          if (built) events.push(built);
         }
         const at = this.now();
         const next = read.lastCursor;
         queued += this.store.store.transaction(() => {
           let count = 0;
-          for (const { event, source } of events) count += this.store.enqueue(event, at) + (this.options.sink?.(event, source, cache.get(source.workItemId), at) ?? 0);
+          for (const event of events) count += this.store.enqueue(event, at);
           this.store.setCursor(cursorName, next, at);
           return count;
         });
@@ -237,42 +236,6 @@ export class OutboundEvents {
       }
     } finally { this.busy.follow = false; }
     return queued;
-  }
-
-  /** Turns the Client Sign-off changes the store's triggers recorded into events, and drops them in the same transaction. */
-  async collectSignOffs(): Promise<number> {
-    const changes = this.store.signOffChanges(100);
-    if (!changes.length) return 0;
-    const last = changes.at(-1)!.seq;
-    if (!this.store.hasActive()) { this.store.dropSignOffChanges(last); return 0; }
-    const suffixes: Record<string, string> = { current: 'client_sign_off.recorded', withdrawn: 'client_sign_off.withdrawn', dismissed: 'client_sign_off.dismissed' };
-    const cache = new Map<string, WorkItemFacts | undefined>();
-    const events: CloudEvent[] = [];
-    for (const change of changes) {
-      const suffix = suffixes[change.state];
-      const body = this.store.signOffBody(change.signOffId);
-      if (!suffix || !body) continue;
-      const workItemId = String(body.workItemId);
-      const facts = this.options.ploeg ? await this.factsFor(workItemId, cache) : undefined;
-      const owner = this.ownerOf(facts);
-      if (!owner) continue;
-      const client = typeof body.client === 'string' && validTenancyId(body.client) ? body.client : owner.client;
-      const signOffOwner: EventOwner = { tenant: owner.tenant, ...(client ? { client } : {}) };
-      const pr = (body.pullRequest ?? {}) as Record<string, unknown>;
-      const person = (body.person ?? {}) as Record<string, unknown>;
-      const prUrl = (facts?.pullRequests ?? []).find(entry => entry.id === pr.id)?.url ?? null;
-      events.push(cloudEvent({
-        id: `sign-off-${change.signOffId}-${change.state}`, suffix, owner: signOffOwner, subject: `work-items/${workItemId}`, time: change.at,
-        data: { workItem: this.workItemData(facts, workItemId, ''), signOff: { id: change.signOffId, answer: body.answer, state: change.state, headSha: body.headSha, pullRequestUrl: prUrl, attribution: person.attribution === 'proven' ? 'proven' : 'asserted' } },
-      }));
-    }
-    const at = this.now();
-    return this.store.store.transaction(() => {
-      let count = 0;
-      for (const entry of events) count += this.store.enqueue(entry, at);
-      this.store.dropSignOffChanges(last);
-      return count;
-    });
   }
 
   /**
@@ -389,7 +352,7 @@ export class OutboundEvents {
   async list(user: User): Promise<Record<string, unknown>> {
     const tenants = this.options.tenancy.enforced ? (user.memberships ?? []).filter(held => held.kind === 'tenant' && held.role === 'admin').map(held => held.tenant) : [defaultTenant];
     return {
-      demo: this.options.demo === true, sources: { ploeg: Boolean(this.options.ploeg), signOffs: true },
+      demo: this.options.demo === true, sources: { ploeg: Boolean(this.options.ploeg) },
       tenants: tenants.map(tenant => ({ tenant })),
       eventTypes: eventTypes.map(spec => ({ type: `dev.unfold.${spec.type}`, title: spec.title, summary: spec.summary })),
       allowedPrivateTargets: this.allow.entries,

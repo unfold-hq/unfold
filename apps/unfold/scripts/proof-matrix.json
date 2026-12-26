@@ -141,26 +141,12 @@
       "promise": "Sends a Block Kit direct message and takes signed interactions, never one that spends money",
       "doc": "docs/operations/notifications.md",
       "tests": [
-        { "file": "test/notify-slack-teams.test.ts", "names": ["a Slack signature verifies only with the secret, the raw body and a timestamp within five minutes", "a Slack notice is a direct message in Block Kit", "anything that spends money, or any other action, is refused from Slack"] }
+        { "file": "test/notify-slack.test.ts", "names": ["a Slack signature verifies only with the secret, the raw body and a timestamp within five minutes", "a Slack notice is a direct message in Block Kit", "anything that spends money, or any other action, is refused from Slack"] }
       ],
       "runs": [],
       "live": [],
       "desktop": [],
       "gap": "Never sent to a real Slack workspace."
-    },
-    {
-      "group": "Notifications",
-      "integration": "Microsoft Teams",
-      "claims": ["notify:teams"],
-      "promise": "Posts an Adaptive Card to a person's Power Automate workflow",
-      "doc": "docs/operations/notifications.md",
-      "tests": [
-        { "file": "test/notify-slack-teams.test.ts", "names": ["a Teams workflow URL must be HTTPS on a Power Automate host", "a Teams notice is an Adaptive Card with an Open link"] }
-      ],
-      "runs": [],
-      "live": [],
-      "desktop": [],
-      "gap": "Never posted to a real Teams workflow."
     },
     {
       "group": "Notifications",
@@ -219,20 +205,6 @@
       "live": [],
       "desktop": [],
       "gap": "Never driven by a real identity provider's SCIM client."
-    },
-    {
-      "group": "Identity",
-      "integration": "Shared Signals (SSF, CAEP and RISC)",
-      "claims": ["identity:ssf"],
-      "promise": "Receives signed Security Event Tokens that end sessions or turn accounts off",
-      "doc": "docs/operations/provision-and-deprovision-people.md",
-      "tests": [
-        { "file": "test/identity-shared-signals.test.ts", "names": ["a SET is accepted only when its signature, typ, issuer, audience, jti and age check out", "RISC account-disabled turns the account off until account-enabled"] }
-      ],
-      "runs": [],
-      "live": [],
-      "desktop": [],
-      "gap": "Never received from a real SSF transmitter."
     },
     {
       "group": "Agent and editor surfaces",
@@ -475,21 +447,6 @@
       "live": [],
       "desktop": [],
       "gap": "The UBL output is not checked against the UBL schema or loaded into an accounting tool."
-    },
-    {
-      "group": "Exports and records",
-      "integration": "Request intake (feedback tools and email)",
-      "claims": ["intake:marker-io", "intake:bugherd", "intake:userback", "intake:freshdesk", "intake:zendesk", "intake:form"],
-      "promise": "Turns signed webhooks from Marker.io, BugHerd, Userback, Freshdesk, Zendesk or a plain form, and inbound email, into Requests",
-      "doc": "docs/operations/request-intake.md",
-      "tests": [
-        { "file": "test/intake.test.ts", "names": ["template maps its documented payload to a Request", "the Standard Webhooks spec"] },
-        { "file": "test/api-intake.test.ts", "names": ["a signed delivery becomes a Request"] }
-      ],
-      "runs": [],
-      "live": [],
-      "desktop": [],
-      "gap": "Each template is checked against its vendor's documented payload, never against a delivery the vendor sent."
     },
     {
       "group": "Exports and records",

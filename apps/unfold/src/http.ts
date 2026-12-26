@@ -94,7 +94,6 @@ import { clientContext, ofrepBulk, ofrepFlag } from './flag-ofrep.ts';
 import { defaultTenant } from './insight.ts';
 import { createMcpHttp } from './mcp-http.ts';
 import { taskKeyRing } from './mcp-tasks.ts';
-import { McpEvents } from './mcp-events.ts';
 import { entitledRole, exchangedAccountId } from './oidc.ts';
 import { LinkedSessions, parseLinkedEvent } from './linked-sessions.ts';
 import { TaskReferenceResolver } from './linked-references.ts';
@@ -125,11 +124,7 @@ import { LinkedInbox } from './linked-inbox.ts';
 import { LinkedConversation, conversationRoute, relayWantsRoute } from './linked-conversation.ts';
 import { LinkedPermissions, isPermissionRoute, permissionRoute } from './linked-permissions.ts';
 import { agentTraceMediaType } from './agent-trace.ts';
-import { AgentTraceComments } from './agent-trace-comments.ts';
-import { ClientSignOffError, ClientSignOffStore, ClientSignOffs, exclusionGlobs, unassignedClient } from './client-sign-off.ts';
 import { OutboundError, OutboundEvents } from './outbound/service.ts';
-import { IntakeService, IntakeStore } from './intake/service.ts';
-import { intakeRoute } from './intake/routes.ts';
 import { BillingError, BillingService, BillingStore, billingRoute } from './billing.ts';
 import { billingExporters } from './billing-exporters.ts';
 import type { AddressInfo } from 'node:net';
@@ -509,8 +504,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const connectionWatch = new ConnectionWatch(screenTools);
   const repairableBy = (user: User, broken: BrokenConnection): BrokenConnection => onboarding.manages(user) ? broken : { ...broken, href: null };
   onboarding.useStepLines((manage, context) => ({ ...clickup.lines(manage), ...gitlab.lines(github.lines(manage, context), manage), 'connect-claude': claudeRoutines.line(context.user) }));
-  const sharedSignalsEnabled = () => flags.getBooleanValue('identity.shared-signals', false, { targetingKey: `tenant:${defaultTenant}`, tenantId: defaultTenant, mode: config.mode });
-  const lifecycle = new IdentityLifecycle({ config, store, auth, agentHost, proof, signalsEnabled: sharedSignalsEnabled });
+  const lifecycle = new IdentityLifecycle({ config, store, auth, agentHost, proof });
   if (oidc) oidc.provisioned = person => lifecycle.tenantProvisioned(person);
   const scimAdmin = new ScimAdministration({ accounts: identityAccounts(store.db), store, configured: Boolean(config.identity?.scim && config.auth.oidc), installationToken: Boolean(config.identity?.scim?.tokenEnv), ...(config.identity?.scim?.userIdClaim ? { userIdClaim: config.identity.scim.userIdClaim } : {}), enforced: tenants.enforced, location: `${(config.baseUrl ?? '').replace(/\/+$/, '')}${scimBase}` });
   const flagContext = (user: User): FlagContext => {
@@ -550,19 +544,17 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const lookFirst = new LookFirstService({ detail: (user, id) => ploeg.detail(user, id), personNotes: detail => ploeg.personNotes(detail), workItemFacts: id => ploeg.workItemFacts(id), factsSince: async (team, since) => (await ploeg.factsPage({ team, since, limit: 25 })).facts, waitingBeside: (user, detail) => ploeg.waitingBeside(user, detail), course: async (user, id) => courseAlerts.on(await runCourses.course(user, id)) }, { demo: askDemo, repositories: config.cards?.rules?.repositories });
   const wording = new WordingService({ detail: (user, id) => ploeg.detail(user, id), personNotes: detail => ploeg.personNotes(detail), workItemFacts: id => ploeg.workItemFacts(id) }, links, { demo: askDemo, repositories: config.cards?.rules?.repositories });
   const tripwireHits = new TripwireService(store, ploeg, { demo: askDemo, connected: tripwireConnected, decider: decider?.identity ?? null, enabled: async team => await tripwireEnabled(team) || await progressEnabled(team), record: recordWork });
-  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', flagOn: (user, flag) => flags.getBooleanValue(flag, false, flagContext(user)), permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm), audit: audit.changesFor(user), notices: notifications.standing(), backup: backups.news() }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), teams: async user => (await ploeg.teams(user)).map(({ id }) => ({ team: id, reads: person => ploeg.allows(person, id) })), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, priority: async (user, id) => (await ploeg.detail(user, id)).item.priority, ...(config.productEvents === false ? {} : { arrived: noticeArrived }), ...(config.ploeg && !ploeg.isDemo ? { week: weekOf, waiting: waitingOf } : {}), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, preparedStarts, ...(config.ploeg && !ploeg.isDemo ? { ploeg, projects: projectSetup, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
+  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm), audit: audit.changesFor(user), notices: notifications.standing(), backup: backups.news() }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), teams: async user => (await ploeg.teams(user)).map(({ id }) => ({ team: id, reads: person => ploeg.allows(person, id) })), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, priority: async (user, id) => (await ploeg.detail(user, id)).item.priority, ...(config.productEvents === false ? {} : { arrived: noticeArrived }), ...(config.ploeg && !ploeg.isDemo ? { week: weekOf, waiting: waitingOf } : {}), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, preparedStarts, ...(config.ploeg && !ploeg.isDemo ? { ploeg, projects: projectSetup, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
   const people = new People({
     store, accounts: identityAccounts(store.db), administration: new AccountAdministration(store, { revocation: lifecycle.revocation }), enforced: tenants.enforced,
     singleSignOn: Boolean(config.auth.oidc), sessionHours: config.auth.sessionHours,
-    providerReports: async user => (Boolean(config.identity?.sharedSignals) && await sharedSignalsEnabled()) || await scimAdmin.reports(user),
+    providerReports: user => scimAdmin.reports(user),
     noticesTo: userId => notifications.reachedOn(userId),
     alerted: async user => (await notifications.platformAudience(user))?.told,
     unlink: async userId => { for (const provider of linkProviders()) await links?.revoke(provider, userId); },
     secrets, auditDays: audit.retentionDays,
   });
   notifications.start();
-  const traceComments = config.ploeg && !ploeg.isDemo ? new AgentTraceComments(ploeg, linked.store, { jobs, enabled: team => flags.getBooleanValue('linked.trace-comment', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team }) }) : undefined;
-  const signOffs = config.ploeg && !ploeg.isDemo ? new ClientSignOffs(ploeg, new ClientSignOffStore(store.db), { jobs, enabled: team => flags.getBooleanValue('client.sign-off', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team }), commentEnabled: team => flags.getBooleanValue('client.sign-off-comment', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team }) }) : undefined;
   const admittedAccount = (identity: OidcIdentity, disabled: () => never): string => {
     if (!lifecycle.admit(identity)) disabled();
     identity.memberships = lifecycle.signInMemberships(identity.id, identity.memberships);
@@ -598,10 +590,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     ...(askAuthority && config.litellm?.baseUrl ? { answerer: new Answerer(askAuthority, { gatewayUrl: config.litellm.baseUrl, secrets }) } : {}),
   });
   const coordinationDesk = new CoordinationDesk({ store: coordination, demo: askDemo, answers: answersFound, projects: projectDesk, reads: (user, id) => mayRead(() => ploeg.detail(user, id)), name: id => store.getUser(id)?.name ?? id });
-  const mcpEvents = new McpEvents(store, { jobs, settings: config.outboundEvents, tenancy: tenants, enabled: user => flags.getBooleanValue('mcp.events', false, flagContext(user)), allowsTeam: (user, team) => ploeg.allows(user, team), findUser: mcpPerson, baseUrl: config.baseUrl });
-  const outbound = new OutboundEvents(store, { jobs, settings: config.outboundEvents, tenancy: tenants, ...(config.ploeg && !ploeg.isDemo ? { ploeg, ploegTeams: config.ploeg.teams } : {}), baseUrl: config.baseUrl, calendar: config.acceptanceCalendar, demo: config.mode === 'demo', sink: (event, source, facts, at) => mcpEvents.sink(event, source, facts, at) });
+  const outbound = new OutboundEvents(store, { jobs, settings: config.outboundEvents, tenancy: tenants, ...(config.ploeg && !ploeg.isDemo ? { ploeg, ploegTeams: config.ploeg.teams } : {}), baseUrl: config.baseUrl, calendar: config.acceptanceCalendar, demo: config.mode === 'demo' });
   outbound.start();
-  mcpEvents.start();
   const tenantExports = new TenantExports({
     config, store, application: { name: 'unfold', version: applicationVersion },
     secrets: [...secrets, ...(config.repositories ?? []).flatMap(entry => entry.access?.password ? [entry.access.password] : [])],
@@ -611,7 +601,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
       workItemsInTenant: (user: User, tenant: string, ids: string[]) => ploeg.reachableWorkItems({ ...user, memberships: [{ kind: 'tenant', tenant, role: 'admin' }] }, ids),
     } : {}),
   });
-  const intake = new IntakeService(new IntakeStore(store), { enforced: tenants.enforced, rateLimit: config.intake?.rateLimit, enabled: tenant => flags.getBooleanValue('intake.requests', false, { targetingKey: `tenant:${tenant}`, tenantId: tenant, mode: config.mode }) });
   const billingDefinition = config.billing ? billingExporters.get(config.billing.exporter) : undefined;
   const billing = new BillingService(new BillingStore(store.db), {
     ...(config.billing && billingDefinition ? { settings: config.billing, definition: billingDefinition, exporter: billingDefinition.create(config.billing.options, { fetch, env: process.env, dataDir: config.dataDir, timeoutMs: 20_000 }) } : {}),
@@ -666,8 +655,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
       keys: () => taskKeyRing(store, Date.now()),
       tenantOf: (user, id) => { const source = tenants.source(user, id); return source ? ownership(source).tenant : undefined; },
     },
-    events: { enabled: user => flags.getBooleanValue('mcp.events', false, flagContext(user)), handler: user => mcpEvents.handler(user) },
-    skills: { enabled: user => flags.getBooleanValue('mcp.skills', false, flagContext(user)) },
   }) : undefined;
   function visible(id: string, user: User): Session {
     const session = store.getSession(id);
@@ -711,7 +698,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
       const editorExchange = path === '/api/auth/editor/exchange';
       const editorCollect = editorExchange ? null : path.match(/^\/api\/auth\/editor\/([A-Za-z0-9_-]{8,32})$/);
       const ofrep = path.startsWith('/api/ofrep/v1/evaluate/flags');
-      if (path.startsWith('/api/intake/') && await intakeRoute(req, res, path, url.searchParams, { service: intake, user: () => auth.user(req), guard: () => mutationGuard(req, config), readJson: () => body(req), enabledFor: user => flags.getBooleanValue('intake.requests', false, flagContext(user)), baseUrl: config.baseUrl ?? `http://${req.headers.host}`, trustedProxies: config.trustedProxies, send: (status, value) => json(res, status, sanitize(value)) })) return;
       if (['POST','PUT','PATCH','DELETE'].includes(method) && path !== '/api/auth/editor' && !editorCollect && !editorExchange && !ofrep) mutationGuard(req, config);
       if (method === 'POST' && path === '/api/login') {
         if (!localLoginEnabled(config)) throw localLoginOff();
@@ -1434,7 +1420,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           if (part === 'traces') {
             if (method !== 'POST') fault(405, 'method', 'Send an Agent Trace record with POST.');
             const stored = linked.addTrace(user, id, await body(req));
-            if (stored.stored) traceComments?.notice(linked.store.get(id)?.workItems.map(entry => entry.id) ?? [], base);
             return json(res, stored.stored ? 201 : 200, stored);
           }
           if (part === 'messages') {
@@ -1472,34 +1457,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             res.writeHead(answer.status, { 'Content-Type': answer.file.contentType, 'Content-Disposition': `attachment; filename="${answer.file.filename}"`, 'Cache-Control': 'no-store' });
             res.end(sanitize(answer.file.text)); return;
           } catch (error) { if (error instanceof BillingError) return json(res, error.status, { error: { code: error.code, message: error.message } }); throw error; }
-        }
-        const signOffRoute = /^\/api\/ploeg\/work-items\/([^/]+)\/client-sign-off(\/withdraw)?$/.exec(path);
-        if (signOffRoute || path === '/api/client-sign-off/exclusions') {
-          try {
-            if (!signOffs) fault(503, 'facts_unavailable', 'Client Sign-off needs a connected Ploeg with delivery facts; the deterministic demo has none.');
-            if (!signOffRoute) {
-              if (method === 'GET') return json(res, 200, sanitize({ exclusions: signOffs.store.allExclusions(unassignedClient) }));
-              if (method !== 'PUT') fault(405, 'method', 'Read Client Sign-off exclusions with GET and set them with PUT.');
-              if (user.role !== 'admin') fault(403, 'forbidden', 'Only administrators set Client Sign-off exclusions.');
-              const data = await body(req);
-              const repository = text(data.repository, 'Repository', 300).trim().toLowerCase();
-              if (!/^[^/\s]+\/[^/\s]+$/.test(repository)) fault(400, 'sign_off_repository', 'Name the repository as owner/name.');
-              const entry = { client: unassignedClient, repository, exclude: exclusionGlobs(data.exclude), keep: exclusionGlobs(data.keep, 'Kept paths'), repositoryFile: data.repositoryFile === true, updatedAt: new Date().toISOString(), updatedBy: user.id };
-              signOffs.store.setExclusions(entry);
-              return json(res, 200, sanitize(entry));
-            }
-            const id = signOffRoute[1];
-            await ploeg.detail(user, id, true);
-            if (method === 'GET' && !signOffRoute[2]) return json(res, 200, sanitize(await signOffs.view(id)));
-            if (method !== 'POST') fault(405, 'method', 'Record or withdraw a Client Sign-off with POST.');
-            const proven = proof?.status(user.id, auth.scope(req) === 'browser' ? auth.signIn(req) : undefined).state === 'proven';
-            const person = { id: user.id, name: user.name, role: user.role, attribution: proven ? 'proven' as const : 'asserted' as const };
-            if (signOffRoute[2]) return json(res, 200, sanitize(await signOffs.withdraw(person, id)));
-            return json(res, 201, sanitize(await signOffs.record(person, id, await body(req))));
-          } catch (error) {
-            if (error instanceof ClientSignOffError || error instanceof PloegError) return json(res, error.status, { error: { code: error.code, message: error.message } });
-            throw error;
-          }
         }
         if (path === '/api/ploeg' || path.startsWith('/api/ploeg/')) {
           const decision = /^\/api\/ploeg\/work-items\/([^/]+)\/(approve|reject|cancel)$/.exec(path);
@@ -1920,5 +1877,5 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   server.headersTimeout = 10000;
   server.on('close', () => notifications.stop());
   server.keepAliveTimeout = keepAliveTimeoutMs;
-  return { server, cards, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams: () => { for (const stream of streams) stream.end(); streams.clear(); mcp?.close(); }, resumeRefinements: () => refinements.resume(), stopInsight: () => { refinements.close(); jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); courseAlerts.stop(); corrections.stop(); coordinator.stop(); outbound.stop(); mcpEvents.stop(); billing.stop(); }, reports };
+  return { server, cards, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams: () => { for (const stream of streams) stream.end(); streams.clear(); mcp?.close(); }, resumeRefinements: () => refinements.resume(), stopInsight: () => { refinements.close(); jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); courseAlerts.stop(); corrections.stop(); coordinator.stop(); outbound.stop(); billing.stop(); }, reports };
 }

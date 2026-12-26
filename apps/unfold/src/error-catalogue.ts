@@ -2,7 +2,7 @@
 export type CatalogueEntry = { readonly status: readonly number[]; readonly area: ErrorArea; readonly happened: string; readonly next: string };
 
 /** The parts of Unfold the error codes page groups its codes under, in page order. */
-export const errorAreas = ['Requests', 'Sign-in and accounts', 'Sessions', 'Ploeg and Work Items', 'Take-over and hand-off', 'Asks and chat', 'Tasks and trackers', 'Refinements', 'Estimates', 'Projects', 'Linked Sessions', 'Client Sign-off', 'Run Cards', 'Card themes and art', 'Reports', 'Billing', 'Notifications', 'Webhooks', 'Request intake', 'Audit and export', 'Feature flags', 'MCP', 'Browser'] as const;
+export const errorAreas = ['Requests', 'Sign-in and accounts', 'Sessions', 'Ploeg and Work Items', 'Take-over and hand-off', 'Asks and chat', 'Tasks and trackers', 'Refinements', 'Estimates', 'Projects', 'Linked Sessions', 'Run Cards', 'Card themes and art', 'Reports', 'Billing', 'Notifications', 'Webhooks', 'Audit and export', 'Feature flags', 'MCP', 'Browser'] as const;
 /** One part of Unfold on the error codes page. */
 export type ErrorArea = typeof errorAreas[number];
 
@@ -249,7 +249,6 @@ const rows: Record<ErrorArea, readonly Row[]> = {
     ['run_logs_too_large', [502], 'The log store sent more than 8 MiB for this Run.', 'Narrow the time range, or read the logs in your log store.'],
     ['run_logs_unavailable', [502, 503], 'The log store could not be reached.', 'Try again in a minute. If it keeps failing, an administrator must check the log store connection.'],
     ['cards_facts_unavailable', [503], 'Ploeg does not supply the delivery facts Run Cards need.', 'Ask an administrator to update Ploeg or connect its delivery facts.'],
-    ['facts_unavailable', [503], 'Ploeg does not supply delivery facts, so Unfold cannot tell which commit is meant.', 'Connect a Ploeg that serves delivery facts; the deterministic demo has none.'],
     ['invalid_admission', [400], 'Ploeg refused the new Work Item.', 'Give it a title of at most 200 characters and a brief.'],
     ['budget_above_limit', [400, 409], 'The budget is above what Unfold may give a Work Item.', 'Choose a smaller Size or budget.'],
     ['unknown_target', [404, 409], 'Ploeg has no registered repository with that key.', 'Choose a repository from Connections.'],
@@ -494,19 +493,6 @@ const rows: Record<ErrorArea, readonly Row[]> = {
     ['remote_approval_editor', [403], 'Only the plugin reports a permission prompt.', 'Report prompts with the plugin\'s editor credential.'],
     ['remote_approval_same_credential', [403], 'The credential that reported the prompt cannot also answer it.', 'Answer in the browser, or give unfold-mcp its own credential.'],
   ],
-  'Client Sign-off': [
-    ['client_sign_off_off', [404], 'Client Sign-off is not turned on for this Team.', 'Ask an administrator to turn it on.'],
-    ['no_open_pull_request', [409], 'The Work Item has no open pull request to sign off.', 'Wait until the Team opens one.'],
-    ['no_current_sign_off', [409], 'There is no current Client Sign-off to withdraw.', 'Nothing more to do here.'],
-    ['head_moved', [409], 'The pull request changed after you looked.', 'Look at the new version and answer again.'],
-    ['head_unknown', [409], 'Ploeg has not reported the pull request\'s latest commit yet.', 'Look again in a minute.'],
-    ['sign_off_answer', [400], 'The answer is not looks_good or needs_changes.', 'Answer looks_good or needs_changes.'],
-    ['sign_off_head', [400], 'The answer names no commit.', 'Name the commit you looked at.'],
-    ['sign_off_note', [400], 'The note is too long.', 'Shorten it to the length the message names.'],
-    ['sign_off_note_required', [400], 'Needs changes takes a note.', 'Say what should change.'],
-    ['sign_off_globs', [400], 'The path list is too long or not a list.', 'Give at most the number of paths the message names.'],
-    ['sign_off_repository', [400], 'The repository is not named as owner/name.', 'Name it as owner/name.'],
-  ],
   'Run Cards': [
     ['card_id', [400], 'The Work Item id is not valid.', 'Use the id as Unfold shows it, such as 42.'],
     ['card_not_found', [404], 'The card is not in your Teams.', 'Choose a card from your collection.'],
@@ -617,7 +603,6 @@ const rows: Record<ErrorArea, readonly Row[]> = {
     ['slack_failed', [409], 'Slack refused the request.', tryAgain],
     ['slack_payload', [400], 'The Slack interaction carried no payload.', 'Nothing to do; Slack sends it again.'],
     ['slack_signature', [401], 'The Slack request is not signed with the configured secret, or is too old.', 'An administrator must check the Slack signing secret and the server clock.'],
-    ['teams_webhook', [400], 'The Microsoft Teams webhook address is not valid.', 'Paste the workflow webhook URL from Microsoft Teams.'],
   ],
   'Webhooks': [
     ['webhook_url', [400], 'The receiver\'s URL is missing, too long or not a full https URL.', 'Give the receiver\'s full https URL without credentials or a #fragment.'],
@@ -632,19 +617,6 @@ const rows: Record<ErrorArea, readonly Row[]> = {
     ['webhook_not_found', [404], 'There is no such webhook subscription.', 'Choose one from the list.'],
     ['webhook_delivery_not_found', [404], 'The webhook has no such delivery.', 'Choose one from its deliveries.'],
     ['webhook_delivery_not_dead', [409], 'Only a delivery that gave up can be sent again.', 'Wait; a pending delivery retries by itself.'],
-  ],
-  'Request intake': [
-    ['intake_off', [404], 'Request intake is off.', 'An administrator turns it on with the intake.requests flag.'],
-    ['intake_source', [400], 'A field of the intake source is missing or not valid.', fixInput],
-    ['intake_source_exists', [409], 'An intake source with this id exists.', 'Choose another id.'],
-    ['intake_sources_full', [409], 'The workbench holds as many intake sources as it may.', 'Remove one you no longer use.'],
-    ['intake_secret', [400], 'The signing secret is missing or not the sender\'s.', 'Paste the signing secret the sender shows.'],
-    ['intake_mapping', [400, 500], 'The intake mapping is missing or not valid.', fixInput],
-    ['intake_no_title', [422], 'The delivery has no title where the mapping looks for one.', 'Fix the mapping, or send a title.'],
-    ['intake_mail', [400], 'The mail is in no form Unfold reads.', 'Send raw MIME, a Postmark inbound payload, or the JSON fields the message lists.'],
-    ['signature_missing', [401], 'The delivery carries no signature.', 'Configure the sender to sign each delivery with the source\'s secret.'],
-    ['signature_invalid', [401], 'The delivery\'s signature does not match this intake source.', 'Check that the sender uses the source\'s current secret.'],
-    ['timestamp_outside_window', [401], 'The delivery\'s signed time is too far from now.', 'Check the sender\'s clock; replayed deliveries are refused.'],
   ],
   'Audit and export': [
     ['job_kind', [400], 'The background jobs filter names no job kind Unfold could have.', 'Name a job kind such as outbound.delivery, or leave the filter out.'],

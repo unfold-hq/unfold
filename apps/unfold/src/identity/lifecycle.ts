@@ -4,13 +4,10 @@ import type { Store } from '../store.ts';
 import type { PersonProof } from '../person-proof.ts';
 import type { AppConfig } from '../types.ts';
 import { recordedInputs, type ActionTarget } from '../action-records.ts';
-import { subjectUserId } from '../oidc.ts';
 import { membershipsFromGroups, type Membership } from '../tenancy.ts';
 import { identityAccounts, type IdentityAccounts, type ScimScope, type ScimUserRecord } from './accounts.ts';
 import { Revocation, type AgentsWindowTokens, type RevocationCounts } from './revocation.ts';
 import { ScimService, disabledBy, scimBase, signInMemberships, type ScimEffect, type ScimTarget } from './scim.ts';
-import { SetError, SetVerifier, eventName, readSet, refuseSet, sharedSignalsPath, type Subject, type VerifiedEvent, type VerifiedSet } from './shared-signals.ts';
-import { normalIssuer } from './settings.ts';
 
 /** What the lifecycle needs from the rest of the server. */
 export type LifecycleDependencies = {
@@ -19,8 +16,6 @@ export type LifecycleDependencies = {
   auth: Auth;
   agentHost?: AgentsWindowTokens;
   proof?: PersonProof;
-  /** Whether the `identity.shared-signals` flag, off by default, is on. */
-  signalsEnabled(): Promise<boolean>;
   fetch?: typeof fetch;
 };
 
@@ -32,8 +27,8 @@ type Actor = { id: string; name: string; channel: string };
 const scimActor = (scope: ScimScope): Actor => scope === null ? { id: 'scim', name: 'SCIM provisioning', channel: 'scim' } : { id: `scim:${scope}`, name: `SCIM provisioning: ${scope}`, channel: 'scim' };
 
 /**
- * Provisioning and deprovisioning from the identity provider: the SCIM service provider at `/scim/v2`, the Shared
- * Signals push receiver at `/ssf/events`, sign-out, and the sign-in check that refuses an account the provider turned
+ * Provisioning and deprovisioning from the identity provider: the SCIM service provider at `/scim/v2`,
+ * sign-out, and the sign-in check that refuses an account the provider turned
  * off. Every change and every revocation is an Action Record and a log line.
  */
 export class IdentityLifecycle {
@@ -41,7 +36,6 @@ export class IdentityLifecycle {
   private readonly deps: LifecycleDependencies;
   private readonly accounts: IdentityAccounts;
   private readonly scim: ScimService | undefined;
-  private readonly verifier: SetVerifier | undefined;
 
   constructor(deps: LifecycleDependencies) {
     this.deps = deps;
@@ -57,16 +51,14 @@ export class IdentityLifecycle {
       effect: effect => this.provisioned(effect),
       location: `${(baseUrl ?? '').replace(/\/+$/, '')}${scimBase}`,
     }) : undefined;
-    this.verifier = identity?.sharedSignals && auth.oidc ? new SetVerifier(identity.sharedSignals, { fetch: deps.fetch }) : undefined;
   }
 
   /** Whether `path` is one this module serves. */
-  handles(path: string): boolean { return path === scimBase || path.startsWith(`${scimBase}/`) || path === sharedSignalsPath; }
+  handles(path: string): boolean { return path === scimBase || path.startsWith(`${scimBase}/`); }
 
-  /** Serves a SCIM or Shared Signals request. Either part answers 404 while it is unconfigured, and Shared Signals also while its flag is off. */
+  /** Serves a SCIM request, or 404 while SCIM is unconfigured. */
   async handle(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
-    if (url.pathname === sharedSignalsPath) return this.receive(req, res);
-    if (!this.scim) return notFound(res, 'application/scim+json');
+    if (!this.scim) return notFound(res);
     const caller = this.scim.authenticate(req);
     let target: ScimTarget | undefined;
     res.once('finish', () => this.record(scimActor(caller?.tenant ?? null), `${req.method ?? 'GET'} ${scimBase}${routeShape(url.pathname.slice(scimBase.length))}`, req.method ?? 'GET', target ? { kind: target.kind, id: target.id } : null, { ...(url.search ? { query: Object.fromEntries(url.searchParams) } : {}) }, res.statusCode, req.method !== 'GET'));
@@ -152,90 +144,6 @@ export class IdentityLifecycle {
     console.log(JSON.stringify({ level: 'info', event: `identity.${effect.change}`, user: effect.userId, by: 'scim', ...(effect.detail ? { detail: effect.detail } : {}) }));
   }
 
-  private async receive(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    if (!this.verifier || !await this.deps.signalsEnabled()) return notFound(res, 'application/json');
-    if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
-    let verified: VerifiedSet;
-    try {
-      verified = await this.verifier.verify(await readSet(req));
-      if (!this.verifier.authorized(req, verified.transmitter)) throw new SetError('authentication_failed', 'The push carries no valid Authorization header for this transmitter.');
-    } catch (error) {
-      const refused = error instanceof SetError ? error : new SetError('invalid_request', 'The SET could not be read.');
-      console.error(JSON.stringify({ level: 'warn', event: 'ssf.refused', err: refused.err, description: refused.message }));
-      return refuseSet(res, refused, refused.err === 'authentication_failed' ? 401 : 400);
-    }
-    const actor: Actor = { id: `ssf:${verified.transmitter.name}`, name: `Shared Signals: ${verified.transmitter.name}`, channel: 'ssf' };
-    const settings = this.deps.config.identity!.sharedSignals!;
-    const first = this.accounts.firstDelivery(normalIssuer(verified.transmitter.issuer), verified.jti, new Date(Date.now() - settings.maxAgeHours * 2 * 3_600_000).toISOString());
-    if (!first) {
-      console.log(JSON.stringify({ level: 'info', event: 'ssf.duplicate', transmitter: verified.transmitter.name, jti: verified.jti }));
-      res.writeHead(202); res.end();
-      return;
-    }
-    for (const event of verified.events) this.act(verified, event, actor);
-    res.writeHead(202); res.end();
-  }
-
-  private act(set: VerifiedSet, event: VerifiedEvent, actor: Actor): void {
-    const name = eventName(event.type);
-    const people = event.action === 'acknowledge' || event.action === 'ignore' ? [] : this.people(event.subject);
-    const base = { level: 'info', transmitter: set.transmitter.name, jti: set.jti, eventType: name };
-    if (event.action === 'acknowledge' || event.action === 'ignore') {
-      console.log(JSON.stringify({ ...base, event: event.action === 'ignore' ? 'ssf.event_ignored' : 'ssf.event_acknowledged' }));
-      this.record(actor, `SSF ${name}`, 'POST', null, { jti: set.jti, outcome: event.action }, 202, false);
-      return;
-    }
-    if (!people.length) {
-      console.log(JSON.stringify({ ...base, event: 'ssf.subject_unknown', subjectFormat: typeof event.subject?.format === 'string' ? event.subject.format : null }));
-      this.record(actor, `SSF ${name}`, 'POST', null, { jti: set.jti, outcome: 'subject_unknown' }, 202, false);
-      return;
-    }
-    for (const userId of people) {
-      console.log(JSON.stringify({ ...base, event: 'ssf.event', user: userId, action: event.action }));
-      this.record(actor, `SSF ${name}`, 'POST', { kind: 'person', id: userId }, { jti: set.jti, action: event.action }, 202, true);
-      if (event.action === 'disable') {
-        this.accounts.disable(userId, 'ssf', `${name} from ${set.transmitter.name}`);
-        this.revoke(userId, `ssf.${name}`, actor);
-      } else if (event.action === 'enable') {
-        if (this.accounts.enable(userId, 'ssf')) console.log(JSON.stringify({ ...base, event: 'identity.reactivated', user: userId, by: actor.id }));
-      } else this.revoke(userId, `ssf.${name}`, actor);
-    }
-  }
-
-  /** The Unfold accounts a SET subject names: by issuer and subject, email, or a SCIM User's externalId or userName. */
-  private people(subject: Subject | undefined, depth = 0): string[] {
-    if (!subject || depth > 2) return [];
-    const oidc = this.deps.config.auth.oidc!;
-    const found = new Set<string>();
-    const text = (value: unknown) => typeof value === 'string' && value.length <= 512 ? value : undefined;
-    const known = (id: string) => { if (this.deps.store.getUser(id)) found.add(id); };
-    const byEmail = (email: string) => {
-      const user = this.deps.store.getUserByName(email);
-      if (user) found.add(user.id);
-      for (const record of this.accounts.users(undefined, { field: 'email', value: email }, 0, 10).items) if (record.userId) found.add(record.userId);
-    };
-    const format = subject.format;
-    if (format === 'iss_sub') {
-      const iss = text(subject.iss);
-      const sub = text(subject.sub);
-      if (iss && sub && normalIssuer(iss) === normalIssuer(oidc.issuer)) known(subjectUserId(oidc.subjectNamespace ?? oidc.issuer, sub));
-    } else if (format === 'email') {
-      const email = text(subject.email);
-      if (email) byEmail(email.toLowerCase());
-    } else if (format === 'complex') {
-      for (const id of this.people(subject.user as Subject | undefined, depth + 1)) found.add(id);
-    } else if (format === 'aliases' && Array.isArray(subject.identifiers)) {
-      for (const item of subject.identifiers.slice(0, 10)) for (const id of this.people(item as Subject, depth + 1)) found.add(id);
-    } else if (format === 'scim') {
-      const externalId = text(subject.externalId);
-      const userName = text(subject.userName);
-      for (const record of [...(externalId ? this.accounts.users(undefined, { field: 'externalId', value: externalId }, 0, 5).items : []), ...(userName ? this.accounts.users(undefined, { field: 'userName', value: userName }, 0, 5).items : [])]) if (record.userId) found.add(record.userId);
-      const emails = Array.isArray(subject.emails) ? subject.emails : [];
-      for (const entry of emails.slice(0, 5)) { const email = text(typeof entry === 'string' ? entry : (entry as { value?: unknown })?.value); if (email) byEmail(email.toLowerCase()); }
-    }
-    return [...found];
-  }
-
   private record(actor: Actor, action: string, method: string, target: { kind: string; id: string } | null, inputs: Record<string, unknown>, status: number, changed: boolean): void {
     if (!changed && status < 400 && method === 'GET') return;
     try {
@@ -244,9 +152,9 @@ export class IdentityLifecycle {
   }
 }
 
-function notFound(res: ServerResponse, type: string): void {
-  res.writeHead(404, { 'Content-Type': type, 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(type === 'application/scim+json' ? { schemas: ['urn:ietf:params:scim:api:messages:2.0:Error'], status: '404', detail: 'SCIM provisioning is off on this workbench.' } : { err: 'access_denied', description: 'The Shared Signals receiver is off on this workbench.' }));
+function notFound(res: ServerResponse): void {
+  res.writeHead(404, { 'Content-Type': 'application/scim+json', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify({ schemas: ['urn:ietf:params:scim:api:messages:2.0:Error'], status: '404', detail: 'SCIM provisioning is off on this workbench.' }));
 }
 
 function routeShape(path: string): string { return path.replace(/\/(Users|Groups)\/[A-Za-z0-9-]{1,64}/, '/$1/:id'); }

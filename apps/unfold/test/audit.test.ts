@@ -298,9 +298,6 @@ test('the request tap classifies each security-relevant route and leaves the res
   assert.equal(kind(tap('DELETE', '/api/links/clickup', 200)), 'credential:revoke:success');
   assert.equal(kind(tap('PUT', '/api/admin/flags/work.live-view/rollout', 200)), 'entity:update:success');
   assert.equal(kind(tap('DELETE', '/api/admin/flag-segments/beta-testers', 200)), 'entity:delete:success');
-  assert.equal(kind(tap('POST', '/api/ploeg/work-items/42/client-sign-off', 201)), 'entity:create:success');
-  assert.equal(kind(tap('POST', '/api/ploeg/work-items/42/client-sign-off/withdraw', 200)), 'entity:deactivate:success');
-  assert.equal(kind(tap('PUT', '/api/client-sign-off/exclusions', 403)), 'entity:update:failure');
   assert.equal(kind(tap('GET', '/api/sessions/s-1/candidate/download?format=bundle', 200)), 'download:success');
   assert.equal(kind(tap('GET', '/api/ploeg/deliveries?format=csv', 200)), 'download:success');
   assert.equal(kind(tap('POST', '/api/sessions/s-1/budget', 403)), 'api:failure');
@@ -311,7 +308,7 @@ test('the request tap classifies each security-relevant route and leaves the res
   assert.deepEqual([(budget?.fact as any).operation, (budget?.fact as any).inputs, budget?.target], ['POST /api/sessions/:id/budget', { amountUsd: 5, token: '[redacted]', query: { x: '1' } }, { kind: 'session', id: 'session-0123456789abc' }]);
 });
 
-test('webhook, intake source, billing and Tenant export administration are Entity Management or Export records in the Tenant they name', () => {
+test('webhook, billing and Tenant export administration are Entity Management or Export records in the Tenant they name', () => {
   const signedIn = { id: 'u-ada', name: 'ada', role: 'admin' as const, memberships: [{ kind: 'tenant' as const, tenant: 'acme', role: 'admin' as const }] };
   const tap = (method: string, url: string, status: number, inputs: Record<string, unknown> = {}) => {
     const parsed = new URL(url, 'http://localhost');
@@ -324,10 +321,6 @@ test('webhook, intake source, billing and Tenant export administration are Entit
   assert.deepEqual(entity(tap('DELETE', '/api/admin/webhooks/sub-1', 404)), ['delete', 'Webhook subscription', 'sub-1', null, 'failure', null]);
   assert.deepEqual(entity(tap('POST', '/api/admin/webhooks/sub-1/rotate-secret', 200)), ['update', 'Webhook subscription', 'sub-1', 'secret_rotated', 'success', null]);
   assert.equal(tap('POST', '/api/admin/webhooks/sub-1/test', 202)?.fact.kind, 'api', 'a test delivery changes no subscription');
-  assert.deepEqual(entity(tap('POST', '/api/intake/sources', 201, { id: 'shop-form', tenant: 'acme', secret: 'whsec_x' })), ['create', 'Intake source', null, null, 'success', ['acme']]);
-  assert.deepEqual(entity(tap('POST', '/api/intake/sources', 403, { id: 'shop-form', tenant: 'other' })), ['create', 'Intake source', null, null, 'failure', null], 'a refused request never writes into the Tenant it named');
-  assert.deepEqual(entity(tap('DELETE', '/api/intake/sources/shop-form', 200)), ['delete', 'Intake source', 'shop-form', null, 'success', null]);
-  assert.deepEqual(entity(tap('POST', '/api/intake/sources/shop-form/secret', 200)), ['update', 'Intake source', 'shop-form', 'secret_replaced', 'success', null]);
   assert.deepEqual(entity(tap('PUT', '/api/billing/mappings', 200, { tenant: 'acme', client: 'shop', target: {}, price: { perTicket: '450.00' } })), ['update', 'Billing mapping', 'acme/shop', null, 'success', ['acme']]);
   assert.deepEqual(entity(tap('DELETE', '/api/billing/mappings?tenant=acme', 200)), ['delete', 'Billing mapping', 'acme', null, 'success', ['acme']]);
   assert.deepEqual(entity(tap('POST', '/api/billing/lines/line-7/send', 202)), ['update', 'Billing line', 'line-7', 'sent_again', 'success', null]);

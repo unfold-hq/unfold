@@ -55,7 +55,7 @@ The browser derives the account id from the configured namespace and the ID toke
 * `subject` (the default) derives the id the same way. It fits identity providers that give one person the same `sub` in every client, such as Authentik, Keycloak, Okta and Google.
 * `email` finds the single sign-on account whose name is the token's `email`, and only when `email_verified` is `true`. Browser sign-in names an account after the email address the provider sends. It fits a provider that gives each client its own `sub`, such as Microsoft Entra ID. The constraint is that the email must be the one the person signs in to Unfold with, verified by the provider. A local password account is never matched.
 
-The exchange never changes a role, and without `provision` (below) never creates an account: the account must exist, so the person signed in through the browser once, and must not be turned off (SCIM or Shared Signals, [ADR 0059](0059-the-identity-provider-provisions-and-deprovisions-people-through-scim-and-pushed-shared-signals.md)). The credential acts with the account's stored role and memberships, as every editor credential does. A token for nobody answers 403 `exchange_unknown_person`.
+The exchange never changes a role, and without `provision` (below) never creates an account: the account must exist, so the person signed in through the browser once, and must not be turned off (SCIM, [ADR 0059](0059-the-identity-provider-provisions-and-deprovisions-people-through-scim-and-pushed-shared-signals.md)). The credential acts with the account's stored role and memberships, as every editor credential does. A token for nobody answers 403 `exchange_unknown_person`.
 
 ### Provisioning
 
@@ -88,7 +88,7 @@ Without `exchange` the route answers 404 `exchange_off`. Starts count against th
 | An expired or long-lived token | Refused: unexpired, and a lifetime of at most 24 hours |
 | A stolen subject token | Its thief gets an editor credential until the token expires. That is no more than the token already grants at the application it was issued for |
 | A pairwise `sub` that matches the wrong account | `subject` derives only the browser's own id. Use `email` for such a provider; a token without a verified email matches nobody |
-| A person removed at the identity provider | Their account is off through SCIM or Shared Signals, and the exchange refuses them, and with `provision` creates no account for them. Without either, their existing editor credentials live until revoked or expired, as before |
+| A person removed at the identity provider | Their account is off through SCIM, and the exchange refuses them, and with `provision` creates no account for them. Without SCIM, their existing editor credentials live until revoked or expired, as before |
 | A valid token for a person who never signed in, with `provision` on | An account with the role and memberships the token's claims entitle, as the browser would create. A token that entitles no role creates nobody. Everyone the identity provider admits to a listed audience and an Unfold role can now get an account without a person ever opening Unfold |
 | Unfold sees a token meant for another application | Unfold verifies it and drops it. It is never stored, logged or forwarded. An installation that would rather not show Unfold such tokens adds Unfold's own client id to the token's audience at the provider and lists only that |
 | The token travels to a wrong address | The plugin sends it only to `UNFOLD_URL`, over HTTPS or to this machine |

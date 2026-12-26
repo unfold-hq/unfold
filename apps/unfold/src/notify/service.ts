@@ -7,7 +7,6 @@ import { accountDisabled } from '../identity/accounts.ts';
 import { ploegEventType } from '../outbound/catalogue.ts';
 import { ChannelRegistry, NtfyChannel, WebPushChannel, type NotificationChannel, type SendOutcome, type Transport } from './channels.ts';
 import { SlackChannel, type SlackPermissions } from './slack.ts';
-import { TeamsChannel } from './teams.ts';
 import { backMessage, isAway, parseAway } from './away.ts';
 import { morningOf } from './mornings.ts';
 import { NotifyError, followsHandedOff, followsReports, parsePreferences, quietUntil, refuse, type Preferences } from './preferences.ts';
@@ -39,7 +38,6 @@ export const retentionDays = 14;
 const ploegCursor = 'ploeg-events';
 const publicPrefix = '/api/notifications/channels/';
 const permissionCursor = 'linked-permissions';
-const signOffCursor = 'client-sign-offs';
 const offCourseCursor = 'course-alerts';
 const clockSkewMs = 10_000;
 const failedCorrectionMs = 60 * 60_000;
@@ -57,8 +55,6 @@ export type NotifyPloeg = {
 /** The options of {@link Notifications}. */
 export type NotificationsOptions = {
   settings?: NotificationSettings;
-  /** Whether a channel's own flag, such as `notifications.teams`, is on for a person. Absent, every channel with a flag is off. */
-  flagOn?: (user: User, flag: string) => Promise<boolean>;
   /** The tool-permission answers a chat channel may give for a session's owner. */
   permissions?: SlackPermissions;
   /**
@@ -93,7 +89,7 @@ export type NotificationsOptions = {
   waiting?: (user: User) => Promise<WaitingWork[]>;
   baseUrl?: string;
   demo?: boolean;
-  /** Channels to register instead of ntfy, Web Push, Slack and Microsoft Teams from `settings`. */
+  /** Channels to register instead of ntfy, Web Push and Slack from `settings`. */
   channels?: NotificationChannel[];
   transport?: Transport;
   clock?: () => number;
@@ -126,7 +122,7 @@ const wants = (preferences: Preferences, { about }: NotificationMessage): boolea
 
 /**
  * Tells people that something waits for them, over the channels they chose. It reads Ploeg's audit events, the
- * Linked Session permission requests, the Client Sign-offs and the reports people made, queues one notice per person,
+ * Linked Session permission requests and the reports people made, queues one notice per person,
  * channel, target and trigger occurrence in a durable outbox, and delivers it outside the person's quiet hours,
  * retrying with backoff. It also tells who handed work off, and who chose it, when a running agent goes off course.
  * The person who handed a Work Item off gets one notice per transition, when it starts needing a person or its pull
@@ -159,7 +155,6 @@ export class Notifications {
       new NtfyChannel(this.store, options.settings?.ntfy, options.transport),
       new WebPushChannel(this.store, options.demo ? undefined : webPushSettings(options.settings, options.baseUrl), options.transport, process.env, this.clock),
       new SlackChannel(this.store, options.settings?.slack, { permissions: options.permissions, baseUrl: options.baseUrl, clock: this.clock }),
-      new TeamsChannel(this.store, options.settings?.teams, options.transport),
     ];
     for (const channel of channels) this.registry.register(channel);
     this.jobs = options.jobs ?? new JobWorker(this.store.jobs, { clock: this.clock });
@@ -202,7 +197,6 @@ export class Notifications {
   async collect(): Promise<void> {
     if (this.options.demo) return;
     await this.collectPermissions();
-    await this.collectSignOffs();
     await this.collectOffCourse();
     await this.collectFailedCorrections();
     await this.collectReports();
@@ -211,12 +205,11 @@ export class Notifications {
     await this.collectOver();
   }
 
-  /** The channels a person may use now: configured, and with the channel's own flag on for them. */
+  /** The channels a person may use now: the configured ones. */
   private async usable(user: User): Promise<Set<string>> {
     const usable = new Set<string>();
     for (const channel of this.registry.list()) {
       if (!channel.available()) continue;
-      if (channel.flag && !await (this.options.flagOn?.(user, channel.flag) ?? Promise.resolve(false)).catch(() => false)) continue;
       usable.add(channel.id);
     }
     return usable;
@@ -298,7 +291,7 @@ export class Notifications {
   /** The subscribers who are not away: whoever is hears nothing until their first day back. */
   private listening(): { userId: string; preferences: Preferences }[] { return this.store.subscribers().filter(({ preferences }) => !isAway(preferences.away, this.clock())); }
 
-  /** The subscribers who handed this Work Item off and still want notices about it, may read it and have the flag on. */
+  /** The subscribers who handed this Work Item off and still want notices about it and may read it. */
   private async handers(event: Pick<PloegEvent, 'workItemId' | 'at'>, facts: WorkItemFacts | undefined, readers: (user: User) => boolean): Promise<Recipient[]> {
     const item = facts?.workItem;
     if (!item || !this.options.handedOffBy) return [];
@@ -411,22 +404,6 @@ export class Notifications {
       if (row.state !== 'pending') continue;
       const ownerId = String(JSON.parse(String(row.body)).ownerId ?? '');
       queued += this.queue(await this.recipients('question', user => user.id === ownerId), `question:permission-${row.id}`, permissionMessage(String(row.session_id), this.options.baseUrl, String(row.id)));
-    }
-    return queued;
-  }
-
-  /** Queues a `sign_off` notice to the readers of each Work Item that got a current Client Sign-off since the last read. */
-  async collectSignOffs(): Promise<number> {
-    const rows = this.rowsAfter('client_sign_offs', signOffCursor, 'id, work_item_id, state');
-    if (!this.options.ploeg) return 0;
-    let queued = 0;
-    const cache = new Map<string, WorkItemFacts | undefined>();
-    for (const row of rows) {
-      if (row.state !== 'current') continue;
-      const id = String(row.work_item_id);
-      const facts = await this.factsFor(id, cache);
-      if (!facts) continue;
-      queued += this.queue(await this.recipients('sign_off', this.readersOf(facts, facts.workItem.team)), `sign_off:${row.id}`, workItemMessage('sign_off', noticeItem(id, facts), this.options.baseUrl));
     }
     return queued;
   }
@@ -836,7 +813,7 @@ export class Notifications {
     const target = this.store.target(entry.targetId);
     if (!channel || !target || (entry.message.trigger !== 'test' && !preferences.channels.includes(entry.channel)) || !wants(preferences, entry.message)) { this.store.settle(entry.id, 'dropped', iso, { lastError: 'not_chosen' }); return { done: true }; }
     const user = this.userOf(entry.userId);
-    if (!user || (channel.flag && !(await this.usable(user)).has(channel.id))) { this.store.settle(entry.id, 'dropped', iso, { lastError: user ? 'channel_off' : 'account_off' }); return { done: true }; }
+    if (!user) { this.store.settle(entry.id, 'dropped', iso, { lastError: 'account_off' }); return { done: true }; }
     if (entry.message.trigger !== 'test' && isAway(preferences.away, at)) { this.store.settle(entry.id, 'dropped', iso, { lastError: 'away' }); return { done: true }; }
     if (entry.message.trigger !== 'test') {
       const until = quietUntil(preferences.quietHours, at);
@@ -920,7 +897,7 @@ export class Notifications {
     }
     if (rest[0] === 'channels' && rest[1]) {
       const channel = this.registry.get(rest[1]);
-      if (!channel?.route || (channel.flag && !(await this.usable(user)).has(channel.id))) return refuse(404, 'not_found', 'Unknown notification channel.');
+      if (!channel?.route) return refuse(404, 'not_found', 'Unknown notification channel.');
       const answer = await channel.route(user.id, method, rest.slice(2), readBody, at);
       return { status: answer.status, body: { ...await this.view(user), result: answer.body } };
     }

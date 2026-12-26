@@ -1,4 +1,4 @@
-import { decodeWords, htmlToText, parseMime } from '../intake/mail.ts';
+import { decodeWords, htmlToText, parseMime } from '../mail.ts';
 import type { MaterialKind, MaterialOrigin, SkippedMaterial } from './types.ts';
 import { ZipError, zipEntries, type ZipEntry } from './zip.ts';
 

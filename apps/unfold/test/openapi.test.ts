@@ -121,13 +121,9 @@ function codeRoutes(): CodeRoute[] {
   assert(channels.includes("readonly id = 'ntfy'") && channels.includes("rest.join('/') !== 'topic'") && channels.includes("readonly id = 'web-push'") && channels.includes("rest[0] !== 'subscriptions' || rest.length > 2"), 'the notification channels changed their routes; update codeRoutes');
   byTemplate('src/notify', ['/api/me/notifications/test', '/api/me/notifications/away', '/api/me/notifications/channels/ntfy/topic', '/api/me/notifications/channels/web-push/subscriptions', `/api/me/notifications/channels/web-push/subscriptions/${param}`]);
   const slack = source('src/notify/slack.ts');
-  const teams = source('src/notify/teams.ts');
-  assert(slack.includes("readonly id = 'slack'") && slack.includes("rest.join('/') !== 'link'") && slack.includes("request.rest.join('/') !== 'interactions'") && teams.includes("readonly id = 'teams'") && teams.includes("rest[0] !== 'webhooks' || rest.length > 2"), 'the Slack or Teams channel changed its routes; update codeRoutes');
+  assert(slack.includes("readonly id = 'slack'") && slack.includes("rest.join('/') !== 'link'") && slack.includes("request.rest.join('/') !== 'interactions'"), 'the Slack channel changed its routes; update codeRoutes');
   assert(http.includes('notifications.handlesPublic(path)') && notify.includes("const publicPrefix = '/api/notifications/channels/'"), 'the public channel routes moved; update codeRoutes');
-  byTemplate('src/notify', ['/api/me/notifications/channels/slack/link', '/api/me/notifications/channels/teams/webhooks', `/api/me/notifications/channels/teams/webhooks/${param}`, '/api/notifications/channels/slack/interactions']);
-  const intake = source('src/intake/routes.ts');
-  assert(http.includes("path.startsWith('/api/intake/') && await intakeRoute(") && intake.includes("['templates', 'sources', 'requests'].includes(parts[0]") && intake.includes("parts[2] === 'secret'"), 'src/intake/routes.ts no longer routes by the path parts this test knows; update codeRoutes');
-  byTemplate('src/intake/routes.ts', [`/api/intake/${param}`, '/api/intake/templates', '/api/intake/sources', `/api/intake/sources/${param}`, `/api/intake/sources/${param}/secret`, '/api/intake/requests', `/api/intake/requests/${param}`]);
+  byTemplate('src/notify', ['/api/me/notifications/channels/slack/link', '/api/notifications/channels/slack/interactions']);
   return routes;
 }
 
@@ -251,7 +247,7 @@ test('http.ts hands requests only to the route modules this test reads', () => {
 test('each operation names its role, its credentials and the mutation header the code requires', () => {
   const ids = new Set<string>();
   const problems: string[] = [];
-  const exempt = new Set(['/api/auth/editor', '/api/auth/editor/exchange', '/api/auth/editor/{code}', '/api/ofrep/v1/evaluate/flags', '/api/ofrep/v1/evaluate/flags/{ofrepKey}', '/api/intake/{intakeSourceId}', '/api/notifications/channels/slack/interactions']);
+  const exempt = new Set(['/api/auth/editor', '/api/auth/editor/exchange', '/api/auth/editor/{code}', '/api/ofrep/v1/evaluate/flags', '/api/ofrep/v1/evaluate/flags/{ofrepKey}', '/api/notifications/channels/slack/interactions']);
   for (const { path, method, operation } of operations()) {
     const name = `${method.toUpperCase()} ${path}`;
     if (!operation.operationId || ids.has(operation.operationId)) problems.push(`${name}: operationId missing or repeated`);
@@ -281,8 +277,7 @@ test('the server answers exactly the methods the OpenAPI description declares, d
   const server = await application('demo', config => {
     config.auth.oidc = { issuer: 'http://127.0.0.1:9/openapi-probe', clientId: 'unfold', scopes: ['openid'], displayName: 'Probe', roleClaim: 'role', groupsClaim: 'groups', roles: { admin: [], operator: [], viewer: [] } };
     config.taskSources = [{ id: 'probe-tasks', name: 'Probe tasks', provider: 'demo', baseUrl: 'https://demo.invalid', project: 'order-service', repositoryId: 'order-service', executionOwner: 'interactive' }];
-    config.flags = { document: { flags: { 'intake.requests': { defaultVariant: 'on' }, 'notifications.teams': { defaultVariant: 'on' } } }, unknown: [] };
-    config.notifications = { budgetThresholds: [1], teams: { allowedHosts: ['logic.azure.com'] }, slack: { tokenEnv: 'UNFOLD_PROBE_SLACK_TOKEN', signingSecretEnv: 'UNFOLD_PROBE_SLACK_SECRET', apiUrl: 'http://127.0.0.1:9/slack', permissionAnswers: false } };
+    config.notifications = { budgetThresholds: [1], slack: { tokenEnv: 'UNFOLD_PROBE_SLACK_TOKEN', signingSecretEnv: 'UNFOLD_PROBE_SLACK_SECRET', apiUrl: 'http://127.0.0.1:9/slack', permissionAnswers: false } };
     config.outboundEvents = { allowedPrivateTargets: ['127.0.0.1'] };
     config.rateLimits = rateLimitSettings(Object.fromEntries(Object.keys(defaultRateLimits).map(name => [name, { perMinute: 100_000, burst: 100_000 }])));
   });

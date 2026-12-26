@@ -1,4 +1,4 @@
-import { htmlToText } from '../intake/mail.ts';
+import { htmlToText } from '../mail.ts';
 
 /** Common words of each language that hardly occur in program code or in one of the other languages. */
 const everyday: Record<string, string[]> = {

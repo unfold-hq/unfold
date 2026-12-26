@@ -1,6 +1,6 @@
 import type { User } from '../types.ts';
 import type { PloegDetail } from '../ploeg.ts';
-import { commentPullRequest } from '../agent-trace-comments.ts';
+import { openPullRequest } from './open-pull-request.ts';
 import type { FactsPullRequest, WorkItemFacts } from '../cards/facts.ts';
 import type { CardRepositorySettings } from '../cards/settings.ts';
 import { findDeliveryPublisher } from '../delivery-publisher.ts';
@@ -50,7 +50,7 @@ export class WordingService {
     const answer = (state: WorkWording['state'], rest: Partial<WorkWording> = {}): WorkWording => ({ workItemId, state, provider: '', oauth: false, approval: false, url: '', changes: [], hidden: 0, files: 0, unread: 0, otherLines: 0, complete: true, demo: false, ...rest });
     if (this.options.demo || detail.demo === true) return answer('read', { ...this.worded([...sampleFiles], sampleTask, null), demo: true });
     if (user.role === 'viewer') return answer('none');
-    const pullRequest = commentPullRequest((await this.source.workItemFacts(workItemId)).pullRequests);
+    const pullRequest = openPullRequest((await this.source.workItemFacts(workItemId)).pullRequests);
     const link = pullRequest && this.links?.changesLink(user.id, pullRequest.url);
     if (!pullRequest || !link) return answer('none');
     const about = { provider: link.provider, oauth: link.oauth, approval: link.approval, url: pullRequest.url };

@@ -7,15 +7,11 @@ export type WebPushSettings = { subject: string; publicKeyEnv?: string; privateK
  * workspace it may serve when `teamId` is set, and whether a person may answer their own tool-permission prompts from Slack.
  */
 export type SlackSettings = { tokenEnv: string; signingSecretEnv: string; apiUrl: string; teamId?: string; permissionAnswers: boolean };
-/** Microsoft Teams through Power Automate Workflows webhooks: the host suffixes a person's workflow URL may use. */
-export type TeamsSettings = { allowedHosts: string[] };
 /** The `notifications` configuration block: which channels the deployment offers, and the budget shares that notify. `webPush` is `false` when the deployment turned Web Push off. */
-export type NotificationSettings = { ntfy?: NtfySettings; webPush?: WebPushSettings | false; slack?: SlackSettings; teams?: TeamsSettings; budgetThresholds: number[] };
+export type NotificationSettings = { ntfy?: NtfySettings; webPush?: WebPushSettings | false; slack?: SlackSettings; budgetThresholds: number[] };
 
 /** The Slack Web API base Unfold calls when `slack.apiUrl` is not set. */
 export const slackApiUrl = 'https://slack.com/api';
-/** The hosts a Teams workflow webhook URL may end in when `teams.allowedHosts` is not set. */
-export const defaultTeamsHosts: readonly string[] = ['logic.azure.com', 'api.powerplatform.com'];
 
 /** The budget shares that notify when no `budgetThresholds` is configured: 80 % and all of it. */
 export const defaultBudgetThresholds: readonly number[] = [0.8, 1];
@@ -49,7 +45,7 @@ const object = (raw: unknown, label: string): Record<string, unknown> => {
  */
 export function notificationSettings(raw: unknown): NotificationSettings {
   const block = object(raw, 'notifications');
-  only(block, ['ntfy', 'webPush', 'slack', 'teams', 'budgetThresholds'], 'notifications');
+  only(block, ['ntfy', 'webPush', 'slack', 'budgetThresholds'], 'notifications');
   const settings: NotificationSettings = { budgetThresholds: [...defaultBudgetThresholds] };
   if (block.ntfy !== undefined) {
     const ntfy = object(block.ntfy, 'notifications.ntfy');
@@ -80,13 +76,6 @@ export function notificationSettings(raw: unknown): NotificationSettings {
       tokenEnv: envName(slack.tokenEnv, 'notifications.slack.tokenEnv'), signingSecretEnv: envName(slack.signingSecretEnv, 'notifications.slack.signingSecretEnv'),
       apiUrl: api.href.replace(/\/+$/, ''), permissionAnswers: slack.permissionAnswers === true, ...(slack.teamId ? { teamId: slack.teamId as string } : {}),
     };
-  }
-  if (block.teams !== undefined) {
-    const teams = object(block.teams, 'notifications.teams');
-    only(teams, ['allowedHosts'], 'notifications.teams');
-    const hosts = teams.allowedHosts ?? [...defaultTeamsHosts];
-    if (!Array.isArray(hosts) || !hosts.length || hosts.length > 10 || hosts.some(host => typeof host !== 'string' || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host))) throw new Error('notifications.teams.allowedHosts takes one to ten host names such as logic.azure.com');
-    settings.teams = { allowedHosts: [...new Set(hosts as string[])] };
   }
   if (block.budgetThresholds !== undefined) {
     const shares = block.budgetThresholds;

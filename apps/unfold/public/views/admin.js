@@ -21,8 +21,6 @@ const jobKinds = {
   'billing.line': 'Billing lines',
   'report.file': 'Bug reports',
   'audit.export': 'Audit export',
-  'agent_trace.comment': 'Agent Trace comments',
-  'client_sign_off.comment': 'Client Sign-off comments',
 };
 
 const chainBreaks = {

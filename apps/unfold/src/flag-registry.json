@@ -172,90 +172,6 @@
         "labs": false
       }
     },
-    "identity.shared-signals": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-30",
-        "title": "Shared Signals receiver",
-        "description": "Accepts Security Event Tokens pushed to /ssf/events (RFC 8935) by the transmitters identity.sharedSignals lists, each verified against its JWKS, issuer, audience and jti. CAEP session-revoked, credential-change and token-claims-change and RISC account-credential-change-required end every credential of the person; RISC account-disabled and account-purged and the SCIM deactivate and delete events also turn the account off. While off, /ssf/events answers 404. Evaluated for the default Tenant.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "linked.trace-comment": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-24",
-        "title": "Agent Trace comment on pull requests",
-        "description": "Keeps one comment, keyed agent-trace, on the open pull request of a Work Item that has Linked Sessions: AI-written lines per commit from the Agent Trace records those sessions sent, with a link to each session's Unfold page. Counts and links only, never cost, model or telemetry. Written through Ploeg's keyed pull request comment at most once per five minutes per Work Item, and only when the text changed. Evaluated per Team: the context carries the Work Item's team.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "intake.requests": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-30",
-        "title": "Request intake",
-        "description": "Lets senders deliver Requests to POST /api/intake/<source-id>, signed as Standard Webhooks, with a vendor signature or with a token, and lets administrators add intake sources under Settings. A webhook payload is mapped by a template; an email arrives as raw MIME or an inbound-parse JSON body and replies thread onto their Request. A Request waits for Refinement: it never becomes a Run and Unfold never writes back to the sender. Evaluated per Tenant for deliveries (the context carries tenantId) and per person for Settings.",
-        "client": true,
-        "labs": false
-      }
-    },
-    "client.sign-off": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-29",
-        "title": "Client Sign-off",
-        "description": "Lets an administrator or operator record and withdraw a Client Sign-off on the Client's behalf on a Work Item's open pull request (system ADR-0049, proposed): looks good or needs changes, bound to the head commit from Ploeg's delivery facts and dismissed by a newer head. It covers the changed files minus the exclusion globs set per repository. Input to the Agency's Acceptance only: it changes no Ploeg or forge state. Evaluated per Team: the context carries the Work Item's team.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "client.sign-off-comment": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-29",
-        "title": "Client Sign-off comment on pull requests",
-        "description": "Keeps one comment, keyed client-sign-off, on the open pull request of a Work Item with a Client Sign-off: the answer, the head commit and what it covers, and that the Agency decides Acceptance. It names the Client only, never the person, the note, a price or spend. Written through Ploeg's keyed pull request comment 30 seconds after a change, only when the text changed. Evaluated per Team: the context carries the Work Item's team.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "notifications.teams": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-30",
-        "title": "Notifications in Microsoft Teams",
-        "description": "Lets a person add a Power Automate Workflows webhook and get their notices as Adaptive Cards with an Open link in the Teams chat or channel that workflow posts to (docs/operations/notifications.md#microsoft-teams). The cards offer no action. Needs a notifications.teams block. Evaluated per person on the server. The demo sends nothing.",
-        "client": false,
-        "labs": false
-      }
-    },
     "mcp.tasks": {
       "state": "ENABLED",
       "variants": { "on": true, "off": false },
@@ -294,34 +210,6 @@
         "created": "2026-10-19",
         "title": "Decider progress checks",
         "description": "Lets the decider read what the Team's running agents write (RFC-0009): each thought or message of 40 characters or more is scored 0 to 3 on three checks (thinks the work is already done, asks for a person, off the brief), and a Run no rule recognises gets a Work Kind guessed from its title. Same free EU-hosted decider, key and rate limit as the tripwire, off the Run's path. Hits scoring 2 or more are listed on the Work Item page with right and wrong controls, and a 3 raises the Run's health to Watch for ten minutes at most and pulls its course down; the decider reads the task's title and the start of its description with it. It never stops, cancels, steers or notes a Run. Evaluated per Team: the context carries the Run's team.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "mcp.events": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-30",
-        "title": "MCP Events",
-        "description": "Lets a person's MCP client, such as ChatGPT, subscribe a webhook to work_item.needs_you, pull_request.ready and run.finished through the MCP Events extension (SEP-3415 pinned at b08e4f9d, webhook mode as ChatGPT ships it). Deliveries go through the outbound events outbox, signed with the client's own secret, and only for Work Items the person may still read (docs/operations/outbound-events.md#mcp-events). Evaluated per person on the server: the context carries the person, their role and their Teams. While it is off for a person, server/discover does not offer the extension, events/* answers method not found and their deliveries wait.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "mcp.skills": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-11-19",
-        "title": "Skills over MCP",
-        "description": "Lets unfold-mcp over HTTPS serve the Unfold plugin's skills unfold and link-work-item through the MCP Skills extension (SEP-2640, io.modelcontextprotocol/skills), so a client without the plugin, such as a Copilot agent session in VS Code 1.147, can load them once the person allows skills from the server. The text is read at start-up from the files the plugin ships (extensions/claude-code/skills), each with its SHA-256 digest and size, so a changed skill shows as a changed manifest. Read-only. While on, initialize and server/discover declare the extension and resources, and skills/list, skills/get, resources/list and resources/read serve the skill:// files; while off, none of that exists. Evaluated per person on the server. The stdio server never serves skills. Keep it off until one exchange in VS Code 1.147 is captured.",
         "client": false,
         "labs": false
       }

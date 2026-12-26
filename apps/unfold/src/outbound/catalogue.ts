@@ -48,12 +48,6 @@ export const eventTypes: readonly EventTypeSpec[] = [
     data: withWorkItem({ run: { type: 'object', additionalProperties: false, required: ['outcome', 'role', 'round', 'shiftId'], properties: { outcome: text('The Outcome: pr_opened, pr_updated, issue_updated, follow_up_created, stuck, failed, no_change_needed or yielded.', 64), role: nullableText('The Role that ran.', 160), round: { type: ['integer', 'null'], minimum: 0 }, shiftId: nullableText('The Shift the Run belonged to.', 20) } } }, ['run']),
   },
   {
-    type: 'client_sign_off.recorded', title: 'Client Sign-off recorded', summary: 'A Client Sign-off was recorded on the Work Item\'s open pull request.', producedFrom: 'Unfold\'s Client Sign-off store',
-    data: withWorkItem({ signOff: { $ref: '#/$defs/signOff' } }, ['signOff']),
-  },
-  { type: 'client_sign_off.withdrawn', title: 'Client Sign-off withdrawn', summary: 'A person withdrew the current Client Sign-off.', producedFrom: 'Unfold\'s Client Sign-off store', data: withWorkItem({ signOff: { $ref: '#/$defs/signOff' } }, ['signOff']) },
-  { type: 'client_sign_off.dismissed', title: 'Client Sign-off dismissed', summary: 'A newer head commit dismissed the Client Sign-off for good.', producedFrom: 'Unfold\'s Client Sign-off store', data: withWorkItem({ signOff: { $ref: '#/$defs/signOff' } }, ['signOff']) },
-  {
     type: 'delivery.accepted', title: 'Delivery accepted', summary: 'The Work Item received Acceptance: a merge, a person\'s approval, or ten working days of silence.', producedFrom: 'Unfold\'s Delivery read model over Ploeg\'s delivery facts',
     data: withWorkItem({ acceptance: { type: 'object', additionalProperties: false, required: ['kind', 'at', 'pullRequestUrl'], properties: { kind: { enum: ['merged', 'approved', 'silent'] }, at: { type: 'string', format: 'date-time' }, pullRequestUrl: nullableText('The accepted pull request.') } } }, ['acceptance']),
   },
@@ -61,16 +55,7 @@ export const eventTypes: readonly EventTypeSpec[] = [
 ];
 
 /** Shared `data` definitions that event types refer to with `#/$defs/<name>`. */
-export const dataDefinitions: Record<string, JsonSchema> = {
-  signOff: {
-    type: 'object', additionalProperties: false, required: ['id', 'answer', 'state', 'headSha', 'pullRequestUrl', 'attribution'],
-    description: 'A Client Sign-off, input to the Agency\'s Acceptance, never Acceptance itself. It carries no note and no person.',
-    properties: {
-      id: text('The Sign-off id.', 64), answer: { enum: ['looks_good', 'needs_changes'] }, state: { enum: ['current', 'dismissed', 'withdrawn'] },
-      headSha: text('The head commit it is bound to.', 64), pullRequestUrl: nullableText('The pull request.'), attribution: { enum: ['proven', 'asserted'] },
-    },
-  },
-};
+export const dataDefinitions: Record<string, JsonSchema> = {};
 
 /** The full event type for a catalogue suffix. */
 export const fullType = (suffix: string): string => `${eventTypePrefix}${suffix}`;

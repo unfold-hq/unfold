@@ -118,6 +118,7 @@ The JSON file Unfold reads from --config or UNFOLD_CONFIG. Keys are written as d
 | `maxConcurrentSessions` | integer, 1–16 | `2` | How many sessions run at the same time. |
 | `maxBudgetUsd` | number, 0.01–10000 | `25` | Largest budget in US dollars one session may request. |
 | `trustedProxies` | list of string (at most 100 entries) |  | Addresses and CIDR ranges of the reverse proxies whose X-Forwarded-For names the client. Absent trusts none. |
+| `intake` | refused |  | Removed in 0.5. Unfold takes no Requests from feedback tools, forms or email. |
 
 ### `repositories`
 
@@ -673,8 +674,7 @@ The notification channels the deployment offers (system ADR-0026). Absent, none.
 | `notifications.slack.apiUrl` | string | `https://slack.com/api` | Slack Web API base. |
 | `notifications.slack.teamId` | string |  | The one workspace the app may serve, such as T012AB3C4. |
 | `notifications.slack.permissionAnswers` | boolean | `false` | Whether a person may answer their own tool-permission prompts from Slack. |
-| `notifications.teams` | object |  | Microsoft Teams through Power Automate Workflows webhooks. |
-| `notifications.teams.allowedHosts` | list of string (1–10 entries) | `["logic.azure.com","api.powerplatform.com"]` | Host suffixes a person's workflow URL may use. |
+| `notifications.teams` | refused |  | Removed in 0.5. Unfold sends no notices to Microsoft Teams. |
 | `notifications.budgetThresholds` | list of number, more than 0, at most 1 (at most 5 entries) | `[0.8,1]` | Shares of a budget whose crossing notifies. |
 
 ### `acceptanceCalendar`
@@ -726,7 +726,7 @@ Token buckets of the HTTP surface: per signed-in person for mutations, Asks and 
 | `rateLimits.export` | object | `{"perMinute":20,"burst":10}` | Exports and downloads that read a lot at once. |
 | `rateLimits.export.perMinute` | integer, 1–100000 |  | Tokens refilled per minute. |
 | `rateLimits.export.burst` | integer, 1–100000 |  | Requests allowed at once. |
-| `rateLimits.scim` | object | `{"perMinute":600,"burst":300}` | SCIM provisioning and Shared Signals, per address. |
+| `rateLimits.scim` | object | `{"perMinute":600,"burst":300}` | SCIM provisioning, per address. |
 | `rateLimits.scim.perMinute` | integer, 1–100000 |  | Tokens refilled per minute. |
 | `rateLimits.scim.burst` | integer, 1–100000 |  | Requests allowed at once. |
 | `rateLimits.mcp` | object | `{"perMinute":300,"burst":120}` | unfold-mcp over HTTP, per address. |
@@ -738,21 +738,6 @@ Token buckets of the HTTP surface: per signed-in person for mutations, Asks and 
 | `rateLimits.signIn` | object | `{"perMinute":30,"burst":60}` | Sign-in routes, per address. |
 | `rateLimits.signIn.perMinute` | integer, 1–100000 |  | Tokens refilled per minute. |
 | `rateLimits.signIn.burst` | integer, 1–100000 |  | Requests allowed at once. |
-
-### `intake`
-
-The public Request intake.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `intake.rateLimit` | object |  | Token buckets of the intake. |
-| `intake.rateLimit.client` | object | `{"perMinute":60,"burst":30}` | Rate per sending address. |
-| `intake.rateLimit.client.perMinute` | integer, 1–100000 |  | Tokens refilled per minute. |
-| `intake.rateLimit.client.burst` | integer, 1–100000 |  | Requests allowed at once. |
-| `intake.rateLimit.source` | object | `{"perMinute":300,"burst":60}` | Rate per source. |
-| `intake.rateLimit.source.perMinute` | integer, 1–100000 |  | Tokens refilled per minute. |
-| `intake.rateLimit.source.burst` | integer, 1–100000 |  | Requests allowed at once. |
-| `intake.rateLimit.failureCost` | integer, 1–1000 | `5` | Tokens a refused delivery costs. |
 
 ### `billing`
 
@@ -772,7 +757,7 @@ One line per accepted Work Item into the Agency's billing tool (system ADR-0006)
 
 ### `identity`
 
-SCIM provisioning and the Shared Signals receiver; both need auth.oidc.
+SCIM provisioning; needs auth.oidc.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -780,15 +765,7 @@ SCIM provisioning and the Shared Signals receiver; both need auth.oidc.
 | `identity.scim.tokenEnv` | string |  | UNFOLD_ environment variable holding the installation-wide bearer token, at least 32 characters. Without it only Tenant tokens reach SCIM. |
 | `identity.scim.linkBy` | one of `externalId`, `userName`, `email` | `externalId` | SCIM User attribute that names the person who signs in, for Users the installation token pushes. |
 | `identity.scim.userIdClaim` | string |  | Sign-in claim carrying the customer identity provider's user id, which links a Tenant's SCIM User whose externalId equals it; email otherwise. |
-| `identity.sharedSignals` | object |  | The Shared Signals push receiver. |
-| `identity.sharedSignals.audience` | string |  | Audience a Security Event Token must name; baseUrl when absent. |
-| `identity.sharedSignals.maxAgeHours` | integer, 1–168 | `24` | Oldest Security Event Token accepted, in hours. |
-| `identity.sharedSignals.transmitters` | list of object (1–20 entries) |  | Transmitters whose Security Event Tokens Unfold accepts. |
-| `identity.sharedSignals.transmitters[].name` | string |  | Unique transmitter name. |
-| `identity.sharedSignals.transmitters[].issuer` | string |  | Issuer its tokens name. |
-| `identity.sharedSignals.transmitters[].jwksUri` | string |  | Its signing keys; https except on loopback. |
-| `identity.sharedSignals.transmitters[].audience` | string |  | Audience its tokens name, when not the receiver's. |
-| `identity.sharedSignals.transmitters[].authorizationEnv` | string |  | UNFOLD_ environment variable holding the Authorization value it pushes with. |
+| `identity.sharedSignals` | refused |  | Removed in 0.5. Unfold receives no Shared Signals events; SCIM turns accounts off. |
 
 ### `costExportReaders`
 

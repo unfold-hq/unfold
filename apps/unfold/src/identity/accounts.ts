@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 
-/** Who turned an account off: the installation's SCIM token, one Tenant's SCIM token (`scim:<tenant>`), a Shared Signals event, or an administrator of this installation. */
+/** Who turned an account off: the installation's SCIM token, one Tenant's SCIM token (`scim:<tenant>`), a Shared Signals event of an earlier release, or an administrator of this installation. */
 export type DisabledBy = 'scim' | `scim:${string}` | 'ssf' | 'administrator';
 
 /**
@@ -32,7 +32,6 @@ const schema = `
   CREATE TABLE IF NOT EXISTS scim_groups (id TEXT PRIMARY KEY, display_name TEXT NOT NULL, external_id TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, version INTEGER NOT NULL, tenant TEXT);
   CREATE TABLE IF NOT EXISTS scim_group_members (group_id TEXT NOT NULL REFERENCES scim_groups(id) ON DELETE CASCADE, member_id TEXT NOT NULL REFERENCES scim_users(id) ON DELETE CASCADE, PRIMARY KEY (group_id, member_id));
   CREATE INDEX IF NOT EXISTS scim_group_members_member ON scim_group_members(member_id);
-  CREATE TABLE IF NOT EXISTS ssf_seen (issuer TEXT NOT NULL, jti TEXT NOT NULL, seen_at TEXT NOT NULL, PRIMARY KEY (issuer, jti));
   CREATE TABLE IF NOT EXISTS scim_tokens (tenant TEXT PRIMARY KEY, token_hash TEXT NOT NULL, issued_at TEXT NOT NULL, issued_by TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS scim_group_mappings (tenant TEXT NOT NULL, match TEXT NOT NULL, value TEXT NOT NULL, role TEXT, clients TEXT NOT NULL, PRIMARY KEY (tenant, match, value));
   CREATE TABLE IF NOT EXISTS idp_user_ids (user_id TEXT PRIMARY KEY, idp_user_id TEXT NOT NULL, seen_at TEXT NOT NULL);
@@ -47,7 +46,7 @@ const scopedIndexes = `
 `;
 
 /** The tables `IdentityAccounts` keeps, for the Tenant export's classification. */
-export const identityTables = ['account_states', 'scim_users', 'scim_groups', 'scim_group_members', 'ssf_seen', 'scim_tokens', 'scim_group_mappings', 'idp_user_ids'] as const;
+export const identityTables = ['account_states', 'scim_users', 'scim_groups', 'scim_group_members', 'scim_tokens', 'scim_group_mappings', 'idp_user_ids'] as const;
 
 const scoped = " ifnull(tenant, '')=?";
 const scopeValue = (scope: ScimScope) => scope ?? '';
@@ -62,7 +61,7 @@ export function identityAccounts(db: DatabaseSync): IdentityAccounts {
   return accounts;
 }
 
-/** Whether an administrator, or the identity provider through SCIM or Shared Signals, turned the account `userId` off. Every sign-in path asks this. */
+/** Whether an administrator, or the identity provider through SCIM, turned the account `userId` off. Every sign-in path asks this. */
 export function accountDisabled(db: DatabaseSync, userId: string): boolean { return identityAccounts(db).disabled(userId) !== undefined; }
 
 function userRow(row: Record<string, unknown>): ScimUserRecord {
@@ -116,8 +115,8 @@ export class IdentityAccounts {
 
   /**
    * SCIM Users of `scope` whose `field` equals `value` (`userName` without regard to case), oldest first, from
-   * `offset`, at most `limit`, and how many there are. `scope` undefined searches every scope, for sign-in and Shared
-   * Signals, which the installation trusts across Tenants.
+   * `offset`, at most `limit`, and how many there are. `scope` undefined searches every scope, for sign-in,
+   * which the installation trusts across Tenants.
    */
   users(scope: ScimScope | undefined, filter: { field: 'id' | 'userName' | 'externalId' | 'email'; value: string } | undefined, offset: number, limit: number): { total: number; items: ScimUserRecord[] } {
     const clauses = [
@@ -178,12 +177,6 @@ export class IdentityAccounts {
   }
 
   deleteGroup(id: string): void { this.db.prepare('DELETE FROM scim_groups WHERE id=?').run(id); }
-
-  /** Records that the SET `jti` from `issuer` was processed; false when it already was. Forgets ids older than `forgetBefore`. */
-  firstDelivery(issuer: string, jti: string, forgetBefore: string): boolean {
-    this.db.prepare('DELETE FROM ssf_seen WHERE seen_at<?').run(forgetBefore);
-    return Number(this.db.prepare('INSERT OR IGNORE INTO ssf_seen(issuer,jti,seen_at) VALUES(?,?,?)').run(issuer, jti, new Date().toISOString()).changes) === 1;
-  }
 
   /** The SHA-256 hashes of every Tenant's SCIM token, to compare a presented token against. */
   tokenHashes(): { tenant: string; hash: Buffer }[] {

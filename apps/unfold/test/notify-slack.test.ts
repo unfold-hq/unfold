@@ -8,12 +8,9 @@ import { Store } from '../src/store.ts';
 import type { User } from '../src/types.ts';
 import type { PloegEvent } from '../src/ploeg.ts';
 import { Notifications } from '../src/notify/service.ts';
-import { httpTransport, type Transport } from '../src/notify/channels.ts';
 import { NotifyStore } from '../src/notify/store.ts';
 import { notificationSettings } from '../src/notify/settings.ts';
 import { SlackChannel, chatRefusal, slackActions, verifySlackSignature } from '../src/notify/slack.ts';
-import { TeamsChannel, adaptiveCardMessage, parseWorkflowUrl } from '../src/notify/teams.ts';
-import { workItemMessage, summaryMessage } from '../src/notify/triggers.ts';
 import { LinkedPermissions, type PermissionCaller } from '../src/linked-permissions.ts';
 import { LinkedSessionStore, type LinkedSession } from '../src/linked-sessions.ts';
 import { application, login, request } from './api-support.ts';
@@ -55,12 +52,10 @@ function linkedSession(ownerId: string): LinkedSession {
   return { id: sessionId, harness: 'claude-code', harnessVersion: '', ownerId, ownerName: ownerId, title: '', repository: '', branch: '', model: '', remoteUrl: '', status: 'waiting', waitingFor: 'permission_prompt', startedAt: '2026-10-30T11:00:00.000Z', lastSeenAt: '2026-10-30T11:00:00.000Z', endedAt: null, workItems: [], dismissed: [], resolvedBranch: '', pullRequests: [], commits: [] };
 }
 
-async function fixture(t: test.TestContext, options: { flags?: Record<string, boolean>; permissionAnswers?: boolean; demo?: boolean; slackAnswer?: Answer; teamsAnswer?: Answer; readable?: (user: User, team: string) => boolean } = {}) {
+async function fixture(t: test.TestContext, options: { permissionAnswers?: boolean; demo?: boolean; slackAnswer?: Answer; readable?: (user: User, team: string) => boolean } = {}) {
   const slack = await fakeServer(t, options.slackAnswer ?? slackApi);
-  const teams = await fakeServer(t, options.teamsAnswer ?? (() => ({ status: 202, body: '' })));
   const settings = notificationSettings({
     slack: { tokenEnv: 'UNFOLD_SLACK_BOT_TOKEN', signingSecretEnv: 'UNFOLD_SLACK_SIGNING_SECRET', apiUrl: `${slack.origin}/api`, permissionAnswers: options.permissionAnswers ?? true },
-    teams: {},
   });
   const store = new Store(':memory:');
   const clock = { now: Date.parse('2026-10-30T12:00:00Z') };
@@ -68,12 +63,10 @@ async function fixture(t: test.TestContext, options: { flags?: Record<string, bo
   sessions.save(linkedSession('ann'));
   const permissions = new LinkedPermissions(store.db, sessions, { now: () => new Date(clock.now) });
   const notifyStore = new NotifyStore(store);
-  const teamsTransport: Transport = (url, headers, body) => httpTransport(new URL(`${url.pathname}${url.search}`, teams.origin), headers, body, false);
   const events: PloegEvent[] = [];
   const facts: Record<string, any> = {};
   const notify = new Notifications(store, {
     settings, demo: options.demo, baseUrl: 'https://unfold.example.org', clock: () => clock.now,
-    flagOn: async (_user, flag) => options.flags?.[flag] ?? true,
     canRead: options.readable ?? ((_user, team) => team === 'bronze'),
     ploeg: {
       latestEvents: async () => ({ lastCursor: '0' }),
@@ -82,11 +75,10 @@ async function fixture(t: test.TestContext, options: { flags?: Record<string, bo
     },
     channels: [
       new SlackChannel(notifyStore, settings.slack, { permissions, baseUrl: 'https://unfold.example.org', clock: () => clock.now, env }),
-      new TeamsChannel(notifyStore, settings.teams, teamsTransport),
     ],
   });
   const user = (id: string) => { const entry = { id, name: `${id}@agency.example`, role: 'operator' as const }; store.addUser({ ...entry, passwordHash: 'unused' }); return entry; };
-  return { slack, teams, store, notify, permissions, sessions, clock, events, facts, user };
+  return { slack, store, notify, permissions, sessions, clock, events, facts, user };
 }
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 
@@ -109,13 +101,11 @@ async function linkSlack(f: Fixture, person: User, slackUserId: string) {
   return nonce;
 }
 
-test('settings name the Slack token and signing secret by variable and default the Teams hosts', () => {
-  const settings = notificationSettings({ slack: { tokenEnv: 'UNFOLD_SLACK_BOT_TOKEN', signingSecretEnv: 'UNFOLD_SLACK_SIGNING_SECRET' }, teams: {} });
+test('settings name the Slack token and signing secret by variable', () => {
+  const settings = notificationSettings({ slack: { tokenEnv: 'UNFOLD_SLACK_BOT_TOKEN', signingSecretEnv: 'UNFOLD_SLACK_SIGNING_SECRET' } });
   assert.deepEqual(settings.slack, { tokenEnv: 'UNFOLD_SLACK_BOT_TOKEN', signingSecretEnv: 'UNFOLD_SLACK_SIGNING_SECRET', apiUrl: 'https://slack.com/api', permissionAnswers: false });
-  assert.deepEqual(settings.teams, { allowedHosts: ['logic.azure.com', 'api.powerplatform.com'] });
   assert.throws(() => notificationSettings({ slack: { tokenEnv: 'xoxb-123', signingSecretEnv: 'UNFOLD_SLACK_SIGNING_SECRET' } }), /environment variable/);
   assert.throws(() => notificationSettings({ slack: { tokenEnv: 'A', signingSecretEnv: 'B', teamId: 'acme' } }), /workspace id/);
-  assert.throws(() => notificationSettings({ teams: { allowedHosts: ['https://evil.example'] } }), /host names/);
 });
 
 test('a Slack signature verifies only with the secret, the raw body and a timestamp within five minutes', () => {
@@ -340,64 +330,11 @@ test('a response_url outside Slack is never called', async t => {
   assert.equal(f.slack.requests.length, before);
 });
 
-test('a Teams workflow URL must be HTTPS on a Power Automate host and is never shown back', async t => {
-  const hosts = ['logic.azure.com', 'api.powerplatform.com'];
-  assert.equal(parseWorkflowUrl('https://prod-12.westeurope.logic.azure.com:443/workflows/abc/triggers/manual/paths/invoke?api-version=2016-06-01&sig=s3cret', hosts).host, 'prod-12.westeurope.logic.azure.com');
-  assert.equal(parseWorkflowUrl('https://default0123.ab.environment.api.powerplatform.com/powerautomate/automations/direct/workflows/abc/triggers/manual/paths/invoke?api-version=1&sig=s3cret', hosts).hostname, 'default0123.ab.environment.api.powerplatform.com');
-  for (const bad of ['http://prod-12.westeurope.logic.azure.com/x', 'https://evil.example/logic.azure.com', 'https://logic.azure.com.evil.example/x', 'https://user:pw@prod.logic.azure.com/x', 'https://10.0.0.5/x', 'not a url']) {
-    assert.throws(() => parseWorkflowUrl(bad, hosts), { status: 400, code: 'teams_webhook' }, bad);
-  }
-  const f = await fixture(t);
-  const ann = f.user('ann');
-  const added = await f.notify.route(ann, 'POST', '/api/me/notifications/channels/teams/webhooks', body({ url: 'https://prod-12.westeurope.logic.azure.com:443/workflows/abc/triggers/manual/paths/invoke?api-version=2016-06-01&sig=s3cret', label: 'Client chat' })) as any;
-  assert.equal(added.status, 201);
-  assert.equal(JSON.stringify(added.body).includes('s3cret'), false, 'the API shows the host, never the URL');
-  assert.deepEqual(added.body.channels.find((channel: any) => channel.id === 'teams').webhooks.map((entry: any) => [entry.host, entry.label]), [['prod-12.westeurope.logic.azure.com', 'Client chat']]);
-});
-
-test('a Teams notice is an Adaptive Card with an Open link, posted to the workflow; a deleted workflow drops its target', async t => {
-  let status = 202;
-  const f = await fixture(t, { teamsAnswer: () => ({ status, body: '' }) });
-  const ann = f.user('ann');
-  await f.notify.route(ann, 'POST', '/api/me/notifications/channels/teams/webhooks', body({ url: 'https://prod-12.westeurope.logic.azure.com/workflows/abc/triggers/manual/paths/invoke?api-version=2016-06-01&sig=s3cret' }));
-  await f.notify.route(ann, 'PUT', '/api/me/notifications', body({ channels: ['teams'], triggers: ['question'] }));
-  await f.notify.tick();
-  f.facts['9'] = { workItem: { title: 'See [this](https://evil.example) **now**', team: 'bronze', target: null }, shifts: [{ closeReason: 'question_for_person: which locale?' }] };
-  f.events.push({ id: '1', at: '2026-10-30T12:00:00Z', actor: 'ploeg', action: 'work_item.needs_human', workItemId: '9', team: 'bronze', detail: {} });
-  await f.notify.tick();
-  assert.equal(f.teams.requests.length, 1);
-  const sent = f.teams.requests[0];
-  assert.equal(sent.method, 'POST');
-  assert.equal(sent.path, '/workflows/abc/triggers/manual/paths/invoke?api-version=2016-06-01&sig=s3cret');
-  assert.equal(sent.headers['content-type'], 'application/json');
-  assert.deepEqual(JSON.parse(sent.body), {
-    type: 'message',
-    attachments: [{
-      contentType: 'application/vnd.microsoft.card.adaptive', contentUrl: null,
-      content: {
-        $schema: 'http://adaptivecards.io/schemas/adaptive-card.json', type: 'AdaptiveCard', version: '1.4',
-        body: [
-          { type: 'RichTextBlock', inlines: [{ type: 'TextRun', text: 'A question waits for you', weight: 'Bolder', size: 'Medium' }] },
-          { type: 'RichTextBlock', inlines: [{ type: 'TextRun', text: '#9 See [this](https://evil.example) **now** · Team bronze' }] },
-        ],
-        actions: [{ type: 'Action.OpenUrl', title: 'Answer in Unfold', url: 'https://unfold.example.org/#work/9' }],
-      },
-    }],
-  });
-  assert.doesNotMatch(sent.body, /locale/, 'no question text');
-  assert.equal(JSON.stringify(adaptiveCardMessage(workItemMessage('review', { id: '1', title: '{{DATE(2026-10-30T00:00:00Z)}}' }))).includes('{{'), false);
-  status = 404;
-  await f.notify.route(ann, 'POST', '/api/me/notifications/test', body({}));
-  await f.notify.dispatch();
-  assert.equal(f.notify.store.targets('ann', 'teams').length, 0);
-});
-
-test('one trigger occurrence is one notice per target, even when the source is read again', async t => {
+test('one trigger occurrence is one notice, even when the source is read again', async t => {
   const f = await fixture(t);
   const ann = f.user('ann');
   await linkSlack(f, ann, 'U0ANN');
-  await f.notify.route(ann, 'POST', '/api/me/notifications/channels/teams/webhooks', body({ url: 'https://prod-1.logic.azure.com/workflows/a?sig=one' }));
-  await f.notify.route(ann, 'PUT', '/api/me/notifications', body({ channels: ['slack', 'teams'], triggers: ['review'] }));
+  await f.notify.route(ann, 'PUT', '/api/me/notifications', body({ channels: ['slack'], triggers: ['review'] }));
   await f.notify.tick();
   f.facts['7'] = { workItem: { title: 'Fix rounding', team: 'bronze', target: null }, shifts: [] };
   f.events.push({ id: '5', at: '2026-10-30T12:00:00Z', actor: 'ploeg', action: 'work_item.awaiting_review', workItemId: '7', team: 'bronze', detail: {} });
@@ -405,19 +342,16 @@ test('one trigger occurrence is one notice per target, even when the source is r
   f.notify.store.setCursor('ploeg-events', '0', '2026-10-30T12:00:00Z');
   await f.notify.tick();
   assert.equal(calls(f, '/api/chat.postMessage').length, 2, 'the link request and one notice');
-  assert.equal(f.teams.requests.length, 1);
 });
 
-test('notices reach only readers of the Work Item, and only on channels whose flag is on for them', async t => {
-  const f = await fixture(t, { flags: { 'notifications.teams': false }, readable: (user, team) => team === 'bronze' || user.id === 'bob' });
+test('notices reach only readers of the Work Item', async t => {
+  const f = await fixture(t, { readable: (user, team) => team === 'bronze' || user.id === 'bob' });
   const ann = f.user('ann');
   const bob = f.user('bob');
   await linkSlack(f, ann, 'U0ANN');
   f.clock.now += 61_000;
   await linkSlack(f, bob, 'U0BOB');
   for (const person of [ann, bob]) await f.notify.route(person, 'PUT', '/api/me/notifications', body({ channels: ['slack'], triggers: ['review'] }));
-  await assert.rejects(f.notify.route(ann, 'PUT', '/api/me/notifications', body({ channels: ['teams'], triggers: ['review'] })), { code: 'notify_channel' });
-  await assert.rejects(f.notify.route(ann, 'POST', '/api/me/notifications/channels/teams/webhooks', body({ url: 'https://prod-1.logic.azure.com/w?sig=x' })), { status: 404 });
   const view = await f.notify.route(ann, 'GET', '/api/me/notifications', body(undefined)) as any;
   assert.deepEqual(view.body.channels.map((channel: any) => channel.id), ['slack']);
   await f.notify.tick();
@@ -472,10 +406,4 @@ test('the Slack interactions route is public, outside the browser guard, and ref
   assert.equal(good.status, 200);
   const admin = await login(app.url);
   assert.notEqual((await request(app.url, '/api/me/notifications/channels/slack/link', { method: 'POST', cookie: admin.cookie, body: { email: 'a@b.example' } })).status, 404, 'Slack linking is there as soon as Slack is configured');
-});
-
-test('Teams shows each line of a summary as a line', () => {
-  const summary = summaryMessage(['1', '2', '3'].map(id => workItemMessage('review', { id, title: `Task ${id}` })));
-  const card = adaptiveCardMessage(summary) as { attachments: { content: { body: { inlines: { text: string }[] }[] } }[] };
-  assert.deepEqual(card.attachments[0].content.body.map(block => block.inlines[0].text), ['3 notices from your quiet hours', '3 pull requests to review', '#1 Task 1', '#2 Task 2', '#3 Task 3']);
 });
