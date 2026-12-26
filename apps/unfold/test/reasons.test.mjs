@@ -12,6 +12,18 @@ const shift = closeReason => ({ id: '9', round: 2, branch: 'agent/x', budgetUsd:
 const item = (closeReason, extra = {}) => ({ id: '28', provider: 'vikunja', externalId: '624', state: 'needs_human', title: 'Fix the README', url: 'https://tracker.test/tasks/624', attempts: 1, infraFailures: 0, target: { forge: 'forgejo', owner: 'acme', repo: 'unfold', baseBranch: 'main' }, latestShift: shift(closeReason), ...extra });
 const chip = (closeReason, extra) => listReason(item(closeReason, extra))?.chip;
 
+test('a Work Item that waits for a person’s Claude Code says so, offers no restart and quotes no reason code', () => {
+  const waitingForClient = { reason: 'start_from_claude_code', message: 'Start this from your Claude Code, op.', actsFor: 'op', handedBy: null, runId: '9', role: 'builder', round: 1, writes: true };
+  const open = { ...shift(''), closedAt: null };
+  const waiting = item('', { latestShift: open, waitingForClient });
+  assert.equal(listReason(waiting).code, 'start_from_claude_code');
+  assert.equal(listReason(item('start_from_claude_code')).code, 'start_from_claude_code');
+  assert.equal(retryable(listReason(waiting)), false);
+  const reason = detailReason({ item: waiting, shifts: [open], runs: [], events: [{ action: 'work_item.needs_human', at: '2026-09-30T09:00:00Z', detail: { reason: 'start_from_claude_code' } }] });
+  assert.deepEqual([reason.chip, reason.headline, reason.glyph], ['Waits for Claude Code', null, 'terminal']);
+  assert.notEqual(listReason({ ...waiting, waitingForClient: null }).code, 'start_from_claude_code');
+});
+
 test('every needs-human close reason code gets a chip, a sentence and an action that ends with re-assigning in the tracker', () => {
   const expected = {
     plan_exhausted: 'Every Round ran, no result',

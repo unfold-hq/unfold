@@ -200,6 +200,13 @@ test('a transcript the demo or Ploeg cannot give says why, instead of asking to 
   assert.equal(liveModel({ ...scenarios.landed.input(), transcriptKnown: false }).transcriptMissing, null, 'nothing loads when no Run works');
 });
 
+test('a Run that waits for Claude Code reads as waiting, never as stopped', () => {
+  const live = model('running', input => { Object.assign(input.detail.item, { state: 'needs_human', waitingForClient: { reason: 'start_from_claude_code', actsFor: 'op', role: 'builder', round: 1 } }); return input; });
+  assert.equal(liveSentence(live).head, 'Waiting for Claude Code.');
+  assert.equal(flightLegs(live).find(leg => leg.kind === 'stop').label, 'Waits for Claude Code');
+  assert.match(standingAnswers(live).find(entry => entry.id === 'review').answer, /waits for Claude Code to start it/);
+});
+
 test('a stuck Run without a failure reason reads as stuck, never as a worker that stopped responding', () => {
   const stuckOnly = input => { input.detail.item.state = 'needs_human'; input.detail.runs = input.detail.runs.filter(run => run.id === '6').map(run => ({ ...run, failureReason: null })); return input; };
   const live = model('running', stuckOnly);
