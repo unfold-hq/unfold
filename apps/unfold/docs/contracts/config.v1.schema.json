@@ -32,7 +32,7 @@
           "verify": { "type": "array", "items": { "type": "string" }, "description": "Verification command as argv, run in the workspace, such as [\"npm\", \"test\"]." },
           "trackerUrl": { "$ref": "#/$defs/httpUrl", "description": "Link to the repository's issue tracker." },
           "executionOwner": { "type": "string", "enum": ["interactive", "ploeg"], "description": "Who runs work on this repository: people from the workbench (interactive) or Ploeg." },
-          "sessionLinks": { "type": "boolean", "default": false, "description": "Whether the commits and pull requests of linked sessions on this repository carry the address of their session page. When off, no session is asked to write this installation's address into the repository." },
+          "sessionLinks": { "type": "boolean", "default": false, "description": "Whether the commits and pull requests of linked sessions on this repository carry the address of their session page. When off, no session is asked to write this installation's address into the repository. For a repository added on screen, **Link commits to Unfold** on the page of its project says the same." },
           "access": {
             "type": "object",
             "additionalProperties": false,

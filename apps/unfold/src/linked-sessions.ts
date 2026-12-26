@@ -163,8 +163,8 @@ function reportedRepositoryKey(address: string): string {
 
 /**
  * Whether commits and pull requests on the repository a session reported may carry the address of its Unfold page:
- * only when the configuration registers that repository, on that forge host, with `sessionLinks`. A repository Unfold
- * does not know gets no address.
+ * only when that repository, on that forge host, has `sessionLinks`, in the configuration or chosen on the page of a
+ * project. A repository Unfold does not know gets no address.
  */
 export function carriesSessionLinks(repositories: AppConfig['repositories'] | undefined, reported: string): boolean {
   if (!reported) return false;

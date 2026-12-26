@@ -197,8 +197,8 @@ test('binding a List runs the dry run first, offers only ready repositories, and
   assert.deepEqual(dry.checks.map(check => [check.id, check.status]), [['scope_readable', 'ok'], ['targets_ready', 'ok']], 'Ploeg’s own check shape: check, ok, code, message');
   const made = await clickup.bind(admin, { connection: kept.id, list: { id: '777' }, team: 'delivery', default: 'shop' });
   assert.deepEqual(writes(fake).slice(-2).map(entry => entry.path), ['teams/delivery/tracker-bindings?dryRun=true', 'teams/delivery/tracker-bindings']);
-  assert.deepEqual(writes(fake).at(-1)?.body, { connection: 'clickup-unfold', scope: { id: '777' }, default: 'shop', allow: [], statuses: { active: 'in progress', awaiting_review: 'in review', needs_human: 'blocked', done: 'complete' } });
-  assert.deepEqual(made.statuses, { active: 'in progress', awaiting_review: 'in review', needs_human: 'blocked', done: 'complete' });
+  assert.deepEqual(writes(fake).at(-1)?.body, { connection: 'clickup-unfold', scope: { id: '777' }, default: 'shop', allow: [], statuses: { active: 'in progress', awaiting_review: 'in review', needs_human: 'blocked', done: 'merged' } });
+  assert.deepEqual(made.statuses, { active: 'in progress', awaiting_review: 'in review', needs_human: 'blocked', done: 'merged' });
   assert.equal(made.binding?.state, 'awaiting_webhook');
   assert.equal(made.source?.name, 'Sprint 12');
   const synced = config.taskSources?.find(source => source.id === made.source?.id);

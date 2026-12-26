@@ -3297,6 +3297,33 @@ paths:
     parameters:
       - $ref: '#/components/parameters/ClientProjectId'
       - { name: targetKey, in: path, required: true, description: 'The key of the repository in Ploeg.', schema: { type: string }, example: website }
+    patch:
+      tags: [Tasks]
+      operationId: changeClientProjectRepository
+      summary: 'Choose whether commits on a repository link to Unfold'
+      description: 'For a repository added from the screen: whether the commits and pull requests of Linked Sessions there name their page in Unfold. It holds for the repository, so for every project that names it. Everyone who can read the repository sees the address, so only an administrator, or a Maintainer of it on GitLab, chooses this. 409 `repository_read_only` for a repository of the server configuration.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [sessionLinks], properties: { sessionLinks: { type: boolean } } }
+      responses:
+        '200':
+          description: '`{project, links, problem}`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectOutcome' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
     delete:
       tags: [Tasks]
       operationId: removeClientProjectRepository
@@ -12535,7 +12562,7 @@ components:
           type: array
           items:
             type: object
-            required: [key, name, forge, state, reason, pullRequestUrl, workItemId]
+            required: [key, name, forge, state, reason, pullRequestUrl, workItemId, sessionLinks]
             properties:
               key: { type: string }
               name: { type: string }
@@ -12544,6 +12571,7 @@ components:
               reason: { type: string }
               pullRequestUrl: { type: string, description: 'The pull request that adds AGENTS.md while it waits for a person, or empty.' }
               workItemId: { type: string }
+              sessionLinks: { type: [boolean, 'null'], description: 'Whether the commits and pull requests of Linked Sessions there name their page in Unfold; null for a repository of the server configuration, where `repositories[].sessionLinks` says it.' }
         lists:
           type: array
           items:
@@ -12574,8 +12602,13 @@ components:
       description: 'How each way of estimating did on finished work it had not seen: groups tried, groups that ended inside the range, and the middle error as a share.'
       required: [byHistory, byPerson]
       properties:
-        byHistory: { type: object, required: [tries, inside, middleError], properties: { tries: { type: number }, inside: { type: number }, middleError: { type: number } } }
-        byPerson: { type: object, required: [tries, inside, middleError], properties: { tries: { type: number }, inside: { type: number }, middleError: { type: number } } }
+        byHistory: { type: object, required: [tries, inside, middleError], properties: { tries: { type: number }, inside: { type: number }, middleError: { type: number }, ratios: { type: array, items: { type: number }, description: 'Per group, what it took over what was expected.' } } }
+        byPerson: { type: object, required: [tries, inside, middleError], properties: { tries: { type: number }, inside: { type: number }, middleError: { type: number }, ratios: { type: array, items: { type: number }, description: 'Per group, what it took over what was expected.' } } }
+    EstimatePace:
+      type: [object, 'null']
+      description: 'The building hours a week earlier projects got, with the spread between them as a standard deviation of the logarithm.'
+      required: [hoursPerWeek, spread, projects]
+      properties: { hoursPerWeek: { type: number, exclusiveMinimum: 0 }, spread: { type: number, minimum: 0 }, projects: { type: number } }
     EstimateCalibration:
       type: object
       required: [measuredAt, pieces, kinds, sizes, byHistory, byPerson, perCriterion, surcharges, comparables]
@@ -12601,6 +12634,7 @@ components:
       type: object
       required: [calibration, proof, rateCents, roundToCents, fixed, excludes, changedBy, changedAt]
       properties:
+        pace: { $ref: '#/components/schemas/EstimatePace' }
         calibration: { $ref: '#/components/schemas/EstimateCalibration' }
         proof: { anyOf: [{ $ref: '#/components/schemas/EstimateProof' }, { type: 'null' }] }
         rateCents: { type: integer }
@@ -12612,9 +12646,10 @@ components:
     EstimateRulesInput:
       type: object
       properties:
-        work: { type: array, items: { type: object, required: [title, kind, group, startedAt, estimated, spent], properties: { title: { type: string }, kind: { type: string }, size: { enum: [small, normal, large, null] }, group: { type: string, description: 'Such as the client. Every group is estimated from the others.' }, startedAt: { type: string }, estimated: { type: number }, spent: { type: number } } } }
+        work: { type: array, items: { type: object, required: [title, kind, group, startedAt, estimated, spent], properties: { title: { type: string }, kind: { type: string }, size: { enum: [small, normal, large, null] }, group: { type: string, description: 'Such as the client. Every group is estimated from the others.' }, startedAt: { type: string }, finishedAt: { type: [string, 'null'], description: 'With this on enough pieces, Unfold measures the building hours a week earlier projects got.' }, estimated: { type: number }, spent: { type: number } } } }
         calibration: { $ref: '#/components/schemas/EstimateCalibration' }
         proof: { $ref: '#/components/schemas/EstimateProof' }
+        pace: { $ref: '#/components/schemas/EstimatePace' }
         rateCents: { type: integer, minimum: 1 }
         roundToCents: { type: integer, minimum: 1 }
         fixed: { $ref: '#/components/schemas/EstimateFixedHours' }
@@ -12628,14 +12663,22 @@ components:
         rateCents: { type: [integer, 'null'] }
         excludes: { type: [array, 'null'], maxItems: 40, items: { type: string } }
         yearlyWorthCents: { type: [integer, 'null'], description: 'What the client said it is worth to them per year.' }
+        hoursPerWeek: { type: [number, 'null'], description: 'The building hours a week the agency can give it. Null follows earlier projects.' }
+        startOn: { type: [string, 'null'], format: date }
+        deadlineOn: { type: [string, 'null'], format: date }
+        offerAs: { enum: [amount, range, null], description: 'What the client gets. Null is one amount, and the range while too much is uncertain.' }
     EstimateOffer:
       type: object
       description: 'What the client sees. It carries no hours, rate or Story figures.'
-      required: [name, client, amountCents, parts, assumes, open, excludes]
+      required: [name, client, amountCents, weeks, startOn, endsOn, parts, assumes, open, later, excludes]
       properties:
         name: { type: string }
         client: { type: string }
-        amountCents: { type: [object, 'null'], description: 'Null while no Story is settled.', required: [low, high], properties: { low: { type: integer }, high: { type: integer } } }
+        weeks: { type: [integer, 'null'] }
+        startOn: { type: [string, 'null'], format: date }
+        endsOn: { type: [string, 'null'], format: date }
+        later: { type: array, description: 'What was set aside for a later version.', items: { type: string } }
+        amountCents: { type: [object, 'null'], description: 'One amount when low and high are equal. Null while no Story is settled.', required: [low, high], properties: { low: { type: integer }, high: { type: integer } } }
         parts: { type: array, items: { type: object, required: [title, outcome], properties: { title: { type: string }, outcome: { type: string } } } }
         assumes: { type: array, items: { type: object, required: [ask, answer], properties: { ask: { type: string }, answer: { type: string } } } }
         open: { type: array, items: { type: string } }
@@ -12868,7 +12911,7 @@ components:
         estimate:
           type: object
           description: 'The amount with everything under it, for whoever may change the refinement.'
-          required: [refinementId, measuredAt, stories, build, surcharges, hours, amountCents, narrows, epics, core, open, assumed, excludes, attention]
+          required: [refinementId, measuredAt, stories, build, surcharges, hours, amountCents, safe, timeline, readiness, budget, narrows, epics, core, open, assumed, excludes, attention]
           properties:
             refinementId: { type: string }
             measuredAt: { type: string }
@@ -12877,13 +12920,17 @@ components:
             surcharges: { type: array, items: { type: object } }
             hours: { $ref: '#/components/schemas/EstimateRange' }
             amountCents: { $ref: '#/components/schemas/EstimateRange' }
-            narrows: { type: object, required: [questions, confirm], description: 'The open questions to answer first, each counted after the ones before it, and the Stories whose hours a developer had best confirm first, each with how many cents closer low and high come.', properties: { questions: { type: array, items: { type: object, required: [ask, storyIds, byCents], properties: { ask: { type: string }, storyIds: { type: array, items: { type: string } }, byCents: { type: integer } } } }, confirm: { type: [object, 'null'], required: [storyIds, byCents], properties: { storyIds: { type: array, items: { type: string } }, byCents: { type: integer } } } } }
+            safe: { type: [object, 'null'], description: 'One amount to agree to, that about eight in ten comparable projects stay under: what it is made of (`expected`, `open`, `unconfirmed`, `rest`, in cents) and on how many finished projects it would have been enough (`past`).', required: [amountCents, hours, parts, past] }
+            timeline: { type: [object, 'null'], description: 'The weeks to agree to and the weeks expected, per Epic from and to which week and after which week a developer takes it over at the latest, and what that means for a deadline. Null while no pace is known.', required: [weeks, expectedWeeks, roomWeeks, hoursPerWeek, paceBy, phases, startOn, endsOn, expectedOn, deadline] }
+            readiness: { type: object, description: 'Whether the amount can be agreed to, and the Stories to find out more about.', required: [say, openShare, unprovenShare, findOut], properties: { say: { enum: [agree, settle_first, above_budget, find_out_first] }, openShare: { type: number }, unprovenShare: { type: number }, findOut: { type: array, items: { type: object, required: [kind, storyId, amountCents] } } } }
+            budget: { type: [object, 'null'], description: 'The share of comparable projects that would cost less than the budget (`holds`).', required: [amountCents, holds] }
+            narrows: { type: object, required: [questions, confirm], description: 'The open questions to answer first, each counted after the ones before it, and the Stories whose hours a developer had best confirm first, each with how many cents lower the amount to agree to gets.', properties: { questions: { type: array, items: { type: object, required: [ask, storyIds, byCents, byWeeks], properties: { ask: { type: string }, storyIds: { type: array, items: { type: string } }, byCents: { type: integer }, byWeeks: { type: integer } } } }, confirm: { type: [object, 'null'], required: [storyIds, byCents], properties: { storyIds: { type: array, items: { type: string } }, byCents: { type: integer } } } } }
             epics: { type: array, items: { type: object } }
             core: { type: [object, 'null'], description: 'The smallest version that works: the Stories the goal cannot do without and what they need. Null when that is everything.' }
             open: { type: array, items: { type: object } }
             assumed: { type: array, items: { type: object } }
             excludes: { type: array, items: { type: string } }
-            attention: { type: array, items: { type: object, required: [code], properties: { code: { enum: [stories_waiting, every_story_open, hours_not_confirmed, hours_outdated, criteria_disagree, over_budget, outside_system, needs_dropped_story] } } } }
+            attention: { type: array, items: { type: object, required: [code], properties: { code: { enum: [stories_waiting, every_story_open, hours_not_confirmed, hours_outdated, criteria_disagree, cut_finer, over_budget, after_deadline, outside_system, needs_dropped_story] } } } }
     ProjectOutcome:
       type: object
       required: [project, links, problem]
