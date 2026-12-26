@@ -14,8 +14,8 @@ export type Fact = { id: string; says: string; kind: FactKind; evidence: Evidenc
 
 /** A screen of the prototype, or another part a person can point at. */
 export type EssenceScreen = { id: string; name: string; does: string; evidence: Evidence[] };
-/** Something the prototype shows that the first version can do without, and why. A person may put it back. */
-export type SetAside = { id: string; what: string; why: string; evidence: Evidence[]; keep: boolean };
+/** Something the prototype shows that the first version can do without, and why. `instead` says what the first version does do on this point, when what stays in it says so. A person may put it back. */
+export type SetAside = { id: string; what: string; why: string; instead?: string; evidence: Evidence[]; keep: boolean };
 /** Something the product needs that no screen shows, such as an integration, mail, rights or an import. */
 export type HiddenWork = { id: string; what: string; why: string; evidence: Evidence[] };
 /** The prototype reduced to what it is for. `core` holds the few things without which it is worth nothing. */

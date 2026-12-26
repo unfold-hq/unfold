@@ -153,8 +153,16 @@ export async function together<T, R>(items: T[], parallel: number, work: (item: 
 
 const lastWritten = (soFar: string) => { const found = [...soFar.slice(-1500).matchAll(/"(?:title|name|what|ask|point)"\s*:\s*"((?:[^"\\]|\\.)+)"/g)].at(-1)?.[1]; try { return found ? words(JSON.parse(`"${found}"`), 160) : ''; } catch { return ''; } };
 
+const telling = (text: string) => new Set(text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(word => word.length >= 5).map(word => word.slice(0, 5)));
+
+/** What the first version does do about something set aside. Dropped when no word of it stands in what stays, because then nobody said it. */
+function insteadOf(said: string, stays: ReadonlySet<string>): { instead?: string } {
+  return said && [...telling(said)].some(word => stays.has(word)) ? { instead: said } : {};
+}
+
 function essenceOf(value: Json, sources: Sources): Essence {
-  const setAside = entries(value.setAside, 60).map(entry => ({ what: words(entry.what, 300), why: words(entry.why), evidence: sources.checked(entry.evidence), keep: false })).filter(entry => entry.what);
+  const stays = telling([...entries(value.screens, 80).flatMap(entry => [words(entry.name), words(entry.does)]), ...entries(value.hidden, 60).map(entry => words(entry.what)), ...texts(value.core, 20)].join(' '));
+  const setAside = entries(value.setAside, 60).map(entry => ({ what: words(entry.what, 300), why: words(entry.why), ...insteadOf(words(entry.instead, 200), stays), evidence: sources.checked(entry.evidence), keep: false })).filter(entry => entry.what);
   return {
     purpose: words(value.purpose, 1500), core: texts(value.core, 10),
     people: entries(value.people, 20).map(person => ({ name: words(person.name, 100), needs: words(person.needs) })).filter(person => person.name),
