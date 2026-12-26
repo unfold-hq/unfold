@@ -21,7 +21,7 @@ test('the estimate names one amount to agree to, what it is made of and on how m
   assert.match(page, /The amount to agree to<\/p><p class="estimate-amount">[^<]*3.000/);
   assert.match(page, /On 6 of your 7 finished projects this would have been enough/);
   assert.match(page, /Hours no developer looked at/);
-  assert.doesNotMatch(page, /Questions nobody answered yet/);
+  assert.doesNotMatch(page, /Work that waits for an answer/);
 });
 
 test('an uncertain assignment says so and what to find out first', () => {
@@ -57,7 +57,7 @@ test('a missed budget and a missed deadline both show, beside what makes the dea
 
 test('days the client reads that come before the promise are named once per day', () => assert.match(estimatePage(model({ attention: [{ code: 'earlier_date', endsOn: '2027-08-30', named: [{ on: '2027-05-01', where: '' }, { on: '2027-05-01', where: 'Billing' }] }] })), /names [^<]*2027, in the summary and “Billing”, but you promise/));
 
-test('with nothing left to settle the estimate gives no advice', () => assert.doesNotMatch(estimatePage(model()), /What to do first/));
+test('with nothing left to settle the estimate gives no advice', () => assert.doesNotMatch(estimatePage(model()), /What to do first|What makes it safer/));
 
 test('the client reads everything in their own language, on the page and in the copied text', () => {
   const offer = {
@@ -92,9 +92,39 @@ test('a chapter without anything in it is left out, and a range says why it is o
   assert.doesNotMatch(page, /Summary|Not included|What we need from you/);
 });
 
-test('ordinary work that names an outside system asks for a look at its kind', () => assert.match(estimatePage(model({ attention: [{ code: 'outside_system', storyIds: ['st-1'] }] })), /names an outside system but counts as ordinary work/));
+test('what only a developer can judge stands apart and says that it can change the amount', () => {
+  const page = estimatePage(model({ attention: [{ code: 'cut_finer', checksCents: 100_000 }, { code: 'outside_system', storyIds: ['st-1'] }] }));
+  assert.match(page, /2 things for a developer to look at, which can still change the amount<\/summary><ul[^>]*><li>[^<]*names an outside system but counts as ordinary work/);
+  assert.match(page, /What makes it safer/);
+  assert.doesNotMatch(page, /What to do first|estimate-steps/);
+});
+
+test('the work that waits says how many stories it is, because one answer does not take all of it away', () => {
+  const { safe } = model().amount.estimate, waiting = { storyId: 'st-1', title: 'Send', amountCents: 50_000, questions: [] };
+  assert.match(estimatePage(model({ safe: { ...safe, parts: { ...safe.parts, open: 60_000 } }, open: [waiting, waiting] })), /Work that waits for an answer, 2 stories/);
+});
 
 test('the proposal keeps its styles to itself, because other pages have a .proposal of their own', () => {
   const styles = readFileSync(new URL('../public/styles/refine.css', import.meta.url), 'utf8');
   assert.deepEqual(styles.split('\n').filter(line => /(?<!\.refine-option)\.proposal\b/.test(line)), []);
+});
+
+test('the difference between the expected and the named amount says what it is for', () => assert.match(estimatePage(model()), /The [^<]*1.000 on top of that is for hours no developer looked at and what can still turn out differently\./));
+
+test('what the client said about time and money is taken over with one click, and says when it is used', () => {
+  const heard = [
+    { about: 'budget', says: 'Forty to fifty', firm: false, date: '', fromCents: 4_000_000, toCents: 5_000_000, evidence: [{ path: 'a.md', quote: 'forty, <fifty>' }] },
+    { about: 'deadline', says: 'Before May', firm: true, date: '2027-05-01', fromCents: null, toCents: null, evidence: [{ path: 'a.md', quote: 'first of May' }] },
+    { about: 'worth', says: 'A lot', firm: false, date: '', fromCents: null, toCents: null, evidence: [] },
+  ];
+  const shown = model(); shown.refinement.heard = heard;
+  const page = estimatePage(shown);
+  assert.match(page, /data-action="estimate-take"[^>]*data-field="budgetCents"[^>]*data-value="5000000"/);
+  assert.match(page, /data-field="deadlineOn"[^>]*data-value="2027-05-01"/);
+  assert.doesNotMatch(page, /data-field="yearlyWorthCents"/);
+  assert.match(page, /Budget, not settled yet/);
+  assert.match(page, /forty, &lt;fifty&gt;/);
+  shown.amount.choices.budgetCents = 5_000_000;
+  assert.match(estimatePage(shown), /Uses [^<]*50.000/);
+  assert.doesNotMatch(estimatePage(model()), /estimate-heard/);
 });

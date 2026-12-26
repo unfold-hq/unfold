@@ -488,6 +488,7 @@ export default {
     'estimate-all': () => weigh({ dropped: [] }),
     'estimate-side': () => { view.side = view.side === 'client' ? 'agency' : 'client'; renderDetail(); },
     'estimate-as': ({ dataset: { as } }) => weigh({ offerAs: as }),
+    'estimate-take': ({ dataset: { field, value } }) => weigh({ [field]: field === 'deadlineOn' ? value : Number(value) }),
     'estimate-copy': copyOffer,
     'estimate-print': printOffer,
     'refine-export': () => openPloegDialog(exportForm(view.refinement)),

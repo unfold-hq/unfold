@@ -168,6 +168,9 @@
 .estimate-checks { margin-block-start: var(--space-4); }
 .estimate-figures { display: flex; flex-wrap: wrap; gap: var(--space-5) var(--space-12); }
 .estimate-figure { display: grid; gap: var(--space-1); align-content: start; }
+.estimate-heard { display: grid; gap: var(--space-4); margin: 0 0 var(--space-5); padding: 0; list-style: none; }
+.estimate-heard li { display: grid; gap: var(--space-2); justify-items: start; }
+.estimate-heard p { margin: 0; overflow-wrap: anywhere; }
 .estimate-risk { display: grid; gap: var(--space-3); }
 .estimate-risk svg { width: 100%; height: 0.75rem; border-radius: var(--radius-sm); }
 .estimate-risk ul, .estimate-time { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
@@ -218,8 +221,17 @@
 .refine-runs h4 { color: var(--text-muted); font-size: var(--text-sm); }
 @media (min-width: 48rem) { .refine-runs { grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); } }
 
-.estimate-risks { min-width: 36rem; table-layout: fixed; }
+.estimate-risks { table-layout: fixed; }
+.estimate-risks th .meta { display: block; margin-block-start: var(--space-1); }
+.estimate-risks tbody :is(th, td) { padding-block: var(--space-3); }
 .estimate-risks :is(th, td) { white-space: normal; vertical-align: top; overflow-wrap: anywhere; }
+@media (width < 48rem) {
+  .estimate-risks, .estimate-risks :is(tbody, tr, tbody th, td) { display: block; }
+  .estimate-risks thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .estimate-risks tr { padding-block: var(--space-3); border-block-end: var(--border-width) solid var(--border); }
+  .estimate-risks tbody :is(th, td) { height: auto; padding: var(--space-1) 0; border: 0; }
+}
+.estimate-time > li > span:first-child { hyphens: auto; }
 
 .client-proposal { display: grid; gap: var(--space-12); max-width: 54rem; padding: var(--space-12); border: var(--border-width) solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--bg-surface); line-height: var(--leading-prose); overflow-wrap: anywhere; }
 .client-proposal :is(h1, h2, h3, p, ul, table) { margin: 0; }
