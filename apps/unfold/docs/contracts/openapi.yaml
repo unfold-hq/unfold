@@ -12634,7 +12634,7 @@ components:
     EstimateOffer:
       type: object
       description: 'What the client sees. It carries no hours, rate or Story figures.'
-      required: [name, client, purpose, core, amountCents, includes, weeks, startOn, endsOn, parts, unseen, mostUnseen, later, excludes, assumes, open]
+      required: [name, client, purpose, core, amountCents, includes, weeks, startOn, endsOn, parts, unseen, mostUnseen, later, postponed, excludes, assumes, open]
       properties:
         name: { type: string }
         client: { type: string }
@@ -12646,7 +12646,8 @@ components:
         includes: { type: array, description: 'The work around the building that is in the amount.', items: { type: string } }
         unseen: { type: array, description: 'What the client gets that no screen shows.', items: { type: string } }
         mostUnseen: { type: boolean, description: 'Whether work that no screen shows is more than half of it.' }
-        later: { type: array, description: 'What was set aside for a later version or left out of the amount.', items: { type: object, required: [what, why], properties: { what: { type: string }, why: { type: string } } } }
+        later: { type: array, deprecated: true, description: 'What was set aside for a later version or left out of the amount. `postponed` also says why.', items: { type: string } }
+        postponed: { type: array, description: 'What was set aside for a later version or left out of the amount, and why when somebody said so.', items: { type: object, required: [what, why], properties: { what: { type: string }, why: { type: string } } } }
         amountCents: { type: [object, 'null'], description: 'One amount when low and high are equal. Null while no Story is settled.', required: [low, high], properties: { low: { type: integer }, high: { type: integer } } }
         parts: { type: array, items: { type: object, required: [title, outcome, from, to, screens], properties: { title: { type: string }, outcome: { type: string }, from: { type: [integer, 'null'] }, to: { type: [integer, 'null'] }, screens: { type: array, items: { type: object, required: [name, gives], properties: { name: { type: string }, gives: { type: array, items: { type: string } } } } } } } }
         assumes: { type: array, items: { type: object, required: [ask, answer], properties: { ask: { type: string }, answer: { type: string } } } }

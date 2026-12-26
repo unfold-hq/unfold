@@ -45,11 +45,11 @@ export function clientSide(offer, payback, language) {
   const { say, language: lang, amount, amountLabel, noAmount, terms, time, timeNote, earned, buys, unseen, when } = proposal(offer, payback, language);
   const list = entries => `<ul>${entries.map(entry => `<li>${entry}</li>`).join('')}</ul>`;
   const partOf = part => `<li><header><h3>${escape(part.title)}</h3>${part.from ? `<span class="meta">${escape(when(part))}</span>` : ''}</header><p>${escape(part.outcome)}</p>${part.screens.length ? `<ul class="client-proposal-screens">${part.screens.map(screen => `<li><strong>${escape(screen.name)}</strong><span>${escape(screen.gives.join(' '))}</span></li>`).join('')}</ul>` : ''}</li>`;
-  const reasons = offer.later.some(entry => entry.why);
+  const reasons = offer.postponed.some(entry => entry.why);
   const chapters = [
     [say.summary, offer.purpose || offer.core.length ? `${offer.purpose ? `<p>${escape(offer.purpose)}</p>` : ''}${offer.core.length ? list(offer.core.map(escape)) : ''}` : ''],
     [buys, offer.parts.length ? `<ul class="client-proposal-parts">${offer.parts.map(partOf).join('')}</ul>${offer.unseen.length ? `<div class="client-proposal-unseen"><h3>${escape(unseen)}</h3>${list(offer.unseen.map(escape))}</div>` : ''}` : ''],
-    [say.later, offer.later.length ? reasons ? `<table><thead><tr><th scope="col">${say.what}</th><th scope="col">${say.why}</th></tr></thead><tbody>${offer.later.map(entry => `<tr><th scope="row">${escape(entry.what)}</th><td>${escape(entry.why)}</td></tr>`).join('')}</tbody></table>` : list(offer.later.map(entry => escape(entry.what))) : ''],
+    [say.later, offer.postponed.length ? reasons ? `<table><thead><tr><th scope="col">${say.what}</th><th scope="col">${say.why}</th></tr></thead><tbody>${offer.postponed.map(entry => `<tr><th scope="row">${escape(entry.what)}</th><td>${escape(entry.why)}</td></tr>`).join('')}</tbody></table>` : list(offer.postponed.map(entry => escape(entry.what))) : ''],
     [say.out, offer.excludes.length ? list(offer.excludes.map(escape)) : ''],
     [say.assumes, offer.assumes.length ? list(offer.assumes.map(entry => `${escape(entry.ask)} <strong>${escape(entry.answer)}</strong>`)) : ''],
     [say.open, offer.open.length ? `<p>${say.answers}</p>${list(offer.open.map(escape))}` : ''],
@@ -67,6 +67,6 @@ export function offerText(offer, payback, language) {
   return `${[
     offer.name, offer.purpose, amount ? `${amountLabel}: ${amount} ${say.without}. ${terms}` : noAmount, time ? `${say.ready}: ${time}${timeNote ? `, ${timeNote}` : ''}.` : '', earned,
     list(buys, offer.parts.flatMap(part => [`${part.title}: ${part.outcome}`, ...part.screens.map(screen => `  ${screen.name}: ${screen.gives.join(' ')}`)])), list(unseen, offer.unseen),
-    list(say.later, offer.later.map(({ what, why }) => why ? `${what}: ${why}` : what)), list(say.out, offer.excludes), list(say.assumes, offer.assumes.map(entry => `${entry.ask} ${entry.answer}`)), list(say.open, offer.open), amount ? say.ask : '',
+    list(say.later, offer.postponed.map(({ what, why }) => why ? `${what}: ${why}` : what)), list(say.out, offer.excludes), list(say.assumes, offer.assumes.map(entry => `${entry.ask} ${entry.answer}`)), list(say.open, offer.open), amount ? say.ask : '',
   ].filter(Boolean).join('\n\n')}\n`;
 }

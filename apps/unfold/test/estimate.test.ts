@@ -117,15 +117,16 @@ test('the client finds back the screens of the prototype and what no screen show
   assert.deepEqual(shown.parts.map(part => part.screens), [[{ name: 'Orders', gives: ['No order gets lost'] }], [{ name: 'Invoices', gives: [] }]]);
   assert.deepEqual(shown.unseen, ['A link to the books']);
   assert.equal(shown.mostUnseen, false);
-  assert.deepEqual(shown.later, [{ what: 'Portal', why: 'A next phase' }]);
+  assert.deepEqual(shown.postponed, [{ what: 'Portal', why: 'A next phase' }]);
+  assert.deepEqual(shown.later, ['Portal']);
   assert.deepEqual(shown.core, ['Every order arrives']);
 });
 
 test('what somebody leaves out of the amount moves to later, and the summary does not promise it', () => {
   const asked = sheet(shownWork, { essence }), without = (dropped: string[]) => offer(asked, estimate(asked, calibration, terms({ dropped })), terms({ dropped }));
-  assert.deepEqual(without(['st-4']).later.map(one => one.what), ['Portal', 'Invoices']);
+  assert.deepEqual(without(['st-4']).later, ['Portal', 'Invoices']);
   assert.deepEqual(without(['st-4']).core, ['Every order arrives']);
-  assert.deepEqual(without(['st-1']).later.map(one => one.what), ['Portal', 'Orders']);
+  assert.deepEqual(without(['st-1']).later, ['Portal', 'Orders']);
   assert.deepEqual(without(['st-1']).core, []);
   assert.equal(without(['st-1']).mostUnseen, true);
 });
