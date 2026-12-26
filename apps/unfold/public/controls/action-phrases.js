@@ -28,6 +28,8 @@ const phrases = [
   ['PATCH', `refinements/${id}/stories/${id}`, 'changed a story'],
   ['POST', `refinements/${id}/stories/${id}/revise`, 'had a story changed'],
   ['POST', `refinements/${id}/stories/${id}/work`, 'linked a story to its work'],
+  ['POST', `refinements/${id}/board`, 'put stories on a board'],
+  ['DELETE', `refinements/${id}/board`, 'forgot the tickets of stories'],
   ['PATCH', `refinements/${id}/estimate`, 'changed what an estimate stands on'],
   ['PUT', `estimate-rules/${id}`, 'set how amounts are estimated'],
   ['DELETE', `estimate-rules/${id}`, 'removed how amounts are estimated'],

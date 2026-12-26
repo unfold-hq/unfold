@@ -80,11 +80,24 @@ When you change an answer later, the Stories that lean on it are marked. **Bring
 
 - [What it costs](estimates.md) is in the next tab, from your own finished work.
 - **Start work** on an approved Story opens the start of a Work Item with its text.
-- Download the Stories as Markdown or CSV for a tracker.
+- [Put them on your board](#put-the-stories-on-your-board) as ClickUp tickets, or download them as Markdown or CSV for another tracker.
+
+## Put the Stories on your board
+
+**Tickets** makes one ClickUp task per approved Story, with your own [linked ClickUp account](task-connections.md).
+
+1. Choose the List. You see what your account sees, also Lists that no Team of agents reads.
+2. Choose what is the same on every ticket: the type of ticket and one value for each choice field. A number field can take the place in the build order. Fields the List requires come first; Unfold names the ones it cannot fill in.
+3. Take the tick off Stories that should wait. The list says so when a Story that goes along needs one that stays behind.
+4. Read what the first ticket will say, and press **Make 12 tickets**.
+
+Each ticket holds the text of the Story with its checks as a list, its open questions, its source in the prototype and a link back. It gets the usual hours from the [estimate](estimates.md) when there is one, never an amount, and it waits on the tickets it depends on. It starts in the first status and nobody is assigned, because assigning can start an agent.
+
+A Story never gets a second ticket. When ClickUp stops halfway, press the button again and Unfold goes on with the rest. A Story that changes later says **Changed since its ticket**; the ticket itself stays as it is. When you removed the tickets in ClickUp, **Start over** lets every Story get a new one.
 
 When Unfold restarts while a model is reading or writing, it goes on by itself and the page says so. It asks only about the parts it had not finished. After three restarts during the same work it stops and waits for you.
 
-When the model is busy, fails or cannot be reached, Unfold asks the same question again after a few seconds, at most twice, before it tells you. A gateway with a spending limit sets money aside for every answer that is still being written. When it refuses for money while other answers run, Unfold waits until one is done and asks again. It says the money is used up only when nothing runs and the gateway refuses twice. What was read and written stays, and **Go on** works again once there is room.
+When the model fails or cannot be reached, Unfold asks the same question again after a few seconds, at most twice, before it tells you. When the model takes no more questions at once, because several people read at the same time or `parallel` is set higher than the key allows, a question waits its turn. Unfold waits about a minute at a time and says the model is busy only after the third refusal with nothing running. A gateway with a spending limit sets money aside for every answer that is still being written. When it refuses for money while other answers run, Unfold waits until one is done and asks again. It says the money is used up only when nothing runs and the gateway refuses twice. What was read and written stays, and **Go on** works again once there is room.
 
 A model that refuses a PDF gets its text instead, taken out by Unfold. A picture it refuses is named on the page as not read.
 

@@ -344,6 +344,7 @@ test('the log says why the gateway refused, without the key and without the mate
   assert.equal(said('temperature is not supported for the-secret-key'), 'temperature is not supported for [redacted]');
   assert.doesNotMatch(said('invalid input: said the hours go to the ledger every night'), /ledger/);
   assert.equal(loggedReason('upstream says no', { parts }, []), 'upstream says no');
+  assert.equal(said(`busy for key ${'0a'.repeat(32)} now`), 'busy for key [left out] now');
 });
 
 test('the Stories follow the language of what was said, until a person chooses', async t => {
@@ -704,6 +705,33 @@ test('twelve questions at once get through a gateway that has room for two, even
   assert(calls < 40, String(calls));
 });
 
+test('a model that takes two questions at once answers all twelve, and rests as long as it asks', async () => {
+  let out = 0, refused = 0;
+  const busy = (header?: string) => new Response('{"error":{"message":"Max parallel requests reached for key 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}}', { status: 429, headers: header ? { 'retry-after': header } : {} });
+  const answer = () => Response.json({ choices: [{ message: { content: '{"missing":[]}' }, finish_reason: 'stop' }] });
+  const narrow: typeof fetch = async () => {
+    if (out >= 2) { refused += 1; return busy('60'); }
+    out += 1;
+    await new Promise(resolve => setTimeout(resolve, 20));
+    out -= 1;
+    return answer();
+  };
+  const question = { name: 'joining', system: '', parts: [{ text: 'x' }], schema: {} };
+  const shared = new StructuredModel(settings('http://model.example'), { waits: [1, 1], fetch: narrow });
+  assert.equal((await Promise.all(Array.from({ length: 12 }, () => shared.ask({ ...question })))).length, 12);
+  assert(refused >= 10, String(refused));
+  let calls = 0;
+  const times: number[] = [];
+  const resting = new StructuredModel(settings('http://model.example'), { waits: [1, 1], fetch: async () => { calls += 1; times.push(Date.now()); return calls === 1 ? busy('0.2') : answer(); } });
+  await resting.ask({ ...question });
+  assert(times[1] - times[0] >= 190, String(times[1] - times[0]));
+  calls = 0;
+  const never = new StructuredModel(settings('http://model.example'), { waits: [1, 1], fetch: async () => { calls += 1; return busy(); } });
+  const all = await Promise.allSettled(Array.from({ length: 6 }, () => never.ask({ ...question })));
+  assert(all.every(result => result.status === 'rejected' && result.reason.code === 'rate_limited'));
+  assert(calls <= 36, String(calls));
+});
+
 test('a question with a PDF that a gateway refuses in its own words counts as a refused file', async () => {
   const parts = [{ text: 'x' }, { pdf: { name: 'a.pdf', content: Buffer.from('%PDF') } }];
   const answering = (status: number, message: string, count = { calls: 0 }) => ({ count, model: new StructuredModel(settings('http://model.example'), { waits: [1, 1], fetch: async () => { count.calls += 1; return Response.json({ error: { message } }, { status }); } }) });
@@ -714,6 +742,17 @@ test('a question with a PDF that a gateway refuses in its own words counts as a 
   await assert.rejects(ask(broken.model), { code: 'file_refused' });
   assert.equal(broken.count.calls, 3, 'a failure that may pass is tried again first');
   await assert.rejects(ask(answering(400, 'Failed to deserialize').model, [{ text: 'x' }]), { code: 'refused' });
+});
+
+test('what is set aside says what comes instead only when that rests on what stays', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  const before = plannerAnswers.essence;
+  model.answers.essence = asked => ({ ...before(asked) as object, setAside: [{ what: 'Route map', why: 'For later', instead: 'The planner sees every visit in a list', evidence: [] }, { what: 'Weather', why: 'Nobody asked', instead: 'Customers call us', evidence: [] }, { what: 'Dark mode', why: 'Decoration', instead: '', evidence: [] }] });
+  await call('POST', `/${id}/read`);
+  const { essence } = await rested(id);
+  assert.deepEqual(essence!.setAside.map(entry => entry.instead), ['The planner sees every visit in a list', undefined, undefined]);
 });
 
 test('a question asks for the room it needs, and for all of it when the answer was cut off', async () => {
