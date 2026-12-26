@@ -19,7 +19,7 @@ export type Transport = (url: URL, headers: Record<string, string>, body: Buffer
 export type ChannelAnswer = { status: number; body: unknown };
 /** An unauthenticated request to a channel's public route under `/api/notifications/channels/<id>/`: its headers and raw body. */
 export type PublicRequest = { method: string; rest: string[]; headers: Record<string, string | string[] | undefined>; rawBody: Buffer; at: string };
-/** What a channel's public route may ask of Unfold: whether notifications and the channel's flag are on for a person. */
+/** What a channel's public route may ask of Unfold: whether a person may use the channel. */
 export type PublicContext = { allowed: (userId: string) => Promise<boolean> };
 
 /**
@@ -33,7 +33,7 @@ export interface NotificationChannel {
   readonly label: string;
   /** Whether the deployment configured this channel, so people can choose it. */
   available(): boolean;
-  /** What an administrator does to offer a channel that is not available. */
+  /** What an administrator does to offer a channel that is not available. A channel without it is not listed until it is configured. */
   readonly missing?: string;
   /** Called when a person turns the channel on, to create a target that needs no browser, such as an ntfy topic. */
   enable(userId: string, at: string): void;
@@ -45,7 +45,7 @@ export interface NotificationChannel {
   describe(userId: string): Record<string, unknown>;
   /** Answers the channel's own routes, such as subscribing a browser. */
   route?(userId: string, method: string, rest: string[], readBody: () => Promise<unknown>, at: string): Promise<ChannelAnswer>;
-  /** The feature flag that must be on for a person, besides `notifications.push`, before they may use this channel. */
+  /** The feature flag that must be on for a person before they may use this channel. */
   readonly flag?: string;
   /** Answers a request the channel's provider sends without an Unfold sign-in, such as a signed Slack interaction. */
   publicRoute?(request: PublicRequest, context: PublicContext): Promise<ChannelAnswer>;

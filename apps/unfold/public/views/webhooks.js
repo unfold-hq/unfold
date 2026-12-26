@@ -55,8 +55,8 @@ function subscriptionRow(subscription) {
 }
 
 function createForm(data) {
-  const tenants = data.tenants.filter(entry => entry.enabled);
-  if (!tenants.length) return callout({ tone: 'neutral', title: 'Webhooks are off', body: '<p>Turn on the <code>events.webhooks</code> flag for your Tenant on the <a href="#settings/labs">Labs</a> page, then come back to add a receiver.</p>' });
+  const { tenants } = data;
+  if (!tenants.length) return '';
   const types = data.eventTypes.map((type, index) => `<label class="flag-check"><input type="checkbox" name="types" value="${escape(type.type)}"${index < 1 ? ' checked' : ''}><span><code>${escape(type.type.replace('dev.unfold.', ''))}</code> ${escape(type.summary)}</span></label>`).join('');
   const tenantField = tenants.length > 1 ? `<div class="field"><label class="field-label" for="webhook-tenant">Tenant</label><select id="webhook-tenant" name="tenant">${tenants.map(entry => `<option value="${escape(entry.tenant)}">${escape(entry.tenant)}</option>`).join('')}</select></div>` : `<input type="hidden" name="tenant" value="${escape(tenants[0].tenant)}">`;
   const body = `<form class="settings-form" data-form="webhook-create" novalidate>

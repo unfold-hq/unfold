@@ -141,7 +141,6 @@ model {
         metadata {
           certainty 'implemented'
           source 'unfold:apps/unfold/src/billing.ts#consider'
-          behind 'billing.export'
         }
       }
 
@@ -155,7 +154,6 @@ model {
           certainty 'observed'
           source 'unfold:apps/unfold/src/billing.ts#attempt'
           test 'unfold:apps/unfold/test/billing.test.ts#"a send whose lease runs out is never repeated: the job is dead-lettered and a restart marks the line uncertain"'
-          behind 'billing.export'
         }
       }
 
@@ -165,7 +163,6 @@ model {
           certainty 'observed'
           source 'unfold:apps/unfold/src/billing.ts#reverse'
           test 'unfold:apps/unfold/test/billing.test.ts#"a Reversal within 14 days writes one credit line; a line never sent is cancelled; late or repeated Reversals are refused"'
-          behind 'billing.export'
         }
       }
 

@@ -59,18 +59,12 @@ with the Tenant's id. Installation-wide rows SHALL go with `default` only.
 
 ### Requirement: Running an export
 
-Only an administrator signed in through the browser, with the
-`tenant.export` flag on, SHALL start, list, read, download or delete an
+Only an administrator signed in through the browser SHALL start, list, read, download or delete an
 export, and starting one MUST repeat the Tenant id as a confirmation. The
 export SHALL run in the background, one at a time, from a read-only snapshot,
 streaming rows so memory stays bounded. A finished bundle SHALL expire 24
 hours after it finished. Every start, download and deletion MUST be logged
 and kept as an Action Record.
-
-#### Scenario: The flag is off
-
-- **WHEN** an administrator starts an export with the flag off
-- **THEN** Unfold answers 403 `tenant_export_off` and exports nothing
 
 #### Scenario: A large Tenant
 

@@ -39,8 +39,8 @@ export async function identityBench(t: test.TestContext, options: { scim?: boole
   const server = await application('live', config => {
     config.baseUrl = undefined;
     config.auth.oidc = { issuer: idp.issuer, clientId: 'unfold', scopes: ['openid', 'email', 'profile'], displayName: 'Authentik', roleClaim: 'unfold_role', groupsClaim: 'groups', roles: { admin: ['unfold-admins'], operator: ['unfold-operators'], viewer: ['unfold-viewers'] } };
-    config.identity = { scim: { tokenEnv: 'UNFOLD_SCIM_TEST_TOKEN', linkBy: options.linkBy ?? 'externalId', ...(options.userIdClaim ? { userIdClaim: options.userIdClaim } : {}) }, sharedSignals: { audience, maxAgeHours: 24, transmitters: [{ name: 'test-idp', issuer: sender.issuer, jwksUri: sender.jwksUri }] } };
-    config.flags = { document: { flags: { 'identity.scim': { defaultVariant: options.scim === false ? 'off' : 'on' }, 'identity.shared-signals': { defaultVariant: options.signals === false ? 'off' : 'on' } } }, unknown: [] };
+    config.identity = { ...(options.scim === false ? {} : { scim: { tokenEnv: 'UNFOLD_SCIM_TEST_TOKEN', linkBy: options.linkBy ?? 'externalId', ...(options.userIdClaim ? { userIdClaim: options.userIdClaim } : {}) } }), sharedSignals: { audience, maxAgeHours: 24, transmitters: [{ name: 'test-idp', issuer: sender.issuer, jwksUri: sender.jwksUri }] } };
+    config.flags = { document: { flags: { 'identity.shared-signals': { defaultVariant: options.signals === false ? 'off' : 'on' } } }, unknown: [] };
     options.configure?.(config);
   });
   t.after(async () => { await server.close(); await idp.close(); await sender.close(); });

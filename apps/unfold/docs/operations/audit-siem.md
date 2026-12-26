@@ -158,19 +158,13 @@ Checkpoints older than the retention anchor are counted in `pruned` and not comp
 
 Without Unfold, check a downloaded checkpoint with OpenBao (`bao write transit/verify/unfold-audit input=<base64 of the JCS payload> signature=<signature>`), or with the key's public half from `bao read transit/keys/unfold-audit` and any Ed25519 library, then compare `head_hash` with the record of that sequence in your exported NDJSON.
 
-## Turn export on
+## Export
 
-Export is the `audit.export` flag ([feature flags](feature-flags.md)), off by default and evaluated per Tenant: the context carries `tenantId` and the targeting key `tenant:<id>`. To turn it on for one Tenant:
-
-```json
-{ "flags": { "audit.export": { "defaultVariant": "off", "targeting": { "if": [{ "===": [{ "var": "tenantId" }, "default"] }, "on", null] } } } }
-```
-
-Recording, retention and verification run whatever the flag says. With the flag on, two ways out exist, and you can use both.
+Two ways out exist, and you can use both. Recording, retention and verification run whether or not you use either.
 
 ### OTLP logs
 
-Set `UNFOLD_AUDIT_OTLP_URL`. About a second after a new record, and every hour, Unfold sends each enabled Tenant's records it has not sent yet, oldest first, 200 per request. One log record per OCSF event: the event as JSON in `body`, and the attributes `event.name` `unfold.audit`, `ocsf.version`, `ocsf.class_uid`, `ocsf.activity_id`, `ocsf.type_uid`, `unfold.tenant`, `unfold.audit.sequence` and `unfold.audit.hash`. The scope is `unfold.audit` and the service `unfold`. A batch the collector refuses stays stored and is sent again from the last accepted record; a failure is logged once an hour as `audit.export_failed`.
+Set `UNFOLD_AUDIT_OTLP_URL`. About a second after a new record, and every hour, Unfold sends each Tenant's records it has not sent yet, oldest first, 200 per request. One log record per OCSF event: the event as JSON in `body`, and the attributes `event.name` `unfold.audit`, `ocsf.version`, `ocsf.class_uid`, `ocsf.activity_id`, `ocsf.type_uid`, `unfold.tenant`, `unfold.audit.sequence` and `unfold.audit.hash`. The scope is `unfold.audit` and the service `unfold`. A batch the collector refuses stays stored and is sent again from the last accepted record; a failure is logged once an hour as `audit.export_failed`.
 
 ### NDJSON from the API
 

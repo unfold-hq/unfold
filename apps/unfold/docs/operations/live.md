@@ -293,7 +293,7 @@ When the decider stops answering, nobody would notice: no notice looks the same 
 
 ## Off-course alerts
 
-With the `runs.course-alerts` flag on for a Team, which it is by default, the server looks at the Team's running Runs once a minute and calls a person when an agent goes off course ([ADR 0081](../adrs/0081-a-running-agent-that-goes-off-course-calls-a-person.md), [`src/run-health/alerts.ts`](../../src/run-health/alerts.ts)). It needs no configuration and calls no model.
+The server looks at the running Runs of every Team once a minute and calls a person when an agent goes off course ([ADR 0081](../adrs/0081-a-running-agent-that-goes-off-course-calls-a-person.md), [`src/run-health/alerts.ts`](../../src/run-health/alerts.ts)). It needs no configuration and calls no model.
 
 * The look lists Ploeg's running Runs with the operator credential, reads the new part of each transcript, at most four at once, and works out the course. Work Items the flag leaves out are not read.
 * What calls a person is a fixed list of nine problems in [`public/core/course-alert.js`](../../public/core/course-alert.js). Three of them, off the brief, already done and asking for a person, need the [decider](#decider-tripwire) with `runs.progress-checks` on.

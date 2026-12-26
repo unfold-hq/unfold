@@ -14,7 +14,7 @@ export type TriggerSpec = { id: TriggerId; label: string; detectedFrom: string; 
 export const triggers: readonly TriggerSpec[] = [
   { id: 'needs_you', label: 'A Work Item needs you', detectedFrom: 'Ploeg audit actions work_item.needs_human and work_item.stale' },
   { id: 'question', label: 'A question or tool permission waits for you', detectedFrom: 'work_item.needs_human after a Shift closed question_for_person or with a question from Ploeg\'s check before the first Run, and a pending tool-permission request in your own agent session' },
-  { id: 'off_course', label: 'A running agent goes off course', detectedFrom: 'the course of every running Run, which Unfold reads once a minute while runs.course-alerts is on for its Team' },
+  { id: 'off_course', label: 'A running agent goes off course', detectedFrom: 'the course of every running Run, which Unfold reads once a minute' },
   { id: 'review', label: 'A pull request is ready for review', detectedFrom: 'Ploeg audit action work_item.awaiting_review' },
   { id: 'sign_off', label: 'A Client Sign-off was recorded', detectedFrom: 'Unfold\'s Client Sign-off store' },
   { id: 'budget', label: 'A Work Item crossed a budget threshold', detectedFrom: 'the latest Shift\'s spent and held share of its budget after each Run\'s outcome' },

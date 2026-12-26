@@ -321,18 +321,12 @@ test('a large export streams rows to disk with bounded memory and keeps the even
   assert.ok(ticks > 5, `the event loop ran ${ticks} timer ticks during the export`);
 });
 
-test('administrators export a Tenant through the API once the flag is on, and every step is audited', async t => {
+test('administrators export a Tenant through the API and every step is audited', async t => {
   const app = await application('live');
   t.after(() => app.close());
   const admin = await login(app.url);
   app.app.store.addUser({ id: 'operator-otto', name: 'otto@example.test', role: 'operator', passwordHash: await hashPassword('operator-password-1414') });
   const operator = await login(app.url, 'otto@example.test', 'operator-password-1414');
-
-  const off = await request(app.url, '/api/admin/tenant-exports', { method: 'POST', cookie: admin.cookie, body: { tenant: 'default', confirm: 'default' } });
-  assert.equal(off.status, 403, off.text);
-  assert.equal(off.body.error.code, 'tenant_export_off');
-  const on = await request(app.url, '/api/admin/flags/tenant.export/override', { method: 'PUT', cookie: admin.cookie, body: { variant: 'on', reason: 'leaving test' } });
-  assert.equal(on.status, 200, on.text);
 
   assert.equal((await request(app.url, '/api/admin/tenant-exports', { method: 'POST', cookie: operator.cookie, body: { confirm: 'default' } })).status, 403);
   assert.equal((await request(app.url, '/api/admin/tenant-exports', { method: 'POST', cookie: admin.cookie, body: {} })).body.error.code, 'tenant_export_confirm');

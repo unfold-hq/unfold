@@ -139,7 +139,6 @@ function render() {
   let content;
   if (view.error && !data) content = failureCallout({ title: 'Could not read your notifications', failure: view.error, action: 'notify-retry' });
   else if (!data) content = `<section class="card settings-card" aria-busy="true">${skeleton({ rows: 3 })}</section>`;
-  else if (!data.enabled) content = `<section class="card settings-card">${emptyState({ icon: 'bell', title: 'Notifications are off for you', body: 'An administrator turned them off with the notifications.push flag. Ask them to turn it on for you.', compact: true })}</section>`;
   else {
     const demo = data.demo ? callout({ tone: 'neutral', title: 'This is the demo', body: '<p>The demo saves your choices but sends no notifications.</p>' }) : '';
     const noTeam = data.readsNoTeam ? callout({ tone: 'attention', title: 'You are in no Team yet, so you get no notices about work', body: `<p>Notices about work go to the people in its Team. Ask ${escape(administrator())} to add you to one. What you choose here is kept and starts working then.</p>` }) : '';

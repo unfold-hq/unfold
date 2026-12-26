@@ -5,7 +5,7 @@ import type { PersonProof } from '../person-proof.ts';
 import type { AppConfig } from '../types.ts';
 import { recordedInputs, type ActionTarget } from '../action-records.ts';
 import { subjectUserId } from '../oidc.ts';
-import { defaultTenant, membershipsFromGroups, type Membership } from '../tenancy.ts';
+import { membershipsFromGroups, type Membership } from '../tenancy.ts';
 import { identityAccounts, type IdentityAccounts, type ScimScope, type ScimUserRecord } from './accounts.ts';
 import { Revocation, type AgentsWindowTokens, type RevocationCounts } from './revocation.ts';
 import { ScimService, disabledBy, scimBase, signInMemberships, type ScimEffect, type ScimTarget } from './scim.ts';
@@ -19,11 +19,8 @@ export type LifecycleDependencies = {
   auth: Auth;
   agentHost?: AgentsWindowTokens;
   proof?: PersonProof;
-  /**
-   * Whether a flag is on for a Tenant, the default Tenant when none is named: `identity.scim` and
-   * `identity.shared-signals` turn each part on, both off by default. A Tenant's SCIM token asks for its own Tenant.
-   */
-  enabled(flag: string, tenant?: string): Promise<boolean>;
+  /** Whether the `identity.shared-signals` flag, off by default, is on. */
+  signalsEnabled(): Promise<boolean>;
   fetch?: typeof fetch;
 };
 
@@ -66,12 +63,11 @@ export class IdentityLifecycle {
   /** Whether `path` is one this module serves. */
   handles(path: string): boolean { return path === scimBase || path.startsWith(`${scimBase}/`) || path === sharedSignalsPath; }
 
-  /** Serves a SCIM or Shared Signals request. Either part answers 404 while it is unconfigured or its flag is off. */
+  /** Serves a SCIM or Shared Signals request. Either part answers 404 while it is unconfigured, and Shared Signals also while its flag is off. */
   async handle(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
     if (url.pathname === sharedSignalsPath) return this.receive(req, res);
     if (!this.scim) return notFound(res, 'application/scim+json');
     const caller = this.scim.authenticate(req);
-    if (!await this.deps.enabled('identity.scim', caller?.tenant ?? defaultTenant)) return notFound(res, 'application/scim+json');
     let target: ScimTarget | undefined;
     res.once('finish', () => this.record(scimActor(caller?.tenant ?? null), `${req.method ?? 'GET'} ${scimBase}${routeShape(url.pathname.slice(scimBase.length))}`, req.method ?? 'GET', target ? { kind: target.kind, id: target.id } : null, { ...(url.search ? { query: Object.fromEntries(url.searchParams) } : {}) }, res.statusCode, req.method !== 'GET'));
     await this.scim.handle(req, res, url, caller, value => { target = value; });
@@ -157,7 +153,7 @@ export class IdentityLifecycle {
   }
 
   private async receive(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    if (!this.verifier || !await this.deps.enabled('identity.shared-signals')) return notFound(res, 'application/json');
+    if (!this.verifier || !await this.deps.signalsEnabled()) return notFound(res, 'application/json');
     if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(); return; }
     let verified: VerifiedSet;
     try {

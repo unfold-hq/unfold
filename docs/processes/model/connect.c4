@@ -106,7 +106,6 @@ model {
           certainty 'observed'
           source 'unfold:apps/unfold/src/forge-connections.ts#register'
           test 'unfold:apps/unfold/test/connect-github.test.ts#"an Admin creates the App, installs it and registers a repository; Ploeg gets every code and Unfold keeps none"'
-          changes-with 'repositories.stored'
         }
       }
 

@@ -10,7 +10,7 @@ verified_by: "On 2026-12-25 the notices that do not arrive with src/notify/arriv
 
 Unfold can tell people when something waits for them, while Unfold is closed. It sends from the server over two open channels you can host yourself, [ntfy](https://docs.ntfy.sh/) and Web Push ([RFC 8030](https://www.rfc-editor.org/rfc/rfc8030), encrypted with [RFC 8291](https://www.rfc-editor.org/rfc/rfc8291) and signed with [VAPID, RFC 8292](https://www.rfc-editor.org/rfc/rfc8292)), and over the two chat tools agencies and their clients already use: [Slack](#slack) and [Microsoft Teams](#microsoft-teams). This builds the notifier of [system ADR-0026](../../../../docs/adr/adr-0026-unfold-is-an-installable-web-app-that-notifies-from-the-server.md), which is still proposed.
 
-The `notifications.push` [feature flag](feature-flags.md) is on for everyone by default, so every person can choose how to be told, but nobody gets anything until they choose a channel under **Settings › Notifications** or accept the offer on Now ([below](#the-offer-on-now)). An administrator can still turn the flag off for some or all people. With a channel chosen, notices about work they handed off and about what they reported are on until they turn them off; every other moment is off until they choose it. Slack and Teams each have one more flag, `notifications.slack` and `notifications.teams`, also off for everyone.
+Every person can choose how to be told, but nobody gets anything until they choose a channel under **Settings › Notifications** or accept the offer on Now ([below](#the-offer-on-now)). With a channel chosen, notices about work they handed off and about what they reported are on until they turn them off; every other moment is off until they choose it. Slack is there once it is [configured](#slack). Teams also needs the `notifications.teams` [feature flag](feature-flags.md), off for everyone.
 
 The page shows the four moments that ask something of a person already ticked for whoever chose nothing yet: a Work Item needs you, a question or tool permission waits for you, a running agent goes off course, and a pull request is ready for review. An administrator also finds **Agents stop starting, a connection breaks, backups stop, or somebody changed the audit trail** ticked. Saving a channel turns them on; untick what you do not want.
 
@@ -204,8 +204,6 @@ extraEnv:
 
 Unfold masks the ntfy token and the VAPID private key wherever it masks its other configured secrets.
 
-The flag is on for everyone by default. To keep notifications to some people, target it, for example `{"flags": {"notifications.push": {"targeting": {"if": [{"in": [{"var": "role"}, ["admin", "operator"]]}, "on", "off"]}}}}`, or set its `defaultVariant` to `off` to turn it off for everyone.
-
 ## Self-host ntfy
 
 ntfy is one Go binary or container (`binwiederhier/ntfy`, command `serve`). Behind your reverse proxy, a `server.yml` that keeps topics private looks like this:
@@ -368,8 +366,6 @@ Then **Install to Workspace**. Installing runs Slack's OAuth v2 flow for you and
 | `slack.apiUrl` | Optional, default `https://slack.com/api`. Only tests change it |
 
 Put both values in the `unfold-notifications` Secret next to the others and pass them with `extraEnv`, as above. Unfold masks the bot token and the signing secret wherever it masks its other secrets. The demo refuses a `notifications.slack` block, because every demo visitor is an administrator.
-
-Turn `notifications.slack` on for the people who may use it, the same way as `notifications.push`.
 
 ### Link a Slack account
 

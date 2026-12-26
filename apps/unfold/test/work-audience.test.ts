@@ -14,7 +14,7 @@ function fixture({ demo = false, off = [] }: { demo?: boolean; off?: string[] } 
   const store = new Store(':memory:');
   const settings = notificationSettings({ ntfy: { server: 'https://ntfy.example.org' } });
   const channel = new NtfyChannel(new NotifyStore(store), settings.ntfy, async () => ({ status: 200 }), {});
-  const notify = new Notifications(store, { settings, demo, baseUrl: 'https://unfold.example.org', clock: () => Date.parse(at), enabled: async user => !off.includes(user.id), canRead: () => true, ploeg: {} as NotifyPloeg, channels: [channel] });
+  const notify = new Notifications(store, { settings, demo, baseUrl: 'https://unfold.example.org', clock: () => Date.parse(at), canRead: () => true, ploeg: {} as NotifyPloeg, channels: [channel] });
   const person = (id: string, name: string): User => { const entry: User = { id, name, role: 'operator' }; store.addUser({ ...entry, passwordHash: 'unused' }); return entry; };
   const choose = async (user: User, triggers: string[]) => assert.equal((await notify.route(user, 'PUT', '/api/me/notifications', async () => ({ channels: ['ntfy'], triggers }))).status, 200);
   const unsubscribe = (user: User) => { const kept = new NotifyStore(store); for (const target of kept.targets(user.id, 'ntfy')) kept.deleteTarget(target.id); };

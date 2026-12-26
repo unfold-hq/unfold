@@ -7,7 +7,6 @@ import { verifyExported } from '../src/audit/export.ts';
 import type { AppConfig } from '../src/types.ts';
 import { ocsfErrors } from './ocsf-schema.ts';
 
-const exportOn = (config: AppConfig) => { config.flags = { document: { flags: { 'audit.export': { defaultVariant: 'on' } } }, unknown: [] }; };
 
 async function lines(url: string, path: string, cookie: string) {
   const result = await request(url, path, { cookie });
@@ -24,7 +23,7 @@ function signIn(app: Awaited<ReturnType<typeof application>>, id: string, member
 }
 
 test('sign-ins, sign-outs, flag changes and Actions reach the audit as OCSF, read back as paged NDJSON that verifies', async t => {
-  const app = await application('live', exportOn);
+  const app = await application('live');
   t.after(() => app.close());
   assert.equal((await request(app.url, '/api/login', { method: 'POST', body: { name: 'admin', password: 'wrong-password-123456' } })).status, 401);
   const admin = await login(app.url);
@@ -65,8 +64,8 @@ test('sign-ins, sign-outs, flag changes and Actions reach the audit as OCSF, rea
   assert.deepEqual([verified.status, verified.body.ok, verified.body.tenant], [200, true, 'default']);
 });
 
-test('the admin audit API answers only an administrator of the Tenant asked for, and only with export on', async t => {
-  const app = await application('live', config => { config.flags = { document: { flags: { 'audit.export': { defaultVariant: 'off', targeting: { if: [{ '===': [{ var: 'tenantId' }, 'acme'] }, 'on', null] } } } }, unknown: [] }; });
+test('the admin audit API answers only an administrator of the Tenant asked for', async t => {
+  const app = await application('live');
   t.after(() => app.close());
   const admin = await login(app.url);
   app.app.store.addUser({ id: 'operator-otto', name: 'otto@example.test', role: 'operator', passwordHash: await hashPassword('operator-password-1414') });
@@ -75,9 +74,7 @@ test('the admin audit API answers only an administrator of the Tenant asked for,
   const both = signIn(app, 'both-admin', [{ kind: 'tenant', tenant: 'acme', role: 'admin' }, { kind: 'tenant', tenant: 'beta', role: 'developer' }, { kind: 'tenant', tenant: 'gamma', role: 'admin' }]);
 
   assert.equal((await request(app.url, '/api/admin/audit', { cookie: operator.cookie })).status, 403, 'an operator reads no audit');
-  const off = await request(app.url, '/api/admin/audit', { cookie: admin.cookie });
-  assert.deepEqual([off.status, off.body.error.code], [404, 'audit_export_off'], 'export is off for the default Tenant');
-  assert.equal((await request(app.url, '/api/admin/audit/verify', { cookie: admin.cookie })).body.ok, true, 'verification works with export off');
+  assert.equal((await request(app.url, '/api/admin/audit/verify', { cookie: admin.cookie })).body.ok, true);
   assert.equal((await request(app.url, '/api/admin/audit?tenant=default', { cookie: acme })).body.error.code, 'audit_tenant_forbidden');
   assert.equal((await request(app.url, '/api/admin/audit?tenant=acme', { cookie: admin.cookie })).status, 403, 'the default Tenant\'s administrator cannot read acme');
   assert.equal((await request(app.url, '/api/admin/audit', { cookie: both })).body.error.code, 'audit_tenant', 'two administered Tenants need a choice');
@@ -98,7 +95,7 @@ test('the admin audit API answers only an administrator of the Tenant asked for,
 
 test('the audit records the forwarded client as the source address only behind a trusted proxy', async t => {
   for (const [trusted, expected] of [[true, '203.0.113.9'], [false, '127.0.0.1']] as const) {
-    const app = await application('live', config => { exportOn(config); if (trusted) config.trustedProxies = ['127.0.0.1', '::1']; });
+    const app = await application('live', config => { if (trusted) config.trustedProxies = ['127.0.0.1', '::1']; });
     t.after(() => app.close());
     assert.equal((await request(app.url, '/api/login', { method: 'POST', headers: { 'x-forwarded-for': '203.0.113.9' }, body: { name: 'admin', password: 'wrong-password-123456' } })).status, 401);
     const admin = await login(app.url);
@@ -108,13 +105,13 @@ test('the audit records the forwarded client as the source address only behind a
 });
 
 test('an administrator single sign-on made from a role group checks and reads the audit, unless Tenant checks are on', async t => {
-  const open = await application('live', exportOn);
+  const open = await application('live');
   t.after(() => open.close());
   const checked = await request(open.url, '/api/admin/audit/verify', { cookie: signIn(open, 'sso-admin', []) });
   assert.deepEqual([checked.status, checked.body.ok, checked.body.tenant], [200, true, 'default'], checked.text);
   assert.equal((await lines(open.url, '/api/admin/audit', signIn(open, 'sso-admin-too', []))).result.status, 200);
 
-  const enforced = await application('live', config => { exportOn(config); config.tenancy = { enforce: true }; });
+  const enforced = await application('live', config => { config.tenancy = { enforce: true }; });
   t.after(() => enforced.close());
   const refused = await request(enforced.url, '/api/admin/audit/verify?tenant=default', { cookie: signIn(enforced, 'sso-admin', []) });
   assert.deepEqual([refused.status, refused.body.error.code], [403, 'audit_tenant_forbidden']);

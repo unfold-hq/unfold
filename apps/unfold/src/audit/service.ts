@@ -40,8 +40,6 @@ export type AuditTrailOptions = {
   store: Store;
   settings?: AuditConfig;
   config?: Pick<AppConfig, 'mode' | 'repositories' | 'taskSources' | 'auth' | 'trustedProxies' | 'tenancy'>;
-  /** Whether a Tenant's records may leave Unfold: the `audit.export` flag. Off when absent. */
-  exportEnabled?: (tenant: string) => Promise<boolean>;
   /** Runs retention and checkpoints at start and hourly, checks every chain a minute after start and daily, and sends to the OTLP endpoint after each record. */
   schedule?: boolean;
   fetch?: typeof fetch;
@@ -63,7 +61,7 @@ const personal = new Set<AuditFact['kind']>(['sign_in', 'sign_out', 'credential'
 /**
  * Unfold's security audit (system ADR-0050 rule 3, proposed): each security-relevant event becomes an OCSF 1.9.0
  * record appended to the hash chain of every Tenant it concerns, kept for the configured retention, and sent out as
- * OTLP logs or read as NDJSON only while the Tenant's `audit.export` flag is on.
+ * OTLP logs when an endpoint is configured, and readable as NDJSON by the Tenant's administrators.
  */
 export class AuditTrail {
   readonly chain: AuditChain;
@@ -72,7 +70,6 @@ export class AuditTrail {
   readonly checkpoints: AuditCheckpoints | undefined;
   private readonly store: Store;
   private readonly config: AuditTrailOptions['config'];
-  private readonly exportEnabled: (tenant: string) => Promise<boolean>;
   private readonly owner: (path: string) => string | undefined;
   private readonly now: () => Date;
   private readonly log: (line: string) => void;
@@ -92,11 +89,10 @@ export class AuditTrail {
     this.owner = options.owner ?? (() => undefined);
     this.chain = new AuditChain(options.store.db);
     this.retentionDays = options.settings?.retentionDays ?? defaultRetentionDays;
-    this.exportEnabled = options.exportEnabled ?? (async () => false);
     this.now = options.now ?? (() => new Date());
     this.log = options.log ?? (line => console.error(line));
     this.schedule = options.schedule === true;
-    this.exporter = options.settings?.otlp ? new AuditOtlpExporter({ chain: this.chain, target: options.settings.otlp, enabled: this.exportEnabled, environment: options.config?.mode ?? 'live', ...(options.fetch ? { fetch: options.fetch } : {}), warn: message => this.warn('audit.export_failed', message) }) : undefined;
+    this.exporter = options.settings?.otlp ? new AuditOtlpExporter({ chain: this.chain, target: options.settings.otlp, environment: options.config?.mode ?? 'live', ...(options.fetch ? { fetch: options.fetch } : {}), warn: message => this.warn('audit.export_failed', message) }) : undefined;
     const settings = options.settings;
     const signer = settings?.openbao ? new OpenBaoTransitSigner(settings.openbao, options.fetch ? { fetch: options.fetch } : {}) : undefined;
     const storage = settings?.checkpointStorage ? new ObjectStore(settings.checkpointStorage, { now: this.now, ...(options.fetch ? { fetch: options.fetch } : {}) }) : undefined;
@@ -340,7 +336,7 @@ export class AuditTrail {
   /**
    * Serves `GET /api/admin/audit` (NDJSON, paged by sequence) and `GET /api/admin/audit/verify` (the chain check, and
    * the check of its checkpoints when they are configured; `checkpoints=all` checks every one) to an administrator of the
-   * Tenant asked for. The records route answers only while the Tenant's `audit.export` flag is on.
+   * Tenant asked for.
    */
   async serve(res: ServerResponse, request: { method: string; path: string; query: URLSearchParams; user: User }): Promise<void> {
     const fail = (status: number, code: string, message: string) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ error: { code, message } })); };
@@ -358,7 +354,6 @@ export class AuditTrail {
       return;
     }
     if (request.path !== '/api/admin/audit') return fail(404, 'not_found', 'The API has no such address. The API reference at /api/openapi.yaml lists the addresses it has.');
-    if (!await this.exportEnabled(tenant)) return fail(404, 'audit_export_off', 'Audit export is off for this Tenant. Turn on the audit.export flag to read it here or send it to a SIEM.');
     const since = request.query.get('since');
     if (since !== null && (!/^\d{4}-\d{2}-\d{2}(T[\d:.]+Z)?$/.test(since) || Number.isNaN(Date.parse(since)))) return fail(400, 'audit_since', 'since must be an ISO 8601 UTC time, such as 2026-10-01T00:00:00Z.');
     const cursorText = request.query.get('cursor');

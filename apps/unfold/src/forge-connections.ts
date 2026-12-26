@@ -69,7 +69,7 @@ type EntityFact = { action: 'create' | 'update' | 'delete'; type: string; uid: s
 /** What every forge flow needs: Unfold's store, Ploeg, the checklist backbone, the repository store and the audit chain. */
 export type ForgeOptions = {
   db: DatabaseSync; store: StateStore; ploeg: PloegCalls; steps: Steps; repositories: Repositories;
-  stored: () => Promise<boolean>; usedBy: (repositoryId: string) => string[]; audit: (user: User, fact: EntityFact) => void;
+  usedBy: (repositoryId: string) => string[]; audit: (user: User, fact: EntityFact) => void;
   pinned: string; plan: PloegSteps; now?: () => Date;
 };
 type Options = ForgeOptions & { baseUrl: string | undefined };
@@ -376,7 +376,6 @@ export class ForgeConnections {
     if (!connection || !repository || branch === null) throw new PloegError(400, 'invalid_input', `Send {connection, repository: "${this.forge.repositoryHint}", key}, and branch only to name a base branch other than the default.`);
     if (!keyPattern.test(key)) throw new PloegError(400, 'invalid_input', 'Name the repository’s key yourself, in lower case: letters, digits and . _ : - only, such as acme-shop. Tasks pick it with the label repo/<key>.');
     this.admitAddress();
-    if (!dryRun && !await this.options.stored()) throw new PloegError(404, 'repositories_off', 'Adding repositories from the screen is off: turn on the repositories.stored flag.');
     await this.options.steps.admit(user, this.forge.register, undefined, [this.keyOf(repository)]);
     this.options.repositories.admitRegistration(user, `${this.forge.origin}/${repository}`);
     const body = { connection, repository, key, ...(branch ? { branch } : {}) };
