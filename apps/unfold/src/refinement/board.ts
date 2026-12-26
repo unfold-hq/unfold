@@ -8,7 +8,7 @@ import { fileRequest, TaskError } from '../task-providers/shared.ts';
 import { cached, linkedSource, setupProviders, type SetupProvider } from '../task-setup.ts';
 import type { TaskSourceConfig } from '../tasks.ts';
 import type { RefinementDesk } from './desk.ts';
-import type { RefinementAnswer } from './routes.ts';
+import { decoded, type RefinementAnswer } from './routes.ts';
 import { buildOrder } from './sheet.ts';
 import type { Board, Refinement, Story, StoryTicket } from './types.ts';
 
@@ -168,7 +168,7 @@ export const isBoardRoute = (path: string): boolean => boardPath.test(path);
 
 /** Serves the board routes. A refusal is thrown with its status and code. */
 export async function boardRoute(desk: BoardDesk, { method, path, query, user, body, origin }: { method: string; path: string; query: URLSearchParams; user: User; body: () => Promise<Record<string, unknown>>; origin: string }): Promise<RefinementAnswer> {
-  const id = decodeURIComponent(boardPath.exec(path)![1]);
+  const id = decoded(boardPath.exec(path)![1]);
   if (method === 'GET') return { status: 200, body: await desk.shown(user, id, { provider: query.get('provider') ?? '', project: query.get('project') ?? '' }) };
   if (method === 'POST') return { status: 200, body: await desk.put(user, id, await body(), origin) };
   if (method === 'DELETE') return { status: 200, body: { refinement: desk.forget(user, id) } };
