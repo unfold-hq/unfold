@@ -252,12 +252,26 @@ test('a needed point of a Story that is left out gets another place', async t =>
   await drop(id, 'planner.zip', zipOf(planner));
   await call('POST', `/${id}/read`);
   await rested(id);
-  model.answers.outline = async asked => { const { epics } = await plannerAnswers.outline(asked) as { epics: { stories: { title: string }[] }[] }; epics[0].stories[0].title = 'Visits: list with the weather widget'; return { epics }; };
+  model.answers.outline = async asked => { const { epics } = await plannerAnswers.outline(asked) as { epics: { stories: { title: string }[] }[] }; epics[0].stories[0].title = 'The weather widget'; return { epics }; };
   model.answers.placing = () => ({ points: [{ point: 's-1', story: '', epic: 'e-1', title: 'Visits: list of today', kind: 'crud', worth: 'must' }] });
   await call('POST', `/${id}/write`, {});
   const { stories } = await rested(id);
   assert.deepEqual(stories.map(({ state, covers }) => [state, covers]), [['left_out', ['s-1']], ['proposed', ['h-1']], ['proposed', ['s-1']]]);
-  assert.match(model.asked.find(({ name }) => name === 'placing')!.text, /Left out, because they are about something that was set aside:\n- Visits: list with the weather widget/);
+  assert.match(model.asked.find(({ name }) => name === 'placing')!.text, /Left out, because they are about something that was set aside:\n- The weather widget/);
+});
+
+test('a Story that delivers a needed point stays when it only shares words with what was set aside', async t => {
+  const { model, operator: { call, drop, rested } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, setAside: [{ what: 'Parts from the van in the technician app', why: 'For later', evidence: [] }] });
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  const cut = (title: string, covers: string[]) => ({ title, kind: 'crud', worth: 'must', covers, files: [] });
+  model.answers.outline = () => ({ epics: [{ title: 'Work orders', outcome: 'Nobody types it twice', stories: [cut('Work order: detail with hours, parts and what the technician sees', ['s-1']), cut('Work order technician: search parts by name', ['h-1']), cut('Work order: technician takes parts from the van', [])] }] });
+  await call('POST', `/${id}/write`, {});
+  const { stories } = await rested(id);
+  assert.deepEqual(stories.map(({ state }) => state), ['proposed', 'proposed', 'left_out']);
 });
 
 test('without a model the material can be collected but not read', async t => {
