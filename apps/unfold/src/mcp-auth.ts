@@ -11,9 +11,10 @@ export type McpAudience = 'resource' | 'client-id';
  * What `unfold-mcp` over HTTP accepts as an access token, and where its clients learn how to get one. An empty
  * `clientIds` accepts every client the issuer gave a token for this resource, such as one that signs in with a
  * Client ID Metadata Document URL. Clients are told about `issuer` only; tokens of `additionalIssuers` are accepted on
- * the same terms, for a provider that gives every client an issuer of its own.
+ * the same terms, for a provider that gives every client an issuer of its own. `additionalResources` are further URLs
+ * of the same endpoint, such as one for callers outside the network, each telling its clients about its own issuer.
  */
-export type McpHttpSettings = { resource: string; issuer: string; additionalIssuers?: string[]; jwksUrl?: string; clientIds: string[]; audience: McpAudience; scope: string; requestScopes: string[]; maxLifetimeMs: number; subjectNamespace?: string };
+export type McpHttpSettings = { resource: string; issuer: string; additionalIssuers?: string[]; additionalResources?: { resource: string; issuer: string }[]; jwksUrl?: string; clientIds: string[]; audience: McpAudience; scope: string; requestScopes: string[]; maxLifetimeMs: number; subjectNamespace?: string };
 
 /**
  * The verified facts of an access token that an MCP request carries, with its verified claims for entitlement.
@@ -88,6 +89,16 @@ export function mcpHttpSettings(env: Record<string, string | undefined> = proces
   const jwksUrl = env.UNFOLD_MCP_JWKS_URL?.trim() || undefined;
   if (jwksUrl) httpUrl(jwksUrl, 'UNFOLD_MCP_JWKS_URL');
   if (jwksUrl && additionalIssuers.length) throw new Error('UNFOLD_MCP_JWKS_URL names the keys of one issuer; unset it to use UNFOLD_MCP_ADDITIONAL_ISSUERS');
+  const additionalResources = (env.UNFOLD_MCP_ADDITIONAL_RESOURCES ?? '').split(',').map(item => item.trim()).filter(Boolean).map(item => {
+    const [url, itsIssuer = issuer, ...rest] = item.split(/\s+/);
+    const parsed = httpUrl(url, 'UNFOLD_MCP_ADDITIONAL_RESOURCES');
+    if (rest.length) throw new Error('UNFOLD_MCP_ADDITIONAL_RESOURCES lists a URL and at most one issuer per entry, entries separated by commas');
+    if (parsed.pathname !== resource.pathname) throw new Error(`UNFOLD_MCP_ADDITIONAL_RESOURCES must use the path of UNFOLD_MCP_RESOURCE, ${resource.pathname}`);
+    if (itsIssuer !== issuer && !additionalIssuers.includes(itsIssuer)) throw new Error('UNFOLD_MCP_ADDITIONAL_RESOURCES names an issuer that is neither UNFOLD_MCP_ISSUER nor in UNFOLD_MCP_ADDITIONAL_ISSUERS');
+    return { resource: parsed.href, issuer: itsIssuer };
+  });
+  const hosts = [resource, ...additionalResources.map(item => new URL(item.resource))].map(url => url.host);
+  if (new Set(hosts).size !== hosts.length) throw new Error('UNFOLD_MCP_ADDITIONAL_RESOURCES needs a host of its own for every URL: the request\'s Host header tells them apart');
   const audience = env.UNFOLD_MCP_TOKEN_AUDIENCE?.trim() || 'resource';
   if (audience !== 'resource' && audience !== 'client-id') throw new Error('UNFOLD_MCP_TOKEN_AUDIENCE must be resource or client-id');
   const clientIds = [...new Set((env.UNFOLD_MCP_CLIENT_IDS ?? '').split(',').map(id => id.trim()).filter(Boolean))];
@@ -107,12 +118,18 @@ export function mcpHttpSettings(env: Record<string, string | undefined> = proces
   }
   const subjectNamespace = env.UNFOLD_MCP_SUBJECT_NAMESPACE?.trim() || undefined;
   if (subjectNamespace && subjectNamespace.length > 300) throw new Error('UNFOLD_MCP_SUBJECT_NAMESPACE must be at most 300 characters');
-  return { resource: resource.href, issuer, ...(additionalIssuers.length ? { additionalIssuers } : {}), ...(jwksUrl ? { jwksUrl } : {}), clientIds, audience, scope, requestScopes, maxLifetimeMs, ...(subjectNamespace ? { subjectNamespace: subjectNamespace.replace(/\/$/, '') } : {}) };
+  return { resource: resource.href, issuer, ...(additionalIssuers.length ? { additionalIssuers } : {}), ...(additionalResources.length ? { additionalResources } : {}), ...(jwksUrl ? { jwksUrl } : {}), clientIds, audience, scope, requestScopes, maxLifetimeMs, ...(subjectNamespace ? { subjectNamespace: subjectNamespace.replace(/\/$/, '') } : {}) };
 }
 
 /** The well-known path of a resource's protected resource metadata, with the resource's path inserted (RFC 9728 section 3.1). */
 export function metadataPath(resourcePath: string): string {
   return `/.well-known/oauth-protected-resource${resourcePath.replace(/\/+$/, '')}`;
+}
+
+/** The settings as clients of the URL with this `Host` see them; an unknown or absent host gets the main resource. */
+export function settingsAtHost(settings: McpHttpSettings, host: string | undefined): McpHttpSettings {
+  const named = settings.additionalResources?.find(item => new URL(item.resource).host === host?.toLowerCase());
+  return named ? { ...settings, ...named } : settings;
 }
 
 /** The RFC 9728 protected resource metadata document for these settings. */
@@ -248,7 +265,7 @@ export class AccessTokenVerifier {
   private check(claims: Record<string, unknown>): AccessToken {
     const now = this.now();
     const audiences = (Array.isArray(claims.aud) ? claims.aud : [claims.aud]).filter((entry): entry is string => typeof entry === 'string');
-    const forResource = audiences.some(entry => sameResource(entry, this.settings.resource));
+    const forResource = audiences.some(entry => [this.settings, ...(this.settings.additionalResources ?? [])].some(item => sameResource(entry, item.resource)));
     const forClient = !forResource && this.settings.audience === 'client-id' && audiences.some(entry => this.settings.clientIds.includes(entry));
     if (!forResource && !forClient) throw new TokenRefused(this.settings.audience === 'resource' ? `the token is meant for another audience; its aud must be ${this.settings.resource}` : 'the token is meant for another audience');
     if (typeof claims.exp !== 'number' || !Number.isFinite(claims.exp)) throw new TokenRefused('the token has no exp');
