@@ -50,6 +50,8 @@ Chosen option: **Unfold calls a model itself**, as it does for the [tripwire](..
 17. **Each kind of question asks for the room it needs.** A gateway reserves the largest possible cost of every running answer, so asking for the full output limit each time makes a budget look used up while most of it is free. Reading a piece, placing, merging, checking and rewriting start with 16,000 tokens and writing an Epic with 24,000; the essence and the division get the full limit. A cut-off answer is asked for once more with the full limit. A refusal for money is final only when no answer runs and the gateway refuses twice.
 18. **Tickets are made by the person, once.** Approved Stories go to a List as tickets with the linked account of who presses the button, so Unfold reaches nothing that person cannot. The browser asks for a few tickets at a time and repeats until none are left, so there is no background work to resume. Before each create Unfold writes down that it asks; an answer that never came is settled by looking for the link back to the Story in the List. Nobody is assigned and no field is ticked on somebody's behalf. A ticket is not rewritten when its Story changes, because people work in it by then.
 
+19. **Letters that do not belong are written again.** Some open models slip a word in another script into a text. When an answer holds letters of a script that the question does not, Unfold asks the same model to write only those texts again. Quotes are left alone, since they must match the material. A text that still holds such letters stays as it was. An answer without them costs nothing extra.
+
 ### Consequences
 
 * Good: a product owner goes from a zip to Stories without a repository, a Team or a Ploeg.

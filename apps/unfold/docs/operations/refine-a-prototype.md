@@ -101,4 +101,6 @@ When the model fails or cannot be reached, Unfold asks the same question again u
 
 A model that refuses a PDF gets its text instead, taken out by Unfold. A picture it refuses is named on the page as not read.
 
+Some open models mix a word in Chinese, Korean or another script into a text. Unfold sees that and lets the model write those texts again.
+
 A reading you stopped, or one that failed, waits for you. **Go on reading** asks only about the parts the model had not read, as long as you change nothing about the material, the language or what the model should know.
