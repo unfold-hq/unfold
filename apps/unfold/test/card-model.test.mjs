@@ -18,7 +18,7 @@ function contractCard() {
   return {
     workItemId: '138', title: 'Retry sandbox claims that never become ready', externalRef: 'VIK-1612', url: 'https://tracker.test/tasks/1612', team: 'unfold-core',
     target: { forge: 'forgejo', owner: 'acme', repo: 'unfold' }, style: { skin: 'unfold-native', theme: null }, state: 'in_review',
-    rarity: null, finish: 'matte', grade: null, condition: null,
+    finish: 'matte', grade: null, condition: null,
     steward: { name: 'ryan', source: 'approver' }, roster: [{ name: 'ryan', roles: ['reviewer'] }],
     roles: [{ role: 'builder', writes: true, runs: 3, costUsd: 0.58, inputTokens: 12100000, outputTokens: 88000 }, { role: 'reviewer', writes: false, runs: 2 }],
     plays: [{ number: 57, url: 'https://forge.test/acme/unfold/pulls/57', state: 'open', shiftId: '113', branch: 'ploeg/138-retry', headSha: 'abc', mergeCommitSha: '', mergedAt: null, mergedBy: '', closedAt: null, additions: 214, deletions: 38, changedFiles: 6, ci: { state: 'success', checks: [{ context: 'verify', state: 'success' }] }, reviews: [{ reviewer: 'ryan', state: 'approved', receivedAt: '2026-10-01T10:30:00Z', headSha: 'abc' }] }],
@@ -49,7 +49,7 @@ test('the front formats every slot in nl-NL from the contract card', () => {
 test('the back has twelve tabs and shows what the contract gives, oldest event first', () => {
   const view = cardView(contractCard());
   assert.deepEqual(view.tabs.map(entry => entry.label), cardTabs.map(entry => entry.label));
-  assert.deepEqual(view.tabs.map(entry => entry.label), ['Economics', 'Agent', 'Change', 'Review & CI', 'Flow', 'Gates', 'Grade', 'Rarity', 'Condition', 'Life', 'Set', 'Context']);
+  assert.deepEqual(view.tabs.map(entry => entry.label), ['Economics', 'Agent', 'Change', 'Review & CI', 'Flow', 'Gates', 'Grade', 'Condition', 'Life', 'Set', 'Context']);
   assert.equal(value(view, 'economics', 'Cache read tokens').value, '9.800.000');
   assert.equal(value(view, 'agent', 'Turns').value, '61');
   assert.equal(value(view, 'agent', 'Tool calls').value, '143');
@@ -109,7 +109,6 @@ test('a demo card says so and shows no spend or usage', () => {
     for (const key of ['costUsd', 'inputTokens', 'outputTokens', 'cacheReadInputTokens', 'cacheCreationInputTokens', 'turns', 'toolCalls']) assert.equal(card.totals[key], undefined, `${card.workItemId} ${key}`);
     assert(card.roles.every(member => member.costUsd === undefined && member.inputTokens === undefined));
     assert.equal(card.finish, 'matte');
-    if (card.rarity) assert.equal(cardView(card).tabs.find(entry => entry.id === 'rarity').rows.find(entry => entry.label === 'Source').value, 'Demo · illustrative inputs, not rated by Ploeg', `${card.workItemId} says its rarity is a demo`);
     if (card.grade) assert.match(ploegDemo.items.find(item => item.id === card.workItemId).description, /grade and cracks are sample data/, `${card.workItemId} labels its grade and cracks as sample data`);
     if (card.condition || card.gates) assert.match(ploegDemo.items.find(item => item.id === card.workItemId).description, /^Illustrative/, `${card.workItemId} says it is illustrative`);
     if (card.condition) assert.match(ploegDemo.items.find(item => item.id === card.workItemId).description, /cracks are sample data/, `${card.workItemId} labels its cracks as sample data`);
@@ -160,8 +159,8 @@ test('Unfold Native fills the required slots, escapes every value and draws with
   for (const slot of requiredSlots) assert.match(front, new RegExp(`data-slot="${slot}"`), slot);
   assert.match(front, /data-card-action="flip"/);
   assert.match(back, /data-card-action="flip"/);
-  assert.equal((back.match(/role="tab"/g) || []).length, 12);
-  assert.equal((back.match(/role="tabpanel"/g) || []).length, 12);
+  assert.equal((back.match(/role="tab"/g) || []).length, 11);
+  assert.equal((back.match(/role="tabpanel"/g) || []).length, 11);
   for (const markup of [front, back]) {
     assert(!markup.includes('<img'), 'title is escaped');
     assert(!markup.includes('<script'), 'steward is escaped');
@@ -171,7 +170,7 @@ test('Unfold Native fills the required slots, escapes every value and draws with
   }
   assert.match(front, /stroke-dasharray="29.0 100"/, 'the budget ring is drawn with an SVG attribute');
   assert.doesNotMatch(render(cardView({ workItemId: '1', title: 'x', team: 't', totals: {} }), helpers('front')), /stroke-dasharray="[0-9.]+ 100"/, 'unknown cost draws no arc');
-  assert.doesNotMatch(front, /rarity|grade/i, 'a card without a rarity or a grade shows neither');
+  assert.doesNotMatch(front, /grade/i, 'a card without a grade shows none');
   assert.doesNotMatch(front, /class="day"|class="fx /, 'an unreleased card draws no day chip and no finish layer');
 });
 

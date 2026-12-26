@@ -1019,7 +1019,7 @@ The binder, packs and season pages ([ADR 0029](../adrs/0029-binders-packs-and-pu
 
 Pack settings live in the configuration file under `cards`: `backfillPeriods` (0 to 12; 1, or 4 in the demo) and `teams`, a sprint per Team as `{lengthDays: 7–42, anchor: "YYYY-MM-DD"}` in place of the ISO week. The Run card rules Unfold applies live beside them:
 
-* `cards.rules`: repositories, boards, Teams, bots, and whether to compute flow figures and rarity.
+* `cards.rules`: repositories, boards, Teams, bots, and whether to compute flow figures.
 * `cards.publishPullRequestComment`: whether Unfold publishes the card comment; off by default.
 
 [Move Run cards from Ploeg to Unfold](../operations/run-cards-upgrade.md) lists every key and the Ploeg setting it replaces.

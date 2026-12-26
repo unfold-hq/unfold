@@ -230,7 +230,7 @@ Inspectable material supporting a claim about a Result or a Run, such as cited r
 
 The visual layer a Run Card earns by staying live in production: matte, then foil at 7 days, holo at 30, prism at 90, gilded at 180 and infinity at 365. Unfold counts the days from the first production deploy of the latest merged Play, or from the merge when the repository has never reported a production deploy. The deploys come from Ploeg's delivery facts (Ploeg ADR-0047, Unfold ADR 0026).
 
-**See also:** [Run Card](#run-card), [Grade](#grade), [Rarity](#rarity), [Skin](#skin)  
+**See also:** [Run Card](#run-card), [Grade](#grade), [Skin](#skin)  
 
 ## Gate
 *Context: Cards*
@@ -313,9 +313,9 @@ The Client Project without a Client that each Tenant has for the Agency's own wo
 ## Pack
 *Context: Cards*
 
-The once-per-sprint ceremony that hands a person the Run Cards they earned that sprint. Opening it may add one cosmetic variant to a card, such as a foil pattern, alternative art, full art or a gold signature, drawn from published odds with a recorded seed. A Pack cannot be bought, re-rolled or traded, and a pull never changes a Grade, a Rarity or any metric. Built in Unfold (Unfold ADR 0029, proposed): a Pack covers an ISO week unless a Team sets its own sprint length and start.
+The once-per-sprint ceremony that hands a person the Run Cards they earned that sprint. Opening it may add one cosmetic variant to a card, such as a foil pattern, alternative art, full art or a gold signature, drawn from published odds with a recorded seed. A Pack cannot be bought, re-rolled or traded, and a pull never changes a Grade or any metric. Built in Unfold (Unfold ADR 0029, proposed): a Pack covers an ISO week unless a Team sets its own sprint length and start.
 
-**See also:** [Binder](#binder), [Rarity](#rarity), [Grade](#grade)  
+**See also:** [Binder](#binder), [Grade](#grade)  
 
 ## Placement
 *Context: Participation · Owner: Unfold*
@@ -360,13 +360,6 @@ Recorded, repeatable proof that a component or path works as required before any
 A Work Item's Size and the Agency's price for it, drafted by Refinement and approved by the Client or by the Agency on its behalf. A Work Item with a Client waits as proposed until its Quote is approved.
 
 **See also:** [Size](#size), [Refinement](#refinement), [Client](../reference/glossary.md#client), [Ticket](#ticket)  
-
-## Rarity
-*Context: Cards*
-
-How exceptional a Run Card's change was, its challenge, kept apart from how well it was done (Grade) and how long it has lasted (Finish). Cosmetic only, and off by default (owner decision 2026-10-17): it shows when cards.rules.rarity is true, or, while that setting is unset, to a person whose cards.rarity feature flag is on. Unfold scores reach, sensitive ground, novelty and damped size under a versioned formula, predicts a tier at mint and reveals one at release, as percentile tiers per repository and quarter (common, uncommon, rare, epic, legendary), and freezes the revealed tier in its card store (system ADR-0030), also while rarity is hidden, so turning it on shows the frozen tiers (Unfold ADR 0045). Nothing Ploeg authorizes, budgets or merges depends on it.
-
-**See also:** [Run Card](#run-card), [Grade](#grade), [Finish](#finish), [Pack](#pack)  
 
 ## Ready
 *Context: Work*
@@ -433,12 +426,12 @@ The humans who acted on a Run Card's change, each with their roles. Built roles:
 ## Run Card
 *Context: Cards*
 
-The record of one Work Item's change and its life in production: who carried it, what its Runs cost, its Plays, review, CI and deployments, its Grade, Rarity, Cracks and Mends. Unfold assembles it on read from Ploeg's delivery facts and its own card store, and draws it (system ADR-0030, Unfold ADR 0026). It describes a change, never a person, and its state never changes what Ploeg authorizes, budgets or merges.
+The record of one Work Item's change and its life in production: who carried it, what its Runs cost, its Plays, review, CI and deployments, its Grade, Cracks and Mends. Unfold assembles it on read from Ploeg's delivery facts and its own card store, and draws it (system ADR-0030, Unfold ADR 0026). It describes a change, never a person, and its state never changes what Ploeg authorizes, budgets or merges.
 
 **Also known as:** card  
 **Not to be confused with** [Run](../reference/glossary.md#run): One Role executing against a Work Item. A Run Card covers every Run of its Work Item, across all its Shifts.  
 **Examples:** Work Item 138 has one Run Card with two Plays: #57, closed after a test Bounce, and #61, merged.  
-**See also:** [Work Item](../reference/glossary.md#work-item), [Play](#play), [Steward](#steward), [Roster](#roster), [Finish](#finish), [Grade](#grade), [Rarity](#rarity), [Skin](#skin)  
+**See also:** [Work Item](../reference/glossary.md#work-item), [Play](#play), [Steward](#steward), [Roster](#roster), [Finish](#finish), [Grade](#grade), [Skin](#skin)  
 
 ## Session
 *Context: Participation · Owner: Unfold*
@@ -452,7 +445,7 @@ Unfold's internal record of a Work Item a person started in Unfold: its brief, t
 ## Set Card
 *Context: Cards*
 
-The Run Card of an epic Work Item, whose children are Run Cards numbered within the set, read from the tracker parents in Ploeg's delivery facts. A set completes when every child has been live for 30 days with no unmended Crack, and its epic's card then shows as legendary (Unfold ADR 0045).
+The Run Card of an epic Work Item, whose children are Run Cards numbered within the set, read from the tracker parents in Ploeg's delivery facts. A set completes when every child has been live for 30 days with no unmended Crack (Unfold ADR 0045).
 
 **See also:** [Run Card](#run-card), [Work Item](../reference/glossary.md#work-item), [Crack](#crack)  
 
@@ -474,7 +467,7 @@ The class S, M or L that Refinement proposes for a Work Item and the Client appr
 ## Skin
 *Context: Cards · Owner: Unfold*
 
-The look a Run Card is drawn in, chosen per repository in Unfold's cards.rules setting (repositories.<owner/name>.style), which replaced Ploeg's retired cardStyle key. A Skin changes appearance and motion, never the facts or where they sit. Built: Unfold Native, the 3D forge Skin, and Holo Rarity, Loot Drop, Arcade Cabinet, Ticker Terminal and Mission Patch. Proposed: per-Client themes on top.
+The look a Run Card is drawn in, chosen per repository in Unfold's cards.rules setting (repositories.<owner/name>.style), which replaced Ploeg's retired cardStyle key. A Skin changes appearance and motion, never the facts or where they sit. Built: Unfold Native, the 3D forge Skin, and Holo, Loot Drop, Arcade Cabinet, Ticker Terminal and Mission Patch. Proposed: per-Client themes on top.
 
 **See also:** [Run Card](#run-card), [Work Target](../reference/glossary.md#work-target), [Finish](#finish)  
 

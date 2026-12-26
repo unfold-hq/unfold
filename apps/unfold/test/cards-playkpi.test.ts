@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { micros, rfc3339Micros } from '../src/cards/go.ts';
-import { compileRarityRules, type FileLines, type RarityRules } from '../src/cards/rarity.ts';
+import { compileFileRules, type FileLines, type FileRules } from '../src/cards/file-rules.ts';
 import {
   compileShapeRules, complexityFromFiles, complexityMethod, fileIndentations, measureFromFiles, defaultIndentUnit, defaultShapeMatcher, derive, indentUnit, kindComment, kindForcePush, kindPush, kindReady,
   kindReview, kindReviewComment, languageOf, measure, measureComplexity, shownShape, summarize,
@@ -220,7 +220,7 @@ test('measure: test ratio, docs, languages and excluded files', () => {
   const s = measure({
     files: [lines('pkg/store/card.go', 80, 20), lines('pkg/store/card_test.go', 40, 10), lines('web/src/card.spec.ts', 10, 0), lines('docs/concepts/run-cards.md', 30, 5), lines('README.md', 1, 1), lines('go.sum', 500, 400)],
     diff: fileDiff('pkg/store/card.go', '+\tif x {', '+\t\ty()', '+\t}') + fileDiff('go.sum', '+\t\t\t\tdeep'),
-    size: compileRarityRules(), paths: defaultShapeMatcher, capturedAt,
+    size: compileFileRules(), paths: defaultShapeMatcher, capturedAt,
   });
   assert.ok(s.files === 5 && s.countedLines === 197 && s.docsTouched === 2, 'go.sum counts for nothing');
   assert.ok(s.testLines === 60 && s.testRatio === 0.438, 'want 60 test lines over 137 others');
@@ -229,11 +229,11 @@ test('measure: test ratio, docs, languages and excluded files', () => {
 });
 
 test('measure: unknown lines and no diff stay null', () => {
-  const s = measure({ files: [lines('a.go', 3, 1), { path: 'b_test.go' }], size: compileRarityRules(), paths: defaultShapeMatcher });
+  const s = measure({ files: [lines('a.go', 3, 1), { path: 'b_test.go' }], size: compileFileRules(), paths: defaultShapeMatcher });
   assert.ok(s.testLines === null && s.testRatio === null && s.countedLines === null && s.complexity === null && s.files === 2, 'a file without line counts leaves the line figures unknown');
-  const truncated = measure({ files: [lines('a.go', 3, 1)], filesTruncated: true, total: 40, diff: '', diffTruncated: true, size: compileRarityRules(), paths: defaultShapeMatcher });
+  const truncated = measure({ files: [lines('a.go', 3, 1)], filesTruncated: true, total: 40, diff: '', diffTruncated: true, size: compileFileRules(), paths: defaultShapeMatcher });
   assert.ok(truncated.truncated && truncated.testLines === null && truncated.countedLines === 40 && truncated.complexity?.added === 0, JSON.stringify(truncated));
-  const onlyTests = measure({ files: [lines('a_test.go', 3, 1)], size: compileRarityRules(), paths: defaultShapeMatcher });
+  const onlyTests = measure({ files: [lines('a_test.go', 3, 1)], size: compileFileRules(), paths: defaultShapeMatcher });
   assert.ok(onlyTests.testRatio === null && onlyTests.testLines === 4, 'a ratio over zero other lines is unknown');
 });
 
@@ -305,7 +305,7 @@ test('measureFromFiles: per-file indentation stands in for the diff, and a kept 
   const indentation = new Map(fileIndentations(diff).map(f => [f.path, f.indentation]));
   assert.deepEqual(indentation.get('a.go'), { method: complexityMethod, unit: 4, added: 3, removed: 1, maxDepth: 2 });
   assert.deepEqual(indentation.get('b.py'), { method: complexityMethod, unit: 4, added: 3, removed: 0, maxDepth: 2 });
-  const size = compileRarityRules();
+  const size = compileFileRules();
   const files: MeasuredFile[] = [{ ...lines('a.go', 3, 1), indentation: indentation.get('a.go')! }, { ...lines('go.sum', 1, 0), indentation: null }, { ...lines('b.py', 2, 0), indentation: indentation.get('b.py')! }];
   const capturedAt = Date.UTC(2026, 9, 2, 8, 0, 0) * 1000 + 123_456;
   const fromDiff = measure({ files, diff, size, paths: defaultShapeMatcher, capturedAt });
@@ -381,7 +381,7 @@ function playkpiOutput(kind: string, input: Record<string, unknown>): unknown {
       const shape = measure({
         files: input.files as FileLines[] | null, filesTruncated: input.filesTruncated as boolean, total: input.total as number | null,
         diff: diffOf(input.diff), diffTruncated: input.diffTruncated as boolean,
-        size: compileRarityRules(input.sizeRules as RarityRules), paths: compileShapeRules(input.shapeRules as ShapeRules), capturedAt: ms(input.capturedAt),
+        size: compileFileRules(input.sizeRules as FileRules), paths: compileShapeRules(input.shapeRules as ShapeRules), capturedAt: ms(input.capturedAt),
       });
       return { shape, shown: shownShape(shape) };
     }
@@ -401,7 +401,7 @@ function playkpiOutput(kind: string, input: Record<string, unknown>): unknown {
         assert.deepEqual([own[0]!.path, own[0]!.indentation.added, own[0]!.indentation.removed, own[0]!.indentation.maxDepth], [f.path, f.indentation.added, f.indentation.removed, f.indentation.maxDepth], `Go and Unfold measure ${f.path} alike`);
         return { path: f.path, additions: f.additions, deletions: f.deletions, indentation: { ...f.indentation, method: complexityMethod, unit: own[0]!.indentation.unit } } as MeasuredFile;
       });
-      return measureFromFiles({ files, filesTruncated: input.filesTruncated as boolean, total: input.total as number | null, size: compileRarityRules(input.sizeRules as RarityRules), paths: defaultShapeMatcher, capturedAt: ms(input.capturedAt) });
+      return measureFromFiles({ files, filesTruncated: input.filesTruncated as boolean, total: input.total as number | null, size: compileFileRules(input.sizeRules as FileRules), paths: defaultShapeMatcher, capturedAt: ms(input.capturedAt) });
     }
     case 'summarize': {
       const plays = (input.plays as Record<string, unknown>[]).map(p => ({ ...p, mergedAt: ms(p.mergedAt) }) as PlayFigures);

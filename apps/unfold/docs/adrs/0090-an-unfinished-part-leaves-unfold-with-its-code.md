@@ -41,8 +41,9 @@ Chosen option: **remove the part with its code, settings, documents and flag**, 
 | Live Work Item view and Unified Work Item page (`work.live-view`, `work.unified`) | The Work Item page, and the clear page of [ADR 0087](0087-the-work-item-page-answers-what-waits-for-you-and-whether-it-is-good.md) while its flag is on |
 | The loop and the Fleet board on Now (`now.loop`, `now.fleet`) | Now, and the clear page of [ADR 0088](0088-now-is-one-list-of-what-waits-for-you.md) while its flag is on |
 | Team builder, a demo (`teams.builder`) | Ploeg's Teams, chosen per List under Connections; the [design](../design/2026-11-01-agent-team-builder.md) stays proposed |
+| Rarity of a Run card (`cards.rarity`) | The grade says how well a change was done, the finish how long it has lasted |
 
-A removed setting is refused with the reason, so nobody believes it still works: `intake`, `notifications.teams` and `identity.sharedSignals`.
+A removed setting is refused with the reason, so nobody believes it still works: `intake`, `notifications.teams`, `identity.sharedSignals` and `cards.rules.rarity`.
 
 Nothing deletes stored data. The tables of a removed part stay in the database of an installation that used it, unread. An account a Shared Signals event turned off stays off until an administrator turns it on under People.
 

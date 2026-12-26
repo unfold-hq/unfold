@@ -975,10 +975,7 @@
                   "description": "Forge logins counted as bots."
                 },
                 "flow": { "type": "boolean", "default": true, "description": "Whether cards show flow (status time and gates)." },
-                "rarity": {
-                  "type": "boolean",
-                  "description": "true shows rarity to everyone, false turns it off; unset, the cards.rarity flag decides per person."
-                },
+                "rarity": { "not": {}, "description": "Removed in 0.5. A Run card has no rarity any more." },
                 "repositories": {
                   "type": "object",
                   "maxProperties": 500,
@@ -1005,7 +1002,7 @@
                       "rarity": {
                         "type": "object",
                         "additionalProperties": false,
-                        "description": "Path patterns rarity weighs.",
+                        "description": "Sensitive and uncounted paths: Look first and a play's size read them.",
                         "properties": {
                           "sensitivePaths": {
                             "type": "array",

@@ -54,8 +54,8 @@ class World {
   context(): CardContext {
     return {
       now: this.now, rules: defaultCardRules(), bots: new Set(), facts: id => this.items.get(id), epicMembers: () => [], workItemByExternal: () => null,
-      cracksOnCard: id => this.store.cracksOnCard(id), cracksOfBug: id => this.store.cracksOfBug(id), storedRarity: () => null, cohort: () => [],
-      legacyShape: () => null, touchedBefore: () => false, liveUsage: false,
+      cracksOnCard: id => this.store.cracksOnCard(id), cracksOfBug: id => this.store.cracksOfBug(id),
+      legacyShape: () => null, liveUsage: false,
     };
   }
 

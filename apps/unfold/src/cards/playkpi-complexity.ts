@@ -1,4 +1,4 @@
-import { compareStrings, decodeUtf8, trimChar, trimSpace, utf8 } from './rarity-go.ts';
+import { compareStrings, decodeUtf8, trimChar, trimSpace, utf8 } from './go-strings.ts';
 
 /** The complexity measure; any change to how a line's level, the indent unit or the totals are computed changes it. */
 export const complexityMethod = 'indentation/2026.1';
