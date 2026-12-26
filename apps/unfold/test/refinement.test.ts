@@ -258,7 +258,7 @@ test('a needed point of a Story that is left out gets another place', async t =>
   model.answers.placing = () => ({ points: [{ point: 's-1', story: '', epic: 'e-1', title: 'Visits: list of today', kind: 'crud', worth: 'must' }] });
   await call('POST', `/${id}/write`, {});
   const { stories } = await rested(id);
-  assert.deepEqual(stories.map(({ state, covers }) => [state, covers]), [['left_out', ['s-1']], ['proposed', ['h-1']], ['proposed', ['s-1']]]);
+  assert.deepEqual(stories.map(({ state, covers }) => [state, covers]), [['left_out', ['c-1', 's-1']], ['proposed', ['h-1']], ['proposed', ['s-1']]]);
   assert.match(model.asked.find(({ name }) => name === 'placing')!.text, /Left out, because they are about something that was set aside:\n- The weather widget/);
 });
 
