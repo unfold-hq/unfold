@@ -358,3 +358,75 @@
   background: var(--bg-sunken);
   overflow-wrap: anywhere;
 }
+
+.project-messages {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.project-message {
+  display: grid;
+  gap: var(--space-1);
+  padding-bottom: var(--space-3);
+  border-bottom: var(--border-width) solid var(--border-subtle);
+}
+
+.project-message p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.project-message-head {
+  font-weight: var(--weight-medium);
+}
+
+.project-message-text {
+  max-width: var(--prose-max);
+  white-space: pre-wrap;
+}
+
+.project-message-answer {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+}
+
+.project-message-quotes {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.project-choices {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+  padding: 0;
+  border: 0;
+}
+
+.project-choice {
+  display: flex;
+  align-items: start;
+  gap: var(--space-2);
+}
+
+.project-form .project-choice input {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+  margin-top: var(--space-1);
+}
+
+.project-choice .field-hint {
+  display: block;
+}

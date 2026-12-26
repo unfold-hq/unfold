@@ -906,6 +906,9 @@ What people write once for the work they start: a [Client Project](../../../../d
 | `GET /api/client-projects/:id/start-permissions` | `{offer, message, permissions}`: what the person can let their AI clients start here, or why nothing yet ([Start permissions](#start-permissions)) |
 | `POST /api/client-projects/:id/start-permissions` with `{perDay, budgetUsd, until, statement}` | 201 `{permissions}`. Gives the person's own permission, in place of the one they gave before |
 | `DELETE /api/client-projects/:id/start-permissions/:permissionId` | `{permissions}`. Ends one's own permission, or as an administrator anyone's |
+| `GET`, `PUT`, `DELETE /api/client-projects/:id/coordination` | `{on, mayEdit, answers, demo, introduced, messages, hidden}`: whether a coordinator is on, and the newest 50 messages it passed on. `PUT` with `{mode}` (`propose` or `answer`) switches it on for 30 days, `DELETE` stops it ([Agents that work together](#agents-that-work-together)) |
+| `POST /api/client-projects/:id/coordination/messages` with `{text}` | 201 with the same. Tells every agent of the project what a person decided, in at most 1,000 characters |
+| `POST /api/client-projects/:id/coordination/messages/:messageId` with `{send}` | The same. Sends an answer that was shown first, or leaves the question to a person |
 
 A role on GitLab is asked for when the person acts, with their own linked account, and kept for at most fifteen seconds. 409 `link_rejected` or `link_scope` when that account no longer answers for them, 503 `link_unreachable` when GitLab does not; nothing changes then. Someone who may not connect a repository gets 403 `forbidden`.
 
@@ -932,6 +935,15 @@ A start needs its person's confirmation ([system ADR-0037](../../../../docs/adr/
 * **Once.** The id follows from the person and the words, so the same request again is the same start. After it started, the same words answer with its Work Item for a day and are new work after that.
 * **How long.** Seven days, and the newest 20 a person has waiting. A start belongs to the person whose client asked; nobody else reads it.
 * **Starting it.** The browser sends the start as any other, with what the person changed and the id as `prepared`. The Action Record names the browser as the channel, because that is where the person agreed.
+
+#### Agents that work together
+
+A person can switch on a coordinator for one project ([ADR 0086](../adrs/0086-a-coordinator-lets-the-agents-of-a-project-work-together.md), proposed). Every 20 seconds it reads the project's Work Items as that person and passes on what their agents and people said, through Ploeg's notes, answers and resumes. The demo runs no agents, so nothing is passed on there.
+
+* **Messages.** Each is `{id, kind, from, fromTitle, to, toTitle, text, state, answer, quotes, reason, by, createdAt, settledAt}`. `kind` is `question`, `tell`, `decision` or `delivered`. `state` is `waiting`, `asked` (another task owes the answer), `proposed`, `answering`, `answered`, `sent`, `shared`, `person` (a person has to answer) or `missed`. `by` is `coordinator`, `agent`, `person` or a name. `hidden` counts messages about Work Items the caller may not read.
+* **Addressing.** An agent puts an entry in `questions` of its report whose text starts with `To #<work item id>:`. With `to: next_run` it is a message, with `to: person` a question its task waits for.
+* **Answers.** `answers` is false when no Ask or gateway is configured: then every question to a person stays with one. A found answer is `proposed` in the mode `propose`. In the mode `answer` it is sent, at most twice for one Work Item.
+* **Rights.** Reading needs what reading the project needs. Every change needs a browser session of someone who may change the project (403 `browser_only` or `forbidden`), because agents follow what is said here.
 
 ### Refinements
 
