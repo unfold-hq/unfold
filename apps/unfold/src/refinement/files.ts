@@ -1,0 +1,160 @@
+import { decodeWords, htmlToText, parseMime } from '../intake/mail.ts';
+import type { MaterialKind, MaterialOrigin, SkippedMaterial } from './types.ts';
+import { ZipError, zipEntries, type ZipEntry } from './zip.ts';
+
+/** A file Unfold keeps for a Refinement: what the model may read, as text, a picture or a PDF. */
+export type ReadyFile = { path: string; origin: MaterialOrigin; kind: MaterialKind; mediaType: string; content: Buffer };
+/** What became of dropped files: those that are kept and those that are not, with the reason. */
+export type Unpacked = { files: ReadyFile[]; skipped: SkippedMaterial[] };
+
+/** The most one upload, one kept text, one picture or PDF, and all kept files of a Refinement may be, in bytes, and how many files it keeps. */
+export const materialLimits = Object.freeze({ upload: 40 * 1024 * 1024, text: 512 * 1024, picture: 5 * 1024 * 1024, pdf: 20 * 1024 * 1024, total: 48 * 1024 * 1024, files: 1500, unpacked: 200 * 1024 * 1024 });
+
+const textual = new Set(['md', 'mdx', 'txt', 'json', 'csv', 'tsv', 'yaml', 'yml', 'xml', 'html', 'htm', 'css', 'scss', 'js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'vue', 'svelte', 'astro', 'php', 'py', 'rb', 'go', 'java', 'kt', 'cs', 'swift', 'dart', 'sql', 'graphql', 'gql', 'prisma', 'toml', 'ini', 'vtt', 'srt', 'rst', 'adoc', 'feature', 'liquid', 'twig', 'erb', 'hbs', 'puml', 'mmd', 'c4']);
+const pictures: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
+const builtFolders = /(?:^|\/)(node_modules|bower_components|vendor|dist|build|out|coverage|\.next|\.nuxt|\.output|\.svelte-kit|\.turbo|\.cache|\.git|\.idea|\.vscode|__MACOSX|storybook-static|playwright-report|test-results)\//;
+const lockfiles = /(?:^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|composer\.lock|Gemfile\.lock|poetry\.lock|uv\.lock|\.DS_Store|Thumbs\.db)$/;
+const secretFiles = /(?:^|\/)(\.env(?!\.example$|\.sample$)[^/]*|[^/]*\.(?:pem|key|p12|pfx|keystore|jks)|id_(?:rsa|ed25519|ecdsa)[^/]*|\.npmrc|\.netrc|credentials[^/]*\.json|service-account[^/]*\.json)$/i;
+const kitComponents = /(?:^|\/)components\/ui\//;
+
+const extension = (path: string) => /\.([a-z0-9]+)$/i.exec(path)?.[1].toLowerCase() ?? '';
+
+function decoded(content: Buffer): string | null {
+  if (content.length >= 2 && content[0] === 0xff && content[1] === 0xfe) return new TextDecoder('utf-16le').decode(content);
+  if (content.subarray(0, 8000).includes(0)) return null;
+  const text = content.toString('utf8');
+  return (text.includes('\uFFFD') ? new TextDecoder('windows-1252').decode(content) : text).replace(/^\uFEFF/, '');
+}
+
+const isGenerated = (path: string, text: string) => /\.min\.(js|css)$/.test(path) || (/\.(js|mjs|cjs|css)$/.test(path) && text.length > 20_000 && text.length / (text.split('\n').length) > 400);
+
+const unescaped = (xml: string) => xml.replace(/&(amp|lt|gt|quot|apos|#x?[0-9a-f]+);/gi, (whole, name: string) => {
+  if (name[0] !== '#') return ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" } as Record<string, string>)[name.toLowerCase()] ?? whole;
+  const code = /^#x/i.test(name) ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
+  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+});
+const part = (entries: ZipEntry[], path: string) => entries.find(entry => entry.path === path && entry.bytes <= materialLimits.unpacked / 4)?.read().toString('utf8') ?? '';
+
+/** The text of a Word document: its paragraphs, headings and lists as lines, table cells split by tabs. */
+export function wordText(content: Buffer): string {
+  const xml = part(zipEntries(content), 'word/document.xml');
+  if (!xml) throw new ZipError('This Word document holds no text Unfold can read.');
+  return unescaped(xml.replace(/<w:tab\b[^>]*\/>/g, '\t').replace(/<w:br\b[^>]*\/>/g, '\n').replace(/<\/w:p>\s*<\/w:tc>/g, '\t').replace(/<\/w:(?:p|tr)>/g, '\n').replace(/<w:(?:instrText|delText)\b[^>]*>[\s\S]*?<\/w:(?:instrText|delText)>/g, '').replace(/<[^>]+>/g, '')).replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/** The sheets of an Excel workbook as tab-separated rows under their names. */
+export function workbookText(content: Buffer): string {
+  const entries = zipEntries(content);
+  const words = [...part(entries, 'xl/sharedStrings.xml').matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)].map(([, inner]) => unescaped([...inner.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map(found => found[1]).join('')));
+  const targets = new Map([...part(entries, 'xl/_rels/workbook.xml.rels').matchAll(/<Relationship\b[^>]*>/g)].map(([tag]) => [/\bId="([^"]+)"/.exec(tag)?.[1] ?? '', /\bTarget="([^"]+)"/.exec(tag)?.[1] ?? '']));
+  const sheets = [...part(entries, 'xl/workbook.xml').matchAll(/<sheet\b[^>]*>/g)].map(([tag]) => ({ name: unescaped(/\bname="([^"]*)"/.exec(tag)?.[1] ?? 'Sheet'), target: targets.get(/\br:id="([^"]+)"/.exec(tag)?.[1] ?? '') ?? '' }));
+  const column = (reference: string) => [...reference.replace(/\d+$/, '')].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0);
+  const texts = sheets.map(({ name, target }) => {
+    const xml = part(entries, target.startsWith('/') ? target.slice(1) : `xl/${target}`);
+    const rows = [...xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)].map(([, row]) => {
+      const cells: string[] = [];
+      for (const [, attributes, inner = ''] of row.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+        const raw = /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(inner)?.[1] ?? '';
+        const type = /\bt="([^"]+)"/.exec(attributes)?.[1];
+        const value = type === 's' ? words[Number(raw)] ?? '' : type === 'inlineStr' ? unescaped([...inner.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map(found => found[1]).join('')) : type === 'b' ? (raw === '1' ? 'yes' : 'no') : unescaped(raw);
+        const at = Math.min(column(/\br="([A-Z]+\d+)"/.exec(attributes)?.[1] ?? '') || cells.length + 1, 200);
+        while (cells.length < at - 1) cells.push('');
+        cells.push(value.replace(/\s+/g, ' ').trim());
+      }
+      return cells.join('\t').trimEnd();
+    }).filter(Boolean);
+    return `# ${name}\n${rows.join('\n')}`;
+  });
+  if (!texts.length) throw new ZipError('This workbook holds no sheets Unfold can read.');
+  return texts.join('\n\n');
+}
+
+/** The text of the slides of a PowerPoint file, in order. */
+export function slidesText(content: Buffer): string {
+  const entries = zipEntries(content);
+  const slides = entries.map(entry => ({ entry, number: Number(/^ppt\/slides\/slide(\d+)\.xml$/.exec(entry.path)?.[1] ?? 0) })).filter(({ number }) => number).sort((a, b) => a.number - b.number);
+  if (!slides.length) throw new ZipError('This PowerPoint file holds no slides Unfold can read.');
+  return slides.map(({ entry, number }) => `# Slide ${number}\n${unescaped(part(entries, entry.path).replace(/<\/a:p>/g, '\n').replace(/<[^>]+>/g, '')).replace(/\n{2,}/g, '\n').trim()}`).join('\n\n');
+}
+
+function mailText(content: Buffer): string {
+  const mail = parseMime(content.toString('latin1'));
+  const from = mail.from ? `${decodeWords(mail.from.name ?? '')} <${mail.from.email}>`.trim() : '';
+  return [from && `From: ${from}`, mail.subject && `Subject: ${mail.subject}`, mail.attachments.length ? `Attachments, not read: ${mail.attachments.join(', ')}` : '', '', mail.text].filter((line, index) => line || index === 3).join('\n');
+}
+
+const converters: Record<string, (content: Buffer) => string> = {
+  docx: wordText, xlsx: workbookText, pptx: slidesText, eml: mailText,
+};
+
+type Verdict = { file: ReadyFile } | { why: string };
+
+function judged(path: string, origin: MaterialOrigin, content: Buffer): Verdict {
+  const kind = extension(path);
+  if (secretFiles.test(path)) return { why: 'May hold a password or key, so Unfold leaves it out.' };
+  if (!content.length) return { why: 'Empty.' };
+  if (pictures[kind]) return content.length > materialLimits.picture ? { why: 'This picture is larger than 5 MiB.' } : { file: { path, origin, kind: 'picture', mediaType: pictures[kind], content } };
+  if (kind === 'pdf') return content.length > materialLimits.pdf ? { why: 'This PDF is larger than 20 MiB.' } : { file: { path, origin, kind: 'pdf', mediaType: 'application/pdf', content } };
+  let text: string | null;
+  if (converters[kind]) {
+    try { text = converters[kind](content); } catch (error) { return { why: error instanceof ZipError ? error.message : 'Unfold could not read this file.' }; }
+  } else {
+    if (kind && !textual.has(kind)) return { why: `Unfold does not read .${kind} files.` };
+    text = decoded(content);
+    if (text === null) return { why: 'Not text.' };
+    if (origin === 'context' && (kind === 'html' || kind === 'htm')) text = htmlToText(text);
+  }
+  if (!text.trim()) return { why: 'Holds no text.' };
+  if (isGenerated(path, text)) return { why: 'Generated by a build, not written for this prototype.' };
+  const bytes = Buffer.from(text);
+  if (bytes.length > materialLimits.text) return { why: 'Longer than 512 KiB of text.' };
+  return { file: { path, origin, kind: 'text', mediaType: 'text/plain', content: bytes } };
+}
+
+function commonFolder(paths: string[]): string {
+  const [first = ''] = paths;
+  const folder = first.slice(0, first.indexOf('/') + 1);
+  return folder && paths.every(path => path.startsWith(folder)) ? folder : '';
+}
+
+const contextFile = (path: string) => /(?:^|\/)docs?\//i.test(path) || ['docx', 'eml', 'xlsx', 'pptx', 'pdf', 'vtt', 'srt'].includes(extension(path));
+
+function unzipped(zip: Buffer): Unpacked {
+  const entries = zipEntries(zip);
+  const root = commonFolder(entries.filter(entry => !entry.path.startsWith('__MACOSX/')).map(entry => entry.path));
+  const skipped = new Map<string, string>();
+  const files: ReadyFile[] = [];
+  let unpacked = 0;
+  for (const entry of entries) {
+    const path = entry.path.slice(entry.path.startsWith(root) ? root.length : 0);
+    const built = builtFolders.exec(`/${path}`);
+    if (built) { skipped.set(`${path.slice(0, path.indexOf(built[1]) + built[1].length)}/`, built[1] === '.git' ? 'The history of the code, not the prototype.' : 'Installed or generated, not written for this prototype.'); continue; }
+    if (kitComponents.test(path)) { skipped.set(path.replace(/(components\/ui\/).*/, '$1'), 'Standard building blocks, the same in every prototype.'); continue; }
+    if (lockfiles.test(path)) { skipped.set(path, 'A list of installed packages.'); continue; }
+    const kind = extension(path);
+    if (pictures[kind] || ['svg', 'ico', 'avif', 'woff', 'woff2', 'ttf', 'otf', 'eot', 'mp4', 'webm', 'mp3'].includes(kind)) { skipped.set(path.includes('/') ? `${path.slice(0, path.lastIndexOf('/'))}/*.${kind}` : path, 'A picture, font or film inside the prototype. Drop a screenshot on its own to have it looked at.'); continue; }
+    if (secretFiles.test(path)) { skipped.set(path, 'May hold a password or key, so Unfold leaves it out.'); continue; }
+    if (entry.bytes > materialLimits.pdf) { skipped.set(path, 'Too large to read.'); continue; }
+    unpacked += entry.bytes;
+    if (unpacked > materialLimits.unpacked) { skipped.set(path, 'The zip holds more than Unfold unpacks at once.'); continue; }
+    const verdict = judged(path, contextFile(path) ? 'context' : 'prototype', entry.read());
+    if ('file' in verdict) files.push(verdict.file); else skipped.set(path, verdict.why);
+  }
+  return { files, skipped: [...skipped].map(([path, why]) => ({ path, why })) };
+}
+
+/** A file name a person sent, as a path inside a Refinement: no leading slash, no way out, at most 300 characters. */
+export function materialPath(name: string): string {
+  return name.replace(/\\/g, '/').split('/').filter(step => step && step !== '.' && step !== '..').join('/').replace(/[\u0000-\u001f\u007f]/g, '').slice(-300);
+}
+
+/** Turns one dropped file into what the model may read. A zip becomes its files, without what was installed, generated or may hold a key. */
+export function unpackMaterial(name: string, origin: MaterialOrigin, content: Buffer): Unpacked {
+  const path = materialPath(name);
+  if (!path) return { files: [], skipped: [{ path: 'A file without a name', why: 'Give the file a name.' }] };
+  if (extension(path) === 'zip') {
+    try { return unzipped(content); } catch (error) { if (error instanceof ZipError) return { files: [], skipped: [{ path, why: error.message }] }; throw error; }
+  }
+  const verdict = judged(path, origin, content);
+  return 'file' in verdict ? { files: [verdict.file], skipped: [] } : { files: [], skipped: [{ path, why: verdict.why }] };
+}
