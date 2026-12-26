@@ -141,7 +141,10 @@ test('turning on Unified Work Item page turns the Live Work Item view off for th
   const page = await choose('work.unified', 'on');
   assert.deepEqual([page.body.values['work.unified'], page.body.values['work.live-view']], [true, false]);
   assert.equal(choiceOf(page.body, 'work.live-view'), 'off', 'the excluded flag is chosen off, not left at its default');
-  assert.deepEqual(page.body.labs.find((item: any) => item.key === 'work.unified').excludes, ['work.live-view']);
+  assert.deepEqual(page.body.labs.find((item: any) => item.key === 'work.unified').excludes, ['work.live-view', 'work.clear-page']);
+
+  const clear = await choose('work.clear-page', 'on');
+  assert.deepEqual([clear.body.values['work.clear-page'], clear.body.values['work.unified'], clear.body.values['work.live-view']], [true, false, false], 'one of the three pages shows at a time');
 
   const back = await choose('work.live-view', 'on');
   assert.deepEqual([back.body.values['work.live-view'], back.body.values['work.unified']], [true, false]);

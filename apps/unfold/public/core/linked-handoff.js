@@ -160,13 +160,14 @@ function takeOverMarkup(detail, model) {
 /**
  * The Work Item page's "Your Claude Code" card: what the work cost and the linked sessions beside it, Start in my
  * Claude, and Continue in my Claude Code. With a cost it is called "Cost and Claude Code". With `openSections` it folds to one line, unless a linked session costs something or a Run waits
- * for the person.
+ * for the person. With `foldedHandoff` it always folds, because the page already says what the sessions cost.
  */
 export function linkedWorkMarkup(detail, model = {}) {
   const cost = costMarkup(detail, model.linkedSessions);
   const news = [cost, startInClaudeMarkup(detail, model)].filter(Boolean).join('');
   const takeOver = takeOverMarkup(detail, model);
   const body = news || takeOver ? `<div class="linked-handoff">${news}${takeOver}</div>` : '';
+  if (body && model.foldedHandoff) return foldCard({ id: 'work-linked-handoff', title: 'Your own Claude Code', icon: 'terminal', note: 'Go on with this work yourself', body, open: Boolean(detail.item.waitingForClient) });
   if (body && !news && model.openSections) return foldCard({ id: 'work-linked-handoff', title: 'Your Claude Code', icon: 'terminal', note: 'Continue this work yourself', body, open: model.openSections.has('work-linked-handoff') });
   return body ? card({ id: 'work-linked-handoff', title: cost ? 'Cost and Claude Code' : 'Your Claude Code', subtitle: cost ? '' : 'Continue this work yourself', icon: 'terminal', body, region: true }) : '';
 }

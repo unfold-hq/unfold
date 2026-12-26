@@ -13,6 +13,7 @@ import { onCountsChange } from '../core/counts.js';
 import { enterPloegView, onPloegReload, openPloegDialog } from './ploeg-common.js';
 import { stepDialogMarkup, stepOutcome, stepRequest } from '../core/attribution.js';
 import { transcriptEntryCap } from '../run-transcript.js';
+import { logText } from '../live/work-log.js';
 import { defaultLogView, logDownloadText } from '../run-log-view.js';
 import { enabled, exposed, flagValues, track } from '../core/flags.js';
 import { agentsWindowAvailable, openAgentsWindow } from '../agents-window.js';
@@ -97,8 +98,9 @@ function model() {
     linkedSessions: work.linked?.id === work.detailId ? work.linked.data : null,
     userId: state.bootstrap?.user?.id,
     userName: state.bootstrap?.user?.name,
-    session: enabled('work.unified') ? sessionParts(sessionOf(work.detailId)?.id) : null,
+    session: onePage() ? sessionParts(sessionOf(work.detailId)?.id) : null,
     workTab: work.tab?.id === work.detailId ? work.tab.value : null,
+    logFilter: work.logFilter?.id === work.detailId ? work.logFilter.value : 'all',
     intentMode: work.intent?.id === work.detailId ? work.intent.value : null,
     trackerUrl: state.ploeg?.trackerUrl,
     reviewFacts: Object.fromEntries(work.reviewFacts),
@@ -177,7 +179,8 @@ function renderWork() {
   const logScroll = new Map([...document.querySelectorAll('#app [data-run-log]')].map(element => [element.dataset.runLog, { top: element.scrollTop, pinned: element.scrollHeight - element.scrollTop - element.clientHeight < 24 }]));
   const transcriptScroll = new Map([...document.querySelectorAll('#app [data-run-transcript]')].map(element => [element.dataset.runTranscript, { top: element.scrollTop, pinned: element.scrollHeight - element.scrollTop - element.clientHeight < 24 }]));
   renderHtml(shell(workMarkup(current), shellOptions(current)), { keepTyped: true });
-  if (current.detail && current.flags['work.unified'] === true) exposed('work.unified', { screen: 'work', workItemId: current.detail.item.id });
+  if (current.detail && current.flags['work.clear-page'] === true) exposed('work.clear-page', { screen: 'work', workItemId: current.detail.item.id });
+  else if (current.detail && current.flags['work.unified'] === true) exposed('work.unified', { screen: 'work', workItemId: current.detail.item.id });
   else if (current.detail) exposed('work.live-view', { screen: 'work', workItemId: current.detail.item.id });
   for (const element of document.querySelectorAll('#app details[id]')) if (open.has(element.id)) element.open = open.get(element.id);
   for (const element of document.querySelectorAll('#app [data-run-log]')) { const kept = logScroll.get(element.dataset.runLog); element.scrollTop = !kept || kept.pinned ? element.scrollHeight : kept.top; }
@@ -197,13 +200,15 @@ function renderWork() {
   followSession();
 }
 
+const onePage = () => enabled('work.unified') || enabled('work.clear-page');
+
 function sessionOf(workItemId) {
   if (!workItemId) return null;
   return state.sessions.find(session => String(session.execution?.workItemId ?? '') === String(workItemId)) ?? null;
 }
 
 function followSession() {
-  const session = enabled('work.unified') ? sessionOf(work.detailId) : null;
+  const session = onePage() ? sessionOf(work.detailId) : null;
   if (!session || (state.session?.id === session.id && state.stream) || work.attaching === session.id || work.sessionFailed === session.id) return;
   const id = work.detailId;
   work.attaching = session.id;
@@ -213,6 +218,8 @@ function followSession() {
 }
 
 function showEvidence() {
+  const fold = document.getElementById(`wp-session-${work.detailId}`);
+  if (fold) { fold.open = true; fold.scrollIntoView({ block: 'start', behavior: motion() }); return; }
   const radio = document.querySelector('#app .lv-desk-radio.is-evidence');
   if (!radio) return;
   radio.checked = true;
@@ -221,6 +228,12 @@ function showEvidence() {
 }
 
 function keepTab(element) { work.tab = { id: work.detailId, value: element.value }; }
+
+function keepLogFilter(element) {
+  work.logFilter = { id: work.detailId, value: element.value };
+  renderWork();
+  document.querySelector(`#app .wp-filter-radio[value="${CSS.escape(element.value)}"]`)?.focus({ preventScroll: true });
+}
 
 function keepIntent(element) { work.intent = { id: work.detailId, value: element.value }; }
 
@@ -866,7 +879,10 @@ function openTranscriptPanels() {
   return [...document.querySelectorAll('#app details[id^="work-run-transcript-"][open]')].filter(element => element.closest('details.work-run')?.open !== false).map(element => transcriptPanel.exec(element.id)?.[1]).filter(Boolean);
 }
 
+const openLogRuns = () => [...document.querySelectorAll('#app details[data-log-run][open]')].map(element => element.dataset.logRun);
+
 function followedTranscripts() {
+  if (enabled('work.clear-page')) return [...new Set([...openLogRuns(), ...runningRuns().slice(-1)])];
   const open = openTranscriptPanels();
   if (!enabled('work.live-view') && !enabled('work.unified')) return open;
   const running = runningRuns().at(-1);
@@ -895,6 +911,26 @@ async function pollRunTranscripts() {
   if (!running.length) return false;
   await Promise.all(running.map(runId => loadRunTranscript(runId)));
   return true;
+}
+
+async function wholeLog() {
+  const detail = state.ploegDetail;
+  if (!detail || String(detail.item.id) !== String(work.detailId)) return null;
+  const started = detail.runs.filter(run => run.startedAt).map(run => String(run.id));
+  for (const runId of started) if (!(work.transcripts?.id === work.detailId && work.transcripts.runs.get(runId)?.data)) await loadRunTranscript(runId);
+  return String(work.detailId) === String(detail.item.id) ? logText(detail, work.transcripts?.id === work.detailId ? work.transcripts.runs : null) : null;
+}
+
+async function copyLog() {
+  const text = await wholeLog();
+  if (text === null) return;
+  try { await navigator.clipboard.writeText(text); notify('Log copied'); }
+  catch { notify('The browser did not let Unfold copy the log. Download it instead.'); }
+}
+
+async function downloadLog() {
+  const text = await wholeLog();
+  if (text !== null) download(`work-item-${work.detailId}.log`, text);
 }
 
 function retryRunTranscript(button) {
@@ -956,7 +992,7 @@ async function pollRunHealth() {
   return true;
 }
 
-const drawsCourse = () => flagValues()['work.unified'] === true || flagValues()['work.live-view'] === true || runningRuns().length > 0;
+const drawsCourse = () => onePage() || flagValues()['work.live-view'] === true || runningRuns().length > 0;
 const courseStamp = () => (state.ploegDetail?.runs || []).map(run => `${run.id}:${run.state}`).join(' ');
 const courseShape = entry => JSON.stringify([(entry.data?.runs || []).map(run => [run.runId, run.share, run.trend, run.points.length, run.problems.length, run.reason, run.judgements.length, (run.alerts || []).map(alert => [alert.problem, alert.endedAt])]), entry.data?.reading, entry.data?.judging]);
 
@@ -1145,6 +1181,7 @@ function registerLive() {
   live.register('work-course', { interval: pace, refresh: pollCourse, scope: 'global' });
   live.register('work-tripwire', { interval: healthInterval, refresh: pollTripwire, scope: 'global' });
   document.addEventListener('toggle', loadOpenedTranscripts, true);
+  document.addEventListener('click', closeMoreMenu);
 }
 
 function teamFromQuery(query) {
@@ -1748,8 +1785,12 @@ function rememberFold(summary) {
   prefs.set('openSections', [...sections].join(' ') || null);
 }
 
+function closeMoreMenu(event) {
+  for (const menu of document.querySelectorAll('#app .wp-more[open]')) if (!menu.contains(event.target) || event.target.closest('button')) menu.open = false;
+}
+
 function jumpToSection(button) {
-  const section = document.getElementById(button.dataset.id);
+  const section = document.getElementById(button.dataset.id) ?? (button.dataset.id === 'work-activity' ? document.getElementById('work-log') : null);
   if (!section) return;
   if (section.tagName === 'DETAILS') section.open = true;
   section.setAttribute('tabindex', '-1');
@@ -1844,6 +1885,8 @@ export default {
     'work-tripwire-verdict': tripwireVerdict,
     'work-course-fine': sayFine,
     'work-section': jumpToSection,
+    'work-log-copy': copyLog,
+    'work-log-download': downloadLog,
     fold: rememberFold,
     'work-context-add': () => openContext(),
     'work-ask-open': () => openAsk(),
@@ -1869,7 +1912,8 @@ export default {
   changes: {
     '#ploeg-team': changeTeam,
     '#app .lv-unified .lv-desk-radio': keepTab,
-    '#app .lv-unified .lv-intent-radio': keepIntent,
+    '#app .lv-unified .lv-intent-radio, #app .wp .lv-intent-radio': keepIntent,
+    '#app .wp .wp-filter-radio': keepLogFilter,
   },
   keys: [workKeys],
 };

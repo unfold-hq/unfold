@@ -237,5 +237,6 @@ test('mutually exclusive Labs flags name each other, and the registry refuses a 
   assert.throws(() => checkRegistry({ flags: { 'work.a': flag({ excludes: ['work.b'] }), 'work.b': flag({ labs: false, excludes: ['work.a'] }) } }), /both must be Labs flags/);
   assert.throws(() => checkRegistry({ flags: { 'work.a': flag({ excludes: 'work.b' }) } }), /must list flag keys/);
   const shipped = loadRegistry();
-  assert.deepEqual([shipped.flags['work.unified'].metadata.excludes, shipped.flags['work.live-view'].metadata.excludes], [['work.live-view'], ['work.unified']]);
+  const pages = ['work.live-view', 'work.unified', 'work.clear-page'];
+  for (const page of pages) assert.deepEqual([...(shipped.flags[page].metadata.excludes ?? [])].sort(), pages.filter(other => other !== page).sort(), `${page} replaces the other Work Item pages`);
 });

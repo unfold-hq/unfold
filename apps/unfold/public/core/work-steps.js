@@ -6,8 +6,8 @@ import { waitsForForge } from './connection-words.js';
 import { readBeforeBuild, verdictOf } from './early-read.js';
 import { displayState, runFailure, outcomeOf, workItemState } from './states.js';
 
-const longPause = 60;
-const workingStepsShown = 6;
+/** From how many seconds a pause between two agents is a step of its own, and how many steps show up to the last agent. */
+const standardRow = Object.freeze({ longPause: 60, shown: 6 });
 
 const moment = value => { const ms = Date.parse(String(value ?? '')); return Number.isFinite(ms) ? ms : null; };
 const secondsBetween = (from, to) => from === null || to === null ? null : Math.max(0, (to - from) / 1000);
@@ -61,7 +61,7 @@ function agentStep(group, detail) {
   return { ...base, status: 'current', note: 'Waiting for a worker', endedAt: null };
 }
 
-function withPauses(steps) {
+function withPauses(steps, longPause) {
   const out = [];
   for (const step of steps) {
     const previous = out.at(-1);
@@ -72,9 +72,9 @@ function withPauses(steps) {
   return out;
 }
 
-function foldEarlier(steps) {
-  if (steps.length <= workingStepsShown) return steps;
-  const from = steps.length - workingStepsShown + 1;
+function foldEarlier(steps, shown) {
+  if (steps.length <= shown) return steps;
+  const from = steps.length - shown + 1;
   const folded = steps.slice(0, from);
   return [{ id: 'earlier', kind: 'earlier', label: plural(folded.filter(step => step.kind === 'agent').length, 'earlier agent'), status: 'done', note: '', startedAt: folded[0].startedAt, endedAt: folded.at(-1).endedAt }, ...steps.slice(from)];
 }
@@ -86,7 +86,7 @@ function waitsFor(detail, otherwise) {
   return forge ? `For ${forge}` : otherwise;
 }
 
-function workingSteps(detail, shift) {
+function workingSteps(detail, shift, row) {
   const { item } = detail;
   const runs = attemptRuns(detail, shift);
   const firstStart = moment(runs[0]?.startedAt);
@@ -94,9 +94,9 @@ function workingSteps(detail, shift) {
   const waits = waitsToStart(item.state) || item.state === 'leased';
   const waiting = { id: 'waiting', kind: 'wait', label: 'Waiting', status: firstStart === null ? waits ? 'current' : 'done' : 'done', note: firstStart === null && waits ? waitsFor(detail, 'For a worker') : '', startedAt: asked, endedAt: firstStart };
   if (firstStart === null) return waits ? [waiting] : [];
-  const steps = withPauses(groupByJob(runs).map(group => agentStep(group, detail)));
+  const steps = withPauses(groupByJob(runs).map(group => agentStep(group, detail)), row.longPause);
   if (waits && runs.every(run => run.state === 'finished' || run.state === 'stopped')) steps.push({ id: 'next', kind: 'wait', label: 'Waiting', status: 'current', note: waitsFor(detail, 'For the next agent'), startedAt: steps.at(-1).endedAt, endedAt: null });
-  return foldEarlier([waiting, ...steps]);
+  return foldEarlier([waiting, ...steps], row.shown);
 }
 
 const ahead = (id, label) => ({ id, kind: id, label, status: 'ahead', note: '', startedAt: null, endedAt: null });
@@ -134,13 +134,14 @@ const measured = (step, now) => ({ ...step, seconds: step.startedAt === null ? n
  * @param {object} detail A Ploeg Work Item detail.
  * @param {object | null} card The delivery facts of the Work Item, when they loaded.
  * @param {number} now
+ * @param {{ longPause: number, shown: number }} [row]
  * @returns {{ steps: { id: string, kind: string, label: string, status: 'done'|'attention'|'failed'|'current'|'stopped'|'ahead', note: string, startedAt: number|null, endedAt: number|null, seconds: number|null, runId?: string, tries?: number }[], agents: { startedAt: number|null, endedAt: number|null, seconds: number|null } }}
  */
-export function workSteps(detail, card, now) {
+export function workSteps(detail, card, now, row = standardRow) {
   const { item } = detail;
   const shift = detail.shifts?.[0] || item.latestShift || null;
   if (item.state === 'proposed') return { steps: [measured({ id: 'approval', kind: 'approval', label: 'Your approval', status: 'current', note: '', startedAt: moment(item.createdAt), endedAt: null }, now), ahead('agents', 'Agents'), ahead('review', 'Your review'), ahead('merged', 'Merged')].map(step => ({ seconds: null, ...step })), agents: { startedAt: null, endedAt: null, seconds: null } };
-  const working = workingSteps(detail, shift).map(step => measured(step, now));
+  const working = workingSteps(detail, shift, row).map(step => measured(step, now));
   const none = !working.some(step => step.kind === 'agent' || step.kind === 'earlier');
   const closing = closingSteps(detail, shift, card, workStages(item, card)).map(step => measured(step, now));
   const moving = working.some(step => step.status === 'current');
@@ -150,6 +151,26 @@ export function workSteps(detail, card, now) {
     steps: [...working, ...(none && moving ? [measured(ahead('agents', 'Agents'), now)] : []), ...closing],
     agents: { startedAt, endedAt, seconds: secondsBetween(startedAt, moving ? now : endedAt) },
   };
+}
+
+/**
+ * The attempts before the latest one, oldest first, each as the steps `workSteps` gives the latest: the wait, every
+ * agent, the pauses. An attempt in which no agent started is left out. `n` counts from 1 in the order Ploeg opened them.
+ * @param {object} detail A Ploeg Work Item detail with its Shifts newest first.
+ * @param {number} now
+ * @param {{ longPause: number, shown: number }} [row]
+ * @returns {{ n: number, id: string, startedAt: number|null, endedAt: number|null, seconds: number|null, steps: object[] }[]}
+ */
+export function earlierAttempts(detail, now, row = standardRow) {
+  const past = { ...detail, item: { ...detail.item, state: 'done' } };
+  return (detail.shifts || []).slice(1).reverse()
+    .map(shift => ({ shift, steps: workingSteps(past, shift, row).map(step => measured(step, now)) }))
+    .filter(({ steps }) => steps.length)
+    .map(({ shift, steps }, index) => {
+      const startedAt = steps[0].startedAt;
+      const endedAt = steps.at(-1).endedAt;
+      return { n: index + 1, id: String(shift.id), startedAt, endedAt, seconds: secondsBetween(startedAt, endedAt), steps };
+    });
 }
 
 /** The width of every step in twelfths of the longest one, so a long step looks long and a short one stays readable. The time a person takes counts for nothing: it would push every agent aside. */
