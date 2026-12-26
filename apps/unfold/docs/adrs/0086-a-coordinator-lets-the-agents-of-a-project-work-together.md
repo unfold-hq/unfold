@@ -15,7 +15,7 @@ How do agents that work on one project reach each other, without losing what mak
 
 ## Decision Drivers
 
-* Ploeg does not change (scope freeze). Its [ADR-0124](../../../ploeg/docs/adrs/0124-agents-communicate-through-a-blackboard-of-four-owned-sources-that-ploeg-reads-at-a-version-vector.md) lets agents share what is written down, not talk to one another.
+* Ploeg does not change. Its [ADR-0124](../../../ploeg/docs/adrs/0124-agents-communicate-through-a-blackboard-of-four-owned-sources-that-ploeg-reads-at-a-version-vector.md) lets agents share what is written down, not talk to one another.
 * A channel alone helps little. In a [benchmark with two agents in one codebase](https://arxiv.org/html/2611.00314) the agents chose the right subjects and then read messages late or never. In [another](https://arxiv.org/html/2607.28430), messages that arrived while an agent worked raised the share of solved tasks from 51.6% to 62.1%.
 * Repetition does harm. [Groups of agents get worse](https://arxiv.org/pdf/2612.24280) when each repeats what all of them know.
 * A coordinator contains mistakes: agents without one [amplified errors 17.2 times, with one 4.4 times](https://research.google/blog/towards-a-science-of-scaling-agent-systems-when-and-why-agent-systems-work/).
