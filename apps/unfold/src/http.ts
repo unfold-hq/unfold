@@ -94,7 +94,8 @@ import { clientContext, ofrepBulk, ofrepFlag } from './flag-ofrep.ts';
 import { defaultTenant } from './insight.ts';
 import { createMcpHttp } from './mcp-http.ts';
 import { taskKeyRing } from './mcp-tasks.ts';
-import { entitledRole, exchangedAccountId } from './oidc.ts';
+import { entitledRole, exchangedAccountId, signedInAccountNamed } from './oidc.ts';
+import { autoConnectSignInDays } from './mcp-auto-connect.ts';
 import { LinkedSessions, parseLinkedEvent } from './linked-sessions.ts';
 import { TaskReferenceResolver } from './linked-references.ts';
 import { findWorkItems, lookupLimits } from './work-item-lookup.ts';
@@ -642,6 +643,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     settings: config.mcp,
     subjectNamespace: config.mcp.subjectNamespace ?? config.auth.oidc.subjectNamespace ?? config.auth.oidc.issuer,
     findUser: mcpPerson,
+    findUserByEmail: email => {
+      const account = signedInAccountNamed(email, name => store.getUserByName(name));
+      return account && store.accessConfirmedSince(account, new Date(Date.now() - autoConnectSignInDays * 86_400_000)) ? mcpPerson(account) : undefined;
+    },
     entitle: claims => entitledRole(config.auth.oidc!, claims),
     memberships: claims => membershipsFromGroups(claims[config.auth.oidc!.groupsClaim]),
     delegate: (user, ttlMs, proof) => auth.delegate(user, ttlMs, proof),

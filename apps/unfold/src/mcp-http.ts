@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { AutoConnect, GrantRefused, autoConnectTokenPattern, type AutoConnection } from './mcp-auto-connect.ts';
 import { AccessTokenVerifier, KeysUnavailable, TokenRefused, challenge, metadataPath, resourceMetadata, settingsAtHost, type AccessToken, type McpHttpSettings } from './mcp-auth.ts';
 import { confirmationLedger, createMcpServer, mcpModernProtocolVersions, mcpProtocolVersions, type McpOutbound } from './mcp.ts';
 import type { McpTasks, TaskKeyRing } from './mcp-tasks.ts';
@@ -17,6 +18,8 @@ export type McpHttpOptions = {
   /** The namespace browser sign-in derives account ids from: `auth.oidc.subjectNamespace`, or its issuer. */
   subjectNamespace: string;
   findUser(id: string): User | undefined;
+  /** The account of a person whose company sign-in recently named this email address, for Claude's Auto-connect. */
+  findUserByEmail?(email: string): User | undefined;
   /** The role verified claims entitle, by the same rule as browser sign-in; undefined when they entitle none. */
   entitle(claims: Record<string, unknown>): UserRole | undefined;
   /** The Tenant and Client memberships verified claims grant, by the same rule as browser sign-in; none when absent. */
@@ -114,6 +117,7 @@ export function createMcpHttp(options: McpHttpOptions) {
   const endpoint = resource.pathname;
   const metadataPaths = new Set(['/.well-known/oauth-protected-resource', metadataPath(endpoint)]);
   const verifier = new AccessTokenVerifier(settings, { ...(options.fetch ? { fetch: options.fetch } : {}), ...(options.now ? { now: options.now } : {}) });
+  const autoConnect = settings.autoConnect && options.findUserByEmail ? new AutoConnect(settings.autoConnect, { scope: settings.scope, signInUrl: options.linkUrl, findUserByEmail: options.findUserByEmail, ...(options.fetch ? { fetch: options.fetch } : {}), ...(options.now ? { now: options.now } : {}) }) : undefined;
   const confirmations = confirmationLedger();
   const icons = unfoldMcpIcons(resource.origin);
   const taskCache: McpTasks['cache'] = new Map();
@@ -136,7 +140,11 @@ export function createMcpHttp(options: McpHttpOptions) {
     const authorization = /^Bearer\s+([A-Za-z0-9._~+/-]+=*)\s*$/i.exec(header(req, 'authorization') ?? '');
     if (!authorization) return problem(res, 401, 'unauthorized', 'Sign in to use this MCP server.', { 'WWW-Authenticate': challenge(reached) });
     let token: AccessToken;
-    try { token = await verifier.verify(authorization[1]); }
+    let connected: AutoConnection | undefined;
+    try {
+      connected = autoConnectTokenPattern.test(authorization[1]) && reached.resource === settings.autoConnect?.resource ? autoConnect?.connection(authorization[1]) : undefined;
+      token = connected ? connected.token : await verifier.verify(authorization[1]);
+    }
     catch (error) {
       if (error instanceof TokenRefused) { refused(401, `token_refused: ${error.reason}`.slice(0, 120)); return problem(res, 401, 'unauthorized', `The access token was refused: ${error.reason}.`, { 'WWW-Authenticate': challenge(reached, { code: 'invalid_token', description: error.reason }) }); }
       if (error instanceof KeysUnavailable) return problem(res, 503, 'service_unavailable', 'The identity provider\'s signing keys are unavailable; try again shortly.');
@@ -147,20 +155,20 @@ export function createMcpHttp(options: McpHttpOptions) {
     if (origin !== undefined && origin !== new URL(reached.resource).origin) return problem(res, 403, 'forbidden', 'This request came from another origin.');
     if (req.method !== 'POST') return problem(res, 405, 'method_not_allowed', 'This MCP endpoint is stateless and accepts only POST.', { Allow: 'POST' });
     const who = token.email ?? token.username ?? token.subject;
-    const account = options.findUser(subjectUserId(options.subjectNamespace, token.subject));
+    const account = options.findUser(connected?.userId ?? subjectUserId(options.subjectNamespace, token.subject));
     if (!account) {
       console.error(JSON.stringify({ level: 'warn', event: 'mcp.unmapped', client: token.client }));
       refused(403, 'unmapped', undefined, token.client);
       return problem(res, 403, 'forbidden', `Signed in as ${who}, but no Unfold account belongs to this identity. Sign in to Unfold in the browser once with the same account, then connect again.`);
     }
-    const entitled = options.entitle(token.claims);
+    const entitled = connected ? account.role : options.entitle(token.claims);
     if (!entitled) {
       console.error(JSON.stringify({ level: 'warn', event: 'mcp.not_entitled', actor: account.id }));
       refused(403, 'not_entitled', account, token.client);
       return problem(res, 403, 'forbidden', `Signed in as ${who}, but the token holds none of the groups this workbench admits.`);
     }
     const role = lowerRole(account.role, entitled);
-    const user: User = { ...account, role, memberships: narrowedMemberships(account.memberships ?? [], options.memberships?.(token.claims) ?? [], role) };
+    const user: User = connected ? account : { ...account, role, memberships: narrowedMemberships(account.memberships ?? [], options.memberships?.(token.claims) ?? [], role) };
     if (!header(req, 'content-type')?.toLowerCase().startsWith('application/json')) return problem(res, 415, 'unsupported_media_type', 'Send one JSON-RPC message as application/json.');
     const raw = await readBody(req);
     if (!raw) return rpcError(res, 413, null, -32600, 'Message exceeds 1 MiB.', undefined, { Connection: 'close' });
@@ -197,7 +205,7 @@ export function createMcpHttp(options: McpHttpOptions) {
     const remembered = modern ? undefined : rememberedClient(appsKey);
     const waitMs = Math.min(confirmationWaitMs, token.expiresAt - tokenMarginMs - now());
     const streamable = !modern && method === 'tools/call' && remembered?.elicitation === true && acceptsStream(req) && waitMs > 0;
-    const delegated = options.delegate(user, delegationMs + (streamable ? waitMs : 0), { source: 'request', userId: user.id, accessToken: authorization[1], subject: token.subject, expiresAt: token.expiresAt });
+    const delegated = options.delegate(user, delegationMs + (streamable ? waitMs : 0), connected ? { source: 'sign_in', userId: user.id } : { source: 'request', userId: user.id, accessToken: authorization[1], subject: token.subject, expiresAt: token.expiresAt });
     let answer: any;
     try {
       const follow = options.tasks;
@@ -213,6 +221,25 @@ export function createMcpHttp(options: McpHttpOptions) {
     options.audit?.({ ...caller, user, ...(token.client ? { client: token.client } : {}), method: String(method).slice(0, 64), ...(method === 'tools/call' ? { tool: String(params?.name ?? '').slice(0, 64) } : {}), status, outcome: status === 200 && answer?.error === undefined && answer?.result?.isError !== true ? 'success' : 'failure', delegation: delegated.token });
     if (res.headersSent) { if (!res.writableEnded && !res.destroyed) { streamEvent(res, answer); res.end(); } return; }
     send(res, status, answer);
+  }
+
+  async function serveToken(req: IncomingMessage, res: ServerResponse, grants: AutoConnect): Promise<void> {
+    const oauthError = (status: number, error: string, description: string) => send(res, status, { error, error_description: description });
+    if (req.method !== 'POST') return send(res, 405, { error: 'invalid_request', error_description: 'Ask for a token with POST.' }, { Allow: 'POST' });
+    if (header(req, 'content-type')?.split(';')[0].trim().toLowerCase() !== 'application/x-www-form-urlencoded') return oauthError(400, 'invalid_request', 'Send the request as application/x-www-form-urlencoded.');
+    const raw = await readBody(req);
+    if (!raw) return oauthError(413, 'invalid_request', 'The request exceeds 1 MiB.');
+    const caller = { ...(req.socket.remoteAddress ? { ip: clientAddress(req, options.trustedProxies) } : {}), ...(header(req, 'user-agent') ? { userAgent: header(req, 'user-agent') } : {}), method: 'auto-connect' };
+    try {
+      const { user, client, answer } = await grants.grant(new URLSearchParams(raw.toString('utf8')));
+      options.audit?.({ ...caller, user, client, status: 200, outcome: 'success' });
+      return send(res, 200, answer);
+    } catch (error) {
+      if (error instanceof KeysUnavailable) return oauthError(503, 'temporarily_unavailable', 'Claude\'s signing keys are unavailable; try again shortly.');
+      if (!(error instanceof GrantRefused)) throw error;
+      options.audit?.({ ...caller, status: 400, outcome: 'failure', reason: `${error.code}: ${error.description}`.slice(0, 120) });
+      return oauthError(400, error.code, error.description);
+    }
   }
 
   function askOnStream(res: ServerResponse, principal: string, client: string, waitMs: number): McpOutbound {
@@ -234,9 +261,15 @@ export function createMcpHttp(options: McpHttpOptions) {
   return {
     /** Ends every call that waits for a confirmation without acting, as when the process shuts down. */
     close(): void { for (const pending of [...waiting.values()]) pending.reject(new Error('Unfold is shutting down.')); },
-    /** Whether a request path is the MCP endpoint or its protected resource metadata. */
-    handles(path: string): boolean { return path === endpoint || metadataPaths.has(path); },
+    /** Whether a request path is the MCP endpoint, its protected resource metadata or, with Auto-connect, its token endpoint and metadata. */
+    handles(path: string): boolean { return path === endpoint || metadataPaths.has(path) || (autoConnect?.handles(path) ?? false); },
     async handle(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {
+      if (autoConnect?.handles(path)) {
+        if (settingsAtHost(settings, header(req, 'host')).resource !== settings.autoConnect?.resource) return problem(res, 404, 'not_found', 'Auto-connect is served at another address.');
+        if (path === autoConnect.tokenPath) return serveToken(req, res, autoConnect);
+        if (req.method !== 'GET' && req.method !== 'HEAD') return problem(res, 405, 'method_not_allowed', 'Read the metadata with GET.', { Allow: 'GET, HEAD' });
+        return send(res, 200, autoConnect.metadata(), { 'Cache-Control': 'public, max-age=300' });
+      }
       if (path !== endpoint) {
         const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Allow-Headers': 'MCP-Protocol-Version' };
         if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
