@@ -23,7 +23,6 @@ const channelHelp = {
   ntfy: 'Install the ntfy app on your phone and open this page there. On Android, Open in the ntfy app subscribes you. On iPhone, add the server and the topic below in the app. Anyone who knows the topic can read it, so keep it to yourself; get a new one if it leaked.',
   'web-push': 'Notices arrive in this browser even when Unfold is closed. On iPhone and iPad, add Unfold to the Home Screen first.',
   slack: 'Notices arrive as direct messages from the Unfold app. Give the email address of your Slack account; Slack then asks you there to confirm the link.',
-  teams: 'In Teams, open Workflows, create one from the template "Send webhook alerts to a chat" or "… to a channel", copy its webhook URL and paste it here. Everyone who can read that chat or channel sees your notices.',
 };
 
 /** Whether this browser can subscribe to Web Push. */
@@ -91,12 +90,6 @@ function channelBlock(channel) {
     const answers = channel.permissionAnswers ? '<p class="meta">You can review and answer tool prompts of your own sessions from Slack.</p>' : '';
     return `<div class="settings-row"><div class="settings-row-text"><p class="settings-row-label">Slack</p><p class="settings-row-hint">${escape(channelHelp.slack)}</p>${linked}${pending}${answers}${ask}</div></div>`;
   }
-  if (channel.id === 'teams') {
-    const hooks = channel.webhooks ?? [];
-    const list = hooks.length ? `<ul class="sessions-list">${hooks.map(entry => `<li><span class="mono">${escape(entry.host)}</span>${entry.label ? ` · ${escape(entry.label)}` : ''} · since ${timeAt(entry.createdAt)} ${button({ label: 'Remove', size: 'sm', variant: 'danger-ghost', action: 'notify-teams-remove', data: { id: entry.id, label: entry.label || entry.host }, ariaLabel: `Remove the workflow ${entry.label || entry.host}` })}</li>`).join('')}</ul>` : '<p class="meta">No workflow added yet.</p>';
-    const add = `<form data-form="notify-teams-add" class="flag-rule-grid"><div class="field"><label class="field-label" for="notify-teams-url">Workflow webhook URL</label><input id="notify-teams-url" name="url" type="url" autocomplete="off" required></div><div class="field"><label class="field-label" for="notify-teams-label">Name</label><input id="notify-teams-label" name="label" type="text" maxlength="60" autocomplete="off"></div>${button({ type: 'submit', label: 'Add workflow', size: 'sm' })}</form>`;
-    return `<div class="settings-row"><div class="settings-row-text"><p class="settings-row-label">Microsoft Teams</p><p class="settings-row-hint">${escape(channelHelp.teams)}</p>${list}${add}</div></div>`;
-  }
   return `<p class="meta">${escape(channel.label)}</p>`;
 }
 
@@ -139,7 +132,6 @@ function render() {
   let content;
   if (view.error && !data) content = failureCallout({ title: 'Could not read your notifications', failure: view.error, action: 'notify-retry' });
   else if (!data) content = `<section class="card settings-card" aria-busy="true">${skeleton({ rows: 3 })}</section>`;
-  else if (!data.enabled) content = `<section class="card settings-card">${emptyState({ icon: 'bell', title: 'Notifications are off for you', body: 'An administrator turned them off with the notifications.push flag. Ask them to turn it on for you.', compact: true })}</section>`;
   else {
     const demo = data.demo ? callout({ tone: 'neutral', title: 'This is the demo', body: '<p>The demo saves your choices but sends no notifications.</p>' }) : '';
     const noTeam = data.readsNoTeam ? callout({ tone: 'attention', title: 'You are in no Team yet, so you get no notices about work', body: `<p>Notices about work go to the people in its Team. Ask ${escape(administrator())} to add you to one. What you choose here is kept and starts working then.</p>` }) : '';
@@ -226,12 +218,10 @@ export default {
     'notify-slack-unlink': async () => { show(await api(`${path}/channels/slack/link`, { method: 'DELETE' })); notify('Slack is unlinked.'); },
     'notify-away-end': async () => { show(await api(`${path}/away`, { method: 'DELETE' })); notify('Welcome back. You get your notices again.'); },
     'notify-retry': () => { view.error = null; render(); return load(); },
-    'notify-teams-remove': button => confirmAction(`Remove the workflow ${button.dataset.label}?`, 'Unfold stops posting to it and forgets its webhook URL. To add it back you copy the URL from Teams again.', 'Remove', async () => { show(await api(`${path}/channels/teams/webhooks/${encodeURIComponent(button.dataset.id)}`, { method: 'DELETE' })); notify('The workflow is removed.'); }, { tone: 'danger', dismiss: 'Keep it' }),
-    'notify-forget': () => confirmAction('Turn every notification off?', 'Unfold deletes your choices, your ntfy topic, the browsers you subscribed, your Slack link and your Teams workflows. Nothing is sent until you set them up again.', 'Turn everything off', async () => { show(await api(path, { method: 'DELETE' })); notify('Notifications are off and your choices are forgotten.'); }, { tone: 'danger', dismiss: 'Keep my notifications' }),
+    'notify-forget': () => confirmAction('Turn every notification off?', 'Unfold deletes your choices, your ntfy topic, the browsers you subscribed and your Slack link. Nothing is sent until you set them up again.', 'Turn everything off', async () => { show(await api(path, { method: 'DELETE' })); notify('Notifications are off and your choices are forgotten.'); }, { tone: 'danger', dismiss: 'Keep my notifications' }),
   },
   forms: {
     'notify-slack-link': async data => { show(await api(`${path}/channels/slack/link`, { method: 'POST', body: JSON.stringify({ email: data.email }) })); notify('Slack sent you a message: confirm the link there.'); },
-    'notify-teams-add': async data => { show(await api(`${path}/channels/teams/webhooks`, { method: 'POST', body: JSON.stringify({ url: data.url, label: data.label }) })); notify('The workflow is added. Send a test notice to try it.'); },
     'notify-away': async data => {
       const saved = await api(`${path}/away`, { method: 'PUT', body: JSON.stringify({ until: data.until, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
       show(saved);

@@ -12,7 +12,7 @@ When a Work Item is accepted, Unfold can write one line for it into your Simplic
 
 A Work Item is accepted when its pull request merges, a person approves it, or 10 working days pass with no decision ([system ADR-0006](../../../../docs/adr/adr-0006-the-ticket-is-the-billing-unit.md)). The [delivery ledger](../contracts/api.md) on Insights shows the same Acceptance. A revert within 14 days for a defect is a Reversal. When you confirm one, Unfold writes a credit line.
 
-Billing is off by default. It needs a `billing` block in the configuration, the `billing.export` feature flag on for your Tenant, and a mapping per Client.
+Billing is off by default. It needs a `billing` block in the configuration and a mapping per Client.
 
 ## What Unfold sends, and what it never sends
 
@@ -49,11 +49,7 @@ Store the key and secret as one value, `key:secret`, in the Secret your chart mo
 
 `domain` is your Simplicate subdomain, so `agency` means `https://agency.simplicate.nl/api/v2`. `currency` defaults to `EUR`, and `syncMinutes` (default 15) sets how often Unfold looks for new Acceptances. In the Helm chart the block goes under `config.billing`.
 
-## 3. Turn on the flag for your Tenant
-
-`billing.export` is a permission flag, evaluated per Tenant ([Feature flags](feature-flags.md)). Turn it on for one Tenant with a targeting rule on `tenantId`, or for everyone with `defaultVariant: on`. While it is off, Unfold adds no lines for that Tenant and sends none it already holds.
-
-## 4. Map each Client
+## 3. Map each Client
 
 Open **Settings, Billing** as an administrator. Each Tenant, and each Client a registered repository or task source names, has a row. A Work Item belongs to the owner of its target repository ([system ADR-0017](../../../../docs/adr/adr-0017-a-tenant-sits-above-teams-and-bounds-what-users-sources-and-budgets-reach.md)). For each one you bill, enter:
 

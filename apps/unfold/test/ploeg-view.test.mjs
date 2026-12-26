@@ -339,8 +339,6 @@ test('the status panel shows the row of steps and what is known, and keeps every
   assert.match(panel, /<details class="disclosure plain" id="work-figures"><summary data-action="fold" data-id="work-figures">/);
   assert.match(panel, /data-action="work-run" data-id="14"/);
   assert.doesNotMatch(panel, /data-id="12"/, 'a Run of an earlier attempt is no step of this one');
-  const flying = detailMarkup(detail(), model({ detailId: '50', lane: 'awaiting_review', flags: { 'work.live-view': true } }));
-  assert.doesNotMatch(flying, /class="step-row"/, 'the live view draws its own stages');
 });
 
 test('what an attempt cost never drops when its last Run ends before the cost settles', () => {
@@ -507,7 +505,7 @@ test('a failed session Ploeg ran is duplicated or closed from the Work Item page
   if (failed.item.latestShift) failed.item.latestShift.closeReason = 'operator_failed';
   const session = { id: 's1', status: 'failed', costStatus: 'settled', failure: { message: 'The agent runtime rejected a request or reported a failure.' }, execution: { workItemId: '108' } };
   const loaded = { decision: '<div id="session-decision" tabindex="-1">failed</div>' };
-  const onePage = decisionPlan(failed, model({ sessions: [session], flags: { 'work.unified': true }, session: loaded }), detailReason(failed));
+  const onePage = decisionPlan(failed, model({ sessions: [session], flags: { 'work.clear-page': true }, session: loaded }), detailReason(failed));
   const [step] = onePage.entries;
   assert.match(step.text, /^The agent runtime rejected a request or reported a failure\. Start a new session for the same work, or close this Work Item/);
   assert.match(step.actions[0], /class="button primary" data-action="duplicate"[^]*Duplicate as a new session/);
@@ -523,7 +521,7 @@ test('a failed session Ploeg ran is duplicated or closed from the Work Item page
   assert.match(elsewhere.primary, /class="button primary" href="#session\/s1"[^]*Open the session/, 'without the one page the session page, which carries Duplicate, is the way to start anew');
   assert.match(elsewhere.entries[0].actions[1], /class="button secondary" data-action="work-session-close"/);
   assert.match(elsewhere.entries[0].note, /Open the session and press Duplicate as a new session/);
-  const notLoaded = decisionPlan(failed, model({ sessions: [session], flags: { 'work.unified': true } }), detailReason(failed));
+  const notLoaded = decisionPlan(failed, model({ sessions: [session], flags: { 'work.clear-page': true } }), detailReason(failed));
   assert.doesNotMatch(notLoaded.entries[0].actions.join(''), /Why it failed|data-action="duplicate"|href="#session\//, 'without the session loaded there is nothing to duplicate or jump to, so no dead control');
   assert.match(notLoaded.primary, /class="button primary" data-action="work-session-close"/);
   const closed = decisionPlan(failed, model({ sessions: [{ ...session, workItemClosedAt: '2026-09-20T12:00:00Z' }] }), detailReason(failed));
@@ -1016,39 +1014,38 @@ test('Cancel shows only when Ploeg would stop something', () => {
   const queued = structuredClone(stoppedItem);
   queued.item.state = 'queued';
   assert.equal(canStop(queued), true);
-  const unified = extra => model({ detailId: '50', flags: { 'work.unified': true }, ...extra });
-  assert.doesNotMatch(detailMarkup(stoppedItem, unified()), /work-cancel/, 'the unified page offers no no-op Cancel on a stopped item either');
-  assert.match(detailMarkup(open, unified()), /data-action="work-cancel" data-id="50"/);
-  assert.doesNotMatch(detailMarkup(open, unified({ canCancel: false })), /work-cancel/, 'viewers get no Cancel button on the unified page');
+  const clear = extra => model({ detailId: '50', flags: { 'work.clear-page': true }, ...extra });
+  assert.doesNotMatch(detailMarkup(stoppedItem, clear()), /work-cancel/, 'the clear page offers no no-op Cancel on a stopped item either');
+  assert.match(detailMarkup(open, clear()), /data-action="work-cancel" data-id="50"/);
+  assert.doesNotMatch(detailMarkup(open, clear({ canCancel: false })), /work-cancel/, 'viewers get no Cancel button on the clear page');
 });
 
-test('on the one page the header and the review card open the change where a person merges it, in the forge’s own words', () => {
+test('on the clear page the header opens the change where a person merges it, in the forge’s own words', () => {
   const at = url => { const item = detail(); item.item.pullRequest = { url, number: 9, mergeState: 'clean', baseBranch: 'main', headSha: '', checkedAt: null }; for (const run of item.runs) if (run.links) run.links = run.links.map(link => link.includes('/pulls/') ? url : link); return item; };
   const gitlab = 'https://gitlab.test/acme/shop/-/merge_requests/9';
-  const shown = (item, extra = {}) => detailMarkup(item, model({ detailId: '50', canWrite: true, flags: { 'work.unified': true }, ...extra }));
-  const card = html => html.slice(html.indexOf('id="work-decision"'), html.indexOf('Before you merge'));
+  const shown = (item, extra = {}) => detailMarkup(item, model({ detailId: '50', canWrite: true, flags: { 'work.clear-page': true }, ...extra }));
   const page = shown(at(gitlab));
-  assert.equal((page.match(/<a class="button primary" href="https:\/\/gitlab\.test\/acme\/shop\/-\/merge_requests\/9"[^>]*>[^]*?Open merge request !9 in GitLab/g) || []).length, 2, 'once in the header, once in the card');
+  assert.equal((page.match(/<a class="button primary" href="https:\/\/gitlab\.test\/acme\/shop\/-\/merge_requests\/9"[^>]*>[^]*?Open merge request !9 in GitLab/g) || []).length, 1, 'once, in the header');
   assert.ok(page.indexOf('Open merge request !9 in GitLab') < page.indexOf('The task'), 'the first one stands above everything else');
-  assert.match(card(page), /What you do now[^]*Look at the change in GitLab\. Is it good\? Press <strong>Merge<\/strong> there, and this work is done\. Is it not\? Send it back and say what is missing\.[^]*No conflicts[^]*Agent reviewer approved[^]*Open merge request !9 in GitLab[^]*data-action="work-send-back"/);
+  assert.match(page, /Look at the change in GitLab\. Is it good\? Press <strong>Merge<\/strong> there, and this work is done\. Is it not\? Send it back and say what is missing\./);
   assert.equal((page.match(/data-action="work-send-back"/g) || []).length, 1, 'Send back stands beside it and nowhere else');
-  assert.doesNotMatch(card(page), /pull request/i, 'GitLab knows no pull request');
+  assert.doesNotMatch(page.slice(0, page.indexOf('The task')), /pull request/i, 'GitLab knows no pull request');
 
   const reading = shown(at(gitlab), { canWrite: false });
-  assert.match(card(reading), /Press <strong>Merge<\/strong> there, and this work is done\.<\/p>/, 'who cannot send it back is not told to');
+  assert.match(reading, /Press <strong>Merge<\/strong> there, and this work is done\.<\/p>/, 'who cannot send it back is not told to');
   assert.doesNotMatch(reading, /work-send-back/);
-  assert.match(card(shown(at('https://github.com/acme/shop/pull/9'))), /Look at the change on GitHub\.[^]*Open pull request #9/);
+  assert.match(shown(at('https://github.com/acme/shop/pull/9')), /Look at the change on GitHub\.[^]*Open pull request #9/);
 
   const conflicting = at(gitlab);
   conflicting.item.pullRequest.mergeState = 'conflicted';
-  assert.match(card(shown(conflicting)), /It conflicts with main, so it cannot be merged yet\. Send it back and ask the agents to resolve that\./);
-  assert.doesNotMatch(card(shown(conflicting)), /Press <strong>Merge|No conflicts/);
+  assert.match(shown(conflicting), /It conflicts with main, so it cannot be merged yet\. Send it back and ask the agents to resolve that\./);
+  assert.doesNotMatch(shown(conflicting), /Press <strong>Merge/);
   const draft = at(gitlab);
   draft.item.pullRequest.draft = true;
-  assert.match(card(shown(draft)), /It is still a draft\. Look at the change, mark it as ready in GitLab and merge it there\./);
+  assert.match(shown(draft), /It is still a draft\. Look at the change, mark it as ready in GitLab and merge it there\./);
 
   const failing = { workItemId: '50', state: 'in_review', totals: {}, roles: [], plays: [{ number: 9, state: 'open', url: gitlab, ci: { state: 'failure', checks: [{ context: 'pest', state: 'failure' }] } }] };
-  assert.match(card(shown(at(gitlab), { card: failing })), /The checks did not pass, so it is not ready to merge\. See what failed or send it back with what must change\./);
+  assert.match(shown(at(gitlab), { card: failing }), /The checks did not pass, so it is not ready to merge\. See what failed or send it back with what must change\./);
 
   const working = at(gitlab);
   Object.assign(working.item, { state: 'leased' });
@@ -1061,16 +1058,15 @@ test('an agent that goes off course stands above the task, with what fits its pr
   Object.assign(working.item, { state: 'leased', latestShift: { ...working.shifts[0], closedAt: null } });
   working.shifts[0].closedAt = null;
   Object.assign(working.runs[1], { state: 'running', outcome: '', finishedAt: null, harness: 'acp' });
-  const page = (problem, extra = {}) => detailMarkup(working, model({ detailId: '50', userRole: 'operator', flags: { 'work.unified': true }, course: { data: { runs: [{ runId: '13', ...noCourse('', true), alerts: problem ? [{ problem, title: 'Thinks the work is already done', ask: 'Check it.', reason: '', wrote: 'It is on main already.', since: at, endedAt: null }] : [] }] } }, ...extra }));
+  const page = (problem, extra = {}) => detailMarkup(working, model({ detailId: '50', userRole: 'operator', flags: { 'work.clear-page': true }, course: { data: { runs: [{ runId: '13', ...noCourse('', true), alerts: problem ? [{ problem, title: 'Thinks the work is already done', ask: 'Check it.', reason: '', wrote: 'It is on main already.', since: at, endedAt: null }] : [] }] } }, ...extra }));
   const called = page('already_done');
   assert.ok(called.indexOf('The agent thinks the work is already done') < called.indexOf('The task'));
   assert.match(called, /It wrote: “It is on main already\.”/);
-  const box = markup => markup.slice(markup.indexOf('work-off-course'), markup.indexOf('The task'));
+  const box = markup => { const from = markup.indexOf('work-off-course'); return markup.slice(from, markup.indexOf('</section>', from)); };
   assert.match(box(called), /data-action="work-cancel"/, 'work that is done already is cancelled');
   assert.doesNotMatch(box(page('repeat')), /data-action="work-cancel"/);
   assert.doesNotMatch(box(page('already_done', { canCancel: false })), /data-action="work-cancel"/);
-  const controls = markup => markup.match(/data-action="work-take-control"/g)?.length ?? 0;
-  assert.deepEqual([controls(page(null)), controls(called)], [1, 1], 'Take control stands in the box or in its own panel, never in both');
+  assert.match(box(called), /data-action="work-take-control"/);
   assert.match(page('already_done', { takeOverResult: { error: 'Ploeg is away.' } }), /Ploeg is away\./, 'a refused Take control still says why');
 });
 
@@ -1187,32 +1183,6 @@ test('each Run shows what the agent did above its Pod logs', () => {
   const transcript = html.indexOf('id="work-run-transcript-14"');
   assert.ok(transcript > 0 && transcript < html.indexOf('id="work-run-logs-14"'));
   assert.match(html, /data-run-transcript="14"[^]*<p>Done\.<\/p>/);
-});
-
-test('the live view shows the health the Run row’s badge shows, says why calls are missing, and replaces the Running now box', async () => {
-  const { liveViewMarkup } = await import('../public/ploeg.js');
-  const base = detail();
-  const running = { ...base.runs[1], id: '15', state: 'running', finishedAt: null, outcome: null, startedAt: '2026-09-20T10:00:00Z', costStatus: 'observed', usage: { costUsd: 0.95 }, authorizedUsd: 1 };
-  const live = { ...base, item: { ...base.item, state: 'leased' }, runs: [running, ...base.runs] };
-  const entries = [{ seq: 1, kind: 'tool_call', at: '2026-09-20T10:13:00Z', toolCallId: 't1', title: 'Run tests', toolKind: 'execute', status: 'completed', input: 'npm test' }];
-  const runTranscripts = new Map([['15', { data: { available: true, complete: false }, entries, trimmed: false }]]);
-  const now = Date.parse('2026-09-20T10:14:00Z');
-  const served = { data: { health: 'watch', combined: { health: 'watch', source: 'signals' }, reason: 'A command has had no output for 6 min; the idle stop is at 10 min', deciding: 'quiet', signals: [], judge: null, history: [], judgeState: 'off', stale: false, demo: false, asOf: new Date(now).toISOString() } };
-  const runHealth = new Map([['15', served]]);
-  const page = detailMarkup(live, model({ detailId: '50', now, runTranscripts, runHealth, flags: { 'work.live-view': true } }));
-  assert.match(page, /<span class="work-run-health-badge"><span class="badge sm" data-tone="attention"[^>]*>.*?<span class="sr-only">Health: <\/span>Watch<\/span>/, 'the badge reads Health: Watch to a screen reader and Watch on screen');
-  assert.match(page, /Watch: A command has had no output for 6 min; the idle stop is at 10 min\./, 'the live view says the badge’s word and reason');
-  assert.doesNotMatch(page, /Off track/, 'the live view never computes its own, different answer while the server’s is there');
-  assert.doesNotMatch(page, /id="work-decision"/, 'with the live view on, a leased Work Item has no separate Running now box');
-  assert.match(page, /data-action="work-run"/, 'every hop opens its Run');
-  const own = liveViewMarkup(live, model({ detailId: '50', now, runTranscripts }));
-  assert.match(own, /Off track: US\$\s?0,95 of US\$\s?1,00 authorized spent \(95 %\)/, 'before the server entry is read, the live view computes the same rules from the Run and its raw entries');
-  const demo = liveViewMarkup(live, model({ detailId: '50', now, runTranscripts: new Map([['15', { data: { available: false, reason: 'demo' }, entries: [] }]]) }));
-  assert.match(demo, /The demo records no transcripts, so its calls are not shown\./);
-  const old = liveViewMarkup(live, model({ detailId: '50', now, runTranscripts: new Map([['15', { data: { available: false, reason: 'unsupported' }, entries: [] }]]) }));
-  assert.match(old, /This Ploeg does not report transcripts, so its calls are not shown\./);
-  assert.match(liveViewMarkup(live, model({ detailId: '50', now })), /Loading its calls…/);
-  assert.match(liveViewMarkup(live, model({ detailId: '50', now, runTranscripts: new Map([['15', { data: null, entries: [], error: { message: 'offline' } }]]) })), /Its calls could not be read\./);
 });
 
 test('the Run row badge reads Health: and its word to a screen reader', async () => {
@@ -1337,4 +1307,14 @@ test('an agent that still waits for a worker does not count as agent work', () =
   const [reviewer, builder] = shown.runs;
   assert.equal(text([reviewer, builder]), '2 agent runs in 2 attempts');
   assert.equal(text([{ ...reviewer, state: 'pending', startedAt: null, finishedAt: null, outcome: '', verdict: '' }, builder]), '1 agent run in 2 attempts');
+});
+
+test('a Work Item somebody took control of says so on every page, with the way to hand it back', () => {
+  const held = detail();
+  held.item.state = 'needs_human';
+  Object.assign(held, { takeOver: { id: '7', state: 'taken_over', by: 'ryan', shiftId: '2', round: 1, branch: 'agent/x', requestedAt: '2026-12-20T09:00:00.000Z', yieldedAt: '2026-12-20T09:01:00.000Z', commit: null, workInProgress: null, pushed: null, detail: null, handedBackAt: null, handedBackShiftId: null } });
+  for (const flags of [{}, { 'work.clear-page': true }]) {
+    assert.match(detailMarkup(held, model({ detailId: '50', userId: 'ryan', userRole: 'operator', flags })), /data-form="work-hand-back"/);
+    assert.doesNotMatch(detailMarkup(detail(), model({ detailId: '50', userId: 'ryan', userRole: 'operator', flags })), /data-form="work-hand-back"/);
+  }
 });

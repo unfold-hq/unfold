@@ -81,7 +81,6 @@ const changeable = [
   [/^\/api\/admin\/webhooks\/([^/]+)/, 'webhook'],
   [/^\/api\/admin\/scim\/tenants\/([^/]+)/, 'tenant'],
   [/^\/api\/admin\/tenant-exports\/([^/]+)/, 'export'],
-  [/^\/api\/intake\/sources\/([^/]+)/, 'intake-source'],
   [/^\/api\/billing\/lines\/([^/]+)/, 'billing-line'],
   [/^\/api\/editor-credentials\/([^/]+)/, 'credential'],
 ] as const satisfies readonly (readonly [RegExp, string])[];

@@ -6,7 +6,7 @@ import { hashPassword } from '../src/auth.ts';
 import { unpackMaterial } from '../src/refinement/files.ts';
 import { pdfText } from '../src/refinement/pdf.ts';
 import { languageOf } from '../src/refinement/language.ts';
-import { excerpt, Refiner, type RefinerSettings } from '../src/refinement/refiner.ts';
+import { excerpt, Refiner, type RefinerSettings, sentencesIn, untouched, byNumber } from '../src/refinement/refiner.ts';
 import { pagePaths } from '../src/refinement/pages.ts';
 import { foreignTo, spotsIn } from '../src/refinement/letters.ts';
 import { loggedReason, StructuredModel, type StructuredAnswer, repeatsItself } from '../src/refinement/model.ts';
@@ -18,7 +18,10 @@ import { differences, materialPage, packFiles, questionsPage, storiesMarkdown, s
 import { comparePage, onlyIn } from '../public/core/refine-compare.js';
 import { refinerSettings } from '../src/config.ts';
 import { knownSecrets } from '../src/redaction.ts';
-import { alike, gaps, pointsToDeliver } from '../public/core/refine-scope.js';
+import { wrongDutch } from '../src/refinement/dutch.ts';
+import { partsText } from '../src/refinement/prompts.ts';
+import { wrongWords } from '../src/refinement/words.ts';
+import { alike, gaps, pointsToDeliver, titled } from '../public/core/refine-scope.js';
 import { application, login, request } from './api-support.ts';
 import { modelStandIn, plannerAnswers } from './refiner-stand-in.ts';
 
@@ -73,7 +76,7 @@ test('a dropped prototype becomes an essence, questions, and Epics with Stories 
   assert.deepEqual(refinement.facts.map(fact => fact.evidence), [[{ path: 'conversation.txt', quote: 'hours go to the ledger every night' }]]);
   assert.deepEqual(refinement.epics.map(epic => epic.title), ['Planning', 'Ledger']);
   assert.deepEqual(refinement.stories.map(story => [story.id, story.epicId, story.covers, story.state]), [['st-1', 'e-1', ['c-1', 's-1'], 'proposed'], ['st-2', 'e-2', ['h-1'], 'proposed']]);
-  assert(model.asked.every(asked => asked.system.includes('Write every text in Dutch')));
+  assert(model.asked.every(asked => asked.name === 'mending' || asked.system.includes('Write every text in Dutch')));
 
   assert.equal((await call('POST', `/${id}/decide`, { stories: ['st-1', 'st-2'], state: 'approved' })).status, 200);
   const sheet = (await call('GET', `/${id}/sheet`)).body as StorySheet;
@@ -87,7 +90,7 @@ test('a dropped prototype becomes an essence, questions, and Epics with Stories 
   const fresh = await rested(id);
   assert.deepEqual(fresh.stories.map(story => [story.outdated, story.state, story.version]), [[false, 'proposed', 2], [false, 'proposed', 2]]);
   assert.deepEqual(fresh.stories.map(story => story.lastApproved?.title), after.stories.map(story => story.title));
-  assert.match(model.asked.at(-1)!.text, /answered\): A new one/);
+  assert.match(model.asked.findLast(({ name }) => name !== 'mending')!.text, /answered\): A new one/);
   assert.equal((await call('POST', `/${id}/refresh`)).body.error.code, 'refinement_fresh');
 });
 
@@ -500,7 +503,7 @@ test('a prototype in one large page is read in parts, and a Story is written fro
   const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
   const dropped = await drop(id, 'index.html', page);
   assert.equal(dropped.status, 201);
-  assert.match(dropped.body.refinement.skipped[0].why, /^The page is read without 259,200 characters in very long lines/);
+  assert.match(dropped.body.refinement.skipped[0].why, /^Unfold reads [\d,]+ of the 2,\d{3},\d{3} characters of this page\. Left out: 840,0\d\d of styling; 1,199,\d{3} of pictures, fonts and other files inside it; 259,200 of very long lines, such as a library or data\.$/);
   await call('POST', `/${id}/read`);
   const refinement = await rested(id);
   assert.equal(refinement.failure, null);
@@ -1010,7 +1013,7 @@ test('a wish on top of the scope is worked out apart, and counts once a person t
   assert.deepEqual(worked.stories.map(story => story.id), ['st-1', 'st-2'], 'the scope is as it was');
   const before = await sheet();
   assert.deepEqual([before.stories.length, before.wishes.map(entry => [entry.id, entry.why, entry.stories.map(story => story.tentative)])], [2, [['w-1', '', [true, true]]]]);
-  assert.match(model.asked.at(-1)!.text, /<wish>\nShow the visits on a map\n<\/wish>/);
+  assert.match(model.asked.findLast(({ name }) => name !== 'mending')!.text, /<wish>\nShow the visits on a map\n<\/wish>/);
   assert.match(storiesPage({ refinement: worked, mayEdit: true, reads: true, filter: 'all', open: new Set(['w-1']) }), /Take it in/);
 
   await call('POST', `/${id}/stories`, { epicId: 'e-1', title: 'Added by hand' });
@@ -1037,7 +1040,7 @@ test('a wish asks what decides the work, and one about a point that was set asid
   assert.equal((await call('POST', `/${id}/wishes/w-1/answer`, {})).status, 400);
   await call('POST', `/${id}/wishes/w-1/answer`, { answer: 'Only to look at' });
   assert.equal((await rested(id)).wishes![0].stories.length, 2);
-  assert.match(model.asked.at(-1)!.text, /The answer: Only to look at/);
+  assert.match(model.asked.findLast(({ name }) => name !== 'mending')!.text, /The answer: Only to look at/);
 
   await call('POST', `/${id}/wishes`, { asideId: 'x-1' });
   const aside = (await rested(id)).wishes![1];
@@ -1072,7 +1075,7 @@ test('a wish in words about a point that was set aside is that point, whether th
   };
   const aboutIt = ['x-1', ['x-1'], 'Nobody asked for it'];
   assert.deepEqual(await work('Rain on screen', 'x-1'), aboutIt);
-  assert.match(model.asked.at(-1)!.text, /set aside, by id:\nx-1 Weather widget/);
+  assert.match(model.asked.findLast(({ name }) => name !== 'mending')!.text, /set aside, by id:\nx-1 Weather widget/);
   assert.deepEqual(await work('Weather widget', 'none'), aboutIt);
   assert.deepEqual(await work('Rain on screen', 'none'), ['', [], '']);
 });
@@ -1184,4 +1187,109 @@ test('a division that stops too early is asked for once more, and a point no epi
   const outlines = model.asked.filter(({ name }) => name === 'outline');
   assert.equal(outlines.length, 2);
   assert.match(outlines[1].text, /only these Stories:\n- Project: setup\n- Rights: roles\nThese points were in no Story:\n- c-1/);
+});
+
+test('a conversation is read a second time for the sentences no point rests on', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.answers.facts = ({ text }) => ({ facts: text.includes('talk.txt') ? [{ point: 'Work is written down in quarters', kind: 'decided', quote: 'we write our work down in quarters' }] : [] });
+  model.answers.missed = ({ text }) => ({ facts: text.includes('talk.txt') ? [
+    { point: 'The invoice starts as a draft', kind: 'decided', quote: 'The invoice always starts as a draft' }, { point: 'Work is written down in quarters', kind: 'decided', quote: 'in quarters' },
+    { point: 'They sell flowers', kind: 'fact', quote: 'we also sell flowers' },
+  ] : [] });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await drop(id, 'talk.txt', 'Anna: we write our work down in quarters. The invoice always starts as a draft. Fine.\nBen: See you on Monday then, Anna.');
+  await drop(id, 'prices.csv', 'zone,price\nThe whole north of the country,25\n');
+  await call('POST', `/${id}/read`);
+  const { facts, unread } = await rested(id);
+  assert.deepEqual(facts.map(({ says }) => says), ['Work is written down in quarters', 'The invoice starts as a draft']);
+  assert.deepEqual(unread, [{ path: 'talk.txt', why: 'The model wrote this down but found no words for it here, so it is not used: They sell flowers' }]);
+  const asked = model.asked.filter(({ name }) => name === 'missed');
+  assert.equal(asked.length, 1, 'a table has no sentences to look at again');
+  assert.match(asked[0].text, /points so far:\n- Work is written down in quarters\nThe sentences no point rests on:\n1\. The invoice always starts as a draft\.\n2\. See you on Monday then, Anna\.$/);
+});
+
+test('a second look that gives nothing Unfold can use is said, and the first reading stays', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.answers.missed = () => 'no idea';
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await drop(id, 'talk.txt', 'Anna: hours go to the ledger every night. The invoice always starts as a draft.');
+  await call('POST', `/${id}/read`);
+  const { facts, unread, failure } = await rested(id);
+  assert.equal(failure, null);
+  assert.equal(facts.length, 1);
+  assert.deepEqual(unread, [{ path: 'talk.txt', why: 'The second look at this did not work, so a point may be missing.' }]);
+});
+
+test('sentences are found in lines, and one that a quote touches is not open', () => {
+  const text = 'Travel costs € 25 per zone. "Is that so?" Yes, that is how it is.\nOK.\n- a minimum of one hour';
+  assert.deepEqual(sentencesIn(text).map(([from, to]) => text.slice(from, to)), ['Travel costs € 25 per zone.', 'Yes, that is how it is.', '- a minimum of one hour']);
+  assert.deepEqual(untouched(text, ['costs € 25', '', 'nobody said this']), ['Yes, that is how it is.', '- a minimum of one hour']);
+});
+
+test('answers to numbered texts are taken in their order when a model writes nonsense for the number', () => {
+  const places = (numbers: unknown[], count: number) => byNumber(numbers.map(number => ({ number })), count).map(([place, { number }]) => [place, number]);
+  assert.deepEqual(places([2, 1], 2), [[1, 2], [0, 1]]);
+  assert.deepEqual(places(['quote', ',', 3], 3), [[0, 'quote'], [1, ','], [2, 3]]);
+  assert.deepEqual(places([1, 1], 2), [[0, 1], [1, 1]]);
+  assert.deepEqual(places(['[1]', 2], 3), [[1, 2]], 'with one missing nobody knows which');
+});
+
+test('quotation marks that a model puts around a text it wrote again are taken off', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, purpose: 'Every visit in one 목록' });
+  model.answers.spelling = () => ({ texts: [{ number: ';', text: '"Every visit in one list"' }] });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  assert.equal((await rested(id)).essence!.purpose, 'Every visit in one list');
+});
+
+test('a reader sees words where a text names a question or point by its number', () => {
+  const story = { id: 'st-1', title: 'Visits', role: '', want: '', soThat: '', value: { outcome: '' }, acceptance: ['Rounds up to a quarter (q-1)', 'After st-2, see q-1 (st-2)', 'Fits a bus (q-9) and s-1', 'Two sources (q-1, h-1)'], outOfScope: [] };
+  const refinement = { epics: [], stories: [story, { ...story, id: 'st-2', title: 'Hours', acceptance: [] }], questions: [{ id: 'q-1', ask: 'How to round?' }], facts: [], essence: { core: [], screens: [{ id: 's-1', name: 'Stock' }], hidden: [{ id: 'h-1', what: 'Mail' }], setAside: [] } };
+  assert.deepEqual(titled(refinement).stories[0].acceptance, ['Rounds up to a quarter', 'After “Hours”, see “How to round?” (“Hours”)', 'Fits a bus (q-9) and “Stock”', 'Two sources']);
+});
+
+test('Dutch words that do not exist are found, and those of the client and compounds are not', async () => {
+  const material = ['De monteur opent de werkbon. Monteur, monteur, monteur en monteur. We zeggen Flexbus tegen de wagen.'];
+  const texts = ['De montuur zoekt het bonummer', 'De monteur ziet de werkbonregels in de Flexbus', 'Een klant ziet de factuur van € 25', 'Telefoonootjes inplasssen'];
+  assert.deepEqual(await wrongWords(material, texts), [['montuur', 'bonummer'], [], [], ['Telefoonootjes', 'inplasssen']]);
+  const plain = wrongDutch(word => ['de', 'werk', 'bon', 'klant', 'lijst'].includes(word), []);
+  assert.deepEqual(plain('De klantenlijst, werklijst en KVK'), []);
+  assert.deepEqual(plain('De werkbonn'), ['werkbonn']);
+});
+
+test('a Dutch text with a word that does not exist is written again, and only taken when it is right', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, people: [], purpose: 'De klant krijgt 25 inplasssen', core: ['Een telefoonootjes per dag', 'De wagen heeft een glimpfert', 'Het bonummer 12 staat erop'], questions: [], hidden: [], setAside: [], screens: [{ name: 'Planbord', does: 'De klant ziet de dag', evidence: [] }] });
+  model.answers.mending = () => ({ texts: [
+    { number: 1, text: '"De klant krijgt 25 afspraken"' }, { number: 2, text: 'Een telefoonootjes op een dag' }, { number: 3, text: 'De wagen heeft een glimpfert' }, { number: 4, text: 'Het bonnummer 13 staat erop' },
+  ] });
+  const { id } = (await call('POST', '', { name: 'Planner', language: 'nl' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  const { essence, failure } = await rested(id);
+  assert.equal(failure, null);
+  assert.equal(essence!.purpose, 'De klant krijgt 25 afspraken');
+  assert.deepEqual(essence!.core, ['Een telefoonootjes per dag', 'De wagen heeft een glimpfert', 'Het bonummer 12 staat erop']);
+  const asked = model.asked.filter(({ name }) => name === 'mending');
+  assert.equal(asked.length, 1);
+  assert.match(asked[0].text, /1\. \(inplasssen\) "De klant krijgt 25 inplasssen"/);
+});
+
+test('findings of a long page share the room, lose their quotes first, and are named when they do not fit', () => {
+  const finding = (index: number, kind = 'rule') => ({ path: 'index.html', kind, what: `Finding ${index} about the work`, quote: 'words from the page '.repeat(5) });
+  const small = [finding(1)], large = Array.from({ length: 20 }, (_, index) => finding(index + 2, index === 19 ? 'screen' : 'rule'));
+  const whole = partsText([small, large], 100_000);
+  assert.deepEqual([whole.left, whole.text.split('\n').filter(line => line.includes('words from the page')).length], [[], 21]);
+  const tight = partsText([small, large], 2_000);
+  assert.deepEqual(tight.left, [], 'the room the small part does not need goes to the large one');
+  assert.match(tight.text, /Finding 21 about the work \([^)]*words from the page/, 'a screen keeps its words longest');
+  assert.doesNotMatch(tight.text, /Finding 5 about the work \([^)]*words from/);
+  const short = partsText([small, large], 700);
+  assert(short.left.length > 0 && short.left.length < 15);
+  assert(short.text.includes('Finding 1 ') && short.text.includes('Finding 21 '));
+  assert(short.text.length < 850);
 });

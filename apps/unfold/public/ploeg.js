@@ -21,19 +21,11 @@ import { deliveryStages, stageTime } from './core/delivery-track.js';
 import { streamChart, streamLanes } from './core/value-stream.js';
 import { foldTranscript } from './run-transcript.js';
 import { liveModel } from './live/model.js';
-import { landingEstimate, withJudgeEta } from './live/landing.js';
-import { coursePanel } from './live/course.js';
-import { flightPath } from './live/flight-path.js';
-import { foldStrip } from './live/fold-strip.js';
-import { answers } from './live/answers.js';
-import { nowLine } from './live/layouts.js';
 import { accountParts, writerAccount } from './core/writer-account.js';
 import { runAccount, unpushedReason } from './core/withdrawal.js';
 import { workView } from './live/work-view.js';
-import { workPage } from './live/pages.js';
 import { clearPage } from './live/clear-page.js';
 import { reviewProof } from './core/review-proof.js';
-import { containmentPanel, needsContainment } from './live/containment.js';
 import { progressTitle, reconcileDetail, sessionProgress } from './core/progress.js';
 import { askedForChanges, askedForChangesFate, askedForChangesTitle } from './core/session-outcome.js';
 import { readBeforeBuild, verdictOf } from './core/early-read.js';
@@ -826,7 +818,7 @@ function sessionPlan(detail, model, reason) {
     const html = open('primary', session ? 'Open the session' : 'Open Sessions');
     return { entries: [{ text: escape(reason.fix), actions: [html] }], primary: html };
   }
-  const onePage = model.flags?.['work.unified'] === true || model.flags?.['work.clear-page'] === true;
+  const onePage = model.flags?.['work.clear-page'] === true;
   const duplicate = onePage && model.session ? ui.button({ label: 'Duplicate as a new session', icon: 'copy', variant: 'primary', action: 'duplicate' }) : '';
   const anew = duplicate || (onePage ? '' : open('primary', 'Open the session'));
   const close = session.workItemClosedAt ? '' : ui.button({ label: 'Close this Work Item', icon: 'x-circle', variant: anew ? 'secondary' : 'primary', action: 'work-session-close', data: { id: session.id } });
@@ -925,19 +917,6 @@ function yourTurn(detail, { review, hold, request, primary }, sendsBack) {
   return `Look at the change ${escape(request.at)}. Is it good? Press <strong>Merge</strong> there, and this work is done.${orBack('Is it not? Send it back and say what is missing.')}`;
 }
 
-/**
- * The first part of the review box on the one page, which has no status panel above it: what the person does now, with
- * the button that opens the change where it is merged, the way to send it back, and what already speaks for it.
- */
-function yourTurnPart(detail, model, plan) {
-  const sendsBack = canSendBack(detail, model);
-  const merge = mergeStateView(detail.item);
-  const known = [plan.play?.ci?.state === 'success' && 'Checks passed', merge.key === 'clean' && 'No conflicts', plan.review.verdict === 'approve' && 'Agent reviewer approved'].filter(Boolean);
-  const facts = known.length ? `<p class="work-your-turn-facts">${known.map(label => ui.chip({ label, tone: 'success', icon: 'check' })).join('')}</p>` : '';
-  const actions = [plan.primary, sendsBack ? sendBackButton(detail) : ''].filter(Boolean).join('');
-  return `<div class="work-decision-part work-your-turn"><h4 class="overline">What you do now</h4><p class="work-decision-sentence">${yourTurn(detail, plan, sendsBack)}</p>${facts}${actions ? `<div class="work-decision-actions">${actions}</div>` : ''}</div>`;
-}
-
 const sendBackButton = detail => ui.button({ label: 'Send back', icon: 'undo', variant: 'secondary', action: 'work-send-back', data: { id: detail.item.id } });
 
 function sendBackPart(detail, model) {
@@ -947,7 +926,7 @@ function sendBackPart(detail, model) {
 
 /**
  * The review box for a Ready-for-review item. Below the status panel, which already carries the spend and the primary
- * action, it starts with where to look first; on the one page with what the person does now (`yourTurnPart`). Then the checks before a merge (warnings and successes, with the neutral ones folded into one muted line), the
+ * action, it starts with where to look first. Then the checks before a merge (warnings and successes, with the neutral ones folded into one muted line), the
  * link to the findings, the way to send the work back and the forge outcomes as a closed disclosure.
  */
 function reviewBox(detail, model, plan) {
@@ -991,8 +970,7 @@ function reviewBox(detail, model, plan) {
   ], { rows: true }) });
   const truncated = review.truncated ? '<p class="meta">Ploeg capped this history. Earlier records may be missing.</p>' : '';
   const actions = plan.findings ? `<div class="work-decision-actions">${plan.findings}</div>` : '';
-  const onePage = model.flags?.['work.unified'] === true;
-  const body = `${onePage ? yourTurnPart(detail, model, plan) : ''}${lookFirstPart(model.lookFirst, { id: item.id, canSendBack: canSendBack(detail, model), address: prLink(detail) })}${wordingPart(model.wording, { id: item.id, canSendBack: canSendBack(detail, model) })}<div class="work-decision-part"><h4 class="overline">Before you merge</h4><ul class="work-checklist">${visible.map(entry => entry.html).join('')}</ul>${mergeNote}${fold}${truncated}${actions}</div>${onePage ? '' : sendBackPart(detail, model)}<div class="work-decision-part">${forge}</div>`;
+  const body = `${lookFirstPart(model.lookFirst, { id: item.id, canSendBack: canSendBack(detail, model), address: prLink(detail) })}${wordingPart(model.wording, { id: item.id, canSendBack: canSendBack(detail, model) })}<div class="work-decision-part"><h4 class="overline">Before you merge</h4><ul class="work-checklist">${visible.map(entry => entry.html).join('')}</ul>${mergeNote}${fold}${truncated}${actions}</div>${sendBackPart(detail, model)}<div class="work-decision-part">${forge}</div>`;
   const blocked = hold?.code === 'ci_failed';
   return ui.card({ id: 'work-decision', region: true, title: blocked ? 'Not ready for review' : 'Ready for your review', icon: blocked ? 'x-circle' : 'pull-request', tone: blocked ? 'danger' : 'review', level: 3, body });
 }
@@ -1860,18 +1838,15 @@ export function statusMarkup(detail, model, { reason = null, plan = null } = {})
   const primary = plan?.primary || '';
   const groups = statusFacts(detail, model.card, { now: model.now }).map(group => `<div class="work-status-group" role="group" aria-labelledby="work-status-${group.id}"><h4 class="work-status-label overline" id="work-status-${group.id}">${escape(group.label)}</h4><div class="stat-row work-status-stats">${group.facts.map(fact => ui.stat(fact)).join('')}</div></div>`).join('');
   const steps = workSteps(detail, model.card && String(model.card.workItemId) === detail.item.id ? model.card : null, model.now);
-  const row = model.flags?.['work.live-view'] === true ? '' : stepsMarkup(steps, model.now);
+  const row = stepsMarkup(steps, model.now);
   return `<section class="work-status" id="work-status" aria-labelledby="work-status-headline"><div class="work-status-head"><div class="work-status-title"><h3 class="work-status-headline" id="work-status-headline">${escape(statusHeadline(detail, reason, plan))}</h3>${totalTime(steps, model.now)}</div>${primary ? `<div class="work-status-actions">${primary}</div>` : ''}</div>${keyFacts(detail, model.card, model.now)}${row}${row ? doingMarkup(detail.runs, model.runHealth, model.now) : ''}${ui.disclosure({ summary: 'All figures', id: 'work-figures', remembered: true, open: Boolean(model.openSections?.has('work-figures')), plain: true, body: `<div class="work-figures">${groups}</div>` })}</section>`;
 }
 
 /**
- * The live view at the head of a Work Item page while the `work.live-view` flag is on: the fold strip, the live
- * sentence, the flight path and how well each Run kept its course, from the detail and the running Run's transcript when its panel has loaded it, then
- * the questions answered from the record. Its health is the running Run's entry from Unfold's health route, the one
- * the Run row's badge shows, so the two never disagree; its decider tripwire hits are the running Run's hits from
- * Unfold's tripwire route, the ones its Run body lists. Its estimate is `landingEstimate` over the Team's earlier
- * Runs that opened a pull request, `model.landingHistory`, with the AI judge's forecast from the health entry added.
- * Each Run's course is Unfold's course route, `model.course`.
+ * The Work Item's records as one live model, from the detail and the running Run's transcript when its panel has loaded
+ * it. Its health is the running Run's entry from Unfold's health route, the one the Run row's badge shows, so the two
+ * never disagree; its decider hits are the running Run's from Unfold's tripwire route, the ones its Run body lists. Each
+ * Run's course is Unfold's course route, `model.course`.
  */
 function liveOf(detail, model) {
   const running = [...(detail.runs || [])].reverse().find(run => run.state === 'running');
@@ -1882,32 +1857,8 @@ function liveOf(detail, model) {
   const health = running ? model.runHealth?.get?.(String(running.id)) ?? null : null;
   const tripwire = running ? (model.tripwire?.data?.hits ?? []).filter(hit => String(hit.runId) === String(running.id)) : [];
   const now = model.now ?? Date.now();
-  const estimate = withJudgeEta(model.landingHistory ? landingEstimate({ history: model.landingHistory, run: running, now }) : null, health?.data?.judge, { run: running, now });
   const course = model.course?.data ?? null;
-  return liveModel({ detail, transcript, entries, health, tripwire, estimate, course, transcriptKnown: entries.length > 0, transcriptMissing: missing, transcriptRunId: running ? String(running.id) : undefined, now });
-}
-
-export function liveViewMarkup(detail, model) {
-  const live = liveOf(detail, model);
-  return `<section class="card work-live lv" aria-label="Live view">${foldStrip(live)}${nowLine(live)}${needsContainment(live) ? containmentPanel(live) : ''}${flightPath(live, { id: `work-live-flight-${detail.item.id}` })}${coursePanel(live, { id: `work-live-course-${detail.item.id}` })}${answers(live, { layout: 'chips', ask: false })}</section>`;
-}
-
-/**
- * The Work Item on its one page, the `work.unified` Labs flag: one view of the Work Item, the session that started it,
- * its Asks, context and linked sessions, drawn by `workPage`. Every Run in the log opens in place to the same body as
- * on the current page, with what the agent did and its pod logs. `model.session` carries the session's own parts.
- */
-export function onePageMarkup(detail, model, { primary = '', next = '', alert, decision, account, claudeCode } = {}) {
-  const stream = model.stream && String(model.stream.workItemId) === String(detail.item.id) ? model.stream : null;
-  const view = workView({ live: liveOf(detail, model), detail, asks: model.asksEnabled === false ? null : model.asks, context: model.context, linked: model.linkedSessions, sessions: model.sessions, viewer: model.userName || 'You', canOperate: model.canAddContext !== false, stream });
-  const context = { demo: detail.demo, now: model.now, live: !stopped.has(detail.item.state), detail, attempts: runAttempts(detail.runs || []), grafanaUrl: model.grafanaUrl, logs: model.runLogs, transcripts: model.runTranscripts, health: model.runHealth };
-  const runs = new Map((detail.runs || []).map(run => [String(run.id), run]));
-  const runDetail = id => { const run = runs.get(id); return run ? runBody(run, context) : ''; };
-  const cancel = model.canCancel && canStop(detail) ? { busy: Boolean(model.cancelBusy) } : null;
-  const viewer = viewerOf(model);
-  const takeControl = correcting(detail) || (standsOffCourse(detail, model) && boxControl(detail, model)) ? '' : takeOverMarkup(detail, { viewer, busy: Boolean(model.takeOverBusy), result: model.takeOverResult ?? null, correct: correctButton(detail, viewer, { busy: Boolean(model.writeBusy) }) });
-  const extras = { primary, next, runDetail, runTone: run => runResult(run, detail), cancel, taskOpen: Boolean(model.briefOpen), reader: viewer, ...(claudeCode ? { claudeCode: { id: 'work-linked-handoff', label: detail.item.waitingForClient ? 'Start in Claude Code' : 'Continue in Claude Code', card: claudeCode } } : {}), ...(takeControl ? { takeControl } : {}), ...(alert ? { alert } : {}), ...(decision ? { decision } : {}), ...(account ? { account } : {}), ...(model.session ? { session: model.session } : {}), ...(model.workTab ? { tab: model.workTab } : {}), ...(model.intentMode ? { intent: model.intentMode } : {}), ...(model.tracksRange ? { tracksRange: model.tracksRange } : {}) };
-  return workPage(view, extras, text => markdown(text, { baseLevel: 3 }));
+  return liveModel({ detail, transcript, entries, health, tripwire, course, transcriptKnown: entries.length > 0, transcriptMissing: missing, transcriptRunId: running ? String(running.id) : undefined, now });
 }
 
 /** The writer's account as the clear page shows it: what was wrong, what changed, the part for developers folded, and whose words they are. */
@@ -1987,12 +1938,12 @@ function standingBox(detail, model, landed) {
 
 /**
  * The Work Item on the clear page, the `work.clear-page` Labs flag, drawn by `clearPage`. The same records, buttons and
- * boxes as the other two pages, each said once.
+ * boxes as the current page, each said once.
  */
 export function clearPageMarkup(detail, model, { primary = '', reason = null, plan = null, alert = '' } = {}) {
   const { item } = detail;
   const live = liveOf(detail, model);
-  const view = workView({ live, detail, asks: model.asksEnabled === false ? null : model.asks, context: model.context, linked: model.linkedSessions, sessions: model.sessions, viewer: model.userName || 'You', canOperate: model.canAddContext !== false });
+  const view = workView({ live, detail, asks: model.asksEnabled === false ? null : model.asks, context: model.context, linked: model.linkedSessions, sessions: model.sessions, canOperate: model.canAddContext !== false });
   const viewer = viewerOf(model);
   const sendsBack = canSendBack(detail, model);
   const reviewing = awaitsReviewer(detail);
@@ -2002,8 +1953,7 @@ export function clearPageMarkup(detail, model, { primary = '', reason = null, pl
   const claudeCode = linkedWorkMarkup(detail, { ...model, foldedHandoff: true });
   const context = { demo: detail.demo, now: model.now, live: !stopped.has(item.state), detail, attempts: runAttempts(detail.runs || []), grafanaUrl: model.grafanaUrl, logs: model.runLogs, transcripts: model.runTranscripts, health: model.runHealth, tripwire: model.tripwire, transcript: false };
   const runs = new Map((detail.runs || []).map(run => [String(run.id), run]));
-  const taken = takeOverMarkup(detail, { viewer, busy: Boolean(model.takeOverBusy), result: model.takeOverResult ?? null });
-  const control = takeOverOf(detail)?.state && !correcting(detail) ? taken : model.takeOverResult ? taken : '';
+  const control = heldByPersonMarkup(detail, model) || (model.takeOverResult ? takenOverMarkup(detail, model) : '');
   const box = reason ? needsYouBox(detail, model, reason, withoutPrimary(plan)) : standingBox(detail, model, landed);
   const shownInBox = reason && reviewing;
   const look = reviewing && !shownInBox ? `${lookFirstPart(model.lookFirst, { id: item.id, canSendBack: sendsBack, address: prLink(detail) })}${wordingPart(model.wording, { id: item.id, canSendBack: sendsBack })}` : '';
@@ -2023,7 +1973,11 @@ export function clearPageMarkup(detail, model, { primary = '', reason = null, pl
 
 const viewerOf = model => model.userId ? { id: model.userId, role: model.userRole } : null;
 
-const standsOffCourse = (detail, model) => !correcting(detail) && strayingRuns(model.course?.data?.runs, answeredAlerts).length > 0;
+const takenOverMarkup = (detail, model) => takeOverMarkup(detail, { viewer: viewerOf(model), busy: Boolean(model.takeOverBusy), result: model.takeOverResult ?? null });
+
+/** Who took the Work Item over and the way to hand it back, or '' while nobody did. */
+const heldByPersonMarkup = (detail, model) => takeOverOf(detail)?.state && !correcting(detail) ? takenOverMarkup(detail, model) : '';
+
 const thinksItIsDone = model => strayingRuns(model.course?.data?.runs, answeredAlerts)[0]?.problems[0].problem === 'already_done';
 
 function boxControl(detail, model) {
@@ -2061,18 +2015,17 @@ export function detailMarkup(recordedDetail, model) {
     primary = plan.primary;
   }
   if (model.flags?.['work.clear-page'] === true) return `<div class="work-detail work-detail-layout">${model.runNotice ? `<p class="work-run-notice" role="alert">${icon('alert')}<span>${escape(model.runNotice)}</span></p>` : ''}${cancelResultMarkup(model)}${heldWorkMarkup(detail)}${clearPageMarkup(detail, model, { primary, reason, plan, alert: offCourseMarkup(detail, model) })}</div>`;
-  if (model.flags?.['work.unified'] === true) return `<article class="work-detail work-detail-layout" aria-labelledby="lv-page-title-${escape(item.id)}">${model.runNotice ? `<p class="work-run-notice" role="alert">${icon('alert')}<span>${escape(model.runNotice)}</span></p>` : ''}${cancelResultMarkup(model)}${heldWorkMarkup(detail)}${onePageMarkup(detail, model, { primary, next: awaitsReviewer(detail) ? primary : '', alert: offCourseMarkup(detail, model), decision: `${reason ? needsYouBox(detail, model, reason, plan) : item.state === 'awaiting_review' ? reviewBox(detail, model, plan) : ''}${disagreementsMarkup(detail)}${findingsMarkup(detail)}`, account: accountMarkup(detail), claudeCode: linkedWorkMarkup(detail, model) })}</article>`;
   const status = statusMarkup(detail, model, { reason, plan });
   let decision;
   if (reason) decision = needsYouBox(detail, model, reason, plan);
   else if (item.state === 'awaiting_review') decision = reviewBox(detail, model, plan);
-  else if (correcting(detail) || (model.flags?.['work.live-view'] === true && item.state === 'leased')) decision = '';
+  else if (correcting(detail)) decision = '';
   else decision = statusBox(detail, model);
   const parts = [
     headerMarkup(detail, model, reason),
     heldWorkMarkup(detail),
     offCourseMarkup(detail, model),
-    model.flags?.['work.live-view'] === true ? liveViewMarkup(detail, model) : '',
+    heldByPersonMarkup(detail, model),
     model.runNotice ? `<p class="work-run-notice" role="alert">${icon('alert')}<span>${escape(model.runNotice)}</span></p>` : '',
     cancelResultMarkup(model),
     status,

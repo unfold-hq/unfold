@@ -74,9 +74,9 @@ test('the checklist asks Ploeg what it serves without waiting for its repositori
   assert((await onboarding.checklist(admin)).connections, 'a slow forge holds the page up once');
 });
 
-test('a stored repository or a saved source counts as the Tenant having one, even while the flag keeps it out of use', async t => {
+test('a stored repository or a saved source counts as the Tenant having one', async t => {
   const store = await withStore(t);
-  const off = setup(t, store, fakePloeg(), {}, { repositories: () => [{ id: 'r-site', name: 'acme/site', url: 'https://github.com/acme/site.git', state: 'off' }], sources: () => 0 });
+  const off = setup(t, store, fakePloeg(), {}, { repositories: () => [{ id: 'r-site', name: 'acme/site', url: 'https://github.com/acme/site.git', state: 'active' }], sources: () => 0 });
   assert.deepEqual(off.landing(admin), { land: false });
   const source = setup(t, await withStore(t), fakePloeg(), {}, { repositories: () => [], sources: () => 1 });
   assert.deepEqual(source.landing(admin), { land: false });
@@ -85,14 +85,13 @@ test('a stored repository or a saved source counts as the Tenant having one, eve
 
 test('stored repositories show on the register line with their state', async t => {
   const connections = { ...emptyConnections, repositories: [{ key: 'acme', label: 'acme', forge: 'forgejo', owner: 'acme', repo: 'site', baseBranch: 'main', readiness: 'ready', reason: '', lastForgeEventAt: null, boards: [] }] } as PloegConnections;
-  const stored: StoredEntries = { repositories: () => [{ id: 'r-a', name: 'acme/app', url: 'https://forge.example/acme/app.git', state: 'active' }, { id: 'r-b', name: 'acme/old', url: 'https://forge.example/acme/old.git', state: 'off' }], sources: () => 0 };
+  const stored: StoredEntries = { repositories: () => [{ id: 'r-a', name: 'acme/app', url: 'https://forge.example/acme/app.git', state: 'active' }, { id: 'r-b', name: 'acme/old', url: 'https://forge.example/acme/old.git', state: 'shadowed' }], sources: () => 0 };
   const checklist = await setup(t, await withStore(t), fakePloeg({ connections }), {}, stored).checklist(admin);
   const register = line(checklist.stages, 'register-repositories');
-  assert.equal(register.status, 'warning');
+  assert.equal(register.status, 'ok');
   assert.match(register.text, /1 repository added in Unfold: acme\/app\./);
   assert.match(register.text, /acme\/old/);
-  assert.match(register.fix!, /repositories\.stored/);
-  assert.deepEqual(checklist.storedRepositories.map(entry => entry.state), ['active', 'off']);
+  assert.deepEqual(checklist.storedRepositories.map(entry => entry.state), ['active', 'shadowed']);
   const without = await setup(t, await withStore(t), fakePloeg(), {}, { repositories: () => [{ id: 'r-a', name: 'acme/app', url: 'https://forge.example/acme/app.git', state: 'active' }], sources: () => 0 }).checklist(admin);
   assert.equal(line(without.stages, 'register-repositories').status, 'unavailable', 'a repository only Unfold holds is not registered in Ploeg');
   assert.match(line(without.stages, 'register-repositories').text, /added in Unfold: acme\/app\. Ploeg does not know it/);

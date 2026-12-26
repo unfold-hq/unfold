@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import fc from 'fast-check';
 import { parse } from 'yaml';
-import { intakeVerifier, standardWebhookSignature } from '../src/intake/signatures.ts';
-import { decodeWords, htmlToText, mailbox, messageIds, parseInboundJson, parseMime, withoutQuote } from '../src/intake/mail.ts';
+import { decodeWords, htmlToText, mailbox, parseMime } from '../src/mail.ts';
 import { sign as outboundSign, verify as outboundVerify, newSecret } from '../src/outbound/signing.ts';
 import { verifySlackSignature } from '../src/notify/slack.ts';
 import { parseFilter } from '../src/identity/scim.ts';
@@ -28,56 +27,23 @@ const bytes = fc.uint8Array({ maxLength: 512 }).map(array => Buffer.from(array))
 const markup = fc.constantFrom('<', '>', '</', '<a href="https://x.example/">', '<a href=\'javascript:alert(1)\'>', '</a>', '<script>', '</script>', '<style>', '<!--', '-->', '<br>', '<li>', '<p>', '</p>', '<b>', '</b>', '<img src=x onerror=alert(1)>', '&lt;', '&amp;', '&#x3c;', '"', "'", '=', ' ', '\n', '\r\n', '`', '```', '**', '_', '[', ']', '(', ')', 'javascript:', 'https://x.example/', '|', '-', '#', '> ', '$', '@', 'a', 'é', '\u202e');
 const soup = fc.oneof(fc.string({ maxLength: 200 }), fc.array(markup, { maxLength: 80 }).map(parts => parts.join('')), fc.array(fc.oneof(markup, fc.string({ maxLength: 8 })), { maxLength: 60 }).map(parts => parts.join('')));
 
-test('every intake verifier answers arbitrary headers and bodies with a verdict and never accepts a forged one', () => {
-  const headers = fc.dictionary(fc.constantFrom('webhook-id', 'webhook-timestamp', 'webhook-signature', 'x-hub-signature-256', 'x-zendesk-webhook-signature', 'x-zendesk-webhook-signature-timestamp', 'authorization', 'x-unfold-intake-token', 'x-other'), fc.oneof(headerText, fc.constant(String(now / 1000)), fc.constant(new Date(now).toISOString())));
-  const secrets: Record<string, fc.Arbitrary<string>> = {
-    'standard-webhooks': fc.constant(`whsec_${randomBytes(32).toString('base64')}`),
-    'hub-signature-256': fc.string({ minLength: 16, maxLength: 64 }),
-    zendesk: fc.string({ minLength: 16, maxLength: 64 }),
-    token: fc.constant(randomBytes(32).toString('base64url')),
-  };
-  for (const [name, secret] of Object.entries(secrets)) {
-    const verifier = intakeVerifier(name)!;
-    fc.assert(fc.property(headers, bytes, secret, fc.string({ maxLength: 40 }), (given, body, key, query) => {
-      const verdict = verifier.verify({ headers: given, query: new URLSearchParams(query), body, secret: key, nowMs: now, windowSeconds: window });
-      assert.equal(verdict.ok, false, `${name} accepted ${JSON.stringify(given)}`);
-      assert(['signature_missing', 'signature_invalid', 'timestamp_outside_window'].includes((verdict as { code: string }).code));
-    }));
-  }
-});
-
 test('a signed delivery verifies, and changing its body, signature, secret or timestamp does not', () => {
-  const standard = intakeVerifier('standard-webhooks')!;
   fc.assert(fc.property(fc.string({ minLength: 1, maxLength: 200 }).filter(id => !/[\r\n]/.test(id)), bytes, fc.integer({ min: -window, max: window }), fc.nat(511), (id, body, skew, flip) => {
     const secret = newSecret();
     const stamp = now / 1000 + skew;
-    const signature = standardWebhookSignature(secret, id, stamp, body);
-    assert.equal(signature, outboundSign(secret, id, stamp, body), 'intake and outbound sign the same content');
-    const verify = (headers: Record<string, string>, payload = body, key = secret) => standard.verify({ headers: { 'webhook-id': id, 'webhook-timestamp': String(stamp), 'webhook-signature': signature, ...headers }, query: new URLSearchParams(), body: payload, secret: key, nowMs: now, windowSeconds: window });
-    assert.deepEqual(verify({}), { ok: true, deliveryId: id });
-    assert.equal(outboundVerify(secret, { 'webhook-id': id, 'webhook-timestamp': String(stamp), 'webhook-signature': `v1,bad ${signature}` }, body, { now }), undefined, 'one matching signature among several verifies');
-    if (body.length) { const changed = Buffer.from(body); changed[flip % body.length] ^= 1; assert.equal(verify({}, changed).ok, false); }
-    else assert.equal(verify({}, Buffer.from('x')).ok, false);
+    const signature = outboundSign(secret, id, stamp, body);
+    const refused = (headers: Record<string, string>, payload = body, key = secret) => outboundVerify(key, { 'webhook-id': id, 'webhook-timestamp': String(stamp), 'webhook-signature': signature, ...headers }, payload, { now });
+    assert.equal(refused({}), undefined);
+    assert.equal(refused({ 'webhook-signature': `v1,bad ${signature}` }), undefined, 'one matching signature among several verifies');
+    if (body.length) { const changed = Buffer.from(body); changed[flip % body.length] ^= 1; assert.notEqual(refused({}, changed), undefined); }
+    else assert.notEqual(refused({}, Buffer.from('x')), undefined);
     const mac = Buffer.from(signature.slice(3), 'base64');
     mac[flip % mac.length] ^= 1;
-    assert.equal(verify({ 'webhook-signature': `v1,${mac.toString('base64')}` }).ok, false);
-    assert.equal(verify({}, body, newSecret()).ok, false);
-    assert.equal(verify({ 'webhook-timestamp': String(stamp + 2 * window) }).ok, false);
+    assert.notEqual(refused({ 'webhook-signature': `v1,${mac.toString('base64')}` }), undefined);
+    assert.notEqual(refused({}, body, newSecret()), undefined);
+    assert.notEqual(refused({ 'webhook-timestamp': String(stamp + 2 * window) }), undefined);
   }));
-  const hub = intakeVerifier('hub-signature-256')!;
-  const zendesk = intakeVerifier('zendesk')!;
-  fc.assert(fc.property(bytes, fc.string({ minLength: 16, maxLength: 64 }), fc.nat(31), (body, secret, flip) => {
-    const digest = createHmac('sha256', secret).update(body).digest();
-    const check = (value: Buffer, payload = body) => hub.verify({ headers: { 'x-hub-signature-256': `sha256=${value.toString('hex')}` }, query: new URLSearchParams(), body: payload, secret, nowMs: now, windowSeconds: window }).ok;
-    assert.equal(check(digest), true);
-    const changed = Buffer.from(digest); changed[flip] ^= 1;
-    assert.equal(check(changed), false);
-    assert.equal(check(digest, Buffer.concat([body, Buffer.from('x')])), false);
-    const stamp = new Date(now).toISOString();
-    const zendeskMac = createHmac('sha256', secret).update(stamp).update(body).digest('base64');
-    const zendeskCheck = (signature: string, at = stamp) => zendesk.verify({ headers: { 'x-zendesk-webhook-signature': signature, 'x-zendesk-webhook-signature-timestamp': at }, query: new URLSearchParams(), body, secret, nowMs: now, windowSeconds: window }).ok;
-    assert.equal(zendeskCheck(zendeskMac), true);
-    assert.equal(zendeskCheck(zendeskMac, new Date(now + 1000).toISOString()), false);
+  fc.assert(fc.property(bytes, fc.string({ minLength: 16, maxLength: 64 }), (body, secret) => {
     const slackStamp = String(now / 1000);
     const slack = `v0=${createHmac('sha256', secret).update(`v0:${slackStamp}:`).update(body).digest('hex')}`;
     assert.equal(verifySlackSignature(secret, { 'x-slack-request-timestamp': slackStamp, 'x-slack-signature': slack }, body, now), 'ok');
@@ -88,8 +54,8 @@ test('a signed delivery verifies, and changing its body, signature, secret or ti
   }));
 });
 
-test('inbound mail of any shape parses to bounded, plain values', () => {
-  const header = fc.constantFrom('From', 'Subject', 'Message-ID', 'In-Reply-To', 'References', 'Content-Type', 'Content-Transfer-Encoding', 'Content-Disposition', 'X-Other');
+test('an email of any shape parses to bounded, plain values', () => {
+  const header = fc.constantFrom('From', 'Subject', 'Content-Type', 'Content-Transfer-Encoding', 'Content-Disposition', 'X-Other');
   const value = fc.oneof(soup, fc.constantFrom('multipart/mixed; boundary=b', 'multipart/alternative; boundary="b"', 'text/html; charset=windows-1252', 'text/plain; charset=bogus', 'base64', 'quoted-printable', 'attachment; filename*=utf-8\'\'%E2%82%AC%zz.pdf', '=?utf-8?B?SGFsbG8=?= =?utf-8?Q?w=C3=A9reld?=', '=?x-unknown?Q?a?=', '"Jane" <Jane@Example.com>', '<a@b> <c@d>'));
   const raw = fc.tuple(fc.array(fc.tuple(header, value), { maxLength: 8 }), fc.array(fc.oneof(soup, fc.constantFrom('--b', '--b--', '\r\n\r\n', 'Content-Type: text/plain\r\n\r\n')), { maxLength: 12 }))
     .map(([headers, body]) => `${headers.map(([name, text]) => `${name}: ${text}`).join('\r\n')}\r\n\r\n${body.join('\r\n')}`);
@@ -98,20 +64,13 @@ test('inbound mail of any shape parses to bounded, plain values', () => {
     assert(mail.attachments.length <= 20);
     for (const name of mail.attachments) { assert(name.length <= 200); assert.doesNotMatch(name, /[\u0000-\u001f\u007f/\\]/); }
     if (mail.from) { assert.match(mail.from.email, /.@./); assert.equal(mail.from.email, mail.from.email.toLowerCase()); }
-    assert.equal(new Set(mail.replyTo).size, mail.replyTo.length);
   };
   fc.assert(fc.property(fc.oneof(raw, fc.string({ maxLength: 400 })), text => check(parseMime(text))));
-  fc.assert(fc.property(fc.dictionary(fc.constantFrom('raw', 'From', 'FromFull', 'Subject', 'TextBody', 'HtmlBody', 'Headers', 'Attachments', 'from', 'subject', 'text', 'html', 'messageId', 'inReplyTo', 'references', 'headers', 'attachments'), fc.jsonValue({ maxDepth: 3 })), payload => {
-    let mail;
-    try { mail = parseInboundJson(payload as Record<string, unknown>); }
-    catch (error) { assert(!(error instanceof RangeError), `parseInboundJson threw ${error}`); throw error; }
-    if (mail?.from && typeof (payload as { FromFull?: { Email?: unknown } }).FromFull?.Email !== 'string' && typeof (payload as { from?: { email?: unknown } }).from?.email !== 'string') assert.match(mail.from.email, /.@./);
-  }));
   fc.assert(fc.property(soup, html => {
     const text = htmlToText(html);
     if (!html.includes('&')) assert.doesNotMatch(text, /[<>]/, 'without entities, no angle bracket survives');
     assert.doesNotMatch(text, /\n{3}/);
-    withoutQuote(text); decodeWords(html); messageIds(html);
+    decodeWords(html);
     const box = mailbox(html);
     if (box) assert.match(box.email, /^[^\s<>]+$/);
   }));

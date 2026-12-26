@@ -35,19 +35,17 @@ model {
           certainty 'observed'
           source 'unfold:apps/unfold/src/linked-sessions.ts#attachAutomatic'
           test 'unfold:apps/unfold/test/linked-session-linking.test.ts#"a commit message and a prompt that name a task or a Work Item link it, and an unreadable or unlinked one stays out"'
-          changes-with 'mcp.skills'
         }
       }
 
       trace-lines = step 'Mark lines an agent wrote' {
         description '''
-          The marks are kept as notes with the commit, so a reviewer can see which lines came from an agent. A comment on the pull request can count them.
+          The marks are kept as notes with the commit, so a reviewer can see which lines came from an agent.
         '''
         metadata {
           certainty 'observed'
           source 'unfold:apps/unfold/extensions/claude-code/scripts/push-agent-trace.mjs#pushAgentTrace'
           test 'unfold:apps/unfold/test/agent-trace-push.test.ts#"notes are pushed after a branch push, merged with the remote’s when another clone pushed first, and never forced"'
-          changes-with 'linked.trace-comment'
         }
       }
 
@@ -77,7 +75,6 @@ model {
           certainty 'observed'
           source 'unfold:apps/unfold/src/linked-conversation.ts#read'
           test 'unfold:apps/unfold/test/linked-conversation.test.ts#"through the API the owner reads what their plugin relays, nobody else does, and nothing of it is stored"'
-          changes-with 'linked.split-page'
         }
       }
 

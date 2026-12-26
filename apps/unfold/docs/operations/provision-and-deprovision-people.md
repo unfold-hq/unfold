@@ -2,18 +2,15 @@
 type: how-to
 audience: [owner, operator, integrator]
 owner: unfold
-last_verified: 2026-11-27
-verified_by: "SCIM per Tenant written with its implementation on branch feat/scim-per-tenant: src/identity/scim.ts, scim-admin.ts, accounts.ts, lifecycle.ts and public/views/scim.js; test/identity-scim-tenants.test.ts passed. Earlier written with the implementation on branch feat/scim-and-shared-signals: src/identity/ (settings.ts, accounts.ts, revocation.ts, scim.ts, shared-signals.ts, lifecycle.ts), src/auth.ts, src/ahp/host.ts and src/http.ts; test/identity-scim.test.ts, test/identity-shared-signals.test.ts and test/identity-revocation.test.ts passed. The specifications were read at the URLs cited on 2026-10-30. The identity provider rows were read in each vendor's documentation on 2026-10-30; none was run against a real Authentik, Okta or Entra ID tenant, and the rows marked unverified were not confirmed at all."
+last_verified: 2026-12-26
+verified_by: "SCIM per Tenant written with its implementation on branch feat/scim-per-tenant: src/identity/scim.ts, scim-admin.ts, accounts.ts, lifecycle.ts and public/views/scim.js; test/identity-scim-tenants.test.ts passed. Earlier written with the implementation on branch feat/scim-and-shared-signals: src/identity/ (settings.ts, accounts.ts, revocation.ts, scim.ts, lifecycle.ts), src/auth.ts, src/ahp/host.ts and src/http.ts; test/identity-scim.test.ts and test/identity-revocation.test.ts passed. The specifications were read at the URLs cited on 2026-10-30. The identity provider rows were read in each vendor's documentation on 2026-10-30; none was run against a real Authentik, Okta or Entra ID tenant, and the rows marked unverified were not confirmed at all."
 ---
 
-# Provision and deprovision people (SCIM and Shared Signals)
+# Provision and deprovision people (SCIM)
 
-Your identity provider decides who may use Unfold. Two standard channels carry its decisions to Unfold as they happen, instead of at the person's next browser sign-in:
+Your identity provider decides who may use Unfold. **SCIM 2.0** ([RFC 7643](https://www.rfc-editor.org/rfc/rfc7643.html), [RFC 7644](https://www.rfc-editor.org/rfc/rfc7644.html)) carries its decisions to Unfold as they happen, instead of at the person's next browser sign-in. Unfold is the *service provider* at `/scim/v2`; the identity provider is the client that pushes Users and Groups to it.
 
-- **SCIM 2.0** ([RFC 7643](https://www.rfc-editor.org/rfc/rfc7643.html), [RFC 7644](https://www.rfc-editor.org/rfc/rfc7644.html)) provisions people and groups. Unfold is the *service provider* at `/scim/v2`; the identity provider is the client that pushes Users and Groups to it.
-- **Shared Signals** ([OpenID Shared Signals Framework 1.0](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html), with [CAEP 1.0](https://openid.net/specs/openid-caep-1_0-final.html) and [RISC 1.0](https://openid.net/specs/openid-risc-1_0-final.html), all Final) carries security events, such as "this session was revoked", as signed [Security Event Tokens](https://www.rfc-editor.org/rfc/rfc8417.html) (SETs). Unfold is a *receiver* at `/ssf/events`.
-
-Both need single sign-on (`auth.oidc`, see [live operation](live.md#signing-in-with-the-estate)), because they name the people single sign-on signs in. Each part has its own feature flag, off by default, and while its flag is off its path answers 404.
+SCIM needs single sign-on (`auth.oidc`, see [live operation](live.md#signing-in-with-the-estate)), because it names the people single sign-on signs in. Its path answers 404 until `identity.scim` is configured.
 
 ## What ending someone's access ends
 
@@ -28,15 +25,15 @@ When the identity provider deactivates or deletes a person, Unfold turns their a
 | Kept sign-in tokens (access and refresh token for [person proof](live.md)) | Until the refresh token stops | Deleted, so no new Ploeg person token can be minted |
 | Editor sign-in approved but not yet collected | 10 minutes | Dropped |
 | Account linked at GitLab or ClickUp | Until the person unlinks it | Kept, encrypted, for when the account is on again. Nothing uses it while the account is off; [removing the person](personal-data.md#remove-them) deletes it |
-| [Notices](notifications.md) on a phone, in a browser, in Slack or in Teams | Until the person turns them off | None are sent, also none that wait; the choices stay for when the account is on again. The buttons in Slack stop working |
+| [Notices](notifications.md) on a phone, in a browser or in Slack | Until the person turns them off | None are sent, also none that wait; the choices stay for when the account is on again. The buttons in Slack stop working |
 
-A turned-off account cannot sign in again: the single sign-on callback answers `/?login_error=account_disabled`, MCP over HTTP refuses its access token, and an Agents-window token that survived a restart is refused at its next use. The account turns back on only through the channel that turned it off: SCIM `active: true` undoes a SCIM deactivation or deletion, RISC `account-enabled` undoes a Shared Signals disable, and `user:on` undoes an administrator's `user:off` ([account commands](live.md#local-sign-in)).
+A turned-off account cannot sign in again: the single sign-on callback answers `/?login_error=account_disabled`, MCP over HTTP refuses its access token, and an Agents-window token that survived a restart is refused at its next use. The account turns back on only through the channel that turned it off: SCIM `active: true` undoes a SCIM deactivation or deletion, and `user:on` undoes an administrator's `user:off` ([account commands](live.md#local-sign-in)).
 
 Memberships and roles read from the store on every request, so a Group change applies to the very next request. An open Agents-window connection picks up a role change at its next message or its once-a-minute check.
 
 ## When somebody leaves and the identity provider does not tell Unfold
 
-Without SCIM and without Shared Signals, turning a person off at the identity provider keeps them from signing in again and nothing more. A browser that is signed in keeps working for up to `auth.sessionHours`, an editor for up to 30 days, and notices do not stop. So do both:
+Without SCIM, turning a person off at the identity provider keeps them from signing in again and nothing more. A browser that is signed in keeps working for up to `auth.sessionHours`, an editor for up to 30 days, and notices do not stop. So do both:
 
 1. Turn the person off at the identity provider.
 2. Open **Settings → People** (`#settings/people`) and choose **Turn off**. Everything in the table above ends at once. From a shell, `npm run user:off -- <name>` does the same ([account commands](live.md#local-sign-in)).
@@ -50,30 +47,17 @@ The page lists every account with its role, where it is signed in and which noti
 
    ```json
    "identity": {
-     "scim": { "tokenEnv": "UNFOLD_SCIM_TOKEN", "linkBy": "externalId" },
-     "sharedSignals": {
-       "audience": "https://unfold.example",
-       "transmitters": [
-         { "name": "authentik", "issuer": "https://auth.example/application/ssf/unfold/", "jwksUri": "https://auth.example/application/ssf/unfold/jwks/", "authorizationEnv": "UNFOLD_SSF_AUTHENTIK_AUTHORIZATION" }
-       ]
-     }
+     "scim": { "tokenEnv": "UNFOLD_SCIM_TOKEN", "linkBy": "externalId" }
    }
    ```
 
-3. Turn the flags on in the flag document ([feature flags](feature-flags.md)): `identity.scim` and `identity.shared-signals`.
+3. Restart Unfold. SCIM works as soon as it is configured.
 
 | Setting | Meaning |
 | --- | --- |
 | `scim.tokenEnv` | The `UNFOLD_` environment variable holding the installation-wide bearer token. Unfold refuses to start when it names a variable that is unset or shorter than 32 characters. Leave it out to accept only [Tenant tokens](#scim-per-tenant) |
 | `scim.linkBy` | For Users the installation token pushes: which SCIM attribute names the person single sign-on signs in: `externalId` (the default) or `userName` when that attribute carries the identity provider's OIDC `sub`, or `email` to link by the email the person signs in with |
 | `scim.userIdClaim` | For Users a Tenant's token pushes: the sign-in claim that carries the customer identity provider's user id, matched to the User's `externalId`. Without it, or when a sign-in lacks it, they link by email |
-| `sharedSignals.audience` | The `aud` every SET must name. Defaults to `baseUrl` |
-| `sharedSignals.maxAgeHours` | How old a SET's `iat` may be, 1 to 168 hours, default 24 |
-| `transmitters[].name` | A short name for records and logs |
-| `transmitters[].issuer` | The `iss` its SETs carry |
-| `transmitters[].jwksUri` | Where its signing keys are published (https) |
-| `transmitters[].audience` | An audience for this transmitter only |
-| `transmitters[].authorizationEnv` | An `UNFOLD_` environment variable holding the exact `Authorization` header the transmitter sends with each push, when its stream has one |
 
 ## SCIM
 
@@ -107,7 +91,7 @@ When a Group changes, each member whose Groups changed gets their memberships re
 
 An Agency's own identity provider, such as Entra ID or Okta, pushes its people straight to Unfold with a token of its Tenant, without going through the sign-in broker ([ADR 0059](../adrs/0059-the-identity-provider-provisions-and-deprovisions-people-through-scim-and-pushed-shared-signals.md#amendment-2026-11-27-each-tenants-identity-provider-pushes-scim-straight-to-unfold)). The URL is the same `/scim/v2`; the token decides the Tenant.
 
-1. The operator configures `identity.scim` (a `tokenEnv` is optional) and turns on the `identity.scim` flag for the Tenant. A Tenant's token is evaluated against the flag for its own Tenant.
+1. The operator configures `identity.scim` (a `tokenEnv` is optional).
 2. A Tenant administrator opens **Settings → SCIM provisioning** (`#settings/scim`) and chooses **Issue token**, or calls `POST /api/admin/scim/tenants/{tenant}/token` from a browser session. Unfold shows the token (`unfold_scim_…`) once and keeps only its SHA-256 hash. **New token** replaces it, and the old one stops working at once; **Withdraw** removes it.
 3. The administrator pastes the SCIM base URL and the token into the identity provider.
 
@@ -139,62 +123,6 @@ Not built: Google Workspace pushes SCIM only through its beta [custom SCIM profi
 
 Each identity provider's behaviour above comes from its documentation and Authentik's source; none of it was run against a real tenant.
 
-## Shared Signals
-
-### Push, not poll
-
-Unfold accepts SETs pushed to `POST /ssf/events` ([RFC 8935](https://www.rfc-editor.org/rfc/rfc8935.html)) and does not poll ([RFC 8936](https://www.rfc-editor.org/rfc/rfc8936.html)). Push needs one route and acts the moment the transmitter sends; polling would need a poller per transmitter, its cursor and acknowledgements to survive restarts, and would still act only at the next poll. Push needs the identity provider to reach Unfold's public URL, which a SaaS identity provider can.
-
-Each push carries `Content-Type: application/secevent+jwt`. Unfold answers 202 with an empty body when it took the SET, and otherwise 400 (401 for a wrong `Authorization` header) with RFC 8935's `{"err","description"}`:
-
-| Check | Refusal |
-| --- | --- |
-| A JWS whose header `typ` is `secevent+jwt` (SSF 1.0 section 4.1.1) | `invalid_request` |
-| `iss` is a configured transmitter | `invalid_issuer` |
-| Signed with a key from that transmitter's JWKS (RS, PS or ES, 256 to 512) | `invalid_key` |
-| `aud` names the audience | `invalid_audience` |
-| `jti` present, `iat` present, not in the future and not older than `maxAgeHours` | `invalid_request` |
-| The `Authorization` header matches, when `authorizationEnv` is set | `authentication_failed` |
-
-A SET whose `jti` the same transmitter already sent is acknowledged with 202 and not acted on again. Unfold remembers each `jti` for twice `maxAgeHours`, longer than it accepts any SET.
-
-### Events
-
-| Event | What Unfold does |
-| --- | --- |
-| CAEP `session-revoked`, `credential-change`, `token-claims-change` | Ends every credential of the person; the account stays on, so they sign in again and the identity provider decides |
-| RISC `account-credential-change-required`, `credential-compromise` | The same |
-| RISC `account-disabled`, `account-purged` | Turns the account off and ends every credential |
-| RISC `account-enabled` | Turns back on an account a SET turned off |
-| SCIM events ([RFC 9967](https://www.rfc-editor.org/rfc/rfc9967.html)) `prov:deactivate`, `prov:delete` | Turns the account off and ends every credential |
-| SCIM `prov:activate` | Turns back on an account a SET turned off |
-| SSF `verification`, `stream-updated` | Acknowledged and logged |
-| Anything else | Acknowledged, logged as `ssf.event_ignored`, nothing changes |
-
-The subject comes from `sub_id` ([RFC 9493](https://www.rfc-editor.org/rfc/rfc9493.html)), or from an event's own `subject` member. Unfold reads `iss_sub` (when `iss` is the single sign-on issuer), `email` (an account named by it, or a SCIM User with it), `complex` (its `user` member), `aliases`, and RFC 9967's `scim` format (its `externalId`, `userName` or `emails`). A subject that names nobody is acknowledged and logged as `ssf.subject_unknown`. CAEP `session-revoked` ends all of the person's sign-ins, because an identity provider's session is not one Unfold login.
-
-### Set up a stream
-
-Unfold does not call a transmitter's stream management API. Create the stream once at the transmitter (SSF 1.0 section 8) with push delivery to Unfold, for example:
-
-```json
-{ "delivery": { "method": "urn:ietf:rfc:8935", "endpoint_url": "https://unfold.example/ssf/events", "authorization_header": "Bearer <a long random value>" },
-  "events_requested": ["https://schemas.openid.net/secevent/caep/event-type/session-revoked", "https://schemas.openid.net/secevent/caep/event-type/credential-change"] }
-```
-
-Put the same `Bearer …` value in the environment variable `authorizationEnv` names, and the stream's `aud` in `audience`.
-
-| | Authentik | Okta | Entra ID |
-| --- | --- | --- | --- |
-| Transmits SETs to a third party | Yes, through an SSF provider on the Unfold application, an Enterprise feature ([docs](https://docs.goauthentik.io/add-secure-apps/providers/ssf/)) | Yes, through the SSF Transmitter API at `/.well-known/ssf-configuration` ([docs](https://developer.okta.com/docs/reference/ssf-transmitter-sets/)) | No transmitter for third parties found. Continuous Access Evaluation is used only by Microsoft's own services (unverified absence) |
-| Delivery | Push only | Push; poll unverified | — |
-| Events it sends | CAEP `session-revoked` (logout or an administrator ending a session) and `credential-change` (password and MFA device changes) | CAEP `session-revoked` and `credential-change` | — |
-| Subject | `complex` with `user` as `email`, so the person must sign in to Unfold with that email | `iss_sub`, matched when it is the single sign-on issuer | — |
-| Stream | The receiver creates it | The receiver creates it, with an OIDC client holding `ssf.manage`; one stream per client, ten per org | — |
-| Unverified | The release that introduced it | Whether a plan or Identity Threat Protection is required | — |
-
-No identity provider above sends RISC `account-disabled` or the RFC 9967 SCIM events today, as far as their documentation says. Unfold handles them for transmitters that do. For deprovisioning, use SCIM.
-
 ## Audit
 
-Every SCIM call that changes something, every refused SCIM call, every SET event and every revocation is an Action Record, readable at `GET /api/actions` with channel `scim` or `ssf` ([HTTP contract](../contracts/api.md#provisioning-and-shared-signals)). Its person is `scim` (SCIM provisioning), `scim:<tenant>` (a Tenant's token) or `ssf:<transmitter>`, its role `system`, and its target the Unfold account (`person`) or SCIM Group (`group`). A revocation is recorded as `REVOKE <cause>` with what it ended. Each also writes a log line: `identity.provisioned`, `identity.updated`, `identity.deactivated`, `identity.reactivated`, `identity.deleted`, `identity.memberships`, `identity.reauthenticate`, `identity.revoked`, `identity.signed_out`, `login.refused`, `ssf.event`, `ssf.duplicate`, `ssf.event_ignored`, `ssf.event_acknowledged`, `ssf.subject_unknown` and `ssf.refused`.
+Every SCIM call that changes something, every refused SCIM call and every revocation is an Action Record, readable at `GET /api/actions` with channel `scim` ([HTTP contract](../contracts/api.md#provisioning)). Its person is `scim` (SCIM provisioning) or `scim:<tenant>` (a Tenant's token), its role `system`, and its target the Unfold account (`person`) or SCIM Group (`group`). A revocation is recorded as `REVOKE <cause>` with what it ended. Each also writes a log line: `identity.provisioned`, `identity.updated`, `identity.deactivated`, `identity.reactivated`, `identity.deleted`, `identity.memberships`, `identity.reauthenticate`, `identity.revoked`, `identity.signed_out` and `login.refused`.

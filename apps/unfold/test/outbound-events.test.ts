@@ -149,7 +149,7 @@ function fakeTransport(answers: Array<SendResult | 'hang'>, received: Received[]
 
 function service(store: Store, options: Partial<ConstructorParameters<typeof OutboundEvents>[1]> & { now?: { value: number } } = {}) {
   const now = options.now ?? { value: Date.parse('2026-10-30T10:00:00Z') };
-  return new OutboundEvents(store, { tenancy, enabled: async tenant => tenant !== 'flag-off', clock: () => now.value, random: () => 0.5, resolver: async () => [{ address: '93.184.216.34', family: 4 }], ...options });
+  return new OutboundEvents(store, { tenancy, clock: () => now.value, random: () => 0.5, resolver: async () => [{ address: '93.184.216.34', family: 4 }], ...options });
 }
 
 const admin = { id: 'adam', name: 'adam', role: 'admin' as const, memberships: [{ kind: 'tenant' as const, tenant: 'agency', role: 'admin' as const }] };
@@ -163,22 +163,20 @@ function event(id: string, suffix: string, owner: { tenant: string; client?: str
   return cloudEvent({ id, suffix, owner, subject: 'work-items/1', time, data: { workItem: { id: '1' } } });
 }
 
-test('subscriptions are scoped to a Tenant or a Client, filtered by type, never see older events, and wait while the flag is off', async t => {
+test('subscriptions are scoped to a Tenant or a Client, filtered by type, and never see older events', async t => {
   const store = new Store(scratch(t));
   t.after(() => store.close());
   const outbound = service(store);
   const tenantWide = await subscribe(outbound, { url: 'https://hooks.example.com/a', tenant: 'agency', types: ['dev.unfold.work_item.*'] });
   const clientOnly = await subscribe(outbound, { url: 'https://hooks.example.com/b', tenant: 'agency', client: 'shop', types: ['dev.unfold.*'] });
   const at = '2026-10-30T10:00:02Z';
-  const on = () => true;
-  assert.equal(outbound.store.enqueue(event('e1', 'work_item.approved', { tenant: 'agency', client: 'shop' }), at, on), 2, 'both reach a Client event of the Tenant');
-  assert.equal(outbound.store.enqueue(event('e2', 'work_item.approved', { tenant: 'agency' }), at, on), 1, 'a Client subscription misses the Tenant\'s other work');
-  assert.equal(outbound.store.enqueue(event('e3', 'run.finished', { tenant: 'agency', client: 'shop' }), at, on), 1, 'the type filter holds');
-  assert.equal(outbound.store.enqueue(event('e4', 'work_item.approved', { tenant: 'other' }), at, on), 0, 'another Tenant reaches neither');
-  assert.equal(outbound.store.enqueue(event('e5', 'work_item.approved', { tenant: 'agency', client: 'other-client' }), at, on), 1);
-  assert.equal(outbound.store.enqueue(event('e6', 'work_item.approved', { tenant: 'agency' }, '2026-10-29T10:00:00Z'), at, on), 0, 'an event older than the subscription is never sent to it');
-  assert.equal(outbound.store.enqueue(event('e1', 'work_item.approved', { tenant: 'agency', client: 'shop' }), at, on), 0, 'the same event is queued once');
-  assert.equal(outbound.store.enqueue(event('e7', 'work_item.approved', { tenant: 'agency' }), at, () => false), 0, 'nothing is queued while the Tenant\'s flag is off');
+  assert.equal(outbound.store.enqueue(event('e1', 'work_item.approved', { tenant: 'agency', client: 'shop' }), at), 2, 'both reach a Client event of the Tenant');
+  assert.equal(outbound.store.enqueue(event('e2', 'work_item.approved', { tenant: 'agency' }), at), 1, 'a Client subscription misses the Tenant\'s other work');
+  assert.equal(outbound.store.enqueue(event('e3', 'run.finished', { tenant: 'agency', client: 'shop' }), at), 1, 'the type filter holds');
+  assert.equal(outbound.store.enqueue(event('e4', 'work_item.approved', { tenant: 'other' }), at), 0, 'another Tenant reaches neither');
+  assert.equal(outbound.store.enqueue(event('e5', 'work_item.approved', { tenant: 'agency', client: 'other-client' }), at), 1);
+  assert.equal(outbound.store.enqueue(event('e6', 'work_item.approved', { tenant: 'agency' }, '2026-10-29T10:00:00Z'), at), 0, 'an event older than the subscription is never sent to it');
+  assert.equal(outbound.store.enqueue(event('e1', 'work_item.approved', { tenant: 'agency', client: 'shop' }), at), 0, 'the same event is queued once');
   assert.deepEqual(outbound.store.counts(tenantWide.subscription.id), { pending: 3, delivered: 0, dead: 0 });
   assert.deepEqual(outbound.store.counts(clientOnly.subscription.id), { pending: 2, delivered: 0, dead: 0 });
 });
@@ -193,15 +191,13 @@ test('the admin API checks the target, the types and the Tenant, shows the secre
   await refusal({ url: 'https://hooks.example.com/x', tenant: 'agency', types: [] }, 'webhook_types');
   await refusal({ url: 'https://hooks.example.com/x', tenant: 'agency', types: ['dev.unfold.nope'] }, 'webhook_types');
   await refusal({ url: 'https://hooks.example.com/x', tenant: 'other', types: ['dev.unfold.*'] }, 'forbidden');
-  await refusal({ url: 'https://hooks.example.com/x', tenant: 'flag-off', types: ['dev.unfold.*'] }, 'forbidden');
   await refusal({ url: 'https://hooks.example.com/x', tenant: 'agency', types: ['dev.unfold.*'] }, 'forbidden', { ...admin, role: 'operator' });
-  await assert.rejects(outbound.route({ ...admin, memberships: [{ kind: 'tenant', tenant: 'flag-off', role: 'admin' }] } as never, 'POST', '/api/admin/webhooks', async () => ({ url: 'https://hooks.example.com/x', tenant: 'flag-off', types: ['dev.unfold.*'] })), (error: unknown) => error instanceof OutboundError && error.code === 'webhooks_off');
   const created = await subscribe(outbound, { url: 'https://hooks.example.com/x', tenant: 'agency', types: ['dev.unfold.work_item.needs_you'], description: 'Slack #delivery' });
   assert.match(created.secret, /^whsec_/);
   const listed = (await outbound.route(admin as never, 'GET', '/api/admin/webhooks', async () => ({}))).body as Json;
   assert.equal(listed.subscriptions.length, 1);
   assert(!JSON.stringify(listed).includes(created.secret), 'the list never carries the secret');
-  assert.deepEqual(listed.tenants, [{ tenant: 'agency', enabled: true }]);
+  assert.deepEqual(listed.tenants, [{ tenant: 'agency' }]);
   const outsider = { ...admin, memberships: [{ kind: 'tenant', tenant: 'other', role: 'admin' }] };
   assert.equal(((await outbound.route(outsider as never, 'GET', '/api/admin/webhooks', async () => ({}))).body as Json).subscriptions.length, 0, 'an administrator of another Tenant sees none');
   await assert.rejects(outbound.route(outsider as never, 'DELETE', `/api/admin/webhooks/${created.subscription.id}`, async () => ({})), (error: unknown) => error instanceof OutboundError && error.status === 404);
@@ -221,7 +217,7 @@ test('a failing receiver is retried on the schedule until the delivery is dead, 
   const received: Received[] = [];
   const outbound = service(store, { now, transport: fakeTransport([{ status: 500 }], received) });
   const { subscription } = await subscribe(outbound, { url: 'https://hooks.example.com/x', tenant: 'agency', types: ['dev.unfold.*'] });
-  outbound.store.enqueue(event('ploeg-77', 'work_item.done', { tenant: 'agency' }, '2026-10-30T10:00:01Z'), '2026-10-30T10:00:01Z', () => true);
+  outbound.store.enqueue(event('ploeg-77', 'work_item.done', { tenant: 'agency' }, '2026-10-30T10:00:01Z'), '2026-10-30T10:00:01Z');
   now.value += 1000;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     assert.equal(await outbound.dispatch(), 1, `attempt ${attempt} is due`);
@@ -248,8 +244,8 @@ test('a receiver that answers 410 Gone disables its subscription; a redirect is 
   t.after(() => store.close());
   const outbound = service(store, { transport: fakeTransport([{ status: 302 }, { status: 410 }]) });
   const { subscription } = await subscribe(outbound, { url: 'https://hooks.example.com/x', tenant: 'agency', types: ['dev.unfold.*'] });
-  outbound.store.enqueue(event('e-gone', 'work_item.done', { tenant: 'agency' }), '2026-10-30T10:00:00Z', () => true);
-  outbound.store.enqueue(event('e-gone-2', 'work_item.done', { tenant: 'agency' }), '2026-10-30T10:00:00Z', () => true);
+  outbound.store.enqueue(event('e-gone', 'work_item.done', { tenant: 'agency' }), '2026-10-30T10:00:00Z');
+  outbound.store.enqueue(event('e-gone-2', 'work_item.done', { tenant: 'agency' }), '2026-10-30T10:00:00Z');
   await outbound.dispatch();
   const deliveries = outbound.store.deliveries(subscription.id, 5);
   assert.deepEqual(deliveries.map(entry => [entry.status, entry.lastError]).sort(), [['dead', 'gone'], ['pending', 'redirect']]);
@@ -265,7 +261,7 @@ test('the outbox survives a restart: a delivery sent but not recorded goes out a
   let store = new Store(path, { key });
   let outbound = service(store, { transport: fakeTransport(['hang'], first) });
   const { subscription, secret } = await subscribe(outbound, { url: 'https://hooks.example.com/x', tenant: 'agency', types: ['dev.unfold.*'] });
-  outbound.store.enqueue(event('ploeg-900', 'work_item.proposed', { tenant: 'agency' }), '2026-10-30T10:00:00Z', () => true);
+  outbound.store.enqueue(event('ploeg-900', 'work_item.proposed', { tenant: 'agency' }), '2026-10-30T10:00:00Z');
   void outbound.dispatch();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(first.length, 1, 'the receiver got it');
@@ -335,24 +331,6 @@ test('Ploeg\'s audit events become CloudEvents owned by the Work Item\'s Tenant 
   assert.equal(bodies[0].id, 'ploeg-101');
   assert.equal(received[0].headers['content-type'], 'application/cloudevents+json; charset=utf-8');
   for (const entry of received) assert.equal(verify(secret, entry.headers as Record<string, string>, entry.body, { now: Date.parse('2026-10-30T10:00:00Z') }), undefined);
-});
-
-test('a Client Sign-off and its dismissal become events through the store\'s triggers, in the Sign-off\'s own transaction', async t => {
-  const store = new Store(scratch(t));
-  t.after(() => store.close());
-  const { ploeg } = ploegStub([], { 11: facts('11', 'agency/shop') });
-  const received: Received[] = [];
-  const outbound = service(store, { ploeg, transport: fakeTransport([{ status: 200 }], received) });
-  await subscribe(outbound, { url: 'https://hooks.example.com/x', tenant: 'agency', client: 'shop', types: ['dev.unfold.client_sign_off.*'] });
-  const body = { id: 'so-1', workItemId: '11', client: '', pullRequest: { id: 'pr-1' }, headSha: 'c'.repeat(40), answer: 'looks_good', note: 'private note', person: { id: 'olga', name: 'Olga', attribution: 'asserted' }, recordedAt: '2026-10-30T10:01:00Z', state: 'current', endedAt: null };
-  store.db.prepare('INSERT INTO client_sign_offs(id,work_item_id,pull_request_id,head_sha,state,recorded_at,body) VALUES(?,?,?,?,?,?,?)').run('so-1', '11', 'pr-1', body.headSha, 'current', body.recordedAt, JSON.stringify(body));
-  store.db.prepare('UPDATE client_sign_offs SET state=?, body=? WHERE id=?').run('dismissed', JSON.stringify({ ...body, state: 'dismissed', endedAt: '2026-10-30T10:02:00Z' }), 'so-1');
-  assert.equal(await outbound.collectSignOffs(), 2);
-  assert.equal(outbound.store.signOffChanges(10).length, 0);
-  await outbound.dispatch();
-  const events = received.map(entry => JSON.parse(entry.body) as Json);
-  assert.deepEqual(events.map(entry => [entry.type, entry.time, entry.client]), [['dev.unfold.client_sign_off.recorded', '2026-10-30T10:01:00.000Z', 'shop'], ['dev.unfold.client_sign_off.dismissed', '2026-10-30T10:02:00.000Z', 'shop']]);
-  assert(!received.some(entry => entry.body.includes('private note') || entry.body.includes('Olga')), 'no note and no person leave Unfold');
 });
 
 test('an accepted Delivery is published once, dated at its Acceptance', async t => {
@@ -428,7 +406,7 @@ test('the checked-in contracts match the catalogue, resolve every reference, and
   await outbound.sweepAcceptance();
   await outbound.route(admin as never, 'POST', `/api/admin/webhooks/${subscription.id}/test`, async () => ({}));
   const built = (store.db.prepare('SELECT body FROM outbound_events').all() as { body: string }[]).map(row => JSON.parse(row.body));
-  assert.deepEqual([...new Set(built.map(entry => entry.type))].sort(), publishedTypes.filter(type => !type.includes('client_sign_off')).sort(), 'every non-Sign-off type is produced by a source');
+  assert.deepEqual([...new Set(built.map(entry => entry.type))].sort(), [...publishedTypes].sort(), 'every type is produced by a source');
   for (const entry of built) assert.deepEqual(validate(schema, entry, schema), [], entry.type);
   assert.deepEqual(validate(schema, { ...built[0], data: { workItem: { id: 'x' } } }, schema).length > 0, true, 'the schema rejects a malformed event');
   assert.equal(fullType('run.finished'), 'dev.unfold.run.finished');
@@ -452,7 +430,6 @@ test('through the workbench, an administrator subscribes a local receiver the al
   const target = await receiver(t);
   const server = await application('live', config => {
     config.outboundEvents = { allowedPrivateTargets: ['127.0.0.1'] };
-    config.flags = { document: { flags: { 'events.webhooks': { defaultVariant: 'on' } } }, unknown: [] };
   });
   t.after(() => server.close());
   const password = randomBytes(24).toString('hex');

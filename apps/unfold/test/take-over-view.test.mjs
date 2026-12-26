@@ -1,11 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { actsFor, handBackOffer, takeControlDialogMarkup, takeControlOffer, takeOverCommands, takeOverMarks, takeOverMarkup } from '../public/core/take-over.js';
-import { handoverMarks, workTracks } from '../public/core/session-tracks.js';
-import { workTracksMarkup } from '../public/core/work-tracks.js';
-import { workView } from '../public/live/work-view.js';
-import { workPage } from '../public/live/pages.js';
-import { workInputOf } from '../public/live/work-fixtures.js';
+import { actsFor, handBackOffer, takeControlDialogMarkup, takeControlOffer, takeOverCommands, takeOverMarkup } from '../public/core/take-over.js';
 import { closeReasonLabel, runOutcome } from '../public/core/states.js';
 import { listReason } from '../public/core/reasons.js';
 
@@ -116,33 +111,3 @@ test('Ploeg\'s words: the yielded outcome and the taken_over close reason read p
   assert.equal(reason.requeue, '', 'it is handed back here, not reassigned in the tracker');
 });
 
-test('the two tracks mark the take-over and the hand-back, on the person\'s session lane too, and no longer guess a take-over for that session', () => {
-  const session = { id: 'mine1', harness: 'claude-code', mine: true, ownerName: 'ryan', branch: 'agent/vik-2051', state: 'ended', startedAt: at(245), lastSeenAt: at(275), endedAt: at(275), workItems: [{ id: '184', how: 'explicit' }], commits: [], handovers: [] };
-  const detail = parked('handed_back');
-  const marks = takeOverMarks(detail, [session]);
-  assert.deepEqual(marks.map(mark => [mark.kind, mark.sessionId, mark.from, mark.to]), [['take-control', 'mine1', 'ploeg', 'people'], ['hand-back', 'mine1', 'people', 'ploeg']]);
-  assert.match(marks[0].label, new RegExp(`You took control of the builder Run; its work is ${head.slice(0, 12)} on agent/vik-2051`));
-  const all = handoverMarks(detail, [session], now);
-  assert.deepEqual(all.map(mark => mark.kind), ['take-control', 'hand-back'], 'the session on the branch is the take-over, not a guessed "Continue in my Claude Code"');
-  assert.deepEqual(takeOverMarks(running(), [session]), [], 'no take-over, no mark');
-  const yielding = takeOverMarks(running({ takeOver: held('yielding') }), []);
-  assert.match(yielding[0].label, /ryan took control.*waiting for the Run to stop at a safe point/);
-  const tracks = workTracks({ detail, sessions: [session], now });
-  const html = workTracksMarkup(tracks, { detail, sessions: [session], now, control: '<section class="take-over">X</section>' });
-  assert.match(html, /data-kind="take-control"/);
-  assert.match(html, /data-kind="hand-back"/);
-  assert.match(html, /<section class="take-over">X<\/section>/);
-});
-
-test('the one-page Work Item draws Take control in the two tracks when they show, else above the decision box', () => {
-  const input = workInputOf('running');
-  const control = '<section class="take-over" aria-label="Take control">X</section>';
-  const alone = workPage(workView(input), { takeControl: control, decision: '<p id="decision">D</p>' });
-  assert.ok(alone.includes(control));
-  assert.ok(alone.indexOf(control) < alone.indexOf('id="decision"'), 'Take control comes before the decision box');
-  const start = input.live.now - 30 * 60_000;
-  const linked = { sessions: [{ id: 'pagelink1', harness: 'claude-code', mine: true, ownerName: 'ryan', branch: 'feat/x', state: 'idle', startedAt: new Date(start).toISOString(), lastSeenAt: new Date(start).toISOString(), endedAt: null, workItems: [{ id: input.detail.item.id, how: 'branch' }], commits: [], handovers: [] }] };
-  const page = workPage(workView({ ...input, linked }), { takeControl: control });
-  assert.equal(page.split(control).length - 1, 1, 'drawn once');
-  assert.ok(page.indexOf(control) > page.indexOf('aria-label="Two tracks"'), 'inside the two tracks');
-});

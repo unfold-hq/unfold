@@ -74,11 +74,6 @@ test('the page of a Work Item says what a broken connection means for it, and no
   assert.match(held, /Unfold can no longer reach GitLab.*this work waits\. It goes on by itself once GitLab is connected again\. Reconnect GitLab.*Waiting for GitLab.*You do not have to start this again/);
   assert.match(held, /Waiting , now [^,]+For GitLab/);
   assert.doesNotMatch(held, /Between Runs|Nothing is needed now/);
-  for (const flag of ['work.live-view', 'work.unified']) {
-    const live = page({ brokenConnection: broken }, { [flag]: true });
-    assert.match(live, /Waiting for GitLab\. Its agents go on once GitLab is connected again\./, flag);
-    assert.doesNotMatch(live, /Between Runs/, flag);
-  }
   const clear = page({ brokenConnection: broken }, { 'work.clear-page': true });
   assert.match(clear, /Waiting for GitLab/);
   assert.doesNotMatch(clear, /Between Runs|Nothing is needed now/);

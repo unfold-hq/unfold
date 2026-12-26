@@ -3,7 +3,7 @@ type: explanation
 audience: [owner, operator, contributor, agent]
 owner: unfold
 last_verified: 2026-11-24
-verified_by: "Source read on 2026-11-24 of origin/development 4759b33e: apps/unfold/public/shell.js (Settings pages), apps/unfold/public/views (account, connect-claude, connect-clickup, task-setup, webhooks, intake, billing, notifications, editors, linked-sessions, card-identity), apps/unfold/src/link-providers, src/task-setup.ts, src/http.ts, src/engine.ts and src/runtime/kubernetes.ts, apps/unfold/docs/features.md, docs/operations/task-connections.md and live.md, and ADR-0060. Nothing was run against a live installation."
+verified_by: "Source read on 2026-11-24 of origin/development 4759b33e: apps/unfold/public/shell.js (Settings pages), apps/unfold/public/views (account, connect-claude, connect-clickup, task-setup, webhooks, billing, notifications, editors, linked-sessions, card-identity), apps/unfold/src/link-providers, src/task-setup.ts, src/http.ts, src/engine.ts and src/runtime/kubernetes.ts, apps/unfold/docs/features.md, docs/operations/task-connections.md and live.md, and ADR-0060. Nothing was run against a live installation."
 ---
 
 # How Unfold connects
@@ -23,7 +23,7 @@ Unfold connects to people, their tools, Ploeg and outside systems in more than t
 | Connection | Set up by | Secret kept by | What it gives | Decided |
 |---|---|---|---|---|
 | Sign-in (OpenID Connect, or a local account) | installation | the identity provider | Access, your Access Role and Tenant. Unfold exchanges your sign-in for a person token that proves you to Ploeg on every change. | stands |
-| SCIM and Shared Signals (`/scim/v2`, `/ssf/events`) | installation | configuration | Accounts, memberships and revocations pushed by the identity provider. | stands |
+| SCIM (`/scim/v2`) | installation | configuration | Accounts, memberships and revocations pushed by the identity provider. | stands |
 
 ## Your tools that talk to Unfold
 
@@ -42,7 +42,7 @@ Unfold connects to people, their tools, Ploeg and outside systems in more than t
 | **Linked accounts › GitLab** | you, by approving Unfold in GitLab, or with a token where Unfold has no application there | Unfold, sealed for your account | You add the repositories you maintain there to a [project](../../apps/unfold/docs/browser-ui.md#projects), with their Lists, without an administrator: Unfold asks GitLab for your role. Sessions started in Unfold clone private repositories from that GitLab host; GitLab issue sources read with your own account. Only the clone step gets the token, never the agent. Work handed to Ploeg does not use it. | stays, only to prove your role ([ADR-0071](../adr/adr-0071-whoever-maintains-a-repository-connects-it-to-a-project.md)) |
 | **Claude** (a card on Linked accounts) | you | Ploeg | **Start with my Claude** on a Work Item: Ploeg starts your own Claude routine for that Team. Needs Ploeg 0.2.0-rc.128 or later. | stands |
 | **Card logins** | you | none: only logins | Run cards from those forge and tracker logins in your binder and packs. Never used for attribution. | stands |
-| **Notifications** (ntfy, Web Push, Slack, Microsoft Teams) | you | Unfold: a topic, a push subscription, a Slack user, a Teams workflow URL | A notice when something waits for you and, for an administrator, when agents stop starting or a connection breaks; in Slack also answering tool-permission prompts. Behind the `notifications.push` flag. | stands: a product integration (ADR-0060 rule 2) |
+| **Notifications** (ntfy, Web Push, Slack) | you | Unfold: a topic, a push subscription or a Slack user | A notice when something waits for you and, for an administrator, when agents stop starting or a connection breaks; in Slack also answering tool-permission prompts. | stands: a product integration (ADR-0060 rule 2) |
 
 ## The workbench
 
@@ -53,11 +53,10 @@ Unfold connects to people, their tools, Ploeg and outside systems in more than t
 | **Connect a tracker** | admin | Unfold, a sealed service-account token ([application ADR-0064](../../apps/unfold/docs/adrs/0064-people-add-tracker-connections-from-the-screen-and-unfold-keeps-them-with-an-encrypted-service-account-token.md)) | A ClickUp source without a configuration change or restart, picked by name through your own link; **Test connection** for every source. | the token is relayed to Ploeg instead of kept |
 | **Connect ClickUp** | admin | Ploeg; Unfold keeps only the connection id | Ploeg takes in a task once it is assigned to Unfold's ClickUp member in a List bound to a Team. The Tasks page cannot read or hand off such a List yet. | already the decided shape |
 | **Connections** | — | — | Reads what Ploeg routes: boards, repositories, Teams and whether each is wired. Connects nothing itself. | stands |
-| Repositories | installation; admin, or whoever maintains the repository on GitLab, as part of a [project](../../apps/unfold/docs/browser-ui.md#projects), unless the `repositories.stored` flag is off | a shared clone Secret (`kubernetes.gitSecretName`), or the GitLab link of the person who starts the Session | Where Unfold's own Sessions work. Repositories added from the screen are cloned anonymously. | Runs clone with a credential Ploeg mints per Run |
+| Repositories | installation; admin, or whoever maintains the repository on GitLab, as part of a [project](../../apps/unfold/docs/browser-ui.md#projects) | a shared clone Secret (`kubernetes.gitSecretName`), or the GitLab link of the person who starts the Session | Where Unfold's own Sessions work. Repositories added from the screen are cloned anonymously. | Runs clone with a credential Ploeg mints per Run |
 | Delivery publisher (Forgejo, GitHub, GitLab) | installation | the environment | A verified Candidate of an Unfold Session becomes a pull or merge request. Merging stays with a person. | forge writes are Ploeg's (rule 1) |
 | Model gateway (LiteLLM) | installation | a key Ploeg issues per use | Asks, Chat, the Ready check, Run health and card art. | stands |
 | **Webhooks** | admin | a signing secret | Unfold events as CloudEvents to n8n, Zapier, Make, a PSA tool or a chat channel. | stands |
-| **Request intake** | admin | a verification secret per sender | Requests from feedback tools, forms and email. Also needs the `intake.requests` flag. | stands |
 | **Billing** | admin | configuration | One line per accepted ticket in the agency's own billing tool (Simplicate), or as CSV, UBL or FOCUS. Unfold never sends an invoice. | stands: a product integration (rule 2) |
 | Observability (Prometheus, VictoriaLogs, Grafana) | installation | configuration | Pod logs per Run, and telemetry and cost of agent sessions. | stands |
 

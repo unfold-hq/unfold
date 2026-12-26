@@ -4,7 +4,7 @@ import { findTaskProvider } from '../task-providers/index.ts';
 import { taskMention } from '../tracker-display.ts';
 
 /** What can notify a person. */
-export const triggerIds = ['needs_you', 'question', 'off_course', 'review', 'sign_off', 'budget', 'late_work', 'week', 'platform', 'report'] as const;
+export const triggerIds = ['needs_you', 'question', 'off_course', 'review', 'budget', 'late_work', 'week', 'platform', 'report'] as const;
 export type TriggerId = typeof triggerIds[number];
 
 /** One trigger as the Notifications page lists it, with where Unfold detects it. Only administrators are offered an `administrators` trigger, and only they get its notices. */
@@ -14,9 +14,8 @@ export type TriggerSpec = { id: TriggerId; label: string; detectedFrom: string; 
 export const triggers: readonly TriggerSpec[] = [
   { id: 'needs_you', label: 'A Work Item needs you', detectedFrom: 'Ploeg audit actions work_item.needs_human and work_item.stale' },
   { id: 'question', label: 'A question or tool permission waits for you', detectedFrom: 'work_item.needs_human after a Shift closed question_for_person or with a question from Ploeg\'s check before the first Run, and a pending tool-permission request in your own agent session' },
-  { id: 'off_course', label: 'A running agent goes off course', detectedFrom: 'the course of every running Run, which Unfold reads once a minute while runs.course-alerts is on for its Team' },
+  { id: 'off_course', label: 'A running agent goes off course', detectedFrom: 'the course of every running Run, which Unfold reads once a minute' },
   { id: 'review', label: 'A pull request is ready for review', detectedFrom: 'Ploeg audit action work_item.awaiting_review' },
-  { id: 'sign_off', label: 'A Client Sign-off was recorded', detectedFrom: 'Unfold\'s Client Sign-off store' },
   { id: 'budget', label: 'A Work Item crossed a budget threshold', detectedFrom: 'the latest Shift\'s spent and held share of its budget after each Run\'s outcome' },
   { id: 'late_work', label: 'Work that waits longer than a day, once every working day', detectedFrom: 'the Work Items that wait for a review, an answer or a decision, or that stopped, read as the person who is told' },
   { id: 'week', label: 'The past week in short, on Monday morning', detectedFrom: 'the past seven days on Insights and what waits now, read as the person who is told' },
@@ -72,7 +71,6 @@ const headlines: Record<Exclude<TriggerId, 'budget' | 'late_work' | 'week' | 'pl
   needs_you: 'A Work Item needs you',
   question: 'A question waits for you',
   review: 'A pull request is ready for review',
-  sign_off: 'A Client Sign-off was recorded',
 };
 
 /** The Work Item title as a notice may carry it: one line, secrets masked, at most 120 characters. */
@@ -211,7 +209,7 @@ export const maxSummarised = 5;
 export function summaryMessage(messages: readonly NotificationMessage[], baseUrl?: string): NotificationMessage {
   const ordered = [...messages].sort((a, b) => Number(interrupting(b)) - Number(interrupting(a)));
   const of = (...triggers: string[]) => messages.filter(message => triggers.includes(message.trigger)).length;
-  const counts = [...counted(of('question'), 'question', 'questions'), ...counted(of('needs_you'), 'needs you', 'need you'), ...counted(of('off_course'), 'agent off course', 'agents off course'), ...counted(of('review'), 'pull request to review', 'pull requests to review'), ...counted(of('sign_off', 'budget', 'late_work', 'week'), 'other notice', 'other notices'), ...counted(of('report'), 'about a report', 'about reports')].join(' · ');
+  const counts = [...counted(of('question'), 'question', 'questions'), ...counted(of('needs_you'), 'needs you', 'need you'), ...counted(of('off_course'), 'agent off course', 'agents off course'), ...counted(of('review'), 'pull request to review', 'pull requests to review'), ...counted(of('budget', 'late_work', 'week'), 'other notice', 'other notices'), ...counted(of('report'), 'about a report', 'about reports')].join(' · ');
   const more = ordered.length - maxSummarised;
   return {
     trigger: ordered.some(interrupting) ? 'needs_you' : 'review', title: `${messages.length} notices from your quiet hours`,

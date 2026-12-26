@@ -6,15 +6,14 @@ info:
   description: |
     This document describes every route under `/api/` that [`src/http.ts`](../../src/http.ts) serves, and the
     routes it hands to `linked-handoff.ts`, `take-over.ts`, `linked-permissions.ts`, `linked-conversation.ts`,
-    `intake/routes.ts`, `billing.ts`, `tenant-export-jobs.ts`, the notification, audit and outbound webhook
+    `billing.ts`, `tenant-export-jobs.ts`, the notification, audit and outbound webhook
     services and the workspace relay. The prose contract, [HTTP contract](api.md), carries the full behaviour of each route;
     this document carries its shape. `test/openapi.test.ts` fails when a route exists in one and not the other, and
     every answer a test reads through `test/api-support.ts` or the route probe must have a status this document lists
     and a JSON body its schema accepts.
-    SCIM 2.0 under `/scim/v2` and the Shared Signals receiver at `/ssf/events` sit outside `/api/` and are not
-    described here: the identity provider calls them with their own bearer token or signed SET, SCIM describes
-    itself through `/scim/v2/ServiceProviderConfig`, `/ResourceTypes` and `/Schemas` (RFC 7644), and the
-    [HTTP contract](api.md#provisioning-and-shared-signals) lists both.
+    SCIM 2.0 under `/scim/v2` sits outside `/api/` and is not described here: the identity provider calls it with
+    its own bearer token, SCIM describes itself through `/scim/v2/ServiceProviderConfig`, `/ResourceTypes` and
+    `/Schemas` (RFC 7644), and the [HTTP contract](api.md#provisioning) lists it.
 
     Conventions:
 
@@ -71,11 +70,9 @@ tags:
   - name: Usage
     description: 'What a person''s own Asks, sessions and Linked Sessions cost.'
   - name: Notifications
-    description: 'A person''s own notifications over ntfy, Web Push, Slack and Microsoft Teams.'
+    description: 'A person''s own notifications over ntfy, Web Push and Slack.'
   - name: Billing
     description: 'One billing line per accepted Work Item, written into the Agency''s own billing tool.'
-  - name: Request intake
-    description: 'Signed Request deliveries from feedback tools, forms and email, and the sources they come from.'
   - name: Administration
     description: 'The security audit, outbound webhooks and Tenant exports.'
   - name: Workspace relay
@@ -1484,7 +1481,7 @@ paths:
         in: path
         required: true
         schema: { type: string, pattern: '^[A-Za-z0-9_.-]{1,200}$' }
-        example: now.loop
+        example: now.clear-page
     post:
       tags: [Flags]
       operationId: ofrepEvaluateOne
@@ -2049,7 +2046,7 @@ paths:
       tags: [Tasks]
       operationId: listStoredRepositories
       summary: 'Repositories people added from the screen'
-      description: 'The stored repositories of the Tenants the person reaches, each with its `state`, its Repository Grants and whether the person may change it. `shadowed` means the stored one is kept and not used: a repository in the server configuration has the same key (forge host and `owner/name`) or id, a repository of another Tenant has the same `owner/name`, or its host is no longer one the configuration uses. `off` means the `repositories.stored` flag is off, so no stored repository is used. `manageTenants` lists the Tenants whose repositories the person may add. Repositories in the server configuration are not listed here.'
+      description: 'The stored repositories of the Tenants the person reaches, each with its `state`, its Repository Grants and whether the person may change it. `shadowed` means the stored one is kept and not used: a repository in the server configuration has the same key (forge host and `owner/name`) or id, a repository of another Tenant has the same `owner/name`, or its host is no longer one the configuration uses. `manageTenants` lists the Tenants whose repositories the person may add. Repositories in the server configuration are not listed here.'
       x-unfold-role: viewer
       responses:
         '200':
@@ -2068,7 +2065,7 @@ paths:
       tags: [Tasks]
       operationId: createStoredRepository
       summary: 'Add a repository and grant it to Own work'
-      description: 'Stores the repository for `tenant` and grants it to the Tenant''s Own work, which is created on first use. While the `repositories.stored` flag is on, it then joins the repositories the workbench uses, after the configured ones; while it is off, this route, `PATCH` and `DELETE` answer 404 `repositories_off`. `url` is an HTTPS forge address on the standard port, without credentials, query or fragment, on a host the configured repositories use and never an IP address or private name (400 `repository_invalid`); its key is the forge host and `owner/name`, lower-cased and without `.git`. 409 `repository_exists` when the Tenant already has a repository with that key; the same key in another Tenant is stored and shadowed. The id starts with `r-` and the `Location` header names the new repository. It is cloned anonymously, never with the shared git secret. Nothing is sent to Ploeg or the forge. 403 for anyone but an administrator, and while tenancy is enforced for an administrator who is not an Admin of `tenant`.'
+      description: 'Stores the repository for `tenant` and grants it to the Tenant''s Own work, which is created on first use. It then joins the repositories the workbench uses, after the configured ones. `url` is an HTTPS forge address on the standard port, without credentials, query or fragment, on a host the configured repositories use and never an IP address or private name (400 `repository_invalid`); its key is the forge host and `owner/name`, lower-cased and without `.git`. 409 `repository_exists` when the Tenant already has a repository with that key; the same key in another Tenant is stored and shadowed. The id starts with `r-` and the `Location` header names the new repository. It is cloned anonymously, never with the shared git secret. Nothing is sent to Ploeg or the forge. 403 for anyone but an administrator, and while tenancy is enforced for an administrator who is not an Admin of `tenant`.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -2107,7 +2104,7 @@ paths:
       tags: [Tasks]
       operationId: updateStoredRepository
       summary: 'Change a stored repository'
-      description: 'Changes `name`, `description` or `baseBranch`; the URL and key stay. 404 `repositories_off` while the `repositories.stored` flag is off. 409 `repository_read_only` for a repository in the server configuration the person reaches; 404 `repository_not_found`, also for a stored or configured one of a Tenant the person does not reach.'
+      description: 'Changes `name`, `description` or `baseBranch`; the URL and key stay. 409 `repository_read_only` for a repository in the server configuration the person reaches; 404 `repository_not_found`, also for a stored or configured one of a Tenant the person does not reach.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -2139,7 +2136,7 @@ paths:
       tags: [Tasks]
       operationId: removeStoredRepository
       summary: 'Remove a stored repository and its Repository Grants'
-      description: '404 `repositories_off` while the `repositories.stored` flag is off. 409 `repository_in_use` while saved task sources still use it; 409 `repository_read_only` for one in the server configuration; 404 `repository_not_found`.'
+      description: '409 `repository_in_use` while saved task sources still use it; 409 `repository_read_only` for one in the server configuration; 404 `repository_not_found`.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -6418,7 +6415,7 @@ paths:
                         actions: { type: array, description: 'More actions of one line, such as one **Prepare this repository** per Team whose cap is confirmed.', items: { $ref: '#/components/schemas/ChecklistAction' } }
                         checks: { type: array, items: { type: object } }
                   installValues: { type: array, items: { type: object, properties: { prerequisite: { type: string }, value: { type: string }, read: { type: string } } } }
-                  storedRepositories: { type: array, description: 'Repositories added in Unfold, with `state` `active`, `shadowed` by the configuration, or `off` while the repositories.stored flag is off.', items: { type: object, properties: { id: { type: string }, name: { type: string }, url: { type: string }, state: { type: string, enum: [active, shadowed, off] } } } }
+                  storedRepositories: { type: array, description: 'Repositories added in Unfold, with `state` `active`, or `shadowed` by the configuration.', items: { type: object, properties: { id: { type: string }, name: { type: string }, url: { type: string }, state: { type: string, enum: [active, shadowed] } } } }
                   connections: { type: [object, 'null'] }
                   reads: { type: object, properties: { connections: { type: [string, 'null'] }, teams: { type: [string, 'null'] } } }
                   fetchedAt: { type: string }
@@ -7086,7 +7083,7 @@ paths:
       tags: [Ploeg]
       operationId: registerGithubRepository
       summary: 'Check, then register, a repository through Ploeg'
-      description: 'Always runs Ploeg''s dry run first (`POST /api/v1/operator/targets?dryRun=true`, Ploeg ADR-0193). With `dryRun` true or left out it answers 200 with each check and `outcome` accepted or refused. With `dryRun: false` and an accepted dry run it registers the repository under the explicit lower-case `key`, stores it in Unfold (needs the `repositories.stored` flag, else 404 `repositories_off`), grants it to Own work and answers 201 with `repository`; a refused registration is 422 `target_refused` and stores nothing. `prepareAvailable` is Ploeg''s, never derived from reason text. 422 `registration_not_accepted` when the installation has not opted in. 409 `repository_exists` when the Tenant already has the repository, checked before Ploeg is asked anything, so Ploeg never registers a repository Unfold then cannot store.'
+      description: 'Always runs Ploeg''s dry run first (`POST /api/v1/operator/targets?dryRun=true`, Ploeg ADR-0193). With `dryRun` true or left out it answers 200 with each check and `outcome` accepted or refused. With `dryRun: false` and an accepted dry run it registers the repository under the explicit lower-case `key`, stores it in Unfold, grants it to Own work and answers 201 with `repository`; a refused registration is 422 `target_refused` and stores nothing. `prepareAvailable` is Ploeg''s, never derived from reason text. 422 `registration_not_accepted` when the installation has not opted in. 409 `repository_exists` when the Tenant already has the repository, checked before Ploeg is asked anything, so Ploeg never registers a repository Unfold then cannot store.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -7127,7 +7124,7 @@ paths:
       tags: [Ploeg]
       operationId: removeGithubRepository
       summary: 'Remove a GitHub repository people added from the screen'
-      description: 'Ploeg''s `DELETE /api/v1/operator/targets/{key}` (Ploeg ADR-0193), then Unfold removes the stored repository, audited as deleted. `repository` is its `id` in the page''s `repositories`. One Ploeg no longer holds is forgotten. Nothing changes at the forge. 409 `repository_in_use` while a List still sends tasks there, 404 `repository_not_found` for one that was not added through this forge, 404 `repositories_off` without the `repositories.stored` flag, 403 for someone who does not manage the Tenant.'
+      description: 'Ploeg''s `DELETE /api/v1/operator/targets/{key}` (Ploeg ADR-0193), then Unfold removes the stored repository, audited as deleted. `repository` is its `id` in the page''s `repositories`. One Ploeg no longer holds is forgotten. Nothing changes at the forge. 409 `repository_in_use` while a List still sends tasks there, 404 `repository_not_found` for one that was not added through this forge, 403 for someone who does not manage the Tenant.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -7490,7 +7487,7 @@ paths:
       tags: [Ploeg]
       operationId: removeGitlabProject
       summary: 'Remove a GitLab project people added from the screen'
-      description: 'Ploeg''s `DELETE /api/v1/operator/targets/{key}` (Ploeg ADR-0193), then Unfold removes the stored repository, audited as deleted. `repository` is its `id` in the page''s `repositories`. One Ploeg no longer holds is forgotten. Nothing changes at the forge. 409 `repository_in_use` while a List still sends tasks there, 404 `repository_not_found` for one that was not added through this forge, 404 `repositories_off` without the `repositories.stored` flag, 403 for someone who does not manage the Tenant.'
+      description: 'Ploeg''s `DELETE /api/v1/operator/targets/{key}` (Ploeg ADR-0193), then Unfold removes the stored repository, audited as deleted. `repository` is its `id` in the page''s `repositories`. One Ploeg no longer holds is forgotten. Nothing changes at the forge. 409 `repository_in_use` while a List still sends tasks there, 404 `repository_not_found` for one that was not added through this forge, 403 for someone who does not manage the Tenant.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -9351,246 +9348,6 @@ paths:
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
-  /api/ploeg/work-items/{workItemId}/client-sign-off:
-    parameters:
-      - $ref: '#/components/parameters/WorkItemId'
-    get:
-      tags: [Ploeg]
-      operationId: getClientSignOff
-      summary: 'The Client Sign-offs of the Work Item''s newest open pull request'
-      description: '503 `facts_unavailable` without a connected Ploeg.'
-      x-unfold-role: viewer
-      x-unfold-requires: [connected-ploeg]
-      responses:
-        '200':
-          description: '`{workItemId, team, pullRequest, current, history, scope}`'
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  workItemId: { type: string }
-                  team: { type: string }
-                  pullRequest: { type: object, properties: { number: { type: integer }, url: { type: string }, headSha: { type: string } } }
-                  current: {}
-                  history: { type: array, items: {} }
-                  scope:
-                    type: object
-                    properties:
-                      rule: { type: string }
-                      covered: { type: array }
-                      excluded: { type: array }
-                      truncated: { type: boolean }
-                      missing: { type: boolean }
-                      wholeChange: { type: boolean }
-                      exclusions: { type: object }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '502': { $ref: '#/components/responses/BadGateway' }
-        '503': { $ref: '#/components/responses/ServiceUnavailable' }
-    post:
-      tags: [Ploeg]
-      operationId: recordClientSignOff
-      summary: 'Record a Client Sign-off bound to the head commit'
-      description: '`note` is required for `needs_changes`; another head than `headSha` answers 409.'
-      x-unfold-role: viewer
-      x-unfold-requires: [connected-ploeg]
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [answer, headSha]
-              properties:
-                answer: { type: string, enum: [looks_good, needs_changes] }
-                note: { type: string, maxLength: 2000 }
-                headSha: { type: string }
-      responses:
-        '201':
-          description: '`{id, workItemId, client, pullRequest, headSha, answer, note, scope, person, recordedAt, state, dismissedBy, endedAt, endedBy}`'
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  id: { type: string }
-                  workItemId: { type: string }
-                  client: { type: string }
-                  pullRequest:
-                    type: object
-                    properties:
-                      id: { type: string }
-                      forge: { type: string }
-                      owner: { type: string }
-                      repo: { type: string }
-                      number: { type: integer }
-                  headSha: { type: string }
-                  answer: { type: string }
-                  note: { type: string }
-                  scope:
-                    type: object
-                    properties:
-                      rule: { type: string }
-                      covered: { type: array }
-                      excluded: { type: array }
-                      truncated: { type: boolean }
-                      missing: { type: boolean }
-                      wholeChange: { type: boolean }
-                      exclusions: { type: object }
-                  person:
-                    type: object
-                    properties:
-                      id: { type: string }
-                      name: { type: string }
-                      role: { type: string }
-                      attribution: { type: string }
-                      onBehalfOfClient: { type: boolean }
-                  recordedAt: { type: string }
-                  state: { type: string }
-                  dismissedBy: {}
-                  endedAt: {}
-                  endedBy: {}
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-        '502': { $ref: '#/components/responses/BadGateway' }
-        '503': { $ref: '#/components/responses/ServiceUnavailable' }
-  /api/ploeg/work-items/{workItemId}/client-sign-off/withdraw:
-    parameters:
-      - $ref: '#/components/parameters/WorkItemId'
-    post:
-      tags: [Ploeg]
-      operationId: withdrawClientSignOff
-      summary: 'Withdraw the current Client Sign-off'
-      description: '409 `no_current_sign_off`.'
-      x-unfold-role: viewer
-      x-unfold-requires: [connected-ploeg]
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody: { $ref: '#/components/requestBodies/Empty' }
-      responses:
-        '200':
-          description: '`{id, workItemId, client, pullRequest, headSha, answer, note, scope, person, recordedAt, state, dismissedBy, endedAt, endedBy}`'
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  id: { type: string }
-                  workItemId: { type: string }
-                  client: { type: string }
-                  pullRequest:
-                    type: object
-                    properties:
-                      id: { type: string }
-                      forge: { type: string }
-                      owner: { type: string }
-                      repo: { type: string }
-                      number: { type: integer }
-                  headSha: { type: string }
-                  answer: { type: string }
-                  note: { type: string }
-                  scope:
-                    type: object
-                    properties:
-                      rule: { type: string }
-                      covered: { type: array }
-                      excluded: { type: array }
-                      truncated: { type: boolean }
-                      missing: { type: boolean }
-                      wholeChange: { type: boolean }
-                      exclusions: { type: object }
-                  person:
-                    type: object
-                    properties:
-                      id: { type: string }
-                      name: { type: string }
-                      role: { type: string }
-                      attribution: { type: string }
-                      onBehalfOfClient: { type: boolean }
-                  recordedAt: { type: string }
-                  state: { type: string }
-                  dismissedBy: {}
-                  endedAt: { type: string }
-                  endedBy: { type: string }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-        '502': { $ref: '#/components/responses/BadGateway' }
-        '503': { $ref: '#/components/responses/ServiceUnavailable' }
-  /api/client-sign-off/exclusions:
-    get:
-      tags: [Ploeg]
-      operationId: listSignOffExclusions
-      summary: 'The exclusion globs per repository'
-      x-unfold-role: viewer
-      x-unfold-requires: [connected-ploeg]
-      responses:
-        '200':
-          description: '`{exclusions}`'
-          content:
-            application/json:
-              schema: { type: object, properties: { exclusions: { type: array, items: { type: object } } } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '503': { $ref: '#/components/responses/ServiceUnavailable' }
-    put:
-      tags: [Ploeg]
-      operationId: setSignOffExclusions
-      summary: 'Set the exclusion globs for one repository'
-      description: '400 `sign_off_repository` unless `repository` is `owner/name`.'
-      x-unfold-role: admin
-      x-unfold-requires: [connected-ploeg]
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [repository]
-              properties:
-                repository: { type: string, maxLength: 300 }
-                exclude: { type: array, maxItems: 100, items: { type: string, maxLength: 200 } }
-                keep: { type: array, maxItems: 100, items: { type: string, maxLength: 200 } }
-                repositoryFile: { type: boolean }
-      responses:
-        '200':
-          description: '`{client, repository, exclude, keep, repositoryFile, updatedAt, updatedBy}`'
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  client: { type: string }
-                  repository: { type: string }
-                  exclude: { type: array, items: { type: string } }
-                  keep: { type: array, items: {} }
-                  repositoryFile: { type: boolean }
-                  updatedAt: { type: string }
-                  updatedBy: { type: string }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-        '503': { $ref: '#/components/responses/ServiceUnavailable' }
-
   /api/me/usage:
     get:
       tags: [Usage]
@@ -10435,7 +10192,6 @@ paths:
       tags: [Notifications]
       operationId: getNotifications
       summary: 'The person''s notification choices, channels and recent notices'
-      description: 'While the `notifications.push` flag is off for the person it answers `{enabled: false, demo}`; otherwise the view.'
       x-unfold-role: viewer
       responses:
         '200': { $ref: '#/components/responses/NotificationsView' }
@@ -10644,7 +10400,7 @@ paths:
       tags: [Notifications]
       operationId: linkSlackAccount
       summary: 'Ask a Slack account to link to the person'
-      description: 'Finds the Slack account with `users.lookupByEmail`, opens a direct message with `conversations.open` and posts a Link to Unfold button there; the link exists only once that Slack account presses it, within 15 minutes. 400 `slack_email`; 404 `slack_user_not_found`, or `not_found` while `notifications.push` or `notifications.slack` is off for the person; 403 `slack_workspace`; 409 `notify_unavailable`, `slack_user_linked` (linked to someone else) or `slack_failed`; 429 `slack_link_wait` within a minute of the last request.'
+      description: 'Finds the Slack account with `users.lookupByEmail`, opens a direct message with `conversations.open` and posts a Link to Unfold button there; the link exists only once that Slack account presses it, within 15 minutes. 400 `slack_email`; 404 `slack_user_not_found`; 403 `slack_workspace`; 409 `notify_unavailable`, `slack_user_linked` (linked to someone else) or `slack_failed`; 429 `slack_link_wait` within a minute of the last request.'
       x-unfold-role: viewer
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -10671,58 +10427,7 @@ paths:
       tags: [Notifications]
       operationId: unlinkSlackAccount
       summary: 'Unlink the person''s Slack account'
-      description: 'Deletes the link, the direct-message target and any waiting link request. 404 `not_found` while `notifications.push` or `notifications.slack` is off for the person.'
-      x-unfold-role: viewer
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      responses:
-        '200': { $ref: '#/components/responses/NotificationsView' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/me/notifications/channels/teams/webhooks:
-    post:
-      tags: [Notifications]
-      operationId: addTeamsWebhook
-      summary: 'Add a Microsoft Teams workflow webhook'
-      description: 'The URL must be HTTPS on a host ending in one of `notifications.teams.allowedHosts` (400 `teams_webhook`). The view shows only its host and label, never the URL. A person keeps at most 5, the oldest goes first. 409 `notify_unavailable` when Teams is not configured; 404 `not_found` while `notifications.push` or `notifications.teams` is off for the person.'
-      x-unfold-role: viewer
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [url]
-              properties:
-                url: { type: string, format: uri }
-                label: { type: string, maxLength: 60 }
-      responses:
-        '201': { $ref: '#/components/responses/NotificationsView' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/me/notifications/channels/teams/webhooks/{teamsWebhookId}:
-    parameters:
-      - name: teamsWebhookId
-        in: path
-        required: true
-        schema: { type: string }
-        example: 7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f
-    delete:
-      tags: [Notifications]
-      operationId: removeTeamsWebhook
-      summary: 'Remove one of the person''s Teams workflow webhooks'
-      description: '404 `not_found` for a webhook that is not the person''s, or while a flag is off for the person.'
+      description: 'Deletes the link, the direct-message target and any waiting link request.'
       x-unfold-role: viewer
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -10779,7 +10484,7 @@ paths:
       tags: [Billing]
       operationId: getBilling
       summary: 'Billing per accepted Work Item: exporter, owners, mappings and the newest lines'
-      description: 'Administrators only; while `tenancy.enforce` is on, only the Tenants they reach. `owners` carries each Tenant''s `billing.export` flag value. The demo answers `{demo: true}`.'
+      description: 'Administrators only; while `tenancy.enforce` is on, only the Tenants they reach. The demo answers `{demo: true}`.'
       x-unfold-role: admin
       responses:
         '200':
@@ -10935,7 +10640,7 @@ paths:
       tags: [Billing]
       operationId: syncBilling
       summary: 'Add lines for newly accepted Work Items and send what is due'
-      description: 'Reads 30 days of delivery facts and adds one line per Work Item accepted (`merged`, `approved` or `silent`) on or after its mapping''s `since` while its Tenant''s `billing.export` flag is on. Unfold also runs it every `billing.syncMinutes`. 409 `billing_unconfigured` or `billing_demo`.'
+      description: 'Reads 30 days of delivery facts and adds one line per Work Item accepted (`merged`, `approved` or `silent`) on or after its mapping''s `since`. Unfold also runs it every `billing.syncMinutes`. 409 `billing_unconfigured` or `billing_demo`.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -11097,223 +10802,6 @@ paths:
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
-  /api/intake/{intakeSourceId}:
-    parameters:
-      - $ref: '#/components/parameters/IntakeSourceId'
-    post:
-      tags: [Request intake]
-      operationId: deliverIntakeRequest
-      summary: 'A sender delivers a Request'
-      description: |
-        Needs no sign-in, no `X-Unfold-Request` header and no same-origin check: the source's verifier proves the
-        delivery instead (`standard-webhooks`, `hub-signature-256`, `zendesk` or `token`). A webhook source takes
-        `application/json`, read through its template; an email source takes `message/rfc822` or an inbound-mail JSON
-        body. At most 5 MiB. Rate limited per sender address and per source before the signature is checked. The answer
-        never echoes the payload, and a delivery is not an Action Record. 404 for an unknown source, or while the
-        source's Tenant has the `intake.requests` flag off.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { type: object }
-          message/rfc822:
-            schema: { type: string }
-      responses:
-        '200':
-          description: '`{outcome: "threaded" | "duplicate", request}`, or `{replayed: true, outcome, request}` for a repeated `webhook-id`.'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/IntakeDelivery' }
-        '201':
-          description: '`{outcome: "created", request}`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/IntakeDelivery' }
-        '202':
-          description: '`{outcome: "ignored", reason, request: null}`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/IntakeDelivery' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401':
-          description: '`signature_missing`, `signature_invalid` or `timestamp_outside_window`.'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '422':
-          description: '`intake_no_title`: the payload gives the Request no title.'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/intake/templates:
-    get:
-      tags: [Request intake]
-      operationId: listIntakeTemplates
-      summary: 'The intake templates and verifiers'
-      description: '404 `intake_off` while the `intake.requests` flag is off for the caller.'
-      x-unfold-role: viewer
-      responses:
-        '200':
-          description: '`{templates, verifiers}`: each template `{id, name, verifier, check, docs, notes, mapping, senderBody}`, each verifier `{name, signed, generatesSecret}`.'
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  templates: { type: array, items: { type: object } }
-                  verifiers: { type: array, items: { type: object } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-  /api/intake/sources:
-    get:
-      tags: [Request intake]
-      operationId: listIntakeSources
-      summary: 'The intake sources the caller administers'
-      description: 'Never a secret. Empty for anyone but an administrator; while `tenancy.enforce` is on, only the sources of Tenants the caller is an Admin of. 404 `intake_off` while the flag is off for the caller.'
-      x-unfold-role: viewer
-      responses:
-        '200':
-          description: '`{sources}`'
-          content:
-            application/json:
-              schema: { type: object, properties: { sources: { type: array, items: { $ref: '#/components/schemas/IntakeSource' } } } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-    post:
-      tags: [Request intake]
-      operationId: createIntakeSource
-      summary: 'Add an intake source'
-      description: 'Without `secret`, Unfold makes one and answers it this once; with one, `secret` is null. A webhook names a registered `template` or `custom` with a `mapping` (400 `intake_mapping`). 400 `intake_source` or `intake_secret`, 403 for a Tenant the caller is not an Admin of while tenancy is enforced, 409 `intake_source_exists`, 404 `intake_off` while the flag is off for the caller.'
-      x-unfold-role: admin
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [id, tenant]
-              properties:
-                id: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,62}$' }
-                name: { type: string }
-                kind: { type: string, enum: [webhook, email], default: webhook }
-                tenant: { type: string }
-                client: { type: [string, 'null'] }
-                template: { type: string }
-                mapping: { type: object }
-                verifier: { type: string }
-                secret: { type: string }
-                address: { type: string }
-                senders: { type: array, items: { type: string } }
-                rateLimit: { type: object }
-      responses:
-        '201': { $ref: '#/components/responses/IntakeSourceWithSecret' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/intake/sources/{intakeSourceId}:
-    parameters:
-      - $ref: '#/components/parameters/IntakeSourceId'
-    delete:
-      tags: [Request intake]
-      operationId: removeIntakeSource
-      summary: 'Remove an intake source'
-      description: 'Deliveries to it answer 404 from then on; its Requests stay. 404 `not_found` for a source the caller does not administer, `intake_off` while the flag is off for the caller.'
-      x-unfold-role: admin
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      responses:
-        '200':
-          description: '`{removed}`'
-          content:
-            application/json:
-              schema: { type: object, properties: { removed: { type: string } } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/intake/sources/{intakeSourceId}/secret:
-    parameters:
-      - $ref: '#/components/parameters/IntakeSourceId'
-    post:
-      tags: [Request intake]
-      operationId: replaceIntakeSourceSecret
-      summary: 'Replace a source''s secret'
-      description: 'Without `secret`, Unfold makes one and answers it this once. The old secret stops working at once. 400 `intake_secret`, 404 `not_found` or `intake_off`.'
-      x-unfold-role: admin
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { type: object, properties: { secret: { type: string } } }
-      responses:
-        '200': { $ref: '#/components/responses/IntakeSourceWithSecret' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/intake/requests:
-    get:
-      tags: [Request intake]
-      operationId: listIntakeRequests
-      summary: 'The Requests the caller reaches, newest change first'
-      description: 'While tenancy is enforced a person reaches the Requests of their Tenants, and a Client user those of their Client. 404 `intake_off` while the flag is off for the caller.'
-      x-unfold-role: viewer
-      parameters:
-        - { name: source, in: query, required: false, schema: { type: string } }
-        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
-        - { name: before, in: query, required: false, description: 'The `updatedAt` of the last Request read.', schema: { type: string, format: date-time } }
-      responses:
-        '200':
-          description: '`{requests}`'
-          content:
-            application/json:
-              schema: { type: object, properties: { requests: { type: array, items: { $ref: '#/components/schemas/IntakeRequest' } } } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-  /api/intake/requests/{intakeRequestId}:
-    parameters:
-      - name: intakeRequestId
-        in: path
-        required: true
-        schema: { type: string }
-        example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
-    get:
-      tags: [Request intake]
-      operationId: getIntakeRequest
-      summary: 'One Request'
-      description: '404 `not_found` for a Request the caller does not reach, `intake_off` while the flag is off for the caller.'
-      x-unfold-role: viewer
-      responses:
-        '200':
-          description: '`{request}`'
-          content:
-            application/json:
-              schema: { type: object, properties: { request: { $ref: '#/components/schemas/IntakeRequest' } } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-
   /api/admin/audit:
     get:
       tags: [Administration]
@@ -11323,8 +10811,7 @@ paths:
         One OCSF 1.9.0 event per line, oldest first, after sequence `cursor` and from ISO time `since`. Needs an Admin
         membership of the Tenant asked for, or, while `tenancy.enforce` is off, an administrator without any Tenant
         membership; `tenant` may be left out by someone who administers exactly one Tenant
-        (400 `audit_tenant` otherwise, 403 `audit_tenant_forbidden`). 404 `audit_export_off` while the Tenant's
-        `audit.export` flag is off; 400 `audit_since`, `audit_cursor` or `audit_limit`. Each read is itself recorded.
+        (400 `audit_tenant` otherwise, 403 `audit_tenant_forbidden`). 400 `audit_since`, `audit_cursor` or `audit_limit`. Each read is itself recorded.
       x-unfold-role: admin
       parameters:
         - { name: tenant, in: query, required: false, schema: { type: string } }
@@ -11351,7 +10838,7 @@ paths:
       tags: [Administration]
       operationId: verifyAuditChain
       summary: 'Check a Tenant''s audit hash chain and its signed checkpoints'
-      description: 'Checked from the chain''s newest retention anchor, whatever the `audit.export` flag says, and against the newest signed checkpoint (every one with `checkpoints=all`) when a checkpoint signer or bucket is configured. The Tenant rules of `GET /api/admin/audit` apply.'
+      description: 'Checked from the chain''s newest retention anchor, and against the newest signed checkpoint (every one with `checkpoints=all`) when a checkpoint signer or bucket is configured. The Tenant rules of `GET /api/admin/audit` apply.'
       x-unfold-role: admin
       parameters:
         - { name: tenant, in: query, required: false, schema: { type: string } }
@@ -11467,7 +10954,6 @@ paths:
       tags: [Administration]
       operationId: listWebhooks
       summary: 'The webhook subscriptions, the Tenants the caller administers and the published event types'
-      description: '`tenants` carries each Tenant''s `events.webhooks` flag value.'
       x-unfold-role: admin
       responses:
         '200':
@@ -11478,7 +10964,7 @@ paths:
                 type: object
                 properties:
                   demo: { type: boolean }
-                  tenants: { type: array, items: { type: object, properties: { tenant: { type: string }, enabled: { type: boolean } } } }
+                  tenants: { type: array, items: { type: object, properties: { tenant: { type: string } } } }
                   eventTypes: { type: array, items: { type: object, properties: { type: { type: string }, title: { type: string }, summary: { type: string } } } }
                   allowedPrivateTargets: { type: array, items: { type: string } }
                   subscriptions: { type: array, items: { $ref: '#/components/schemas/WebhookSubscription' } }
@@ -11493,8 +10979,8 @@ paths:
         `webhook_types`). `tenant` defaults to `default`; a `client` limits the subscription to that Client's events
         (400 `webhook_scope`). `url` must be `https` and resolve only to public addresses unless
         `outboundEvents.allowedPrivateTargets` names it: 400 `webhook_url`, `webhook_url_scheme`,
-        `webhook_target_private` or `webhook_target_unresolved`. 409 `webhooks_off` while the Tenant's flag is off,
-        409 `webhook_limit` beyond 100 subscriptions.
+        `webhook_target_private` or `webhook_target_unresolved`. 409
+        `webhook_limit` beyond 100 subscriptions.
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -11689,7 +11175,7 @@ paths:
       tags: [Administration]
       operationId: listTenantExports
       summary: 'The exports the caller started, newest first'
-      description: 'A browser session only (403 `browser_only`); 403 `tenant_export_off` while the `tenant.export` flag is off.'
+      description: 'A browser session only (403 `browser_only`).'
       x-unfold-role: admin
       security:
         - sessionCookie: []
@@ -11709,7 +11195,7 @@ paths:
         Answers at once with the running export. `tenant` defaults to `default`; `confirm` must repeat it (400
         `tenant_export_confirm`). While `tenancy.enforce` is off only `default` exists, and while it is on the caller
         needs an Admin membership of the Tenant (404 `tenant_not_found` otherwise). 409 `tenant_export_running` while
-        another export runs. A browser session only (403 `browser_only`); 403 `tenant_export_off` while the flag is off.
+        another export runs. A browser session only (403 `browser_only`).
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -11931,7 +11417,7 @@ paths:
       operationId: getScimProvisioning
       summary: 'SCIM provisioning of each Tenant the caller administers'
       description: |
-        Each Tenant's `identity.scim` flag value, who issued its SCIM token and when (never the token), and its group
+        Who issued each Tenant's SCIM token and when (never the token), and its group
         mappings. While `tenancy.enforce` is off only `default` is listed; while it is on, each Tenant the caller is an
         Admin of. A browser session only (403 `browser_only`).
       x-unfold-role: admin
@@ -11955,7 +11441,6 @@ paths:
                       type: object
                       properties:
                         tenant: { type: string }
-                        enabled: { type: boolean }
                         token: { type: [object, 'null'], properties: { issuedAt: { type: string, format: date-time }, issuedBy: { type: string } } }
                         mappings: { type: array, items: { $ref: '#/components/schemas/ScimGroupMapping' } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -12254,7 +11739,7 @@ components:
       in: path
       required: true
       schema: { type: string, pattern: '^[a-z][a-z0-9.-]{2,100}$' }
-      example: now.loop
+      example: now.clear-page
     LinkProvider:
       name: provider
       in: path
@@ -12344,12 +11829,6 @@ components:
       required: true
       schema: { type: string, pattern: '^[0-9a-f-]{36}$' }
       example: 2f1c7e0a-8b3d-4c5e-9f6a-1b2c3d4e5f60
-    IntakeSourceId:
-      name: intakeSourceId
-      in: path
-      required: true
-      schema: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,62}$' }
-      example: support-desk
     SubscriptionId:
       name: subscriptionId
       in: path
@@ -12572,7 +12051,7 @@ components:
         baseBranch: { type: string }
         tenant: { type: string }
         integrationAccount: { type: string }
-        state: { type: string, enum: [active, shadowed, off] }
+        state: { type: string, enum: [active, shadowed] }
         manage: { type: boolean, description: 'Whether the caller may change or remove it.' }
         grants:
           type: array
@@ -13676,50 +13155,6 @@ components:
         revertDetected: {}
         reversedBy: { type: [string, 'null'] }
         cancelReason: { type: [string, 'null'] }
-    IntakeSource:
-      type: object
-      properties:
-        id: { type: string }
-        name: { type: string }
-        kind: { type: string, enum: [webhook, email] }
-        tenant: { type: string }
-        client: { type: [string, 'null'] }
-        template: { type: [string, 'null'] }
-        mapping: {}
-        verifier: { type: string }
-        address: { type: [string, 'null'] }
-        senders: { type: array, items: { type: string } }
-        rateLimit: { type: object }
-        createdAt: { type: string, format: date-time }
-        createdBy: { type: string }
-        secretSetAt: { type: string, format: date-time }
-        url: { type: string }
-    IntakeRequest:
-      type: object
-      properties:
-        id: { type: string }
-        tenant: { type: string }
-        client: { type: [string, 'null'] }
-        sourceId: { type: string }
-        channel: { type: string, enum: [webhook, email] }
-        state: { type: string }
-        title: { type: string }
-        description: { type: string }
-        reporter: {}
-        links: { type: array, items: {} }
-        attachments: { type: array, items: { type: object } }
-        labels: { type: array, items: { type: string } }
-        externalId: { type: [string, 'null'] }
-        messages: { type: array, items: { type: object } }
-        receivedAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time }
-    IntakeDelivery:
-      type: object
-      properties:
-        outcome: { type: string, enum: [created, threaded, duplicate, ignored] }
-        replayed: { type: boolean }
-        reason: { type: string }
-        request: {}
     WebhookSubscription:
       type: object
       properties:
@@ -13925,13 +13360,12 @@ components:
         application/json:
           schema: { type: object, properties: { crack: { type: object }, demo: { type: boolean }, message: { type: string } } }
     NotificationsView:
-      description: '`{enabled, demo, triggers, preferences, channels, recent}`, with `silence` while a chosen channel carries nothing, plus `result` from a channel route.'
+      description: '`{demo, triggers, preferences, channels, recent}`, with `silence` while a chosen channel carries nothing, plus `result` from a channel route.'
       content:
         application/json:
           schema:
             type: object
             properties:
-              enabled: { type: boolean }
               demo: { type: boolean }
               triggers: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, detectedFrom: { type: string }, administrators: { type: boolean, const: true } } } }
               readsNoTeam: { type: boolean, description: 'True for a person in no Team, whom no Work Item can tell anything.' }
@@ -13949,15 +13383,6 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/BillingLine' }
-    IntakeSourceWithSecret:
-      description: '`{source, secret}`; `secret` is shown this once, or null when the caller sent one.'
-      content:
-        application/json:
-          schema:
-            type: object
-            properties:
-              source: { $ref: '#/components/schemas/IntakeSource' }
-              secret: { type: [string, 'null'] }
     WebhookSubscription:
       description: '`{subscription}`'
       content:

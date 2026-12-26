@@ -55,10 +55,16 @@ export function quotePlace(text, quote) {
   return found ? [found.index, found.index + found[0].length] : null;
 }
 
-/** The Refinement with the titles of its Stories and Epics where a text names them by their number, which a reader does not know. */
+/** The Refinement with titles and words where a text names something by its number, which a reader does not know. A number between brackets that is only a source is left out. */
 export function titled(refinement) {
   const titles = new Map([...refinement.epics, ...refinement.stories, ...(refinement.wishes ?? []).flatMap(wish => wish.stories)].map(entry => [entry.id, entry.title]));
-  const named = text => text.replace(/\b(?:st|e)-\d+\b/g, id => titles.has(id) ? `“${titles.get(id)}”` : id);
+  const { essence } = refinement;
+  const sources = new Map([
+    ...(refinement.questions ?? []).map(({ id, ask }) => [id, ask]), ...(refinement.facts ?? []).map(({ id, says }) => [id, says]),
+    ...(essence ? [...corePoints(essence).map(({ id, what }) => [id, what]), ...(essence.screens ?? []).map(({ id, name }) => [id, name]), ...[...essence.hidden ?? [], ...essence.setAside ?? []].map(({ id, what }) => [id, what])] : []),
+  ]);
+  const withoutSources = text => text.replace(/\s*\(((?:[a-z]-\d+)(?:(?:\s*[,;&]\s*|\s+)[a-z]-\d+)*)\)/g, (whole, ids) => ids.match(/[a-z]-\d+/g).every(id => sources.has(id)) ? '' : whole);
+  const named = text => withoutSources(text).replace(/\b(?:st|[a-z])-\d+\b/g, id => titles.has(id) || sources.has(id) ? `“${titles.get(id) ?? sources.get(id)}”` : id);
   const spoken = story => ({ ...story, title: named(story.title), role: named(story.role), want: named(story.want), soThat: named(story.soThat), value: { ...story.value, outcome: named(story.value.outcome) }, acceptance: story.acceptance.map(named), outOfScope: story.outOfScope.map(named) });
   const { wishes } = refinement;
   return { ...refinement, stories: refinement.stories.map(spoken), ...(wishes ? { wishes: wishes.map(wish => ({ ...wish, title: named(wish.title), question: named(wish.question), options: wish.options.map(named), stories: wish.stories.map(spoken), changes: wish.changes.map(change => ({ ...change, check: named(change.check) })) })) } : {}) };

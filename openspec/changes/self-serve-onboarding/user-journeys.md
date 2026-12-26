@@ -445,7 +445,7 @@ Developer (decides Acceptance). **Starts when:** a pull request for a
 Client's task is ready for review. **Done when:** the Developer accepted or
 sent it back with the Client's Sign-off as input. **Decided:**
 [ADR-0049](../../../docs/adr/adr-0049-a-client-sign-off-is-input-to-acceptance-bound-to-the-head-commit-and-each-client-has-an-approver.md)
-(proposed; behind a flag that is off by default).
+(proposed; not in Unfold yet).
 
 1. **[ClickUp]** The task is "in review" with the pull request link; the
    account manager tells the Client, as today.

@@ -23,7 +23,6 @@ import { costExportReaderSettings } from './cost-export-readers.ts';
 import { auditSettings } from './audit/settings.ts';
 import { backupSettings } from './backup/settings.ts';
 import { outboundEventsSettings } from './outbound/address.ts';
-import { intakeConfig } from './intake/limiter.ts';
 import { rateLimitSettings } from './rate-limits.ts';
 import { trustedProxySettings } from './client-address.ts';
 import { hstsSettings } from './security-headers.ts';
@@ -691,7 +690,6 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
   if (proxies) config.trustedProxies = proxies;
   const hsts = hstsSettings(raw.hsts, config.baseUrl);
   if (hsts) config.hsts = hsts;
-  config.intake = intakeConfig(raw.intake);
   config.rateLimits = rateLimitSettings(raw.rateLimits);
   const billing = billingSettings(raw.billing, billingExporters, { env: process.env, dataDir, agentEnvironment: config.runtime.agentEnvironment ?? [] });
   if (billing) config.billing = billing;

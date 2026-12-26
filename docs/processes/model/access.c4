@@ -116,14 +116,13 @@ model {
 
       tell-unfold = step 'Tell Unfold' {
         description '''
-          The login can send this at once with SCIM or Shared Signals.
+          The login can send this at once with SCIM.
 
           **Watch out:** Without this, open sign-ins and notices go on until an administrator turns the account off on the People page.
         '''
         metadata {
           certainty 'implemented'
-          source 'unfold:apps/unfold/src/identity/lifecycle.ts#receive'
-          behind ['identity.scim', 'identity.shared-signals']
+          source 'unfold:apps/unfold/src/identity/scim.ts'
         }
       }
 

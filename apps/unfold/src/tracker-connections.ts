@@ -149,14 +149,11 @@ export class TrackerConnections {
     return owner.tenant === source.tenant && (owner.client === undefined || owner.client === source.client) ? 'active' : 'repository_missing';
   }
 
-  /** The repositories in use that belong to `tenant`'s own work: configured, and stored ones while they join the configured list. */
+  /** The repositories in use that belong to `tenant`'s own work: configured and stored. */
   repositoriesOf(tenant: string) { return this.config.repositories.filter(repository => { const owner = ownership(repository); return owner.tenant === tenant && owner.client === undefined; }); }
 
   /** Calls `listener` after each sync, so what reads `config.repositories` and `config.taskSources` can rebuild its indexes. */
   onSync(listener: () => void): void { this.synced.push(listener); }
-
-  /** Lets stored repositories join `config.repositories`, or takes them out, and syncs when that changes. */
-  joinStoredRepositories(on: boolean): void { if (this.repositories.join(on)) this.sync(); }
 
   /** Reads Ploeg's static routes with `read` from now on, so {@link TrackerConnections.refreshRoutes} can give saved sources their Ploeg target. */
   useRoutes(read: () => Promise<PloegRoute[]>): void { this.readRoutes = read; }

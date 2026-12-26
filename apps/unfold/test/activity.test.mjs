@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { activities, activityMeta, activityOf, activityRules, activityTime, moveActivities, shellSegments } from '../public/core/activity.js';
 import { liveModel, movesOf } from '../public/live/model.js';
-import { activitySummary, traceLanes } from '../public/live/trace.js';
 import { scenarios } from '../public/live/fixtures.js';
 
 const shell = input => activityOf({ kind: 'execute', input }).activity;
@@ -121,14 +120,10 @@ test('moves split where the Activity changes and the summary leads with where th
   assert.deepEqual(moves[1].calls.map(call => call.rule), ['grep', 'sed read', 'rg']);
 });
 
-test('the live model and the trace speak in Activities for every scenario', () => {
+test('the live model speaks in Activities for every scenario', () => {
   for (const [name, scenario] of Object.entries(scenarios)) {
     const model = liveModel(scenario.input());
     if (!model.activity) continue;
-    const summary = activitySummary(model);
-    assert.match(summary, /\d+ calls?$/, name);
-    const svg = traceLanes(model, { scope: 'run' });
-    for (const key of ['Orient', 'Explore', 'Change', 'Verify', 'Ship']) assert.match(svg, new RegExp(`>${key}<`), `${name} draws the ${key} lane`);
-    assert.doesNotMatch(svg, />Shell</, `${name} no longer names the mechanism as a lane`);
+    assert.doesNotMatch(Object.keys(model.activity.calls).join(' '), /shell/i, name);
   }
 });

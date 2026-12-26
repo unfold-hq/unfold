@@ -177,19 +177,15 @@
         },
         {
           "name": "Slack",
-          "status": "labs"
-        },
-        {
-          "name": "Microsoft Teams",
-          "status": "labs"
+          "status": "experimental"
         },
         {
           "name": "ntfy",
-          "status": "labs"
+          "status": "experimental"
         },
         {
           "name": "Web Push",
-          "status": "labs"
+          "status": "experimental"
         }
       ]
     },
@@ -200,11 +196,11 @@
       "adapters": [
         {
           "name": "Simplicate",
-          "status": "labs"
+          "status": "experimental"
         },
         {
           "label": "files",
-          "status": "labs"
+          "status": "experimental"
         },
         {
           "label": "focus",
@@ -225,41 +221,6 @@
       ]
     },
     {
-      "id": "intake",
-      "kind": "registry",
-      "openSocket": true,
-      "adapters": [
-        {
-          "name": "Marker.io",
-          "status": "labs"
-        },
-        {
-          "name": "BugHerd",
-          "status": "labs"
-        },
-        {
-          "name": "Userback",
-          "status": "labs"
-        },
-        {
-          "name": "Freshdesk",
-          "status": "labs"
-        },
-        {
-          "name": "Zendesk",
-          "status": "labs"
-        },
-        {
-          "label": "form",
-          "status": "labs"
-        },
-        {
-          "label": "email",
-          "status": "labs"
-        }
-      ]
-    },
-    {
       "id": "identity",
       "kind": "standard",
       "openSocket": false,
@@ -270,11 +231,7 @@
         },
         {
           "name": "SCIM 2.0",
-          "status": "labs"
-        },
-        {
-          "name": "Shared Signals",
-          "status": "labs"
+          "status": "experimental"
         }
       ]
     },
@@ -305,7 +262,7 @@
         },
         {
           "label": "events",
-          "status": "labs"
+          "status": "experimental"
         }
       ]
     }
@@ -359,12 +316,12 @@
     {
       "id": "cloudevents",
       "name": "CloudEvents · Standard Webhooks",
-      "status": "labs"
+      "status": "experimental"
     },
     {
       "id": "scim",
       "name": "SCIM 2.0",
-      "status": "labs"
+      "status": "experimental"
     }
   ]
 }

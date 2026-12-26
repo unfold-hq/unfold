@@ -30,28 +30,6 @@
     }
   },
   "flags": {
-    "work.live-view": {
-      "state": "ENABLED",
-      "variants": {
-        "on": true,
-        "off": false
-      },
-      "defaultVariant": "off",
-      "targeting": {
-        "$ref": "labs-choice"
-      },
-      "metadata": {
-        "kind": "release",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-17",
-        "expires": "2027-03-01",
-        "title": "Live Work Item view",
-        "description": "Puts the live view at the top of a Work Item page: the stages as folds, one sentence on what the agent is doing, and the flight path, where the plane flies as high as the Run is on course, a dip names its percentage and problem and the flight stays after landing, machine failures bounce back, a stalled Run holds and tripwires and a judge's verdicts are marked. Below it, the course in words and percentages, and questions answered from the record. Takes the place of the row of steps and the flight profile. It cannot be on together with Unified Work Item page or Clear Work Item page, which replace the whole page: turning one on turns the others off.",
-        "client": true,
-        "labs": true,
-        "excludes": ["work.unified", "work.clear-page"]
-      }
-    },
     "work.clear-page": {
       "state": "ENABLED",
       "variants": {
@@ -68,16 +46,12 @@
         "created": "2026-12-26",
         "expires": "2027-03-26",
         "title": "Clear Work Item page",
-        "description": "The Work Item page built again around two questions: what waits for you, and is this good. One sentence says where the work stands with the one button that fits. Under it a row of steps, each as wide as the time it took, also for earlier attempts. Then what was asked next to what was delivered, with what the checks, the agent reviewer and the merge say. What it took in time, money and changed files, in plain words. And one log with clock times where an error stands open at the place it happened; a click on a step goes there. It cannot be on together with Live Work Item view or Unified Work Item page: turning one on turns the others off.",
+        "description": "The Work Item page built again around two questions: what waits for you, and is this good. One sentence says where the work stands with the one button that fits. Under it a row of steps, each as wide as the time it took, also for earlier attempts. Then what was asked next to what was delivered, with what the checks, the agent reviewer and the merge say. What it took in time, money and changed files, in plain words. And one log with clock times where an error stands open at the place it happened; a click on a step goes there.",
         "client": true,
-        "labs": true,
-        "excludes": [
-          "work.live-view",
-          "work.unified"
-        ]
+        "labs": true
       }
     },
-    "work.unified": {
+    "now.clear-page": {
       "state": "ENABLED",
       "variants": { "on": true, "off": false },
       "defaultVariant": "off",
@@ -85,75 +59,10 @@
       "metadata": {
         "kind": "experiment",
         "owner": "Ryan Grippeling",
-        "created": "2026-10-18",
-        "expires": "2027-03-01",
-        "title": "Unified Work Item page",
-        "description": "One page for a Work Item and the session that started it. Where it stands and what waits on you first, the flight on a dark ground, then a log of everything that happened with clock times and the spend tape, where every Run opens in place to what the agent did and its pod logs. A Work Item started in Unfold also carries its session there: its questions and permission requests, Pause, Resume and Cancel, its evidence (activity, gateway calls, changes, checks and hand-off) and budget. A session link opens its Work Item; the pull request is the one review. The intent bar steers, asks or adds context and says who reads it before you send. Acceptance proof is not reported by Ploeg yet, so conditions say so. It cannot be on together with Live Work Item view, which it replaces, or Clear Work Item page: turning one on turns the others off.",
-        "client": true,
-        "labs": true,
-        "excludes": ["work.live-view", "work.clear-page"]
-      }
-    },
-    "now.fleet": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "targeting": { "$ref": "labs-choice" },
-      "metadata": {
-        "kind": "release",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-18",
-        "expires": "2027-03-01",
-        "title": "Fleet board on Now",
-        "description": "Adds a Desk and Fleet switch to Now. Fleet shows every Team you can read at once: a headline over the whole fleet, totals, an airspace where each Team is a lane and each Work Item a plane from the gate through in the air, holding and on approach to landed, with the Team's last Runs as a contrail, and departures and arrivals boards of running, queued and finished Runs. Built from the same Now and 24-hour summary reads as the desk; nothing is estimated.",
-        "client": true,
-        "labs": true
-      }
-    },
-    "now.loop": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "targeting": { "$ref": "labs-choice" },
-      "metadata": {
-        "kind": "release",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-18",
-        "expires": "2027-03-01",
-        "title": "The loop on Now",
-        "description": "Lays Now out in the order you work it. One line says how many things need you (the same number as the Now badge), split into to decide, stuck and could not start, with what runs and what was spent today. It turns amber only when that got worse since your last visit. Then Decide (pull requests and proposals only you can accept), Unstick (what Ploeg stopped on, each with its last failed Run and Try again in place, then the tasks it refused) and Up next (the next five open tasks of the boards Ploeg runs, ones labelled ready first, epics left out, with a board switch and the review room left). A lane with nothing in it folds to one line. Pressing h on a task opens the hand-off sheet: what the task says about its readiness, each Team with its Roles, queue and last 7 days (a team/<name> label picks the suggested Team), what handing it over does, and one button. A hand-off made there shows under Just handed over with Take back until a worker starts it. In flight and Recently ended (one row per Work Item, none for work already in a lane) stay beside the lanes. With the Fleet board on too, the Now switch reads Loop and Fleet.",
-        "client": true,
-        "labs": true
-      }
-    },
-    "linked.split-page": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "targeting": { "$ref": "labs-choice" },
-      "metadata": {
-        "kind": "release",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-25",
-        "expires": "2027-03-01",
-        "title": "Agent session page in two columns",
-        "description": "Lays out the page of one of your agent sessions by what you do on it. A head says its state, when it was last heard, where it works, its Work Items, its API-price estimate and how to resume it. Below, wide pages put what you act on (tool prompts waiting for you, Messages, and one Hand to Ploeg card to let Ploeg finish a Work Item or start a new one) on the left, and Work Items, Telemetry, Commits and Details on the right. Narrow pages stack them in that order.",
-        "client": true,
-        "labs": true
-      }
-    },
-    "teams.builder": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "targeting": { "$ref": "labs-choice" },
-      "metadata": {
-        "kind": "release",
-        "owner": "Ryan Grippeling",
-        "created": "2026-11-01",
-        "expires": "2027-02-01",
-        "title": "Team builder",
-        "description": "Adds Teams to the sidebar: build an agent (harness, model, skills, permissions, budget per Run) and see where it can work and what it costs before anything runs; put agents into the positions of a Team with a charter, a weekly budget and the repositories it may enter, where every save is a new version with its own record per repository (merged, cost per merged pull request, review rounds, reverts, review minutes); and rehearse what the assignment gate answers on a tracker card. A demo: the roster lives in the browser, nothing starts a Run and no amount is a charge.",
+        "created": "2026-12-26",
+        "expires": "2027-03-26",
+        "title": "Clear Now page",
+        "description": "Now built again around one question: what waits for you. One sentence says how many things wait, the same number as the Now badge. Under it one list with each thing once, the first five open: what it needs from you in one sentence, one button, and the rest behind the arrow of the row. Work that stopped on one shared cause is one row. Then what agents have in hand, without anything you have to do. Tasks that could start next and work that finished lately stay folded until you open them. No spend on this page.",
         "client": true,
         "labs": true
       }
@@ -174,20 +83,6 @@
         "labs": true
       }
     },
-    "repositories.stored": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "on",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-11-17",
-        "title": "Repositories added from the screen",
-        "description": "Lets administrators add, change and remove repositories from the screen, as part of a project or with POST, PATCH and DELETE /api/repositories, and lets those stored repositories join the repositories the workbench uses: task sources, hand-off, sessions and the Tenant checks. While it is off, those routes answer 404 repositories_off, stored repositories stay in the database marked off and nothing uses them. Evaluated for the default Tenant at start-up and on each request to /api/repositories.",
-        "client": false,
-        "labs": false
-      }
-    },
     "cards.health.judge": {
       "state": "ENABLED",
       "variants": { "on": true, "off": false },
@@ -198,174 +93,6 @@
         "created": "2026-10-18",
         "title": "Run health judge",
         "description": "Lets a model judge whether a running Run is still working on its Work Item, as a Ploeg Ask paid from the Team's Ask Allowance, on Hetzner's free EU-hosted inference only. Shadow only: the verdict can raise a Run's health badge, never lower it, and never stops, requeues, steers or grades a Run. Evaluated per Team: the context carries the Run's team.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "identity.scim": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-30",
-        "title": "SCIM provisioning",
-        "description": "Serves the SCIM 2.0 service provider at /scim/v2 for the identity provider, with the bearer token identity.scim.tokenEnv names or a token a Tenant administrator issued for one Tenant: Users and Groups, where a Group named unfold/<tenant>/<role> or unfold/<tenant>/client/<client>, or one the Tenant mapped, grants that membership. A Tenant's token reaches only that Tenant; while a Tenant has one, its memberships come from SCIM only, not from sign-in groups, and a person it provisioned whose sign-in entitles no role signs in as viewer. Deactivating or deleting a User turns the account off and ends every browser session, editor credential, Agents-window token and kept sign-in at once; under a Tenant's token only for a User linked by the identity provider's user id whose person is in no other Tenant, and otherwise only that Tenant's memberships go. While off, /scim/v2 answers 404. Evaluated for the default Tenant with the installation token, and for the token's Tenant otherwise.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "identity.shared-signals": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-30",
-        "title": "Shared Signals receiver",
-        "description": "Accepts Security Event Tokens pushed to /ssf/events (RFC 8935) by the transmitters identity.sharedSignals lists, each verified against its JWKS, issuer, audience and jti. CAEP session-revoked, credential-change and token-claims-change and RISC account-credential-change-required end every credential of the person; RISC account-disabled and account-purged and the SCIM deactivate and delete events also turn the account off. While off, /ssf/events answers 404. Evaluated for the default Tenant.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "linked.trace-comment": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-24",
-        "title": "Agent Trace comment on pull requests",
-        "description": "Keeps one comment, keyed agent-trace, on the open pull request of a Work Item that has Linked Sessions: AI-written lines per commit from the Agent Trace records those sessions sent, with a link to each session's Unfold page. Counts and links only, never cost, model or telemetry. Written through Ploeg's keyed pull request comment at most once per five minutes per Work Item, and only when the text changed. Evaluated per Team: the context carries the Work Item's team.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "intake.requests": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-30",
-        "title": "Request intake",
-        "description": "Lets senders deliver Requests to POST /api/intake/<source-id>, signed as Standard Webhooks, with a vendor signature or with a token, and lets administrators add intake sources under Settings. A webhook payload is mapped by a template; an email arrives as raw MIME or an inbound-parse JSON body and replies thread onto their Request. A Request waits for Refinement: it never becomes a Run and Unfold never writes back to the sender. Evaluated per Tenant for deliveries (the context carries tenantId) and per person for Settings.",
-        "client": true,
-        "labs": false
-      }
-    },
-    "client.sign-off": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-29",
-        "title": "Client Sign-off",
-        "description": "Lets an administrator or operator record and withdraw a Client Sign-off on the Client's behalf on a Work Item's open pull request (system ADR-0049, proposed): looks good or needs changes, bound to the head commit from Ploeg's delivery facts and dismissed by a newer head. It covers the changed files minus the exclusion globs set per repository. Input to the Agency's Acceptance only: it changes no Ploeg or forge state. Evaluated per Team: the context carries the Work Item's team.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "client.sign-off-comment": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-29",
-        "title": "Client Sign-off comment on pull requests",
-        "description": "Keeps one comment, keyed client-sign-off, on the open pull request of a Work Item with a Client Sign-off: the answer, the head commit and what it covers, and that the Agency decides Acceptance. It names the Client only, never the person, the note, a price or spend. Written through Ploeg's keyed pull request comment 30 seconds after a change, only when the text changed. Evaluated per Team: the context carries the Work Item's team.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "audit.export": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-30",
-        "title": "Audit export",
-        "description": "Lets a Tenant's OCSF security audit leave Unfold: as OTLP logs to UNFOLD_AUDIT_OTLP_URL, and as NDJSON from GET /api/admin/audit for the Tenant's administrators. Recording, retention and chain verification run whatever the flag says. Evaluated per Tenant: the context carries tenantId, with targetingKey tenant:<id>.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "tenant.export": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-30",
-        "title": "Tenant export",
-        "description": "Lets an administrator export everything Unfold holds for a Tenant as one bundle (system ADR-0050 rule 6): a gzip-compressed tar of JSON Lines, one file per entity, a JSON Schema per entity and a manifest with row counts and SHA-256 checksums. No secrets are exported. The export runs as a background job and its download expires after 24 hours. Browser sign-in only, on Settings › Administration; every start, download and deletion is logged and kept as an Action Record.",
-        "client": true,
-        "labs": false
-      }
-    },
-    "billing.export": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-30",
-        "title": "Bill accepted Work Items in the Agency's tool",
-        "description": "Writes one line per accepted Work Item (merged, approved or silent, system ADR-0006), and one credit line per Reversal an administrator confirms, into the billing tool the billing block configures, such as Simplicate, at the Agency's own price per Client. Needs a billing block and a mapping per Client in Settings. The tool makes and sends the invoice; Unfold never does. Evaluated per Tenant: the context carries the Tenant.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "notifications.push": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "on",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-30",
-        "title": "Notifications over ntfy and Web Push",
-        "description": "Lets a person choose to be told, over ntfy or Web Push, when a Work Item needs them, a question or tool permission waits for them, a pull request is ready for review, a Client Sign-off was recorded, a budget threshold was crossed or, for an administrator, agents stop starting or a connection breaks (docs/operations/notifications.md). On by default: each person still opts in per channel and trigger, with optional quiet hours, and nobody receives anything before choosing a channel. Evaluated per person on the server; while an administrator turns it off for a person, Unfold queues nothing for them and refuses changes to their choices. The demo sends nothing.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "notifications.slack": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-30",
-        "title": "Notifications in Slack",
-        "description": "Lets a person whose notifications.push flag is on link their Slack account and get their notices as Slack direct messages with an Open link (docs/operations/notifications.md#slack). With notifications.slack.permissionAnswers set, the owner of a tool-permission prompt may review and answer it from Slack after a confirmation; nothing that spends money is ever offered there. Needs a notifications.slack block with the bot token and signing secret. Evaluated per person on the server. The demo refuses a Slack block.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "notifications.teams": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-30",
-        "title": "Notifications in Microsoft Teams",
-        "description": "Lets a person whose notifications.push flag is on add a Power Automate Workflows webhook and get their notices as Adaptive Cards with an Open link in the Teams chat or channel that workflow posts to (docs/operations/notifications.md#microsoft-teams). The cards offer no action. Needs a notifications.teams block. Evaluated per person on the server. The demo sends nothing.",
         "client": false,
         "labs": false
       }
@@ -398,20 +125,6 @@
         "labs": false
       }
     },
-    "runs.course-alerts": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "on",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-12-25",
-        "title": "Off course alerts",
-        "description": "Calls a person when a running agent of the Team goes off course (ADR 0081): Unfold reads the course of every running Run once a minute, whether or not a page is open, lists the ones that need a person on Now under Going off course, and sends one notice per Run to whoever chose it and to who handed the work off. Without a decider it sees a severe tripwire, the same command again and again, change-and-test circles, no change at all and endless reading; with one, and runs.progress-checks on, also an agent that says it does something else, thinks the work is done or says it is stuck. It never stops, cancels, steers or notes a Run. Evaluated per Team: the context carries the Run's team.",
-        "client": false,
-        "labs": false
-      }
-    },
     "runs.progress-checks": {
       "state": "ENABLED",
       "variants": { "on": true, "off": false },
@@ -422,48 +135,6 @@
         "created": "2026-10-19",
         "title": "Decider progress checks",
         "description": "Lets the decider read what the Team's running agents write (RFC-0009): each thought or message of 40 characters or more is scored 0 to 3 on three checks (thinks the work is already done, asks for a person, off the brief), and a Run no rule recognises gets a Work Kind guessed from its title. Same free EU-hosted decider, key and rate limit as the tripwire, off the Run's path. Hits scoring 2 or more are listed on the Work Item page with right and wrong controls, and a 3 raises the Run's health to Watch for ten minutes at most and pulls its course down; the decider reads the task's title and the start of its description with it. It never stops, cancels, steers or notes a Run. Evaluated per Team: the context carries the Run's team.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "mcp.events": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-30",
-        "title": "MCP Events",
-        "description": "Lets a person's MCP client, such as ChatGPT, subscribe a webhook to work_item.needs_you, pull_request.ready and run.finished through the MCP Events extension (SEP-3415 pinned at b08e4f9d, webhook mode as ChatGPT ships it). Deliveries go through the outbound events outbox, signed with the client's own secret, and only for Work Items the person may still read (docs/operations/outbound-events.md#mcp-events). Evaluated per person on the server: the context carries the person, their role and their Teams. While it is off for a person, server/discover does not offer the extension, events/* answers method not found and their deliveries wait.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "mcp.skills": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-11-19",
-        "title": "Skills over MCP",
-        "description": "Lets unfold-mcp over HTTPS serve the Unfold plugin's skills unfold and link-work-item through the MCP Skills extension (SEP-2640, io.modelcontextprotocol/skills), so a client without the plugin, such as a Copilot agent session in VS Code 1.147, can load them once the person allows skills from the server. The text is read at start-up from the files the plugin ships (extensions/claude-code/skills), each with its SHA-256 digest and size, so a changed skill shows as a changed manifest. Read-only. While on, initialize and server/discover declare the extension and resources, and skills/list, skills/get, resources/list and resources/read serve the skill:// files; while off, none of that exists. Evaluated per person on the server. The stdio server never serves skills. Keep it off until one exchange in VS Code 1.147 is captured.",
-        "client": false,
-        "labs": false
-      }
-    },
-    "events.webhooks": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "metadata": {
-        "kind": "permission",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-30",
-        "title": "Outbound webhooks",
-        "description": "Lets an administrator subscribe a URL to Unfold's product events, delivered as signed CloudEvents over Standard Webhooks from a durable outbox with retries (docs/operations/outbound-events.md). Evaluated per Tenant on the server: the context carries tenantId and a targetingKey of tenant:<id>. While it is off for a Tenant, Unfold refuses new subscriptions there and queues and sends nothing for it.",
         "client": false,
         "labs": false
       }

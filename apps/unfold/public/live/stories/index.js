@@ -3,20 +3,7 @@
  * @type {Record<string, () => Promise<object>>}
  */
 export const storyFiles = {
-  'flight-path': () => import('./flight-path.stories.js'),
-  course: () => import('./course.stories.js'),
-  instruments: () => import('./instruments.stories.js'),
-  answers: () => import('./answers.stories.js'),
-  'fold-strip': () => import('./fold-strip.stories.js'),
-  dial: () => import('./dial.stories.js'),
-  trace: () => import('./trace.stories.js'),
-  layouts: () => import('./layouts.stories.js'),
-  containment: () => import('./containment.stories.js'),
-  meaning: () => import('./meaning.stories.js'),
   'run-health': () => import('./run-health.stories.js'),
-  'fleet-board': () => import('./fleet-board.stories.js'),
-  'work-kit': () => import('./work-kit.stories.js'),
-  'work-pages': () => import('./work-pages.stories.js'),
   'clear-page': () => import('./clear-page.stories.js'),
   'time-picker': () => import('../../controls/stories/time-picker.stories.js'),
 };

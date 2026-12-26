@@ -2,10 +2,8 @@ import { safeUrl } from '../core/dom.js';
 import { openTaskLabel, taskIdText, trackerOf } from '../core/trackers.js';
 import { closeReasonLabel } from '../core/states.js';
 import { liveSentence } from './parts.js';
-import { collisionSentence, collisions, collisionsOf, runningRunsOf } from '../core/collisions.js';
 import { detailQuestions, takesNotes } from '../core/blackboard.js';
-import { linkedWaitReason } from '../core/linked-waiting.js';
-import { attachSession, attachmentWords, workTracks } from '../core/session-tracks.js';
+import { attachSession, attachmentWords } from '../core/session-tracks.js';
 
 const harnesses = Object.freeze({ 'claude-code': 'Claude Code', claude_code: 'Claude Code', opencode: 'OpenCode', codex: 'Codex', openhands: 'OpenHands', cursor: 'Cursor' });
 
@@ -147,66 +145,11 @@ function entriesOf(live, { detail, brief, asks, context, linked, messages, origi
   return withFolds;
 }
 
-function decisionsOf(live, { detail, session, linked, sentence }) {
-  const list = [];
-  if (live.state === 'needs_human' || live.state === 'stale') list.push({ kind: 'stop', tone: live.state === 'stale' ? 'severe' : 'attention', title: sentence.head, detail: sentence.sub });
-  if (live.state === 'awaiting_review') list.push({ kind: 'review', tone: 'review', title: sentence.head, detail: sentence.sub, pullRequest: live.pullRequest });
-  if (session && session.status === 'waiting_input') list.push({ kind: 'session', tone: 'attention', title: 'An agent asked you something', detail: 'Answer it on this page; the Run waits until you do.', sessionId: session.id });
-  for (const each of linked?.sessions ?? []) if (each.state === 'waiting') list.push({ kind: 'linked', tone: 'attention', title: each.mine ? linkedWaitReason(each).sentence : `${each.ownerName || 'Someone'}’s ${harnesses[each.harness] ?? 'agent'} session waits for them`, detail: `${harnesses[each.harness] ?? 'An agent'} on ${each.branch || 'its branch'}. Unfold does not run it, so answer it where it runs.`, sessionId: each.id });
-  for (const clash of collisionsOf(collisions({ sessions: linked?.sessions ?? [], runs: runningRunsOf(detail) }), { workItemId: detail.item.id })) {
-    const first = clash.members.find(member => member.kind === 'session');
-    list.push({ kind: 'collision', tone: 'attention', title: collisionSentence(clash), detail: 'Their edits and pushes can overwrite each other. Stop or pause one, or move it to its own branch.', sessionId: first.id });
-  }
-  return list;
-}
-
-function rolesOf(live) {
-  const roles = new Map();
-  for (const run of live.runs) {
-    const seat = roles.get(run.role) ?? { role: run.role, agent: '', initials: initial(run.role), runs: 0, lost: 0, seconds: 0, costUsd: null, writes: run.writes, status: 'done', live: false };
-    seat.runs += 1;
-    if (run.agent) seat.agent = run.agent;
-    if (run.machine) seat.lost += 1;
-    seat.seconds += run.seconds;
-    if (run.costUsd !== null) seat.costUsd = (seat.costUsd ?? 0) + run.costUsd;
-    seat.status = run.state === 'running' ? 'live' : run.machine ? 'machine' : run.status;
-    seat.live = run.state === 'running';
-    roles.set(run.role, seat);
-  }
-  return [...roles.values()];
-}
-
-function leaseOf(live) {
-  if (!live.lease) return { state: live.runs.some(run => run.failure?.key === 'lease_lost') ? 'lost' : 'free', holder: null, branch: live.branch, secondsLeft: null, share: null };
-  const total = live.lease.expiresAt !== null && live.lease.renewedAt !== null ? Math.max(1, (live.lease.expiresAt - live.lease.renewedAt) / 1000) : null;
-  const left = live.lease.secondsLeft;
-  return { state: left !== null && left <= 0 ? 'expired' : 'held', holder: live.running?.role ?? null, branch: live.branch, secondsLeft: left, share: total !== null && left !== null ? Math.max(0, Math.min(1, left / total)) : null };
-}
-
-function tapeOf(live, asks) {
-  const segments = live.runs.filter(run => run.costUsd !== null && run.costUsd > 0).map(run => ({ kind: run.state === 'running' ? 'live' : run.machine ? 'lost' : 'run', usd: run.costUsd, label: `${run.role} · Run ${run.n}${run.machine ? ' · lost to a machine' : ''}` }));
-  const asked = (asks?.items ?? []).reduce((sum, ask) => sum + (isAmount(ask.costUsd) ? ask.costUsd : 0), 0);
-  if (asked > 0) segments.push({ kind: 'ask', usd: asked, label: 'Asks' });
-  const held = live.running && live.spend.budgetUsd !== null && live.spend.attemptUsd !== null ? Math.max(0, live.spend.budgetUsd - live.spend.attemptUsd) : 0;
-  if (held > 0) segments.push({ kind: 'held', usd: held, label: 'Held for the running Run' });
-  const total = segments.filter(segment => segment.kind !== 'held').reduce((sum, segment) => sum + segment.usd, 0);
-  const scale = Math.max(total + held, live.spend.budgetUsd ?? 0, 0.01);
-  return { segments, totalUsd: segments.length ? total : null, heldUsd: held || null, budgetUsd: live.spend.budgetUsd, scaleUsd: scale };
-}
-
-function presenceOf(live, linked, viewer) {
-  const list = [{ kind: 'person', name: viewer, initials: initial(viewer), detail: 'viewing now' }];
-  if (live.running) list.push({ kind: 'agent', name: live.running.role, initials: initial(live.running.role), detail: 'working now' });
-  for (const each of linked?.sessions ?? []) if (each.state !== 'ended') list.push({ kind: 'linked', name: `${harnesses[each.harness] ?? 'Agent'}${each.ownerName ? ` · ${each.ownerName}` : ''}`, initials: initial(harnesses[each.harness] ?? 'Agent'), detail: each.branch ? `linked · ${each.branch}` : 'linked' });
-  return list;
-}
-
 /**
  * One view of a Work Item for the Work Item pages: the live model plus everything people did around it. Where the
  * Work Item came from (a session started in Unfold, a tracker task or a Follow-Up), its brief and acceptance
  * conditions, one timeline of the brief, the attempts, the Runs, context, Asks, steering and linked agent sessions
- * with long quiet stretches folded, what waits on a person, each Role, the lease, the spend as a tape and who
- * is here now.
+ * with long quiet stretches folded.
  * @param {object} input
  * @param {object} input.live A `liveModel` result.
  * @param {object} input.detail The Ploeg Work Item detail the live model was built from.
@@ -214,15 +157,13 @@ function presenceOf(live, linked, viewer) {
  * @param {{ items: object[] }|null} [input.context] The context files Ploeg keeps for it.
  * @param {{ sessions: object[] }|null} [input.linked] Agent sessions people linked to it.
  * @param {object[]} [input.sessions] Unfold sessions; the one whose execution names this Work Item is its origin.
- * @param {object|null} [input.stream] The Work Item's value stream, whose pull request pushes join the commit spine.
  * @param {{ at: string, text: string, by?: string }[]} [input.messages] Steering messages sent to that session.
  * @param {{ condition: number, label: string, state: 'proven'|'claimed'|'running', note?: string }[]} [input.proofs]
  *   Proof for each acceptance condition. Proposed: Ploeg does not report it yet, so the app passes none.
- * @param {string} [input.viewer] The signed-in person's name.
  * @param {boolean} [input.canOperate] Whether the signed-in person may steer and add context; a viewer only reads and asks.
  * @returns {object}
  */
-export function workView({ live, detail, asks = null, context = null, linked = null, sessions = [], messages = [], proofs = [], viewer = 'You', canOperate = true, stream = null }) {
+export function workView({ live, detail, asks = null, context = null, linked = null, sessions = [], messages = [], proofs = [], canOperate = true }) {
   const session = (sessions ?? []).find(each => String(each.execution?.workItemId ?? '') === String(detail.item.id)) ?? null;
   const from = origin(detail, session);
   const url = safeUrl(detail.item.url);
@@ -239,12 +180,6 @@ export function workView({ live, detail, asks = null, context = null, linked = n
     sentence,
     brief: { text: brief.text, conditions: conditionsOf(brief, proofs), proofsReported: proofs.length > 0 },
     entries: entriesOf(live, { detail, brief, asks, context, linked, messages, origin: from, session }),
-    decisions: decisionsOf(live, { detail, session, linked, sentence }),
-    roles: rolesOf(live),
-    lease: leaseOf(live),
-    tape: tapeOf(live, asks),
-    presence: presenceOf(live, linked, viewer),
-    tracks: { model: workTracks({ detail, sessions: linked?.sessions ?? [], stream, now: live.now }), detail: { shifts: detail.shifts ?? [], runs: detail.runs ?? [] }, sessions: linked?.sessions ?? [] },
     allowance: asks?.allowance ?? null,
     canSteer: Boolean(session) && !closed && canOperate,
     canNote: !session && canOperate && takesNotes(detail.item),

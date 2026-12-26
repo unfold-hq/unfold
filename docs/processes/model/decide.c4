@@ -30,7 +30,7 @@ model {
           certainty 'implemented'
           source ['unfold:apps/unfold/src/ploeg.ts#detail', 'unfold:apps/unfold/src/review/look-first.ts#lookFirst', 'unfold:apps/unfold/src/review/wording.ts#wordingOf']
           test 'unfold:apps/unfold/test/look-first.test.ts#"the open pull request is read with the rules of its repository"'
-          changes-with ['work.unified', 'work.clear-page']
+          changes-with 'work.clear-page'
         }
       }
 
@@ -102,52 +102,6 @@ model {
           certainty 'observed'
           source 'ploeg:pkg/httpapi/forge_followup.go#RebaseConflicted'
           test 'ploeg:pkg/httpapi/rebase_conflict_test.go#TestAConfirmedConflictQueuesARebaseFollowUpOnTheSameBranch'
-        }
-      }
-    }
-
-    sign-off = part 'Record what the client thinks' {
-
-      choose-paths = step 'Choose which files need the client' {
-        description 'Files that the client does not need to see are left out.'
-        metadata {
-          certainty 'implemented'
-          source 'unfold:apps/unfold/src/client-sign-off.ts#setExclusions'
-          behind 'client.sign-off'
-        }
-      }
-
-      record = step 'Record "looks good" or "needs changes"' {
-        description 'Someone at the agency does this for the client. It belongs to one commit.'
-        metadata {
-          certainty 'observed'
-          source 'unfold:apps/unfold/src/client-sign-off.ts#record'
-          test 'unfold:apps/unfold/test/client-sign-off.test.ts#"a Sign-off binds to the head the person saw, records the Work Item, pull request, person, time and scope, and changes nothing else"'
-          behind 'client.sign-off'
-        }
-      }
-
-      expire = step 'Drop it after a new push' {
-        description 'The answer was about a commit that is no longer the last one.'
-        metadata {
-          certainty 'observed'
-          source 'unfold:apps/unfold/src/client-sign-off.ts#reconcile'
-          test 'unfold:apps/unfold/test/client-sign-off.test.ts#"a new head dismisses the Sign-off for good, a reset to the signed commit does not revive it, and a later Sign-off supersedes the earlier"'
-          behind 'client.sign-off'
-        }
-      }
-
-      comment = step 'Show it on the pull request' {
-        description '''
-          It never merges or approves anything.
-
-          **Question:** There is no portal for clients yet. When do they answer themselves?
-        '''
-        metadata {
-          certainty 'observed'
-          source 'unfold:apps/unfold/src/client-sign-off.ts#publish'
-          test 'unfold:apps/unfold/test/client-sign-off.test.ts#"the comment is written once per window under key client-sign-off, names no person, note or money, and is skipped when unchanged"'
-          behind ['client.sign-off', 'client.sign-off-comment']
         }
       }
     }
@@ -225,13 +179,6 @@ model {
   product.ploeg -[does]-> decide.watch.ci-red
   product.ploeg -[does]-> decide.watch.ci-green
   product.ploeg -[does]-> decide.watch.rebase
-  administrator -[does]-> decide.sign-off.choose-paths
-  decide.sign-off.choose-paths -[uses]-> product.unfold
-  product-owner -[does]-> decide.sign-off.record
-  decide.sign-off.record -[uses]-> product.unfold
-  product.unfold -[does]-> decide.sign-off.expire
-  product.unfold -[does]-> decide.sign-off.comment
-  decide.sign-off.comment -[uses]-> forge
   product.ploeg -[does]-> decide.after.done
   decide.after.done -[uses]-> tracker
   deployer -[does]-> decide.after.reported-deploy
@@ -281,23 +228,6 @@ views {
     }
     product.ploeg -> product.ploeg 'Solve a merge conflict' {
       notes '[[decide.watch.rebase]]'
-    }
-  }
-
-  dynamic view decide_sign-off {
-    title 'Record what the client thinks'
-    variant sequence
-    administrator -> product.unfold 'Choose which files need the client' {
-      notes '[[decide.sign-off.choose-paths]]'
-    }
-    product-owner -> product.unfold 'Record "looks good" or "needs changes"' {
-      notes '[[decide.sign-off.record]]'
-    }
-    product.unfold -> product.unfold 'Drop it after a new push' {
-      notes '[[decide.sign-off.expire]]'
-    }
-    product.unfold -> forge 'Show it on the pull request' {
-      notes '[[decide.sign-off.comment]]'
     }
   }
 

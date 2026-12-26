@@ -915,14 +915,7 @@
             "permissionAnswers": { "type": "boolean", "default": false, "description": "Whether a person may answer their own tool-permission prompts from Slack." }
           }
         },
-        "teams": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "Microsoft Teams through Power Automate Workflows webhooks.",
-          "properties": {
-            "allowedHosts": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$" }, "default": ["logic.azure.com", "api.powerplatform.com"], "description": "Host suffixes a person's workflow URL may use." }
-          }
-        },
+        "teams": { "not": {}, "description": "Removed in 0.5. Unfold sends no notices to Microsoft Teams." },
         "budgetThresholds": { "type": "array", "maxItems": 5, "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, "default": [0.8, 1], "description": "Shares of a budget whose crossing notifies." }
       }
     },
@@ -970,34 +963,18 @@
         "mutation": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 300, "burst": 120 }, "description": "Every change a person makes." },
         "ask": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 20, "burst": 10 }, "description": "Asks and card art generations, which spend model money." },
         "export": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 20, "burst": 10 }, "description": "Exports and downloads that read a lot at once." },
-        "scim": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 600, "burst": 300 }, "description": "SCIM provisioning and Shared Signals, per address." },
+        "scim": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 600, "burst": 300 }, "description": "SCIM provisioning, per address." },
         "mcp": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 300, "burst": 120 }, "description": "unfold-mcp over HTTP, per address." },
         "webhook": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 120, "burst": 60 }, "description": "Public notification channel routes, per address." },
         "signIn": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 30, "burst": 60 }, "description": "Sign-in routes, per address." }
       }
     },
-    "intake": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "The public Request intake.",
-      "properties": {
-        "rateLimit": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "Token buckets of the intake.",
-          "properties": {
-            "client": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 60, "burst": 30 }, "description": "Rate per sending address." },
-            "source": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 300, "burst": 60 }, "description": "Rate per source." },
-            "failureCost": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 5, "description": "Tokens a refused delivery costs." }
-          }
-        }
-      }
-    },
+    "intake": { "not": {}, "description": "Removed in 0.5. Unfold takes no Requests from feedback tools, forms or email." },
     "billing": {
       "type": "object",
       "additionalProperties": false,
       "required": ["exporter"],
-      "description": "One line per accepted Work Item into the Agency's billing tool (system ADR-0006); also behind the billing.export flag. Refused in demo mode.",
+      "description": "One line per accepted Work Item into the Agency's billing tool (system ADR-0006). Refused in demo mode.",
       "properties": {
         "exporter": { "type": "string", "enum": ["simplicate", "file"], "description": "Billing adapter; only its own block below is read." },
         "currency": { "type": "string", "pattern": "^[A-Z]{3}$", "default": "EUR", "description": "ISO 4217 currency of the lines." },
@@ -1027,7 +1004,7 @@
     "identity": {
       "type": "object",
       "additionalProperties": false,
-      "description": "SCIM provisioning and the Shared Signals receiver; both need auth.oidc.",
+      "description": "SCIM provisioning; needs auth.oidc.",
       "properties": {
         "scim": {
           "type": "object",
@@ -1039,34 +1016,7 @@
             "userIdClaim": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,99}$", "description": "Sign-in claim carrying the customer identity provider's user id, which links a Tenant's SCIM User whose externalId equals it; email otherwise." }
           }
         },
-        "sharedSignals": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["transmitters"],
-          "description": "The Shared Signals push receiver.",
-          "properties": {
-            "audience": { "type": "string", "minLength": 1, "maxLength": 2048, "description": "Audience a Security Event Token must name; baseUrl when absent." },
-            "maxAgeHours": { "type": "integer", "minimum": 1, "maximum": 168, "default": 24, "description": "Oldest Security Event Token accepted, in hours." },
-            "transmitters": {
-              "type": "array",
-              "minItems": 1,
-              "maxItems": 20,
-              "description": "Transmitters whose Security Event Tokens Unfold accepts.",
-              "items": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": ["name", "issuer", "jwksUri"],
-                "properties": {
-                  "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "description": "Unique transmitter name." },
-                  "issuer": { "type": "string", "minLength": 1, "maxLength": 2048, "description": "Issuer its tokens name." },
-                  "jwksUri": { "type": "string", "maxLength": 2048, "pattern": "^https?://\\S+$", "description": "Its signing keys; https except on loopback." },
-                  "audience": { "type": "string", "minLength": 1, "maxLength": 2048, "description": "Audience its tokens name, when not the receiver's." },
-                  "authorizationEnv": { "$ref": "#/$defs/unfoldEnvName", "description": "UNFOLD_ environment variable holding the Authorization value it pushes with." }
-                }
-              }
-            }
-          }
-        }
+        "sharedSignals": { "not": {}, "description": "Removed in 0.5. Unfold receives no Shared Signals events; SCIM turns accounts off." }
       }
     },
     "costExportReaders": {

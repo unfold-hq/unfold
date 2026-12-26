@@ -149,7 +149,6 @@
   color: var(--text-subtle);
 }
 
-
 .work-row-facts > span {
   white-space: nowrap;
 }
@@ -536,7 +535,6 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-
 
 .work-fact > svg.icon {
   width: var(--icon-sm);
@@ -3367,11 +3365,6 @@ button.step-box-body:focus-visible {
 
 .work-transcript-checklist > li[data-status="in_progress"] > svg.icon {
   color: var(--live-fg);
-}
-
-.work-live {
-  padding: var(--space-4);
-  gap: var(--space-4);
 }
 
 .collision-warning { margin-bottom: var(--space-3); }

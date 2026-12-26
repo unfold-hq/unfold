@@ -8,11 +8,7 @@ import { aiCommitTrailers, aiDisclosure, aiGeneratedLabel, aiGeneratedMarker, ma
 import { ForgejoPublisher, pullRequestBody, type PublicationFacts } from '../src/delivery-publisher.ts';
 import { canonicalizeCandidate } from '../src/trusted-candidate.ts';
 import { deliveryFixture } from './delivery-fixture.ts';
-import { ClientSignOffStore, ClientSignOffs, type SignOffPerson } from '../src/client-sign-off.ts';
-import { AgentTraceComments, type AgentTraceCommentSource } from '../src/agent-trace-comments.ts';
 import { LinkedSessions, parseLinkedEvent, type LinkedPloeg } from '../src/linked-sessions.ts';
-import { parseAgentTrace } from '../src/agent-trace.ts';
-import type { CommentRequest } from '../src/cards/service.ts';
 import type { FactsPullRequest } from '../src/cards/facts.ts';
 import type { AppConfig, User } from '../src/types.ts';
 
@@ -116,44 +112,6 @@ test('path: the delivery pull request gets the ai-generated label, created when 
       if (creates) assert.deepEqual(forge.seen.created[0], { ...aiGeneratedLabel });
     } finally { forge.close(); }
   }
-});
-
-test('path: the Client Sign-off comment opens with the AI marking of the agent’s pull request', async () => {
-  const puts: CommentRequest[] = [];
-  const world = { pullRequests: [pullRequest({ changedPaths: { headSha: shaA, truncated: false, capturedAt: '2026-10-29T09:00:00Z', paths: [{ path: 'src/a.ts', status: 'modified' }] } })] };
-  const signOffs = new ClientSignOffs({
-    factsSupported: async () => true,
-    workItemFacts: async id => ({ workItem: { id, team: 'bronze' } as never, pullRequests: world.pullRequests }),
-    putPullRequestComment: async (_id, _key, body) => { puts.push(body); return { pullRequest: { id: '9', forge: 'forgejo', owner: 'acme', repo: 'shop', number: 42 }, commentId: 7, imageUrl: null, created: puts.length === 1 }; },
-  }, new ClientSignOffStore(new DatabaseSync(':memory:')), { enabled: async () => true, commentEnabled: async () => true });
-  const person: SignOffPerson = { id: 'u-olga', name: 'olga', role: 'operator', attribution: 'proven' };
-  await signOffs.record(person, '184', { answer: 'looks_good', headSha: shaA });
-  assert.equal(await signOffs.publish('184'), 'published');
-  assert.match(puts[0].markdown, /^<!-- unfold:ai-generated v=1 subject=pull-request review=pending -->\n_Written by an AI agent and awaiting review by a person\._\n\n### Client Sign-off/);
-  world.pullRequests = [{ ...world.pullRequests[0], reviews: [approvedBy('dev-ann')] }];
-  assert.equal(await signOffs.publish('184'), 'published', 'an approval changes the comment, so it is written again');
-  assert.match(puts[1].markdown, /review=approved reviewer=dev-ann -->\n_Written by an AI agent and reviewed by dev-ann\._/);
-});
-
-test('path: the Agent Trace comment carries the marker with the record ids it counts', async () => {
-  const owner: User = { id: 'u-ryan', name: 'ryan', role: 'operator' };
-  const base = 'https://unfold.example.org';
-  const at = new Date('2026-10-24T10:00:00.000Z');
-  const ploeg: LinkedPloeg = { async detail(_user, id) { return { item: { id, title: 'Fix login', provider: 'vikunja', externalId: '2051' } }; }, async trackerItems() { return { items: [] }; } };
-  const linked = new LinkedSessions(new DatabaseSync(':memory:'), {} as AppConfig, ploeg, { now: () => at });
-  const session = '0f6c1c9e-2222-4222-8333-944445555666';
-  await linked.report(owner, parseLinkedEvent({ harness: 'claude-code', sessionId: session, event: 'start', workItem: '184', repository: 'git@forgejo.example.org:acme/shop.git' }, at), base);
-  await linked.report(owner, parseLinkedEvent({ harness: 'claude-code', sessionId: session, event: 'commit', commit: { sha: shaA, subject: 'feat: login', trailer: true } }, at), base);
-  linked.addTrace(owner, session, parseAgentTrace({ version: '0.1', id: traceId, timestamp: '2026-10-24T09:00:00Z', vcs: { type: 'git', revision: shaA }, files: [{ path: 'src/login.ts', conversations: [{ contributor: { type: 'ai' }, ranges: [{ start_line: 1, end_line: 4 }] }] }] }));
-  const puts: CommentRequest[] = [];
-  const source: AgentTraceCommentSource = {
-    async factsSupported() { return true; },
-    async workItemFacts(id) { return { workItem: { id, team: 'bronze' } as never, pullRequests: [pullRequest({ reviews: [approvedBy('dev-ann')] })] }; },
-    async putPullRequestComment(_id, _key, body) { puts.push(body); return { pullRequest: { id: '9', forge: 'forgejo', owner: 'acme', repo: 'shop', number: 42 }, commentId: 7, imageUrl: null, created: true }; },
-  };
-  const comments = new AgentTraceComments(source, linked.store, { enabled: async () => true });
-  assert.equal(await comments.publish('184', base), 'published');
-  assert.match(puts[0].markdown, new RegExp(`^<!-- unfold:ai-generated v=1 subject=pull-request review=approved reviewer=dev-ann agent-trace=${traceId} -->\\n_Written by an AI agent and reviewed by dev-ann\\._\\n\\n### Which lines agents wrote`));
 });
 
 const startUpText = async (repository: string, repositories?: Partial<AppConfig['repositories'][number]>[]) => {
