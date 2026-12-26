@@ -65,6 +65,7 @@ const changeable = [
   [/^\/api\/admin\/people\/([^/]+)/, 'person'],
   [/^\/api\/client-projects\/(?!setup$)([^/]+)/, 'project'],
   [/^\/api\/refinements\/([^/]+)/, 'refinement'],
+  [/^\/api\/estimate-rules\/([^/]+)/, 'tenant'],
   [/^\/api\/repositories\/([^/]+)/, 'repository'],
   [/^\/api\/onboarding\/[^/]+\/targets\/([^/]+)/, 'repository'],
   [/^\/api\/onboarding\/[^/]+\/connections\/([^/]+)/, 'connection'],
