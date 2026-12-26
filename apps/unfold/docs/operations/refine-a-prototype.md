@@ -91,7 +91,7 @@ When you change an answer later, the Stories that lean on it are marked. **Bring
 3. Take the tick off Stories that should wait. The list says so when a Story that goes along needs one that stays behind.
 4. Read what the first ticket will say, and press **Make 12 tickets**.
 
-Each ticket holds the text of the Story with its checks as a list, its open questions, its source in the prototype and a link back. It gets the usual hours from the [estimate](estimates.md) when there is one, never an amount, and it waits on the tickets it depends on. It starts in the first status and nobody is assigned, because assigning can start an agent.
+Each ticket holds the text of the Story with its checks as a list, its open questions, its source in the prototype and a link back. It gets the usual hours from the [estimate](estimates.md) when there is one, never an amount, and it waits on the tickets it depends on directly. What follows through another ticket is left out, so the links stay readable. It starts in the first status and nobody is assigned, because assigning can start an agent.
 
 A Story never gets a second ticket. When ClickUp stops halfway, press the button again and Unfold goes on with the rest. A Story that changes later says **Changed since its ticket**; the ticket itself stays as it is. When you removed the tickets in ClickUp, **Start over** lets every Story get a new one.
 

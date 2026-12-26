@@ -270,5 +270,6 @@
 .refine-ticket-name { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
 .refine-ticket-name label { cursor: pointer; }
 .refine-ticket-text { overflow-wrap: anywhere; }
+.refine-ticket-busy { position: sticky; top: calc(var(--topbar-height) + var(--space-2)); z-index: 2; box-shadow: 0 calc(-1 * var(--space-3)) 0 var(--bg-canvas); scroll-margin-top: calc(var(--topbar-height) + var(--space-2)); }
 .refine-ticket-go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .refine-ticket-go > p { margin: 0; }

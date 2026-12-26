@@ -1,5 +1,5 @@
 import { api } from '../core/api.js';
-import { notify } from '../core/dom.js';
+import { $, notify } from '../core/dom.js';
 import { epicHelps, toMake } from '../core/refine-tickets.js';
 import { confirmAction } from './dialogs.js';
 
@@ -8,7 +8,7 @@ const mostWaits = 6;
 const pause = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
 /** What the Tickets step holds before anything is chosen. */
-export const noTickets = () => ({ providers: null, error: '', provider: '', project: '', steps: [], shape: null, type: '', values: {}, unfolded: new Set(), epicInTitle: true, off: new Set(), hours: {}, busy: false, waiting: false, failure: '', unlinked: false, of: 0 });
+export const noTickets = () => ({ providers: null, error: '', provider: '', project: '', steps: [], shape: null, type: '', values: {}, unfolded: new Set(), epicInTitle: true, off: new Set(), hours: {}, busy: false, waiting: false, failure: '', unlinked: false, of: 0, links: null });
 
 /** The Tickets step of Refine: choosing where approved Stories go, what every ticket starts with, and making them. `page` holds the state of the whole page, `show` draws it and `take` shows a changed Refinement. */
 export function ticketsStep({ page, path, visible, show, take }) {
@@ -70,13 +70,14 @@ export function ticketsStep({ page, path, visible, show, take }) {
     const stories = toMake(page.refinement, tickets.off);
     const { provider, project, type, values, epicInTitle } = tickets;
     const all = stories.length ? stories : page.refinement.board.tickets.map(ticket => ticket.storyId);
-    Object.assign(tickets, { busy: true, failure: '', waiting: false, unlinked: false, of: stories.length });
+    Object.assign(tickets, { busy: true, failure: '', waiting: false, unlinked: false, of: stories.length, links: null });
     show();
+    $('.refine-ticket-busy')?.scrollIntoView({ block: 'start' });
     let waits = 0;
     for (let left = 1; left;) {
       try {
         const answer = await api(path(id, '/board'), { method: 'POST', body: JSON.stringify({ provider, project, type, values, epicInTitle, stories: all }) });
-        left = answer.left; waits = 0; tickets.waiting = false;
+        left = answer.left; waits = 0; Object.assign(tickets, { waiting: false, links: answer.links });
         if (still(tickets, id)) take(answer.refinement);
       } catch (error) {
         if (error.code === 'task_rate_limited' && waits < mostWaits) { waits += 1; tickets.waiting = true; if (still(tickets, id)) show(); await pause(patience); continue; }

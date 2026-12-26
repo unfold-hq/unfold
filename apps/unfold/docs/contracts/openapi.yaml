@@ -2877,7 +2877,7 @@ paths:
           description: 'How far it is'
           content:
             application/json:
-              schema: { type: object, required: [refinement, made, left], properties: { refinement: { $ref: '#/components/schemas/Refinement' }, made: { type: integer }, left: { type: integer } } }
+              schema: { type: object, required: [refinement, made, left, links], properties: { refinement: { $ref: '#/components/schemas/Refinement' }, made: { type: integer }, left: { type: integer }, links: { type: object, description: 'The waits between the tickets that are there: how many are set and how many there will be. Only direct ones count.', required: [set, of], properties: { set: { type: integer }, of: { type: integer } } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }

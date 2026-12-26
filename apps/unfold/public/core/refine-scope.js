@@ -51,6 +51,19 @@ export function titled(refinement) {
   return { ...refinement, stories: refinement.stories.map(story => ({ ...story, title: named(story.title), role: named(story.role), want: named(story.want), soThat: named(story.soThat), value: { ...story.value, outcome: named(story.value.outcome) }, acceptance: story.acceptance.map(named), outOfScope: story.outOfScope.map(named) })) };
 }
 
+/** What each Story waits on directly, in the order of `ordered`: a Story that another one it waits on waits for already is left out, and so is one that is not in `ordered` or stands later. */
+export function directWaits(ordered) {
+  const place = new Map(ordered.map((story, index) => [story.id, index]));
+  const before = new Map();
+  const waits = new Map();
+  for (const story of ordered) {
+    const earlier = [...new Set(story.dependsOn)].filter(id => place.has(id) && place.get(id) < place.get(story.id)).sort((a, b) => place.get(a) - place.get(b));
+    before.set(story.id, new Set(earlier.flatMap(id => [id, ...before.get(id)])));
+    waits.set(story.id, earlier.filter(id => !earlier.some(other => before.get(other).has(id))));
+  }
+  return waits;
+}
+
 /** Puts Stories in the order they can be built in: each after the Stories it depends on, otherwise in the order they stand. A circle is broken at the Story that stands first. */
 export function buildOrdered(stories) {
   const waiting = [...stories];
