@@ -315,6 +315,15 @@ test('a budget below the amount to agree to is refused, and says how many projec
   assert.ok(Math.abs(tight.budget!.holds - 0.5) < 0.001);
   assert.equal(wide.readiness.say, 'agree');
   assert.ok(wide.budget!.holds >= 0.8);
+  assert.equal(tight.budget!.past, null);
+});
+
+test('a budget is weighed against the same finished projects as the amount to agree to', () => {
+  const past = [0.8, 0.95, 1.2, 9], within = (budgetCents: number) => estimate(sheet(twenty), calibration, terms({ budgetCents }), past);
+  const { amountCents: { expected }, safe } = within(1);
+  assert.deepEqual(within(1).budget!.past, { within: 0, of: 4 });
+  assert.deepEqual(within(expected).budget!.past, { within: 2, of: 4 });
+  assert.deepEqual(within(safe!.amountCents).budget!.past, safe!.past);
 });
 
 const pace = { hoursPerWeek: 10, spread: 0.4, projects: 5 };

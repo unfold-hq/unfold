@@ -79,7 +79,12 @@ function riskBar({ amountCents, parts }, waiting) {
 }
 
 const pastText = past => past ? `On ${past.within} of your ${plural(past.of, 'finished project')} this would have been enough.` : 'About eight in ten comparable projects are meant to stay inside it.';
-const budgetText = ({ amountCents, holds }) => `If you agree to ${amount(amountCents)}, ${tenths(holds)} comparable projects would cost less.`;
+/** How far the client's budget reaches. Few projects can be enough for both amounts, so it always says how much room the lower one gives up. */
+function budgetText({ amountCents, holds, past }, safe) {
+  if (!past) return `If you agree to ${amount(amountCents)}, ${tenths(holds)} comparable projects would cost less.`;
+  const less = safe.amountCents - amountCents, on = past.within ? past.within === past.of ? `all ${past.of}` : past.within : 'none';
+  return `With ${amount(amountCents)} it would have been enough on ${on} of them${less > 0 && past.within === safe.past?.within ? ' too' : ''}${less > 0 ? `, with ${amount(less)} less room for what turns out differently` : ''}.`;
+}
 
 /** Every reason not to agree yet, because a budget and a deadline can both be missed. */
 function verdicts({ readiness: { say }, safe, budget, timeline }) {
@@ -107,7 +112,7 @@ function decision(model, titles) {
   const risky = made.readiness.say === 'find_out_first';
   const named = offer.amountCents && offer.amountCents.low === offer.amountCents.high;
   const figures = `<div class="estimate-figure"><p class="overline">${named ? 'The amount to agree to' : 'What it will probably cost'}</p><p class="estimate-amount">${sum(offer)}</p>${model.was ? wasNote(sum(model.was.offer), sum(offer)) : ''}${offer.amountCents ? `<p class="meta">Expected ${amount(made.amountCents.expected)}, at ${amount(rateCents)} an hour${payback ? ` · earned back in ${months(payback)}` : ''}</p>` : ''}</div>${timeline ? `<div class="estimate-figure"><p class="overline">The time to agree to</p><p class="estimate-amount">${timeline.endsOn ? day(timeline.endsOn) : plural(timeline.weeks, 'week')}</p>${model.was ? wasNote(endOf(model.was), endOf(model.amount)) : ''}<p class="meta">${timeline.endsOn ? `${plural(timeline.weeks, 'week')}. ` : ''}Expected ${timeline.expectedOn ? day(timeline.expectedOn) : plural(timeline.expectedWeeks, 'week')} at ${decimal(timeline.hoursPerWeek, 0)} building hours a week${timeline.paceBy === 'history' ? ', as earlier projects got' : ''}</p></div>` : ''}`;
-  const lead = safe ? `<p>${risky ? `With every risk in it, it would be ${amount(safe.amountCents)}. ` : ''}That covers ${hoursText(safe.amountCents / rateCents)}, and we expect ${hoursText(made.hours.expected)}.${onTopText(safe)} ${pastText(safe.past)}${made.budget ? ` ${budgetText(made.budget)}` : ''}</p>${riskBar(safe, made.open.length)}` : '';
+  const lead = safe ? `<p>${risky ? `With every risk in it, it would be ${amount(safe.amountCents)}. ` : ''}That covers ${hoursText(safe.amountCents / rateCents)}, and we expect ${hoursText(made.hours.expected)}.${onTopText(safe)} ${pastText(safe.past)}${made.budget ? ` ${budgetText(made.budget, safe)}` : ''}</p>${riskBar(safe, made.open.length)}` : '';
   return `<div class="estimate-total" aria-live="polite"><div class="estimate-verdicts">${verdicts(made)}</div><div class="estimate-figures">${figures}</div>${timeline ? waysOut(timeline, epics) : ''}${lead}${made.done.of ? doneText(made.done, titles, model.refinement.language) : ''}<div class="refine-tools-end">${button({ label: 'See what the client sees', icon: 'eye', action: 'estimate-side' })}${button({ label: 'Copy for the client', icon: 'copy', action: 'estimate-copy' })}${offer.amountCents && safe ? button({ label: named ? 'Give the client a range' : 'Give the client one amount', action: 'estimate-as', data: { as: named ? 'range' : 'amount' } }) : ''}</div></div>`;
 }
 

@@ -164,3 +164,12 @@ test('screens that give the same share one line for the client', () => {
   const { offer } = model({}, { parts: [{ title: 'Panden', outcome: 'Op orde', from: 1, to: 2, screens }] }).amount;
   assert.match(offerText(offer, null, 'nl'), /  Installaties en Installatie: Alles van een pand/);
 });
+
+test('a budget is proven on the same finished projects, and without them in ten comparable ones', () => {
+  const budget = { amountCents: 250_000, holds: 0.7 };
+  assert.match(estimatePage(model({ budget: { ...budget, past: { within: 5, of: 7 } } })), /With [^<]*2.500 it would have been enough on 5 of them, with [^<]*500 less room for what turns out differently\./);
+  assert.match(estimatePage(model({ budget: { ...budget, past: { within: 6, of: 7 } } })), /enough on 6 of them too, with/);
+  assert.match(estimatePage(model({ budget: { ...budget, amountCents: 350_000, past: { within: 7, of: 7 } } })), /enough on all 7 of them\./);
+  assert.match(estimatePage(model({ budget: { ...budget, past: { within: 0, of: 7 } } })), /enough on none of them/);
+  assert.match(estimatePage(model({ budget: { ...budget, past: null } })), /about 7 in 10 comparable projects/);
+});
