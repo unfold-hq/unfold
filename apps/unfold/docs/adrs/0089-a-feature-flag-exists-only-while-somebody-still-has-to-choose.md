@@ -70,3 +70,8 @@ This changes the parts of [ADR 0059](0059-the-identity-provider-provisions-and-d
 
 * Good, because nothing disappears.
 * Bad, because both paths stay to be tested and described.
+
+## More Information
+
+* The flags that stay, and how to set them: [Feature flags](../operations/feature-flags.md).
+* The registry the checks read: `src/flag-registry.json`, checked by `test/flags.test.ts`.
