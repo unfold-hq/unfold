@@ -9,7 +9,7 @@ import { andList } from './setup.js';
 const checkAgain = button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'forge-reload' });
 
 /** The state of a Connect GitHub or Connect GitLab page before anything is read. */
-export const freshForge = (kind = '') => ({ kind, data: null, error: '', busy: '', busySince: 0, formError: '', way: '', group: '', another: false, replacing: '', approval: null, approvalRefused: '', approved: null, oneGroup: false, query: '', warnings: [], refused: [], left: [], inUse: '' });
+export const freshForge = (kind = '') => ({ kind, data: null, error: '', busy: '', busySince: 0, formError: '', way: '', group: '', another: false, replacing: '', approval: null, approvalRefused: '', approved: null, scope: '', chosen: [], query: '', warnings: [], refused: [], left: [], inUse: '', progress: '' });
 
 /** Every connection the page shows: the ones Ploeg holds, then the ones Unfold still remembers and Ploeg no longer has. */
 export function connectionsOf(data) {
@@ -22,7 +22,12 @@ const works = connection => connection.state === 'active';
 const accountOf = connection => connection.account || connection.id;
 /** The GitLab group a connection was made for, or '' when nobody recorded it. */
 export const groupOf = (data, connection) => data.accounts.find(entry => entry.connection === connection.id)?.group ?? '';
-const nameOf = (data, connection) => groupOf(data, connection) || accountOf(connection);
+/** The one repository a GitLab connection was made for, or '' when it reaches more. */
+export const repositoryOf = (data, connection) => data.accounts.find(entry => entry.connection === connection.id)?.repository ?? '';
+const reachOf = (data, connection) => repositoryOf(data, connection) || groupOf(data, connection);
+const nameOf = (data, connection) => reachOf(data, connection) || accountOf(connection);
+/** What an approval connects: repositories one by one, everything its person owns, or one group. */
+export const scopeOf = view => view.scope || (view.data.perRepository ? 'repositories' : 'everything');
 
 const formError = view => view.formError ? `<p class="field-error" id="forge-error" role="alert">${escape(view.formError)}</p>` : '';
 const describedBy = (view, hint) => `aria-describedby="${hint}${view.formError ? ' forge-error' : ''}"${view.formError ? ' aria-invalid="true"' : ''}`;
@@ -50,34 +55,62 @@ export const approvalKey = connection => `gitlab-connection:${connection ?? ''}`
 const searchFrom = 9;
 const shownAtOnce = 50;
 
+const approveAgain = ({ connection }) => button({ label: 'Approve as someone else', size: 'sm', variant: 'ghost', action: 'forge-approve', data: connection ? { connection } : {} });
+const named = (entries, query) => entries.filter(({ path, name = '' }) => `${path} ${name}`.toLowerCase().includes(query.trim().toLowerCase()));
+const findField = (label, query) => `<div class="field"><label class="field-label" for="forge-group-query">${label}</label><input id="forge-group-query" type="search" data-forge-query autocomplete="off" spellcheck="false" value="${escape(query)}"></div>`;
+const beyondShown = found => found.length > shownAtOnce ? `<p class="field-hint">Showing ${shownAtOnce} of ${found.length}. Type part of a name to find the others.</p>` : '';
+
+function repositoryCheck({ path, own, shared }, chosen) {
+  const note = own ? 'Connected' : shared ? 'Agents work here through a shared account' : '';
+  const inside = `<span class="scope-name">${escape(path)}</span>${note ? `<span class="scope-note">${note}</span>` : ''}`;
+  return own ? `<li><span class="scope-row" data-added>${icon('check')}${inside}</span></li>`
+    : `<li><label class="scope-row"><input type="checkbox" data-forge-repository value="${escape(path)}"${chosen.includes(path) ? ' checked' : ''}>${inside}</label></li>`;
+}
+
+/** The repositories among `found` that a person can still give an account of its own, by their paths. */
+export const choosable = (approved, query) => named(approved.repositories, query).filter(({ own }) => !own).map(({ path }) => path);
+
+function repositoryChoice({ approved, chosen, query }) {
+  const { repositories, login } = approved;
+  if (!repositories.length) return `<p><strong>${escape(login)}</strong> is not a Maintainer of a GitLab repository. Ask a Maintainer to approve Unfold, or make a repository first.</p>${approveAgain(approved)}`;
+  const found = named(repositories, query);
+  const open = choosable(approved, query);
+  const all = open.length > 1 ? button({ id: 'forge-choose-all', label: open.every(path => chosen.includes(path)) ? 'Choose none' : query.trim() ? `Choose these ${open.length}` : `Choose all ${open.length}`, size: 'sm', variant: 'ghost', action: 'forge-choose-all' }) : '';
+  const rows = found.slice(0, shownAtOnce).map(entry => repositoryCheck(entry, chosen)).join('');
+  const count = chosen.length;
+  const submit = button({ id: 'forge-repositories-connect', type: 'submit', label: count ? `Connect ${count} ${count === 1 ? 'repository' : 'repositories'}` : 'Connect', variant: 'primary', disabled: !count });
+  return `<p id="forge-repositories-ask">Choose the repositories agents may work in. Each gets a GitLab account of its own that reaches nothing else.</p>${repositories.length >= searchFrom ? findField('Find a repository', query) : ''}<form data-form="forge-repositories" class="connect-form"><div class="scope-picker" role="group" aria-labelledby="forge-repositories-ask">${rows ? `<ul class="scope-list" id="forge-choices">${rows}</ul>` : `<p class="scope-empty">No repository has “${escape(query.trim())}” in its name.</p>`}</div>${beyondShown(found)}<div class="connect-actions">${submit}${all}</div></form><p class="field-hint">You approved as ${escape(login)}.</p>${approveAgain(approved)}`;
+}
+
 function groupChoice({ approved, query }) {
-  const again = button({ label: 'Approve as someone else', size: 'sm', variant: 'ghost', action: 'forge-approve', data: approved.connection ? { connection: approved.connection } : {} });
+  const again = approveAgain(approved);
   if (!approved.groups.length) return `<p><strong>${escape(approved.login)}</strong> is not an Owner of a top-level GitLab group. Ask an Owner to approve Unfold, or make a group first.</p>${again}`;
-  const wanted = query.trim().toLowerCase();
-  const found = approved.groups.filter(({ path, name }) => `${path} ${name}`.toLowerCase().includes(wanted));
-  const search = approved.groups.length >= searchFrom ? `<div class="field"><label class="field-label" for="forge-group-query">Find a group</label><input id="forge-group-query" type="search" data-forge-query autocomplete="off" spellcheck="false" value="${escape(query)}"></div>` : '';
+  const found = named(approved.groups, query);
+  const search = approved.groups.length >= searchFrom ? findField('Find a group', query) : '';
   const rows = found.slice(0, shownAtOnce).map(({ path }) => `<li><button type="button" class="scope-row" data-action="forge-group" data-group="${escape(path)}">${icon('folder')}<span class="scope-name">${escape(path)}</span></button></li>`).join('');
-  const more = found.length > shownAtOnce ? `<p class="field-hint">Showing ${shownAtOnce} of ${found.length}. Type part of a name to find the others.</p>` : '';
-  return `<p>Choose the group agents work in. They reach only the repositories in it.</p>${search}<div class="scope-picker">${rows ? `<ul class="scope-list" id="forge-groups">${rows}</ul>` : `<p class="scope-empty">No group has “${escape(query.trim())}” in its name.</p>`}</div>${more}<p class="field-hint">You approved as ${escape(approved.login)}.</p>${again}`;
+  return `<p>Choose the group agents work in. They reach only the repositories in it.</p>${search}<div class="scope-picker">${rows ? `<ul class="scope-list" id="forge-groups">${rows}</ul>` : `<p class="scope-empty">No group has “${escape(query.trim())}” in its name.</p>`}</div>${beyondShown(found)}<p class="field-hint">You approved as ${escape(approved.login)}.</p>${again}`;
 }
 
 function approvalWords(view, repairing) {
-  if (repairing) return { ask: `Approve Unfold in GitLab as an Owner of ${escape(groupOf(view.data, repairing) || 'your group')}. There is nothing to copy or paste.`, what: `Unfold uses your approval once, to make a new token for <strong>${escape(accountOf(repairing))}</strong>, its own GitLab account. Then it withdraws the approval. Agents never work as you.` };
-  if (view.oneGroup) return { ask: 'Approve Unfold in GitLab as an Owner. Then you choose the group it may reach.', what: 'Unfold uses your approval once, to make a GitLab account of its own that is Maintainer of that group. Then it withdraws the approval. Agents never work as you.' };
+  const own = repairing && repositoryOf(view.data, repairing);
+  if (repairing) return { ask: own ? `Approve Unfold in GitLab as a Maintainer of ${escape(own)}. There is nothing to copy or paste.` : `Approve Unfold in GitLab as an Owner of ${escape(groupOf(view.data, repairing) || 'your group')}. There is nothing to copy or paste.`, what: `Unfold uses your approval once, to make a new token for <strong>${escape(accountOf(repairing))}</strong>, its own GitLab account. Then it withdraws the approval. Agents never work as you.` };
+  if (scopeOf(view) === 'repositories') return { ask: 'Approve Unfold in GitLab, then choose the repositories agents may work in. There is nothing to copy or paste.', what: 'Unfold uses your approval once, to make a GitLab account of its own in each repository you choose. That account reaches only that repository. Then Unfold withdraws the approval. Agents never work as you.' };
+  if (scopeOf(view) === 'group') return { ask: 'Approve Unfold in GitLab as an Owner. Then you choose the group it may reach.', what: 'Unfold uses your approval once, to make a GitLab account of its own that is Maintainer of that group. Then it withdraws the approval. Agents never work as you.' };
   return { ask: 'Approve Unfold in GitLab once, as an Owner. It then reaches every group you own, and there is nothing to copy or paste.', what: 'Unfold uses your approval once, to make a GitLab account of its own that is Maintainer of your groups. Then it withdraws the approval.' };
 }
 
+const scopes = { repositories: 'Choose repositories', everything: 'Connect everything I own', group: 'Connect one group only' };
 const agentsReach = 'Agents only work in repositories you add to a project. Each one gets a token for that one repository, which stops when its work ends.';
 
 function gitlabApproval(view, { repairing, other }) {
-  if (view.busy === 'connect') return waitNote(repairing ? `GitLab gives Unfold’s account in ${view.group} a new token.` : `GitLab gives Unfold an account in ${view.group || 'your groups'}.`, view.busySince);
+  if (view.busy === 'connect') return waitNote(view.progress || (repairing ? `GitLab gives Unfold’s account in ${view.group} a new token.` : `GitLab gives Unfold an account in ${view.group || 'your groups'}.`), view.busySince);
   if (view.approval) return approvalMarkup(view.approval, { action: 'forge-approve-cancel' });
-  if (view.approved) return `${formError(view)}${groupChoice(view)}`;
+  if (view.approved) return `${formError(view)}${view.approved.scope === 'repositories' ? repositoryChoice(view) : groupChoice(view)}`;
   const { ask, what } = approvalWords(view, repairing);
   const about = disclosure({ summary: 'What may Unfold do then?', plain: true, body: `<p>${agentsReach}</p><p>${what}</p>` });
-  const narrower = repairing ? '' : button({ id: 'forge-one-group', label: view.oneGroup ? 'Connect everything I own' : 'Connect one group only', size: 'sm', variant: 'ghost', action: 'forge-one-group' });
+  const others = repairing ? '' : Object.entries(scopes).filter(([scope]) => scope !== scopeOf(view) && (scope !== 'repositories' || view.data.perRepository)).map(([scope, label]) => button({ id: `forge-scope-${scope}`, label, size: 'sm', variant: 'ghost', action: 'forge-scope', data: { scope } })).join('');
   const byHand = other ? button({ id: 'forge-way', label: 'I already have a service account', size: 'sm', variant: 'ghost', action: 'forge-way', data: { way: other.method } }) : '';
-  const ways = narrower || byHand ? disclosure({ id: 'forge-ways', summary: 'Other ways to connect', plain: true, body: `<div class="connect-actions">${narrower}${byHand}</div>` }) : '';
+  const ways = others || byHand ? disclosure({ id: 'forge-ways', summary: 'Other ways to connect', plain: true, body: `<div class="connect-actions">${others}${byHand}</div>` }) : '';
   return `<p>${ask}</p>${formError(view)}${button({ id: 'forge-approve', label: 'Continue to GitLab', variant: 'primary', action: 'forge-approve', data: repairing ? { connection: repairing.id } : {} })}${about}${ways}`;
 }
 
@@ -202,18 +235,32 @@ function whatNext(view) {
   return callout({ tone: 'success', title: `${forges[view.kind].name} is connected`, body: '<p>Make a project to choose the repository agents work in.</p>', actions: button({ id: 'forge-project', label: 'New project', size: 'sm', variant: 'primary', href: '#projects/new' }) });
 }
 
+/** The repositories of projects that agents reach through `connection`. */
+export const addedThrough = (data, connection) => data.repositories.filter(entry => entry.connection === connection.id);
+
+function narrowing(view) {
+  const { data } = view;
+  if (!data.perRepository || !data.approval || view.approvalRefused || view.another || data.addressRefused || data.offered === false) return '';
+  const wide = data.connections.filter(connection => works(connection) && connection.source === 'runtime' && !repositoryOf(data, connection));
+  const sharing = wide.flatMap(connection => addedThrough(data, connection));
+  if (sharing.length) return callout({ tone: 'neutral', title: 'Give each repository its own account', body: `<p>Agents reach ${escape(andList(sharing.map(({ repository }) => repository)))} through an account that can reach more than that. With an account of its own, a repository stays apart from the rest. Work that is going on continues.</p>`, actions: button({ id: 'forge-narrow', label: 'Continue to GitLab', size: 'sm', action: 'forge-narrow' }) });
+  const moved = data.accounts.some(({ repository }) => repository);
+  return moved ? wide.map(connection => callout({ tone: 'neutral', title: `No repository uses the account for ${nameOf(data, connection)} any more`, body: '<p>Your repositories have accounts of their own. Disconnect this one, unless you want to add more repositories through it.</p>', actions: button({ label: 'Disconnect', ariaLabel: `Disconnect ${nameOf(data, connection)}`, size: 'sm', action: 'forge-disconnect', data: { connection: connection.id } }) })).join('') : '';
+}
+
 function accountLine(view, connection) {
   const forge = forges[view.kind];
   if (!view.data.manage || connection.state === 'removed') return '';
-  const group = groupOf(view.data, connection);
-  const label = `<p>${group ? 'Connected to' : works(connection) ? forge.connected : 'Account'} <strong>${escape(group || accountOf(connection))}</strong></p>`;
+  const reach = reachOf(view.data, connection);
+  if (repositoryOf(view.data, connection) && addedThrough(view.data, connection).length) return '';
+  const label = `<p>${reach ? 'Connected to' : works(connection) ? forge.connected : 'Account'} <strong>${escape(reach || accountOf(connection))}</strong></p>`;
   if (connection.source === 'static') return `<div class="connect-account">${label}${badge({ tone: 'neutral', label: 'Set by the installation', size: 'sm' })}</div>`;
   const replacing = works(connection) && view.replacing === connection.id ? `<div class="connect-replace connect-body">${gitlabForm(view, { submit: 'Save the token', repairing: connection })}</div>` : '';
   return `<div class="connect-account">${label}${works(connection) ? forge.change(view, connection) : ''}${button({ label: 'Disconnect', size: 'sm', variant: 'ghost', action: 'forge-disconnect', data: { connection: connection.id } })}${replacing}</div>`;
 }
 
 const leftBehind = {
-  service_account: id => `The account ${id} is still in your GitLab group. Remove it there under Settings, Service accounts, if nothing else uses it.`,
+  service_account: id => `The account ${id} is still in GitLab. Remove it there under Settings, Service accounts, if nothing else uses it.`,
   token: id => `The token ${id} still works. Revoke it in GitLab under Access tokens.`,
   webhook: id => `The project webhook ${id} is still there. Remove it under the project’s Settings, Webhooks.`,
   installation: () => 'Unfold is still installed on GitHub. Uninstall it there under Settings, GitHub Apps.',
@@ -269,5 +316,5 @@ export function forgeMarkup(view) {
   const back = view.approval || view.busy ? '' : `<div class="connect-actions">${button({ label: 'Cancel', action: 'forge-another' })}</div>`;
   const another = view.another ? `${card('forge-connect-title', forge.another, forge.form(view))}${back}` : '';
   const more = !shut && !view.another && !data.addressRefused && data.connections.length ? `<div class="connect-account">${button({ id: 'forge-another', label: forge.another, icon: 'plus', size: 'sm', variant: 'ghost', action: 'forge-another' })}</div>` : '';
-  return `${aftermath(view)}${connections.map(connection => brokenConnection(view, connection)).join('')}${whatNext(view)}${repositoriesCard(view)}${another}${connections.map(connection => accountLine(view, connection)).join('')}${more}`;
+  return `${aftermath(view)}${connections.map(connection => brokenConnection(view, connection)).join('')}${whatNext(view)}${narrowing(view)}${repositoriesCard(view)}${another}${connections.map(connection => accountLine(view, connection)).join('')}${more}`;
 }

@@ -27,8 +27,8 @@ export type TargetOutcome = {
 };
 /** Whether an installation that already pushes to another forge blocks this one, and the Ploeg record and release that lift it. */
 export type SecondForge = { forges: string[]; unread: boolean; waitsFor: { record: string; release: string | null } } | null;
-/** An Integration Account Unfold stored for a forge connection made from the screen: the Ploeg connection id and the state Ploeg last reported. */
-export type ForgeAccount = { id: string; connection: string; account: string | null; group?: string; state: string; createdAt: string; createdBy: string };
+/** An Integration Account Unfold stored for a forge connection made from the screen: the Ploeg connection id, the group or the one repository it was made for, and the state Ploeg last reported. */
+export type ForgeAccount = { id: string; connection: string; account: string | null; group?: string; repository?: string; state: string; createdAt: string; createdBy: string };
 /** A repository of this forge people added from the screen, by its path on the forge, and the Ploeg connection it goes through. */
 export type AddedRepository = { id: string; repository: string; connection: string };
 /** One thing Ploeg left at the forge when it removed a connection (Ploeg ADR-0195 `leftAtVendor`), such as a service account, a token it could not revoke or an App installation. */
@@ -43,7 +43,7 @@ export type GithubOverview = {
 };
 
 type PloegCalls = {
-  operatorCall(user: User, path: string, options?: { method?: 'GET' | 'POST' | 'DELETE'; body?: unknown; slow?: boolean }): Promise<Record<string, unknown> | null>;
+  operatorCall(user: User, path: string, options?: { method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; body?: unknown; slow?: boolean; ifMatch?: string }): Promise<Record<string, unknown> | null>;
   connections(user: User, fresh?: boolean): Promise<PloegConnections>;
   isDemo: boolean;
 };
@@ -61,6 +61,7 @@ type Repositories = {
   admitRegistration(user: User, url: string): void;
   register(user: User, input: { url: string; baseBranch: string; integrationAccount?: string }, registration: PloegRegistration): PublicRepository;
   remove(user: User, id: string, usedBy: (id: string) => string[]): void;
+  reachThrough(user: User, id: string, connection: string, integrationAccount?: string): void;
   repositories(): { id: string; key: string; url: string; tenant: string; name: string; ploeg?: PloegRegistration }[];
 };
 type StateStore = { getSecret<T>(id: string): T | undefined; setSecret(id: string, value: unknown): void };
@@ -418,9 +419,9 @@ export class ForgeConnections {
 
   protected accounts(): ForgeAccount[] {
     return (this.options.db.prepare("SELECT body FROM integration_accounts WHERE tenant=? AND role='forge' AND provider=? ORDER BY created_at, id").all(defaultTenant, this.forge.kind) as { body: string }[])
-      .map(row => JSON.parse(row.body) as { id: string; ploegConnection?: string; account?: string | null; group?: string; state?: string; createdAt: string; createdBy: string })
+      .map(row => JSON.parse(row.body) as { id: string; ploegConnection?: string; account?: string | null; group?: string; repository?: string; state?: string; createdAt: string; createdBy: string })
       .filter(entry => entry.ploegConnection)
-      .map(entry => ({ id: entry.id, connection: entry.ploegConnection!, account: entry.account ?? null, ...(entry.group ? { group: entry.group } : {}), state: entry.state ?? 'unknown', createdAt: entry.createdAt, createdBy: entry.createdBy }));
+      .map(entry => ({ id: entry.id, connection: entry.ploegConnection!, account: entry.account ?? null, ...(entry.group ? { group: entry.group } : {}), ...(entry.repository ? { repository: entry.repository } : {}), state: entry.state ?? 'unknown', createdAt: entry.createdAt, createdBy: entry.createdBy }));
   }
 
   /** Forgets the Integration Account of a connection Ploeg removed, audited as deleted. */
@@ -441,9 +442,9 @@ export class ForgeConnections {
   get kind(): string { return this.forge.kind; }
 
   /** The connections of this forge made from the screen that Ploeg can use now. */
-  async usableConnections(user: User): Promise<{ id: string; account: string }[]> {
+  async usableConnections(user: User): Promise<{ id: string; account: string; repository?: string }[]> {
     const held = this.accounts().length ? await this.held(user) : null;
-    return held && 'connections' in held ? this.liveAccounts(held.connections).filter(entry => entry.state === 'active').map(entry => ({ id: entry.connection, account: entry.account ?? '' })) : [];
+    return held && 'connections' in held ? this.liveAccounts(held.connections).filter(entry => entry.state === 'active').map(entry => ({ id: entry.connection, account: entry.account ?? '', ...(entry.repository ? { repository: entry.repository } : {}) })) : [];
   }
 
   /** This forge as a tool people connect from the screen: how its connections fare in Ploeg now, and the repositories Ploeg registered through them. */
@@ -460,6 +461,23 @@ export class ForgeConnections {
   protected added(): AddedRepository[] {
     const connections = new Set(this.accounts().map(entry => entry.connection));
     return this.options.repositories.repositories().flatMap(entry => entry.tenant === defaultTenant && entry.ploeg && (connections.has(entry.ploeg.connection) || entry.url.startsWith(`${this.forge.origin}/`)) ? [{ id: entry.id, repository: new URL(entry.url).pathname.slice(1), connection: entry.ploeg.connection }] : []);
+  }
+
+  /**
+   * Lets Ploeg reach a repository people added from the screen through another connection of this forge. Ploeg keeps
+   * its target, so the Lists and the work that name it go on. One that goes through `connection` already stays.
+   */
+  protected async moveTo(user: User, id: string, connection: string): Promise<boolean> {
+    const found = this.options.repositories.repositories().find(entry => entry.id === id && entry.ploeg);
+    if (!found || found.ploeg!.connection === connection) return false;
+    const { target } = found.ploeg!;
+    try {
+      const held = this.items((await this.call(user, 'targets')).targets, 1_000).find(entry => entry.key === target && entry.source === 'runtime');
+      if (!held) throw new PloegOperatorRefusal(404, 'unknown_target', 'Ploeg no longer lists this repository.', {});
+      if (held.connection !== connection) await this.options.ploeg.operatorCall(user, `targets/${encodeURIComponent(target)}`, { method: 'PUT', body: { connection }, slow: true, ifMatch: `"${Number(held.revision)}"` });
+    } catch (error) { return this.refuse(user, this.forge.register, error, this.forge.targetWords, { status: 422, code: 'target_refused' }); }
+    this.options.repositories.reachThrough(user, id, connection, this.accountFor(connection));
+    return true;
   }
 
   /**
@@ -510,7 +528,8 @@ export class ForgeConnections {
     const existing = this.accounts().find(entry => entry.connection === connection.id);
     const id = existing?.id ?? `ia-${randomBytes(6).toString('hex')}`;
     const group = data.group ?? existing?.group;
-    const body = { id, tenant: defaultTenant, role: 'forge', provider: this.forge.kind, baseUrl: this.forge.origin, ploegConnection: connection.id, account: connection.account, ...(group ? { group } : {}), state: connection.state, createdAt: existing?.createdAt ?? at, createdBy: existing?.createdBy ?? user.name, updatedAt: at, updatedBy: user.name };
+    const repository = data.repository ?? existing?.repository;
+    const body = { id, tenant: defaultTenant, role: 'forge', provider: this.forge.kind, baseUrl: this.forge.origin, ploegConnection: connection.id, account: connection.account, ...(group ? { group } : {}), ...(repository ? { repository } : {}), state: connection.state, createdAt: existing?.createdAt ?? at, createdBy: existing?.createdBy ?? user.name, updatedAt: at, updatedBy: user.name };
     this.options.db.prepare("INSERT INTO integration_accounts(id,tenant,role,provider,base_url,account_id,created_at,body) VALUES(?,?,'forge',?,?,?,?,?) ON CONFLICT(tenant,provider,base_url,account_id) DO UPDATE SET body=excluded.body ON CONFLICT(id) DO UPDATE SET base_url=excluded.base_url, body=excluded.body").run(id, defaultTenant, body.provider, this.forge.origin, connection.id, body.createdAt, JSON.stringify(body));
     this.options.steps.optedIn(this.forge.connect);
     this.options.audit(user, { action: existing ? 'update' : 'create', type: 'Integration Account', uid: id, name: `${this.forge.name} connection ${connection.id}${connection.account ? ` (${connection.account})` : ''}`, data: { role: 'forge', provider: body.provider, ploegConnection: connection.id, state: connection.state, ...data } });

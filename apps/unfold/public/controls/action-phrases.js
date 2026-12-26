@@ -140,6 +140,7 @@ const phrases = [
   ['POST', 'onboarding/gitlab/approvals', 'asked GitLab for an approval'],
   ['DELETE', `onboarding/gitlab/approvals/${id}`, 'withdrew an approval in GitLab'],
   ['POST', `onboarding/gitlab/approvals/${id}/connections`, 'connected every GitLab group they own'],
+  ['POST', `onboarding/gitlab/approvals/${id}/repositories`, 'gave a GitLab repository an account of its own'],
   ['DELETE', `onboarding/github/connections/${id}`, 'removed a GitHub connection'],
   ['DELETE', `onboarding/gitlab/connections/${id}`, 'removed a GitLab connection'],
   ['POST', `onboarding/${forge}/targets`, 'added a repository'],

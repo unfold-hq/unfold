@@ -56,12 +56,62 @@ test('where GitLab lets an Owner approve Unfold, one press asks for everything t
   assert.deepEqual(buttons(markup), ['Continue to GitLab', 'Connect one group only', 'I already have a service account']);
   assert.match(markup, /reaches every group you own, and there is nothing to copy or paste/);
   assert.match(markup, /Agents only work in repositories you add to a project\. Each one gets a token for that one repository/);
-  const narrow = show('gitlab', approving, { oneGroup: true });
+  const narrow = show('gitlab', approving, { scope: 'group' });
   assert.match(narrow, /Then you choose the group it may reach/);
   assert.ok(buttons(narrow).includes('Connect everything I own'));
   assert.match(markup, /data-action="forge-approve"/);
   assert.doesNotMatch(markup, /<form|type="password"|connect-steps/);
   assert.match(show('gitlab', approving, { way: 'token' }), /Token of that account/, 'someone with their own service account still pastes its token');
+});
+
+const each = { ...approving, perRepository: true };
+const maintained = [{ path: 'acme/shop', own: false, shared: true }, { path: 'acme/site', own: false, shared: false }, { path: 'acme/web', own: true, shared: false }];
+const approvedAs = (repositories, extra = {}) => ({ approved: { id: 'a1', login: 'ada', connection: '', scope: 'repositories', repositories }, ...extra });
+
+test('where each repository can have its own account, that is what the page asks for, and a whole group is another way', () => {
+  const markup = show('gitlab', each);
+  assert.match(markup, /then choose the repositories agents may work in/);
+  assert.deepEqual(buttons(markup), ['Continue to GitLab', 'Connect everything I own', 'Connect one group only', 'I already have a service account']);
+  assert.ok(buttons(show('gitlab', each, { scope: 'group' })).includes('Choose repositories'));
+  assert.ok(!buttons(show('gitlab', approving, { scope: 'group' })).includes('Choose repositories'));
+});
+
+test('after approving, a person ticks repositories; those with an account of their own are done already', () => {
+  const markup = show('gitlab', each, approvedAs(maintained, { chosen: ['acme/shop'] }));
+  assert.deepEqual([...markup.matchAll(/value="(acme[^"]+)"( checked)?/g)].map(([, path, on]) => [path, Boolean(on)]), [['acme/shop', true], ['acme/site', false]]);
+  assert.match(markup, /acme\/web<\/span><span class="scope-note">Connected/);
+  assert.match(markup, /Agents work here through a shared account/);
+  assert.deepEqual(buttons(markup), ['Connect 1 repository', 'Choose all 2', 'Approve as someone else']);
+  assert.ok(buttons(show('gitlab', each, approvedAs(maintained, { chosen: ['acme/shop', 'acme/site'] }))).includes('Choose none'));
+  assert.match(show('gitlab', each, approvedAs(maintained)), /disabled[^>]*>(?:<[^>]*>)*Connect</);
+  assert.match(show('gitlab', each, approvedAs([])), /<strong>ada<\/strong> is not a Maintainer of a GitLab repository/);
+  const many = Array.from({ length: 60 }, (_, index) => ({ path: `acme/r${index}`, own: false, shared: false }));
+  assert.match(show('gitlab', each, approvedAs(many)), /Find a repository[\s\S]*Showing 50 of 60\./);
+  const found = show('gitlab', each, approvedAs(many, { query: 'R59' }));
+  assert.equal(found.match(/data-forge-repository/g).length, 1);
+  assert.match(show('gitlab', each, approvedAs(many, { query: '<b>' })), /No repository has “&lt;b&gt;” in its name/);
+});
+
+test('while repositories are connected the page says which one it is at', () => {
+  assert.match(show('gitlab', each, { busy: 'connect', busySince: Date.now(), progress: 'GitLab gives acme/shop an account of its own, 2 of 3.' }), /acme\/shop an account of its own, 2 of 3/);
+});
+
+test('a repository with its own account is one row, and only a connected one without a project has an account line', () => {
+  const own = { ...each, connections: [connection(), connection({ id: 'c2', account: 'unfold-site' })], accounts: [account({ repository: 'acme/shop' }), account({ id: 'ia-c2', connection: 'c2', repository: 'acme/site' })], repositories: [added('r1', 'acme/shop')] };
+  const markup = show('gitlab', own);
+  assert.doesNotMatch(markup, /Connected to <strong>acme\/shop/);
+  assert.match(markup, /aria-label="Remove acme\/shop"/);
+  assert.match(markup, /Connected to <strong>acme\/site<\/strong>/);
+  assert.match(show('gitlab', { ...own, connections: [connection({ state: 'invalid', invalidReason: 'credential_refused' })] }), /Connect acme\/shop again/);
+});
+
+test('repositories that share an account are offered one of their own, and afterwards the shared one can go', () => {
+  const sharing = { ...each, connections: [connection()], accounts: [account({ group: 'acme' })], repositories: [added('r1', 'acme/shop'), added('r2', 'acme/site')] };
+  assert.match(show('gitlab', sharing), /Give each repository its own account[\s\S]*acme\/shop and acme\/site[\s\S]*data-action="forge-narrow"/);
+  assert.doesNotMatch(show('gitlab', { ...sharing, perRepository: false }), /its own account/);
+  assert.doesNotMatch(show('gitlab', { ...sharing, repositories: [] }), /No repository uses|its own account/);
+  const moved = { ...sharing, connections: [connection(), connection({ id: 'c2' })], accounts: [account({ group: 'acme' }), account({ id: 'ia-c2', connection: 'c2', repository: 'acme/shop' })], repositories: [added('r1', 'acme/shop', { connection: 'c2' })] };
+  assert.match(show('gitlab', moved), /No repository uses the account for acme any more[\s\S]*data-action="forge-disconnect" data-connection="c1"/);
 });
 
 test('while a person approves, the page says what to press there, which code to expect and that it goes on by itself', () => {
@@ -246,7 +296,7 @@ test('what the person must still do at the forge is on the page with a link', ()
   assert.match(warned, /Revoke your token in GitLab now/);
   assert.match(warned, /href="https:\/\/gitlab\.example\/-\/user_settings\/personal_access_tokens"/);
   const left = show('gitlab', {}, { left: [{ kind: 'service_account', id: 'unfold-acme', url: 'https://gitlab.example/groups/acme' }] });
-  assert.match(left, /The account unfold-acme is still in your GitLab group/);
+  assert.match(left, /The account unfold-acme is still in GitLab/);
 });
 
 test('an installation that cannot connect from the screen says who can change that', () => {

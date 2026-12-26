@@ -234,6 +234,14 @@ export class StoredRepositories {
     return this.publicRepository(user, repository);
   }
 
+  /** Records that Ploeg reaches a stored repository through another forge connection now, kept under `integrationAccount`. */
+  reachThrough(user: User, id: string, connection: string, integrationAccount?: string): void {
+    const { integrationAccount: _, ...repository } = this.owned(user, id);
+    if (!repository.ploeg) throw new TaskError(409, 'repository_read_only', 'Ploeg does not reach this repository through a connection made from the screen.');
+    const account = this.forgeAccount(integrationAccount, repository.tenant);
+    this.db.prepare('UPDATE repositories SET integration_account_id=?, body=? WHERE id=?').run(account ?? null, JSON.stringify({ ...repository, ...(account ? { integrationAccount: account } : {}), ploeg: { ...repository.ploeg, connection }, updatedAt: this.access.now(), updatedBy: user.name }), id);
+  }
+
   /** Lets the commits and pull requests of Linked Sessions on a stored repository carry the address of their page, or keeps it out, for an administrator or a Maintainer of it. */
   linkSessions(user: User, id: string, on: boolean): void {
     const { sessionLinks: _, ...repository } = this.reached(user, id);
