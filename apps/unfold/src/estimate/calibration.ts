@@ -168,3 +168,14 @@ export function readFinishedWork(raw: unknown): FinishedWork[] {
     return { title: text(one.title, `${name}.title`), kind: storyKind(one.kind, `${name}.kind`), size: (one.size ?? null) as StorySize | null, group: text(one.group, `${name}.group`), startedAt: text(one.startedAt, `${name}.startedAt`), estimated: number(one.estimated, `${name}.estimated`), spent: number(one.spent, `${name}.spent`) };
   });
 }
+
+/** Reads how a way of estimating did, for a calibration that was measured elsewhere. */
+export function readProof(raw: unknown): { byHistory: Proof; byPerson: Proof } {
+  const value = block(raw, 'proof');
+  const one = (name: 'byHistory' | 'byPerson'): Proof => {
+    const found = block(value[name], `proof.${name}`), tries = number(found.tries, `proof.${name}.tries`, true), inside = number(found.inside, `proof.${name}.inside`);
+    if (inside > tries) throw new Error(`proof.${name}.inside must be at most the number of tries`);
+    return { tries, inside, middleError: number(found.middleError, `proof.${name}.middleError`) };
+  };
+  return { byHistory: one('byHistory'), byPerson: one('byPerson') };
+}

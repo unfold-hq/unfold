@@ -2,7 +2,7 @@ import type { RefinementDesk } from '../refinement/desk.ts';
 import type { StorySheet } from '../refinement/types.ts';
 import { TaskError } from '../task-providers/shared.ts';
 import type { User } from '../types.ts';
-import { measure, readCalibration, readFinishedWork, type Calibration, type Proof } from './calibration.ts';
+import { measure, readCalibration, readFinishedWork, readProof, type Calibration, type Proof } from './calibration.ts';
 import { estimate, offer, paybackMonths, type Estimate, type GivenHours, type Offer, type Terms } from './estimate.ts';
 import type { EstimateStore } from './store.ts';
 
@@ -112,7 +112,7 @@ export class EstimateDesk {
 
   rules(user: User, tenant: string): EstimateRules | null { this.ruled(user, tenant); return this.store.rules(tenant) ?? null; }
 
-  /** Sets how a Tenant estimates. The hours come from `work`, its finished work, which is measured and not kept, or from a `calibration` measured elsewhere. */
+  /** Sets how a Tenant estimates. The hours come from `work`, its finished work, which is measured and not kept, or from a `calibration` measured elsewhere, with its `proof`. */
   setRules(user: User, tenant: string, input: Record<string, unknown>): EstimateRules {
     this.ruled(user, tenant, { change: true });
     const before = this.store.rules(tenant), at = this.now();
@@ -122,7 +122,7 @@ export class EstimateDesk {
     const given = <T>(value: unknown, read: (value: unknown) => T, otherwise: T | undefined, label: string): T => value !== undefined ? read(value) : otherwise ?? invalid(`${label} is missing.`);
     const rules: EstimateRules = {
       calibration: measured ? { ...calibration, surcharges: before?.calibration.surcharges ?? [], perCriterion: before?.calibration.perCriterion ?? null, comparables: before?.calibration.comparables ?? [] } : calibration,
-      proof: measured?.proof ?? (input.calibration === undefined ? before?.proof ?? null : null),
+      proof: measured?.proof ?? (input.proof ? readable(() => readProof(input.proof)) : input.calibration === undefined ? before?.proof ?? null : null),
       rateCents: given(input.rateCents, value => cents(value, 'The hourly rate'), before?.rateCents, 'The hourly rate'),
       roundToCents: given(input.roundToCents, value => cents(value, 'The step to round to'), before?.roundToCents, 'The step to round to'),
       fixed: given(input.fixed, fixedHours, before?.fixed ?? [], 'Fixed hours'),
