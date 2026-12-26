@@ -57,11 +57,13 @@ The choice stands once the material is read. **Read it with … too** has anothe
 
 The page now shows what the prototype is for, its screens, what the screens do not show, and what was set aside because nobody asked for it. Put back what does belong in the first version.
 
-Each question has a proposal. Take it, choose another answer, or keep the question for the client. **Go by our proposal for the rest** takes every one that is left. An important question that waits for the client keeps the Stories that lean on it outside the expected amount.
+Where both the prototype and the conversations have words about the same work, **The prototype next to what was said** shows one quote of each. Press a quote to read it in its place. A button leads to the question about it when there is one.
+
+Each question has a proposal. Take it, choose another answer, or keep the question for the client. A question that changes little stands on one line with its proposal, and **Agree with the smaller ones** settles all of those at once, so the questions that move the amount of work stay open for you. An important question that waits for the client keeps the Stories that lean on it outside the expected amount.
 
 ## Work through the Stories
 
-1. Press **Make the stories**. Each Epic appears when it is written. When one fails, the others stay and you can go on with what is missing.
+1. Press **Make the stories**. The model divides the work, joins Stories that were cut too small, and writes them out. Each Epic appears when it is written. When one fails, the others stay and you can go on with what is missing.
 2. Open a Story. Under **Where this comes from** you read the exact words in the material.
 3. Change the text yourself, or say what is wrong and let the model rewrite it. Either makes a new version.
 4. Approve it, or drop it.
@@ -78,4 +80,8 @@ When you change an answer later, the Stories that lean on it are marked. **Bring
 - **Start work** on an approved Story opens the start of a Work Item with its text.
 - Download the Stories as Markdown or CSV for a tracker.
 
-When Unfold restarts while a model is reading, the page says so and waits for you: nothing is asked again by itself. **Go on reading** asks only about the parts it had not read, as long as you change nothing about the material, the language or what the model should know. The same goes for a reading you stopped or one that failed.
+When Unfold restarts while a model is reading or writing, it goes on by itself and the page says so. It asks only about the parts it had not finished. After three restarts during the same work it stops and waits for you.
+
+When the model is busy, fails or cannot be reached, Unfold asks the same question again after a few seconds, at most twice, before it tells you.
+
+A reading you stopped, or one that failed, waits for you. **Go on reading** asks only about the parts the model had not read, as long as you change nothing about the material, the language or what the model should know.

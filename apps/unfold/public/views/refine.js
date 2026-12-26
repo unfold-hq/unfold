@@ -4,7 +4,7 @@ import { $, clearTyped, download, escape, notify, renderHtml } from '../core/dom
 import { button, callout, skeleton } from '../core/ui.js';
 import { live } from '../core/live.js';
 import { plural } from '../core/format.js';
-import { clientQuestions, epicForm, exportForm, failureNote, fileSheet, isWasteFolder, materialPage, openedStory, packFiles, questionsPage, readyStories, refineList, stepLinks, steps, storiesCsv, storiesMarkdown, storiesPage, storyBrief, storyForm, storyInput, updatedText, workNote } from '../core/refine.js';
+import { clientQuestions, epicForm, epicsOpen, exportForm, failureNote, fileSheet, isWasteFolder, materialPage, openedStory, packFiles, questionsPage, readyStories, refineList, stepLinks, steps, storiesCsv, storiesMarkdown, storiesPage, storyBrief, storyForm, storyInput, updatedText, workNote } from '../core/refine.js';
 import { comparePage } from '../core/refine-compare.js';
 import { estimatePage, typedNumber } from '../core/refine-estimate.js';
 import { offerText } from '../core/refine-proposal.js';
@@ -165,9 +165,17 @@ function parcels(found) {
 }
 
 const nameFrom = found => {
-  const first = found.find(({ path }) => path.includes('/'))?.path.split('/')[0] ?? found.find(({ path }) => /\.zip$/i.test(path))?.path ?? found.find(({ path }) => /\.html?$/i.test(path))?.path ?? found[0].path;
+  const first = found.find(({ path }) => path.includes('/'))?.path.split('/')[0] ?? found.find(({ path }) => /\.zip$/i.test(path))?.path ?? found.find(({ path }) => isPage(path))?.path ?? found[0].path;
   return first.replace(/\.[a-z0-9]{1,5}$/i, '').replace(/[-_]+/g, ' ').replace(/\bindex\b/i, '').trim().slice(0, 120) || 'New prototype';
 };
+const isPage = path => /\.html?$/i.test(path);
+async function titleFrom(found) {
+  const name = nameFrom(found);
+  const page = found.find(({ path }) => isPage(path));
+  if (name !== 'New prototype' || !page) return name;
+  const { title } = new DOMParser().parseFromString(await page.file.text(), 'text/html');
+  return title.replace(/\s+/g, ' ').trim().slice(0, 120) || name;
+}
 const browserLanguage = () => { const code = (navigator.language ?? 'en').slice(0, 2); return ['nl', 'en', 'de', 'fr', 'es'].includes(code) ? code : 'en'; };
 
 async function take(found) {
@@ -179,7 +187,7 @@ async function take(found) {
   const refused = [];
   let { id } = view;
   try {
-    if (!id) ({ refinement: { id } } = await post('/api/refinements', { name: nameFrom(found), language: browserLanguage() }));
+    if (!id) ({ refinement: { id } } = await post('/api/refinements', { name: await titleFrom(found), language: browserLanguage() }));
     for (const [index, parcel] of list.entries()) {
       tell(`Taking in ${parcel.name}${list.length > 1 ? ` · ${index + 1} of ${list.length}` : ''}`);
       try { await sendOne(id, parcel.name, parcel.files ? await packed(parcel.files) : parcel.file); }
@@ -244,7 +252,7 @@ function keepDetail(element) {
   return saving;
 }
 
-const startReading = async () => { await saving; await change(post(address(view.id, '/read'), view.reader && !view.refinement.readAt ? { reader: view.reader } : {})); };
+const startReading = async () => { await saving; await change(post(address(view.id, '/read'), view.reader && !view.refinement.readAt ? { reader: view.reader } : {})); $('#refine-work')?.scrollIntoView({ block: 'center' }); };
 async function readWithOther({ dataset: { reader } }) {
   await saving;
   const { refinement } = await post(address(view.id, '/again'), { reader });
@@ -265,6 +273,20 @@ async function ownAnswer(data, form) {
   clearTyped(form);
   view.open.delete(`change-${data.id}`);
   await change(post(address(view.id, `/questions/${data.id}`), { state: 'answered', answer }));
+}
+function goTo({ dataset: { id } }) {
+  const place = document.getElementById(id);
+  place?.scrollIntoView({ block: 'center' });
+  place?.setAttribute('tabindex', '-1');
+  place?.focus({ preventScroll: true });
+}
+function foldEpics() {
+  const shut = epicsOpen(model());
+  for (const { id } of view.refinement.epics) {
+    view.open[shut ? 'delete' : 'add'](`epic-${id}`);
+    view.open[shut ? 'add' : 'delete'](`epic-${id}-shut`);
+  }
+  renderDetail();
 }
 function changeAnswer({ dataset: { id } }) { view.open.add(`change-${id}`); renderDetail(); $(`#own-${id}`)?.focus(); }
 
@@ -421,7 +443,9 @@ export default {
     'refine-stop': () => change(post(address(view.id, '/stop'))),
     'refine-settle': settle,
     'refine-change-answer': changeAnswer,
-    'refine-assume': () => change(post(address(view.id, '/assume'))),
+    'refine-assume': ({ dataset: { light } }) => change(post(address(view.id, '/assume'), light ? { weight: 'normal' } : {})),
+    'refine-epics': foldEpics,
+    'refine-go': goTo,
     'refine-keep': ({ dataset: { id, keep } }) => change(post(address(view.id, `/aside/${id}`), { keep: Boolean(keep) })),
     'refine-filter': ({ dataset: { id } }) => { view.filter = id; renderDetail(); },
     'refine-decide': decideOne,
