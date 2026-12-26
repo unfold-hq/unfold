@@ -61,7 +61,7 @@ test('with nothing left to settle the estimate gives no advice', () => assert.do
 
 test('the client reads everything in their own language, on the page and in the copied text', () => {
   const offer = {
-    client: 'Bakker', from: 'Bureau Noord', purpose: 'Bonnen raken niet meer kwijt.', core: ['Elke bon komt binnen'], includes: ['Overleg', 'Testen'], startOn: '2027-01-18', endsOn: '2027-03-01', open: ['Welk systeem?'], postponed: [{ what: 'Klantportaal', why: 'Fase twee' }], excludes: ['Hosting'], assumes: [{ ask: 'Wie?', answer: 'Wij' }],
+    client: 'Bakker', from: 'Bureau Noord', purpose: 'Bonnen raken niet meer kwijt.', core: ['Elke bon komt binnen'], includes: ['Overleg', 'Testen'], startOn: '2027-01-18', endsOn: '2027-03-01', open: ['Welk systeem?'], postponed: [{ what: 'Klantportaal', why: 'Fase twee', instead: 'De bon gaat per mail' }], excludes: ['Hosting'], assumes: [{ ask: 'Wie?', answer: 'Wij' }],
     once: [], monthly: [{ name: 'Beheer', cents: 12_550 }], sprints: { count: 3, weeks: 2 }, systems: ['het boekhoudpakket'],
     parts: [{ title: 'Facturen', outcome: 'Gaan vanzelf', from: 1, to: 3, screens: [{ name: 'Overzicht', gives: ['Alle facturen'] }] }], unseen: ['Koppeling met de boekhouding'], mostUnseen: true,
   };
@@ -70,7 +70,7 @@ test('the client reads everything in their own language, on the page and in the 
   const page = estimatePage(shown), text = offerText(shown.amount.offer, null, 'nl'), article = page.slice(page.indexOf('<article'));
   assert.match(article, /week 1 tot 3/);
   for (const said of [article, text]) {
-    for (const part of ['Bakker', 'Van Bureau Noord, ', 'Bonnen raken niet meer kwijt.', 'exclusief btw', 'inclusief overleg en testen', '1 maart 2027', 'binnen 6 weken, met een start op 18 januari 2027', 'Wat je krijgt: 1 scherm', 'Alle facturen', 'waar het meeste werk zit', 'Koppeling met de boekhouding', 'Wat we bewust later doen', 'Fase twee', '3 sprints van 2 weken', 'Beheer', '125,50', 'Toegang tot het boekhoudpakket', 'dan kan de datum opschuiven', 'Wat we van jullie nodig hebben']) assert.ok(said.includes(part), part);
+    for (const part of ['Bakker', 'Van Bureau Noord, ', 'Bonnen raken niet meer kwijt.', 'exclusief btw', 'inclusief overleg en testen', '1 maart 2027', 'binnen 6 weken, met een start op 18 januari 2027', 'Wat je krijgt: 1 scherm', 'Alle facturen', 'waar het meeste werk zit', 'Koppeling met de boekhouding', 'Wat we bewust later doen', 'Fase twee', 'Wat je nu wel krijgt', 'De bon gaat per mail', '3 sprints van 2 weken', 'Beheer', '125,50', 'Toegang tot het boekhoudpakket', 'dan kan de datum opschuiven', 'Wat we van jullie nodig hebben']) assert.ok(said.includes(part), part);
     assert.doesNotMatch(said, /Goes by|Not included|What you|\bto\b/);
   }
 });
