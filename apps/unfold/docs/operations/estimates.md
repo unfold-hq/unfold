@@ -38,16 +38,19 @@ Next to it stands how many of the agency's own finished projects would have stay
 | --- | --- |
 | Too uncertain to agree to yet | More than a quarter of the work waits for an answer, or more than 35% is of a kind the agency finished little of |
 | Not for this budget | The amount to agree to is above the client's budget |
+| Not before the deadline | The date to agree to is after the deadline |
 | Settle a few things before you agree | A question is open, a Story is not approved yet, or somebody's hours are for an older text |
 | You can agree to this amount | None of these |
 
-With the first one it names what to find out first, and the client's side shows a range instead of one amount. A person can still choose either.
+A budget and a deadline can both be missed, and then both show. For a deadline the page gives the ways to still make it: more hours a week, an earlier start, or two steps with what fits before that day. **What to do first** is one list, each entry with what it does to the amount and the time. It also points out a text for the client that names an earlier day than the promised one.
+
+Below the amount stands for how many Stories the agency finished enough comparable work, and for which it did not. With too much uncertainty the client's side shows a range instead of one amount. A person can still choose either.
 
 ## How long it takes
 
 Weeks come from the building hours and how many of those a project gets in a week. A person fills in the hours a week, or Unfold takes the pace of earlier projects. The promised date is the one about eight in ten comparable projects make; the expected date stands next to it.
 
-The weeks between the two are room. The room is spread over the Epics, and each one names the last day a developer has to take it over. Until that day the agency can try another way, such as with agents, without risking the date. With a deadline filled in, the page says when to start, how many hours a week it needs, and which Epics are done before that day.
+The weeks between the two are room. The room is spread over the Epics, and each one names the last day a developer has to take it over. Until that day the agency can try another way, such as with agents, without risking the date. The light part of a line is that room.
 
 A pace measured from the closing dates of tickets is rough, because a ticket is often closed later than it was built.
 
@@ -83,11 +86,23 @@ An administrator sends finished work, the rate and the step an offer is rounded 
 
 `PUT /api/estimate-rules/<tenant>` measures the work and keeps the outcome, not the work itself. It needs at least 60 finished pieces with estimated and spent hours, from at least two groups with 40 pieces outside each, such as clients. `size` may be left out; then size changes nothing. `finishedAt` may be left out too; the pace needs it for three projects of at least ten pieces. Finished work already includes only what was booked on it, so meetings and testing booked elsewhere belong in the surcharges.
 
+`once` and `monthly` hold amounts the agency always asks beside the work, such as setting up and hosting: `[{ "name": "Hosting", "cents": 5000 }]`. The client sees them as they are, and nothing when they are empty. `sprintWeeks` says how long a sprint takes, so the time also reads in sprints. `from` is what the agency calls itself on the document for the client.
+
 A `calibration` measured elsewhere can be sent instead of `work`. That is also how surcharges, hours per acceptance criterion and the comparable pieces a person sees with a Story are set. The [API contract](../contracts/api.md#estimates) lists the fields.
+
+## What can go wrong
+
+The page lists at most five risks, the most expensive first, with what each one does and what to do about it:
+
+- An open question holds an amount and weeks in the promise until somebody answers it. Without an answer the agency builds its own proposal.
+- Large work of a kind the agency finished little of can take that much more.
+- When an outside system is late or does not do what is needed, the work that connects to it stands still.
+
+A measure comes from the material, such as a Story that already looks into a system. Where there is none, the page says to look into it first and how long that usually takes. The amounts overlap, so they are not added up.
 
 ## The document for the client
 
-**See what the client sees** opens the client's side as a proposal in the language of the refinement: a summary, the amount and the date, what the client gets with the screens they know from the prototype, what no screen shows, what comes later and why, what is not included, what it assumes, and which answers the agency still needs. **Save as PDF** prints only that document. **Copy as text** gives the same in plain text.
+**See what the client sees** opens the client's side as a proposal in the language of the refinement, with the client as its title and the agency and the day under it: a summary, the amount and the date, what the client gets with the screens they know from the prototype, what no screen shows, what comes later and why, what is not included, what it assumes, and which answers the agency still needs. **Save as PDF** prints only that document. **Copy as text** gives the same in plain text.
 
 Under each screen stand the outcomes of its approved Stories, not what the prototype does there, because a prototype often shows more than was agreed. An Epic or screen that somebody left out of the amount moves to what comes later. When a Story the goal cannot do without is left out, the summary drops its list, because that would promise too much. Amounts are without VAT, so set the rate without VAT.
 

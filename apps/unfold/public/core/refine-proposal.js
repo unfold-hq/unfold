@@ -6,7 +6,8 @@ const words = {
     fixed: includes => `Eén bedrag voor wat in dit document staat${includes ? `, inclusief ${includes}` : ''}. Wat hierin staat, bouwen we. Wat er niet in staat, is een volgende fase.`,
     range: 'Dit is een bandbreedte, omdat een paar vragen het bedrag nog kunnen veranderen. Met jullie antwoorden wordt het één bedrag.',
     buys: 'Wat je krijgt', screens: count => count === 1 ? '1 scherm' : `${count} schermen`, unseen: 'En daaronder: wat je niet als scherm ziet, maar wel krijgt', unseenMost: 'En daaronder, waar het meeste werk zit: wat je niet als scherm ziet, maar wel krijgt',
-    later: 'Wat we bewust later doen', what: 'Onderdeel', why: 'Waarom niet nu', out: 'Niet inbegrepen', assumes: 'Waar we van uitgaan', open: 'Wat we van jullie nodig hebben', answers: 'Een antwoord op deze vragen:', for: 'Voor',
+    later: 'Wat we bewust later doen', what: 'Onderdeel', why: 'Waarom niet nu', out: 'Niet inbegrepen', assumes: 'Waar we van uitgaan', open: 'Wat we van jullie nodig hebben', answers: 'Een antwoord op deze vragen:', access: system => `Toegang tot ${system}, en iemand die vragen daarover kan beantwoorden.`, late: 'Duurt een antwoord of toegang langer, dan kan de datum opschuiven.', by: 'Van',
+    beside: 'Wat er daarnaast bij komt', once: 'Eenmalig', monthly: 'Per maand', sprint: count => count === 1 ? '1 sprint' : `${count} sprints`, of: 'van',
     ready: 'Klaar op', within: weeks => `binnen ${weeks}`, start: 'met een start op', week: 'week', weeks: 'weken', waits: 'Het bedrag volgt zodra de vragen hieronder beantwoord zijn.', nothing: 'Er is nog niets gekozen.',
     earned: 'Terugverdiend in', month: 'maand', months: 'maanden', basis: 'met wat jullie zelf noemden als opbrengst per jaar', ask: 'Wat vinden jullie daarvan?',
   },
@@ -15,7 +16,8 @@ const words = {
     fixed: includes => `One amount for what is in this document${includes ? `, including ${includes}` : ''}. What is in it, we build. What is not in it is a next phase.`,
     range: 'This is a range, because a few questions can still change the amount. With your answers it becomes one amount.',
     buys: 'What you get', screens: count => count === 1 ? '1 screen' : `${count} screens`, unseen: 'And underneath: what no screen shows, but you do get', unseenMost: 'And underneath, where most of the work is: what no screen shows, but you do get',
-    later: 'What we leave for later on purpose', what: 'Part', why: 'Why not now', out: 'Not included', assumes: 'What we go by', open: 'What we need from you', answers: 'An answer to these questions:', for: 'For',
+    later: 'What we leave for later on purpose', what: 'Part', why: 'Why not now', out: 'Not included', assumes: 'What we go by', open: 'What we need from you', answers: 'An answer to these questions:', access: system => `Access to ${system}, and somebody who can answer questions about it.`, late: 'When an answer or access takes longer, the date can move.', by: 'By',
+    beside: 'What comes beside it', once: 'Once', monthly: 'Every month', sprint: count => count === 1 ? '1 sprint' : `${count} sprints`, of: 'of',
     ready: 'Done by', within: weeks => `within ${weeks}`, start: 'starting on', week: 'week', weeks: 'weeks', waits: 'The amount follows once the questions below are answered.', nothing: 'Nothing is chosen yet.',
     earned: 'Earned back in', month: 'month', months: 'months', basis: 'from what you said it brings in per year', ask: 'What do you think?',
   },
@@ -23,17 +25,19 @@ const words = {
 
 /** The same proposal in the client's language, so the page and the text to copy cannot say something different. */
 function proposal(offer, payback, language) {
-  const say = words[language] ?? words.en, { locale } = say, { amountCents, parts, weeks, startOn, endsOn } = offer;
-  const money = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }), dates = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const say = words[language] ?? words.en, { locale } = say, { amountCents, parts, weeks, sprints, startOn, endsOn } = offer;
+  const money = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }), exact = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', trailingZeroDisplay: 'stripIfInteger' }), dates = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   const day = date => dates.format(new Date(date)), count = (number, one, many) => `${number} ${number === 1 ? one : many}`, lower = text => text.charAt(0).toLowerCase() + text.slice(1);
   const one = amountCents && amountCents.low === amountCents.high, includes = offer.includes.map(lower), last = includes.pop();
   const screens = parts.reduce((total, part) => total + part.screens.length, 0), span = weeks ? count(weeks, say.week, say.weeks) : '';
+  const inSprints = sprints ? `${say.sprint(sprints.count)} ${say.of} ${count(sprints.weeks, say.week, say.weeks)}` : '';
   return {
-    say, language: words[language] ? language : 'en',
+    say, language: words[language] ? language : 'en', madeBy: [offer.from ? `${say.by} ${offer.from}` : '', dates.format(new Date())].filter(Boolean).join(', '),
     amount: !amountCents ? '' : one ? money.format(amountCents.low / 100) : `${money.format(amountCents.low / 100)} ${say.to} ${money.format(amountCents.high / 100)}`,
     amountLabel: one ? say.price : say.expect, noAmount: offer.open.length ? say.waits : say.nothing,
     terms: one ? say.fixed(last ? `${includes.length ? `${includes.join(', ')} ${say.and} ` : ''}${last}` : '') : say.range,
-    time: endsOn ? day(endsOn) : span, timeNote: endsOn && startOn ? `${say.within(span)}, ${say.start} ${day(startOn)}` : '',
+    time: endsOn ? day(endsOn) : span, timeNote: [endsOn && startOn ? `${say.within(span)}, ${say.start} ${day(startOn)}` : '', inSprints].filter(Boolean).join(', '),
+    beside: [[say.once, offer.once], [say.monthly, offer.monthly]].filter(([, posts]) => posts.length).map(([title, posts]) => [title, posts.map(post => [post.name, exact.format(post.cents / 100)])]),
     earned: payback ? `${say.earned} ${payback.soonest === payback.latest ? '' : `${payback.soonest} ${say.to} `}${count(payback.latest, say.month, say.months)}, ${say.basis}.` : '',
     buys: screens ? `${say.buys}: ${say.screens(screens)}` : say.buys, unseen: offer.mostUnseen ? say.unseenMost : say.unseen,
     when: ({ from, to }) => from ? `${say.week} ${from === to ? from : `${from} ${say.to} ${to}`}` : '',
@@ -42,31 +46,32 @@ function proposal(offer, payback, language) {
 
 /** What the client reads, as a document that prints on its own: a summary, the amount and the date, what they get, what comes later and what we need from them. */
 export function clientSide(offer, payback, language) {
-  const { say, language: lang, amount, amountLabel, noAmount, terms, time, timeNote, earned, buys, unseen, when } = proposal(offer, payback, language);
+  const { say, language: lang, amount, amountLabel, noAmount, terms, time, timeNote, earned, madeBy, beside, buys, unseen, when } = proposal(offer, payback, language);
   const list = entries => `<ul>${entries.map(entry => `<li>${entry}</li>`).join('')}</ul>`;
   const partOf = part => `<li><header><h3>${escape(part.title)}</h3>${part.from ? `<span class="meta">${escape(when(part))}</span>` : ''}</header><p>${escape(part.outcome)}</p>${part.screens.length ? `<ul class="client-proposal-screens">${part.screens.map(screen => `<li><strong>${escape(screen.name)}</strong><span>${escape(screen.gives.join(' '))}</span></li>`).join('')}</ul>` : ''}</li>`;
   const reasons = offer.postponed.some(entry => entry.why);
   const chapters = [
     [say.summary, offer.purpose || offer.core.length ? `${offer.purpose ? `<p>${escape(offer.purpose)}</p>` : ''}${offer.core.length ? list(offer.core.map(escape)) : ''}` : ''],
     [buys, offer.parts.length ? `<ul class="client-proposal-parts">${offer.parts.map(partOf).join('')}</ul>${offer.unseen.length ? `<div class="client-proposal-unseen"><h3>${escape(unseen)}</h3>${list(offer.unseen.map(escape))}</div>` : ''}` : ''],
+    [say.beside, beside.length ? `<table><tbody>${beside.flatMap(([title, posts]) => posts.map(([name, cost]) => `<tr><th scope="row">${escape(name)}</th><td>${escape(cost)}</td><td>${title}</td></tr>`)).join('')}</tbody></table><p class="meta">${say.without}</p>` : ''],
     [say.later, offer.postponed.length ? reasons ? `<table><thead><tr><th scope="col">${say.what}</th><th scope="col">${say.why}</th></tr></thead><tbody>${offer.postponed.map(entry => `<tr><th scope="row">${escape(entry.what)}</th><td>${escape(entry.why)}</td></tr>`).join('')}</tbody></table>` : list(offer.postponed.map(entry => escape(entry.what))) : ''],
     [say.out, offer.excludes.length ? list(offer.excludes.map(escape)) : ''],
-    [say.assumes, offer.assumes.length ? list(offer.assumes.map(entry => `${escape(entry.ask)} <strong>${escape(entry.answer)}</strong>`)) : ''],
-    [say.open, offer.open.length ? `<p>${say.answers}</p>${list(offer.open.map(escape))}` : ''],
+    [say.assumes, offer.assumes.length ? `<ul class="client-proposal-agreed">${offer.assumes.map(entry => `<li>${escape(entry.answer)}<span>${escape(entry.ask)}</span></li>`).join('')}</ul>` : ''],
+    [say.open, offer.open.length || offer.systems.length ? `${offer.systems.length ? list(offer.systems.map(system => escape(say.access(system)))) : ''}${offer.open.length ? `<p>${say.answers}</p>${list(offer.open.map(escape))}` : ''}<p>${say.late}</p>` : ''],
   ].filter(([, body]) => body);
   const figures = `<div class="client-proposal-amount"><div class="client-proposal-figures"><div><p class="overline">${escape(amountLabel)}</p><p class="client-proposal-figure">${escape(amount || noAmount)}</p>${amount ? `<p>${say.without}</p>` : ''}</div>${time ? `<div><p class="overline">${say.ready}</p><p class="client-proposal-figure">${escape(time)}</p>${timeNote ? `<p>${escape(timeNote)}</p>` : ''}</div>` : ''}</div>${amount ? `<p>${escape(terms)}</p>` : ''}${earned ? `<p>${escape(earned)}</p>` : ''}</div>`;
   const chapter = ([title, body], index) => `<section><h2><span class="client-proposal-number" aria-hidden="true">${index + 1}</span>${escape(title)}</h2>${body}</section>`;
   const [first, ...rest] = chapters.map(chapter), opens = chapters[0]?.[0] === say.summary;
-  return `<article class="client-proposal" lang="${escape(lang)}"><header><h1>${escape(offer.name)}</h1>${offer.client && offer.client !== offer.name ? `<p>${say.for} ${escape(offer.client)}</p>` : ''}</header>${opens ? `${first}${figures}` : `${figures}${first ?? ''}`}${rest.join('')}</article>`;
+  return `<article class="client-proposal" lang="${escape(lang)}"><header><h1>${escape(offer.client || offer.name)}</h1><p>${escape(madeBy)}</p></header>${opens ? `${first}${figures}` : `${figures}${first ?? ''}`}${rest.join('')}</article>`;
 }
 
 /** The client's side as a text to send. */
 export function offerText(offer, payback, language) {
-  const { say, amount, amountLabel, noAmount, terms, time, timeNote, earned, buys, unseen } = proposal(offer, payback, language);
+  const { say, amount, amountLabel, noAmount, terms, time, timeNote, earned, madeBy, beside, buys, unseen } = proposal(offer, payback, language);
   const list = (title, entries) => entries.length ? `${title}:\n${entries.map(entry => `- ${entry}`).join('\n')}` : '';
   return `${[
-    offer.name, offer.purpose, amount ? `${amountLabel}: ${amount} ${say.without}. ${terms}` : noAmount, time ? `${say.ready}: ${time}${timeNote ? `, ${timeNote}` : ''}.` : '', earned,
+    offer.client || offer.name, madeBy, offer.purpose, amount ? `${amountLabel}: ${amount} ${say.without}. ${terms}` : noAmount, time ? `${say.ready}: ${time}${timeNote ? `, ${timeNote}` : ''}.` : '', earned,
     list(buys, offer.parts.flatMap(part => [`${part.title}: ${part.outcome}`, ...part.screens.map(screen => `  ${screen.name}: ${screen.gives.join(' ')}`)])), list(unseen, offer.unseen),
-    list(say.later, offer.postponed.map(({ what, why }) => why ? `${what}: ${why}` : what)), list(say.out, offer.excludes), list(say.assumes, offer.assumes.map(entry => `${entry.ask} ${entry.answer}`)), list(say.open, offer.open), amount ? say.ask : '',
+    list(say.beside, beside.flatMap(([title, posts]) => posts.map(([name, cost]) => `${name}: ${cost}, ${title.toLowerCase()}`))), list(say.later, offer.postponed.map(({ what, why }) => why ? `${what}: ${why}` : what)), list(say.out, offer.excludes), list(say.assumes, offer.assumes.map(entry => `${entry.answer} (${entry.ask})`)), list(say.open, [...offer.systems.map(say.access), ...offer.open]), offer.systems.length || offer.open.length ? say.late : '', amount ? say.ask : '',
   ].filter(Boolean).join('\n\n')}\n`;
 }

@@ -103,3 +103,17 @@ test('a person sets the hours a week, the dates and how the client hears the amo
   for (const wrong of [{ startOn: '2027-02-30' }, { deadlineOn: 'soon' }, { offerAs: 'guess' }, { hoursPerWeek: 0 }]) assert.equal((await operator('PATCH', path, wrong)).status, 400);
   assert.equal((await admin('PUT', '/api/estimate-rules/default', { pace: { hoursPerWeek: 0, spread: 0.3, projects: 4 } })).status, 400);
 });
+
+test('the agency sets what comes beside the work and how long a sprint takes, and the client sees them', async t => {
+  const { admin, operator } = await office(t);
+  await admin('PUT', '/api/estimate-rules/default', { work, ...money, pace: { hoursPerWeek: 10, spread: 0.3, projects: 4 } });
+  const bare = (await operator('GET', path)).body.offer;
+  assert.deepEqual([bare.once, bare.monthly, bare.sprints], [[], [], null]);
+  const beside = { once: [{ name: 'Setting up', cents: 30_000 }], monthly: [{ name: 'Hosting', cents: 5_000 }] };
+  assert.equal((await admin('PUT', '/api/estimate-rules/default', { ...beside, sprintWeeks: 2, from: ' Bureau ' })).status, 200);
+  const { offer } = (await operator('GET', path)).body;
+  assert.deepEqual({ once: offer.once, monthly: offer.monthly }, beside);
+  assert.equal(offer.from, 'Bureau');
+  assert.deepEqual(offer.sprints, { count: Math.ceil(offer.weeks / 2), weeks: 2 });
+  for (const wrong of [{ sprintWeeks: 0 }, { from: 3 }, { monthly: [{ name: '', cents: 1 }] }, { once: [{ name: 'Hosting', cents: 0 }] }]) assert.equal((await admin('PUT', '/api/estimate-rules/default', wrong)).status, 400);
+});
