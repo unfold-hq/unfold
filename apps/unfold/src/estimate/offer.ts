@@ -1,5 +1,6 @@
 import type { StorySheet, SheetStory } from '../refinement/types.ts';
-import { stepFor, type Estimate, type Terms } from './estimate.ts';
+import { stepFor, type Estimate, type Post, type Terms } from './estimate.ts';
+import { outsideSystems } from './risks.ts';
 
 /** One result the client gets, when it is built, and the screens they will recognise from the prototype. `gives` holds the outcomes people approved, because what the prototype does on a screen may hold things that were set aside. */
 export type OfferPart = { title: string; outcome: string; from: number | null; to: number | null; screens: { name: string; gives: string[] }[] };
@@ -8,12 +9,12 @@ export type OfferPart = { title: string; outcome: string; from: number | null; t
  * shows, what comes later and why, what is not included, what it assumes and what they still have to answer. `amountCents` is
  * one amount when `low` and `high` are equal, and null while no Story is settled. `core` is empty when a Story the goal cannot do
  * without was left out, because it would promise too much. `mostUnseen` says that work no screen shows is more than half of it.
- * `later` names what `postponed` also gives the reasons for. It carries no hours, rate or Story.
+ * `once` and `monthly` come beside the amount, and `systems` are the outside systems the client has to give access to. `later` names what `postponed` also gives the reasons for. It carries no hours, rate or Story.
  */
 export type Offer = {
-  name: string; client: string; purpose: string; core: string[]; amountCents: { low: number; high: number } | null; includes: string[];
-  weeks: number | null; startOn: string | null; endsOn: string | null; parts: OfferPart[]; unseen: string[]; mostUnseen: boolean;
-  later: string[]; postponed: { what: string; why: string }[]; excludes: string[]; assumes: { ask: string; answer: string }[]; open: string[];
+  name: string; client: string; from: string; purpose: string; core: string[]; amountCents: { low: number; high: number } | null; includes: string[];
+  once: Post[]; monthly: Post[]; weeks: number | null; sprints: { count: number; weeks: number } | null; startOn: string | null; endsOn: string | null; parts: OfferPart[]; unseen: string[]; mostUnseen: boolean;
+  later: string[]; postponed: { what: string; why: string }[]; excludes: string[]; assumes: { ask: string; answer: string }[]; open: string[]; systems: string[];
 };
 
 /** The Epic that shows a screen: the one with most Stories for it, the earliest when it is a tie. */
@@ -49,16 +50,16 @@ export function offer(sheet: StorySheet, made: Estimate, terms: Terms): Offer {
   const postponed = comesLater(sheet, kept, dropped);
   const asksClient = sheet.questions.filter(question => question.state === 'for_client').map(question => question.ask);
   return {
-    name: sheet.refinement.name, client: sheet.refinement.client, purpose: sheet.essence?.purpose ?? '',
+    name: sheet.refinement.name, client: sheet.refinement.client, from: terms.from, purpose: sheet.essence?.purpose ?? '',
     core: dropped.some(story => story.worth === 'must') ? [] : sheet.essence?.core ?? [],
     amountCents: one ? { low: one, high: one } : expected > 0 ? { low: Math.floor(low / step) * step, high: Math.ceil(high / step) * step } : null,
     includes: made.surcharges.map(entry => entry.name),
-    weeks: made.timeline?.weeks ?? null, startOn: made.timeline?.startOn ?? null, endsOn: made.timeline?.endsOn ?? null,
+    once: terms.once, monthly: terms.monthly, weeks: made.timeline?.weeks ?? null, sprints: made.timeline && terms.sprintWeeks ? { count: Math.ceil(made.timeline.weeks / terms.sprintWeeks), weeks: terms.sprintWeeks } : null, startOn: made.timeline?.startOn ?? null, endsOn: made.timeline?.endsOn ?? null,
     parts: sheet.epics.filter(epic => kept.some(story => story.epicId === epic.id)).map(epic => ({ title: epic.title, outcome: epic.outcome, from: spans.get(epic.id)?.from ?? null, to: spans.get(epic.id)?.to ?? null, screens: screens.get(epic.id) ?? [] })),
     unseen: (sheet.essence?.hidden ?? []).filter(work => covered.has(work.id)).map(work => work.what),
     mostUnseen: screenIds.size > 0 && hoursOf(kept.filter(story => !story.covers.some(id => screenIds.has(id)))) > hoursOf(kept) / 2,
     later: postponed.map(one => one.what), postponed, excludes: made.excludes, assumes: made.assumed,
-    open: [...new Set([...kept.filter(story => story.tentative).flatMap(story => story.openQuestions), ...asksClient])],
+    open: [...new Set([...kept.filter(story => story.tentative).flatMap(story => story.openQuestions), ...asksClient])], systems: outsideSystems(kept),
   };
 }
 

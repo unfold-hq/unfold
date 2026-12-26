@@ -10,8 +10,8 @@ const model = (estimate = {}, offer = {}) => ({
   refinement: { id: 'rf-1', language: 'en', epics: [{ id: 'e-1', title: 'Billing', outcome: 'Slips leave by themselves' }], stories: [story] }, open: new Set(), admin: false, side: 'agency',
   amount: {
     ready: true, mayEdit: true, payback: null, proof: null, rateCents: 10_000, choices: { given: {}, dropped: [], budgetCents: null, yearlyWorthCents: null },
-    offer: { name: 'Portal', client: '', purpose: '', core: [], includes: [], unseen: [], mostUnseen: false, amountCents: { low: 300_000, high: 300_000 }, weeks: 6, startOn: null, endsOn: null, parts: [], assumes: [], open: [], postponed: [], excludes: [], ...offer },
-    estimate: { stories: [], hours: range, amountCents: range, surcharges: [], narrows: { questions: [], confirm: null }, safe: { amountCents: 300_000, hours: 30, parts: { expected: 200_000, open: 0, unconfirmed: 60_000, rest: 40_000 }, past: { within: 6, of: 7 } }, timeline: null, readiness: { say: 'agree', openShare: 0, unprovenShare: 0, findOut: [] }, budget: null, epics: [], core: null, open: [], excludes: [], attention: [], ...estimate },
+    offer: { name: 'Portal', client: '', from: '', purpose: '', core: [], includes: [], once: [], monthly: [], sprints: null, systems: [], unseen: [], mostUnseen: false, amountCents: { low: 300_000, high: 300_000 }, weeks: 6, startOn: null, endsOn: null, parts: [], assumes: [], open: [], postponed: [], excludes: [], ...offer },
+    estimate: { stories: [], hours: range, amountCents: range, surcharges: [], narrows: { questions: [], confirm: null }, safe: { amountCents: 300_000, hours: 30, parts: { expected: 200_000, open: 0, unconfirmed: 60_000, rest: 40_000 }, past: { within: 6, of: 7 } }, done: { often: 1, of: 1, seldom: [] }, timeline: null, readiness: { say: 'agree', openShare: 0, unprovenShare: 0, findOut: [] }, budget: null, risks: [], epics: [], core: null, open: [], excludes: [], attention: [], ...estimate },
   },
 });
 
@@ -21,7 +21,7 @@ test('the estimate names one amount to agree to, what it is made of and on how m
   assert.match(page, /The amount to agree to<\/p><p class="estimate-amount">[^<]*3.000/);
   assert.match(page, /On 6 of your 7 finished projects this would have been enough/);
   assert.match(page, /Hours no developer looked at/);
-  assert.doesNotMatch(page, /Questions nobody answered yet/);
+  assert.doesNotMatch(page, /Work that waits for an answer/);
 });
 
 test('an uncertain assignment says so and what to find out first', () => {
@@ -30,11 +30,11 @@ test('an uncertain assignment says so and what to find out first', () => {
     narrows: { questions: [{ ask: 'Who <cleans> the list?', storyIds: ['st-1'], byCents: 120_000, byWeeks: 2 }], confirm: { storyIds: ['st-1'], byCents: 50_000 } },
   }, { amountCents: { low: 100_000, high: 400_000 } }));
   assert.match(page, /Too uncertain to agree to yet/);
-  assert.match(page, /Find this out first/);
+  assert.match(page, /What to do first/);
   assert.match(page, /Who &lt;cleans&gt; the list\?/);
-  assert.match(page, /and the time by 2 weeks/);
-  assert.match(page, /Try “Send &lt;slips&gt;” in a short test first/);
-  assert.match(page, /confirm the hours of “Send &lt;slips&gt;”/);
+  assert.match(page, /1.200 and 2 weeks less/);
+  assert.match(page, /Try “<span lang="en">Send &lt;slips&gt;<\/span>” in a short test/);
+  assert.match(page, /Let a developer give the hours of “<span lang="en">Send &lt;slips&gt;/);
   assert.doesNotMatch(page, /<slips>|<cleans>/);
 });
 
@@ -42,15 +42,27 @@ test('the timeline gives a date, what fits before the deadline and until when ag
   const timeline = { weeks: 10, expectedWeeks: 6, roomWeeks: 4, hoursPerWeek: 20, paceBy: 'person', phases: [{ epicId: 'e-1', from: 1, to: 10, takeOverBy: 4 }], startOn: '2027-01-18', endsOn: '2027-03-29', expectedOn: '2027-03-01', deadline: { on: '2027-03-01', startBy: '2026-12-21', met: false, hoursPerWeek: 32, fits: [] } };
   const page = estimatePage(model({ timeline }));
   assert.match(page, /There are 4 weeks of room/);
-  assert.match(page, /To make it, give it 32 building hours a week/);
+  assert.match(page, /To make [^<]*2027<\/strong><\/p><ul><li>Give it 32 building hours a week/);
   assert.match(page, /Take over by/);
 });
 
-test('with nothing left to settle the estimate gives no advice', () => assert.doesNotMatch(estimatePage(model()), /Make it surer/));
+test('a missed budget and a missed deadline both show, beside what makes the deadline', () => {
+  const timeline = { weeks: 10, expectedWeeks: 6, roomWeeks: 4, hoursPerWeek: 20, paceBy: 'person', phases: [], startOn: '2027-01-18', endsOn: '2027-03-29', expectedOn: '2027-03-01', deadline: { on: '2027-03-01', startBy: '2026-01-01', met: false, hoursPerWeek: 32, fits: ['e-1'] } };
+  const page = estimatePage(model({ timeline, readiness: { say: 'above_budget', openShare: 0, unprovenShare: 0, findOut: [] }, budget: { amountCents: 100_000, holds: 0.2 } }));
+  assert.match(page, /Not for this budget/);
+  assert.match(page, /Not before [^<]*2027/);
+  assert.match(page, /two steps. Before that day: Billing/);
+  assert.doesNotMatch(page, /Start by/);
+});
+
+test('days the client reads that come before the promise are named once per day', () => assert.match(estimatePage(model({ attention: [{ code: 'earlier_date', endsOn: '2027-08-30', named: [{ on: '2027-05-01', where: '' }, { on: '2027-05-01', where: 'Billing' }] }] })), /names [^<]*2027, in the summary and “Billing”, but you promise/));
+
+test('with nothing left to settle the estimate gives no advice', () => assert.doesNotMatch(estimatePage(model()), /What to do first|What makes it safer/));
 
 test('the client reads everything in their own language, on the page and in the copied text', () => {
   const offer = {
-    client: 'Bakker', purpose: 'Bonnen raken niet meer kwijt.', core: ['Elke bon komt binnen'], includes: ['Overleg', 'Testen'], startOn: '2027-01-18', endsOn: '2027-03-01', open: ['Welk systeem?'], postponed: [{ what: 'Klantportaal', why: 'Fase twee' }], excludes: ['Hosting'], assumes: [{ ask: 'Wie?', answer: 'Wij' }],
+    client: 'Bakker', from: 'Bureau Noord', purpose: 'Bonnen raken niet meer kwijt.', core: ['Elke bon komt binnen'], includes: ['Overleg', 'Testen'], startOn: '2027-01-18', endsOn: '2027-03-01', open: ['Welk systeem?'], postponed: [{ what: 'Klantportaal', why: 'Fase twee' }], excludes: ['Hosting'], assumes: [{ ask: 'Wie?', answer: 'Wij' }],
+    once: [], monthly: [{ name: 'Beheer', cents: 12_550 }], sprints: { count: 3, weeks: 2 }, systems: ['het boekhoudpakket'],
     parts: [{ title: 'Facturen', outcome: 'Gaan vanzelf', from: 1, to: 3, screens: [{ name: 'Overzicht', gives: ['Alle facturen'] }] }], unseen: ['Koppeling met de boekhouding'], mostUnseen: true,
   };
   const shown = { ...model({}, offer), side: 'client' };
@@ -58,9 +70,20 @@ test('the client reads everything in their own language, on the page and in the 
   const page = estimatePage(shown), text = offerText(shown.amount.offer, null, 'nl'), article = page.slice(page.indexOf('<article'));
   assert.match(article, /week 1 tot 3/);
   for (const said of [article, text]) {
-    for (const part of ['Bonnen raken niet meer kwijt.', 'exclusief btw', 'inclusief overleg en testen', '1 maart 2027', 'binnen 6 weken, met een start op 18 januari 2027', 'Wat je krijgt: 1 scherm', 'Alle facturen', 'waar het meeste werk zit', 'Koppeling met de boekhouding', 'Wat we bewust later doen', 'Fase twee', 'Wat we van jullie nodig hebben']) assert.ok(said.includes(part), part);
+    for (const part of ['Bakker', 'Van Bureau Noord, ', 'Bonnen raken niet meer kwijt.', 'exclusief btw', 'inclusief overleg en testen', '1 maart 2027', 'binnen 6 weken, met een start op 18 januari 2027', 'Wat je krijgt: 1 scherm', 'Alle facturen', 'waar het meeste werk zit', 'Koppeling met de boekhouding', 'Wat we bewust later doen', 'Fase twee', '3 sprints van 2 weken', 'Beheer', '125,50', 'Toegang tot het boekhoudpakket', 'dan kan de datum opschuiven', 'Wat we van jullie nodig hebben']) assert.ok(said.includes(part), part);
     assert.doesNotMatch(said, /Goes by|Not included|What you|\bto\b/);
   }
+});
+
+test('a risk says what it costs and what to do, and invents no measure', () => {
+  const risk = { storyIds: ['st-1'], byCents: 500_000, byWeeks: 2, proposal: '', firstStoryId: null, lookHours: null };
+  const page = estimatePage(model({ risks: [{ ...risk, kind: 'outside', what: 'The books', firstStoryId: 'st-1' }, { ...risk, kind: 'question', what: 'Which <system>?', proposal: 'The old one' }, { ...risk, kind: 'unproven', what: 'Offline', lookHours: 7 }] }));
+  assert.match(page, /and 2 weeks of work stand still/);
+  assert.match(page, /finds out, so build that first/);
+  assert.match(page, /Which &lt;system&gt;\?/);
+  assert.match(page, /build your own proposal: .*The old one/);
+  assert.match(page, /Look into it first, about 7.0 h|Look into it first, about 7 h/);
+  assert.doesNotMatch(estimatePage(model()), /What can go wrong/);
 });
 
 test('a chapter without anything in it is left out, and a range says why it is one', () => {
@@ -69,9 +92,39 @@ test('a chapter without anything in it is left out, and a range says why it is o
   assert.doesNotMatch(page, /Summary|Not included|What we need from you/);
 });
 
-test('ordinary work that names an outside system asks for a look at its kind', () => assert.match(estimatePage(model({ attention: [{ code: 'outside_system', storyIds: ['st-1'] }] })), /names an outside system but counts as ordinary work/));
+test('what only a developer can judge stands apart and says that it can change the amount', () => {
+  const page = estimatePage(model({ attention: [{ code: 'cut_finer', checksCents: 100_000 }, { code: 'outside_system', storyIds: ['st-1'] }] }));
+  assert.match(page, /2 things for a developer to look at, which can still change the amount<\/summary><ul[^>]*><li>[^<]*names an outside system but counts as ordinary work/);
+  assert.match(page, /What makes it safer/);
+  assert.doesNotMatch(page, /What to do first|estimate-steps/);
+});
+
+test('the work that waits says how many stories it is, because one answer does not take all of it away', () => {
+  const { safe } = model().amount.estimate, waiting = { storyId: 'st-1', title: 'Send', amountCents: 50_000, questions: [] };
+  assert.match(estimatePage(model({ safe: { ...safe, parts: { ...safe.parts, open: 60_000 } }, open: [waiting, waiting] })), /Work that waits for an answer, 2 stories/);
+});
 
 test('the proposal keeps its styles to itself, because other pages have a .proposal of their own', () => {
   const styles = readFileSync(new URL('../public/styles/refine.css', import.meta.url), 'utf8');
   assert.deepEqual(styles.split('\n').filter(line => /(?<!\.refine-option)\.proposal\b/.test(line)), []);
+});
+
+test('the difference between the expected and the named amount says what it is for', () => assert.match(estimatePage(model()), /The [^<]*1.000 on top of that is for hours no developer looked at and what can still turn out differently\./));
+
+test('what the client said about time and money is taken over with one click, and says when it is used', () => {
+  const heard = [
+    { about: 'budget', says: 'Forty to fifty', firm: false, date: '', fromCents: 4_000_000, toCents: 5_000_000, evidence: [{ path: 'a.md', quote: 'forty, <fifty>' }] },
+    { about: 'deadline', says: 'Before May', firm: true, date: '2027-05-01', fromCents: null, toCents: null, evidence: [{ path: 'a.md', quote: 'first of May' }] },
+    { about: 'worth', says: 'A lot', firm: false, date: '', fromCents: null, toCents: null, evidence: [] },
+  ];
+  const shown = model(); shown.refinement.heard = heard;
+  const page = estimatePage(shown);
+  assert.match(page, /data-action="estimate-take"[^>]*data-field="budgetCents"[^>]*data-value="5000000"/);
+  assert.match(page, /data-field="deadlineOn"[^>]*data-value="2027-05-01"/);
+  assert.doesNotMatch(page, /data-field="yearlyWorthCents"/);
+  assert.match(page, /Budget, not settled yet/);
+  assert.match(page, /forty, &lt;fifty&gt;/);
+  shown.amount.choices.budgetCents = 5_000_000;
+  assert.match(estimatePage(shown), /Uses [^<]*50.000/);
+  assert.doesNotMatch(estimatePage(model()), /estimate-heard/);
 });

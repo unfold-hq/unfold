@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { measure, measurePace, readCalibration, type Calibration, type FinishedWork } from '../src/estimate/calibration.ts';
 import { estimate, type Terms } from '../src/estimate/estimate.ts';
+import { daysNamed } from '../src/estimate/dates.ts';
 import { offer, paybackMonths } from '../src/estimate/offer.ts';
 import { storyKinds, type Question, type SheetStory, type StoryKind, type StorySheet } from '../src/refinement/types.ts';
 
@@ -22,7 +23,7 @@ const sheet = (stories: SheetStory[], more: Partial<StorySheet> = {}): StoryShee
   refinement: { id: 'rf-1', name: 'Portal', client: 'Example', language: 'en', projectId: 'p', updatedAt: '' }, essence: null,
   epics: [{ id: 'ep-1', title: 'Orders', outcome: 'Orders arrive by themselves' }, { id: 'ep-2', title: 'Invoices', outcome: 'Invoices leave by themselves' }], stories, questions: [], heard: [], waiting: 0, ...more,
 });
-const terms = (more: Partial<Terms> = {}): Terms => ({ rateCents: 10_000, roundToCents: 50_000, fixed: [], budgetCents: null, given: {}, dropped: [], excludes: ['Hosting'], pace: null, hoursPerWeek: null, startOn: null, deadlineOn: null, offerAs: null, ...more });
+const terms = (more: Partial<Terms> = {}): Terms => ({ rateCents: 10_000, roundToCents: 50_000, fixed: [], budgetCents: null, given: {}, dropped: [], excludes: ['Hosting'], pace: null, hoursPerWeek: null, startOn: null, deadlineOn: null, offerAs: null, once: [], monthly: [], sprintWeeks: null, from: '', ...more });
 const twenty = Array.from({ length: 20 }, (_, at) => story(`st-${at}`));
 const width = (range: { low: number; high: number }) => range.high / range.low;
 
@@ -141,6 +142,27 @@ test('a part that still waits for an answer stands in what the client gets', () 
   assert.deepEqual(offer(asked, estimate(asked, calibration, terms()), terms()).parts.map(part => part.title), ['Orders', 'Invoices']);
 });
 
+test('risks come from open questions, large work without comparable work and systems of others, the most expensive first', () => {
+  const rare: Calibration = { ...calibration, kinds: { ...calibration.kinds, engine: { hours: 12, pieces: 3 } } };
+  const asked = sheet([
+    ...twenty, story('st-20', { kind: 'engine', size: 'large' }), story('st-21', { kind: 'sync', systems: ['Books'] }), story('st-22', { systems: ['Books'] }),
+    story('st-23', { tentative: true, assumes: ['q1'], openQuestions: ['Ask q1?'] }),
+  ], { questions: [question('q1', { state: 'open', proposal: 'Once a day' })] });
+  const { risks } = estimate(asked, rare, terms({ hoursPerWeek: 10 })), of = (kind: string) => risks.find(risk => risk.kind === kind)!;
+  assert.deepEqual(risks.map(risk => risk.byCents), risks.map(risk => risk.byCents).sort((one, other) => other - one));
+  assert.equal(of('question').proposal, 'Once a day');
+  assert.deepEqual(of('unproven').storyIds, ['st-20']);
+  assert.equal(of('unproven').lookHours, 4);
+  assert.deepEqual([of('outside').what, of('outside').storyIds, of('outside').byCents, of('outside').byWeeks], ['Books', ['st-21'], 50_000, 1]);
+  assert.deepEqual(offer(asked, estimate(asked, rare, terms()), terms()).systems, ['Books']);
+});
+
+test('a risk names the Story that already looks into a system', () => {
+  const asked = sheet([...twenty, story('st-20', { kind: 'research', systems: ['Books'] }), story('st-21', { kind: 'connection', systems: ['Books'] })]);
+  const [risk] = estimate(asked, calibration, terms()).risks;
+  assert.deepEqual([risk!.firstStoryId, risk!.lookHours], ['st-20', null]);
+});
+
 test('payback needs a figure the client gave', () => {
   const made = estimate(sheet(twenty), calibration, terms());
   assert.equal(paybackMonths(made, null), undefined);
@@ -181,8 +203,29 @@ test('too little finished work, or a saved calibration that misses a figure, is 
 test('the smallest version that works holds the Stories that must be there and what they need', () => {
   const made = estimate(sheet([story('st-1', { worth: 'should' }), story('st-2', { dependsOn: ['st-1'] }), story('st-3', { worth: 'could' })]), calibration, terms());
   assert.deepEqual(new Set(made.core?.storyIds), new Set(['st-1', 'st-2']));
-  assert.ok(made.core!.amountCents.expected < made.amountCents.expected);
+  assert.ok(made.core!.amountCents < made.safe!.amountCents);
   assert.equal(estimate(sheet(twenty), calibration, terms()).core, null);
+});
+
+test('a Story that must be there and still waits for an answer counts in the smallest version', () => {
+  const made = estimate(sheet([story('st-1'), story('st-2', { tentative: true, openQuestions: ['Which?'] }), story('st-3', { worth: 'could' })]), calibration, terms());
+  assert.deepEqual(new Set(made.core?.storyIds), new Set(['st-1', 'st-2']));
+});
+
+test('the estimate says how much of the work the agency did before, and names the largest it seldom did', () => {
+  const rare: Calibration = { ...calibration, kinds: { ...calibration.kinds, engine: { hours: 12, pieces: 3 }, research: { hours: 5, pieces: 2 } } };
+  const made = estimate(sheet([story('st-1'), story('st-2', { kind: 'research' }), story('st-3', { kind: 'engine' })]), rare, terms());
+  assert.deepEqual(made.done, { often: 1, of: 3, seldom: ['st-3', 'st-2'] });
+});
+
+test('a text for the client that names an earlier day than the promised one is pointed out', () => {
+  assert.deepEqual(daysNamed('Vóór 1 mei uit, of 3 maart 2028, niet 31 februari', 'nl', '2027-01-18'), ['2027-05-01', '2028-03-03']);
+  assert.deepEqual(daysNamed('Before May 1 or 2 January', 'en', '2027-01-18'), ['2027-05-01', '2028-01-02']);
+  assert.deepEqual(daysNamed('Maybe 10 marches', 'en', '2027-01-18'), []);
+  const live = sheet([...twenty, story('st-20', { epicId: 'ep-2', value: { outcome: 'The old tool is off before 1 February', basis: 'client' } })]);
+  const found = (startOn: string | null) => estimate(live, calibration, terms({ hoursPerWeek: 5, startOn })).attention.find(one => one.code === 'earlier_date');
+  assert.deepEqual(found('2027-01-18')?.named, [{ on: '2027-02-01', where: 'Invoices' }]);
+  assert.equal(found(null), undefined);
 });
 
 test('a small amount is rounded on a smaller step, so the client never sees 0 for real work', () => {
@@ -297,9 +340,10 @@ test('the parts follow each other within the promised weeks, and taking the last
 
 test('a deadline says when to start, what fits before it and the hours a week that would make it', () => {
   const at = (deadlineOn: string, more: Partial<Terms> = {}) => estimate(sheet(twoEpics), calibration, terms({ hoursPerWeek: 10, startOn: '2027-01-04', deadlineOn, ...more }));
-  const { timeline, attention } = at('2027-03-01'), deadline = timeline!.deadline!;
+  const { timeline, readiness, attention } = at('2027-03-01'), deadline = timeline!.deadline!;
   assert.equal(deadline.met, false);
   assert.deepEqual(deadline.fits, ['ep-1']);
+  assert.equal(readiness.say, 'after_deadline');
   assert.ok(attention.some(one => one.code === 'after_deadline'));
   assert.equal(at('2027-03-01', { hoursPerWeek: deadline.hoursPerWeek }).timeline!.deadline!.met, true);
   assert.equal(at('2027-03-01', { startOn: deadline.startBy }).timeline!.deadline!.met, true);
