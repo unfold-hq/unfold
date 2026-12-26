@@ -12,7 +12,7 @@ import { RefinementDesk } from '../src/refinement/desk.ts';
 import { RefinementStore } from '../src/refinement/store.ts';
 import type { Refinement, StorySheet } from '../src/refinement/types.ts';
 import type { AppConfig, User } from '../src/types.ts';
-import { differences, packFiles, questionsPage, storiesMarkdown, storiesPage, workNote } from '../public/core/refine.js';
+import { differences, materialPage, packFiles, questionsPage, storiesMarkdown, storiesPage, workNote } from '../public/core/refine.js';
 import { comparePage, onlyIn } from '../public/core/refine-compare.js';
 import { refinerSettings } from '../src/config.ts';
 import { knownSecrets } from '../src/redaction.ts';
@@ -682,4 +682,26 @@ test('what the client said about time and money is kept only with their own word
   ]);
   assert.match(questionsPage({ refinement, mayEdit: true, open: new Set<string>() }), /When<[^]*before 1 May 2027[^]*Budget<[^]*Not settled yet[^]*forty to fifty thousand/);
   assert.deepEqual((await call('GET', `/${id}/sheet`)).body.heard, refinement.heard);
+});
+
+test('with several models nobody is chosen for a person, and a second one is offered only after the reading', async t => {
+  const { app, model, operator: { call, drop } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  const store = new RefinementStore(app.app.store.db);
+  const user = { id: 'u-1', name: 'Sam', role: 'operator' } as User;
+  const reader = (name: string) => ({ name, goesTo: '', readChars: 100_000, parallel: 1, model: new StructuredModel(settings(model.url)) });
+  const desk = new RefinementDesk({ store, reach: { reachedTenants: () => ['default'], mayEdit: () => true, project: () => ({ tenant: 'default', name: '', text: '' }), projectText: () => '' }, readers: [reader('Strong'), reader('Own')] });
+  assert.throws(() => desk.read(user, id), /Choose which model reads it/);
+  assert.equal(model.asked.length, 0);
+  const page = (refinement: Refinement, chosen = '') => materialPage({ refinement, readers: desk.readers, runs: [], reader: chosen, mayEdit: true, reads: true, projects: [], sending: '', open: new Set<string>() });
+  const readButton = (html: string) => /<button[^>]*data-action="refine-read"[^>]*>/.exec(html)![0];
+  assert.doesNotMatch(page(store.get(id)!), / checked/);
+  assert.match(readButton(page(store.get(id)!)), /disabled/);
+  assert.doesNotMatch(readButton(page(store.get(id)!, 'Own')), /disabled/);
+  assert.doesNotMatch(page(desk.read(user, id, { reader: 'Own' })), /Read it with Strong too/);
+  await desk.settled(id);
+  assert.match(page(store.get(id)!), /Read it with Strong too/);
+  assert.equal(desk.read(user, id).reader, 'Own');
+  await desk.settled(id);
 });

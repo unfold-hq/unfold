@@ -51,7 +51,7 @@ With more models set, the page asks which one reads, and says where the material
 }
 ```
 
-The choice stands once the material is read. **Read it with … too** has another model read the same files in a page of its own; nothing in the first one changes. **Compare** then shows both outcomes side by side: what each found, what only one of them found, how it divides the work, how long it took and the expected amount once Stories are approved in each.
+With more than one model, Unfold picks none: a person chooses who reads it, because that decides where the material goes. The choice stands once the material is read. Below the files, **Read it with … too** then has another model read the same files in a page of its own; nothing in the first one changes. Unfold first says where the files go and asks you to confirm. **Compare** then shows both outcomes side by side: what each found, what only one of them found, how it divides the work, how long it took and the expected amount once Stories are approved in each.
 
 ## Settle what is unclear
 
