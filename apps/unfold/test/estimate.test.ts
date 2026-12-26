@@ -423,6 +423,13 @@ test('the amount once every question is answered is the amount without open work
   assert.equal(answered.narrows.answeredCents, null);
 });
 
+test('when most Stories are called groundwork the amount is too uncertain and open questions count again', () => {
+  const groundwork = twenty.map((one, at) => ({ ...one, kind: at < 15 ? 'foundation' as const : one.kind, tentative: at === 0 }));
+  const doubted = estimate(sheet(groundwork), calibration, terms()), few = estimate(sheet(groundwork.map((one, at) => at < 4 ? one : { ...one, kind: 'crud' as const })), calibration, terms());
+  assert.deepEqual([doubted.readiness.say, doubted.open.map(one => one.storyId), doubted.attention.find(one => one.code === 'mostly_groundwork')], ['find_out_first', ['st-0'], { code: 'mostly_groundwork', count: 15, of: 20 }]);
+  assert.deepEqual([few.open, few.attention.some(one => one.code === 'mostly_groundwork')], [[], false]);
+});
+
 test('a wish costs exactly what the amount and the time move by when it is taken in, and stays out of both until then', () => {
   const extra = [story('st-40', { epicId: 'ep-9' }), story('st-41', { epicId: 'ep-9', dependsOn: ['st-0'] })], epic = { id: 'ep-9', title: 'Map', outcome: '' }, plan = terms({ hoursPerWeek: 10, startOn: '2027-01-18' });
   const wish = { id: 'w-1', title: 'A map', state: 'later' as const, asideId: '', why: '', changes: [], epic, stories: extra }, wished = sheet(twenty, { wishes: [wish] });

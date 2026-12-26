@@ -38,7 +38,7 @@ When the budget is too small but answering the open questions brings the amount 
 
 | The page says | When |
 | --- | --- |
-| Too uncertain to agree to yet | More than a quarter of the work waits for an answer, or more than 35% is of a kind the agency finished little of |
+| Too uncertain to agree to yet | More than a quarter of the work waits for an answer, or more than 35% is of a kind the agency finished little of, or more than a third of the Stories, and at least five, are called groundwork |
 | Not for this budget | The amount to agree to is above the client's budget. With *yet* behind it, answering the open questions is enough |
 | Not before the deadline | The date to agree to is after the deadline |
 | Settle a few things before you agree | A question is open, a Story is not approved yet or goes by an answer that changed, or somebody's hours are for an older text |
