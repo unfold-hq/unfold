@@ -992,9 +992,8 @@ test('the browser card parser passes a contract grade and condition through vali
   const upstreamApi = cardInput();
   const grade = { formula: '2026.1', overall: 8.5, provisional: true, subgrades: { reliability: 10, durability: 8.5, delivery: 9, review: 8, extra: 3 }, label: null, qualifiers: ['HF', 'ZZ'], inputs: { secret: upstreamApi.token } };
   const condition = { state: 'mended', cracks: [{ id: 'c1', bug: { workItemId: 140, ref: 'VIK-1642', title: 'Lease renewal raced the watcher', note: 'x' }, severity: 'S2', share: 'primary', discovery: 'discovered', proposedAt: '2026-09-20T10:00:00Z', confirmedAt: '2026-09-21T10:00:00Z', confirmedBy: ['iris', 'sam'], disputed: false, mended: { at: '2026-09-25T10:00:00Z', by: 'ryan', pr: 68, bySteward: true } }] };
-  upstreamApi.cards['101'] = { ...liveCard('101'), rarity: 'legendary', grade, condition };
+  upstreamApi.cards['101'] = { ...liveCard('101'), grade, condition };
   const view = await parsedCard(upstreamApi, '101');
-  assert.equal(view.card.rarity, null, 'a rarity that is a bare word is dropped');
   assert.deepEqual(view.card.grade, { formula: '2026.1', overall: 8.5, provisional: true, subgrades: { reliability: 10, durability: 8.5, delivery: 9, review: 8 }, label: null, qualifiers: ['HF'] }, 'known subgrades and qualifiers only; inputs are not passed on');
   assert.deepEqual(view.card.condition, { state: 'mended', cracks: [{ id: 'c1', bug: { workItemId: '140', ref: 'VIK-1642', title: 'Lease renewal raced the watcher' }, severity: 'S2', share: 'primary', discovery: 'discovered', proposedAt: '2026-09-20T10:00:00Z', confirmedAt: '2026-09-21T10:00:00Z', confirmedBy: ['iris', 'sam'], disputed: false, mended: { at: '2026-09-25T10:00:00Z', by: 'ryan', pr: 68, bySteward: true } }] });
   assert.equal(JSON.stringify(view).includes(upstreamApi.token), false);
@@ -1022,31 +1021,14 @@ test('the browser card parser passes a contract grade and condition through vali
   assert.deepEqual((await parsedCard(upstreamApi, '101')).card.style, { skin: 'arcade', theme: null }, 'a Work Target can choose a DOM skin pack');
 });
 
-test('the browser card parser passes a contract rarity through, drops fields it does not know, and nulls a rarity it cannot read', async () => {
-  const upstreamApi = cardInput();
-  const rarity = { formula: '2026.1', predicted: 'epic', revealed: 'rare', tier: 'rare', score: 61.4, percentile: 91.2, cohort: { target: 'acme/unfold', quarter: '2026Q4', size: 57, region: 'eu' }, inputs: { reach: { modules: 4, repos: 1 }, sensitive: { files: 2, paths: ['src/auth/session.ts', 'migrations/0042.sql'] }, novelty: { share: 0.5, files: 6, novel: 3 }, size: { countedLines: 252 }, set: null, truncated: false, notCollected: ['complexity', 'estimate'], secret: upstreamApi.token }, revealedAt: '2026-10-01T12:00:00Z', mood: 'shiny' };
-  upstreamApi.cards['101'] = { ...liveCard('101'), rarity };
-  const view = await parsedCard(upstreamApi, '101');
-  assert.deepEqual(view.card.rarity, { formula: '2026.1', predicted: 'epic', revealed: 'rare', tier: 'rare', score: 61.4, percentile: 91.2, cohort: { target: 'acme/unfold', quarter: '2026Q4', size: 57 }, inputs: { reach: { modules: 4, repos: 1 }, sensitive: { files: 2, paths: ['src/auth/session.ts', 'migrations/0042.sql'] }, novelty: { share: 0.5, files: 6, novel: 3 }, size: { countedLines: 252 }, set: null, truncated: false, notCollected: ['complexity', 'estimate'] }, revealedAt: '2026-10-01T12:00:00Z' });
-  assert.equal(JSON.stringify(view).includes(upstreamApi.token), false, 'an unknown input is not passed on');
-  for (const [bad, why] of [[{ ...rarity, tier: 'mythic' }, 'an unknown tier'], [{ ...rarity, score: 140 }, 'a score above 100'], [{ ...rarity, percentile: 0 }, 'a percentile of zero'], [{ ...rarity, cohort: { ...rarity.cohort, quarter: '2026-Q4' } }, 'a quarter in another form'], [{ ...rarity, revealedAt: 'at release' }, 'a time that is not a time'], [{ ...rarity, inputs: { ...rarity.inputs, novelty: { share: 1.5, files: 6, novel: 3 } } }, 'a share above one'], ['legendary', 'a bare word']] as const) {
-    upstreamApi.cards['101'] = { ...liveCard('101'), rarity: bad };
-    assert.equal((await parsedCard(upstreamApi, '101')).card.rarity, null, `a rarity with ${why} is dropped`);
-  }
-  upstreamApi.cards['101'] = { ...liveCard('101'), rarity: null };
-  assert.equal((await parsedCard(upstreamApi, '101')).card.rarity, null, 'an older Ploeg sends null');
-  const { rarity: _absent, ...older } = liveCard('101');
-  upstreamApi.cards['101'] = older;
-  assert.equal((await parsedCard(upstreamApi, '101')).card.rarity, null, 'an absent rarity reads null');
-});
-
-test('the browser card parser keeps unknowns absent, drops a rarity it cannot read and a sent finish, and drops a grade or condition it cannot read', async () => {
+test('the browser card parser keeps unknowns absent, drops a sent rarity and finish, and drops a grade or condition it cannot read', async () => {
   const upstreamApi = cardInput();
   upstreamApi.cards['101'] = liveCard('101');
   const view = await parsedCard(upstreamApi, '101');
   assert.equal(view.demo, false);
   assert.equal(view.card.workItemId, '101');
-  assert.deepEqual([view.card.rarity, view.card.finish, view.card.grade, view.card.condition], [null, 'matte', null, null]);
+  assert.deepEqual([view.card.finish, view.card.grade, view.card.condition], ['matte', null, null]);
+  assert.equal('rarity' in view.card, false, 'the rarity an older Ploeg sends is not passed on');
   assert.equal('presentation' in view.card, false, 'presentation fields are not passed on');
   assert.equal(view.card.plays[0].shiftId, '113');
   assert.equal(view.card.plays[0].mergedBy, '');

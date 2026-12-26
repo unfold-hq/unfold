@@ -2,9 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { repairCauses } from '../public/core/round-cause.js';
 import { liveModel } from '../public/live/model.js';
-import { standingAnswers } from '../public/live/answers.js';
 import { liveSentence } from '../public/live/parts.js';
-import { timeline } from '../public/live/work-parts.js';
 import { workView } from '../public/live/work-view.js';
 
 const at = minutes => new Date(Date.UTC(2026, 11, 25, 1, 46 + minutes)).toISOString();
@@ -16,7 +14,7 @@ const attempt = ({ verdict = 'approve', events = [], truncated = false, last = n
   checkpoints: [], events, truncated: { shifts: false, runs: false, checkpoints: false, events: truncated },
 });
 const event = (action, minutes, over = {}) => ({ id: String(minutes), at: at(minutes), actor: 'operator:unfold:a', action, workItemId: '17', team: 'web', detail: {}, ...over });
-const viewOf = detail => workView({ live: liveModel({ detail, now: Date.parse(at(40)) }), detail, viewer: 'Dana' });
+const viewOf = detail => workView({ live: liveModel({ detail, now: Date.parse(at(40)) }), detail });
 
 test('a repair after an approval is put down to the checks, the first build to nothing', () => {
   assert.deepEqual([...repairCauses(attempt())].map(([id, cause]) => [id, cause.kind]), [['60', 'checks']]);
@@ -37,21 +35,18 @@ test('without a verdict, or with events left out, the cause stays open', () => {
 test('the page says why an agent goes back to work, while it waits and once it ran', () => {
   const waiting = attempt();
   assert.equal(liveSentence(liveModel({ detail: waiting, now: Date.parse(at(40)) })).sub, 'The reviewer approved, but the checks on the pull request failed. Builder is queued; Ploeg starts it when a machine is free.');
-  assert.match(timeline(viewOf(attempt({ last: 31 }))), /the checks on the pull request failed\. Builder repairs it\./);
+  assert.match(viewOf(attempt({ last: 31 })).entries.filter(entry => entry.kind === 'run').at(-1).cause, /the checks on the pull request failed\./);
 });
 
 test('the log shows a note and an answer a person gave, with who reads the note', () => {
   const detail = attempt({ last: 31, events: [event('operator.note.added', 29, { actorName: 'Dana' }), event('question.answered', 17, { actorName: 'Robin' })] });
   detail.questions = [{ id: 'q1', runId: '54', shiftId: '22', role: 'tests', round: 1, to: 'person', text: 'Which fields?', answer: 'Only the id fields.', answeredBy: 'person', waitingForPerson: false }];
-  const html = timeline(viewOf(detail));
-  assert.match(html, /<strong>You<\/strong> <span class="lv-tl-detail">left a note<\/span>[^]*Next Run after it: Builder · Run 4/);
-  assert.match(html, /<strong>Robin<\/strong> <span class="lv-tl-detail">answered the tests agent<\/span>[^]*Which fields\?[^]*Only the id fields\./);
-  assert.match(timeline(viewOf(attempt({ events: [event('operator.note.added', 29)] }))), /<strong>Someone<\/strong>[^]*No Run has started since; the next one reads it\./);
+  const entries = viewOf(detail).entries;
+  const note = entries.find(entry => entry.kind === 'note');
+  assert.deepEqual([note.who, note.readBy.role, note.readBy.n], ['Dana', 'Builder', 4]);
+  const reply = entries.find(entry => entry.kind === 'reply');
+  assert.deepEqual([reply.who, reply.role, reply.question, reply.text], ['Robin', 'tests', 'Which fields?', 'Only the id fields.']);
+  const unread = viewOf(attempt({ events: [event('operator.note.added', 29)] })).entries.find(entry => entry.kind === 'note');
+  assert.deepEqual([unread.who, unread.readBy], ['Someone', null]);
 });
 
-test('while an agent repairs an open pull request, the page does not promise a notice for when it opens', () => {
-  const detail = attempt();
-  detail.item.pullRequest = { url: 'https://git.example/web/-/merge_requests/754', number: 754 };
-  const answer = standingAnswers(liveModel({ detail, now: Date.parse(at(40)) })).find(each => each.id === 'review').answer;
-  assert.equal(answer, 'After the agents. The pull request is open, but Builder still changes it. You get a notice when it waits for you.');
-});

@@ -1,4 +1,3 @@
-import { standingAnswers } from './answers.js';
 import { scenarios } from './fixtures.js';
 import { liveModel } from './model.js';
 import { workView } from './work-view.js';
@@ -85,17 +84,15 @@ export function workInputOf(name, { origin } = {}) {
   const firstRun = live.runs.find(run => run.startedAt !== null)?.startedAt ?? null;
   const span = Math.max(60000, live.now - (firstRun ?? created));
   const after = share => iso(Math.min(live.now - 30000, (firstRun ?? created) + span * share));
-  const progress = standingAnswers(live).find(entry => entry.id === 'progress' || entry.id === 'cost');
   const sessions = unfold ? [{ id: `session-${item.id}`, ownerName: 'Ryan', status: live.state === 'needs_human' ? 'waiting_input' : live.state === 'done' ? 'completed' : 'running', objective: item.description, execution: { workItemId: item.id } }] : [];
-  const defaults = workDefaults({ name, live, item, unfold, firstRun, after, progress, sessions });
+  const defaults = workDefaults({ name, live, item, unfold, firstRun, after, sessions });
   return { live, detail, ...defaults, ...(story ? { asks: { ...defaults.asks, items: story.asks }, context: { items: story.context }, messages: unfold ? story.messages : [], proofs: story.proofs } : {}) };
 }
 
-function workDefaults({ name, live, item, unfold, firstRun, after, progress, sessions }) {
+function workDefaults({ name, live, item, unfold, firstRun, after, sessions }) {
   return {
-    viewer: 'Ryan',
     sessions,
-    asks: { items: live.runs.length ? [{ id: `ask-${item.id}`, askerName: 'Ryan', question: 'Is it getting anywhere?', answer: progress?.answer ?? 'Nothing has run yet.', status: 'answered', source: 'record', costStatus: 'settled', costUsd: 0, createdAt: after(0.97) }] : [], allowance: { remainingUsd: 4.86, limitUsd: 5, askBudgetUsd: 0.05, asksEnabled: true, resetAt: '2026-11-01T00:00:00Z' } },
+    asks: { items: live.runs.length ? [{ id: `ask-${item.id}`, askerName: 'Ryan', question: 'Is it getting anywhere?', answer: live.calls.total === null ? 'It works; its calls are not loaded here.' : `It made ${live.calls.total} tool calls.`, status: 'answered', source: 'record', costStatus: 'settled', costUsd: 0, createdAt: after(0.97) }] : [], allowance: { remainingUsd: 4.86, limitUsd: 5, askBudgetUsd: 0.05, asksEnabled: true, resetAt: '2026-11-01T00:00:00Z' } },
     context: { items: firstRun ? [{ name: 'ci-timings.csv', bytes: 18234, files: 1, addedBy: 'Ryan', addedAt: after(0.3), phase: 'while_steering', note: 'The last ten runs of the job, slowest first.' }] : [] },
     messages: unfold && firstRun ? [{ at: after(0.4), text: 'Profile first. Do not skip or delete a test to get under the limit.', by: 'Ryan' }] : [],
     linked: { sessions: name === 'running' ? [{ id: 'linked-0f3c2a9b', ownerName: 'Ryan', harness: 'claude-code', state: 'active', branch: live.branch, commits: 2, lastSeenAt: after(0.9) }] : [] },

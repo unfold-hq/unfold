@@ -19,7 +19,7 @@ function fixture(waiting: (user: User) => Promise<WaitingWork[]>) {
   const clock = { now: 0 };
   const sent: string[] = [];
   const notify = new Notifications(store, {
-    settings, clock: () => clock.now, enabled: async () => true, canRead: () => true, waiting,
+    settings, clock: () => clock.now, canRead: () => true, waiting,
     channels: [new NtfyChannel(new NotifyStore(store), settings.ntfy, async (_url, _headers, body) => { sent.push(JSON.parse(body.toString()).title); return { status: 200 }; }, { UNFOLD_NTFY_TOKEN: 'tk_test' })],
   });
   const person = async (id: string, triggers: string[], timeZone?: string) => {

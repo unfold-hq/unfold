@@ -13,8 +13,15 @@ export type McpAudience = 'resource' | 'client-id';
  * Client ID Metadata Document URL. Clients are told about `issuer` only; tokens of `additionalIssuers` are accepted on
  * the same terms, for a provider that gives every client an issuer of its own. `additionalResources` are further URLs
  * of the same endpoint, such as one for callers outside the network, each telling its clients about its own issuer.
+ * `autoConnect` names the one of these URLs where Claude connects an organisation's members without a sign-in.
  */
-export type McpHttpSettings = { resource: string; issuer: string; additionalIssuers?: string[]; additionalResources?: { resource: string; issuer: string }[]; jwksUrl?: string; clientIds: string[]; audience: McpAudience; scope: string; requestScopes: string[]; maxLifetimeMs: number; subjectNamespace?: string };
+export type McpHttpSettings = { resource: string; issuer: string; additionalIssuers?: string[]; additionalResources?: { resource: string; issuer: string }[]; jwksUrl?: string; clientIds: string[]; audience: McpAudience; scope: string; requestScopes: string[]; maxLifetimeMs: number; subjectNamespace?: string; autoConnect?: AutoConnectSettings };
+
+/**
+ * Claude's Auto-connect: `issuers` are the trusted issuers of Claude organisations, matched as exact strings, and
+ * `domains` the email domains whose addresses name the same person at Claude and at Unfold's identity provider.
+ */
+export type AutoConnectSettings = { resource: string; issuers: string[]; domains: string[] };
 
 /**
  * The verified facts of an access token that an MCP request carries, with its verified claims for entitlement.
@@ -118,7 +125,29 @@ export function mcpHttpSettings(env: Record<string, string | undefined> = proces
   }
   const subjectNamespace = env.UNFOLD_MCP_SUBJECT_NAMESPACE?.trim() || undefined;
   if (subjectNamespace && subjectNamespace.length > 300) throw new Error('UNFOLD_MCP_SUBJECT_NAMESPACE must be at most 300 characters');
-  return { resource: resource.href, issuer, ...(additionalIssuers.length ? { additionalIssuers } : {}), ...(additionalResources.length ? { additionalResources } : {}), ...(jwksUrl ? { jwksUrl } : {}), clientIds, audience, scope, requestScopes, maxLifetimeMs, ...(subjectNamespace ? { subjectNamespace: subjectNamespace.replace(/\/$/, '') } : {}) };
+  const autoConnect = autoConnectSettings(env, [resource.href, ...additionalResources.map(item => item.resource)]);
+  return { resource: resource.href, issuer, ...(autoConnect ? { autoConnect } : {}), ...(additionalIssuers.length ? { additionalIssuers } : {}), ...(additionalResources.length ? { additionalResources } : {}), ...(jwksUrl ? { jwksUrl } : {}), clientIds, audience, scope, requestScopes, maxLifetimeMs, ...(subjectNamespace ? { subjectNamespace: subjectNamespace.replace(/\/$/, '') } : {}) };
+}
+
+function listed(value: string | undefined): string[] {
+  return [...new Set((value ?? '').split(',').map(item => item.trim()).filter(Boolean))];
+}
+
+function autoConnectSettings(env: Record<string, string | undefined>, resources: string[]): AutoConnectSettings | undefined {
+  const issuers = listed(env.UNFOLD_MCP_AUTO_CONNECT_ISSUERS);
+  const domains = listed(env.UNFOLD_MCP_AUTO_CONNECT_DOMAINS).map(domain => domain.toLowerCase());
+  const named = env.UNFOLD_MCP_AUTO_CONNECT_RESOURCE?.trim();
+  if (!issuers.length) {
+    if (named || domains.length) throw new Error('UNFOLD_MCP_AUTO_CONNECT_RESOURCE and UNFOLD_MCP_AUTO_CONNECT_DOMAINS need UNFOLD_MCP_AUTO_CONNECT_ISSUERS');
+    return undefined;
+  }
+  if (issuers.some(issuer => !/^https:\/\/identity\.anthropic\.com\/issuers\/[A-Za-z0-9_-]{1,200}$/.test(issuer))) throw new Error('UNFOLD_MCP_AUTO_CONNECT_ISSUERS must list the issuer URLs Claude shows, such as https://identity.anthropic.com/issuers/<id>');
+  if (!domains.length) throw new Error('UNFOLD_MCP_AUTO_CONNECT_ISSUERS needs UNFOLD_MCP_AUTO_CONNECT_DOMAINS: the email domains whose addresses your identity provider vouches for');
+  if (domains.some(domain => !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain))) throw new Error('UNFOLD_MCP_AUTO_CONNECT_DOMAINS must list email domains, such as example.com, separated by commas');
+  const resource = named ? httpUrl(named, 'UNFOLD_MCP_AUTO_CONNECT_RESOURCE').href : resources[0];
+  if (!resources.includes(resource)) throw new Error('UNFOLD_MCP_AUTO_CONNECT_RESOURCE must be UNFOLD_MCP_RESOURCE or one of UNFOLD_MCP_ADDITIONAL_RESOURCES');
+  if (!resource.startsWith('https://')) throw new Error('UNFOLD_MCP_AUTO_CONNECT_RESOURCE must be an https URL');
+  return { resource, issuers, domains };
 }
 
 /** The well-known path of a resource's protected resource metadata, with the resource's path inserted (RFC 9728 section 3.1). */
@@ -126,10 +155,14 @@ export function metadataPath(resourcePath: string): string {
   return `/.well-known/oauth-protected-resource${resourcePath.replace(/\/+$/, '')}`;
 }
 
-/** The settings as clients of the URL with this `Host` see them; an unknown or absent host gets the main resource. */
+/**
+ * The settings as clients of the URL with this `Host` see them; an unknown or absent host gets the main resource. At
+ * the Auto-connect URL the issuer is Unfold itself, on that URL's origin.
+ */
 export function settingsAtHost(settings: McpHttpSettings, host: string | undefined): McpHttpSettings {
   const named = settings.additionalResources?.find(item => new URL(item.resource).host === host?.toLowerCase());
-  return named ? { ...settings, ...named } : settings;
+  const reached = named ? { ...settings, ...named } : settings;
+  return settings.autoConnect?.resource === reached.resource ? { ...reached, issuer: new URL(reached.resource).origin, requestScopes: [settings.scope] } : reached;
 }
 
 /** The RFC 9728 protected resource metadata document for these settings. */
@@ -152,7 +185,8 @@ function segment(value: string): any {
 
 type Key = { key: KeyObject; kty: string; curve?: string; alg?: string };
 
-class KeySet {
+/** One issuer's signing keys, found through its discovery document or `jwksUrl` and refetched for an unknown key id. */
+export class KeySet {
   private readonly issuer: string;
   private readonly jwksUrl?: string;
   private readonly fetcher: typeof fetch;
@@ -222,6 +256,31 @@ class KeySet {
   }
 }
 
+/** The header and claims of a JWT whose signature verifies with a key of the accepted issuer it names; nothing else is checked. */
+export async function signedClaims(token: string, keysOf: (issuer: string) => KeySet | undefined): Promise<{ header: Record<string, unknown>; claims: Record<string, unknown> }> {
+  const parts = token.split('.');
+  if (parts.length !== 3 || token.length > 16_384) throw new TokenRefused('the token is not a JWT');
+  const header = segment(parts[0]);
+  const claims = segment(parts[1]);
+  if (!header || typeof header !== 'object' || !claims || typeof claims !== 'object' || Array.isArray(claims)) throw new TokenRefused('the token is not a JWT');
+  const algorithm = typeof header.alg === 'string' && Object.hasOwn(algorithms, header.alg) ? algorithms[header.alg] : undefined;
+  if (!algorithm) throw new TokenRefused('the token is not signed with an accepted asymmetric algorithm');
+  if (header.crit !== undefined) throw new TokenRefused('the token names critical header parameters this server does not understand');
+  if (header.kid !== undefined && typeof header.kid !== 'string') throw new TokenRefused('the token\'s key id is not a string');
+  const keys = typeof claims.iss === 'string' ? keysOf(claims.iss) : undefined;
+  if (!keys) throw new TokenRefused('the token was issued by another issuer');
+  const key = await keys.key(header.kid);
+  if (key.kty !== algorithm.kty || (algorithm.curve && key.curve !== algorithm.curve) || (key.alg && key.alg !== header.alg)) throw new TokenRefused('the token\'s algorithm does not match its signing key');
+  const signature = parts[2] ? strictBase64url(parts[2]) : undefined;
+  if (!signature) throw new TokenRefused('the token\'s signature does not verify');
+  if (algorithm.size && signature.length !== algorithm.size * 2) throw new TokenRefused('the token\'s signature does not verify');
+  const options = algorithm.pss ? { key: key.key, padding: constants.RSA_PKCS1_PSS_PADDING, saltLength: algorithm.pss } : algorithm.size ? { key: key.key, dsaEncoding: 'ieee-p1363' as const } : { key: key.key };
+  let valid = false;
+  try { valid = verifySignature(algorithm.hash, Buffer.from(`${parts[0]}.${parts[1]}`), options, signature); } catch {}
+  if (!valid) throw new TokenRefused('the token\'s signature does not verify');
+  return { header, claims };
+}
+
 /**
  * Checks JWT access tokens for the accepted issuers, each with its own signing keys: asymmetric signatures only, the
  * issuer compared as an exact string, an audience naming the resource, the accepted clients and short lifetimes.
@@ -239,26 +298,7 @@ export class AccessTokenVerifier {
 
   /** Verifies one access token; throws TokenRefused for any token this server must not accept. */
   async verify(token: string): Promise<AccessToken> {
-    const parts = token.split('.');
-    if (parts.length !== 3 || token.length > 16_384) throw new TokenRefused('the token is not a JWT');
-    const header = segment(parts[0]);
-    const claims = segment(parts[1]);
-    if (!header || typeof header !== 'object' || !claims || typeof claims !== 'object' || Array.isArray(claims)) throw new TokenRefused('the token is not a JWT');
-    const algorithm = typeof header.alg === 'string' && Object.hasOwn(algorithms, header.alg) ? algorithms[header.alg] : undefined;
-    if (!algorithm) throw new TokenRefused('the token is not signed with an accepted asymmetric algorithm');
-    if (header.crit !== undefined) throw new TokenRefused('the token names critical header parameters this server does not understand');
-    if (header.kid !== undefined && typeof header.kid !== 'string') throw new TokenRefused('the token\'s key id is not a string');
-    const keys = typeof claims.iss === 'string' ? this.keys.get(claims.iss) : undefined;
-    if (!keys) throw new TokenRefused('the token was issued by another issuer');
-    const key = await keys.key(header.kid);
-    if (key.kty !== algorithm.kty || (algorithm.curve && key.curve !== algorithm.curve) || (key.alg && key.alg !== header.alg)) throw new TokenRefused('the token\'s algorithm does not match its signing key');
-    const signature = parts[2] ? strictBase64url(parts[2]) : undefined;
-    if (!signature) throw new TokenRefused('the token\'s signature does not verify');
-    if (algorithm.size && signature.length !== algorithm.size * 2) throw new TokenRefused('the token\'s signature does not verify');
-    const options = algorithm.pss ? { key: key.key, padding: constants.RSA_PKCS1_PSS_PADDING, saltLength: algorithm.pss } : algorithm.size ? { key: key.key, dsaEncoding: 'ieee-p1363' as const } : { key: key.key };
-    let valid = false;
-    try { valid = verifySignature(algorithm.hash, Buffer.from(`${parts[0]}.${parts[1]}`), options, signature); } catch {}
-    if (!valid) throw new TokenRefused('the token\'s signature does not verify');
+    const { claims } = await signedClaims(token, issuer => this.keys.get(issuer));
     return this.check(claims);
   }
 
@@ -283,7 +323,8 @@ export class AccessTokenVerifier {
   }
 }
 
-function sameResource(audience: string, resource: string): boolean {
+/** Whether an audience or resource value names `resource`, compared after URL parsing. */
+export function sameResource(audience: string, resource: string): boolean {
   if (!/^https?:\/\//i.test(audience) || audience.includes('#')) return false;
   try { return new URL(audience).href === resource; } catch { return false; }
 }

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { estimatePage } from '../public/core/refine-estimate.js';
+import { estimatePage, settledStory } from '../public/core/refine-estimate.js';
 import { readFileSync } from 'node:fs';
 import { comparePage } from '../public/core/refine-compare.js';
-import { offerText } from '../public/core/refine-proposal.js';
+import { clientSide, offerText } from '../public/core/refine-proposal.js';
 
 const range = { low: 100_000, expected: 200_000, high: 400_000 };
 const story = { id: 'st-1', epicId: 'e-1', title: 'Send <slips>', state: 'approved' };
@@ -22,7 +22,7 @@ test('the estimate names one amount to agree to, what it is made of and on how m
   assert.match(page, /The amount to agree to<\/p><p class="estimate-amount">[^<]*3.000/);
   assert.match(page, /On 6 of your 7 finished projects this would have been enough/);
   assert.match(page, /Hours no developer looked at/);
-  assert.doesNotMatch(page, /Work that waits for an answer/);
+  assert.doesNotMatch(page, /Answers that are still open/);
 });
 
 test('an uncertain assignment says so and what to find out first', () => {
@@ -102,7 +102,7 @@ test('what only a developer can judge stands apart and says that it can change t
 
 test('the work that waits says how many stories it is, because one answer does not take all of it away', () => {
   const { safe } = model().amount.estimate, waiting = { storyId: 'st-1', title: 'Send', amountCents: 50_000, questions: [] };
-  assert.match(estimatePage(model({ safe: { ...safe, parts: { ...safe.parts, open: 60_000 } }, open: [waiting, waiting] })), /Work that waits for an answer, 2 stories/);
+  assert.match(estimatePage(model({ safe: { ...safe, parts: { ...safe.parts, open: 60_000 } }, open: [waiting, waiting] })), /Answers that are still open, 2 stories/);
 });
 
 test('the proposal keeps its styles to itself, because other pages have a .proposal of their own', () => {
@@ -273,4 +273,25 @@ test('in the client view one button shows or hides what a later wish costs', () 
 test('a wish nobody gave a reason for says that it came up in the talks', () => {
   const { offer } = model({}, { postponed: [{ what: 'Kaart', why: '', askedFor: true }] }).amount;
   assert.match(offerText(offer, null, 'nl'), /- Kaart: Kwam er in het gesprek bij\./);
+});
+
+test('without a start the client reads within how many weeks it is done, and with one the day', () => {
+  const { offer } = model({}, { weeks: 14, startOn: null, endsOn: null }).amount, started = { ...offer, startOn: '2027-01-11', endsOn: '2027-04-19' };
+  assert.match(offerText(offer, null, 'nl'), /Klaar: binnen 14 weken\./);
+  assert.match(clientSide(offer, null, 'en'), />Done<[\s\S]*>within 14 weeks</);
+  assert.match(offerText(started, null, 'nl'), /Klaar op: 19 april 2027, binnen 14 weken, met een start op 11 januari 2027/);
+});
+
+test('a story nobody could say yet what it has to do is written down and approved beside the amount', () => {
+  const unclear = { say: 'settle_first', openShare: 0.1, unprovenShare: 0, findOut: [{ kind: 'unclear', storyId: 'st-1', amountCents: 90_000 }] };
+  const page = more => { const shown = model({ readiness: unclear }); return estimatePage({ ...shown, refinement: { ...shown.refinement, stories: [{ ...story, written: true, outdated: false, acceptance: ['A <slip> is sent', 'Who wins is not agreed yet'], ...more }] } }); };
+  assert.match(page(), /Write it down[\s\S]*data-form="estimate-settle-story"[\s\S]*value="0" checked> <span lang="en">A &lt;slip&gt; is sent[\s\S]*Save and approve/);
+  for (const more of [{ outdated: true }, { written: false }]) assert.doesNotMatch(page(more), /estimate-settle-story/);
+});
+
+test('what was agreed becomes a check of the story, and checks that no longer hold go', () => {
+  const data = new FormData();
+  data.append('holds', '0');
+  data.append('what', ' The planner wins. \n\nThe mechanic is told.');
+  assert.deepEqual(settledStory({ version: 3, acceptance: ['Sent', 'Not agreed yet'] }, data), { version: 3, clarity: 'clear', acceptance: ['Sent', 'The planner wins.', 'The mechanic is told.'] });
 });

@@ -13,12 +13,11 @@ test('each route counts against the limits its cost calls for', () => {
     ['GET', '/api/ploeg/work-items/42', []],
     ['POST', '/api/sessions', ['mutation']],
     ['DELETE', '/api/now/snoozes', ['mutation']],
-    ['PUT', '/api/flags/now.loop/choice', ['mutation']],
+    ['PUT', '/api/flags/now.clear-page/choice', ['mutation']],
     ['POST', '/api/ploeg/work-items/42/asks', ['mutation', 'ask']],
     ['GET', '/api/ploeg/work-items/42/asks', []],
     ['POST', '/api/card-art/generate', ['mutation', 'ask']],
     ['GET', '/api/ploeg/cost-export', ['export']],
-    ['GET', '/api/admin/flags/export', ['export']],
     ['POST', '/api/admin/tenant-exports', ['mutation', 'export']],
     ['GET', '/api/admin/tenant-exports/0123456789abcdef0123456789abcdef/download', ['export']],
     ['GET', '/api/admin/tenant-exports', []],
@@ -27,8 +26,6 @@ test('each route counts against the limits its cost calls for', () => {
     ['GET', '/api/sessions/abc/candidate/download', ['export']],
     ['GET', '/api/sessions/abc/delivery/download', ['export']],
     ['GET', '/api/linked-sessions/abcdefgh/agent-trace', ['export']],
-    ['POST', '/api/ofrep/v1/evaluate/flags', []],
-    ['POST', '/api/ofrep/v1/evaluate/flags/now.loop', []],
     ['POST', '/api/linked-sessions/abcdefgh/conversation/wants', []],
     ['POST', '/api/linked-sessions/conversation/wants', []],
     ['POST', '/api/linked-sessions/abcdefgh/conversation/answers/0f0e0d0c-0b0a-0908-0706-050403020100', ['mutation']],
@@ -88,7 +85,7 @@ test('Asks and exports have their own, smaller limits', { timeout: testTimeout(1
   const refusedAsk = await ask();
   assert.equal(refusedAsk.status, 429, refusedAsk.text);
   assert.equal(refusedAsk.body.error.limit, 'ask');
-  const exported = () => request(server.url, '/api/admin/flags/export', { cookie: admin.cookie });
+  const exported = () => request(server.url, '/api/billing/lines', { cookie: admin.cookie });
   assert.equal((await exported()).status, 200);
   const refusedExport = await exported();
   assert.equal(refusedExport.status, 429, refusedExport.text);

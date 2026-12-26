@@ -1,5 +1,5 @@
 import { goRound, rfc3339Micros } from './go.ts';
-import { compareStrings } from './rarity-go.ts';
+import { compareStrings } from './go-strings.ts';
 import { between, kindForcePush, kindPush, sinceReady, type Play, type Run } from './playkpi-timeline.ts';
 
 /** One of a play's slowest CI jobs: its name and its longest attempt in seconds. */

@@ -21,15 +21,15 @@ Unfold provides durable operator sessions, agent workspaces, intervention and re
 
 ## Operate
 
-- [Working with Unfold from ClickUp](operations/working-from-clickup.md): hand off by assigning, follow, review, accept or send back, Client Sign-off, in plain words
+- [Working with Unfold from ClickUp](operations/working-from-clickup.md): hand off by assigning, follow, review, accept or send back, in plain words
 - [Live operation](operations/live.md): managed setup, identity, workspaces and intervention
 - [Configuration reference](operations/configuration.md): every configuration key and environment variable, generated from the schema Unfold checks at startup
 - [Shared execution setup and recovery](../../../docs/workflows/managed-execution.md)
 - [Task connections](operations/task-connections.md)
 - [Bill accepted tickets through Simplicate](operations/billing-simplicate.md): one line per accepted Work Item in your own billing tool
 - [Export AI cost per Client (FinOps FOCUS)](operations/focus-cost-export.md): model cost per Run or Work Item as a FOCUS 1.4 file for any FinOps tool
-- [Get notified (ntfy, Web Push, Slack and Microsoft Teams)](operations/notifications.md)
-- [Provision and deprovision people](operations/provision-and-deprovision-people.md): SCIM provisioning and the Shared Signals receiver
+- [Get notified (ntfy, Web Push and Slack)](operations/notifications.md)
+- [Provision and deprovision people](operations/provision-and-deprovision-people.md): SCIM provisioning
 - [What Unfold keeps about a person](operations/personal-data.md): a copy for whoever asks, removing somebody who left, and what goes by itself
 - [Storage](operations/storage.md): SQLite durability, upkeep and the daily integrity check
 - [Background jobs](operations/background-jobs.md): the durable job queue behind webhooks, notices, billing and reports, retries, dead jobs and `GET /api/admin/jobs`

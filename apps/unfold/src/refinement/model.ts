@@ -1,5 +1,6 @@
 import { setTimeout } from 'node:timers/promises';
 import { cleanText, gatewayFailure } from '../ask/service.ts';
+import { budgetHolder, gatewayError, type BudgetOwner } from '../gateway-errors.ts';
 import { replyObject } from '../run-health/judge.ts';
 import type { AppConfig } from '../types.ts';
 
@@ -23,11 +24,22 @@ export class ModelError extends Error {
   constructor(code: string, message: string, use: ModelUse = { inputTokens: 0, outputTokens: 0 }, status = 0, retryAfter = 0) { super(message); this.name = 'ModelError'; this.code = code; this.use = use; this.status = status; this.retryAfter = retryAfter; }
 }
 
+const spentText = (whose: string) => `${whose} at the model gateway is used up for now. What is already read and written stays. Go on later today or tomorrow, or ask an administrator to raise it.`;
+const limitOf: Record<Exclude<BudgetOwner, null>, string> = {
+  key: 'The spending limit of Unfold’s own key', team: 'The spending limit of the team that Unfold’s key belongs to', user: 'The spending limit of the person that Unfold’s key belongs to', end_user: 'The spending limit for one end user',
+  organization: 'The spending limit of the organization', project: 'The spending limit of the project', tag: 'The spending limit of a tag', model_group: 'The spending limit of this group of models', provider: 'The spending limit for this model provider',
+};
+const spentBy = (status: number, body: string) => {
+  const { budgetOwner } = gatewayError(status, body);
+  const name = budgetHolder(body);
+  return spentText(budgetOwner === null ? 'A spending limit' : name ? `The spending limit of the ${budgetOwner} “${name}”` : limitOf[budgetOwner]);
+};
+
 const reasons: Record<string, string> = {
   no_key: 'The key of the model is not set on the server. An administrator must set it.',
   key_rejected: 'The model gateway refused Unfold’s key. An administrator must check it.',
-  budget_exceeded: 'The budget of Unfold’s key at the model gateway is used up for now. What is already read and written stays. Go on later today or tomorrow, or ask an administrator to raise it.',
-  spend_limit_reached: 'A shared spending limit at the model gateway is used up for now; it is not the one of Unfold’s own key. What is already read and written stays. Go on later today or tomorrow, or ask an administrator to raise it.',
+  budget_exceeded: spentText('The spending limit of Unfold’s own key'),
+  spend_limit_reached: spentText('A spending limit'),
   model_unavailable: 'The model gateway does not offer the model that is set for this. An administrator must check the setting.',
   too_long: 'This is more than the model can read at once. Leave out files that do not matter, or set a model that reads more.',
   rate_limited: 'The model is busy right now. Try again in a minute.',
@@ -276,7 +288,7 @@ export class StructuredModel {
     const read = gatewayFailure(status, body);
     const code = known ?? (read === 'provider_error' && status >= 400 && status < 500 ? 'refused' : read);
     console.error(JSON.stringify({ level: 'error', event: 'refiner.refused', model: this.model, question: question.name, status, code, reason: loggedReason(body, question, [this.key() ?? '']) }));
-    return failure(code, use, status, retryAfter);
+    return code === 'budget_exceeded' || code === 'spend_limit_reached' ? new ModelError(code, spentBy(status, body), use, status, retryAfter) : failure(code, use, status, retryAfter);
   }
 
   private lost(error: unknown, signal?: AbortSignal): Error {

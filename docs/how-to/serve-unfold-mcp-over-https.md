@@ -55,6 +55,9 @@ Set these variables on the existing Unfold Deployment. There are no default doma
 | `UNFOLD_MCP_TOKEN_AUDIENCE` | no | `resource` (default): `aud` must name `UNFOLD_MCP_RESOURCE`. `client-id`: also accept an `aud` that names one of `UNFOLD_MCP_CLIENT_IDS`, for a provider that ignores the `resource` parameter; a token for the resource is still accepted. The name and value match `ploeg-mcp`'s `PLOEG_MCP_TOKEN_AUDIENCE`. It is a transition setting: Unfold logs a warning at start, and each request it admits on a client id logs `"audience":"client"` on its `mcp.request` line, so you can see when the provider issues resource audiences and switch back to `resource`. Give the endpoint a client no other resource uses, because under `client-id` any token issued to that client is accepted |
 | `UNFOLD_MCP_ADDITIONAL_ISSUERS` | no | Comma-separated further issuers on the same origin, whose tokens are accepted on the same terms. Authentik gives every application an issuer of its own, so a second client such as [Open WebUI's](#open-webui) needs its issuer here. Clients are told about `UNFOLD_MCP_ISSUER` only. Cannot be combined with `UNFOLD_MCP_JWKS_URL` |
 | `UNFOLD_MCP_ADDITIONAL_RESOURCES` | no | Comma-separated further URLs of the same endpoint, for callers that cannot use the main one, such as [claude.ai when Unfold is on your own network only](#a-second-url-for-claudeai). Each needs a host of its own and the path of `UNFOLD_MCP_RESOURCE`, and may be followed by a space and the issuer its clients are told about; default `UNFOLD_MCP_ISSUER` |
+| `UNFOLD_MCP_AUTO_CONNECT_ISSUERS` | no | Comma-separated issuer URLs of the Claude organisations whose members [connect without a sign-in](#connect-everyone-in-a-claude-organisation), such as `https://identity.anthropic.com/issuers/<id>`. Unset leaves Auto-connect off |
+| `UNFOLD_MCP_AUTO_CONNECT_DOMAINS` | with `UNFOLD_MCP_AUTO_CONNECT_ISSUERS` | Comma-separated email domains Auto-connect may name |
+| `UNFOLD_MCP_AUTO_CONNECT_RESOURCE` | no | The URL where Auto-connect works: `UNFOLD_MCP_RESOURCE` (default) or one of `UNFOLD_MCP_ADDITIONAL_RESOURCES` |
 | `UNFOLD_MCP_JWKS_URL` | no | The provider's key set; default is the `jwks_uri` of the issuer's discovery document |
 | `UNFOLD_MCP_SCOPE` | no | The scope a token must carry; default `unfold:mcp` |
 | `UNFOLD_MCP_REQUEST_SCOPES` | no | Space-separated scopes clients are told to request, such as `openid unfold:mcp offline_access`; the required scope is always added |
@@ -84,6 +87,28 @@ env:
 ```
 
 Route only `/mcp` and `/.well-known/oauth-protected-resource` on that host to Unfold, admit only Anthropic's addresses, and keep the request's `Host` header: Unfold uses it to tell a client the URL and the issuer that belong to the address it called. The issuer is one Unfold accepts already, from `UNFOLD_MCP_ISSUER` or `UNFOLD_MCP_ADDITIONAL_ISSUERS`. The provider must be reachable from Anthropic too. Links in answers still open `baseUrl`, so a person follows them on the LAN or VPN.
+
+### Connect everyone in a Claude organisation
+
+With [Auto-connect](https://claude.com/docs/connectors/building/enterprise-managed-auth) an owner of a Claude Team or Enterprise organisation turns Unfold on once, and members have it without pressing **Connect** or signing in. Claude signs a short statement of who the member is, and Unfold exchanges it for a one-hour token of the account with the same email address ([ADR-0032, entry of 2026-12-26](../adr/adr-0032-unfold-also-serves-its-own-read-only-mcp-tools-next-to-ploeg-mcp.md#more-information)). This has been tested against a local stand-in for Claude's issuer, not yet against Claude itself.
+
+1. Give Claude [a URL of its own](#a-second-url-for-claudeai) if other clients sign in through a browser. At the Auto-connect URL Unfold is the authorization server, so nobody can sign in through a browser there any more. Pressing **Connect** there opens Unfold: signing in gives the account Auto-connect needs, but does not finish that window. On that host, also route `/mcp/token` and `/.well-known/oauth-authorization-server` to Unfold.
+2. In Claude, open **Organization settings > Connectors**, choose the Unfold connector, then **Auto-connect > Set up > Claude-issued**, and copy the issuer URL.
+3. Set the variables on the Unfold Deployment:
+
+   ```yaml
+   env:
+     - {name: UNFOLD_MCP_AUTO_CONNECT_ISSUERS, value: "https://identity.anthropic.com/issuers/<id>"}
+     - {name: UNFOLD_MCP_AUTO_CONNECT_DOMAINS, value: "example.com"}
+     - {name: UNFOLD_MCP_AUTO_CONNECT_RESOURCE, value: "https://unfold-mcp.example.com/mcp"}
+   ```
+
+   List only domains where your identity provider decides who holds an address. If people can change their own email address there, one of them could take a colleague's address and Unfold account name.
+4. Back in Claude, press **Test connection**, choose the roles that get Unfold, and save.
+
+A member needs an Unfold account that single sign-on created, whose name is that email address, and whose access the identity provider confirmed in the last 90 days, by a browser sign-in or a SCIM update. Unfold never creates one from Claude's statement; the test and the member read where to sign in first. The member acts with the role and memberships of that last confirmation. Removing somebody from a group at the identity provider therefore reaches Claude at their next Unfold sign-in or SCIM update; to end access at once, turn the account off in Unfold or remove the person from the Claude organisation, which leaves at most one hour.
+
+A change Ploeg must be able to prove uses the person's kept browser sign-in. Without a live one, Ploeg records the change as named by Unfold or, when it requires proof, refuses it and asks the person to sign in.
 
 ## 3. Connect a client
 

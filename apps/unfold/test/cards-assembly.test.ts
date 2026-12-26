@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { cardActivity, cardListLogins, namesAny, orderCards } from '../src/cards/list.ts';
-import { assembleCard, defaultCardRules, rarityRecord, type CardContext, type CrackRecord, type RarityRecord } from '../src/cards/assemble.ts';
+import { assembleCard, defaultCardRules, type CardContext, type CrackRecord } from '../src/cards/assemble.ts';
 import { parseWorkItemFacts, type WorkItemFacts } from '../src/cards/facts.ts';
 import { micros, rfc3339Micros } from '../src/cards/go.ts';
 import { newCalendar, newKindMap } from '../src/cards/flow.ts';
@@ -11,8 +11,8 @@ import type { CI, Shape, Timeline } from '../src/cards/playkpi.ts';
 const directory = new URL('./fixtures/cards/assembly/', import.meta.url);
 type Fixture = {
   kind: string; test: string; workItemId: string; teams: string[] | null; error?: string; card?: Record<string, unknown>;
-  options: { now: string; bots: string[] | null; releaseEnvironments: Record<string, string> | null; hotfixLabels: Record<string, string[]> | null; rarity: boolean; live: boolean; flow?: { cardCalendar?: { timezone: string; days: string[]; start: string; end: string } } };
-  world: unknown[]; state: { cracks: CrackRecord[]; rarity: RarityRecord[]; shapes: { pullRequest: { id: string }; shape: Shape }[]; kpis: { pullRequestId: string; kpis: { timeline?: Timeline; ci?: CI } }[] }; stateAfter: { rarity: RarityRecord[] };
+  options: { now: string; bots: string[] | null; releaseEnvironments: Record<string, string> | null; hotfixLabels: Record<string, string[]> | null; live: boolean; flow?: { cardCalendar?: { timezone: string; days: string[]; start: string; end: string } } };
+  world: unknown[]; state: { cracks: CrackRecord[]; shapes: { pullRequest: { id: string }; shape: Shape }[]; kpis: { pullRequestId: string; kpis: { timeline?: Timeline; ci?: CI } }[] };
   liveReadings: { runId: string; costUsd?: number; inputTokens?: number; outputTokens?: number; error?: boolean }[]; taskUrls: Record<string, string>;
 };
 
@@ -39,7 +39,7 @@ function fixtureCrack(raw: unknown): CrackRecord {
 }
 
 /** Builds the context Unfold would have after seeing every Work Item of the fixture's world and holding the card state Ploeg had recorded. */
-export function fixtureContext(fixture: Fixture): { facts: WorkItemFacts; ctx: CardContext; frozen: RarityRecord[] } {
+export function fixtureContext(fixture: Fixture): { facts: WorkItemFacts; ctx: CardContext } {
   const live = new Map((fixture.liveReadings ?? []).filter(r => !r.error).map(r => [r.runId, r]));
   const world = new Map<string, WorkItemFacts>();
   for (const raw of fixture.world) {
@@ -47,9 +47,7 @@ export function fixtureContext(fixture: Fixture): { facts: WorkItemFacts; ctx: C
     facts.liveUsage = facts.runs.filter(r => live.has(r.id)).map(r => { const l = live.get(r.id)!; return { runId: r.id, observedAt: fixture.options.now, costUsd: l.costUsd!, inputTokens: l.inputTokens!, outputTokens: l.outputTokens! }; });
     world.set(facts.workItem.id, facts);
   }
-  const frozen: RarityRecord[] = [];
   const cracks = fixture.state.cracks.map(fixtureCrack);
-  const stored = new Map(fixture.state.rarity.map(r => [r.workItemId, r]));
   const now = micros(fixture.options.now);
   const calendar = fixture.options.flow?.cardCalendar;
   const kinds = kindsByTest[fixture.test] ?? {};
@@ -60,7 +58,6 @@ export function fixtureContext(fixture: Fixture): { facts: WorkItemFacts; ctx: C
       releaseEnvironment: repo => fixture.options.releaseEnvironments?.[repo.toLowerCase()] || 'production',
       hotfixLabels: team => fixture.options.hotfixLabels?.[team]?.length ? fixture.options.hotfixLabels[team]!.map(l => l.toLowerCase()) : ['hotfix'],
       style: () => ({ skin: '', theme: null }),
-      rarity: fixture.options.rarity,
       flow: fixture.options.flow ? { kinds: (provider, scope) => kinds[provider]?.[scope] ?? null, calendar: () => newCalendar(calendar ? { timezone: calendar.timezone, days: calendar.days, start: calendar.start, end: calendar.end } : {}) } : null,
     }),
     facts: id => world.get(id),
@@ -68,21 +65,12 @@ export function fixtureContext(fixture: Fixture): { facts: WorkItemFacts; ctx: C
     workItemByExternal: (provider, externalId, team) => { const f = [...world.values()].find(w => w.workItem.provider === provider && w.workItem.externalId === externalId && w.workItem.team === team); return f ? { id: f.workItem.id, title: f.workItem.title } : null; },
     cracksOnCard: id => cracks.filter(c => c.cardWorkItemId === id),
     cracksOfBug: id => cracks.filter(c => c.bugWorkItemId === id),
-    storedRarity: id => stored.get(id) ?? null,
-    cohort: (formula, target, quarter, exclude) => [...stored.values()].filter(r => r.formula === formula && r.cohortTarget === target && r.cohortQuarter === quarter && r.workItemId !== exclude).map(r => r.score),
-    freezeRarity: (id, reveal) => {
-      const row = rarityRecord(id, reveal, [...stored.values()].filter(r => r.formula === '2026.1' && r.cohortTarget === reveal.target && r.cohortQuarter === reveal.quarter && r.workItemId !== id).map(r => r.score), now);
-      stored.set(id, row);
-      frozen.push(row);
-      return row;
-    },
     storedKpis: id => fixture.state.kpis.find(k => k.pullRequestId === id)?.kpis ?? null,
     legacyShape: id => fixture.state.shapes.find(s => s.pullRequest.id === id)?.shape ?? null,
-    touchedBefore: (repo, path, from, until, exclude) => [...world.values()].some(f => f.workItem.id !== exclude && f.pullRequests.some(p => p.state === 'merged' && p.mergedAt !== null && `${p.owner}/${p.repo}`.toLowerCase() === repo && micros(p.mergedAt) < until && micros(p.mergedAt) >= from && p.files.some(file => file.path === path))),
     liveUsage: fixture.options.live,
     taskUrl: (provider, externalId) => (fixture.taskUrls ?? {})[`${provider}\u0000${externalId}`] ?? '',
   };
-  return { facts: world.get(fixture.workItemId)!, ctx, frozen };
+  return { facts: world.get(fixture.workItemId)!, ctx };
 }
 
 const timePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -94,6 +82,7 @@ export function instants(value: unknown): unknown {
   return value;
 }
 
+const withoutRarity = ({ rarity: _rarity, ...card }: Record<string, unknown>) => card;
 const inPloegSpelling = ({ roles, ...card }: Record<string, unknown>) => ({ ...card, crew: roles });
 
 const fixtures = readdirSync(directory).filter(name => name.endsWith('.json')).map(name => ({ name, fixture: JSON.parse(readFileSync(new URL(name, directory), 'utf8')) as Fixture }));
@@ -103,18 +92,10 @@ test('every card Ploeg assembled in its own store tests is assembled identically
   assert.ok(cards.length >= 60, `only ${cards.length} card fixtures`);
   const failures: string[] = [];
   for (const { name, fixture } of cards) {
-    const { facts, ctx, frozen } = fixtureContext(fixture);
+    const { facts, ctx } = fixtureContext(fixture);
     const card = assembleCard(facts, ctx);
-    try { assert.deepEqual(instants(inPloegSpelling(JSON.parse(JSON.stringify(card)))), instants(fixture.card)); }
-    catch (error) { failures.push(`${name}: ${(error as Error).message.slice(0, 3000)}`); continue; }
-    const after = fixture.stateAfter.rarity.find(r => r.workItemId === fixture.workItemId);
-    const before = fixture.state.rarity.find(r => r.workItemId === fixture.workItemId);
-    if (after && !before) {
-      assert.equal(frozen.length, 1, `${name}: Ploeg froze a rarity; Unfold must freeze one too`);
-      const { recordedAt: _r, checkedAt: _c, ...mine } = frozen[0]!;
-      const { recordedAt: _r2, checkedAt: _c2, ...theirs } = after;
-      assert.deepEqual(JSON.parse(JSON.stringify({ ...mine, revealedAt: micros(mine.revealedAt) })), { ...theirs, revealedAt: micros(theirs.revealedAt) }, `${name}: frozen rarity`);
-    }
+    try { assert.deepEqual(instants(inPloegSpelling(JSON.parse(JSON.stringify(card)))), instants(withoutRarity(fixture.card!))); }
+    catch (error) { failures.push(`${name}: ${(error as Error).message.slice(0, 3000)}`); }
   }
   assert.deepEqual(failures, []);
 });

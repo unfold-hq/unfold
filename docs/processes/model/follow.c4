@@ -16,7 +16,7 @@ model {
         metadata {
           certainty 'implemented'
           source 'unfold:apps/unfold/src/ploeg.ts#waitingItems'
-          changes-with ['now.fleet', 'now.loop']
+          changes-with 'now.clear-page'
         }
       }
 
@@ -44,13 +44,11 @@ model {
     notice = part 'Get a notification' {
 
       choose-channel = step 'Choose how and when' {
-        description 'The choices are ntfy, the browser, Slack and Teams, with quiet hours and a first day back after a holiday. Nobody gets anything until they choose.'
+        description 'The choices are ntfy, the browser and Slack, with quiet hours and a first day back after a holiday. Nobody gets anything until they choose.'
         metadata {
           certainty 'observed'
           source 'unfold:apps/unfold/src/notify/preferences.ts#parsePreferences'
           test 'unfold:apps/unfold/test/notifications.test.ts#"quiet hours hold a notice until they end, in the person\"'
-          behind 'notifications.push'
-          changes-with ['notifications.slack', 'notifications.teams']
         }
       }
 
@@ -67,18 +65,15 @@ model {
         metadata {
           certainty 'implemented'
           source 'unfold:apps/unfold/src/notify/service.ts#attempt'
-          behind 'notifications.push'
-          changes-with 'mcp.events'
         }
       }
 
       take-back = step 'Take it back once handled' {
-        description 'Once nothing in a message waits any more it leaves the phone without a sound, and Slack shows it as dealt with. A browser closes it with the next one. Teams and the iPhone keep it.'
+        description 'Once nothing in a message waits any more it leaves the phone without a sound, and Slack shows it as dealt with. A browser closes it with the next one. The iPhone keeps it.'
         metadata {
           certainty 'observed'
           source 'unfold:apps/unfold/src/notify/service.ts#collectOver'
           test 'unfold:apps/unfold/test/notifications.test.ts#"a notice leaves the phone once a colleague dealt with it, and the others stay"'
-          behind 'notifications.push'
         }
       }
     }
@@ -128,7 +123,6 @@ model {
         metadata {
           certainty 'implemented'
           source 'unfold:apps/unfold/src/ploeg.ts#runTranscript'
-          changes-with 'work.live-view'
         }
       }
 
@@ -154,7 +148,6 @@ model {
         metadata {
           certainty 'implemented'
           source 'unfold:apps/unfold/src/run-health/alerts.ts#settle'
-          behind 'runs.course-alerts'
           changes-with 'runs.progress-checks'
         }
       }

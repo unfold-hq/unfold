@@ -15,7 +15,6 @@ One export is one bundle: a gzip-compressed POSIX tar archive of JSON Lines file
 ## Who can export
 
 * An administrator, signed in to the workbench in a browser. An editor credential or an MCP token cannot export: a stolen editor token never carries a whole Tenant away. Unfold has no separate step-up sign-in yet, so the browser sign-in and the typed confirmation below are the barrier.
-* Only while the `tenant.export` flag is on. It is off by default; turn it on for everyone with an override on the Labs page or `PUT /api/admin/flags/tenant.export/override` (see [Feature flags](feature-flags.md)).
 * While `tenancy.enforce` is off, the installation is one Tenant, `default`, and the export holds everything Unfold stores. While it is on, an administrator exports a Tenant they hold an Admin membership of, and the bundle holds only that Tenant's rows (see [What belongs to a Tenant](#what-belongs-to-a-tenant)).
 
 ## Run an export
@@ -58,7 +57,6 @@ The rows are streamed from a read-only snapshot of the database to files under `
 ```text
 manifest.json               written last; lists every other file
 ploeg-data.md               what Ploeg holds and how to get it
-flags.flagd.json            the flagd rules authored rollouts compile to (default Tenant only)
 data/<entity>.jsonl         one JSON object per line, UTF-8
 schemas/<entity>.schema.json  JSON Schema 2020-12 for each line of data/<entity>.jsonl
 ```
@@ -82,13 +80,12 @@ Fields are the stored columns in camelCase. A column that holds JSON is parsed i
 | `repositories`, `task-sources` | Registered repositories and task sources from configuration. No access credentials, tokens or credentials in URLs. |
 | `sessions`, `session-events`, `session-permissions` | Workbench sessions, their full event logs (the transcript) and the permission requests they raised. |
 | `linked-sessions`, `linked-session-work-items`, `agent-traces`, `linked-session-messages`, `linked-session-permissions`, `linked-session-remote-approval` | Linked Sessions from people's own editors, the Work Items they touched, their Agent Trace records, messages and permission prompts. |
-| `client-sign-offs`, `client-sign-off-exclusions` | Client Sign-offs and the paths each Client's sign-off leaves out. |
 | `delivery-ledger` | Each Work Item's Acceptance and Token Charge base for the last 30 days, read from Ploeg. |
 | `asks`, `chats`, `chat-turns` | Questions asked about Work Items, and chats with Unfold. |
 | `reports`, `report-files`, `report-follow` | Reported problems, their attachments and filing state. |
 | `action-records` | Every state-changing call a person made, with secrets already redacted. |
 | `product-events`, `product-event-daily` | Product events as stored: the actor is a pseudonym, and the key that made it is not exported, so it stays a pseudonym. |
-| `flag-overrides`, `flag-rollouts`, `flag-segments`, `flag-audit`, `flag-choices` | Feature flag overrides, rollouts, segments and their audit trail, and each person's Labs choices. |
+| `flag-overrides`, `flag-rollouts`, `flag-segments`, `flag-audit`, `flag-choices` | Feature flag overrides and their audit trail, and each person's Labs choices. `flag-rollouts` and `flag-segments` hold what an earlier version stored; this one no longer applies them. |
 | `card-themes`, `card-theme-versions`, `card-assets` and the other `card-*` entities | Run card themes, their uploaded images, and each person's card collection and the records behind it. |
 | `run-judgements`, `tripwire-hits`, `tripwire-runs`, `decider-kinds` | What Unfold's judges and decider said about Runs. |
 | `course-alerts` | When a running agent went off course, what was wrong, what ended it and what a person said. |
@@ -97,7 +94,6 @@ Fields are the stored columns in camelCase. A column that holds JSON is parsed i
 | `audit-records`, `audit-anchors`, `audit-checkpoints` | The Tenant's security audit trail as OCSF events in their hash chain, the retention anchors the chain verifies from after older records were removed, and the daily signed checkpoints of its head. |
 | `billing-mappings`, `billing-lines` | The price and billing tool target per Client, and one billing line per accepted Work Item and per reversal. |
 | `account-states`, `scim-users`, `scim-groups`, `scim-group-members` | Disabled accounts, and the people and groups the identity provider provisioned through SCIM. |
-| `intake-sources`, `intake-requests`, `intake-messages` | Request intake sources without their signing secrets, the Requests received, and which mail message belongs to which Request. |
 | `notify-preferences`, `notify-targets` | The channels and triggers each person chose to be notified on, and which ntfy topics and Web Push subscriptions they have, without the topic, the push endpoint or its keys. |
 | `integration-accounts`, `tracker-connection-sources` | Tracker connections people added from the screen, as Integration Accounts with role `tracker`, without their tokens, and the task sources added under them, each with its `clientProjectId`: the Client Project, Own work, that a source without a Client belongs to. |
 | `stored-repositories`, `repository-grants`, `client-projects` | Repositories people added from the screen, with ids that start with `r-`, which Client Project may route work to each, and the Tenant's Client Projects with their goal, brief, repositories, default Team and budget. No credential. |
@@ -109,13 +105,13 @@ Fields are the stored columns in camelCase. A column that holds JSON is parsed i
 
 **Format version 2** renamed the entity `tracker-connections` to `integration-accounts` (the same rows, now with `role` and `accountId`), added `clientProjectId` to `tracker-connection-sources`, and added `stored-repositories`, `repository-grants` and `client-projects`. An importer written for version 1 reads `integration-accounts` rows with `role` `tracker` where it read `tracker-connections`.
 
-The signing secrets of outbound webhook subscriptions and intake sources are not exported; issue new ones at the destination. The manifest says so under `notExported`.
+The signing secrets of outbound webhook subscriptions are not exported; issue new ones at the destination. The manifest says so under `notExported`.
 
 Many webhook receivers treat their URL as the credential: a Slack incoming webhook carries its token in the path, and a Teams or Power Automate workflow URL carries a signature (`sig`) in the query. A subscription's `url` is therefore exported as its origin only (scheme, host and port, such as `https://hooks.slack.com`), with `urlRedacted: true` and `urlFingerprint`, the SHA-256 in hex of the full URL as Unfold stored it. To match a subscription at the destination, hash the URL you configure there, for example with `printf %s "$URL" | sha256sum`, and compare.
 
 ### What is never exported
 
-No secret is exported: password hashes, sign-in and editor token hashes, the OIDC access and refresh tokens Unfold keeps to prove a person to Ploeg, the store encryption key, the product event actor key, task source tokens, repository passwords, model gateway keys, webhook and intake signing secrets, and Web Push subscription endpoints and keys and ntfy topics, and the path and query of webhook receiver URLs. Every configured secret value is also replaced by `[redacted]` wherever it appears inside a record. These tables are left out entirely:
+No secret is exported: password hashes, sign-in and editor token hashes, the OIDC access and refresh tokens Unfold keeps to prove a person to Ploeg, the store encryption key, the product event actor key, task source tokens, repository passwords, model gateway keys, webhook signing secrets, and Web Push subscription endpoints and keys and ntfy topics, and the path and query of webhook receiver URLs. Every configured secret value is also replaced by `[redacted]` wherever it appears inside a record. These tables are left out entirely:
 
 | Table | Why |
 | --- | --- |
@@ -126,13 +122,11 @@ No secret is exported: password hashes, sign-in and editor token hashes, the OID
 | `card_import` | Progress of the one-time card import from Ploeg. |
 | `sqlite_sequence` | SQLite's own counter table. |
 | `audit_exports` | How far each Tenant's audit trail was sent to its log collector. |
-| `ssf_seen`, `intake_deliveries` | Deduplication of Shared Signals events and intake deliveries, forgotten after a while. |
 | `notify_outbox` | The queue of notices to send over ntfy and Web Push. What they report is exported itself. |
 | `notify_shown` | Which notices a device or chat still shows, so that Unfold can take them back once nothing waits. |
 | `jobs` | The [background job queue](background-jobs.md): when each waiting delivery, notice, billing line, report or comment runs next. The records it works on are exported or left out under their own tables. |
-| `notify_cursors`, `outbound_cursors`, `outbound_sign_off_changes` | How far notifications and webhooks have read their sources. |
+| `notify_cursors`, `outbound_cursors` | How far notifications and webhooks have read their sources. |
 | `tracker_connections` | The copy of the tracker connections an Unfold image from before Integration Accounts reads after a rollback. The same rows leave as `integration-accounts`. |
-| `mcp_event_subscriptions`, `mcp_event_verifications` | The MCP key, lifetime and delivery status of MCP Events subscriptions, and which callback URLs a person proved. The MCP client owns its subscriptions and subscribes again at the destination; the subscription rows themselves leave as `outbound-subscriptions`. |
 
 `test/tenant-export.test.ts` fails when a table is added anywhere in `src/` without being exported or listed here with a reason.
 
@@ -142,8 +136,8 @@ While Tenant checks are enforced, each entity's manifest entry names its rule:
 
 * People with a Tenant or Client membership of the Tenant, and the rows those people own (chats, asks, reports, Action Records, Linked Sessions, card collections, snoozes, Labs choices, notification preferences and subscriptions, account states, SCIM records).
 * Repositories and task sources the Tenant owns, workbench sessions on those repositories, and their events and permissions.
-* Rows about a Work Item (Client Sign-offs, judgements, tripwire hits, card records, the delivery ledger), when Ploeg says the Work Item's target is a repository of the Tenant. Without a connected Ploeg, no Work Item rows are exported for an enforced Tenant.
-* Rows that store their Tenant: product events, the audit trail, billing mappings and lines, intake sources and Requests, webhook subscriptions and their outbox events, with each subscription's deliveries.
+* Rows about a Work Item (judgements, tripwire hits, card records, the delivery ledger), when Ploeg says the Work Item's target is a repository of the Tenant. Without a connected Ploeg, no Work Item rows are exported for an enforced Tenant.
+* Rows that store their Tenant: product events, the audit trail, billing mappings and lines, webhook subscriptions and their outbox events, with each subscription's deliveries.
 * Installation-wide rows (flag overrides, rollouts, segments and their audit, card themes and assets, Status page notes, SCIM groups) go with the `default` Tenant only.
 
 ### Why JSON Lines and not Parquet
@@ -171,4 +165,3 @@ Load the records into another system:
 * **PostgreSQL** or another database: DuckDB's `postgres` extension attaches the database and `CREATE TABLE pg.session_events AS SELECT * FROM read_json_auto('data/session-events.jsonl')` copies the rows in.
 * **Python or any language**: read a line, parse it as JSON. The schemas give the fields and types.
 * **Another Unfold installation**: there is no import endpoint yet. Users come back through the identity provider; repositories and task sources are configuration, which `repositories.jsonl` and `task-sources.jsonl` hold in the shape `config` expects, less their credentials.
-* **Flags**: `flags.flagd.json` is a flagd flag definition document, which any flagd or OpenFeature flagd provider loads as it is.

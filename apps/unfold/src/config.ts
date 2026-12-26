@@ -23,7 +23,6 @@ import { costExportReaderSettings } from './cost-export-readers.ts';
 import { auditSettings } from './audit/settings.ts';
 import { backupSettings } from './backup/settings.ts';
 import { outboundEventsSettings } from './outbound/address.ts';
-import { intakeConfig } from './intake/limiter.ts';
 import { rateLimitSettings } from './rate-limits.ts';
 import { trustedProxySettings } from './client-address.ts';
 import { hstsSettings } from './security-headers.ts';
@@ -446,8 +445,6 @@ export function refuseDemoCredentials(raw: Record<string, unknown>, env: NodeJS.
   if (plain(raw.reports) && raw.reports.tokenEnv !== undefined) throw demoRefusal('reports.tokenEnv, which files reports into a real tracker', 'Remove reports, or set mode: live');
   const reportsApp = plain(raw.reports) ? appCredentialFields().find(field => (raw.reports as Record<string, unknown>)[field] !== undefined) : undefined;
   if (reportsApp) throw demoRefusal(`reports.${reportsApp}, which files reports into a real tracker`, 'Remove reports, or set mode: live');
-  const providers = plain(raw.flags) && Array.isArray(raw.flags.providers) ? raw.flags.providers : [];
-  if (providers.some(provider => plain(provider) && (provider.apiKeyEnv !== undefined || provider.tokenEnv !== undefined))) throw demoRefusal('a flag provider credential (flags.providers apiKeyEnv or tokenEnv)', 'Remove the credential, or set mode: live');
   if (env.LITELLM_MASTER_KEY) throw demoRefusal('the LiteLLM master key in LITELLM_MASTER_KEY', 'Unset LITELLM_MASTER_KEY, or set mode: live');
 }
 
@@ -692,7 +689,6 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
   if (proxies) config.trustedProxies = proxies;
   const hsts = hstsSettings(raw.hsts, config.baseUrl);
   if (hsts) config.hsts = hsts;
-  config.intake = intakeConfig(raw.intake);
   config.rateLimits = rateLimitSettings(raw.rateLimits);
   const billing = billingSettings(raw.billing, billingExporters, { env: process.env, dataDir, agentEnvironment: config.runtime.agentEnvironment ?? [] });
   if (billing) config.billing = billing;

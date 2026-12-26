@@ -38,7 +38,7 @@ function fixture({ demo = false } = {}) {
     });
   };
   const notify: Notifications = new Notifications(store, {
-    settings, demo, baseUrl: 'https://unfold.example.org', clock: () => clock.now, enabled: async () => true, canRead: () => true,
+    settings, demo, baseUrl: 'https://unfold.example.org', clock: () => clock.now, canRead: () => true,
     platform: async () => readPlatform({ checks: [] }, [], { gateway: false, notices: notify.standing() }),
     channels: [channel('ntfy', 'ntfy'), channel('pager', 'Pager')],
   });

@@ -6,7 +6,7 @@ model {
       ends 'A Work Item is queued for a Team, or the ticket says why not'
       flow 'in sequence'
       checked '2026-12-24'
-      guide ['unfold:docs/how-to/assign-work-to-an-agent.md', 'unfold:docs/concepts/how-work-flows.md', 'unfold:apps/unfold/docs/contracts/ploeg-tracker-binding.md', 'unfold:apps/unfold/docs/operations/request-intake.md']
+      guide ['unfold:docs/how-to/assign-work-to-an-agent.md', 'unfold:docs/concepts/how-work-flows.md', 'unfold:apps/unfold/docs/contracts/ploeg-tracker-binding.md']
     }
 
     ticket = part 'Hand a ticket to a Team' {
@@ -185,58 +185,6 @@ model {
         }
       }
     }
-
-    request = part "Receive a client's message" {
-
-      add-source = step 'Set up a source' {
-        description 'A source is one feedback tool, form or mailbox. It belongs to a client and gets its own address and secret.'
-        metadata {
-          certainty 'implemented'
-          source 'unfold:apps/unfold/src/intake/service.ts#create'
-          behind 'intake.requests'
-        }
-      }
-
-      send = step 'Send the message' {
-        description 'The client uses the tool they already have. The tool passes it on.'
-        metadata {
-          certainty 'implemented'
-          source 'unfold:apps/unfold/src/intake/routes.ts#intakeRoute'
-          behind 'intake.requests'
-        }
-      }
-
-      verify = step 'Check who sent it' {
-        description 'Unfold checks the signature and limits how many messages a source may send.'
-        metadata {
-          certainty 'observed'
-          source 'unfold:apps/unfold/src/intake/signatures.ts#intakeVerifier'
-          test 'unfold:apps/unfold/test/intake.test.ts#"the token, X-Hub-Signature-256 and Zendesk verifiers accept their sender and refuse anything else"'
-          behind 'intake.requests'
-        }
-      }
-
-      keep = step 'Keep it as a request' {
-        description 'A template per tool finds the title, text and sender. People read requests under Settings.'
-        metadata {
-          certainty 'implemented'
-          source 'unfold:apps/unfold/src/intake/mapping.ts#applyMapping'
-          behind 'intake.requests'
-        }
-      }
-
-      write-ticket = step 'Write a ticket from the request' {
-        description '''
-          A person does this by hand. A request never starts an agent.
-
-          **Question:** Unfold should turn a request into tickets. That is not built. Who checks the requests until then?
-        '''
-        metadata {
-          certainty 'documented'
-          source 'unfold:apps/unfold/docs/operations/request-intake.md'
-        }
-      }
-    }
   }
 
   developer -[does]-> start.ticket.pick
@@ -271,14 +219,6 @@ model {
   product.ploeg -[does]-> start.without-ticket.admit
   product.unfold -[does]-> start.without-ticket.attach
   start.without-ticket.attach -[uses]-> product.ploeg
-  administrator -[does]-> start.request.add-source
-  start.request.add-source -[uses]-> product.unfold
-  client -[does]-> start.request.send
-  start.request.send -[uses]-> product.unfold
-  product.unfold -[does]-> start.request.verify
-  product.unfold -[does]-> start.request.keep
-  product-owner -[does]-> start.request.write-ticket
-  start.request.write-ticket -[uses]-> tracker
 }
 
 views {
@@ -348,26 +288,6 @@ views {
     }
     product.unfold -> product.ploeg "Send the project's files" {
       notes '[[start.without-ticket.attach]]'
-    }
-  }
-
-  dynamic view start_request {
-    title "Receive a client's message"
-    variant sequence
-    administrator -> product.unfold 'Set up a source' {
-      notes '[[start.request.add-source]]'
-    }
-    client -> product.unfold 'Send the message' {
-      notes '[[start.request.send]]'
-    }
-    product.unfold -> product.unfold 'Check who sent it' {
-      notes '[[start.request.verify]]'
-    }
-    product.unfold -> product.unfold 'Keep it as a request' {
-      notes '[[start.request.keep]]'
-    }
-    product-owner -> tracker 'Write a ticket from the request' {
-      notes '[[start.request.write-ticket]]'
     }
   }
 }

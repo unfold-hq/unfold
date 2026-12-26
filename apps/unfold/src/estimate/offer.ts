@@ -28,6 +28,16 @@ function screensByEpic(sheet: StorySheet, kept: readonly SheetStory[]): Map<stri
   return shown;
 }
 
+/** The work as its Stories name it, one line for each part of the product. It reads the Stories and not what the prototype was found to hide, because an answer can have moved some of that to later. */
+function byPart(stories: readonly SheetStory[]): string[] {
+  const parts = new Map<string, string[]>();
+  for (const { title } of stories) {
+    const [part = title, ...does] = title.split(': ');
+    parts.set(part, [...parts.get(part) ?? [], ...(does.length ? [does.join(': ')] : [])]);
+  }
+  return [...parts].map(([part, does]) => does.length ? `${part}: ${does.join('; ')}` : part);
+}
+
 /** What the client may miss: what was set aside, the Epics that were left out of the amount, and the screens that went with other Stories. */
 function comesLater(sheet: StorySheet, kept: readonly SheetStory[], dropped: readonly SheetStory[], prices: readonly WishPrice[]): Offer['postponed'] {
   const later = sheet.wishes.filter(wish => wish.state === 'later'), sure = new Map(prices.filter(price => !price.uncertain && price.byCents > 0).map(price => [price.id, price.byCents]));
@@ -45,22 +55,22 @@ function comesLater(sheet: StorySheet, kept: readonly SheetStory[], dropped: rea
 /** The client's side of an estimate. It is one amount that carries the risk, unless a person chose the range or too much is still uncertain for one amount. A range runs from what is expected, open work included, to the amount that carries the risk: a client remembers the lowest figure, so it is never below what the agency expects itself. */
 export function offer(sheet: StorySheet, made: Estimate, terms: Terms): Offer {
   const left = new Set(terms.dropped), kept = sheet.stories.filter(story => !left.has(story.id)), dropped = sheet.stories.filter(story => left.has(story.id));
-  const { expected } = made.amountCents, step = stepFor(expected, terms.roundToCents), all = expected + made.open.reduce((total, story) => total + story.amountCents, 0);
+  const { expected } = made.amountCents, step = stepFor(expected, terms.roundToCents);
   const as = terms.offerAs ?? (made.readiness.say === 'find_out_first' ? 'range' : 'amount'), one = as === 'amount' && made.safe ? made.safe.amountCents : null;
   const spans = new Map(made.timeline?.phases.map(phase => [phase.epicId, phase])), screens = screensByEpic(sheet, kept);
-  const screenIds = new Set(sheet.essence?.screens.map(screen => screen.id)), covered = new Set(kept.flatMap(story => story.covers));
+  const screenIds = new Set(sheet.essence?.screens.map(screen => screen.id)), shows = (story: SheetStory) => story.covers.some(id => screenIds.has(id));
   const hours = new Map(made.stories.map(story => [story.storyId, story.hours.expected])), hoursOf = (stories: readonly SheetStory[]) => stories.reduce((total, story) => total + (hours.get(story.id) ?? 0), 0);
   const postponed = comesLater(sheet, kept, dropped, terms.laterPrices ? made.wishes : []);
   const asksClient = sheet.questions.filter(question => question.state === 'for_client').map(question => question.ask);
   return {
     name: sheet.refinement.name, client: sheet.refinement.client, from: terms.from, purpose: sheet.essence?.purpose ?? '',
     core: dropped.some(story => story.worth === 'must') ? [] : sheet.essence?.core ?? [],
-    amountCents: one ? { low: one, high: one } : expected > 0 && made.safe ? { low: Math.min(Math.ceil(all / step) * step, made.safe.amountCents), high: made.safe.amountCents } : null,
+    amountCents: one ? { low: one, high: one } : expected > 0 && made.safe ? { low: Math.min(Math.ceil(expected / step) * step, made.safe.amountCents), high: made.safe.amountCents } : null,
     includes: made.surcharges.map(entry => entry.name),
     once: terms.once, monthly: terms.monthly, weeks: made.timeline?.weeks ?? null, sprints: made.timeline && terms.sprintWeeks ? { count: Math.ceil(made.timeline.weeks / terms.sprintWeeks), weeks: terms.sprintWeeks } : null, startOn: made.timeline?.startOn ?? null, endsOn: made.timeline?.endsOn ?? null,
     parts: sheet.epics.filter(epic => kept.some(story => story.epicId === epic.id)).map(epic => ({ title: epic.title, outcome: epic.outcome, from: spans.get(epic.id)?.from ?? null, to: spans.get(epic.id)?.to ?? null, screens: screens.get(epic.id) ?? [] })),
-    unseen: (sheet.essence?.hidden ?? []).filter(work => covered.has(work.id)).map(work => work.what),
-    mostUnseen: screenIds.size > 0 && hoursOf(kept.filter(story => !story.covers.some(id => screenIds.has(id)))) > hoursOf(kept) / 2,
+    unseen: screenIds.size ? byPart(kept.filter(story => !shows(story) && story.kind !== 'research')) : [],
+    mostUnseen: screenIds.size > 0 && hoursOf(kept.filter(story => !shows(story))) > hoursOf(kept) / 2,
     later: postponed.map(one => one.what), postponed, excludes: made.excludes, assumes: made.assumed,
     open: [...new Set([...kept.filter(story => story.tentative).flatMap(story => story.openQuestions), ...asksClient])], systems: outsideSystems(kept),
   };

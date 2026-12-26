@@ -33,13 +33,13 @@ export function offerMoment({ phone, working, waiting }) {
 /**
  * How Unfold offers notifications, or null when it offers nothing: `push` turns Web Push on in place, `settings` opens
  * the Notifications page because this browser cannot subscribe here. Nothing is offered while it is not `due`, once the
- * person answered the offer, in the demo, while the `notifications.push` flag is off for them, once they chose any
+ * person answered the offer, in the demo, once they chose any
  * channel, or when this browser already refused notifications.
  * @param {{ due: boolean, answered: boolean, data: object|null, pushReady: boolean, permission?: string }} input
  * @returns {'push'|'settings'|null}
  */
 export function pushOffer({ due, answered, data, pushReady, permission }) {
-  if (!due || answered || !data?.enabled || data.demo) return null;
+  if (!due || answered || !data || data.demo) return null;
   if ((data.preferences?.channels ?? []).length) return null;
   const channels = data.channels ?? [];
   if (!channels.some(channel => channel.available)) return null;

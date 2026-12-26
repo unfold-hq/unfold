@@ -135,7 +135,7 @@ test('Take control is refused before Ploeg is asked when nothing runs, a harness
   const pending = await request(server.url, '/api/ploeg/work-items/102/take-over', { ...op, method: 'POST', body: {} });
   assert.equal(pending.body.error.code, 'take_over_pending');
   delete ploeg.details['102'].takeOver;
-  ploeg.details['102'].events.push({ id: '9999', at: '2026-10-24T09:00:00Z', actor: 'other', action: 'operator.work_item.admitted', workItemId: '102', team: 'delivery', detail: {} });
+  ploeg.details['102'].events.push({ id: '9999', at: '2026-10-24T09:00:00Z', actor: 'operator:unfold:other', action: 'operator.work_item.admitted', workItemId: '102', team: 'delivery', detail: {} });
   const someoneElse = await request(server.url, '/api/ploeg/work-items/102/take-over', { ...op, method: 'POST', body: {} });
   assert.equal(someoneElse.status, 403);
   assert.equal(someoneElse.body.error.code, 'person_forbidden');

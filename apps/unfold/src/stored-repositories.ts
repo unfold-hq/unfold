@@ -12,10 +12,9 @@ export type PloegRegistration = { target: string; connection: string; readiness:
 export type StoredRepository = { id: string; key: string; url: string; name: string; description: string; baseBranch: string; tenant: string; integrationAccount?: string; ploeg?: PloegRegistration; sessionLinks?: true; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string };
 /**
  * Whether a stored repository is in use; `shadowed` when a configured repository has its key or id, another Tenant's
- * repository has its `owner/name`, or its forge host is not one the configuration uses; `off` while the
- * `repositories.stored` flag is off.
+ * repository has its `owner/name`, or its forge host is not one the configuration uses.
  */
-export type RepositoryState = 'active' | 'shadowed' | 'off';
+export type RepositoryState = 'active' | 'shadowed';
 /** A Client Project's permission to route work to a repository. */
 export type RepositoryGrant = { clientProject: string; name: string; grantedAt: string; grantedBy: string };
 /** A stored repository as people see it. */
@@ -68,7 +67,6 @@ export class StoredRepositories {
   private readonly projects: ClientProjects;
   private readonly access: Access;
   private readonly listeners: ((change: GrantChange) => void)[] = [];
-  private joined = false;
 
   constructor(db: DatabaseSync, config: AppConfig, projects: ClientProjects, access: Access) {
     this.db = db;
@@ -105,7 +103,6 @@ export class StoredRepositories {
    * host, or when its forge host is not one the configuration uses and Ploeg did not register it.
    */
   state(repository: StoredRepository): RepositoryState {
-    if (!this.joined) return 'off';
     const path = pathOf(repository.key);
     const host = hostOf(repository.key);
     if (!host || internalHost(host) || (!this.forgeHosts().has(host) && !repository.ploeg)) return 'shadowed';
@@ -113,18 +110,10 @@ export class StoredRepositories {
     return this.repositories().some(other => other.id !== repository.id && other.tenant !== repository.tenant && pathOf(other.key) === path) ? 'shadowed' : 'active';
   }
 
-  /** Whether stored repositories join `config.repositories`: only while the `repositories.stored` flag is on. Answers whether that changed. */
-  join(on: boolean): boolean {
-    if (this.joined === on) return false;
-    this.joined = on;
-    return true;
-  }
-
-  /** Puts the stored repositories into `config.repositories` after the configured ones, replacing what an earlier sync put there. While they may not join, it only takes them out. */
+  /** Puts the stored repositories into `config.repositories` after the configured ones, replacing what an earlier sync put there. */
   sync(): void {
     const list = this.config.repositories;
     for (let index = list.length - 1; index >= 0; index--) if (list[index].stored) list.splice(index, 1);
-    if (!this.joined) return;
     for (const repository of this.repositories()) {
       if (this.state(repository) !== 'active') { this.access.log('repositories.shadowed', { repository: repository.id, key: repository.key }); continue; }
       list.push({ id: repository.id, name: repository.name, description: repository.description, url: repository.url, baseBranch: repository.baseBranch, verify: [], tenant: repository.tenant, ...(repository.sessionLinks ? { sessionLinks: true } : {}), stored: true });
@@ -232,6 +221,14 @@ export class StoredRepositories {
     };
     this.db.prepare('UPDATE repositories SET body=? WHERE id=?').run(JSON.stringify(repository), id);
     return this.publicRepository(user, repository);
+  }
+
+  /** Records that Ploeg reaches a stored repository through another forge connection now, kept under `integrationAccount`. */
+  reachThrough(user: User, id: string, connection: string, integrationAccount?: string): void {
+    const { integrationAccount: _, ...repository } = this.owned(user, id);
+    if (!repository.ploeg) throw new TaskError(409, 'repository_read_only', 'Ploeg does not reach this repository through a connection made from the screen.');
+    const account = this.forgeAccount(integrationAccount, repository.tenant);
+    this.db.prepare('UPDATE repositories SET integration_account_id=?, body=? WHERE id=?').run(account ?? null, JSON.stringify({ ...repository, ...(account ? { integrationAccount: account } : {}), ploeg: { ...repository.ploeg, connection }, updatedAt: this.access.now(), updatedBy: user.name }), id);
   }
 
   /** Lets the commits and pull requests of Linked Sessions on a stored repository carry the address of their page, or keeps it out, for an administrator or a Maintainer of it. */

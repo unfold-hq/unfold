@@ -2,7 +2,7 @@ import { state, onForget, disconnect as closeStream } from '../core/state.js';
 import { api } from '../core/api.js';
 import { renderHtml, announce, notify } from '../core/dom.js';
 import { approvalFor, cancelApproval, forgetApproval, startApproval } from '../core/approval.js';
-import { approvalKey, connectionsOf, forgeMarkup, forgeWords, freshForge, groupOf } from '../core/forge.js';
+import { addedThrough, approvalKey, choosable, connectionsOf, forgeMarkup, forgeWords, freshForge, groupOf, repositoryOf, scopeOf } from '../core/forge.js';
 import { andList } from '../core/setup.js';
 import { backToProject, projectBackLink } from '../core/project-draft.js';
 import { shell, underConnections } from '../shell.js';
@@ -93,7 +93,13 @@ async function afterRemoving() {
 function removeRepository(control) {
   const found = view.data.repositories.find(entry => entry.id === control.dataset.repository);
   if (!found) return;
-  confirmAction(`Remove ${found.repository}?`, `Agents no longer work in ${found.repository}. Nothing changes on ${forgeWords(view.kind).name}, and you can add it again.`, 'Remove the repository', async () => {
+  const connection = connectionsOf(view.data).find(entry => entry.id === found.connection && repositoryOf(view.data, entry));
+  const { name, leaving } = forgeWords(view.kind);
+  if (connection) {
+    confirmAction(`Remove ${found.repository}?`, `Agents no longer work in ${found.repository}, and Unfold disconnects the account it has there. ${leaving}`, 'Remove the repository', () => takeDown(connection, [found], `${found.repository} is removed.`), { tone: 'danger' });
+    return;
+  }
+  confirmAction(`Remove ${found.repository}?`, `Agents no longer work in ${found.repository}. Nothing changes on ${name}, and you can add it again.`, 'Remove the repository', async () => {
     view.inUse = '';
     try { await api(`${base()}/targets/${encodeURIComponent(found.id)}`, { method: 'DELETE' }); notify(`${found.repository} is removed.`); }
     catch (error) { notRemoved(error); }
@@ -101,13 +107,13 @@ function removeRepository(control) {
   }, { tone: 'danger' });
 }
 
-async function takeDown(connection, repositories) {
+async function takeDown(connection, repositories, done = `${forgeWords(view.kind).name} is disconnected.`) {
   view.inUse = '';
   try {
     for (const entry of repositories) await api(`${base()}/targets/${encodeURIComponent(entry.id)}`, { method: 'DELETE' });
-    const done = await api(`${base()}/connections/${encodeURIComponent(connection.id)}`, { method: 'DELETE' });
-    Object.assign(view, freshForge(view.kind), { data: view.data, left: done.leftAtVendor });
-    notify(`${forgeWords(view.kind).name} is disconnected.`);
+    const { leftAtVendor } = await api(`${base()}/connections/${encodeURIComponent(connection.id)}`, { method: 'DELETE' });
+    Object.assign(view, freshForge(view.kind), { data: view.data, left: leftAtVendor });
+    notify(done);
   } catch (error) { notRemoved(error); }
   await afterRemoving();
 }
@@ -116,7 +122,7 @@ function disconnect(control) {
   const connection = connectionsOf(view.data).find(entry => entry.id === control.dataset.connection);
   if (!connection) return;
   const { name, leaving } = forgeWords(view.kind);
-  const repositories = view.data.repositories.filter(entry => entry.connection === connection.id);
+  const repositories = addedThrough(view.data, connection);
   confirmAction(`Disconnect ${connection.account || name}?`, `Unfold stops working there. ${leaving}`, 'Disconnect', () => takeDown(connection, repositories), { tone: 'danger', details: repositories.map(entry => `Agents no longer work in ${entry.repository}.`) });
 }
 
@@ -150,22 +156,78 @@ function connectGroup(group) {
   return connect('connections', { method: 'service_account', approval: id, group, ...(connection ? { connection } : {}) }, { group });
 }
 
-function stopApproving() {
-  cancelApproval();
-  Object.assign(view, { approved: null, query: '' });
-}
-
-function approved({ login, groups }, id, connection) {
-  if (state.view !== 'connect-forge') { cancelApproval(); return; }
-  const repairs = connectionsOf(view.data).find(entry => entry.id === connection);
-  const known = repairs ? groupOf(view.data, repairs) : '';
-  if (known && !groups.some(({ path }) => path === known)) {
-    stopApproving();
-    view.formError = `${login} is not an Owner of ${known}. Approve Unfold as an Owner of that group.`;
+/** Gives one repository after another an account of its own, and withdraws the approval once each had its turn. */
+async function connectRepositories(paths) {
+  const { id } = view.approved;
+  const { kind } = view;
+  const here = () => view.kind === kind && state.view === 'connect-forge' && view.approved?.id === id;
+  const refused = [];
+  let ended = false;
+  Object.assign(view, { busy: 'connect', busySince: Date.now(), formError: '', warnings: [], refused: [], left: [] });
+  for (const [index, repository] of paths.entries()) {
+    view.progress = `GitLab gives ${repository} an account of its own${paths.length > 1 ? `, ${index + 1} of ${paths.length}` : ''}.`;
     render();
+    try { await api(`${base()}/approvals/${encodeURIComponent(id)}/repositories`, { method: 'POST', body: JSON.stringify({ repository }) }); }
+    catch (error) {
+      if (error.status === 401) return;
+      refused.push({ group: repository, message: plainly(error) });
+      ended = error.code === 'approval_over' || error.code === 'ploeg_step_unavailable';
+    }
+    if (!here()) return;
+    if (ended) { refused.push(...paths.slice(index + 1).map(group => ({ group, message: refused.at(-1).message }))); break; }
+  }
+  const connected = paths.length - refused.length;
+  if (!connected && !ended) {
+    Object.assign(view, { busy: '', progress: '', formError: refused.length === 1 ? refused[0].message : refused.map(({ group, message }) => `${group}: ${message}`).join(' ') });
+    render();
+    focus('forge-connect-title');
     return;
   }
-  const everything = connection || view.oneGroup ? [] : groups.map(({ path }) => path).filter(path => !path.includes('/'));
+  const { withdrawn = true } = await api(`${base()}/approvals/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => ({ withdrawn: false }));
+  if (!here()) return;
+  forgetApproval();
+  Object.assign(view, freshForge(kind), { data: view.data, refused, warnings: withdrawn ? [] : [{ code: 'approval_not_withdrawn' }] });
+  if (connected) { const done = connected === 1 ? 'The repository is connected.' : `${connected} repositories are connected.`; notify(done); announce(done); }
+  if (!refused.length && withdrawn && backToProject()) return;
+  await load();
+  focus('forge-project');
+}
+
+function chooseAll() {
+  const open = choosable(view.approved, view.query);
+  const every = open.every(path => view.chosen.includes(path));
+  view.chosen = [...view.chosen.filter(path => !open.includes(path)), ...(every ? [] : open)];
+  render();
+  focus('forge-choose-all');
+}
+
+function stopApproving() {
+  cancelApproval();
+  Object.assign(view, { approved: null, chosen: [], query: '' });
+}
+
+function notReached(message) {
+  stopApproving();
+  view.formError = message;
+  render();
+}
+
+function chooseRepositories({ login, repositories }, id, connection, only) {
+  if (only && !repositories.some(({ path }) => path === only)) { notReached(`${login} is not a Maintainer of ${only}. Approve Unfold as a Maintainer of that repository.`); return; }
+  Object.assign(view, { approved: { id, login, repositories, connection, scope: 'repositories' }, chosen: repositories.filter(({ shared }) => shared).map(({ path }) => path), query: '' });
+  if (only) { void connectRepositories([only]); return; }
+  render();
+  focus('forge-connect-title');
+}
+
+function approved({ login, groups, repositories }, id, connection) {
+  if (state.view !== 'connect-forge') { cancelApproval(); return; }
+  const repairs = connectionsOf(view.data).find(entry => entry.id === connection);
+  const only = repairs ? repositoryOf(view.data, repairs) : '';
+  if (only || !connection && scopeOf(view) === 'repositories') { chooseRepositories({ login, repositories }, id, connection, only); return; }
+  const known = repairs ? groupOf(view.data, repairs) : '';
+  if (known && !groups.some(({ path }) => path === known)) { notReached(`${login} is not an Owner of ${known}. Approve Unfold as an Owner of that group.`); return; }
+  const everything = connection || scopeOf(view) === 'group' ? [] : groups.map(({ path }) => path).filter(path => !path.includes('/'));
   if (everything.length) { void connectEverything(id, everything); return; }
   Object.assign(view, { approved: { id, login, groups, connection }, query: '' });
   if (known || groups.length === 1) { void connectGroup(known || groups[0].path); return; }
@@ -175,7 +237,7 @@ function approved({ login, groups }, id, connection) {
 
 function approve(control) {
   const connection = control.dataset.connection ?? '';
-  Object.assign(view, { approved: null, formError: '', query: '', replacing: connection, another: !connection, ...(connection ? { way: '' } : {}) });
+  Object.assign(view, { approved: null, chosen: [], formError: '', query: '', replacing: connection, another: !connection, ...(connection ? { way: '' } : {}) });
   return startApproval({
     key: approvalKey(connection), name: forgeWords(view.kind).name, path: `${base()}/approvals`, input: connection ? { connection } : {},
     changed: render, approved: (answer, id) => approved(answer, id, connection),
@@ -207,7 +269,9 @@ export default {
   actions: {
     'forge-reload': reload,
     'forge-approve': approve,
-    'forge-one-group': () => { Object.assign(view, { oneGroup: !view.oneGroup, formError: '' }); render(); focus('forge-approve'); },
+    'forge-scope': control => { Object.assign(view, { scope: control.dataset.scope, formError: '' }); render(); focus('forge-approve'); },
+    'forge-narrow': control => { view.scope = 'repositories'; return approve(control); },
+    'forge-choose-all': chooseAll,
     'forge-group': control => connectGroup(control.dataset.group),
     'forge-approve-cancel': () => { stopApproving(); render(); focus('forge-approve'); },
     'forge-way': control => { stopApproving(); Object.assign(view, { way: control.dataset.way, formError: '' }); render(); focus('forge-way'); },
@@ -217,6 +281,9 @@ export default {
     'forge-remove': removeRepository,
     'forge-disconnect': disconnect,
   },
-  inputs: { '[data-forge-query]': control => { view.query = control.value; render(); } },
-  forms: { 'forge-token': connectWithToken, 'forge-app': data => toGitHub('connect', { method: 'manifest', ...(data.owner.trim() ? { owner: data.owner.trim() } : {}) }) },
+  inputs: {
+    '[data-forge-query]': control => { view.query = control.value; render(); },
+    '[data-forge-repository]': control => { view.chosen = [...view.chosen.filter(path => path !== control.value), ...(control.checked ? [control.value] : [])]; render(); },
+  },
+  forms: { 'forge-repositories': () => view.chosen.length && connectRepositories([...view.chosen]), 'forge-token': connectWithToken, 'forge-app': data => toGitHub('connect', { method: 'manifest', ...(data.owner.trim() ? { owner: data.owner.trim() } : {}) }) },
 };

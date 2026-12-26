@@ -202,15 +202,6 @@ export function pendingHandoffs(handed, standings) {
   return handed.filter(entry => { const standing = standings.get(entry.key); return !standing || moving.includes(standing.state); });
 }
 
-function roomMarkup(room) {
-  if (!room) return '';
-  const free = room.size - room.used;
-  const waits = room.used === 1 ? 'waits' : 'wait';
-  const text = room.full ? `Review room full: ${plural(room.used, 'pull request')} ${waits} for you` : `You can take ${plural(free, 'more review')}${room.used ? ` · ${formatCount(room.used)} ${waits} now` : ''}`;
-  const why = `Unfold suggests at most ${room.size} agent pull requests waiting for your review at once.`;
-  return `<p class="start-room"${room.full ? ' data-full' : ''} title="${escape(why)}">${escape(text)}</p>`;
-}
-
 function readyBadge(state) {
   return badge({ label: state.label, tone: state.tone, glyph: state.state === 'ready' ? 'check' : state.state === 'blocked' ? 'alert' : 'help-circle', size: 'sm' });
 }
@@ -246,32 +237,11 @@ function startRow(entry, sourceName, badges) {
   return `<li class="now-item start-item"${entry.blocker ? ' data-held' : ''}>${row}</li>`;
 }
 
-function handedRow(entry, standing) {
-  const queued = standing && moving.includes(standing.state);
-  const what = queued ? `Queued for ${entry.team} · starts when a worker is free` : `Handed to ${entry.team} · waiting for Ploeg to queue it`;
-  const take = button({ label: entry.busy ? 'Taking back…' : 'Take back', icon: 'back', size: 'sm', variant: 'ghost', action: 'start-take-back', data: { source: entry.sourceId, task: entry.taskId, team: entry.team }, busy: Boolean(entry.busy), disabled: Boolean(entry.busy), id: `start-take-back-${entry.sourceId}-${entry.taskId}` });
-  const lead = `<span class="start-handed-mark" aria-hidden="true">${icon(queued ? 'circle-dashed' : 'arrow')}</span>`;
-  const href = standing?.id ? `#work/${encodeURIComponent(standing.id)}` : '';
-  const title = href ? `<a href="${escape(href)}">${escape(entry.title)}</a>` : escape(entry.title);
-  return `<li class="start-handed" data-tone="${queued ? 'neutral' : 'live'}">${lead}<span class="start-handed-main"><span class="start-handed-title">${title}</span><span class="start-handed-what">${escape(what)}</span></span>${take}</li>`;
-}
-
-/**
- * The hand-offs made from Now that Ploeg has not started, each with Take back. Empty when there are none.
- * @param {object[]} entries `pendingHandoffs` result.
- * @param {Map<string, object>} standings
- * @returns {string}
- */
-export function handedMarkup(entries, standings) {
-  if (!entries.length) return '';
-  return `<ul class="start-handed-list" aria-label="Handed over from Now">${entries.map(entry => handedRow(entry, standings.get(entry.key))).join('')}</ul>`;
-}
-
 function boardSwitch(sources, queue, board) {
   if (sources.length < 2 || !queue.length) return '';
   const counts = new Map(sources.map(source => [source.id, 0]));
   for (const entry of queue) counts.set(entry.sourceId, (counts.get(entry.sourceId) ?? 0) + 1);
-  const items = [{ id: '', label: `All ${formatCount(queue.length)}` }, ...sources.filter(source => counts.get(source.id)).map(source => ({ id: source.id, label: `${source.name} ${formatCount(counts.get(source.id))}` }))];
+  const items = [{ id: '', label: `All ${formatCount(queue.length)}` }, ...sources.filter(source => counts.get(source.id)).map(source => ({ id: source.id, label: `${listName(source) || 'List without a name'} ${formatCount(counts.get(source.id))}` }))];
   return `<div class="start-boards" role="group" aria-label="Board">${items.map(item => `<button type="button" class="start-board" data-action="start-board" data-board="${escape(item.id)}" aria-pressed="${item.id === board}">${escape(item.label)}</button>`).join('')}</div>`;
 }
 
@@ -281,17 +251,25 @@ function toggle({ action, label, pressed }) {
 
 const unreadable = new Set(['unknown_connection', 'permission_required']);
 
+const onlyANumber = /^List \d{6,}$/;
+
+/** The name of a List for a person: empty when all Unfold knows of it is its number. */
+const listName = source => onlyANumber.test(source.name ?? '') ? '' : source.name;
+
+/** The tasks an agent can take, as the Start lane counts them. */
+export const takeable = queue => (queue ?? []).filter(entry => !entry.blocker);
+
 /**
- * The Start lane of the loop: the first `startLimit` tasks an agent can take, in the tracker's order, each saying why
+ * What the Start lane lists, without its card: the first `startLimit` tasks an agent can take, in the tracker's order, each saying why
  * it is there and opening the hand-off sheet, with the review room above them. Show all lists every task with a board
  * switch when there are several boards; Include adds the tasks agents cannot take, each with its reason. `board` is
  * the chosen connection id, or empty for all; it applies while every task shows. `manage` offers Connections to an
- * Admin while no task source hands work to Ploeg.
- * @param {{ queue: object[]|null, sources: object[], error?: string, errorCode?: string, room: object|null, singleKeys?: boolean, demo?: boolean, board?: string, all?: boolean, include?: boolean, manage?: boolean }} input
+ * Admin while no task source hands work to Ploeg. `titleId` is the element that names the list.
+ * @param {{ queue: object[]|null, sources: object[], error?: string, errorCode?: string, room: object|null, demo?: boolean, board?: string, all?: boolean, include?: boolean, manage?: boolean, titleId?: string }} input
  * @returns {string}
  */
-export function startCard({ queue, sources, error = '', errorCode = '', room, singleKeys = false, demo = false, board = '', all = false, include = false, manage = false }) {
-  const names = new Map(sources.map(source => [source.id, source.name]));
+export function startBody({ queue, sources, error = '', errorCode = '', room, demo = false, board = '', all = false, include = false, manage = false, titleId }) {
+  const names = new Map(sources.map(source => [source.id, listName(source)]));
   let body;
   if (!sources.length) body = emptyState({ icon: 'tasks', compact: true, title: 'No task connection hands work to Ploeg', body: `${escape(anAdministrator())} adds a List to a project. Its open tasks show up here to hand off.`, actions: manage ? button({ label: 'Open Projects', icon: 'arrow', size: 'sm', href: '#projects', id: 'start-projects' }) : '' });
   else if (error && !queue && unreadable.has(errorCode)) body = emptyState({ icon: 'tasks', compact: true, title: 'Your open tasks are not shown here yet', body: `Ploeg starts work from this List, but does not let Unfold read it. Assign a task to its Team in ${escape(trackerNames(sources))} and it starts. ${manage ? 'To show the List here, whoever installed Ploeg adds its connection to readTrackers on Unfold’s consumer.' : `${escape(anAdministrator())} can turn this on.`}` });
@@ -303,7 +281,7 @@ export function startCard({ queue, sources, error = '', errorCode = '', room, si
     const chosen = all && board && visible.some(entry => entry.sourceId === board) ? board : '';
     const listed = chosen ? visible.filter(entry => entry.sourceId === chosen) : visible;
     const shown = all ? listed : listed.slice(0, startLimit);
-    const takers = queue.filter(entry => !entry.blocker);
+    const takers = takeable(queue);
     const held = queue.length - takers.length;
     const marked = takers.length > 0 && takers.every(entry => entry.readiness.state === 'ready');
     const order = `<p class="start-order">In your tracker’s order · ${escape(takers.length ? `${plural(takers.length, 'task')} agents can take${marked ? ', all marked ready' : ''}` : 'no task agents can take')}</p>`;
@@ -312,13 +290,12 @@ export function startCard({ queue, sources, error = '', errorCode = '', room, si
       held ? toggle({ action: 'start-include', label: `Include tasks agents cannot take (${formatCount(held)})`, pressed: include }) : '',
     ].join('');
     const list = shown.length
-      ? `<ul class="list now-list start-list" aria-labelledby="loop-start-title">${shown.map(entry => startRow(entry, sources.length > 1 && !chosen ? names.get(entry.sourceId) : '', !marked)).join('')}</ul>`
+      ? `<ul class="list now-list start-list" aria-labelledby="${titleId}">${shown.map(entry => startRow(entry, sources.length > 1 && !chosen ? names.get(entry.sourceId) : '', !marked)).join('')}</ul>`
       : emptyState({ icon: 'help-circle', compact: true, title: 'No task agents can take right now', body: `${plural(held, 'open task')} ${held === 1 ? 'needs' : 'need'} something first. Include ${held === 1 ? 'it' : 'them'} to see why.` });
     body = `${order}${all ? boardSwitch(sources, visible, chosen) : ''}${list}${controls ? `<div class="start-controls">${controls}</div>` : ''}`;
   }
-  const keys = singleKeys && queue?.length ? `<p class="now-keys" aria-hidden="true">${kbd('h')}<span>hand off</span></p>` : '';
   const warn = room?.full && queue?.length ? `<p class="start-decide-first">${icon('alert')}<span>Decide on what waits first. You can still hand off; the work queues behind your review.</span></p>` : '';
-  return `<section class="card flush now-card loop-start" aria-labelledby="loop-start-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="loop-start-title">Up next</h2>${roomMarkup(room)}</div><div class="card-actions">${keys}</div></header><div class="card-body">${demo && sources.some(source => trackerOf(source.provider)?.fixture) ? demoNote('Fixture tasks · a hand-off needs a connected tracker and a live Ploeg') : ''}${warn}${body}</div></section>`;
+  return `${demo && sources.some(source => trackerOf(source.provider)?.fixture) ? demoNote('Fixture tasks · a hand-off needs a connected tracker and a live Ploeg') : ''}${warn}${body}`;
 }
 
 function trackerNames(sources) {

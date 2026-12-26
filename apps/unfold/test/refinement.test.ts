@@ -900,6 +900,19 @@ test('a refusal for money waits for a running answer, and is final only when not
   assert.equal(calls, 2);
 });
 
+test('a used up spending limit says whose it is', async () => {
+  const told = async (message: string) => {
+    const refusal = async () => new Response(JSON.stringify({ error: { message, type: 'budget_exceeded', param: null, code: '429' } }), { status: 429 });
+    const model = new StructuredModel(settings('http://127.0.0.1:1/v1'), { waits: [1, 1], fetch: refusal });
+    return model.ask({ name: 'joining', system: 'read', parts: [{ text: 'x' }], schema: {} }).then(() => '', (error: Error) => error.message.split(' at the model gateway')[0]);
+  };
+  assert.equal(await told('Budget has been exceeded! Team=planning-readers Current cost: 30.04, Max budget: 30.0'), 'The spending limit of the team “planning-readers”');
+  assert.equal(await told('Budget has been exceeded! Team=0f8fad5b-d9cb-469f-a165-70867728950e Current cost: 30.04, Max budget: 30.0'), 'The spending limit of the team that Unfold’s key belongs to');
+  assert.equal(await told('ExceededBudget: User=anna@example.test over budget. Spend=1.0, Budget=0.01'), 'The spending limit of the person that Unfold’s key belongs to');
+  assert.equal(await told('ExceededBudget: Key over 1d budget. Spend=2.0, Budget=1.0'), 'The spending limit of Unfold’s own key');
+  assert.equal(await told('Budget has been exceeded'), 'A spending limit');
+});
+
 test('twelve questions at once get through a gateway that has room for two, even before the first one answers', async t => {
   const model = await modelStandIn();
   t.after(() => model.close());

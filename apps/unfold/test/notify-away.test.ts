@@ -25,7 +25,7 @@ function fixture(waiting: () => Promise<WaitingWork[]> = async () => []) {
   const sent: { to: string; title: string; body: string }[] = [];
   const names = new Map<string, string>();
   const notify = new Notifications(store, {
-    settings, clock: () => clock.now, enabled: async () => true, canRead: () => true, waiting,
+    settings, clock: () => clock.now, canRead: () => true, waiting,
     ploeg: { latestEvents: async () => ({ lastCursor: '0' }), followEvents: async () => ({ events: [], lastCursor: '0', more: false }), workItemFacts: async () => ({ workItem: { state: 'awaiting_review' }, shifts: [] }) } as never,
     teams: async () => [{ team: 'web', reads: person => person.id !== 'vera' }, { team: 'shop', reads: person => person.id !== 'sam' }],
     channels: [new NtfyChannel(new NotifyStore(store), settings.ntfy, async (_url, _headers, body) => { const { topic, title, message } = JSON.parse(body.toString()); sent.push({ to: names.get(topic) ?? topic, title, body: message }); return { status: 200 }; }, {})],

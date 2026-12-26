@@ -7,7 +7,7 @@ import { plural } from '../core/format.js';
 import { clientQuestions, epicForm, epicsOpen, exportForm, failureNote, fileSheet, isWasteFolder, materialPage, openedStory, packFiles, questionsPage, readyStories, refineList, stepLinks, steps, storiesCsv, storiesMarkdown, storiesPage, storyBrief, storyForm, storyInput, updatedText, workNote } from '../core/refine.js';
 import { wishNow } from '../core/refine-wishes.js';
 import { comparePage } from '../core/refine-compare.js';
-import { estimatePage, typedNumber } from '../core/refine-estimate.js';
+import { estimatePage, settledStory, typedNumber } from '../core/refine-estimate.js';
 import { inAmount } from '../core/refine-scope.js';
 import { offerText } from '../core/refine-proposal.js';
 import { ticketsPage } from '../core/refine-tickets.js';
@@ -491,6 +491,16 @@ const flipEpic = async ({ dataset: { id } }) => { await flip(approvedStories().f
 const flipStory = async ({ dataset: { id } }) => { await flip([id]); focusSwitch(id); };
 const focusSwitch = id => document.querySelector(`.estimate-switch[data-id="${id}"]`)?.focus({ preventScroll: true });
 const onlyCore = () => { const core = new Set(view.amount.estimate.core.storyIds); return weigh({ dropped: approvedStories().map(story => story.id).filter(id => !core.has(id)) }); };
+/** Writes down what an unclear Story has to do and approves it, so that the amount and the verdict follow at once. */
+async function settleStory({ id }, form) {
+  const what = form.elements.what, story = view.refinement.stories.find(entry => entry.id === id);
+  if (!what.value.trim()) { what.focus(); return; }
+  await change(patch(address(view.id, `/stories/${id}`), settledStory(story, new FormData(form))));
+  clearTyped(form);
+  view.open.delete(`settle-${id}`);
+  await decide([id], 'approved');
+  $('.estimate-answer > summary')?.focus({ preventScroll: true });
+}
 async function giveHours(data) {
   const hours = typedNumber(data.hours);
   if (Number.isNaN(hours)) throw new Error('Write the hours as a number, such as 6 or 6.5.');
@@ -583,5 +593,5 @@ export default {
     ...tickets.actions,
   },
   changes: { ...tickets.changes, '#refine-files': picked, '#refine-folder': picked, '[name="refine-reader"]': input => { view.reader = input.value; renderDetail(); }, '[data-form="refine-details"] :is(input, select, textarea)': keepDetail, '[data-form="estimate-terms"] :is(input, textarea)': keepTerm, '#estimate-rules': setRules },
-  forms: { 'estimate-terms': () => {}, 'estimate-hours': giveHours, 'refine-details': () => {}, 'refine-note': addNote, 'refine-answer': ownAnswer, 'refine-wish': askWish, 'refine-wish-answer': answerWish, 'refine-remark': remark, 'refine-story': saveStory, 'refine-epic': saveEpic },
+  forms: { 'estimate-terms': () => {}, 'estimate-hours': giveHours, 'estimate-settle-story': settleStory, 'refine-details': () => {}, 'refine-note': addNote, 'refine-answer': ownAnswer, 'refine-wish': askWish, 'refine-wish-answer': answerWish, 'refine-remark': remark, 'refine-story': saveStory, 'refine-epic': saveEpic },
 };

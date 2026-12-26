@@ -706,21 +706,7 @@ terms:
     not_to_be_confused_with:
       - term: Work Item
         note: The unit of work Ploeg runs Shifts against; a Request becomes one or more of them.
-    see_also: [Client, Refinement, Quote, Client Portal, Intake Source]
-  - name: Intake Source
-    context: Offering
-    owner: unfold
-    definition: >
-      One configured way for Requests to reach a Tenant, and optionally one
-      Client in it, from a feedback tool, a form or a mailbox: a signed
-      delivery address with its own secret and a mapping template. What it
-      receives is stored as a Request for Refinement; it never becomes a Run,
-      and Unfold never answers the sender. Behind the intake.requests flag.
-    avoid: [inbox, integration]
-    not_to_be_confused_with:
-      - term: Integration Account
-        note: An account Unfold uses to read a tracker or forge; an Intake Source is posted to by the sender and holds no account.
-    see_also: [Request, Client, Integration Account]
+    see_also: [Client, Refinement, Quote, Client Portal]
   - name: Edition
     context: Offering
     definition: >
@@ -751,7 +737,7 @@ terms:
     definition: >
       The record of one Work Item's change and its life in production: who
       carried it, what its Runs cost, its Plays, review, CI and deployments,
-      its Grade, Rarity, Cracks and Mends. Unfold assembles it on read from
+      its Grade, Cracks and Mends. Unfold assembles it on read from
       Ploeg's delivery facts and its own card store, and draws it (system
       ADR-0030, Unfold ADR 0026). It describes a change, never a person, and
       its state never changes what Ploeg authorizes, budgets or merges.
@@ -760,7 +746,7 @@ terms:
       - term: Run
         note: One Role executing against a Work Item. A Run Card covers every Run of its Work Item, across all its Shifts.
     examples: ["Work Item 138 has one Run Card with two Plays: #57, closed after a test Bounce, and #61, merged."]
-    see_also: [Work Item, Play, Steward, Roster, Finish, Grade, Rarity, Skin]
+    see_also: [Work Item, Play, Steward, Roster, Finish, Grade, Skin]
   - name: Play
     context: Cards
     owner: unfold
@@ -845,7 +831,7 @@ terms:
       latest merged Play, or from the merge when the repository has never
       reported a production deploy. The deploys come from Ploeg's delivery
       facts (Ploeg ADR-0047, Unfold ADR 0026).
-    see_also: [Run Card, Grade, Rarity, Skin]
+    see_also: [Run Card, Grade, Skin]
   - name: Grade
     context: Cards
     definition: >
@@ -860,30 +846,13 @@ terms:
       - term: Verdict
         note: A reviewing Run's approve or request_changes answer in one Round. It is one input a Grade could use, not a Grade.
     see_also: [Run Card, Crack, Bounce, Finish]
-  - name: Rarity
-    context: Cards
-    definition: >
-      How exceptional a Run Card's change was, its challenge, kept apart from
-      how well it was done (Grade) and how long it has lasted (Finish).
-      Cosmetic only, and off by default (owner decision 2026-10-17): it shows
-      when cards.rules.rarity is true, or, while that setting is unset, to a
-      person whose cards.rarity feature flag is on. Unfold
-      scores reach, sensitive ground, novelty and damped size under a
-      versioned formula, predicts a tier at mint and reveals one at release,
-      as percentile tiers per repository and quarter (common, uncommon, rare,
-      epic, legendary), and freezes the revealed tier in its card store
-      (system ADR-0030), also while rarity is hidden, so turning it on shows
-      the frozen tiers (Unfold ADR 0045). Nothing Ploeg authorizes, budgets or
-      merges depends on it.
-    see_also: [Run Card, Grade, Finish, Pack]
   - name: Set Card
     context: Cards
     definition: >
       The Run Card of an epic Work Item, whose children are Run Cards numbered
       within the set, read from the tracker parents in Ploeg's delivery facts.
       A set completes when every child has been live for 30 days with no
-      unmended Crack, and its epic's card then shows as legendary
-      (Unfold ADR 0045).
+      unmended Crack (Unfold ADR 0045).
     see_also: [Run Card, Work Item, Crack]
   - name: Binder
     context: Cards
@@ -899,10 +868,10 @@ terms:
       earned that sprint. Opening it may add one cosmetic variant to a card,
       such as a foil pattern, alternative art, full art or a gold signature,
       drawn from published odds with a recorded seed. A Pack cannot be bought,
-      re-rolled or traded, and a pull never changes a Grade, a Rarity or any
+      re-rolled or traded, and a pull never changes a Grade or any
       metric. Built in Unfold (Unfold ADR 0029, proposed): a Pack covers an ISO
       week unless a Team sets its own sprint length and start.
-    see_also: [Binder, Rarity, Grade]
+    see_also: [Binder, Grade]
   - name: Skin
     context: Cards
     owner: unfold
@@ -910,8 +879,8 @@ terms:
       The look a Run Card is drawn in, chosen per repository in Unfold's
       cards.rules setting (repositories.<owner/name>.style), which replaced
       Ploeg's retired cardStyle key. A Skin changes appearance and motion, never the facts or
-      where they sit. Built: Unfold Native, the 3D forge Skin, and Holo
-      Rarity, Loot Drop, Arcade Cabinet, Ticker Terminal and Mission Patch.
+      where they sit. Built: Unfold Native, the 3D forge Skin, and Holo,
+      Loot Drop, Arcade Cabinet, Ticker Terminal and Mission Patch.
       Proposed: per-Client themes on top.
     see_also: [Run Card, Work Target, Finish]
 retired_terms:
@@ -1050,9 +1019,9 @@ rules:
   - id: R20
     statement: >
       Intended behavior — a Pack is earned, never bought. Its random pulls are cosmetic, drawn from published
-      odds, and cannot be re-rolled or traded; a pull never changes a Grade, a Rarity or any metric.
+      odds, and cannot be re-rolled or traded; a pull never changes a Grade or any metric.
     rationale: Randomness bought with money is the loot-box problem; cosmetic, earned and published pulls keep Packs clear of it.
-    applies_to: [Pack, Grade, Rarity]
+    applies_to: [Pack, Grade]
   - id: R21
     statement: >
       People see Work Items, never Sessions. A Session's questions, permission requests, controls and Evidence

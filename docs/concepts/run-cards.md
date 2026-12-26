@@ -3,14 +3,14 @@ type: explanation
 audience: [owner, operator, contributor, agent]
 owner: unfold
 last_verified: 2026-10-17
-verified_by: "ownership read against system ADR-0030, Ploeg ADR-0079 and apps/unfold/src/cards on feat/unfold-owns-run-cards, whose parity tests replay the cards Ploeg v0.2.0-rc.9 assembles; grade read against Ploeg ADR-0050, ADR-0052 and ADR-0061 and apps/ploeg/pkg/store/card_grade.go (formula 2026.3); built parts read against Ploeg ADR-0045, ADR-0046, ADR-0047, ADR-0049, ADR-0057 (apps/ploeg/pkg/flow) and ADR-0058 (apps/ploeg/pkg/playkpi), Unfold ADR 0026, apps/ploeg/pkg/store/card.go and apps/unfold/public/cards on development @ 810c97a; binders, packs and seasons read against Unfold ADR 0029 and apps/unfold/src/{collection,packs,season}.ts on feat/unfold-binder-packs; proposed parts checked against the owner's design page and card contracts of 2026-10-01; the Unfold collection was run in its demo browser flow; on 2026-10-13 ADR statuses re-read from the three ledgers (Ploeg ADR-0046, 0050, 0052, 0055, 0056 and 0061 rejected by Ploeg ADR-0080) and the built state re-read from apps/unfold/src/cards (assemble.ts, cracks.ts, gate.ts, settings.ts) on development @ 662b23f2; on 2026-10-17 the roster roles, gate and bounce reading, Evolved and rarity switch re-read from apps/unfold/src/cards (assemble.ts, gate.ts, cracks.ts, settings.ts) and src/ploeg.ts on ryangr0/feat/rarity-flag"
+verified_by: "ownership read against system ADR-0030, Ploeg ADR-0079 and apps/unfold/src/cards on feat/unfold-owns-run-cards, whose parity tests replay the cards Ploeg v0.2.0-rc.9 assembles; grade read against Ploeg ADR-0050, ADR-0052 and ADR-0061 and apps/ploeg/pkg/store/card_grade.go (formula 2026.3); built parts read against Ploeg ADR-0045, ADR-0046, ADR-0047, ADR-0049, ADR-0057 (apps/ploeg/pkg/flow) and ADR-0058 (apps/ploeg/pkg/playkpi), Unfold ADR 0026, apps/ploeg/pkg/store/card.go and apps/unfold/public/cards on development @ 810c97a; binders, packs and seasons read against Unfold ADR 0029 and apps/unfold/src/{collection,packs,season}.ts on feat/unfold-binder-packs; proposed parts checked against the owner's design page and card contracts of 2026-10-01; the Unfold collection was run in its demo browser flow; on 2026-10-13 ADR statuses re-read from the three ledgers (Ploeg ADR-0046, 0050, 0052, 0055, 0056 and 0061 rejected by Ploeg ADR-0080) and the built state re-read from apps/unfold/src/cards (assemble.ts, cracks.ts, gate.ts, settings.ts) on development @ 662b23f2; on 2026-10-17 the roster roles, gate and bounce reading, Evolved and rarity switch re-read from apps/unfold/src/cards (assemble.ts, gate.ts, cracks.ts, settings.ts) and src/ploeg.ts on ryangr0/feat/rarity-flag; on 2026-12-26 rarity was removed here together with its code in apps/unfold/src/cards (Unfold ADR 0090)"
 ---
 
 # Run Cards
 
 A **Run Card** is the record of one Work Item's change and its life in production. It shows who carried the change, what its Runs cost, which pull requests it took, how review and CI went and where it is deployed. Over time it is meant to show how well the change held up. It makes caring about a change visible, and it is meant to be fun.
 
-**Much of this page is a proposal.** Unfold assembles a card for every Work Item from Ploeg's delivery facts and draws it with its grade, rarity, condition, key figures, days live and finish. Everything labelled **Proposed** below is not built. The [glossary](../reference/glossary.md) defines each **bold** term.
+**Much of this page is a proposal.** Unfold assembles a card for every Work Item from Ploeg's delivery facts and draws it with its grade, condition, key figures, days live and finish. Everything labelled **Proposed** below is not built. The [glossary](../reference/glossary.md) defines each **bold** term.
 
 ## A record of a change, not a score of a person
 
@@ -22,7 +22,7 @@ The research behind Run Cards draws one line ([gamification evidence](../researc
 So every number on a card describes the change. The person appears only as its **Steward**, the one who answers for it. Four consequences follow:
 
 * **Ownership comes from signing, provenance and mending, not from points.**
-* **Card state never gates anything.** Grade, rarity and finish never change what Ploeg authorizes, budgets or merges. A card reports outcomes; it does not decide them.
+* **Card state never gates anything.** Grade and finish never change what Ploeg authorizes, budgets or merges. A card reports outcomes; it does not decide them.
 * **Nothing on a card is bought, traded or tied to pay.** Card data is never used in pay or performance reviews.
 * **Nobody is ranked.** No shared view totals card data per person.
 
@@ -30,15 +30,15 @@ So every number on a card describes the change. The person appears only as its *
 
 Run cards are an Unfold domain on top of Ploeg ([system ADR-0030](../adr/adr-0030-run-cards-are-an-unfold-domain-on-top-of-ploegs-delivery-facts.md)). Ploeg schedules and runs the agents and supplies plain delivery facts ([Ploeg ADR-0079](https://github.com/ploeg-hq/ploeg/blob/development/docs/adrs/0079-run-cards-belong-to-the-consumer-and-ploeg-supplies-delivery-facts.md)). Those facts are what it stored about a Work Item's Runs, pull requests, CI, deploys and tracker moves.
 
-* **Unfold computes the card from those facts** each time it is read (`apps/unfold/src/cards/`). That covers the grade, rarity, flow and play figures, condition, sets, steward and roster.
-* **Unfold keeps what people decide** in its own store: cracks and their audit trail. It also keeps what is frozen once: revealed rarities, play shapes measured from diffs nobody kept, and the card comment record.
+* **Unfold computes the card from those facts** each time it is read (`apps/unfold/src/cards/`). That covers the grade, flow and play figures, condition, sets, steward and roster.
+* **Unfold keeps what people decide** in its own store: cracks and their audit trail. It also keeps what is frozen once: play shapes measured from diffs nobody kept, and the card comment record.
 * **Configuration moved too.** Status kinds, the team calendar, path rules, release environments, hotfix labels, referees and card styles are Unfold's `cards.rules` setting.
 
 The formulas moved from Ploeg's Go code with identical behaviour; Ploeg's own tests and a replay of the cards it assembled are Unfold's parity tests. Unfold no longer falls back to Ploeg's own card: Ploeg v0.2.0-rc.12 removed it. Without facts there is no card, and the card and crack routes say so. Cracks, frozen rarities and card comments that Ploeg recorded before were imported once and stay in Unfold's store. To move an installation, follow [Move Run cards from Ploeg to Unfold](../../apps/unfold/docs/operations/run-cards-upgrade.md).
 
 ## What is built and what is proposed
 
-The first three build phases are merged on `development`: P0 keeps the facts a card needs, P1 puts the card on the Work Item page, and P2 adds life in production. Unfold also builds cracks and mends, sets and the Binders, Packs and seasons, all from Ploeg's delivery facts; the skins draw grades, cracks and sets when a card carries them. The Ploeg ADRs that described how Ploeg assembled the card, graded it and froze its rarity were rejected when the card left Ploeg ([Ploeg ADR-0080](../../apps/ploeg/docs/adrs/0080-ploeg-keeps-no-run-card-code-and-removes-it-in-one-release.md)); the rules they described are recorded, as Unfold's code computes them, in [Unfold ADR 0045](../../apps/unfold/docs/adrs/0045-unfold-records-the-run-card-rules-it-computes.md). Ploeg's ADRs for the facts themselves stay proposed.
+The first three build phases are merged on `development`: P0 keeps the facts a card needs, P1 puts the card on the Work Item page, and P2 adds life in production. Unfold also builds cracks and mends, sets and the Binders, Packs and seasons, all from Ploeg's delivery facts; the skins draw grades, cracks and sets when a card carries them. The Ploeg ADRs that described how Ploeg assembled and graded the card were rejected when the card left Ploeg ([Ploeg ADR-0080](../../apps/ploeg/docs/adrs/0080-ploeg-keeps-no-run-card-code-and-removes-it-in-one-release.md)); the rules they described are recorded, as Unfold's code computes them, in [Unfold ADR 0045](../../apps/unfold/docs/adrs/0045-unfold-records-the-run-card-rules-it-computes.md). Ploeg's ADRs for the facts themselves stay proposed.
 
 | Part | State | Where it is recorded |
 | --- | --- | --- |
@@ -49,7 +49,6 @@ The first three build phases are merged on `development`: P0 keeps the facts a c
 | Usage so far while a Run is running | Built; ADR proposed | [Ploeg ADR-0049](../../apps/ploeg/docs/adrs/0049-a-run-card-reads-the-gateway-for-usage-so-far-while-a-run-is-running.md) |
 | The `<unfold-card>` runtime, the Unfold Native skin, the card on the Work Item page, days live, the finish ladder and a demo card | Built; ADR proposed | [Unfold ADR 0026](../../apps/unfold/docs/adrs/0026-run-cards-render-in-a-card-runtime-with-skin-packs-and-themes.md) |
 | A card comment on the pull request: the card as a static image above a summary table, kept as one comment and updated at a merge, a release to production, a new finish or a mend. Unfold publishes it through Ploeg's keyed comment once an operator turns on `cards.publishPullRequestComment` and a team's `pullRequestComment` | Built in Unfold; off by default. The Ploeg ADR, written when Ploeg kept the comment, is rejected | [Unfold ADR 0045](../../apps/unfold/docs/adrs/0045-unfold-records-the-run-card-rules-it-computes.md); formerly [Ploeg ADR-0055](../../apps/ploeg/docs/adrs/0055-ploeg-keeps-one-card-comment-with-a-static-card-image-on-the-pull-request.md) |
-| Rarity: a challenge score, predicted at mint, revealed and frozen at release, tiered per repository and quarter | Built; computed by Unfold and frozen in its store. Off by default: shown when `cards.rules.rarity` is `true`, or, while it is unset, to people whose `cards.rarity` feature flag is on. The Ploeg ADR is rejected | [Unfold ADR 0045](../../apps/unfold/docs/adrs/0045-unfold-records-the-run-card-rules-it-computes.md); formerly [Ploeg ADR-0056](../../apps/ploeg/docs/adrs/0056-a-run-cards-rarity-is-its-challenge-predicted-at-mint-and-frozen-at-release.md) |
 | Flow figures: time in every tracker status, lead and cycle time, flow efficiency, blocked time, reopens, queue and agent time, merge to each environment and time to mend, in elapsed and working seconds | Built; computed by Unfold; ADR proposed (Unfold ADR 0035 shows them) | [Ploeg ADR-0057](../../apps/ploeg/docs/adrs/0057-a-run-cards-flow-figures-come-from-every-recorded-tracker-status-and-a-team-calendar.md) |
 | Pull request, CI and change figures: time to first feedback, approval and merge, review rounds, comments, commits, CI runs, reruns, queue and minutes, indentation complexity, test ratio | Built; computed by Unfold from per-file measurements; ADR proposed (Unfold ADR 0035 shows them) | [Ploeg ADR-0058](../../apps/ploeg/docs/adrs/0058-a-run-cards-pull-request-ci-and-change-shape-figures-are-read-from-the-forge-and-kept-per-play.md) |
 | Key figures: time in every tracker status, lead and cycle time, flow efficiency, time to first feedback, CI timings and reruns, indentation complexity, merge to production; three or four on the card's front for its state, the rest on its back, team medians on the season page | Built in Unfold on Ploeg ADR-0057 and ADR-0058; ADRs proposed | [Unfold ADR 0035](../../apps/unfold/docs/adrs/0035-run-cards-lead-with-three-or-four-kpis-for-their-state-and-keep-the-rest-on-the-back.md) |
@@ -72,19 +71,13 @@ The owner decided the unit on 2026-10-01.
 
 The card's state is derived today: `drafting` before the first pull request, `in_review` while one is open, `merged`, `closed` or `withdrawn`. Unfold derives it from Ploeg's delivery facts (`apps/unfold/src/cards/assemble.ts`).
 
-## Five axes
+## Four axes
 
-Collectible games keep *what a card is* apart from *what it earned*; mixing them causes inflation and grind ([trading-card design](../research/2026-10-01-run-cards-trading-card-design.md)). A Run Card has five axes, each with its own visual channel.
+Collectible games keep *what a card is* apart from *what it earned*; mixing them causes inflation and grind ([trading-card design](../research/2026-10-01-run-cards-trading-card-design.md)). A Run Card has four axes, each with its own visual channel.
 
-### Rarity: decided, built
+### Rarity: removed
 
-**Rarity** says how exceptional the change was, apart from how well it was done (Grade) and how long it has held up (Finish). It is cosmetic only. The owner decided on 2026-10-02 that rarity means challenge. Unfold computes it and freezes it in its store at reveal ([Unfold ADR 0045](../../apps/unfold/docs/adrs/0045-unfold-records-the-run-card-rules-it-computes.md)). The owner decided on 2026-10-17 that rarity is off by default, behind a feature flag. A deployment shows it to everyone with `cards.rules.rarity: true` and turns it off with `false`. Left unset, Unfold keeps computing and freezing it, and the `cards.rarity` flag decides per person, through Labs, a rollout or an override ([feature flags](../../apps/unfold/docs/operations/feature-flags.md)). Turning the flag on shows the tiers frozen while it was off. [Ploeg ADR-0056](../../apps/ploeg/docs/adrs/0056-a-run-cards-rarity-is-its-challenge-predicted-at-mint-and-frozen-at-release.md) first described it and was rejected when the card left Ploeg. Rarities Ploeg froze before were imported unchanged.
-
-* **Challenge, from facts nobody pads afterwards.** The score adds the change's reach (modules and repositories), its sensitive ground (migrations, schemas, API definitions, deploy and CI files, and paths a Work Target marks for attention), its novelty (files no other card touched in the 180 days before) and its size in lines, damped and without lockfiles or generated files. Cost, time, tokens, bounces and the grade are never inputs. The formula is versioned and printed on the card's back.
-* **Two moments.** From its first Run the card carries a tier predicted from what is known before the merge. At release it is revealed from the real change, and the two may differ.
-* **Tiers are percentiles per repository and quarter:** Legendary (top 1 %), Epic (next 4 %), Rare (next 10 %), Uncommon (next 25 %) and Common. Fixed thresholds apply while a repository has fewer than 30 revealed cards that quarter.
-* **Frozen at reveal.** Once revealed, a card keeps its tier even as its cohort grows.
-* **Sets.** An epic's own card is legendary while its set is complete.
+Unfold once rated how exceptional a change was, as a tier from common to legendary. It was off by default, and it left with its flag ([Unfold ADR 0090](../../apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md)).
 
 Proposed and not built: special printings for genuinely rare events (1st Edition, Black Label, Keystone and Untouched), and a Token tier for chores.
 
@@ -139,7 +132,7 @@ XP follows a log curve over days in production, reaching full value at 180 days,
 
 ## Flow figures: built
 
-Besides the five axes, the card carries flow figures ([Ploeg ADR-0057](../../apps/ploeg/docs/adrs/0057-a-run-cards-flow-figures-come-from-every-recorded-tracker-status-and-a-team-calendar.md), proposed). Unfold computes them from the status moves Ploeg records. They are timings, not scores: no grade, rarity or finish uses them.
+Besides the four axes, the card carries flow figures ([Ploeg ADR-0057](../../apps/ploeg/docs/adrs/0057-a-run-cards-flow-figures-come-from-every-recorded-tracker-status-and-a-team-calendar.md), proposed). Unfold computes them from the status moves Ploeg records. They are timings, not scores: no grade or finish uses them.
 
 * **Time in every status.** Ploeg records every column a ticket enters on a board it watches, mapped to a gate or not, and the card lists the time spent in each, per gate and per kind. A kind is `active` (someone works on it), `waiting`, `blocked` or `done`. A board can set each column's kind; otherwise defaults based on the column name apply.
 * **Lead time** runs from the ticket's creation in the tracker to the release, **cycle time** from the first active column or first Run to the release (else the merge), and **time to start** from creation to the first work. **Flow efficiency** is active time divided by active, waiting and blocked time in the cycle. **Reopens** count moves out of done.
@@ -153,7 +146,7 @@ Status kinds and working hours are Unfold settings (`cards.rules.boards` and `ca
 
 ## Pull request, CI and change figures: built
 
-Each Play also carries what its pull request, its CI and its change looked like, and the card sums them up ([Ploeg ADR-0058](../../apps/ploeg/docs/adrs/0058-a-run-cards-pull-request-ci-and-change-shape-figures-are-read-from-the-forge-and-kept-per-play.md), proposed). Ploeg reads the facts from Forgejo or GitLab when the pull request changes and at the merge, keeps who did what and when, and never keeps comment text, code or CI logs. It measures each changed file's indentation once at the merge; Unfold computes every figure from those facts. Like the flow figures, they are facts about the change: no grade, rarity or finish uses them, and nobody is ranked by them.
+Each Play also carries what its pull request, its CI and its change looked like, and the card sums them up ([Ploeg ADR-0058](../../apps/ploeg/docs/adrs/0058-a-run-cards-pull-request-ci-and-change-shape-figures-are-read-from-the-forge-and-kept-per-play.md), proposed). Ploeg reads the facts from Forgejo or GitLab when the pull request changes and at the merge, keeps who did what and when, and never keeps comment text, code or CI logs. It measures each changed file's indentation once at the merge; Unfold computes every figure from those facts. Like the flow figures, they are facts about the change: no grade or finish uses them, and nobody is ranked by them.
 
 | Figure | What it means | Where it misleads |
 | --- | --- | --- |
@@ -166,7 +159,7 @@ Each Play also carries what its pull request, its CI and its change looked like,
 | Last green, time to green, queue, minutes, slowest jobs | Wall time of the final passing run, time from ready to the first all-green commit, time jobs waited for a runner, total job minutes and the three slowest jobs. | Queue time says how busy the runners were. On Forgejo, queue and start times come from the status texts Forgejo Actions writes; another CI has no queue time. |
 | First-pass green | Whether the first CI run of the commit that was ready for review passed without a rerun. | A cancelled first run says nothing, so it stays unknown. |
 | Complexity | Indentation complexity of the changed lines: each line counts how deeply it is indented, a language-independent stand-in for nesting (Hindle, Godfrey and Holt, 2008). Added, removed, net, the deepest line and the three files with the most added complexity. | It is a proxy. Deeply nested data files such as YAML score high, and it says nothing about whether nesting was needed. |
-| Size, test ratio, docs, languages | Counted lines without lockfiles, generated and vendored code (as rarity counts them), test lines over other lines, documentation files touched, and the top three languages. | Test paths are matched by pattern, so a test helper outside them counts as code. A Work Target can set its own patterns. |
+| Size, test ratio, docs, languages | Counted lines without lockfiles, generated and vendored code, test lines over other lines, documentation files touched, and the top three languages. | Test paths are matched by pattern, so a test helper outside them counts as code. A Work Target can set its own patterns. |
 
 Which files count as tests and documentation is set per repository in `cards.rules.repositories.<repo>.shape`; see [Configuration to move](../../apps/unfold/docs/operations/run-cards-upgrade.md#configuration-to-move).
 
@@ -213,7 +206,7 @@ Proposed lifecycle: drafted (a Run is live) → opened (pull request) → signed
 * **The odds are published** in the product before anyone opens a Pack.
 * **No purchase, no re-roll, no trade.** A Pack cannot be bought or opened again for a better pull, and neither it nor a variant can be given away.
 * **One Pack per person per sprint.**
-* **Pulls never change a Grade, a Rarity or any metric**, and never anything Ploeg authorizes, budgets or merges.
+* **Pulls never change a Grade or any metric**, and never anything Ploeg authorizes, budgets or merges.
 
 The loot-box rulings in Belgium and the Netherlands concerned packs bought with money ([trading-card design](../research/2026-10-01-run-cards-trading-card-design.md)). A Pack that nobody can buy, with cosmetic pulls and published odds, is built to stay clear of them. An agency should still have its counsel review it.
 
@@ -234,7 +227,7 @@ Unfold implements this proposal against fixtures ([Unfold ADR 0029](../../apps/u
 * **Calendar or working hours.** Every human duration also exists in working hours, counted in the team's calendar (Monday to Friday, 09:00 to 17:00 Europe/Amsterdam by default). A reader switches between them on the back, and the choice holds for every card.
 * **The back has the rest.** A Flow tab draws time per status as one stacked bar coloured by kind (active, waiting, blocked, done) with a table of the same facts. Review & CI shows the pull request's steps from opened to merged and every CI figure. Change shows indentation complexity, test ratio and languages. Life shows merge to each environment and restore times.
 * **Colour only where the meaning is clear.** Reruns hint at flaky CI, blocked time and reopens are worth a look, and green first time is good. Waiting time measures how fast the team responded, not the author, and is never coloured.
-* **Team medians, never per person.** The season page shows the team's median lead time, first feedback, CI minutes and flow efficiency. No figure is totalled or ranked per person, and none feeds the grade or rarity.
+* **Team medians, never per person.** The season page shows the team's median lead time, first feedback, CI minutes and flow efficiency. No figure is totalled or ranked per person, and none feeds the grade.
 
 ## Who sees what
 
@@ -257,7 +250,7 @@ The [works council and DPIA pack](../reference/run-cards-works-council-pack.md) 
 
 ## Looks and motion
 
-A **Skin** changes how a card looks and moves, never its numbers or where they sit, so any card reads the same anywhere. A repository picks its skin in Unfold's `cards.rules.repositories.<repo>.style`. Seven skins are built: Unfold Native, the 3D forge skin ([Unfold ADR 0028](../../apps/unfold/docs/adrs/0028-the-forge-skin-renders-run-cards-in-3d-with-vendored-three-js.md)), and Holo Rarity, Loot Drop, Arcade Cabinet, Ticker Terminal and Mission Patch ([Unfold ADR 0026](../../apps/unfold/docs/adrs/0026-run-cards-render-in-a-card-runtime-with-skin-packs-and-themes.md)). None of them shows rarity. The forge's art window can be an inner world the card's tilt looks into, lit and filled by its facts, which a person who holds a copy may decorate for themselves only (proposed, [Unfold ADR 0033](../../apps/unfold/docs/adrs/0033-a-forge-card-s-art-window-is-an-inner-world-its-holder-may-decorate-privately.md)). Each plays small moments inside the card when its facts change, such as a signature, a merge, a new finish, a crack or a mend, and holds still when the reader asks for reduced motion. Per-client themes on top are proposed. Proposed ceremony rules scale effects inversely to how often an event happens. They cap full-screen moments at one per 10 minutes and never interrupt typing. Every effect can be skipped, and flashes stay within WCAG limits, with no red flashes ([holo and game feel](../../apps/unfold/docs/research/2026-10-01-run-card-holo-and-game-feel.md)).
+A **Skin** changes how a card looks and moves, never its numbers or where they sit, so any card reads the same anywhere. A repository picks its skin in Unfold's `cards.rules.repositories.<repo>.style`. Seven skins are built: Unfold Native, the 3D forge skin ([Unfold ADR 0028](../../apps/unfold/docs/adrs/0028-the-forge-skin-renders-run-cards-in-3d-with-vendored-three-js.md)), and Holo, Loot Drop, Arcade Cabinet, Ticker Terminal and Mission Patch ([Unfold ADR 0026](../../apps/unfold/docs/adrs/0026-run-cards-render-in-a-card-runtime-with-skin-packs-and-themes.md)). The forge's art window can be an inner world the card's tilt looks into, lit and filled by its facts, which a person who holds a copy may decorate for themselves only (proposed, [Unfold ADR 0033](../../apps/unfold/docs/adrs/0033-a-forge-card-s-art-window-is-an-inner-world-its-holder-may-decorate-privately.md)). Each plays small moments inside the card when its facts change, such as a signature, a merge, a new finish, a crack or a mend, and holds still when the reader asks for reduced motion. Per-client themes on top are proposed. Proposed ceremony rules scale effects inversely to how often an event happens. They cap full-screen moments at one per 10 minutes and never interrupt typing. Every effect can be skipped, and flashes stay within WCAG limits, with no red flashes ([holo and game feel](../../apps/unfold/docs/research/2026-10-01-run-card-holo-and-game-feel.md)).
 
 ## Decisions
 
@@ -269,7 +262,7 @@ A **Skin** changes how a card looks and moves, never its numbers or where they s
 | Card style | Decided, built | Per repository in Unfold's settings; per-client themes on top of skins |
 | Where cards are computed | Decided, built | In Unfold, from Ploeg's delivery facts ([system ADR-0030](../adr/adr-0030-run-cards-are-an-unfold-domain-on-top-of-ploegs-delivery-facts.md)) |
 | Visibility | Decided | Binders private; team pages for the team; clients see team aggregates only |
-| Rarity | Decided, built | Challenge, predicted at mint and frozen at release, percentile tiers per repository and quarter; off by default behind the `cards.rarity` flag (2026-10-17); see [Rarity](#rarity-decided-built) |
+| Rarity | Removed (2026-12-26) | See [Rarity](#rarity-removed) |
 | Key figures | Proposed; Unfold side built | Three or four per state on the front, the rest on the back, a calendar or working-hours choice, team medians only; see [Key figures](#key-figures) |
 | Steward and roles | Proposed | Role copies with shared fate; the Steward is the developer carrying the Work Item |
 | Gates and bounces | Proposed; Unfold reads the gate moves Ploeg records | Gate moves and bounce reasons resolved in Ploeg's delivery facts, plus the deploy endpoint |

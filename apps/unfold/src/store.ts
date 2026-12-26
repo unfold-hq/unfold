@@ -9,7 +9,6 @@ import type { DeciderKindGuess, TripwireHit, TripwireRunState, TripwireVerdict }
 import { type ActionRecord, type ActionTarget, startActions } from './action-records.ts';
 import type { IssueState } from './tasks.ts';
 import type { FlagOverride } from './flags.ts';
-import type { RolloutSpec, Segment } from './flag-rollouts.ts';
 import { editorIdleDays, editorRotationGraceMs } from './auth.ts';
 import type { NowSnooze } from './now-snoozes.ts';
 import { storedMemberships, type Membership } from './tenancy.ts';
@@ -19,8 +18,6 @@ export type StoredUser = User & { passwordHash: string };
 export type AccountChange = { before?: StoredUser; after: StoredUser };
 /** One change to an administrator flag override. */
 export type FlagAuditEntry = { flagKey: string; action: 'override_set' | 'override_cleared' | 'rollout_set' | 'rollout_cleared' | 'segment_set' | 'segment_deleted'; variant: string | null; reason: string; actor: string; at: string };
-/** Distinct people who saw each variant of a flag, and who then did each tracked thing, with the summed values. */
-export type FlagExperiment = { exposures: Record<string, number>; conversions: { event: string; variant: string; people: number; value: number }[] };
 export type Login = { tokenHash: string; userId: string; expiresAt: string };
 /** A person's sign-in tokens, kept encrypted and bound to one browser login so Unfold can prove that person to Ploeg. */
 export type PersonGrant = { userId: string; subject: string; accessToken: string; accessExpiresAt: number; refreshToken?: string };
@@ -196,12 +193,13 @@ export class Store {
       CREATE TABLE IF NOT EXISTS changeset_reviews (user_id TEXT NOT NULL, session_id TEXT NOT NULL, file_id TEXT NOT NULL, digest TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, session_id, file_id));
       CREATE TABLE IF NOT EXISTS flag_choices (user_id TEXT NOT NULL, flag_key TEXT NOT NULL, enabled INTEGER NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, flag_key));
       CREATE TABLE IF NOT EXISTS now_snoozes (user_id TEXT NOT NULL, key TEXT NOT NULL, fingerprint TEXT NOT NULL, kind TEXT NOT NULL, until_at TEXT, created_at TEXT NOT NULL, PRIMARY KEY (user_id, key));
-      CREATE TABLE IF NOT EXISTS flag_overrides (flag_key TEXT PRIMARY KEY, variant TEXT NOT NULL, reason TEXT NOT NULL, set_by TEXT NOT NULL, set_at TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS flag_overrides (flag_key TEXT PRIMARY KEY, variant TEXT NOT NULL, teams TEXT, reason TEXT NOT NULL, set_by TEXT NOT NULL, set_at TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS flag_rollouts (flag_key TEXT PRIMARY KEY, spec TEXT NOT NULL, set_by TEXT NOT NULL, set_at TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS flag_segments (name TEXT PRIMARY KEY, spec TEXT NOT NULL, set_by TEXT NOT NULL, set_at TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS flag_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, flag_key TEXT NOT NULL, action TEXT NOT NULL, variant TEXT, reason TEXT NOT NULL, actor TEXT NOT NULL, at TEXT NOT NULL);
     `);
     this.addEditorFamilyColumns();
+    this.addFlagOverrideTeams();
     this.db.exec('PRAGMA optimize=0x10002');
     if (options.key && path !== ':memory:') this.adoptKey(keyPath, fileKey, options.previousKey);
   }
@@ -209,6 +207,11 @@ export class Store {
   private addEditorFamilyColumns(): void {
     const columns = new Set((this.db.prepare("SELECT name FROM pragma_table_info('editor_credentials')").all() as { name: string }[]).map(row => row.name));
     for (const column of ['family_id', 'family_expires_at', 'rotated_at']) if (!columns.has(column)) this.db.exec(`ALTER TABLE editor_credentials ADD COLUMN ${column} TEXT`);
+  }
+
+  private addFlagOverrideTeams(): void {
+    const columns = new Set((this.db.prepare("SELECT name FROM pragma_table_info('flag_overrides')").all() as { name: string }[]).map(row => row.name));
+    if (!columns.has('teams')) this.db.exec('ALTER TABLE flag_overrides ADD COLUMN teams TEXT');
   }
 
   private adoptKey(keyPath: string, fileKey: Buffer | undefined, previousKey: Buffer | undefined): void {
@@ -584,6 +587,12 @@ export class Store {
     if (before) this.accountWritten(before, userId);
   }
 
+  /** Whether the identity provider confirmed this account's access, by a sign-in or a directory update, at or after `since`. */
+  accessConfirmedSince(userId: string, since: Date): boolean {
+    const row = this.db.prepare('SELECT updated_at FROM user_memberships WHERE user_id=?').get(userId) as { updated_at: string } | undefined;
+    return row !== undefined && row.updated_at >= since.toISOString();
+  }
+
   private writeMemberships(userId: string, memberships: Membership[]): void {
     this.db.prepare('INSERT INTO user_memberships(user_id,memberships,updated_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET memberships=excluded.memberships, updated_at=excluded.updated_at')
       .run(userId, JSON.stringify(storedMemberships(memberships) ?? []), new Date().toISOString());
@@ -768,57 +777,23 @@ export class Store {
 
   /** Every administrator flag override, by flag key. */
   flagOverrides(): Record<string, FlagOverride> {
-    const rows = this.db.prepare('SELECT flag_key, variant, reason, set_by, set_at FROM flag_overrides').all() as { flag_key: string; variant: string; reason: string; set_by: string; set_at: string }[];
-    return Object.fromEntries(rows.map(row => [row.flag_key, { variant: row.variant, reason: row.reason, by: row.set_by, at: row.set_at }]));
+    const rows = this.db.prepare('SELECT flag_key, variant, teams, reason, set_by, set_at FROM flag_overrides').all() as { flag_key: string; variant: string; teams: string | null; reason: string; set_by: string; set_at: string }[];
+    return Object.fromEntries(rows.map(row => [row.flag_key, { variant: row.variant, ...(row.teams ? { teams: JSON.parse(row.teams) as string[] } : {}), reason: row.reason, by: row.set_by, at: row.set_at }]));
   }
 
   /** Sets or clears (`null`) an administrator override and appends the change to the flag audit trail, in one transaction. */
   setFlagOverride(flagKey: string, override: FlagOverride | null, actor: string): void {
     this.transaction(() => {
       const at = override?.at ?? new Date().toISOString();
-      if (override) this.db.prepare('INSERT INTO flag_overrides(flag_key,variant,reason,set_by,set_at) VALUES(?,?,?,?,?) ON CONFLICT(flag_key) DO UPDATE SET variant=excluded.variant, reason=excluded.reason, set_by=excluded.set_by, set_at=excluded.set_at').run(flagKey, override.variant, override.reason, override.by, override.at);
+      if (override) this.db.prepare('INSERT INTO flag_overrides(flag_key,variant,teams,reason,set_by,set_at) VALUES(?,?,?,?,?,?) ON CONFLICT(flag_key) DO UPDATE SET variant=excluded.variant, teams=excluded.teams, reason=excluded.reason, set_by=excluded.set_by, set_at=excluded.set_at').run(flagKey, override.variant, override.teams ? JSON.stringify(override.teams) : null, override.reason, override.by, override.at);
       else this.db.prepare('DELETE FROM flag_overrides WHERE flag_key=?').run(flagKey);
-      this.db.prepare('INSERT INTO flag_audit(flag_key,action,variant,reason,actor,at) VALUES(?,?,?,?,?,?)').run(flagKey, override ? 'override_set' : 'override_cleared', override?.variant ?? null, override?.reason ?? '', actor, at);
+      this.db.prepare('INSERT INTO flag_audit(flag_key,action,variant,reason,actor,at) VALUES(?,?,?,?,?,?)').run(flagKey, override ? 'override_set' : 'override_cleared', override ? (override.teams ? `${override.variant} for ${override.teams.join(', ')}` : override.variant) : null, override?.reason ?? '', actor, at);
     });
   }
 
-  /** Every rollout administrators authored, by flag key. */
-  flagRollouts(): Record<string, RolloutSpec> {
-    const rows = this.db.prepare('SELECT flag_key, spec FROM flag_rollouts').all() as { flag_key: string; spec: string }[];
-    return Object.fromEntries(rows.map(row => [row.flag_key, JSON.parse(row.spec)]));
-  }
-
-  /** Stores or clears (`null`) an authored rollout and appends the change to the audit trail, in one transaction. */
-  setFlagRollout(flagKey: string, spec: RolloutSpec | null, actor: string, reason: string): void {
-    this.transaction(() => {
-      const at = new Date().toISOString();
-      if (spec) this.db.prepare('INSERT INTO flag_rollouts(flag_key,spec,set_by,set_at) VALUES(?,?,?,?) ON CONFLICT(flag_key) DO UPDATE SET spec=excluded.spec, set_by=excluded.set_by, set_at=excluded.set_at').run(flagKey, JSON.stringify(spec), actor, at);
-      else this.db.prepare('DELETE FROM flag_rollouts WHERE flag_key=?').run(flagKey);
-      this.db.prepare('INSERT INTO flag_audit(flag_key,action,variant,reason,actor,at) VALUES(?,?,?,?,?,?)').run(flagKey, spec ? 'rollout_set' : 'rollout_cleared', spec ? JSON.stringify(spec) : null, reason, actor, at);
-    });
-  }
-
-  /** Every segment administrators defined, by name. */
-  flagSegments(): Record<string, Segment> {
-    const rows = this.db.prepare('SELECT name, spec FROM flag_segments').all() as { name: string; spec: string }[];
-    return Object.fromEntries(rows.map(row => [row.name, JSON.parse(row.spec)]));
-  }
-
-  /** Stores or deletes (`null`) a segment and appends the change to the audit trail. */
-  setFlagSegment(name: string, segment: Segment | null, actor: string): void {
-    this.transaction(() => {
-      const at = new Date().toISOString();
-      if (segment) this.db.prepare('INSERT INTO flag_segments(name,spec,set_by,set_at) VALUES(?,?,?,?) ON CONFLICT(name) DO UPDATE SET spec=excluded.spec, set_by=excluded.set_by, set_at=excluded.set_at').run(name, JSON.stringify(segment), actor, at);
-      else this.db.prepare('DELETE FROM flag_segments WHERE name=?').run(name);
-      this.db.prepare('INSERT INTO flag_audit(flag_key,action,variant,reason,actor,at) VALUES(?,?,?,?,?,?)').run(`segment:${name}`, segment ? 'segment_set' : 'segment_deleted', segment ? JSON.stringify(segment.audience) : null, segment?.description ?? '', actor, at);
-    });
-  }
-
-  /** A flag's experiment readout from product events since `since`: people per variant exposed, and tracked events per variant. */
-  flagExperiment(flagKey: string, since: string): FlagExperiment {
-    const exposed = this.db.prepare(`SELECT json_extract(props, '$."feature_flag.result.variant"') AS variant, COUNT(DISTINCT actor) AS people FROM product_event WHERE name='flag.exposed' AND json_extract(props, '$."feature_flag.key"')=? AND at>=? GROUP BY variant`).all(flagKey, since) as { variant: string | null; people: number }[];
-    const tracked = this.db.prepare(`SELECT json_extract(props, '$.event') AS event, json_extract(props, '$."feature_flag.result.variant"') AS variant, COUNT(DISTINCT actor) AS people, COALESCE(SUM(json_extract(props, '$.value')), 0) AS value FROM product_event WHERE name='flag.tracked' AND json_extract(props, '$."feature_flag.key"')=? AND at>=? GROUP BY event, variant ORDER BY event, variant`).all(flagKey, since) as { event: string | null; variant: string | null; people: number; value: number }[];
-    return { exposures: Object.fromEntries(exposed.map(row => [String(row.variant ?? 'unknown'), Number(row.people)])), conversions: tracked.map(row => ({ event: String(row.event ?? ''), variant: String(row.variant ?? 'unknown'), people: Number(row.people), value: Number(row.value) })) };
+  /** The flags an earlier version stored a rollout for. */
+  storedFlagRollouts(): string[] {
+    return (this.db.prepare('SELECT flag_key FROM flag_rollouts ORDER BY flag_key').all() as { flag_key: string }[]).map(row => row.flag_key);
   }
 
   /** The newest flag audit entries, newest first. */

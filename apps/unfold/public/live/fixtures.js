@@ -532,20 +532,3 @@ export const scenarios = {
 };
 
 for (const scenario of Object.values(scenarios)) { const draw = scenario.input; scenario.input = () => withCourse(withEntries(draw())); }
-
-const relabel = (input, id, externalId, title, extra = {}) => ({ ...input, detail: { ...input.detail, item: { ...input.detail.item, id, externalId, title, ...extra } } });
-
-/**
- * A Work list for the fleet layout: the running VIK-2049 first, then Work Items in other states. The landed titles are
- * real bronze Work Items; their Runs come from the fixtures above.
- * @returns {object[]} `liveModel` inputs in list order.
- */
-export function fleetInputs() {
-  return [
-    scenarios.running.input(),
-    relabel(scenarios.review.input(), '201', '2061', 'ci: cache the Playwright browsers between runner jobs'),
-    relabel(scenarios.needsYou.input(), '202', '2058', 'ops: rotate the Harbor robot token before it expires'),
-    relabel(scenarios.landed.input(), '185', '1993', 'unfold: make the agent host grace-period test stable under load'),
-    relabel(scenarios.landed.input(), '186', '1092', 'toolchain: plan the TypeScript 7 route off astro check onto the content mapper'),
-  ];
-}

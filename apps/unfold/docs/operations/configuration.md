@@ -80,6 +80,9 @@ The chart renders `config:` from its values into the file, and its [values.schem
 | `UNFOLD_MCP_ISSUER` | URL |  |  | Issuer of the access tokens unfold-mcp accepts; required with UNFOLD_MCP_RESOURCE. |
 | `UNFOLD_MCP_ADDITIONAL_ISSUERS` | comma-separated list |  |  | Further issuers on the same origin whose access tokens are accepted on the same terms, for a provider that gives every client an issuer of its own; clients are told about UNFOLD_MCP_ISSUER only. |
 | `UNFOLD_MCP_ADDITIONAL_RESOURCES` | comma-separated list |  |  | Further public URLs of the same MCP endpoint, each on a host of its own and optionally followed by a space and the issuer its clients are told about, one of the accepted issuers; the default is UNFOLD_MCP_ISSUER. |
+| `UNFOLD_MCP_AUTO_CONNECT_ISSUERS` | comma-separated list |  |  | The issuer URLs of the Claude organisations whose Auto-connect may connect their members without a sign-in, as Claude shows them; unset leaves Auto-connect off. |
+| `UNFOLD_MCP_AUTO_CONNECT_DOMAINS` | comma-separated list |  |  | The email domains Auto-connect may name, required with UNFOLD_MCP_AUTO_CONNECT_ISSUERS: domains where the identity provider, not the person, decides who holds an address. |
+| `UNFOLD_MCP_AUTO_CONNECT_RESOURCE` | string |  |  | The URL of the MCP endpoint where Auto-connect works, UNFOLD_MCP_RESOURCE by default or one of UNFOLD_MCP_ADDITIONAL_RESOURCES. Clients at that URL cannot sign in through a browser. |
 | `UNFOLD_MCP_JWKS_URL` | URL |  |  | Signing keys of that issuer; discovered from the issuer when unset. |
 | `UNFOLD_MCP_TOKEN_AUDIENCE` | resource \| client-id | `resource` |  | Which aud a token must carry: the resource URL, or also one of UNFOLD_MCP_CLIENT_IDS. |
 | `UNFOLD_MCP_CLIENT_IDS` | comma-separated list |  |  | Client ids or Client ID Metadata Document URLs accepted; empty accepts every client of the issuer. |
@@ -118,6 +121,7 @@ The JSON file Unfold reads from --config or UNFOLD_CONFIG. Keys are written as d
 | `maxConcurrentSessions` | integer, 1–16 | `2` | How many sessions run at the same time. |
 | `maxBudgetUsd` | number, 0.01–10000 | `25` | Largest budget in US dollars one session may request. |
 | `trustedProxies` | list of string (at most 100 entries) |  | Addresses and CIDR ranges of the reverse proxies whose X-Forwarded-For names the client. Absent trusts none. |
+| `intake` | refused |  | Removed in 0.5. Unfold takes no Requests from feedback tools, forms or email. |
 
 ### `repositories`
 
@@ -461,13 +465,13 @@ Run cards and their binders and packs.
 | `cards.rules` | object |  | The card rules Unfold owns (root ADR-0030); each unset rule takes Ploeg's old default. |
 | `cards.rules.bots` | list of string (at most 50 entries) |  | Forge logins counted as bots. |
 | `cards.rules.flow` | boolean | `true` | Whether cards show flow (status time and gates). |
-| `cards.rules.rarity` | boolean |  | true shows rarity to everyone, false turns it off; unset, the cards.rarity flag decides per person. |
+| `cards.rules.rarity` | refused |  | Removed in 0.5. A Run card has no rarity any more. |
 | `cards.rules.repositories` | map of owner/name to object |  | Card rules per repository. |
 | `cards.rules.repositories.<owner/name>.style` | object |  | The repository's card skin and theme. |
 | `cards.rules.repositories.<owner/name>.style.skin` | string |  | Skin name. |
 | `cards.rules.repositories.<owner/name>.style.theme` | string |  | Theme name. |
 | `cards.rules.repositories.<owner/name>.releaseEnvironment` | string |  | Deployment environment that counts as a release. |
-| `cards.rules.repositories.<owner/name>.rarity` | object |  | Path patterns rarity weighs. |
+| `cards.rules.repositories.<owner/name>.rarity` | object |  | Sensitive and uncounted paths: Look first and a play's size read them. |
 | `cards.rules.repositories.<owner/name>.rarity.sensitivePaths` | list of string (at most 100 entries) |  | Paths that make a change sensitive. |
 | `cards.rules.repositories.<owner/name>.rarity.attentionPaths` | list of string (at most 100 entries) |  | Paths that need attention. |
 | `cards.rules.repositories.<owner/name>.rarity.sizeExclude` | list of string (at most 100 entries) |  | Paths left out of the change size. |
@@ -566,30 +570,23 @@ The Work Kind expectations each Team pins over the defaults (RFC-0009).
 
 ### `flags`
 
-Feature flag rules (ADR 0043): an inline flagd document, an optional watched file and the providers asked.
+Feature flag rules (ADR 0091): which flags are on, for everyone or per Team, here or in a watched file.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `flags.$schema` | string |  | The flagd schema an editor checks the document against. |
-| `flags.metadata` | object |  | flagd document metadata; Unfold ignores it. |
+| `flags.$schema` | string |  | A schema an editor checks the document against; Unfold ignores it. |
+| `flags.metadata` | object |  | Document metadata; Unfold ignores it. |
 | `flags.flags` | map of flag to object |  | Rules per flag key; a key the registry does not know is reported and left out. |
 | `flags.flags.<flag>.state` | one of `ENABLED`, `DISABLED` |  | Whether the rule applies. |
-| `flags.flags.<flag>.variants` | object |  | Variant values by name. |
+| `flags.flags.<flag>.variants` | map of name to boolean |  | Variant values by name; each is true or false. |
 | `flags.flags.<flag>.defaultVariant` | string |  | Variant served when targeting matches none. |
 | `flags.flags.<flag>.targeting` | object |  | JsonLogic targeting rule. |
 | `flags.flags.<flag>.metadata` | refused |  | Never set here: flag metadata belongs to the code's registry. |
 | `flags.$evaluators` | object |  | Shared JsonLogic fragments the rules refer to. |
-| `flags.file` | string |  | flagd file that wins over the inline rules and is watched. UNFOLD_FLAGS_FILE overrides it. |
-| `flags.providers` | list of object (1–5 entries) |  | Flag providers asked in order; the in-process flagd evaluator is always one of them. |
-| `flags.providers[].kind` | one of `flagd`, `ofrep` |  | flagd is the in-process evaluator; ofrep asks an OFREP service. |
-| `flags.providers[].name` | string |  | Name of an OFREP provider; ofrep-<position> when absent. |
-| `flags.providers[].url` | string |  | OFREP base URL. |
-| `flags.providers[].apiKeyEnv` | string |  | Environment variable holding the OFREP API key. |
-| `flags.providers[].tokenEnv` | string |  | Environment variable holding the OFREP bearer token. |
-| `flags.providers[].timeoutMs` | integer, 100–60000 | `10000` | How long one OFREP request may take, in milliseconds. |
-| `flags.providers[].cacheMs` | integer, 0–3600000 | `30000` | How long an OFREP answer is reused, in milliseconds. |
-| `flags.strategy` | one of `first-match`, `first-successful` | `first-match` | How providers combine: the first that knows the flag, or the first that answers without an error. |
-| `flags.console` | boolean | `true` | Whether administrators may author rollouts in Unfold. |
+| `flags.file` | string |  | Flag file that wins over the inline rules and is watched. UNFOLD_FLAGS_FILE overrides it. |
+| `flags.providers` | refused |  | Removed in 0.5. Unfold no longer asks another flag service. |
+| `flags.strategy` | refused |  | Removed in 0.5. Unfold no longer asks another flag service. |
+| `flags.console` | refused |  | Removed in 0.5. Administrators turn a flag on or off for everyone or for some Teams. |
 
 ### `delivery`
 
@@ -677,8 +674,7 @@ The notification channels the deployment offers (system ADR-0026). Absent, none.
 | `notifications.slack.apiUrl` | string | `https://slack.com/api` | Slack Web API base. |
 | `notifications.slack.teamId` | string |  | The one workspace the app may serve, such as T012AB3C4. |
 | `notifications.slack.permissionAnswers` | boolean | `false` | Whether a person may answer their own tool-permission prompts from Slack. |
-| `notifications.teams` | object |  | Microsoft Teams through Power Automate Workflows webhooks. |
-| `notifications.teams.allowedHosts` | list of string (1–10 entries) | `["logic.azure.com","api.powerplatform.com"]` | Host suffixes a person's workflow URL may use. |
+| `notifications.teams` | refused |  | Removed in 0.5. Unfold sends no notices to Microsoft Teams. |
 | `notifications.budgetThresholds` | list of number, more than 0, at most 1 (at most 5 entries) | `[0.8,1]` | Shares of a budget whose crossing notifies. |
 
 ### `acceptanceCalendar`
@@ -730,7 +726,7 @@ Token buckets of the HTTP surface: per signed-in person for mutations, Asks and 
 | `rateLimits.export` | object | `{"perMinute":20,"burst":10}` | Exports and downloads that read a lot at once. |
 | `rateLimits.export.perMinute` | integer, 1–100000 |  | Tokens refilled per minute. |
 | `rateLimits.export.burst` | integer, 1–100000 |  | Requests allowed at once. |
-| `rateLimits.scim` | object | `{"perMinute":600,"burst":300}` | SCIM provisioning and Shared Signals, per address. |
+| `rateLimits.scim` | object | `{"perMinute":600,"burst":300}` | SCIM provisioning, per address. |
 | `rateLimits.scim.perMinute` | integer, 1–100000 |  | Tokens refilled per minute. |
 | `rateLimits.scim.burst` | integer, 1–100000 |  | Requests allowed at once. |
 | `rateLimits.mcp` | object | `{"perMinute":300,"burst":120}` | unfold-mcp over HTTP, per address. |
@@ -743,24 +739,9 @@ Token buckets of the HTTP surface: per signed-in person for mutations, Asks and 
 | `rateLimits.signIn.perMinute` | integer, 1–100000 |  | Tokens refilled per minute. |
 | `rateLimits.signIn.burst` | integer, 1–100000 |  | Requests allowed at once. |
 
-### `intake`
-
-The public Request intake.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `intake.rateLimit` | object |  | Token buckets of the intake. |
-| `intake.rateLimit.client` | object | `{"perMinute":60,"burst":30}` | Rate per sending address. |
-| `intake.rateLimit.client.perMinute` | integer, 1–100000 |  | Tokens refilled per minute. |
-| `intake.rateLimit.client.burst` | integer, 1–100000 |  | Requests allowed at once. |
-| `intake.rateLimit.source` | object | `{"perMinute":300,"burst":60}` | Rate per source. |
-| `intake.rateLimit.source.perMinute` | integer, 1–100000 |  | Tokens refilled per minute. |
-| `intake.rateLimit.source.burst` | integer, 1–100000 |  | Requests allowed at once. |
-| `intake.rateLimit.failureCost` | integer, 1–1000 | `5` | Tokens a refused delivery costs. |
-
 ### `billing`
 
-One line per accepted Work Item into the Agency's billing tool (system ADR-0006); also behind the billing.export flag. Refused in demo mode.
+One line per accepted Work Item into the Agency's billing tool (system ADR-0006). Refused in demo mode.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -776,7 +757,7 @@ One line per accepted Work Item into the Agency's billing tool (system ADR-0006)
 
 ### `identity`
 
-SCIM provisioning and the Shared Signals receiver; both need auth.oidc.
+SCIM provisioning; needs auth.oidc.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -784,15 +765,7 @@ SCIM provisioning and the Shared Signals receiver; both need auth.oidc.
 | `identity.scim.tokenEnv` | string |  | UNFOLD_ environment variable holding the installation-wide bearer token, at least 32 characters. Without it only Tenant tokens reach SCIM. |
 | `identity.scim.linkBy` | one of `externalId`, `userName`, `email` | `externalId` | SCIM User attribute that names the person who signs in, for Users the installation token pushes. |
 | `identity.scim.userIdClaim` | string |  | Sign-in claim carrying the customer identity provider's user id, which links a Tenant's SCIM User whose externalId equals it; email otherwise. |
-| `identity.sharedSignals` | object |  | The Shared Signals push receiver. |
-| `identity.sharedSignals.audience` | string |  | Audience a Security Event Token must name; baseUrl when absent. |
-| `identity.sharedSignals.maxAgeHours` | integer, 1–168 | `24` | Oldest Security Event Token accepted, in hours. |
-| `identity.sharedSignals.transmitters` | list of object (1–20 entries) |  | Transmitters whose Security Event Tokens Unfold accepts. |
-| `identity.sharedSignals.transmitters[].name` | string |  | Unique transmitter name. |
-| `identity.sharedSignals.transmitters[].issuer` | string |  | Issuer its tokens name. |
-| `identity.sharedSignals.transmitters[].jwksUri` | string |  | Its signing keys; https except on loopback. |
-| `identity.sharedSignals.transmitters[].audience` | string |  | Audience its tokens name, when not the receiver's. |
-| `identity.sharedSignals.transmitters[].authorizationEnv` | string |  | UNFOLD_ environment variable holding the Authorization value it pushes with. |
+| `identity.sharedSignals` | refused |  | Removed in 0.5. Unfold receives no Shared Signals events; SCIM turns accounts off. |
 
 ### `costExportReaders`
 

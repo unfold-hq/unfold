@@ -14,8 +14,8 @@ import { TaskError } from './task-providers/shared.ts';
 import { defaultTenant, repositoryKey } from './tenancy.ts';
 import type { Repository, User } from './types.ts';
 
-/** An account a project can take repositories or Lists from: its id and the name it goes by. */
-export type SetupAccount = { id: string; account: string };
+/** An account a project can take repositories or Lists from: its id, the name it goes by, and the repository it was made for when it reaches only that one. */
+export type SetupAccount = { id: string; account: string; repository?: string };
 /** A forge or tracker the New project page offers, with the page that connects it, the accounts that work now and those that need a repair next to them. `you` is there only for someone who may add their own repositories of it. */
 export type SetupTool = { kind: string; name: string; href: string | null; state: ToolState; accounts: SetupAccount[]; lost: string[]; you?: OwnStanding };
 /** A repository Ploeg already knows: `ready` when agents can work in it, the projects that name it, and whether the reader may send the work of a List to it. */
@@ -68,7 +68,7 @@ export type UnfinishedProject = { project: PublicProject; mayEdit: boolean; star
 type Guide = { cap(team: PloegTeam | undefined): number | null; standing(user: User, target: string): Promise<PrepareRecord | undefined>; remembered(target: string): PrepareRecord | undefined; writes(workItemId: string): string | undefined; start(user: User, input: unknown, keys?: readonly string[]): Promise<{ prepare: PrepareRecord }> };
 type Steps = { manages(user: User): boolean; connects(user: User, keys: readonly string[]): boolean; confirmCap(user: User, input: unknown, keys?: readonly string[]): Promise<unknown> };
 type Maintainers = Pick<RepositoryMaintainers, 'standing' | 'on' | 'among' | 'withinReach'>;
-type Options = { desk: ProjectDesk; links: Sources; ploeg: Ploeg; targets: RegisteredTargets; steps: Steps; maintainers: Maintainers; guide: Guide; forges: SetupForge[]; trackers: SetupTracker[]; joinRepositories: () => Promise<void>; addsRepositories: () => Promise<boolean>; now?: () => Date };
+type Options = { desk: ProjectDesk; links: Sources; ploeg: Ploeg; targets: RegisteredTargets; steps: Steps; maintainers: Maintainers; guide: Guide; forges: SetupForge[]; trackers: SetupTracker[]; joinRepositories: () => void; now?: () => Date };
 
 type ChosenRepository = { key: string } | { forge: string; connection: string; repository: string };
 type ChosenGuide = { usd: number; period: string; guideUsd?: number };
@@ -179,8 +179,7 @@ export class ProjectSetup {
 
   /** Everything the New project page can offer `user` before a forge or tracker is asked for its repositories or Lists. */
   async offered(user: User): Promise<SetupOptions> {
-    const { ploeg, desk, trackers, steps, addsRepositories } = this.options;
-    const forges = await addsRepositories() ? this.options.forges : [];
+    const { ploeg, desk, trackers, steps, forges } = this.options;
     const manage = steps.manages(user);
     const asked = this.asked(user, forges);
     const [{ person, connecting }, repositories, teams, offeredForges, offeredTrackers] = await Promise.all([
@@ -384,7 +383,7 @@ export class ProjectSetup {
     const person = await this.admitHome(user, project.tenant, [{ key }]);
     if (this.sessionLinks(key) === null) throw new TaskError(409, 'repository_read_only', 'This repository is in the server configuration, so this is chosen there with sessionLinks.');
     for (const stored of this.stored(key)) this.options.links.repositories.linkSessions(person, stored.id, sessionLinks);
-    await this.options.joinRepositories();
+    this.options.joinRepositories();
     return this.outcome(user, id, async () => {});
   }
 
@@ -488,7 +487,7 @@ export class ProjectSetup {
     const key = repositoryKeyFor(chosen.repository, new Set(known.map(entry => entry.key)));
     const answer = await forge.register(user, { connection: chosen.connection, repository: chosen.repository, key, dryRun: false });
     if (answer.outcome === 'refused' || !answer.target) throw new TaskError(422, 'target_refused', [answer.message, ...answer.checks.filter(check => check.result === 'fail').map(check => check.text)].filter(Boolean).join(' '));
-    await this.options.joinRepositories();
+    this.options.joinRepositories();
     return answer.target.key;
   }
 

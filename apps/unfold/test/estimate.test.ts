@@ -56,14 +56,26 @@ test('hours a person gave count for the text they read, and narrow the range', (
   assert.deepEqual(changed.attention.filter(one => one.code === 'hours_outdated'), [{ code: 'hours_outdated', storyIds: ['st-0'] }]);
 });
 
-test('a Story on an open question stays out of the expected amount, and its answer narrows the range', () => {
+test('an answer leaves the expected amount as it was and narrows the range', () => {
   const open = twenty.map((one, at) => at < 6 ? { ...one, tentative: true, openQuestions: ['Which system?'] } : one);
   const before = estimate(sheet(open), calibration, terms()), after = estimate(sheet(twenty), calibration, terms());
-  assert.equal(before.build.expected, 56);
+  assert.deepEqual([before.build.expected, before.amountCents.expected, before.safe!.parts.expected], [80, after.amountCents.expected, after.safe!.parts.expected]);
+  assert.ok(before.safe!.parts.open > 0 && before.safe!.amountCents > after.safe!.amountCents);
+  assert.equal(before.epics.reduce((total, epic) => total + epic.amountCents, 0), before.amountCents.expected);
   assert.equal(before.open.length, 6);
   assert.equal(before.open[0]!.amountCents, 50_000);
   assert.ok(width(after.amountCents) < width(before.amountCents));
   assert.deepEqual(offer(sheet(open), before, terms()).open, ['Which system?']);
+});
+
+test('the client is not promised hidden work that an answer moved to later', () => {
+  const kept = story('st-9', { title: 'Contracts: overview with the index', covers: ['s-1', 'h-1'] }), look = story('st-8', { title: 'Books: find out how to link', kind: 'research', covers: ['h-1'] }), asked = sheet([kept, look], { essence });
+  assert.deepEqual(offer(asked, estimate(asked, calibration, terms()), terms()).unseen, []);
+});
+
+test('every heavy question that holds work up stands in what to do first', () => {
+  const ids = ['a', 'b', 'c', 'd'], stories = [...twenty, ...ids.map(id => held(`st-${id}`, { assumes: [id] }))];
+  assert.deepEqual(estimate(sheet(stories, { questions: ids.map(open) }), calibration, terms()).narrows.questions.map(one => one.questionId).sort(), ids);
 });
 
 test('leaving out an Epic lowers the amount by what its choice says', () => {
@@ -111,12 +123,12 @@ const essence: NonNullable<StorySheet['essence']> = {
   hidden: [{ id: 'h-1', what: 'A link to the books', why: '', evidence: [] }, { id: 'h-2', what: 'Mail', why: '', evidence: [] }],
   setAside: [{ id: 'x-1', what: 'Portal', why: 'A next phase', instead: 'A mail per order', evidence: [], keep: false }, { id: 'x-2', what: 'Search', why: '', evidence: [], keep: true }],
 };
-const shownWork = [story('st-1', { covers: ['s-1'], value: { outcome: 'No order gets lost', basis: 'client' } }), story('st-2', { covers: ['h-1'] }), story('st-3', { covers: ['h-1'] }), story('st-4', { epicId: 'ep-2', covers: ['s-2'], worth: 'should' })];
+const shownWork = [story('st-1', { covers: ['s-1'], value: { outcome: 'No order gets lost', basis: 'client' } }), story('st-2', { title: 'Books: send every invoice', covers: ['h-1'] }), story('st-3', { title: 'Books: fetch the payments', covers: ['h-1'] }), story('st-4', { epicId: 'ep-2', covers: ['s-2'], worth: 'should' })];
 
 test('the client finds back the screens of the prototype and what no screen shows', () => {
   const asked = sheet(shownWork, { essence }), shown = offer(asked, estimate(asked, calibration, terms()), terms());
   assert.deepEqual(shown.parts.map(part => part.screens), [[{ name: 'Orders', gives: ['No order gets lost'] }], [{ name: 'Invoices', gives: [] }]]);
-  assert.deepEqual(shown.unseen, ['A link to the books']);
+  assert.deepEqual(shown.unseen, ['Books: send every invoice; fetch the payments']);
   assert.equal(shown.mostUnseen, false);
   assert.deepEqual(shown.postponed, [{ what: 'Portal', why: 'A next phase', instead: 'A mail per order' }]);
   assert.deepEqual(shown.later, ['Portal']);
@@ -235,7 +247,7 @@ test('a small amount is rounded on a smaller step, so the client never sees 0 fo
 
 test('a range for the client starts at what is expected, open work included, and ends at the amount to agree to', () => {
   const stories = sheet([...twenty, held('st-20', { size: 'large', assumes: ['a'] })], { questions: [open('a')] }), step = terms({ offerAs: 'range' }), made = estimate(stories, calibration, step), { amountCents } = offer(stories, made, step);
-  assert.ok(amountCents!.low >= made.amountCents.expected + made.open[0]!.amountCents);
+  assert.ok(amountCents!.low >= made.amountCents.expected);
   assert.equal(amountCents!.high, made.safe!.amountCents);
 });
 
@@ -421,6 +433,13 @@ test('the amount once every question is answered is the amount without open work
   const answered = estimate(sheet([...twenty, { ...open, tentative: false, openQuestions: [] }]), calibration, terms());
   assert.equal(asked.narrows.answeredCents, answered.safe!.amountCents);
   assert.equal(answered.narrows.answeredCents, null);
+});
+
+test('when most Stories are called groundwork the amount is too uncertain and open questions count again', () => {
+  const groundwork = twenty.map((one, at) => ({ ...one, kind: at < 15 ? 'foundation' as const : one.kind, tentative: at === 0 }));
+  const doubted = estimate(sheet(groundwork), calibration, terms()), few = estimate(sheet(groundwork.map((one, at) => at < 4 ? one : { ...one, kind: 'crud' as const })), calibration, terms());
+  assert.deepEqual([doubted.readiness.say, doubted.open.map(one => one.storyId), doubted.attention.find(one => one.code === 'mostly_groundwork')], ['find_out_first', ['st-0'], { code: 'mostly_groundwork', count: 15, of: 20 }]);
+  assert.deepEqual([few.open, few.attention.some(one => one.code === 'mostly_groundwork')], [[], false]);
 });
 
 test('a wish costs exactly what the amount and the time move by when it is taken in, and stays out of both until then', () => {

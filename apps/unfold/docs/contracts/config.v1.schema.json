@@ -491,7 +491,7 @@
           "properties": {
             "bots": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/login" }, "description": "Forge logins counted as bots." },
             "flow": { "type": "boolean", "default": true, "description": "Whether cards show flow (status time and gates)." },
-            "rarity": { "type": "boolean", "description": "true shows rarity to everyone, false turns it off; unset, the cards.rarity flag decides per person." },
+            "rarity": { "not": {}, "description": "Removed in 0.5. A Run card has no rarity any more." },
             "repositories": {
               "type": "object",
               "maxProperties": 500,
@@ -515,7 +515,7 @@
                   "rarity": {
                     "type": "object",
                     "additionalProperties": false,
-                    "description": "Path patterns rarity weighs.",
+                    "description": "Sensitive and uncounted paths: Look first and a play's size read them.",
                     "properties": {
                       "sensitivePaths": { "$ref": "#/$defs/pathList", "description": "Paths that make a change sensitive." },
                       "attentionPaths": { "$ref": "#/$defs/pathList", "description": "Paths that need attention." },
@@ -690,10 +690,10 @@
     "flags": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Feature flag rules (ADR 0043): an inline flagd document, an optional watched file and the providers asked.",
+      "description": "Feature flag rules (ADR 0091): which flags are on, for everyone or per Team, here or in a watched file.",
       "properties": {
-        "$schema": { "type": "string", "description": "The flagd schema an editor checks the document against." },
-        "metadata": { "type": "object", "description": "flagd document metadata; Unfold ignores it." },
+        "$schema": { "type": "string", "description": "A schema an editor checks the document against; Unfold ignores it." },
+        "metadata": { "type": "object", "description": "Document metadata; Unfold ignores it." },
         "flags": {
           "type": "object",
           "description": "Rules per flag key; a key the registry does not know is reported and left out.",
@@ -703,7 +703,7 @@
             "additionalProperties": false,
             "properties": {
               "state": { "type": "string", "enum": ["ENABLED", "DISABLED"], "description": "Whether the rule applies." },
-              "variants": { "type": "object", "description": "Variant values by name." },
+              "variants": { "type": "object", "additionalProperties": { "type": "boolean" }, "description": "Variant values by name; each is true or false." },
               "defaultVariant": { "type": "string", "description": "Variant served when targeting matches none." },
               "targeting": { "type": "object", "description": "JsonLogic targeting rule." },
               "metadata": { "not": {}, "description": "Never set here: flag metadata belongs to the code's registry." }
@@ -711,29 +711,10 @@
           }
         },
         "$evaluators": { "type": "object", "description": "Shared JsonLogic fragments the rules refer to." },
-        "file": { "type": "string", "minLength": 1, "description": "flagd file that wins over the inline rules and is watched. UNFOLD_FLAGS_FILE overrides it." },
-        "providers": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 5,
-          "description": "Flag providers asked in order; the in-process flagd evaluator is always one of them.",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["kind"],
-            "properties": {
-              "kind": { "type": "string", "enum": ["flagd", "ofrep"], "description": "flagd is the in-process evaluator; ofrep asks an OFREP service." },
-              "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,40}$", "description": "Name of an OFREP provider; ofrep-<position> when absent." },
-              "url": { "$ref": "#/$defs/httpUrl", "description": "OFREP base URL." },
-              "apiKeyEnv": { "$ref": "#/$defs/envName", "description": "Environment variable holding the OFREP API key." },
-              "tokenEnv": { "$ref": "#/$defs/envName", "description": "Environment variable holding the OFREP bearer token." },
-              "timeoutMs": { "type": "integer", "minimum": 100, "maximum": 60000, "default": 10000, "description": "How long one OFREP request may take, in milliseconds." },
-              "cacheMs": { "type": "integer", "minimum": 0, "maximum": 3600000, "default": 30000, "description": "How long an OFREP answer is reused, in milliseconds." }
-            }
-          }
-        },
-        "strategy": { "type": "string", "enum": ["first-match", "first-successful"], "default": "first-match", "description": "How providers combine: the first that knows the flag, or the first that answers without an error." },
-        "console": { "type": "boolean", "default": true, "description": "Whether administrators may author rollouts in Unfold." }
+        "file": { "type": "string", "minLength": 1, "description": "Flag file that wins over the inline rules and is watched. UNFOLD_FLAGS_FILE overrides it." },
+        "providers": { "not": {}, "description": "Removed in 0.5. Unfold no longer asks another flag service." },
+        "strategy": { "not": {}, "description": "Removed in 0.5. Unfold no longer asks another flag service." },
+        "console": { "not": {}, "description": "Removed in 0.5. Administrators turn a flag on or off for everyone or for some Teams." }
       }
     },
     "delivery": {
@@ -919,14 +900,7 @@
             "permissionAnswers": { "type": "boolean", "default": false, "description": "Whether a person may answer their own tool-permission prompts from Slack." }
           }
         },
-        "teams": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "Microsoft Teams through Power Automate Workflows webhooks.",
-          "properties": {
-            "allowedHosts": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$" }, "default": ["logic.azure.com", "api.powerplatform.com"], "description": "Host suffixes a person's workflow URL may use." }
-          }
-        },
+        "teams": { "not": {}, "description": "Removed in 0.5. Unfold sends no notices to Microsoft Teams." },
         "budgetThresholds": { "type": "array", "maxItems": 5, "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, "default": [0.8, 1], "description": "Shares of a budget whose crossing notifies." }
       }
     },
@@ -974,34 +948,18 @@
         "mutation": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 300, "burst": 120 }, "description": "Every change a person makes." },
         "ask": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 20, "burst": 10 }, "description": "Asks and card art generations, which spend model money." },
         "export": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 20, "burst": 10 }, "description": "Exports and downloads that read a lot at once." },
-        "scim": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 600, "burst": 300 }, "description": "SCIM provisioning and Shared Signals, per address." },
+        "scim": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 600, "burst": 300 }, "description": "SCIM provisioning, per address." },
         "mcp": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 300, "burst": 120 }, "description": "unfold-mcp over HTTP, per address." },
         "webhook": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 120, "burst": 60 }, "description": "Public notification channel routes, per address." },
         "signIn": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 30, "burst": 60 }, "description": "Sign-in routes, per address." }
       }
     },
-    "intake": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "The public Request intake.",
-      "properties": {
-        "rateLimit": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "Token buckets of the intake.",
-          "properties": {
-            "client": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 60, "burst": 30 }, "description": "Rate per sending address." },
-            "source": { "$ref": "#/$defs/bucketRate", "default": { "perMinute": 300, "burst": 60 }, "description": "Rate per source." },
-            "failureCost": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 5, "description": "Tokens a refused delivery costs." }
-          }
-        }
-      }
-    },
+    "intake": { "not": {}, "description": "Removed in 0.5. Unfold takes no Requests from feedback tools, forms or email." },
     "billing": {
       "type": "object",
       "additionalProperties": false,
       "required": ["exporter"],
-      "description": "One line per accepted Work Item into the Agency's billing tool (system ADR-0006); also behind the billing.export flag. Refused in demo mode.",
+      "description": "One line per accepted Work Item into the Agency's billing tool (system ADR-0006). Refused in demo mode.",
       "properties": {
         "exporter": { "type": "string", "enum": ["simplicate", "file"], "description": "Billing adapter; only its own block below is read." },
         "currency": { "type": "string", "pattern": "^[A-Z]{3}$", "default": "EUR", "description": "ISO 4217 currency of the lines." },
@@ -1031,7 +989,7 @@
     "identity": {
       "type": "object",
       "additionalProperties": false,
-      "description": "SCIM provisioning and the Shared Signals receiver; both need auth.oidc.",
+      "description": "SCIM provisioning; needs auth.oidc.",
       "properties": {
         "scim": {
           "type": "object",
@@ -1043,34 +1001,7 @@
             "userIdClaim": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,99}$", "description": "Sign-in claim carrying the customer identity provider's user id, which links a Tenant's SCIM User whose externalId equals it; email otherwise." }
           }
         },
-        "sharedSignals": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["transmitters"],
-          "description": "The Shared Signals push receiver.",
-          "properties": {
-            "audience": { "type": "string", "minLength": 1, "maxLength": 2048, "description": "Audience a Security Event Token must name; baseUrl when absent." },
-            "maxAgeHours": { "type": "integer", "minimum": 1, "maximum": 168, "default": 24, "description": "Oldest Security Event Token accepted, in hours." },
-            "transmitters": {
-              "type": "array",
-              "minItems": 1,
-              "maxItems": 20,
-              "description": "Transmitters whose Security Event Tokens Unfold accepts.",
-              "items": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": ["name", "issuer", "jwksUri"],
-                "properties": {
-                  "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "description": "Unique transmitter name." },
-                  "issuer": { "type": "string", "minLength": 1, "maxLength": 2048, "description": "Issuer its tokens name." },
-                  "jwksUri": { "type": "string", "maxLength": 2048, "pattern": "^https?://\\S+$", "description": "Its signing keys; https except on loopback." },
-                  "audience": { "type": "string", "minLength": 1, "maxLength": 2048, "description": "Audience its tokens name, when not the receiver's." },
-                  "authorizationEnv": { "$ref": "#/$defs/unfoldEnvName", "description": "UNFOLD_ environment variable holding the Authorization value it pushes with." }
-                }
-              }
-            }
-          }
-        }
+        "sharedSignals": { "not": {}, "description": "Removed in 0.5. Unfold receives no Shared Signals events; SCIM turns accounts off." }
       }
     },
     "costExportReaders": {

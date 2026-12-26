@@ -2,8 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { permissionButtons, permissionPrompt, permissionsBySession, permissionsCard, secondsLeft } from '../public/core/linked-permissions.js';
 import { linkedWaitReason, linkedWaitingCard } from '../public/core/linked-waiting.js';
-import { fleetBoard, fleetModel } from '../public/live/fleet.js';
-import { fleetScenarios } from '../public/live/fleet-fixtures.js';
 
 const now = Date.parse('2026-10-24T10:00:00.000Z');
 const ago = minutes => new Date(now - minutes * 60_000).toISOString();
@@ -42,13 +40,3 @@ test('Now offers Approve and Deny on a session that asked Unfold, and keeps the 
   assert.doesNotMatch(linkedWaitingCard(sessions, { now }), /linked-permission-allow/);
 });
 
-test('the fleet chip of a waiting session that asked Unfold carries the prompt and its buttons beside the link', () => {
-  const { now: data, summary } = fleetScenarios.today();
-  const model = fleetModel({ now: data, summary, linked: [session('aaaaaaaa1')], permissions: [prompt()], at: now });
-  assert.equal(model.yours.holding[0].permission.id, prompt().id);
-  const html = fleetBoard(model);
-  assert.match(html, /<\/a><div class="fb-chip-answer">/, 'the buttons sit outside the chip’s link');
-  assert.match(html, /id="fleet-7d1f0c2a-3b4c-4d5e-8f60-718293a4b5c6-deny"/);
-  assert.equal(fleetModel({ now: data, summary, linked: [session('aaaaaaaa1')], at: now }).yours.holding[0].permission, null);
-  assert.ok(permissionButtons(prompt()).includes('Approve'));
-});

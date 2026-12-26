@@ -7,6 +7,6 @@
   "stylesheet": "skin.css",
   "script": "skin.js",
   "finishes": ["matte", "foil", "holo", "prism", "gilded", "infinity"],
-  "moments": ["reveal", "state", "signed", "merged", "released", "rarity", "finish", "grade", "gate", "bounce", "crack", "mend", "set"],
+  "moments": ["reveal", "state", "signed", "merged", "released", "finish", "grade", "gate", "bounce", "crack", "mend", "set"],
   "themeTokens": ["--gc-accent", "--gc-surface", "--gc-radius"]
 }

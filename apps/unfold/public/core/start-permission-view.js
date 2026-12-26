@@ -14,7 +14,7 @@ const stop = (permission, label) => button({ label: 'Stop', size: 'sm', variant:
  * @returns {'yes'|'no'|null}
  */
 export function hearsBack(notices) {
-  if (!notices?.enabled || notices.demo) return null;
+  if (!notices || notices.demo) return null;
   const available = (notices.channels ?? []).filter(channel => channel.available).map(channel => channel.id);
   if (!available.length) return null;
   const { channels = [], handedOff } = notices.preferences ?? {};

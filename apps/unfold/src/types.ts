@@ -8,7 +8,6 @@ import type { McpHttpSettings } from './mcp-auth.ts';
 import type { PersonTokenSettings } from './person-proof.ts';
 import type { Membership } from './tenancy.ts';
 import type { CostExportReader } from './cost-export-readers.ts';
-import type { IntakeConfig } from './intake/limiter.ts';
 import type { OpenBaoSettings } from './audit/signer.ts';
 import type { ObjectStoreSettings } from './audit/object-store.ts';
 import type { RateLimits } from './rate-limits.ts';
@@ -108,13 +107,11 @@ export type AppConfig = {
   trustedProxies?: string[];
   /** `Strict-Transport-Security` on every response. Absent sends none, as for an http `baseUrl`. */
   hsts?: HstsSettings;
-  /** The Request intake's rate limit. */
-  intake?: IntakeConfig;
   /** The per-person and per-address rate limits of the HTTP surface. Absent, the defaults apply. */
   rateLimits?: RateLimits;
   /** Where accepted Work Items are written as billing lines: the exporter and its settings. Absent means billing is off. */
   billing?: BillingSettings;
-  /** SCIM provisioning and the Shared Signals receiver (`identity`), each behind its own flag. */
+  /** SCIM provisioning (`identity`). */
   identity?: IdentitySettings;
   /** The machines that read the FOCUS cost export with their own Kubernetes service account token (ADR 0071). Absent means none. */
   costExportReaders?: CostExportReader[];

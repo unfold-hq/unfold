@@ -57,12 +57,12 @@ Chosen option: **flagd documents evaluated in process behind OpenFeature's inter
    A deployment may change a known flag's rule, never its metadata. An unknown flag is logged and ignored.
 3. **Interface and providers.** [`src/flags.ts`](../../src/flags.ts) implements OpenFeature's provider methods, resolution reasons, error codes and hooks, and an async client with typed `get*Value` and `get*Details` calls.
    * The client asks an ordered list of providers like OpenFeature's MultiProvider. Under `first-match`, a provider that does not know the flag passes it on. Under `first-successful`, any failure does.
-   * The providers are the in-process flagd evaluator and any number of OFREP services ([`src/flag-ofrep.ts`](../../src/flag-ofrep.ts), OFREP 0.4.0): flagd, Flipt, GO Feature Flag, the ConfigCat proxy.
+   * The providers are the in-process flagd evaluator and any number of OFREP services (`src/flag-ofrep.ts`, OFREP 0.4.0): flagd, Flipt, GO Feature Flag, the ConfigCat proxy.
    * The OFREP client asks the bulk endpoint once per context, caches the answer for `cacheMs` and revalidates it with `If-None-Match`.
      * A 401 or 403 stops it until a restart. A 429 waits for `Retry-After`.
      * Credentials come from environment variables the configuration names (`X-API-Key` or a bearer token).
    * The in-process evaluator is always the last fallback. An override wins before any provider is asked. Adopting the OpenFeature SDK later means registering these providers, and every call keeps its name.
-4. **Rollouts authored in Unfold** ([`src/flag-rollouts.ts`](../../src/flag-rollouts.ts)). An administrator authors, per flag:
+4. **Rollouts authored in Unfold** (`src/flag-rollouts.ts`). An administrator authors, per flag:
    * a default variant and a kill switch;
    * ordered rules, where the first match wins. Each rule has:
      * an audience: everyone, a segment, roles, Teams, people, Tenants, or another flag's variant as a prerequisite;
@@ -121,7 +121,7 @@ Chosen option: **flagd documents evaluated in process behind OpenFeature's inter
   * relative and expression weights, timestamp ramps and parse errors;
   * authored rollouts (segment split, window, prerequisite, Labs first, ramp steps, export) and `flags.console: false`;
   * overrides and the file watcher.
-* [`test/flag-ofrep.test.ts`](../../test/flag-ofrep.test.ts) pins the OFREP client against a local server (bulk call, cache, ETag and 304, 401, 429, first-match and first-successful, type mismatch) and the server helpers.
+* `test/flag-ofrep.test.ts` pins the OFREP client against a local server (bulk call, cache, ETag and 304, 401, 429, first-match and first-successful, type mismatch) and the server helpers.
 * [`test/api-flags.test.ts`](../../test/api-flags.test.ts) pins the bootstrap values, Labs choices, overrides, rollouts, segments, export, OFREP endpoints, the experiment readout, the audit trail and the 403s.
 * [`test/labs-view.test.mjs`](../../test/labs-view.test.mjs) and the `flags` browser flow pin the rollout editor.
 * `npm run check` enforces the lifecycle rules, and `helm lint` and `helm template` render the flags ConfigMap.
@@ -163,3 +163,4 @@ Chosen option: **flagd documents evaluated in process behind OpenFeature's inter
 
   The owner accepts or rejects it.
 * Re-evaluate when Ploeg needs flags, when OFREP reaches 1.0, or when an experiment needs analysis this event stream cannot give.
+* 2026-12-26: [ADR 0091](0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md) keeps the registry, the layers, the watched file, Labs and the audit trail of this decision, and removes its rollouts, segments, experiments, providers and OFREP.

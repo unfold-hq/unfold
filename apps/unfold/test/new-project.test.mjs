@@ -50,6 +50,15 @@ test('a repository two accounts reach is there once, through the one that may wr
   assert.deepEqual(choices.filter(({ name }) => name === 'acme/extra').map(({ usable, choice }) => [usable, choice.connection]), [[true, 'g1']]);
 });
 
+test('a repository with an account of its own is reached through that one, and one that is missing is connected first', () => {
+  const alone = { id: 'g0', account: 'unfold-shop', repository: 'acme/web-shop' };
+  const options = { ...connected, forges: [{ ...gitlab, accounts: [...gitlab.accounts, alone] }] };
+  const choices = repositoryChoices(options, { ...reached, g0: { repositories: [{ repository: 'acme/web-shop', canWrite: true }] } });
+  assert.deepEqual(choices[0].choice.connection, 'g0');
+  const only = { ...connected, forges: [{ ...gitlab, accounts: [alone] }] };
+  assert.match(open(show(only)), /Not in the list\? Connect more of GitLab, and choose it there\./);
+});
+
 test('a repository that is missing says what gives Unfold access, and looks again without leaving', () => {
   const html = open(show(connected, {}, { reached }));
   assert.match(html, /Not in the list\? Connect more of GitLab, or make unfold-acme a Maintainer of it there\.[\s\S]*data-action="project-look"[\s\S]*href="#settings\/connections\/gitlab"[^>]*data-action="project-leave"[^>]*>(?:<[^>]*>)*Connect more of GitLab/);

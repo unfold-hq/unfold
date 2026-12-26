@@ -34,7 +34,7 @@ async function told(t: TestContext) {
   const reports = new ReportService(store, { mode: 'live', dataDir } as unknown as AppConfig, '1.0.0', () => new Date(clock.now), { schedule: false, readWork: { seenBy: async (_user, id) => work[id], follow: async id => work[id] } });
   const sent: Notice[] = [];
   const transport: Transport = async (_url, _headers, body) => { sent.push(JSON.parse(body.toString())); return { status: 200 }; };
-  const notify = new Notifications(store, { settings, baseUrl: 'https://unfold.example.org', clock: () => clock.now, enabled: async () => true, canRead: () => false, reports, channels: [new NtfyChannel(new NotifyStore(store), settings.ntfy, transport, {})] });
+  const notify = new Notifications(store, { settings, baseUrl: 'https://unfold.example.org', clock: () => clock.now, canRead: () => false, reports, channels: [new NtfyChannel(new NotifyStore(store), settings.ntfy, transport, {})] });
   t.after(async () => { notify.stop(); reports.stop(); store.close(); await rm(dataDir, { recursive: true, force: true }); });
   const topics = new Map<string, string>();
   const choose = async (user: User, choice: Choice = {}) => {
