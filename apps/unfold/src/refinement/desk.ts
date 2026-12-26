@@ -1,4 +1,4 @@
-import { gaps } from '../../public/core/refine-scope.js';
+import { gaps, inAmount } from '../../public/core/refine-scope.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { cleanText } from '../ask/service.ts';
 import { TaskError } from '../task-providers/shared.ts';
@@ -104,6 +104,13 @@ function besideOthers(files: ReadyFile[], name: string, materials: Refinement['m
 
 const withoutTickets = ({ board }: Refinement): Pick<Partial<Refinement>, 'board'> => board ? { board: { ...board, tickets: [], former: [...board.former ?? [], ...board.tickets.filter(ticket => ticket.id)] } } : {};
 
+/** Keeps the text a person approved while a Story is written again. */
+function approvedBefore(story: Story): Pick<Story, 'lastApproved'> {
+  const { title, kind, size, acceptance } = story;
+  return story.state === 'approved' ? { lastApproved: { title, kind, size, acceptance } } : {};
+}
+const undecided = ({ lastApproved: _, ...story }: Story): Story => story;
+
 /**
  * Refining a prototype: material goes in, a model reads it and asks what is missing, a person answers, the model writes
  * Epics and Stories, and a person changes, approves or leaves out each one. What a person decided is never overwritten
@@ -195,6 +202,9 @@ export class RefinementDesk {
 
   /** What an estimate reads. */
   sheet(user: User, id: string): StorySheet { return sheetOf(this.found(user, id)); }
+
+  /** The sheet with also the Stories that were approved and written again since, so that an amount does not drop because they wait for approval. */
+  sheetToEstimate(user: User, id: string): StorySheet { return sheetOf(this.found(user, id), inAmount); }
 
   private details(user: User, tenant: string, input: Record<string, unknown>): Partial<Refinement> {
     const changes: Partial<Refinement> = {};
@@ -450,7 +460,7 @@ export class RefinementDesk {
     const epicId = input.epicId === undefined ? story.epicId : this.epicOf(refinement, input.epicId).id;
     const next = { ...story, ...changes, epicId };
     if (JSON.stringify(next) === JSON.stringify(story)) return story;
-    return { ...next, version: story.version + 1, written: true, outdated: false, changedBy: by, state: story.state === 'approved' ? 'proposed' : story.state, approvedBy: '' };
+    return { ...next, version: story.version + 1, written: true, outdated: false, changedBy: by, state: story.state === 'approved' ? 'proposed' : story.state, approvedBy: '', ...approvedBefore(story) };
   }
 
   /** Changes what a Story says. An approved Story has to be approved again. `version` is the one the person read, so nobody overwrites a colleague unseen. */
@@ -480,7 +490,7 @@ export class RefinementDesk {
     if (!ids.size || [...ids].some(storyId => !refinement.stories.some(story => story.id === storyId))) invalid('Choose Stories from the list.');
     const unfit = refinement.stories.find(story => ids.has(story.id) && state === 'approved' && (!story.written || story.outdated || !story.acceptance.length));
     if (unfit) conflict('refinement_story_unfinished', unfit.outdated ? `“${unfit.title}” rests on an answer that changed. Bring it up to date first.` : `“${unfit.title}” has no checks yet. Write it out first.`);
-    return this.saved({ ...refinement, stories: refinement.stories.map(story => ids.has(story.id) && story.state !== state ? { ...story, state, approvedBy: state === 'approved' ? user.name : '' } : story) }, user.name);
+    return this.saved({ ...refinement, stories: refinement.stories.map(story => ids.has(story.id) && story.state !== state ? { ...undecided(story), state, approvedBy: state === 'approved' ? user.name : '' } : story) }, user.name);
   }
 
   /** Records which Work Item an approved Story became. */
@@ -547,9 +557,9 @@ export class RefinementDesk {
     this.update(id, now => {
       const place = now.stories.findIndex(entry => entry.id === story.id);
       if (place < 0 || now.stories[place].version !== story.version) throw new ModelError('story_changed', 'Somebody changed this Story while the model was at it, so its version was left out.');
-      const changed: Story = { ...now.stories[place], ...body, covers: body.covers.length || others.length ? body.covers : story.covers, version: story.version + 1, written: true, outdated: false, state: story.state === 'left_out' ? 'left_out' : 'proposed', approvedBy: '', changedBy: by };
+      const changed: Story = { ...now.stories[place], ...body, covers: body.covers.length || others.length ? body.covers : story.covers, version: story.version + 1, written: true, outdated: false, state: story.state === 'left_out' ? 'left_out' : 'proposed', approvedBy: '', changedBy: by, ...approvedBefore(now.stories[place]) };
       const added: Story[] = [];
-      for (const other of others) added.push({ ...blankStory(nextId('st', [...now.stories, ...added]), story.epicId), written: true, ...other, changedBy: by });
+      for (const other of others) added.push({ ...blankStory(nextId('st', [...now.stories, ...added]), story.epicId), written: true, ...other, changedBy: by, ...(inAmount(story) ? { lastApproved: null } : {}) });
       return { ...now, stories: now.stories.toSpliced(place, 1, changed, ...added) };
     });
   }

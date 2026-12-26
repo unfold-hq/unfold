@@ -117,3 +117,22 @@ test('the agency sets what comes beside the work and how long a sprint takes, an
   assert.deepEqual(offer.sprints, { count: Math.ceil(offer.weeks / 2), weeks: 2 });
   for (const wrong of [{ sprintWeeks: 0 }, { from: 3 }, { monthly: [{ name: '', cents: 1 }] }, { once: [{ name: 'Hosting', cents: 0 }] }]) assert.equal((await admin('PUT', '/api/estimate-rules/default', wrong)).status, 400);
 });
+
+test('an approved Story that is written again stays in the amount until somebody decides on it, and never on the sheet', async t => {
+  const { admin, operator } = await office(t), stories = '/api/refinements/rf-000000000001/stories', decide = '/api/refinements/rf-000000000001/decide';
+  await admin('PUT', '/api/estimate-rules/default', { work, ...money });
+  const amount = async () => (await operator('GET', path)).body.estimate;
+  const before = await amount();
+  const changed = (await operator('PATCH', `${stories}/st-1`, { version: 1, size: 'large' })).body.refinement.stories[0];
+  assert.deepEqual([changed.state, changed.lastApproved], ['proposed', { title: 'Story st-1', kind: 'crud', size: 'normal', acceptance: ['It works'] }]);
+  const again = await amount();
+  assert.equal(again.amountCents.expected, before.amountCents.expected);
+  assert.equal(again.readiness.say === 'agree', false);
+  assert.deepEqual(again.attention.filter((one: { code: string }) => ['approve_again', 'stories_waiting'].includes(one.code)), [{ code: 'approve_again', storyIds: ['st-1'] }]);
+  assert.deepEqual((await operator('GET', '/api/refinements/rf-000000000001/sheet')).body.stories.map((one: Story) => one.id), ['st-2']);
+  const approved = (await operator('POST', decide, { stories: ['st-1'], state: 'approved' })).body.refinement.stories[0];
+  assert.equal('lastApproved' in approved, false);
+  assert.equal((await amount()).amountCents.expected, again.amountCents.expected);
+  await operator('POST', decide, { stories: ['st-1'], state: 'left_out' });
+  assert.ok((await amount()).amountCents.expected < before.amountCents.expected);
+});

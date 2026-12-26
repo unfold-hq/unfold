@@ -12915,6 +12915,7 @@ components:
         evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }
         fills: { type: array, description: 'Data this Story lets somebody fill in, because another Story counts on it and none did.', items: { type: object, required: [what, usedBy], properties: { what: { type: string }, usedBy: { type: string } } } }
         state: { type: string, enum: [proposed, approved, left_out] }
+        lastApproved: { type: [object, 'null'], description: 'What a person approved before this Story was written again, or null for one that came out of splitting it. It is gone once somebody decides on the Story, and until then the Story counts in the amount.', required: [title, kind, size, acceptance], properties: { title: { type: string }, kind: { type: string }, size: { type: string }, acceptance: { type: array, items: { type: string } } } }
         version: { type: integer }
         outdated: { type: boolean }
         written: { type: boolean }
@@ -13092,7 +13093,7 @@ components:
             open: { type: array, items: { type: object } }
             assumed: { type: array, items: { type: object } }
             excludes: { type: array, items: { type: string } }
-            attention: { type: array, items: { type: object, required: [code], properties: { code: { enum: [stories_waiting, every_story_open, hours_not_confirmed, hours_outdated, criteria_disagree, cut_finer, over_budget, after_deadline, earlier_date, outside_system, needs_dropped_story] } } } }
+            attention: { type: array, items: { type: object, required: [code], properties: { code: { enum: [answer_changed, approve_again, stories_waiting, every_story_open, hours_not_confirmed, hours_outdated, criteria_disagree, cut_finer, over_budget, after_deadline, earlier_date, outside_system, needs_dropped_story] } } } }
     ProjectOutcome:
       type: object
       required: [project, links, problem]

@@ -164,3 +164,27 @@ test('screens that give the same share one line for the client', () => {
   const { offer } = model({}, { parts: [{ title: 'Panden', outcome: 'Op orde', from: 1, to: 2, screens }] }).amount;
   assert.match(offerText(offer, null, 'nl'), /  Installaties en Installatie: Alles van een pand/);
 });
+
+const changedModel = (code, more, work = null) => {
+  const page = model({ readiness: { say: 'settle_first', openShare: 0, unprovenShare: 0, findOut: [] }, attention: [{ code, storyIds: ['st-1'] }] });
+  page.refinement = { ...page.refinement, work, stories: [{ ...story, ...more }] };
+  return page;
+};
+
+test('a story that goes by an old answer can be brought up to date beside the amount', () => {
+  const page = estimatePage(changedModel('answer_changed', { outdated: true }));
+  assert.match(page, /1 story still goes by the old answer/);
+  assert.match(page, /data-action="refine-refresh"/);
+  assert.doesNotMatch(page, /You can agree to this amount/);
+  assert.doesNotMatch(estimatePage(changedModel('answer_changed', { outdated: true }, { kind: 'revise' })), /data-action="refine-refresh"/);
+});
+
+test('a story written again shows what changed and is approved beside the amount', () => {
+  const page = estimatePage(changedModel('approve_again', { state: 'proposed', size: 'large', kind: 'crud', acceptance: ['Same', 'We <clean> it'], lastApproved: { title: 'Send', kind: 'crud', size: 'normal', acceptance: ['Same', 'You clean it'] } }));
+  assert.match(page, /Its size went from normal to large/);
+  assert.match(page, /New: <span lang="en">We &lt;clean&gt; it/);
+  assert.match(page, /Gone: <s lang="en">You clean it/);
+  assert.doesNotMatch(page, /New: <span lang="en">Same/);
+  assert.match(page, /data-action="refine-decide"[^>]*data-id="st-1"/);
+  assert.match(estimatePage(changedModel('approve_again', { state: 'proposed', acceptance: ['One'], lastApproved: null })), /split off from a story you approved/);
+});

@@ -7,6 +7,7 @@ import { plural } from '../core/format.js';
 import { clientQuestions, epicForm, epicsOpen, exportForm, failureNote, fileSheet, isWasteFolder, materialPage, openedStory, packFiles, questionsPage, readyStories, refineList, stepLinks, steps, storiesCsv, storiesMarkdown, storiesPage, storyBrief, storyForm, storyInput, updatedText, workNote } from '../core/refine.js';
 import { comparePage } from '../core/refine-compare.js';
 import { estimatePage, typedNumber } from '../core/refine-estimate.js';
+import { inAmount } from '../core/refine-scope.js';
 import { offerText } from '../core/refine-proposal.js';
 import { ticketsPage } from '../core/refine-tickets.js';
 import { noTickets, ticketsStep } from './refine-tickets.js';
@@ -128,10 +129,11 @@ async function refresh() {
   const answer = await api(id ? address(id) : '/api/refinements');
   if (!visible(id) || view.sending) return false;
   if (id) {
-    const { work } = view.refinement ?? {};
+    const { work } = view.refinement ?? {}, moved = without(view.refinement) !== without(answer.refinement);
     const others = JSON.stringify(view.runs) !== JSON.stringify(answer.runs);
     Object.assign(view, { mayEdit: answer.mayEdit, reads: answer.reads, readers: answer.readers, runs: answer.runs });
     show(answer.refinement);
+    if (moved && !answer.refinement.work && currentStep() === 'estimate') await loadAmount();
     if (others && currentStep() === 'compare') { renderDetail(); await loadAmounts(); }
     if (work && !answer.refinement.work && !answer.refinement.failure) arrive(work.kind);
     return;
@@ -177,6 +179,12 @@ async function change(request, { step = '' } = {}) {
   if (step && visible(id)) location.hash = `refine/${id}/${step}`;
   live.wake();
   return refinement;
+}
+
+/** A change after which the amount follows at once where it is on the page. */
+async function changeWithAmount(request) {
+  await change(request);
+  if (currentStep() === 'estimate') await loadAmount();
 }
 
 async function sendOne(id, name, body) {
@@ -311,10 +319,8 @@ const again = () => confirmAction('Divide the work again?', 'Every epic and stor
 async function settleWith(id, body) {
   view.open.delete(`change-${id}`);
   view.open.delete(`answer-${id}`);
-  await change(post(address(view.id, `/questions/${id}`), body));
-  if (currentStep() !== 'estimate') return;
-  await loadAmount();
-  $('.estimate-answer > summary')?.focus({ preventScroll: true });
+  await changeWithAmount(post(address(view.id, `/questions/${id}`), body));
+  if (currentStep() === 'estimate') $('.estimate-answer > summary')?.focus({ preventScroll: true });
 }
 const settle = ({ dataset: { id, state: next, answer } }) => settleWith(id, { state: next, answer });
 async function ownAnswer(data, form) {
@@ -339,7 +345,7 @@ function foldEpics() {
 }
 function changeAnswer({ dataset: { id } }) { view.open.add(`change-${id}`); renderDetail(); $(`#own-${id}`)?.focus(); }
 
-const decide = (stories, next) => change(post(address(view.id, '/decide'), { stories, state: next }));
+const decide = (stories, next) => changeWithAmount(post(address(view.id, '/decide'), { stories, state: next }));
 async function decideOne({ dataset: { id, state: next } }) {
   if (next !== 'proposed') view.open.delete(id);
   await decide([id], next);
@@ -431,7 +437,8 @@ const weigh = async input => {
   takeAmount(amount);
   renderDetail();
 };
-const approvedStories = () => view.refinement.stories.filter(story => story.state === 'approved');
+const approvedStories = () => view.refinement.stories.filter(inAmount);
+const approveAgain = () => decide(view.amount.estimate.attention.find(entry => entry.code === 'approve_again').storyIds.filter(id => view.refinement.stories.find(story => story.id === id)?.acceptance.length), 'approved');
 function flip(ids) {
   const dropped = new Set(view.amount.choices.dropped);
   const off = ids.some(id => !dropped.has(id));
@@ -500,6 +507,7 @@ export default {
     'refine-decide': decideOne,
     'refine-approve-all': approveAll,
     'refine-approve-epic': approveEpic,
+    'estimate-approve-again': approveAgain,
     'refine-edit': editStory,
     'refine-add': addStory,
     'refine-epic': editEpic,

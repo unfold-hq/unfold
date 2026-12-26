@@ -81,3 +81,6 @@ export function buildOrdered(stories) {
   }
   return ordered;
 }
+
+/** Whether a Story counts in the amount: it is approved, or it was until it was written again. */
+export const inAmount = story => story.state === 'approved' || (story.state === 'proposed' && story.lastApproved !== undefined);

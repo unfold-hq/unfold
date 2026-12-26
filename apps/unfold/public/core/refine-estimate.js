@@ -1,6 +1,7 @@
 import { escape } from './dom.js';
 import { namedDate, decimal, formatLocale, listed, plural } from './format.js';
 import { answerChoices } from './refine-question.js';
+import { inAmount } from './refine-scope.js';
 import { clientSide } from './refine-proposal.js';
 import { badge, button, callout, card, disclosure, emptyState, section, skeleton } from './ui.js';
 
@@ -43,7 +44,7 @@ function storyRow(story, made, { choices }, open) {
   const off = choices.dropped.includes(story.id);
   const own = made.stories.find(entry => entry.storyId === story.id);
   const why = own ? disclosure({ id: `why-${story.id}`, plain: true, open: open.has(`why-${story.id}`), summary: 'Why', body: `<p>${own.basis === 'person' ? `${escape(own.givenBy)} gave these hours, set right for how such hours turned out before.` : own.pieces ? `The average of ${plural(own.pieces, 'finished piece')} of this kind, set right for the size.` : 'There is no finished work of this kind, so this is the average of all work.'} Between ${hoursText(own.hours.low)} and ${hoursText(own.hours.high)}.</p>${own.comparables.length ? `<ul>${own.comparables.map(entry => `<li>${escape(entry.title)} <span class="meta">expected ${hoursText(entry.estimated)}, took ${hoursText(entry.spent)}</span></li>`).join('')}</ul>` : ''}<form data-form="estimate-hours" class="refine-own"><input type="hidden" name="id" value="${story.id}"><label for="hours-${story.id}">Your hours</label><input id="hours-${story.id}" name="hours" inputmode="decimal" size="5" value="${choices.given[story.id] ? escape(String(choices.given[story.id].hours)) : ''}">${button({ label: 'Use these', size: 'sm', type: 'submit' })}</form>` }) : '';
-  return `<li class="${off ? 'off' : ''}">${toggle({ on: !off, label: `${story.title} in the amount`, action: 'estimate-story', data: story.id })}<div class="estimate-story"><p>${escape(story.title)}</p>${why}</div><span class="estimate-hours">${off ? 'Left out' : own ? `${hoursText(own.hours.expected)}${made.open.some(entry => entry.storyId === story.id) ? ' <span class="meta">waits</span>' : ''} <span class="meta">${amount(own.amountCents)}</span>` : ''}</span></li>`;
+  return `<li class="${off ? 'off' : ''}">${toggle({ on: !off, label: `${story.title} in the amount`, action: 'estimate-story', data: story.id })}<div class="estimate-story"><p>${escape(story.title)}</p>${why}</div><span class="estimate-hours">${off ? 'Left out' : own ? `${hoursText(own.hours.expected)}${made.open.some(entry => entry.storyId === story.id) ? ' <span class="meta">waits</span>' : story.state === 'approved' ? '' : ' <span class="meta">not approved again yet</span>'} <span class="meta">${amount(own.amountCents)}</span>` : ''}</span></li>`;
 }
 
 function epicItem(epic, stories, model) {
@@ -51,7 +52,7 @@ function epicItem(epic, stories, model) {
   const choice = made.epics.find(entry => entry.epicId === epic.id);
   const on = stories.some(story => !choices.dropped.includes(story.id));
   const titles = new Map(model.refinement.stories.map(story => [story.id, story.title]));
-  return `<li class="estimate-epic${on ? '' : ' off'}">${toggle({ on, label: `${epic.title} in the amount`, action: 'estimate-epic', data: epic.id })}<details id="estimate-${epic.id}"${model.open.has(`estimate-${epic.id}`) ? ' open' : ''}><summary><span class="estimate-epic-title">${escape(epic.title)}</span><span class="estimate-epic-amount">${choice ? `${amount(choice.amountCents)} <span class="meta">${share(choice.share)}</span>` : on ? badge({ tone: 'attention', label: 'Waits for an answer' }) : 'Left out'}</span>${choice ? `<span class="estimate-share" aria-hidden="true"><svg viewBox="0 0 100 4" preserveAspectRatio="none"><rect width="${Math.max(0.5, choice.share * 100).toFixed(1)}" height="4" rx="1"/></svg></span>` : ''}</summary><p class="meta">${escape(epic.outcome)}${choice?.neededBy.length ? ` Also needed by ${escape(listed(choice.neededBy.map(id => titles.get(id)).filter(Boolean)))}.` : ''}</p><ul class="estimate-stories">${stories.map(story => storyRow(story, made, model.amount, model.open)).join('')}</ul></details></li>`;
+  return `<li class="estimate-epic${on ? '' : ' off'}">${toggle({ on, label: `${epic.title} in the amount`, action: 'estimate-epic', data: epic.id })}<details id="estimate-${epic.id}"${model.open.has(`estimate-${epic.id}`) ? ' open' : ''}><summary><span class="estimate-epic-title">${escape(epic.title)}</span><span class="estimate-epic-amount">${choice ? `${amount(choice.amountCents)} <span class="meta">${share(choice.share)}</span>` : on ? badge({ tone: 'attention', label: stories.some(story => story.outdated) ? 'Goes by an old answer' : 'Waits for an answer' }) : 'Left out'}</span>${choice ? `<span class="estimate-share" aria-hidden="true"><svg viewBox="0 0 100 4" preserveAspectRatio="none"><rect width="${Math.max(0.5, choice.share * 100).toFixed(1)}" height="4" rx="1"/></svg></span>` : ''}</summary><p class="meta">${escape(epic.outcome)}${choice?.neededBy.length ? ` Also needed by ${escape(listed(choice.neededBy.map(id => titles.get(id)).filter(Boolean)))}.` : ''}</p><ul class="estimate-stories">${stories.map(story => storyRow(story, made, model.amount, model.open)).join('')}</ul></details></li>`;
 }
 
 const readiness = {
@@ -71,11 +72,11 @@ function onTopText({ amountCents, parts }) {
   return reasons.length ? ` The ${amount(amountCents - parts.expected)} on top of that is for ${listed(reasons)}.` : '';
 }
 
-function riskBar({ amountCents, parts }, waiting) {
+function riskBar({ amountCents, parts }, waiting, behind) {
   const shown = riskParts.filter(([key]) => parts[key] > 0);
   let from = 0;
   const bars = shown.map(([key]) => { const width = parts[key] / amountCents * 100, bar = `<rect data-part="${key}" x="${from.toFixed(2)}" width="${Math.max(0, width - 0.4).toFixed(2)}" height="4"/>`; from += width; return bar; }).join('');
-  return `<div class="estimate-risk"><svg viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true">${bars}</svg><ul>${shown.map(([key, label]) => `<li><span class="estimate-key" data-part="${key}" aria-hidden="true"></span><span>${label}${key === 'open' && waiting ? `, ${plural(waiting, 'story', 'stories')}` : ''}</span><strong>${amount(parts[key])}</strong></li>`).join('')}</ul></div>`;
+  return `<div class="estimate-risk"><svg viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true">${bars}</svg><ul>${shown.map(([key, label]) => `<li><span class="estimate-key" data-part="${key}" aria-hidden="true"></span><span>${label}${key === 'open' && behind ? ' or goes by an old one' : ''}${key === 'open' && waiting ? `, ${plural(waiting, 'story', 'stories')}` : ''}</span><strong>${amount(parts[key])}</strong></li>`).join('')}</ul></div>`;
 }
 
 const pastText = past => past ? `On ${past.within} of your ${plural(past.of, 'finished project')} this would have been enough.` : 'About eight in ten comparable projects are meant to stay inside it.';
@@ -107,7 +108,7 @@ function decision(model, titles) {
   const risky = made.readiness.say === 'find_out_first';
   const named = offer.amountCents && offer.amountCents.low === offer.amountCents.high;
   const figures = `<div class="estimate-figure"><p class="overline">${named ? 'The amount to agree to' : 'What it will probably cost'}</p><p class="estimate-amount">${sum(offer)}</p>${model.was ? wasNote(sum(model.was.offer), sum(offer)) : ''}${offer.amountCents ? `<p class="meta">Expected ${amount(made.amountCents.expected)}, at ${amount(rateCents)} an hour${payback ? ` · earned back in ${months(payback)}` : ''}</p>` : ''}</div>${timeline ? `<div class="estimate-figure"><p class="overline">The time to agree to</p><p class="estimate-amount">${timeline.endsOn ? day(timeline.endsOn) : plural(timeline.weeks, 'week')}</p>${model.was ? wasNote(endOf(model.was), endOf(model.amount)) : ''}<p class="meta">${timeline.endsOn ? `${plural(timeline.weeks, 'week')}. ` : ''}Expected ${timeline.expectedOn ? day(timeline.expectedOn) : plural(timeline.expectedWeeks, 'week')} at ${decimal(timeline.hoursPerWeek, 0)} building hours a week${timeline.paceBy === 'history' ? ', as earlier projects got' : ''}</p></div>` : ''}`;
-  const lead = safe ? `<p>${risky ? `With every risk in it, it would be ${amount(safe.amountCents)}. ` : ''}That covers ${hoursText(safe.amountCents / rateCents)}, and we expect ${hoursText(made.hours.expected)}.${onTopText(safe)} ${pastText(safe.past)}${made.budget ? ` ${budgetText(made.budget)}` : ''}</p>${riskBar(safe, made.open.length)}` : '';
+  const lead = safe ? `<p>${risky ? `With every risk in it, it would be ${amount(safe.amountCents)}. ` : ''}That covers ${hoursText(safe.amountCents / rateCents)}, and we expect ${hoursText(made.hours.expected)}.${onTopText(safe)} ${pastText(safe.past)}${made.budget ? ` ${budgetText(made.budget)}` : ''}</p>${riskBar(safe, made.open.length, made.attention.some(entry => entry.code === 'answer_changed'))}` : '';
   return `<div class="estimate-total" aria-live="polite"><div class="estimate-verdicts">${verdicts(made)}</div><div class="estimate-figures">${figures}</div>${timeline ? waysOut(timeline, epics) : ''}${lead}${made.done.of ? doneText(made.done, titles, model.refinement.language) : ''}<div class="refine-tools-end">${button({ label: 'See what the client sees', icon: 'eye', action: 'estimate-side' })}${button({ label: 'Copy for the client', icon: 'copy', action: 'estimate-copy' })}${offer.amountCents && safe ? button({ label: named ? 'Give the client a range' : 'Give the client one amount', action: 'estimate-as', data: { as: named ? 'range' : 'amount' } }) : ''}</div></div>`;
 }
 
@@ -139,12 +140,44 @@ function questionStep({ ask }, question, { open, language, effect }) {
   return [`<details id="${id}" class="estimate-answer"${open.has(id) ? ' open' : ''}><summary>${words}<span class="estimate-answer-do">${question.state === 'for_client' ? 'Waits for the client' : 'Answer'}</span></summary><div lang="${escape(language)}">${question.why ? `<p class="meta">${escape(question.why)}</p>` : ''}${answerChoices(question)}</div></details>`, effect];
 }
 
+const behindText = count => `${plural(count, 'story', 'stories')} still ${count === 1 ? 'goes' : 'go'} by the old answer, so ${count === 1 ? 'its' : 'their'} hours can still change.`;
+
+/** The Stories an answer left behind, to bring up to date right here. */
+function behindStep({ storyIds }, title, { work }) {
+  const names = `<p class="meta">${listed(storyIds.map(title))}</p>`;
+  const end = work ? '<p class="meta">The model is at work. The amount follows when it is done.</p>' : button({ label: storyIds.length === 1 ? 'Bring it up to date' : 'Bring them up to date', icon: 'spark', size: 'sm', variant: 'primary', action: 'refine-refresh' });
+  return [`<div class="estimate-changed"><p>${behindText(storyIds.length)}</p>${names}${end}</div>`, 'Counted as open work'];
+}
+
+/** What is different from the text a person approved, as far as it changes the work. */
+function changesOf({ lastApproved: before, size, kind, acceptance }, language) {
+  if (!before) return ['<li>New, split off from a story you approved.</li>'];
+  const added = acceptance.filter(check => !before.acceptance.includes(check)), gone = before.acceptance.filter(check => !acceptance.includes(check));
+  return [
+    ...(before.size !== size ? [`<li>Its size went from ${before.size} to ${size}.</li>`] : []), ...(before.kind !== kind ? ['<li>It counts as another kind of work.</li>'] : []),
+    ...added.map(check => `<li>New: <span lang="${escape(language)}">${escape(check)}</span></li>`), ...gone.map(check => `<li>Gone: <s lang="${escape(language)}">${escape(check)}</s></li>`),
+  ];
+}
+
+/** The Stories that were written again, with what changed, to approve right here. */
+function againStep({ storyIds }, { stories, language }, open) {
+  const again = storyIds.map(id => stories.find(story => story.id === id)).filter(Boolean), fit = again.filter(story => story.acceptance.length);
+  const rows = again.map(story => {
+    const id = `again-${story.id}`, changes = changesOf(story, language);
+    return `<li><details id="${id}" class="estimate-answer"${open.has(id) ? ' open' : ''}><summary><span lang="${escape(language)}">${escape(story.title)}</span><span class="estimate-answer-do">What changed</span></summary><div>${changes.length ? `<ul class="refine-gaps">${changes.join('')}</ul>` : '<p class="meta">Only the words changed.</p>'}${button({ label: 'Approve', icon: 'check', size: 'sm', action: 'refine-decide', data: { id: story.id, state: 'approved' }, disabled: !story.acceptance.length })}</div></details></li>`;
+  });
+  return [`<div class="estimate-changed"><p>${plural(again.length, 'story was', 'stories were')} written again and nobody approved ${again.length === 1 ? 'it' : 'them'} yet.</p><ul>${rows.join('')}</ul>${fit.length > 1 ? button({ label: `Approve all ${fit.length}`, icon: 'check', size: 'sm', variant: 'primary', action: 'estimate-approve-again' }) : ''}</div>`, 'In the amount as written now'];
+}
+
 /** One list of what to do before the amount goes out, each with what it does to the amount and the time. What only a developer can judge stands apart. */
-function firstSteps({ attention, readiness: { say, findOut }, narrows: { questions, confirm }, budget, safe }, titles, { language, questions: asked }, open) {
+function firstSteps({ attention, readiness: { say, findOut }, narrows: { questions, confirm }, budget, safe }, titles, refinement, open) {
+  const { language, questions: asked } = refinement;
   const said = text => `<span lang="${escape(language)}">${escape(text)}</span>`, title = id => `“${said(titles.get(id) ?? id)}”`;
   const lowers = ({ byCents, byWeeks }) => byCents > 0 ? `${amount(byCents)}${byWeeks > 0 ? ` and ${plural(byWeeks, 'week')}` : ''} less` : 'No change in the amount yet';
-  const known = budget && safe && safe.amountCents > budget.amountCents, notes = attention.filter(entry => !forDeveloper.includes(entry.code) && entry.code !== 'after_deadline' && !(known && entry.code === 'over_budget'));
+  const behind = attention.find(entry => entry.code === 'answer_changed'), again = attention.find(entry => entry.code === 'approve_again');
+  const known = budget && safe && safe.amountCents > budget.amountCents, notes = attention.filter(entry => entry !== behind && entry !== again && !forDeveloper.includes(entry.code) && entry.code !== 'after_deadline' && !(known && entry.code === 'over_budget'));
   const steps = [
+    ...(behind ? [behindStep(behind, title, refinement)] : []), ...(again ? [againStep(again, refinement, open)] : []),
     ...notes.map(entry => [escape(attentionText(entry, titles)), '']),
     ...questions.map(entry => questionStep(entry, asked.find(question => question.id === entry.questionId), { open, language, effect: lowers(entry) })),
     ...findOut.map(({ kind, storyId, amountCents }) => [kind === 'unclear' ? `Find out what ${title(storyId)} has to do.` : `Try ${title(storyId)} in a short test, because you finished little of this kind.`, `Now counted as ${amount(amountCents)}`]),
@@ -199,12 +232,12 @@ function agencySide(model) {
   const { refinement, amount: view } = model;
   const { estimate: made, choices } = view;
   const titles = new Map(refinement.stories.map(story => [story.id, story.title]));
-  const approved = refinement.stories.filter(story => story.state === 'approved');
+  const approved = refinement.stories.filter(inAmount);
   const coreButton = made.core && !choices.dropped.length ? callout({ tone: 'neutral', icon: 'coins', title: `The smallest version that works: ${amount(made.core.amountCents)}`, body: `<p>${plural(made.core.storyIds.length, 'story', 'stories')} instead of ${approved.length}, only what the goal cannot do without.</p>`, actions: button({ label: 'Show that version', size: 'sm', action: 'estimate-core' }) }) : choices.dropped.length ? callout({ tone: 'neutral', title: `${plural(choices.dropped.length, 'story is', 'stories are')} left out of this amount`, actions: button({ label: 'Put everything back', size: 'sm', action: 'estimate-all' }) }) : '';
   const epics = refinement.epics.map(epic => epicItem(epic, approved.filter(story => story.epicId === epic.id), model)).filter((_, index) => approved.some(story => story.epicId === refinement.epics[index].id)).join('');
   const extra = `<ul class="estimate-extra">${made.surcharges.map(entry => `<li><span>${escape(entry.name)}</span><span>${hoursText(entry.hours)} <span class="meta">${amount(entry.hours * view.rateCents)}</span></span></li>`).join('')}</ul>`;
   const terms = `<form data-form="estimate-terms" class="refine-details"><fieldset><div class="field"><label class="field-label" for="estimate-budget">Budget of the client</label><input id="estimate-budget" name="budgetCents" inputmode="decimal" placeholder="Not known" value="${euros(choices.budgetCents)}"></div><div class="field"><label class="field-label" for="estimate-pace">Building hours a week you can give it</label><input id="estimate-pace" name="hoursPerWeek" inputmode="decimal" placeholder="${made.timeline ? escape(decimal(made.timeline.hoursPerWeek, 0)) : 'Not known'}" value="${choices.hoursPerWeek ?? ''}"></div><div class="field"><label class="field-label" for="estimate-start">Start</label><input id="estimate-start" type="date" name="startOn" value="${escape(choices.startOn ?? '')}"></div><div class="field"><label class="field-label" for="estimate-deadline">Has to be done before</label><input id="estimate-deadline" type="date" name="deadlineOn" value="${escape(choices.deadlineOn ?? '')}"></div><div class="field"><label class="field-label" for="estimate-worth">Worth to the client per year, as they said</label><input id="estimate-worth" name="yearlyWorthCents" inputmode="decimal" placeholder="Not asked yet" value="${euros(choices.yearlyWorthCents)}"></div><div class="field"><label class="field-label" for="estimate-rate">Rate per hour</label><input id="estimate-rate" name="rateCents" inputmode="decimal" value="${euros(view.rateCents)}"></div><div class="field"><label class="field-label" for="estimate-excludes">Not included, one per line</label><textarea id="estimate-excludes" name="excludes" rows="3">${escape(made.excludes.join('\n'))}</textarea></div></fieldset></form>`;
-  return `${amountBar(model)}${decision(model, titles)}${firstSteps(made, titles, refinement, model.open)}<div class="refine-columns"><div class="refine-main">${section({ id: 'estimate-parts', title: 'What it buys', description: 'Switch a part off and the amount follows. Every amount includes the work around the building.', body: `<ul class="estimate-epics" lang="${escape(refinement.language)}">${epics}</ul>` })}${timelineSection(made.timeline, refinement.epics, refinement.language)}${risksSection(made.risks, titles, refinement.language)}${made.surcharges.length ? section({ id: 'estimate-around', title: 'Around the building', body: extra }) : ''}${made.open.length ? section({ id: 'estimate-open', title: 'Waits for an answer', description: 'Not in what we expect it to cost, but in the amount to agree to.', body: disclosure({ id: 'waiting-stories', open: model.open.has('waiting-stories'), summary: plural(made.open.length, 'story', 'stories'), body: `<ul class="refine-points" lang="${escape(refinement.language)}">${made.open.map(entry => `<li><p><strong>${escape(entry.title)}</strong> ${amount(entry.amountCents)}</p>${entry.questions.length ? `<p class="meta">${entry.questions.map(escape).join(' ')}</p>` : ''}</li>`).join('')}</ul>` }) }) : ''}</div><div class="refine-side">${coreButton}${card({ title: 'What you decide', body: `${heardList(refinement.heard, choices, refinement.language)}${terms}` })}</div></div>`;
+  return `${amountBar(model)}${decision(model, titles)}${firstSteps(made, titles, refinement, model.open)}<div class="refine-columns"><div class="refine-main">${section({ id: 'estimate-parts', title: 'What it buys', description: 'Switch a part off and the amount follows. Every amount includes the work around the building.', body: `<ul class="estimate-epics" lang="${escape(refinement.language)}">${epics}</ul>` })}${timelineSection(made.timeline, refinement.epics, refinement.language)}${risksSection(made.risks, titles, refinement.language)}${made.surcharges.length ? section({ id: 'estimate-around', title: 'Around the building', body: extra }) : ''}${made.open.length ? section({ id: 'estimate-open', title: 'Not settled yet', description: 'Not in what we expect it to cost, but in the amount to agree to.', body: disclosure({ id: 'waiting-stories', open: model.open.has('waiting-stories'), summary: plural(made.open.length, 'story', 'stories'), body: `<ul class="refine-points" lang="${escape(refinement.language)}">${made.open.map(entry => `<li><p><strong>${escape(entry.title)}</strong> ${amount(entry.amountCents)}</p>${refinement.stories.find(story => story.id === entry.storyId)?.outdated ? '<p class="meta" lang="en">Still goes by the old answer.</p>' : ''}${entry.questions.length ? `<p class="meta">${entry.questions.map(escape).join(' ')}</p>` : ''}</li>`).join('')}</ul>` }) }) : ''}</div><div class="refine-side">${coreButton}${card({ title: 'What you decide', body: `${heardList(refinement.heard, choices, refinement.language)}${terms}` })}</div></div>`;
 }
 
 /** The amount for the approved Stories, with a switch for every part, or what is still missing for one. */
