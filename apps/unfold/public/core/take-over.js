@@ -57,13 +57,16 @@ export function takeOverOf(detail) {
   return entry && typeof entry === 'object' && !Array.isArray(entry) && entry.state ? entry : null;
 }
 
+const personOf = auditActor => /^operator:[^:]+:(.+)$/.exec(auditActor ?? '')?.[1];
+
 /**
- * The person a Work Item acts for, as far as Unfold can see it: who admitted it, or whom its waiting client-carried
- * Run acts for. Null when Unfold cannot tell, such as for tracker work whose user Ploeg maps itself; Ploeg then decides.
+ * The person id a Work Item acts for, as far as Unfold can see it: who admitted it, whom Ploeg's audit log names
+ * `operator:<consumer>:<person>`, or whom its waiting client-carried Run acts for. Null when Unfold cannot tell, such
+ * as for tracker work whose user Ploeg maps itself; Ploeg then decides.
  */
 export function actsFor(detail) {
-  const admitted = (detail?.events ?? []).find(event => ['operator.work_item.admitted', 'work_item.admitted'].includes(event.action) && event.actor);
-  return admitted?.actor || detail?.item?.waitingForClient?.actsFor || null;
+  const admitted = (detail?.events ?? []).find(event => event.action === 'operator.work_item.admitted');
+  return personOf(admitted?.actor) || detail?.item?.waitingForClient?.actsFor || null;
 }
 
 /** The Runs of the open Shift that are running now. */
