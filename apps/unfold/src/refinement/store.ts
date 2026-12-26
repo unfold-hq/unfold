@@ -14,6 +14,7 @@ export class RefinementStore {
       CREATE INDEX IF NOT EXISTS refinements_tenant ON refinements(tenant, updated_at);
       CREATE INDEX IF NOT EXISTS refinements_same ON refinements(json_extract(body,'$.sameAs'));
       CREATE TABLE IF NOT EXISTS refinement_files (refinement_id TEXT NOT NULL REFERENCES refinements(id), path TEXT NOT NULL, content BLOB NOT NULL, PRIMARY KEY (refinement_id, path));
+      CREATE TABLE IF NOT EXISTS refinement_pieces (refinement_id TEXT NOT NULL REFERENCES refinements(id), question TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (refinement_id, question));
     `);
   }
 
@@ -59,12 +60,23 @@ export class RefinementStore {
     return refinement.materials.flatMap(({ path, origin, kind, mediaType }: Material) => { const content = this.content(refinement.id, path); return content ? [{ path, origin, kind, mediaType, content }] : []; });
   }
 
+  /** What the model answered about one piece in a reading that is not finished, by a digest of the question. */
+  piece(id: string, question: string): Record<string, unknown> | undefined {
+    const row = this.db.prepare('SELECT body FROM refinement_pieces WHERE refinement_id=? AND question=?').get(id, question) as Row | undefined;
+    return row && JSON.parse(row.body) as Record<string, unknown>;
+  }
+
+  keepPiece(id: string, question: string, answer: Record<string, unknown>): void { this.db.prepare('INSERT OR REPLACE INTO refinement_pieces(refinement_id,question,body) VALUES(?,?,?)').run(id, question, JSON.stringify(answer)); }
+
+  dropPieces(id: string): void { this.db.prepare('DELETE FROM refinement_pieces WHERE refinement_id=?').run(id); }
+
   /** Gives a Refinement the same files as another one. */
   copyFiles(from: string, to: string): void { this.db.prepare('INSERT INTO refinement_files(refinement_id,path,content) SELECT ?,path,content FROM refinement_files WHERE refinement_id=?').run(to, from); }
 
   removeFile(id: string, path: string): void { this.db.prepare('DELETE FROM refinement_files WHERE refinement_id=? AND path=?').run(id, path); }
 
   remove(id: string): void {
+    this.dropPieces(id);
     this.db.prepare('DELETE FROM refinement_files WHERE refinement_id=?').run(id);
     this.db.prepare('DELETE FROM refinements WHERE id=?').run(id);
   }
