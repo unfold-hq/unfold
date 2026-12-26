@@ -1,4 +1,5 @@
-import type { SheetStory, StorySheet } from '../refinement/types.ts';
+import { unsettled } from '../refinement/sheet.ts';
+import type { SheetStory, StoryKind, StorySheet } from '../refinement/types.ts';
 import { rangeHolds, usualHours, type Calibration, type Comparable } from './calibration.ts';
 
 /** A low, expected and high figure. Of ten comparable projects, about eight are meant to end between low and high. */
@@ -19,6 +20,8 @@ export type StoryEstimate = {
 export type EpicChoice = { epicId: string; title: string; outcome: string; amountCents: number; share: number; neededBy: string[] };
 /** A Story that waits for an answer: outside the expected amount, inside the high one. */
 export type OpenStory = { storyId: string; title: string; amountCents: number; questions: string[] };
+/** What makes the range narrower: the open questions to answer first, each counted after the ones before it, and the Stories whose hours a developer had best confirm first, with how much closer low and high come. */
+export type Narrowing = { questions: { ask: string; storyIds: string[]; byCents: number }[]; confirm: { storyIds: string[]; byCents: number } | null };
 /** Something a person should look at before the amount goes to the client. */
 export type Attention =
   | { code: 'stories_waiting'; count: number }
@@ -27,12 +30,13 @@ export type Attention =
   | { code: 'criteria_disagree'; storyIds: string[] }
   | { code: 'every_story_open'; count: number }
   | { code: 'over_budget'; byCents: number }
+  | { code: 'outside_system'; storyIds: string[] }
   | { code: 'needs_dropped_story'; storyIds: string[] };
 /** An amount for a Story sheet, with everything it stands on. `core` is the smallest version that still works: the Stories the goal cannot do without and what they need, when that is less than everything. This is the agency's own view; `offer` makes the client's. */
 export type Estimate = {
   refinementId: string; measuredAt: string; stories: StoryEstimate[]; build: Range;
   surcharges: { name: string; hours: number }[]; hours: Range; amountCents: Range;
-  epics: EpicChoice[]; core: { storyIds: string[]; amountCents: Range } | null; open: OpenStory[]; assumed: { ask: string; answer: string }[]; excludes: string[]; attention: Attention[];
+  narrows: Narrowing; epics: EpicChoice[]; core: { storyIds: string[]; amountCents: Range } | null; open: OpenStory[]; assumed: { ask: string; answer: string }[]; excludes: string[]; attention: Attention[];
 };
 /** What the client sees: one range, or null while no Story is settled, what it buys, what it assumes and what it leaves out. No hours, rate or Story figures. */
 export type Offer = {
@@ -45,7 +49,10 @@ const around = (expected: number, deviation: number): Range => {
   const factor = Math.exp(rangeHolds.deviations * deviation);
   return { low: expected / factor, expected, high: expected * factor };
 };
-const comparablesShown = 3, apartFactor = 2.5;
+const comparablesShown = 3, apartFactor = 2.5, questionsShown = 3, confirmsShown = 5;
+const ordinaryKinds: readonly StoryKind[] = ['crud', 'logic', 'dashboard', 'engine'];
+const alwaysNeeded: readonly StoryKind[] = ['foundation', 'infrastructure'];
+const waits = (story: SheetStory) => story.tentative && !alwaysNeeded.includes(story.kind);
 
 function closest(story: SheetStory, hours: number, calibration: Calibration): Comparable[] {
   const words = new Set(story.title.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(word => word.length > 3));
@@ -87,6 +94,26 @@ function projectHours(stories: readonly StoryEstimate[], calibration: Calibratio
   return { build, hours: { low: moving.low + fixed, expected: moving.expected + fixed, high: moving.high + fixed }, deviation };
 }
 
+function narrowing(sheet: StorySheet, waiting: readonly SheetStory[], settled: readonly StoryEstimate[], byId: ReadonlyMap<string, StoryEstimate>, widthOf: (settled: readonly StoryEstimate[], open: readonly StoryEstimate[]) => number): Narrowing {
+  const open = waiting.map(story => byId.get(story.id)!), now = widthOf(settled, open);
+  const heavy = sheet.questions.filter(question => question.weight === 'high' && unsettled(question));
+  const held = new Map(waiting.filter(story => story.clarity !== 'unclear').map(story => [story.id, heavy.filter(question => story.assumes.includes(question.id)).map(question => question.id)]));
+  const freedBy = (answered: ReadonlySet<string>) => new Set([...held].filter(([, ids]) => ids.length && ids.every(id => answered.has(id))).map(([id]) => id));
+  const widthAfter = (freed: ReadonlySet<string>) => widthOf([...settled, ...open.filter(one => freed.has(one.storyId))], open.filter(one => !freed.has(one.storyId)));
+  const questions: Narrowing['questions'] = [], answered = new Set<string>();
+  while (questions.length < questionsShown) {
+    const before = freedBy(answered), width = widthAfter(before);
+    const [best] = heavy.filter(question => !answered.has(question.id)).map(question => { const freed = freedBy(new Set([...answered, question.id])); return { id: question.id, ask: question.ask, storyIds: [...freed].filter(id => !before.has(id)), byCents: width - widthAfter(freed) }; }).sort((left, right) => right.byCents - left.byCents);
+    if (!best || best.byCents <= 0) break;
+    answered.add(best.id);
+    questions.push({ ask: best.ask, storyIds: best.storyIds, byCents: best.byCents });
+  }
+  const confirmed = (ids: ReadonlySet<string>) => now - widthOf(settled.map(one => ids.has(one.storyId) ? { ...one, basis: 'person' as const } : one), open);
+  const first = settled.filter(one => one.basis === 'history').map(one => ({ id: one.storyId, byCents: confirmed(new Set([one.storyId])) }))
+    .filter(one => one.byCents > 0).sort((left, right) => right.byCents - left.byCents).slice(0, confirmsShown).map(one => one.id);
+  return { questions, confirm: first.length ? { storyIds: first, byCents: confirmed(new Set(first)) } : null };
+}
+
 function check(calibration: Calibration, terms: Terms): void {
   if (!Number.isSafeInteger(terms.rateCents) || terms.rateCents <= 0) throw new Error('An amount needs an hourly rate above 0');
   if (!Number.isSafeInteger(terms.roundToCents) || terms.roundToCents <= 0) throw new Error('An amount needs a step above 0 to round to');
@@ -104,17 +131,22 @@ function coreStories(settled: readonly SheetStory[]): Set<string> {
 
 /**
  * Turns approved Stories into hours and an amount. It calls no model and reads no clock, so the same Stories always give the
- * same amount. A budget never moves the hours; it is only compared afterwards.
+ * same amount. A budget never moves the hours; it is only compared afterwards. The groundwork, such as setting up, hosting
+ * and signing in, is always needed, so it counts also while it is unclear.
  */
 export function estimate(sheet: StorySheet, calibration: Calibration, terms: Terms): Estimate {
   check(calibration, terms);
   const dropped = new Set(terms.dropped), kept = sheet.stories.filter(story => !dropped.has(story.id));
   const byId = new Map(kept.map(story => [story.id, storyEstimate(story, calibration, terms)]));
-  const settled = kept.filter(story => !story.tentative), estimates = settled.map(story => byId.get(story.id)!);
+  const settled = kept.filter(story => !waits(story)), estimates = settled.map(story => byId.get(story.id)!);
   const project = projectHours(estimates, calibration, terms), whole = projectHours(kept.map(story => byId.get(story.id)!), calibration, terms);
   const cents = (hours: number) => Math.round(hours * terms.rateCents);
   const share = 1 + sum(calibration.surcharges.map(one => one.share));
-  const waiting = kept.filter(story => story.tentative);
+  const waiting = kept.filter(waits);
+  const widthOf = (counted: readonly StoryEstimate[], open: readonly StoryEstimate[]) => {
+    const range = projectHours(counted, calibration, terms).hours, high = open.length ? projectHours([...counted, ...open], calibration, terms).hours.high : 0;
+    return cents(Math.max(range.high, high)) - cents(range.low);
+  };
   const hours: Range = { ...project.hours, high: Math.max(project.hours.high, waiting.length ? whole.hours.high : 0) };
   const amountCents: Range = { low: cents(hours.low), expected: cents(hours.expected), high: cents(hours.high) };
   const epics = sheet.epics.flatMap(epic => {
@@ -133,6 +165,8 @@ export function estimate(sheet: StorySheet, calibration: Calibration, terms: Ter
   if (unconfirmed.length) attention.push({ code: 'hours_not_confirmed', count: unconfirmed.length, of: estimates.length });
   if (outdated.length) attention.push({ code: 'hours_outdated', storyIds: outdated.map(one => one.storyId) });
   if (apart.length) attention.push({ code: 'criteria_disagree', storyIds: apart.map(one => one.storyId) });
+  const ordinary = settled.filter(story => story.systems.length && ordinaryKinds.includes(story.kind) && byId.get(story.id)!.basis === 'history');
+  if (ordinary.length) attention.push({ code: 'outside_system', storyIds: ordinary.map(story => story.id) });
   const orphans = kept.filter(story => story.dependsOn.some(id => dropped.has(id)));
   if (orphans.length) attention.push({ code: 'needs_dropped_story', storyIds: orphans.map(story => story.id) });
   if (terms.budgetCents !== null && amountCents.expected > terms.budgetCents) attention.push({ code: 'over_budget', byCents: amountCents.expected - terms.budgetCents });
@@ -140,7 +174,7 @@ export function estimate(sheet: StorySheet, calibration: Calibration, terms: Ter
   return {
     refinementId: sheet.refinement.id, measuredAt: calibration.measuredAt, stories: [...byId.values()], build: project.build,
     surcharges: [...calibration.surcharges.map(one => ({ name: one.name, hours: project.build.expected * one.share })), ...terms.fixed.map(one => ({ name: one.name, hours: one.hours }))],
-    hours, amountCents, epics, core,
+    hours, amountCents, narrows: narrowing(sheet, waiting, estimates, byId, widthOf), epics, core,
     open: waiting.map(story => ({ storyId: story.id, title: story.title, amountCents: cents(byId.get(story.id)!.hours.expected * share), questions: story.openQuestions })),
     assumed: sheet.questions.filter(question => question.state === 'assumed' && used.has(question.id)).map(question => ({ ask: question.ask, answer: question.answer || question.proposal })),
     excludes: terms.excludes, attention,
@@ -148,17 +182,17 @@ export function estimate(sheet: StorySheet, calibration: Calibration, terms: Ter
 }
 
 function stepFor(low: number, step: number): number {
-  return low > 0 && step > low / 2 && step >= 1000 ? stepFor(low, Math.round(step / 10)) : step;
+  return low > 0 && step > low / 5 && step >= 1000 ? stepFor(low, Math.round(step / 10)) : step;
 }
 
-/** The client's side of an estimate, rounded outwards to the agency's step, or to a tenth of it as often as a small amount needs to stay above 0. It carries nothing that shows how the amount was built. */
+/** The client's side of an estimate, rounded outwards to the agency's step, or to a tenth of it as often as rounding would otherwise stretch a small amount. It carries nothing that shows how the amount was built. */
 export function offer(sheet: StorySheet, made: Estimate, terms: Terms): Offer {
-  const { low, expected, high } = made.amountCents, step = stepFor(low, terms.roundToCents);
+  const dropped = new Set(terms.dropped), { low, expected, high } = made.amountCents, step = stepFor(low, terms.roundToCents);
   return {
     name: sheet.refinement.name, client: sheet.refinement.client,
     amountCents: expected > 0 ? { low: Math.floor(low / step) * step, high: Math.ceil(high / step) * step } : null,
     parts: made.epics.map(epic => ({ title: epic.title, outcome: epic.outcome })),
-    assumes: made.assumed, open: [...new Set(made.open.flatMap(one => one.questions))], excludes: made.excludes,
+    assumes: made.assumed, open: [...new Set(sheet.stories.filter(story => story.tentative && !dropped.has(story.id)).flatMap(story => story.openQuestions))], excludes: made.excludes,
   };
 }
 

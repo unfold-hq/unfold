@@ -17,7 +17,7 @@ Unfold turns the approved Stories of a refined prototype into an amount for the 
 3. Surcharges, such as project management and testing with the client, are a share of the building hours. Fixed hours, such as going live, are added once.
 4. The hours times the hourly rate make the amount. A budget never moves the hours; the estimate only says how far it is over.
 
-A Story that waits for an important question stays outside the expected amount and inside the high one. Answering the question moves it in and can narrow the range.
+A Story that waits for an important question stays outside the expected amount and inside the high one. Answering the question moves it in and can narrow the range. Groundwork, such as setting up, hosting and signing in, is the exception: it is always needed, so it counts also while it is unclear.
 
 ## What the range means
 
@@ -26,6 +26,12 @@ The range is meant to hold about eight in ten comparable projects. It has two pa
 Hours a developer gave are usually closer than hours from kind and size. The estimate says how many Stories nobody confirmed yet.
 
 The number of acceptance criteria is only a check. How many there are depends on who or what wrote them, so they never set the hours.
+
+## Make the range smaller
+
+The estimate names what helps most: up to three open questions in the order to answer them, and up to five Stories whose hours a developer had best confirm first, each with how much closer low and high come. The figures assume that the answer or the developer leaves the work and the hours as they are.
+
+It also points out Stories that name an outside system but count as ordinary work. Connecting to a system or writing to it usually takes longer, so a person checks the kind.
 
 ## Set how the agency estimates
 

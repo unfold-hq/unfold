@@ -156,3 +156,43 @@ test('there is no amount for the client while every Story waits for an answer', 
   assert.equal(offer(stories, made, terms()).amountCents, null);
   assert.ok(made.attention.some(one => one.code === 'every_story_open'));
 });
+
+test('groundwork such as setting up and hosting counts while it is unclear, and its question stays visible to the client', () => {
+  const stories = sheet([...twenty, story('st-20', { kind: 'foundation', clarity: 'unclear', tentative: true, openQuestions: ['Who hosts it?'] })]), made = estimate(stories, calibration, terms());
+  assert.equal(made.build.expected, 84);
+  assert.deepEqual(made.open, []);
+  assert.deepEqual(offer(stories, made, terms()).open, ['Who hosts it?']);
+});
+
+const held = (id: string, more: Partial<SheetStory>) => story(id, { tentative: true, ...more });
+const open = (id: string) => question(id, { state: 'open' });
+
+test('the questions that move the range most come first, and answering them does what was said', () => {
+  const small = held('st-20', { size: 'small', assumes: ['small'] }), large = held('st-21', { size: 'large', assumes: ['large'] }), questions = [open('small'), open('large')];
+  const { narrows, amountCents } = estimate(sheet([...twenty, small, large], { questions }), calibration, terms());
+  assert.deepEqual(narrows.questions.map(one => one.ask), ['Ask large?', 'Ask small?']);
+  const after = estimate(sheet([...twenty, small, { ...large, tentative: false }], { questions }), calibration, terms()).amountCents;
+  assert.equal(amountCents.high - amountCents.low - (after.high - after.low), narrows.questions[0]!.byCents);
+});
+
+test('a question is only credited with the Stories it frees, after the questions before it', () => {
+  const stories = [...twenty, held('st-20', { size: 'large', assumes: ['a'] }), held('st-21', { assumes: ['a', 'b'] }), held('st-22', { clarity: 'unclear', assumes: ['b'] })];
+  const { questions } = estimate(sheet(stories, { questions: [open('a'), open('b')] }), calibration, terms()).narrows;
+  assert.deepEqual(questions.map(one => one.storyIds), [['st-20'], ['st-21']]);
+});
+
+test('confirming the Stories that are named narrows the range by what was said', () => {
+  const stories = [...twenty, story('st-20', { kind: 'external-write', size: 'large' })], before = estimate(sheet(stories), calibration, terms()), confirm = before.narrows.confirm!;
+  assert.equal(confirm.storyIds[0], 'st-20');
+  assert.equal(confirm.storyIds.length, 5);
+  const given = Object.fromEntries(confirm.storyIds.map(id => [id, { hours: before.stories.find(one => one.storyId === id)!.hours.expected, version: 1, by: 'dev' }]));
+  const after = estimate(sheet(stories), calibration, terms({ given })).amountCents;
+  assert.equal(before.amountCents.high - before.amountCents.low - (after.high - after.low), confirm.byCents);
+});
+
+test('ordinary work that names an outside system is pointed out until a person gives its hours', () => {
+  const stories = sheet([story('st-1', { kind: 'logic', systems: ['Accounting'] }), story('st-2', { kind: 'external-write', systems: ['Accounting'] })]);
+  const pointed = (more = {}) => estimate(stories, calibration, terms(more)).attention.find(one => one.code === 'outside_system');
+  assert.deepEqual(pointed(), { code: 'outside_system', storyIds: ['st-1'] });
+  assert.equal(pointed({ given: { 'st-1': { hours: 6, version: 1, by: 'dev' } } }), undefined);
+});
