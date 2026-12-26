@@ -1,6 +1,7 @@
+import { alike, asideOf, gaps, pointsToDeliver } from '../../public/core/refine-scope.js';
 import { pdfText } from './pdf.ts';
 import { ModelError, type ModelPart, type ModelUse, type StructuredModel } from './model.ts';
-import { aboutText, divisionText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, factsText, outlinePrompt, outlineSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
+import { aboutText, answersText, divisionText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, factsText, outlinePrompt, outlineSchema, placingPrompt, placingSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
 import { storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story } from './types.ts';
 
 /** A kept file with its content, as the reader works on it. */
@@ -25,13 +26,6 @@ const entries = (value: unknown, most: number): Json[] => Array.isArray(value) ?
 const texts = (value: unknown, most: number, length = 600): string[] => Array.isArray(value) ? [...new Set(value.map(entry => words(entry, length)).filter(Boolean))].slice(0, most) : [];
 const among = <T extends string>(value: unknown, choices: readonly T[], otherwise: T): T => choices.includes(value as T) ? value as T : otherwise;
 const bare = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-
-/** How much two texts say the same, from 0 to 1: the share of their words they have in common. */
-export function alike(one: string, other: string): number {
-  const [first, second] = [one, other].map(text => new Set(bare(text).split(' ').filter(Boolean)));
-  const both = [...first].filter(word => second.has(word)).length;
-  return both / (first.size + second.size - both || 1);
-}
 
 /** Checks where the model says it found something: only files that exist, and only words that are really in them. */
 export class Sources {
@@ -161,6 +155,15 @@ const known = (refinement: Refinement): Known => ({
   questions: new Set(refinement.questions.map(question => question.id)), stories: new Set(refinement.stories.map(story => story.id)),
 });
 
+/** The points a model named by id or, where an endpoint does not hold it to the ids, by their name. */
+function pointsNamed(value: unknown, essence: Essence): string[] {
+  const points = pointsToDeliver(essence);
+  return [...new Set(texts(value, 40, 300).flatMap(named => (points.find(({ id }) => named === id || named.startsWith(`${id} `)) ?? points.find(({ what }) => alike(what, named) >= 0.6))?.id ?? []))];
+}
+
+/** A Story nobody wrote out yet. */
+export const blankStory = (id: string, epicId: string): Story => ({ id, epicId, title: '', role: '', want: '', soThat: '', value: { outcome: '', basis: 'assumed' }, kind: 'crud', worth: 'should', clarity: 'partly', size: 'normal', acceptance: [], outOfScope: [], covers: [], systems: [], evidence: [], assumes: [], dependsOn: [], state: 'proposed', version: 1, outdated: false, written: false, changedBy: '', approvedBy: '', workItemId: '' });
+
 /** Reads what the model wrote for one Story: lengths bounded, places checked, and only ids that exist. A value counts as the client's own only when the words were found in the context. */
 export function storyBody(entry: Json, id: string, to: Known, sources: Sources): StoryBody {
   const evidence = sources.checked(entry.evidence);
@@ -268,11 +271,10 @@ export class Refiner {
     const essence = refinement.essence!;
     const paths = files.filter(file => file.kind === 'text' && file.origin === 'prototype').map(file => file.path);
     const value = await this.ask({
-      name: 'outline', system: outlinePrompt(refinement.language), schema: outlineSchema, signal,
+      name: 'outline', system: outlinePrompt(refinement.language), schema: outlineSchema(pointsToDeliver(essence).map(point => point.id)), signal,
       parts: [{ text: [aboutText(refinement, project), essenceText(essence), questionsText(refinement.questions), factsText(refinement.facts), `Files of the prototype:\n${paths.slice(0, 600).join('\n')}`].filter(Boolean).join('\n\n') }],
       onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
     });
-    const { covers } = known(refinement);
     const toRead = new Map<string, string[]>();
     const epics: Epic[] = [];
     const stories: Story[] = [];
@@ -284,11 +286,42 @@ export class Refiner {
       for (const story of inside) {
         const id = `st-${stories.length + 1}`;
         toRead.set(id, texts(story.files, 8, 300));
-        stories.push({ id, epicId: epic.id, title: words(story.title, 200), role: '', want: '', soThat: '', value: { outcome: '', basis: 'assumed' }, kind: among(story.kind, storyKinds, 'crud'), worth: among(story.worth, storyWorths, 'should'), clarity: 'partly', size: 'normal', acceptance: [], outOfScope: [], systems: [], covers: texts(story.covers, 40, 20).filter(cover => covers.has(cover)), evidence: [], assumes: [], dependsOn: [], state: 'proposed', version: 1, outdated: false, written: false, changedBy: '', approvedBy: '', workItemId: '' });
+const title = words(story.title, 200);
+        const aside = asideOf(essence, { title }, epic);
+        stories.push({ ...blankStory(id, epic.id), title, kind: among(story.kind, storyKinds, 'crud'), worth: among(story.worth, storyWorths, 'should'), covers: pointsNamed(story.covers, essence), state: aside ? 'left_out' : 'proposed' });
       }
     }
     if (!stories.length) throw new ModelError('nothing_found', 'The model did not divide this into any work. Try again, or set a stronger model.');
-    return { epics, stories, files: toRead };
+    return { epics, stories: await this.placed(refinement, epics, stories, progress, signal), files: toRead };
+  }
+
+  /** Has the model give every point that is in no Story a place. What it leaves out stays a gap that people see. */
+  private async placed(refinement: Refinement, epics: Epic[], stories: Story[], progress: Progress, signal?: AbortSignal): Promise<Story[]> {
+    const essence = refinement.essence!;
+    const missing = gaps({ essence, stories });
+    if (!missing.length) return stories;
+    progress({ latest: '' });
+    let value: Json;
+    try {
+      value = await this.ask({
+        name: 'placing', system: placingPrompt(refinement.language), schema: placingSchema(missing.map(point => point.id), epics.map(epic => epic.id)), signal,
+        parts: [{ text: [essenceText(essence), `The whole division:\n${divisionText(epics, stories)}`, `Points without a Story:\n${missing.map(({ id, what }) => `- ${id} ${what}`).join('\n')}`].join('\n\n') }],
+        onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
+      });
+    } catch (error) {
+      if (error instanceof ModelError && ['bad_reply', 'cut_off', 'filtered'].includes(error.code)) return stories;
+      throw error;
+    }
+    const all = stories.map(story => ({ ...story, covers: [...story.covers] }));
+    for (const entry of entries(value.points, 200)) {
+      const [point] = pointsNamed([entry.point], essence);
+      if (!missing.some(({ id }) => id === point) || all.some(story => story.covers.includes(point))) continue;
+      const home = all.find(story => story.id === words(entry.story, 20) && story.state !== 'left_out');
+      const epic = epics.find(({ id }) => id === entry.epic);
+      if (home) home.covers.push(point);
+      else if (epic && words(entry.title)) all.push({ ...blankStory(`st-${all.length + 1}`, epic.id), title: words(entry.title, 200), kind: among(entry.kind, storyKinds, 'crud'), worth: among(entry.worth, storyWorths, 'should'), covers: [point] });
+    }
+    return all;
   }
 
   /** Writes the Stories of each Epic that are not written yet, several Epics at a time. `written` gets them as soon as an Epic is done; the errors of Epics that failed come back. */
@@ -298,14 +331,15 @@ export class Refiner {
     const essence = refinement.essence!;
     const open = refinement.epics.filter(epic => refinement.stories.some(story => story.epicId === epic.id && !story.written && story.state !== 'left_out'));
     const about = [aboutText(refinement, project), essenceText(essence), questionsText(refinement.questions), factsText(refinement.facts), `The whole division:\n${divisionText(refinement.epics, refinement.stories)}`].filter(Boolean).join('\n\n');
+    const points = new Map(pointsToDeliver(essence).map(({ id, what }) => [id, what]));
     const places = new Map([...essence.screens, ...essence.hidden, ...essence.setAside].map(entry => [entry.id, entry.evidence.map(place => place.path)]));
     const results = await together(open, this.settings.parallel, async epic => {
       const mine = refinement.stories.filter(story => story.epicId === epic.id && !story.written && story.state !== 'left_out');
       const paths = new Set(mine.flatMap(story => [...toRead.get(story.id) ?? [], ...story.covers.flatMap(cover => places.get(cover) ?? [])]));
       const shown = files.filter(file => file.origin === 'prototype' && [...paths].some(path => file.path === path || file.path.endsWith(`/${path}`)));
       const value = await this.ask({
-        name: 'stories', system: storiesPrompt(refinement.language), schema: storiesSchema, signal,
-        parts: [{ text: about }, { text: `${layOut(shown, Math.min(epicChars, this.settings.readChars)).text}\n\nWrite out these Stories of ${epic.id} ${epic.title}:\n${mine.map(story => `- ${story.id} ${story.title}`).join('\n')}` }],
+        name: 'stories', system: storiesPrompt(refinement.language), schema: storiesSchema(mine.map(story => story.id), refinement.questions.map(question => question.id)), signal,
+        parts: [{ text: about }, { text: `${layOut(shown, Math.min(epicChars, this.settings.readChars)).text}\n\n${answersText(refinement.questions)}\n\nWrite out these Stories of ${epic.id} ${epic.title}:\n${mine.map(story => `- ${story.id} ${story.title}${story.covers.length ? `. It delivers: ${story.covers.map(cover => points.get(cover) ?? cover).join('; ')}` : ''}`).join('\n')}` }],
         onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
       });
       const bodies = new Map(entries(value.stories, 80).flatMap(entry => {
@@ -325,7 +359,7 @@ export class Refiner {
     const sources = new Sources(files);
     const shown = files.filter(file => file.kind === 'text' && story.evidence.some(place => place.path === file.path));
     const value = await this.ask({
-      name: 'revision', system: revisionPrompt(refinement.language), schema: revisionSchema, signal,
+      name: 'revision', system: revisionPrompt(refinement.language), schema: revisionSchema([...known(refinement).covers], refinement.questions.map(question => question.id)), signal,
       parts: [{ text: [aboutText(refinement, project), refinement.essence ? essenceText(refinement.essence) : '', questionsText(refinement.questions), `The whole division:\n${divisionText(refinement.epics, refinement.stories)}`, layOut(shown, 40_000).text, `The Story ${story.id}:\n${storyText(story)}`, `<remark>\n${remark}\n</remark>`].filter(Boolean).join('\n\n') }],
       onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
     });

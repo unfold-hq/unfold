@@ -1,0 +1,34 @@
+const wordsOf = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
+
+/** How much two texts say the same, from 0 to 1: the share of their words they have in common. */
+export function alike(one, other) {
+  const [first, second] = [new Set(wordsOf(one)), new Set(wordsOf(other))];
+  const both = [...first].filter(word => second.has(word)).length;
+  return both / (first.size + second.size - both || 1);
+}
+
+const mentions = (aside, text) => {
+  const telling = wordsOf(aside).filter(word => word.length >= 5);
+  const said = new Set(wordsOf(text));
+  return alike(aside, text) >= 0.6 || (telling.length > 0 && telling.every(word => said.has(word)));
+};
+
+/** What was set aside that a text is about, or undefined. What a person put back does not count. */
+const asideNamed = (essence, text) => essence?.setAside.find(entry => !entry.keep && mentions(entry.what, text));
+
+/** The set aside point a Story is about, by its own title or by that of its Epic. */
+export const asideOf = (essence, story, epic) => asideNamed(essence, story.title) ?? asideNamed(essence, epic?.title ?? '');
+
+/** Everything in the essence a Story has to deliver: the screens and the hidden work that are not set aside, and what a person put back. */
+export function pointsToDeliver(essence) {
+  if (!essence) return [];
+  const all = [...essence.screens.map(({ id, name }) => ({ id, what: name })), ...essence.hidden.map(({ id, what }) => ({ id, what }))];
+  return [...all.filter(entry => !essence.setAside.some(aside => !aside.keep && alike(aside.what, entry.what) >= 0.5)), ...essence.setAside.filter(entry => entry.keep).map(({ id, what }) => ({ id, what }))];
+}
+
+/** What has to be delivered and is in no Story of the scope. */
+export function gaps({ essence, stories }) {
+  if (!stories.length) return [];
+  const covered = new Set(stories.filter(story => story.state !== 'left_out').flatMap(story => story.covers));
+  return pointsToDeliver(essence).filter(entry => !covered.has(entry.id));
+}

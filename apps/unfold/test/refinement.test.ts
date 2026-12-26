@@ -5,13 +5,13 @@ import { deflateRawSync } from 'node:zlib';
 import { hashPassword } from '../src/auth.ts';
 import { unpackMaterial } from '../src/refinement/files.ts';
 import { pdfText } from '../src/refinement/pdf.ts';
-import { alike } from '../src/refinement/refiner.ts';
 import { StructuredModel } from '../src/refinement/model.ts';
 import { RefinementDesk } from '../src/refinement/desk.ts';
 import { RefinementStore } from '../src/refinement/store.ts';
 import type { Refinement, StorySheet } from '../src/refinement/types.ts';
 import type { User } from '../src/types.ts';
-import { packFiles } from '../public/core/refine.js';
+import { packFiles, storiesPage } from '../public/core/refine.js';
+import { alike, gaps } from '../public/core/refine-scope.js';
 import { application, login, request } from './api-support.ts';
 import { modelStandIn, plannerAnswers } from './refiner-stand-in.ts';
 
@@ -274,4 +274,55 @@ test('texts are alike by the words they share', () => {
   assert.equal(alike('Rights per role', 'rights, per role!'), 1);
   assert(alike('Rights per role', 'Rights per region') < 0.6);
   assert.equal(alike('', ''), 0);
+});
+
+test('what no Story delivers gets a place, and what still has none is shown', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, hidden: ['Hours to the ledger', 'Certificate as a file', 'Work without a connection', 'Surcharge at night'].map(what => ({ what, why: 'It was said', evidence: [] })) });
+  model.answers.outline = () => ({ epics: [{ title: 'Planning', outcome: 'A planner runs the day', stories: [{ title: 'Visits: list of today', kind: 'crud', worth: 'must', covers: ['s-1 Visits', 'hours to the ledger'], files: [] }] }] });
+  model.answers.placing = () => ({ points: [
+    { point: 'h-2', story: '', epic: 'e-1', title: 'Certificate: made as a file', kind: 'logic', worth: 'must' },
+    { point: 'h-3', story: 'st-1', epic: 'e-1', title: 'Visits: list of today', kind: 'crud', worth: 'must' },
+    { point: 's-1', story: '', epic: 'e-1', title: 'Visits once more', kind: 'crud', worth: 'must' },
+  ] });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  await call('POST', `/${id}/write`, {});
+  const refinement = await rested(id);
+  assert.deepEqual(refinement.stories.map(story => [story.id, story.covers]), [['st-1', ['s-1', 'h-1', 'h-3']], ['st-2', ['h-2']]]);
+  assert.deepEqual(gaps(refinement).map(point => point.what), ['Surcharge at night']);
+  const asked = model.asked.find(entry => entry.name === 'placing')!;
+  assert.match(asked.text, /Points without a Story:\n- h-2 Certificate as a file\n- h-3 Work without a connection\n- h-4 Surcharge at night/);
+  assert.match(model.asked.find(entry => entry.name === 'stories')!.text, /st-1 Visits: list of today\. It delivers: Visits; Hours to the ledger; Work without a connection/);
+});
+
+test('work on what was set aside is left out in sight until a person brings it back', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.answers.essence = async asked => { const essence = await plannerAnswers.essence(asked) as { screens: object[] }; return { ...essence, screens: [...essence.screens, { name: 'Weather', does: 'Shows rain', evidence: [] }] }; };
+  model.answers.outline = async asked => { const { epics } = await plannerAnswers.outline(asked) as { epics: { stories: object[] }[] }; epics[0].stories.push({ title: 'Weather: widget on the visits', kind: 'dashboard', worth: 'must', covers: ['s-2'], files: [] }); return { epics }; };
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  await call('POST', `/${id}/write`, {});
+  const refinement = await rested(id);
+  assert.equal(refinement.failure, null);
+  assert.deepEqual(refinement.stories.map(story => [story.title, story.state, story.written]), [['Visits: list of today', 'proposed', true], ['Weather: widget on the visits', 'left_out', false], ['Ledger: hours every night', 'proposed', true]]);
+  assert.equal(model.asked.some(entry => entry.name === 'placing'), false, 'a screen that was set aside asks for no Story');
+  const page = storiesPage({ refinement, mayEdit: true, mayStart: true, open: new Set(), filter: 'all' });
+  assert.match(page, /1 story is left out, because it is about something that was set aside/);
+});
+
+test('the answers stand right before the Stories they hold for', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  await call('POST', `/${id}/questions/q-1`, { state: 'answered', answer: 'A new ledger' });
+  await call('POST', `/${id}/write`, {});
+  await rested(id);
+  assert.match(model.asked.find(entry => entry.name === 'stories')!.text, /These answers hold[^\n]*\n- q-1 Which ledger is it\? A new ledger\n- q-2 Who may change a visit\? Every planner\n\nWrite out/);
 });

@@ -19,19 +19,22 @@ export const essenceSchema = shape({
   setAside: listOf(shape({ what: text, why: text, evidence })),
   questions: listOf(shape({ ask: text, why: text, proposal: text, options: listOf(text), weight: oneOf(['high', 'normal']), evidence })),
 });
-/** The division of the work the model proposes before it writes any Story out. */
-export const outlineSchema = shape({
-  epics: listOf(shape({ title: text, outcome: text, stories: listOf(shape({ title: text, kind: oneOf(storyKinds), worth: oneOf(storyWorths), covers: listOf(text), files: listOf(text) })) })),
+const idsOf = (ids: string[]) => ids.length ? listOf(oneOf(ids)) : listOf(text);
+/** The division of the work the model proposes before it writes any Story out, with the ids of the points it may name. */
+export const outlineSchema = (points: string[]) => shape({
+  epics: listOf(shape({ title: text, outcome: text, stories: listOf(shape({ title: text, kind: oneOf(storyKinds), worth: oneOf(storyWorths), covers: idsOf(points), files: listOf(text) })) })),
 });
-const storyBody = {
+/** Where the points go that no Story delivers yet: an existing Story by its id, or a new one with an empty id. */
+export const placingSchema = (points: string[], epics: string[]) => shape({ points: listOf(shape({ point: oneOf(points), story: text, epic: oneOf(epics), title: text, kind: oneOf(storyKinds), worth: oneOf(storyWorths) })) });
+const storyBody = (questions: string[]) => ({
   title: text, role: text, want: text, soThat: text, value: shape({ outcome: text, basis: oneOf(['client', 'assumed']) }),
   kind: oneOf(storyKinds), worth: oneOf(storyWorths), clarity: oneOf(storyClarities), size: oneOf(storySizes), acceptance: listOf(text), outOfScope: listOf(text), systems: listOf(text),
-  evidence, assumes: listOf(text), dependsOn: listOf(text),
-};
+  evidence, assumes: idsOf(questions), dependsOn: listOf(text),
+});
 /** The written-out Stories of one Epic, by the ids the outline gave them. */
-export const storiesSchema = shape({ stories: listOf(shape({ id: text, ...storyBody })) });
+export const storiesSchema = (stories: string[], questions: string[]) => shape({ stories: listOf(shape({ id: oneOf(stories), ...storyBody(questions) })) });
 /** One Story rewritten after a person's remark, or the Stories it is split into, the first of which keeps its place. */
-export const revisionSchema = shape({ stories: listOf(shape({ ...storyBody, covers: listOf(text) })) });
+export const revisionSchema = (points: string[], questions: string[]) => shape({ stories: listOf(shape({ ...storyBody(questions), covers: idsOf(points) })) });
 
 const languages: Record<string, string> = { nl: 'Dutch', en: 'English', de: 'German', fr: 'French', es: 'Spanish' };
 /** The languages a Refinement can be written in, by code. */
@@ -60,7 +63,7 @@ Give:
 - core: the 3 to 7 things without which the product is worth nothing, each as a result for a person. Take them from what people said they need, not from what happens to be on a screen. Together they form one journey that works from start to end.
 - screens: every screen or large part of a screen that is really in the prototype, with what a person does there. Name the file it is in. Miss none.
 - hidden: what has to be built and no screen shows, or that the prototype only pretends. Go through all of these and name only those that apply here: signing in and rights per role, links to other systems and in which direction the data goes, bringing over existing data, mail and notices, documents such as PDFs, payments, files, calculations the prototype fakes with fixed values, what happens when something fails or two people do the same thing, history of changes, privacy and keeping periods, management of basic data, hosting and going live. Say in why how you know, from the material.
-- setAside: what the prototype shows but the first version can do without, because nobody asked for it, it was said to be for later, it is decoration, or it repeats something. Go through the screens once more for this: a part that nobody mentions in what was said, and that no core point needs, belongs here. Be strict: this is the stripping. Never put a thing here that the client called necessary. A thing stands in hidden or in setAside, never in both: what was said to be for later stands here.
+- setAside: what the prototype shows but the first version can do without, because nobody asked for it, it was said to be for later, it is decoration, or it repeats something. Go through the screens once more for this: a part that nobody mentions in what was said, and that no core point needs, belongs here. Give in what only the name of the thing, such as "Customer portal". Be strict: this is the stripping. Never put a thing here that the client called necessary. A thing stands in hidden or in setAside, never in both: what was said to be for later stands here.
 - questions: only what the material does not settle and what changes what is built or how much work it is. A contradiction between the conversations and the prototype, or between two people, is always a question, with both places as evidence. At most 12. Ask about one subject once: when the same question goes for several things, name them all in one question. weight is high for at most four, the ones that move the amount of work the most, and those come first. proposal is the answer you would choose, written so that somebody can say yes to it. options holds 1 to 3 other short answers that are really different, without the proposal. why says in one sentence what depends on it.
 - evidence: the file, by its exact path, and in quote the words copied letter for letter from it, at most 200 characters. For something said in the context, use the path and quote of that point. Leave quote empty when no words fit.`;
 
@@ -71,16 +74,27 @@ ${ground(language)}
 - A Story is one piece of work that can be delivered and shown on its own, through every layer: one screen or function with its overview and detail, one kind of data brought in from one system, or one link to a system. Something an experienced developer finishes in a day or less, at most two. Split what is larger, first the simple version and then what comes on top, and put a small wish with the Story it belongs to.
 - Build order: the project itself, its hosting and house style first, then signing in and rights, then the links and data others build on, then the rest in the order it builds on itself.
 - What no screen shows gets its own Story: a link to a system, writing to another system, mail, an import, rights. An uncertain link to a system first gets a research Story.
-- Cover every screen, every hidden point and every kept point by its id in covers. Leave out what is set aside. Use the answers to the questions.
+- Cover every screen, every hidden point and every kept point by its id in covers. A Story almost always covers something; only the project setup and hosting cover nothing.
+- What is set aside is no work, also when it has a screen. Make no Story for it.
+- What people said and the answers to the questions win over what the prototype shows.
 - title: the part, a colon, and what changes, such as "Orders: overview with filters and detail". Never a class or file name.
 - kind: foundation (project setup, sign-in, roles), connection (the first link to an outside system), sync (bringing in one kind of data), crud (lists, details and forms), logic (rules and calculations), dashboard, external-write (changing something in another system), infrastructure (hosting, pipeline, monitoring), research (finding out, in a fixed time), engine (a parser, configurator or formula engine).
 - worth: must when the core does not work without it, should when it can come a little later, could for the rest. Be honest: not everything is a must.
 - files: the paths of the prototype the writer of this Story needs to read, at most 6.`;
 
+/** The system text for giving the points that no Story delivers a place. */
+export const placingPrompt = (language: string) => `You are the most experienced product owner of a software agency. The work behind a prototype is divided into Stories, and some points are in none of them. Without a place they are forgotten.
+${ground(language)}
+- Answer once for every point in the list, with its id in point.
+- story: the id of the Story that will deliver the point, only when it fits there without making it more than two days of work. Otherwise leave it empty: then it becomes a Story of its own.
+- epic: the Epic it belongs to. title: for a Story of its own, the part, a colon, and what changes; for an existing Story, its title.
+- kind and worth: of the Story that delivers it.`;
+
 /** The system text for writing the Stories of one Epic out. */
 export const storiesPrompt = (language: string) => `You are the most experienced product owner of a software agency. You write out the Stories of one Epic, so that a developer who was not there can build them and a tester can check them.
 ${ground(language)}
-- Write exactly the Stories of the Epic you are given, with the same ids. The other Epics are there so that you do not do their work.
+- Write exactly the Stories of the Epic you are given, with the same ids. The other Epics are there so that you do not do their work. A Story does everything it is said to deliver.
+- The answers to the questions and what people said win over the prototype. When the prototype shows half an hour and the answer says a quarter, write a quarter, and never put the answer under outOfScope.
 - role, want and soThat complete the sentence "As a <role> I want <want>, so that <soThat>". soThat is what it is worth to that person, never a repetition of want. For technical work the role is whoever suffers when it is missing.
 - value.outcome: one sentence on what the client gains. basis is client only when the client said so in the context, else assumed.
 - acceptance: what a tester does and then sees, one check per entry, that two people read the same way. Take fields, statuses, filters, limits and texts from the prototype's files. Include what happens when it is empty, wrong or not allowed, and the check that rules out the cheap way out. 3 to 8 per Story, more only when the screen really holds more. Never a technical solution.
@@ -89,7 +103,7 @@ ${ground(language)}
 - clarity: clear when it can be built today, partly when a detail is missing, unclear when what has to be built is not known.
 - size: small for one small change or one field, normal for one screen or one set of rules with the usual cases, large for a new foundation, a calculation core, the first link to a system or many exceptions. Compare the Stories with each other. Never mention hours or money.
 - evidence: the file by its exact path with words copied letter for letter from it, or the point that was said with its path and quote. A Story without any place in the material needs none; do not make one up.
-- assumes: the ids of the questions whose answer this Story depends on. dependsOn: the ids of the Stories that must be done first.`;
+- assumes: the ids of the questions this Story would be written differently for when the answer were another. Most Stories have none or one. dependsOn: the ids of the Stories that must be done first.`;
 
 /** The system text for changing one Story after a remark. */
 export const revisionPrompt = (language: string) => `You are the product owner of a software agency. Somebody made a remark about one Story. Rewrite the Story so that the remark is honoured, and change nothing it does not touch.
@@ -134,3 +148,6 @@ export const divisionText = (epics: Epic[], stories: Story[]): string => epics.m
 
 /** One Story as text, for a rewrite. */
 export const storyText = (story: Story): string => JSON.stringify({ title: story.title, role: story.role, want: story.want, soThat: story.soThat, value: story.value, kind: story.kind, worth: story.worth, clarity: story.clarity, size: story.size, acceptance: story.acceptance, outOfScope: story.outOfScope, systems: story.systems, covers: story.covers, evidence: story.evidence, assumes: story.assumes, dependsOn: story.dependsOn }, null, 1);
+
+/** The answers once more, as the last thing before the Stories they hold for. */
+export const answersText = (questions: Question[]): string => questions.length ? `These answers hold, also where the prototype shows something else:\n${questions.map(question => `- ${question.id} ${question.ask} ${question.state === 'answered' ? question.answer : question.proposal}`).join('\n')}` : '';

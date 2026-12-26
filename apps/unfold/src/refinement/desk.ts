@@ -6,7 +6,7 @@ import type { User } from '../types.ts';
 import { likelyOrigin, materialLimits, unpackMaterial, type ReadyFile } from './files.ts';
 import { ModelError, type ModelUse, type StructuredModel } from './model.ts';
 import { questionsText, refinementLanguages } from './prompts.ts';
-import { Refiner, together, type Progress, type RefinerSettings, type StoryBody } from './refiner.ts';
+import { blankStory, Refiner, together, type Progress, type RefinerSettings, type StoryBody } from './refiner.ts';
 import { sheetOf } from './sheet.ts';
 import type { RefinementStore } from './store.ts';
 import { storyClarities, storyKinds, storySizes, storyWorths, type Epic, type MaterialOrigin, type Question, type Refinement, type RefinementSummary, type RefinementWork, type Story, type StorySheet } from './types.ts';
@@ -58,7 +58,6 @@ function besideOthers(files: ReadyFile[], name: string, materials: Refinement['m
   return files.map(file => taken.has(file.path) ? { ...file, path: `${folder}/${file.path}` } : file);
 }
 
-const blankStory = (id: string, epicId: string): Story => ({ id, epicId, title: '', role: '', want: '', soThat: '', value: { outcome: '', basis: 'assumed' }, kind: 'crud', worth: 'should', clarity: 'partly', size: 'normal', acceptance: [], outOfScope: [], systems: [], covers: [], evidence: [], assumes: [], dependsOn: [], state: 'proposed', version: 1, outdated: false, written: true, changedBy: '', approvedBy: '', workItemId: '' });
 
 /**
  * Refining a prototype: material goes in, a model reads it and asks what is missing, a person answers, the model writes
@@ -350,7 +349,7 @@ export class RefinementDesk {
     if (refinement.stage !== 'stories') conflict('refinement_undivided', 'Have the work divided first.');
     const epic = this.epicOf(refinement, input.epicId);
     if (!line(input.title, 'Title', 200)) invalid('Give the Story a title.');
-    const story = { ...this.written(refinement, blankStory(nextId('st', refinement.stories), epic.id), input, user.name), version: 1 };
+    const story = { ...this.written(refinement, { ...blankStory(nextId('st', refinement.stories), epic.id), written: true }, input, user.name), version: 1 };
     const last = refinement.stories.findLastIndex(entry => entry.epicId === epic.id);
     return this.saved({ ...refinement, stories: refinement.stories.toSpliced(last < 0 ? refinement.stories.length : last + 1, 0, story) }, user.name);
   }
@@ -426,7 +425,7 @@ export class RefinementDesk {
       if (place < 0 || now.stories[place].version !== story.version) throw new ModelError('story_changed', 'Somebody changed this Story while the model was at it, so its version was left out.');
       const changed: Story = { ...now.stories[place], ...body, covers: body.covers.length || others.length ? body.covers : story.covers, version: story.version + 1, written: true, outdated: false, state: story.state === 'left_out' ? 'left_out' : 'proposed', approvedBy: '', changedBy: by };
       const added: Story[] = [];
-      for (const other of others) added.push({ ...blankStory(nextId('st', [...now.stories, ...added]), story.epicId), ...other, changedBy: by });
+      for (const other of others) added.push({ ...blankStory(nextId('st', [...now.stories, ...added]), story.epicId), written: true, ...other, changedBy: by });
       return { ...now, stories: now.stories.toSpliced(place, 1, changed, ...added) };
     });
   }

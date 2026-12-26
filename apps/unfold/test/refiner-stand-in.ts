@@ -24,6 +24,7 @@ export const plannerAnswers: StandIn['answers'] = {
     { title: 'Planning', outcome: 'A planner runs the day', stories: [{ title: 'Visits: list of today', kind: 'crud', worth: 'must', covers: ['s-1'], files: ['src/pages/Visits.tsx'] }] },
     { title: 'Ledger', outcome: 'Hours arrive by themselves', stories: [{ title: 'Ledger: hours every night', kind: 'external-write', worth: 'should', covers: ['h-1'], files: [] }] },
   ] }),
+  placing: () => ({ points: [] }),
   stories: ({ text }) => ({ stories: [...text.matchAll(/\bst-\d+\b/g)].map(([id]) => id).filter((id, index, all) => all.indexOf(id) === index).map(id => story(id, id === 'st-1' ? 'Visits: list of today' : 'Ledger: hours every night')) }),
   revision: () => ({ stories: [{ ...story('', 'Visits: list with a filter'), covers: ['s-1'] }] }),
 };
@@ -41,7 +42,7 @@ export async function modelStandIn({ pause = 0 } = {}): Promise<StandIn> {
     const parts = body.messages[1].content as Json[];
     if (world.refuseFiles && parts.some(part => part.type === 'file')) return refuse(400, 'Unknown part type: file');
     const system = body.messages[0].content as string;
-    const name = body.response_format?.json_schema.name ?? Object.keys(plannerAnswers).find(key => ({ facts: /one piece of the context/, essence: /strip it down/, outline: /You divide the work/, stories: /write out the Stories/, revision: /remark about one Story/ })[key]!.test(system))!;
+    const name = body.response_format?.json_schema.name ?? Object.keys(plannerAnswers).find(key => ({ facts: /one piece of the context/, essence: /strip it down/, outline: /You divide the work/, placing: /some points are in none/, stories: /write out the Stories/, revision: /remark about one Story/ })[key]!.test(system))!;
     const asked = { name, system, text: parts.filter(part => part.type === 'text').map(part => part.text).join('\n'), schema: Boolean(body.response_format), pictures: parts.filter(part => part.type === 'image_url').length };
     world.asked.push(asked);
     const answer = await world.answers[name](asked);
