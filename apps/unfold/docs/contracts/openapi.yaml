@@ -3402,6 +3402,143 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/client-projects/{clientProjectId}/coordination:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+    get:
+      tags: [Tasks]
+      operationId: readCoordination
+      summary: 'How the agents of a project work together'
+      description: 'Whether a coordinator is on, and the newest messages it passed on about work the person may read (ADR 0086, proposed).'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: '`{on, mayEdit, answers, demo, introduced, messages, hidden}`'
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    put:
+      tags: [Tasks]
+      operationId: switchCoordinationOn
+      summary: 'Let the agents of a project work together'
+      description: 'Acts as the person who switches it on, for 30 days. A browser session only (403 `browser_only`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode: { type: string, enum: [propose, answer], description: 'Whether an answer that is settled already is shown to a person first or sent.' }
+      responses:
+        '200':
+          description: 'The same as reading it'
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Tasks]
+      operationId: switchCoordinationOff
+      summary: 'Stop the coordinator of a project'
+      description: 'What was passed on stays. A browser session only (403 `browser_only`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: 'The same as reading it'
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/client-projects/{clientProjectId}/coordination/messages:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+    post:
+      tags: [Tasks]
+      operationId: tellEveryAgent
+      summary: 'Tell every agent of a project something'
+      description: 'A decision for the whole project, for the agents at work and for tasks that start later. 409 `coordination_off` while no coordinator is on. A browser session only (403 `browser_only`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        '201':
+          description: 'The same as reading it'
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/client-projects/{clientProjectId}/coordination/messages/{projectMessageId}:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+      - { name: projectMessageId, in: path, required: true, example: 00000000-0000-0000-0000-000000000000, schema: { type: string, pattern: '^[0-9a-f-]{36}$' } }
+    post:
+      tags: [Tasks]
+      operationId: decideCoordinationAnswer
+      summary: 'Send the answer the coordinator found, or leave the question to a person'
+      description: '409 `coordination_settled` when somebody already dealt with it. A browser session only (403 `browser_only`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [send]
+              properties:
+                send: { type: boolean }
+      responses:
+        '200':
+          description: 'The same as reading it'
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/client-projects/{clientProjectId}/files:
     parameters:
       - $ref: '#/components/parameters/ClientProjectId'

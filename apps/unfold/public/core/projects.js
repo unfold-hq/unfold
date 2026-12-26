@@ -6,6 +6,7 @@ import { workItemState } from './states.js';
 import { badge, budgetInput, button, callout, card, demoNote, disclosure, dl, emptyState, iconButton, section, skeleton, stateBadge, timeAgo } from './ui.js';
 import { linksCard, nextCard } from './project-links.js';
 import { workAudience } from './work-audience.js';
+import { coordinationSection } from './coordination-view.js';
 import { permissionCard } from './start-permission-view.js';
 import { contextAccept, contextSize } from '../ploeg.js';
 import { administrator } from './administrators.js';
@@ -124,13 +125,13 @@ function details(project, mayEdit, links) {
 }
 
 /** One project: what to do next, what every agent gets, its files and the work started from it, and beside them its code, Lists, Team and budget. */
-export function projectDetail({ detail, links = null, notices = null, error = '', uploading = false, mayStart = false, busy = '', busySince = 0 }) {
+export function projectDetail({ detail, links = null, notices = null, coordination = null, error = '', uploading = false, mayStart = false, busy = '', busySince = 0 }) {
   if (error) return callout({ tone: 'danger', title: 'Could not read this project', body: `<p>${escape(error)} <a href="#projects">All projects</a></p>` });
   if (!detail) return skeleton({ rows: 4, variant: 'text' });
   const { project, mayEdit, gives } = detail;
   const files = section({ id: 'project-files', title: 'Files', count: project.files.length || undefined, description: 'Every agent gets them as evidence, not as instructions.', body: `<div id="project-files-body">${projectFiles(project, { mayEdit, uploading })}</div>` });
   const goal = project.goal ? `<p data-private class="project-goal">${escape(project.goal)}</p>` : '';
-  return `<div class="project"><div class="project-main">${nextCard({ detail, links, mayStart }, busy, busySince)}${goal}${givesSection(project, gives, mayEdit, links)}${files}${workSection(detail)}</div><aside class="project-side" aria-label="Project details">${linksCard(project, links, mayEdit)}${permissionCard({ ...detail, notices })}${details(project, mayEdit, links)}</aside></div>`;
+  return `<div class="project"><div class="project-main">${nextCard({ detail, links, mayStart }, busy, busySince)}${goal}${givesSection(project, gives, mayEdit, links)}${files}${workSection(detail)}${coordinationSection(coordination)}</div><aside class="project-side" aria-label="Project details">${linksCard(project, links, mayEdit)}${permissionCard({ ...detail, notices })}${details(project, mayEdit, links)}</aside></div>`;
 }
 
 /** What the project form shows for a project: every field as the text a person edits. */

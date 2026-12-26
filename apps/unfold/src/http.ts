@@ -74,6 +74,11 @@ import { ChatStore } from './chat/store.ts';
 import { RunCourseService } from './run-health/course.ts';
 import { readCourseAlertSummary } from './run-health/alert-summary.ts';
 import { CourseAlerts } from './run-health/alerts.ts';
+import { Answerer } from './coordination/answerer.ts';
+import { CoordinationDesk, coordinationRoute, mayRead } from './coordination/desk.ts';
+import { approvedSources } from './coordination/approved.ts';
+import { Coordinator, coordinatorLimits } from './coordination/service.ts';
+import { CoordinationStore } from './coordination/store.ts';
 import { Corrections } from './corrections/service.ts';
 import { LookFirstService } from './review/service.ts';
 import { WordingService } from './review/wording-service.ts';
@@ -587,6 +592,16 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     corrected: async (user, workItemId, runId) => { recordWork(user, 'run.corrected', workItemId, { run: runId }); if (courseAlerts.standsOn(runId)) await courseAlerts.answer(user, workItemId, runId, 'right'); },
   });
   const mcpPerson = (id: string) => { const record = store.getUser(id); return record && lifecycle.admit({ id }) ? signedInUser(record) : undefined; };
+  const coordination = new CoordinationStore(store.db);
+  const answersFound = Boolean(askAuthority && config.litellm?.baseUrl);
+  const coordinator = new Coordinator(coordination, {
+    demo: askDemo, ploeg, secrets, user: mcpPerson,
+    project: (user, id) => { const project = trackerConnections.projects.project(id); return project && trackerConnections.reachedTenants(user).includes(project.tenant) && projectDesk.mayEdit(user, project.tenant) ? project : undefined; },
+    work: async (user, project) => { await listWork.record(user, project); return trackerConnections.projects.work(project.id, coordinatorLimits.tasks).items.map(entry => entry.workItemId); },
+    approved: project => approvedSources(refinementStore.list([project.tenant]).filter(refinement => refinement.projectId === project.id)),
+    ...(askAuthority && config.litellm?.baseUrl ? { answerer: new Answerer(askAuthority, { gatewayUrl: config.litellm.baseUrl, secrets }) } : {}),
+  });
+  const coordinationDesk = new CoordinationDesk({ store: coordination, demo: askDemo, answers: answersFound, projects: projectDesk, reads: (user, id) => mayRead(() => ploeg.detail(user, id)), name: id => store.getUser(id)?.name ?? id });
   const mcpEvents = new McpEvents(store, { jobs, settings: config.outboundEvents, tenancy: tenants, enabled: user => flags.getBooleanValue('mcp.events', false, flagContext(user)), allowsTeam: (user, team) => ploeg.allows(user, team), findUser: mcpPerson, baseUrl: config.baseUrl });
   const outbound = new OutboundEvents(store, { jobs, settings: config.outboundEvents, tenancy: tenants, enabled: tenant => flags.getBooleanValue('events.webhooks', false, { targetingKey: `tenant:${tenant}`, tenantId: tenant, mode: config.mode }), ...(config.ploeg && !ploeg.isDemo ? { ploeg, ploegTeams: config.ploeg.teams } : {}), baseUrl: config.baseUrl, calendar: config.acceptanceCalendar, demo: config.mode === 'demo', sink: (event, source, facts, at) => mcpEvents.sink(event, source, facts, at) });
   outbound.start();
@@ -1221,6 +1236,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           if (connected) { if (connected.location) res.setHeader('Location', connected.location); return json(res, connected.status, sanitize(connected.body)); }
           const permitted = await startPermissionRoute(startPermissionDesk, { method, path, user, body: () => body(req) });
           if (permitted) return json(res, permitted.status, sanitize(permitted.body));
+          const coordinated = await coordinationRoute(coordinationDesk, { method, path, user, body: () => body(req) });
+          if (coordinated) return json(res, coordinated.status, sanitize(coordinated.body));
           const answer = await clientProjectRoute(projectDesk, { method, path, query: url.searchParams, user, body: () => body(req), upload: limit => upload(req, limit, 'project_file_too_large') });
           if ('file' in answer) return sendDownload(res, answer.file);
           if (answer.location) res.setHeader('Location', answer.location);
@@ -1902,5 +1919,5 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   server.headersTimeout = 10000;
   server.on('close', () => notifications.stop());
   server.keepAliveTimeout = keepAliveTimeoutMs;
-  return { server, cards, backups, tripwire, courseAlerts, corrections, closeStreams: () => { for (const stream of streams) stream.end(); streams.clear(); mcp?.close(); }, stopInsight: () => { refinements.close(); jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); courseAlerts.stop(); corrections.stop(); outbound.stop(); mcpEvents.stop(); billing.stop(); }, reports };
+  return { server, cards, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams: () => { for (const stream of streams) stream.end(); streams.clear(); mcp?.close(); }, stopInsight: () => { refinements.close(); jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); courseAlerts.stop(); corrections.stop(); coordinator.stop(); outbound.stop(); mcpEvents.stop(); billing.stop(); }, reports };
 }

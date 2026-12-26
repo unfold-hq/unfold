@@ -1,3 +1,4 @@
+import { fromCoordinator } from './coordination/words.ts';
 import type { PloegDetail, PloegQuestion } from './ploeg.ts';
 import { plainRedactedText } from './redaction.ts';
 
@@ -64,7 +65,7 @@ export function personNotes(briefing: unknown): PersonNote[] {
 const clip = (text: string, room: number) => text.length > room ? `${text.slice(0, room - 1)}…` : text;
 
 type Asked = Pick<PloegQuestion, 'to' | 'text' | 'answer' | 'answeredBy'>;
-const answered = (questions: readonly Asked[]) => questions.filter(question => question.to === 'person' && question.answer && people.has(question.answeredBy ?? '')).toReversed();
+const answered = (questions: readonly Asked[]) => questions.filter(question => question.to === 'person' && question.answer && people.has(question.answeredBy ?? '') && !fromCoordinator(question.answer)).toReversed();
 
 /** Everything a person asked for after the task was written, newest first and one line each: their notes, then their answers to an agent's question. */
 export function askedSince(notes: readonly PersonNote[], questions: readonly Asked[] = []): string[] {
@@ -119,7 +120,7 @@ export class PersonNotesReader {
     const told = newest ? await this.toldTo(newest.id, newest.state === 'finished') : [];
     const readUntil = newest && told ? Date.parse(newest.startedAt!) : 0;
     const waiting = this.waiting(detail.item.id).filter(note => Date.parse(note.at) > readUntil);
-    return withNotes(told ?? [], told ? waiting.map(note => ({ ...note, waiting: true as const })) : waiting);
+    return withNotes(told ?? [], told ? waiting.map(note => ({ ...note, waiting: true as const })) : waiting).filter(note => !fromCoordinator(note.text));
   }
 
   private waiting(workItemId: string): PersonNote[] { return (this.sent.get(workItemId) ?? []).filter(note => Date.parse(note.at) > this.now() - personNoteLimits.waitingMs); }

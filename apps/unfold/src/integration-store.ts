@@ -1,3 +1,4 @@
+import { coordinationTables } from './coordination/store.ts';
 import { createHash, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { AppConfig, User } from './types.ts';
@@ -38,6 +39,7 @@ const tables = `
   CREATE TABLE IF NOT EXISTS client_project_files (id TEXT PRIMARY KEY, client_project_id TEXT NOT NULL REFERENCES client_projects(id), name TEXT NOT NULL, bytes INTEGER NOT NULL, sha256 TEXT NOT NULL, content BLOB NOT NULL, added_at TEXT NOT NULL, added_by TEXT NOT NULL, UNIQUE (client_project_id, name));
   CREATE TABLE IF NOT EXISTS client_project_work (work_item_id TEXT PRIMARY KEY, client_project_id TEXT NOT NULL REFERENCES client_projects(id), started_at TEXT NOT NULL, started_by TEXT NOT NULL, list TEXT NOT NULL DEFAULT '');
   CREATE INDEX IF NOT EXISTS client_project_work_project ON client_project_work(client_project_id, started_at);
+  ${coordinationTables}
   CREATE TABLE IF NOT EXISTS start_permissions (client_project_id TEXT NOT NULL, user_id TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (client_project_id, user_id));
 `;
 const sourcesTable = 'CREATE TABLE tracker_connection_sources (id TEXT PRIMARY KEY, connection_id TEXT NOT NULL, tenant TEXT NOT NULL, client TEXT, client_project_id TEXT REFERENCES client_projects(id), created_at TEXT NOT NULL, body TEXT NOT NULL)';
@@ -257,7 +259,7 @@ export class ClientProjects {
   /** Removes a Client Project with its files, its start permissions and its list of started work. The Work Items themselves stay in Ploeg. */
   remove(id: string): void {
     transaction(this.db, () => {
-      for (const table of ['client_project_files', 'client_project_work', 'start_permissions']) this.db.prepare(`DELETE FROM ${table} WHERE client_project_id=?`).run(id);
+      for (const table of ['client_project_files', 'client_project_work', 'start_permissions', 'project_coordination', 'project_messages', 'project_told']) this.db.prepare(`DELETE FROM ${table} WHERE client_project_id=?`).run(id);
       this.db.prepare('DELETE FROM client_projects WHERE id=?').run(id);
     });
   }

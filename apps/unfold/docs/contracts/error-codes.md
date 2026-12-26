@@ -460,6 +460,12 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `list_in_project` | 409 | The List already sends its tasks to another project, and a List belongs to one. | Take it off the project the message names first, or choose another List. |
 | `list_refused` | 422 | Ploeg looked at the List and refused it, so no task in it starts an agent. The message names Ploeg's reason. | Fix what the message names in the tracker, then choose Start taking tasks on the page of the project. |
 | `project_target` | 409 | The project names its repositories, and the chosen one is not among them. | Choose one of the project's repositories, or start the work without the project. |
+| `coordination_mode` | 400 | The request does not say how the coordinator deals with an answer it found. | Send `mode` as `propose` or `answer`. |
+| `coordination_words` | 400 | What every agent has to know is empty or too long. | Write one to 1,000 characters. |
+| `coordination_decision` | 400 | The request does not say whether the answer is sent. | Send `send` as true or false. |
+| `coordination_off` | 409 | The project has no coordinator that is switched on. | Switch it on on the page of the project first. |
+| `coordination_message` | 404 | The project has no such message, or it is about work you may not read. | Reload the project. |
+| `coordination_settled` | 409 | Somebody already sent this answer or left the question to a person. | Reload the project. |
 | `start_permission_invalid` | 400 | A limit of the permission is missing or outside what Unfold allows. | Correct the number or the day the message names. |
 | `start_permission_unavailable` | 409 | The project cannot let AI clients start work yet. | Do what the message asks for on the project first. |
 | `start_permission_changed` | 409 | The text you agreed to is not what Unfold would store: the project changed meanwhile. | Open it again, read what you allow, then agree. |
