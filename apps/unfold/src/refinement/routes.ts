@@ -56,7 +56,8 @@ const routes: [RegExp, Partial<Record<string, Handler>>][] = [
   [/^\/api\/refinements\/([^/]+)\/stories\/([^/]+)\/work$/, { POST: async (desk, { user, body }, [id, story]) => changed(desk.started(user, id, story, await body())) }],
 ];
 
-const decoded = (part: string) => { try { return decodeURIComponent(part); } catch { return part; } };
+/** A part of an address as it was meant, or as it stands when it is no valid encoding. */
+export const decoded = (part: string) => { try { return decodeURIComponent(part); } catch { return part; } };
 
 /** Serves the refinement routes. A refusal is thrown with its status and code. */
 export async function refinementRoute(desk: RefinementDesk, request: RefinementRequest): Promise<RefinementAnswer> {
