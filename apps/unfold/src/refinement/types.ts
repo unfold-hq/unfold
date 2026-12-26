@@ -60,7 +60,7 @@ export type Story = {
 /** Where a Refinement is, in the order a person goes through it. */
 export type RefinementStage = 'material' | 'questions' | 'stories';
 /** What the model is doing now: how many parts are done out of how many, the last thing it wrote down with the few before it in `trail`, and how often it went on by itself after Unfold restarted. */
-export type RefinementWork = { kind: 'read' | 'write' | 'revise'; startedAt: string; done: number; of: number; step: string; latest: string; storyId: string; restarts?: number; trail?: string[] };
+export type RefinementWork = { kind: 'read' | 'write' | 'revise'; startedAt: string; done: number; of: number; step: string; latest: string; storyId: string; restarts?: number; trail?: string[]; waiting?: { code: string; until: string } };
 /** Why the last piece of model work stopped, in words a person can act on. */
 export type RefinementFailure = { kind: RefinementWork['kind']; code: string; message: string; at: string; kept?: number };
 /** What the model calls of a Refinement used, as the gateway counted it, and how long the model work took. */

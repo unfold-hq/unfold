@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { alike, asideOf, gaps, pointsToDeliver, quotePlace } from '../../public/core/refine-scope.js';
 import { pdfText } from './pdf.ts';
-import { ModelError, type ModelPart, type ModelUse, type StructuredModel } from './model.ts';
+import { ModelError, type ModelPart, type ModelUse, type ModelWait, type StructuredModel } from './model.ts';
 import { aboutText, answersText, divisionText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, joiningPrompt, joiningSchema, mergingPrompt, mergingSchema, storiesText, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
 import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story } from './types.ts';
 
@@ -10,6 +10,8 @@ export type Unfilled = { what: string; usedBy: string; check: string } & ({ stor
 /** A kept file with its content, as the reader works on it. */
 export type SourceFile = { path: string; origin: MaterialOrigin; kind: MaterialKind; mediaType: string; content: Buffer };
 /** How far a piece of model work is. `latest` is the last thing the model wrote down. */
+const worthTelling = 5_000;
+
 export type Progress = (state: { step?: string; done?: number; of?: number; latest?: string }) => void;
 /** What reading the material gives. */
 export type Reading = { facts: Fact[]; essence: Essence; questions: Question[]; heard: Heard[]; unread: SkippedMaterial[] };
@@ -237,8 +239,11 @@ export class Refiner {
   private readonly used: (use: ModelUse) => void;
 
   private readonly answers: PieceAnswers;
+  private readonly waits: (waiting: ModelWait | undefined) => void;
+  private readonly asked = new Map<symbol, ModelWait | null>();
+  private told: string | undefined;
 
-  constructor(model: Pick<StructuredModel, 'ask' | 'model'>, settings: RefinerSettings, used: (use: ModelUse) => void, answers: PieceAnswers = { get: () => undefined, keep: () => {} }) { this.model = model; this.settings = settings; this.used = used; this.answers = answers; }
+  constructor(model: Pick<StructuredModel, 'ask' | 'model'>, settings: RefinerSettings, used: (use: ModelUse) => void, answers: PieceAnswers = { get: () => undefined, keep: () => {} }, waits: (waiting: ModelWait | undefined) => void = () => {}) { this.model = model; this.settings = settings; this.used = used; this.answers = answers; this.waits = waits; }
 
   private async askOnce(question: Parameters<StructuredModel['ask']>[0]): Promise<Json> {
     const key = this.digest(question);
@@ -259,8 +264,21 @@ export class Refiner {
   }
 
   private async ask(question: Parameters<StructuredModel['ask']>[0]): Promise<Json> {
-    try { const { value, use } = await this.model.ask(question); this.used(use); return value; }
+    const turn = Symbol(question.name);
+    this.asked.set(turn, null);
+    this.tellWait();
+    try { const { value, use } = await this.model.ask({ ...question, onWait: waiting => { this.asked.set(turn, waiting); this.tellWait(); } }); this.used(use); return value; }
     catch (error) { if (error instanceof ModelError) this.used(error.use); throw error; }
+    finally { this.asked.delete(turn); this.tellWait(); }
+  }
+
+  private tellWait(): void {
+    const waits = [...this.asked.values()];
+    const first = waits.every(wait => wait) ? (waits as ModelWait[]).sort((a, b) => a.until.localeCompare(b.until))[0] : undefined;
+    const waiting = first && Date.parse(first.until) - Date.now() >= worthTelling ? first : undefined;
+    if (waiting?.until === this.told) return;
+    this.told = waiting?.until;
+    this.waits(waiting);
   }
 
   /** Reads the context piece by piece and then the prototype as a whole. A piece that could not be read is named; the rest goes on. */
