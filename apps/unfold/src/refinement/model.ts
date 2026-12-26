@@ -113,7 +113,7 @@ export class StructuredModel {
       }
       const body = await response.text().catch(() => '');
       if (response.status === 400 && way.schema && refusesSchema.test(body)) { way.schema = false; continue; }
-      if ([400, 404, 415, 422].includes(response.status) && question.parts.some(part => !('text' in part)) && refusesFiles.test(body)) throw failure('file_refused');
+      if ([400, 404, 415, 422, 500, 501].includes(response.status) && question.parts.some(part => !('text' in part)) && refusesFiles.test(body)) throw failure('file_refused');
       throw failure(gatewayFailure(response.status, body));
     }
   }

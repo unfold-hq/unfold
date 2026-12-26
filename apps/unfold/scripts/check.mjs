@@ -43,7 +43,7 @@ if (Number(process.versions.node.split('.')[0]) !== 26) failures.push('Node 26 i
 walk(root);
 const packagePath = resolve(root, 'package.json');
 const manifest = JSON.parse(readFileSync(packagePath, 'utf8'));
-const decidedRuntimeDependencies = { ws: 'docs/adrs/0036-the-agent-host-speaks-websocket-through-ws.md', 'hyparquet-writer': 'docs/adrs/0060-the-focus-cost-export-writes-parquet-through-hyparquet-writer.md', yaml: 'docs/adrs/0077-one-settings-file-becomes-the-helm-values-of-a-fresh-installation.md' };
+const decidedRuntimeDependencies = { unpdf: 'docs/adrs/0085-unfold-refines-a-prototype-with-its-own-model-key.md', ws: 'docs/adrs/0036-the-agent-host-speaks-websocket-through-ws.md', 'hyparquet-writer': 'docs/adrs/0060-the-focus-cost-export-writes-parquet-through-hyparquet-writer.md', yaml: 'docs/adrs/0077-one-settings-file-becomes-the-helm-values-of-a-fresh-installation.md' };
 for (const [name, version] of Object.entries(manifest.dependencies || {})) {
   if (!Object.hasOwn(decidedRuntimeDependencies, name)) fail(packagePath, `production npm dependency ${name} requires an architecture decision`);
   else if (!existsSync(resolve(root, decidedRuntimeDependencies[name]))) fail(packagePath, `production npm dependency ${name} names ${decidedRuntimeDependencies[name]}, which is missing`);
