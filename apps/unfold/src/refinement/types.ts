@@ -35,6 +35,9 @@ export type StoryWorth = typeof storyWorths[number];
 /** How much of a Story is known well enough to build it. */
 export const storyClarities = ['clear', 'partly', 'unclear'] as const;
 export type StoryClarity = typeof storyClarities[number];
+/** How large a Story is beside the other Stories of its Refinement. Never hours. */
+export const storySizes = ['small', 'normal', 'large'] as const;
+export type StorySize = typeof storySizes[number];
 /** Where a Story is: proposed by the model or a person, approved by a person, or left out of the scope. */
 export type StoryState = 'proposed' | 'approved' | 'left_out';
 /** What a Story gives the client, and whether the client said so or the model assumed it. */
@@ -48,7 +51,7 @@ export type Epic = { id: string; title: string; outcome: string };
  */
 export type Story = {
   id: string; epicId: string; title: string; role: string; want: string; soThat: string; value: StoryValue;
-  kind: StoryKind; worth: StoryWorth; clarity: StoryClarity; acceptance: string[]; outOfScope: string[]; systems: string[];
+  kind: StoryKind; worth: StoryWorth; clarity: StoryClarity; size: StorySize; acceptance: string[]; outOfScope: string[]; systems: string[];
   covers: string[]; evidence: Evidence[]; assumes: string[]; dependsOn: string[];
   state: StoryState; version: number; outdated: boolean; written: boolean; changedBy: string; approvedBy: string;
 };

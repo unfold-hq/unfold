@@ -9,7 +9,7 @@ import { questionsText, refinementLanguages } from './prompts.ts';
 import { Refiner, type Progress, type RefinerSettings, type StoryBody } from './refiner.ts';
 import { sheetOf } from './sheet.ts';
 import type { RefinementStore } from './store.ts';
-import { storyClarities, storyKinds, storyWorths, type Epic, type MaterialOrigin, type Question, type Refinement, type RefinementSummary, type RefinementWork, type Story, type StorySheet } from './types.ts';
+import { storyClarities, storyKinds, storySizes, storyWorths, type Epic, type MaterialOrigin, type Question, type Refinement, type RefinementSummary, type RefinementWork, type Story, type StorySheet } from './types.ts';
 
 /** Who reaches and edits which Tenant's Refinements, and what a Client Project says that every question to the model starts with. */
 export type RefinementReach = { reachedTenants(user: User): string[]; mayEdit(user: User, tenant: string): boolean; project(user: User, id: string): { tenant: string; name: string; text: string } };
@@ -39,7 +39,7 @@ const settledQuestion = (question: Question) => question.state !== 'open';
 const fields: { [Key in keyof StoryBody]?: (value: unknown, story: Story, refinement: Refinement) => StoryBody[Key] } = {
   title: value => line(value, 'Title', 200) || invalid('Give the Story a title.'),
   role: value => line(value, 'Role', 120), want: value => line(value, 'What they want', 600), soThat: value => line(value, 'Why', 600),
-  kind: value => oneOf(value, storyKinds, 'Kind'), worth: value => oneOf(value, storyWorths, 'Worth'), clarity: value => oneOf(value, storyClarities, 'Clarity'),
+  kind: value => oneOf(value, storyKinds, 'Kind'), worth: value => oneOf(value, storyWorths, 'Worth'), clarity: value => oneOf(value, storyClarities, 'Clarity'), size: value => oneOf(value, storySizes, 'Size'),
   acceptance: value => lines(value, 'Checks', 40), outOfScope: value => lines(value, 'Not included', 12), systems: value => lines(value, 'Systems', 10),
   value: (value, story) => ({ outcome: line((value as { outcome?: unknown } | null)?.outcome, 'Value', 600), basis: oneOf((value as { basis?: unknown } | null)?.basis ?? story.value.basis, ['client', 'assumed'] as const, 'Basis') }),
   covers: (value, _, refinement) => { const ids = new Set([...refinement.essence?.screens ?? [], ...refinement.essence?.hidden ?? [], ...refinement.essence?.setAside ?? []].map(entry => entry.id)); return lines(value, 'What it covers', 60).filter(id => ids.has(id)); },
@@ -47,7 +47,7 @@ const fields: { [Key in keyof StoryBody]?: (value: unknown, story: Story, refine
   dependsOn: (value, story, refinement) => lines(value, 'Stories that come first', 20).filter(id => id !== story.id && refinement.stories.some(other => other.id === id)),
 };
 
-const blankStory = (id: string, epicId: string): Story => ({ id, epicId, title: '', role: '', want: '', soThat: '', value: { outcome: '', basis: 'assumed' }, kind: 'crud', worth: 'should', clarity: 'partly', acceptance: [], outOfScope: [], systems: [], covers: [], evidence: [], assumes: [], dependsOn: [], state: 'proposed', version: 1, outdated: false, written: true, changedBy: '', approvedBy: '' });
+const blankStory = (id: string, epicId: string): Story => ({ id, epicId, title: '', role: '', want: '', soThat: '', value: { outcome: '', basis: 'assumed' }, kind: 'crud', worth: 'should', clarity: 'partly', size: 'normal', acceptance: [], outOfScope: [], systems: [], covers: [], evidence: [], assumes: [], dependsOn: [], state: 'proposed', version: 1, outdated: false, written: true, changedBy: '', approvedBy: '' });
 
 /**
  * Refining a prototype: material goes in, a model reads it and asks what is missing, a person answers, the model writes

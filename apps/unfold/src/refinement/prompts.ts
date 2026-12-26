@@ -1,5 +1,5 @@
 import type { Epic, Essence, Fact, Question, Refinement, Story } from './types.ts';
-import { storyClarities, storyKinds, storyWorths } from './types.ts';
+import { storyClarities, storyKinds, storySizes, storyWorths } from './types.ts';
 
 const text = { type: 'string' } as const;
 const listOf = (items: Record<string, unknown>) => ({ type: 'array', items });
@@ -25,7 +25,7 @@ export const outlineSchema = shape({
 });
 const storyBody = {
   title: text, role: text, want: text, soThat: text, value: shape({ outcome: text, basis: oneOf(['client', 'assumed']) }),
-  kind: oneOf(storyKinds), worth: oneOf(storyWorths), clarity: oneOf(storyClarities), acceptance: listOf(text), outOfScope: listOf(text), systems: listOf(text),
+  kind: oneOf(storyKinds), worth: oneOf(storyWorths), clarity: oneOf(storyClarities), size: oneOf(storySizes), acceptance: listOf(text), outOfScope: listOf(text), systems: listOf(text),
   evidence, assumes: listOf(text), dependsOn: listOf(text),
 };
 /** The written-out Stories of one Epic, by the ids the outline gave them. */
@@ -68,7 +68,7 @@ Give:
 export const outlinePrompt = (language: string) => `You are the most experienced product owner of a software agency. You divide the work behind a prototype into Epics and Stories that a team can estimate and build.
 ${ground(language)}
 - An Epic gives the client one result they would recognise. Its outcome says what they can do when it is finished. Usually 4 to 14 Epics.
-- A Story is one piece of work that can be delivered and shown on its own, through every layer: one screen or function with its overview and detail, one kind of data brought in from one system, or one link to a system. About 2 to 14 hours for an experienced developer, mostly 4 to 9. Split what is larger, first the simple version and then what comes on top, and put a small wish with the Story it belongs to.
+- A Story is one piece of work that can be delivered and shown on its own, through every layer: one screen or function with its overview and detail, one kind of data brought in from one system, or one link to a system. Something an experienced developer finishes in a day or less, at most two. Split what is larger, first the simple version and then what comes on top, and put a small wish with the Story it belongs to.
 - Build order: the project itself, its hosting and house style first, then signing in and rights, then the links and data others build on, then the rest in the order it builds on itself.
 - What no screen shows gets its own Story: a link to a system, writing to another system, mail, an import, rights. An uncertain link to a system first gets a research Story.
 - Cover every screen, every hidden point and every kept point by its id in covers. Leave out what is set aside. Use the answers to the questions.
@@ -87,13 +87,14 @@ ${ground(language)}
 - outOfScope: what somebody could reasonably expect here but does not get, and where it goes.
 - systems: the outside systems it touches, by name.
 - clarity: clear when it can be built today, partly when a detail is missing, unclear when what has to be built is not known.
+- size: small for one small change or one field, normal for one screen or one set of rules with the usual cases, large for a new foundation, a calculation core, the first link to a system or many exceptions. Compare the Stories with each other. Never mention hours or money.
 - evidence: the file by its exact path with words copied letter for letter from it, or the point that was said with its path and quote. A Story without any place in the material needs none; do not make one up.
 - assumes: the ids of the questions whose answer this Story depends on. dependsOn: the ids of the Stories that must be done first.`;
 
 /** The system text for changing one Story after a remark. */
 export const revisionPrompt = (language: string) => `You are the product owner of a software agency. Somebody made a remark about one Story. Rewrite the Story so that the remark is honoured, and change nothing it does not touch.
 ${ground(language)}
-- Answer with one Story. Only when the remark asks for a split, or the Story would become larger than about 14 hours, answer with 2 to 4 Stories that together do the same work; the first keeps the place of the old one.
+- Answer with one Story. Only when the remark asks for a split, or the Story would take more than two days, answer with 2 to 4 Stories that together do the same work; the first keeps the place of the old one.
 - Keep the same form: title as "the part: what changes", acceptance as checks a tester can carry out, soThat as what it is worth.
 - When the remark contradicts an answer or another Story, follow the remark. The person who made it decides.`;
 
@@ -132,4 +133,4 @@ export const aboutText = (refinement: Pick<Refinement, 'name' | 'client' | 'brie
 export const divisionText = (epics: Epic[], stories: Story[]): string => epics.map(epic => `${epic.id} ${epic.title}: ${epic.outcome}\n${stories.filter(story => story.epicId === epic.id && story.state !== 'left_out').map(story => `  - ${story.id} ${story.title} [${story.kind}, ${story.worth}; covers ${story.covers.join(', ') || 'nothing on a screen'}]`).join('\n')}`).join('\n');
 
 /** One Story as text, for a rewrite. */
-export const storyText = (story: Story): string => JSON.stringify({ title: story.title, role: story.role, want: story.want, soThat: story.soThat, value: story.value, kind: story.kind, worth: story.worth, clarity: story.clarity, acceptance: story.acceptance, outOfScope: story.outOfScope, systems: story.systems, covers: story.covers, evidence: story.evidence, assumes: story.assumes, dependsOn: story.dependsOn }, null, 1);
+export const storyText = (story: Story): string => JSON.stringify({ title: story.title, role: story.role, want: story.want, soThat: story.soThat, value: story.value, kind: story.kind, worth: story.worth, clarity: story.clarity, size: story.size, acceptance: story.acceptance, outOfScope: story.outOfScope, systems: story.systems, covers: story.covers, evidence: story.evidence, assumes: story.assumes, dependsOn: story.dependsOn }, null, 1);

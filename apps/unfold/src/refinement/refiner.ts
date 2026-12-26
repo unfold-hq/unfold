@@ -1,6 +1,6 @@
 import { ModelError, type ModelPart, type ModelUse, type StructuredModel } from './model.ts';
 import { aboutText, divisionText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, factsText, outlinePrompt, outlineSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
-import { storyClarities, storyKinds, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story } from './types.ts';
+import { storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story } from './types.ts';
 
 /** A kept file with its content, as the reader works on it. */
 export type SourceFile = { path: string; origin: MaterialOrigin; kind: MaterialKind; mediaType: string; content: Buffer };
@@ -9,7 +9,7 @@ export type Progress = (state: { step?: string; done?: number; of?: number; late
 /** What reading the material gives. */
 export type Reading = { facts: Fact[]; essence: Essence; questions: Question[]; unread: SkippedMaterial[] };
 /** What a Story says, without who decided what about it. */
-export type StoryBody = Pick<Story, 'title' | 'role' | 'want' | 'soThat' | 'value' | 'kind' | 'worth' | 'clarity' | 'acceptance' | 'outOfScope' | 'systems' | 'covers' | 'evidence' | 'assumes' | 'dependsOn'>;
+export type StoryBody = Pick<Story, 'title' | 'role' | 'want' | 'soThat' | 'value' | 'kind' | 'worth' | 'clarity' | 'size' | 'acceptance' | 'outOfScope' | 'systems' | 'covers' | 'evidence' | 'assumes' | 'dependsOn'>;
 export type RefinerSettings = { readChars: number; parallel: number };
 
 const pieceChars = 14_000;
@@ -143,7 +143,7 @@ export function storyBody(entry: Json, id: string, to: Known, sources: Sources):
   return {
     title: words(entry.title, 200), role: words(entry.role, 120), want: words(entry.want), soThat: words(entry.soThat),
     value: { outcome: words(value.outcome), basis: value.basis === 'client' && sources.fromContext(evidence) ? 'client' : 'assumed' },
-    kind: among(entry.kind, storyKinds, 'crud'), worth: among(entry.worth, storyWorths, 'should'), clarity: among(entry.clarity, storyClarities, 'partly'),
+    kind: among(entry.kind, storyKinds, 'crud'), worth: among(entry.worth, storyWorths, 'should'), clarity: among(entry.clarity, storyClarities, 'partly'), size: among(entry.size, storySizes, 'normal'),
     acceptance: texts(entry.acceptance, 40), outOfScope: texts(entry.outOfScope, 12), systems: texts(entry.systems, 10, 80), covers: texts(entry.covers, 40, 20).filter(cover => to.covers.has(cover)),
     evidence, assumes: texts(entry.assumes, 12, 20).filter(question => to.questions.has(question)), dependsOn: texts(entry.dependsOn, 20, 20).filter(story => story !== id && to.stories.has(story)),
   };
@@ -238,7 +238,7 @@ export class Refiner {
       for (const story of inside) {
         const id = `st-${stories.length + 1}`;
         toRead.set(id, texts(story.files, 8, 300));
-        stories.push({ id, epicId: epic.id, title: words(story.title, 200), role: '', want: '', soThat: '', value: { outcome: '', basis: 'assumed' }, kind: among(story.kind, storyKinds, 'crud'), worth: among(story.worth, storyWorths, 'should'), clarity: 'partly', acceptance: [], outOfScope: [], systems: [], covers: texts(story.covers, 40, 20).filter(cover => covers.has(cover)), evidence: [], assumes: [], dependsOn: [], state: 'proposed', version: 1, outdated: false, written: false, changedBy: '', approvedBy: '' });
+        stories.push({ id, epicId: epic.id, title: words(story.title, 200), role: '', want: '', soThat: '', value: { outcome: '', basis: 'assumed' }, kind: among(story.kind, storyKinds, 'crud'), worth: among(story.worth, storyWorths, 'should'), clarity: 'partly', size: 'normal', acceptance: [], outOfScope: [], systems: [], covers: texts(story.covers, 40, 20).filter(cover => covers.has(cover)), evidence: [], assumes: [], dependsOn: [], state: 'proposed', version: 1, outdated: false, written: false, changedBy: '', approvedBy: '' });
       }
     }
     if (!stories.length) throw new ModelError('nothing_found', 'The model did not divide this into any work. Try again, or set a stronger model.');
