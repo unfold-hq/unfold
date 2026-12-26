@@ -8,10 +8,10 @@ import { likelyOrigin, materialLimits, unpackMaterial, type ReadyFile } from './
 import { languageOf } from './language.ts';
 import { ModelError, type ModelUse, type StructuredModel } from './model.ts';
 import { questionsText, refinementLanguages } from './prompts.ts';
-import { blankStory, Refiner, together, type Progress, type RefinerSettings, type StoryBody, type Unfilled } from './refiner.ts';
+import { blankStory, Refiner, together, type Progress, type RefinerSettings, type StoryBody, type Unfilled, type WorkedWish } from './refiner.ts';
 import { sheetOf } from './sheet.ts';
 import type { RefinementStore } from './store.ts';
-import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Epic, type Material, type MaterialOrigin, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type Story, type StorySheet } from './types.ts';
+import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Epic, type Material, type MaterialOrigin, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type Story, type StorySheet, type Wish } from './types.ts';
 
 /** Who reaches and edits which Tenant's Refinements, and what a Client Project says that every question to the model starts with. `projectText` gives that text for work that goes on after a restart, when nobody asks. */
 export type RefinementReach = { reachedTenants(user: User): string[]; mayEdit(user: User, tenant: string): boolean; project(user: User, id: string): { tenant: string; name: string; text: string }; projectText(id: string): string };
@@ -24,6 +24,7 @@ const nameLimit = 120;
 const briefLimit = 8000;
 const remarkLimit = 2000;
 const mostRestarts = 3;
+const mostWishes = 60;
 const invalid = (message: string): never => { throw new TaskError(400, 'refinement_invalid', message); };
 const conflict = (code: string, message: string): never => { throw new TaskError(409, code, message); };
 
@@ -40,6 +41,8 @@ function lines(value: unknown, label: string, most: number): string[] {
 }
 const oneOf = <T extends string>(value: unknown, choices: readonly T[], label: string): T => choices.includes(value as T) ? value as T : invalid(`${label} must be one of ${choices.join(', ')}.`);
 const nextId = (prefix: string, taken: { id: string }[]) => `${prefix}-${taken.reduce((most, { id }) => Math.max(most, Number(id.slice(prefix.length + 1)) || 0), 0) + 1}`;
+const storyIds = ({ stories, wishes = [] }: Pick<Refinement, 'stories' | 'wishes'>): { id: string }[] => [...stories, ...wishes.flatMap(wish => wish.stories)];
+const epicIds = ({ epics, wishes = [] }: Pick<Refinement, 'epics' | 'wishes'>): { id: string }[] => [...epics, ...wishes.flatMap(({ epic }) => epic ? [epic] : [])];
 const settledQuestion = (question: Question) => question.state !== 'open';
 
 const fields: { [Key in keyof StoryBody]?: (value: unknown, story: Story, refinement: Refinement) => StoryBody[Key] } = {
@@ -78,8 +81,8 @@ function stoppedText(by: 'restart' | 'person', { kind, done, of }: RefinementWor
 }
 
 /** Puts each value nobody could fill in on the Story it belongs to, or adds a Story for it in its Epic. A Story somebody approved meanwhile stays as it is. */
-function withUnfilled(stories: Story[], unfilled: Unfilled[]): Story[] {
-  const all = [...stories];
+function withUnfilled(refinement: Refinement, unfilled: Unfilled[]): Story[] {
+  const all = [...refinement.stories];
   for (const { what, usedBy, check, ...place } of unfilled) {
     const fill = { what, usedBy };
     if ('storyId' in place) {
@@ -88,7 +91,7 @@ function withUnfilled(stories: Story[], unfilled: Unfilled[]): Story[] {
       continue;
     }
     const last = all.findLastIndex(story => story.epicId === place.epicId);
-    all.splice(last < 0 ? all.length : last + 1, 0, { ...blankStory(nextId('st', all), place.epicId), title: place.title, kind: place.kind, worth: all.find(story => story.id === usedBy)?.worth ?? 'should', acceptance: [check], fills: [fill] });
+    all.splice(last < 0 ? all.length : last + 1, 0, { ...blankStory(nextId('st', [...all, ...storyIds(refinement)]), place.epicId), title: place.title, kind: place.kind, worth: all.find(story => story.id === usedBy)?.worth ?? 'should', acceptance: [check], fills: [fill] });
   }
   return all;
 }
@@ -103,6 +106,28 @@ function besideOthers(files: ReadyFile[], name: string, materials: Refinement['m
 
 
 const withoutTickets = ({ board }: Refinement): Pick<Partial<Refinement>, 'board'> => board ? { board: { ...board, tickets: [], former: [...board.former ?? [], ...board.tickets.filter(ticket => ticket.id)] } } : {};
+
+const unworked = { question: '', options: [], answer: '', epic: null, stories: [], took: [], changes: [], already: [], state: 'open' } satisfies Partial<Wish>;
+/** The wishes without what was worked out for them, for when the work is divided afresh. One about a point that is now in the division itself goes. */
+function wishesUnworked({ wishes, essence }: Refinement, { read = false } = {}): Pick<Partial<Refinement>, 'wishes'> {
+  if (!wishes) return {};
+  const kept = (wish: Wish) => !read && essence?.setAside.some(entry => entry.id === wish.asideId && entry.keep);
+  return { wishes: wishes.filter(wish => !kept(wish)).map(wish => ({ ...wish, ...unworked, asideId: read ? '' : wish.asideId })) };
+}
+
+/** Gives the Stories of a wish the ids they keep, and a new Epic its own. */
+function numbered(refinement: Refinement, wish: Wish, { stories, epic, ...said }: WorkedWish): Wish {
+  const place: Epic = 'id' in epic ? refinement.epics.find(entry => entry.id === epic.id)! : { id: nextId('e', epicIds(refinement)), ...epic };
+  const ids = new Map<string, string>(), taken = storyIds(refinement);
+  for (const { id } of stories) { const own = nextId('st', taken); taken.push({ id: own }); ids.set(id, own); }
+  const own = (id: string) => ids.get(id) ?? id;
+  return { ...wish, ...said, epic: stories.length ? place : null, stories: stories.map(({ id, body }) => ({ ...blankStory(own(id), place.id), ...body, dependsOn: body.dependsOn.map(own), written: true, changedBy: wish.by })) };
+}
+
+const withCheck = (story: Story, check: string): Story => story.acceptance.includes(check) ? story : { ...story, acceptance: [...story.acceptance, check], version: story.version + 1 };
+const withoutCheck = (story: Story, check: string): Story => story.acceptance.includes(check) ? { ...story, acceptance: story.acceptance.filter(entry => entry !== check), version: story.version + 1 } : story;
+const changedBy = (stories: Story[], changes: Wish['changes'], change: (story: Story, check: string) => Story): Story[] => stories.map(story => changes.filter(entry => entry.storyId === story.id).reduce((next, { check }) => change(next, check), story));
+const asideKept = ({ essence }: Refinement, id: string, keep: boolean): Refinement['essence'] => essence && { ...essence, setAside: essence.setAside.map(entry => entry.id === id ? { ...entry, keep } : entry) };
 
 /**
  * Refining a prototype: material goes in, a model reads it and asks what is missing, a person answers, the model writes
@@ -130,7 +155,7 @@ export class RefinementDesk {
       const restarts = (work.restarts ?? 0) + 1;
       const idle = { ...left, work: null };
       try {
-        if (restarts > mostRestarts || work.kind === 'revise') throw new Error('stays stopped');
+        if (restarts > mostRestarts || work.kind === 'revise' || work.kind === 'wish') throw new Error('stays stopped');
         const run: Run = { by: left.updatedBy, project: left.projectId ? this.reach.projectText(left.projectId) : '', restarts };
         if (work.kind === 'read') this.reading(this.readerOf(idle), idle, run); else this.writing(this.readerOf(idle), idle, run, !left.stories.length);
       } catch {
@@ -366,7 +391,7 @@ export class RefinementDesk {
     return this.start(reader, refinement, by, { kind: 'read', of: 1, step: 'context' }, async (refiner, progress, signal, current) => {
       const { facts, essence, questions, heard, unread } = await refiner.read({ ...current, brief }, this.store.files(current), project, progress, signal);
       const kept = answered.map((question, index) => ({ ...question, id: `q-${questions.length + index + 1}`, evidence: question.evidence }));
-      this.update(id, now => ({ ...now, stage: 'questions', facts, essence, heard, questions: [...questions, ...kept], unread, epics: [], stories: [], ...withoutTickets(now), readAt: this.now() }));
+      this.update(id, now => ({ ...now, stage: 'questions', facts, essence, heard, questions: [...questions, ...kept], unread, epics: [], stories: [], ...withoutTickets(now), ...wishesUnworked(now, { read: true }), readAt: this.now() }));
       this.store.dropPieces(id);
     }, restarts);
   }
@@ -413,7 +438,7 @@ export class RefinementDesk {
     const unwritten = () => this.store.get(id)!.stories.filter(story => !story.written && story.state !== 'left_out');
     const epicsToWrite = () => new Set(unwritten().map(story => story.epicId)).size;
     const step = fresh ? 'divide' : epicsToWrite() ? 'write' : 'join';
-    return this.start(reader, { ...refinement, stage: 'stories', ...(fresh ? { epics: [], stories: [], joined: false, ...withoutTickets(refinement) } : {}) }, by, { kind: 'write', of: Math.max(1, fresh ? 1 : epicsToWrite()), step }, async (refiner, progress, signal, current) => {
+    return this.start(reader, { ...refinement, stage: 'stories', ...(fresh ? { epics: [], stories: [], joined: false, ...withoutTickets(refinement), ...wishesUnworked(refinement) } : {}) }, by, { kind: 'write', of: Math.max(1, fresh ? 1 : epicsToWrite()), step }, async (refiner, progress, signal, current) => {
       const files = this.store.files(current);
       if (fresh) {
         const { epics, stories, files: plan } = await refiner.divide(current, files, project, progress, signal);
@@ -436,7 +461,7 @@ export class RefinementDesk {
       if (this.store.get(id)!.joined) return;
       progress({ step: 'join', done: 0, of: 1, latest: '' });
       const unfilled = await refiner.join(this.store.get(id)!, progress, signal);
-      this.update(id, now => ({ ...now, joined: true, stories: withUnfilled(now.stories, unfilled) }));
+      this.update(id, now => ({ ...now, joined: true, stories: withUnfilled(now, unfilled) }));
       await writeAll();
     }, restarts);
   }
@@ -467,7 +492,7 @@ export class RefinementDesk {
     if (refinement.stage !== 'stories') conflict('refinement_undivided', 'Have the work divided first.');
     const epic = this.epicOf(refinement, input.epicId);
     if (!line(input.title, 'Title', 200)) invalid('Give the Story a title.');
-    const story = { ...this.written(refinement, { ...blankStory(nextId('st', refinement.stories), epic.id), written: true }, input, user.name), version: 1 };
+    const story = { ...this.written(refinement, { ...blankStory(nextId('st', storyIds(refinement)), epic.id), written: true }, input, user.name), version: 1 };
     const last = refinement.stories.findLastIndex(entry => entry.epicId === epic.id);
     return this.saved({ ...refinement, stories: refinement.stories.toSpliced(last < 0 ? refinement.stories.length : last + 1, 0, story) }, user.name);
   }
@@ -502,7 +527,7 @@ export class RefinementDesk {
   addEpic(user: User, id: string, input: Record<string, unknown>): Refinement {
     const refinement = this.editable(user, id);
     if (refinement.stage !== 'stories') conflict('refinement_undivided', 'Have the work divided first.');
-    const epic: Epic = { id: nextId('e', refinement.epics), title: line(input.title, 'Title', 160) || invalid('Give the Epic a title.'), outcome: line(input.outcome, 'Outcome', 600) };
+    const epic: Epic = { id: nextId('e', epicIds(refinement)), title: line(input.title, 'Title', 160) || invalid('Give the Epic a title.'), outcome: line(input.outcome, 'Outcome', 600) };
     return this.saved({ ...refinement, epics: [...refinement.epics, epic] }, user.name);
   }
 
@@ -549,8 +574,90 @@ export class RefinementDesk {
       if (place < 0 || now.stories[place].version !== story.version) throw new ModelError('story_changed', 'Somebody changed this Story while the model was at it, so its version was left out.');
       const changed: Story = { ...now.stories[place], ...body, covers: body.covers.length || others.length ? body.covers : story.covers, version: story.version + 1, written: true, outdated: false, state: story.state === 'left_out' ? 'left_out' : 'proposed', approvedBy: '', changedBy: by };
       const added: Story[] = [];
-      for (const other of others) added.push({ ...blankStory(nextId('st', [...now.stories, ...added]), story.epicId), written: true, ...other, changedBy: by });
+      for (const other of others) added.push({ ...blankStory(nextId('st', [...storyIds(now), ...added]), story.epicId), written: true, ...other, changedBy: by });
       return { ...now, stories: now.stories.toSpliced(place, 1, changed, ...added) };
     });
+  }
+
+  private wishOf(refinement: Refinement, wishId: string): Wish { return refinement.wishes?.find(wish => wish.id === wishId) ?? (() => { throw new TaskError(404, 'refinement_wish_not_found', 'This wish is gone.'); })(); }
+
+  private withWish(refinement: Refinement, next: Wish): Refinement { return { ...refinement, wishes: refinement.wishes!.map(wish => wish.id === next.id ? next : wish) }; }
+
+  /** Takes in something the client wants on top of the scope, in words or as a point that was set aside, and has the model work out what it takes. */
+  wish(user: User, id: string, input: Record<string, unknown>): Refinement {
+    const refinement = this.editable(user, id, { idle: true });
+    if (refinement.stage !== 'stories' || !refinement.stories.length) conflict('refinement_undivided', 'Have the work divided first.');
+    const { wishes = [] } = refinement;
+    if (wishes.length >= mostWishes) conflict('refinement_wishes_full', `Unfold keeps at most ${mostWishes} wishes. Remove one first.`);
+    const asideId = line(input.asideId, 'The point', 20);
+    const aside = refinement.essence?.setAside.find(entry => entry.id === asideId);
+    if (asideId && !aside) throw new TaskError(404, 'refinement_entry_not_found', 'This is gone from the list.');
+    if (aside?.keep) conflict('refinement_wish_kept', 'This is in the first version already.');
+    if (asideId && wishes.some(wish => wish.asideId === asideId)) conflict('refinement_wish_known', 'This is among the wishes already.');
+    const ask = aside ? aside.what : line(input.ask, 'The wish', remarkLimit) || invalid('Write what the client wants first.');
+    const wish: Wish = { id: nextId('w', wishes), ask, asideId, title: '', ...unworked, by: user.name, at: this.now() };
+    return this.workingOut(user, { ...refinement, wishes: [...wishes, wish] }, wish);
+  }
+
+  /** Has the model work a wish out again, with the answer to its question when it had one. */
+  answerWish(user: User, id: string, wishId: string, input: Record<string, unknown>): Refinement {
+    const refinement = this.editable(user, id, { idle: true });
+    const wish = this.wishOf(refinement, wishId);
+    if (wish.state === 'taken') conflict('refinement_wish_taken', 'This wish is in the scope already. Take it out first.');
+    const answer = line(input.answer, 'The answer', remarkLimit);
+    if (wish.question && !answer) invalid('Write the answer first.');
+    const next = { ...wish, answer };
+    return this.workingOut(user, this.withWish(refinement, next), next);
+  }
+
+  private workingOut(user: User, refinement: Refinement, wish: Wish): Refinement {
+    const project = this.projectText(user, refinement);
+    return this.start(this.readerOf(refinement), refinement, user.name, { kind: 'wish', of: 1, step: 'wish', storyId: wish.id }, async (refiner, progress, signal, current) => {
+      const worked = await refiner.workOut(current, wish, this.store.files(current), project, progress, signal);
+      this.update(refinement.id, now => this.withWish(now, numbered(this.withWish(now, { ...wish, stories: [], epic: null }), wish, worked)));
+    });
+  }
+
+  private wishAtRest(user: User, id: string, wishId: string): { refinement: Refinement; wish: Wish } {
+    const refinement = this.editable(user, id);
+    const { work } = refinement;
+    if (work && (work.kind !== 'wish' || work.storyId === wishId)) conflict('refinement_working', 'The model is still working on this. Wait until it is done, or stop it.');
+    return { refinement, wish: this.wishOf(refinement, wishId) };
+  }
+
+  /** Takes a wish into the scope, where its Stories stand approved by whoever took it in, keeps it for later, or takes it out again. */
+  decideWish(user: User, id: string, wishId: string, input: Record<string, unknown>): Refinement {
+    const { refinement, wish } = this.wishAtRest(user, id, wishId);
+    const state = oneOf(input.state, ['open', 'taken', 'later'] as const, 'State');
+    if (state === wish.state) return refinement;
+    const next = state === 'taken' ? this.takenIn(refinement, wish, user.name) : wish.state === 'taken' ? this.takenOut(refinement, wish) : refinement;
+    return this.saved(this.withWish(next, { ...this.wishOf(next, wishId), state }), user.name);
+  }
+
+  private takenIn(refinement: Refinement, wish: Wish, by: string): Refinement {
+    const { epic, stories, changes, asideId } = wish;
+    if (!epic || !stories.length) return conflict('refinement_wish_unfinished', 'This wish is not worked out yet.');
+    const epics = refinement.epics.some(entry => entry.id === epic.id) ? refinement.epics : [...refinement.epics, epic];
+    const last = refinement.stories.findLastIndex(entry => entry.epicId === epic.id);
+    const added = stories.map((story): Story => ({ ...story, state: 'approved', approvedBy: by }));
+    const together = changedBy(refinement.stories, changes, withCheck).toSpliced(last < 0 ? refinement.stories.length : last + 1, 0, ...added);
+    return this.withWish({ ...refinement, epics, stories: together, essence: asideKept(refinement, asideId, true) }, { ...wish, stories: [], took: stories.map(story => story.id) });
+  }
+
+  private takenOut(refinement: Refinement, wish: Wish): Refinement {
+    const { epic, took, changes, asideId } = wish;
+    const mine = refinement.stories.filter(story => took.includes(story.id));
+    const begun = mine.find(story => story.workItemId || refinement.board?.tickets.some(ticket => ticket.storyId === story.id && ticket.id));
+    if (begun) conflict('refinement_wish_started', `“${begun.title}” is on its way as a ticket or as work. Leave its Stories out one by one instead.`);
+    const rest = changedBy(refinement.stories.filter(story => !took.includes(story.id)), changes, withoutCheck);
+    const emptied = epic && !rest.some(story => story.epicId === epic.id);
+    return this.withWish({ ...refinement, epics: emptied ? refinement.epics.filter(entry => entry.id !== epic.id) : refinement.epics, stories: rest, essence: asideKept(refinement, asideId, false) }, { ...wish, took: [], stories: mine.map(story => ({ ...story, state: 'proposed', approvedBy: '' })) });
+  }
+
+  /** Forgets a wish that is not in the scope. */
+  removeWish(user: User, id: string, wishId: string): Refinement {
+    const { refinement, wish } = this.wishAtRest(user, id, wishId);
+    if (wish.state === 'taken') conflict('refinement_wish_taken', 'This wish is in the scope already. Take it out first.');
+    return this.saved({ ...refinement, wishes: refinement.wishes!.filter(entry => entry.id !== wishId) }, user.name);
   }
 }

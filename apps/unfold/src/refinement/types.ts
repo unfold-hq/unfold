@@ -57,10 +57,26 @@ export type Story = {
   state: StoryState; version: number; outdated: boolean; written: boolean; changedBy: string; approvedBy: string; workItemId: string;
 };
 
+/** Where a wish is: worked out and undecided, taken into the scope, or kept for later. */
+export type WishState = 'open' | 'taken' | 'later';
+/** A check a wish adds to a Story that is there already. */
+export type WishChange = { storyId: string; check: string };
+/**
+ * Something the client asked for on top of the scope, worked out apart from it. Its `stories` have the ids they keep, but
+ * stand here and count for nothing until a person takes the wish in; then `took` names them. `epic` is an existing one or
+ * one that comes with the wish. `asideId` names the point that was set aside when the wish is about that. `question` is
+ * what has to be known first, with `options` to choose from and the `answer` a person gave. `already` names the Stories
+ * that do what is asked.
+ */
+export type Wish = {
+  id: string; ask: string; asideId: string; title: string; question: string; options: string[]; answer: string;
+  epic: Epic | null; stories: Story[]; took: string[]; changes: WishChange[]; already: string[]; state: WishState; by: string; at: string;
+};
+
 /** Where a Refinement is, in the order a person goes through it. */
 export type RefinementStage = 'material' | 'questions' | 'stories';
-/** What the model is doing now: how many parts are done out of how many, the last thing it wrote down with the few before it in `trail`, and how often it went on by itself after Unfold restarted. */
-export type RefinementWork = { kind: 'read' | 'write' | 'revise'; startedAt: string; done: number; of: number; step: string; latest: string; storyId: string; restarts?: number; trail?: string[]; waiting?: { code: string; until: string } };
+/** What the model is doing now: how many parts are done out of how many, the last thing it wrote down with the few before it in `trail`, and how often it went on by itself after Unfold restarted. `storyId` names the Story or the wish it works on. */
+export type RefinementWork = { kind: 'read' | 'write' | 'revise' | 'wish'; startedAt: string; done: number; of: number; step: string; latest: string; storyId: string; restarts?: number; trail?: string[]; waiting?: { code: string; until: string } };
 /** Why the last piece of model work stopped, in words a person can act on. */
 export type RefinementFailure = { kind: RefinementWork['kind']; code: string; message: string; at: string; kept?: number };
 /** What the model calls of a Refinement used, as the gateway counted it, and how long the model work took. */
@@ -81,16 +97,18 @@ export type Refinement = {
   stage: RefinementStage; work: RefinementWork | null; failure: RefinementFailure | null;
   materials: Material[]; skipped: SkippedMaterial[]; unread: SkippedMaterial[];
   facts: Fact[]; essence: Essence | null; questions: Question[]; epics: Epic[]; stories: Story[];
-  readAt: string; model: string; reader?: string; sameAs?: string; languageFrom?: 'material' | 'person'; joined?: boolean; heard?: Heard[]; board?: Board; use: RefinementUse; example: boolean;
+  readAt: string; model: string; reader?: string; sameAs?: string; languageFrom?: 'material' | 'person'; joined?: boolean; heard?: Heard[]; board?: Board; wishes?: Wish[]; use: RefinementUse; example: boolean;
   createdAt: string; createdBy: string; updatedAt: string; updatedBy: string;
 };
 
 /** A Story as an estimate reads it. `tentative` says it hangs on a question that may change what has to be built, so its hours stay outside the total. */
 export type SheetStory = Story & { tentative: boolean; openQuestions: string[] };
+/** A wish that is worked out and not in the scope, as an estimate reads it. `why` says why it was set aside, when it was. */
+export type SheetWish = Pick<Wish, 'id' | 'title' | 'state' | 'changes'> & { why: string; epic: Epic; stories: SheetStory[] };
 /** What an estimate reads: the approved Stories in build order with their Epics, and the answers they stand on. `waiting` counts the Stories nobody approved or left out yet. */
 export type StorySheet = {
   refinement: Pick<Refinement, 'id' | 'name' | 'client' | 'language' | 'projectId' | 'updatedAt'>;
-  essence: Essence | null; epics: Epic[]; stories: SheetStory[]; questions: Question[]; heard: Heard[]; waiting: number;
+  essence: Essence | null; epics: Epic[]; stories: SheetStory[]; questions: Question[]; heard: Heard[]; waiting: number; wishes: SheetWish[];
 };
 /** A model a person can choose to read with, and where the material goes then. */
 export type Reader = { name: string; goesTo: string };

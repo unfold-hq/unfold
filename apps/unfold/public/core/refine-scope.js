@@ -49,9 +49,11 @@ export function quotePlace(text, quote) {
 
 /** The Refinement with the titles of its Stories and Epics where a text names them by their number, which a reader does not know. */
 export function titled(refinement) {
-  const titles = new Map([...refinement.epics, ...refinement.stories].map(entry => [entry.id, entry.title]));
+  const titles = new Map([...refinement.epics, ...refinement.stories, ...(refinement.wishes ?? []).flatMap(wish => wish.stories)].map(entry => [entry.id, entry.title]));
   const named = text => text.replace(/\b(?:st|e)-\d+\b/g, id => titles.has(id) ? `“${titles.get(id)}”` : id);
-  return { ...refinement, stories: refinement.stories.map(story => ({ ...story, title: named(story.title), role: named(story.role), want: named(story.want), soThat: named(story.soThat), value: { ...story.value, outcome: named(story.value.outcome) }, acceptance: story.acceptance.map(named), outOfScope: story.outOfScope.map(named) })) };
+  const spoken = story => ({ ...story, title: named(story.title), role: named(story.role), want: named(story.want), soThat: named(story.soThat), value: { ...story.value, outcome: named(story.value.outcome) }, acceptance: story.acceptance.map(named), outOfScope: story.outOfScope.map(named) });
+  const { wishes } = refinement;
+  return { ...refinement, stories: refinement.stories.map(spoken), ...(wishes ? { wishes: wishes.map(wish => ({ ...wish, title: named(wish.title), question: named(wish.question), options: wish.options.map(named), stories: wish.stories.map(spoken), changes: wish.changes.map(change => ({ ...change, check: named(change.check) })) })) } : {}) };
 }
 
 /** What each Story waits on directly, in the order of `ordered`: a Story that another one it waits on waits for already is left out, and so is one that is not in `ordered` or stands later. */

@@ -7,6 +7,7 @@ import { escape } from './dom.js';
 import { icon } from './icons.js';
 import { count as number, dateTime, listed, plural } from './format.js';
 import { badge, button, callout, card, disclosure, emptyState, iconButton, listRow, section, segmented, skeleton, timeAgo } from './ui.js';
+import { wishAbout, wishSection } from './refine-wishes.js';
 import { elapsedTag } from './elapsed.js';
 
 export const kindNames = { foundation: 'Foundation', connection: 'Connection', sync: 'Data sync', crud: 'Screens', logic: 'Rules', dashboard: 'Dashboard', 'external-write': 'Writes elsewhere', infrastructure: 'Infrastructure', research: 'Find out first', engine: 'Engine' };
@@ -71,7 +72,7 @@ export function refineList({ refinements, reads, error, sending, mayStart }) {
 /** The steps, with the one a person looks at marked. Comparing is one only when several models read the material. */
 export const stepLinks = (refinement, current, runs = []) => segmented({ label: 'Steps', items: steps.filter(([id]) => id !== 'compare' || runs.length > 1).map(([id, label], index) => ({ id, label: id === 'compare' ? label : `${index + 1}. ${label}`, href: `#refine/${refinement.id}/${id}`, selected: id === current, count: id === 'material' ? refinement.materials.length || null : id === 'questions' ? openQuestions(refinement).length || null : id === 'stories' ? inScope(refinement).length || null : null })) });
 
-const stepTexts = { context: 'Reading what was said', parts: 'Reading the prototype in parts', prototype: 'Reading the prototype', divide: 'Dividing the work into epics and stories', merge: 'Joining what was cut too small', write: 'Writing the stories', join: 'Checking that everything the stories use is filled in somewhere', revise: 'Changing the story', refresh: 'Bringing the stories up to date' };
+const stepTexts = { context: 'Reading what was said', parts: 'Reading the prototype in parts', prototype: 'Reading the prototype', divide: 'Dividing the work into epics and stories', merge: 'Joining what was cut too small', write: 'Writing the stories', join: 'Checking that everything the stories use is filled in somewhere', revise: 'Changing the story', refresh: 'Bringing the stories up to date', wish: 'Working out what the wish takes' };
 const unitOf = { context: 'pieces read', parts: 'pieces read', write: 'epics written', refresh: 'stories done' };
 
 const waitTexts = { provider_error: 'is not answering right now', unreachable: 'cannot be reached right now', timeout: 'took too long to answer', rate_limited: 'is busy right now', budget_exceeded: 'has no room left in its budget right now', spend_limit_reached: 'has no room left in its budget right now' };
@@ -91,7 +92,7 @@ export function workNote(refinement, mayEdit, now = Date.now()) {
   return `<div class="refine-work" role="status"><span class="refine-pulse" aria-hidden="true"></span><div class="refine-work-text"><p class="refine-work-title">${stepTexts[work.step] ?? 'Working'}${far} <span class="meta" aria-hidden="true">${elapsedTag(work.startedAt)}</span></p>${waitNote(refinement, now)}${went}${work.latest || work.trail?.length ? `<ol class="refine-trail" lang="${escape(refinement.language)}" data-private>${[...work.latest ? [work.latest] : [], ...[...work.trail ?? []].reverse()].map(entry => `<li>${escape(entry)}</li>`).join('')}</ol>` : ''}${work.of > 1 ? `<progress max="${work.of}" value="${work.done}">${work.done} of ${work.of}</progress>` : ''}</div>${mayEdit ? button({ label: 'Stop', size: 'sm', action: 'refine-stop' }) : ''}</div>`;
 }
 
-const failureTitles = { read: 'Reading stopped', write: 'Writing stopped', revise: 'Not every story was changed' };
+const failureTitles = { read: 'Reading stopped', write: 'Writing stopped', revise: 'Not every story was changed', wish: 'The wish is not worked out' };
 export function failureNote(refinement, mayEdit) {
   const { failure } = refinement;
   if (!failure || refinement.work) return '';
@@ -157,6 +158,12 @@ const pointList = (entries, open) => `<ul class="refine-points">${entries.map(en
 
 const heardNames = { deadline: 'When', budget: 'Budget', worth: 'What it is worth' };
 
+function priceOf(entry, { refinement, mayEdit, reads }) {
+  const wish = wishAbout(refinement, entry.id);
+  if (wish) return button({ label: 'See what it takes', size: 'sm', variant: 'ghost', action: 'refine-wish-open', data: { id: wish.id } });
+  return mayEdit && reads && !entry.keep && refinement.stories.length ? button({ label: 'What would it take?', size: 'sm', variant: 'ghost', action: 'refine-wish-aside', data: { id: entry.id }, disabled: Boolean(refinement.work) }) : '';
+}
+
 export function questionsPage(model) {
   const { refinement, mayEdit, open } = model;
   const { essence, questions, facts } = refinement;
@@ -171,7 +178,7 @@ export function questionsPage(model) {
   const onlyLight = light > 0 && light < left.length;
   const settling = mayEdit && left.length > 1 ? button({ label: onlyLight ? `Agree with the ${plural(light, 'smaller one')}` : `Agree with all ${left.length} proposals`, size: 'sm', icon: 'check', action: 'refine-assume', data: { light: onlyLight ? '1' : '' } }) : '';
   const forClient = questions.some(question => question.state === 'for_client') ? button({ label: 'Copy the questions for the client', size: 'sm', icon: 'copy', action: 'refine-copy-questions' }) : '';
-  const aside = essence.setAside.length ? section({ id: 'refine-aside', title: 'Left out of the first version', count: essence.setAside.length, description: 'It is in the prototype, but it works without. Put back what you do want.', body: `<ul class="refine-points" ${lang}>${essence.setAside.map(entry => `<li id="${entry.id}" class="${entry.keep ? 'kept' : ''}"><p><strong>${escape(entry.what)}</strong> ${escape(entry.why)}${entry.instead && !entry.keep ? ` <span class="meta"><span lang="en">For now:</span> ${escape(entry.instead)}</span>` : ''}</p><div class="refine-point-end">${entry.keep ? badge({ tone: 'success', label: 'Put back' }) : ''}${mayEdit ? button({ label: entry.keep ? 'Leave out' : 'Put back', size: 'sm', action: 'refine-keep', data: { id: entry.id, keep: entry.keep ? '' : '1' } }) : ''}</div>${sources(`source-${entry.id}`, entry.evidence, open)}</li>`).join('')}</ul>` }) : '';
+  const aside = essence.setAside.length ? section({ id: 'refine-aside', title: 'Left out of the first version', count: essence.setAside.length, description: 'It is in the prototype, but it works without. Put back what you do want.', body: `<ul class="refine-points" ${lang}>${essence.setAside.map(entry => `<li id="${entry.id}" class="${entry.keep ? 'kept' : ''}"><p><strong>${escape(entry.what)}</strong> ${escape(entry.why)}${entry.instead && !entry.keep ? ` <span class="meta"><span lang="en">For now:</span> ${escape(entry.instead)}</span>` : ''}</p><div class="refine-point-end">${entry.keep ? badge({ tone: 'success', label: 'Put back' }) : ''}${priceOf(entry, model)}${mayEdit && !wishAbout(refinement, entry.id) ? button({ label: entry.keep ? 'Leave out' : 'Put back', size: 'sm', action: 'refine-keep', data: { id: entry.id, keep: entry.keep ? '' : '1' } }) : ''}</div>${sources(`source-${entry.id}`, entry.evidence, open)}</li>`).join('')}</ul>` }) : '';
   return `<div class="refine-essence" ${lang}><p class="refine-purpose">${escape(essence.purpose)}</p>${essence.core.length ? `<ol class="refine-core">${essence.core.map(entry => `<li>${escape(entry)}</li>`).join('')}</ol>` : ''}${heard.length ? `<dl class="refine-heard">${heard.map(entry => `<div><dt lang="en">${heardNames[entry.about]}</dt><dd>${escape(entry.says)}${entry.firm ? '' : ' <span class="meta" lang="en">Not settled yet</span>'}${evidenceList(entry.evidence)}</dd></div>`).join('')}</dl>` : ''}</div>
     <div class="refine-findings">${apart.length ? `<div class="refine-apart">${section({ id: 'refine-apart', title: 'The prototype next to what was said', count: apart.length, description: 'The prototype alone does not tell this. The stories take it in.', body: `<div ${lang}>${differenceList(apart, questions)}</div>` })}</div>` : ''}<div class="refine-asking">${questions.length ? section({ id: 'refine-questions', title: 'What we do not know yet', count: left.length || null, description: onlyLight ? `${plural(left.length - light, 'question moves', 'questions move')} the amount of work. The rest changes little, so our proposals will do.` : undefined, actions: `${forClient}${settling}`, body: `<ul class="refine-questions" ${lang}>${[...questions].sort((a, b) => placeOf(a) - placeOf(b)).map(question => questionCard(question, { ...model, apart })).join('')}</ul>` }) : ''}
     ${next}</div><div class="refine-rest">${hidden.length ? section({ id: 'refine-hidden', title: 'What no screen shows', count: hidden.length, description: 'It has to be built all the same.', body: `<div ${lang}>${pointList(hidden, open)}</div>` }) : ''}${aside}
@@ -214,8 +221,9 @@ function epicFlags(stories, refinement) {
   const state = unwritten ? badge(refinement.work?.kind === 'write' ? { tone: 'live', label: 'Being written' } : { label: `${unwritten} not written yet` }) : active.length && approved === active.length ? badge({ tone: 'success', label: 'Approved' }) : `${waiting ? badge({ tone: 'attention', label: `${waiting} ${waiting === 1 ? 'waits' : 'wait'} for an answer` }) : ''}${approved ? badge({ tone: 'success', label: `${approved} approved` }) : ''}`;
   return `${state}<span class="meta">${plural(active.length, 'story', 'stories')}</span>`;
 }
+const toRead = model => ({ ...model, mayEdit: false, mayStart: false });
 /** The open part of one Story, drawn when a person opens it. */
-export const openedStory = (id, shown) => { const model = { ...shown, refinement: titled(shown.refinement) }; const story = model.refinement.stories.find(entry => entry.id === id); return story ? storyBody(story, model) : ''; };
+export const openedStory = (id, shown) => { const model = { ...shown, refinement: titled(shown.refinement) }; const own = model.refinement.stories.find(entry => entry.id === id); const story = own ?? model.refinement.wishes?.flatMap(wish => wish.stories).find(entry => entry.id === id); return story ? storyBody(story, own ? model : toRead(model)) : ''; };
 
 export function storiesPage(shown) {
   const model = { ...shown, refinement: titled(shown.refinement) };
@@ -248,7 +256,7 @@ export function storiesPage(shown) {
     const id = `epic-${epic.id}`;
     return `<details class="refine-epic" id="${id}"${epicOpen(model, id) ? ' open' : ''}><summary><span class="refine-epic-name"><h2 id="${id}-title">${escape(epic.title)}</h2>${epic.outcome ? `<span>${escape(epic.outcome)}</span>` : ''}</span><span class="refine-story-flags">${epicFlags(mine, refinement)}</span>${icon('chevron-down')}</summary>${actions ? `<div class="refine-epic-actions">${actions}</div>` : ''}${mine.length ? `<ul class="refine-stories">${mine.map(story => storyItem(story, model)).join('')}</ul>` : '<p class="meta">No stories here yet.</p>'}</details>`;
   }).join('');
-  return `${bar}${tools}${oldNote}${gapNote}${againNote}${joinNote}<div lang="${escape(refinement.language)}">${bodies}</div>${mayEdit && !refinement.work ? `<div class="refine-end">${button({ label: 'Add an epic', size: 'sm', icon: 'plus', action: 'refine-epic' })}${approved.length ? '' : button({ label: 'Divide the work again', size: 'sm', variant: 'ghost', action: 'refine-again' })}</div>` : ''}`;
+  return `${bar}${tools}${oldNote}${gapNote}${againNote}${joinNote}<div lang="${escape(refinement.language)}">${bodies}</div>${scope.length && scope.every(story => story.written) ? wishSection(model, story => storyItem(story, toRead(model))) : ''}${mayEdit && !refinement.work ? `<div class="refine-end">${button({ label: 'Add an epic', size: 'sm', icon: 'plus', action: 'refine-epic' })}${approved.length ? '' : button({ label: 'Divide the work again', size: 'sm', variant: 'ghost', action: 'refine-again' })}</div>` : ''}`;
 }
 
 const formField = (id, label, control) => `<div class="field"><label class="field-label" for="${id}">${label}</label>${control}</div>`;

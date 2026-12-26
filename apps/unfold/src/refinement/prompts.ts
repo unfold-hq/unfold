@@ -36,6 +36,11 @@ const storyBody = (questions: string[]) => ({
   kind: oneOf(storyKinds), worth: oneOf(storyWorths), clarity: oneOf(storyClarities), size: oneOf(storySizes), acceptance: listOf(text), outOfScope: listOf(text), systems: listOf(text),
   evidence, dependsOn: listOf(text),
 });
+/** What a wish on top of the scope takes: new Stories, checks for existing ones, or one question first. */
+export const wishSchema = (points: string[], questions: string[], epics: string[], stories: string[]) => shape({
+  title: text, question: text, options: listOf(text), already: idsOf(stories), epic: oneOf([...epics, 'new']), epicTitle: text, epicOutcome: text,
+  stories: listOf(shape({ id: text, covers: idsOf(points), ...storyBody(questions) })), changes: listOf(shape({ story: oneOf(stories), check: text })),
+});
 /** The written-out Stories of one Epic, by the ids the outline gave them. */
 export const joiningSchema = (stories: string[], epics: string[]) => shape({ missing: listOf(shape({ data: text, usedBy: oneOf(stories), words: text, story: text, epic: oneOf(epics), title: text, kind: oneOf(storyKinds), check: text })) });
 export const storiesSchema = (stories: string[], questions: string[]) => shape({ stories: listOf(shape({ id: oneOf(stories), ...storyBody(questions) })) });
@@ -156,6 +161,24 @@ ${ground(language)}
 - Answer with one Story. Only when the remark asks for a split, or the Story would take more than two days, answer with 2 to 4 Stories that together do the same work; the first keeps the place of the old one.
 - Keep the same form: title as "the part: what changes", acceptance as checks a tester can carry out, soThat as what it is worth.
 - When the remark contradicts an answer or another Story, follow the remark. The person who made it decides.`;
+
+/** The system text for working out something the client wants on top of the scope. */
+export const wishPrompt = (language: string) => `You are the most experienced product owner of a software agency. The work behind a prototype is divided and written out. Now the client asks for one thing more, and wants to know what it takes. Work out only what comes on top.
+${ground(language)}
+- title: the wish in at most eight words, as the client would say it.
+- stories: 1 to 4 new Stories that together deliver the wish and nothing more. An experienced developer works on a Story for half a day to two days. One screen with its overview, detail and form is one Story; a link to another system is its own. Take the smallest form of the wish that is worth something to the client, and put the rest under outOfScope.
+- What the existing Stories already do is not work again. When they already do everything that is asked, name them in already and give no Stories.
+- changes: an existing Story that needs a small addition because of the wish, with that addition as one check a tester can carry out. When the addition is real work, it is a new Story instead. Often the list is empty.
+- question: only when the wish can mean things that differ much in work, ask the one question that decides it, give 2 to 4 answers in options, and give no Stories. In every other case choose the most likely meaning, say it in the Story, and leave question and options empty. When the question was answered already, never ask again.
+- epic: the existing Epic the new Stories belong to. Only when none fits, new, with its title and outcome in epicTitle and epicOutcome.
+- id: n-1, n-2 and so on. dependsOn: the ids of the Stories that must be done first, existing ones and new ones. covers: the point that was set aside when the wish is about it, otherwise empty.
+- role, want and soThat complete the sentence "As a <role> I want <want>, so that <soThat>". Title as "the part: what changes".
+- acceptance: what a tester does and then sees, one check per entry. Include what happens when it is empty, wrong or not allowed. 3 to 8 per Story. Never a technical solution.
+- value.outcome: one sentence on what the client gains. basis is client only when the client said so in the context, else assumed.
+- worth: how much the wish itself matters to the client's goal. Be honest: a wish that came later is seldom a must.
+- clarity: unclear when what has to be built is not known. size: small, normal or large, compared with the existing Stories. Never mention hours or money.
+- evidence: only places in the material about this wish, by exact path with words copied letter for letter. A wish nobody mentioned before has none; do not make one up.
+- Ids belong only in the fields for ids. In every sentence name another Story or Epic by its title.`;
 
 const evidenceLine = (evidence: { path: string; quote: string }[]) => evidence.map(({ path, quote }) => quote ? `${path}: "${quote}"` : path).join(' | ');
 

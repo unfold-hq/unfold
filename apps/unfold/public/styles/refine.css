@@ -317,3 +317,14 @@
 .refine-ticket-busy { position: sticky; top: calc(var(--topbar-height) + var(--space-2)); z-index: 2; box-shadow: 0 calc(-1 * var(--space-3)) 0 var(--bg-canvas); scroll-margin-top: calc(var(--topbar-height) + var(--space-2)); }
 .refine-ticket-go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .refine-ticket-go > p { margin: 0; }
+
+.refine-extra { padding-top: var(--space-4); }
+.refine-extra .refine-own { max-width: 52rem; margin-bottom: var(--space-4); }
+.refine-wish > summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-4); cursor: pointer; list-style: none; }
+.refine-wish > summary::-webkit-details-marker { display: none; }
+.refine-wish > summary:hover { background: var(--bg-hover); }
+.refine-wish .refine-own { margin-bottom: 0; }
+.refine-wish-ask { color: var(--text-muted); }
+.refine-wish-titles { margin: 0; padding-inline-start: var(--space-5); }
+.refine-wish { scroll-margin-top: calc(var(--topbar-height) + 8rem); }
+@media (max-width: 40rem) { #refine-aside .refine-points > li { grid-template-columns: minmax(0, 1fr); } }

@@ -76,6 +76,20 @@ When all Stories are written, the model reads them once more together. It looks 
 
 When you change an answer later, the Stories that lean on it are marked. **Bring them up to date** rewrites all of them at once; they need your approval again.
 
+## Answer "and what if we also want this?"
+
+Under the Stories stands **What else does the client want?** Type the wish and press **Work it out**. The model writes the 1 to 4 Stories that come on top, and names the existing Stories that get a check more. When the first version does it already, the page says so. When the wish can mean things that differ much in work, you get one question first.
+
+At each point under **Left out of the first version**, **What would it take?** does the same for that point.
+
+A wish stands apart and counts for nothing until you decide:
+
+- **Take it in** puts its Stories in the scope, approved by you. A point that was set aside is then back in the first version.
+- **Leave it for later** keeps it with what was worked out.
+- **Take it out again** undoes taking it in, until one of its Stories has a ticket or work that started.
+
+Dividing the work again, or reading everything again, keeps the wishes in their own words. Have them worked out again after that.
+
 ## After that
 
 - [What it costs](estimates.md) is in the next tab, from your own finished work.
