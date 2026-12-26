@@ -3,7 +3,7 @@ import { icon } from './icons.js';
 import { listed, plural } from './format.js';
 import { markdown } from './markdown.js';
 import { badge, button, callout, disclosure, emptyState, skeleton } from './ui.js';
-import { buildOrdered, titled } from './refine-scope.js';
+import { buildOrdered, directWaits, titled } from './refine-scope.js';
 import { ticketText, ticketTitle } from './refine-text.js';
 
 const article = word => (/^[aeiou]/i.test(word) ? 'an' : 'a');
@@ -58,14 +58,13 @@ function sameForAll({ shape, type, values, epicInTitle, open, unfolded }) {
   return `<section class="refine-ticket-part"><h2>The same on every ticket</h2>${types || first.length ? `<div class="setup-pickers">${types}${first.map(field => fieldChoice(field, values)).join('')}</div>` : ''}${rest.length ? disclosure({ id: 'tickets-fields', open: open.has('tickets-fields'), summary: `${plural(rest.length, 'other field')} of this List`, body: `<div class="setup-pickers">${rest.map(field => fieldChoice(field, values)).join('')}</div>` }) : ''}${elsewhere}<label class="refine-check"><input type="checkbox" data-tickets-epic${epicInTitle ? ' checked' : ''}><span>Put the epic in front of each title</span></label><p class="meta">Each ticket starts ${shape.status ? `as “${escape(shape.status)}”` : 'in the first status'} and nobody is assigned.</p></section>`;
 }
 
-function storyRow(story, { refinement, order, made, off, hours, epicInTitle, epics, busy }) {
+function storyRow(story, { order, waits, made, off, hours, epicInTitle, epics, busy }) {
   const ticket = made.get(story.id);
-  const chosen = id => made.has(id) || !off.has(id);
-  const before = story.dependsOn.map(id => order.find(other => other.id === id)).filter(Boolean);
-  const along = before.filter(other => chosen(other.id)), behind = before.filter(other => !chosen(other.id));
+  const along = waits.get(story.id) ?? [];
+  const behind = order.filter(other => story.dependsOn.includes(other.id) && !made.has(other.id) && off.has(other.id));
   const url = safeUrl(ticket?.url);
   const title = ticket ? ticket.title : ticketTitle(story, epicInTitle ? epics.get(story.epicId) ?? '' : '');
-  const facts = [hours[story.id] ? `${hours[story.id]} hours` : '', along.length ? `Waits on ${listed(along.map(other => `${order.indexOf(other) + 1}`))}` : '', ticket && ticket.version !== story.version ? 'The story changed after its ticket was made' : ''].filter(Boolean).join(' · ');
+  const facts = [hours[story.id] ? `${hours[story.id]} hours` : '', along.length ? `Waits on ${listed(along.map(id => `${order.findIndex(other => other.id === id) + 1}`))}` : '', ticket && ticket.version !== story.version ? 'The story changed after its ticket was made' : ''].filter(Boolean).join(' · ');
   const name = url ? `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${escape(title)}<span class="sr-only"> (opens in a new tab)</span></a>` : escape(title);
   const mark = ticket ? `<span class="refine-ticket-made">${icon('check-circle')}<span class="sr-only">Made</span></span>` : `<input type="checkbox" id="ticket-${story.id}" data-tickets-story="${story.id}"${off.has(story.id) ? '' : ' checked'}${busy ? ' disabled' : ''}>`;
   return `<li>${mark}<span class="refine-ticket-place">${order.indexOf(story) + 1}</span><span class="refine-ticket-name">${ticket ? name : `<label for="ticket-${story.id}">${name}</label>`}${facts ? `<span class="meta">${escape(facts)}</span>` : ''}${!ticket && !off.has(story.id) && behind.length ? `<span class="meta refine-ticket-behind">Waits on ${escape(listed(behind.map(other => `“${other.title}”`)))}, which gets no ticket now</span>` : ''}</span></li>`;
@@ -88,7 +87,8 @@ export function ticketsPage({ refinement: numbered, mayEdit, tickets, open }) {
   const { shape, off, hours, busy, failure, epicInTitle } = tickets;
   const epics = new Map(refinement.epics.map(epic => [epic.id, epic.title]));
   const left = toMake(refinement, off);
-  const total = tickets.of;
+  const waits = directWaits(order.filter(story => made.has(story.id) || !off.has(story.id)));
+  const { total, ready, doing } = left.length || !tickets.links?.of ? { total: tickets.of, ready: tickets.of - left.length, doing: 'Making tickets' } : { total: tickets.links.of, ready: tickets.links.set, doing: 'Setting what waits on what' };
   const place = `<p class="refine-ticket-where"><strong>${escape(shape.name)}</strong>${shape.path.length ? ` <span class="meta">${escape(shape.path.join(' › '))}</span>` : ''}${busy ? '' : button({ label: `Choose another ${placeWord(provider)}`, size: 'sm', variant: 'ghost', action: 'tickets-elsewhere' })}</p>`;
   const former = refinement.board?.former?.length ? callout({ tone: 'attention', title: `${plural(refinement.board.former.length, 'ticket')} from an earlier reading already ${refinement.board.former.length === 1 ? 'stands' : 'stand'} on the board`, body: '<p>The stories were made again after that. Look there first, so that the same work does not stand on it twice.</p>' }) : '';
   const failed = failure ? callout({ tone: 'danger', title: 'It stopped halfway', body: `<p>${escape(failure)}</p><p>What is made stays. Press the button again to go on with the rest.</p>` }) : '';
@@ -97,10 +97,10 @@ export function ticketsPage({ refinement: numbered, mayEdit, tickets, open }) {
   const hoursNote = noHours ? `<p class="meta">${noHours === left.length ? 'There is no estimate yet, so the tickets get no hours.' : `${plural(noHours, 'ticket gets', 'tickets get')} no hours.`} <a href="#refine/${refinement.id}/estimate">Go to the estimate</a></p>` : '';
   const example = left.length ? order.find(story => story.id === left[0]) : null;
   const shown = example ? disclosure({ id: 'tickets-example', open: open.has('tickets-example'), summary: 'What the first ticket says', body: `<div class="refine-ticket-text" data-private lang="${escape(refinement.language)}">${markdown(ticketText(refinement, example, `${globalThis.location?.origin ?? ''}/#refine/${refinement.id}/stories/${example.id}`))}</div>` }) : '';
-  const rows = `<section class="refine-ticket-part"><h2>${made.size ? 'Tickets' : plural(left.length, 'ticket')}</h2>${hoursNote}<ol class="refine-ticket-list" data-private lang="${escape(refinement.language)}">${order.map(story => storyRow(story, { refinement, order, made, off, hours, epicInTitle, epics, busy })).join('')}</ol>${shown}</section>`;
-  const working = busy ? `<div class="refine-work" role="status"><span class="refine-pulse" aria-hidden="true"></span><div class="refine-work-text"><p class="refine-work-title">${tickets.waiting ? `${escape(provider.label)} asks to wait a moment. Unfold goes on by itself` : left.length ? `Making tickets · ${total - left.length} of ${total}` : 'Setting what waits on what'}</p><progress max="${Math.max(1, total)}" value="${total - left.length}"></progress></div></div>` : '';
+  const rows = `<section class="refine-ticket-part"><h2>${made.size ? 'Tickets' : plural(left.length, 'ticket')}</h2><ol class="refine-ticket-list" data-private lang="${escape(refinement.language)}">${order.map(story => storyRow(story, { order, waits, made, off, hours, epicInTitle, epics, busy })).join('')}</ol>${shown}</section>`;
+  const working = busy ? `<div class="refine-work refine-ticket-busy" role="status"><span class="refine-pulse" aria-hidden="true"></span><div class="refine-work-text"><p class="refine-work-title">${tickets.waiting ? `${escape(provider.label)} asks to wait a moment. Unfold goes on by itself` : `${doing} · ${ready} of ${total}`}</p><progress max="${Math.max(1, total)}" value="${ready}"></progress></div></div>` : '';
   const missing = shape.fields.find(field => field.required && !tickets.values[field.id]);
-  const go = busy || !(left.length || tickets.unlinked) ? '' : `<div class="refine-ticket-go">${button({ label: left.length ? `Make ${plural(left.length, 'ticket')} in ${shape.name}` : 'Set what waits on what', variant: 'primary', icon: 'check', action: 'tickets-make', disabled: Boolean(missing) })}${missing ? `<p class="meta">Choose a value for ${escape(missing.name)} first.</p>` : ''}</div>`;
+  const go = busy || !(left.length || tickets.unlinked) ? '' : `<div class="refine-ticket-go">${button({ label: left.length ? `Make ${plural(left.length, 'ticket')} in ${shape.name}` : 'Set what waits on what', variant: 'primary', icon: 'check', action: 'tickets-make', disabled: Boolean(missing) })}${missing ? `<p class="meta">Choose a value for ${escape(missing.name)} first.</p>` : ''}${hoursNote}</div>`;
   const forget = made.size && !busy ? `<p class="meta">Did you remove the tickets there? ${button({ label: 'Start over', size: 'xs', variant: 'ghost', action: 'tickets-forget' })}</p>` : '';
-  return `<div class="refine-tickets">${place}${former}${done}${left.length && !busy ? sameForAll({ ...tickets, open }) : ''}${rows}${failed}${working}${go}${forget}</div>`;
+  return `<div class="refine-tickets">${place}${former}${done}${left.length && !busy ? sameForAll({ ...tickets, open }) : ''}${failed}${working}${go}${rows}${forget}</div>`;
 }

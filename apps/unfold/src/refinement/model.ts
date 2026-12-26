@@ -6,7 +6,9 @@ import type { AppConfig } from '../types.ts';
 /** What one model call is given to read: text, a picture or a PDF. */
 export type ModelPart = { text: string } | { picture: { mediaType: string; content: Buffer } } | { pdf: { name: string; content: Buffer } };
 /** One question to the model that has to come back as JSON of `schema`. */
-export type StructuredQuestion = { name: string; system: string; parts: ModelPart[]; schema: Record<string, unknown>; signal?: AbortSignal; onText?: (soFar: string) => void };
+export type StructuredQuestion = { name: string; system: string; parts: ModelPart[]; schema: Record<string, unknown>; signal?: AbortSignal; onText?: (soFar: string) => void; onWait?: (waiting: ModelWait | null) => void };
+/** Why a question waits before it is asked again, and until when. */
+export type ModelWait = { code: string; until: string };
 /** What a call used, as the gateway counted it. */
 export type ModelUse = { inputTokens: number; outputTokens: number };
 /** The JSON the model answered with, unchecked beyond being one object, and what it used. */
@@ -25,7 +27,7 @@ const reasons: Record<string, string> = {
   no_key: 'The key of the model is not set on the server. An administrator must set it.',
   key_rejected: 'The model gateway refused Unfold’s key. An administrator must check it.',
   budget_exceeded: 'The budget of Unfold’s key at the model gateway is used up for now. What is already read and written stays. Go on later today or tomorrow, or ask an administrator to raise it.',
-  spend_limit_reached: 'The spending limit at the model gateway is used up for now. What is already read and written stays. Go on later today or tomorrow, or ask an administrator to raise it.',
+  spend_limit_reached: 'A shared spending limit at the model gateway is used up for now; it is not the one of Unfold’s own key. What is already read and written stays. Go on later today or tomorrow, or ask an administrator to raise it.',
   model_unavailable: 'The model gateway does not offer the model that is set for this. An administrator must check the setting.',
   too_long: 'This is more than the model can read at once. Leave out files that do not matter, or set a model that reads more.',
   rate_limited: 'The model is busy right now. Try again in a minute.',
@@ -43,8 +45,9 @@ const refusesSchema = /response_format|json_schema|structured output|schema/i;
 const refusesFiles = /\bfile\b|pdf|document|content type|content\[|image_url|unsupported|multimodal|vision/i;
 
 /** How long Unfold waits before it asks again after a failure that passes by itself. */
-export const retryWaits: readonly number[] = [2_000, 8_000];
-const passing: Record<string, number> = { provider_error: 2, unreachable: 2, timeout: 1 };
+export const retryWaits: readonly number[] = [2_000, 8_000, 20_000, 40_000, 60_000];
+const passing: Record<string, number> = { provider_error: 5, unreachable: 5, timeout: 1 };
+const passingWithFile = 2;
 const refusedOnFile = [400, 404, 415, 422];
 const brokeOnFile = [500, 501];
 const turnsBeforeGivingUp: Record<string, number> = { budget_exceeded: 2, spend_limit_reached: 2, rate_limited: 3 };
@@ -105,7 +108,7 @@ async function streamed(response: Response, refused: (status: number, body: stri
  * Asks one model on an OpenAI-compatible `/chat/completions` endpoint for JSON of a given shape, with Unfold's own key,
  * whose budget the gateway holds. The answer is streamed, so a long one does not run into a proxy's time limit. An
  * endpoint that refuses a JSON schema gets the shape in words, one that refuses a question with a picture or a
- * PDF fails with `file_refused`, whatever words it uses, unless it names money, the key, load or length, and a reply that is not JSON is asked for once more. A busy or unreachable model is asked again after a few seconds, at most twice. A gateway sets aside what every running answer could cost, so a refusal for money waits for another question to end and counts only when none is out. A model that takes no more questions at once is treated the same, and when none is out Unfold waits as long as `retry-after` says, about a minute at most. An answer that runs out of room is asked for once more with all the room. Every caller checks the values itself: the model's words are data.
+ * PDF fails with `file_refused`, whatever words it uses, unless it names money, the key, load or length, and a reply that is not JSON is asked for once more. A failing or unreachable model is asked again up to five times in a little over two minutes, and twice when the question carries a file, so that a file it cannot take is known soon. A gateway sets aside what every running answer could cost, so a refusal for money waits for another question to end and counts only when none is out. A model that takes no more questions at once is treated the same, and when none is out Unfold waits as long as `retry-after` says, about a minute at most. An answer that runs out of room is asked for once more with all the room. Every caller checks the values itself: the model's words are data.
  */
 export class StructuredModel {
   readonly model: string;
@@ -165,23 +168,26 @@ export class StructuredModel {
             console.error(JSON.stringify({ level: 'warn', event: error.code === 'rate_limited' ? 'refiner.waits_for_turn' : 'refiner.waits_for_budget', model: this.model, question: question.name, code: error.code, asking: this.asking }));
             if (others) await this.oneDone(question.signal);
             else this.restsUntil = Date.now() + (error.code === 'rate_limited' ? Math.min(error.retryAfter || (this.waits[refusals - 1] ?? 0), longestRest) : this.waits[1] ?? 0);
-            await this.pause(Math.max(others ? this.waits[0] ?? 0 : 0, this.answered === seen ? this.restsUntil - Date.now() : 0), question.signal, spent);
+            await this.pause(Math.max(others ? this.waits[0] ?? 0 : 0, this.answered === seen ? this.restsUntil - Date.now() : 0), error.code, question, spent);
             failed -= 1;
             continue;
           }
         }
-        const lasting = error.code === 'provider_error' && brokeOnFile.includes(error.status) && question.parts.some(part => !('text' in part));
-        if (lasting && failed >= Math.min(passing.provider_error, this.waits.length)) throw new ModelError('file_refused', reasons.file_refused, { ...spent });
-        if (failed >= Math.min(passing[error.code] ?? 0, this.waits.length)) throw new ModelError(error.code, error.message, { ...spent });
+        const withFile = question.parts.some(part => !('text' in part));
+        const times = Math.min(passing[error.code] ?? 0, withFile ? passingWithFile : Infinity, this.waits.length);
+        if (withFile && error.code === 'provider_error' && brokeOnFile.includes(error.status) && failed >= times) throw new ModelError('file_refused', reasons.file_refused, { ...spent });
+        if (failed >= times) throw new ModelError(error.code, error.message, { ...spent });
         console.error(JSON.stringify({ level: 'warn', event: 'refiner.asked_again', model: this.model, question: question.name, code: error.code, attempt: failed + 2 }));
-        await this.pause(this.waits[failed], question.signal, spent);
+        await this.pause(Math.max(this.waits[failed], Math.min(error.retryAfter, longestRest)), error.code, question, spent);
       }
     }
   }
 
-  private async pause(milliseconds: number, signal: AbortSignal | undefined, spent: ModelUse): Promise<void> {
+  private async pause(milliseconds: number, code: string, { signal, onWait }: StructuredQuestion, spent: ModelUse): Promise<void> {
+    onWait?.({ code, until: new Date(Date.now() + milliseconds).toISOString() });
     try { await setTimeout(milliseconds, undefined, { signal }); }
     catch { throw new ModelError('stopped', 'You stopped this.', { ...spent }); }
+    finally { onWait?.(null); }
   }
 
   private oneDone(signal?: AbortSignal): Promise<void> {

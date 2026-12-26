@@ -74,13 +74,21 @@ export const stepLinks = (refinement, current, runs = []) => segmented({ label: 
 const stepTexts = { context: 'Reading what was said', parts: 'Reading the prototype in parts', prototype: 'Reading the prototype', divide: 'Dividing the work into epics and stories', merge: 'Joining what was cut too small', write: 'Writing the stories', join: 'Checking that everything the stories use is filled in somewhere', revise: 'Changing the story', refresh: 'Bringing the stories up to date' };
 const unitOf = { context: 'pieces read', parts: 'pieces read', write: 'epics written', refresh: 'stories done' };
 
-/** What the model does now, how far it is and the last thing it wrote down. */
-export function workNote(refinement, mayEdit) {
+const waitTexts = { provider_error: 'is not answering right now', unreachable: 'cannot be reached right now', timeout: 'took too long to answer', rate_limited: 'is busy right now', budget_exceeded: 'has no room left in its budget right now', spend_limit_reached: 'has no room left in its budget right now' };
+
+function waitNote({ reader, model, work }, now) {
+  if (!work.waiting) return '';
+  const seconds = Math.ceil((Date.parse(work.waiting.until) - now) / 1000);
+  return `<p class="refine-wait">${escape(reader || model || 'The model')} ${waitTexts[work.waiting.code] ?? waitTexts.provider_error}. Unfold tries again by itself<span aria-hidden="true">${seconds > 0 ? ` in ${plural(seconds, 'second')}` : ' now'}</span>. What is done stays.</p>`;
+}
+
+/** What the model does now, how far it is and the last thing it wrote down, and why nothing happens when it waits. */
+export function workNote(refinement, mayEdit, now = Date.now()) {
   const { work } = refinement;
   if (!work) return '';
   const far = work.of > 1 && unitOf[work.step] ? ` · ${work.done} of ${work.of} ${unitOf[work.step]}` : '';
   const went = work.restarts ? `<p class="meta">Unfold restarted in between. ${work.kind === 'read' ? 'The model goes on with what it had not read yet.' : 'The model goes on with what it had not written yet.'}</p>` : '';
-  return `<div class="refine-work" role="status"><span class="refine-pulse" aria-hidden="true"></span><div class="refine-work-text"><p class="refine-work-title">${stepTexts[work.step] ?? 'Working'}${far} <span class="meta" aria-hidden="true">${elapsedTag(work.startedAt)}</span></p>${went}${work.latest || work.trail?.length ? `<ol class="refine-trail" lang="${escape(refinement.language)}" data-private>${[...work.latest ? [work.latest] : [], ...[...work.trail ?? []].reverse()].map(entry => `<li>${escape(entry)}</li>`).join('')}</ol>` : ''}${work.of > 1 ? `<progress max="${work.of}" value="${work.done}">${work.done} of ${work.of}</progress>` : ''}</div>${mayEdit ? button({ label: 'Stop', size: 'sm', action: 'refine-stop' }) : ''}</div>`;
+  return `<div class="refine-work" role="status"><span class="refine-pulse" aria-hidden="true"></span><div class="refine-work-text"><p class="refine-work-title">${stepTexts[work.step] ?? 'Working'}${far} <span class="meta" aria-hidden="true">${elapsedTag(work.startedAt)}</span></p>${waitNote(refinement, now)}${went}${work.latest || work.trail?.length ? `<ol class="refine-trail" lang="${escape(refinement.language)}" data-private>${[...work.latest ? [work.latest] : [], ...[...work.trail ?? []].reverse()].map(entry => `<li>${escape(entry)}</li>`).join('')}</ol>` : ''}${work.of > 1 ? `<progress max="${work.of}" value="${work.done}">${work.done} of ${work.of}</progress>` : ''}</div>${mayEdit ? button({ label: 'Stop', size: 'sm', action: 'refine-stop' }) : ''}</div>`;
 }
 
 const failureTitles = { read: 'Reading stopped', write: 'Writing stopped', revise: 'Not every story was changed' };

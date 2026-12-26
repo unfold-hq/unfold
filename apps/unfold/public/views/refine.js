@@ -53,7 +53,7 @@ function renderDetail() {
 
 const tickets = ticketsStep({ page: view, path: address, visible, show: () => { if (view.refinement && currentStep() === 'tickets') renderDetail(); }, take: show });
 const render = () => view.id ? renderDetail() : renderList();
-const without = refinement => JSON.stringify(refinement && { ...refinement, work: refinement.work && { ...refinement.work, done: 0, latest: '', step: '', of: 0 }, updatedAt: '', use: null });
+const without = refinement => JSON.stringify(refinement && { ...refinement, work: refinement.work && { ...refinement.work, done: 0, latest: '', step: '', of: 0, waiting: null }, updatedAt: '', use: null });
 
 function show(refinement) {
   if (!visible(refinement.id)) return;

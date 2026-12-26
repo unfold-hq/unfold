@@ -303,7 +303,7 @@ export class RefinementDesk {
       told = Date.now();
       this.update(id, current => current.work ? { ...current, work: { ...current.work, ...state, trail: trailOf(current.work, state.latest) } } : current);
     };
-    const refiner = new Refiner(reader.model, reader, used, { get: key => this.store.piece(id, key), keep: (key, answer) => { if (this.store.get(id)) this.store.keepPiece(id, key, answer); } });
+    const refiner = new Refiner(reader.model, reader, used, { get: key => this.store.piece(id, key), keep: (key, answer) => { if (this.store.get(id)) this.store.keepPiece(id, key, answer); } }, waiting => this.update(id, current => current.work ? { ...current, work: { ...current.work, waiting } } : current));
     const done = run(refiner, progress, stop.signal, started).then(() => null, error => error).then(error => {
       this.running.delete(id);
       const stopped = stop.signal.aborted;
@@ -366,7 +366,7 @@ export class RefinementDesk {
     return this.start(reader, refinement, by, { kind: 'read', of: 1, step: 'context' }, async (refiner, progress, signal, current) => {
       const { facts, essence, questions, heard, unread } = await refiner.read({ ...current, brief }, this.store.files(current), project, progress, signal);
       const kept = answered.map((question, index) => ({ ...question, id: `q-${questions.length + index + 1}`, evidence: question.evidence }));
-      this.update(id, now => ({ ...now, stage: 'questions', facts, essence, heard, questions: [...questions, ...kept], unread, epics: [], stories: [], ...withoutTickets(now), readAt: current.updatedAt }));
+      this.update(id, now => ({ ...now, stage: 'questions', facts, essence, heard, questions: [...questions, ...kept], unread, epics: [], stories: [], ...withoutTickets(now), readAt: this.now() }));
       this.store.dropPieces(id);
     }, restarts);
   }
