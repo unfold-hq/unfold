@@ -33,7 +33,7 @@
       "stage": 2,
       "record": "Ploeg ADR-0203",
       "read": null,
-      "release": "0.2.0-rc.246"
+      "release": "0.2.0-rc.248"
     },
     {
       "id": "register-repositories",
