@@ -20,7 +20,7 @@ What does a person make in Unfold so that agents can work, and what does Unfold 
 * One question at a time, and only what the person knows. What has one possible answer is filled in.
 * Setting up spends nothing. Money starts with a separate press that names the amount.
 * The project adds no authority. Every step passes the same check as before, as the person who asked, and Ploeg keeps every credential ([ADR-0060](adr-0060-ploeg-owns-every-tracker-and-forge-connection-and-unfold-holds-none.md)).
-* Ploeg's scope freeze holds: the design needs no new Ploeg route.
+* The design needs no new Ploeg route.
 
 ## Considered Options
 
@@ -86,7 +86,7 @@ Two things a person will ask for stay out, because Ploeg would have to serve the
 
 ## Re-evaluation triggers
 
-* Ploeg's scope freeze ends, or a stored Team gets workers on every executor.
+* A stored Team gets workers on every executor.
 * Ploeg's list of Work Items names the List a Work Item came from.
 * The timed trial shows people stop on one of the three questions.
 * A Client gets sight of its own projects, so that more than one Tenant makes them.
