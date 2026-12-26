@@ -6,7 +6,7 @@ import { hashPassword } from '../src/auth.ts';
 import { unpackMaterial } from '../src/refinement/files.ts';
 import { pdfText } from '../src/refinement/pdf.ts';
 import { languageOf } from '../src/refinement/language.ts';
-import { blankStory, excerpt, Refiner, type RefinerSettings, sentencesIn, byNumber } from '../src/refinement/refiner.ts';
+import { blankStory, excerpt, Refiner, type RefinerSettings, numberedSentences, byNumber } from '../src/refinement/refiner.ts';
 import { isWrongAddress, pagePaths } from '../src/refinement/pages.ts';
 import { foreignTo, spotsIn } from '../src/refinement/letters.ts';
 import { loggedReason, StructuredModel, type StructuredAnswer, repeatsItself } from '../src/refinement/model.ts';
@@ -23,7 +23,7 @@ import { partsText } from '../src/refinement/prompts.ts';
 import { wrongWords } from '../src/refinement/words.ts';
 import { alike, gaps, pointsToDeliver, titled, withoutCircles } from '../public/core/refine-scope.js';
 import { application, login, request } from './api-support.ts';
-import { modelStandIn, plannerAnswers } from './refiner-stand-in.ts';
+import { modelStandIn, plannerAnswers, sentencesSaying } from './refiner-stand-in.ts';
 
 const text = (value: string) => new TextEncoder().encode(value);
 const zipOf = (files: Record<string, string>) => Buffer.concat(packFiles(Object.entries(files).map(([path, content]) => ({ path, content: text(content) }))));
@@ -73,7 +73,7 @@ test('a dropped prototype becomes an essence, questions, and Epics with Stories 
   const { operator: { call, rested }, model, id, refinement } = await written(t);
   assert.equal(refinement.failure, null);
   assert.deepEqual(refinement.materials.map(({ path, origin }) => [path, origin]), [['src/pages/Visits.tsx', 'prototype'], ['package.json', 'prototype'], ['conversation.txt', 'context']]);
-  assert.deepEqual(refinement.facts.map(fact => fact.evidence), [[{ path: 'conversation.txt', quote: 'hours go to the ledger every night' }]]);
+  assert.deepEqual(refinement.facts.map(fact => fact.evidence), [[{ path: 'conversation.txt', quote: 'Anna: the hours go to the ledger every night.' }]]);
   assert.deepEqual(refinement.epics.map(epic => epic.title), ['Planning', 'Ledger']);
   assert.deepEqual(refinement.stories.map(story => [story.id, story.epicId, story.covers, story.state]), [['st-1', 'e-1', ['c-1', 's-1'], 'proposed'], ['st-2', 'e-2', ['h-1'], 'proposed']]);
   assert(model.asked.every(asked => asked.name === 'mending' || asked.system.includes('Write every text in Dutch')));
@@ -186,8 +186,8 @@ test('a reading that a restart cut off goes on by itself and asks only about the
   const before = started();
   const { id } = before.create(user, { name: 'Planner' });
   for (const [name, content] of [['planner.zip', zipOf(planner)], ['first.txt', Buffer.from('Anna: the hours go to the ledger every night.')], ['second.txt', Buffer.from('Sam: the ledger is somebody else’s.')]] as const) await before.addFile(user, id, name, name === 'planner.zip' ? 'prototype' : 'context', async () => content);
-  const { facts } = model.answers;
-  model.answers.facts = asked => asked.text.includes('second.txt') ? new Promise(() => {}) : facts(asked);
+  const { lines } = model.answers;
+  model.answers.lines = asked => asked.text.includes('second.txt') ? new Promise(() => {}) : lines(asked);
   const cut = async (desk: RefinementDesk, end: () => unknown) => {
     desk.read(user, id);
     while (store.get(id)!.work?.done !== 1) await new Promise(resolve => setTimeout(resolve, 10));
@@ -200,7 +200,7 @@ test('a reading that a restart cut off goes on by itself and asks only about the
     go(desk);
     await desk.settled(id);
     assert.equal(store.get(id)!.failure, null);
-    return model.asked.splice(0).filter(({ name }) => name === 'facts').map(({ text }) => /\w+\.txt/.exec(text)![0]);
+    return model.asked.splice(0).filter(({ name }) => name === 'lines').map(({ text }) => /\w+\.txt/.exec(text)![0]);
   };
 
   await cut(before, () => before.stop(user, id));
@@ -215,7 +215,7 @@ test('a reading that a restart cut off goes on by itself and asks only about the
   await cut(next, () => next.close());
   assert.equal(store.get(id)!.failure, null);
   assert.equal(store.get(id)!.work?.kind, 'read');
-  model.answers.facts = facts;
+  model.answers.lines = lines;
   assert.deepEqual(await asked(desk => desk.resume()), ['second.txt']);
   assert.equal(store.get(id)!.stage, 'questions');
   assert.deepEqual(await asked(desk => desk.read(user, id)), ['first.txt', 'second.txt']);
@@ -1271,7 +1271,7 @@ test('a letter of another script that slipped into the essence does not make tha
   assert.equal((await rested(id)).wishes![1].title, 'Visits on a 地図', 'a person who types it knows it');
 });
 
-test('a point without the words it rests on is asked about once, and named when there are none', async t => {
+test('a point from a table without the words it rests on is asked about once, and named when there are none', async t => {
   const { operator: { call, drop, rested }, model } = await agency(t);
   model.answers.facts = () => ({ facts: [
     { point: 'One invoice a month', kind: 'decided', quote: '' }, { point: 'The old package leaves in May', kind: 'fact', quote: 'the old package leaves in may, he said' },
@@ -1280,11 +1280,11 @@ test('a point without the words it rests on is asked about once, and named when 
   model.answers.quotes = () => ({ quotes: [{ number: '1', quote: 'one invoice each month' }, { number: '2', quote: 'old package goes on 1 May' }, { number: '3', quote: 'blue is nice' }, { number: '7', quote: 'hours' }] });
   const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
   await drop(id, 'planner.zip', zipOf(planner));
-  await drop(id, 'conversation.txt', 'Anna: one invoice each month. The old package goes on 1 May. The hours go to the ledger every night.');
+  await drop(id, 'answers.csv', 'who,what\nAnna,one invoice each month. The old package goes on 1 May. The hours go to the ledger every night.');
   await call('POST', `/${id}/read`);
   const { facts, unread } = await rested(id);
   assert.deepEqual(facts.map(({ says, evidence }) => [says, evidence[0].quote]), [['One invoice a month', 'one invoice each month'], ['The old package leaves in May', 'old package goes on 1 May'], ['Hours go to the ledger', 'hours go to the ledger']]);
-  assert.deepEqual(unread, [{ path: 'conversation.txt', why: 'The model wrote this down but found no words for it here, so it is not used: They like blue' }]);
+  assert.deepEqual(unread, [{ path: 'answers.csv', why: 'The model wrote this down but found no words for it here, so it is not used: They like blue' }]);
   assert.doesNotMatch(model.asked.find(({ name }) => name === 'quotes')!.text.split('The piece:')[0], /ledger/);
 });
 
@@ -1318,43 +1318,60 @@ test('a division that stops too early is asked for once more, and a point no epi
   assert.match(outlines[1].text, /only these Stories:\n- Project: setup\n- Rights: roles\nThese points were in no Story:\n- c-1/);
 });
 
-test('a conversation is read again until it gives nothing new, at most twice', async t => {
+const talkAsks = (model: { asked: { name: string; text: string }[] }) => model.asked.filter(({ name }) => name === 'lines');
+
+test('every sentence of a conversation gets an answer, and one that was passed over is asked for once more', async t => {
   const { operator: { call, drop, rested }, model } = await agency(t);
-  model.answers.facts = ({ text }) => ({ facts: text.includes('talk.txt') ? [{ point: 'Work is written down in quarters', kind: 'decided', quote: 'we write our work down in quarters' }] : [] });
-  model.answers.missed = ({ text }) => ({ facts: text.includes('talk.txt') ? [
-    { point: 'The invoice starts as a draft', kind: 'decided', quote: 'The invoice always starts as a draft' }, { point: 'Work is written down in quarters', kind: 'decided', quote: 'in quarters' },
-    { point: 'They sell flowers', kind: 'fact', quote: 'we also sell flowers' },
-  ] : [] });
+  const says: Record<string, string> = { quarters: 'Work is written down in quarters', draft: 'The invoice starts as a draft' };
+  const pointsFor = ({ sentence }: { sentence: string }) => Object.keys(says).filter(word => sentence.includes(word)).map(word => ({ point: says[word], kind: 'decided' }));
+  model.answers.lines = ({ text }) => {
+    const answer = sentencesSaying(text, pointsFor) as { sentences: { number: number }[] };
+    return text.includes('no entry yet') ? answer : { sentences: [...answer.sentences.filter(({ number }) => number !== 2), { number: 99, points: [{ point: 'They sell flowers', kind: 'fact' }] }] };
+  };
   const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
   await drop(id, 'planner.zip', zipOf(planner));
-  await drop(id, 'talk.txt', 'Anna: we write our work down in quarters. The invoice always starts as a draft. Fine.\nBen: See you on Monday then, Anna.');
+  await drop(id, 'talk.txt', 'Anna: we write our work down in quarters. The invoice always starts as a draft. That is fine with me.\nBen: See you on Monday then, Anna.');
   await drop(id, 'prices.csv', 'zone,price\nThe whole north of the country,25\n');
   await call('POST', `/${id}/read`);
   const { facts, unread } = await rested(id);
-  assert.deepEqual(facts.map(({ says }) => says), ['Work is written down in quarters', 'The invoice starts as a draft']);
-  assert.deepEqual(unread, [{ path: 'talk.txt', why: 'The model wrote this down but found no words for it here, so it is not used: They sell flowers' }]);
-  const asked = model.asked.filter(({ name }) => name === 'missed');
-  assert.equal(asked.length, 2, 'a table has no sentences to read again, and the second time gives nothing new');
-  assert.match(asked[0].text, /points so far:\n- Work is written down in quarters$/);
-  assert.match(asked[1].text, /points so far:\n- Work is written down in quarters\n- The invoice starts as a draft\n- They sell flowers$/);
+  assert.deepEqual(facts.map(({ says, evidence }) => [says, evidence[0].quote]), [['Work is written down in quarters', 'Anna: we write our work down in quarters.'], ['The invoice starts as a draft', 'The invoice always starts as a draft.']]);
+  assert.deepEqual(unread, []);
+  const asked = talkAsks(model);
+  assert.equal(asked.length, 2, 'a table has no sentences');
+  assert.match(asked[0].text, /\n1\. Anna: we write our work down in quarters\. \n2\. The invoice/);
+  assert.match(asked[1].text, /no entry yet: 2\. .*\n\nThe points so far:\n- Work is written down in quarters$/);
 });
 
-test('reading again that gives nothing Unfold can use is said, and the first reading stays', async t => {
+test('sentences the model never answers about are named, and what it did say stays', async t => {
   const { operator: { call, drop, rested }, model } = await agency(t);
-  model.answers.missed = () => 'no idea';
+  model.answers.lines = asked => asked.text.includes('no entry yet') ? 'no idea' : { sentences: (sentencesSaying(asked.text, ({ sentence }) => sentence.includes('ledger') ? [{ point: 'Hours go to the ledger', kind: 'decided' }] : []) as { sentences: object[] }).sentences.slice(0, 1) };
   const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
   await drop(id, 'planner.zip', zipOf(planner));
   await drop(id, 'talk.txt', 'Anna: hours go to the ledger every night. The invoice always starts as a draft.');
   await call('POST', `/${id}/read`);
   const { facts, unread, failure } = await rested(id);
   assert.equal(failure, null);
-  assert.equal(facts.length, 1);
-  assert.deepEqual(unread, [{ path: 'talk.txt', why: 'Reading this again did not work, so a point may be missing.' }]);
+  assert.deepEqual(facts.map(({ says }) => says), ['Hours go to the ledger']);
+  assert.deepEqual(unread, [{ path: 'talk.txt', why: 'The model gave no answer about these sentences, so look at them yourself: The invoice always starts as a draft.' }]);
 });
 
-test('sentences are found in lines', () => {
-  const text = 'Travel costs € 25 per zone. "Is that so?" Yes, that is how it is.\nOK.\n- a minimum of one hour';
-  assert.deepEqual(sentencesIn(text).map(([from, to]) => text.slice(from, to)), ['Travel costs € 25 per zone.', 'Yes, that is how it is.', '- a minimum of one hour']);
+test('a long conversation is read forty sentences at a time, and one stretch that fails does not lose the others', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.answers.lines = ({ text }) => text.includes('The numbers: 41 to 80') ? 'no idea' : sentencesSaying(text, ({ number }) => [{ point: `Rule ${number}`, kind: 'decided' }]);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await drop(id, 'talk.txt', Array.from({ length: 90 }, (_, index) => `This is what rule number ${index + 1} says.`).join('\n'));
+  await call('POST', `/${id}/read`);
+  const { facts, unread } = await rested(id);
+  assert.deepEqual(facts.map(({ says }) => says), Array.from({ length: 90 }, (_, index) => `Rule ${index + 1}`));
+  assert.deepEqual(unread, []);
+  assert.deepEqual(talkAsks(model).map(({ text }) => text.match(/The numbers: \d+ to \d+|no entry yet: \d+/)![0]), ['The numbers: 1 to 40', 'The numbers: 41 to 80', 'The numbers: 41 to 80', 'The numbers: 81 to 90', 'no entry yet: 41']);
+});
+
+test('sentences are numbered in their place, and a short one joins its neighbour on the line', () => {
+  const { places, shown } = numberedSentences('Travel costs € 25 per zone. "Is that so?" Yes, that is how it is.\nOK.\n\n- a minimum of one hour');
+  assert.equal(shown, '1. Travel costs € 25 per zone. "Is that so?" \n2. Yes, that is how it is.\n3. OK.\n\n4. - a minimum of one hour');
+  assert.equal(places.length, 4);
 });
 
 test('answers to numbered texts are taken in their order when a model writes nonsense for the number', () => {
@@ -1428,19 +1445,19 @@ test('the page for a wrong address is no screen, and a customer who does not exi
   assert.deepEqual([isWrongAddress('Not found'), isWrongAddress('Lost', ['src/pages/not-found.tsx']), isWrongAddress('Lost', ['src/pages/not-found.tsx', 'src/App.tsx'])], [true, true, false]);
 });
 
-test('the sampling that is set goes along with every question but those about what was said', async () => {
+test('the sampling that is set goes along with every question but those that list the points of a whole piece', async () => {
   const sent: Record<string, unknown>[] = [];
   const answer = async (_: unknown, init?: RequestInit) => { sent.push(JSON.parse(String(init!.body))); return Response.json({ choices: [{ message: { content: '{}' }, finish_reason: 'stop' }] }); };
   const ask = (more: object, name: string) => new StructuredModel({ ...settings('http://127.0.0.1:1/v1'), ...more }, { fetch: answer as typeof fetch }).ask({ name, system: 'x', parts: [{ text: 'x' }], schema: {} });
-  for (const name of ['facts', 'quotes', 'missed', 'heard', 'stories']) await ask({ temperature: 0.7, topP: 0.8 }, name);
+  for (const name of ['facts', 'quotes', 'lines', 'heard', 'stories']) await ask({ temperature: 0.7, topP: 0.8 }, name);
   await ask({}, 'stories');
-  assert.deepEqual(sent.map(({ temperature, top_p }) => [temperature, top_p]), [[undefined, undefined], [undefined, undefined], [undefined, undefined], [0.7, 0.8], [0.7, 0.8], [undefined, undefined]]);
+  assert.deepEqual(sent.map(({ temperature, top_p }) => [temperature, top_p]), [[undefined, undefined], [undefined, undefined], [0.7, 0.8], [0.7, 0.8], [0.7, 0.8], [undefined, undefined]]);
   assert.equal('temperature' in sent.at(-1)!, false);
 });
 
 test('a Story reads as one sentence when the model repeats its own words', async t => {
   const { operator: { call, drop, rested }, model } = await agency(t);
-  model.answers.stories = async asked => { const { stories } = await plannerAnswers.stories(asked) as { stories: object[] }; return { stories: stories.map((entry, index) => ({ ...entry, role: 'Als planner', want: index ? 'Ik wil graag de lijst zien' : 'ik de lijst zie', soThat: 'zodat niemand wacht' })) }; };
+  model.answers.stories = async asked => { const { stories } = await plannerAnswers.stories(asked) as { stories: object[] }; return { stories: stories.map((entry, index) => ({ ...entry, role: 'Als planner', want: index ? 'wil ik graag de lijst zien' : 'ik de lijst zie', soThat: 'zodat niemand wacht' })) }; };
   const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
   await drop(id, 'planner.zip', zipOf(planner));
   await call('POST', `/${id}/read`);
@@ -1448,4 +1465,5 @@ test('a Story reads as one sentence when the model repeats its own words', async
   await call('POST', `/${id}/write`, {});
   const { stories } = await rested(id);
   assert.deepEqual([stories[0].role, stories[0].want, stories[0].soThat], ['planner', 'dat ik de lijst zie', 'niemand wacht']);
+  assert.equal(stories[1].want, 'de lijst zien');
 });
