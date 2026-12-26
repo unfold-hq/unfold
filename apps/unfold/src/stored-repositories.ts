@@ -9,7 +9,7 @@ import { forgeAddressRefusal, internalHost } from './forge-address.ts';
 /** What Ploeg reported when it registered a repository as a runtime Work Target (Ploeg ADR-0193): the target key, the forge connection that holds the grant, and the readiness of its last inspection. */
 export type PloegRegistration = { target: string; connection: string; readiness: 'ready' | 'not_ready' | 'unknown'; reasons: string[]; prepareAvailable: boolean; registeredAt: string };
 /** A repository an Admin added from the screen (system ADR-0048): owned by the Tenant, keyed by forge host and `owner/name`. */
-export type StoredRepository = { id: string; key: string; url: string; name: string; description: string; baseBranch: string; tenant: string; integrationAccount?: string; ploeg?: PloegRegistration; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string };
+export type StoredRepository = { id: string; key: string; url: string; name: string; description: string; baseBranch: string; tenant: string; integrationAccount?: string; ploeg?: PloegRegistration; sessionLinks?: true; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string };
 /**
  * Whether a stored repository is in use; `shadowed` when a configured repository has its key or id, another Tenant's
  * repository has its `owner/name`, or its forge host is not one the configuration uses; `off` while the
@@ -127,7 +127,7 @@ export class StoredRepositories {
     if (!this.joined) return;
     for (const repository of this.repositories()) {
       if (this.state(repository) !== 'active') { this.access.log('repositories.shadowed', { repository: repository.id, key: repository.key }); continue; }
-      list.push({ id: repository.id, name: repository.name, description: repository.description, url: repository.url, baseBranch: repository.baseBranch, verify: [], tenant: repository.tenant, stored: true });
+      list.push({ id: repository.id, name: repository.name, description: repository.description, url: repository.url, baseBranch: repository.baseBranch, verify: [], tenant: repository.tenant, ...(repository.sessionLinks ? { sessionLinks: true } : {}), stored: true });
     }
   }
 
@@ -232,6 +232,13 @@ export class StoredRepositories {
     };
     this.db.prepare('UPDATE repositories SET body=? WHERE id=?').run(JSON.stringify(repository), id);
     return this.publicRepository(user, repository);
+  }
+
+  /** Lets the commits and pull requests of Linked Sessions on a stored repository carry the address of their page, or keeps it out, for an administrator or a Maintainer of it. */
+  linkSessions(user: User, id: string, on: boolean): void {
+    const { sessionLinks: _, ...repository } = this.reached(user, id);
+    if (!this.access.connects(user, repository.tenant, [repository.key])) throw new TaskError(403, 'forbidden', `Only an administrator${this.access.enforced ? ` of Tenant ${repository.tenant}` : ''} or a Maintainer of the repository changes this.`);
+    this.db.prepare('UPDATE repositories SET body=? WHERE id=?').run(JSON.stringify({ ...repository, ...(on ? { sessionLinks: true } : {}), updatedAt: this.access.now(), updatedBy: user.name }), id);
   }
 
   /** Grants a stored repository to a Client Project of its own Tenant, next to Own work, for an administrator or a Maintainer of it. A grant that exists changes nothing. */
