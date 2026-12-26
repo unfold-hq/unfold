@@ -29,11 +29,15 @@ export function pointsToDeliver(essence) {
   return [...all.filter(entry => !essence.setAside.some(aside => !aside.keep && alike(aside.what, entry.what) >= 0.5)), ...essence.setAside.filter(entry => entry.keep).map(({ id, what }) => ({ id, what }))];
 }
 
-/** What has to be delivered and is in no Story of the scope. */
-export function gaps({ essence, stories }) {
+/** The things without which the product is worth nothing, by an id a Story can name.
+ * @returns {{ id: string, what: string }[]} */
+export const corePoints = essence => (essence?.core ?? []).map((what, index) => ({ id: `c-${index + 1}`, what }));
+
+/** What has to be delivered and is in no Story of the scope. The core counts when the Stories were made to name it (`traced`). */
+export function gaps({ essence, stories, traced = false }) {
   if (!stories.length) return [];
   const covered = new Set(stories.filter(story => story.state !== 'left_out').flatMap(story => story.covers));
-  return pointsToDeliver(essence).filter(entry => !covered.has(entry.id));
+  return [...traced ? corePoints(essence) : [], ...pointsToDeliver(essence)].filter(entry => !covered.has(entry.id));
 }
 
 const loose = text => text.toLowerCase().replace(/\s+/g, ' ');

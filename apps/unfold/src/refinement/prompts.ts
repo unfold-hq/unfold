@@ -1,4 +1,5 @@
 import type { Epic, Essence, Fact, Question, Refinement, Story } from './types.ts';
+import { corePoints } from '../../public/core/refine-scope.js';
 import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths } from './types.ts';
 
 const text = { type: 'string' } as const;
@@ -23,6 +24,8 @@ export const essenceSchema = shape({
   heard: listOf(shape({ about: oneOf(heardKinds), says: text, firm: { type: 'boolean' }, date: text, from: { type: 'number' }, to: { type: 'number' }, evidence })),
 });
 const idsOf = (ids: string[]) => ids.length ? listOf(oneOf(ids)) : listOf(text);
+/** Where the pages go that are in no screen yet: a screen of their own, part of one, set aside, or nowhere. */
+export const pagesSchema = (paths: string[], screens: string[]) => shape({ pages: listOf(shape({ path: oneOf(paths), is: oneOf(['screen', 'part', 'aside', 'none']), screen: oneOf([...screens, '']), name: text, does: text, why: text, quote: text })) });
 /** The division of the work the model proposes before it writes any Story out, with the ids of the points it may name. */
 export const outlineSchema = (points: string[]) => shape({
   epics: listOf(shape({ title: text, outcome: text, stories: listOf(shape({ title: text, kind: oneOf(storyKinds), worth: oneOf(storyWorths), covers: idsOf(points), files: listOf(text) })) })),
@@ -95,6 +98,16 @@ Give:
 - heard: what the client said about time and money, only from what was said and always with that quote as evidence. about is deadline (when it has to work), budget (what they want to spend) or worth (what it costs or brings them now). says is that in one sentence. firm is true only when it was settled, false for an impression or a guess. date is the day as YYYY-MM-DD when the day, the month and the year follow from the material, otherwise empty. from and to are the lowest and highest amount in whole euros they named, both the same for one amount, and 0 when they named none. For worth, fill them only when they named an amount per year; give every other figure, such as a percentage or an amount per order, as an entry of its own with 0. Never compute, estimate or complete an amount. Leave the list empty when nobody spoke about it.
 - evidence: the file, by its exact path, and in quote the words copied letter for letter from it, at most 200 characters. For something said in the context, use the path and quote of that point. Leave quote empty when no words fit.`;
 
+/** The system text for the pages of a prototype that the essence does not name. */
+export const pagesPrompt = (language: string) => `You are the most experienced product owner of a software agency. You wrote down what a prototype is for and which screens it has. The pages below are not among them yet. Give each one its place, so that nothing is forgotten in the estimate.
+${ground(language)}
+- Answer once for every page in the list, with its exact path.
+- is: screen when a person does something there that is not in the list of screens yet; part when it belongs to a screen in the list; aside when the first version can do without it, because nobody asked for it or it was said to be for later; none when a person sees or does nothing there.
+- screen: for part, the id of that screen. Otherwise empty.
+- name: the name of the screen, or of the thing that is set aside, as people call it. does: for a screen, what a person does there. why: for aside, why it can wait. Leave empty what does not apply.
+- quote: words copied letter for letter from the page, at most 200 characters, such as its title.
+- A page that a core point or something that was said needs is never aside.`;
+
 /** The system text for dividing the work into Epics and Stories. */
 export const outlinePrompt = (language: string) => `You are the most experienced product owner of a software agency. You divide the work behind a prototype into Epics and Stories that a team can estimate and build.
 ${ground(language)}
@@ -103,7 +116,7 @@ ${ground(language)}
 - The overview of one thing, its search and filters, its detail and its form are one Story together. One field, one setting, one message, a menu or a page for a wrong address is never a Story: it goes in the Story of the screen it stands on, or in the project setup. People have to be able to read the whole list in one go.
 - Build order: the project itself, its hosting and house style first, then signing in and rights, then the links and data others build on, then the rest in the order it builds on itself.
 - What no screen shows gets its own Story: a link to a system, writing to another system, mail, an import, rights. An uncertain link to a system first gets a research Story.
-- Cover every screen, every hidden point and every kept point by its id in covers. A Story almost always covers something; only the project setup and hosting cover nothing.
+- Cover every core point, every screen, every hidden point and every kept point by its id in covers. Name a core point on the Story that finishes it for the person it is for, never on one that only comes near it. A Story almost always covers something; only the project setup and hosting cover nothing.
 - What is set aside is no work, also when it has a screen. Make no Story for it. What another Story needs from it, such as choosing an item or the page with the details, is work: give that its Story, without the part that was set aside.
 - What people said and the answers to the questions win over what the prototype shows.
 - title: the part, a colon, and what changes, such as "Orders: overview with filters and detail". Never a class or file name.
@@ -125,6 +138,7 @@ ${ground(language)}
 - Answer once for every point in the list, with its id in point.
 - story: the id of the Story that will deliver the point, only when it fits there without making it more than two days of work. Otherwise leave it empty: then it becomes a Story of its own.
 - epic: the Epic it belongs to. title: for a Story of its own, the part, a colon, and what changes; for an existing Story, its title.
+- A core point goes to a Story only when that Story finishes it for the person it is for. Otherwise it needs a Story of its own.
 - kind and worth: of the Story that delivers it.
 - When a Story was left out because it is about something that was set aside, its points still need a place. Name the work without the part that was set aside.`;
 
@@ -207,7 +221,7 @@ export function essenceText(essence: Essence): string {
   return [
     `Purpose: ${essence.purpose}`,
     `People:\n${essence.people.map(person => `- ${person.name}: ${person.needs}`).join('\n')}`,
-    `Core:\n${essence.core.map(entry => `- ${entry}`).join('\n')}`,
+    `Core:\n${corePoints(essence).map(({ id, what }) => `- ${id} ${what}`).join('\n')}`,
     `Screens:\n${essence.screens.map(screen => `- ${screen.id} ${screen.name}: ${screen.does} (${evidenceLine(screen.evidence)})`).join('\n')}`,
     essence.hidden.length ? `Not on any screen:\n${essence.hidden.map(entry => `- ${entry.id} ${entry.what}: ${entry.why}`).join('\n')}` : '',
     kept.length ? `Kept in the first version by the product owner:\n${kept.map(entry => `- ${entry.id} ${entry.what}`).join('\n')}` : '',

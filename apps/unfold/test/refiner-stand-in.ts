@@ -22,9 +22,10 @@ export const plannerAnswers: StandIn['answers'] = {
     heard: [],
   }),
   outline: () => ({ epics: [
-    { title: 'Planning', outcome: 'A planner runs the day', stories: [{ title: 'Visits: list of today', kind: 'crud', worth: 'must', covers: ['s-1'], files: ['src/pages/Visits.tsx'] }] },
+    { title: 'Planning', outcome: 'A planner runs the day', stories: [{ title: 'Visits: list of today', kind: 'crud', worth: 'must', covers: ['c-1', 's-1'], files: ['src/pages/Visits.tsx'] }] },
     { title: 'Ledger', outcome: 'Hours arrive by themselves', stories: [{ title: 'Ledger: hours every night', kind: 'external-write', worth: 'should', covers: ['h-1'], files: [] }] },
   ] }),
+  pages: () => ({ pages: [] }),
   prototype: () => ({ found: [] }),
   placing: () => ({ points: [] }),
   joining: () => ({ missing: [] }),
@@ -49,7 +50,7 @@ export async function modelStandIn({ pause = 0 } = {}): Promise<StandIn> {
     const parts = body.messages[1].content as Json[];
     if (world.refuseFiles && parts.some(part => part.type === 'file')) return refuse(400, 'Unknown part type: file');
     const system = body.messages[0].content as string;
-    const name = body.response_format?.json_schema.name ?? Object.keys(plannerAnswers).find(key => ({ facts: /one piece of the context/, essence: /strip it down/, outline: /You divide the work/, prototype: /You read one part of the code/, placing: /some points are in none/, joining: /nobody can fill in/, merging: /cut too small/, stories: /write out the Stories/, wish: /asks for one thing more/, revision: /remark about one Story/ })[key]!.test(system))!;
+    const name = body.response_format?.json_schema.name ?? Object.keys(plannerAnswers).find(key => ({ facts: /one piece of the context/, essence: /strip it down/, outline: /You divide the work/, pages: /The pages below are not among them/, prototype: /You read one part of the code/, placing: /some points are in none/, joining: /nobody can fill in/, merging: /cut too small/, stories: /write out the Stories/, wish: /asks for one thing more/, revision: /remark about one Story/ })[key]!.test(system))!;
     const asked = { name, system, text: parts.filter(part => part.type === 'text').map(part => part.text).join('\n'), schema: Boolean(body.response_format), pictures: parts.filter(part => part.type === 'image_url').length };
     world.asked.push(asked);
     const answer = await world.answers[name](asked);

@@ -13096,6 +13096,7 @@ components:
         client: { type: string }
         language: { type: string }
         joined: { type: boolean, description: 'Whether the Stories were read together for data that one counts on and none fills in.' }
+        traced: { type: boolean, description: 'Whether the Stories name the points of the core they deliver, so one without a Story shows.' }
         board: { $ref: '#/components/schemas/RefinementBoard' }
         wishes: { type: array, items: { $ref: '#/components/schemas/RefinementWish' } }
         heard: { type: array, description: 'Absent on material that was read before Unfold listened for it.', items: { $ref: '#/components/schemas/RefinementHeard' } }
