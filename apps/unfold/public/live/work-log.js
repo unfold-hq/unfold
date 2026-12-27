@@ -226,7 +226,7 @@ export function workLog(view, { runs, transcripts = null, runTone, runFacts = nu
     rows.push(`<li>${entry.kind === 'run' ? burst(entry, context) : eventRow(entry)}</li>`);
   }
   const name = `wp-filter-${view.id}`;
-  const choices = filters.map(([value, label]) => `<label class="wp-filter-choice"><input class="wp-filter-radio" type="radio" name="${escape(name)}" value="${value}"${filter === value ? ' checked' : ''}><span>${label}</span></label>`).join('');
+  const choices = filters.map(([value, label]) => `<label class="wp-filter-choice"><input class="wp-filter-radio" type="radio" id="${escape(`${name}-${value}`)}" name="${escape(name)}" value="${value}"${filter === value ? ' checked' : ''}><span>${label}</span></label>`).join('');
   const tools = runs.some(run => run.startedAt) ? `<div class="wp-log-tools"><fieldset class="wp-filter"><legend class="sr-only">Show in the log</legend>${choices}</fieldset>${button({ label: 'Copy log', icon: 'copy', size: 'sm', variant: 'ghost', action: 'work-log-copy' })}${button({ label: 'Download log', icon: 'download', size: 'sm', variant: 'ghost', action: 'work-log-download' })}</div>` : '';
   return `<section class="wp-log" id="work-log" aria-labelledby="work-log-title"><header class="wp-section-head"><h2 id="work-log-title">Log</h2>${tools}</header><ol class="wp-log-list">${rows.join('')}</ol></section>`;
 }
