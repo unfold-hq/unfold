@@ -87,6 +87,7 @@
       {"entries": "POST /api/refinements/{refinementId}/write", "step": "refine.stories.write"},
       {"entries": "POST /api/refinements/{refinementId}/refresh", "step": "refine.stories.write"},
       {"entries": "POST /api/refinements/{refinementId}/decide", "step": "refine.stories.approve"},
+      {"entries": "DELETE /api/refinements/{refinementId}/clashes/{entryId}", "step": "refine.stories.approve"},
       {"entries": "POST /api/refinements/{refinementId}/wishes", "step": "refine.stories.write"},
       {"entries": "POST /api/refinements/{refinementId}/wishes/{wishId}/answer", "step": "refine.stories.write"},
       {"entries": "POST /api/refinements/{refinementId}/wishes/{wishId}", "step": "refine.stories.approve"},

@@ -897,6 +897,7 @@ A prototype and what was said about it, read down to its essence and written as 
 | `POST /api/refinements/:id/read` | 202, then the model reads. `{reader?}` names one of the `readers`. Refused once a Story is approved |
 | `POST /api/refinements/:id/again` | 202 with a new refinement of the same files, read by the model `{reader}` names. `GET` lists both under `runs` |
 | `POST /api/refinements/:id/questions/:questionId`, `/assume`, `/aside/:entryId` | Answers a question or keeps it for the client, accepts every open proposal, puts something back into the first version |
+| `DELETE /api/refinements/:id/clashes/:entryId` | Leaves two Stories that do not go together as they are |
 | `POST /api/refinements/:id/write` | 202, then the model divides and writes. After a failure it writes only what is missing |
 | `POST /api/refinements/:id/refresh` | 202, then every Story whose answers changed is written again |
 | `POST /api/refinements/:id/stop` | Stops the model work and keeps what is there |

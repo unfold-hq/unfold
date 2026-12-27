@@ -146,7 +146,7 @@ test('an Epic that fails keeps the others, and going on writes only what is miss
   const before = model.asked.length;
   await call('POST', `/${id}/write`, {});
   assert.deepEqual((await rested(id)).stories.map(story => story.written), [true, true]);
-  assert.deepEqual(model.asked.slice(before).map(({ name }) => name), ['stories', 'joining']);
+  assert.deepEqual(model.asked.slice(before).map(({ name }) => name), ['stories', 'joining', 'ordering']);
 });
 
 test('work that a restart cut off three times, or that changed Stories, stays stopped and asks the model nothing', async t => {
@@ -640,6 +640,125 @@ test('Stories never wait on each other in a circle', () => {
   assert.deepEqual(waits([['a', ['b', 'c']], ['b', ['a']], ['c', []]]), [['a', ['c']], ['b', ['a']], ['c', []]], 'a wait on a later Story stays when it closes no circle');
   assert.deepEqual(waits([['a', ['c']], ['b', ['a']], ['c', ['b']]]), [['a', []], ['b', ['a']], ['c', ['b']]]);
   assert.deepEqual(waits([['a', ['a', 'gone']]]), [['a', ['gone']]]);
+});
+
+test('a Story waits on the one that makes what it uses, also when that stands in another Epic', async t => {
+  const { model, operator: { call, drop, rested } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  const waits = ({ stories }: Refinement) => stories.map(story => [story.id, story.dependsOn]);
+  const uses = (...madeBy: string[]) => madeBy.map(from => ({ data: 'The hours', madeBy: from }));
+  model.answers.ordering = () => ({ stories: [{ id: 'st-1', uses: uses('st-2', 'st-1', 'none', 'st-9') }, { id: 'st-9', uses: uses('st-1') }] });
+  await call('POST', `/${id}/write`, {});
+  const ordered = await rested(id);
+  assert.deepEqual(waits(ordered), [['st-1', ['st-2']], ['st-2', []]], 'only on Stories that are there, and never on itself');
+  assert.deepEqual([ordered.compared, ordered.stories[0].version], [true, 1]);
+  assert.match(model.asked.find(({ name }) => name === 'ordering')!.text, /st-1 \(e-1\) Visits[^]*A visit without a technician[^]*st-2 \(e-2\) Ledger/);
+  assert.equal((await call('POST', `/${id}/write`, {})).status, 409);
+
+  model.answers.ordering = () => ({ stories: [{ id: 'st-1', uses: uses('st-2') }, { id: 'st-2', uses: uses('st-1') }] });
+  await call('POST', `/${id}/write`, { again: true });
+  assert.deepEqual(waits(await rested(id)), [['st-1', []], ['st-2', ['st-1']]], 'and never in a circle');
+
+  model.answers.ordering = () => 'no answer at all';
+  await call('POST', `/${id}/write`, { again: true });
+  const kept = await rested(id);
+  assert.deepEqual([kept.failure, waits(kept)], [null, [['st-1', []], ['st-2', []]]], 'an answer nobody can use costs no Stories');
+});
+
+test('a written Story with too many checks is split, and every check stands in one part', async t => {
+  const { model, operator: { call, drop, rested } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  const checks = Array.from({ length: 12 }, (_, index) => `Check ${index + 1} holds`);
+  model.answers.stories = async asked => { const { stories } = await plannerAnswers.stories(asked) as { stories: object[] }; return { stories: stories.map((entry, index) => index || !/of e-1/.test(asked.text) ? entry : { ...entry, acceptance: checks, systems: ['Archive', 'Maps'] }) }; };
+  const part = (title: string, numbers: unknown[], covers: string[] = [], want = 'to do st-2') => ({ title, As_a: 'planner', I_want: want, so_that: '', kind: 'logic', size: 'normal', checks: numbers, covers });
+  model.answers.sizing = () => ({ stories: [{ id: 'st-1', parts: [part('Visits: list', [3, 1, 2], ['s-1']), part('Visits: send to Maps', [4, 5, 6, 3, 99, 'x'], ['s-1', 'h-1']), part('Visits: no sentence', [7], [], ''), part('Visits: nothing', [1])] }, { id: 'st-2', parts: [part('A', [1]), part('B', [2])] }] });
+  await call('POST', `/${id}/write`, {});
+  const { stories, failure } = await rested(id);
+  assert.equal(failure, null);
+  assert.deepEqual(stories.map(story => [story.id, story.epicId, story.title, story.dependsOn]), [['st-1', 'e-1', 'Visits: list', []], ['st-3', 'e-1', 'Visits: send to Maps', ['st-1']], ['st-2', 'e-2', 'Ledger: hours every night', []]]);
+  assert.deepEqual(stories.slice(0, 2).map(({ acceptance }) => acceptance), [[1, 2, 3, 7, 8, 9, 10, 11, 12], [4, 5, 6]].map(numbers => numbers.map(number => checks[number - 1])), 'what got no part stays with the first');
+  assert.deepEqual(stories.slice(0, 2).map(({ covers, systems, assumes, written, version }) => [covers, systems, assumes, written, version]), [[['s-1', 'c-1'], ['Archive', 'Maps'], ['q-1'], true, 2], [[], ['Maps'], ['q-1'], true, 1]]);
+  assert.doesNotMatch(stories[1].want, /st-2/);
+  assert.doesNotMatch(model.asked.find(({ name }) => name === 'sizing')!.text.split('Split these Stories:')[1], /st-2/, 'a Story of the usual size is not offered');
+
+  model.answers.sizing = () => ({ stories: [{ id: 'st-1', parts: [part('Everything', checks.map((_, index) => index + 1))] }] });
+  await call('POST', `/${id}/write`, { again: true });
+  assert.deepEqual((await rested(id)).stories.map(({ acceptance }) => acceptance.length), [12, 2], 'one part is no split');
+});
+
+test('two Stories that do not go together are shown to a person, who changes one or leaves both', async t => {
+  const checker = await modelStandIn();
+  t.after(() => checker.close());
+  const { operator: { call, drop, rested }, viewer, model } = await agency(t, { checker: { ...settings(checker.url), model: 'thinks' } });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  const pair = (one: string, other: string, more: object = {}) => ({ kind: 'contradiction', stories: [{ id: 'st-1', words: one }, { id: 'st-2', words: other }], because: 'st-2 empties the day that st-1 shows', change: 'st-2', proposal: 'Keep the visits of the day', ...more });
+  checker.answers.comparing = () => ({ clashes: [
+    pair('stands at the top', 'an empty day'),
+    pair('stands at the top', 'an empty day'),
+    pair('words nobody wrote', 'an empty day', { because: 'Made up' }),
+    pair('stands at the top', 'an empty day', { because: 'No third one', change: 'st-3' }),
+    pair('An empty day', 'An empty day', { kind: 'same_work', because: 'Both build the message', change: 'st-1' }),
+    { ...pair('', ''), stories: [{ id: 'st-1', words: 'An empty day' }, { id: 'st-1', words: 'at the top' }] },
+  ] });
+  await call('POST', `/${id}/write`, {});
+  const { clashes, failure, ...refinement } = await rested(id);
+  assert.equal(failure, null);
+  assert.deepEqual(clashes!.map(({ id, kind, change }) => [id, kind, change]), [['x-1', 'contradiction', 'st-2'], ['x-2', 'same_work', 'st-1']]);
+  assert.deepEqual(clashes![0].stories, [{ id: 'st-1', version: 1, words: 'A visit without a technician stands at the top' }, { id: 'st-2', version: 1, words: 'An empty day says so' }]);
+  assert.match(clashes![0].because, /^“Ledger: hours every night” empties the day that “.*Visits: list of today” shows$/);
+  const page = (more: object = {}, mayEdit = true) => storiesPage({ refinement: { ...refinement, clashes, ...more } as Refinement, mayEdit, filter: 'all', reads: true, open: new Set() });
+  assert.match(page(), /2 pairs of stories do not go together[^]*They contradict each other[^]*Keep the visits of the day[^]*Change it like this[^]*Leave both as they are/);
+  assert.doesNotMatch(page({}, false), /Change it like this|Leave both/);
+  assert.match(page({ clashes: null }), /Nobody checked whether the stories contradict each other/);
+  assert.doesNotMatch(page({ clashes: undefined }), /go together|contradict/);
+
+  assert.equal((await viewer.call('DELETE', `/${id}/clashes/x-2`)).status, 403);
+  const left = await call('DELETE', `/${id}/clashes/x-2`);
+  assert.deepEqual([left.status, left.body.refinement.clashes.length], [200, 1]);
+  assert.equal((await call('DELETE', `/${id}/clashes/x-2`)).status, 404);
+  assert.equal((await call('POST', `/${id}/stories/st-2/revise`, { remark: clashes![0].proposal })).status, 202);
+  assert.doesNotMatch(storiesPage({ refinement: await rested(id), mayEdit: true, filter: 'all', reads: true, open: new Set() }), /go together/, 'gone once one of the two changed');
+
+  checker.answers.comparing = () => 'no answer at all';
+  await call('POST', `/${id}/write`, { again: true });
+  const unchecked = await rested(id);
+  assert.deepEqual([unchecked.failure, unchecked.clashes], [null, null]);
+  assert.equal(model.asked.some(({ name }) => name === 'comparing'), false);
+});
+
+test('the model is told to take rules that no screen shows from the code, and to read the files that hold them', async t => {
+  const { model } = await written(t);
+  const system = (name: string) => model.asked.find(asked => asked.name === name)!.system;
+  assert.match(system('stories'), /rules that no screen shows[^]*with the number and the unit as the code has them/);
+  assert.match(system('outline'), /Name the files that hold its rules too/);
+});
+
+test('work on all Stories together that failed goes on without writing them again', async t => {
+  const { model, operator: { call, drop, rested } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  model.answers.ordering = () => { model.status = 401; return {}; };
+  model.answers.joining = () => { model.status = 401; return { missing: [] }; };
+  await call('POST', `/${id}/write`, {});
+  const stopped = await rested(id);
+  assert.deepEqual([stopped.failure?.kind, stopped.joined, stopped.compared], ['write', true, false]);
+  model.status = 200;
+  model.answers.ordering = () => ({ stories: [{ id: 'st-2', uses: [{ data: 'The visits', madeBy: 'st-1' }] }] });
+  const before = model.asked.length;
+  assert.equal((await call('POST', `/${id}/write`, {})).status, 202);
+  assert.deepEqual((await rested(id)).stories[1].dependsOn, ['st-1']);
+  assert.deepEqual(model.asked.slice(before).map(({ name }) => name), ['ordering']);
 });
 
 test('the answers stand right before the Stories they hold for', async t => {
@@ -1656,7 +1775,7 @@ test('a checker answers only the questions that look over the Stories', async t 
   await rested(id);
   await call('POST', `/${id}/write`, {});
   assert.equal((await rested(id)).failure, null);
-  assert.deepEqual([...new Set(checker.asked.map(({ name }) => name))], ['joining']);
+  assert.deepEqual([...new Set(checker.asked.map(({ name }) => name))], ['joining', 'ordering', 'comparing']);
   assert.equal(model.asked.some(({ name }) => name === 'joining'), false);
 });
 

@@ -5,8 +5,8 @@ import { isWrongAddress, pagePaths } from './pages.ts';
 import { pdfText } from './pdf.ts';
 import { wrongWords } from './words.ts';
 import { ModelError, type ModelPart, type ModelUse, type ModelWait, type StructuredModel } from './model.ts';
-import { aboutText, answersText, checkingPrompt, checkingSchema, choosingPrompt, choosingSchema, divisionText, heldText, heardPrompt, heardSchema, holdingPrompt, holdingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, linesPrompt, linesSchema, joiningPrompt, joiningSchema, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, wordsPrompt, wordsSchema, pagesPrompt, pagesSchema, partsOfSentence, placesIn, proofreadingPrompt, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storySentence, storyText } from './prompts.ts';
-import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story, type Wish } from './types.ts';
+import { aboutText, answersText, checkingPrompt, checkingSchema, choosingPrompt, choosingSchema, divisionText, heldText, heardPrompt, heardSchema, holdingPrompt, holdingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, linesPrompt, linesSchema, clashKinds, comparingPrompt, comparingSchema, orderingPrompt, orderingSchema, sizingPrompt, sizingSchema, joiningPrompt, joiningSchema, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, wordsPrompt, wordsSchema, pagesPrompt, pagesSchema, partsOfSentence, placesIn, proofreadingPrompt, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storySentence, storyText } from './prompts.ts';
+import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Clash, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story, type Wish } from './types.ts';
 
 /** Data a Story counts on and no Story fills in, with the check that fills it in: on an existing Story, or as a Story of its own. */
 export type Unfilled = { what: string; usedBy: string; check: string } & ({ storyId: string } | { epicId: string; title: string; kind: Story['kind'] });
@@ -19,7 +19,7 @@ const spotsAtOnce = 60;
 const spotsAlone = 10;
 const mostNamed = 40;
 const sectionsAtOnce = 12;
-const readByPeople = new Set(['essence', 'outline', 'placing', 'merging', 'stories', 'checking', 'joining', 'revision', 'wish']);
+const readByPeople = new Set(['essence', 'outline', 'placing', 'merging', 'stories', 'checking', 'joining', 'sizing', 'comparing', 'revision', 'wish']);
 const figuresIn = (text: string) => (text.match(/\d+/g) ?? []).sort().join(' ');
 
 /** How far a piece of model work is. `latest` is the last thing the model wrote down. */
@@ -32,7 +32,7 @@ export type AskedModel = Pick<StructuredModel, 'ask' | 'model'>;
 export type RefinerSettings = { name: string; readChars: number; parallel: number; checker?: AskedModel };
 
 /** The questions that look over what was written, which a model that thinks answers better. */
-const checks = new Set(['checking', 'joining']);
+const checks = new Set(['checking', 'joining', 'ordering', 'comparing']);
 
 const pieceChars = 14_000;
 const mostHeavy = 4;
@@ -48,6 +48,8 @@ const fewestToAskAgain = 6;
 const givenUp = ['bad_reply', 'cut_off', 'filtered'];
 const fewestToMerge = 8;
 const fewestToSplit = 3;
+const mostAcceptance = 10;
+const mostClashes = 12;
 const timesToWrite = 3;
 const alwaysFirst = ['foundation', 'infrastructure'];
 const outside: readonly string[] = ['connection', 'sync', 'external-write', 'research'];
@@ -880,11 +882,11 @@ export class Refiner {
     const large = stories.filter(story => story.state !== 'left_out' && !joined.has(story.id) && pointsOf(story).length >= fewestToSplit);
     if (!large.length) return stories;
     progress({ step: 'divide', latest: '' });
-    const value = await this.ask({
+    const value = await this.orNothing(this.ask({
       name: 'splitting', system: splittingPrompt(refinement.language), schema: splittingSchema(large.map(story => story.id), [...new Set(large.flatMap(story => story.covers))]), signal, room: 500 + 200 * large.flatMap(pointsOf).length,
       parts: [{ text: [essenceText(essence), questionsText(refinement.questions), `The whole division:\n${divisionText(epics, stories)}`, `Split these Stories:\n${large.map(story => `${story.id} ${story.title}\n${pointsNamedIn(story, essence)}`).join('\n')}`].filter(Boolean).join('\n\n') }],
       onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
-    }).catch((error): Json => { if (error instanceof ModelError && givenUp.includes(error.code)) return {}; throw error; });
+    }));
     const answers = new Map(entries(value.stories, large.length * 2).map(entry => [verbatim(entry.id, 20), entry.parts]));
     let last = Math.max(...stories.map(({ id }) => Number(id.slice(3)) || 0));
     return stories.flatMap(story => {
@@ -1138,6 +1140,89 @@ export class Refiner {
     }
     return found.slice(0, mostUnfilled);
   }
+
+  /** Splits written Stories that hold too many checks for one change. Every check and point goes to exactly one part; those the model gave no part stay with the first. The first part takes the place of the Story and the others wait on it. */
+  async sized(refinement: Refinement, progress: Progress, signal?: AbortSignal): Promise<{ story: Story; bodies: StoryBody[] }[]> {
+    const large = refinement.stories.filter(story => story.written && story.state === 'proposed' && story.acceptance.length > mostAcceptance);
+    if (!large.length) return [];
+    const points = refinement.essence ? new Map([...corePoints(refinement.essence), ...pointsToDeliver(refinement.essence)].map(({ id, what }) => [id, what])) : new Map<string, string>();
+    const value = await this.orNothing(this.ask({
+      name: 'sizing', system: sizingPrompt(refinement.language), schema: sizingSchema(large.map(({ id }) => id), [...new Set(large.flatMap(({ covers }) => covers))], refinement.language), signal, room: 500 + 600 * large.length,
+      parts: [{ text: [`The whole division:\n${divisionText(refinement.epics, refinement.stories)}`, `Split these Stories:\n${large.map(story => [`${story.id} ${story.title}`, storySentence(story, refinement.language), ...story.covers.map(cover => `It delivers ${cover} ${points.get(cover) ?? ''}`), ...story.acceptance.map((check, index) => `${index + 1}. ${check}`)].join('\n')).join('\n\n')}`].join('\n\n') }],
+      onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
+    }));
+    const { titles } = known(refinement);
+    const answers = new Map(entries(value.stories, large.length * 2).map(entry => [verbatim(entry.id, 20), entry.parts]));
+    return large.flatMap(story => {
+      const placed = new Set<number>(), delivered = new Set<string>();
+      const once = <Of>(values: Of[], taken: Set<Of>) => values.filter(value => !taken.has(value) && Boolean(taken.add(value)));
+      const parts = entries(answers.get(story.id), 4).flatMap(entry => {
+        const checks = once((Array.isArray(entry.checks) ? entry.checks : []).filter((number): number is number => Number.isInteger(number) && number >= 1 && number <= story.acceptance.length), placed);
+        const { role, want, soThat } = placesIn(entry), title = titleOf(entry.title);
+        if (!title || !words(want) || !checks.length) { checks.forEach(number => placed.delete(number)); return []; }
+        return [{ title, role: words(role, 120) || story.role, want: withoutIds(wantOf(words(want)), titles), soThat: withoutIds(words(soThat), titles) || story.soThat, kind: among(entry.kind, storyKinds, story.kind), size: among(entry.size, storySizes, 'normal'), checks, covers: once(texts(entry.covers, 40, 20).filter(cover => story.covers.includes(cover)), delivered) }];
+      });
+      if (parts.length < 2) return [];
+      parts[0].checks.push(...story.acceptance.map((_, index) => index + 1).filter(number => !placed.has(number)));
+      parts[0].covers.push(...story.covers.filter(cover => !delivered.has(cover)));
+      return [{ story, bodies: parts.map(({ checks, ...part }, index): StoryBody => {
+        const acceptance = checks.sort((a, b) => a - b).map(number => story.acceptance[number - 1]);
+        const said = [part.title, part.want, ...acceptance].join(' ').toLowerCase();
+        const changed = story.check?.changed.filter(({ now }) => acceptance.includes(now) || (!index && !story.acceptance.includes(now)));
+        return {
+          ...part, acceptance, value: story.value, worth: story.worth, clarity: story.clarity, evidence: story.evidence, assumes: story.assumes, outOfScope: index ? [] : story.outOfScope,
+          systems: story.systems.filter(system => !index || said.includes(system.toLowerCase())), dependsOn: index ? [story.id, ...story.dependsOn] : story.dependsOn, ...(story.check ? { check: { ...story.check, changed: changed! } } : {}),
+        };
+      }) }];
+    });
+  }
+
+  /** Asks for all written Stories together which one makes what another uses, and gives the ids each one waits on besides those it named itself. A model that gives no usable answer changes nothing. */
+  async ordered(refinement: Refinement, progress: Progress, signal?: AbortSignal): Promise<Map<string, string[]>> {
+    const stories = refinement.stories.filter(story => story.written && story.state !== 'left_out');
+    if (stories.length < 2) return new Map();
+    const ids = new Set(stories.map(({ id }) => id));
+    const value = await this.orNothing(this.ask({
+      name: 'ordering', system: orderingPrompt(refinement.language), schema: orderingSchema([...ids]), signal, room: 500 + 300 * stories.length,
+      parts: [{ text: `The Stories:\n${storiesText(stories)}`.slice(0, this.settings.readChars) }],
+      onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
+    }));
+    return new Map(entries(value.stories, stories.length * 2).flatMap(entry => {
+      const id = verbatim(entry.id, 20);
+      const first = new Set(entries(entry.uses, 40).map(use => verbatim(use.madeBy, 20)).filter(other => other !== id && ids.has(other)));
+      return ids.has(id) && first.size ? [[id, [...first]] as const] : [];
+    }));
+  }
+
+  /** Has the checker look for Stories that build the same or contradict each other. Only a pair whose words really stand in both Stories is kept. Without a checker nothing is compared, because a model that does not think names clashes that are none; null means that it gave no usable answer. */
+  async clashing(refinement: Refinement, progress: Progress, signal?: AbortSignal): Promise<Clash[] | null | undefined> {
+    const stories = refinement.stories.filter(story => story.written && story.state !== 'left_out');
+    if (!this.settings.checker) return undefined;
+    if (stories.length < 2) return [];
+    const value = await this.orNothing(this.ask({
+      name: 'comparing', system: comparingPrompt(refinement.language), schema: comparingSchema(stories.map(({ id }) => id)), signal,
+      parts: [{ text: [questionsText(refinement.questions), `The Stories:\n${storiesText(stories)}`].filter(Boolean).join('\n\n').slice(0, this.settings.readChars) }],
+      onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
+    }));
+    if (!Array.isArray(value.clashes)) return null;
+    const { titles } = known(refinement), found: Clash[] = [];
+    const linesOf = (story: Story) => [story.title, story.want, ...story.acceptance, ...story.outOfScope];
+    for (const entry of entries(value.clashes, 40)) {
+      const pair = entries(entry.stories, 2).flatMap(one => {
+        const story = stories.find(({ id }) => id === verbatim(one.id, 20)), quote = verbatim(one.words, 400);
+        const line = story && quote && linesOf(story).find(text => quotePlace(text, quote));
+        return line ? [{ id: story.id, version: story.version, words: line }] : [];
+      });
+      const [because, proposal] = [entry.because, entry.proposal].map(text => withoutIds(words(text), titles)), change = verbatim(entry.change, 20);
+      if (pair.length < 2 || pair[0].id === pair[1].id || !because || !proposal || !pair.some(({ id }) => id === change)) continue;
+      if (found.some(other => other.stories.every(({ id }) => pair.some(one => one.id === id)) && alike(other.because, because) >= 0.6)) continue;
+      found.push({ id: `x-${found.length + 1}`, kind: among(entry.kind, clashKinds, 'contradiction'), stories: pair, because, change, proposal });
+    }
+    return found.slice(0, mostClashes);
+  }
+
+  /** The answer, or an empty one when the model could not give a usable one. */
+  private orNothing(answer: Promise<Json>): Promise<Json> { return answer.catch(error => { if (error instanceof ModelError && givenUp.includes(error.code)) return {}; throw error; }); }
 
   /** Rewrites one Story after a remark, or splits it. The first body belongs to the Story itself, the others are new. */
   async revise(refinement: Refinement, story: Story, remark: string, files: SourceFile[], project: string, progress: Progress, signal?: AbortSignal): Promise<StoryBody[]> {
