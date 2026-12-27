@@ -692,6 +692,49 @@ test('a written Story with too many checks is split, and every check stands in o
   assert.deepEqual((await rested(id)).stories.map(({ acceptance }) => acceptance.length), [12, 2], 'one part is no split');
 });
 
+test('two Stories that do not go together are shown to a person, who changes one or leaves both', async t => {
+  const checker = await modelStandIn();
+  t.after(() => checker.close());
+  const { operator: { call, drop, rested }, viewer, model } = await agency(t, { checker: { ...settings(checker.url), model: 'thinks' } });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  const pair = (one: string, other: string, more: object = {}) => ({ kind: 'contradiction', stories: [{ id: 'st-1', words: one }, { id: 'st-2', words: other }], because: 'st-2 empties the day that st-1 shows', change: 'st-2', proposal: 'Keep the visits of the day', ...more });
+  checker.answers.comparing = () => ({ clashes: [
+    pair('stands at the top', 'an empty day'),
+    pair('stands at the top', 'an empty day'),
+    pair('words nobody wrote', 'an empty day', { because: 'Made up' }),
+    pair('stands at the top', 'an empty day', { because: 'No third one', change: 'st-3' }),
+    pair('An empty day', 'An empty day', { kind: 'same_work', because: 'Both build the message', change: 'st-1' }),
+    { ...pair('', ''), stories: [{ id: 'st-1', words: 'An empty day' }, { id: 'st-1', words: 'at the top' }] },
+  ] });
+  await call('POST', `/${id}/write`, {});
+  const { clashes, failure, ...refinement } = await rested(id);
+  assert.equal(failure, null);
+  assert.deepEqual(clashes!.map(({ id, kind, change }) => [id, kind, change]), [['x-1', 'contradiction', 'st-2'], ['x-2', 'same_work', 'st-1']]);
+  assert.deepEqual(clashes![0].stories, [{ id: 'st-1', version: 1, words: 'A visit without a technician stands at the top' }, { id: 'st-2', version: 1, words: 'An empty day says so' }]);
+  assert.match(clashes![0].because, /^“Ledger: hours every night” empties the day that “.*Visits: list of today” shows$/);
+  const page = (more: object = {}, mayEdit = true) => storiesPage({ refinement: { ...refinement, clashes, ...more } as Refinement, mayEdit, filter: 'all', reads: true, open: new Set() });
+  assert.match(page(), /2 pairs of stories do not go together[^]*They contradict each other[^]*Keep the visits of the day[^]*Change it like this[^]*Leave both as they are/);
+  assert.doesNotMatch(page({}, false), /Change it like this|Leave both/);
+  assert.match(page({ clashes: null }), /Nobody checked whether the stories contradict each other/);
+  assert.doesNotMatch(page({ clashes: undefined }), /go together|contradict/);
+
+  assert.equal((await viewer.call('DELETE', `/${id}/clashes/x-2`)).status, 403);
+  const left = await call('DELETE', `/${id}/clashes/x-2`);
+  assert.deepEqual([left.status, left.body.refinement.clashes.length], [200, 1]);
+  assert.equal((await call('DELETE', `/${id}/clashes/x-2`)).status, 404);
+  assert.equal((await call('POST', `/${id}/stories/st-2/revise`, { remark: clashes![0].proposal })).status, 202);
+  assert.doesNotMatch(storiesPage({ refinement: await rested(id), mayEdit: true, filter: 'all', reads: true, open: new Set() }), /go together/, 'gone once one of the two changed');
+
+  checker.answers.comparing = () => 'no answer at all';
+  await call('POST', `/${id}/write`, { again: true });
+  const unchecked = await rested(id);
+  assert.deepEqual([unchecked.failure, unchecked.clashes], [null, null]);
+  assert.equal(model.asked.some(({ name }) => name === 'comparing'), false);
+});
+
 test('work on all Stories together that failed goes on without writing them again', async t => {
   const { model, operator: { call, drop, rested } } = await agency(t);
   const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
@@ -1725,7 +1768,7 @@ test('a checker answers only the questions that look over the Stories', async t 
   await rested(id);
   await call('POST', `/${id}/write`, {});
   assert.equal((await rested(id)).failure, null);
-  assert.deepEqual([...new Set(checker.asked.map(({ name }) => name))], ['joining', 'ordering']);
+  assert.deepEqual([...new Set(checker.asked.map(({ name }) => name))], ['joining', 'ordering', 'comparing']);
   assert.equal(model.asked.some(({ name }) => name === 'joining'), false);
 });
 

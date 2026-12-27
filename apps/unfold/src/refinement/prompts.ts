@@ -49,6 +49,10 @@ const inFront = (sentence: string) => sentence.split(/<\w+>/).slice(0, 3).map(wo
 const everyFront = Object.values(sentences).map(inFront);
 /** The parts of written Stories that are too large, with the checks each part takes over by their numbers. */
 export const sizingSchema = (stories: string[], points: string[], language: string) => shape({ stories: listOf(shape({ id: oneOf(stories), parts: listOf(shape({ title: text, ...Object.fromEntries(inFront(sentenceOf(language)).map(name => [name, text])), kind: oneOf(storyKinds), size: oneOf(storySizes), checks: listOf({ type: 'integer' }), covers: idsOf(points) })) })) });
+/** The kinds of trouble between two Stories: both build the same, or they cannot both be true. */
+export const clashKinds = ['same_work', 'contradiction'] as const;
+/** The pairs of Stories that do not go together, with the words of each and what to change in one of them. */
+export const comparingSchema = (stories: string[]) => shape({ clashes: listOf(shape({ kind: oneOf(clashKinds), stories: listOf(shape({ id: oneOf(stories), words: text })), because: text, change: oneOf(stories), proposal: text })) });
 /** What each Story uses and which other Story makes it, by their ids. */
 export const orderingSchema = (stories: string[]) => shape({ stories: listOf(shape({ id: oneOf(stories), uses: listOf(shape({ data: text, madeBy: oneOf([...stories, 'none']) })) })) });
 /** The names a model writes the role, the want and the reason of a Story under: the words that stand in front of each in the sentence, so that it writes on from them. */
@@ -271,6 +275,19 @@ ${kindsLine}
 - size: small for one small change, normal for one screen or one set of rules with the usual cases, large for a new foundation, a calculation core or the first link to a system.
 - covers: the ids of the points of the Story that this part delivers, only from those of the Story.
 - When the checks of a Story really are one piece of work that nobody can show in parts, leave that Story out of the answer.`;
+
+/** The system text for finding Stories that do the same work or contradict each other. */
+export const comparingPrompt = (language: string) => `You read the Stories below before they are built. They were written apart from each other. Find the pairs that do not go together, so that a person can settle it first.
+${ground(language)}
+- same_work: both Stories build the same thing, so that it would be made twice or in two different ways: the same screen, the same rule or calculation, or the same moment at which data is changed, sent or removed.
+- contradiction: both cannot be true at once: another number, another time, another order, another person who may do it, another status, or one keeps what the other removes.
+- Look at every Story next to every other one, also in another Epic. Take what they say about the same thing side by side.
+- Not a clash: one Story that shows, uses or links to what another makes; one that says "Not here" and names the other; the same subject with a different part of the work; a detail that only one of them mentions.
+- stories: the two Stories by id. words: the words in each that clash, copied letter for letter from one line of that Story.
+- because: what goes wrong when both are built as they stand, in one or two short sentences. Name the Stories by their titles.
+- change: the id of the Story that should change. The one that does the thing as its main work stays as it is; when an answer or what is said settles it, the one that goes against it changes.
+- proposal: what should be different in that Story, as an instruction to whoever writes it, in one or two sentences that are clear without the rest.
+- Name each pair once. When you are not sure, leave it out: an empty list is a good answer.`;
 
 /** The system text for finding what each Story needs from another one before it can work. */
 export const orderingPrompt = (language: string) => `You plan the order in which the Stories below are built. They were written apart from each other, so many do not say yet which one has to come first. Go through every Story and find out where what it uses comes from.

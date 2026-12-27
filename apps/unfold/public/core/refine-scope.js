@@ -70,6 +70,9 @@ export function quotePlace(text, quote) {
   return found ? [found.index, found.index + found[0].length] : null;
 }
 
+/** The pairs of Stories that still do not go together: both count and neither changed since they were compared. */
+export const standingClashes = ({ clashes, stories }) => (clashes ?? []).filter(clash => clash.stories.every(({ id, version }) => stories.some(story => story.id === id && story.version === version && story.state !== 'left_out')));
+
 /** The Refinement with titles and words where a text names something by its number, which a reader does not know. A number between brackets that is only a source is left out. */
 export function titled(refinement) {
   const titles = new Map([...refinement.epics, ...refinement.stories, ...(refinement.wishes ?? []).flatMap(wish => wish.stories)].map(entry => [entry.id, entry.title]));

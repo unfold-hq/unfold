@@ -67,6 +67,9 @@ export type Story = {
   state: StoryState; version: number; outdated: boolean; written: boolean; changedBy: string; approvedBy: string; workItemId: string;
 };
 
+/** Two Stories that build the same or contradict each other, with the words of each as they stood in that `version`. `change` names the one that `proposal` is about. */
+export type Clash = { id: string; kind: 'same_work' | 'contradiction'; stories: { id: string; version: number; words: string }[]; because: string; change: string; proposal: string };
+
 /** Where a wish is: worked out and undecided, taken into the scope, or kept for later. */
 export type WishState = 'open' | 'taken' | 'later';
 /** A check a wish adds to a Story that is there already. */
@@ -101,13 +104,13 @@ export type StoryTicket = { storyId: string; version: number; title: string; pro
 /** The project on a tracker that takes the Stories, what every ticket there starts with, and the tickets made. `values` holds an option id per field, or `order` for the place in the build order. `former` are tickets of Stories that an earlier division had. */
 export type Board = { provider: string; project: string; name: string; type: string; values: Record<string, string>; epicInTitle: boolean; tickets: StoryTicket[]; former?: StoryTicket[] };
 
-/** The material of one prototype on its way to approved Stories, with everything people decided about it. `readAt` is when the model last read the material; what was added later is not in the Stories. `reader` is the name of the model that was chosen for it, and `sameAs` the first Refinement of the same material, when this one was made to compare models. `languageFrom` says whether the language follows the material or somebody chose it. `joined` says the model went through the Stories together for data that one counts on and none fills in. `compared` is false until the model went through the written Stories together for their size and order, and absent for Stories from before it did. `traced` says its Stories name the points of the core they deliver. */
+/** The material of one prototype on its way to approved Stories, with everything people decided about it. `readAt` is when the model last read the material; what was added later is not in the Stories. `reader` is the name of the model that was chosen for it, and `sameAs` the first Refinement of the same material, when this one was made to compare models. `languageFrom` says whether the language follows the material or somebody chose it. `joined` says the model went through the Stories together for data that one counts on and none fills in. `compared` is false until the model went through the written Stories together for their size, their order and what clashes, and absent for Stories from before it did. `clashes` are the pairs of Stories that did not go together, null when that check did not work and absent without a checker. `traced` says its Stories name the points of the core they deliver. */
 export type Refinement = {
   id: string; tenant: string; projectId: string; name: string; client: string; language: string; brief: string;
   stage: RefinementStage; work: RefinementWork | null; failure: RefinementFailure | null;
   materials: Material[]; skipped: SkippedMaterial[]; unread: SkippedMaterial[];
   facts: Fact[]; essence: Essence | null; questions: Question[]; epics: Epic[]; stories: Story[];
-  readAt: string; model: string; reader?: string; sameAs?: string; languageFrom?: 'material' | 'person'; joined?: boolean; compared?: boolean; traced?: boolean; heard?: Heard[]; board?: Board; wishes?: Wish[]; use: RefinementUse; example: boolean;
+  readAt: string; model: string; reader?: string; sameAs?: string; languageFrom?: 'material' | 'person'; joined?: boolean; compared?: boolean; clashes?: Clash[] | null; traced?: boolean; heard?: Heard[]; board?: Board; wishes?: Wish[]; use: RefinementUse; example: boolean;
   createdAt: string; createdBy: string; updatedAt: string; updatedBy: string;
 };
 

@@ -477,6 +477,13 @@ export class RefinementDesk {
     return this.saved({ ...refinement, essence: { ...refinement.essence, setAside: refinement.essence.setAside.map(entry => entry.id === entryId ? { ...entry, keep } : entry) } }, user.name);
   }
 
+  /** Takes a pair of Stories that a person finds fine as they are off the list of what does not go together. */
+  leaveClash(user: User, id: string, clashId: string): Refinement {
+    const refinement = this.editable(user, id);
+    if (!refinement.clashes?.some(clash => clash.id === clashId)) throw new TaskError(404, 'refinement_entry_not_found', 'This is gone from the list.');
+    return this.saved({ ...refinement, clashes: refinement.clashes.filter(clash => clash.id !== clashId) }, user.name);
+  }
+
   /** Has the model divide the work and write every Story, or go on with the Stories that are not written yet. `again` throws the unapproved division away first. */
   write(user: User, id: string, input: Record<string, unknown> = {}): Refinement {
     const refinement = this.editable(user, id, { idle: true });
@@ -492,7 +499,7 @@ export class RefinementDesk {
     const unwritten = () => this.store.get(id)!.stories.filter(story => !story.written && story.state !== 'left_out');
     const epicsToWrite = () => new Set(unwritten().map(story => story.epicId)).size;
     const step = fresh ? 'divide' : epicsToWrite() ? 'write' : refinement.joined ? 'size' : 'join';
-    return this.start(reader, { ...refinement, stage: 'stories', ...(fresh ? { epics: [], stories: [], joined: false, compared: false, ...withoutTickets(refinement), ...wishesUnworked(refinement) } : {}) }, by, { kind: 'write', of: Math.max(1, fresh ? 1 : epicsToWrite()), step }, async (refiner, progress, signal, current) => {
+    return this.start(reader, { ...refinement, stage: 'stories', ...(fresh ? { epics: [], stories: [], joined: false, compared: false, clashes: undefined, ...withoutTickets(refinement), ...wishesUnworked(refinement) } : {}) }, by, { kind: 'write', of: Math.max(1, fresh ? 1 : epicsToWrite()), step }, async (refiner, progress, signal, current) => {
       const files = this.store.files(current);
       if (fresh) {
         const { epics, stories, files: plan } = await refiner.divide(current, files, project, progress, signal);
@@ -524,7 +531,10 @@ export class RefinementDesk {
       if (split.length) this.update(id, now => ({ ...now, stories: withParts(now, split) }));
       progress({ step: 'order', done: 0, of: 1, latest: '' });
       const first = await refiner.ordered(this.store.get(id)!, progress, signal);
-      this.update(id, now => ({ ...now, compared: true, stories: withOrder(now.stories, first) }));
+      this.update(id, now => ({ ...now, stories: withOrder(now.stories, first) }));
+      progress({ step: 'compare', done: 0, of: 1, latest: '' });
+      const clashes = await refiner.clashing(this.store.get(id)!, progress, signal);
+      this.update(id, now => ({ ...now, compared: true, ...(clashes === undefined ? {} : { clashes }) }));
     }, restarts);
   }
 

@@ -5,8 +5,8 @@ import { isWrongAddress, pagePaths } from './pages.ts';
 import { pdfText } from './pdf.ts';
 import { wrongWords } from './words.ts';
 import { ModelError, type ModelPart, type ModelUse, type ModelWait, type StructuredModel } from './model.ts';
-import { aboutText, answersText, checkingPrompt, checkingSchema, choosingPrompt, choosingSchema, divisionText, heldText, heardPrompt, heardSchema, holdingPrompt, holdingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, linesPrompt, linesSchema, orderingPrompt, orderingSchema, sizingPrompt, sizingSchema, joiningPrompt, joiningSchema, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, wordsPrompt, wordsSchema, pagesPrompt, pagesSchema, partsOfSentence, placesIn, proofreadingPrompt, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storySentence, storyText } from './prompts.ts';
-import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story, type Wish } from './types.ts';
+import { aboutText, answersText, checkingPrompt, checkingSchema, choosingPrompt, choosingSchema, divisionText, heldText, heardPrompt, heardSchema, holdingPrompt, holdingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, linesPrompt, linesSchema, clashKinds, comparingPrompt, comparingSchema, orderingPrompt, orderingSchema, sizingPrompt, sizingSchema, joiningPrompt, joiningSchema, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, wordsPrompt, wordsSchema, pagesPrompt, pagesSchema, partsOfSentence, placesIn, proofreadingPrompt, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storySentence, storyText } from './prompts.ts';
+import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Clash, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story, type Wish } from './types.ts';
 
 /** Data a Story counts on and no Story fills in, with the check that fills it in: on an existing Story, or as a Story of its own. */
 export type Unfilled = { what: string; usedBy: string; check: string } & ({ storyId: string } | { epicId: string; title: string; kind: Story['kind'] });
@@ -19,7 +19,7 @@ const spotsAtOnce = 60;
 const spotsAlone = 10;
 const mostNamed = 40;
 const sectionsAtOnce = 12;
-const readByPeople = new Set(['essence', 'outline', 'placing', 'merging', 'stories', 'checking', 'joining', 'sizing', 'revision', 'wish']);
+const readByPeople = new Set(['essence', 'outline', 'placing', 'merging', 'stories', 'checking', 'joining', 'sizing', 'comparing', 'revision', 'wish']);
 const figuresIn = (text: string) => (text.match(/\d+/g) ?? []).sort().join(' ');
 
 /** How far a piece of model work is. `latest` is the last thing the model wrote down. */
@@ -32,7 +32,7 @@ export type AskedModel = Pick<StructuredModel, 'ask' | 'model'>;
 export type RefinerSettings = { name: string; readChars: number; parallel: number; checker?: AskedModel };
 
 /** The questions that look over what was written, which a model that thinks answers better. */
-const checks = new Set(['checking', 'joining', 'ordering']);
+const checks = new Set(['checking', 'joining', 'ordering', 'comparing']);
 
 const pieceChars = 14_000;
 const mostHeavy = 4;
@@ -49,6 +49,7 @@ const givenUp = ['bad_reply', 'cut_off', 'filtered'];
 const fewestToMerge = 8;
 const fewestToSplit = 3;
 const mostAcceptance = 10;
+const mostClashes = 12;
 const timesToWrite = 3;
 const alwaysFirst = ['foundation', 'infrastructure'];
 const outside: readonly string[] = ['connection', 'sync', 'external-write', 'research'];
@@ -1191,6 +1192,33 @@ export class Refiner {
       const first = new Set(entries(entry.uses, 40).map(use => verbatim(use.madeBy, 20)).filter(other => other !== id && ids.has(other)));
       return ids.has(id) && first.size ? [[id, [...first]] as const] : [];
     }));
+  }
+
+  /** Has the checker look for Stories that build the same or contradict each other. Only a pair whose words really stand in both Stories is kept. Without a checker nothing is compared, because a model that does not think names clashes that are none; null means that it gave no usable answer. */
+  async clashing(refinement: Refinement, progress: Progress, signal?: AbortSignal): Promise<Clash[] | null | undefined> {
+    const stories = refinement.stories.filter(story => story.written && story.state !== 'left_out');
+    if (!this.settings.checker) return undefined;
+    if (stories.length < 2) return [];
+    const value = await this.orNothing(this.ask({
+      name: 'comparing', system: comparingPrompt(refinement.language), schema: comparingSchema(stories.map(({ id }) => id)), signal,
+      parts: [{ text: [questionsText(refinement.questions), `The Stories:\n${storiesText(stories)}`].filter(Boolean).join('\n\n').slice(0, this.settings.readChars) }],
+      onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
+    }));
+    if (!Array.isArray(value.clashes)) return null;
+    const { titles } = known(refinement), found: Clash[] = [];
+    const linesOf = (story: Story) => [story.title, story.want, ...story.acceptance, ...story.outOfScope];
+    for (const entry of entries(value.clashes, 40)) {
+      const pair = entries(entry.stories, 2).flatMap(one => {
+        const story = stories.find(({ id }) => id === verbatim(one.id, 20)), quote = verbatim(one.words, 400);
+        const line = story && quote && linesOf(story).find(text => quotePlace(text, quote));
+        return line ? [{ id: story.id, version: story.version, words: line }] : [];
+      });
+      const [because, proposal] = [entry.because, entry.proposal].map(text => withoutIds(words(text), titles)), change = verbatim(entry.change, 20);
+      if (pair.length < 2 || pair[0].id === pair[1].id || !because || !proposal || !pair.some(({ id }) => id === change)) continue;
+      if (found.some(other => other.stories.every(({ id }) => pair.some(one => one.id === id)) && alike(other.because, because) >= 0.6)) continue;
+      found.push({ id: `x-${found.length + 1}`, kind: among(entry.kind, clashKinds, 'contradiction'), stories: pair, because, change, proposal });
+    }
+    return found.slice(0, mostClashes);
   }
 
   /** The answer, or an empty one when the model could not give a usable one. */

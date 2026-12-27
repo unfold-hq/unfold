@@ -439,6 +439,11 @@ async function remark(data, form) {
 }
 const bringUpToDate = ({ dataset: { id } }) => change(post(address(view.id, `/stories/${id}/revise`)));
 
+function changeClash({ dataset: { id } }) {
+  const clash = view.refinement.clashes.find(entry => entry.id === id);
+  return change(post(address(view.id, `/stories/${clash.change}/revise`), { remark: clash.proposal }));
+}
+
 function startStory({ dataset: { id } }) {
   const { refinement } = view;
   const story = refinement.stories.find(entry => entry.id === id);
@@ -629,6 +634,8 @@ export default {
     'refine-add': addStory,
     'refine-epic': editEpic,
     'refine-update': bringUpToDate,
+    'refine-clash-change': changeClash,
+    'refine-clash-leave': ({ dataset: { id } }) => change(api(address(view.id, `/clashes/${id}`), { method: 'DELETE' })),
     'refine-refresh': () => change(post(address(view.id, '/refresh'))),
     'refine-start': startStory,
     'refine-file': openFile,
