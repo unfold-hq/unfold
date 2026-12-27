@@ -1143,7 +1143,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const provider = sourceLinkProvider(source);
           if (!provider) return source;
           const linked = links ? await links.token(user.id, provider) : undefined;
-          if (!linked) fault(409, 'source_unlinked', `Link ${trackerName(source)} under Linked accounts to use this connection.`);
+          if (!linked) fault(409, 'source_unlinked', `Link ${trackerName(source)} under Settings › Connections to use this connection.`);
           return withLinkedToken(source, linked!);
         };
         if (method === 'GET' && path === '/api/task-sources') return json(res, 200, sanitize(tenants.sources(user).map(source => ({ ...publicTaskSource(source, config.ploeg), needsLink: sourceLinkProvider(source) ?? null }))));

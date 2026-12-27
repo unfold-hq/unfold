@@ -30,7 +30,7 @@ test('connecting a tool brings a person back to the project they left, for an ho
 test('a person who links their account from a Work Item comes back to it', () => {
   leaveProject('work/42?lane=awaiting_review');
   assert.equal(projectToReturnTo(), 'work/42?lane=awaiting_review');
-  assert.deepEqual(projectBackLink('Linked accounts').breadcrumbs.map(step => step.label), ['Work', 'Your Work Item', 'Linked accounts']);
+  assert.deepEqual(projectBackLink('Your GitLab account').breadcrumbs.map(step => step.label), ['Work', 'Your Work Item', 'Your GitLab account']);
   returnedToProject();
 });
 

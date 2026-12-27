@@ -32,7 +32,7 @@ export interface LinkProviderAdapter {
   readonly name: string;
   /** The product name for messages and audit records. */
   readonly label: string;
-  /** Whether the provider is listed under Linked accounts. */
+  /** Whether the provider is listed among a person's own accounts. */
   listed(config: AppConfig): boolean;
   /** Whether a person can link at all, by OAuth or a pasted token. */
   configured(config: AppConfig): boolean;

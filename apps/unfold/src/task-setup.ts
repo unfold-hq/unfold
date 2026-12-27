@@ -66,7 +66,7 @@ export function setupProviders(config: AppConfig, links: Links | undefined, user
 async function linkedSource(config: AppConfig, links: Links | undefined, userId: string, provider: string, project = ''): Promise<{ source: TaskSourceConfig; adapter: TaskProviderAdapter }> {
   const { adapter, link, root } = setupTarget(config, provider);
   const token = links ? await links.token(userId, link) : undefined;
-  if (!token) throw new TaskError(409, 'setup_unlinked', `Link your ${adapter.label} account under Linked accounts first. Unfold looks through ${adapter.label} with it, so you see only what your account sees.`);
+  if (!token) throw new TaskError(409, 'setup_unlinked', `Link your ${adapter.label} account under Settings › Connections first. Unfold looks through ${adapter.label} with it, so you see only what your account sees.`);
   return { adapter, source: { id: 'setup', name: adapter.label, provider: adapter.name, baseUrl: root, project, repositoryId: '', executionOwner: 'interactive', token: token.token, ...(token.type === 'bearer' ? { tokenType: 'bearer' as const } : {}) } };
 }
 
@@ -106,7 +106,7 @@ async function check(source: TaskSourceConfig, adapter: TaskProviderAdapter, plo
       if (account) result.account = account;
       checks.push({ id: 'account', status: 'ok', title: `${label} account`, text: account ? `Unfold reads as ${account}.` : `${label} accepted the token.` });
     } catch (error) {
-      checks.push(failed('account', `${label} account`, error, `Link your ${label} account again under Linked accounts, or ask an administrator to renew the connection's token.`));
+      checks.push(failed('account', `${label} account`, error, `Link your ${label} account again under Settings › Connections, or ask an administrator to renew the connection's token.`));
       return result;
     }
     try {

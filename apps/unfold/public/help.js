@@ -312,7 +312,7 @@ const answers = {
     if (!firstStep.manage) return { note: `Nothing is connected yet. ${anAdministrator()} does that once. This message tells them where.`, actions: [{ label: 'Copy the message', icon: 'copy', action: 'help-copy-request', primary: true }] };
     return { note: 'Nothing is connected yet. Start with your code.', actions: [make] };
   },
-  editor: () => ({ actions: [{ label: 'VS Code', href: '#settings/editors' }, { label: 'Claude Code', href: '#settings/agent-sessions' }] }),
+  editor: () => ({ actions: [{ label: 'VS Code', href: '#settings/editors' }, { label: 'Claude Code', href: '#settings/claude-code' }] }),
 };
 
 /** The ids of the guides whose answer adds something from the person's own work or a way to do it now. */

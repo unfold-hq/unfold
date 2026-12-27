@@ -64,7 +64,7 @@ async function profile(context: LinkContext, url: string, accessToken: string, h
   return { login: data.username, webUrl };
 }
 
-const linkAgain = () => new LinkError(409, 'link_rejected', 'GitLab no longer accepts your linked account. Link it again under Linked accounts.');
+const linkAgain = () => new LinkError(409, 'link_rejected', 'GitLab no longer accepts your linked account. Link it again under Settings › Connections.');
 const unreachable = () => new LinkError(503, 'link_unreachable', 'GitLab did not answer, so Unfold cannot see which repositories you maintain. Try again in a minute.');
 
 /** Reads GitLab's API as the linked person, with one token for every read; a read answers undefined when GitLab shows them no such thing. */

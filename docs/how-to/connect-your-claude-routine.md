@@ -20,7 +20,7 @@ You need a Ploeg of 0.2.0-rc.128 or later whose installation turned routines on 
 
 ## 2. Paste the fire URL and token in Unfold
 
-Open **Settings → Linked accounts** (`#settings/accounts`), or **Connect Claude** under **All checks** on **Settings → Connections**. The **Claude** card is there when one of your Teams can run work on your own Claude. Open **Link Claude**, choose the Team when there is more than one, paste the fire URL under **Trigger URL** and the token under **Trigger token**, and choose **Connect**. The old address `#settings/claude` opens the same page.
+Open **Settings → Connections** and choose **Claude** under **Your own accounts** (`#settings/accounts/claude`), or **Connect Claude** under **All checks** there. Claude is there when one of your Teams can run work on your own Claude. Open **Link Claude**, choose the Team when there is more than one, paste the fire URL under **Trigger URL** and the token under **Trigger token**, and choose **Connect**. The old address `#settings/claude` opens the same page.
 
 Unfold sends both to Ploeg as you, only with the proof your single sign-on gives it: without that proof it sends nothing and asks you to sign in again. Ploeg keeps the token in its secret store. Unfold never stores, logs or shows the token: the action log and audit trail record it as `[redacted]`, and no page shows it again. To rotate it, open **Replace the token**, paste the URL and the new token and choose **Connect**. **Disconnect** asks Ploeg to delete the routine and its token, after a confirmation.
 
@@ -39,7 +39,7 @@ Ploeg names each refusal and Unfold shows it in plain words, never Ploeg's own m
 | `routines_not_accepted` | The installation does not start Runs through routines. | Ask whoever installed Ploeg to turn on `PLOEG_CLAUDE_ROUTINES` with the credential gateway. |
 | `credential_gateway_required` | The credential gateway is not configured, so no routine Run starts. | Ask whoever installed Ploeg to configure it. |
 | `no_routine_team` | No Role of the Team starts its Runs through a routine. | Connect a routine only for a Team that does. |
-| `routine_not_registered` | You have no routine connected for the Team. | Connect it on Settings → Linked accounts. |
+| `routine_not_registered` | You have no routine connected for the Team. | Connect it on Settings → Connections. |
 | `routine_rate_limited` | Anthropic allows 30 starts an hour per routine and 100 per account, and Ploeg keeps some room below that. | Try again in the next hour. |
 | `routine_token_refused` | Anthropic refused the token: it was rotated or the trigger was deleted. The Run ended stuck. | Paste the current fire URL and token. |
 | `routine_not_found` | Anthropic has no routine or trigger at the fire URL. The Run ended stuck. | Connect the routine's current fire URL. |

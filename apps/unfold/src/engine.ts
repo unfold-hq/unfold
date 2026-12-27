@@ -197,7 +197,7 @@ export class Engine {
     const provider = sourceLinkProvider(source);
     if (!provider) return source;
     const linked = await this.links?.token(user.id, provider);
-    if (!linked) throw new EngineError(409, 'source_unlinked', 'Link your tracker account under Linked accounts to use this connection.');
+    if (!linked) throw new EngineError(409, 'source_unlinked', 'Link your tracker account under Settings › Connections to use this connection.');
     return withLinkedToken(source, linked);
   }
 
@@ -1082,7 +1082,7 @@ export class Engine {
     if (!repository) return undefined;
     const link = this.links.describeFor(session.ownerId, repository.url);
     if (!link) return undefined;
-    return link.linked ? `Your ${link.host} link exists but the clone was refused. Unlink and link ${link.host} again under Linked accounts, then try again.` : `Your account has no ${link.host} link. Open Linked accounts, link ${link.host}, then try again.`;
+    return link.linked ? `Your ${link.host} link exists but the clone was refused. Unlink and link ${link.host} again under Settings › Connections, then try again.` : `Your account has no ${link.host} link. Open Settings › Connections, link ${link.host}, then try again.`;
   }
 
   private requireCloneLink(session: Session): void {
@@ -1090,7 +1090,7 @@ export class Engine {
     const repository = this.config.repositories.find(item => item.id === session.repositoryId);
     if (!repository || repository.stored || repository.access) return;
     const link = this.links.describeFor(session.ownerId, repository.url);
-    if (link && !link.linked) throw new EngineError(409, 'link_required', `Unfold clones ${repository.name} with your own ${link.host} link, and your account has none. Open Settings › Linked accounts, link ${link.host}, then start again.`);
+    if (link && !link.linked) throw new EngineError(409, 'link_required', `Unfold clones ${repository.name} with your own ${link.host} link, and your account has none. Open Settings › Connections, link ${link.host}, then start again.`);
   }
 
   private async checkModelPolicy(session: Session): Promise<void> {

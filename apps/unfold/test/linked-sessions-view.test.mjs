@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { agentsText, attributionLine, linkedSessionPage, linkedSessionsMarkup, linkedStatusLine } from '../public/core/linked-sessions.js';
-import { setupSteps } from '../public/views/linked-sessions.js';
+import { setupSteps } from '../public/views/claude-code.js';
 
 const now = Date.parse('2026-10-17T10:00:00.000Z');
 const session = { id: 'abcd1234-session', harness: 'claude-code', harnessVersion: '2.1.301', ownerName: 'sam', mine: false, title: '<img src=x onerror=alert(1)>', repository: 'forgejo.example.org:acme/unfold.git', branch: 'feat/vik-2051-login', model: 'claude-opus-5-5', remoteUrl: '', state: 'waiting', waitingFor: 'permission_prompt', startedAt: '2026-10-17T09:00:00.000Z', lastSeenAt: '2026-10-17T09:58:00.000Z', endedAt: null, workItems: [{ id: '184', how: 'branch', linkedAt: '2026-10-17T09:00:00.000Z', linkedBy: 'sam' }], pullRequests: [], commits: [{ sha: 'a'.repeat(40), subject: 'feat: login', at: '2026-10-17T09:30:00.000Z', trailer: true, aiLines: 12, files: 2 }, { sha: 'b'.repeat(40), subject: 'docs', at: '2026-10-17T09:40:00.000Z', trailer: false, aiLines: null, files: null }], aiLines: 12, link: 'https://unfold.example.org/#linked-session/abcd1234-session', resume: 'claude --resume abcd1234-session' };
@@ -46,11 +46,12 @@ test('a session page calls the cost an API-price estimate, offers resume only to
   assert.match(linkedStatusLine({ ...session, state: 'stale' }, now), /^Not heard from · last heard/);
 });
 
-test('the setup steps name this workbench and never show a real token', () => {
+test('Claude Code is connected with this address and an approval in the browser, without a token to paste', () => {
   const steps = setupSteps('https://unfold.example.org');
-  assert.match(steps, /UNFOLD_URL=https:\/\/unfold\.example\.org npm --prefix apps\/unfold run mcp -- login/);
+  assert.match(steps, /&quot;UNFOLD_URL&quot;: &quot;https:\/\/unfold\.example\.org&quot;/);
   assert.match(steps, /\/plugin install unfold@unfold/);
-  assert.match(steps, /vle_…/);
+  assert.match(steps, /<strong>Approve<\/strong>/);
+  assert.doesNotMatch(steps, /token/i);
 });
 
 test('a commit row says which agents wrote its AI lines', () => {

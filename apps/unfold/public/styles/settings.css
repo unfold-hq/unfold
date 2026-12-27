@@ -625,14 +625,6 @@ form.settings-rows {
   list-style: none;
 }
 
-.account-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
-  gap: var(--space-4);
-  align-items: start;
-  min-width: 0;
-}
-
 .account-card {
   display: grid;
   grid-template-rows: auto 1fr auto;
@@ -674,10 +666,6 @@ form.settings-rows {
 
 .connect-actions + .account-token {
   margin-top: var(--space-4);
-}
-
-.account-slot {
-  display: contents;
 }
 
 .claude-teams {
@@ -827,30 +815,6 @@ form.settings-rows {
   flex-wrap: wrap;
   gap: var(--space-2);
   margin-top: var(--space-3);
-}
-
-.editor-list {
-  display: grid;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.editor-item {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.editor-item-text .settings-row-label {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1-5);
 }
 
 .status-page {
