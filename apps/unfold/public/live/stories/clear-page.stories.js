@@ -1,9 +1,10 @@
 import { reviewProof } from '../../core/review-proof.js';
+import { setKnownModels } from '../../core/run-profile.js';
 import { runOutcome, runState } from '../../core/states.js';
 import { mergeStateView, ploegReview } from '../../ploeg.js';
 import { clearPage } from '../clear-page.js';
 import { workViewOf, workInputOf } from '../work-fixtures.js';
-import { rawEntries, scenarios } from '../fixtures.js';
+import { fixtureModels, rawEntries, scenarios } from '../fixtures.js';
 import { meta } from './shared.js';
 
 const delivered = { label: 'Delivered', body: '<div class="prose wp-prose"><p>The totals follow one rounding rule, and a test covers half a cent.</p></div>', caveat: 'Written by the builder itself. Compare it with the change.' };
@@ -25,6 +26,7 @@ const runTone = run => {
 };
 
 function draw({ scenario, filter }) {
+  setKnownModels(fixtureModels);
   const { detail } = workInputOf(scenario);
   const view = workViewOf(scenario);
   const judges = reviewed.has(detail.item.state);
@@ -45,6 +47,7 @@ export const ErrorsOnly = { args: { scenario: 'driftRecovered', filter: 'trouble
 export const NeedsYou = { args: { scenario: 'needsYou' } };
 export const ReadyForReview = { args: { scenario: 'review' } };
 export const ReviewLoop = { args: { scenario: 'reviewLoop' } };
+export const TwoAgents = { args: { scenario: 'mixedAgents' } };
 export const Queued = { args: { scenario: 'queued' } };
 export const Landed = { args: { scenario: 'landed' } };
 export const OverBudget = { args: { scenario: 'overBudget' } };

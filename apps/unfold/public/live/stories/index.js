@@ -5,6 +5,7 @@
 export const storyFiles = {
   'run-health': () => import('./run-health.stories.js'),
   'clear-page': () => import('./clear-page.stories.js'),
+  'run-lineup': () => import('./run-lineup.stories.js'),
   'time-picker': () => import('../../controls/stories/time-picker.stories.js'),
 };
 

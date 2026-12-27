@@ -25,6 +25,7 @@ import { accountParts, writerAccount } from './core/writer-account.js';
 import { runAccount, unpushedReason } from './core/withdrawal.js';
 import { workView } from './live/work-view.js';
 import { clearPage } from './live/clear-page.js';
+import { runLineup } from './live/run-lineup.js';
 import { reviewProof } from './core/review-proof.js';
 import { progressTitle, reconcileDetail, sessionProgress } from './core/progress.js';
 import { askedForChanges, askedForChangesFate, askedForChangesTitle } from './core/session-outcome.js';
@@ -36,6 +37,7 @@ import { defaultLogView, logViewerMarkup, podLabels } from './run-log-view.js';
 import { consoleMarkup, consoleSections } from './console-view.js';
 import { healthMeta } from './core/run-health.js';
 import { runAgent } from './core/agents.js';
+import { runProfile } from './core/run-profile.js';
 import { tripwireScoreMeta } from './core/tripwire.js';
 import { checkLabel, isProgressCheck } from './core/checks.js';
 import { answeredNotResumed, resumeOffer, takesNotes, waitingQuestion, waitingQuestions } from './core/blackboard.js';
@@ -1347,8 +1349,10 @@ function runBody(run, { demo, now, live, attempts, grafanaUrl, logs, transcripts
   if (links) parts.push(links);
   const tokens = run.usage && (amount(run.usage.inputTokens) || amount(run.usage.outputTokens)) ? `${escape(formatCount(run.usage.inputTokens))} in · ${escape(formatCount(run.usage.outputTokens))} out` : null;
   const agent = runAgent(run);
+  const used = runProfile(run).model;
   parts.push(ui.dl([
     ...(agent ? [['Agent', escape(agent)]] : []),
+    ...(!demo && used ? [['Model', escape([used.name, used.runsOn].filter(Boolean).join(' · '))]] : []),
     ['Started', run.startedAt ? ui.timeAt(run.startedAt) : '<span class="subtle">Not started</span>'],
     ['Finished', run.finishedAt ? ui.timeAt(run.finishedAt) : run.state === 'running' ? 'Still running' : null],
     ['Duration', runTime(run, now) || null],
@@ -2029,6 +2033,7 @@ export function detailMarkup(recordedDetail, model) {
     model.runNotice ? `<p class="work-run-notice" role="alert">${icon('alert')}<span>${escape(model.runNotice)}</span></p>` : '',
     cancelResultMarkup(model),
     status,
+    runLineup(liveOf(detail, model), { demo: detail.demo }),
     accountMarkup(detail),
     decision,
     disagreementsMarkup(detail),

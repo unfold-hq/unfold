@@ -1,6 +1,7 @@
 import { escape } from '../core/dom.js';
 import { icon } from '../core/icons.js';
 import * as format from '../core/format.js';
+import { profileWords } from '../core/run-profile.js';
 import { button, demoNote, skeleton } from '../core/ui.js';
 import { asksAPerson, listReason, needsYouBlocks, reasonGlyph, routingWarning, sharedCause, waitingGroup } from '../core/reasons.js';
 import { outcomeOf, unreportedOutcome, verdict as verdictMeta, workItemState } from '../core/states.js';
@@ -206,9 +207,10 @@ function alsoRows(options, context) {
   return [...linked, ...prepared, ...reports, ...unfinished];
 }
 
-function runningWords(run) {
+function runningWords(run, demo) {
   const who = run.role ? `The ${run.role} works on it` : 'An agent works on it';
-  return `${who}${run.round && run.round > 1 ? `, Round ${run.round}` : ''}.`;
+  const profile = demo ? '' : profileWords(run);
+  return `${who}${run.round && run.round > 1 ? `, Round ${run.round}` : ''}.${profile ? ` ${profile}` : ''}`;
 }
 
 const pickedUpWithin = 24 * 60 * 60 * 1000;
@@ -225,7 +227,7 @@ function notPickedUp(entry, pending, now) {
 function workRows(view, options, context) {
   const seen = new Set(context.taken);
   const once = id => { if (seen.has(String(id))) return false; seen.add(String(id)); return true; };
-  const running = view.running.filter(run => once(run.workItemId)).map(run => row({ key: `r-${run.id}`, id: `now-row-r-${run.id}`, href: workHref(run.workItemId), title: run.workItemTitle || `Work Item ${run.workItemId}`, tone: 'live', glyph: '<span class="live-dot"></span>', what: escape(runningWords(run)), when: run.startedAt ? format.timeHtml(run.startedAt, { now: context.now }) : '' }));
+  const running = view.running.filter(run => once(run.workItemId)).map(run => row({ key: `r-${run.id}`, id: `now-row-r-${run.id}`, href: workHref(run.workItemId), title: run.workItemTitle || `Work Item ${run.workItemId}`, tone: 'live', glyph: '<span class="live-dot"></span>', what: escape(runningWords(run, context.demo)), when: run.startedAt ? format.timeHtml(run.startedAt, { now: context.now }) : '' }));
   const pending = list(options.pending);
   const pendingKeys = new Set(pending.map(entry => entry.key));
   const handed = pending.map(entry => row({ key: `h-${entry.sourceId}-${entry.taskId}`, id: `now-row-h-${entry.sourceId}-${entry.taskId}`, title: entry.title, glyph: icon('arrow'), what: escape(`You handed this to ${entry.team}. It starts when a worker is free.`), when: format.timeHtml(entry.at, { now: context.now }), action: button({ label: entry.busy ? 'Taking back…' : 'Take back', icon: 'back', size: 'sm', variant: 'ghost', action: 'start-take-back', data: { source: entry.sourceId, task: entry.taskId, team: entry.team }, busy: Boolean(entry.busy), disabled: Boolean(entry.busy), id: `start-take-back-${entry.sourceId}-${entry.taskId}` }) }));

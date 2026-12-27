@@ -2,6 +2,7 @@ import { ploegStatusFrom } from './core/counts.js';
 import { escape, safeUrl } from './core/dom.js';
 import { icon } from './core/icons.js';
 import * as format from './core/format.js';
+import { modelLabel, profileWords } from './core/run-profile.js';
 import { elapsedTag } from './core/elapsed.js';
 import { outcomeOf, verdict as verdictMeta, runFailure, runFailureText, workItemState, tileDetail, unreportedOutcome, stoppedWorkIds } from './core/states.js';
 import { listReason, reasonGlyph, routingWarning, needsYouBlocks, waitingGroup, sessionDriven, sessionReason, failedRunsFault, infraFault, retryCaution } from './core/reasons.js';
@@ -630,8 +631,10 @@ function waitingCard(view, visible, held, context) {
 function runningRow(run, context) {
   const models = run.reservedModels?.length ? run.reservedModels : run.usage?.models || [];
   const started = moment(run.startedAt);
-  const names = [...new Set(models.map(format.modelName))];
-  const facts = joinDots([escape(run.team), run.role ? escape(run.role) : '', run.round ? `Round ${escape(run.round)}` : '', bearingFact(run.bearing), names.length ? `<span title="${escape(models.join(', '))}">${escape(names.join(', '))}</span>` : '']);
+  const names = [...new Set(models.map(modelLabel))];
+  const profile = context.demo || names.length > 1 ? names.join(', ') : profileWords(run);
+  const gatewayNames = (models.length ? models : [run.configuredModel]).filter(Boolean).join(', ');
+  const facts = joinDots([escape(run.team), run.role ? escape(run.role) : '', run.round ? `Round ${escape(run.round)}` : '', bearingFact(run.bearing), profile ? `<span title="${escape(gatewayNames)}">${escape(profile)}</span>` : '']);
   const shift = context.shifts?.get(String(run.workItemId));
   const reserved = shift && !shift.closedAt && amount(shift.reservedUsd) ? shift.reservedUsd : undefined;
   const unknown = !context.demo && !amount(run.observedUsd) && amount(run.authorizedUsd);

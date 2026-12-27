@@ -1024,7 +1024,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           connects: offeredKinds(config),
           administrators: administratorsToAsk(user, store, person => onboarding.manages(person)),
           trackers: trackerDisplay(),
-          teams: config.teams, crews: config.teams, models: config.models,
+          teams: config.teams, crews: config.teams, models: config.models, knownModels: config.ploeg?.models ?? [],
           runtimes: runtimeKinds.map(id => ({ id, name: id === 'demo' ? 'Demonstration' : id === 'opencode' ? 'OpenCode' : 'Command bridge', available: true })),
           placements: placements(config),
           maxBudgetUsd: config.maxBudgetUsd, maxConcurrentSessions: config.maxConcurrentSessions,

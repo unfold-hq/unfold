@@ -245,7 +245,7 @@ While the connected Ploeg does not serve a contract major this Unfold requires, 
 | `POST /api/links/clickup`, `GET /api/links/clickup/callback`, `DELETE /api/links/clickup` | The same flow for ClickUp, which needs the application's client secret on the workbench. Unfold sends a PKCE S256 challenge and its verifier on the exchange, although ClickUp does not document PKCE, so the client secret, the single-use `state` and the browser binding remain what protect the code. The token does not expire and ClickUp has no revocation endpoint, so unlinking forgets it and logs `link.revoke_unsupported`; the person removes the app in ClickUp to end it |
 | `/api/links/{provider}` for any other name | 404: each provider is an adapter registered in `src/link-providers/`, and a name none registered is not a route |
 
-`GET /api/bootstrap` also carries `gateway`, the gateway host, `gatewayPolicy`, and `observability`, the estate's Grafana URL, dashboard uids, datasource uids and store URLs the browser uses to build outbound links.
+`GET /api/bootstrap` also carries `knownModels`, the names and machines of the gateway's models from `ploeg.models` (`[]` without it), `gateway`, the gateway host, `gatewayPolicy`, and `observability`, the estate's Grafana URL, dashboard uids, datasource uids and store URLs the browser uses to build outbound links.
 
 A task connection whose configuration names no `tokenEnv` reads tasks with the signed-in person's link for its provider; `GET /api/task-sources` marks such a connection with `needsLink`, and listing, previewing or importing from it without a link answers 409 `source_unlinked`. A GitLab link's token is sent as a bearer token to the GitLab API.
 

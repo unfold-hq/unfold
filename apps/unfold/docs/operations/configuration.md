@@ -351,6 +351,11 @@ The Ploeg API Unfold reads from and acts through. Live mode requires it.
 | `ploeg.sharedTeams` | list of string (at most 50 entries) |  | Ploeg Teams everyone who can sign in may use, as far as their role goes: an operator starts work, a viewer reads. A person userTeams names gets the Teams it lists instead. |
 | `ploeg.connects` | list of one of `github`, `gitlab`, `clickup` |  | Forges and trackers an administrator may connect from the screen: the kinds Ploeg's connections.allow lists. Unfold offers no other. All of them when left out. |
 | `ploeg.forgeLogins` | map of user id to string |  | Forge login of each Unfold user, by user id. |
+| `ploeg.models` | list of object (at most 100 entries) |  | What people call the models your gateway serves and where they run, so a Run says who does the work. A model that is not listed shows under its gateway name. |
+| `ploeg.models[].names` | list of string (1–20 entries) |  | Gateway names of the model: every alias a Team uses, and the name the gateway records for its answers. |
+| `ploeg.models[].label` | string |  | Name people know the model by, such as Qwen4 35B. |
+| `ploeg.models[].runsOn` | string |  | Machine or company that runs it, such as DGX Spark or Anthropic. |
+| `ploeg.models[].ownHardware` | boolean |  | Whether that machine is yours, so the work does not leave your organisation. |
 | `ploeg.trackerUrl` | string |  | Link to the tracker Ploeg dispatches from. |
 | `ploeg.demo` | `true` |  | Shows Ploeg's illustrative demo records; demo mode only. |
 | `ploeg.personTokens` | object |  | Exchanges each person's sign-in token for a Ploeg-audience token sent with every change Unfold makes for them (Unfold ADR 0055). Needs auth.oidc. |
