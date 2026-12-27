@@ -19,7 +19,7 @@ function fixture(waiting: (user: User) => Promise<WaitingWork[]>) {
   const clock = { now: 0 };
   const sent: string[] = [];
   const notify = new Notifications(store, {
-    settings, clock: () => clock.now, enabled: async () => true, canRead: () => true, waiting,
+    settings, clock: () => clock.now, canRead: () => true, waiting,
     channels: [new NtfyChannel(new NotifyStore(store), settings.ntfy, async (_url, _headers, body) => { sent.push(JSON.parse(body.toString()).title); return { status: 200 }; }, { UNFOLD_NTFY_TOKEN: 'tk_test' })],
   });
   const person = async (id: string, triggers: string[], timeZone?: string) => {
@@ -60,7 +60,7 @@ test('whoever chose it is told once every working day for as long as work waits,
   let work = [waits('1', '2026-12-17T09:00:00Z')];
   const asked: string[] = [];
   const { notify, person, at } = fixture(async user => { asked.push(user.id); return work; });
-  await person('robin', ['late_work']);
+  await person('robin', ['late_work'], 'UTC');
   await person('sam', ['review']);
   assert.deepEqual(await at('2026-12-18T08:30:00Z'), []);
   assert.deepEqual(await at('2026-12-18T09:05:00Z'), ['A piece of work waits longer than a day']);
@@ -76,7 +76,7 @@ test('whoever chose it is told once every working day for as long as work waits,
 test('a morning on which Ploeg cannot be read is tried again later that day', async () => {
   let down = true;
   const { notify, person, at } = fixture(async () => { if (down) throw new Error('Ploeg is down'); return [waits('1', '2026-12-17T09:00:00Z')]; });
-  await person('robin', ['late_work']);
+  await person('robin', ['late_work'], 'UTC');
   assert.deepEqual(await at('2026-12-21T09:05:00Z'), []);
   down = false;
   assert.deepEqual(await at('2026-12-21T11:00:00Z'), ['A piece of work waits longer than a day']);

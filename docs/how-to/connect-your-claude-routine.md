@@ -10,7 +10,7 @@ verified_by: "Written with the implementation: apps/unfold/src/claude-routines.t
 
 Use this when your Team's Runs start through your own Claude routine ([Ploeg ADR-0197](../../apps/ploeg/docs/adrs/0197-no-credential-enters-a-run-pod-and-a-credential-gateway-outside-it-attaches-each-one-a-run-uses.md), section 7). When you finish, a Work Item that waits for you starts with one click, on your own Claude account and limits, and no Claude login is stored anywhere.
 
-You need a Ploeg of 0.2.0-rc.128 or later whose installation turned routines on (`PLOEG_CLAUDE_ROUTINES`) behind its credential gateway, a Team with a `claude-environment` Role that has `carrier: routine`, and single sign-on into Unfold, so Ploeg can prove it is you. Before that, Linked accounts shows no Claude card and the onboarding checklist says what is missing.
+You need a Ploeg of 0.2.0-rc.128 or later whose installation turned routines on (`PLOEG_CLAUDE_ROUTINES`) behind its credential gateway, a Team with a `claude-environment` Role that has `carrier: routine`, and single sign-on into Unfold, so Ploeg can prove it is you. Before that, Connections offers no Claude account of your own and the onboarding checklist says what is missing.
 
 ## 1. Create the routine in claude.ai
 
@@ -28,7 +28,7 @@ Ploeg reports each Role's Harness but not its carrier, so the card offers the Te
 
 ## 3. Start a Work Item with your Claude
 
-On a Work Item whose Run waits for you, the **Your Claude Code** card shows **Start with my Claude** once your routine for its Team is connected. Ploeg claims the Run, fires your routine with the Work Item's prompt, and records the session it started; the card links to it in claude.ai. Without a connected routine the card shows the `/unfold:start` command and a link to Linked accounts.
+On a Work Item whose Run waits for you, the **Your Claude Code** card shows **Start with my Claude** once your routine for its Team is connected. Ploeg claims the Run, fires your routine with the Work Item's prompt, and records the session it started; the card links to it in claude.ai. Without a connected routine the card shows the `/unfold:start` command and a link to your own Claude account under Connections.
 
 ## When Ploeg refuses
 

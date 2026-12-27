@@ -22,7 +22,7 @@ function fixture(closeReason: string, handedOffBy: (id: string) => string[] = ()
     followEvents: async (after: string) => ({ events: events.filter(entry => BigInt(entry.id) > BigInt(after)), lastCursor: events.at(-1)?.id ?? after, more: false }),
     workItemFacts: async (id: string) => ({ workItem: { id, title: `Ticket ${id}`, team: Number(id) < 100 ? 'delivery' : 'marketing', target: null, provider: 'vikunja', externalId: `T-${id}` }, shifts: [{ id, closeReason, budgetUsd: 0, spentUsd: 0, reservedUsd: 0 }] }) as any,
   };
-  const notify = new Notifications(store, { settings, baseUrl: 'https://unfold.example.org', clock: () => clock.now, ploeg, enabled: async () => true, canRead: () => true, handedOffBy: item => handedOffBy(item.id), channels: [new NtfyChannel(new NotifyStore(store), settings.ntfy, transport, env)] });
+  const notify = new Notifications(store, { settings, baseUrl: 'https://unfold.example.org', clock: () => clock.now, ploeg, canRead: () => true, handedOffBy: item => handedOffBy(item.id), channels: [new NtfyChannel(new NotifyStore(store), settings.ntfy, transport, env)] });
   const person = async (id: string, triggers: string[]): Promise<string> => {
     const user: User = { id, name: id, role: 'operator' };
     store.addUser({ ...user, passwordHash: 'unused' });

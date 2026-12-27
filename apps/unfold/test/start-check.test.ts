@@ -17,7 +17,7 @@ async function startCheck(change: (settings: Record<string, any>) => void = () =
   const outside = createServer((req, res) => { calls.push(String(req.url)); res.end('{}'); });
   await new Promise<void>(resolve => outside.listen(0, '127.0.0.1', resolve));
   const origin = `http://127.0.0.1:${(outside.address() as AddressInfo).port}`;
-  const settings = { mode: 'live', ploeg: { url: origin, tokenEnv: 'PLOEG_OPERATOR_TOKEN' }, execution: { team: 'delivery' }, litellm: { baseUrl: origin }, flags: { providers: [{ kind: 'ofrep', url: origin }] } };
+  const settings = { mode: 'live', ploeg: { url: origin, tokenEnv: 'PLOEG_OPERATOR_TOKEN' }, execution: { team: 'delivery' }, litellm: { baseUrl: origin } };
   change(settings);
   try {
     await writeFile(join(directory, 'config.json'), JSON.stringify(settings));

@@ -21,7 +21,7 @@ async function fixture() {
   const channel: NotificationChannel = { id: 'desk', label: 'Desk', available: () => true, describe: () => ({}), enable: userId => { notify.store.putTarget(userId, 'desk', userId, {}, at, 1); }, send: async (message, target) => { if (!arrives) return { kind: 'failed', reason: 'refused' }; sent.push({ to: target.userId, message }); return { kind: 'delivered' }; } };
   const events: PloegEvent[] = [];
   const notify = new Notifications(store, {
-    baseUrl: 'https://unfold.example.org', clock: () => clock, channels: [channel], enabled: async () => true,
+    baseUrl: 'https://unfold.example.org', clock: () => clock, channels: [channel],
     canRead: (user, team) => user.role === 'admin' || team === 'bronze',
     handedOffBy: () => ['ann'],
     ploeg: { latestEvents: async () => ({ lastCursor: '0' }), followEvents: async after => ({ events: events.filter(event => Number(event.id) > Number(after)), lastCursor: events.at(-1)?.id ?? after, more: false }), workItemFacts: async () => { if (ploegAway) throw new Error('Ploeg is away'); return ({ workItem: { title: 'Describe the retry rule', team: 'bronze', target: null, provider: 'clickup', externalId: '86c0abc12', url: '' }, shifts: [] }) as never; } },

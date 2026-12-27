@@ -31,13 +31,15 @@ export type PloegBindingState = 'active' | 'awaiting_webhook' | 'shadowed' | 'in
 export type PloegBinding = {
   id: string; team: string; connection: string; scopeId: string; scopeName: string; default: string; allow: string[];
   state: PloegBindingState; invalidReason: string | null; source: 'runtime' | 'static'; revision: number | null; reason: string | null;
+  /** The agent its tasks ask for, '' for each Role's own, or null from a Ploeg whose bindings name no agent. */
+  agent: string | null;
 };
 /** One check of a binding probe (Ploeg ADR-0186 section 3), in the order Ploeg ran it. */
 export type PloegBindingCheck = { id: string; status: 'ok' | 'problem' | 'unknown'; text: string };
 /** A binding create or dry run: the binding Ploeg would store or stored, whether this call made it, and each check. */
 export type PloegBindResult = { binding: PloegBinding | null; created: boolean; checks: PloegBindingCheck[] };
 /** The binding body Unfold sends: the connection, the List by id, and registered Work Target keys only (rule R11). */
-export type PloegBindInput = { connection: string; scope: { id: string }; default: string; allow: string[]; label?: string; statuses?: Record<string, string> };
+export type PloegBindInput = { connection: string; scope: { id: string }; default: string; allow: string[]; label?: string; statuses?: Record<string, string>; harness?: string };
 
 /** A Work Target as Ploeg's targets read reports it (Ploeg ADR-0193): from the configuration, or registered at runtime, which Ploeg's connections read leaves out. */
 export type PloegWorkTarget = { key: string; source: 'runtime' | 'static'; state: string; invalidReason?: string | null; forge: string; repository: string; branch: string; readiness: 'ready' | 'not_ready' | 'unknown'; reason: string; prepareAvailable: boolean };
@@ -116,6 +118,7 @@ export function binding(value: unknown): PloegBinding {
     state: oneOf(data.state, ['active', 'awaiting_webhook', 'shadowed', 'invalid'] as const, 'unknown'), invalidReason: optional(data.invalidReason, 64),
     source: oneOf(data.source, ['runtime', 'static'] as const, 'runtime'), revision: typeof data.revision === 'number' && Number.isSafeInteger(data.revision) ? data.revision : null,
     reason: shadowedBy ? optional(shadowedBy.entry ?? shadowedBy.name, 256) : optional(data.webhookReason ?? data.reason, 1000),
+    agent: 'harness' in data ? optional(data.harness, 129) ?? '' : null,
   };
 }
 

@@ -139,7 +139,7 @@ Two entry points with one outcome: a person hands work over, or Ready work start
 | See the terms | Tasks | missing: size, cap and reviewer are not shown before the hand-off |
 | Hand over | Tasks | works: one Team, refuses when another holds it; pull request #326 on the previous forge adds team pills, `h` and a live track |
 | Start without a ticket | Now, Work, command palette | works: one text with files; Team, repository and spend cap shown before the start |
-| Start from a project | Projects | works: goal, brief, files, repositories, Lists, Team and budget set once; the text and files reach every Run started there, and tracker work does not get them |
+| Start from a project | Projects | works: goal, brief, proof in pull requests, files, repositories, Lists, Team and budget set once; the text and files reach every Run started there, and tracker work does not get them |
 | Start by policy | Ploeg | missing: only Run-created follow-ups can start themselves |
 | See it move | Tasks, Now | partly: In flight on Now in PR #326 |
 

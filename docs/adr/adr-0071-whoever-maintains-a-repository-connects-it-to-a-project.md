@@ -20,7 +20,7 @@ How does Unfold know who maintains a repository, and what may that person then d
 * Unfold gives nobody more than they have. The forge says what a person may do, at the moment they do it.
 * Money stays bounded by whoever pays: accounts, Teams and spend caps stay with an administrator.
 * One question at a time, for the person who reads the screen. Somebody who only gives tasks never sees a question about accounts.
-* Ploeg's scope freeze holds: the design needs no new Ploeg route.
+* The design needs no new Ploeg route.
 
 ## Considered Options
 

@@ -30,7 +30,7 @@ const facts: Array<[string, AuditFact, keyof typeof ocsfClasses, number]> = [
   ['Tenant membership added', { kind: 'membership', action: 'add', user: ada, tenant: 'acme', role: 'developer' }, 'group_management', 3],
   ['Client membership removed', { kind: 'membership', action: 'remove', user: ada, tenant: 'acme', client: 'shop' }, 'group_management', 4],
   ['Tenant role changed', { kind: 'membership', action: 'role', user: ada, tenant: 'acme', role: 'admin', previous: 'viewer' }, 'group_management', 12],
-  ['flag override', { kind: 'entity', action: 'update', entity: { type: 'Feature flag', uid: 'work.live-view', data: { change: 'override_set', variant: 'on', reason: 'Try it' } }, outcome: 'success' }, 'entity_management', 3],
+  ['flag override', { kind: 'entity', action: 'update', entity: { type: 'Feature flag', uid: 'work.clear-page', data: { change: 'override_set', variant: 'on', reason: 'Try it' } }, outcome: 'success' }, 'entity_management', 3],
   ['Client Sign-off withdrawn', { kind: 'entity', action: 'deactivate', entity: { type: 'Client Sign-off', uid: '42' }, outcome: 'success' }, 'entity_management', 11],
   ['candidate download', { kind: 'download', activity: 'export', resource: { type: 'Candidate export', uid: 's-1', name: 'Candidate bundle of session s-1' }, outcome: 'success' }, 'web_resources_activity', 7],
   ['Action', { kind: 'api', service: 'unfold-api', operation: 'POST /api/ploeg/work-items/:id/approve', method: 'POST', status: 200, outcome: 'success', target: { kind: 'work-item', id: '42' }, inputs: { reason: 'ok' } }, 'api_activity', 1],
@@ -235,20 +235,19 @@ async function collector(answer: () => number) {
   return { received, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/logs`, close: () => new Promise(resolve => server.close(resolve)) };
 }
 
-test('OTLP export sends each enabled Tenant\'s records once, and resends from the last accepted one after a refusal', async t => {
+test('OTLP export sends each Tenant\'s records once, and resends from the last accepted one after a refusal', async t => {
   let status = 200;
   const fake = await collector(() => status);
   t.after(() => fake.close());
-  const { audit } = trail({ settings: { retentionDays: 400, otlp: { url: fake.url, headers: { authorization: 'Bearer collector-token' } } }, exportEnabled: async tenant => tenant === 'default' });
+  const { audit } = trail({ settings: { retentionDays: 400, otlp: { url: fake.url, headers: { authorization: 'Bearer collector-token' } } } });
   audit.record({ fact: { kind: 'sign_in', method: 'password', user: ada, outcome: 'success' }, actor: { user: ada } });
-  audit.record({ fact: { kind: 'membership', action: 'add', user: ada, tenant: 'quiet', role: 'viewer' }, actor: {} });
   await audit.flush();
   assert.equal(fake.received.length, 1);
   const sent = fake.received[0];
   assert.equal(sent.headers.authorization, 'Bearer collector-token');
   const scope = sent.body.resourceLogs[0].scopeLogs[0];
   assert.equal(scope.scope.name, 'unfold.audit');
-  assert.equal(scope.logRecords.length, 1, 'a Tenant with export off sends nothing');
+  assert.equal(scope.logRecords.length, 1);
   const log = scope.logRecords[0];
   const attribute = (key: string) => log.attributes.find((entry: any) => entry.key === key)?.value;
   assert.deepEqual([attribute('ocsf.class_uid'), attribute('unfold.tenant'), attribute('ocsf.version')], [{ intValue: '3002' }, { stringValue: 'default' }, { stringValue: '1.9.0' }]);
@@ -297,11 +296,7 @@ test('the request tap classifies each security-relevant route and leaves the res
   assert.equal(kind(tap('DELETE', `/api/agent-host/tokens/${'b'.repeat(64)}`, 200)), 'credential:revoke:success');
   assert.equal(kind(tap('PUT', '/api/links/gitlab', 200)), 'credential:issue:success');
   assert.equal(kind(tap('DELETE', '/api/links/clickup', 200)), 'credential:revoke:success');
-  assert.equal(kind(tap('PUT', '/api/admin/flags/work.live-view/rollout', 200)), 'entity:update:success');
-  assert.equal(kind(tap('DELETE', '/api/admin/flag-segments/beta-testers', 200)), 'entity:delete:success');
-  assert.equal(kind(tap('POST', '/api/ploeg/work-items/42/client-sign-off', 201)), 'entity:create:success');
-  assert.equal(kind(tap('POST', '/api/ploeg/work-items/42/client-sign-off/withdraw', 200)), 'entity:deactivate:success');
-  assert.equal(kind(tap('PUT', '/api/client-sign-off/exclusions', 403)), 'entity:update:failure');
+  assert.equal(kind(tap('PUT', '/api/admin/flags/work.clear-page/override', 200)), 'entity:update:success');
   assert.equal(kind(tap('GET', '/api/sessions/s-1/candidate/download?format=bundle', 200)), 'download:success');
   assert.equal(kind(tap('GET', '/api/ploeg/deliveries?format=csv', 200)), 'download:success');
   assert.equal(kind(tap('POST', '/api/sessions/s-1/budget', 403)), 'api:failure');
@@ -312,7 +307,7 @@ test('the request tap classifies each security-relevant route and leaves the res
   assert.deepEqual([(budget?.fact as any).operation, (budget?.fact as any).inputs, budget?.target], ['POST /api/sessions/:id/budget', { amountUsd: 5, token: '[redacted]', query: { x: '1' } }, { kind: 'session', id: 'session-0123456789abc' }]);
 });
 
-test('webhook, intake source, billing and Tenant export administration are Entity Management or Export records in the Tenant they name', () => {
+test('webhook, billing and Tenant export administration are Entity Management or Export records in the Tenant they name', () => {
   const signedIn = { id: 'u-ada', name: 'ada', role: 'admin' as const, memberships: [{ kind: 'tenant' as const, tenant: 'acme', role: 'admin' as const }] };
   const tap = (method: string, url: string, status: number, inputs: Record<string, unknown> = {}) => {
     const parsed = new URL(url, 'http://localhost');
@@ -325,10 +320,6 @@ test('webhook, intake source, billing and Tenant export administration are Entit
   assert.deepEqual(entity(tap('DELETE', '/api/admin/webhooks/sub-1', 404)), ['delete', 'Webhook subscription', 'sub-1', null, 'failure', null]);
   assert.deepEqual(entity(tap('POST', '/api/admin/webhooks/sub-1/rotate-secret', 200)), ['update', 'Webhook subscription', 'sub-1', 'secret_rotated', 'success', null]);
   assert.equal(tap('POST', '/api/admin/webhooks/sub-1/test', 202)?.fact.kind, 'api', 'a test delivery changes no subscription');
-  assert.deepEqual(entity(tap('POST', '/api/intake/sources', 201, { id: 'shop-form', tenant: 'acme', secret: 'whsec_x' })), ['create', 'Intake source', null, null, 'success', ['acme']]);
-  assert.deepEqual(entity(tap('POST', '/api/intake/sources', 403, { id: 'shop-form', tenant: 'other' })), ['create', 'Intake source', null, null, 'failure', null], 'a refused request never writes into the Tenant it named');
-  assert.deepEqual(entity(tap('DELETE', '/api/intake/sources/shop-form', 200)), ['delete', 'Intake source', 'shop-form', null, 'success', null]);
-  assert.deepEqual(entity(tap('POST', '/api/intake/sources/shop-form/secret', 200)), ['update', 'Intake source', 'shop-form', 'secret_replaced', 'success', null]);
   assert.deepEqual(entity(tap('PUT', '/api/billing/mappings', 200, { tenant: 'acme', client: 'shop', target: {}, price: { perTicket: '450.00' } })), ['update', 'Billing mapping', 'acme/shop', null, 'success', ['acme']]);
   assert.deepEqual(entity(tap('DELETE', '/api/billing/mappings?tenant=acme', 200)), ['delete', 'Billing mapping', 'acme', null, 'success', ['acme']]);
   assert.deepEqual(entity(tap('POST', '/api/billing/lines/line-7/send', 202)), ['update', 'Billing line', 'line-7', 'sent_again', 'success', null]);

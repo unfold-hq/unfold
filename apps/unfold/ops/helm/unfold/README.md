@@ -214,7 +214,7 @@ The VS Code extension offers people the remote `ploeg-mcp` that the workbench na
 ```yaml
 featureFlags:
   flags:
-    work.live-view:
+    work.clear-page:
       defaultVariant: "on"
 ```
 

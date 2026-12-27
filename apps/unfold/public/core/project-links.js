@@ -1,3 +1,4 @@
+import { agentName } from './agents.js';
 import { escape } from './dom.js';
 import { waitNote } from './elapsed.js';
 import { badge, button, card, iconButton, skeleton } from './ui.js';
@@ -24,12 +25,19 @@ const listLooks = {
   paused: { tone: 'neutral', label: 'Paused' },
 };
 
-const linkRow = ({ name, look, remove }) => `<li class="project-link"><span class="project-link-name">${escape(name)}</span>${badge({ ...look, size: 'sm' })}${remove}</li>`;
+const linkRow = ({ name, look, remove, more = '' }) => `<li class="project-link"><span class="project-link-name">${escape(name)}</span>${badge({ ...look, size: 'sm' })}${remove}${more}</li>`;
 const addLink = (label, href) => button({ label, icon: 'plus', size: 'sm', variant: 'ghost', href });
+
+/** Whether commits on a repository name the page of the session that made them, for whoever may change that; everybody who reads the repository then sees the address of this Unfold. */
+function sessionLinksChoice({ key, name, sessionLinks }, index) {
+  if (typeof sessionLinks !== 'boolean') return '';
+  const id = `project-session-links-${index}`;
+  return `<label class="project-check project-link-choice"><input type="checkbox" id="${id}" name="session-links" value="${escape(key)}" data-name="${escape(name)}"${sessionLinks ? ' checked' : ''} aria-describedby="${id}-hint"><span>Link commits to Unfold</span></label><p class="field-hint project-link-choice" id="${id}-hint">Commits and pull requests of sessions linked to Unfold name their page here. Everyone who can read the repository sees that address.</p>`;
+}
 
 function codeLinks(project, { repositories, lists, manage }, mayEditProject) {
   const mayEdit = mayEditProject && (manage || !lists.length);
-  const rows = repositories.map((entry, index) => linkRow({ name: entry.name, look: repositoryLooks[entry.state], remove: mayEdit && (index || !lists.length) ? iconButton({ icon: 'x', label: `Take ${entry.name} off this project`, size: 'xs', action: 'project-repository-remove', data: { key: entry.key, name: entry.name } }) : '' })).join('');
+  const rows = repositories.map((entry, index) => linkRow({ name: entry.name, look: repositoryLooks[entry.state], remove: mayEdit && (index || !lists.length) ? iconButton({ icon: 'x', label: `Take ${entry.name} off this project`, size: 'xs', action: 'project-repository-remove', data: { key: entry.key, name: entry.name } }) : '', more: mayEditProject && manage ? sessionLinksChoice(entry, index) : '' })).join('');
   return `<h3 class="project-links-title">Code</h3>${rows ? `<ul class="project-links">${rows}</ul>` : '<p class="meta">Any ready repository.</p>'}${mayEdit ? addLink('Add a repository', `#projects/${project.id}/code`) : ''}`;
 }
 
@@ -53,9 +61,16 @@ function taskLinks(project, { lists, manage, repositories, team }, mayEdit) {
   return `<h3 class="project-links-title">Tasks</h3>${rows ? `<ul class="project-links">${rows}</ul>` : '<p class="meta">You start work in Unfold.</p>'}${assignNote(lists)}${route}${add}`;
 }
 
-function teamLink(project, team) {
+function agentNote(project, lists) {
+  if (!project.team || !project.agent) return '';
+  const reached = lists.every(list => list.state === 'waiting' || list.agent === project.agent);
+  const name = escape(agentName(project.agent));
+  return `<p class="meta">${reached ? `Work here is done by ${name}` : `Work you start here is done by ${name}. Tasks from a List go to the Team’s own agent.`}</p>`;
+}
+
+function teamLink(project, team, lists) {
   const cap = team?.spendCap ? `<p class="meta">At most ${escape(capWording(team.spendCap))}</p>` : team?.spendCap === null ? '<p class="meta">No spending limit yet</p>' : '';
-  return `<h3 class="project-links-title">Team</h3><p class="project-link-name">${escape(project.team || 'Chosen at each start')}</p>${cap}`;
+  return `<h3 class="project-links-title">Team</h3><p class="project-link-name">${escape(project.team || 'Chosen at each start')}</p>${cap}${agentNote(project, lists)}`;
 }
 
 const unlinked = own => Boolean(own) && (own.state === 'unlinked' || own.state === 'relink');
@@ -70,7 +85,7 @@ function whoElse(links, mayEdit) {
 /** The card beside a project with its code, its Lists and its Team, each with how it fares and, for whoever may, how to change it; somebody else reads who can. */
 export function linksCard(project, links, mayEdit) {
   if (!links) return card({ id: 'project-links', title: 'Connected', body: skeleton({ rows: 3 }) });
-  return card({ id: 'project-links', title: 'Connected', body: `${codeLinks(project, links, mayEdit)}${taskLinks(project, links, mayEdit)}${teamLink(project, links.team)}${whoElse(links, mayEdit)}` });
+  return card({ id: 'project-links', title: 'Connected', body: `${codeLinks(project, links, mayEdit)}${taskLinks(project, links, mayEdit)}${teamLink(project, links.team, links.lists)}${whoElse(links, mayEdit)}` });
 }
 
 const checkAgain = button({ id: 'project-check', label: 'Check again', icon: 'refresh', size: 'sm', action: 'project-check' });
@@ -148,6 +163,19 @@ function stepToFinish(model) {
 }
 
 /**
+ * The projects the person set going and did not finish, each with the one thing left to do.
+ * @param {{ projects?: object[] } | null | undefined} data `GET /api/client-projects/unfinished`.
+ * @param {{ mayStart?: boolean }} [options]
+ * @returns {{ id: string, name: string, step: string }[]}
+ */
+export function unfinishedSteps(data, { mayStart = false } = {}) {
+  return (data?.projects ?? []).flatMap(({ links, ...detail }) => {
+    const step = stepToFinish({ detail, links, mayStart });
+    return step ? [{ id: detail.project.id, name: detail.project.name, step: step.title }] : [];
+  });
+}
+
+/**
  * The card on Now with the projects the person set going and did not finish, each with the one thing left to do.
  * What an agent does for such a project, such as writing its guide, stands under "Handed off by you" instead.
  * Empty when nothing is left to the person.
@@ -156,10 +184,7 @@ function stepToFinish(model) {
  * @returns {string}
  */
 export function unfinishedCard(data, { mayStart = false } = {}) {
-  const rows = (data?.projects ?? []).flatMap(({ links, ...detail }) => {
-    const step = stepToFinish({ detail, links, mayStart });
-    return step ? [`<li class="now-unfinished-row"><div><p class="now-unfinished-step">${escape(step.title)}</p><p class="meta">${escape(detail.project.name)}</p></div>${button({ label: 'Continue', size: 'sm', href: `#projects/${detail.project.id}`, ariaLabel: `Continue with ${detail.project.name}: ${step.title}` })}</li>`] : [];
-  });
+  const rows = unfinishedSteps(data, { mayStart }).map(({ id, name, step }) => `<li class="now-unfinished-row"><div><p class="now-unfinished-step">${escape(step)}</p><p class="meta">${escape(name)}</p></div>${button({ label: 'Continue', size: 'sm', href: `#projects/${id}`, ariaLabel: `Continue with ${name}: ${step}` })}</li>`);
   return rows.length ? card({ id: 'now-unfinished', title: rows.length > 1 ? 'Continue with your projects' : 'Continue with your project', body: `<ul class="now-unfinished">${rows.join('')}</ul>` }) : '';
 }
 

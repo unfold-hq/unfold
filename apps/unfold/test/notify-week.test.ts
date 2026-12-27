@@ -19,7 +19,7 @@ function fixture(week: (user: User) => Promise<WeekReading>, start: string) {
   const clock = { now: Date.parse(start) };
   const sent: { to: string; title: string; message: string; priority: number; click: string }[] = [];
   const notify = new Notifications(store, {
-    settings, baseUrl: 'https://unfold.example.org', clock: () => clock.now, enabled: async () => true, canRead: () => true, week,
+    settings, baseUrl: 'https://unfold.example.org', clock: () => clock.now, canRead: () => true, week,
     channels: [new NtfyChannel(new NotifyStore(store), settings.ntfy, async (_url, _headers, body) => { const notice = JSON.parse(body.toString()); sent.push({ to: notice.topic, title: notice.title, message: notice.message, priority: notice.priority, click: notice.click }); return { status: 200 }; }, env)],
   });
   const person = async (id: string, triggers: string[], timeZone?: string) => {

@@ -1,4 +1,4 @@
-/** Projects: the demo's labelled example shows what agents get, a new project asks one question at a time and refuses a taken name, editing keeps its text when the sheet closes, a file is added, and work started from the project carries it, which against a stubbed admission sends the project and names a file Ploeg refused; removing asks first, at desktop and phone widths. */
+/** Projects: the demo's labelled example shows what agents get, a new project asks one question at a time and refuses a taken name, editing keeps its text when the sheet closes, a file is added, a Team that leaves a choice asks for the agent, and work started from the project carries it all, which against a stubbed admission sends the project and names a file Ploeg refused; removing asks first, at desktop and phone widths. */
 export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   const noSidewaysScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
@@ -36,11 +36,15 @@ export async function run({ app, page, assert, screenshot }) {
   const sheet = page.locator('dialog.sheet-dialog[open]');
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await sheet.getByLabel('What should every agent know?').fill('- Retries never charge twice.\n\n<img src=x onerror=alert(1)>');
+  assert.equal(await sheet.getByLabel('Only looks or wording').isVisible(), false, 'the proofs show before the project chooses them');
+  await sheet.getByLabel('Choose how agents prove their work').check();
+  await sheet.getByLabel('Only looks or wording').selectOption({ label: 'Only the description' });
   await sheet.getByLabel('Budget for one attempt').fill('nothing');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await sheet.getByText('Your unsaved text is back').waitFor();
   assert.match(await sheet.getByLabel('What should every agent know?').inputValue(), /Retries never charge twice/);
+  assert.equal(await sheet.getByLabel('Only looks or wording').inputValue(), 'none', 'the chosen proof is lost when the sheet closes');
   await sheet.getByRole('button', { name: 'Save' }).click();
   await sheet.getByText('Write an amount, such as 5.00, or leave it empty.').waitFor();
   await sheet.getByLabel('Budget for one attempt').fill('2,50');
@@ -48,6 +52,8 @@ export async function run({ app, page, assert, screenshot }) {
   await sheet.getByRole('button', { name: 'Save' }).click();
   await page.getByText('Saved Payments.').first().waitFor();
   await page.getByText('Retries never charge twice.').first().waitFor();
+  await page.getByText('Proof in a pull request').waitFor();
+  await screenshot('project-proof');
   assert.equal(await page.locator('#main img').count(), 0, 'text in a brief becomes markup');
 
   await page.getByLabel('Add files').setInputFiles([{ name: 'terms.md', mimeType: 'text/markdown', buffer: Buffer.from('# Terms') }, { name: 'empty.md', mimeType: 'text/markdown', buffer: Buffer.from('') }]);
@@ -90,10 +96,18 @@ export async function run({ app, page, assert, screenshot }) {
   await screenshot('project-phone');
   await page.getByRole('button', { name: 'Edit' }).click();
   await sheet.getByLabel('Goal').fill('Nobody pays twice');
+  assert.equal(await sheet.getByLabel('Agent', { exact: true }).count(), 0, 'a Team with one agent asks which');
+  await sheet.getByLabel('Team', { exact: true }).selectOption('delivery');
+  await sheet.getByLabel('Agent', { exact: true }).selectOption({ label: 'Claude Code' });
+  await screenshot('project-agent-phone');
   assert.ok(await noSidewaysScroll(), 'the project form widens at 390px');
   await sheet.getByRole('button', { name: 'Save' }).click();
   await page.getByText('Saved Payments.').first().waitFor();
   await page.getByText('Nobody pays twice').first().waitFor();
+  await page.getByText('is done by Claude Code').waitFor();
+  await page.locator('#main, main').getByRole('button', { name: 'Start work', exact: true }).first().click();
+  assert.equal(await sheet.getByLabel('Agent', { exact: true }).inputValue(), 'claude-code', 'the project does not set its agent');
+  await sheet.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('button', { name: 'Remove terms.md' }).click();
   await page.getByRole('button', { name: 'Remove file' }).click();
   await page.getByText('No files yet.').waitFor();

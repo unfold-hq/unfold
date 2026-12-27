@@ -1,6 +1,6 @@
 import type { User } from '../types.ts';
 import type { PloegDetail } from '../ploeg.ts';
-import { commentPullRequest } from '../agent-trace-comments.ts';
+import { openPullRequest } from './open-pull-request.ts';
 import type { FactsPullRequest, WorkItemFacts } from '../cards/facts.ts';
 import { findDeliveryPublisher } from '../delivery-publisher.ts';
 import type { CardRepositorySettings } from '../cards/settings.ts';
@@ -102,7 +102,7 @@ export class LookFirstService {
     const task = `${detail.item.title}\n${taskNow(detail.item.description ?? '', since)}`;
     if (demo) return { workItemId, points: linked(lookFirst({ task, files: [...sampleFiles], lines: 60, ci: 'success', remarks: [], rules: pathRulesOf(null, undefined) }), null), files: sampleFiles.length, truncated: false, headSha: '', capturedAt: null, demo };
     const [facts, course] = await Promise.all([this.source.workItemFacts(workItemId), this.source.course(user, workItemId).catch(error => { this.missed('course', workItemId, error); return null; })]);
-    const pullRequest = commentPullRequest(facts.pullRequests);
+    const pullRequest = openPullRequest(facts.pullRequests);
     const old = pullRequest !== null && readBeforeTheRepair(detail.runs, pullRequest);
     const files = pullRequest && !old ? changedFiles(pullRequest) : null;
     const lines = pullRequest && pullRequest.additions !== null && pullRequest.deletions !== null ? pullRequest.additions + pullRequest.deletions : null;

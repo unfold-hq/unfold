@@ -6,7 +6,8 @@ import { healthMeta } from './run-health.js';
 
 const secondsSince = (since, now) => { const at = Date.parse(since ?? ''); return Number.isFinite(at) ? Math.max(0, (now - at) / 1000) : null; };
 const sentence = text => text ? `${text}${/[.!?]$/.test(text) ? '' : '.'}` : '';
-const words = (wrote, element, className) => wrote ? `<${element} class="${className}" dir="auto">It wrote: “${escape(wrote)}”</${element}>` : '';
+/** What the agent wrote that raised an alert, quoted. */
+export const words = (wrote, element, className) => wrote ? `<${element} class="${className}" dir="auto">It wrote: “${escape(wrote)}”</${element}>` : '';
 
 const people = many => `${many}\u00a0${many === 1 ? 'person' : 'people'}`;
 
@@ -23,8 +24,10 @@ export function toldSentence(told) {
   return 'Nobody was told, because nobody who can see this work asked for a notice.';
 }
 
-const toNobody = told => Boolean(told) && !told.now && !told.later && !told.missed;
-const tellMe = '<a href="#settings/notifications">Tell me next time</a>';
+/** Whether a Run went off course and nobody asked to hear about it. */
+export const toNobody = told => Boolean(told) && !told.now && !told.later && !told.missed;
+/** The link that lets a person hear about the next one. */
+export const tellMe = '<a href="#settings/notifications">Tell me next time</a>';
 
 /** How far a running Run is on course, in words: "On course 84 %". */
 export function bearingWord(share) { return `On course ${share}\u00a0%`; }
@@ -47,7 +50,8 @@ export function offCourseRuns(data, answered = null) {
   return (Array.isArray(data?.offCourse) ? data.offCourse : []).map(run => ({ ...run, problems: (run?.problems ?? []).filter(each => !answered?.has(alertKey(run.runId, each.problem))) })).filter(run => run.problems.length);
 }
 
-function lasting(problem, now) {
+/** How long an alert stands, as a `<time>`. */
+export function lasting(problem, now) {
   const seconds = secondsSince(problem.since, now);
   return seconds === null ? '' : `<time datetime="${escape(problem.since)}" title="${escape(`Since ${dateTime(problem.since)}`)}">${escape(compactDuration(seconds))}</time>`;
 }

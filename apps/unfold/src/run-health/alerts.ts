@@ -25,7 +25,6 @@ export type CourseAlertView = OffCourseProblem & { endedAt: string | null; ended
 export type OffCourseRun = { runId: string; workItemId: string; workItemTitle: string; team: string; role: string; round: number; share: number | null; told: Told | null; problems: OffCourseProblem[] };
 export type CourseAlertOptions = {
   demo: boolean;
-  enabled: (team: string) => Promise<boolean>;
   /** Per Run, how many people were told since a moment that it went off course. Absent, nobody knows. */
   told?: (since: string) => ReadonlyMap<string, Told>;
   record?: (user: User, name: string, workItemId: string, props: Record<string, string | number | boolean>) => void;
@@ -41,7 +40,7 @@ const mostPressing = (a: { problem: string }, b: { problem: string }) => (alertR
 
 /**
  * Calls a person when a running agent goes off course (Unfold ADR 0081). Nobody watches a Run, so a server-side loop
- * reads the course of every running Run of a Team with `runs.course-alerts` on once a minute, whether or not a page is
+ * reads the course of every running Run once a minute, whether or not a page is
  * open, and `courseAlerts` decides what is worth calling for. An alert ends by itself when the agent finds its way back
  * or its Run ends, and a person can say it is fine, after which that problem stays quiet for the rest of the Run. It
  * reads Ploeg for no viewer and never stops, steers or notes a Run.
@@ -87,11 +86,8 @@ export class CourseAlerts {
   private async round(): Promise<void> {
     if (this.options.demo) return;
     const running = await this.source.followRunning();
-    const teams = new Map<string, boolean>();
-    for (const { team } of running) if (!teams.has(team)) teams.set(team, await this.options.enabled(team).catch(() => false));
-    const watched = running.filter(run => teams.get(run.team));
-    for (let index = 0; index < watched.length; index += watchLimits.together) await Promise.all(watched.slice(index, index + watchLimits.together).map(run => this.look(run)));
-    const flying = new Set(watched.map(run => run.id));
+    for (let index = 0; index < running.length; index += watchLimits.together) await Promise.all(running.slice(index, index + watchLimits.together).map(run => this.look(run)));
+    const flying = new Set(running.map(run => run.id));
     for (const id of this.bearings.keys()) if (!flying.has(id)) this.bearings.delete(id);
     for (const alert of this.store.open()) if (!flying.has(alert.runId)) this.store.end(alert.id, 'run', this.at());
   }

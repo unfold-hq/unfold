@@ -39,8 +39,6 @@ export type ScimAdminOptions = {
   userIdClaim?: string;
   /** Whether Tenant checks are enforced (`tenancy.enforce`). While they are not, the default Tenant is the only one. */
   enforced: boolean;
-  /** Whether the `identity.scim` flag is on for a Tenant. */
-  enabled(tenant: string): Promise<boolean>;
   /** The absolute URL the SCIM base is served at. */
   location: string;
 };
@@ -72,22 +70,22 @@ export class ScimAdministration {
     return tenant;
   }
 
-  private view(tenant: string, enabled: boolean) {
+  private view(tenant: string) {
     const token = this.options.accounts.token(tenant);
-    return { tenant, enabled, token: token ? { issuedAt: token.issuedAt, issuedBy: token.issuedBy } : null, mappings: this.options.accounts.mappings(tenant) };
+    return { tenant, token: token ? { issuedAt: token.issuedAt, issuedBy: token.issuedBy } : null, mappings: this.options.accounts.mappings(tenant) };
   }
 
   /** Whether every Tenant `user` administers has an identity provider that can report a person who leaves over SCIM. */
   async reports(user: User): Promise<boolean> {
-    const { configured, installationToken, accounts, enabled } = this.options;
+    const { configured, installationToken, accounts } = this.options;
     const tenants = this.tenantsOf(user);
     if (!configured || !tenants.length) return false;
-    return (await Promise.all(tenants.map(async tenant => (installationToken || accounts.token(tenant) !== undefined) && await enabled(tenant).catch(() => false)))).every(Boolean);
+    return tenants.every(tenant => installationToken || accounts.token(tenant) !== undefined);
   }
 
   /** The answer to `GET /api/admin/scim`: every Tenant the caller administers, with its token state and mappings. */
   async overview(user: User): Promise<Record<string, unknown>> {
-    const tenants = await Promise.all(this.tenantsOf(user).map(async tenant => this.view(tenant, await this.options.enabled(tenant).catch(() => false))));
+    const tenants = this.tenantsOf(user).map(tenant => this.view(tenant));
     return { configured: this.options.configured, scimUrl: this.options.location, installationToken: this.options.installationToken, userIdClaim: this.options.userIdClaim ?? null, tenants };
   }
 

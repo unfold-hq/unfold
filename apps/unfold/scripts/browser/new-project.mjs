@@ -12,12 +12,12 @@ const tool = (kind, name, href, connected, account) => ({ kind, name, href, stat
 
 /** A stand-in for Unfold's routes that connect GitLab and ClickUp and make a project, which keeps what a person did and records every write. */
 async function standIn(page) {
-  const held = { gitlab: false, clickup: false, made: null, repository: 'needs_guide', list: 'waiting', refuseOnce: true };
+  const held = { gitlab: false, clickup: false, made: null, repository: 'needs_guide', list: 'waiting', refuseOnce: true, sessionLinks: false };
   const sent = [];
   const project = () => ({ id, tenant: 'default', slug: 'webshop', isDefault: false, goal: '', brief: '', files: [], budgetUsd: null, createdAt: at, createdBy: 'Sam', updatedAt: at, updatedBy: 'Sam', name: held.made.name, targets: ['webshop'], team: held.made.team });
-  const links = () => ({ manage: true, unread: false, team: { id: 'silver', spendCap: cap, guideUsd: 2 }, repositories: [{ key: 'webshop', name: 'acme/webshop', state: held.repository, reason: '', pullRequestUrl: held.repository === 'review' ? 'https://git.example.test/pulls/4' : '', workItemId: held.repository === 'preparing' ? '41' : '' }], lists: [{ id: '777', name: 'Sprint 12', member: 'Unfold Bot', state: held.list, reason: '', fix: '' }] });
+  const links = () => ({ manage: true, unread: false, team: { id: 'silver', spendCap: cap, guideUsd: 2 }, repositories: [{ key: 'webshop', name: 'acme/webshop', state: held.repository, reason: '', pullRequestUrl: held.repository === 'review' ? 'https://git.example.test/pulls/4' : '', workItemId: held.repository === 'preparing' ? '41' : '', sessionLinks: held.sessionLinks }], lists: [{ id: '777', name: 'Sprint 12', member: 'Unfold Bot', state: held.list, reason: '', fix: '' }] });
   const options = () => ({
-    demo: false, manage: true, tenants: ['default'], home: 'default', repositories: [], lists: [], teams: [{ id: 'silver', spendCap: cap }],
+    demo: false, manage: true, tenants: ['default'], home: 'default', repositories: [], lists: [], teams: [{ id: 'docs', spendCap: cap, lists: 0, projects: [] }, { id: 'silver', spendCap: cap, lists: 2, projects: ['Customer portal', 'Shop'] }],
     forges: [tool('github', 'GitHub', '#settings/connections/github', false), tool('gitlab', 'GitLab', '#settings/connections/gitlab', held.gitlab, { id: 'g1', account: 'unfold-acme' })],
     trackers: [tool('clickup', 'ClickUp', '#settings/connect-clickup', held.clickup, { id: 'c1', account: 'Unfold Bot' })],
   });
@@ -32,6 +32,7 @@ async function standIn(page) {
       return [201, { project: project(), links: links(), problem: null }];
     },
     [`POST client-projects/${id}/guide`]: () => { held.repository = 'preparing'; return [200, { project: project(), links: links(), problem: null }]; },
+    [`PATCH client-projects/${id}/repositories/webshop`]: body => { held.sessionLinks = body.sessionLinks; return [200, { project: project(), links: links(), problem: null }]; },
     [`POST client-projects/${id}/lists`]: () => { held.list = 'works'; return [200, { project: project(), links: links(), problem: null }]; },
   };
   const reads = {
@@ -64,7 +65,7 @@ async function standIn(page) {
 async function standInForMaintainer(page) {
   const held = { state: 'unlinked', made: null };
   const sent = [];
-  const you = () => ({ provider: 'gitlab', oauth: false, state: held.state, text: held.state === 'relink' ? 'GitLab no longer accepts your linked account. Link it again under Linked accounts.' : '' });
+  const you = () => ({ provider: 'gitlab', oauth: false, state: held.state, text: held.state === 'relink' ? 'GitLab no longer accepts your linked account. Link it again under Settings › Connections.' : '' });
   const linked = () => held.state === 'linked';
   const project = () => ({ id, tenant: 'default', slug: 'webshop', isDefault: false, goal: '', brief: '', files: [], budgetUsd: null, createdAt: at, createdBy: 'Dana', updatedAt: at, updatedBy: 'Dana', name: 'Webshop', targets: ['webshop'], team: 'silver' });
   const links = () => ({ manage: linked(), own: linked() ? null : you(), unread: false, team: { id: 'silver', spendCap: cap, guideUsd: 2 }, repositories: [{ key: 'webshop', name: 'acme/webshop', state: 'needs_guide', reason: '', pullRequestUrl: '', workItemId: '' }], lists: [{ id: 'waiting:777', name: 'Sprint 12', member: 'Unfold Bot', state: 'waiting', text: '', action: null }] });
@@ -97,7 +98,7 @@ async function standInForMaintainer(page) {
   return { held, sent, remove: () => page.unroute(pattern) };
 }
 
-/** From nothing connected to a project that takes tasks, against a stand-in: one question open at a time, connecting GitLab and ClickUp brings the person back to it with their answers, a taken name keeps them, and the project page names one next step until agents take tasks, at desktop and 390px. Then as someone who is no administrator but maintains the repository: linking their own GitLab account brings them back to the question, and a project they can no longer change says how to link again. */
+/** From nothing connected to a project that takes tasks, against a stand-in: one question open at a time, connecting GitLab and ClickUp brings the person back to it with their answers, the Team that takes Lists already is filled in, a taken name keeps the answers, and the project page names one next step until agents take tasks, at desktop and 390px. Then as someone who is no administrator but maintains the repository: linking their own GitLab account brings them back to the question, and a project they can no longer change says how to link again. */
 export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   const viewport = page.viewportSize();
@@ -141,7 +142,8 @@ export async function run({ app, page, assert, screenshot }) {
       await press('Sprint 12');
       await question('Name the project');
       assert.equal(await page.getByLabel('Name', { exact: true }).inputValue(), 'Webshop');
-      await page.getByText(/Team silver does the work\. At most USD 20/).waitFor();
+      assert.equal(await page.getByLabel('Team', { exact: true }).inputValue(), 'silver', 'the Team that takes Lists already is not filled in');
+      await page.getByText(/^At most USD 20.* It also works on Customer portal and Shop, within the same limit\.$/).waitFor();
       await shown('finish');
       await press('Create project');
       await page.getByText('There is already a project called Webshop.').waitFor();
@@ -170,6 +172,14 @@ export async function run({ app, page, assert, screenshot }) {
       await press('Start taking tasks');
       await heading('Hand over the first task').waitFor();
       await shown('running');
+      const linking = page.getByLabel('Link commits to Unfold', { exact: true });
+      assert.equal(await linking.isChecked(), false, 'commits link to Unfold before anybody chose that');
+      await linking.check();
+      await page.getByText('New commits on acme/webshop name their session in Unfold.').waitFor();
+      assert.equal(await linking.isChecked(), true);
+      assert.deepEqual(unfold.sent.at(-1), [`PATCH client-projects/${id}/repositories/webshop`, { sessionLinks: true }]);
+      await linking.scrollIntoViewIfNeeded();
+      await shown('session-links');
       const [, , , [, made]] = unfold.sent;
       assert.deepEqual(made, { name: 'Web shop', team: 'silver', tenant: 'default', repository: { forge: 'gitlab', connection: 'g1', repository: 'acme/webshop' }, list: { tracker: 'clickup', connection: 'c1', id: '777', name: 'Sprint 12' } });
       await unfold.remove();

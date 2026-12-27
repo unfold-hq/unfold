@@ -110,7 +110,6 @@ model {
         metadata {
           certainty 'implemented'
           source 'unfold:apps/unfold/src/cards/service.ts#card'
-          changes-with 'cards.rarity'
         }
       }
 

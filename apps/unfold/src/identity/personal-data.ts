@@ -25,7 +25,7 @@ function entitiesOf(db: DatabaseSync): TableEntity[] {
 export const theirOwn: readonly (readonly [table: string, column: string])[] = [
   ['logins', 'user_id'], ['editor_credentials', 'user_id'], ['idp_user_ids', 'user_id'], ['scim_users', 'user_id'],
   ['notify_outbox', 'user_id'], ['notify_shown', 'user_id'], ['notify_targets', 'user_id'], ['notify_preferences', 'user_id'], ['notify_slack_links', 'user_id'], ['notify_slack_pending', 'user_id'],
-  ['agent_host_views', 'user_id'], ['changeset_reviews', 'user_id'], ['flag_choices', 'user_id'], ['now_snoozes', 'user_id'], ['start_permissions', 'user_id'],
+  ['agent_host_views', 'user_id'], ['changeset_reviews', 'user_id'], ['flag_choices', 'user_id'], ['now_snoozes', 'user_id'], ['start_permissions', 'user_id'], ['project_coordination', 'user_id'],
   ['card_identities', 'user_id'], ['card_binders', 'user_id'], ['card_seen', 'user_id'], ['card_packs', 'user_id'], ['card_pulls', 'user_id'], ['card_worlds', 'user_id'],
   ['chats', 'owner_id'], ['linked_session_remote_approval', 'owner_id'], ['prepared_starts', 'user_id'],
 ];

@@ -4,14 +4,13 @@
 
 Unfold has no event bus. It reads Ploeg's audit events through the operator API
 (`followEvents`, consumer scope, cursor-based) for the agent host's fleet
-poller, reads delivery facts per Work Item, and stores Client Sign-offs in its
-own SQLite store. A Report is already filed through a durable retry queue in
+poller and reads delivery facts per Work Item. A Report is already filed through a durable retry queue in
 the same store; this change follows that pattern.
 
 ## Decisions local to this change
 
 - **Derive, never invent.** Every event maps to a fact Unfold already holds: a
-  Ploeg audit action, a Client Sign-off state change, or a Delivery row. The
+  Ploeg audit action or a Delivery row. The
   deterministic demo emits nothing except an administrator's test event, which
   says it is one.
 - **CloudEvents structured mode as the body, Standard Webhooks as the
@@ -19,15 +18,12 @@ the same store; this change follows that pattern.
   carry the signature. CloudEvents' `time` plays the part of Standard Webhooks'
   `timestamp`, and `data` stays `data`, so a receiver that knows either
   specification can read it. `Content-Type: application/cloudevents+json`.
-- **Ids are deterministic.** `ploeg-<audit id>`, `sign-off-<id>-<state>`,
+- **Ids are deterministic.** `ploeg-<audit id>` and
   `delivery-accepted-<Work Item>`. Re-reading a source after a crash writes
   the same rows, and `INSERT OR IGNORE` on `(subscription, event)` keeps the
   outbox idempotent. `webhook-id` is the event id, the same on every retry.
 - **Transactional outbox.** A source page's events, their deliveries and the
-  source cursor commit in one transaction. Client Sign-off changes reach the
-  outbox through SQLite triggers on `client_sign_offs`, so a Sign-off write
-  and its change record commit together, with no change to the Sign-off
-  module.
+  source cursor commit in one transaction.
 - **An owner per event.** The Work Item's owner comes from `TenantScope` over
   the target in its delivery facts, as every other Tenant check does. A Work
   Item whose target matches repositories of different owners reaches nobody,

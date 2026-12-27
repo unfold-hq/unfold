@@ -23,6 +23,11 @@ export function startAgents(team: Pick<PloegTeam, 'roles'>): StartAgents | undef
   return { own: [...new Set(roles.flatMap(role => role.standard ? [agentName(role.standard)] : []))], choices };
 }
 
+/** The Teams of a person by id, and for each Team that leaves a choice the agents a project can name. */
+export function teamChoices(teams: Pick<PloegTeam, 'id' | 'roles'>[]): { teams: string[]; agents: Record<string, StartAgents> } {
+  return { teams: teams.map(team => team.id), agents: Object.fromEntries(teams.flatMap(team => { const agents = startAgents(team); return agents ? [[team.id, agents]] : []; })) };
+}
+
 /** Which Roles keep their own agent when the person chose this one, as one sentence with a leading space, or ''. */
 export function keptAgents({ keeps }: StartAgent): string {
   return keeps.length ? ` ${keeps.map(({ role, name }) => `The ${role} keeps ${name}`).join('. ')}.` : '';

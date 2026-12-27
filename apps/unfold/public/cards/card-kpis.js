@@ -61,7 +61,7 @@ export const kpiMeanings = Object.freeze({
 });
 
 /** The note under every KPI section: what these figures are, and what they are not. */
-export const kpiFactsNote = 'Facts about the card, not about people: none of these figures feeds the grade or rarity, and nothing totals them per person. Team pages show team medians only.';
+export const kpiFactsNote = 'Facts about the card, not about people: none of these figures feeds the grade, and nothing totals them per person. Team pages show team medians only.';
 /** The one-line explanation of indentation complexity on the Change tab. */
 export const complexityNote = 'Complexity counts how deeply each added or removed line is indented, a proxy for nesting that works in any language. It rewards and punishes nothing, and deeply nested data files score high.';
 

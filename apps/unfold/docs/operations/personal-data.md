@@ -57,4 +57,3 @@ A backup from before still holds everything. After you restore one, remove the p
 
 ## People without an account
 
-A [Request](request-intake.md) that came in by mail or a form holds the sender's name and address as they were sent. Unfold has no command that removes one sender.

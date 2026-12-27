@@ -20,7 +20,7 @@ How does Unfold say where to look, without another opinion a person has to check
 * A reviewer reads two or three things, not ten, and stops reading a list that always says something.
 * Everything in it can be checked in the diff within a minute.
 * It works for every Team: no model, no key, nothing to switch on, and the same answer twice.
-* Ploeg does not change (scope freeze).
+* Ploeg does not change.
 
 ## Considered Options
 

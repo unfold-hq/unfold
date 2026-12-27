@@ -11,10 +11,10 @@ Unfold sits beside [Ploeg](https://github.com/ploeg-hq/ploeg). The tracker owns 
 With Docker, start the released image:
 
 ```sh
-docker run --rm -p 127.0.0.1:4080:4080 -e UNFOLD_MODE=demo ghcr.io/unfold-hq/unfold:0.4.0-rc.219
+docker run --rm -p 127.0.0.1:4080:4080 -e UNFOLD_MODE=demo ghcr.io/unfold-hq/unfold:0.4.0-rc.337
 ```
 
-From a clone you need Node **26**, Git and a modern browser. `mise install` selects the pinned tools if you use mise. No provider account or Kubernetes cluster is needed for this demonstration. `npm ci --omit=dev` installs the server's runtime dependencies, `ws` and `hyparquet-writer`.
+From a clone you need Node **26**, Git and a modern browser. `mise install` selects the pinned tools if you use mise. No provider account or Kubernetes cluster is needed for this demonstration. `npm ci --omit=dev` installs the server's runtime dependencies, such as `ws` and `hyparquet-writer`.
 
 ```sh
 npm ci --omit=dev

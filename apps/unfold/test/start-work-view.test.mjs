@@ -102,6 +102,10 @@ test('the sheet offers another agent only where the Team does, says which Role k
   assert.equal(body({ agent: 'claude-code' }).agent, 'claude-code');
   assert.equal('agent' in body(), false);
   assert.equal('agent' in body({ agent: 'gone' }), false);
+  const preset = { team: 'delivery', agent: 'claude-code' };
+  assert.equal(chosenAgent(choosing.teams[0], { agent: null }, preset)?.key, 'claude-code', 'the project names the agent');
+  assert.equal(chosenAgent(choosing.teams[0], { agent: '' }, preset), undefined, 'the person chose the Team’s own');
+  assert.equal(chosenAgent(choosing.teams[0], { agent: null }, { ...preset, team: 'research' }), undefined, 'the agent of a project belongs to its own Team');
   const first = requestFor(null, body(), () => 'one');
   assert.equal(requestFor(first, body({ agent: 'claude-code' }), () => 'two').id, 'two', 'another agent is another start');
 });

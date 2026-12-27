@@ -114,14 +114,6 @@ a:hover {
   min-inline-size: 0;
 }
 
-.hd-end .uc-rarity {
-  color: var(--text-muted);
-}
-
-.card .uc-frame {
-  inset: -1px;
-}
-
 .demo {
   font-size: var(--text-2xs);
   font-weight: var(--weight-bold);

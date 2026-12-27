@@ -17,6 +17,9 @@ views {
       decide with {
         navigateTo decide_judge
       },
+      refine with {
+        navigateTo refine_material
+      },
       follow-up with {
         navigateTo follow-up_proposed
       },

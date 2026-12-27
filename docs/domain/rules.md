@@ -101,11 +101,11 @@ A Model and Harness are implementation choices behind the working experience.
 
 ### R20
 
-Intended behavior — a Pack is earned, never bought. Its random pulls are cosmetic, drawn from published odds, and cannot be re-rolled or traded; a pull never changes a Grade, a Rarity or any metric.
+Intended behavior — a Pack is earned, never bought. Its random pulls are cosmetic, drawn from published odds, and cannot be re-rolled or traded; a pull never changes a Grade or any metric.
 
 **Why:** Randomness bought with money is the loot-box problem; cosmetic, earned and published pulls keep Packs clear of it.
 
-**Also applies to:** Grade, Rarity
+**Also applies to:** Grade
 
 ## Result
 

@@ -1,22 +1,20 @@
-import { compileRarityRules, type RarityMatcher, type RarityRules } from './rarity.ts';
+import { compileFileRules, type FileMatcher, type FileRules } from './file-rules.ts';
 import { compileShapeRules, type ShapeMatcher, type ShapeRules } from './playkpi.ts';
 import { newCalendar, newKindMap, defaultCalendar, type Calendar, type Hours, type KindMap, type Kinds } from './flow.ts';
 import { newGateMap, type GateMap, type Statuses } from './gate.ts';
 import { defaultCardSkin, defaultHotfixLabel, defaultReleaseEnvironment, type CardRules, type CardStyle } from './assemble.ts';
 
-/** One repository's card rules: its skin and theme, release environment, rarity paths and play shape paths. */
-export type CardRepositorySettings = { style?: { skin: string; theme?: string }; releaseEnvironment?: string; rarity?: RarityRules; shape?: ShapeRules };
+/** One repository's card rules: its skin and theme, release environment, sensitive and uncounted paths, and play shape paths. */
+export type CardRepositorySettings = { style?: { skin: string; theme?: string }; releaseEnvironment?: string; rarity?: FileRules; shape?: ShapeRules };
 /** One board's card rules, keyed `<provider>:<scope>`: its status kinds and gate labels. */
 export type CardBoardSettings = { statusKinds?: Kinds; gates?: Statuses };
 /** One Team's card rules: referees, hotfix labels, the pull request comment and working hours. */
 export type CardTeamSettings = { referees?: string[]; hotfixLabels?: string[]; pullRequestComment?: boolean; workingHours?: Hours };
 /**
- * The card rules Unfold owns (root ADR-0030). Every setting is optional and takes Ploeg's old default. `rarity` decides
- * whether people see rarity: `true` shows it to everyone and `false` turns it off, so Unfold neither computes nor shows
- * it. Left unset, Unfold still computes and freezes rarity and the `cards.rarity` feature flag, off by default, decides
- * per person whether it shows (Unfold ADR 0045).
+ * The card rules Unfold owns (root ADR-0030). Every setting is optional and takes Ploeg's old default. A repository's
+ * `rarity` names its sensitive ground and the files its size leaves out; Look first and the play figures read it.
  */
-export type CardRuleSettings = { bots?: string[]; flow?: boolean; rarity?: boolean; repositories?: Record<string, CardRepositorySettings>; boards?: Record<string, CardBoardSettings>; teams?: Record<string, CardTeamSettings> };
+export type CardRuleSettings = { bots?: string[]; flow?: boolean; repositories?: Record<string, CardRepositorySettings>; boards?: Record<string, CardBoardSettings>; teams?: Record<string, CardTeamSettings> };
 
 const repoKey = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 const boardKey = /^[a-z][a-z0-9_-]{0,31}:[^\u0000-\u001f]{0,256}$/;
@@ -45,11 +43,10 @@ function flag(value: unknown, path: string): boolean {
 export function validateCardRules(raw: unknown): CardRuleSettings {
   if (raw === undefined) return {};
   const data = object(raw, 'cards.rules');
-  only(data, 'cards.rules', ['bots', 'flow', 'rarity', 'repositories', 'boards', 'teams']);
+  only(data, 'cards.rules', ['bots', 'flow', 'repositories', 'boards', 'teams']);
   const out: CardRuleSettings = {};
   if (data.bots !== undefined) out.bots = strings(data.bots, 'cards.rules.bots', 50, login);
   if (data.flow !== undefined) out.flow = flag(data.flow, 'cards.rules.flow');
-  if (data.rarity !== undefined) out.rarity = flag(data.rarity, 'cards.rules.rarity');
   if (data.repositories !== undefined) {
     const repositories = object(data.repositories, 'cards.rules.repositories');
     if (Object.keys(repositories).length > 500) throw new Error('cards.rules.repositories names at most 500 repositories');
@@ -72,7 +69,7 @@ export function validateCardRules(raw: unknown): CardRuleSettings {
         const rarity = object(rule.rarity, `${path}.rarity`);
         only(rarity, `${path}.rarity`, ['sensitivePaths', 'attentionPaths', 'sizeExclude']);
         entry.rarity = Object.fromEntries(Object.entries(rarity).map(([key, list]) => [key, strings(list, `${path}.rarity.${key}`)]));
-        compileRarityRules(entry.rarity);
+        compileFileRules(entry.rarity);
       }
       if (rule.shape !== undefined) {
         const shape = object(rule.shape, `${path}.shape`);
@@ -119,22 +116,17 @@ export function validateCardRules(raw: unknown): CardRuleSettings {
 /** The resolved rules with the board gate maps Unfold uses for display, and the referees of each Team. */
 export type ResolvedCardRules = CardRules & { referees(team: string): string[]; pullRequestComment(team: string): boolean; gates(provider: string, scope: string): GateMap | null; bots: string[] };
 
-/** Whether one person sees rarity on cards: `cards.rules.rarity` decides when it is set, otherwise the `cards.rarity` flag does. */
-export async function rarityShown(setting: boolean | undefined, flag: () => Promise<boolean>): Promise<boolean> {
-  return setting ?? await flag();
-}
-
 /** Compiles validated settings into the rules card assembly reads, filling every gap with Ploeg's old default. */
 export function resolveCardRules(settings: CardRuleSettings): ResolvedCardRules {
-  const rarity = new Map<string, RarityMatcher>();
+  const files = new Map<string, FileMatcher>();
   const shape = new Map<string, ShapeMatcher>();
   const calendars = new Map<string, Calendar>();
   const kinds = new Map<string, KindMap>();
   const gateMaps = new Map<string, GateMap>();
-  const defaultRarity = compileRarityRules();
+  const defaultFiles = compileFileRules();
   const defaultShape = compileShapeRules();
   for (const [repo, rule] of Object.entries(settings.repositories ?? {})) {
-    if (rule.rarity) rarity.set(repo, compileRarityRules(rule.rarity));
+    if (rule.rarity) files.set(repo, compileFileRules(rule.rarity));
     if (rule.shape) shape.set(repo, compileShapeRules(rule.shape));
   }
   for (const [team, rule] of Object.entries(settings.teams ?? {})) if (rule.workingHours) calendars.set(team, newCalendar(rule.workingHours));
@@ -147,10 +139,9 @@ export function resolveCardRules(settings: CardRuleSettings): ResolvedCardRules 
   return {
     releaseEnvironment: name => repo(name)?.releaseEnvironment ?? defaultReleaseEnvironment,
     hotfixLabels: team => { const labels = settings.teams?.[team]?.hotfixLabels; return labels?.length ? labels.map(label => label.toLowerCase()) : [defaultHotfixLabel]; },
-    rarityMatcher: name => rarity.get(name.toLowerCase()) ?? defaultRarity,
+    fileMatcher: name => files.get(name.toLowerCase()) ?? defaultFiles,
     shapeMatcher: name => shape.get(name.toLowerCase()) ?? defaultShape,
     style: (name): CardStyle => { const style = name ? repo(name)?.style : undefined; return { skin: style?.skin ?? defaultCardSkin, theme: style?.theme ?? null }; },
-    rarity: settings.rarity !== false,
     flow: settings.flow === false ? null : { kinds: (provider, scope) => kinds.get(`${provider}:${scope}`) ?? kinds.get(`${provider}:*`) ?? null, calendar: team => calendars.get(team) ?? fallback, gates: (provider, scope) => gateMaps.get(`${provider}:${scope}`) ?? gateMaps.get(`${provider}:*`) ?? null },
     referees: team => settings.teams?.[team]?.referees ?? [],
     pullRequestComment: team => settings.teams?.[team]?.pullRequestComment === true,

@@ -34,7 +34,6 @@ function fixture(options: { readable?: (user: User, team: string) => boolean; lo
   };
   const notify = new Notifications(store, {
     settings, baseUrl: 'https://unfold.example.org', clock: () => clock.now, ploeg,
-    enabled: async () => true,
     canRead: (user, team) => options.readable ? options.readable(user, team) : team === 'bronze',
     handedOffBy: (item, before) => handedOffBy(store, item, sources, before),
     ...(options.projects ? { projects: options.projects } : {}),

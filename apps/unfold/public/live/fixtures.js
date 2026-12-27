@@ -23,6 +23,14 @@ function run(id, shiftId, started, finished, extra = {}) {
   return { id, workItemId: '190', shiftId, team: 'bronze', role: 'builder', round: 1, writes: true, state: finished === null ? 'running' : 'finished', startedAt: at(started), finishedAt: finished === null ? null : at(finished), expiresAt: null, outcome: null, summary: '', stuckReason: '', links: [], findings: '', verdict: '', problem: '', solution: '', failureReason: null, authorizedUsd: 1, usage: null, costStatus: 'unknown', keyAlias: null, ...extra };
 }
 
+const ownHardwareBuilder = { harness: 'acp', harnessProfile: 'openhands', harnessVersion: '1.36.0', configuredModel: 'local-medium' };
+
+/** The models `mixedAgents` works with, as the bootstrap's `knownModels` names them. */
+export const fixtureModels = [
+  { names: ['local-medium', 'openai/qwen4-35b-a3b'], label: 'Qwen4 35B', runsOn: 'DGX Spark', ownHardware: true },
+  { names: ['claude-sonnet-5-6'], label: 'Claude Sonnet 5.6', runsOn: 'Anthropic', ownHardware: false },
+];
+
 let seq = 0;
 const tool = (minutes, title, toolKind, input, status = 'completed', paths = []) => ({ type: 'tool', key: `c${++seq}`, id: `call-${seq}`, at: at(minutes), title, toolKind, status, input, paths, outputs: [], clipped: false });
 const thought = (minutes, text) => ({ type: 'thought', key: `e${++seq}`, at: at(minutes), text, clipped: false });
@@ -334,6 +342,15 @@ export const scenarios = {
       run('3', '177', -6.2, null, { round: 3, costStatus: 'observed', usage: { inputTokens: 240000, outputTokens: 6100, costUsd: 0.03 } }),
     ] }, transcript: steady(), now: fixtureNow, allowance }),
   },
+  mixedAgents: {
+    label: 'Two agents on one task',
+    description: 'OpenHands built the change on a model on own hardware, OpenCode reviewed it on a hosted model, and OpenHands is fixing what the review found.',
+    input: () => ({ detail: { ...empty, item: item({ createdAt: at(-62), lease: { renewedAt: at(-1), expiresAt: at(14) } }), shifts: [shift('179', -58)], runs: [
+      run('1', '179', -57, -36, { ...ownHardwareBuilder, outcome: 'pr_opened', costStatus: 'settled', usage: { inputTokens: 2100000, outputTokens: 38000, costUsd: 0, models: ['openai/qwen4-35b-a3b'] } }),
+      run('2', '179', -35, -27, { harness: 'acp', harnessProfile: 'opencode', harnessVersion: '1.18.4', configuredModel: 'claude-sonnet-5-6', role: 'reviewer', writes: false, round: 2, verdict: 'request_changes', costStatus: 'settled', usage: { inputTokens: 520000, outputTokens: 8000, costUsd: 0.31, models: ['claude-sonnet-5-6'] } }),
+      run('3', '179', -6.2, null, { ...ownHardwareBuilder, round: 3 }),
+    ] }, transcript: steady(), now: fixtureNow, allowance }),
+  },
   timeoutRetry: {
     label: 'Timed out, waiting for a worker',
     description: 'The first Run hit its time limit; the next Run waits for a machine.',
@@ -532,20 +549,3 @@ export const scenarios = {
 };
 
 for (const scenario of Object.values(scenarios)) { const draw = scenario.input; scenario.input = () => withCourse(withEntries(draw())); }
-
-const relabel = (input, id, externalId, title, extra = {}) => ({ ...input, detail: { ...input.detail, item: { ...input.detail.item, id, externalId, title, ...extra } } });
-
-/**
- * A Work list for the fleet layout: the running VIK-2049 first, then Work Items in other states. The landed titles are
- * real bronze Work Items; their Runs come from the fixtures above.
- * @returns {object[]} `liveModel` inputs in list order.
- */
-export function fleetInputs() {
-  return [
-    scenarios.running.input(),
-    relabel(scenarios.review.input(), '201', '2061', 'ci: cache the Playwright browsers between runner jobs'),
-    relabel(scenarios.needsYou.input(), '202', '2058', 'ops: rotate the Harbor robot token before it expires'),
-    relabel(scenarios.landed.input(), '185', '1993', 'unfold: make the agent host grace-period test stable under load'),
-    relabel(scenarios.landed.input(), '186', '1092', 'toolchain: plan the TypeScript 7 route off astro check onto the content mapper'),
-  ];
-}

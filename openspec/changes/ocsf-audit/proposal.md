@@ -21,8 +21,7 @@ Application: `apps/unfold`. Ticket: none yet.
   failure, sign-out, editor credential approval, denial and revocation,
   Agents-window token issue and revocation, linked accounts, unfold-mcp
   requests and the delegated calls they make, account, role and Tenant or
-  Client membership changes, feature flag changes, Client Sign-off record,
-  withdraw and exclusions, data downloads, and every other Action as API
+  Client membership changes, feature flag changes, withdraw and exclusions, data downloads, and every other Action as API
   Activity.
 - An append-only `audit_records` table in Unfold's SQLite store, one hash
   chain per Tenant, with retention from configuration (default 400 days).
@@ -44,7 +43,7 @@ Application: `apps/unfold`. Ticket: none yet.
   against an exported copy, not impossible.
 - Replacing Action Records, `flag_audit`, the stdout lines or session events.
   They keep their readers; the audit trail is added beside them.
-- Tenant export, webhooks, intake sources and billing lines. None exists on
+- Tenant export, webhooks and billing lines. None exists on
   `development`; the module leaves a seam (`AuditTrail.record`) and the
   operations page lists the mapping each will use.
 - Auditing every read. Reads of record data are logged only where data leaves

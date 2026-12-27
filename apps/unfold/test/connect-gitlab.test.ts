@@ -17,6 +17,7 @@ import { connectionApplication } from '../src/link-providers/gitlab.ts';
 import type { AppConfig } from '../src/types.ts';
 import { ensureIntegrationSchema } from '../src/integration-store.ts';
 import { application, login, request } from './api-support.ts';
+import { projectsOfCi } from '../src/gitlab-ci-files.ts';
 import { approvingGitlab, nextLook } from './approving-gitlab.ts';
 
 const serviceToken = `glpat-${randomBytes(16).toString('hex')}`;
@@ -93,7 +94,6 @@ async function live(t: TestContext, options: FakeOptions = {}, links?: AppConfig
     config.ploeg = { url: ploeg.url, tokenEnv: env, userTeams: { 'u-reader': ['bronze'] } };
     config.baseUrl = 'http://127.0.0.1';
     if (links) config.links = links;
-    config.flags = { document: { flags: { 'repositories.stored': { defaultVariant: 'on' } } }, unknown: [] };
   });
   t.after(async () => { await api.close(); delete process.env[env]; });
   const { cookie } = await login(api.url);
@@ -282,8 +282,8 @@ test('with a Ploeg that serves gitlab_service_account, the Owner token and group
       },
     },
     steps: { manages: () => true, offers: () => true, connects: () => true, admit: async () => undefined, available: async () => ({ served: true }), notOptedIn: () => undefined, optedIn: () => undefined },
-    repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, repositories: () => [] },
-    stored: async () => true, usedBy: () => [], audit: (_user, fact) => { facts.push(fact); }, pinned: '0.2.0-rc.130', plan: ploegSteps, gitlabUrl: 'https://gitlab.example.com/',
+    repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, reachThrough: () => undefined, repositories: () => [] },
+    usedBy: () => [], audit: (_user, fact) => { facts.push(fact); }, pinned: '0.2.0-rc.130', plan: ploegSteps, gitlabUrl: 'https://gitlab.example.com/',
   });
   const admin = { id: 'admin-1', name: 'Admin', role: 'admin' as const };
   const done = await gitlab.connect(admin, { method: 'service_account', token: ownerToken, group: '/acme/' });
@@ -325,8 +325,8 @@ async function pinnedTo(t: TestContext, pinned: string, otherForge = false, gitl
       },
     },
     steps,
-    repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, repositories: () => [] },
-    stored: async () => true, usedBy: () => [], audit: () => undefined, pinned, plan: ploegSteps, gitlabUrl,
+    repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, reachThrough: () => undefined, repositories: () => [] },
+    usedBy: () => [], audit: () => undefined, pinned, plan: ploegSteps, gitlabUrl,
   });
   return { gitlab, sent, waitedLongFor, store };
 }
@@ -524,8 +524,8 @@ test('listing a connection’s repositories asks Ploeg with the slow timeout, be
       },
     },
     steps: { manages: () => true, offers: () => true, connects: () => true, admit: async () => undefined, available: async () => ({ served: true }), notOptedIn: () => undefined, optedIn: () => undefined },
-    repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, repositories: () => [] },
-    stored: async () => true, usedBy: () => [], audit: () => undefined, pinned: '0.2.0-rc.130', plan: ploegSteps, gitlabUrl: 'https://gitlab.example.com/',
+    repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, reachThrough: () => undefined, repositories: () => [] },
+    usedBy: () => [], audit: () => undefined, pinned: '0.2.0-rc.130', plan: ploegSteps, gitlabUrl: 'https://gitlab.example.com/',
   });
   const listed = await gitlab.granted({ id: 'admin-1', name: 'Admin', role: 'admin' as const }, 'gitlab-acme');
   assert.deepEqual(listed.repositories.map(entry => entry.repository), ['acme/web/shop']);
@@ -542,9 +542,10 @@ test('an approval connects only groups GitLab makes a service account in: owned,
   assert.deepEqual(connectable(owned), [{ path: 'acme', name: 'Acme' }, { path: 'acme/web', name: 'Web' }]);
 });
 
-type Held = { id: string; group: string; state: string };
+type Held = { id: string; group?: string; repository?: string; state: string };
+type Target = { key: string; repository: string; connection: string; revision: number; source: string };
 
-async function approving(t: TestContext, options: { refuse?: (group: string) => string; held?: Held[] } = {}) {
+async function approving(t: TestContext, options: { refuse?: (reach: string) => string; held?: Held[]; targets?: Target[]; refuseMove?: string } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'unfold-gitlab-'));
   const store = new Store(join(directory, 'gitlab.sqlite'));
   ensureIntegrationSchema(store.db, '2026-11-19T10:00:00.000Z');
@@ -552,31 +553,44 @@ async function approving(t: TestContext, options: { refuse?: (group: string) => 
   const fake = await approvingGitlab(t);
   const sent: Record<string, unknown>[] = [];
   const repaired: unknown[] = [];
+  const moved: unknown[] = [];
+  const made: Held[] = [];
+  const through = new Map((options.targets ?? []).map(({ key, connection }) => [key, connection]));
   const connectionOf = (id: string, state = 'active') => ({ id, kind: 'gitlab', instance: 'gitlab', method: 'gitlab_service_account', account: { login: id.replace('gitlab', 'unfold') }, source: 'runtime', state, canMint: true });
-  for (const { id, group } of options.held ?? []) store.db.prepare("INSERT INTO integration_accounts(id,tenant,role,provider,base_url,account_id,created_at,body) VALUES(?,'default','forge','gitlab','https://gitlab.example.com',?,'2026-12-01T10:00:00.000Z',?)").run(`ia-${id}`, id, JSON.stringify({ id: `ia-${id}`, tenant: 'default', role: 'forge', provider: 'gitlab', baseUrl: 'https://gitlab.example.com', ploegConnection: id, account: id, group, state: 'active', createdAt: '2026-12-01T10:00:00.000Z', createdBy: 'Admin' }));
+  for (const { id, group, repository } of options.held ?? []) store.db.prepare("INSERT INTO integration_accounts(id,tenant,role,provider,base_url,account_id,created_at,body) VALUES(?,'default','forge','gitlab','https://gitlab.example.com',?,'2026-12-01T10:00:00.000Z',?)").run(`ia-${id}`, id, JSON.stringify({ id: `ia-${id}`, tenant: 'default', role: 'forge', provider: 'gitlab', baseUrl: 'https://gitlab.example.com', ploegConnection: id, account: id, group, repository, state: 'active', createdAt: '2026-12-01T10:00:00.000Z', createdBy: 'Admin' }));
   const gitlab = new GitlabConnections({
     db: store.db, store,
     ploeg: {
       isDemo: false,
       connections: async () => ({ demo: false, supported: true, checkedAt: null, eventWindowDays: 30, repositories: [], boards: [], unrouted: [], fetchedAt: '' }),
       operatorCall: async (_user, path, call) => {
-        if (path.startsWith('forge-connections?') && options.held) return { connections: options.held.map(entry => connectionOf(entry.id, entry.state)), nextCursor: null };
+        if (path.startsWith('forge-connections?') && options.held) return { connections: [...options.held, ...made].map(entry => connectionOf(entry.id, entry.state)), nextCursor: null };
         if (path === 'connection-flows') { repaired.push(object(call?.body).connection); return { flow: { id: 'flow-1', method: 'gitlab_service_account', state: flowState }, next: {} }; }
+        if (path === 'targets' && options.targets) return { targets: options.targets };
+        if (path.startsWith('targets/') && call?.method === 'PUT') {
+          if (options.refuseMove) throw new PloegOperatorRefusal(412, options.refuseMove, 'refused', {});
+          moved.push([path, call.body, call.ifMatch]);
+          return { target: {} };
+        }
         if (path !== 'connection-flows/complete') throw new PloegOperatorRefusal(404, 'not_found', 'not found', {});
         sent.push(call?.body as Record<string, unknown>);
-        const group = String(object(call?.body).group);
-        const refusal = options.refuse?.(group);
+        const { project } = object(call?.body);
+        const group = String(project ?? object(call?.body).group).replaceAll('/', '-');
+        const refusal = options.refuse?.(String(project ?? group));
         if (refusal) throw new PloegOperatorRefusal(422, refusal, 'refused', {});
-        return { connection: connectionOf(`gitlab-${group}`), serviceAccount: { username: `unfold-${group}`, group, topGroup: group, created: true }, warnings: [{ code: 'owner_token_not_revoked', message: 'Revoke it in GitLab.' }], replayed: false };
+        const id = String(repaired.at(-1) ?? `gitlab-${group}`);
+        const stood = [...options.held ?? [], ...made].find(entry => entry.id === id);
+        if (stood) stood.state = 'active'; else made.push({ id, state: 'active' });
+        return { connection: connectionOf(id), serviceAccount: { username: `unfold-${group}`, ...(project ? { project } : { group, topGroup: group }), created: true }, warnings: [{ code: 'owner_token_not_revoked', message: 'Revoke it in GitLab.' }], replayed: false };
       },
     },
     steps: { manages: user => user.role === 'admin', offers: () => true, connects: () => true, admit: async () => undefined, available: async () => ({ served: true }), notOptedIn: () => undefined, optedIn: () => undefined },
-    repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, repositories: () => [] },
-    stored: async () => true, usedBy: () => [], audit: () => undefined, pinned: '0.2.0-rc.240', plan: ploegSteps,
+    repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, reachThrough: (_user, id, connection) => { through.set(id, connection); }, repositories: () => (options.targets ?? []).map(({ key, repository }) => ({ id: key, key: `gitlab.example.com/${repository}`, tenant: 'default', name: repository, provider: 'gitlab', url: `https://gitlab.example.com/${repository}`, baseBranch: 'main', source: 'stored', ploeg: { target: key, connection: through.get(key)! } })) as never },
+    usedBy: () => [], audit: () => undefined, pinned: '0.2.0-rc.240', plan: ploegSteps,
     gitlabUrl: 'https://gitlab.example.com', application: { name: 'GitLab', origin: fake.base, clientId: 'application-id-1234', scope: 'api' },
     fetch: ((input: string, init?: RequestInit) => fetch(input.replace('https://gitlab.example.com', fake.base), init)) as typeof fetch,
   });
-  return { gitlab, fake, sent, repaired, store, admin: { id: 'admin-1', name: 'Admin', role: 'admin' as const } };
+  return { gitlab, fake, sent, repaired, moved, through, store, admin: { id: 'admin-1', name: 'Admin', role: 'admin' as const } };
 }
 
 test('a group on gitlab.com is connected through the application of Unfold itself, and at another GitLab through the configured one', () => {
@@ -604,7 +618,7 @@ test('an Owner approves Unfold in GitLab and chooses a group; nobody makes a tok
   assert(given.state === 'approved');
   assert.equal(given.login, 'ada');
   assert.equal(given.groups.length, 101, 'every page of groups is read');
-  assert(fake.pages.every(search => search.includes('min_access_level=50')));
+  assert(fake.pages.filter(search => search.includes('min_access_level=50')).length === 2);
   assert(!JSON.stringify(given).includes(ownerToken));
   const done = await gitlab.connect(admin, { method: 'service_account', approval: started.id, group: 'acme' });
   assert.deepEqual(sent, [{ state: flowState, token: ownerToken, group: 'acme' }]);
@@ -638,6 +652,104 @@ test('one approval connects every top-level group its Owner has, repairs the bro
   assert.deepEqual(fake.revoked.sort(), [ownerToken, `${ownerToken}-refresh`]);
   assert(!everyRow(store.db).includes(ownerToken));
   assert(!JSON.stringify(done).includes(ownerToken));
+});
+
+test('one approval gives each chosen repository an account of its own, and is withdrawn only when the person is done', async t => {
+  const { gitlab, fake, sent, store, admin } = await approving(t, { held: [], refuse: reach => reach === 'acme/closed' ? 'probe_failed' : '' });
+  fake.projects = [{ path_with_namespace: 'acme/closed' }, { path_with_namespace: 'acme/shop' }, { path_with_namespace: 'acme/web/site' }, { path_with_namespace: 'acme/old', archived: true }, { path_with_namespace: 'acme/gone', marked_for_deletion_on: '2026-12-31' }];
+  const id = await approvedFor(gitlab, fake, admin, ['acme']);
+  const given = async () => { const answer = await gitlab.approval(admin, id); assert(answer.state === 'approved'); return answer.repositories; };
+  assert.deepEqual(await given(), ['acme/closed', 'acme/shop', 'acme/web/site'].map(path => ({ path, own: false, shared: false })));
+  assert(fake.pages.some(search => search.includes('min_access_level=40')), 'a Maintainer of a repository is enough');
+  assert.deepEqual(await gitlab.connectRepository(admin, id, { repository: 'acme/shop' }), { repository: 'acme/shop', connection: 'gitlab-acme-shop', account: 'unfold-acme-shop', moved: false, reads: [], unread: [] });
+  await assert.rejects(gitlab.connectRepository(admin, id, { repository: 'acme/closed' }), (error: Error) => /need to be Maintainer of it, and your GitLab needs version 18\.11/.test(error.message));
+  await gitlab.connectRepository(admin, id, { repository: 'acme/web/site' });
+  assert.deepEqual(sent, ['acme/shop', 'acme/closed', 'acme/web/site'].map(project => ({ state: flowState, token: ownerToken, project })));
+  assert.deepEqual((await given()).map(({ path, own }) => [path, own]), [['acme/closed', false], ['acme/shop', true], ['acme/web/site', true]]);
+  assert.deepEqual((await gitlab.usableConnections(admin)).map(({ id, repository }) => [id, repository]), [['gitlab-acme-shop', 'acme/shop'], ['gitlab-acme-web-site', 'acme/web/site']]);
+  await gitlab.connectRepository(admin, id, { repository: 'acme/shop' });
+  assert.equal(sent.length, 3, 'a repository with an account that works gets no second one');
+  assert.deepEqual(fake.revoked, []);
+  assert.deepEqual(await gitlab.cancelApproval(admin, id), { withdrawn: true });
+  assert.deepEqual(fake.revoked.sort(), [ownerToken, `${ownerToken}-refresh`]);
+  await assert.rejects(gitlab.connectRepository(admin, id, { repository: 'acme/shop' }), (error: { code?: string }) => error.code === 'approval_over');
+  assert(!everyRow(store.db).includes(ownerToken));
+});
+
+const ciOfShop = {
+  merged_yaml: 'check:\n  script:\n  - git clone "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/acme/tools.git"\n  - npm config set "@acme:registry" "${CI_API_V4_URL}/projects/77/packages/npm/"\n  - git clone https://gitlab.example.com/acme/shop.git\n',
+  includes: [
+    { type: 'component', location: 'gitlab.example.com/acme/ci/parts/check@1.0.0', extra: {}, context_project: 'acme/shop' },
+    { type: 'local', location: 'templates/base.yml', extra: {}, context_project: 'acme/ci/parts' },
+    { type: 'file', location: 'open.yml', extra: { project: 'acme/open', ref: 'HEAD' }, context_project: 'acme/shop' },
+  ],
+};
+const asOwner = { group_access: { access_level: 50 }, project_access: null };
+const shopWithCi = [
+  { path_with_namespace: 'acme/shop', visibility: 'private', permissions: asOwner, lint: ciOfShop },
+  { path_with_namespace: 'acme/ci/parts', visibility: 'private', permissions: asOwner },
+  { path_with_namespace: 'acme/tools', visibility: 'private', permissions: asOwner },
+  { path_with_namespace: 'acme/packages', id: 77, visibility: 'private', permissions: asOwner },
+  { path_with_namespace: 'acme/open', visibility: 'public', permissions: asOwner },
+];
+
+test('the account of a repository may also read the private repositories its CI uses, when an Owner approves', async t => {
+  const { gitlab, fake, sent, admin } = await approving(t, { held: [] });
+  fake.projects = shopWithCi;
+  const id = await approvedFor(gitlab, fake, admin, ['acme']);
+  const reads = ['acme/ci/parts', 'acme/packages', 'acme/tools'];
+  const done = await gitlab.connectRepository(admin, id, { repository: 'acme/shop' });
+  assert.deepEqual([done.reads, done.unread], [reads, []]);
+  assert.deepEqual(sent, [{ state: flowState, token: ownerToken, project: 'acme/shop', reads }]);
+  assert.deepEqual((await gitlab.overview(admin)).accounts.map(entry => [entry.repository, entry.reads, entry.unread]), [['acme/shop', reads, undefined]]);
+});
+
+test('without an Owner the account reaches its repository alone, and Unfold says which CI files it may not read', async t => {
+  const { gitlab, fake, sent, admin } = await approving(t, { held: [] });
+  fake.projects = shopWithCi.filter(({ path_with_namespace: path }) => path !== 'acme/tools');
+  const id = await approvedFor(gitlab, fake, admin, []);
+  const done = await gitlab.connectRepository(admin, id, { repository: 'acme/shop' });
+  assert.deepEqual([done.reads, done.unread], [[], ['acme/ci/parts', 'acme/packages', 'acme/tools']]);
+  assert.deepEqual(sent, [{ state: flowState, token: ownerToken, project: 'acme/shop' }]);
+});
+
+test('a CI configuration names other projects by include, component, clone and package registry, and nothing else', () => {
+  assert.deepEqual(projectsOfCi(ciOfShop, 'acme/shop', 'gitlab.example.com').sort(), ['77', 'acme/ci/parts', 'acme/open', 'acme/tools']);
+  assert.deepEqual(projectsOfCi({ merged_yaml: 'a: https://github.com/acme/other.git https://gitlab.example.com/../x.git', includes: null }, 'acme/shop', 'gitlab.example.com'), []);
+  for (const nothing of [undefined, null, 'text', { includes: 7 }]) assert.deepEqual(projectsOfCi(nothing, 'acme/shop', 'gitlab.example.com'), []);
+});
+
+const shopTarget = { key: 'acme-shop', repository: 'acme/shop', connection: 'gitlab-acme', revision: 4, source: 'runtime' };
+
+test('a repository agents reach through a group moves to its own account and keeps its place in Ploeg', async t => {
+  const { gitlab, fake, moved, through, admin } = await approving(t, { held: [{ id: 'gitlab-acme', group: 'acme', state: 'active' }], targets: [shopTarget] });
+  fake.projects = [{ path_with_namespace: 'acme/shop' }];
+  const id = await approvedFor(gitlab, fake, admin, []);
+  const given = await gitlab.approval(admin, id);
+  assert.deepEqual(given.state === 'approved' && given.repositories, [{ path: 'acme/shop', own: false, shared: true }]);
+  assert.equal((await gitlab.connectRepository(admin, id, { repository: 'acme/shop' })).moved, true);
+  assert.deepEqual(moved, [['targets/acme-shop', { connection: 'gitlab-acme-shop' }, '"4"']]);
+  assert.equal(through.get('acme-shop'), 'gitlab-acme-shop');
+  assert.equal((await gitlab.connectRepository(admin, id, { repository: 'acme/shop' })).moved, false);
+});
+
+test('a move Ploeg refuses leaves the repository where it is, and another try only moves it', async t => {
+  const options = { held: [{ id: 'gitlab-acme', group: 'acme', state: 'active' }], targets: [shopTarget], refuseMove: 'revision_stale' };
+  const { gitlab, fake, sent, through, admin } = await approving(t, options);
+  const id = await approvedFor(gitlab, fake, admin, []);
+  await assert.rejects(gitlab.connectRepository(admin, id, { repository: 'acme/shop' }), /Somebody changed this repository just now/);
+  assert.equal(through.get('acme-shop'), 'gitlab-acme');
+  options.refuseMove = '';
+  assert.equal((await gitlab.connectRepository(admin, id, { repository: 'acme/shop' })).moved, true);
+  assert.equal(sent.length, 1);
+});
+
+test('a broken account of one repository is repaired as the same account, and only a repository path is taken', async t => {
+  const { gitlab, fake, repaired, admin } = await approving(t, { held: [{ id: 'gitlab-acme-shop', repository: 'acme/shop', state: 'invalid' }] });
+  const id = await approvedFor(gitlab, fake, admin, []);
+  assert.equal((await gitlab.connectRepository(admin, id, { repository: 'acme/shop' })).connection, 'gitlab-acme-shop');
+  assert.deepEqual(repaired, ['gitlab-acme-shop']);
+  for (const repository of ['acme', '../shop', 'acme/../shop', '', 7, undefined]) await assert.rejects(gitlab.connectRepository(admin, id, { repository }), (error: { code?: string }) => error.code === 'invalid_input');
 });
 
 test('when GitLab refuses every group nothing is connected, the reason is the answer, and the approval can be used again', async t => {
@@ -683,7 +795,7 @@ test('an approval GitLab did not confirm as withdrawn is left to the person, and
 test('only an administrator starts, reads or cancels an approval, and without an application there is none', async t => {
   const { gitlab, fake } = await approving(t);
   const colleague = { id: 'user-2', name: 'Grace', role: 'operator' as const };
-  for (const refused of [gitlab.approve(colleague, {}), gitlab.approval(colleague, 'some-approval-id-1'), gitlab.cancelApproval(colleague, 'some-approval-id-1'), gitlab.connectEverything(colleague, 'some-approval-id-1')]) await assert.rejects(refused, (error: { code?: string }) => error.code === 'forbidden');
+  for (const refused of [gitlab.approve(colleague, {}), gitlab.approval(colleague, 'some-approval-id-1'), gitlab.cancelApproval(colleague, 'some-approval-id-1'), gitlab.connectEverything(colleague, 'some-approval-id-1'), gitlab.connectRepository(colleague, 'some-approval-id-1', { repository: 'acme/shop' })]) await assert.rejects(refused, (error: { code?: string }) => error.code === 'forbidden');
   assert.deepEqual(fake.asked, []);
   const { api, cookie } = await live(t, {}, { gitlab: { baseUrl: 'https://gitlab.example.com', scopes: ['read_api'] } });
   assert.equal((await request(api.url, '/api/onboarding/gitlab', { cookie })).body.approval, false);
@@ -705,7 +817,7 @@ test('a broken connection is repaired by approving, over the API and without the
   await nextLook();
   const at = `/api/onboarding/gitlab/approvals/${started.body.id}`;
   const given = await request(api.url, at, { cookie });
-  assert.deepEqual(given.body, { state: 'approved', login: 'ada', groups: [{ path: 'acme', name: 'Acme' }] });
+  assert.deepEqual(given.body, { state: 'approved', login: 'ada', groups: [{ path: 'acme', name: 'Acme' }], repositories: [] });
   const repaired = await request(api.url, '/api/onboarding/gitlab/connections', { method: 'POST', cookie, body: { method: 'service_account', approval: started.body.id, group: 'acme', connection: 'gitlab-acme' } });
   assert.equal(repaired.status, 201, repaired.text);
   assert.equal(ploeg.calls.find(call => call.url.endsWith('/connection-flows'))?.body.connection, 'gitlab-acme');

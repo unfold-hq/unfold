@@ -1,0 +1,131 @@
+import './trackers-support.mjs';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { detailMarkup } from '../public/ploeg.js';
+import { reviewProof } from '../public/core/review-proof.js';
+import { earlierAttempts } from '../public/core/work-steps.js';
+import { costWords } from '../public/live/clear-page.js';
+import { logLines, logText } from '../public/live/work-log.js';
+import { stepRows } from '../public/live/step-row.js';
+
+const day = '2026-09-20';
+const at = clock => `${day}T${clock}:00Z`;
+const now = Date.parse(at('12:00'));
+const words = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+const count = (html, pattern) => (html.match(pattern) ?? []).length;
+
+function work({ state = 'awaiting_review', last = {}, item = {} } = {}) {
+  const shift = { id: '7', workItemId: '50', team: 'delivery', branch: 'agent/vik-50', round: 1, budgetUsd: 2.5, spentUsd: 0.4, reservedUsd: 0, openedAt: at('10:00'), closedAt: state === 'leased' ? null : at('10:40'), closeReason: state === 'leased' ? '' : 'review_approved' };
+  const older = { ...shift, id: '6', openedAt: at('08:00'), closedAt: at('08:31'), closeReason: 'fix_round_cap_reached' };
+  const run = { workItemId: '50', team: 'delivery', state: 'finished', round: 1, expiresAt: null, summary: '', stuckReason: '', links: [], findings: '', verdict: '', failureReason: null, authorizedUsd: 1, usage: null, costStatus: 'unknown', keyAlias: null };
+  return {
+    item: { id: '50', provider: 'vikunja', externalId: '50', revision: 'r1', team: 'delivery', state, title: 'Fix rounding', description: '', descriptionMarkdown: 'Round **half-cent** totals.\n\n## Acceptance\n- Cart and invoice agree', url: 'https://tracker.test/tasks/50', priority: 1, attempts: 1, infraFailures: 0, nextEligibleAt: null, createdAt: at('07:55'), updatedAt: at('10:40'), target: { forge: 'forgejo', owner: 'acme', repo: 'shop', baseBranch: 'main' }, latestShift: shift, lease: null, pullRequest: { url: 'https://forge.test/acme/shop/pulls/9', number: 9, mergeState: 'clean', baseBranch: 'main', headSha: '', checkedAt: null }, ...item },
+    shifts: [shift, older],
+    runs: [
+      { ...run, id: '14', shiftId: '7', role: 'reviewer', writes: false, outcome: 'no_change_needed', verdict: 'approve', findings: 'Looks right.', startedAt: at('10:30'), finishedAt: at('10:40'), links: ['https://forge.test/acme/shop/pulls/9'], ...last },
+      { ...run, id: '13', shiftId: '7', role: 'builder', writes: true, outcome: 'pr_updated', startedAt: at('10:01'), finishedAt: at('10:30'), links: ['https://forge.test/acme/shop/pulls/9'] },
+      { ...run, id: '12', shiftId: '6', role: 'builder', writes: true, outcome: 'pr_opened', startedAt: at('08:01'), finishedAt: at('08:31') },
+    ],
+    checkpoints: [], events: [], truncated: { shifts: false, runs: false, checkpoints: false, events: false }, demo: false, fetchedAt: at('12:00'),
+  };
+}
+
+const page = (detail, extra = {}) => detailMarkup(detail, { lane: 'needs_human', team: '', detailId: '50', listHref: '#work', canCancel: true, canWrite: true, sessions: [], userId: 'u1', now, flags: { 'work.clear-page': true }, ...extra });
+
+test('the page opens with what waits for you and the button that fits, once', () => {
+  const html = page(work());
+  assert.match(words(html), /Ready for your review .*Open pull request #9/);
+  assert.equal(count(html, /href="https:\/\/forge\.test\/acme\/shop\/pulls\/9"[^>]*>[^]*?Open pull request #9/g), 1);
+  assert.equal(count(html, /data-action="work-send-back"/g), 1);
+  assert.ok(html.indexOf('Ready for your review') < html.indexOf('wp-steps'));
+  assert.doesNotMatch(html, /lv-fp|step-row|undefined|NaN/, 'neither the flight nor the old row of steps is on it');
+});
+
+test('a viewer reads where it stands and gets no button to send it back', () => {
+  assert.doesNotMatch(page(work(), { canWrite: false, canCancel: false }), /work-send-back|work-cancel/);
+});
+
+test('without the flag the page is the one people know', () => {
+  assert.doesNotMatch(page(work(), { flags: {} }), /class="lv lv-page wp"/);
+});
+
+test('work that stopped names the reason, offers Try again once and opens the agent that failed', () => {
+  const html = page(work({ state: 'needs_human', last: { role: 'builder', writes: true, outcome: '', verdict: '', findings: '', failureReason: 'budget' } }));
+  assert.match(words(html), /Stopped: .*Builder: .*The log below shows where\./);
+  assert.match(html, /<details class="wp-run" id="work-run-14" data-log-run="14" open>/);
+  assert.ok(html.indexOf('id="work-log"') < html.indexOf('id="work-proof"'), 'what happened comes before the task');
+});
+
+test('merged work says that nothing is needed and no longer asks whether it is good', () => {
+  const merged = work({ state: 'done' });
+  merged.events = [{ action: 'work_item.done', at: at('11:00'), detail: { reason: 'pull request merged' } }];
+  merged.shifts[0].closeReason = 'merged';
+  const text = words(page(merged));
+  assert.match(text, /Merged Nothing is needed from you\./);
+  assert.match(text, /What went in/);
+  assert.doesNotMatch(text, /Is it good\?|You still decide/);
+});
+
+test('proposed work asks for an approval at the top', () => {
+  const proposed = { ...work({ state: 'proposed' }), shifts: [], runs: [] };
+  assert.match(page(proposed), /Waiting for your approval[^]*href="#proposed"/);
+});
+
+test('earlier attempts each get their own row with their own time, counted from one', () => {
+  const [first, ...rest] = earlierAttempts(work(), now);
+  assert.equal(rest.length, 0);
+  assert.deepEqual([first.n, first.id, first.seconds], [1, '6', 31 * 60]);
+  assert.deepEqual(first.steps.map(step => step.label), ['Waiting', 'Builder']);
+  const rows = stepRows(work(), { now });
+  assert.equal(count(rows, /<ol class="wp-steps"/g), 2);
+  assert.match(words(rows), /Attempt 1 .*Attempt 2 /);
+});
+
+const review = (verdict, lastReader = { id: '14', outcome: 'no_change_needed' }) => ({ verdict, lastReader, findings: [] });
+const clean = { key: 'clean', title: 'No conflicts with main' };
+const answers = facts => Object.fromEntries(reviewProof(facts).map(row => [row.key, [row.tone, row.answer]]));
+
+test('what nobody reported reads as not known, never as good', () => {
+  assert.deepEqual(answers({ review: review('', null), merge: { key: 'unknown' } }), { checks: ['neutral', 'Not known'], reviewer: ['neutral', 'None'], course: ['neutral', 'Not known'], merge: ['neutral', 'Not known'] });
+});
+
+test('the four answers follow the checks, the reviewer, the course and the merge', () => {
+  const course = problems => [{ id: '13', role: 'builder', course: { average: 80, problems } }];
+  const problem = open => ({ label: 'Off the brief', from: Date.parse(at('10:10')), open });
+  assert.deepEqual(answers({ review: review('approve'), ci: { state: 'success', checks: [] }, merge: clean, runs: course([]) }), { checks: ['success', 'All passed'], reviewer: ['success', 'Approved'], course: ['success', 'Yes'], merge: ['success', 'Can go in'] });
+  assert.deepEqual(answers({ review: review('request_changes'), hold: { code: 'ci_failed', fix: 'See what failed.' }, failing: ['test'], merge: { key: 'conflicted', title: 'Conflicts with main', detail: '' }, runs: course([problem(true)]) }), { checks: ['danger', 'Did not pass'], reviewer: ['attention', 'Asked for changes'], course: ['attention', 'Ended with 1 open problem'], merge: ['attention', 'Cannot go in yet'] });
+  assert.equal(answers({ review: review('approve'), merge: clean, runs: course([problem(false)]) }).course[1], 'Yes, after 1 hiccup');
+});
+
+test('the cost says what the amount means, and an unreported cost is not zero', () => {
+  const live = (spend, extra = {}) => ({ spend: { usd: null, budgetUsd: null, unreportedRuns: 0, over: false, ...spend }, tokens: { in: null, out: null }, runs: [{}], state: 'awaiting_review', ...extra });
+  assert.equal(costWords(live({})).value, 'Not known');
+  assert.match(costWords(live({ usd: 0 })).means, /normal for a model on your own hardware/);
+  assert.match(costWords(live({ usd: 1.2, budgetUsd: 1, over: true })).means, /Over the budget/);
+  assert.match(costWords(live({ usd: 0.2, budgetUsd: 1 })).means, /The limit was/);
+  assert.match(costWords(live({ usd: 0.2, budgetUsd: 1 }, { running: {} })).means, /may cost at most/);
+  assert.equal(costWords(live({ usd: 3 }), { demo: true }).value, 'Nothing', 'the demo never invents spend');
+});
+
+const call = (key, minute, extra = {}) => ({ type: 'tool', key, at: Date.parse(at(`10:0${minute}`)), toolKind: 'execute', title: '', input: 'npm test', outputs: [], paths: [], status: 'completed', ...extra });
+
+test('a failed command is marked, and calls that only read become one line', () => {
+  const read = (key, minute) => call(key, minute, { toolKind: 'read', input: '', title: 'Read a file', paths: ['src/a.ts'] });
+  const lines = logLines([read('a', 1), read('b', 2), read('c', 3), call('d', 4, { status: 'failed', outputs: ['1 failing'] })], Date.parse(at('10:06')));
+  assert.deepEqual(lines.map(line => line.type), ['quiet', 'call']);
+  assert.equal(lines[0].calls, 3);
+  assert.deepEqual([lines[1].trouble, lines[1].seconds, lines[1].output], [true, 120, '1 failing']);
+});
+
+test('the copied log names every agent that started, also one without a record', () => {
+  const text = logText(work(), null);
+  assert.equal(count(text, /^== /gm), 3);
+  assert.match(text, /^Work Item 50: Fix rounding\n/);
+  assert.match(text, /No log was recorded\./);
+  assert.ok(text.indexOf('Run 12') < text.indexOf('Run 13') && text.indexOf('Run 13') < text.indexOf('Run 14'));
+});
+
+test('a title or a role from outside is written as text', () => {
+  const html = page(work({ item: { title: '<img src=x onerror=alert(1)>' }, last: { role: '<b>x</b>' } }));
+  assert.doesNotMatch(html, /<img src=x|<b>x<\/b>/);
+});

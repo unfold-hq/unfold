@@ -79,6 +79,11 @@ The chart renders `config:` from its values into the file, and its [values.schem
 | `UNFOLD_MCP_RESOURCE` | URL |  |  | Exact public URL unfold-mcp is served at over HTTP, such as https://unfold.example/mcp; unset turns the HTTP transport off and refuses every other UNFOLD_MCP_ variable. |
 | `UNFOLD_MCP_ISSUER` | URL |  |  | Issuer of the access tokens unfold-mcp accepts; required with UNFOLD_MCP_RESOURCE. |
 | `UNFOLD_MCP_ADDITIONAL_ISSUERS` | comma-separated list |  |  | Further issuers on the same origin whose access tokens are accepted on the same terms, for a provider that gives every client an issuer of its own; clients are told about UNFOLD_MCP_ISSUER only. |
+| `UNFOLD_MCP_ADDITIONAL_RESOURCES` | comma-separated list |  |  | Further public URLs of the same MCP endpoint, each on a host of its own and optionally followed by a space and the issuer its clients are told about, one of the accepted issuers; the default is UNFOLD_MCP_ISSUER. |
+| `UNFOLD_MCP_AUTO_CONNECT_ISSUERS` | comma-separated list |  |  | The issuer URLs of the Claude organisations whose Auto-connect may connect their members without a sign-in, as Claude shows them; unset leaves Auto-connect off. |
+| `UNFOLD_MCP_AUTO_CONNECT_DOMAINS` | comma-separated list |  |  | The email domains Auto-connect may name, required with UNFOLD_MCP_AUTO_CONNECT_ISSUERS: domains where the identity provider, not the person, decides who holds an address. |
+| `UNFOLD_MCP_AUTO_CONNECT_PEOPLE` | comma-separated list |  |  | The email addresses Auto-connect is limited to, for a trial with a few people; unset connects everyone in UNFOLD_MCP_AUTO_CONNECT_DOMAINS. |
+| `UNFOLD_MCP_AUTO_CONNECT_RESOURCE` | string |  |  | The URL of the MCP endpoint where Auto-connect works, UNFOLD_MCP_RESOURCE by default or one of UNFOLD_MCP_ADDITIONAL_RESOURCES. Clients at that URL cannot sign in through a browser. |
 | `UNFOLD_MCP_JWKS_URL` | URL |  |  | Signing keys of that issuer; discovered from the issuer when unset. |
 | `UNFOLD_MCP_TOKEN_AUDIENCE` | resource \| client-id | `resource` |  | Which aud a token must carry: the resource URL, or also one of UNFOLD_MCP_CLIENT_IDS. |
 | `UNFOLD_MCP_CLIENT_IDS` | comma-separated list |  |  | Client ids or Client ID Metadata Document URLs accepted; empty accepts every client of the issuer. |
@@ -117,6 +122,7 @@ The JSON file Unfold reads from --config or UNFOLD_CONFIG. Keys are written as d
 | `maxConcurrentSessions` | integer, 1–16 | `2` | How many sessions run at the same time. |
 | `maxBudgetUsd` | number, 0.01–10000 | `25` | Largest budget in US dollars one session may request. |
 | `trustedProxies` | list of string (at most 100 entries) |  | Addresses and CIDR ranges of the reverse proxies whose X-Forwarded-For names the client. Absent trusts none. |
+| `intake` | refused |  | Removed in 0.5. Unfold takes no Requests from feedback tools, forms or email. |
 
 ### `repositories`
 
@@ -132,7 +138,7 @@ The repositories sessions may work on. Demo mode replaces them with the bundled 
 | `repositories[].verify` | list of string |  | Verification command as argv, run in the workspace, such as ["npm", "test"]. |
 | `repositories[].trackerUrl` | string |  | Link to the repository's issue tracker. |
 | `repositories[].executionOwner` | one of `interactive`, `ploeg` |  | Who runs work on this repository: people from the workbench (interactive) or Ploeg. |
-| `repositories[].sessionLinks` | boolean | `false` | Whether the commits and pull requests of linked sessions on this repository carry the address of their session page. When off, no session is asked to write this installation's address into the repository. |
+| `repositories[].sessionLinks` | boolean | `false` | Whether the commits and pull requests of linked sessions on this repository carry the address of their session page. When off, no session is asked to write this installation's address into the repository. For a repository added on screen, **Link commits to Unfold** on the page of its project says the same. |
 | `repositories[].access` | object |  | Basic credentials the workspace clones with. Prefer kubernetes.gitSecretName, which keeps the password out of this file. |
 | `repositories[].access.username` | string |  | Git user name. |
 | `repositories[].access.password` | string |  | Git password or token. |
@@ -346,6 +352,11 @@ The Ploeg API Unfold reads from and acts through. Live mode requires it.
 | `ploeg.sharedTeams` | list of string (at most 50 entries) |  | Ploeg Teams everyone who can sign in may use, as far as their role goes: an operator starts work, a viewer reads. A person userTeams names gets the Teams it lists instead. |
 | `ploeg.connects` | list of one of `github`, `gitlab`, `clickup` |  | Forges and trackers an administrator may connect from the screen: the kinds Ploeg's connections.allow lists. Unfold offers no other. All of them when left out. |
 | `ploeg.forgeLogins` | map of user id to string |  | Forge login of each Unfold user, by user id. |
+| `ploeg.models` | list of object (at most 100 entries) |  | What people call the models your gateway serves and where they run, so a Run says who does the work. A model that is not listed shows under its gateway name. |
+| `ploeg.models[].names` | list of string (1–20 entries) |  | Gateway names of the model: every alias a Team uses, and the name the gateway records for its answers. |
+| `ploeg.models[].label` | string |  | Name people know the model by, such as Qwen4 35B. |
+| `ploeg.models[].runsOn` | string |  | Machine or company that runs it, such as DGX Spark or Anthropic. |
+| `ploeg.models[].ownHardware` | boolean |  | Whether that machine is yours, so the work does not leave your organisation. |
 | `ploeg.trackerUrl` | string |  | Link to the tracker Ploeg dispatches from. |
 | `ploeg.demo` | `true` |  | Shows Ploeg's illustrative demo records; demo mode only. |
 | `ploeg.personTokens` | object |  | Exchanges each person's sign-in token for a Ploeg-audience token sent with every change Unfold makes for them (Unfold ADR 0055). Needs auth.oidc. |
@@ -460,13 +471,13 @@ Run cards and their binders and packs.
 | `cards.rules` | object |  | The card rules Unfold owns (root ADR-0030); each unset rule takes Ploeg's old default. |
 | `cards.rules.bots` | list of string (at most 50 entries) |  | Forge logins counted as bots. |
 | `cards.rules.flow` | boolean | `true` | Whether cards show flow (status time and gates). |
-| `cards.rules.rarity` | boolean |  | true shows rarity to everyone, false turns it off; unset, the cards.rarity flag decides per person. |
+| `cards.rules.rarity` | refused |  | Removed in 0.5. A Run card has no rarity any more. |
 | `cards.rules.repositories` | map of owner/name to object |  | Card rules per repository. |
 | `cards.rules.repositories.<owner/name>.style` | object |  | The repository's card skin and theme. |
 | `cards.rules.repositories.<owner/name>.style.skin` | string |  | Skin name. |
 | `cards.rules.repositories.<owner/name>.style.theme` | string |  | Theme name. |
 | `cards.rules.repositories.<owner/name>.releaseEnvironment` | string |  | Deployment environment that counts as a release. |
-| `cards.rules.repositories.<owner/name>.rarity` | object |  | Path patterns rarity weighs. |
+| `cards.rules.repositories.<owner/name>.rarity` | object |  | Sensitive and uncounted paths: Look first and a play's size read them. |
 | `cards.rules.repositories.<owner/name>.rarity.sensitivePaths` | list of string (at most 100 entries) |  | Paths that make a change sensitive. |
 | `cards.rules.repositories.<owner/name>.rarity.attentionPaths` | list of string (at most 100 entries) |  | Paths that need attention. |
 | `cards.rules.repositories.<owner/name>.rarity.sizeExclude` | list of string (at most 100 entries) |  | Paths left out of the change size. |
@@ -510,6 +521,52 @@ The decider the tripwire asks (RFC-0008, ADR-0042). Absent, or in demo mode, the
 | `decider.name` | string | `Hetzner Qwen` | Name a hit shows. |
 | `decider.requestsPerMinute` | number, 1–60 | `8` | Screens allowed per minute. |
 
+### `refiner`
+
+The model that reads a prototype and writes Stories (Refine). Absent, or in demo mode, nothing is read by a model.
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `refiner.name` | string |  | Name people choose the model by. Without it they see the model. |
+| `refiner.goesTo` | string |  | Where the material goes with this model, in words for the people who choose it, such as: Our own server, nothing leaves the building. |
+| `refiner.baseUrl` | string |  | OpenAI-compatible base URL, such as https://litellm.example/v1. |
+| `refiner.keyEnv` | string | `UNFOLD_REFINER_KEY` | UNFOLD_ environment variable holding Unfold's own virtual key; it must be set, and its budget at the gateway is the most refining can spend. |
+| `refiner.model` | string |  | Model the endpoint serves. A strong one: it reads a whole prototype at once. |
+| `refiner.effort` | one of `low`, `medium`, `high` |  | How long the model may think, sent as reasoning_effort. Leave it out for a model that does not take it. |
+| `refiner.temperature` | number, 0–2 |  | How freely the model words its answers, for everything but listing the points of a whole table or file, where its own default finds more. Leave it out for a model that does not take it, such as Claude. |
+| `refiner.topP` | number, 0.01–1 |  | Sent as top_p next to temperature, for the same questions. |
+| `refiner.readChars` | number, 10000–3000000 | `400000` | Characters of the prototype one question may hold; four are about one token. |
+| `refiner.outputTokens` | number, 2000–128000 | `32000` | Tokens one answer may use. |
+| `refiner.timeoutSeconds` | number, 30–3600 | `600` | How long one answer may take. |
+| `refiner.parallel` | number, 1–32 | `4` | Questions asked at the same time. |
+| `refiner.checker` | object |  | Another model that checks what the first one wrote: every Story against what the client said, and whether everything the Stories count on is filled in somewhere. With it set, the model that writes also reads over the language of all it wrote. Without it only the last check is done, by the model that wrote them. The material goes to it as well, so goesTo has to be true for both. |
+| `refiner.checker.model` | string |  | Model that checks, on the same endpoint and with the same key. One that thinks before it answers finds more. |
+| `refiner.checker.effort` | one of `low`, `medium`, `high` |  | How long the checker may think, sent as reasoning_effort. Leave it out for a model that does not take it. |
+| `refiner.checker.temperature` | number, 0–2 |  | How freely the checker words its answers. Not taken over from the model that writes. |
+| `refiner.checker.topP` | number, 0.01–1 |  | Sent as top_p next to temperature. Not taken over from the model that writes. |
+| `refiner.checker.outputTokens` | number, 2000–128000 |  | Tokens one answer may use, thinking included. Without it as for the model that writes. |
+| `refiner.checker.timeoutSeconds` | number, 30–3600 |  | How long one answer may take. Without it as for the model that writes. |
+| `refiner.others` | list of object (at most 7 entries) |  | More models people can choose from, each with a name and usually a key of its own. |
+| `refiner.others[].name` | string |  | Name people choose the model by. Without it they see the model. |
+| `refiner.others[].goesTo` | string |  | Where the material goes with this model, in words for the people who choose it, such as: Our own server, nothing leaves the building. |
+| `refiner.others[].baseUrl` | string |  | OpenAI-compatible base URL, such as https://litellm.example/v1. |
+| `refiner.others[].keyEnv` | string | `UNFOLD_REFINER_KEY` | UNFOLD_ environment variable holding Unfold's own virtual key; it must be set, and its budget at the gateway is the most refining can spend. |
+| `refiner.others[].model` | string |  | Model the endpoint serves. A strong one: it reads a whole prototype at once. |
+| `refiner.others[].effort` | one of `low`, `medium`, `high` |  | How long the model may think, sent as reasoning_effort. Leave it out for a model that does not take it. |
+| `refiner.others[].temperature` | number, 0–2 |  | How freely the model words its answers, for everything but listing the points of a whole table or file, where its own default finds more. Leave it out for a model that does not take it, such as Claude. |
+| `refiner.others[].topP` | number, 0.01–1 |  | Sent as top_p next to temperature, for the same questions. |
+| `refiner.others[].readChars` | number, 10000–3000000 | `400000` | Characters of the prototype one question may hold; four are about one token. |
+| `refiner.others[].outputTokens` | number, 2000–128000 | `32000` | Tokens one answer may use. |
+| `refiner.others[].timeoutSeconds` | number, 30–3600 | `600` | How long one answer may take. |
+| `refiner.others[].parallel` | number, 1–32 | `4` | Questions asked at the same time. |
+| `refiner.others[].checker` | object |  | Another model that checks what the first one wrote: every Story against what the client said, and whether everything the Stories count on is filled in somewhere. With it set, the model that writes also reads over the language of all it wrote. Without it only the last check is done, by the model that wrote them. The material goes to it as well, so goesTo has to be true for both. |
+| `refiner.others[].checker.model` | string |  | Model that checks, on the same endpoint and with the same key. One that thinks before it answers finds more. |
+| `refiner.others[].checker.effort` | one of `low`, `medium`, `high` |  | How long the checker may think, sent as reasoning_effort. Leave it out for a model that does not take it. |
+| `refiner.others[].checker.temperature` | number, 0–2 |  | How freely the checker words its answers. Not taken over from the model that writes. |
+| `refiner.others[].checker.topP` | number, 0.01–1 |  | Sent as top_p next to temperature. Not taken over from the model that writes. |
+| `refiner.others[].checker.outputTokens` | number, 2000–128000 |  | Tokens one answer may use, thinking included. Without it as for the model that writes. |
+| `refiner.others[].checker.timeoutSeconds` | number, 30–3600 |  | How long one answer may take. Without it as for the model that writes. |
+
 ### `runHealth`
 
 Run health's shadow judge (RFC-0007).
@@ -533,30 +590,23 @@ The Work Kind expectations each Team pins over the defaults (RFC-0009).
 
 ### `flags`
 
-Feature flag rules (ADR 0043): an inline flagd document, an optional watched file and the providers asked.
+Feature flag rules (ADR 0091): which flags are on, for everyone or per Team, here or in a watched file.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `flags.$schema` | string |  | The flagd schema an editor checks the document against. |
-| `flags.metadata` | object |  | flagd document metadata; Unfold ignores it. |
+| `flags.$schema` | string |  | A schema an editor checks the document against; Unfold ignores it. |
+| `flags.metadata` | object |  | Document metadata; Unfold ignores it. |
 | `flags.flags` | map of flag to object |  | Rules per flag key; a key the registry does not know is reported and left out. |
 | `flags.flags.<flag>.state` | one of `ENABLED`, `DISABLED` |  | Whether the rule applies. |
-| `flags.flags.<flag>.variants` | object |  | Variant values by name. |
+| `flags.flags.<flag>.variants` | map of name to boolean |  | Variant values by name; each is true or false. |
 | `flags.flags.<flag>.defaultVariant` | string |  | Variant served when targeting matches none. |
 | `flags.flags.<flag>.targeting` | object |  | JsonLogic targeting rule. |
 | `flags.flags.<flag>.metadata` | refused |  | Never set here: flag metadata belongs to the code's registry. |
 | `flags.$evaluators` | object |  | Shared JsonLogic fragments the rules refer to. |
-| `flags.file` | string |  | flagd file that wins over the inline rules and is watched. UNFOLD_FLAGS_FILE overrides it. |
-| `flags.providers` | list of object (1–5 entries) |  | Flag providers asked in order; the in-process flagd evaluator is always one of them. |
-| `flags.providers[].kind` | one of `flagd`, `ofrep` |  | flagd is the in-process evaluator; ofrep asks an OFREP service. |
-| `flags.providers[].name` | string |  | Name of an OFREP provider; ofrep-<position> when absent. |
-| `flags.providers[].url` | string |  | OFREP base URL. |
-| `flags.providers[].apiKeyEnv` | string |  | Environment variable holding the OFREP API key. |
-| `flags.providers[].tokenEnv` | string |  | Environment variable holding the OFREP bearer token. |
-| `flags.providers[].timeoutMs` | integer, 100–60000 | `10000` | How long one OFREP request may take, in milliseconds. |
-| `flags.providers[].cacheMs` | integer, 0–3600000 | `30000` | How long an OFREP answer is reused, in milliseconds. |
-| `flags.strategy` | one of `first-match`, `first-successful` | `first-match` | How providers combine: the first that knows the flag, or the first that answers without an error. |
-| `flags.console` | boolean | `true` | Whether administrators may author rollouts in Unfold. |
+| `flags.file` | string |  | Flag file that wins over the inline rules and is watched. UNFOLD_FLAGS_FILE overrides it. |
+| `flags.providers` | refused |  | Removed in 0.5. Unfold no longer asks another flag service. |
+| `flags.strategy` | refused |  | Removed in 0.5. Unfold no longer asks another flag service. |
+| `flags.console` | refused |  | Removed in 0.5. Administrators turn a flag on or off for everyone or for some Teams. |
 
 ### `delivery`
 
@@ -644,8 +694,7 @@ The notification channels the deployment offers (system ADR-0026). Absent, none.
 | `notifications.slack.apiUrl` | string | `https://slack.com/api` | Slack Web API base. |
 | `notifications.slack.teamId` | string |  | The one workspace the app may serve, such as T012AB3C4. |
 | `notifications.slack.permissionAnswers` | boolean | `false` | Whether a person may answer their own tool-permission prompts from Slack. |
-| `notifications.teams` | object |  | Microsoft Teams through Power Automate Workflows webhooks. |
-| `notifications.teams.allowedHosts` | list of string (1–10 entries) | `["logic.azure.com","api.powerplatform.com"]` | Host suffixes a person's workflow URL may use. |
+| `notifications.teams` | refused |  | Removed in 0.5. Unfold sends no notices to Microsoft Teams. |
 | `notifications.budgetThresholds` | list of number, more than 0, at most 1 (at most 5 entries) | `[0.8,1]` | Shares of a budget whose crossing notifies. |
 
 ### `acceptanceCalendar`
@@ -697,7 +746,7 @@ Token buckets of the HTTP surface: per signed-in person for mutations, Asks and 
 | `rateLimits.export` | object | `{"perMinute":20,"burst":10}` | Exports and downloads that read a lot at once. |
 | `rateLimits.export.perMinute` | integer, 1–100000 |  | Tokens refilled per minute. |
 | `rateLimits.export.burst` | integer, 1–100000 |  | Requests allowed at once. |
-| `rateLimits.scim` | object | `{"perMinute":600,"burst":300}` | SCIM provisioning and Shared Signals, per address. |
+| `rateLimits.scim` | object | `{"perMinute":600,"burst":300}` | SCIM provisioning, per address. |
 | `rateLimits.scim.perMinute` | integer, 1–100000 |  | Tokens refilled per minute. |
 | `rateLimits.scim.burst` | integer, 1–100000 |  | Requests allowed at once. |
 | `rateLimits.mcp` | object | `{"perMinute":300,"burst":120}` | unfold-mcp over HTTP, per address. |
@@ -710,24 +759,9 @@ Token buckets of the HTTP surface: per signed-in person for mutations, Asks and 
 | `rateLimits.signIn.perMinute` | integer, 1–100000 |  | Tokens refilled per minute. |
 | `rateLimits.signIn.burst` | integer, 1–100000 |  | Requests allowed at once. |
 
-### `intake`
-
-The public Request intake.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `intake.rateLimit` | object |  | Token buckets of the intake. |
-| `intake.rateLimit.client` | object | `{"perMinute":60,"burst":30}` | Rate per sending address. |
-| `intake.rateLimit.client.perMinute` | integer, 1–100000 |  | Tokens refilled per minute. |
-| `intake.rateLimit.client.burst` | integer, 1–100000 |  | Requests allowed at once. |
-| `intake.rateLimit.source` | object | `{"perMinute":300,"burst":60}` | Rate per source. |
-| `intake.rateLimit.source.perMinute` | integer, 1–100000 |  | Tokens refilled per minute. |
-| `intake.rateLimit.source.burst` | integer, 1–100000 |  | Requests allowed at once. |
-| `intake.rateLimit.failureCost` | integer, 1–1000 | `5` | Tokens a refused delivery costs. |
-
 ### `billing`
 
-One line per accepted Work Item into the Agency's billing tool (system ADR-0006); also behind the billing.export flag. Refused in demo mode.
+One line per accepted Work Item into the Agency's billing tool (system ADR-0006). Refused in demo mode.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -743,7 +777,7 @@ One line per accepted Work Item into the Agency's billing tool (system ADR-0006)
 
 ### `identity`
 
-SCIM provisioning and the Shared Signals receiver; both need auth.oidc.
+SCIM provisioning; needs auth.oidc.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -751,15 +785,7 @@ SCIM provisioning and the Shared Signals receiver; both need auth.oidc.
 | `identity.scim.tokenEnv` | string |  | UNFOLD_ environment variable holding the installation-wide bearer token, at least 32 characters. Without it only Tenant tokens reach SCIM. |
 | `identity.scim.linkBy` | one of `externalId`, `userName`, `email` | `externalId` | SCIM User attribute that names the person who signs in, for Users the installation token pushes. |
 | `identity.scim.userIdClaim` | string |  | Sign-in claim carrying the customer identity provider's user id, which links a Tenant's SCIM User whose externalId equals it; email otherwise. |
-| `identity.sharedSignals` | object |  | The Shared Signals push receiver. |
-| `identity.sharedSignals.audience` | string |  | Audience a Security Event Token must name; baseUrl when absent. |
-| `identity.sharedSignals.maxAgeHours` | integer, 1–168 | `24` | Oldest Security Event Token accepted, in hours. |
-| `identity.sharedSignals.transmitters` | list of object (1–20 entries) |  | Transmitters whose Security Event Tokens Unfold accepts. |
-| `identity.sharedSignals.transmitters[].name` | string |  | Unique transmitter name. |
-| `identity.sharedSignals.transmitters[].issuer` | string |  | Issuer its tokens name. |
-| `identity.sharedSignals.transmitters[].jwksUri` | string |  | Its signing keys; https except on loopback. |
-| `identity.sharedSignals.transmitters[].audience` | string |  | Audience its tokens name, when not the receiver's. |
-| `identity.sharedSignals.transmitters[].authorizationEnv` | string |  | UNFOLD_ environment variable holding the Authorization value it pushes with. |
+| `identity.sharedSignals` | refused |  | Removed in 0.5. Unfold receives no Shared Signals events; SCIM turns accounts off. |
 
 ### `costExportReaders`
 

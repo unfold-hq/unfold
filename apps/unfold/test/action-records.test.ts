@@ -9,7 +9,7 @@ import { application, login, request } from './api-support.ts';
 test('an action is named by its route with identifiers replaced, and knows what it targets', () => {
   assert.equal(isAction('POST', '/api/ploeg/work-items/106/approve'), true);
   assert.equal(isAction('GET', '/api/ploeg/work-items/106'), false);
-  for (const path of ['/api/login', '/api/auth/editor', '/api/insight/events', '/api/ofrep/v1/evaluate/flags']) assert.equal(isAction('POST', path), false, path);
+  for (const path of ['/api/login', '/api/auth/editor', '/api/insight/events']) assert.equal(isAction('POST', path), false, path);
   assert.deepEqual(describeAction('POST', '/api/ploeg/work-items/106/approve'), { action: 'POST /api/ploeg/work-items/:id/approve', target: { kind: 'work-item', id: '106' }, alsoNamed: [] });
   assert.deepEqual(describeAction('POST', '/api/sessions/3b1f2c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d/messages'), { action: 'POST /api/sessions/:id/messages', target: { kind: 'session', id: '3b1f2c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d' }, alsoNamed: [] });
   assert.deepEqual(describeAction('POST', '/api/task-sources/board/tasks/1897/handoff'), { action: 'POST /api/task-sources/board/tasks/:id/handoff', target: { kind: 'task', id: 'board:1897' }, alsoNamed: [] });
@@ -19,7 +19,6 @@ test('an action is named by its route with identifiers replaced, and knows what 
   assert.deepEqual(about('DELETE', '/api/onboarding/gitlab/targets/shop'), ['DELETE /api/onboarding/gitlab/targets/:id', 'repository shop', []], 'a short name reads as the same action as a long one');
   assert.deepEqual(about('POST', '/api/client-projects/setup'), ['POST /api/client-projects/setup', null, []]);
   assert.deepEqual(about('PUT', '/api/admin/flags/new-board/override'), ['PUT /api/admin/flags/:id/override', 'flag new-board', []]);
-  assert.deepEqual(about('PUT', '/api/admin/flag-segments/early%20birds'), ['PUT /api/admin/flag-segments/:id', 'segment early birds', []]);
   assert.deepEqual(about('POST', '/api/editor-requests/ABCDEFGHIJKLMNOPQRSTUVWX/approve'), ['POST /api/editor-requests/:id/approve', null, []], 'the code of a sign-in is not kept');
   assert.deepEqual(describeAction('POST', '/api/status/notes'), { action: 'POST /api/status/notes', target: null, alsoNamed: [] });
 });

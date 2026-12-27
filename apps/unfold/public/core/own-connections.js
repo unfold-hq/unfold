@@ -8,7 +8,7 @@ import { button, skeleton } from './ui.js';
 const dayMs = 86_400_000;
 const gives = {
   gitlab: 'Lets you add the repositories you maintain to a project.',
-  clickup: 'Shows you the Lists and tasks you may see there.',
+  clickup: 'Shows you the Lists and tasks you may see there, and makes tickets as you.',
 };
 const nameOf = provider => providerLabels[provider] ?? provider;
 const more = (name, href, verb) => button({ label: name, ariaLabel: `${verb} ${name}`, size: 'sm', variant: 'ghost', href });

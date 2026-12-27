@@ -75,6 +75,7 @@ const reasonText: Record<string, string> = {
   pool_exhausted: 'it used up its budget',
   budget_exhausted: 'its budget could not pay for the next round',
   budget_held: 'its budget is held for work whose cost is not settled yet',
+  start_from_claude_code: 'its next run waits for a person to start it from their own Claude Code',
   person_question: 'an agent asked a question that only a person can answer',
   start_question: 'Ploeg asked a question about the task before starting it',
   start_too_big: 'Ploeg found the task too big for one pull request before starting it',

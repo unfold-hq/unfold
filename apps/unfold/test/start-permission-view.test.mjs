@@ -23,10 +23,10 @@ test('the card says what the person allows, what colleagues allow, and is absent
 });
 
 test('the person reads whether they hear about work their AI clients start', () => {
-  const notices = (preferences, fields = {}) => ({ enabled: true, demo: false, channels: [{ id: 'ntfy', available: true }, { id: 'web-push', available: false }], preferences: { channels: [], ...preferences }, ...fields });
+  const notices = (preferences, fields = {}) => ({ demo: false, channels: [{ id: 'ntfy', available: true }, { id: 'web-push', available: false }], preferences: { channels: [], ...preferences }, ...fields });
   assert.equal(hearsBack(notices({ channels: ['ntfy'] })), 'yes');
   for (const preferences of [{}, { channels: ['web-push'] }, { channels: ['ntfy'], handedOff: false }]) assert.equal(hearsBack(notices(preferences)), 'no', JSON.stringify(preferences));
-  for (const silent of [null, notices({}, { enabled: false }), notices({}, { demo: true }), notices({}, { channels: [] })]) assert.equal(hearsBack(silent), null);
+  for (const silent of [null, notices({}, { demo: true }), notices({}, { channels: [] })]) assert.equal(hearsBack(silent), null);
   const card = found => permissionCard({ permissions: [permission()], mayEdit: true, notices: found });
   assert.match(card(notices({ channels: ['ntfy'] })), /You get a notice when their work needs you or its pull request is ready\./);
   assert.match(card(notices({})), /nothing tells you when it needs you\. <a href="#settings\/notifications">Turn on notifications<\/a>/);

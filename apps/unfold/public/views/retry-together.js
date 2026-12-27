@@ -1,7 +1,6 @@
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { notify } from '../core/dom.js';
-import { track } from '../core/flags.js';
 import { retryTogetherMarkup, retryTogetherNotice, startTogether } from '../core/retry-together.js';
 import { openPloegDialog, reloadPloegView } from './ploeg-common.js';
 
@@ -33,7 +32,6 @@ async function submit(_data, form) {
   show({ busy: true });
   const result = await startTogether(entries, restart, { report: done => show({ busy: true, done }) });
   run.busy = false;
-  track('now.retry_together');
   const left = [...result.refused.map(({ entry }) => entry), ...result.untried];
   if (left.length) {
     run.entries = left;

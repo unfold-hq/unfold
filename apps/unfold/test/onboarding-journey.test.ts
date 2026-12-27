@@ -133,7 +133,6 @@ for (const { path, unready } of [{ path: 'with a repository that needs a readine
     config.ploeg = { url: world.ploeg, tokenEnv: env };
     config.baseUrl = 'http://127.0.0.1';
     config.links = { clickup: { apiUrl: world.clickup, appUrl: 'https://app.clickup.com' } };
-    config.flags = { document: { flags: { 'repositories.stored': { defaultVariant: 'on' } } }, unknown: [] };
   });
   t.after(async () => { await api.close(); delete process.env[env]; });
   const { cookie } = await login(api.url);

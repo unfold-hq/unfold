@@ -2,6 +2,7 @@ import { PloegError, PloegOperatorRefusal } from './ploeg.ts';
 import { unavailableText, type ChecklistLine, type StepId } from './onboarding.ts';
 import { ForgeConnections, connectionId, forgeConnection, object, sharedFlowWords, sharedTargetWords, short, type AddedRepository, type ForgeAccount, type ForgeConnection, type ForgeOptions, type SecondForge } from './forge-connections.ts';
 import { DeviceApprovals, type ApprovalRequest, type ApprovedTokens, type DeviceApplication } from './device-approvals.ts';
+import { projectsOfCi } from './gitlab-ci-files.ts';
 import type { User } from './types.ts';
 
 /** How Ploeg connects GitLab: it creates a service account from a temporary Owner token, or keeps the token of a service account the Admin made. */
@@ -13,7 +14,7 @@ export type GitlabMethodState = {
 };
 /** `GET /api/onboarding/gitlab`: the GitLab address, which methods this Ploeg serves, the connections it holds and what Unfold stored. */
 export type GitlabOverview = {
-  demo: boolean; manage: boolean; offered: boolean; gitlabUrl: string; instance: string; tokenPage: string; serviceAccountDocs: string; approval: boolean;
+  demo: boolean; manage: boolean; offered: boolean; gitlabUrl: string; instance: string; tokenPage: string; serviceAccountDocs: string; approval: boolean; perRepository: boolean;
   served: { connect: boolean | null; register: boolean | null }; methods: GitlabMethodState[];
   secondForge: SecondForge; refused: { code: string; message: string; install: string | null } | null;
   addressRefused: string | null;
@@ -27,13 +28,19 @@ export type GitlabWarning = { code: string; message: string };
 export type GitlabConnected = { connection: { id: string; account: string | null; state: string; method: GitlabMethod; canMint: boolean | null }; serviceAccount: GitlabServiceAccount | null; account: string; warnings: GitlabWarning[] };
 /** A GitLab group an approval can connect: its path and its name. */
 export type GitlabGroup = { path: string; name: string };
-/** Where the approval of a GitLab connection stands: nobody approved yet, over without one, or given by the account `login`, who is Owner of `groups`. */
-export type GitlabApproval = { state: 'waiting' } | { state: 'over'; reason: 'expired' | 'denied' } | { state: 'approved'; login: string; groups: GitlabGroup[] };
+/** A GitLab repository an approval can give an account of its own: its path, whether it has one that works, and whether agents reach it through a wider connection now. */
+export type GitlabRepository = { path: string; own: boolean; shared: boolean };
+/** Where the approval of a GitLab connection stands: nobody approved yet, over without one, or given by the account `login`, who is Owner of `groups` and Maintainer of `repositories`. */
+export type GitlabApproval = { state: 'waiting' } | { state: 'over'; reason: 'expired' | 'denied' } | { state: 'approved'; login: string; groups: GitlabGroup[]; repositories: GitlabRepository[] };
+/** The other private repositories a repository's CI uses: those its GitLab account may read, and those it may not, so that a person starts that CI. */
+export type GitlabCiReach = { reads: string[]; unread: string[] };
+/** What giving one repository an account of its own answers: the connection Ploeg holds for it, whether agents that worked there through a wider connection go through this one now, and what its CI uses elsewhere. */
+export type GitlabRepositoryConnected = { repository: string; connection: string; account: string | null; moved: boolean } & GitlabCiReach;
 /** A top-level group an approval did not connect, with why. */
 export type GitlabGroupRefusal = { group: string; code: string; message: string };
 /** What connecting everything an approval reaches answers: the top-level groups that are connected now, those that are not, and warnings about the approval itself. */
 export type GitlabEverything = { login: string; connected: string[]; refused: GitlabGroupRefusal[]; warnings: GitlabWarning[] };
-type Attempt = { method: GitlabMethod; instance: string; token: string; group?: string; reconnect?: string; words: Record<string, string> };
+type Attempt = { method: GitlabMethod; instance: string; token: string; group?: string; project?: string; reads?: string[]; reconnect?: string; words: Record<string, string> };
 type Established = Omit<GitlabConnected, 'account'> & { made: ForgeConnection };
 type Options = ForgeOptions & { gitlabUrl: string; application?: DeviceApplication; fetch?: typeof fetch };
 
@@ -67,10 +74,13 @@ const connectGitlabHref = '#settings/connections/gitlab';
 const tokenPattern = /^[\x21-\x7e]{20,4096}$/;
 const groupPattern = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,254}(?:\/[A-Za-z0-9_.-]{1,255}){0,19}$/;
 const ownerLevel = 50;
-const groupsPerPage = 100;
-const groupPages = 20;
+const maintainerLevel = 40;
+const readPerPage = 100;
+const readPages = 20;
+const mostReads = 50;
 const gitlabReadMs = 15_000;
 const serviceAccountDocs = 'https://docs.gitlab.com/user/profile/service_accounts/';
+const perRepository: StepId = 'connect-gitlab-project';
 const steps: Record<GitlabMethod, StepId> = { gitlab_service_account: 'connect-gitlab-service-account', token: 'connect-gitlab' };
 const flowWords: Record<string, string> = {
   ...sharedFlowWords,
@@ -92,6 +102,11 @@ const approvalWords: Record<string, string> = {
   account_mismatch: 'Unfold already works in GitLab as another account for this connection, so nothing changed. Choose Connect more of GitLab at the bottom of this page, then add the repositories again through it.',
   probe_failed: 'GitLab did not let Unfold make an account there, so nothing was saved. Check whether your GitLab plan allows service accounts, and whether GitLab still asks you to verify your identity.',
 };
+const repositoryWords: Record<string, string> = {
+  ...approvalWords,
+  probe_failed: 'GitLab did not let Unfold make an account for this repository, so nothing was saved. You need to be Maintainer of it, and your GitLab needs version 18.11 or later.',
+  account_mismatch: 'Unfold already works in this repository as another account, so nothing changed. Disconnect it first, then connect the repository again.',
+};
 const targetWords: Record<string, string> = {
   ...sharedTargetWords,
   not_granted: 'Unfold’s GitLab account is not a member of this project. Make it Maintainer of the project or its group first.',
@@ -101,6 +116,8 @@ const targetWords: Record<string, string> = {
   repository_not_found: 'GitLab has no such project, or Unfold’s account may not see it.',
   connection_unusable: 'The GitLab connection does not work right now. Its token may be revoked or expired. Connect GitLab again.',
   unknown_connection: 'This GitLab connection no longer exists. Reload the page.',
+  unknown_target: 'Ploeg no longer lists this repository. Reload the page.',
+  revision_stale: 'Somebody changed this repository just now. Try again.',
   capability_missing: 'Unfold cannot give each agent its own GitLab access through this connection. It needs an account that is Maintainer of the project, with the scope api. Choose Connect more of GitLab under Settings › Connections › GitLab, or make the account Maintainer, then try again.',
 };
 
@@ -110,6 +127,7 @@ export function tokenPage(gitlabUrl: string): string {
   return `${gitlabUrl.replace(/\/+$/, '')}/-/user_settings/personal_access_tokens?${query}`;
 }
 
+type ReadProject = { path_with_namespace?: unknown; archived?: unknown; marked_for_deletion_on?: unknown };
 type OwnedGroup = { full_path?: unknown; name?: unknown; archived?: unknown; marked_for_deletion_on?: unknown };
 
 /** The groups a person can connect: the ones they own under a top-level group they own too, because GitLab makes a service account only there. */
@@ -120,6 +138,11 @@ export function connectable(owned: OwnedGroup[]): GitlabGroup[] {
 }
 
 const notWithdrawn: GitlabWarning = { message: 'GitLab did not confirm that your approval is withdrawn. Remove Unfold under Applications in your GitLab settings.', code: 'approval_not_withdrawn' };
+
+function accessOf(project: Record<string, unknown>): number {
+  const { project_access: own, group_access: inherited } = object(project.permissions);
+  return Math.max(...[own, inherited].map(access => Number(object(access).access_level) || 0));
+}
 
 const scrub = (text: string, secret: string) => secret && text.includes(secret) ? text.split(secret).join('[redacted]') : text;
 
@@ -183,10 +206,11 @@ export class GitlabConnections extends ForgeConnections {
   async overview(user: User): Promise<GitlabOverview> {
     const manage = this.options.steps.manages(user);
     const instance = this.options.plan.gitlab.instance;
-    const base = { manage, offered: this.offered, gitlabUrl: this.gitlabUrl, instance, tokenPage: tokenPage(this.gitlabUrl), serviceAccountDocs, approval: Boolean(this.application), accounts: this.accounts(), repositories: this.added(), refused: null, addressRefused: this.addressRefused };
+    const base = { manage, offered: this.offered, gitlabUrl: this.gitlabUrl, instance, tokenPage: tokenPage(this.gitlabUrl), serviceAccountDocs, approval: Boolean(this.application), perRepository: false, accounts: this.accounts(), repositories: this.added(), refused: null, addressRefused: this.addressRefused };
     if (this.options.ploeg.isDemo) return { demo: true, served: { connect: false, register: false }, methods: [], secondForge: null, connections: [], ...base };
     const available = (id: StepId) => this.options.steps.available(user, id, true).then(result => result.served).catch(() => null);
-    const [connect, serviceAccount, register] = await Promise.all([available('connect-gitlab'), available('connect-gitlab-service-account'), available('register-repositories')]);
+    const [connect, serviceAccount, ownAccounts, register] = await Promise.all([available('connect-gitlab'), available('connect-gitlab-service-account'), available(perRepository), available('register-repositories')]);
+    base.perRepository = ownAccounts === true;
     const methods = this.methods({ gitlab_service_account: serviceAccount, token: connect }, instance);
     const served = { connect, register };
     if (connect === false) return { demo: false, served, methods, secondForge: null, connections: [], ...base };
@@ -241,43 +265,111 @@ export class GitlabConnections extends ForgeConnections {
     return this.approvals.start(user.id, this.application);
   }
 
-  /** Where the approval `id` stands, with the groups its person can connect once it is given. */
+  /** Where the approval `id` stands, with the groups and repositories its person can connect once it is given. */
   async approval(user: User, id: string): Promise<GitlabApproval> {
     this.admitAdministrator(user);
     const found = await this.approvals.state(user.id, id);
     if (found.state !== 'approved') return found;
-    const [person, owned] = await Promise.all([this.read(found.tokens, 'user'), this.owned(found.tokens)]);
-    return { state: 'approved', login: short(object(person).username, 255), groups: connectable(owned) };
+    const [person, owned, maintained, connections] = await Promise.all([
+      this.read(found.tokens, 'user'), this.everyPage(found.tokens, `groups?min_access_level=${ownerLevel}&order_by=path`),
+      this.everyPage(found.tokens, `projects?min_access_level=${maintainerLevel}&archived=false&simple=true&order_by=path&sort=asc`), this.heldNow(user),
+    ]);
+    return { state: 'approved', login: short(object(person).username, 255), groups: connectable(owned), repositories: this.repositoriesOf(maintained, connections) };
   }
 
-  /** Stops connecting by approval and withdraws at GitLab what was approved. */
-  async cancelApproval(user: User, id: string): Promise<void> {
+  private repositoriesOf(maintained: ReadProject[], connections: ForgeConnection[]): GitlabRepository[] {
+    const working = new Set(connections.filter(({ state }) => state === 'active').map(({ id }) => id));
+    const own = new Set(this.accounts().flatMap(({ repository, connection }) => repository && working.has(connection) ? [repository.toLowerCase()] : []));
+    const added = new Set(this.added().map(({ repository }) => repository.toLowerCase()));
+    return maintained.filter(project => !project.archived && !project.marked_for_deletion_on).map(project => short(project.path_with_namespace, 512)).filter(path => this.forge.repository.test(path))
+      .map(path => ({ path, own: own.has(path.toLowerCase()), shared: added.has(path.toLowerCase()) && !own.has(path.toLowerCase()) }));
+  }
+
+  private async heldNow(user: User): Promise<ForgeConnection[]> {
+    const held = await this.held(user);
+    return 'connections' in held ? held.connections : [];
+  }
+
+  /** Stops connecting by approval and withdraws at GitLab what was approved. Answers whether nothing of it is left there. */
+  async cancelApproval(user: User, id: string): Promise<{ withdrawn: boolean }> {
     this.admitAdministrator(user);
-    await this.approvals.end(user.id, id);
+    return { withdrawn: await this.approvals.end(user.id, id) };
   }
 
-  private async read(tokens: ApprovedTokens, path: string): Promise<unknown> {
-    const silent = () => new PloegError(503, 'approval_unreachable', 'You approved Unfold, but GitLab did not say which groups you own. Try again in a minute.');
+  /**
+   * Gives one repository a GitLab account of its own with the approval `id`: Ploeg makes a service account that belongs
+   * to that repository alone and keeps its token. Where the repository's CI uses other private repositories, the account
+   * may read those, because GitLab starts a pipeline only for somebody who can. That takes an Owner of the top-level
+   * group; without one the account reaches the repository alone and a person starts its CI. A repository that has an
+   * account stays as it is, and a broken one is repaired. When agents work there through a wider connection, they go through the new one from now on. The approval
+   * stays until it is cancelled, so a page connects one repository after another with it.
+   */
+  async connectRepository(user: User, id: string, input: unknown): Promise<GitlabRepositoryConnected> {
+    this.admitAdministrator(user);
+    const { repository: asked } = object(input);
+    const project = typeof asked === 'string' && asked.length <= 512 && this.forge.repository.test(asked) && !asked.includes('..') ? asked : '';
+    if (!project) throw new PloegError(400, 'invalid_input', 'Name the GitLab repository by its path, such as acme/shop.');
+    const tokens = await this.approvedTokens(user, id);
+    await this.options.steps.admit(user, perRepository);
+    const held = await this.ownConnection(user, project);
+    await this.admitConnecting(user, 'gitlab_service_account', held?.id);
+    const { instance } = this.options.plan.gitlab;
+    let connection = held;
+    let reach: GitlabCiReach = { reads: held?.reads ?? [], unread: held?.unread ?? [] };
+    if (held?.state !== 'active') {
+      if (!held) reach = await this.ciReach(tokens, project);
+      const established = await this.establish(user, { method: 'gitlab_service_account', instance, token: tokens.accessToken, project, reads: reach.reads, reconnect: held?.id, words: reach.reads.length ? { ...repositoryWords, probe_failed: `GitLab did not let Unfold make an account for this repository, so nothing was saved. Its account also reads repositories its CI uses, so approve Unfold as an Owner of ${project.split('/')[0]}.` } : repositoryWords });
+      connection = established.made;
+      this.keep(user, { ...established, warnings: established.warnings.filter(({ code }) => code !== 'owner_token_not_revoked') }, instance, { repository: project }, reach);
+    }
+    const added = this.added().find(({ repository }) => repository.toLowerCase() === project.toLowerCase());
+    return { repository: project, connection: connection!.id, account: connection!.account, moved: added ? await this.moveTo(user, added.id, connection!.id) : false, ...reach };
+  }
+
+  private async ownConnection(user: User, project: string): Promise<ForgeConnection & Partial<GitlabCiReach> | undefined> {
+    const named = new Map(this.accounts().filter(({ repository }) => repository?.toLowerCase() === project.toLowerCase()).map(({ connection, reads, unread }) => [connection, { reads, unread }]));
+    const found = named.size ? (await this.heldNow(user)).filter(({ id }) => named.has(id)).map(entry => ({ ...entry, ...named.get(entry.id) })) : [];
+    return found.find(({ state }) => state === 'active') ?? found[0];
+  }
+
+  private async ciReach(tokens: ApprovedTokens, project: string): Promise<GitlabCiReach> {
+    const lint = await this.read(tokens, `projects/${encodeURIComponent(project)}/ci/lint`, true);
+    const used = projectsOfCi(lint, project, new URL(this.gitlabUrl).host);
+    if (!used.length) return { reads: [], unread: [] };
+    const found = await Promise.all(used.slice(0, mostReads).map(async name => ({ name, at: object(await this.read(tokens, `projects/${encodeURIComponent(name)}`, true)) })));
+    const hidden = found.filter(({ at }) => !at.path_with_namespace).map(({ name }) => name).filter(name => name.includes('/'));
+    const closed = found.filter(({ at }) => at.visibility === 'private').map(({ at }) => ({ path: short(at.path_with_namespace, 512), level: accessOf(at) })).filter(({ path }) => this.forge.repository.test(path) && path.toLowerCase() !== project.toLowerCase());
+    const owns = closed.length > 0 && (await this.everyPage(tokens, `groups?min_access_level=${ownerLevel}&order_by=path`)).some(group => group.full_path === project.split('/')[0]);
+    const mayRead = ({ level }: { level: number }) => owns && level >= maintainerLevel;
+    const paths = (entries: { path: string }[]) => [...new Set(entries.map(({ path }) => path))].sort();
+    return { reads: paths(closed.filter(mayRead)), unread: [...paths(closed.filter(entry => !mayRead(entry))), ...hidden] };
+  }
+
+  private async read(tokens: ApprovedTokens, path: string, mayLack = false): Promise<unknown> {
+    const silent = () => new PloegError(503, 'approval_unreachable', 'You approved Unfold, but GitLab did not say what you may connect. Try again in a minute.');
     const response = await this.fetchImpl(`${this.gitlabUrl}/api/v4/${path}`, { headers: { authorization: `Bearer ${tokens.accessToken}`, accept: 'application/json' }, signal: AbortSignal.timeout(gitlabReadMs), redirect: 'error' }).catch(() => { throw silent(); });
     const answer = await response.json().catch(() => undefined);
+    if (mayLack && (response.status === 403 || response.status === 404)) return undefined;
     if (!response.ok || answer === undefined) throw silent();
     return answer;
   }
 
-  private async owned(tokens: ApprovedTokens): Promise<OwnedGroup[]> {
-    const found: OwnedGroup[] = [];
-    for (let page = 1; page <= groupPages; page += 1) {
-      const answer = await this.read(tokens, `groups?min_access_level=${ownerLevel}&order_by=path&per_page=${groupsPerPage}&page=${page}`);
-      const groups = Array.isArray(answer) ? answer.map(object) : [];
-      found.push(...groups);
-      if (groups.length < groupsPerPage) break;
+  private async everyPage(tokens: ApprovedTokens, path: string): Promise<Record<string, unknown>[]> {
+    const found: Record<string, unknown>[] = [];
+    for (let page = 1; page <= readPages; page += 1) {
+      const answer = await this.read(tokens, `${path}&per_page=${readPerPage}&page=${page}`);
+      const entries = Array.isArray(answer) ? answer.map(object) : [];
+      found.push(...entries);
+      if (entries.length < readPerPage) break;
     }
     return found;
   }
 
-  private async approvedToken(user: User, approval: string): Promise<string> {
+  private async approvedToken(user: User, approval: string): Promise<string> { return (await this.approvedTokens(user, approval)).accessToken; }
+
+  private async approvedTokens(user: User, approval: string): Promise<ApprovedTokens> {
     const found = await this.approvals.state(user.id, approval);
-    if (found.state === 'approved') return found.tokens.accessToken;
+    if (found.state === 'approved') return found.tokens;
     throw new PloegError(409, 'approval_over', found.state === 'waiting' ? 'Approve Unfold in GitLab first.' : 'This approval is over. Continue to GitLab again.');
   }
 
@@ -305,7 +397,7 @@ export class GitlabConnections extends ForgeConnections {
     await this.admitConnecting(user, method, reconnect);
     const { made, ...done } = await this.establish(user, { method, instance, token, group, reconnect, words: approval ? approvalWords : this.forge.flowWords });
     const warnings = approval ? await this.withdrawn(user, approval, done.warnings) : done.warnings;
-    return { ...done, account: this.keep(user, { ...done, made, warnings }, instance, group), warnings };
+    return { ...done, account: this.keep(user, { ...done, made, warnings }, instance, group ? { group } : {}), warnings };
   }
 
   /**
@@ -328,7 +420,7 @@ export class GitlabConnections extends ForgeConnections {
       try {
         if (held?.state !== 'active') {
           await this.admitConnecting(user, method, held?.id);
-          this.keep(user, await this.establish(user, { method, instance, token, group, reconnect: held?.id, words: approvalWords }), instance, group);
+          this.keep(user, await this.establish(user, { method, instance, token, group, reconnect: held?.id, words: approvalWords }), instance, { group });
         }
         connected.push(group);
       } catch (error) {
@@ -343,19 +435,19 @@ export class GitlabConnections extends ForgeConnections {
 
   /** The connections Unfold made for a whole group, by that group, a working one before a broken one. */
   private async standing(user: User): Promise<Map<string, ForgeConnection>> {
-    const held = await this.held(user);
-    const connections = 'connections' in held ? held.connections : [];
+    const connections = await this.heldNow(user);
     const found = this.accounts().flatMap(({ group, connection }) => connections.filter(({ id, method }) => group && id === connection && method === 'gitlab_service_account').map(entry => [group!, entry] as const));
     return new Map(found.sort(([, one], [, other]) => Number(one.state === 'active') - Number(other.state === 'active')));
   }
 
-  private async establish(user: User, { method, instance, token, group, reconnect, words }: Attempt): Promise<Established> {
-    const label = group ? `Unfold service account for ${group}`.slice(0, 200) : 'Unfold service account';
+  private async establish(user: User, { method, instance, token, group, project, reads = [], reconnect, words }: Attempt): Promise<Established> {
+    const reach = project ?? group;
+    const label = reach ? `Unfold service account for ${reach}`.slice(0, 200) : 'Unfold service account';
     const handOver = async (connection?: string): Promise<Record<string, unknown>> => {
       const started = await this.call(user, 'connection-flows', { port: 'forge', kind: this.forge.kind, instance, method, label, ...(connection ? { connection } : {}) });
       const state = short(object(started.flow).state, 512);
       if (!state) throw new PloegError(502, 'ploeg_response', 'Ploeg answered the start of the connection in a form this Unfold cannot read.');
-      return this.call(user, 'connection-flows/complete', { state, token, ...(group ? { group } : {}) }, true);
+      return this.call(user, 'connection-flows/complete', { state, token, ...(project ? { project, ...(reads.length ? { reads } : {}) } : group ? { group } : {}) }, true);
     };
     let answer: Record<string, unknown>;
     try {
@@ -374,8 +466,8 @@ export class GitlabConnections extends ForgeConnections {
     return { made, connection: { id: made.id, account: made.account, state: made.state, method, canMint: made.canMint }, serviceAccount: serviceAccountOf(answer.serviceAccount), warnings: warningsOf(answer, token) };
   }
 
-  private keep(user: User, { made, connection: { method }, serviceAccount, warnings }: Established, instance: string, group: string | undefined): string {
-    return this.saveAccount(user, made, { method, instance, ...(group ? { group } : {}), ...(serviceAccount ? { serviceAccount: serviceAccount.username } : {}), ...(warnings.length ? { warnings: warnings.map(entry => entry.code).join(',') } : {}) });
+  private keep(user: User, { made, connection: { method }, serviceAccount, warnings }: Established, instance: string, reach: { group?: string; repository?: string }, ci?: GitlabCiReach): string {
+    return this.saveAccount(user, made, { method, instance, ...reach, ...(serviceAccount ? { serviceAccount: serviceAccount.username } : {}), ...(warnings.length ? { warnings: warnings.map(entry => entry.code).join(',') } : {}) }, ci);
   }
 
   private async withdrawn(user: User, approval: string, warnings: GitlabWarning[]): Promise<GitlabWarning[]> {

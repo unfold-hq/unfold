@@ -34,7 +34,7 @@ function setup({ entries = stuck, team = 'bronze', told }: { entries?: Transcrip
     async runTranscript(_user: User, _workItemId: string, runId: string, after = '0') { return page(runId, Number(after)); },
   };
   const courses = new RunCourseService(store, source, { demo: false, reading: async () => 'active', judging: async () => false, now });
-  const alerts = new CourseAlerts(store, source, courses, { demo: false, enabled: async name => name === 'bronze', ...(told ? { told } : {}), now, log: line => lines.push(line), record: (_user, name, _id, props) => recorded.push({ name, props }) });
+  const alerts = new CourseAlerts(store, source, courses, { demo: false, ...(told ? { told } : {}), now, log: line => lines.push(line), record: (_user, name, _id, props) => recorded.push({ name, props }) });
   const rows = () => state.running as unknown as PloegRunRow[];
   const remark = (...hits: TripwireHit[]) => store.recordTripwire({ runId: '7', workItemId: '42', team, cursor: 1, screened: 1, missed: 0, transcript: 'available', seen: [], updatedAt: iso(0) }, hits);
   return { store, state, alerts, courses, lines, recorded, rows, remark };
@@ -158,12 +158,6 @@ test('an alert ends with its Run, and a Ploeg that is away changes nothing', asy
   f.state.running = [];
   await f.alerts.tick();
   assert.deepEqual(f.alerts.store.ofRuns(['7']).map(alert => alert.endedBy), ['run']);
-});
-
-test('a Team with the flag off is not read, and shows no course and no alert', async () => {
-  const f = setup({ team: 'silver' });
-  await f.alerts.tick();
-  assert.deepEqual(await f.alerts.now(ann, f.rows()), { running: f.rows(), offCourse: [] });
 });
 
 test('the demo shows how an agent that goes off course calls a person, from sample data, and records no answer', async t => {

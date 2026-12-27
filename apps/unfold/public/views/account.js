@@ -23,7 +23,7 @@ const tokenHelp = {
   },
   clickup: {
     where: 'In ClickUp: your avatar › Settings › Apps › API Token.', placeholder: 'pk_…',
-    gives: 'pick ClickUp Lists by name under Connect a tracker, and see the tasks of ClickUp connections that read with each person’s own account.',
+    gives: 'pick ClickUp Lists by name under Connect a tracker, see the tasks of ClickUp connections that read with each person’s own account, and put the stories you refined on a List.',
     notFor: 'Handing tasks to Ploeg does not need it: that runs through the workbench’s own ClickUp member.',
     kept: 'Used for your requests only and never given to an agent workspace.',
   },

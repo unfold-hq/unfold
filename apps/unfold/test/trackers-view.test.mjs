@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { setTrackers, taskChip, taskIdText, trackerName, trackerOr, openTaskLabel } from '../public/core/trackers.js';
 import { errorCodeNote } from '../public/core/ui.js';
 import { workItemRef } from '../public/ploeg.js';
-import { handedNotice, priorityOf, sheetMarkup, startCard } from '../public/start.js';
+import { handedNotice, priorityOf, sheetMarkup, startBody } from '../public/start.js';
 import { taskIdText as serverTaskIdText, trackerDisplay } from '../src/tracker-display.ts';
 
 const registry = trackerDisplay();
@@ -68,12 +68,12 @@ test('the hand-off sheet names the tracker user, what happens next and how to ta
 
 test('Up next names no tracker it does not know, and a failed list shows its error code', () => {
   setTrackers(registry);
-  const none = startCard({ queue: null, sources: [] });
+  const none = startBody({ queue: null, sources: [] });
   assert.doesNotMatch(none, /Vikunja|ClickUp/, 'the empty state names no tracker');
   assert.match(none, /adds a List to a project/);
-  const failed = startCard({ queue: null, sources: [{ id: 'a', provider: 'clickup' }], error: 'ClickUp did not answer.', errorCode: 'task_source_unavailable' });
+  const failed = startBody({ queue: null, sources: [{ id: 'a', provider: 'clickup' }], error: 'ClickUp did not answer.', errorCode: 'task_source_unavailable' });
   assert.match(failed, /Could not list your tasks[\s\S]*Error code <code>task_source_unavailable<\/code>/);
-  const empty = startCard({ queue: [], sources: [{ id: 'a', provider: 'clickup' }] });
+  const empty = startBody({ queue: [], sources: [{ id: 'a', provider: 'clickup' }] });
   assert.match(empty, /Make more work Ready in ClickUp\./);
   assert.equal(errorCodeNote('<b>'), '', 'only a catalogue-shaped code is shown');
 });

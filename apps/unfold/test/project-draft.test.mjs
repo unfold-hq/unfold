@@ -34,7 +34,15 @@ test('a person who links their account from a Work Item comes back to it', () =>
   returnedToProject();
 });
 
-test('only a project or a Work Item is a place to go back to', () => {
+test('a person who links their tracker to make tickets comes back to their stories', () => {
+  leaveProject('refine/rf-0123456789ab/tickets');
+  assert.deepEqual(projectBackLink('Your ClickUp account').breadcrumbs.map(step => step.label), ['Refine', 'Your stories', 'Your ClickUp account']);
+  assert.equal(backToProject(), true);
+  assert.equal(globalThis.location.hash, 'refine/rf-0123456789ab/tickets');
+  returnedToProject();
+});
+
+test('only a project, a Work Item or a Refinement is a place to go back to', () => {
   leaveProject('https://elsewhere.example/');
   assert.equal(projectToReturnTo(), '');
 });

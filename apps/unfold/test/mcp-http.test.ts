@@ -1,6 +1,6 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer, type IncomingMessage } from 'node:http';
+import { createServer, request as httpRequest, type IncomingMessage } from 'node:http';
 import { once } from 'node:events';
 import { createHash, createHmac, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto';
 import { ploegDemo } from '../src/ploeg-demo.ts';
@@ -343,6 +343,49 @@ test('a token of an additional issuer is accepted, checked with the keys of the 
   assert.match(await refusal(verifier, jwt(first.signer, claimsFor('https://elsewhere.example.test/', { aud: 'unfold-mcp' }))), /another issuer/);
   assert.match(await refusal(new AccessTokenVerifier(settingsFor(main.issuer)), jwt(second.signer, claimsFor(other.issuer))), /another issuer/, 'off unless configured');
   assert.deepEqual(resourceMetadata(settings).authorization_servers, [main.issuer]);
+});
+
+function ask(url: string, host: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}): Promise<{ status: number; headers: IncomingMessage['headers']; json: any }> {
+  return new Promise((resolve, reject) => {
+    const sent = httpRequest(url, { method: options.method ?? 'GET', headers: { ...options.headers, host } }, async response => {
+      let text = '';
+      for await (const chunk of response) text += chunk;
+      resolve({ status: response.statusCode!, headers: response.headers, json: JSON.parse(text) });
+    });
+    sent.on('error', reject);
+    sent.end(options.body);
+  });
+}
+
+test('a client that connects at an additional resource hears that URL and its issuer, and its tokens work at either', async t => {
+  const outside = 'https://unfold-mcp.example.test/mcp';
+  const cloudIssuer = 'https://sso.example.test/application/o/unfold-mcp/';
+  const { unfold, idp, token } = await served(t, { additionalIssuers: [cloudIssuer], additionalResources: [{ resource: outside, issuer: cloudIssuer }] });
+  const metadataAt = async (host: string) => (await ask(`${unfold.url}/.well-known/oauth-protected-resource/mcp`, host)).json;
+  assert.deepEqual([(await metadataAt('unfold-mcp.example.test')).resource, (await metadataAt('unfold-mcp.example.test')).authorization_servers], [outside, [cloudIssuer]]);
+  for (const host of ['unfold.example.test', 'elsewhere.example.test']) assert.deepEqual([(await metadataAt(host)).resource, (await metadataAt(host)).authorization_servers], [resource, [idp.issuer]], host);
+
+  const call = (host: string, headers: Record<string, string> = {}) => ask(`${unfold.url}/mcp`, host, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) });
+  const unsigned = await call('unfold-mcp.example.test');
+  assert.equal(unsigned.status, 401);
+  assert.match(unsigned.headers['www-authenticate']!, /resource_metadata="https:\/\/unfold-mcp\.example\.test\/\.well-known\/oauth-protected-resource\/mcp"/);
+  assert.match((await call('unfold.example.test')).headers['www-authenticate']!, /resource_metadata="https:\/\/unfold\.example\.test\//);
+  for (const aud of [resource, outside]) assert.equal((await call('unfold-mcp.example.test', { authorization: `Bearer ${token({ aud })}` })).status, 200, aud);
+  assert.equal((await call('unfold-mcp.example.test', { authorization: `Bearer ${token({ aud: 'https://elsewhere.example.test/mcp' })}` })).status, 401);
+  assert.equal((await call('unfold-mcp.example.test', { authorization: `Bearer ${token()}`, origin: 'https://unfold-mcp.example.test' })).status, 200);
+  assert.equal((await call('unfold-mcp.example.test', { authorization: `Bearer ${token()}`, origin: 'https://unfold.example.test' })).status, 403, 'a page of the other URL is another origin');
+});
+
+test('UNFOLD_MCP_ADDITIONAL_RESOURCES: the same path, a host of its own and an accepted issuer', () => {
+  const env = { UNFOLD_MCP_RESOURCE: resource, UNFOLD_MCP_ISSUER: 'https://sso.example.test/application/o/a/', UNFOLD_MCP_ADDITIONAL_ISSUERS: 'https://sso.example.test/application/o/b/' };
+  const read = (value: string) => mcpHttpSettings({ ...env, UNFOLD_MCP_ADDITIONAL_RESOURCES: value })?.additionalResources;
+  assert.deepEqual(read('https://out.example.test/mcp https://sso.example.test/application/o/b/, https://chat.example.test/mcp'), [{ resource: 'https://out.example.test/mcp', issuer: 'https://sso.example.test/application/o/b/' }, { resource: 'https://chat.example.test/mcp', issuer: env.UNFOLD_MCP_ISSUER }]);
+  assert.equal(mcpHttpSettings(env)?.additionalResources, undefined);
+  assert.throws(() => read('https://out.example.test/other'), /path of UNFOLD_MCP_RESOURCE, \/mcp/);
+  assert.throws(() => read('https://unfold.example.test/mcp'), /host of its own/);
+  assert.throws(() => read('https://out.example.test/mcp https://sso.example.test/application/o/c/'), /neither UNFOLD_MCP_ISSUER nor/);
+  assert.throws(() => read('https://out.example.test/mcp https://sso.example.test/application/o/b/ extra'), /at most one issuer/);
+  assert.throws(() => read('nonsense'), /http\(s\) URL/);
 });
 
 test('UNFOLD_MCP_ADDITIONAL_ISSUERS: same origin, not repeated, and not beside one key set', () => {
@@ -878,29 +921,6 @@ test('over HTTP, the Tasks extension follows the person\'s mcp.tasks flag, and a
   const undeclared = await post(on.unfold.url, { jsonrpc: '2.0', id: 6, method: 'tasks/get', params: { taskId: 'abc', _meta: meta() } }, { token: on.token() });
   assert.equal(undeclared.json.error.code, -32021);
   assert.deepEqual(undeclared.json.error.data, { requiredCapabilities: { extensions: { 'io.modelcontextprotocol/tasks': {} } } });
-});
-
-test('over HTTP, skills follow the person\'s mcp.skills flag, which is off by default', async t => {
-  const off = await served(t);
-  const hidden = await post(off.unfold.url, { jsonrpc: '2.0', id: 1, method: 'server/discover' }, { token: off.token() });
-  assert.equal(hidden.json.result.capabilities.extensions?.['io.modelcontextprotocol/skills'], undefined, 'off by default');
-  const unserved = await post(off.unfold.url, { jsonrpc: '2.0', id: 2, method: 'skills/list' }, { token: off.token() });
-  assert.equal(unserved.status, 404);
-  assert.equal(unserved.json.error.code, -32601);
-  const legacy = await post(off.unfold.url, { jsonrpc: '2.0', id: 3, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'Visual Studio Code', version: '1.147.0' } } }, { token: off.token(), version: '2025-11-25' });
-  assert.equal(legacy.json.result.capabilities.extensions, undefined);
-
-  const on = await served(t, {}, config => { config.flags = { document: { flags: { 'mcp.skills': { defaultVariant: 'on' } } }, unknown: [] }; });
-  const shown = await post(on.unfold.url, { jsonrpc: '2.0', id: 4, method: 'server/discover' }, { token: on.token() });
-  assert.deepEqual(shown.json.result.capabilities.extensions, { 'io.modelcontextprotocol/skills': {} });
-  const listed = await post(on.unfold.url, { jsonrpc: '2.0', id: 5, method: 'skills/list' }, { token: on.token() });
-  assert.equal(listed.status, 200);
-  assert.ok(listed.json.result.skills.some((skill: any) => skill.uri === 'skill://unfold/SKILL.md' && /^sha256:[0-9a-f]{64}$/.test(skill.resources[0].digest)));
-  const read = await post(on.unfold.url, { jsonrpc: '2.0', id: 6, method: 'resources/read', params: { uri: 'skill://unfold/SKILL.md' } }, { token: on.token(), headers: { 'mcp-name': 'skill://unfold/SKILL.md' } });
-  assert.equal(read.status, 200);
-  assert.match(read.json.result.contents[0].text, /^---\nname: unfold\n/);
-  const legacyOn = await post(on.unfold.url, { jsonrpc: '2.0', id: 7, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'Visual Studio Code', version: '1.147.0' } } }, { token: on.token(), version: '2025-11-25' });
-  assert.deepEqual(legacyOn.json.result.capabilities.extensions, { 'io.modelcontextprotocol/skills': {} });
 });
 
 test('over HTTP, a 2025-11-25 client\'s core tasks are remembered from initialize and follow the person\'s mcp.tasks flag', async t => {

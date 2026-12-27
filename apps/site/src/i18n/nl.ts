@@ -541,8 +541,8 @@ export const nl: Dictionary = {
         text: 'De adapters zitten in de broncode van Ploeg en draaien mee in de geplande aanvalsoefening, maar Ploeg weigert hun Runs tot elk ervan gekwalificeerd is met de credentials buiten bereik.',
       },
       intChat: {
-        title: 'Slack, Microsoft Teams, ntfy en Web Push',
-        text: 'Meldingen met stille uren, en in Slack kun je een toestemmingsvraag van een agent beantwoorden. Meldingen in de browser en in VS Code werken ook zonder deze vlag.',
+        title: 'Slack, ntfy en Web Push',
+        text: 'Meldingen met stille uren, en in Slack kun je een toestemmingsvraag van een agent beantwoorden.',
       },
       intFocus: {
         title: 'Modelkosten als FinOps FOCUS-bestanden',
@@ -557,12 +557,8 @@ export const nl: Dictionary = {
         text: 'Mensen loggen in via je eigen identityprovider, en lokaal inloggen kan uit.',
       },
       intScim: {
-        title: 'Accounts beheren met SCIM 2.0 en Shared Signals',
+        title: 'Accounts beheren met SCIM 2.0',
         text: 'Je identityprovider maakt mensen aan en haalt ze weg, en beëindigt hun sessies als dat moet.',
-      },
-      intIntake: {
-        title: 'Verzoeken uit feedbacktools en e-mail',
-        text: 'Marker.io, BugHerd, Userback, Freshdesk, Zendesk, een webformulier of een e-mail wordt een verzoek in Unfold.',
       },
       intObservability: {
         title: 'Grafana, Prometheus, VictoriaLogs en Sentry',
@@ -619,10 +615,6 @@ export const nl: Dictionary = {
       ctlRoles: {
         title: 'Wie wat ziet',
         text: 'De rollen kijker, operator en beheerder komen uit je identityprovider, en per persoon kun je beperken welke Teams iemand ziet.',
-      },
-      ctlSignOff: {
-        title: 'Akkoord van de klant op de exacte commit',
-        text: 'Leg het ‘ziet er goed uit’ of ‘moet anders’ van een klant vast bij de commit die in review is (Client Sign-off). Voorlopig alleen via de API.',
       },
       secSandbox: {
         title: 'Agents werken in een sandbox',
@@ -832,10 +824,6 @@ export const nl: Dictionary = {
         title: 'Een overdracht volgen als MCP-taak',
         text: 'De terminal van Claude Code volgt een overdracht tot het pull request klaarstaat.',
       },
-      whereMcpEvents: {
-        title: 'Je AI-app laten weten dat er werk op je wacht',
-        text: 'Apps zoals ChatGPT abonneren zich op ‘needs you’, ‘pull request ready’ en ‘Run finished’.',
-      },
       openSource: {
         title: 'Open source',
         text: 'Apache-2.0, en geen enkele functie wordt achtergehouden uit de open code.',
@@ -907,10 +895,6 @@ export const nl: Dictionary = {
       newOwnSessions: {
         title: 'Je eigen sessies naast de Runs van de agents',
         text: 'Mensen en agents werken aan dezelfde backlog, dus botsingen op één branch worden gemeld.',
-      },
-      newClientApproves: {
-        title: 'Een klant keurt de exacte commit goed',
-        text: 'Voor bureaus van wie de klanten werk aftekenen, hoort het akkoord bij de commit die een developer heeft gereviewd. Het klantportaal dat dit akkoord ophaalt, is gepland.',
       },
       newBillPerItem: {
         title: 'Factureren per geaccepteerd Work Item',
@@ -1092,11 +1076,11 @@ export const nl: Dictionary = {
     decision:
       'Kan ik klantwerk aan agents geven zonder geld te verliezen, of het vertrouwen van mijn klant?',
     decisionText:
-      'Eerst het geld: er gaat niets uit voordat een budget is goedgekeurd, en de kosten van elke Run komen terecht bij de klant voor wie hij draaide. Dan het vertrouwen: een developer reviewt elk pull request, en de klant kan akkoord geven op precies de commit die is gereviewd.',
+      'Eerst het geld: er gaat niets uit voordat een budget is goedgekeurd, en de kosten van elke Run komen terecht bij de klant voor wie hij draaide. Dan het vertrouwen: een developer reviewt elk pull request voordat het als klaar telt.',
     object: {
       label: 'Een Work Item wordt één factuurregel',
       caption:
-        'Illustratie, geen echte factuur. De titel van het Work Item komt uit de deterministische demo. Factuurregels zitten in Labs, en er staat geen prijs bij omdat jij die bepaalt.',
+        'Illustratie, geen echte factuur. De titel van het Work Item komt uit de deterministische demo. Factuurregels zijn experimenteel, en er staat geen prijs bij omdat jij die bepaalt.',
       client: 'Klant',
       clientValue: 'Jouw klant',
       workItem: 'Work Item',
@@ -1354,7 +1338,6 @@ export const nl: Dictionary = {
       editors: { name: 'Editors en AI-apps', job: 'Waar mensen het werk volgen en bijsturen.' },
       notify: { name: 'Meldingen', job: 'Hoe iemand hoort dat er werk op hem wacht.' },
       billing: { name: 'Factuurpakketten', job: 'Waar geaccepteerd werk een factuurregel wordt.' },
-      intake: { name: 'Verzoeken', job: 'Hoe het verzoek van een klant een Work Item wordt.' },
       identity: { name: 'Identiteit', job: 'Wie iemand is, en wanneer hij vertrekt.' },
       telemetry: { name: 'Telemetrie en audit', job: 'Wat naar je eigen monitoring gaat.' },
     },
@@ -1365,8 +1348,6 @@ export const nl: Dictionary = {
       mergeRequest: 'merge request',
       anyProgram: 'Elk programma dat de Task Spec leest',
       files: 'CSV- en UBL 2.1-bestanden',
-      form: 'Webformulier',
-      email: 'E-mail',
       browser: 'Browser',
       agentPlugin: 'Codex, Copilot, Cursor en Kiro, als Agent Plugin',
       acpEditors: 'JetBrains, Zed en Neovim via ACP',
@@ -1391,7 +1372,6 @@ export const nl: Dictionary = {
         'Gebeurtenissen rond Work Items, pull requests en Runs als CloudEvents 1.0, ondertekend als Standard Webhooks.',
       ocsf: 'Auditregels in OCSF 1.9.0, aan elkaar gehasht zodat knoeien opvalt.',
       focus: 'Modelkosten en -verbruik als FinOps FOCUS 1.4, per Run of per Work Item en dag.',
-      openfeature: 'Feature flags achter OpenFeature, uitgelezen via OFREP.',
       scim: 'Je identityprovider maakt mensen aan en haalt ze weg via SCIM 2.0.',
       otlp: 'Telemetrie en audit gaan de deur uit als OpenTelemetry (OTLP).',
       intoto:
@@ -1404,7 +1384,7 @@ export const nl: Dictionary = {
     extendSteps: [
       {
         title: 'Kies de poort.',
-        text: 'Trackers, forges, meldingskanalen, factuurpakketten en verzoeken hebben elk een register in Unfold. Agenttools en de eigen tracker-intake van Ploeg zijn poorten in Ploeg.',
+        text: 'Trackers, forges, meldingskanalen en factuurpakketten hebben elk een register in Unfold. Agenttools en de eigen tracker-intake van Ploeg zijn poorten in Ploeg.',
       },
       {
         title: 'Schrijf de adapter en registreer hem.',
@@ -1445,7 +1425,7 @@ export const nl: Dictionary = {
           'Een gedeelde conformiteitskern, plus een geplande oefening tegen een vijandige repository.',
       },
       others: {
-        port: 'Meldingen, factuurpakketten, verzoeken',
+        port: 'Meldingen, factuurpakketten',
         how: 'Een adapter die onder een naam in het register van die poort staat.',
         tests: 'Nog geen gedeelde suite.',
       },

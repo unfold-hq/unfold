@@ -50,7 +50,7 @@ export type PeopleOptions = {
   enforced: boolean;
   singleSignOn: boolean;
   sessionHours: number;
-  /** Whether the identity provider reports people who leave, with SCIM or Shared Signals, to the Tenants `user` administers. */
+  /** Whether the identity provider reports people who leave, with SCIM, to the Tenants `user` administers. */
   providerReports(user: User): Promise<boolean>;
   /** The channels that carry notices to a person now, by the name people know them by. */
   noticesTo(userId: string): Promise<string[]>;

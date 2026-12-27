@@ -4,6 +4,7 @@ import { othersFirst, placeReason, placeWord } from '../core/queue-line.js';
 import { roleWaitOf, roleWaitSentence } from '../core/role-wait.js';
 import { waitsForForge } from '../core/connection-words.js';
 import { readBeforeBuild } from '../core/early-read.js';
+import { waitsForClaudeCode } from '../core/reasons.js';
 import { heldByTracker } from '../core/terms.js';
 import { taskIdText, trackerOf } from '../core/trackers.js';
 import { cancelledRun, runFailure as failureOf } from '../core/states.js';
@@ -18,6 +19,7 @@ import { repairCauses } from '../core/round-cause.js';
 import { isProgressCheck } from '../core/checks.js';
 import { opening } from '../core/agent-text.js';
 import { runAgent } from '../core/agents.js';
+import { runProfile } from '../core/run-profile.js';
 
 /**
  * The stages every Work Item moves through, in order. The fold strip and the flight path draw one mark per stage.
@@ -272,6 +274,7 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
         machine: failure?.infra === true, startedAt: toMs(run.startedAt), finishedAt: run.state === 'running' ? null : toMs(run.finishedAt), seconds: runSeconds(run, now),
         costUsd: cost, costStatus: run.costStatus ?? 'unknown', tokensIn: isAmount(run.usage?.inputTokens) ? run.usage.inputTokens : null, tokensOut: isAmount(run.usage?.outputTokens) ? run.usage.outputTokens : null,
         agent: runAgent(run),
+        profile: runProfile(run),
         stepless: run.state === 'running' && !reportsSteps(run, !transcriptRunId || String(run.id) === String(transcriptRunId) ? entries : []),
         authorizedUsd: isAmount(run.authorizedUsd) ? run.authorizedUsd : null, outcome: run.outcome, verdict: readBeforeBuild(run, detail) ? null : run.verdict || null,
         said: String(run.solution || runAccount(run, detail.events) || '').split(/\n\s*\n/)[0].trim(),
@@ -350,6 +353,7 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
     line: running || !placeWord(item) ? null : { word: placeWord(item), reason: placeReason(item), explained: othersFirst(item) },
     behind: running || !roleWaitOf(item) ? null : { role: roleWaitOf(item).role, sentence: roleWaitSentence(item) },
     waitsForForge: waitsForForge(detail),
+    waitsForClaudeCode: waitsForClaudeCode(item),
     repo: item.target ? `${item.target.owner}/${item.target.repo}` : null,
     base: item.target?.baseBranch ?? null,
     branch: latest?.id && shifts.find(shift => shift.id === latest.id)?.branch || null,

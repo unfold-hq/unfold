@@ -10,7 +10,7 @@ import { fieldError } from './dialogs.js';
 
 const whereKey = () => view.draft.ofUnfold ? 'unfold.startWork.unfold' : 'unfold.startWork';
 const pictureWidth = 960;
-const emptyDraft = () => ({ brief: '', title: '', titled: false, project: null, team: '', target: '', agent: '', files: [], request: null, started: null, prepared: null });
+const emptyDraft = () => ({ brief: '', title: '', titled: false, project: null, team: '', target: '', agent: null, files: [], request: null, started: null, prepared: null });
 const view = { draft: emptyDraft(), kept: [], prepared: new Map(), options: null, error: '', opened: 0, sending: false };
 onForget(() => Object.assign(view, { draft: emptyDraft(), kept: [], prepared: new Map(), options: null, error: '', opened: view.opened + 1 }));
 
@@ -90,13 +90,13 @@ function nextDraft() { view.draft = view.kept.pop() ?? emptyDraft(); }
  * before comes back once this work has started or its text is cleared. `started` hears the number of the Work Item, so
  * that what the text came from can stay linked to it. `ofUnfold` says that it is about a page of Unfold itself: the
  * repository used last for other work says nothing about that, so it is remembered apart and starts without a project.
- * `where` says that it is about one repository, for the Team that worked there, and starts without a project too.
- * @param {{ title: string, brief: string, files?: File[], ofUnfold?: boolean, where?: { team: string, repository: string, baseBranch: string }, started?: (workItemId: string) => Promise<unknown> }} given
+ * `project` is the Client Project it belongs to. `where` says that it is about one repository, for the Team that worked there, and starts without a project too.
+ * @param {{ title: string, brief: string, files?: File[], ofUnfold?: boolean, where?: { team: string, repository: string, baseBranch: string }, project?: string | null, started?: (workItemId: string) => Promise<unknown> }} given
  */
-export function startWorkFrom({ title, brief, files = [], ofUnfold = false, where = null, started = null }) {
+export function startWorkFrom({ title, brief, files = [], ofUnfold = false, where = null, project = null, started = null }) {
   if (!canStartWork()) return;
   if (view.draft.brief.trim()) view.kept.push(view.draft);
-  view.draft = { ...emptyDraft(), title, titled: true, brief, files, started, ...(ofUnfold ? { ofUnfold, project: '' } : {}), ...(where ? { ...where, project: '' } : {}) };
+  view.draft = { ...emptyDraft(), title, titled: true, brief, files, started, project, ...(ofUnfold ? { ofUnfold, project: '' } : {}), ...(where ? { ...where, project: '' } : {}) };
   openStartWork();
 }
 
@@ -223,7 +223,7 @@ async function start(form) {
   const draft = view.draft;
   const where = chosenWhere(view.options, draft, remembered());
   const team = view.options?.teams.find(entry => entry.id === where.team);
-  const body = startBody(draft, where, chosenProject(view.options, draft), chosenAgent(team, draft));
+  const body = startBody(draft, where, chosenProject(view.options, draft), chosenAgent(team, draft, chosenProject(view.options, draft)));
   const invalid = [
     fieldError(form, 'start-work-brief', body.brief ? '' : 'Say what should be done.'),
     fieldError(form, 'start-work-title', body.title || !body.brief ? '' : 'Give the work a title.'),

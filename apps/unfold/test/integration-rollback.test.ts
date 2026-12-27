@@ -128,29 +128,3 @@ test('a store the destructive migration already ran on gets its old table back a
   assert.deepEqual(store.db.prepare('PRAGMA foreign_key_list(tracker_connection_sources)').all().map((entry: any) => entry.from), ['client_project_id']);
   assert.deepEqual(connections.sources().map(entry => [entry.id, Boolean(entry.clientProject)]), [['sprint-1', true]]);
 });
-
-test('while repositories.stored is off, the write routes answer 404 and a stored repository joins nothing', async t => {
-  const app = await application('live', config => { config.flags = { document: { flags: { 'repositories.stored': { defaultVariant: 'off' } } }, unknown: [] }; });
-  t.after(() => app.close());
-  const { cookie } = await login(app.url);
-  const stored = { id: 'shop', key: 'forge.example.test/acme/shop', url: 'https://forge.example.test/acme/shop', name: 'acme/shop', description: '', baseBranch: 'main', tenant: 'default', createdAt: at, createdBy: 'admin', updatedAt: at, updatedBy: 'admin' };
-  app.app.store.db.prepare('INSERT INTO repositories(id,tenant,key,integration_account_id,created_at,body) VALUES(?,?,?,NULL,?,?)').run(stored.id, stored.tenant, stored.key, at, JSON.stringify(stored));
-  app.app.connections.sync();
-
-  for (const [method, path] of [['POST', '/api/repositories'], ['PATCH', '/api/repositories/shop'], ['DELETE', '/api/repositories/shop']] as const) {
-    const refused = await request(app.url, path, { method, cookie, body: { url: 'https://forge.example.test/acme/web', name: 'x' } });
-    assert.equal(refused.status, 404, `${method} ${path}`);
-    assert.equal(refused.body.error.code, 'repositories_off');
-  }
-  assert.equal((app.app.store.db.prepare('SELECT count(*) AS n FROM repositories').get() as { n: number }).n, 1, 'nothing was written or removed');
-  const listed = await request(app.url, '/api/repositories', { cookie });
-  assert.deepEqual(listed.body.repositories.map((entry: any) => [entry.id, entry.state]), [['shop', 'off']]);
-  assert.deepEqual(app.config.repositories.map(entry => entry.id), ['order-service'], 'the stored repository is not among the repositories the workbench, its Tenant checks and its sources use');
-
-  app.app.store.db.prepare("INSERT INTO integration_accounts(id,tenant,role,provider,base_url,created_at,body) VALUES(?,?,'tracker',?,?,?,?)").run('tc-0123456789ab', 'default', 'clickup', clickup, at, JSON.stringify(connection('tc-0123456789ab', 'default')));
-  app.app.store.db.prepare('INSERT INTO tracker_connection_sources(id,connection_id,tenant,client,created_at,body) VALUES(?,?,?,?,?,?)').run('sprint-12', 'tc-0123456789ab', 'default', null, at, JSON.stringify({ ...source('sprint-12', 'tc-0123456789ab', 'default'), repositoryId: 'shop' }));
-  app.app.connections.sync();
-  assert.ok(!(app.config.taskSources ?? []).some(entry => entry.id === 'sprint-12'), 'a saved source on a stored repository is not resolved');
-  const connections = await request(app.url, '/api/tracker-connections', { cookie });
-  assert.deepEqual(connections.body.connections[0].sources.map((entry: any) => [entry.id, entry.state]), [['sprint-12', 'repository_missing']]);
-});

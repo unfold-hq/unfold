@@ -52,7 +52,6 @@ model {
         metadata {
           certainty 'implemented'
           source 'unfold:apps/unfold/src/audit/export.ts#AuditOtlpExporter'
-          behind 'audit.export'
         }
       }
     }
@@ -65,7 +64,6 @@ model {
           certainty 'observed'
           source 'unfold:apps/unfold/src/outbound/service.ts#route'
           test 'unfold:apps/unfold/test/outbound-events.test.ts#"the admin API checks the target, the types and the Tenant, shows the secret once, and never lists it"'
-          behind 'events.webhooks'
         }
       }
 
@@ -75,7 +73,6 @@ model {
           certainty 'observed'
           source 'unfold:apps/unfold/src/outbound/service.ts#deliver'
           test 'unfold:apps/unfold/test/outbound-events.test.ts#"through the workbench, an administrator subscribes a local receiver the allowlist permits and gets a signed test event"'
-          behind 'events.webhooks'
         }
       }
 
@@ -87,7 +84,6 @@ model {
           certainty 'observed'
           source 'unfold:apps/unfold/src/outbound/service.ts#attempt'
           test 'unfold:apps/unfold/test/outbound-events.test.ts#"a failing receiver is retried on the schedule until the delivery is dead, and an administrator can send it again"'
-          behind 'events.webhooks'
         }
       }
     }
@@ -99,8 +95,7 @@ model {
         metadata {
           certainty 'observed'
           source 'unfold:apps/unfold/src/tenant-export-jobs.ts#start'
-          test 'unfold:apps/unfold/test/tenant-export.test.ts#"administrators export a Tenant through the API once the flag is on, and every step is audited"'
-          behind 'tenant.export'
+          test 'unfold:apps/unfold/test/tenant-export.test.ts#"administrators export a Tenant through the API and every step is audited"'
         }
       }
 
@@ -109,7 +104,6 @@ model {
         metadata {
           certainty 'implemented'
           source 'unfold:apps/unfold/src/tenant-export-jobs.ts#run'
-          behind 'tenant.export'
         }
       }
 
@@ -118,7 +112,6 @@ model {
         metadata {
           certainty 'implemented'
           source 'unfold:apps/unfold/src/tenant-export-jobs.ts#sweep'
-          behind 'tenant.export'
         }
       }
 

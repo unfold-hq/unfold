@@ -8,7 +8,7 @@
 export type GatewayErrorKind = 'budget_exceeded' | 'rate_limited' | 'provider_quota' | 'key_rejected' | 'provider_auth' | 'model_unavailable' | 'context_too_long' | 'content_filtered' | 'timeout' | 'provider_unavailable' | 'bad_request' | 'unknown';
 
 /** Whose LiteLLM spend limit was reached, as the gateway named it; `null` when it did not say. */
-export type BudgetOwner = 'key' | 'team' | 'user' | 'end_user' | 'organization' | 'project' | 'tag' | 'model_group' | null;
+export type BudgetOwner = 'key' | 'team' | 'user' | 'end_user' | 'organization' | 'project' | 'tag' | 'model_group' | 'provider' | null;
 
 /** One classified gateway failure: its kind, whose budget for `budget_exceeded`, and LiteLLM's error `type` when the body had one. */
 export type GatewayError = { kind: GatewayErrorKind; budgetOwner: BudgetOwner; type: string | null };
@@ -35,6 +35,7 @@ const owners: [RegExp, Exclude<BudgetOwner, null>][] = [
   [/\bProject=/, 'project'],
   [/\bTag=/, 'tag'],
   [/\bModel access group=/i, 'model_group'],
+  [/\bbudget for provider\b/i, 'provider'],
 ];
 
 function parts(body: string): { type: string | null; message: string } {
@@ -49,6 +50,16 @@ function parts(body: string): { type: string | null; message: string } {
 
 function ownerOf(message: string): BudgetOwner {
   return owners.find(([pattern]) => pattern.test(message))?.[1] ?? null;
+}
+
+const holders: Partial<Record<Exclude<BudgetOwner, null>, RegExp>> = { team: /\bTeam=([^\s,;]{1,80})/, organization: /\bOrganization=([^\s,;]{1,80})/, project: /\bProject=([^\s,;]{1,80})/, tag: /\bTag=([^\s,;]{1,80})/ };
+const bareId = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i;
+/** The name of the team, organization, project or tag whose spend limit a refusal is about. Empty when the gateway gives none or only a bare id, and for a key or a person, who are not named to others. */
+export function budgetHolder(body: string): string {
+  const { message } = parts(body);
+  const owner = ownerOf(message);
+  const name = (owner && holders[owner]?.exec(message)?.[1])?.replace(/[."')\]]+$/, '') ?? '';
+  return bareId.test(name) ? '' : name;
 }
 
 /**

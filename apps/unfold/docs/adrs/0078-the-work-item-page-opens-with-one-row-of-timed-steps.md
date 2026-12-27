@@ -19,7 +19,7 @@ The owner had just used the build page of Cloudflare Workers and named what work
 * Only measured times. No percentage and no end time for work of unknown length.
 * An unknown figure is no news and takes no space.
 * The figures of ADR 0041 stay within reach.
-* No change to Ploeg, which is in a scope freeze.
+* No change to Ploeg.
 
 ## Considered Options
 

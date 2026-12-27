@@ -27,7 +27,7 @@ So the alert is the product, and the flight is the explanation behind it. How do
 * A false alarm costs more than a late one: a person who is called for nothing twice turns the calls off.
 * Something must be wrong that a person can change now. A fact that is only interesting stays in the course.
 * It works while nobody has a page open.
-* Ploeg does not change (scope freeze), and nothing stops or steers a Run by itself.
+* Ploeg does not change, and nothing stops or steers a Run by itself.
 
 ## Considered Options
 

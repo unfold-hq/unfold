@@ -1,5 +1,5 @@
 import { rfc3339Micros } from './go.ts';
-import { equalFold, toLower } from './rarity-go.ts';
+import { equalFold, toLower } from './go-strings.ts';
 
 /** One review recorded for a play from a forge webhook; `at` is whole epoch microseconds (Ploeg `playkpi.Review`). */
 export type Review = { reviewer: string; state: string; headSha?: string; at: number };

@@ -3,17 +3,19 @@ import { api, unauthorized, uploadRefusal } from '../core/api.js';
 import { $, renderHtml, notify } from '../core/dom.js';
 import { button } from '../core/ui.js';
 import { live } from '../core/live.js';
+import { readDeliveryForm } from '../core/project-delivery.js';
 import { projectBody, projectDetail, projectFailure, projectFileError, projectForm, projectList, projectProblems, projectTeams, projectValues } from '../core/projects.js';
 import { linkOwnAccount } from '../core/own-account.js';
 import { updateLanguage, updateSheet } from '../core/project-update.js';
 import { shell } from '../shell.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { canStartWork } from './start-work.js';
+import { decideAnswer, openCoordination, openTell, readCoordination, saveCoordination, saveTell, stopCoordination } from './coordination.js';
 import { endStartPermission, openStartPermission, readStartPermission, saveStartPermission } from './start-permission.js';
 import { confirmAction, fieldError } from './dialogs.js';
 
 const linksPace = 20000;
-const empty = () => ({ id: '', tenants: null, detail: null, links: null, notices: null, error: '', repositories: null, teams: null, uploading: false, busy: '', busySince: 0, editing: null, telling: null, drafts: new Map(), read: 0 });
+const empty = () => ({ id: '', tenants: null, detail: null, links: null, notices: null, coordination: null, error: '', repositories: null, teams: null, agents: null, uploading: false, busy: '', busySince: 0, editing: null, telling: null, drafts: new Map(), read: 0 });
 const view = empty();
 onForget(() => Object.assign(view, empty(), { read: view.read + 1 }));
 
@@ -49,6 +51,17 @@ async function loadNotices(id) {
   if (view.notices && visible(id)) renderProjects();
 }
 
+async function loadCoordination(id) {
+  const coordination = await readCoordination(id);
+  if (coordination && visible(id)) showCoordination(id, coordination);
+}
+
+function showCoordination(id, coordination) {
+  if (!visible(id) || JSON.stringify(coordination) === JSON.stringify(view.coordination)) return;
+  view.coordination = coordination;
+  renderProjects();
+}
+
 async function loadDetail(id) {
   const read = ++view.read;
   view.error = '';
@@ -57,6 +70,7 @@ async function loadDetail(id) {
   catch (error) { if (error.status !== 401 && read === view.read) Object.assign(view, { detail: null, error: error.message }); }
   if (read === view.read && visible(id)) renderProjects();
   void loadNotices(id);
+  void loadCoordination(id);
   const found = await links;
   if (read !== view.read || !found) return;
   view.links = found;
@@ -76,16 +90,17 @@ async function refreshList() {
 async function refreshDetail() {
   if (view.busy || view.uploading) return false;
   const { id } = view;
-  const [detail, links] = await Promise.all([api(address(id)), api(address(id, '/links'))]);
+  const [detail, links, read] = await Promise.all([api(address(id)), api(address(id, '/links')), readCoordination(id)]);
+  const coordination = read ?? view.coordination;
   if (!visible(id) || view.busy) return false;
-  const changed = JSON.stringify([detail, links]) !== JSON.stringify([view.detail, view.links]);
-  Object.assign(view, { detail, links });
+  const changed = JSON.stringify([detail, links, coordination]) !== JSON.stringify([view.detail, view.links, view.coordination]);
+  Object.assign(view, { detail, links, coordination });
   if (changed) renderProjects();
 }
 
 async function enterProjects({ id = '' } = {}) {
   disconnect(); state.session = null; state.view = 'projects';
-  if (id !== view.id) Object.assign(view, { id, detail: null, links: null, error: '', busy: '' });
+  if (id !== view.id) Object.assign(view, { id, detail: null, links: null, coordination: null, error: '', busy: '' });
   view.notices = null;
   renderProjects();
   if (!id) void loadRepositories();
@@ -122,6 +137,11 @@ function removeRepository({ dataset: { key, name } }) {
   confirmAction(`Take ${name} off this project?`, 'It stays connected to Unfold, and other projects keep using it.', 'Take it off', () => step('removing', `/repositories/${encodeURIComponent(key)}`, { method: 'DELETE' }, `${name} is off this project.`), { tone: 'danger' });
 }
 
+async function linkSessions({ id, value, checked, dataset: { name } }) {
+  await step('linking', `/repositories/${encodeURIComponent(value)}`, { method: 'PATCH', body: JSON.stringify({ sessionLinks: checked }) }, checked ? `New commits on ${name} name their session in Unfold.` : `New commits on ${name} no longer name Unfold.`);
+  focus(id);
+}
+
 function removeList({ dataset: { list, name } }) {
   confirmAction(`Take ${name} off this project?`, 'A task you assign there no longer starts an agent. Nothing changes in the tracker.', 'Take it off', () => step('removing', `/lists/${encodeURIComponent(list)}`, { method: 'DELETE' }, `${name} is off this project.`), { tone: 'danger' });
 }
@@ -132,12 +152,23 @@ async function checkAgain(control) {
   focus('project-next-title');
 }
 
-const formModel = () => ({ ...view.editing, teams: view.teams, demo: state.bootstrap?.mode === 'demo' });
+const formModel = () => ({ ...view.editing, teams: view.teams, agents: view.agents, demo: state.bootstrap?.mode === 'demo' });
 
 async function loadTeams() {
-  view.teams = await api('/api/ploeg/teams').then(answer => answer.teams, () => []);
+  ({ teams: view.teams, agents: view.agents } = await api('/api/ploeg/teams').catch(() => ({ teams: [], agents: null })));
+  showTeams();
+}
+
+function showTeams() {
   const teams = $('#project-teams');
   if (teams && view.editing) teams.innerHTML = projectTeams(formModel());
+}
+
+function changeTeam(select) {
+  keepDraft(select);
+  showTeams();
+  keepDraft($('#project-team'));
+  focus('project-team');
 }
 
 function openForm(project) {
@@ -154,7 +185,7 @@ function keepDraft(element) {
   if (!view.editing) return;
   const data = new FormData(element.form);
   const text = name => String(data.get(name) ?? '');
-  view.editing.values = { name: text('name'), goal: text('goal'), brief: text('brief'), team: text('team'), budget: text('budget') };
+  view.editing.values = { name: text('name'), goal: text('goal'), brief: text('brief'), team: text('team'), agent: text('agent'), budget: text('budget'), delivery: readDeliveryForm(data) };
   view.drafts.set(view.editing.project.id, view.editing.values);
 }
 
@@ -271,6 +302,11 @@ function showPermissions(id, permissions) {
 const editPermission = () => { const { project, permissions } = view.detail; return openStartPermission(project, permissions, left => showPermissions(project.id, left)); };
 const endPermission = ({ dataset }) => { const { project } = view.detail; endStartPermission(project, dataset, left => showPermissions(project.id, left)); };
 
+const coordinated = () => { const { project } = view.detail; return [project, answer => showCoordination(project.id, answer)]; };
+const editCoordination = () => { const [project, done] = coordinated(); openCoordination(project, view.coordination, done); };
+const decide = (message, send) => { const [project, done] = coordinated(); return decideAnswer(project, message, send, done); };
+const leaveQuestion = async ({ dataset }) => { await decide(dataset.message, false); location.hash = `work/${dataset.item}`; };
+
 live.register('projects', { interval: linksPace, refresh: () => view.id ? refreshDetail() : refreshList() });
 
 /**
@@ -297,10 +333,15 @@ export default {
     'project-repository-remove': removeRepository,
     'project-list-remove': removeList,
     'projects-reload': loadList,
+    'coordination-edit': editCoordination,
+    'coordination-tell': () => openTell(...coordinated()),
+    'coordination-stop': () => stopCoordination(...coordinated()),
+    'coordination-send': ({ dataset }) => decide(dataset.message, true),
+    'coordination-leave': leaveQuestion,
     'start-permission-edit': editPermission,
     'start-permission-end': endPermission,
   },
   inputs: { [fields]: keepDraft, [limits]: readStartPermission },
-  changes: { [fields]: keepDraft, [limits]: readStartPermission, '#project-file': addFiles, '#update-days': chooseUpdateDays, '#update-language': chooseUpdateLanguage },
-  forms: { project: saveProject, 'start-permission': saveStartPermission },
+  changes: { [fields]: keepDraft, [limits]: readStartPermission, '#project-team': changeTeam, '[name="session-links"]': linkSessions, '#project-file': addFiles, '#update-days': chooseUpdateDays, '#update-language': chooseUpdateLanguage },
+  forms: { project: saveProject, 'start-permission': saveStartPermission, coordination: saveCoordination, 'coordination-tell': saveTell },
 };

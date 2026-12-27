@@ -18,7 +18,7 @@ Unfold had the answers but not in one place. [ADR 0046](0046-a-running-runs-heal
 * One look says whether the agent is on course, by how much, and what pulls it off.
 * A percentage must have a definition a person can check, and must not claim a precision nobody has.
 * The flight of a finished Run stays, also for Runs that ran before this change.
-* No new model call decides anything, and Ploeg does not change: it is in a scope freeze.
+* No new model call decides anything, and Ploeg does not change.
 * What could not be judged is named and never reads as fine.
 
 ## Considered Options
@@ -77,6 +77,8 @@ Chosen option: **replay the health checks over the kept transcript, and draw the
 * Bad, because the picture then says one thing and the line under it another.
 
 ## More Information
+
+**Update, 2026-12-26.** The drawing of the flight and the Course panel left Unfold with the pages they stood on ([ADR 0090](0090-an-unfinished-part-leaves-unfold-with-its-code.md)). The share on course, its problems and the route stay: the off-course alert and the clear Work Item page read them.
 
 [Browser UI](../browser-ui.md) describes the page and the [HTTP contract](../contracts/api.md) the route. ADR 0046 stands: health is still computed on the server and the judge still only advises. This record adds the percentage and the time after the Run.
 

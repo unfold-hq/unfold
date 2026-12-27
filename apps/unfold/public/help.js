@@ -103,7 +103,7 @@ export function helpFacts({ now, snoozes, path = '', detail = null, signal = nul
     item: itemOnScreen(path, lists, detail),
     week: summary && !summary.demo ? { usd: typeof spent === 'number' ? spent : null, runs: (summary.totals?.runs?.finished ?? 0) + (summary.totals?.runs?.failed ?? 0) } : null,
     first: suited(startTasks, now),
-    messages: notifications?.enabled ? { on: (notifications.preferences?.channels ?? []).length > 0 } : null,
+    messages: notifications ? { on: (notifications.preferences?.channels ?? []).length > 0 } : null,
     accounts, firstStep: nothingYet(now) ? firstStep : null,
   };
 }

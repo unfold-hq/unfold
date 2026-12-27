@@ -4,7 +4,39 @@ Unfold turns units of work into pull requests that AI agents write and you revie
 
 You describe a *Work Item*: something you have decided to do, or a problem described well enough that a solution can be conceived. You assign it to an agent team. Unfold runs the agents with a budget and a credential that expires, until a pull request is ready for your review. Work can also create work: splitting a Work Item or making it ready is a job for agents too.
 
-Unfold is an internal, pre-1.0 tool, self-hosted on Kubernetes.
+![A finished session in the Unfold demo. One line changed in src/order.js, 3 of 3 checks passed, the reviewing agent approved it, and the buttons Accept and Reject wait for you.](docs/assets/demo-session.png)
+
+Unfold is experimental and has no 1.0 yet. You run it on your own Kubernetes cluster. A hosted version for agencies is planned and does not exist yet. [unfoldhq.dev](https://unfoldhq.dev/) explains Unfold for agencies, engineering leads, developers and platform engineers, in English and [Dutch](https://unfoldhq.dev/nl).
+
+## Try the demo
+
+[Watch the recorded demo](https://unfoldhq.dev/demo/) in your browser, or run it yourself. You need Docker and nothing else:
+
+```sh
+docker run --rm -p 127.0.0.1:4080:4080 -e UNFOLD_MODE=demo ghcr.io/unfold-hq/unfold:0.4.0-rc.337
+```
+
+1. Open <http://127.0.0.1:4080/#sessions> and select **Run the demonstration**.
+2. Wait about seven seconds, until the page says **Your review is next**.
+3. Open **Changes** for the line that changed. Open **Checks** for the tests: 1 of 3 passed before the change, and 3 of 3 after it.
+4. Select **Accept** or **Reject**. Unfold records your decision and merges nothing.
+
+The demo changes a small example repository and runs its real tests. It has no login, calls no model and costs nothing. It always makes the same change, so it shows how you follow and review work, not how well a model writes code. The [ten-minute walkthrough](apps/unfold/docs/operations/demo.md#walkthrough) shows the rest. Unfold has no stable release yet, so there is no `latest` tag; newer versions are on the [releases page](https://github.com/unfold-hq/unfold/releases).
+
+Next: [evaluate Unfold](docs/get-started/evaluate.md), or [run your own installation](docs/get-started/self-host.md).
+
+## What it works with
+
+| Part | Works today | Experimental |
+| --- | --- | --- |
+| Takes tasks from | ClickUp, Vikunja, GitHub Issues | |
+| Opens pull requests on | GitHub, Forgejo | GitLab |
+| Agent that writes the change | OpenHands | OpenCode, Claude Code, Codex and others are built. Ploeg refuses them until they pass its tests |
+| Models | Any model behind your own LiteLLM gateway | |
+
+The [integrations list](https://unfoldhq.dev/integrations) has every connection with its status, including what is only planned.
+
+Unfold never merges a pull request and never deploys to production. You do that.
 
 ## How it fits together
 
@@ -14,18 +46,6 @@ Unfold is an internal, pre-1.0 tool, self-hosted on Kubernetes.
 | **Unfold application** (TypeScript) | Where people define, follow and review work | [apps/unfold](apps/unfold/README.md) |
 
 Unfold runs managed work only through Ploeg ([ADR-0002](docs/adr/adr-0002-ploeg-is-the-only-engine.md)). The two deploy separately. The [glossary](docs/reference/glossary.md) defines the terms: a *Run* is one Role executing against a Work Item, and a *Shift* is the whole attempt.
-
-## Try the demo
-
-With Docker, and nothing else installed:
-
-```sh
-docker run --rm -p 127.0.0.1:4080:4080 -e UNFOLD_MODE=demo ghcr.io/unfold-hq/unfold:0.4.0-rc.219
-```
-
-Open <http://127.0.0.1:4080> and follow [the ten-minute walkthrough](apps/unfold/docs/operations/demo.md#walkthrough). The demo is deterministic: it changes a fixture and runs its real tests, with no login, no model calls and no spend. Any version on the [releases page](https://github.com/unfold-hq/unfold/releases) works; Unfold has no stable release yet, so there is no `latest` tag.
-
-Next: [evaluate Unfold](docs/get-started/evaluate.md), or [run your own installation](docs/get-started/self-host.md).
 
 ## Work on Unfold
 
@@ -74,7 +94,7 @@ Before you change behavior that crosses Ploeg and Unfold, read [managed executio
 | --- | --- |
 | `apps/ploeg` | Ploeg's unpacked contract bundle, ignored by Git: schemas, domain model, ADRs and docs of the pinned release |
 | [apps/unfold](apps/unfold/) | TypeScript front end, VS Code extension, Helm chart |
-| [apps/site](apps/site/) | Static marketing site in English and Dutch; not deployed, not released |
+| [apps/site](apps/site/) | The website at [unfoldhq.dev](https://unfoldhq.dev/), in English and Dutch, released on its own |
 | [docs](docs/index.md) | System explanation, how-to guides, glossary, decisions |
 | [scripts](scripts/) | Verify, release and documentation tooling |
 

@@ -81,7 +81,7 @@ const unlockWords: Record<UnlockRule, string> = { start: '', merged: 'unlocks wh
  * only the keys `v`, `kind`, `tod`, `weather` and `objects`; a known world, time of day and weather; at most 24
  * things, each `{ t, x, z, s }` with a known type, inside the ground plane and a seed in [0, 1]; and every time of day
  * and thing earned by the card's facts now, never on the browser's word. Decorations are cosmetic: nothing here reads
- * or changes a grade, a finish, rarity, a pull or the odds.
+ * or changes a grade, a finish, a pull or the odds.
  */
 export function validateWorld(input: unknown, facts: WorldFacts): CardWorld {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new WorldError('world must be an object.');

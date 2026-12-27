@@ -6,15 +6,14 @@ info:
   description: |
     This document describes every route under `/api/` that [`src/http.ts`](../../src/http.ts) serves, and the
     routes it hands to `linked-handoff.ts`, `take-over.ts`, `linked-permissions.ts`, `linked-conversation.ts`,
-    `intake/routes.ts`, `billing.ts`, `tenant-export-jobs.ts`, the notification, audit and outbound webhook
+    `billing.ts`, `tenant-export-jobs.ts`, the notification, audit and outbound webhook
     services and the workspace relay. The prose contract, [HTTP contract](api.md), carries the full behaviour of each route;
     this document carries its shape. `test/openapi.test.ts` fails when a route exists in one and not the other, and
     every answer a test reads through `test/api-support.ts` or the route probe must have a status this document lists
     and a JSON body its schema accepts.
-    SCIM 2.0 under `/scim/v2` and the Shared Signals receiver at `/ssf/events` sit outside `/api/` and are not
-    described here: the identity provider calls them with their own bearer token or signed SET, SCIM describes
-    itself through `/scim/v2/ServiceProviderConfig`, `/ResourceTypes` and `/Schemas` (RFC 7644), and the
-    [HTTP contract](api.md#provisioning-and-shared-signals) lists both.
+    SCIM 2.0 under `/scim/v2` sits outside `/api/` and is not described here: the identity provider calls it with
+    its own bearer token, SCIM describes itself through `/scim/v2/ServiceProviderConfig`, `/ResourceTypes` and
+    `/Schemas` (RFC 7644), and the [HTTP contract](api.md#provisioning) lists it.
 
     Conventions:
 
@@ -25,8 +24,8 @@ info:
       under `/api/ploeg/`, `/api/task-sources/` and `/api/task-imports` lists 502 and 503.
     * JSON request bodies need `Content-Type: application/json`; an action without input sends `{}`.
     * Every `POST`, `PUT`, `PATCH` and `DELETE` needs `X-Unfold-Request: 1` (security scheme `unfoldRequest`) and
-      passes same-origin checks, except the editor sign-in under `/api/auth/editor`, OFREP evaluation and the
-      workspace relay. A refused header or origin answers 403 `csrf` or `origin`.
+      passes same-origin checks, except the editor sign-in under `/api/auth/editor` and the workspace
+      relay. A refused header or origin answers 403 `csrf` or `origin`.
     * `x-unfold-role` is the lowest role that may call an operation: `viewer`, `operator` or `admin`. A route that
       also needs a Tenant membership or object access says so in its description.
     * `x-unfold-requires` names configuration a route needs: `oidc` (single sign-on configured) or
@@ -53,7 +52,7 @@ tags:
   - name: Workbench
     description: 'Bootstrap, status, health, reports, product events and the API description.'
   - name: Flags
-    description: 'Feature flags, Labs choices and OpenFeature Remote Evaluation (OFREP).'
+    description: 'Feature flags and Labs choices.'
   - name: Sessions
     description: 'Sessions Unfold executes, their events, candidates and delivery.'
   - name: Tasks
@@ -71,11 +70,9 @@ tags:
   - name: Usage
     description: 'What a person''s own Asks, sessions and Linked Sessions cost.'
   - name: Notifications
-    description: 'A person''s own notifications over ntfy, Web Push, Slack and Microsoft Teams.'
+    description: 'A person''s own notifications over ntfy, Web Push and Slack.'
   - name: Billing
     description: 'One billing line per accepted Work Item, written into the Agency''s own billing tool.'
-  - name: Request intake
-    description: 'Signed Request deliveries from feedback tools, forms and email, and the sources they come from.'
   - name: Administration
     description: 'The security audit, outbound webhooks and Tenant exports.'
   - name: Workspace relay
@@ -1312,35 +1309,20 @@ paths:
     get:
       tags: [Flags]
       operationId: getAdminFlags
-      summary: 'Every flag with its rule, source, override, rollout and experiment readout'
+      summary: 'Every flag with its rule, source and override'
       x-unfold-role: admin
       responses:
         '200': { $ref: '#/components/responses/AdminFlags' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
-  /api/admin/flags/export:
-    get:
-      tags: [Flags]
-      operationId: exportFlags
-      summary: 'The flagd rules the authored rollouts compile to'
-      x-unfold-role: admin
-      responses:
-        '200':
-          description: '`{flags}`, with segments inlined.'
-          content:
-            application/json:
-              schema: { type: object, properties: { flags: { type: object } } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/admin/flags/{flagKey}/override:
     parameters:
       - $ref: '#/components/parameters/FlagKey'
     put:
       tags: [Flags]
       operationId: setFlagOverride
-      summary: 'Force or clear a flag''s variant for everyone'
-      description: '404 `flag_not_found`, 400 `flag_variant` for a variant the flag lacks. Appended to the audit trail.'
+      summary: 'Turn a flag on or off for everyone or for some Teams, or let it follow the settings again'
+      description: '404 `flag_not_found`, 400 `flag_variant` for a variant the flag lacks, 400 `flag_teams` for Teams that are not 1 to 50 Team ids. Appended to the audit trail.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -1354,6 +1336,12 @@ paths:
               required: [variant]
               properties:
                 variant: { type: [string, 'null'], maxLength: 64 }
+                teams:
+                  type: [array, 'null']
+                  description: 'The Teams it holds for; everyone when absent.'
+                  minItems: 1
+                  maxItems: 50
+                  items: { type: string }
                 reason: { type: string, maxLength: 300, description: Required unless `variant` is null. }
       responses:
         '200': { $ref: '#/components/responses/AdminFlags' }
@@ -1363,161 +1351,6 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/admin/flags/{flagKey}/rollout:
-    parameters:
-      - $ref: '#/components/parameters/FlagKey'
-    put:
-      tags: [Flags]
-      operationId: setFlagRollout
-      summary: 'Store or remove an authored rollout'
-      x-unfold-role: admin
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [rollout]
-              properties:
-                rollout:
-                  type: [object, 'null']
-                  properties:
-                    state: { type: string }
-                    defaultVariant: { type: string }
-                    respectLabs: { type: boolean }
-                    rules: { type: array, items: { type: object } }
-                reason: { type: string, maxLength: 300, description: Required unless `rollout` is null. }
-      responses:
-        '200': { $ref: '#/components/responses/AdminFlags' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/admin/flag-segments/{segment}:
-    parameters:
-      - name: segment
-        in: path
-        required: true
-        schema: { type: string, pattern: '^[a-z][a-z0-9-]{0,63}$' }
-        example: beta-testers
-    put:
-      tags: [Flags]
-      operationId: setFlagSegment
-      summary: 'Store a segment'
-      description: 'Every rollout that uses it recompiles.'
-      x-unfold-role: admin
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                description: { type: string }
-                audience: { type: object, description: 'Any of `roles`, `teams`, `users`, `tenants`.' }
-      responses:
-        '200': { $ref: '#/components/responses/AdminFlags' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-    delete:
-      tags: [Flags]
-      operationId: deleteFlagSegment
-      summary: 'Delete a segment'
-      description: '409 `flag_segment_in_use` while a rollout uses it.'
-      x-unfold-role: admin
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      responses:
-        '200': { $ref: '#/components/responses/AdminFlags' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/ofrep/v1/evaluate/flags:
-    post:
-      tags: [Flags]
-      operationId: ofrepEvaluateAll
-      summary: 'OFREP bulk evaluation'
-      description: 'OFREP 0.4.0 for the signed-in person or editor; only browser-visible flags. Identity attributes come from the session; a client may add up to 32 scalar attributes. Needs no `X-Unfold-Request` header and records no Action Record.'
-      x-unfold-role: viewer
-      security:
-        - sessionCookie: []
-        - editorBearer: []
-      parameters:
-        - { name: If-None-Match, in: header, required: false, schema: { type: string } }
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/OfrepRequest' }
-      responses:
-        '200':
-          description: 'Every client flag; `ETag` names this answer.'
-          headers:
-            ETag: { schema: { type: string } }
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  flags: { type: array, items: { $ref: '#/components/schemas/OfrepFlag' } }
-        '304': { description: Unchanged since the `If-None-Match` tag. }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-  /api/ofrep/v1/evaluate/flags/{ofrepKey}:
-    parameters:
-      - name: ofrepKey
-        in: path
-        required: true
-        schema: { type: string, pattern: '^[A-Za-z0-9_.-]{1,200}$' }
-        example: now.loop
-    post:
-      tags: [Flags]
-      operationId: ofrepEvaluateOne
-      summary: 'OFREP single evaluation'
-      description: '404 `{key, errorCode: "FLAG_NOT_FOUND"}` for a flag clients cannot see, 400 with `errorCode` when evaluation failed. Needs no `X-Unfold-Request` header.'
-      x-unfold-role: viewer
-      security:
-        - sessionCookie: []
-        - editorBearer: []
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/OfrepRequest' }
-      responses:
-        '200':
-          description: 'The evaluation.'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/OfrepFlag' }
-        '400':
-          description: 'Evaluation failed.'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/OfrepError' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404':
-          description: 'No client-visible flag has this key.'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/OfrepError' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
   /api/now/snoozes:
     get:
       tags: [Flags]
@@ -2049,7 +1882,7 @@ paths:
       tags: [Tasks]
       operationId: listStoredRepositories
       summary: 'Repositories people added from the screen'
-      description: 'The stored repositories of the Tenants the person reaches, each with its `state`, its Repository Grants and whether the person may change it. `shadowed` means the stored one is kept and not used: a repository in the server configuration has the same key (forge host and `owner/name`) or id, a repository of another Tenant has the same `owner/name`, or its host is no longer one the configuration uses. `off` means the `repositories.stored` flag is off, so no stored repository is used. `manageTenants` lists the Tenants whose repositories the person may add. Repositories in the server configuration are not listed here.'
+      description: 'The stored repositories of the Tenants the person reaches, each with its `state`, its Repository Grants and whether the person may change it. `shadowed` means the stored one is kept and not used: a repository in the server configuration has the same key (forge host and `owner/name`) or id, a repository of another Tenant has the same `owner/name`, or its host is no longer one the configuration uses. `manageTenants` lists the Tenants whose repositories the person may add. Repositories in the server configuration are not listed here.'
       x-unfold-role: viewer
       responses:
         '200':
@@ -2068,7 +1901,7 @@ paths:
       tags: [Tasks]
       operationId: createStoredRepository
       summary: 'Add a repository and grant it to Own work'
-      description: 'Stores the repository for `tenant` and grants it to the Tenant''s Own work, which is created on first use. While the `repositories.stored` flag is on, it then joins the repositories the workbench uses, after the configured ones; while it is off, this route, `PATCH` and `DELETE` answer 404 `repositories_off`. `url` is an HTTPS forge address on the standard port, without credentials, query or fragment, on a host the configured repositories use and never an IP address or private name (400 `repository_invalid`); its key is the forge host and `owner/name`, lower-cased and without `.git`. 409 `repository_exists` when the Tenant already has a repository with that key; the same key in another Tenant is stored and shadowed. The id starts with `r-` and the `Location` header names the new repository. It is cloned anonymously, never with the shared git secret. Nothing is sent to Ploeg or the forge. 403 for anyone but an administrator, and while tenancy is enforced for an administrator who is not an Admin of `tenant`.'
+      description: 'Stores the repository for `tenant` and grants it to the Tenant''s Own work, which is created on first use. It then joins the repositories the workbench uses, after the configured ones. `url` is an HTTPS forge address on the standard port, without credentials, query or fragment, on a host the configured repositories use and never an IP address or private name (400 `repository_invalid`); its key is the forge host and `owner/name`, lower-cased and without `.git`. 409 `repository_exists` when the Tenant already has a repository with that key; the same key in another Tenant is stored and shadowed. The id starts with `r-` and the `Location` header names the new repository. It is cloned anonymously, never with the shared git secret. Nothing is sent to Ploeg or the forge. 403 for anyone but an administrator, and while tenancy is enforced for an administrator who is not an Admin of `tenant`.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -2107,7 +1940,7 @@ paths:
       tags: [Tasks]
       operationId: updateStoredRepository
       summary: 'Change a stored repository'
-      description: 'Changes `name`, `description` or `baseBranch`; the URL and key stay. 404 `repositories_off` while the `repositories.stored` flag is off. 409 `repository_read_only` for a repository in the server configuration the person reaches; 404 `repository_not_found`, also for a stored or configured one of a Tenant the person does not reach.'
+      description: 'Changes `name`, `description` or `baseBranch`; the URL and key stay. 409 `repository_read_only` for a repository in the server configuration the person reaches; 404 `repository_not_found`, also for a stored or configured one of a Tenant the person does not reach.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -2139,7 +1972,7 @@ paths:
       tags: [Tasks]
       operationId: removeStoredRepository
       summary: 'Remove a stored repository and its Repository Grants'
-      description: '404 `repositories_off` while the `repositories.stored` flag is off. 409 `repository_in_use` while saved task sources still use it; 409 `repository_read_only` for one in the server configuration; 404 `repository_not_found`.'
+      description: '409 `repository_in_use` while saved task sources still use it; 409 `repository_read_only` for one in the server configuration; 404 `repository_not_found`.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -2155,6 +1988,1065 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements:
+    get:
+      tags: [Tasks]
+      operationId: listRefinements
+      summary: 'The refinements a person reaches'
+      description: 'Newest first. `reads` says whether a model is set, so material can be read.'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: 'The refinements a person reaches'
+          content:
+            application/json:
+              schema: { type: object, required: [refinements, reads, readers], properties: { readers: { type: array, items: { $ref: '#/components/schemas/RefinementReader' } }, refinements: { type: array, items: { $ref: '#/components/schemas/RefinementSummary' } }, reads: { type: boolean } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Tasks]
+      operationId: createRefinement
+      summary: 'Start a refinement'
+      description: '`language` is the language the Epics and Stories are written in. It is where the refinement starts: until it is read, added material in another language changes it, unless somebody changed it with `PATCH`.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefinementInput' }
+      responses:
+        '201':
+          description: 'Start a refinement'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    get:
+      tags: [Tasks]
+      operationId: getRefinement
+      summary: 'One refinement with everything decided about it'
+      description: 'While `work` is set the model is at it; read again to follow it.'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: 'One refinement with everything decided about it'
+          content:
+            application/json:
+              schema: { type: object, required: [refinement, mayEdit, reads, readers, runs], properties: { readers: { type: array, items: { $ref: '#/components/schemas/RefinementReader' } }, runs: { type: array, items: { $ref: '#/components/schemas/RefinementRun' } }, refinement: { $ref: '#/components/schemas/Refinement' }, mayEdit: { type: boolean }, reads: { type: boolean } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Tasks]
+      operationId: changeRefinement
+      summary: 'Change what a refinement is about'
+      description: 'Refused while the model works.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefinementInput' }
+      responses:
+        '200':
+          description: 'Change what a refinement is about'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    delete:
+      tags: [Tasks]
+      operationId: removeRefinement
+      summary: 'Remove a refinement with its files'
+      description: 'Stops the model first. Work that started from a Story keeps running.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: 'Remove a refinement with its files'
+          content:
+            application/json:
+              schema: { type: object, required: [removed], properties: { removed: { type: string } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/sheet:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    get:
+      tags: [Tasks]
+      operationId: getRefinementSheet
+      summary: 'The approved Stories in build order'
+      description: 'What an estimate and an export read.'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: 'The approved Stories in build order'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StorySheet' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/refinements/{refinementId}/files:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    get:
+      tags: [Tasks]
+      operationId: getRefinementFile
+      summary: 'One file of the material'
+      description: 'Text as it is, a picture or PDF as base64.'
+      x-unfold-role: viewer
+      parameters:
+        - { name: name, in: query, required: true, schema: { type: string, maxLength: 300 }, description: 'The path of the file inside the refinement.' }
+      responses:
+        '200':
+          description: 'One file of the material'
+          content:
+            application/json:
+              schema: { type: object, required: [file], properties: { file: { type: object, required: [path, kind, mediaType, content], properties: { path: { type: string }, kind: { type: string, enum: [text, picture, pdf] }, mediaType: { type: string }, content: { type: string } } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Tasks]
+      operationId: addRefinementFile
+      summary: 'Add a file to the material'
+      description: 'At most 40 MiB. A zip becomes its files, without installed packages, generated code or files that may hold a key. A Word document, workbook, presentation or mail becomes text. What is left out is in `skipped` with the reason.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      parameters:
+        - { name: name, in: query, required: true, schema: { type: string, maxLength: 300 }, description: 'The path of the file inside the refinement.' }
+        - { name: origin, in: query, required: false, schema: { type: string, enum: [prototype, context] }, description: 'Whether it is part of the prototype or explains it. Left out, Unfold goes by the name.' }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '201':
+          description: 'Add a file to the material'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    delete:
+      tags: [Tasks]
+      operationId: removeRefinementFile
+      summary: 'Take a file out of the material'
+      description: 'The Stories written from it stay.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      parameters:
+        - { name: name, in: query, required: true, schema: { type: string, maxLength: 300 }, description: 'The path of the file inside the refinement.' }
+      responses:
+        '200':
+          description: 'Take a file out of the material'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/notes:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: addRefinementNote
+      summary: 'Add pasted text to the material'
+      description: 'Kept as a file of the context.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [text], properties: { name: { type: string, maxLength: 100 }, text: { type: string } } }
+      responses:
+        '201':
+          description: 'Add pasted text to the material'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/read:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: readRefinement
+      summary: 'Have the model read all material'
+      description: 'Answers at once; the reading goes on. Ends in an essence and questions, and replaces earlier Stories. Refused when a Story is approved or no model is set. `reader` names the model to read with; without it the one that read before, or the first.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, properties: { reader: { type: string } } }
+      responses:
+        '202':
+          description: 'Have the model read all material'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/again:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: readRefinementAgain
+      summary: 'Have another model read the same material'
+      description: 'Makes a new refinement with the same files and details and has `reader` read it. The refinement it came from does not change; both list each other under `runs`.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [reader], properties: { reader: { type: string } } }
+      responses:
+        '202':
+          description: 'Have another model read the same material'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/refresh:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: refreshRefinementStories
+      summary: 'Have the model bring outdated Stories up to date'
+      description: 'Answers at once. A Story is outdated when a question it rests on got another answer. Each has to be approved again.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '202':
+          description: 'Have the model bring outdated Stories up to date'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/write:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: writeRefinement
+      summary: 'Have the model make Epics and Stories'
+      description: 'Answers at once. Goes on with the Stories that are not written yet; `again` divides the work anew.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { again: { type: boolean } } }
+      responses:
+        '202':
+          description: 'Have the model make Epics and Stories'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/stop:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: stopRefinement
+      summary: 'Stop the model'
+      description: 'What it wrote is kept.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: 'Stop the model'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/assume:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: assumeRefinementAnswers
+      summary: 'Settle every open question on the proposed answer'
+      description: 'The Stories go by the proposals. With `weight`, only the questions of that weight are settled.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, properties: { weight: { type: string, enum: [high, normal] } } }
+      responses:
+        '200':
+          description: 'Settle every open question on the proposed answer'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/decide:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: decideRefinementStories
+      summary: 'Approve Stories, take that back or leave them out'
+      description: 'A Story that is not written, has no checks or rests on an answer that changed cannot be approved.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [stories, state], properties: { stories: { type: array, items: { type: string } }, state: { type: string, enum: [proposed, approved, left_out] } } }
+      responses:
+        '200':
+          description: 'Approve Stories, take that back or leave them out'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/questions/{questionId}:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+      - $ref: '#/components/parameters/RefinementQuestionId'
+    post:
+      tags: [Tasks]
+      operationId: answerRefinementQuestion
+      summary: 'Answer a question or leave it for the client'
+      description: 'Stories that rest on it are marked `outdated` when the answer they go by changes. `checked` says that no Story is missing for an answer that no Story goes by.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, anyOf: [{ required: [state] }, { required: [checked] }], properties: { state: { type: string, enum: [open, answered, assumed, for_client] }, answer: { type: string, maxLength: 2000 }, checked: { type: boolean, const: true } } }
+      responses:
+        '200':
+          description: 'Answer a question or leave it for the client'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/aside/{entryId}:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+      - $ref: '#/components/parameters/RefinementEntryId'
+    post:
+      tags: [Tasks]
+      operationId: keepRefinementEntry
+      summary: 'Put something back into the first version'
+      description: 'Or leave it out. The entry is what was set aside, or a screen or hidden work that is in no Story.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [keep], properties: { keep: { type: boolean } } }
+      responses:
+        '200':
+          description: 'Put something back into the first version'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/clashes/{entryId}:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+      - $ref: '#/components/parameters/RefinementEntryId'
+    delete:
+      tags: [Tasks]
+      operationId: leaveRefinementClash
+      summary: 'Leave two Stories as they are'
+      description: 'Takes a pair of Stories off the list of what does not go together. The Stories do not change.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: 'Leave two Stories as they are'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/wishes:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: addRefinementWish
+      summary: 'Work out something the client also wants'
+      description: 'After the work is divided. In words, or as a point that was set aside. The model works it out apart from the scope.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { ask: { type: string, maxLength: 2000 }, asideId: { type: string, description: 'A point that was set aside, instead of `ask`.' } } }
+      responses:
+        '202':
+          description: 'Work out something the client also wants'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/wishes/{wishId}:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+      - $ref: '#/components/parameters/RefinementWishId'
+    post:
+      tags: [Tasks]
+      operationId: decideRefinementWish
+      summary: 'Take a wish into the scope, out again, or keep it for later'
+      description: 'Taken in, its Stories stand approved by whoever took it in.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [state], properties: { state: { type: string, enum: [open, taken, later] } } }
+      responses:
+        '200':
+          description: 'Take a wish into the scope, out again, or keep it for later'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    delete:
+      tags: [Tasks]
+      operationId: removeRefinementWish
+      summary: 'Remove a wish'
+      description: 'Not while it is in the scope.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: 'Remove a wish'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/wishes/{wishId}/answer:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+      - $ref: '#/components/parameters/RefinementWishId'
+    post:
+      tags: [Tasks]
+      operationId: answerRefinementWish
+      summary: 'Work a wish out again'
+      description: 'With the answer to its question when it had one.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { answer: { type: string, maxLength: 2000 } } }
+      responses:
+        '202':
+          description: 'Work a wish out again'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/epics:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: addRefinementEpic
+      summary: 'Add an Epic'
+      description: 'After the work is divided.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefinementEpicInput' }
+      responses:
+        '201':
+          description: 'Add an Epic'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/epics/{epicId}:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+      - $ref: '#/components/parameters/RefinementEpicId'
+    patch:
+      tags: [Tasks]
+      operationId: changeRefinementEpic
+      summary: 'Change an Epic'
+      description: 'Only what is sent changes.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefinementEpicInput' }
+      responses:
+        '200':
+          description: 'Change an Epic'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/stories:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: addRefinementStory
+      summary: 'Add a Story'
+      description: 'It is proposed until somebody approves it.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefinementStoryInput' }
+      responses:
+        '201':
+          description: 'Add a Story'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/stories/{storyId}:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+      - $ref: '#/components/parameters/RefinementStoryId'
+    patch:
+      tags: [Tasks]
+      operationId: changeRefinementStory
+      summary: 'Change a Story'
+      description: 'Only what is sent changes, and an approved Story has to be approved again. With the `version` the person read, a change a colleague made since answers 409.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefinementStoryInput' }
+      responses:
+        '200':
+          description: 'Change a Story'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/stories/{storyId}/revise:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+      - $ref: '#/components/parameters/RefinementStoryId'
+    post:
+      tags: [Tasks]
+      operationId: reviseRefinementStory
+      summary: 'Have the model rewrite or split a Story'
+      description: 'Answers at once. Without a remark it writes the Story out or brings it up to date with the answers.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { remark: { type: string, maxLength: 2000 } } }
+      responses:
+        '202':
+          description: 'Have the model rewrite or split a Story'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/stories/{storyId}/work:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+      - $ref: '#/components/parameters/RefinementStoryId'
+    post:
+      tags: [Tasks]
+      operationId: linkRefinementStoryWork
+      summary: 'Record which Work Item an approved Story became'
+      description: 'It starts nothing.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [workItemId], properties: { workItemId: { type: string } } }
+      responses:
+        '200':
+          description: 'Record which Work Item an approved Story became'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/board:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    get:
+      tags: [Tasks]
+      operationId: getRefinementBoard
+      summary: 'Where the approved Stories can go as tickets'
+      description: 'The trackers that take tickets, with whether the caller linked an account there, and the usual hours per approved Story when there is an estimate. With `provider` and `project` also what a ticket in that project can hold, read with the caller''s own account.'
+      x-unfold-role: operator
+      parameters:
+        - { name: provider, in: query, required: false, schema: { type: string, maxLength: 64 } }
+        - { name: project, in: query, required: false, schema: { type: string, maxLength: 64 } }
+      responses:
+        '200':
+          description: 'The trackers and the shape of the project'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementBoardView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/GatewayTimeout' }
+    post:
+      tags: [Tasks]
+      operationId: putRefinementOnBoard
+      summary: 'Make tickets of approved Stories'
+      description: 'Makes the next few tickets in build order with the caller''s own account, and once all are there, records what they wait on. Send the same request until `left` is 0. A Story never gets a second ticket: what was made is kept per Story, and a ticket whose answer never came is looked for first. Nobody is assigned.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefinementBoardInput' }
+      responses:
+        '200':
+          description: 'How far it is'
+          content:
+            application/json:
+              schema: { type: object, required: [refinement, made, left, links], properties: { refinement: { $ref: '#/components/schemas/Refinement' }, made: { type: integer }, left: { type: integer }, links: { type: object, description: 'The waits between the tickets that are there: how many are set and how many there will be. Only direct ones count.', required: [set, of], properties: { set: { type: integer }, of: { type: integer } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/GatewayTimeout' }
+    delete:
+      tags: [Tasks]
+      operationId: forgetRefinementTickets
+      summary: 'Forget the tickets of the Stories'
+      description: 'Every Story can get a new ticket after this. The tickets themselves stay on the tracker.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: 'The refinement without its tickets'
+          content:
+            application/json:
+              schema: { type: object, required: [refinement], properties: { refinement: { $ref: '#/components/schemas/Refinement' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/refinements/{refinementId}/estimate:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    get:
+      tags: [Tasks]
+      operationId: getRefinementEstimate
+      summary: 'What the approved Stories of a refinement cost'
+      description: 'Computed on every request from the approved Stories, how the Tenant estimates and what people decided. It asks no model. A viewer gets the client side only.'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: 'The amount, or why there is none yet'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EstimateView' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    patch:
+      tags: [Tasks]
+      operationId: changeRefinementEstimate
+      summary: 'Change what an estimate stands on'
+      description: 'Only what is sent changes. Hours hold for the text the Story has now.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EstimateChoicesInput' }
+      responses:
+        '200':
+          description: 'The amount after the change'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EstimateView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/refinements/{refinementId}/contract:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: keepRefinementContract
+      summary: 'Keep with what amount, dates and work a contract was opened'
+      description: 'Send the `contract.terms` of the estimate the contract was opened with. When they are no longer the ones Unfold has, it answers `estimate_changed` and keeps nothing, because the contract that was opened is out of date. Unfold sends nothing to the contract system or to the client.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EstimateContractTerms' }
+      responses:
+        '200':
+          description: 'The estimate, with the contract that was opened'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EstimateView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Tasks]
+      operationId: forgetRefinementContract
+      summary: 'Forget that a contract was opened'
+      description: 'For when nothing came of it. It changes nothing in the contract system.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: 'The estimate without that contract'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EstimateView' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/estimate-rules/{tenant}:
+    parameters:
+      - $ref: '#/components/parameters/EstimateTenant'
+    get:
+      tags: [Tasks]
+      operationId: getEstimateRules
+      summary: 'How a Tenant estimates'
+      description: 'The hours its finished work took, how far off that was, its rate and its surcharges. Null when none are set.'
+      x-unfold-role: operator
+      responses:
+        '200':
+          description: 'The rules, or null'
+          content:
+            application/json:
+              schema: { type: object, required: [rules], properties: { rules: { anyOf: [{ $ref: '#/components/schemas/EstimateRules' }, { type: 'null' }] } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    put:
+      tags: [Tasks]
+      operationId: setEstimateRules
+      summary: 'Set how a Tenant estimates'
+      description: 'Measures finished work, which is not kept, or takes a calibration measured elsewhere. What is left out keeps its value. The body may be 8 MiB.'
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EstimateRulesInput' }
+      responses:
+        '200':
+          description: 'The rules as they are now'
+          content:
+            application/json:
+              schema: { type: object, required: [rules], properties: { rules: { anyOf: [{ $ref: '#/components/schemas/EstimateRules' }, { type: 'null' }] } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Tasks]
+      operationId: removeEstimateRules
+      summary: 'Remove how a Tenant estimates'
+      description: 'Refinements show no amount until it is set again. What people decided about each amount is kept.'
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: 'The Tenant whose rules are gone'
+          content:
+            application/json:
+              schema: { type: object, required: [removed], properties: { removed: { type: string } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/client-projects:
     get:
       tags: [Tasks]
@@ -2506,6 +3398,33 @@ paths:
     parameters:
       - $ref: '#/components/parameters/ClientProjectId'
       - { name: targetKey, in: path, required: true, description: 'The key of the repository in Ploeg.', schema: { type: string }, example: website }
+    patch:
+      tags: [Tasks]
+      operationId: changeClientProjectRepository
+      summary: 'Choose whether commits on a repository link to Unfold'
+      description: 'For a repository added from the screen: whether the commits and pull requests of Linked Sessions there name their page in Unfold. It holds for the repository, so for every project that names it. Everyone who can read the repository sees the address, so only an administrator, or a Maintainer of it on GitLab, chooses this. 409 `repository_read_only` for a repository of the server configuration.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [sessionLinks], properties: { sessionLinks: { type: boolean } } }
+      responses:
+        '200':
+          description: '`{project, links, problem}`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectOutcome' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
     delete:
       tags: [Tasks]
       operationId: removeClientProjectRepository
@@ -2658,6 +3577,143 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/client-projects/{clientProjectId}/coordination:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+    get:
+      tags: [Tasks]
+      operationId: readCoordination
+      summary: 'How the agents of a project work together'
+      description: 'Whether a coordinator is on, and the newest messages it passed on about work the person may read (ADR 0086, proposed).'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: '`{on, mayEdit, answers, demo, introduced, messages, hidden}`'
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    put:
+      tags: [Tasks]
+      operationId: switchCoordinationOn
+      summary: 'Let the agents of a project work together'
+      description: 'Acts as the person who switches it on, for 30 days. A browser session only (403 `browser_only`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode: { type: string, enum: [propose, answer], description: 'Whether an answer that is settled already is shown to a person first or sent.' }
+      responses:
+        '200':
+          description: 'The same as reading it'
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Tasks]
+      operationId: switchCoordinationOff
+      summary: 'Stop the coordinator of a project'
+      description: 'What was passed on stays. A browser session only (403 `browser_only`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: 'The same as reading it'
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/client-projects/{clientProjectId}/coordination/messages:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+    post:
+      tags: [Tasks]
+      operationId: tellEveryAgent
+      summary: 'Tell every agent of a project something'
+      description: 'A decision for the whole project, for the agents at work and for tasks that start later. 409 `coordination_off` while no coordinator is on. A browser session only (403 `browser_only`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        '201':
+          description: 'The same as reading it'
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/client-projects/{clientProjectId}/coordination/messages/{projectMessageId}:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+      - { name: projectMessageId, in: path, required: true, example: 00000000-0000-0000-0000-000000000000, schema: { type: string, pattern: '^[0-9a-f-]{36}$' } }
+    post:
+      tags: [Tasks]
+      operationId: decideCoordinationAnswer
+      summary: 'Send the answer the coordinator found, or leave the question to a person'
+      description: '409 `coordination_settled` when somebody already dealt with it. A browser session only (403 `browser_only`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [send]
+              properties:
+                send: { type: boolean }
+      responses:
+        '200':
+          description: 'The same as reading it'
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/client-projects/{clientProjectId}/files:
     parameters:
       - $ref: '#/components/parameters/ClientProjectId'
@@ -5270,7 +6326,7 @@ paths:
                         actions: { type: array, description: 'More actions of one line, such as one **Prepare this repository** per Team whose cap is confirmed.', items: { $ref: '#/components/schemas/ChecklistAction' } }
                         checks: { type: array, items: { type: object } }
                   installValues: { type: array, items: { type: object, properties: { prerequisite: { type: string }, value: { type: string }, read: { type: string } } } }
-                  storedRepositories: { type: array, description: 'Repositories added in Unfold, with `state` `active`, `shadowed` by the configuration, or `off` while the repositories.stored flag is off.', items: { type: object, properties: { id: { type: string }, name: { type: string }, url: { type: string }, state: { type: string, enum: [active, shadowed, off] } } } }
+                  storedRepositories: { type: array, description: 'Repositories added in Unfold, with `state` `active`, or `shadowed` by the configuration.', items: { type: object, properties: { id: { type: string }, name: { type: string }, url: { type: string }, state: { type: string, enum: [active, shadowed] } } } }
                   connections: { type: [object, 'null'] }
                   reads: { type: object, properties: { connections: { type: [string, 'null'] }, teams: { type: [string, 'null'] } } }
                   fetchedAt: { type: string }
@@ -5938,7 +6994,7 @@ paths:
       tags: [Ploeg]
       operationId: registerGithubRepository
       summary: 'Check, then register, a repository through Ploeg'
-      description: 'Always runs Ploeg''s dry run first (`POST /api/v1/operator/targets?dryRun=true`, Ploeg ADR-0193). With `dryRun` true or left out it answers 200 with each check and `outcome` accepted or refused. With `dryRun: false` and an accepted dry run it registers the repository under the explicit lower-case `key`, stores it in Unfold (needs the `repositories.stored` flag, else 404 `repositories_off`), grants it to Own work and answers 201 with `repository`; a refused registration is 422 `target_refused` and stores nothing. `prepareAvailable` is Ploeg''s, never derived from reason text. 422 `registration_not_accepted` when the installation has not opted in. 409 `repository_exists` when the Tenant already has the repository, checked before Ploeg is asked anything, so Ploeg never registers a repository Unfold then cannot store.'
+      description: 'Always runs Ploeg''s dry run first (`POST /api/v1/operator/targets?dryRun=true`, Ploeg ADR-0193). With `dryRun` true or left out it answers 200 with each check and `outcome` accepted or refused. With `dryRun: false` and an accepted dry run it registers the repository under the explicit lower-case `key`, stores it in Unfold, grants it to Own work and answers 201 with `repository`; a refused registration is 422 `target_refused` and stores nothing. `prepareAvailable` is Ploeg''s, never derived from reason text. 422 `registration_not_accepted` when the installation has not opted in. 409 `repository_exists` when the Tenant already has the repository, checked before Ploeg is asked anything, so Ploeg never registers a repository Unfold then cannot store.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -5979,7 +7035,7 @@ paths:
       tags: [Ploeg]
       operationId: removeGithubRepository
       summary: 'Remove a GitHub repository people added from the screen'
-      description: 'Ploeg''s `DELETE /api/v1/operator/targets/{key}` (Ploeg ADR-0193), then Unfold removes the stored repository, audited as deleted. `repository` is its `id` in the page''s `repositories`. One Ploeg no longer holds is forgotten. Nothing changes at the forge. 409 `repository_in_use` while a List still sends tasks there, 404 `repository_not_found` for one that was not added through this forge, 404 `repositories_off` without the `repositories.stored` flag, 403 for someone who does not manage the Tenant.'
+      description: 'Ploeg''s `DELETE /api/v1/operator/targets/{key}` (Ploeg ADR-0193), then Unfold removes the stored repository, audited as deleted. `repository` is its `id` in the page''s `repositories`. One Ploeg no longer holds is forgotten. Nothing changes at the forge. 409 `repository_in_use` while a List still sends tasks there, 404 `repository_not_found` for one that was not added through this forge, 403 for someone who does not manage the Tenant.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -6005,12 +7061,12 @@ paths:
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{demo, manage, offered, gitlabUrl, instance, tokenPage, serviceAccountDocs, approval, served, methods, secondForge, refused, addressRefused, connections, accounts, repositories}`'
+          description: '`{demo, manage, offered, gitlabUrl, instance, tokenPage, serviceAccountDocs, approval, perRepository, served, methods, secondForge, refused, addressRefused, connections, accounts, repositories}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [demo, manage, offered, gitlabUrl, instance, tokenPage, serviceAccountDocs, approval, served, methods, secondForge, refused, addressRefused, connections, accounts, repositories]
+                required: [demo, manage, offered, gitlabUrl, instance, tokenPage, serviceAccountDocs, approval, perRepository, served, methods, secondForge, refused, addressRefused, connections, accounts, repositories]
                 properties:
                   demo: { type: boolean }
                   manage: { type: boolean }
@@ -6020,13 +7076,14 @@ paths:
                   tokenPage: { type: string }
                   serviceAccountDocs: { type: string }
                   approval: { type: boolean, description: 'Whether an Owner can approve Unfold at this GitLab instead of making a token: this installation knows an application there.' }
+                  perRepository: { type: boolean, description: 'Whether Ploeg can give one repository a GitLab account of its own.' }
                   served: { type: object, required: [connect, register], properties: { connect: { type: [boolean, 'null'] }, register: { type: [boolean, 'null'] } } }
                   methods: { type: array, items: { type: object, required: [method, served, text, waitsFor, refused], properties: { method: { type: string, enum: [gitlab_service_account, token] }, served: { type: [boolean, 'null'] }, text: { type: [string, 'null'] }, waitsFor: { type: [object, 'null'], properties: { record: { type: string }, release: { type: [string, 'null'] } } }, refused: { type: [object, 'null'], properties: { code: { type: string }, instance: { type: string }, at: { type: string } } } } } }
                   secondForge: { type: [object, 'null'], properties: { forges: { type: array, items: { type: string } }, unread: { type: boolean }, waitsFor: { type: object, properties: { record: { type: string }, release: { type: [string, 'null'] } } } } }
                   refused: { type: [object, 'null'], properties: { code: { type: string }, message: { type: string }, install: { type: [string, 'null'] } } }
                   addressRefused: { type: [string, 'null'], description: 'Why Unfold can add no repository from this GitLab, by its address alone: no HTTPS, a port of its own, an IP address or a private name. Connecting is then refused with `forge_address_refused`.' }
                   connections: { type: array, items: { type: object, required: [id, kind, instance, method, source, state, invalidReason, account, app, canMint], properties: { id: { type: string }, kind: { type: string }, instance: { type: string }, method: { type: string }, source: { type: string, enum: [runtime, static] }, state: { type: string }, invalidReason: { type: [string, 'null'] }, account: { type: [string, 'null'] }, app: { type: [string, 'null'], description: 'The GitHub App the connection was installed from.' }, canMint: { type: [boolean, 'null'], description: 'Whether Ploeg can mint a Run''s credential through the connection; null when Ploeg does not say.' } } } }
-                  accounts: { type: array, items: { type: object, required: [id, connection, account, state, createdAt, createdBy], properties: { id: { type: string }, connection: { type: string }, account: { type: [string, 'null'] }, group: { type: string, description: 'The GitLab group a service account was made in.' }, state: { type: string }, createdAt: { type: string }, createdBy: { type: string } } } }
+                  accounts: { type: array, items: { type: object, required: [id, connection, account, state, createdAt, createdBy], properties: { id: { type: string }, connection: { type: string }, account: { type: [string, 'null'] }, group: { type: string, description: 'The GitLab group a service account was made in.' }, repository: { type: string, description: 'The one repository a service account was made for.' }, reads: { type: array, items: { type: string }, description: 'The other private repositories the CI of that repository uses, which the account may read.' }, unread: { type: array, items: { type: string }, description: 'The ones it may not read, so that a person starts that CI in GitLab.' }, state: { type: string }, createdAt: { type: string }, createdBy: { type: string } } } }
                   repositories: { type: array, description: 'The repositories of this forge people added from the screen, oldest first, by their path on the forge.', items: { type: object, required: [id, repository, connection], properties: { id: { type: string }, repository: { type: string }, connection: { type: string } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -6071,11 +7128,11 @@ paths:
       tags: [Ploeg]
       operationId: readGitlabApproval
       summary: 'Where an approval for GitLab stands'
-      description: 'Asks GitLab no more often than it allows. `waiting` until someone approved, `over` when nobody did in time (`expired`) or someone declined (`denied`), and `approved` with the account that approved and the groups it can connect: those it owns under a top-level group it owns, because GitLab makes a service account only there. Unfold keeps the token in memory, for `POST /api/onboarding/gitlab/connections`, and withdraws it at GitLab once GitLab is connected, on DELETE, or after a quarter of an hour.'
+      description: 'Asks GitLab no more often than it allows. `waiting` until someone approved, `over` when nobody did in time (`expired`) or someone declined (`denied`), and `approved` with the account that approved the groups it can connect (those it owns under a top-level group it owns, because GitLab makes a group service account only there) and the repositories it maintains. Unfold keeps the token in memory, for `POST /api/onboarding/gitlab/connections`, and withdraws it at GitLab once GitLab is connected, on DELETE, or after a quarter of an hour.'
       x-unfold-role: admin
       responses:
         '200':
-          description: '`{state, reason, login, groups}`; never a token.'
+          description: '`{state, reason, login, groups, repositories}`; never a token.'
           content:
             application/json:
               schema:
@@ -6086,6 +7143,7 @@ paths:
                   reason: { type: string, enum: [expired, denied], description: 'With `over`.' }
                   login: { type: string, description: 'With `approved`: the GitLab account that approved.' }
                   groups: { type: array, description: 'With `approved`.', items: { type: object, required: [path, name], properties: { path: { type: string }, name: { type: string } } } }
+                  repositories: { type: array, description: 'With `approved`: the repositories it is Maintainer of.', items: { type: object, required: [path, own, shared], properties: { path: { type: string }, own: { type: boolean, description: 'Whether it has a GitLab account of its own that works.' }, shared: { type: boolean, description: 'Whether agents work there now through a connection that reaches more.' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -6094,21 +7152,67 @@ paths:
       tags: [Ploeg]
       operationId: cancelGitlabApproval
       summary: 'Stop waiting for an approval'
-      description: 'Forgets the approval, and withdraws it at GitLab when it was given but not used.'
+      description: 'Forgets the approval, and withdraws it at GitLab when it was given. The page ends an approval this way after it connected repositories.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
         - { editorBearer: [], unfoldRequest: [] }
       responses:
         '200':
-          description: '`{ok}`'
+          description: '`{ok, withdrawn}`; `withdrawn` is false when GitLab did not confirm it, and the person must then remove Unfold from their authorized applications there.'
           content:
             application/json:
-              schema: { type: object, properties: { ok: { type: boolean } } }
+              schema: { type: object, properties: { ok: { type: boolean }, withdrawn: { type: boolean } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/onboarding/gitlab/approvals/{approval}/repositories:
+    parameters:
+      - { name: approval, in: path, required: true, example: 3q2-7wEjRWeJq83vEjRWeJq8, schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,64}$' } }
+    post:
+      tags: [Ploeg]
+      operationId: connectGitlabRepository
+      summary: 'Give one repository a GitLab account of its own'
+      description: 'Ploeg makes a GitLab service account that belongs to this repository alone, makes it Maintainer there and keeps only its token (Ploeg ADR-0203). When the CI of the repository uses files, components, clones or packages of other private repositories, and the person is an Owner of the top-level group, the account belongs to that group instead and may read those repositories, because GitLab starts a pipeline only for an account that can. A repository whose own account works is left alone, and a broken one is repaired under its own connection id. When agents reach the repository through a wider connection, Ploeg moves it to the new one and keeps its key. The approval stays usable for the next repository until `DELETE /api/onboarding/gitlab/approvals/{approval}`. 409 `approval_over` when nobody approved yet, or the approval ran out or was withdrawn; 409 `gitlab_flow_refused` when GitLab refuses the account: the person is no Maintainer, or GitLab is older than 18.11; 503 `ploeg_step_unavailable` while the pinned Ploeg does not serve it.'
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [repository]
+              properties:
+                repository: { type: string, maxLength: 512, description: 'Its path in GitLab, such as `acme/shop`.' }
+      responses:
+        '201':
+          description: '`{repository, connection, account, moved, reads, unread}`; never a token.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [repository, connection, account, moved, reads, unread]
+                properties:
+                  repository: { type: string }
+                  connection: { type: string, description: 'The Ploeg connection of this repository.' }
+                  account: { type: [string, 'null'], description: 'The GitLab account agents work as there.' }
+                  moved: { type: boolean, description: 'Whether agents worked there through another connection until now.' }
+                  reads: { type: array, items: { type: string }, description: 'The other private repositories its CI uses, which the account may read.' }
+                  unread: { type: array, items: { type: string }, description: 'The ones it may not read, so that a person starts that CI in GitLab.' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/onboarding/gitlab/approvals/{approval}/connections:
     parameters:
       - { name: approval, in: path, required: true, example: 3q2-7wEjRWeJq83vEjRWeJq8, schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,64}$' } }
@@ -6294,7 +7398,7 @@ paths:
       tags: [Ploeg]
       operationId: removeGitlabProject
       summary: 'Remove a GitLab project people added from the screen'
-      description: 'Ploeg''s `DELETE /api/v1/operator/targets/{key}` (Ploeg ADR-0193), then Unfold removes the stored repository, audited as deleted. `repository` is its `id` in the page''s `repositories`. One Ploeg no longer holds is forgotten. Nothing changes at the forge. 409 `repository_in_use` while a List still sends tasks there, 404 `repository_not_found` for one that was not added through this forge, 404 `repositories_off` without the `repositories.stored` flag, 403 for someone who does not manage the Tenant.'
+      description: 'Ploeg''s `DELETE /api/v1/operator/targets/{key}` (Ploeg ADR-0193), then Unfold removes the stored repository, audited as deleted. `repository` is its `id` in the page''s `repositories`. One Ploeg no longer holds is forgotten. Nothing changes at the forge. 409 `repository_in_use` while a List still sends tasks there, 404 `repository_not_found` for one that was not added through this forge, 403 for someone who does not manage the Tenant.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -6790,7 +7894,6 @@ paths:
                       target: { type: object }
                       style: { type: object }
                       state: { type: string }
-                      rarity: { type: [object, 'null'] }
                       finish: { type: string }
                       grade: { type: [object, 'null'] }
                       condition: {}
@@ -8155,246 +9258,6 @@ paths:
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
-  /api/ploeg/work-items/{workItemId}/client-sign-off:
-    parameters:
-      - $ref: '#/components/parameters/WorkItemId'
-    get:
-      tags: [Ploeg]
-      operationId: getClientSignOff
-      summary: 'The Client Sign-offs of the Work Item''s newest open pull request'
-      description: '503 `facts_unavailable` without a connected Ploeg.'
-      x-unfold-role: viewer
-      x-unfold-requires: [connected-ploeg]
-      responses:
-        '200':
-          description: '`{workItemId, team, pullRequest, current, history, scope}`'
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  workItemId: { type: string }
-                  team: { type: string }
-                  pullRequest: { type: object, properties: { number: { type: integer }, url: { type: string }, headSha: { type: string } } }
-                  current: {}
-                  history: { type: array, items: {} }
-                  scope:
-                    type: object
-                    properties:
-                      rule: { type: string }
-                      covered: { type: array }
-                      excluded: { type: array }
-                      truncated: { type: boolean }
-                      missing: { type: boolean }
-                      wholeChange: { type: boolean }
-                      exclusions: { type: object }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '502': { $ref: '#/components/responses/BadGateway' }
-        '503': { $ref: '#/components/responses/ServiceUnavailable' }
-    post:
-      tags: [Ploeg]
-      operationId: recordClientSignOff
-      summary: 'Record a Client Sign-off bound to the head commit'
-      description: '`note` is required for `needs_changes`; another head than `headSha` answers 409.'
-      x-unfold-role: viewer
-      x-unfold-requires: [connected-ploeg]
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [answer, headSha]
-              properties:
-                answer: { type: string, enum: [looks_good, needs_changes] }
-                note: { type: string, maxLength: 2000 }
-                headSha: { type: string }
-      responses:
-        '201':
-          description: '`{id, workItemId, client, pullRequest, headSha, answer, note, scope, person, recordedAt, state, dismissedBy, endedAt, endedBy}`'
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  id: { type: string }
-                  workItemId: { type: string }
-                  client: { type: string }
-                  pullRequest:
-                    type: object
-                    properties:
-                      id: { type: string }
-                      forge: { type: string }
-                      owner: { type: string }
-                      repo: { type: string }
-                      number: { type: integer }
-                  headSha: { type: string }
-                  answer: { type: string }
-                  note: { type: string }
-                  scope:
-                    type: object
-                    properties:
-                      rule: { type: string }
-                      covered: { type: array }
-                      excluded: { type: array }
-                      truncated: { type: boolean }
-                      missing: { type: boolean }
-                      wholeChange: { type: boolean }
-                      exclusions: { type: object }
-                  person:
-                    type: object
-                    properties:
-                      id: { type: string }
-                      name: { type: string }
-                      role: { type: string }
-                      attribution: { type: string }
-                      onBehalfOfClient: { type: boolean }
-                  recordedAt: { type: string }
-                  state: { type: string }
-                  dismissedBy: {}
-                  endedAt: {}
-                  endedBy: {}
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-        '502': { $ref: '#/components/responses/BadGateway' }
-        '503': { $ref: '#/components/responses/ServiceUnavailable' }
-  /api/ploeg/work-items/{workItemId}/client-sign-off/withdraw:
-    parameters:
-      - $ref: '#/components/parameters/WorkItemId'
-    post:
-      tags: [Ploeg]
-      operationId: withdrawClientSignOff
-      summary: 'Withdraw the current Client Sign-off'
-      description: '409 `no_current_sign_off`.'
-      x-unfold-role: viewer
-      x-unfold-requires: [connected-ploeg]
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody: { $ref: '#/components/requestBodies/Empty' }
-      responses:
-        '200':
-          description: '`{id, workItemId, client, pullRequest, headSha, answer, note, scope, person, recordedAt, state, dismissedBy, endedAt, endedBy}`'
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  id: { type: string }
-                  workItemId: { type: string }
-                  client: { type: string }
-                  pullRequest:
-                    type: object
-                    properties:
-                      id: { type: string }
-                      forge: { type: string }
-                      owner: { type: string }
-                      repo: { type: string }
-                      number: { type: integer }
-                  headSha: { type: string }
-                  answer: { type: string }
-                  note: { type: string }
-                  scope:
-                    type: object
-                    properties:
-                      rule: { type: string }
-                      covered: { type: array }
-                      excluded: { type: array }
-                      truncated: { type: boolean }
-                      missing: { type: boolean }
-                      wholeChange: { type: boolean }
-                      exclusions: { type: object }
-                  person:
-                    type: object
-                    properties:
-                      id: { type: string }
-                      name: { type: string }
-                      role: { type: string }
-                      attribution: { type: string }
-                      onBehalfOfClient: { type: boolean }
-                  recordedAt: { type: string }
-                  state: { type: string }
-                  dismissedBy: {}
-                  endedAt: { type: string }
-                  endedBy: { type: string }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-        '502': { $ref: '#/components/responses/BadGateway' }
-        '503': { $ref: '#/components/responses/ServiceUnavailable' }
-  /api/client-sign-off/exclusions:
-    get:
-      tags: [Ploeg]
-      operationId: listSignOffExclusions
-      summary: 'The exclusion globs per repository'
-      x-unfold-role: viewer
-      x-unfold-requires: [connected-ploeg]
-      responses:
-        '200':
-          description: '`{exclusions}`'
-          content:
-            application/json:
-              schema: { type: object, properties: { exclusions: { type: array, items: { type: object } } } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '503': { $ref: '#/components/responses/ServiceUnavailable' }
-    put:
-      tags: [Ploeg]
-      operationId: setSignOffExclusions
-      summary: 'Set the exclusion globs for one repository'
-      description: '400 `sign_off_repository` unless `repository` is `owner/name`.'
-      x-unfold-role: admin
-      x-unfold-requires: [connected-ploeg]
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [repository]
-              properties:
-                repository: { type: string, maxLength: 300 }
-                exclude: { type: array, maxItems: 100, items: { type: string, maxLength: 200 } }
-                keep: { type: array, maxItems: 100, items: { type: string, maxLength: 200 } }
-                repositoryFile: { type: boolean }
-      responses:
-        '200':
-          description: '`{client, repository, exclude, keep, repositoryFile, updatedAt, updatedBy}`'
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  client: { type: string }
-                  repository: { type: string }
-                  exclude: { type: array, items: { type: string } }
-                  keep: { type: array, items: {} }
-                  repositoryFile: { type: boolean }
-                  updatedAt: { type: string }
-                  updatedBy: { type: string }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-        '503': { $ref: '#/components/responses/ServiceUnavailable' }
-
   /api/me/usage:
     get:
       tags: [Usage]
@@ -9239,7 +10102,6 @@ paths:
       tags: [Notifications]
       operationId: getNotifications
       summary: 'The person''s notification choices, channels and recent notices'
-      description: 'While the `notifications.push` flag is off for the person it answers `{enabled: false, demo}`; otherwise the view.'
       x-unfold-role: viewer
       responses:
         '200': { $ref: '#/components/responses/NotificationsView' }
@@ -9448,7 +10310,7 @@ paths:
       tags: [Notifications]
       operationId: linkSlackAccount
       summary: 'Ask a Slack account to link to the person'
-      description: 'Finds the Slack account with `users.lookupByEmail`, opens a direct message with `conversations.open` and posts a Link to Unfold button there; the link exists only once that Slack account presses it, within 15 minutes. 400 `slack_email`; 404 `slack_user_not_found`, or `not_found` while `notifications.push` or `notifications.slack` is off for the person; 403 `slack_workspace`; 409 `notify_unavailable`, `slack_user_linked` (linked to someone else) or `slack_failed`; 429 `slack_link_wait` within a minute of the last request.'
+      description: 'Finds the Slack account with `users.lookupByEmail`, opens a direct message with `conversations.open` and posts a Link to Unfold button there; the link exists only once that Slack account presses it, within 15 minutes. 400 `slack_email`; 404 `slack_user_not_found`; 403 `slack_workspace`; 409 `notify_unavailable`, `slack_user_linked` (linked to someone else) or `slack_failed`; 429 `slack_link_wait` within a minute of the last request.'
       x-unfold-role: viewer
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -9475,58 +10337,7 @@ paths:
       tags: [Notifications]
       operationId: unlinkSlackAccount
       summary: 'Unlink the person''s Slack account'
-      description: 'Deletes the link, the direct-message target and any waiting link request. 404 `not_found` while `notifications.push` or `notifications.slack` is off for the person.'
-      x-unfold-role: viewer
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      responses:
-        '200': { $ref: '#/components/responses/NotificationsView' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/me/notifications/channels/teams/webhooks:
-    post:
-      tags: [Notifications]
-      operationId: addTeamsWebhook
-      summary: 'Add a Microsoft Teams workflow webhook'
-      description: 'The URL must be HTTPS on a host ending in one of `notifications.teams.allowedHosts` (400 `teams_webhook`). The view shows only its host and label, never the URL. A person keeps at most 5, the oldest goes first. 409 `notify_unavailable` when Teams is not configured; 404 `not_found` while `notifications.push` or `notifications.teams` is off for the person.'
-      x-unfold-role: viewer
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [url]
-              properties:
-                url: { type: string, format: uri }
-                label: { type: string, maxLength: 60 }
-      responses:
-        '201': { $ref: '#/components/responses/NotificationsView' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/me/notifications/channels/teams/webhooks/{teamsWebhookId}:
-    parameters:
-      - name: teamsWebhookId
-        in: path
-        required: true
-        schema: { type: string }
-        example: 7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f
-    delete:
-      tags: [Notifications]
-      operationId: removeTeamsWebhook
-      summary: 'Remove one of the person''s Teams workflow webhooks'
-      description: '404 `not_found` for a webhook that is not the person''s, or while a flag is off for the person.'
+      description: 'Deletes the link, the direct-message target and any waiting link request.'
       x-unfold-role: viewer
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -9583,7 +10394,7 @@ paths:
       tags: [Billing]
       operationId: getBilling
       summary: 'Billing per accepted Work Item: exporter, owners, mappings and the newest lines'
-      description: 'Administrators only; while `tenancy.enforce` is on, only the Tenants they reach. `owners` carries each Tenant''s `billing.export` flag value. The demo answers `{demo: true}`.'
+      description: 'Administrators only; while `tenancy.enforce` is on, only the Tenants they reach. The demo answers `{demo: true}`.'
       x-unfold-role: admin
       responses:
         '200':
@@ -9739,7 +10550,7 @@ paths:
       tags: [Billing]
       operationId: syncBilling
       summary: 'Add lines for newly accepted Work Items and send what is due'
-      description: 'Reads 30 days of delivery facts and adds one line per Work Item accepted (`merged`, `approved` or `silent`) on or after its mapping''s `since` while its Tenant''s `billing.export` flag is on. Unfold also runs it every `billing.syncMinutes`. 409 `billing_unconfigured` or `billing_demo`.'
+      description: 'Reads 30 days of delivery facts and adds one line per Work Item accepted (`merged`, `approved` or `silent`) on or after its mapping''s `since`. Unfold also runs it every `billing.syncMinutes`. 409 `billing_unconfigured` or `billing_demo`.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -9901,223 +10712,6 @@ paths:
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
-  /api/intake/{intakeSourceId}:
-    parameters:
-      - $ref: '#/components/parameters/IntakeSourceId'
-    post:
-      tags: [Request intake]
-      operationId: deliverIntakeRequest
-      summary: 'A sender delivers a Request'
-      description: |
-        Needs no sign-in, no `X-Unfold-Request` header and no same-origin check: the source's verifier proves the
-        delivery instead (`standard-webhooks`, `hub-signature-256`, `zendesk` or `token`). A webhook source takes
-        `application/json`, read through its template; an email source takes `message/rfc822` or an inbound-mail JSON
-        body. At most 5 MiB. Rate limited per sender address and per source before the signature is checked. The answer
-        never echoes the payload, and a delivery is not an Action Record. 404 for an unknown source, or while the
-        source's Tenant has the `intake.requests` flag off.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { type: object }
-          message/rfc822:
-            schema: { type: string }
-      responses:
-        '200':
-          description: '`{outcome: "threaded" | "duplicate", request}`, or `{replayed: true, outcome, request}` for a repeated `webhook-id`.'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/IntakeDelivery' }
-        '201':
-          description: '`{outcome: "created", request}`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/IntakeDelivery' }
-        '202':
-          description: '`{outcome: "ignored", reason, request: null}`'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/IntakeDelivery' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401':
-          description: '`signature_missing`, `signature_invalid` or `timestamp_outside_window`.'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '422':
-          description: '`intake_no_title`: the payload gives the Request no title.'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/intake/templates:
-    get:
-      tags: [Request intake]
-      operationId: listIntakeTemplates
-      summary: 'The intake templates and verifiers'
-      description: '404 `intake_off` while the `intake.requests` flag is off for the caller.'
-      x-unfold-role: viewer
-      responses:
-        '200':
-          description: '`{templates, verifiers}`: each template `{id, name, verifier, check, docs, notes, mapping, senderBody}`, each verifier `{name, signed, generatesSecret}`.'
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  templates: { type: array, items: { type: object } }
-                  verifiers: { type: array, items: { type: object } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-  /api/intake/sources:
-    get:
-      tags: [Request intake]
-      operationId: listIntakeSources
-      summary: 'The intake sources the caller administers'
-      description: 'Never a secret. Empty for anyone but an administrator; while `tenancy.enforce` is on, only the sources of Tenants the caller is an Admin of. 404 `intake_off` while the flag is off for the caller.'
-      x-unfold-role: viewer
-      responses:
-        '200':
-          description: '`{sources}`'
-          content:
-            application/json:
-              schema: { type: object, properties: { sources: { type: array, items: { $ref: '#/components/schemas/IntakeSource' } } } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-    post:
-      tags: [Request intake]
-      operationId: createIntakeSource
-      summary: 'Add an intake source'
-      description: 'Without `secret`, Unfold makes one and answers it this once; with one, `secret` is null. A webhook names a registered `template` or `custom` with a `mapping` (400 `intake_mapping`). 400 `intake_source` or `intake_secret`, 403 for a Tenant the caller is not an Admin of while tenancy is enforced, 409 `intake_source_exists`, 404 `intake_off` while the flag is off for the caller.'
-      x-unfold-role: admin
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [id, tenant]
-              properties:
-                id: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,62}$' }
-                name: { type: string }
-                kind: { type: string, enum: [webhook, email], default: webhook }
-                tenant: { type: string }
-                client: { type: [string, 'null'] }
-                template: { type: string }
-                mapping: { type: object }
-                verifier: { type: string }
-                secret: { type: string }
-                address: { type: string }
-                senders: { type: array, items: { type: string } }
-                rateLimit: { type: object }
-      responses:
-        '201': { $ref: '#/components/responses/IntakeSourceWithSecret' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/intake/sources/{intakeSourceId}:
-    parameters:
-      - $ref: '#/components/parameters/IntakeSourceId'
-    delete:
-      tags: [Request intake]
-      operationId: removeIntakeSource
-      summary: 'Remove an intake source'
-      description: 'Deliveries to it answer 404 from then on; its Requests stay. 404 `not_found` for a source the caller does not administer, `intake_off` while the flag is off for the caller.'
-      x-unfold-role: admin
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      responses:
-        '200':
-          description: '`{removed}`'
-          content:
-            application/json:
-              schema: { type: object, properties: { removed: { type: string } } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/intake/sources/{intakeSourceId}/secret:
-    parameters:
-      - $ref: '#/components/parameters/IntakeSourceId'
-    post:
-      tags: [Request intake]
-      operationId: replaceIntakeSourceSecret
-      summary: 'Replace a source''s secret'
-      description: 'Without `secret`, Unfold makes one and answers it this once. The old secret stops working at once. 400 `intake_secret`, 404 `not_found` or `intake_off`.'
-      x-unfold-role: admin
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { type: object, properties: { secret: { type: string } } }
-      responses:
-        '200': { $ref: '#/components/responses/IntakeSourceWithSecret' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/intake/requests:
-    get:
-      tags: [Request intake]
-      operationId: listIntakeRequests
-      summary: 'The Requests the caller reaches, newest change first'
-      description: 'While tenancy is enforced a person reaches the Requests of their Tenants, and a Client user those of their Client. 404 `intake_off` while the flag is off for the caller.'
-      x-unfold-role: viewer
-      parameters:
-        - { name: source, in: query, required: false, schema: { type: string } }
-        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
-        - { name: before, in: query, required: false, description: 'The `updatedAt` of the last Request read.', schema: { type: string, format: date-time } }
-      responses:
-        '200':
-          description: '`{requests}`'
-          content:
-            application/json:
-              schema: { type: object, properties: { requests: { type: array, items: { $ref: '#/components/schemas/IntakeRequest' } } } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-  /api/intake/requests/{intakeRequestId}:
-    parameters:
-      - name: intakeRequestId
-        in: path
-        required: true
-        schema: { type: string }
-        example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
-    get:
-      tags: [Request intake]
-      operationId: getIntakeRequest
-      summary: 'One Request'
-      description: '404 `not_found` for a Request the caller does not reach, `intake_off` while the flag is off for the caller.'
-      x-unfold-role: viewer
-      responses:
-        '200':
-          description: '`{request}`'
-          content:
-            application/json:
-              schema: { type: object, properties: { request: { $ref: '#/components/schemas/IntakeRequest' } } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-
   /api/admin/audit:
     get:
       tags: [Administration]
@@ -10127,8 +10721,7 @@ paths:
         One OCSF 1.9.0 event per line, oldest first, after sequence `cursor` and from ISO time `since`. Needs an Admin
         membership of the Tenant asked for, or, while `tenancy.enforce` is off, an administrator without any Tenant
         membership; `tenant` may be left out by someone who administers exactly one Tenant
-        (400 `audit_tenant` otherwise, 403 `audit_tenant_forbidden`). 404 `audit_export_off` while the Tenant's
-        `audit.export` flag is off; 400 `audit_since`, `audit_cursor` or `audit_limit`. Each read is itself recorded.
+        (400 `audit_tenant` otherwise, 403 `audit_tenant_forbidden`). 400 `audit_since`, `audit_cursor` or `audit_limit`. Each read is itself recorded.
       x-unfold-role: admin
       parameters:
         - { name: tenant, in: query, required: false, schema: { type: string } }
@@ -10155,7 +10748,7 @@ paths:
       tags: [Administration]
       operationId: verifyAuditChain
       summary: 'Check a Tenant''s audit hash chain and its signed checkpoints'
-      description: 'Checked from the chain''s newest retention anchor, whatever the `audit.export` flag says, and against the newest signed checkpoint (every one with `checkpoints=all`) when a checkpoint signer or bucket is configured. The Tenant rules of `GET /api/admin/audit` apply.'
+      description: 'Checked from the chain''s newest retention anchor, and against the newest signed checkpoint (every one with `checkpoints=all`) when a checkpoint signer or bucket is configured. The Tenant rules of `GET /api/admin/audit` apply.'
       x-unfold-role: admin
       parameters:
         - { name: tenant, in: query, required: false, schema: { type: string } }
@@ -10271,7 +10864,6 @@ paths:
       tags: [Administration]
       operationId: listWebhooks
       summary: 'The webhook subscriptions, the Tenants the caller administers and the published event types'
-      description: '`tenants` carries each Tenant''s `events.webhooks` flag value.'
       x-unfold-role: admin
       responses:
         '200':
@@ -10282,7 +10874,7 @@ paths:
                 type: object
                 properties:
                   demo: { type: boolean }
-                  tenants: { type: array, items: { type: object, properties: { tenant: { type: string }, enabled: { type: boolean } } } }
+                  tenants: { type: array, items: { type: object, properties: { tenant: { type: string } } } }
                   eventTypes: { type: array, items: { type: object, properties: { type: { type: string }, title: { type: string }, summary: { type: string } } } }
                   allowedPrivateTargets: { type: array, items: { type: string } }
                   subscriptions: { type: array, items: { $ref: '#/components/schemas/WebhookSubscription' } }
@@ -10297,8 +10889,8 @@ paths:
         `webhook_types`). `tenant` defaults to `default`; a `client` limits the subscription to that Client's events
         (400 `webhook_scope`). `url` must be `https` and resolve only to public addresses unless
         `outboundEvents.allowedPrivateTargets` names it: 400 `webhook_url`, `webhook_url_scheme`,
-        `webhook_target_private` or `webhook_target_unresolved`. 409 `webhooks_off` while the Tenant's flag is off,
-        409 `webhook_limit` beyond 100 subscriptions.
+        `webhook_target_private` or `webhook_target_unresolved`. 409
+        `webhook_limit` beyond 100 subscriptions.
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -10493,7 +11085,7 @@ paths:
       tags: [Administration]
       operationId: listTenantExports
       summary: 'The exports the caller started, newest first'
-      description: 'A browser session only (403 `browser_only`); 403 `tenant_export_off` while the `tenant.export` flag is off.'
+      description: 'A browser session only (403 `browser_only`).'
       x-unfold-role: admin
       security:
         - sessionCookie: []
@@ -10513,7 +11105,7 @@ paths:
         Answers at once with the running export. `tenant` defaults to `default`; `confirm` must repeat it (400
         `tenant_export_confirm`). While `tenancy.enforce` is off only `default` exists, and while it is on the caller
         needs an Admin membership of the Tenant (404 `tenant_not_found` otherwise). 409 `tenant_export_running` while
-        another export runs. A browser session only (403 `browser_only`); 403 `tenant_export_off` while the flag is off.
+        another export runs. A browser session only (403 `browser_only`).
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -10735,7 +11327,7 @@ paths:
       operationId: getScimProvisioning
       summary: 'SCIM provisioning of each Tenant the caller administers'
       description: |
-        Each Tenant's `identity.scim` flag value, who issued its SCIM token and when (never the token), and its group
+        Who issued each Tenant's SCIM token and when (never the token), and its group
         mappings. While `tenancy.enforce` is off only `default` is listed; while it is on, each Tenant the caller is an
         Admin of. A browser session only (403 `browser_only`).
       x-unfold-role: admin
@@ -10759,7 +11351,6 @@ paths:
                       type: object
                       properties:
                         tenant: { type: string }
-                        enabled: { type: boolean }
                         token: { type: [object, 'null'], properties: { issuedAt: { type: string, format: date-time }, issuedBy: { type: string } } }
                         mappings: { type: array, items: { $ref: '#/components/schemas/ScimGroupMapping' } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -10974,6 +11565,48 @@ components:
       required: true
       schema: { type: string, pattern: '^[a-zA-Z0-9_-]+$' }
       example: 6b1f0c2e-5d4a-4c3b-9a8e-7f6d5c4b3a21
+    RefinementQuestionId:
+      name: questionId
+      in: path
+      required: true
+      schema: { type: string, pattern: '^q-[0-9]+$' }
+      example: q-1
+    RefinementEntryId:
+      name: entryId
+      in: path
+      required: true
+      schema: { type: string, pattern: '^x-[0-9]+$' }
+      example: x-1
+    RefinementEpicId:
+      name: epicId
+      in: path
+      required: true
+      schema: { type: string, pattern: '^e-[0-9]+$' }
+      example: e-1
+    RefinementWishId:
+      name: wishId
+      in: path
+      required: true
+      schema: { type: string, pattern: '^w-[0-9]+$' }
+      example: w-1
+    RefinementStoryId:
+      name: storyId
+      in: path
+      required: true
+      schema: { type: string, pattern: '^st-[0-9]+$' }
+      example: st-1
+    RefinementId:
+      name: refinementId
+      in: path
+      required: true
+      schema: { type: string, pattern: '^rf-[0-9a-f]{12}$' }
+      example: rf-0123456789ab
+    EstimateTenant:
+      name: tenant
+      in: path
+      required: true
+      schema: { type: string }
+      example: default
     ClientProjectId:
       name: clientProjectId
       in: path
@@ -11016,7 +11649,7 @@ components:
       in: path
       required: true
       schema: { type: string, pattern: '^[a-z][a-z0-9.-]{2,100}$' }
-      example: now.loop
+      example: now.clear-page
     LinkProvider:
       name: provider
       in: path
@@ -11106,12 +11739,6 @@ components:
       required: true
       schema: { type: string, pattern: '^[0-9a-f-]{36}$' }
       example: 2f1c7e0a-8b3d-4c5e-9f6a-1b2c3d4e5f60
-    IntakeSourceId:
-      name: intakeSourceId
-      in: path
-      required: true
-      schema: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,62}$' }
-      example: support-desk
     SubscriptionId:
       name: subscriptionId
       in: path
@@ -11334,7 +11961,7 @@ components:
         baseBranch: { type: string }
         tenant: { type: string }
         integrationAccount: { type: string }
-        state: { type: string, enum: [active, shadowed, off] }
+        state: { type: string, enum: [active, shadowed] }
         manage: { type: boolean, description: 'Whether the caller may change or remove it.' }
         grants:
           type: array
@@ -11392,7 +12019,7 @@ components:
     ClientProject:
       type: object
       description: 'A grouping inside one Client, or inside the Tenant''s own work when it has no Client (system ADR-0048), with what the work started from it gets.'
-      required: [id, tenant, slug, name, isDefault, goal, brief, targets, team, budgetUsd, files, createdAt, createdBy, updatedAt, updatedBy]
+      required: [id, tenant, slug, name, isDefault, goal, brief, targets, team, budgetUsd, delivery, files, createdAt, createdBy, updatedAt, updatedBy]
       properties:
         id: { type: string }
         tenant: { type: string }
@@ -11405,6 +12032,11 @@ components:
         targets: { type: array, items: { type: string }, description: 'The keys of the Work Targets the project is meant for; empty means any. They grant nothing.' }
         team: { type: string, description: 'The Team the Start work form suggests, or empty.' }
         budgetUsd: { type: [number, 'null'], description: 'The most one attempt may spend, or null. It only lowers what Ploeg allows.' }
+        delivery:
+          description: 'How its pull requests show their work, or null when the project leaves that to the agents.'
+          oneOf:
+            - { $ref: '#/components/schemas/ClientProjectDelivery' }
+            - { type: 'null' }
         files:
           type: array
           items:
@@ -11430,6 +12062,28 @@ components:
         targets: { type: [array, 'null'], maxItems: 20, items: { type: string } }
         team: { type: [string, 'null'], maxLength: 128 }
         budgetUsd: { type: [number, 'null'], minimum: 0.01, maximum: 10000 }
+        delivery:
+          oneOf:
+            - { $ref: '#/components/schemas/ClientProjectDelivery' }
+            - { type: 'null' }
+    ClientProjectDelivery:
+      type: object
+      description: 'How the pull requests of work started from a project show their work.'
+      additionalProperties: false
+      required: [proof, choices]
+      properties:
+        proof:
+          type: object
+          description: 'The proof for each kind of work.'
+          additionalProperties: false
+          required: [behaviour, looks, bug, other]
+          properties:
+            behaviour: { $ref: '#/components/schemas/ClientProjectProof' }
+            looks: { $ref: '#/components/schemas/ClientProjectProof' }
+            bug: { $ref: '#/components/schemas/ClientProjectProof' }
+            other: { $ref: '#/components/schemas/ClientProjectProof' }
+        choices: { type: boolean, description: 'Whether each pull request names what the agent decided and what could go wrong.' }
+    ClientProjectProof: { type: string, enum: [film, pictures, tests, none] }
     ClientProjectAnswer:
       type: object
       required: [project]
@@ -11461,7 +12115,7 @@ components:
         name: { type: string }
         href: { type: [string, 'null'], description: 'The page that connects it, or null when this person or this installation cannot.' }
         state: { type: string, enum: [works, waiting, broken, unknown, absent] }
-        accounts: { type: array, description: 'The accounts that work now; empty for whoever may add nothing from them.', items: { type: object, required: [id, account], properties: { id: { type: string }, account: { type: string } } } }
+        accounts: { type: array, description: 'The accounts that work now; empty for whoever may add nothing from them.', items: { type: object, required: [id, account], properties: { id: { type: string }, account: { type: string }, repository: { type: string, description: 'The one repository the account was made for, when it reaches no other.' } } } }
         lost: { type: array, items: { type: string }, description: 'The accounts that need a repair next to those that work.' }
         you: { $ref: '#/components/schemas/OwnStanding' }
     OwnStanding:
@@ -11544,7 +12198,7 @@ components:
           type: array
           items:
             type: object
-            required: [key, name, forge, state, reason, pullRequestUrl, workItemId]
+            required: [key, name, forge, state, reason, pullRequestUrl, workItemId, sessionLinks]
             properties:
               key: { type: string }
               name: { type: string }
@@ -11553,6 +12207,7 @@ components:
               reason: { type: string }
               pullRequestUrl: { type: string, description: 'The pull request that adds AGENTS.md while it waits for a person, or empty.' }
               workItemId: { type: string }
+              sessionLinks: { type: [boolean, 'null'], description: 'Whether the commits and pull requests of Linked Sessions there name their page in Unfold; null for a repository of the server configuration, where `repositories[].sessionLinks` says it.' }
         lists:
           type: array
           items:
@@ -11569,6 +12224,508 @@ components:
               text: { type: string }
               action: { type: [object, 'null'], additionalProperties: true }
         team: { oneOf: [{ $ref: '#/components/schemas/ProjectTeam' }, { type: 'null' }] }
+    EstimateRange:
+      type: object
+      required: [low, expected, high]
+      properties: { low: { type: number }, expected: { type: number }, high: { type: number } }
+    EstimateSpread:
+      type: object
+      description: 'Standard deviations of the logarithm of spent over expected hours: what a project has in common, and what each Story adds.'
+      required: [shared, perStory]
+      properties: { shared: { type: number, minimum: 0 }, perStory: { type: number, minimum: 0 }, ratio: { type: number, exclusiveMinimum: 0 } }
+    EstimateProof:
+      type: object
+      description: 'How each way of estimating did on finished work it had not seen: groups tried, groups that ended inside the range, and the middle error as a share.'
+      required: [byHistory, byPerson]
+      properties:
+        byHistory: { type: object, required: [tries, inside, middleError], properties: { tries: { type: number }, inside: { type: number }, middleError: { type: number }, ratios: { type: array, items: { type: number }, description: 'Per group, what it took over what was expected.' } } }
+        byPerson: { type: object, required: [tries, inside, middleError], properties: { tries: { type: number }, inside: { type: number }, middleError: { type: number }, ratios: { type: array, items: { type: number }, description: 'Per group, what it took over what was expected.' } } }
+    EstimatePace:
+      type: [object, 'null']
+      description: 'The building hours a week earlier projects got, with the spread between them as a standard deviation of the logarithm.'
+      required: [hoursPerWeek, spread, projects]
+      properties: { hoursPerWeek: { type: number, exclusiveMinimum: 0 }, spread: { type: number, minimum: 0 }, projects: { type: number } }
+    EstimateCalibration:
+      type: object
+      required: [measuredAt, pieces, kinds, sizes, byHistory, byPerson, perCriterion, surcharges, comparables]
+      properties:
+        measuredAt: { type: string }
+        pieces: { type: number }
+        kinds: { type: object, description: 'Hours per Story kind.', additionalProperties: { type: object, required: [hours, pieces], properties: { hours: { type: number }, pieces: { type: number } } } }
+        sizes: { type: object, description: 'What small, normal and large do to those hours.', additionalProperties: { type: object, required: [times, pieces], properties: { times: { type: number }, pieces: { type: number } } } }
+        byHistory: { $ref: '#/components/schemas/EstimateSpread' }
+        byPerson: { $ref: '#/components/schemas/EstimateSpread' }
+        perCriterion: { type: [object, 'null'], required: [hours, pieces], properties: { hours: { type: number }, pieces: { type: number } } }
+        surcharges: { type: array, items: { type: object, required: [name, share, spread], properties: { name: { type: string }, share: { type: number }, spread: { type: number } } } }
+        comparables: { type: array, items: { $ref: '#/components/schemas/EstimateComparable' } }
+    EstimateComparable:
+      type: object
+      required: [title, kind, estimated, spent]
+      properties: { title: { type: string }, kind: { type: string }, estimated: { type: number }, spent: { type: number } }
+    EstimateFixedHours:
+      type: array
+      maxItems: 20
+      items: { type: object, required: [name, hours], properties: { name: { type: string }, hours: { type: number } } }
+    EstimatePosts:
+      type: array
+      maxItems: 20
+      description: 'Amounts the agency always asks beside the work, such as hosting. Empty shows nothing.'
+      items: { type: object, required: [name, cents], properties: { name: { type: string, maxLength: 120 }, cents: { type: integer, minimum: 1 } } }
+    EstimateRules:
+      type: object
+      required: [calibration, proof, rateCents, roundToCents, fixed, once, monthly, sprintWeeks, from, excludes, changedBy, changedAt]
+      properties:
+        pace: { $ref: '#/components/schemas/EstimatePace' }
+        calibration: { $ref: '#/components/schemas/EstimateCalibration' }
+        proof: { anyOf: [{ $ref: '#/components/schemas/EstimateProof' }, { type: 'null' }] }
+        rateCents: { type: integer }
+        roundToCents: { type: integer }
+        fixed: { $ref: '#/components/schemas/EstimateFixedHours' }
+        once: { $ref: '#/components/schemas/EstimatePosts' }
+        monthly: { $ref: '#/components/schemas/EstimatePosts' }
+        sprintWeeks: { type: [integer, 'null'] }
+        from: { type: string }
+        excludes: { type: array, items: { type: string } }
+        contract: { anyOf: [{ $ref: '#/components/schemas/EstimateContractPlace' }, { type: 'null' }] }
+        changedBy: { type: string }
+        changedAt: { type: string, format: date-time }
+    EstimateRulesInput:
+      type: object
+      properties:
+        work: { type: array, items: { type: object, required: [title, kind, group, startedAt, estimated, spent], properties: { title: { type: string }, kind: { type: string }, size: { enum: [small, normal, large, null] }, group: { type: string, description: 'Such as the client. Every group is estimated from the others.' }, startedAt: { type: string }, finishedAt: { type: [string, 'null'], description: 'With this on enough pieces, Unfold measures the building hours a week earlier projects got.' }, estimated: { type: number }, spent: { type: number } } } }
+        calibration: { $ref: '#/components/schemas/EstimateCalibration' }
+        proof: { $ref: '#/components/schemas/EstimateProof' }
+        pace: { $ref: '#/components/schemas/EstimatePace' }
+        rateCents: { type: integer, minimum: 1 }
+        roundToCents: { type: integer, minimum: 1 }
+        fixed: { $ref: '#/components/schemas/EstimateFixedHours' }
+        once: { $ref: '#/components/schemas/EstimatePosts' }
+        monthly: { $ref: '#/components/schemas/EstimatePosts' }
+        sprintWeeks: { type: [integer, 'null'], minimum: 1, maximum: 8 }
+        from: { type: string, maxLength: 120, description: 'What the agency calls itself on the document for the client.' }
+        excludes: { type: array, maxItems: 40, items: { type: string } }
+        contract: { anyOf: [{ $ref: '#/components/schemas/EstimateContractPlace' }, { type: 'null' }], description: 'Null takes it away.' }
+    EstimateChoicesInput:
+      type: object
+      properties:
+        given: { type: object, description: 'Hours per Story, or null to take them back.', additionalProperties: { type: [number, 'null'] } }
+        dropped: { type: array, description: 'Every Story left out of the amount.', items: { type: string } }
+        budgetCents: { type: [integer, 'null'] }
+        rateCents: { type: [integer, 'null'] }
+        excludes: { type: [array, 'null'], maxItems: 40, items: { type: string } }
+        yearlyWorthCents: { type: [integer, 'null'], description: 'What the client said it is worth to them per year.' }
+        hoursPerWeek: { type: [number, 'null'], description: 'The building hours a week the agency can give it. Null follows earlier projects.' }
+        startOn: { type: [string, 'null'], format: date }
+        deadlineOn: { type: [string, 'null'], format: date }
+        laterPrices: { type: boolean, description: 'Whether the client reads what a wish that was left for later would cost. False until somebody chooses it.' }
+        offerAs: { enum: [amount, range, null], description: 'What the client gets. Null is one amount, and the range while too much is uncertain.' }
+    EstimateContractPlace:
+      type: object
+      description: 'Where the agency makes its contracts. The browser of whoever opens a contract fills in the address, each value encoded: `{client}`, `{name}`, `{amount}` in euros such as 36000.00, `{months}`, `{weeks}`, `{start}`, `{end}`, `{link}` back to the estimate, and `{scope}`, the text of the work as Markdown. `{scope}` only goes behind a `#`, so that it stays out of the logs of that system.'
+      required: [name, address]
+      properties:
+        name: { type: string, maxLength: 60 }
+        address: { type: string, maxLength: 2000, description: 'HTTPS, or HTTP on loopback, without credentials and with nothing to fill in before the path.' }
+    EstimateContractTerms:
+      type: object
+      description: 'What a contract says about the refinement. `work` changes as soon as the text of the work would say something else.'
+      required: [amountCents, weeks, startOn, endsOn, work]
+      properties:
+        amountCents: { type: integer }
+        weeks: { type: [integer, 'null'] }
+        startOn: { type: [string, 'null'], format: date }
+        endsOn: { type: [string, 'null'], format: date }
+        work: { type: string }
+    EstimateContract:
+      type: object
+      description: 'Where contracts are made, what a contract would say now, null while there is no single amount, and what the last one that was opened said, with what changed since. Unfold does not know whether it was signed.'
+      required: [place, terms, made]
+      properties:
+        place: { anyOf: [{ $ref: '#/components/schemas/EstimateContractPlace' }, { type: 'null' }] }
+        terms: { anyOf: [{ $ref: '#/components/schemas/EstimateContractTerms' }, { type: 'null' }] }
+        made: { type: [object, 'null'], required: [amountCents, weeks, startOn, endsOn, work, place, by, at, changed], properties: { amountCents: { type: integer }, weeks: { type: [integer, 'null'] }, startOn: { type: [string, 'null'] }, endsOn: { type: [string, 'null'] }, work: { type: string }, place: { type: string }, by: { type: string }, at: { type: string, format: date-time }, changed: { type: array, items: { enum: [amount, time, work] } } } }
+    EstimateOffer:
+      type: object
+      description: 'What the client sees. It carries no hours, rate or Story figures.'
+      required: [name, client, purpose, core, amountCents, includes, once, monthly, weeks, sprints, startOn, endsOn, parts, unseen, mostUnseen, later, postponed, excludes, assumes, open, systems, from]
+      properties:
+        name: { type: string }
+        client: { type: string }
+        weeks: { type: [integer, 'null'] }
+        startOn: { type: [string, 'null'], format: date }
+        endsOn: { type: [string, 'null'], format: date }
+        once: { $ref: '#/components/schemas/EstimatePosts' }
+        monthly: { $ref: '#/components/schemas/EstimatePosts' }
+        sprints: { type: [object, 'null'], description: 'The weeks as sprints, when the agency set how long one takes.', required: [count, weeks], properties: { count: { type: integer }, weeks: { type: integer } } }
+        systems: { type: array, description: 'The outside systems the client has to give access to.', items: { type: string } }
+        from: { type: string, description: 'Who makes the offer, as the agency calls itself. Empty when it is not set.' }
+        purpose: { type: string }
+        core: { type: array, description: 'What it has to do at least. Empty when a Story the goal cannot do without was left out.', items: { type: string } }
+        includes: { type: array, description: 'The work around the building that is in the amount.', items: { type: string } }
+        unseen: { type: array, description: 'What the client gets that no screen shows, one line for each part of the product, as the approved Stories name it.', items: { type: string } }
+        mostUnseen: { type: boolean, description: 'Whether work that no screen shows is more than half of it.' }
+        later: { type: array, deprecated: true, description: 'What was set aside for a later version or left out of the amount. `postponed` also says why.', items: { type: string } }
+        postponed: { type: array, description: 'What was set aside for a later version or left out of the amount, and why when somebody said so.', items: { type: object, required: [what, why], properties: { what: { type: string }, why: { type: string }, instead: { type: string, description: 'What the first version does do on this point. Absent when nobody said so.' }, cents: { type: integer, description: 'What a wish left for later would add to the amount. Only with `laterPrices`, and absent while part of it waits for an answer.' }, askedFor: { type: boolean, description: 'True for a wish of the client that was never among what was set aside. Absent otherwise.' } } } }
+        amountCents: { type: [object, 'null'], description: 'One amount when low and high are equal. Null while no Story is settled.', required: [low, high], properties: { low: { type: integer }, high: { type: integer } } }
+        parts: { type: array, items: { type: object, required: [title, outcome, from, to, screens, work], properties: { title: { type: string }, outcome: { type: string }, from: { type: [integer, 'null'] }, to: { type: [integer, 'null'] }, work: { type: array, description: 'What is made for it, by the titles of its Stories, without what has to be found out first. For a contract, which must not promise what the screens give.', items: { type: string } }, screens: { type: array, items: { type: object, required: [name, gives], properties: { name: { type: string }, gives: { type: array, items: { type: string } } } } } } } }
+        assumes: { type: array, items: { type: object, required: [ask, answer], properties: { ask: { type: string }, answer: { type: string } } } }
+        open: { type: array, items: { type: string } }
+        excludes: { type: array, items: { type: string } }
+    RefinementChanged:
+      type: object
+      required: [refinement]
+      properties:
+        refinement: { $ref: '#/components/schemas/Refinement' }
+    RefinementInput:
+      type: object
+      description: 'Only what is sent changes.'
+      properties:
+        name: { type: string, maxLength: 120 }
+        client: { type: string, maxLength: 120 }
+        language: { type: string, enum: [nl, en, de, fr, es] }
+        brief: { type: string, maxLength: 8000 }
+        projectId: { type: string }
+        tenant: { type: string, description: "Only when it is created without a project." }
+    RefinementEvidence:
+      type: object
+      description: 'Where something was found. `quote` holds words Unfold found in the file, or nothing.'
+      required: [path, quote]
+      properties:
+        path: { type: string }
+        quote: { type: string }
+    RefinementEpicInput:
+      type: object
+      properties:
+        title: { type: string, maxLength: 160 }
+        outcome: { type: string, maxLength: 600 }
+    RefinementStoryInput:
+      type: object
+      description: 'Only what is sent changes.'
+      properties:
+        epicId: { type: string }
+        title: { type: string }
+        role: { type: string }
+        want: { type: string }
+        soThat: { type: string }
+        value: { type: object, required: [outcome, basis], properties: { outcome: { type: string }, basis: { type: string, enum: [client, assumed] } } }
+        kind: { type: string, enum: [foundation, connection, sync, crud, logic, dashboard, external-write, infrastructure, research, engine] }
+        worth: { type: string, enum: [must, should, could] }
+        clarity: { type: string, enum: [clear, partly, unclear] }
+        size: { type: string, enum: [small, normal, large] }
+        acceptance: { type: array, items: { type: string } }
+        outOfScope: { type: array, items: { type: string } }
+        systems: { type: array, items: { type: string } }
+        covers: { type: array, items: { type: string } }
+        assumes: { type: array, items: { type: string } }
+        dependsOn: { type: array, items: { type: string } }
+        version: { type: integer }
+    RefinementTicket:
+      type: object
+      description: 'A Story that stands on a tracker. `version` is the version of the Story it was made from. An empty `id` means the tracker never answered, so the ticket may exist.'
+      required: [storyId, version, title, provider, project, id, url, at, by, waitsOn]
+      properties:
+        storyId: { type: string }
+        version: { type: integer }
+        title: { type: string }
+        provider: { type: string }
+        project: { type: string }
+        id: { type: string }
+        url: { type: string }
+        at: { type: string, format: date-time }
+        by: { type: string }
+        waitsOn: { type: array, description: 'The Stories whose tickets it waits on there.', items: { type: string } }
+    RefinementBoard:
+      type: object
+      description: 'The project that takes the Stories and what every ticket there starts with. `former` are tickets of Stories that an earlier division had.'
+      required: [provider, project, name, type, values, epicInTitle, tickets]
+      properties:
+        provider: { type: string }
+        project: { type: string }
+        name: { type: string }
+        type: { type: string }
+        values: { type: object, additionalProperties: { type: string } }
+        epicInTitle: { type: boolean }
+        tickets: { type: array, items: { $ref: '#/components/schemas/RefinementTicket' } }
+        former: { type: array, items: { $ref: '#/components/schemas/RefinementTicket' } }
+    RefinementBoardInput:
+      type: object
+      required: [provider, project, stories]
+      properties:
+        provider: { type: string, maxLength: 64 }
+        project: { type: string, maxLength: 64 }
+        type: { type: string, maxLength: 64, description: 'The id of a ticket type, or empty for an ordinary task.' }
+        values: { type: object, description: 'One option id per choice field, or `order` for a number field that takes the place in the build order.', additionalProperties: { type: string } }
+        epicInTitle: { type: boolean, default: true }
+        stories: { type: array, minItems: 1, items: { type: string } }
+    RefinementBoardView:
+      type: object
+      required: [providers, hours, shape]
+      properties:
+        providers: { type: array, items: { type: object, additionalProperties: true } }
+        hours: { type: object, additionalProperties: { type: number } }
+        shape:
+          anyOf:
+            - type: 'null'
+            - type: object
+              required: [name, path, archived, status, fields, types, elsewhere]
+              properties:
+                name: { type: string }
+                path: { type: array, items: { type: string } }
+                archived: { type: boolean }
+                status: { type: string }
+                fields: { type: array, items: { type: object, required: [id, name, kind, required, options], properties: { id: { type: string }, name: { type: string }, kind: { type: string, enum: [choice, number] }, required: { type: boolean }, options: { type: array, items: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } } } } } }
+                types: { type: array, items: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } } }
+                elsewhere: { type: array, description: 'Required fields a person fills in on the tracker.', items: { type: string } }
+    RefinementStory:
+      type: object
+      description: 'A proposed Work Item. `version` rises with every change to what it says.'
+      required: [id, epicId, title, role, want, soThat, value, kind, worth, clarity, size, acceptance, outOfScope, systems, covers, assumes, dependsOn, evidence, state, version, outdated, written, changedBy, approvedBy, workItemId]
+      properties:
+        id: { type: string }
+        epicId: { type: string }
+        title: { type: string }
+        role: { type: string }
+        want: { type: string }
+        soThat: { type: string }
+        value: { type: object, required: [outcome, basis], properties: { outcome: { type: string }, basis: { type: string, enum: [client, assumed] } } }
+        kind: { type: string, enum: [foundation, connection, sync, crud, logic, dashboard, external-write, infrastructure, research, engine] }
+        worth: { type: string, enum: [must, should, could] }
+        clarity: { type: string, enum: [clear, partly, unclear] }
+        size: { type: string, enum: [small, normal, large] }
+        acceptance: { type: array, items: { type: string } }
+        outOfScope: { type: array, items: { type: string } }
+        systems: { type: array, items: { type: string } }
+        covers: { type: array, items: { type: string } }
+        assumes: { type: array, items: { type: string } }
+        dependsOn: { type: array, items: { type: string } }
+        evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }
+        heldBy: { type: string, description: 'The question whose answer leaves this Story out of the first version. It is gone once somebody brings the Story back.' }
+        leftOutBy: { type: string, description: 'Who left this Story out. It is gone once somebody brings the Story back.' }
+        check: { type: object, description: 'What a checker made of this Story next to what the client said. It is absent when nothing was checked, and gone once the model writes the Story again.', required: [failed, changed], properties: { failed: { type: boolean, description: 'The check did not work, so the Story stands as it was written.' }, changed: { type: array, items: { type: object, required: [was, now, because], properties: { was: { type: string }, now: { type: string }, because: { type: string } } } } } }
+        fills: { type: array, description: 'Data this Story lets somebody fill in, because another Story counts on it and none did.', items: { type: object, required: [what, usedBy], properties: { what: { type: string }, usedBy: { type: string } } } }
+        state: { type: string, enum: [proposed, approved, left_out] }
+        lastApproved: { type: [object, 'null'], description: 'What a person approved before this Story was written again, or null for one that came out of splitting it. It is gone once somebody decides on the Story, and until then the Story counts in the amount.', required: [title, kind, size, acceptance], properties: { title: { type: string }, kind: { type: string }, size: { type: string }, acceptance: { type: array, items: { type: string } } } }
+        version: { type: integer }
+        outdated: { type: boolean }
+        written: { type: boolean }
+        changedBy: { type: string }
+        approvedBy: { type: string }
+        workItemId: { type: string }
+    RefinementQuestion:
+      type: object
+      description: 'What the material does not say, with the answer the Stories go by until somebody gives another.'
+      required: [id, ask, why, proposal, options, weight, evidence, state, answer, answeredBy]
+      properties:
+        id: { type: string }
+        ask: { type: string }
+        why: { type: string }
+        proposal: { type: string }
+        options: { type: array, items: { type: string } }
+        weight: { type: string, enum: [high, normal] }
+        evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }
+        state: { type: string, enum: [open, answered, assumed, for_client] }
+        answer: { type: string }
+        answeredBy: { type: string }
+        checkedBy: { type: string, description: 'Who found that no Story is missing for an answer that no Story goes by.' }
+    RefinementEssence:
+      type: object
+      description: 'What the prototype is for. `hidden` is work no screen shows and `setAside` what the first version can do without.'
+      required: [purpose, people, core, screens, hidden, setAside]
+      properties:
+        purpose: { type: string }
+        people: { type: array, items: { type: object, required: [name, needs], properties: { name: { type: string }, needs: { type: string } } } }
+        core: { type: array, items: { type: string } }
+        screens: { type: array, items: { type: object, required: [id, name, does, evidence], properties: { id: { type: string }, name: { type: string }, does: { type: string }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } } } } }
+        hidden: { type: array, items: { type: object, required: [id, what, why, evidence], properties: { id: { type: string }, what: { type: string }, why: { type: string }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } } } } }
+        setAside: { type: array, items: { type: object, required: [id, what, why, evidence, keep], properties: { id: { type: string }, what: { type: string }, screen: { type: string, description: 'The screen that goes as a whole. Empty when only a part goes, absent when it was read before Unfold asked for this.' }, point: { type: string, description: 'The screen or hidden work a person left out with this. Absent when it was set aside while reading.' }, why: { type: string }, instead: { type: string, description: 'What the first version does do on this point. Absent when the material does not say.' }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }, keep: { type: boolean } } } }
+    RefinementHeard:
+      type: object
+      description: 'What the client said about time and money. The amounts are what the client named, for `worth` per year, and null when they named none.'
+      required: [about, says, firm, date, fromCents, toCents, evidence]
+      properties:
+        about: { type: string, enum: [deadline, budget, worth] }
+        says: { type: string }
+        firm: { type: boolean, description: 'Whether it was settled, and no impression.' }
+        date: { type: string, description: 'The day as YYYY-MM-DD, or empty.' }
+        fromCents: { type: [integer, 'null'] }
+        toCents: { type: [integer, 'null'] }
+        evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }
+    Refinement:
+      type: object
+      description: 'A prototype on its way to approved Stories.'
+      required: [id, tenant, projectId, name, client, language, brief, stage, work, failure, materials, skipped, unread, facts, essence, questions, epics, stories, readAt, model, use, example, createdAt, createdBy, updatedAt, updatedBy]
+      properties:
+        id: { type: string }
+        tenant: { type: string }
+        projectId: { type: string }
+        name: { type: string }
+        reader: { type: string, description: 'The name of the model that was chosen for it.' }
+        sameAs: { type: string, description: 'The first refinement of the same material, when this one was made to compare models.' }
+        client: { type: string }
+        language: { type: string }
+        joined: { type: boolean, description: 'Whether the Stories were read together for data that one counts on and none fills in.' }
+        compared: { type: boolean, description: 'False until the written Stories were read together for their size, the order they can be built in and what clashes. It is absent for Stories from before that was done.' }
+        clashes:
+          type: [array, 'null']
+          description: 'Pairs of Stories that build the same or contradict each other. A pair counts while both Stories are in the scope at the version given. Null when that check did not work, absent when no checker is set.'
+          items:
+            type: object
+            required: [id, kind, stories, because, change, proposal]
+            properties:
+              id: { type: string }
+              kind: { type: string, enum: [same_work, contradiction] }
+              stories: { type: array, items: { type: object, required: [id, version, words], properties: { id: { type: string }, version: { type: integer }, words: { type: string } } } }
+              because: { type: string }
+              change: { type: string, description: 'The Story that the proposal is about.' }
+              proposal: { type: string }
+        traced: { type: boolean, description: 'Whether the Stories name the points of the core they deliver, so one without a Story shows.' }
+        board: { $ref: '#/components/schemas/RefinementBoard' }
+        wishes: { type: array, items: { $ref: '#/components/schemas/RefinementWish' } }
+        heard: { type: array, description: 'Absent on material that was read before Unfold listened for it.', items: { $ref: '#/components/schemas/RefinementHeard' } }
+        languageFrom: { type: string, enum: [material, person], description: 'Whether the language follows the material or somebody chose it. Absent while neither is so.' }
+        brief: { type: string }
+        stage: { type: string, enum: [material, questions, stories] }
+        work: { anyOf: [{ type: object, required: [kind, startedAt, done, of, step, latest, storyId], properties: { kind: { type: string, enum: [read, write, revise, wish] }, startedAt: { type: string }, done: { type: integer }, of: { type: integer }, step: { type: string }, latest: { type: string }, storyId: { type: string }, restarts: { type: integer }, trail: { type: array, items: { type: string } }, waiting: { type: object, description: 'Every question waits because the model does not answer: why, and when the first is asked again.', required: [code, until], properties: { code: { type: string }, until: { type: string } } } } }, { type: 'null' }] }
+        failure: { anyOf: [{ type: object, required: [kind, code, message, at], properties: { kind: { type: string }, code: { type: string }, message: { type: string }, at: { type: string }, kept: { type: integer, description: 'How many parts a reading that stopped had read. Reading again starts with the rest.' } } }, { type: 'null' }] }
+        materials: { type: array, items: { type: object, required: [path, origin, kind, mediaType, bytes, sha256, addedBy, addedAt], properties: { path: { type: string }, origin: { type: string, enum: [prototype, context] }, kind: { type: string, enum: [text, picture, pdf] }, mediaType: { type: string }, bytes: { type: integer }, sha256: { type: string }, addedBy: { type: string }, addedAt: { type: string } } } }
+        skipped: { type: array, items: { type: object, required: [path, why], properties: { path: { type: string }, why: { type: string } } } }
+        unread: { type: array, items: { type: object, required: [path, why], properties: { path: { type: string }, why: { type: string } } } }
+        facts: { type: array, items: { type: object, required: [id, says, kind, evidence], properties: { id: { type: string }, says: { type: string }, kind: { type: string, enum: [decided, wish, later, fact] }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } } } } }
+        essence: { anyOf: [{ $ref: '#/components/schemas/RefinementEssence' }, { type: 'null' }] }
+        questions: { type: array, items: { $ref: '#/components/schemas/RefinementQuestion' } }
+        epics: { type: array, items: { type: object, required: [id, title, outcome], properties: { id: { type: string }, title: { type: string }, outcome: { type: string } } } }
+        stories: { type: array, items: { $ref: '#/components/schemas/RefinementStory' } }
+        readAt: { type: string }
+        model: { type: string }
+        use: { type: object, required: [calls, inputTokens, outputTokens], properties: { calls: { type: integer }, inputTokens: { type: integer }, outputTokens: { type: integer } } }
+        example: { type: boolean }
+        createdAt: { type: string }
+        createdBy: { type: string }
+        updatedAt: { type: string }
+        updatedBy: { type: string }
+    RefinementWish:
+      type: object
+      description: 'Something the client asked for on top of the scope. Its Stories count for nothing until somebody takes it in.'
+      required: [id, ask, asideId, title, question, options, answer, epic, stories, took, changes, already, state, by, at]
+      properties:
+        id: { type: string }
+        ask: { type: string }
+        asideId: { type: string, description: 'The point that was set aside and the wish is about, named by a person or by the model. Otherwise empty.' }
+        title: { type: string }
+        question: { type: string, description: 'What has to be known before it can be worked out.' }
+        options: { type: array, items: { type: string } }
+        answer: { type: string }
+        epic: { anyOf: [{ type: object, required: [id, title, outcome], properties: { id: { type: string }, title: { type: string }, outcome: { type: string } } }, { type: 'null' }] }
+        stories: { type: array, items: { $ref: '#/components/schemas/RefinementStory' } }
+        took: { type: array, description: 'The Stories in the scope that came with it.', items: { type: string } }
+        changes: { type: array, items: { type: object, required: [storyId, check], properties: { storyId: { type: string }, check: { type: string } } } }
+        already: { type: array, description: 'The Stories that do this already.', items: { type: string } }
+        state: { type: string, enum: [open, taken, later] }
+        by: { type: string }
+        at: { type: string }
+    RefinementReader:
+      type: object
+      description: 'A model a person can choose to read with, and where the material goes then.'
+      required: [name, goesTo]
+      properties:
+        name: { type: string }
+        goesTo: { type: string }
+    RefinementRun:
+      type: object
+      description: 'One of several refinements of the same material, as the comparison shows it.'
+      required: [id, reader, model, readAt, use, working, failed, screens, hidden, setAside, questions, epics, checks, approved, missing, unread]
+      properties:
+        id: { type: string }
+        reader: { type: string }
+        model: { type: string }
+        readAt: { type: string }
+        use: { type: object }
+        working: { type: boolean }
+        failed: { type: boolean }
+        screens: { type: array, items: { type: string } }
+        hidden: { type: array, items: { type: string } }
+        setAside: { type: array, items: { type: string } }
+        questions: { type: array, items: { type: object } }
+        epics: { type: array, items: { type: object } }
+        checks: { type: integer }
+        approved: { type: integer }
+        missing: { type: array, items: { type: string } }
+        unread: { type: integer }
+    RefinementSummary:
+      type: object
+      required: [id, name, client, projectId, stage, example, updatedAt, updatedBy, reader, working, failed, openQuestions, stories, approved, mayEdit]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        reader: { type: string, description: 'The model that read it, or empty.' }
+        client: { type: string }
+        projectId: { type: string }
+        stage: { type: string }
+        example: { type: boolean }
+        updatedAt: { type: string }
+        updatedBy: { type: string }
+        working: { type: boolean }
+        failed: { type: boolean }
+        openQuestions: { type: integer }
+        stories: { type: integer }
+        approved: { type: integer }
+        mayEdit: { type: boolean }
+    StorySheet:
+      type: object
+      description: 'The approved Stories in build order. A `tentative` Story waits for an answer that may change what is built.'
+      required: [refinement, essence, epics, stories, questions, heard, waiting, wishes, leftOut, missing, unplaced]
+      properties:
+        refinement: { type: object, required: [id, name, client, language, projectId, updatedAt], properties: { id: { type: string }, name: { type: string }, client: { type: string }, language: { type: string }, projectId: { type: string }, updatedAt: { type: string } } }
+        essence: { anyOf: [{ $ref: '#/components/schemas/RefinementEssence' }, { type: 'null' }] }
+        epics: { type: array, items: { type: object, required: [id, title, outcome], properties: { id: { type: string }, title: { type: string }, outcome: { type: string } } } }
+        stories: { type: array, items: { allOf: [{ $ref: '#/components/schemas/RefinementStory' }, { type: object, required: [tentative, openQuestions], properties: { tentative: { type: boolean }, openQuestions: { type: array, items: { type: string } } } }] } }
+        questions: { type: array, items: { $ref: '#/components/schemas/RefinementQuestion' } }
+        heard: { type: array, items: { $ref: '#/components/schemas/RefinementHeard' } }
+        waiting: { type: integer }
+        leftOut: { type: array, description: 'The Stories that a person or an answer left out. `why` is what that answer says, or empty.', items: { type: object, required: [id, title, kind, worth, covers, assumes, epic, why], properties: { id: { type: string }, title: { type: string }, kind: { type: string }, worth: { type: string }, covers: { type: array, items: { type: string } }, assumes: { type: array, items: { type: string } }, epic: { type: object, required: [id, title, outcome], properties: { id: { type: string }, title: { type: string }, outcome: { type: string } } }, why: { type: string } } } }
+        missing: { type: array, description: 'What of the prototype is in no Story while nobody left it out.', items: { type: object, required: [id, what], properties: { id: { type: string }, what: { type: string } } } }
+        unplaced: { type: array, description: 'The questions that no Story goes by while nobody looked whether one is missing.', items: { type: string } }
+        wishes: { type: array, description: 'Worked out and not in the scope.', items: { type: object, required: [id, title, state, why, epic, stories, changes], properties: { id: { type: string }, title: { type: string }, state: { type: string, enum: [open, later] }, why: { type: string, description: 'Why it was set aside, or empty.' }, epic: { type: object, required: [id, title, outcome], properties: { id: { type: string }, title: { type: string }, outcome: { type: string } } }, stories: { type: array, items: { allOf: [{ $ref: '#/components/schemas/RefinementStory' }, { type: object, required: [tentative, openQuestions], properties: { tentative: { type: boolean }, openQuestions: { type: array, items: { type: string } } } }] } }, changes: { type: array, items: { type: object, required: [storyId, check], properties: { storyId: { type: string }, check: { type: string } } } } } } }
+    EstimateView:
+      type: object
+      required: [ready, mayEdit]
+      properties:
+        ready: { type: boolean }
+        mayEdit: { type: boolean }
+        missing: { enum: [rules, stories], description: 'Why there is no amount.' }
+        waiting: { type: integer, description: 'Stories nobody approved or left out yet.' }
+        offer: { $ref: '#/components/schemas/EstimateOffer' }
+        payback: { type: [object, 'null'], description: 'Months until the client earned it back, from their own figure.', required: [soonest, latest], properties: { soonest: { type: integer }, latest: { type: integer } } }
+        rateCents: { type: integer }
+        proof: { anyOf: [{ $ref: '#/components/schemas/EstimateProof' }, { type: 'null' }] }
+        choices: { type: object, description: 'What people decided, with who changed it last and when.' }
+        contract: { $ref: '#/components/schemas/EstimateContract' }
+        estimate:
+          type: object
+          description: 'The amount with everything under it, for whoever may change the refinement.'
+          required: [refinementId, measuredAt, stories, build, surcharges, hours, amountCents, safe, done, timeline, readiness, budget, wishes, narrows, risks, epics, core, open, assumed, excludes, attention]
+          properties:
+            refinementId: { type: string }
+            measuredAt: { type: string }
+            stories: { type: array, items: { type: object } }
+            build: { $ref: '#/components/schemas/EstimateRange' }
+            surcharges: { type: array, items: { type: object } }
+            hours: { $ref: '#/components/schemas/EstimateRange' }
+            amountCents: { $ref: '#/components/schemas/EstimateRange' }
+            safe: { type: [object, 'null'], description: 'One amount to agree to, that about eight in ten comparable projects stay under: what it is made of (`expected` for all the work, `open` for the extra room while answers are open, `unconfirmed`, `rest`, in cents) and on how many finished projects it would have been enough (`past`).', required: [amountCents, hours, parts, past] }
+            done: { type: object, description: 'How many Stories are of a kind the agency finished often, and which are not.', required: [often, of, seldom], properties: { often: { type: integer }, of: { type: integer }, seldom: { type: array, items: { type: string } } } }
+            timeline: { type: [object, 'null'], description: 'The weeks to agree to and the weeks expected, per Epic from and to which week and after which week a developer takes it over at the latest, and what that means for a deadline. Null while no pace is known.', required: [weeks, expectedWeeks, roomWeeks, hoursPerWeek, paceBy, phases, startOn, endsOn, expectedOn, deadline] }
+            readiness: { type: object, description: 'Whether the amount can be agreed to, and the Stories to find out more about.', required: [say, openShare, unprovenShare, findOut], properties: { say: { enum: [agree, settle_first, above_budget, after_deadline, find_out_first] }, openShare: { type: number }, unprovenShare: { type: number }, findOut: { type: array, items: { type: object, required: [kind, storyId, amountCents] } } } }
+            budget: { type: [object, 'null'], description: 'The share of comparable projects that would cost less than the budget (`holds`), and on how many finished projects of the agency that budget would have been enough (`past`), null while it knows none. `fit` names what to leave for later to stay within it, null while everything fits; without `fits` even the smallest version costs `amountCents`.', required: [amountCents, holds, past, fit], properties: { fit: { type: [object, 'null'], required: [fits, storyIds, amountCents, weeks] } } }
+            wishes: { type: array, description: 'What each worked-out wish that is not in the scope would do to the amount to agree to if it alone were taken in. `byWeeks` is null without a timeline, and `uncertain` says a Story of it waits for an answer.', items: { type: object, required: [id, amountCents, byCents, byWeeks, endsOn, uncertain], properties: { id: { type: string }, amountCents: { type: integer }, byCents: { type: integer }, byWeeks: { type: [integer, 'null'] }, endsOn: { type: [string, 'null'] }, uncertain: { type: boolean } } } }
+            narrows: { type: object, required: [questions, answeredCents, confirm], description: '`answeredCents` is the amount to agree to once these questions are answered, null without any. The open questions to answer first, each counted after the ones before it, and the Stories whose hours a developer had best confirm first, each with how many cents lower the amount to agree to gets.', properties: { answeredCents: { type: [integer, 'null'] }, questions: { type: array, items: { type: object, required: [questionId, ask, storyIds, byCents, byWeeks], properties: { questionId: { type: string }, ask: { type: string }, storyIds: { type: array, items: { type: string } }, byCents: { type: integer }, byWeeks: { type: integer } } } }, confirm: { type: [object, 'null'], required: [storyIds, byCents], properties: { storyIds: { type: array, items: { type: string } }, byCents: { type: integer } } } } }
+            risks: { type: array, maxItems: 5, description: 'What can go wrong, the most expensive first. A `question` holds that much in the promise until it is answered, `unproven` work can take that much more, and that much work stands still when an `outside` system is late. `firstStoryId` already looks into it; otherwise `lookHours` is what that usually takes.', items: { type: object, required: [kind, what, storyIds, byCents, byWeeks, proposal, firstStoryId, lookHours], properties: { kind: { enum: [question, unproven, outside] }, what: { type: string }, storyIds: { type: array, items: { type: string } }, byCents: { type: integer }, byWeeks: { type: integer }, proposal: { type: string }, firstStoryId: { type: [string, 'null'] }, lookHours: { type: [integer, 'null'] } } } }
+            epics: { type: array, items: { type: object } }
+            core: { type: [object, 'null'], description: 'The smallest version that works: the Stories the goal cannot do without and what they need, with its own amount to agree to in cents. Null when that is everything.', properties: { storyIds: { type: array, items: { type: string } }, amountCents: { type: integer } } }
+            open: { type: array, items: { type: object } }
+            assumed: { type: array, items: { type: object } }
+            excludes: { type: array, items: { type: string } }
+            attention: { type: array, items: { type: object, required: [code], properties: { code: { enum: [answer_changed, approve_again, stories_waiting, in_no_story, answer_in_no_story, proposals_open, every_story_open, mostly_groundwork, hours_not_confirmed, hours_outdated, criteria_disagree, cut_finer, over_budget, after_deadline, earlier_date, outside_system, needs_dropped_story] } } } }
     ProjectOutcome:
       type: object
       required: [project, links, problem]
@@ -11910,24 +13067,6 @@ components:
     Window:
       type: string
       enum: [24h, 7d, 30d]
-    OfrepRequest:
-      type: object
-      properties:
-        context: { type: object, additionalProperties: true }
-    OfrepFlag:
-      type: object
-      properties:
-        key: { type: string }
-        value: {}
-        reason: { type: string }
-        variant: { type: string }
-        metadata: { type: object }
-    OfrepError:
-      type: object
-      properties:
-        key: { type: string }
-        errorCode: { type: string }
-        errorDetails: { type: string }
     UsageMarkup:
       type: object
       properties:
@@ -11957,50 +13096,6 @@ components:
         revertDetected: {}
         reversedBy: { type: [string, 'null'] }
         cancelReason: { type: [string, 'null'] }
-    IntakeSource:
-      type: object
-      properties:
-        id: { type: string }
-        name: { type: string }
-        kind: { type: string, enum: [webhook, email] }
-        tenant: { type: string }
-        client: { type: [string, 'null'] }
-        template: { type: [string, 'null'] }
-        mapping: {}
-        verifier: { type: string }
-        address: { type: [string, 'null'] }
-        senders: { type: array, items: { type: string } }
-        rateLimit: { type: object }
-        createdAt: { type: string, format: date-time }
-        createdBy: { type: string }
-        secretSetAt: { type: string, format: date-time }
-        url: { type: string }
-    IntakeRequest:
-      type: object
-      properties:
-        id: { type: string }
-        tenant: { type: string }
-        client: { type: [string, 'null'] }
-        sourceId: { type: string }
-        channel: { type: string, enum: [webhook, email] }
-        state: { type: string }
-        title: { type: string }
-        description: { type: string }
-        reporter: {}
-        links: { type: array, items: {} }
-        attachments: { type: array, items: { type: object } }
-        labels: { type: array, items: { type: string } }
-        externalId: { type: [string, 'null'] }
-        messages: { type: array, items: { type: object } }
-        receivedAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time }
-    IntakeDelivery:
-      type: object
-      properties:
-        outcome: { type: string, enum: [created, threaded, duplicate, ignored] }
-        replayed: { type: boolean }
-        reason: { type: string }
-        request: {}
     WebhookSubscription:
       type: object
       properties:
@@ -12102,14 +13197,14 @@ components:
               values: { type: object, additionalProperties: true }
               labs: { type: array, items: { type: object } }
     AdminFlags:
-      description: '`{flags, segments, audit, file, providers, strategy, console}`'
+      description: '`{flags, teams, audit, file}`'
       content:
         application/json:
           schema:
             type: object
             properties:
               flags: { type: array, items: { type: object } }
-              segments: { type: array, items: { type: object } }
+              teams: { type: array, items: { type: string } }
               audit: { type: array, items: { type: object } }
     Snoozes:
       description: '`{snoozes, limit, demo}`'
@@ -12206,13 +13301,12 @@ components:
         application/json:
           schema: { type: object, properties: { crack: { type: object }, demo: { type: boolean }, message: { type: string } } }
     NotificationsView:
-      description: '`{enabled, demo, triggers, preferences, channels, recent}`, with `silence` while a chosen channel carries nothing, plus `result` from a channel route.'
+      description: '`{demo, triggers, preferences, channels, recent}`, with `silence` while a chosen channel carries nothing, plus `result` from a channel route.'
       content:
         application/json:
           schema:
             type: object
             properties:
-              enabled: { type: boolean }
               demo: { type: boolean }
               triggers: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, detectedFrom: { type: string }, administrators: { type: boolean, const: true } } } }
               readsNoTeam: { type: boolean, description: 'True for a person in no Team, whom no Work Item can tell anything.' }
@@ -12230,15 +13324,6 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/BillingLine' }
-    IntakeSourceWithSecret:
-      description: '`{source, secret}`; `secret` is shown this once, or null when the caller sent one.'
-      content:
-        application/json:
-          schema:
-            type: object
-            properties:
-              source: { $ref: '#/components/schemas/IntakeSource' }
-              secret: { type: [string, 'null'] }
     WebhookSubscription:
       description: '`{subscription}`'
       content:
@@ -12316,6 +13401,11 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     BadGateway:
       description: 'Ploeg, a tracker or another upstream answered something Unfold cannot use; `code` names it, such as `ploeg_response` or `task_response_invalid`.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    GatewayTimeout:
+      description: '`task_timeout`: the tracker did not answer in time.'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

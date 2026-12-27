@@ -17,10 +17,10 @@ function ploeg(names: string[], { takesActive = true } = {}) {
   } };
 }
 
-test('a List with the usual statuses is matched in one dry run', async () => {
+test('a List with the usual statuses is matched', async () => {
   const list = ploeg(['to do', 'in progress', 'in review', 'blocked', 'complete']);
   assert.deepEqual((await matchListStatuses(list.dryRun)).statuses, { active: 'in progress', awaiting_review: 'in review', needs_human: 'blocked', done: 'complete' });
-  assert.equal(list.asked.length, 1);
+  assert.equal(list.asked.length, 2);
 });
 
 test('a status the List lacks is looked for under its next name and then left out', async () => {
@@ -34,6 +34,11 @@ test('a status the List lacks is looked for under its next name and then left ou
 test('a List that names its review status For review gets its tasks moved there', async () => {
   const { statuses } = await matchListStatuses(ploeg(['backlog', 'doing', 'for review', 'done']).dryRun);
   assert.deepEqual(statuses, { active: 'doing', awaiting_review: 'for review', done: 'done' });
+});
+
+test('a List that tells merged from done gets a merged task moved to merged, so a person still tests and closes it', async () => {
+  const { statuses } = await matchListStatuses(ploeg(['to do', 'doing', 'for review', 'merged', 'testing', 'done']).dryRun);
+  assert.deepEqual(statuses, { active: 'doing', awaiting_review: 'for review', done: 'merged' });
 });
 
 test('a List without any of the names, and a refusal Unfold cannot read, end without statuses', async () => {

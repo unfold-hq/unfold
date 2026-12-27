@@ -25,7 +25,7 @@ affinity: {}
 extraEnv: []
 # Feature flag rules for this deployment, as a flagd document (apps/unfold/docs/operations/feature-flags.md).
 # Mounted as its own ConfigMap and watched every 5 seconds, so a change applies without restarting Unfold.
-# Example: featureFlags: {flags: {work.live-view: {defaultVariant: "on"}}}
+# Example: featureFlags: {flags: {work.clear-page: {defaultVariant: "on"}}}
 featureFlags: {}
 insight:
   events: true
@@ -188,15 +188,12 @@ config:
   repositories: []
   taskSources: []
   # trustedProxies (optional, none when absent): IP addresses and CIDR ranges of the reverse proxies in front of
-  # Unfold, whose X-Forwarded-For names the client. The sign-in throttles, the Request intake rate limit, the
-  # per-address rateLimits and the security audit's source address key on that address.
+  # Unfold, whose X-Forwarded-For names the client. The sign-in throttles, the per-address
+  # rateLimits and the security audit's source address key on that address.
   # trustedProxies: ["10.42.0.0/16"]
   # hsts (optional): Strict-Transport-Security, sent only when baseUrl is https. The default is below; false turns it
   # off. preload stays off unless set, because the preload list binds every host under the domain.
   # hsts: {maxAge: 63072000, includeSubDomains: true, preload: false}
-  # intake.rateLimit (optional): token buckets of the public Request intake; these are the defaults.
-  # intake:
-  #   rateLimit: {client: {perMinute: 60, burst: 30}, source: {perMinute: 300, burst: 60}, failureCost: 5}
   # rateLimits (optional): token buckets per person (mutation, ask, export) and per client address (scim, mcp, webhook,
   # signIn), each {perMinute, burst}; a refused request gets 429 with Retry-After. These are the defaults.
   # rateLimits:
@@ -210,8 +207,8 @@ config:
   # tenancy.enforce (optional, off when absent): limit each person to what their Tenant and Client memberships reach.
   # tenancy:
   #   enforce: true
-  # billing (optional, off when absent): one line per accepted Work Item into the Agency's billing tool, also behind
-  # the billing.export flag per Tenant. tokenEnv names a variable from credentialsSecret that holds key:secret.
+  # billing (optional, off when absent): one line per accepted Work Item into the Agency's billing tool.
+  # tokenEnv names a variable from credentialsSecret that holds key:secret.
   # billing:
   #   exporter: simplicate
   #   simplicate:

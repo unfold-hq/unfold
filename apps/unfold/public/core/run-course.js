@@ -27,9 +27,6 @@ export const courseLanes = Object.freeze([
   Object.freeze({ key: 'progress', label: 'Moving forward', problems: null }),
 ]);
 
-/** How a problem or the course itself moves, in words. */
-export const trendWords = Object.freeze({ new: 'new', worse: 'getting worse', easing: 'easing', steady: 'steady', gone: 'gone', open: 'still there at the end' });
-
 const time = value => { const at = typeof value === 'number' ? value : Date.parse(value ?? ''); return Number.isFinite(at) ? at : null; };
 const laneOf = key => courseLanes.find(lane => lane.problems?.includes(key))?.key ?? 'progress';
 const problemKey = signal => signal.check ?? signal.key;

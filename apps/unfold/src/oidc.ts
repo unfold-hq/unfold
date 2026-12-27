@@ -52,6 +52,12 @@ export function entitledRole(settings: Pick<OidcSettings, 'roleClaim' | 'groupsC
   return undefined;
 }
 
+/** The id of the single sign-on account that holds this email address as its name; a local account never matches. */
+export function signedInAccountNamed(email: string, byName: (name: string) => { id: string; passwordHash: string } | undefined): string | undefined {
+  const account = byName(email.toLowerCase());
+  return account && account.passwordHash === '' && account.id.startsWith('oidc-') ? account.id : undefined;
+}
+
 /**
  * The Unfold account a token offered in exchange names, or undefined when it names none. Under `subject` it is the
  * account browser sign-in derives from the same `sub`; under `email` it is the single sign-on account whose name is
@@ -60,8 +66,7 @@ export function entitledRole(settings: Pick<OidcSettings, 'roleClaim' | 'groupsC
 export function exchangedAccountId(settings: Pick<OidcSettings, 'issuer' | 'subjectNamespace'> & { exchange?: OidcExchange }, claims: Record<string, unknown>, byName: (name: string) => { id: string; passwordHash: string } | undefined): string | undefined {
   if (settings.exchange?.match === 'email') {
     if (claims.email_verified !== true || typeof claims.email !== 'string' || !/^[^\s@]{1,200}@[^\s@]{1,200}$/.test(claims.email)) return undefined;
-    const account = byName(claims.email.toLowerCase());
-    return account && account.passwordHash === '' && account.id.startsWith('oidc-') ? account.id : undefined;
+    return signedInAccountNamed(claims.email, byName);
   }
   return typeof claims.sub === 'string' && claims.sub ? subjectUserId(settings.subjectNamespace ?? settings.issuer, claims.sub) : undefined;
 }

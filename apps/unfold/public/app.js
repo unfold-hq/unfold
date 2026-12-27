@@ -1,4 +1,5 @@
 import { setTrackers } from './core/trackers.js';
+import { setKnownModels } from './core/run-profile.js';
 import { setAdministrators } from './core/administrators.js';
 import { state, disconnect, forgetUserData } from './core/state.js';
 import { api, onUnauthorized } from './core/api.js';
@@ -23,12 +24,12 @@ import { createConfusionRules, startConfusionDetector } from './core/confusion.j
 import { startCapture } from './core/report-capture.js';
 import { receiveShares } from './core/shared-picture.js';
 import { popOnHover } from './core/motion.js';
-import { followTimeCursor } from './core/time-cursor.js';
 import { flyWhileLoading } from './core/boot-flight.js';
 import { startWhatsNew, onWhatsNew } from './views/whats-new.js';
 import { startGuides } from './views/walk.js';
 import { helpWhenStuck, startHelp } from './views/help.js';
 import { projectToReturnTo } from './core/project-draft.js';
+import { typedDates } from './core/typed-dates.js';
 
 const registry = createRegistry(views);
 const landing = 'now';
@@ -94,7 +95,7 @@ async function boot() {
   const params = new URLSearchParams(location.search);
   const linkNotice = params.get('linked') ? `${({ gitlab: 'GitLab', clickup: 'ClickUp' })[params.get('linked')] || params.get('linked')} is linked to your account.` : params.get('link_error') ? linkFailure(params.get('link_error')) : '';
   if (linkNotice) history.replaceState(null, '', `${location.pathname}#${(params.get('linked') && projectToReturnTo()) || 'settings/connections'}`);
-  try { state.bootstrap = await api('/api/bootstrap'); setTrackers(state.bootstrap.trackers); setAdministrators(state.bootstrap.administrators); insight.configure(state.bootstrap.insight?.events); state.sessions = await api('/api/sessions'); const returnTo = takeReturnHash(); if (returnTo && (!location.hash || location.hash === '#now')) history.replaceState(null, '', `${location.pathname}${returnTo}`); else if (state.bootstrap.onboarding?.land && (!location.hash || location.hash === '#now')) history.replaceState(null, '', `${location.pathname}#settings/connections`); await route(); if (state.view !== 'now') refreshCounts().catch(() => {}); refreshStatusSignal().catch(() => {}); refreshReports().catch(() => {}); startWhatsNew(); startGuides(); startHelp(); if (linkNotice) notify(linkNotice, Boolean(params.get('link_error'))); if (params.get('login_error')) { history.replaceState(null, '', `${location.pathname}${location.hash}`); notify(loginFailure(params.get('login_error')), true); } }
+  try { state.bootstrap = await api('/api/bootstrap'); setTrackers(state.bootstrap.trackers); setKnownModels(state.bootstrap.knownModels); setAdministrators(state.bootstrap.administrators); insight.configure(state.bootstrap.insight?.events); state.sessions = await api('/api/sessions'); const returnTo = takeReturnHash(); if (returnTo && (!location.hash || location.hash === '#now')) history.replaceState(null, '', `${location.pathname}${returnTo}`); else if (state.bootstrap.onboarding?.land && (!location.hash || location.hash === '#now')) history.replaceState(null, '', `${location.pathname}#settings/connections`); await route(); if (state.view !== 'now') refreshCounts().catch(() => {}); refreshStatusSignal().catch(() => {}); refreshReports().catch(() => {}); startWhatsNew(); startGuides(); startHelp(); if (linkNotice) notify(linkNotice, Boolean(params.get('link_error'))); if (params.get('login_error')) { history.replaceState(null, '', `${location.pathname}${location.hash}`); notify(loginFailure(params.get('login_error')), true); } }
   catch (error) { if (!state.bootstrap) renderLogin(error.message.includes('Sign in') ? '' : error.message); else notify(error.message, true); }
 }
 
@@ -146,7 +147,10 @@ document.addEventListener('click', async event => {
 document.addEventListener('focusout', handleChromeFocusOut);
 document.addEventListener('keydown', dismissRailTip, true);
 document.addEventListener('input', event => dispatchField(registry.inputs, event));
-document.addEventListener('change', event => dispatchField(registry.changes, event));
+const dates = typedDates(event => dispatchField(registry.changes, event));
+document.addEventListener('keydown', dates.key);
+document.addEventListener('change', dates.change);
+document.addEventListener('focusout', dates.leave);
 document.addEventListener('submit', async event => {
   const form = event.target.closest('[data-form]');
   if (!form) return;
@@ -165,7 +169,6 @@ window.addEventListener('storage', preferencesChanged);
 window.addEventListener('hashchange', () => { closeTransientChrome(); state.focusHeading = true; void route(); });
 window.addEventListener('beforeunload', disconnect);
 popOnHover(document, '.app-brand, .signin-brand', { ink: 'brand-ink', fold: 'brand-fold' });
-followTimeCursor(document);
 flyWhileLoading(document.querySelector('#app > .boot'));
 receiveShares();
 void boot();

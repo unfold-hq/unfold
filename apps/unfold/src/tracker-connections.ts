@@ -16,7 +16,7 @@ export type TrackerConnection = { id: string; provider: string; baseUrl: string;
 /** A connection Ploeg holds (system ADR-0060, Ploeg ADR-0195): Unfold keeps its id, how it was made and its account, and never a token. */
 export type PloegHeld = { connection: string; method: string; accountId: string };
 /** A saved source's Ploeg binding (Ploeg ADR-0186): its id, Team, state as last read, and the Work Target its default key resolved to. */
-export type SourceBinding = { id: string; team: string; state: 'active' | 'awaiting_webhook' | 'shadowed' | 'invalid' | 'removed' | 'unknown'; reason: string | null; default: string; allow: string[]; target: TaskTarget; checkedAt: string };
+export type SourceBinding = { id: string; team: string; state: 'active' | 'awaiting_webhook' | 'shadowed' | 'invalid' | 'removed' | 'unknown'; reason: string | null; default: string; allow: string[]; target: TaskTarget; checkedAt: string; agent?: string };
 /** A task source a person added from the screen. It reads and hands off with its connection's token. Without a Client it belongs to its Tenant's Own work. */
 export type ConnectionSource = { id: string; connection: string; name: string; project: string; repositoryId: string; executionOwner: 'interactive' | 'ploeg'; tenant: string; client?: string; clientProject?: string; binding?: SourceBinding; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string };
 /** Why a saved source is not in use: the server configuration already reads its project or uses its id, or its repository is no longer registered. */
@@ -149,14 +149,11 @@ export class TrackerConnections {
     return owner.tenant === source.tenant && (owner.client === undefined || owner.client === source.client) ? 'active' : 'repository_missing';
   }
 
-  /** The repositories in use that belong to `tenant`'s own work: configured, and stored ones while they join the configured list. */
+  /** The repositories in use that belong to `tenant`'s own work: configured and stored. */
   repositoriesOf(tenant: string) { return this.config.repositories.filter(repository => { const owner = ownership(repository); return owner.tenant === tenant && owner.client === undefined; }); }
 
   /** Calls `listener` after each sync, so what reads `config.repositories` and `config.taskSources` can rebuild its indexes. */
   onSync(listener: () => void): void { this.synced.push(listener); }
-
-  /** Lets stored repositories join `config.repositories`, or takes them out, and syncs when that changes. */
-  joinStoredRepositories(on: boolean): void { if (this.repositories.join(on)) this.sync(); }
 
   /** Reads Ploeg's static routes with `read` from now on, so {@link TrackerConnections.refreshRoutes} can give saved sources their Ploeg target. */
   useRoutes(read: () => Promise<PloegRoute[]>): void { this.readRoutes = read; }

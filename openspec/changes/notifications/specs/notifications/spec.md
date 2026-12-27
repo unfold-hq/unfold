@@ -16,9 +16,7 @@ vendor. An adapter SHALL be available only when the deployment configures it.
 ### Requirement: Nothing is sent until a person opts in
 
 A person SHALL receive notifications only for the triggers and channels they
-chose. A person with no stored choice MUST receive nothing. While the
-`notifications.push` flag is off for a person, Unfold MUST queue nothing for
-them and refuse changes to their choices.
+chose. A person with no stored choice MUST receive nothing.
 
 #### Scenario: A new person
 

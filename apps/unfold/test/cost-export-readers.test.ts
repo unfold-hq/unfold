@@ -156,7 +156,6 @@ test('a billing job reads the FOCUS export with its service account token: its T
     config.repositories.push({ id: 'agency-site', name: 'Agency site', description: 'Owned by another Tenant', url: 'https://forge.example/agency/site', baseBranch: 'main', verify: [], tenant: 'agency' });
     config.kubernetes = { namespace: 'unfold-workspaces', image: 'unused', storageSize: '1Gi', cpu: '1', memory: '1Gi', apiUrl: `https://127.0.0.1:${port(kubernetes)}`, tokenFile: join(directory, 'token'), caFile: join(directory, 'ca.crt'), workspaceRetentionDays: 0 };
     config.costExportReaders = [reader];
-    config.flags = { document: { flags: { 'audit.export': { defaultVariant: 'on' } } }, unknown: [] };
   });
   t.after(() => app.close());
   const as = (name: string) => ({ headers: { authorization: `Bearer ${jwt(name)}` }, csrf: false });

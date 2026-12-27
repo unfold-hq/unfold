@@ -13,7 +13,7 @@ import type { AppConfig, InsightEvent, User } from './types.ts';
 
 /** One onboarding step a later slice builds, with the Ploeg read route that tells whether Ploeg serves it and the release that adds it. */
 export type PloegStep = { id: StepId; stage: number; record: string; read: string | null; release: string | null };
-export type StepId = 'connect-github' | 'connect-gitlab' | 'connect-gitlab-service-account' | 'register-repositories' | 'connect-clickup' | 'read-scopes' | 'prepare-repository' | 'bind-lists' | 'connect-claude';
+export type StepId = 'connect-github' | 'connect-gitlab' | 'connect-gitlab-service-account' | 'connect-gitlab-project' | 'register-repositories' | 'connect-clickup' | 'read-scopes' | 'prepare-repository' | 'bind-lists' | 'connect-claude';
 /**
  * `src/ploeg-steps.json`: the forge and tracker the onboarding connects first (decision D4), the steps of the onboarding
  * checklist that need a Ploeg route, the first release that ships Ploeg ADR-0192, below which an installation on another
@@ -100,7 +100,7 @@ type PloegReads = {
   serves(user: User, route: string, fresh?: boolean): Promise<StepRead>;
 };
 /** What Unfold's own store holds for the Tenant: repositories Admins added from the screen with their state, and how many saved task sources. */
-export type StoredEntries = { repositories(): { id: string; name: string; url: string; state: 'active' | 'shadowed' | 'off' }[]; sources(): number };
+export type StoredEntries = { repositories(): { id: string; name: string; url: string; state: 'active' | 'shadowed' }[]; sources(): number };
 /** A step's record, whether this Ploeg serves it (null when it could not be asked), and the code of a served step the installation has not opted in to. */
 export type Availability = { step: PloegStep; served: boolean | null; refused: OptInRefusal | null };
 type Recorder = { ingest(events: InsightEvent[], user: User): number };
@@ -452,17 +452,15 @@ export class Onboarding {
     const named = (entries: PloegConnectionRepository[]) => list(entries.map(repository => `${repository.owner}/${repository.repo}`));
     const count = (n: number) => n === 1 ? '1 repository' : `${n} repositories`;
     const activeStored = storedRepositories.filter(entry => entry.state === 'active');
-    const offStored = storedRepositories.filter(entry => entry.state === 'off');
     const shadowedStored = storedRepositories.filter(entry => entry.state === 'shadowed');
     const storedText = [
       activeStored.length ? `${count(activeStored.length)} added in Unfold: ${list(activeStored.map(entry => entry.name))}.` : '',
-      offStored.length ? `${count(offStored.length)} added in Unfold ${offStored.length === 1 ? 'is' : 'are'} not in use while the repositories.stored flag is off: ${list(offStored.map(entry => entry.name))}.` : '',
       shadowedStored.length ? `${count(shadowedStored.length)} added in Unfold ${shadowedStored.length === 1 ? 'is' : 'are'} hidden by the configuration: ${list(shadowedStored.map(entry => entry.name))}.` : '',
     ].filter(Boolean).join(' ');
     const register = repositories.length
       ? { id: 'register-repositories', stage: 3, title: 'Register repositories', status: 'ok' as const, configured: true, text: `Configured by the installation: ${count(repositories.length)}, listed below.${storedText ? ` ${storedText}` : ''}` }
       : notServed('register-repositories', 'Register repositories', 'Ploeg: a targets entry per repository. Unfold: a repositories[] entry with the same owner/name.', storedText ? ` ${storedText} Ploeg does not know ${storedRepositories.length === 1 ? 'it' : 'them'} until it registers repositories at runtime.` : '');
-    lines.push(offStored.length && register.status === 'ok' ? { ...register, status: 'warning' as const, fix: manage ? 'Turn on the repositories.stored feature flag to use the repositories added in Unfold.' : askAdmin } : register);
+    lines.push(register);
 
     const clickup = boards.filter(board => board.tracker === pair.tracker);
     lines.push(clickup.length
@@ -618,6 +616,7 @@ export function unavailableText(step: PloegStep, pinned: string): string {
     'connect-github': 'connect GitHub from the screen',
     'connect-gitlab': 'connect GitLab from the screen',
     'connect-gitlab-service-account': 'create a GitLab service account from a temporary Owner token',
+    'connect-gitlab-project': 'give one GitLab repository an account of its own',
     'register-repositories': 'register repositories at runtime',
     'connect-clickup': 'connect ClickUp from the screen',
     'read-scopes': 'list a tracker connection’s Lists for Unfold',

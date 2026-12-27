@@ -6,6 +6,8 @@ import { copyBeforeUpgrade, restoreAtStart } from './backup/restore.ts';
 import { Engine } from './engine.ts';
 import { DemoRuntime } from './runtime/demo.ts';
 import { seedDemoProject } from './demo-project.ts';
+import { seedDemoRefinement } from './demo-refinement.ts';
+import { RefinementStore } from './refinement/store.ts';
 import { OpenCodeRuntime } from './runtime/opencode.ts';
 import { CommandRuntime } from './runtime/command.ts';
 import { WorkspaceManager } from './runtime/workspace.ts';
@@ -31,7 +33,11 @@ export async function createApplication(config: AppConfig, options: { runtimes?:
   const store = new Store(databasePath, storeKeysFromEnvironment());
   const connections = new TrackerConnections(store, config, { enforced: config.tenancy?.enforce === true });
   connections.sync();
-  if (config.mode === 'demo') seedDemoProject(connections.projects, new Date().toISOString());
+  if (config.mode === 'demo') {
+    const at = new Date().toISOString();
+    seedDemoProject(connections.projects, at);
+    seedDemoRefinement(new RefinementStore(store.db), at);
+  }
   const errors = new ErrorReporter(config.errorReports, knownSecrets(config));
   const relay = new WorkerRelay(storedCredentials(store));
   const runtimes = typeof options.runtimes === 'function' ? options.runtimes(relay) : options.runtimes || new Map<RuntimeKind, AgentRuntime>();
@@ -50,7 +56,7 @@ export async function createApplication(config: AppConfig, options: { runtimes?:
   const engine = new Engine(store, config, runtimes, broker, links, ploegCompatibility);
   const recoveredSessions = engine.recover();
   const agentHost = new AgentHost(config, store, engine, ploegCompatibility);
-  const { server, cards, backups, tripwire, courseAlerts, corrections, closeStreams, stopInsight, reports } = buildServer(config, store, engine, [...runtimes.keys()], relay, agentHost, links, new Oidc(config), errors, ploegCompatibility, connections);
+  const { server, cards, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams, resumeRefinements, stopInsight, reports } = buildServer(config, store, engine, [...runtimes.keys()], relay, agentHost, links, new Oidc(config), errors, ploegCompatibility, connections);
   server.on('upgrade', (req, socket, head) => { if (!agentHost.handleUpgrade(req, socket, head)) socket.destroy(); });
   let closed = false;
   const cardTimers: NodeJS.Timeout[] = [];
@@ -83,7 +89,7 @@ export async function createApplication(config: AppConfig, options: { runtimes?:
     store.close();
     await errors.flush();
   }
-  return { server, store, engine, connections, agentHost, backups, reports, errors, tripwire, courseAlerts, corrections, ploegCompatibility, close, startCardSweeps, startVolumeRetention, recoveredSessions };
+  return { server, store, engine, connections, agentHost, backups, reports, errors, tripwire, courseAlerts, corrections, coordinator, ploegCompatibility, resumeRefinements, close, startCardSweeps, startVolumeRetention, recoveredSessions };
 }
 
 export const shutdownDeadlineMs = 10_000;
@@ -127,7 +133,9 @@ async function main() {
   app.tripwire.start();
   app.courseAlerts.start();
   app.corrections.start();
+  app.coordinator.start();
   app.ploegCompatibility?.start();
+  app.resumeRefinements();
   app.server.listen(config.port, config.host, () => {
     const address = app.server.address();
     const port = typeof address === 'object' && address ? address.port : config.port;

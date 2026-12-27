@@ -210,7 +210,7 @@ test('only an administrator sets a markup through Billing, and a change that rea
   const db = new DatabaseSync(':memory:');
   const markups = new UsageMarkupStore(db);
   const tenants = { enforced: false, repositories: () => [], sources: () => [], actsFor: () => true } as unknown as TenantScope;
-  const service = new BillingService(new BillingStore(db), { tenants, enabled: async () => false, demo: false, markups, now: () => Date.parse('2026-10-15T12:00:00Z') });
+  const service = new BillingService(new BillingStore(db), { tenants, demo: false, markups, now: () => Date.parse('2026-10-15T12:00:00Z') });
   const put = (user: User, data: Record<string, unknown>) => billingRoute(service, user, 'PUT', '/api/billing/usage-markups', new URLSearchParams(), async () => data);
   await assert.rejects(put(owner, { tenant: 'default', percent: 10 }), (error: BillingError) => error.status === 403);
   const set = await put(admin, { tenant: 'default', percent: '12.5', effectiveFrom: '2026-09-01' });

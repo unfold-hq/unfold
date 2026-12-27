@@ -54,8 +54,14 @@ export function chosenWhere(options, draft = {}, remembered = {}) {
   };
 }
 
-/** The agent the person chose, or undefined when each Role uses its own: they chose none, or the Team they switched to does not offer it. */
-export function chosenAgent(team, draft = {}) { return team?.agents?.choices.find(choice => choice.key === draft.agent); }
+/**
+ * The agent the work starts with: the one the person chose, or while `draft.agent` is null the one the project names for
+ * its own Team. Undefined when each Role uses its own: nobody chose one, or the Team does not offer it.
+ */
+export function chosenAgent(team, draft = {}, project = null) {
+  const key = draft.agent ?? (team?.id === project?.team ? project?.agent : '');
+  return team?.agents?.choices.find(choice => choice.key === key);
+}
 
 /** What a draft is sent as. Work without a project says nothing about one, and neither does work that leaves the agent to the Team. Work an AI client prepared names what it was prepared as. */
 export function startBody(draft, where, project, agent) {
@@ -135,7 +141,7 @@ export function startWorkFacts({ options, error = '', draft, remembered = {} }) 
   const target = options.targets.find(entry => entry.key === chosen.target);
   const asks = asksRepository(options, draft, remembered);
   if (!team || (!target && !asks)) return callout({ tone: 'neutral', title: 'Nothing to start work in', body: `<p>${escape(options.message)} <a href="#projects/new">Make a project</a></p>` });
-  const where = `<div class="field">${whereMarkup(options, chosen, team, project)}</div>${agentMarkup(team, chosenAgent(team, draft))}`;
+  const where = `<div class="field">${whereMarkup(options, chosen, team, project)}</div>${agentMarkup(team, chosenAgent(team, draft, project))}`;
   if (asks) return where;
   return `${where}<section class="sheet-section" aria-labelledby="start-work-gets"><h3 class="sheet-label" id="start-work-gets">What the agents get</h3>${given(draft.brief, target, draft.files, project)}</section><section class="sheet-section" aria-labelledby="start-work-next"><h3 class="sheet-label" id="start-work-next">What happens</h3>${terms(draft.files, project)}</section>`;
 }

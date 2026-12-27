@@ -27,11 +27,9 @@ vocabulary:
     plugin: editor plugin
     oidc: OIDC
     scim: SCIM 2.0
-    ssf: Shared Signals
     otlp: OTLP
     scrape: Prometheus scrape
     files: files
-    email: email
     web-push: Web Push
     cloudevents: CloudEvents
     in-app: the Unfold page
@@ -48,7 +46,6 @@ vocabulary:
     notify: notify
     billing: billing lines
     export: export
-    request: new Work Items
     sign-in: sign-in
     provision: provisioning
     telemetry: telemetry and audit
@@ -250,10 +247,9 @@ ports:
     adapters:
       - {id: browser, name: Browser, label: browser, status: available, owner: unfold, mechanisms: [in-app], does: [notify]}
       - {id: vscode, name: VS Code, status: available, owner: unfold, mechanisms: [plugin], does: [notify]}
-      - {id: slack, name: Slack, status: labs, owner: unfold, mechanisms: [rest], does: [notify]}
-      - {id: teams, name: Microsoft Teams, status: labs, owner: unfold, mechanisms: [webhooks], does: [notify]}
-      - {id: ntfy, name: ntfy, status: labs, owner: unfold, mechanisms: [rest], does: [notify]}
-      - {id: web-push, name: Web Push, status: labs, owner: unfold, mechanisms: [web-push], does: [notify]}
+      - {id: slack, name: Slack, status: experimental, owner: unfold, mechanisms: [rest], does: [notify]}
+      - {id: ntfy, name: ntfy, status: experimental, owner: unfold, mechanisms: [rest], does: [notify]}
+      - {id: web-push, name: Web Push, status: experimental, owner: unfold, mechanisms: [web-push], does: [notify]}
 
   - id: billing
     label: Billing tools
@@ -261,27 +257,12 @@ ports:
     openSocket: true
     description: Where accepted work becomes a billing line.
     adapters:
-      - {id: simplicate, name: Simplicate, status: labs, owner: unfold, mechanisms: [rest], does: [billing], docs: [apps/unfold/docs/operations/billing-simplicate.md]}
-      - {id: files, name: CSV and UBL 2.1 files, label: files, status: labs, owner: unfold, mechanisms: [files], does: [billing]}
+      - {id: simplicate, name: Simplicate, status: experimental, owner: unfold, mechanisms: [rest], does: [billing], docs: [apps/unfold/docs/operations/billing-simplicate.md]}
+      - {id: files, name: CSV and UBL 2.1 files, label: files, status: experimental, owner: unfold, mechanisms: [files], does: [billing]}
       - {id: focus, name: FinOps FOCUS 1.4 export, label: focus, status: available, owner: unfold, mechanisms: [files], does: [export], docs: [apps/unfold/docs/operations/focus-cost-export.md]}
       - {id: teamleader, name: Teamleader, status: planned, owner: unfold, mechanisms: [rest], does: [billing]}
       - {id: moneybird, name: Moneybird, status: planned, owner: unfold, mechanisms: [rest], does: [billing]}
       - {id: exact, name: Exact, status: planned, owner: unfold, mechanisms: [rest], does: [billing]}
-
-  - id: intake
-    label: Request intake
-    kind: registry
-    openSocket: true
-    description: How a client's request becomes a Work Item.
-    docs: [apps/unfold/docs/operations/request-intake.md]
-    adapters:
-      - {id: marker-io, name: Marker.io, status: labs, owner: unfold, mechanisms: [webhooks], does: [request]}
-      - {id: bugherd, name: BugHerd, status: labs, owner: unfold, mechanisms: [webhooks], does: [request]}
-      - {id: userback, name: Userback, status: labs, owner: unfold, mechanisms: [webhooks], does: [request]}
-      - {id: freshdesk, name: Freshdesk, status: labs, owner: unfold, mechanisms: [webhooks], does: [request]}
-      - {id: zendesk, name: Zendesk, status: labs, owner: unfold, mechanisms: [webhooks], does: [request]}
-      - {id: form, name: Web form, label: form, status: labs, owner: unfold, mechanisms: [webhooks], does: [request]}
-      - {id: email, name: Email, label: email, status: labs, owner: unfold, mechanisms: [email], does: [request]}
 
   - id: identity
     label: Identity
@@ -291,8 +272,7 @@ ports:
     docs: [apps/unfold/docs/operations/provision-and-deprovision-people.md]
     adapters:
       - {id: oidc, name: OIDC, status: available, owner: unfold, mechanisms: [oidc], does: [sign-in]}
-      - {id: scim, name: SCIM 2.0, status: labs, owner: unfold, mechanisms: [scim], does: [provision]}
-      - {id: shared-signals, name: Shared Signals, status: labs, owner: unfold, mechanisms: [ssf], does: [provision]}
+      - {id: scim, name: SCIM 2.0, status: experimental, owner: unfold, mechanisms: [scim], does: [provision]}
 
   - id: telemetry
     label: Telemetry and audit
@@ -305,7 +285,7 @@ ports:
       - {id: victorialogs, name: VictoriaLogs, status: available, owner: unfold, mechanisms: [logs], does: [telemetry]}
       - {id: sentry, name: Sentry protocol, status: available, owner: unfold, mechanisms: [rest], does: [telemetry]}
       - {id: ocsf, name: OCSF audit trail, label: ocsf, status: available, owner: unfold, mechanisms: [files, otlp], does: [telemetry], docs: [apps/unfold/docs/operations/audit-siem.md]}
-      - {id: events, name: CloudEvents webhooks, label: events, status: labs, owner: unfold, mechanisms: [cloudevents, webhooks], does: [telemetry], docs: [apps/unfold/docs/operations/outbound-events.md]}
+      - {id: events, name: CloudEvents webhooks, label: events, status: experimental, owner: unfold, mechanisms: [cloudevents, webhooks], does: [telemetry], docs: [apps/unfold/docs/operations/outbound-events.md]}
 
 standards:
   - {id: mcp, name: MCP, status: available}
@@ -314,8 +294,7 @@ standards:
   - {id: oidc, name: OIDC, status: available}
   - {id: ocsf, name: OCSF, status: available}
   - {id: focus, name: FinOps FOCUS, status: available}
-  - {id: openfeature, name: "OpenFeature · OFREP", status: available}
   - {id: otlp, name: OTLP, status: available}
   - {id: intoto, name: "in-toto · Agent Trace", status: available}
-  - {id: cloudevents, name: "CloudEvents · Standard Webhooks", status: labs}
-  - {id: scim, name: SCIM 2.0, status: labs}
+  - {id: cloudevents, name: "CloudEvents · Standard Webhooks", status: experimental}
+  - {id: scim, name: SCIM 2.0, status: experimental}

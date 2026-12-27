@@ -1,4 +1,6 @@
-import { nowMarkup, loopMarkup, nextBaseline, shownIds, visibleNow, offersRetry, digestSection, refusedTasks, splitRunning, waitingToRun } from '../now.js';
+import { nowMarkup, nextBaseline, shownIds, visibleNow, offersRetry, digestSection, refusedTasks, splitRunning, waitingToRun } from '../now.js';
+import { clearNowMarkup, firstRows } from '../live/clear-now.js';
+import { openSections } from '../core/folds.js';
 import { cancelDialogMarkup, cancelSummary } from '../ploeg.js';
 import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
@@ -17,9 +19,7 @@ import { prefs } from '../core/prefs.js';
 import { applyNowCounts } from '../core/counts.js';
 import { loadSnoozes, snooze, snoozeKey, unsnooze } from '../core/snoozes.js';
 import { repoName, taskSources } from '../core/lookup.js';
-import { enabled, exposed, track } from '../core/flags.js';
-import { segmented } from '../core/ui.js';
-import { fleetBoard, fleetModel } from '../live/fleet.js';
+import { enabled } from '../core/flags.js';
 import { linkedWaitingCard } from '../core/linked-waiting.js';
 import { unfinishedCard } from '../core/project-links.js';
 import { handedOffCard } from '../core/handed-off.js';
@@ -38,12 +38,12 @@ import { preparedStartsCard } from '../core/prepared-start.js';
 import { guideContext } from './walk.js';
 import { onPloegReload } from './ploeg-common.js';
 import { currentFacts, readOwnTasks } from './help.js';
-import { handedMarkup, handedNotice, labelledTeam, pendingHandoffs, retryMarkup, retryNotice, roomOf, sheetMarkup, startCard, startQueue, suggestedTeam, taskKey } from '../start.js';
+import { handedNotice, labelledTeam, pendingHandoffs, retryMarkup, retryNotice, roomOf, sheetMarkup, startQueue, suggestedTeam, taskKey } from '../start.js';
 
 const baselineKey = 'unfold.nowSince';
-const view = Object.assign(state.now, { summary: { data: null, error: null }, summaryRequest: 0, shown: null, partsAt: 0, since: undefined, caughtUp: false, hiddenAt: null, refreshing: false, keepFocus: false, linked: null, handed: null, prepared: null, unfinished: null, snoozeOpen: null, showSnoozed: false, showOlder: false });
+const view = Object.assign(state.now, { summary: { data: null, error: null }, summaryRequest: 0, shown: null, partsAt: 0, since: undefined, caughtUp: false, hiddenAt: null, refreshing: false, keepFocus: false, linked: null, handed: null, prepared: null, unfinished: null, snoozeOpen: null, showSnoozed: false, showOlder: false, openRow: null, showAll: false });
 
-onForget(() => Object.assign(view, { handed: null, prepared: null, unfinished: null, snoozeOpen: null, showSnoozed: false, showOlder: false }));
+onForget(() => Object.assign(view, { handed: null, prepared: null, unfinished: null, snoozeOpen: null, showSnoozed: false, showOlder: false, openRow: null, showAll: false }));
 
 const beginningWaitMs = 1500;
 const beginning = { step: null };
@@ -161,17 +161,6 @@ function restoreFocus(keep) {
   (visible(refresh) ? refresh : document.getElementById('page-title'))?.focus({ preventScroll: true });
 }
 
-function fleetShown() {
-  if (!enabled('now.fleet')) return false;
-  exposed('now.fleet', { screen: 'now' });
-  return prefs.get('nowView') === 'fleet';
-}
-
-function modeSwitch(fleet) {
-  if (!enabled('now.fleet')) return '';
-  return `<span class="now-mode">${segmented({ label: 'Show Now as', action: 'now-mode', items: [{ id: 'desk', label: enabled('now.loop') ? 'Loop' : 'Desk', selected: !fleet }, { id: 'fleet', label: 'Fleet', selected: fleet }] })}</span>`;
-}
-
 const start = { lists: new Map(), connections: null, loading: false, loaded: false, handed: [], sheet: null, week: null, weekAt: 0, all: false, include: false };
 const teamKey = 'unfold.handoffTeam';
 const boardKey = 'unfold.startBoard';
@@ -194,9 +183,8 @@ function toggleStart(element) {
 }
 const weekFor = 5 * 60 * 1000;
 
-function loopShown() {
-  if (!enabled('now.loop')) return false;
-  exposed('now.loop', { screen: 'now' });
+function clearShown() {
+  if (!enabled('now.clear-page')) return false;
   return true;
 }
 
@@ -211,8 +199,7 @@ function rememberTeam(sourceId, team) {
   try { const saved = JSON.parse(globalThis.localStorage?.getItem(teamKey) ?? 'null'); globalThis.localStorage?.setItem(teamKey, JSON.stringify({ ...(saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {}), [sourceId]: team })); } catch {}
 }
 
-function startLane(standings) {
-  if (!canStart()) return '';
+function startInput(standings) {
   const sources = startSources();
   const lists = sources.map(source => ({ sourceId: source.id, tasks: start.lists.get(source.id)?.tasks || [] }));
   const errors = sources.map(source => start.lists.get(source.id)?.error).filter(Boolean);
@@ -220,18 +207,20 @@ function startLane(standings) {
   const failed = sources.length > 0 && errors.length === sources.length;
   const refused = refusedTasks(view.data);
   const queue = !start.loaded || failed ? null : startQueue(lists, standings, start.handed, { sources, connections: start.connections, refused });
-  return startCard({ queue, sources, error: failed ? errors[0] : '', errorCode: failed ? errorCode : '', room: roomOf(view.data), singleKeys: singleKeysEnabled(), demo: Boolean(view.data?.demo), board: chosenBoard(), all: start.all, include: start.include, manage: state.bootstrap?.user?.role === 'admin' });
+  return { queue, sources, error: failed ? errors[0] : '', errorCode: failed ? errorCode : '', room: roomOf(view.data), demo: Boolean(view.data?.demo), board: chosenBoard(), all: start.all, include: start.include, manage: state.bootstrap?.user?.role === 'admin' };
 }
 
 function snoozeOptions() {
   return { snoozes: state.nowSnoozes ?? [], snoozeOpen: view.snoozeOpen, showSnoozed: view.showSnoozed, showOlder: view.showOlder };
 }
 
-function loopContent(yours, asks) {
+function clearContent() {
   const standings = taskStandings(view.data);
-  const pending = pendingHandoffs(start.handed, standings);
-  start.handed = pending;
-  return loopMarkup(view, { yours, asks, grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), start: view.data ? startLane(standings) : '', handed: handedMarkup(pending, standings), hideQueued: new Set(pending.map(entry => entry.key)), retryHere: canStart(), retryTogether: canStart(), canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
+  start.handed = pendingHandoffs(start.handed, standings);
+  return clearNowMarkup(view, {
+    start: view.data && canStart() ? startInput(standings) : null, pending: start.handed, handed: view.handed?.handoffs, linked: view.linked?.sessions, permissions: view.linked?.permissions, prepared: view.prepared, reports: state.reportDesk, unfinished: view.unfinished,
+    mayStart: canStartWork(), retryHere: canStart(), retryTogether: canStart(), canCancel: canCancel(), sessions: state.sessions, grafanaUrl: state.bootstrap?.observability?.grafanaUrl, openRow: view.openRow, showAll: view.showAll, sections: openSections(), ...snoozeOptions(),
+  });
 }
 
 function askingCards(left = '') { return view.data ? `${preparedStartsCard(view.prepared)}${offCourseCard(view.data, { answered: answeredAlerts })}${linkedWaitingCard(view.linked?.sessions, { permissions: view.linked?.permissions })}${reportsCard(state.reportDesk)}${left}` : ''; }
@@ -246,29 +235,17 @@ function renderNow() {
   const asks = Boolean(askingCards());
   const asking = begins ? '' : askingCards(unfinishedCard(view.unfinished, { mayStart: canStartWork() }));
   const yours = begins ? '' : `${asking}${handedCard()}`;
-  const fleet = !begins && fleetShown();
-  const loop = !begins && !fleet && loopShown();
+  const clear = !begins && clearShown();
   const offered = pushOfferMarkup(offerKind(), { moment: momentNow() ?? undefined, busy: offer.busy, administrator: state.bootstrap?.user?.role === 'admin' });
   const content = begins ? beginningMarkup(beginning.step, { practised: prefs.get('practised'), tasks: currentFacts().first?.tasks })
-    : fleet && view.data
-    ? fleetBoard(fleetModel({ now: view.data, summary: view.summary.data, linked: view.linked?.sessions, permissions: view.linked?.permissions, at: Date.now() }))
-    : loop ? loopContent(yours, asks)
+    : clear ? clearContent()
     : nowMarkup(view, { yours, asks, reports: state.reportDesk?.waiting ?? 0, practised: Boolean(offered) || prefs.get('practised'), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), handOver, connect, retryTogether: canStart(), canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
-  const subtitle = begins ? 'What waits on you shows up here once agents work.' : fleet ? 'Every Team you can read, from the gate to landed.' : loop ? 'Decide, unstick, then start: in that order.' : 'What waits on you, what runs and what finished, across your Teams.';
+  const subtitle = begins ? 'What waits on you shows up here once agents work.' : clear ? '' : 'What waits on you, what runs and what finished, across your Teams.';
   const keep = focusedTarget();
   const broken = `${brokenConnectionsMarkup(state.brokenConnections)}${silentNoticesMarkup(state.silence)}${awayNotice(state.silence?.away)}`;
   const offersLast = begins || Boolean(asking || view.data?.waiting?.length || view.data?.refused?.length);
-  renderHtml(shell(`${offersLast ? '' : offered}${broken ? `<div class="now-broken-connections">${broken}</div>` : ''}${content}${offersLast ? offered : ''}`, { title: 'Now', subtitle, actions: `${modeSwitch(fleet)}${refreshButton()}${begins ? '' : startWorkButton()}` }));
+  renderHtml(shell(`${offersLast ? '' : offered}${broken ? `<div class="now-broken-connections">${broken}</div>` : ''}${content}${offersLast ? offered : ''}`, { title: 'Now', subtitle, actions: `${refreshButton()}${begins ? '' : startWorkButton()}` }));
   restoreFocus(keep);
-}
-
-function switchMode(element) {
-  const mode = element.dataset.id;
-  if (!prefs.set('nowView', mode)) return;
-  track(`now.view_${mode}`);
-  renderNow();
-  announce(mode === 'fleet' ? 'Showing the fleet' : enabled('now.loop') ? 'Showing the loop' : 'Showing the desk');
-  document.querySelector(`[data-action="now-mode"][data-id="${mode}"]`)?.focus({ preventScroll: true });
 }
 
 async function endAway() {
@@ -489,7 +466,7 @@ globalThis.document?.addEventListener('visibilitychange', () => {
 });
 
 async function loadStart() {
-  if (!loopShown() || !canStart()) return;
+  if (!clearShown() || !canStart()) return;
   start.loading = true;
   Object.assign(start, await readStartTasks(start.lists), { loading: false, loaded: true });
   if (onNow()) renderNow();
@@ -539,7 +516,6 @@ function openSheet(element) {
   dialog.addEventListener('close', () => { dialog.classList.remove('session-dialog', 'sheet-dialog'); const opener = start.sheet?.opener; start.sheet = null; if (opener) document.getElementById(opener)?.focus({ preventScroll: true }); }, { once: true });
   dialog.showModal();
   renderSheet();
-  track('now.start_sheet');
   loadSheet();
 }
 
@@ -562,7 +538,6 @@ async function handOff(data) {
     start.handed = [{ key: taskKey(task), sourceId: sheet.sourceId, taskId: String(task.id), title: task.title || `Task ${task.id}`, team, at: Date.now() }, ...start.handed.filter(entry => entry.key !== taskKey(task))];
     sheet.opener = '';
     sheetDialog()?.close();
-    track('now.start_handoff');
     notify(handedNotice(team, sheet.status?.teams?.find(entry => entry.id === team)?.assignee, taskSources().find(entry => entry.id === sheet.sourceId)?.provider));
     announce(`Handed to ${team}.`);
     for (const warning of status.warnings || []) notify(warning, true);
@@ -586,7 +561,6 @@ async function takeBack(element) {
   try {
     await api(`${statusPath(entry.sourceId, entry.taskId, 'handoff')}?team=${encodeURIComponent(entry.team)}`, { method: 'DELETE' });
     start.handed = start.handed.filter(item => item !== entry);
-    track('now.start_take_back');
     notify(`Taken back from ${entry.team}. Nothing was spent.`);
     announce(`Taken back from ${entry.team}.`);
     await Promise.all([loadStart(), loadNow('manual')]);
@@ -617,7 +591,6 @@ async function retry(data) {
   try {
     const result = await api(`/api/ploeg/work-items/${encodeURIComponent(entry.id)}/requeue`, { method: 'POST', body: JSON.stringify({ commandId: crypto.randomUUID(), expectedState: entry.state, ...(note ? { note } : {}) }) });
     dialog.close();
-    track('now.loop_retry');
     notify(retryNotice(entry, result));
     loadNow('manual');
   } catch (error) {
@@ -657,7 +630,6 @@ async function openCancel(element) {
 async function submitCancel(entry) {
   try {
     const result = await api(`/api/ploeg/work-items/${encodeURIComponent(entry.id)}/cancel`, { method: 'POST', body: '{}' });
-    track('now.cancel');
     const summary = cancelSummary(result);
     notify(`“${entry.title || `Work Item ${entry.id}`}”: ${summary.title}`);
     announce(summary.title);
@@ -699,7 +671,6 @@ async function setAside(element, kind) {
     view.snoozeOpen = null;
     applyNowCounts(view.data);
     renderNow();
-    track(kind === 'dismiss' ? 'now.dismiss' : 'now.snooze');
     const done = kind === 'dismiss' ? `Dismissed “${found.title}” until it changes.` : `Snoozed “${found.title}” ${untilText[until] || ''}; it comes back sooner if it changes.`;
     announce(`${done} Only your Now changed.${answer.demo ? ' This is the demo: nothing was written outside Unfold.' : ''}`);
     focusAfterSnooze(element.dataset.key);
@@ -713,7 +684,6 @@ async function endSnooze(element) {
     applyNowCounts(view.data);
     if (!(state.nowSnoozes || []).length) view.showSnoozed = false;
     renderNow();
-    track('now.unsnooze');
     announce('Unsnoozed. It shows on your Now again.');
     (document.querySelector('[data-action="now-unsnooze"]') || document.querySelector(`[data-action="now-snooze-menu"][data-key="${CSS.escape(key)}"]`) || document.getElementById('page-title'))?.focus({ preventScroll: true });
   } catch (error) { notify(error.message || 'Unfold could not unsnooze this.', true); }
@@ -723,6 +693,20 @@ function toggleQuiet(element, field) {
   view[field] = !view[field];
   renderNow();
   document.getElementById(element.id)?.focus({ preventScroll: true });
+}
+
+function openRow(element) {
+  view.openRow = view.openRow === element.dataset.key ? null : element.dataset.key;
+  view.snoozeOpen = null;
+  renderNow();
+  document.getElementById(element.id)?.focus({ preventScroll: true });
+}
+
+function showRest(element) {
+  view.showAll = !view.showAll;
+  renderNow();
+  const next = view.showAll ? document.querySelectorAll('.nc-list[aria-labelledby="now-clear-head"] [data-now-row]')[firstRows] : null;
+  (next || document.getElementById(element.id))?.focus({ preventScroll: Boolean(next) });
 }
 
 function snoozeKeys(event) {
@@ -747,7 +731,7 @@ function startKeys(event) {
     renderSheet();
     return true;
   }
-  if (state.view !== 'now' || key !== 'h' || !singleKeyAllowed(event) || !loopShown()) return false;
+  if (state.view !== 'now' || key !== 'h' || !singleKeyAllowed(event) || !clearShown()) return false;
   const focused = document.activeElement?.closest?.('[data-action="start-open"]');
   const row = focused || document.querySelector('[data-action="start-open"]');
   if (!row) return false;
@@ -774,7 +758,6 @@ export default {
     'now-caught-up': caughtUp,
     'now-course-fine': sayFine,
     'now-digest-jump': jumpToDigest,
-    'now-mode': switchMode,
     'now-push-accept': acceptOffer,
     'now-push-dismiss': declineOffer,
     'now-push-settings': chooseHow,
@@ -790,6 +773,8 @@ export default {
     'now-dismiss': element => setAside(element, 'dismiss'),
     'now-unsnooze': endSnooze,
     'now-away-end': endAway,
+    'now-open-row': openRow,
+    'now-show-rest': showRest,
     'now-snoozed-toggle': element => toggleQuiet(element, 'showSnoozed'),
     'now-older-toggle': element => toggleQuiet(element, 'showOlder'),
     'start-all': toggleStart,

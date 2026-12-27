@@ -20,7 +20,7 @@ const options: StartOptions = {
   demo: false, message: '',
   teams: [{ id: 'delivery', roles: ['implementer'], agents: { own: ['OpenHands'], choices: [{ key: 'claude-code', name: 'Claude Code', keeps: [] }] } }],
   targets: [{ key: 'order-service', repository: 'example/order-service', baseBranch: 'main' }, { key: 'shop', repository: 'example/shop', baseBranch: 'main' }],
-  projects: [{ id: checkout, name: 'Checkout', gives: '', team: 'delivery', targets: ['order-service'], budgetUsd: 3, files: [], revision: 'r1' }],
+  projects: [{ id: checkout, name: 'Checkout', gives: '', team: 'delivery', agent: '', targets: ['order-service'], budgetUsd: 3, files: [], revision: 'r1' }],
 };
 const code = (expected: string) => (error: unknown) => { assert.equal((error as TaskError).code, expected, String(error)); return true; };
 const minute = 60_000;
@@ -99,7 +99,7 @@ async function phone(choice: object = {}) {
   const sent: { title: string; message: string; click: string }[] = [];
   const transport: Transport = async (_url, _headers, body) => { sent.push(JSON.parse(body.toString())); return { status: 200 }; };
   const settings = notificationSettings({ ntfy: { server: 'https://ntfy.example.org/' } });
-  const notify = new Notifications(store, { settings, baseUrl: 'https://unfold.example.org', clock: () => clock.now, enabled: async () => true, canRead: () => false, preparedStarts: starts, channels: [new NtfyChannel(new NotifyStore(store), settings.ntfy, transport, {})] });
+  const notify = new Notifications(store, { settings, baseUrl: 'https://unfold.example.org', clock: () => clock.now, canRead: () => false, preparedStarts: starts, channels: [new NtfyChannel(new NotifyStore(store), settings.ntfy, transport, {})] });
   for (const user of [robin, kim]) await notify.route(user, 'PUT', '/api/me/notifications', async () => ({ channels: ['ntfy'], triggers: [], quietHours: null, ...(user === robin ? choice : {}) }));
   const after = async (ms: number) => { clock.now += ms; sent.length = 0; await notify.tick(); return sent.map(({ title, message, click }) => ({ title, message, click })); };
   return { starts, prepare, after, stop: () => { notify.stop(); store.close(); } };

@@ -1,6 +1,6 @@
 import { goRound, rfc3339Micros } from './go.ts';
-import { compareStrings, pathBase, pathExt, toLower } from './rarity-go.ts';
-import { compilePatterns, matchAny, type FileLines, type Pattern, type RarityMatcher } from './rarity.ts';
+import { compareStrings, pathBase, pathExt, toLower } from './go-strings.ts';
+import { compilePatterns, matchAny, type FileLines, type Pattern, type FileMatcher } from './file-rules.ts';
 import { complexityFromFiles, measureComplexity, type Complexity, type FileIndentation } from './playkpi-complexity.ts';
 
 /** The paths a Work Target that sets no testPaths counts as tests (Ploeg `playkpi.DefaultTestPaths`). */
@@ -20,7 +20,7 @@ export type ShapeRules = { testPaths?: readonly string[] | null; docPaths?: read
 /** The change-shape path questions of one set of rules (Ploeg `playkpi.Matcher`). */
 export type ShapeMatcher = { test(file: string): boolean; doc(file: string): boolean };
 
-/** Validates change-shape rules in the rarity path syntax and returns their matcher, as Ploeg's `playkpi.Rules.Compile`. */
+/** Validates change-shape rules in the path syntax of `file-rules.ts` and returns their matcher, as Ploeg's `playkpi.Rules.Compile`. */
 export function compileShapeRules(rules: ShapeRules = {}): ShapeMatcher {
   const tests: Pattern[] = compilePatterns('testPaths', rules.testPaths ?? defaultTestPaths);
   const docs: Pattern[] = compilePatterns('docPaths', rules.docPaths ?? defaultDocPaths);
@@ -60,7 +60,7 @@ export type MeasureInput = {
   total?: number | null;
   diff?: string | Uint8Array | null;
   diffTruncated?: boolean;
-  size: RarityMatcher;
+  size: FileMatcher;
   paths: ShapeMatcher;
   capturedAt?: number | null;
 };

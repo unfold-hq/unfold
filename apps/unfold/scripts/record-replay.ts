@@ -134,6 +134,12 @@ async function recordViews() {
       const base = `/api/client-projects/${encodeURIComponent(project.id)}`;
       for (const path of [base, `${base}/links`]) await get(path);
     }
+    for (const { id } of ((await get('/api/refinements')).body as any)?.refinements ?? []) {
+      const base = `/api/refinements/${encodeURIComponent(id)}`;
+      const { refinement } = (await get(base)).body as any;
+      await get(`${base}/estimate`);
+      for (const { path } of refinement?.materials ?? []) await get(`${base}/files?${query({ name: path })}`);
+    }
     const packs = (await get('/api/packs')).body as any;
     for (const pack of packs?.packs ?? []) await get(`/api/packs/${encodeURIComponent(pack.id)}`);
     const season = (await get('/api/season')).body as any;

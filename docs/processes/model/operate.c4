@@ -170,11 +170,11 @@ model {
     settings = part 'Change a running installation' {
 
       flags = step 'Turn a feature on or off' {
-        description 'This can be for one person, a part of the people, a Tenant or everyone.'
+        description 'This can be for yourself, for some Teams or for everyone.'
         metadata {
           certainty 'observed'
           source 'unfold:apps/unfold/src/flags.ts#setOverride'
-          test 'unfold:apps/unfold/test/flags.test.ts#"an administrator override beats every rule and every provider, persists through its store and is counted per variant"'
+          test 'unfold:apps/unfold/test/flags.test.ts#"an administrator override beats every rule, persists through its store and is counted per variant"'
         }
       }
 

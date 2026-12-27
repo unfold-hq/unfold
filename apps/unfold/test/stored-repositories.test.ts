@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { application, login, request } from './api-support.ts';
-import { flagSettings, loadRegistry } from '../src/flags.ts';
 import { Auth } from '../src/auth.ts';
 import { Store } from '../src/store.ts';
 import { TrackerConnections } from '../src/tracker-connections.ts';
@@ -90,7 +89,6 @@ test('a store written by the schema before Integration Accounts is copied withou
 });
 
 const storedRepositoriesOn = (config: AppConfig) => {
-  config.flags = flagSettings({ flags: { 'repositories.stored': { defaultVariant: 'on' } } }, loadRegistry(), {});
   config.repositories.push({ id: 'home', name: 'Home', description: '', url: 'https://forge.example.test/home/site.git', baseBranch: 'main', verify: [] });
 };
 

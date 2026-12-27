@@ -8,7 +8,6 @@ import type { McpHttpSettings } from './mcp-auth.ts';
 import type { PersonTokenSettings } from './person-proof.ts';
 import type { Membership } from './tenancy.ts';
 import type { CostExportReader } from './cost-export-readers.ts';
-import type { IntakeConfig } from './intake/limiter.ts';
 import type { OpenBaoSettings } from './audit/signer.ts';
 import type { ObjectStoreSettings } from './audit/object-store.ts';
 import type { RateLimits } from './rate-limits.ts';
@@ -17,6 +16,11 @@ import type { IdentitySettings } from './identity/settings.ts';
 import type { AcceptanceCalendar } from './delivery-ledger.ts';
 import type { BillingSettings } from './billing-export.ts';
 import type { NotificationSettings } from './notify/settings.ts';
+
+/** A model that reads prototypes, with its limits. `name` is what people choose and see, `goesTo` where the material goes. */
+export type RefinerModel = { name?: string; goesTo?: string; baseUrl: string; keyEnv: string; model: string; effort?: 'low' | 'medium' | 'high'; temperature?: number; topP?: number; readChars: number; outputTokens: number; timeoutSeconds: number; parallel: number };
+/** A model that reads and writes, with the model that checks what it wrote when that is another one. */
+export type ReadingModelSettings = RefinerModel & { checker?: RefinerModel };
 
 export type SessionStatus = 'queued' | 'running' | 'waiting_input' | 'exporting' | 'paused' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 export type RunStatus = 'queued' | 'running' | 'waiting_input' | 'completed' | 'failed' | 'cancelled' | 'paused';
@@ -68,7 +72,7 @@ export type AppConfig = {
   /** `unfold-mcp` served over Streamable HTTP on its own path, from `UNFOLD_MCP_*`; off when absent. */
   mcp?: McpHttpSettings;
   maxConcurrentSessions: number; maxBudgetUsd: number;
-  ploeg?: { url: string; tokenEnv?: string; teams?: string[]; userTeams?: Record<string, string[]>; sharedTeams?: string[]; connects?: string[]; forgeLogins?: Record<string, string>; trackerUrl?: string; demo?: boolean; personTokens?: PersonTokenSettings };
+  ploeg?: { url: string; tokenEnv?: string; teams?: string[]; userTeams?: Record<string, string[]>; sharedTeams?: string[]; connects?: string[]; forgeLogins?: Record<string, string>; trackerUrl?: string; demo?: boolean; personTokens?: PersonTokenSettings; models?: KnownModel[] };
   links?: { gitlab?: { baseUrl: string; clientId?: string; scopes: string[] }; clickup?: { clientId?: string; clientSecret?: string; apiUrl: string; appUrl: string } };
   gatewayPolicy?: { providers?: string[]; regions?: string[] };
   cards?: { backfillPeriods: number; teams: Record<string, { lengthDays: number; anchor: string }>; publishPullRequestComment?: boolean; rules?: CardRuleSettings };
@@ -76,6 +80,8 @@ export type AppConfig = {
   runHealth?: { judgeModels: string[] };
   /** What each Team pinned of the Work Kind expectations Run health judges against (RFC-0009), by Team and Work Kind. */
   judgement?: { teams: Record<string, { expectations: Record<string, { readMinutes?: number; firstChangeMinutes?: number; cycles?: number; verifyBeforeShip?: boolean }> }> };
+  /** The model that reads a prototype and writes Stories: an OpenAI-compatible address, Unfold's own key named by `keyEnv`, whose budget the gateway holds, and how much is read, written and done at once. Absent, refining is off. */
+  refiner?: ReadingModelSettings & { others?: ReadingModelSettings[] };
   /** The decider the tripwire asks (RFC-0008): an OpenAI-compatible gateway, Unfold's own key named by `keyEnv`, and a cap on requests per minute. Absent, the tripwire is off. */
   decider?: { baseUrl: string; keyEnv: string; model: string; name: string; requestsPerMinute: number };
   cardThemes?: { directory?: string; assetQuotaMb: number; ai?: { baseUrl: string; model: string; keyEnv: string; maxTokens: number; timeoutMs: number; requestsPerHour: number } };
@@ -103,13 +109,11 @@ export type AppConfig = {
   trustedProxies?: string[];
   /** `Strict-Transport-Security` on every response. Absent sends none, as for an http `baseUrl`. */
   hsts?: HstsSettings;
-  /** The Request intake's rate limit. */
-  intake?: IntakeConfig;
   /** The per-person and per-address rate limits of the HTTP surface. Absent, the defaults apply. */
   rateLimits?: RateLimits;
   /** Where accepted Work Items are written as billing lines: the exporter and its settings. Absent means billing is off. */
   billing?: BillingSettings;
-  /** SCIM provisioning and the Shared Signals receiver (`identity`), each behind its own flag. */
+  /** SCIM provisioning (`identity`). */
   identity?: IdentitySettings;
   /** The machines that read the FOCUS cost export with their own Kubernetes service account token (ADR 0071). Absent means none. */
   costExportReaders?: CostExportReader[];
@@ -119,6 +123,8 @@ export type AppConfig = {
 export type ReportTarget = { source: TaskSourceConfig; project: string; acknowledgement?: string };
 /** Where errors and notable failures are reported: a Sentry-protocol DSN, an OTLP/HTTP logs URL, or both, and the environment name reports carry. */
 export type ErrorReportConfig = { sentryDsn?: string; otlpUrl?: string; environment: string };
+/** What people call a gateway model and where it runs. `names` holds the gateway aliases and the names the gateway records for it; `ownHardware` says whether the work stays on hardware of the installation's owner. */
+export type KnownModel = { names: string[]; label: string; runsOn: string; ownHardware: boolean };
 /** Remote MCP servers people connect their own editor to: each an exact URL and the public OAuth client their sign-in uses. Never a token. */
 export type McpServersConfig = { ploeg?: { url: string; clientId: string } };
 /** How long the security audit keeps records, and where its OTLP logs go when export is on. */

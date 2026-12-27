@@ -29,7 +29,7 @@ test('there is nothing to choose without another agent, for an agent Ploeg calls
 });
 
 test('an agent goes by the name people know, with the version its Run recorded', () => {
-  assert.deepEqual(['openhands', 'acp/opencode', 'acp/custom', 'pi'].map(agentName), ['OpenHands', 'OpenCode', 'custom', 'pi']);
+  assert.deepEqual(['openhands', 'acp/openhands', 'acp/opencode', 'acp/custom', 'pi'].map(agentName), ['OpenHands', 'OpenHands', 'OpenCode', 'custom', 'pi']);
   assert.equal(runAgent({ harness: 'claude-code', harnessVersion: '2.1.296 (Claude Code)' }), 'Claude Code 2.1.296');
   assert.equal(runAgent({ harness: 'acp', harnessProfile: 'opencode', harnessVersion: '1.0.0-beta.2' }), 'OpenCode 1.0.0-beta.2');
   assert.equal(runAgent({ harness: 'openhands', harnessVersion: 'unknown' }), 'OpenHands');

@@ -20,7 +20,7 @@ How can an AI client start work while the person is away, without a model ever d
 * The most it can cost is known before it starts, and small unless the person says otherwise.
 * It ends by itself. A permission nobody remembers is a risk.
 * Nothing changes for a person who does not ask for it.
-* Ploeg's scope freeze holds: the design needs no new Ploeg route.
+* The design needs no new Ploeg route.
 
 ## Considered Options
 

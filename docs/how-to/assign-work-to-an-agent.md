@@ -68,7 +68,7 @@ ClickUp is only registered when `PLOEG_CLICKUP_SECRET` or `PLOEG_CLICKUP_TOKEN` 
 
 ## Hand it off from Now
 
-With **The loop on Now** turned on under Settings › Labs, Now ends in an **Up next** lane: the next five open tasks of the boards Ploeg runs that no Team holds yet, ones labelled `ready` first and epics left out, with a switch per board. Press `h` on one, or click it, to open the hand-off sheet. It shows what Unfold reads from the task (a ready or not-ready label, a brief, acceptance conditions), each Team you may use with its Roles, queue and last 7 days, and what handing it over does: Unfold assigns the Team's tracker user and leaves a comment, exactly as in step 2. The hand-off then shows under **Just handed over** with **Take back** until a worker starts it. When four agent pull requests already wait for you, the lane says to decide first, but still lets you hand off.
+With **Clear Now page** turned on under Settings › Labs, Now has a folded **Up next** list: the next five open tasks of the boards Ploeg runs that no Team holds yet, ones labelled `ready` first and epics left out, with a switch per board. Press `h` on one, or click it, to open the hand-off sheet. It shows what Unfold reads from the task (a ready or not-ready label, a brief, acceptance conditions), each Team you may use with its Roles, queue and last 7 days, and what handing it over does: Unfold assigns the Team's tracker user and leaves a comment, exactly as in step 2. The hand-off then shows under **Just handed over** with **Take back** until a worker starts it. When four agent pull requests already wait for you, the list says to decide first, but still lets you hand off.
 
 ## Start it without a ticket
 
@@ -87,7 +87,7 @@ Ploeg queues a Work Item under your name; no task is made in the tracker. Unfold
 When you explain the same things with every task, put them in a project.
 
 1. Open **Projects** and choose the project, or make one with **New project**.
-2. Choose **Write the brief** and write what every agent should know. **Edit** also has a goal and a budget for one attempt. The budget can only lower what the Team may spend.
+2. Choose **Write the brief** and write what every agent should know. **Edit** also has a goal and a budget for one attempt. The budget can only lower what the Team may spend. When the Team allows more than one coding agent, **Agent** there sets which one does the work of this project, also the tasks of its Lists.
 3. Add the files agents should have, such as a list of terms or a design.
 4. Choose **Start work** there. The sheet shows the exact text the project adds before you start.
 

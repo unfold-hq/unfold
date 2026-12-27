@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { retryTogetherButton, retryTogetherMarkup, retryTogetherNotice, startTogether, startsAgain } from '../public/core/retry-together.js';
 import { listReason } from '../public/core/reasons.js';
-import { loopMarkup, nowMarkup } from '../public/now.js';
+import { clearNowMarkup } from '../public/live/clear-now.js';
+import { nowMarkup } from '../public/now.js';
 import { workMarkup } from '../public/ploeg.js';
 
 const stopped = (id, closeReason = 'shared_budget_spent', extra = {}) => ({ id: String(id), provider: 'vikunja', externalId: `T-${id}`, team: 'delivery', state: 'needs_human', title: `Ticket ${id}`, url: '', createdAt: '2026-12-25T09:00:00Z', updatedAt: '2026-12-25T09:30:00Z', attempts: 1, infraFailures: 0, latestShift: { id: String(id), round: 1, branch: `agent/${id}`, budgetUsd: 3, spentUsd: 0, reservedUsd: 0, closedAt: '2026-12-25T09:30:00Z', closeReason }, ...extra });
@@ -29,7 +30,7 @@ test('work that a session drives or that waits for an answer is left out', () =>
 test('Now and Work show the button to whoever may restart work, and never to a viewer', () => {
   const data = { demo: false, teams: ['delivery'], waiting: four, active: [], refused: [], running: [], recent: [], errors: {}, fetchedAt: '2026-12-25T09:31:00Z' };
   const at = Date.parse('2026-12-25T09:31:00Z');
-  for (const markup of [nowMarkup, loopMarkup]) {
+  for (const markup of [nowMarkup, clearNowMarkup]) {
     assert.deepEqual(idsIn(markup({ data, error: null }, { retryTogether: true }, at)), ['1', '2', '3', '4']);
     assert.equal(idsIn(markup({ data, error: null }, { retryTogether: false }, at)), undefined);
   }

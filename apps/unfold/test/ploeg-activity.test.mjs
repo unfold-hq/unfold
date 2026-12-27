@@ -528,7 +528,13 @@ test('a running Run whose Work Item Ploeg stopped says it is left over and holds
 test('a model name drops its gateway path and provider prefix, so one model reads one way', () => {
   for (const [full, short] of [['fireworks_ai/accounts/fireworks/models/glm-5p3-flash', 'glm-5p3-flash'], ['fireworks-glm-5p3-flash', 'glm-5p3-flash'], ['anthropic/claude-haiku-5-5', 'claude-haiku-5-5'], ['claude-haiku-5-5', 'claude-haiku-5-5'], ['fireworks-deepseek-v4p1-flash', 'deepseek-v4p1-flash'], ['fireworks_ai/accounts/fireworks/models/deepseek-v4p1-flash', 'deepseek-v4p1-flash'], ['openai/gpt-5.5-mini', 'gpt-5.5-mini'], ['litellm/qwen3-coder', 'qwen3-coder'], ['gemini-3-pro', 'gemini-3-pro'], ['', '']]) assert.equal(modelName(full), short, full);
   const html = runsMarkup({ runs: [run({ usage: { inputTokens: 1, outputTokens: 1, models: ['fireworks_ai/accounts/fireworks/models/glm-5p3-flash', 'fireworks-glm-5p3-flash', 'anthropic/claude-haiku-5-5'] } })], filter: {}, demo: false }, [], helpers, now);
-  assert.match(html, /<span class="runs-models"><span class="runs-model-name" title="fireworks_ai\/accounts\/fireworks\/models\/glm-5p3-flash, fireworks-glm-5p3-flash">glm-5p3-flash<\/span><span class="runs-model-name" title="anthropic\/claude-haiku-5-5">claude-haiku-5-5<\/span><\/span>/, 'two spellings of one model show once, every full name in the title');
+  assert.match(html, /<span class="runs-models"><span class="runs-model-name" title="fireworks_ai\/accounts\/fireworks\/models\/glm-5p3-flash, fireworks-glm-5p3-flash">glm-5p3-flash<\/span><span class="runs-model-name" title="anthropic\/claude-haiku-5-5">Claude Haiku 5\.5<\/span><\/span>/, 'two spellings of one model show once, every full name in the title');
+});
+
+test('a Run says its agent and its machine on lines of their own, and a person’s own Claude Code goes by that name', () => {
+  const row = extra => runsMarkup({ runs: [run(extra)], filter: {}, demo: false }, [], helpers, now);
+  assert.match(row({ harness: 'claude-environment', configuredModel: 'local' }), /runs-model-name">Claude<\/span><\/span><span class="meta">Claude Code<\/span><span class="meta">Anthropic<\/span>/);
+  assert.match(row({ harness: 'acp', harnessProfile: 'opencode', harnessVersion: '1.19.6' }), /<span class="meta">OpenCode 1\.19\.6<\/span>/);
 });
 
 test('token counts read short with a decimal comma and the exact count in the title', () => {

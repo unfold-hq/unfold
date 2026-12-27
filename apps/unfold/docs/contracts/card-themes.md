@@ -46,7 +46,7 @@ A theme's `world` is what everyone sees. A person who holds a copy of a card (by
 
 * **Earned, not bought.** The time of day `auto` follows whole days live: dawn under 7, morning from 7, noon from 30, sunset from 90, golden hour from 180 and night with an aurora from 365. A decoration may pick only a time the card has reached. Crystals, lanterns and trees are always open; the windmill needs the card merged, the lighthouse 180 days live and the gold koi pond a mended crack. A crack draws a dark fissure, a mend a gold seam.
 * **Checked on the server.** [`src/card-worlds.ts`](../../src/card-worlds.ts) `validateWorld` refuses unknown keys and values, more than 24 things, a thing outside the ground (`x` from −4 to 4, `z` from −3 to 3) or a seed outside 0 to 1, and anything the card has not earned now, with the reason. Things the card no longer has earned are hidden when read.
-* **Private and cosmetic.** A decoration is stored per person and Work Item in Unfold's store (`card_worlds`) and shown only to its owner; everyone else sees the theme's world. It never changes a grade, a finish, rarity, a pull or the odds. The routes are in the [API](api.md).
+* **Private and cosmetic.** A decoration is stored per person and Work Item in Unfold's store (`card_worlds`) and shown only to its owner; everyone else sees the theme's world. It never changes a grade, a finish, a pull or the odds. The routes are in the [API](api.md).
 
 ## Assets
 

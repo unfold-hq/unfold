@@ -1,6 +1,6 @@
 import { micros, rfc3339Micros } from './go.ts';
 import type { FactsPage, WorkItemFacts } from './facts.ts';
-import { assembleCard, itemRef, rarityRecord, type CardContext, type CardJson, type CrackRecord, type PullRequestRef } from './assemble.ts';
+import { assembleCard, itemRef, type CardContext, type CardJson, type CrackRecord, type PullRequestRef } from './assemble.ts';
 import { CardStore, type CardImportRecord } from './card-store.ts';
 import { CrackWorkflow, crackView, type CrackActor, type CrackView } from './cracks.ts';
 import { cardActivity, cardListLogins, namesAny, orderCards } from './list.ts';
@@ -97,7 +97,7 @@ export class CardService {
   }
 
   /** The assembly context over everything Unfold knows: the given facts, its store and its indexes. */
-  context(known: Map<string, WorkItemFacts>, rules: ResolvedCardRules = this.rules, freeze = true): CardContext {
+  context(known: Map<string, WorkItemFacts>, rules: ResolvedCardRules = this.rules): CardContext {
     const store = this.store;
     const now = this.now();
     const bots = new Set([...rules.bots, ...[...known.values()].flatMap(f => f.botLogins)].map(b => b.toLowerCase()));
@@ -108,23 +108,13 @@ export class CardService {
       workItemByExternal: (provider, externalId, team) => store.workItemByExternal(provider, externalId, team),
       cracksOnCard: id => store.cracksOnCard(id),
       cracksOfBug: id => store.cracksOfBug(id),
-      storedRarity: id => store.storedRarity(id),
-      cohort: (formula, target, quarter, exclude) => store.cohort(formula, target, quarter, exclude),
-      ...(freeze ? { freezeRarity: (id: string, reveal: Parameters<NonNullable<CardContext['freezeRarity']>>[1]) => store.transaction(() => {
-        const existing = store.storedRarity(id);
-        if (existing) return existing;
-        const { record, inserted } = store.freezeRarity(rarityRecord(id, reveal, store.cohort('2026.1', reveal.target, reveal.quarter, id), now), 'unfold');
-        if (inserted) this.log('info', 'cards.rarity_frozen', { workItem: id, tier: record.revealedTier, cohort: `${record.cohortTarget} ${record.cohortQuarter}` });
-        return record;
-      }) } : {}),
       legacyShape: (id): Shape | null => store.playShape(id),
-      touchedBefore: (repo, path, from, until, exclude) => store.touchedBefore(repo, path, from, until, exclude),
       liveUsage: true,
       ...(this.taskUrl ? { taskUrl: this.taskUrl } : {}),
     };
   }
 
-  /** Assembles one Work Item's card from Ploeg's facts and Unfold's state, freezing its rarity once it is revealed. */
+  /** Assembles one Work Item's card from Ploeg's facts and Unfold's state. */
   async card(id: string, fresh = false): Promise<CardJson> {
     const facts = await this.facts(id, fresh);
     return this.assemble(facts, fresh);
@@ -244,7 +234,7 @@ export class CardService {
     return facts.length;
   }
 
-  /** One background pass: indexes every Work Item's facts once while the index is empty, refreshes the indexes from recently active facts, reveals released rarities, records and settles mends, and publishes the card comment where it is turned on. Each part logs its own failure and the pass carries on. */
+  /** One background pass: indexes every Work Item's facts once while the index is empty, refreshes the indexes from recently active facts, records and settles mends, and publishes the card comment where it is turned on. Each part logs its own failure and the pass carries on. */
   async sweep(): Promise<void> {
     if (!(await this.available().catch(() => false))) return;
     if (this.store.indexSize().workItems === 0) {
@@ -252,7 +242,6 @@ export class CardService {
       if (indexed !== undefined) this.log('info', 'cards.indexed', { workItems: indexed });
     }
     const recent = await this.step('refresh', () => this.refresh());
-    await this.step('rarity', () => this.revealRarities(recent ?? []));
     await this.step('mends', () => this.settleMends());
     if (this.publish) await this.step('comments', () => this.publishComments(recent ?? []));
   }
@@ -268,16 +257,6 @@ export class CardService {
     const { facts } = await this.pages({ since }, 8, true);
     this.refreshedUntil = started;
     return facts;
-  }
-
-  private async revealRarities(recent: WorkItemFacts[]): Promise<void> {
-    let n = 0;
-    for (const facts of recent) {
-      if (n >= sweepBatch) break;
-      if (this.store.storedRarity(facts.workItem.id) || !facts.pullRequests.some(p => p.state === 'merged')) continue;
-      await this.assemble(facts, false);
-      n++;
-    }
   }
 
   private async settleMends(): Promise<void> {
@@ -311,7 +290,7 @@ export class CardService {
     const facts = await this.facts(id, true);
     if (!this.rules.pullRequestComment(facts.workItem.team)) return null;
     const known = await this.related(facts, true);
-    const card = assembleCard(facts, this.context(known, { ...this.rules, rarity: false, flow: null }, false)) as unknown as CardImageCard;
+    const card = assembleCard(facts, this.context(known, { ...this.rules, flow: null })) as unknown as CardImageCard;
     const now = rfc3339Micros(this.now());
     const previous = this.store.comment(id);
     const moment = momentOf(card, now);

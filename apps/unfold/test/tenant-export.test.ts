@@ -7,7 +7,6 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { Store } from '../src/store.ts';
 import { CardStore } from '../src/cards/card-store.ts';
-import { ClientSignOffStore } from '../src/client-sign-off.ts';
 import { ChatStore } from '../src/chat/store.ts';
 import { LinkedSessionStore } from '../src/linked-sessions.ts';
 import { LinkedInboxStore } from '../src/linked-inbox.ts';
@@ -49,7 +48,7 @@ async function workspace(t: test.TestContext) {
   t.after(() => rm(dir, { recursive: true, force: true }));
   const store = new Store(join(dir, 'unfold.sqlite'));
   t.after(() => store.close());
-  new CardStore(store.db); new ClientSignOffStore(store.db); new ChatStore(store.db);
+  new CardStore(store.db); new ChatStore(store.db);
   new LinkedSessionStore(store.db); new LinkedInboxStore(store.db); new LinkedPermissionStore(store.db);
   new CourseAlertStore(store);
   new CorrectionStore(store);
@@ -126,7 +125,7 @@ test('the bundle carries no secret: no password hash, token, key, credential or 
   assert.equal(rows(bundle, 'task-sources')[0].project, 'acme/repo');
   assert.match(rows(bundle, 'session-events')[0].data.text, /\[redacted\]/);
   assert.equal(bundle.manifest.secrets.exported, false);
-  assert.deepEqual(bundle.manifest.excluded.map(entry => entry.table).sort(), ['audit_exports', 'card_import', 'editor_credentials', 'intake_deliveries', 'internal_state', 'jobs', 'linked_session_notice_snapshots', 'logins', 'mcp_event_subscriptions', 'mcp_event_verifications', 'notify_cursors', 'notify_handed_transitions', 'notify_incidents', 'notify_outbox', 'notify_shown', 'notify_slack_pending', 'outbound_cursors', 'outbound_sign_off_changes', 'scim_tokens', 'sqlite_sequence', 'ssf_seen', 'tracker_connections']);
+  assert.deepEqual(bundle.manifest.excluded.map(entry => entry.table).sort(), ['audit_exports', 'card_import', 'editor_credentials', 'internal_state', 'jobs', 'linked_session_notice_snapshots', 'logins', 'notify_cursors', 'notify_handed_transitions', 'notify_incidents', 'notify_outbox', 'notify_shown', 'notify_slack_pending', 'outbound_cursors', 'scim_tokens', 'sqlite_sequence', 'tracker_connections']);
 });
 
 test('with Tenant checks enforced, the bundle holds only what the Tenant owns', async t => {
@@ -155,16 +154,15 @@ test('with Tenant checks enforced, the bundle holds only what the Tenant owns', 
     store.db.prepare('INSERT INTO agent_traces(id,session_id,revision,recorded_at,body) VALUES(?,?,?,?,?)').run(`tr-${id}`, `l-${id}`, 'r', '2026-10-30T00:00:00.000Z', '{}');
   }
   store.recordProductEvents([{ tenantId: 'acme', actor: 'p1', session: '', name: 'ui.view', screen: 'now', props: {}, at: '2026-10-30T00:00:00.000Z' }, { tenantId: 'globex', actor: 'p2', session: '', name: 'ui.view', screen: 'now', props: {}, at: '2026-10-30T00:00:00.000Z' }]);
-  for (const [id, item] of [['so-acme', '101'], ['so-globex', '202']]) store.db.prepare('INSERT INTO client_sign_offs(id,work_item_id,pull_request_id,head_sha,state,recorded_at,body) VALUES(?,?,?,?,?,?,?)').run(id, item, 'pr', 'sha', 'current', '2026-10-30T00:00:00.000Z', '{}');
-  for (const repository of ['acme/app', 'globex/app']) store.db.prepare('INSERT INTO client_sign_off_exclusions(client,repository,updated_at,body) VALUES(?,?,?,?)').run('', repository, '2026-10-30T00:00:00.000Z', '{}');
-  store.db.prepare('INSERT INTO flag_overrides(flag_key,variant,reason,set_by,set_at) VALUES(?,?,?,?,?)').run('work.live-view', 'on', 'r', 'admin', '2026-10-30T00:00:00.000Z');
+  for (const id of ['101', '202']) store.db.prepare('INSERT INTO card_work_items(work_item_id,provider,external_id,team,title,state,created_at,activity_at,seen_at) VALUES(?,?,?,?,?,?,?,?,?)').run(id, 'forgejo', `x-${id}`, 'team', 'Title', 'open', '2026-10-30T00:00:00.000Z', '2026-10-30T00:00:00.000Z', '2026-10-30T00:00:00.000Z');
+  store.db.prepare('INSERT INTO flag_overrides(flag_key,variant,reason,set_by,set_at) VALUES(?,?,?,?,?)').run('work.clear-page', 'on', 'r', 'admin', '2026-10-30T00:00:00.000Z');
   for (const [person, id] of [['alice', 's-acme'], ['bob', 's-globex']]) store.setReviewedFiles(person, id, new Map([['src/order.js', 'digest']]), true, '2026-10-30T00:00:00.000Z');
   const asked: string[] = [];
   const sources: ExportSources = { ...base(store, config), workItemsInTenant: async ids => { asked.push(...ids); return new Set(ids.filter(id => id === '101')); }, deliveryLedger: async () => ({ window: '30d', rows: [{ workItemId: '101' }, { workItemId: '202' }] as never }) };
 
   const acme = await exported(dir, sources, 'acme', 'acme');
   const everything = [...acme.members.values()].map(buffer => buffer.toString('utf8')).join('\n');
-  assert.ok(!/globex|bob|s-globex|c-globex|so-globex|"202"/.test(everything), 'nothing of the other Tenant leaks');
+  assert.ok(!/globex|bob|s-globex|c-globex|"202"/.test(everything), 'nothing of the other Tenant leaks');
   assert.deepEqual(rows(acme, 'users').map(row => row.id).sort(), ['alice', 'carol']);
   assert.deepEqual(rows(acme, 'repositories').map(row => row.id), ['acme-repo']);
   assert.deepEqual(rows(acme, 'task-sources').map(row => row.id), ['acme-board']);
@@ -173,12 +171,9 @@ test('with Tenant checks enforced, the bundle holds only what the Tenant owns', 
   assert.deepEqual(rows(acme, 'chat-turns').map(row => row.chatId), ['c-acme']);
   assert.deepEqual(rows(acme, 'agent-traces').map(row => row.sessionId), ['l-c-acme']);
   assert.deepEqual(rows(acme, 'product-events').map(row => row.actor), ['p1']);
-  assert.deepEqual(rows(acme, 'client-sign-offs').map(row => row.workItemId), ['101']);
-  assert.deepEqual(rows(acme, 'client-sign-off-exclusions').map(row => row.repository), ['acme/app']);
   assert.deepEqual(rows(acme, 'delivery-ledger').map(row => row.workItemId), ['101']);
   assert.deepEqual(rows(acme, 'changeset-reviews').map(row => [row.userId, row.sessionId, row.fileId]), [['alice', 's-acme', 'src/order.js']], 'reviewed-file ticks go with the person who made them');
   assert.deepEqual(rows(acme, 'flag-overrides'), [], 'installation-wide rows go only with the default Tenant');
-  assert.equal(acme.members.has('flags.flagd.json'), false);
   assert.deepEqual([...new Set(asked)].sort(), ['101', '202']);
   assert.equal(acme.manifest.tenant, 'acme');
   assert.equal(acme.manifest.tenancyEnforced, true);
@@ -264,14 +259,14 @@ test('the manifest lists every file with its row count and SHA-256, and every ro
   for (let index = 0; index < 3; index++) store.db.prepare('INSERT INTO events(session_id,type,at,actor,run_id,data) VALUES(?,?,?,?,?,?)').run('s1', 'message', '2026-10-30T00:00:00.000Z', 'agent', index ? null : 'run-1', JSON.stringify({ index }));
   store.db.prepare('INSERT INTO card_assets(id,purpose,media_type,bytes,created_at,created_by,content) VALUES(?,?,?,?,?,?,?)').run('asset', 'art', 'image/png', 3, '2026-10-30T00:00:00.000Z', 'alice', Buffer.from([1, 2, 3]));
   store.recordAction({ at: '2026-10-30T00:00:00.000Z', userId: 'alice', userName: 'alice', role: 'operator', channel: 'browser', action: 'POST /api/sessions', method: 'POST', target: null, inputs: { title: 't' }, confirmation: null, status: 201, outcome: 'done' });
-  const bundle = await exported(dir, { ...base(store), flagDocument: () => ({ flags: {} }) });
+  const bundle = await exported(dir, base(store));
 
   assert.equal(bundle.manifest.format, 'unfold-tenant-export');
   assert.equal(bundle.manifest.formatVersion, 2);
   assert.equal(bundle.sha256, createHash('sha256').update(await readFile(join(dir, 'bundle.tar.gz'))).digest('hex'));
   const listed = new Set(bundle.manifest.files.map(file => file.path));
   assert.deepEqual([...bundle.members.keys()].filter(name => name !== 'manifest.json').sort(), [...listed].sort(), 'the manifest lists every other member');
-  assert.ok(listed.has('ploeg-data.md') && listed.has('flags.flagd.json'));
+  assert.ok(listed.has('ploeg-data.md'));
   for (const file of bundle.manifest.files) {
     const content = bundle.members.get(file.path)!;
     assert.equal(createHash('sha256').update(content).digest('hex'), file.sha256, `${file.path} matches its checksum`);
@@ -321,18 +316,12 @@ test('a large export streams rows to disk with bounded memory and keeps the even
   assert.ok(ticks > 5, `the event loop ran ${ticks} timer ticks during the export`);
 });
 
-test('administrators export a Tenant through the API once the flag is on, and every step is audited', async t => {
+test('administrators export a Tenant through the API and every step is audited', async t => {
   const app = await application('live');
   t.after(() => app.close());
   const admin = await login(app.url);
   app.app.store.addUser({ id: 'operator-otto', name: 'otto@example.test', role: 'operator', passwordHash: await hashPassword('operator-password-1414') });
   const operator = await login(app.url, 'otto@example.test', 'operator-password-1414');
-
-  const off = await request(app.url, '/api/admin/tenant-exports', { method: 'POST', cookie: admin.cookie, body: { tenant: 'default', confirm: 'default' } });
-  assert.equal(off.status, 403, off.text);
-  assert.equal(off.body.error.code, 'tenant_export_off');
-  const on = await request(app.url, '/api/admin/flags/tenant.export/override', { method: 'PUT', cookie: admin.cookie, body: { variant: 'on', reason: 'leaving test' } });
-  assert.equal(on.status, 200, on.text);
 
   assert.equal((await request(app.url, '/api/admin/tenant-exports', { method: 'POST', cookie: operator.cookie, body: { confirm: 'default' } })).status, 403);
   assert.equal((await request(app.url, '/api/admin/tenant-exports', { method: 'POST', cookie: admin.cookie, body: {} })).body.error.code, 'tenant_export_confirm');

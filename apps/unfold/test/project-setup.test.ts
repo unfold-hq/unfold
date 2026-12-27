@@ -42,6 +42,9 @@ test('one request makes a project whose repository and List both work', async t 
   assert.deepEqual(made.body.links.lists.map((entry: any) => [entry.name, entry.state, entry.member, entry.repository]), [['Website', 'works', 'unfold', 'acme/website']]);
   assert.deepEqual(world.bindings.map(binding => [binding.scope.id, binding.default]), [['777', 'acme-website']]);
 
+  const next = await admin('GET', '/api/client-projects/options');
+  assert.deepEqual(next.body.teams.map((team: any) => [team.id, team.lists, team.projects]), [['silver', 1, ['Website']], ['gold', 0, []]]);
+
   const repositories = await admin('GET', '/api/repositories');
   assert.deepEqual(repositories.body.repositories[0].grants.map((grant: any) => grant.name).sort(), ['Own work', 'Website']);
   const taken = await admin('POST', '/api/client-projects/setup', { name: 'Shop', team: 'silver', repository: { key: 'acme-website' }, list: list() });
@@ -151,6 +154,27 @@ test('a second repository reaches the Lists of the project, and Lists come off b
   assert.deepEqual((await admin('GET', '/api/repositories')).body.repositories.map((entry: any) => entry.grants.length), [1, 1]);
 });
 
+test('commits on a repository added on screen link to Unfold only after someone who may change it chose that', async t => {
+  const { admin, op } = await workbench(t);
+  const made = await admin('POST', '/api/client-projects/setup', { name: 'Website', team: 'silver', repository: website });
+  const path = `/api/client-projects/${made.body.project.id}/repositories/acme-website`;
+  const told = async () => {
+    const answer = await admin('POST', '/api/linked-sessions/events', { harness: 'claude-code', sessionId: 'session-0001', event: 'start', repository: 'https://gitlab.com/acme/website' });
+    assert.match(answer.text, /Assisted-by/);
+    return answer.text;
+  };
+  assert.equal(made.body.links.repositories[0].sessionLinks, false);
+  assert.doesNotMatch(await told(), /Unfold-Session/);
+  assert.equal((await op('PATCH', path, { sessionLinks: true })).status, 403);
+  assert.equal((await admin('PATCH', path, { sessionLinks: 'yes' })).status, 400);
+  assert.equal((await admin('PATCH', path.replace('acme-website', 'acme-api'), { sessionLinks: true })).status, 404);
+  const on = await admin('PATCH', path, { sessionLinks: true });
+  assert.deepEqual([on.status, on.body.links.repositories[0].sessionLinks], [200, true], on.text);
+  assert.match(await told(), /Unfold-Session/);
+  assert.equal((await admin('PATCH', path, { sessionLinks: false })).body.links.repositories[0].sessionLinks, false);
+  assert.doesNotMatch(await told(), /Unfold-Session/);
+});
+
 test('an operator makes a project from what is there and adds no repository or List', async t => {
   const { world, admin, op, list } = await workbench(t);
   await admin('POST', '/api/client-projects/setup', { name: 'Website', team: 'silver', repository: website });
@@ -166,15 +190,6 @@ test('an operator makes a project from what is there and adds no repository or L
   const own = await op('POST', '/api/client-projects/setup', { name: 'Two', team: 'silver', repository: { key: 'acme-website' } });
   assert.equal(own.status, 201, own.text);
   assert.equal((await op('POST', `/api/client-projects/${own.body.project.id}/guide`, { repository: 'acme-website', usd: 20, period: 'day', guideUsd: 2 })).status, 403);
-});
-
-test('an installation that turned adding repositories off offers only those it has', async t => {
-  const { admin } = await workbench(t, { addsRepositories: false });
-  const offered = await admin('GET', '/api/client-projects/options');
-  assert.deepEqual(offered.body.forges, []);
-  assert.deepEqual(offered.body.trackers.map((tool: any) => tool.kind), ['clickup']);
-  const refused = await admin('POST', '/api/client-projects/setup', { name: 'Website', team: 'silver', repository: website });
-  assert.equal(refused.body.error.code, 'repositories_off');
 });
 
 test('a List that is linked outside any project joins the project that asks for it', async t => {
@@ -203,4 +218,37 @@ test('a new Team reaches the Lists of the project, and only an administrator may
   assert.deepEqual([moved.status, moved.body.problem, moved.body.project.team], [200, null, 'gold']);
   assert.deepEqual(world.bindings.map(binding => binding.team), ['gold']);
   assert.deepEqual((await admin('GET', `/api/client-projects/${id}/links`)).body.lists.map((entry: any) => entry.state), ['works']);
+});
+
+test('the agent of a project does the tasks of its Lists, once Ploeg lets a List name one', async t => {
+  const { world, admin, op, list } = await workbench(t);
+  world.listAgents = ['acp/opencode'];
+  const { id } = (await admin('POST', '/api/client-projects/setup', { name: 'Website', team: 'silver', repository: website, list: list() })).body.project;
+  assert.deepEqual(world.bindings.map(binding => binding.harness), [null]);
+  assert.equal((await op('PATCH', `/api/client-projects/${id}`, { agent: 'acp/opencode' })).status, 403);
+
+  const chosen = await admin('PATCH', `/api/client-projects/${id}`, { agent: 'acp/opencode' });
+  assert.deepEqual([chosen.status, chosen.body.problem, chosen.body.project.agent], [200, null, 'acp/opencode']);
+  assert.deepEqual(world.bindings.map(binding => binding.harness), ['acp/opencode']);
+  const linked = async () => (await admin('GET', `/api/client-projects/${id}/links`)).body.lists.map(({ state, agent }: any) => [state, agent]);
+  assert.deepEqual(await linked(), [['works', 'acp/opencode']]);
+
+  const writes = world.writes.length;
+  assert.equal((await admin('PATCH', `/api/client-projects/${id}`, { goal: 'Sell more', agent: 'acp/opencode' })).status, 200);
+  assert.equal(world.writes.length, writes);
+
+  const refused = await admin('PATCH', `/api/client-projects/${id}`, { agent: 'acp/goose' });
+  assert.deepEqual([refused.status, refused.body.problem], [200, null]);
+  assert.deepEqual(await linked(), [['works', '']]);
+});
+
+test('a Ploeg whose Lists name no agent keeps them linked when a project chooses one', async t => {
+  const { world, admin, op, list } = await workbench(t);
+  const { id } = (await admin('POST', '/api/client-projects/setup', { name: 'Website', team: 'silver', repository: website, list: list() })).body.project;
+  const writes = world.writes.length;
+  assert.equal((await op('PATCH', `/api/client-projects/${id}`, { agent: 'acp/opencode' })).status, 200);
+  assert.equal(world.writes.length, writes);
+  const moved = await admin('PATCH', `/api/client-projects/${id}`, { team: 'gold' });
+  assert.deepEqual([moved.status, moved.body.problem], [200, null]);
+  assert.deepEqual((await admin('GET', `/api/client-projects/${id}/links`)).body.lists.map(({ state, agent }: any) => [state, agent]), [['works', '']]);
 });

@@ -14,26 +14,29 @@ import { TaskError } from './task-providers/shared.ts';
 import { defaultTenant, repositoryKey } from './tenancy.ts';
 import type { Repository, User } from './types.ts';
 
-/** An account a project can take repositories or Lists from: its id and the name it goes by. */
-export type SetupAccount = { id: string; account: string };
+/** An account a project can take repositories or Lists from: its id, the name it goes by, and the repository it was made for when it reaches only that one. */
+export type SetupAccount = { id: string; account: string; repository?: string };
 /** A forge or tracker the New project page offers, with the page that connects it, the accounts that work now and those that need a repair next to them. `you` is there only for someone who may add their own repositories of it. */
 export type SetupTool = { kind: string; name: string; href: string | null; state: ToolState; accounts: SetupAccount[]; lost: string[]; you?: OwnStanding };
 /** A repository Ploeg already knows: `ready` when agents can work in it, the projects that name it, and whether the reader may send the work of a List to it. */
 export type SetupRepository = { key: string; name: string; forge: string; ready: boolean; projects: string[]; yours: boolean };
 /** A Team a project can name, with its spend cap; null when it has none, left out when Ploeg does not say. */
 export type SetupTeam = { id: string; spendCap?: TeamSpendCap | null };
+/** A Team a new project can name: how many Lists it takes tasks from now, and the projects of the reader that name it. */
+export type OfferedTeam = SetupTeam & { lists: number; projects: string[] };
 /** What the New project page offers `user`. `manage` says whether they may connect accounts and add any repository and List; `tenants` are those they may add a project to; `lists` are those that belong to a project already. */
-export type SetupOptions = { demo: boolean; manage: boolean; tenants: string[]; home: string; forges: SetupTool[]; trackers: SetupTool[]; repositories: SetupRepository[]; lists: { connection: string; id: string; project: string }[]; teams: SetupTeam[] };
+export type SetupOptions = { demo: boolean; manage: boolean; tenants: string[]; home: string; forges: SetupTool[]; trackers: SetupTool[]; repositories: SetupRepository[]; lists: { connection: string; id: string; project: string }[]; teams: OfferedTeam[] };
 
 /**
  * Where one repository of a project stands: `ready`, `needs_guide` when only AGENTS.md is missing, `preparing` while an
  * agent writes it, `review` while its pull request waits for a person, `stopped` when that agent needs one, `not_ready`
  * for anything Ploeg offers no repair for, `unread` while its `forge` does not say how it is, `disconnected` when the
- * account behind it no longer works, or `unknown` when Ploeg does not list it.
+ * account behind it no longer works, or `unknown` when Ploeg does not list it. `sessionLinks` says whether the commits
+ * of Linked Sessions there name their page, null where the project page cannot change that.
  */
-export type RepositoryStanding = { key: string; name: string; forge: string; state: 'ready' | 'needs_guide' | 'preparing' | 'review' | 'stopped' | 'not_ready' | 'unread' | 'disconnected' | 'unknown'; reason: string; pullRequestUrl: string; workItemId: string };
+export type RepositoryStanding = { key: string; name: string; forge: string; state: 'ready' | 'needs_guide' | 'preparing' | 'review' | 'stopped' | 'not_ready' | 'unread' | 'disconnected' | 'unknown'; reason: string; pullRequestUrl: string; workItemId: string; sessionLinks: boolean | null };
 /** One List of a project: `waiting` until its repository is ready and a person links it, else how its binding fares. */
-export type ListStanding = { id: string; list: string; connection: string; name: string; member: string; repository: string; state: 'waiting' | 'works' | 'attention' | 'stopped' | 'paused'; text: string; action: ChecklistLine['action'] | null };
+export type ListStanding = { id: string; list: string; connection: string; name: string; member: string; repository: string; agent?: string; state: 'waiting' | 'works' | 'attention' | 'stopped' | 'paused'; text: string; action: ChecklistLine['action'] | null };
 /** What a project is connected to, read from Ploeg now. `manage` says whether the reader may change that: an administrator, or a Maintainer of every repository of the project; `own` is how a reader who may not stands at the forge of those repositories, where its Maintainers may change it. `guideUsd` is the most an agent of the Team may spend on writing a repository's AGENTS.md. */
 export type ProjectLinks = { manage: boolean; own: OwnStanding | null; repositories: RepositoryStanding[]; lists: ListStanding[]; team: SetupTeam & { guideUsd?: number } | null; unread: boolean };
 /** A project after a step of its setup. `problem` says why a step after the project itself did not go through; the project keeps what did. */
@@ -49,14 +52,15 @@ export type SetupTracker = {
   kind: string; tool(user: User): Promise<ScreenTool>; usableConnections(user: User): Promise<SetupAccount[]>;
   bind(user: User, input: Record<string, unknown>): Promise<{ checks: { status: string; text: string }[]; source?: { id: string } }>;
   unbind(user: User, sourceId: string): Promise<unknown>;
-  projectLists(user: User, project: string): Promise<{ id: string; list: string; connection: string; name: string; member: string; repository: string; paused: boolean; line: ChecklistLine }[]>;
+  listsNameAgents(user: User): Promise<boolean>;
+  projectLists(user: User, project: string): Promise<{ id: string; list: string; connection: string; name: string; member: string; repository: string; agent: string; paused: boolean; line: ChecklistLine }[]>;
 };
 type Sources = {
   projects: ClientProjects;
   repositoriesOf(tenant: string): Pick<Repository, 'url' | 'baseBranch'>[];
-  sources(): { id: string; name: string; connection: string; project: string; clientProject?: string }[];
+  sources(): { id: string; name: string; connection: string; project: string; clientProject?: string; binding?: { team: string; state: string } }[];
   placeSource(user: User, sourceId: string, project: ClientProject): unknown;
-  repositories: { repositories(): { id: string; key: string; tenant: string; name: string; ploeg?: { target: string } }[]; grant(user: User, id: string, project: ClientProject): void; revoke(user: User, project: ClientProject, id?: string): void };
+  repositories: { repositories(): { id: string; key: string; tenant: string; name: string; ploeg?: { target: string }; sessionLinks?: true }[]; linkSessions(user: User, id: string, on: boolean): void; grant(user: User, id: string, project: ClientProject): void; revoke(user: User, project: ClientProject, id?: string): void };
 };
 type Ploeg = { isDemo: boolean; connections(user: User, fresh?: boolean): Promise<PloegConnections>; routing(user: User, fresh?: boolean): Promise<{ all: PloegTeam[] }>; teams(user: User): Promise<PloegTeam[]> };
 /** A project somebody set going that has had no work yet, with what its page needs to name the next step. */
@@ -64,7 +68,7 @@ export type UnfinishedProject = { project: PublicProject; mayEdit: boolean; star
 type Guide = { cap(team: PloegTeam | undefined): number | null; standing(user: User, target: string): Promise<PrepareRecord | undefined>; remembered(target: string): PrepareRecord | undefined; writes(workItemId: string): string | undefined; start(user: User, input: unknown, keys?: readonly string[]): Promise<{ prepare: PrepareRecord }> };
 type Steps = { manages(user: User): boolean; connects(user: User, keys: readonly string[]): boolean; confirmCap(user: User, input: unknown, keys?: readonly string[]): Promise<unknown> };
 type Maintainers = Pick<RepositoryMaintainers, 'standing' | 'on' | 'among' | 'withinReach'>;
-type Options = { desk: ProjectDesk; links: Sources; ploeg: Ploeg; targets: RegisteredTargets; steps: Steps; maintainers: Maintainers; guide: Guide; forges: SetupForge[]; trackers: SetupTracker[]; joinRepositories: () => Promise<void>; addsRepositories: () => Promise<boolean>; now?: () => Date };
+type Options = { desk: ProjectDesk; links: Sources; ploeg: Ploeg; targets: RegisteredTargets; steps: Steps; maintainers: Maintainers; guide: Guide; forges: SetupForge[]; trackers: SetupTracker[]; joinRepositories: () => void; now?: () => Date };
 
 type ChosenRepository = { key: string } | { forge: string; connection: string; repository: string };
 type ChosenGuide = { usd: number; period: string; guideUsd?: number };
@@ -175,8 +179,7 @@ export class ProjectSetup {
 
   /** Everything the New project page can offer `user` before a forge or tracker is asked for its repositories or Lists. */
   async offered(user: User): Promise<SetupOptions> {
-    const { ploeg, desk, trackers, steps, addsRepositories } = this.options;
-    const forges = await addsRepositories() ? this.options.forges : [];
+    const { ploeg, desk, trackers, steps, forges } = this.options;
     const manage = steps.manages(user);
     const asked = this.asked(user, forges);
     const [{ person, connecting }, repositories, teams, offeredForges, offeredTrackers] = await Promise.all([
@@ -185,12 +188,14 @@ export class ProjectSetup {
       asked.then(({ connecting: open }) => this.tools(user, manage, trackers.map(tool => ({ tool, open })))),
     ]);
     const tenants = desk.list(user).filter(entry => entry.mayEdit);
-    const naming = (key: string) => tenants.flatMap(entry => entry.projects).filter(project => project.targets.includes(key)).map(project => project.name);
+    const projects = tenants.flatMap(entry => entry.projects);
+    const naming = (key: string) => projects.filter(project => project.targets.includes(key)).map(project => project.name);
+    const active = this.options.links.sources().flatMap(source => source.binding?.state === 'active' ? [source.binding.team] : []);
     return {
       demo: ploeg.isDemo, manage, tenants: tenants.map(entry => entry.tenant), home: defaultTenant, forges: offeredForges, trackers: offeredTrackers,
       repositories: repositories.map(repository => ({ key: repository.key, name: named(repository), forge: repository.forge, ready: repository.readiness === 'ready', projects: naming(repository.key), yours: steps.connects(person, this.keysOf([this.urlOf(repository)])) })),
       lists: connecting ? this.listsInProjects(new Set(tenants.flatMap(entry => entry.projects).map(project => project.id))) : [],
-      teams: teams.map(team => ({ id: team.id, ...(team.spendCap === undefined ? {} : { spendCap: team.spendCap }) })),
+      teams: teams.map(team => ({ id: team.id, ...(team.spendCap === undefined ? {} : { spendCap: team.spendCap }), lists: active.filter(id => id === team.id).length, projects: projects.filter(project => project.team === team.id).map(project => project.name) })),
     };
   }
 
@@ -231,18 +236,20 @@ export class ProjectSetup {
     return this.outcome(user, project.id, () => this.linkWaiting(person, project.id));
   }
 
-  /** Changes what people wrote or chose on a project. A new Team or other repositories reach the Lists that are linked already, so with Lists only an administrator, or a Maintainer of all of them, changes those. */
+  /** Changes what people wrote or chose on a project. A new Team or agent or other repositories reach the Lists that are linked already, so with Lists only an administrator, or a Maintainer of all of them, changes those. */
   async change(user: User, id: string, input: Record<string, unknown>): Promise<Pick<SetupOutcome, 'project' | 'problem'>> {
     const before = this.options.desk.editableProject(user, id);
     const team = input.team === undefined ? before.team ?? '' : short(input.team);
     const targets = input.targets === undefined ? before.targets ?? [] : input.targets;
     const reroutes = team !== (before.team ?? '') || JSON.stringify(targets) !== JSON.stringify(before.targets ?? []);
-    const lists = reroutes ? await this.linkedLists(user, id) : [];
+    const reassigns = input.agent !== undefined && short(input.agent) !== (before.agent ?? '');
+    const linked = reroutes || reassigns ? await this.linkedLists(user, id) : [];
+    const lists = reroutes || linked.length && await this.agentsReach(user, linked) ? linked : [];
     let person = user;
     if (lists.length) {
       if (!team) throw new TaskError(409, 'project_without_team', 'The Lists of this project need a Team. Take the Lists off first.');
       if (Array.isArray(targets) && !targets.length) throw new TaskError(409, 'project_without_repository', 'The Lists of this project need a repository. Take the Lists off first.');
-      person = await this.maintaining(user, onlyThese([...before.targets ?? [], ...Array.isArray(targets) ? targets : []]), 'The Lists of this project send their work to its Team and repositories, so only an administrator, or a Maintainer of all of them, changes those.');
+      person = await this.maintaining(user, onlyThese([...before.targets ?? [], ...Array.isArray(targets) ? targets : []]), 'The Lists of this project send their work to its Team, agent and repositories, so only an administrator, or a Maintainer of all of them, changes those.');
       await this.admitTeam(user, team);
     }
     this.options.desk.change(user, id, input);
@@ -327,7 +334,7 @@ export class ProjectSetup {
 
   private async repositoryStanding(user: User, key: string, repositories: PloegConnectionRepository[] | null, invalid?: PloegWorkTarget): Promise<RepositoryStanding> {
     const found = repositories?.find(entry => entry.key === key);
-    const at = (state: RepositoryStanding['state'], more: Partial<RepositoryStanding> = {}): RepositoryStanding => ({ key, name: found ? named(found) : key, forge: found?.forge ?? '', state, reason: '', pullRequestUrl: '', workItemId: '', ...more });
+    const at = (state: RepositoryStanding['state'], more: Partial<RepositoryStanding> = {}): RepositoryStanding => ({ key, name: found ? named(found) : key, forge: found?.forge ?? '', state, reason: '', pullRequestUrl: '', workItemId: '', sessionLinks: this.sessionLinks(key), ...more });
     if (!found && invalid?.invalidReason === 'connection_unusable') return at('disconnected', { name: invalid.repository });
     if (!found && invalid) return at('not_ready', { name: invalid.repository, reason: unusable[invalid.invalidReason ?? ''] ?? '' });
     if (!found) return at('unknown', { reason: repositories ? 'Ploeg does not list this repository any more.' : 'Ploeg did not answer.' });
@@ -365,6 +372,19 @@ export class ProjectSetup {
     this.options.desk.change(user, id, { targets: targets.filter(entry => entry !== key) });
     for (const stored of this.stored(key)) this.options.links.repositories.revoke(user, project, stored.id);
     return this.outcome(user, id, () => this.linkAgain(person, id, lists));
+  }
+
+  /** Lets the commits of Linked Sessions on a repository of the project name their page in Unfold, or keeps that address out. Everybody who reads the repository then sees it, so only an administrator or a Maintainer of the repository chooses this. */
+  async linkSessions(user: User, id: string, key: string, input: Record<string, unknown>): Promise<SetupOutcome> {
+    const project = this.options.desk.editableProject(user, id);
+    const { sessionLinks } = input;
+    if (typeof sessionLinks !== 'boolean') return invalid('Send {sessionLinks: true} or {sessionLinks: false}.');
+    if (!project.targets?.includes(key)) throw new TaskError(404, 'repository_not_found', 'This project does not name that repository. Reload the page.');
+    const person = await this.admitHome(user, project.tenant, [{ key }]);
+    if (this.sessionLinks(key) === null) throw new TaskError(409, 'repository_read_only', 'This repository is in the server configuration, so this is chosen there with sessionLinks.');
+    for (const stored of this.stored(key)) this.options.links.repositories.linkSessions(person, stored.id, sessionLinks);
+    this.options.joinRepositories();
+    return this.outcome(user, id, async () => {});
   }
 
   /** Links a List to a project, or the Lists that wait on it when the input names none. */
@@ -467,11 +487,16 @@ export class ProjectSetup {
     const key = repositoryKeyFor(chosen.repository, new Set(known.map(entry => entry.key)));
     const answer = await forge.register(user, { connection: chosen.connection, repository: chosen.repository, key, dryRun: false });
     if (answer.outcome === 'refused' || !answer.target) throw new TaskError(422, 'target_refused', [answer.message, ...answer.checks.filter(check => check.result === 'fail').map(check => check.text)].filter(Boolean).join(' '));
-    await this.options.joinRepositories();
+    this.options.joinRepositories();
     return answer.target.key;
   }
 
   private stored(key: string) { return this.options.links.repositories.repositories().filter(entry => entry.tenant === defaultTenant && entry.ploeg?.target === key); }
+
+  private sessionLinks(key: string): boolean | null {
+    const stored = this.stored(key);
+    return stored.length ? stored.every(entry => entry.sessionLinks === true) : null;
+  }
 
   private grant(user: User, project: ClientProject, key: string): void {
     if (project.tenant !== defaultTenant) return;
@@ -481,6 +506,10 @@ export class ProjectSetup {
   private async linkedLists(user: User, id: string): Promise<{ tracker: SetupTracker; source: string; waiting: WaitingList }[]> {
     const answers = await Promise.all(this.options.trackers.map(async tracker => (await tracker.projectLists(user, id)).map(list => ({ tracker, source: list.id, waiting: { tracker: tracker.kind, connection: list.connection, id: list.list, name: list.name } }))));
     return answers.flat();
+  }
+
+  private async agentsReach(user: User, lists: { tracker: SetupTracker }[]): Promise<boolean> {
+    return (await Promise.all([...new Set(lists.map(list => list.tracker))].map(tracker => tracker.listsNameAgents(user)))).some(Boolean);
   }
 
   private async linkAgain(user: User, id: string, lists: { tracker: SetupTracker; source: string; waiting: WaitingList }[]): Promise<void> {
@@ -503,7 +532,7 @@ export class ProjectSetup {
     await this.admitTeam(user, project.team);
     for (const list of project.waiting) {
       const tracker = this.options.trackers.find(entry => entry.kind === list.tracker);
-      const answer = await tracker?.bind(user, { connection: list.connection, list: { id: list.id, name: list.name }, team: project.team, default: target, allow: others.filter(ready), dryRun: false });
+      const answer = await tracker?.bind(user, { connection: list.connection, list: { id: list.id, name: list.name }, team: project.team, default: target, allow: others.filter(ready), agent: project.agent ?? '', dryRun: false });
       if (!answer?.source) throw new TaskError(422, 'list_refused', answer?.checks.filter(check => check.status === 'problem').map(check => check.text).filter(Boolean).join(' ') || `${list.name} could not be linked.`);
       this.options.links.placeSource(user, answer.source.id, project);
       const current = this.projects.project(id)!;
@@ -555,7 +584,8 @@ export async function projectSetupRoute(setup: ProjectSetup, { method, path, use
   const repositories = repositoriesRoute.exec(path);
   if (repositories) { only('POST', 'Add a repository to a project with POST.'); return { status: 200, body: await setup.addRepository(user, repositories[1], await body()) }; }
   const repository = repositoryRoute.exec(path);
-  if (repository) { only('DELETE', 'Take a repository off a project with DELETE.'); return { status: 200, body: await setup.removeRepository(user, repository[1], repository[2]) }; }
+  if (repository && method === 'PATCH') return { status: 200, body: await setup.linkSessions(user, repository[1], repository[2], await body()) };
+  if (repository) { only('DELETE', 'Take a repository off a project with DELETE, or change it with PATCH.'); return { status: 200, body: await setup.removeRepository(user, repository[1], repository[2]) }; }
   const lists = listsRoute.exec(path);
   if (lists) { only('POST', 'Add a List to a project with POST.'); return { status: 200, body: await setup.addList(user, lists[1], await body()) }; }
   const list = listRoute.exec(path);

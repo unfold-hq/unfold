@@ -18,7 +18,7 @@ export type RefreshTokens = (refreshToken: string) => Promise<SignInTokens>;
 /**
  * What a credential delegated for one request carries to prove its person, for as long as that credential lives:
  * `request`, the access token `unfold-mcp` over HTTP verified for that request and its facts; `sign_in`, the person's
- * kept sign-in, for the Agents-window chat's tools.
+ * kept sign-in, for the Agents-window chat's tools and for a client Claude's Auto-connect connected.
  */
 export type DelegatedProof =
   | { source: 'request'; userId: string; accessToken: string; subject: string; expiresAt: number }

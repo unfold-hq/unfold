@@ -536,8 +536,8 @@ export const en = {
         text: 'Their adapters are in Ploeg’s source and run in the scheduled attack drill, but Ploeg refuses their Runs until each is qualified with its credentials kept out of its reach.',
       },
       intChat: {
-        title: 'Slack, Microsoft Teams, ntfy and Web Push',
-        text: 'Notices with quiet hours, and Slack can answer an agent’s permission request. Browser and VS Code notifications are available without the flag.',
+        title: 'Slack, ntfy and Web Push',
+        text: 'Notices with quiet hours, and Slack can answer an agent’s permission request.',
       },
       intFocus: {
         title: 'Model cost as FinOps FOCUS files',
@@ -552,12 +552,8 @@ export const en = {
         text: 'People sign in through your identity provider, and local sign-in can be turned off.',
       },
       intScim: {
-        title: 'Provisioning with SCIM 2.0 and Shared Signals',
+        title: 'Provisioning with SCIM 2.0',
         text: 'Your identity provider adds and removes people, and ends their sessions when it has to.',
-      },
-      intIntake: {
-        title: 'Requests from feedback tools and email',
-        text: 'Marker.io, BugHerd, Userback, Freshdesk, Zendesk, a web form or an email become requests in Unfold.',
       },
       intObservability: {
         title: 'Grafana, Prometheus, VictoriaLogs and Sentry',
@@ -614,10 +610,6 @@ export const en = {
       ctlRoles: {
         title: 'Who sees what',
         text: 'Viewer, operator and administrator access from your identity provider, and a per-person limit on which Teams someone sees.',
-      },
-      ctlSignOff: {
-        title: 'Client Sign-off on the exact commit',
-        text: 'Record a client’s “looks good” or “needs changes” against the commit under review. API only for now.',
       },
       secSandbox: {
         title: 'Agents work in sandboxes',
@@ -827,10 +819,6 @@ export const en = {
         title: 'Follow a hand-off as an MCP task',
         text: 'Claude Code’s terminal follows a hand-off until its pull request is ready.',
       },
-      whereMcpEvents: {
-        title: 'Tell your AI app when work needs you',
-        text: 'Apps such as ChatGPT subscribe to “needs you”, “pull request ready” and “Run finished”.',
-      },
       openSource: {
         title: 'Open source',
         text: 'Apache-2.0, with no feature held back from the open code.',
@@ -902,10 +890,6 @@ export const en = {
       newOwnSessions: {
         title: 'Your sessions beside the agents’ Runs',
         text: 'People and agents work the same backlog, so collisions on one branch are flagged.',
-      },
-      newClientApproves: {
-        title: 'A client approves the exact commit',
-        text: 'For agencies whose clients sign off on work, the approval is tied to the commit a developer reviewed. The Client Portal that would collect it is planned.',
       },
       newBillPerItem: {
         title: 'Billing per accepted Work Item',
@@ -1086,11 +1070,11 @@ export const en = {
       'Unfold is self-hosted agent orchestration for agencies. AI agents turn your clients’ Work Items into pull requests within a budget set before work starts. You see what each client costs, and your developers decide what is accepted.',
     decision: 'Can I hand client work to agents without losing money, or my client’s trust?',
     decisionText:
-      'Money first: nothing is spent before a budget is approved, and every Run’s cost lands on the client it was for. Then trust: a developer reviews every pull request, and the client can approve the exact commit that was reviewed.',
+      'Money first: nothing is spent before a budget is approved, and every Run’s cost lands on the client it was for. Then trust: a developer reviews every pull request before it counts as done.',
     object: {
       label: 'A Work Item becoming one billing line',
       caption:
-        'Illustration, not a real invoice. The Work Item title comes from the deterministic demo. Billing lines are In Labs, and no price is shown because you set it.',
+        'Illustration, not a real invoice. The Work Item title comes from the deterministic demo. Billing lines are experimental, and no price is shown because you set it.',
       client: 'Client',
       clientValue: 'Your client',
       workItem: 'Work Item',
@@ -1347,7 +1331,6 @@ export const en = {
       editors: { name: 'Editors and AI apps', job: 'Where people follow and steer the work.' },
       notify: { name: 'Notifications', job: 'How a person hears that work needs them.' },
       billing: { name: 'Billing tools', job: 'Where accepted work becomes a billing line.' },
-      intake: { name: 'Request intake', job: 'How a client’s request becomes a Work Item.' },
       identity: { name: 'Identity', job: 'Who someone is, and when they leave.' },
       telemetry: { name: 'Telemetry and audit', job: 'What leaves for your own monitoring.' },
     },
@@ -1358,8 +1341,6 @@ export const en = {
       mergeRequest: 'merge request',
       anyProgram: 'Any program that reads the Task Spec',
       files: 'CSV and UBL 2.1 files',
-      form: 'Web form',
-      email: 'Email',
       browser: 'Browser',
       agentPlugin: 'Codex, Copilot, Cursor and Kiro, as an Agent Plugin',
       acpEditors: 'JetBrains, Zed and Neovim over ACP',
@@ -1383,7 +1364,6 @@ export const en = {
         'Work Item, pull request and Run events as CloudEvents 1.0, signed as Standard Webhooks.',
       ocsf: 'Audit records in OCSF 1.9.0, hash-chained so tampering shows.',
       focus: 'Model cost and usage as FinOps FOCUS 1.4, per Run or per Work Item and day.',
-      openfeature: 'Feature flags behind OpenFeature, evaluated over OFREP.',
       scim: 'Your identity provider adds and removes people through SCIM 2.0.',
       otlp: 'Telemetry and audit export as OpenTelemetry (OTLP).',
       intoto:
@@ -1396,7 +1376,7 @@ export const en = {
     extendSteps: [
       {
         title: 'Pick the port.',
-        text: 'Trackers, forges, notification channels, billing tools and request intake each have a registry in Unfold. Agent tools and Ploeg’s own tracker intake are ports in Ploeg.',
+        text: 'Trackers, forges, notification channels and billing tools each have a registry in Unfold. Agent tools and Ploeg’s own tracker intake are ports in Ploeg.',
       },
       {
         title: 'Write the adapter and register it.',
@@ -1436,7 +1416,7 @@ export const en = {
         tests: 'A shared conformance kernel, plus a scheduled drill against a hostile repository.',
       },
       others: {
-        port: 'Notifications, billing tools, request intake',
+        port: 'Notifications, billing tools',
         how: 'An adapter registered by name in that port’s registry.',
         tests: 'No shared suite yet.',
       },

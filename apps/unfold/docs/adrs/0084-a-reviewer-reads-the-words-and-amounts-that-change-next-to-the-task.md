@@ -20,7 +20,7 @@ How does someone who does not read code check a change against what they asked f
 * What a person needs to judge is on the page, in words: texts, prices, percentages and days.
 * Nothing on it is an opinion. A text either stands in the change or it does not.
 * Nobody sees code through Unfold that the forge would not show them.
-* It works for every Team without a model or a key, and Ploeg does not change (scope freeze).
+* It works for every Team without a model or a key, and Ploeg does not change.
 * It says what it cannot see, so silence is never read as approval.
 
 ## Considered Options
@@ -82,7 +82,7 @@ ADR 0082 keeps its own rule, "no diff and no file content". Those points go into
 
 * Good, because it works for every forge at once and needs no linked account.
 * Bad, because everybody who sees the Work Item would then see its code, whatever the forge allows them.
-* Bad, because it changes Ploeg's contract during the scope freeze.
+* Bad, because it changes Ploeg's contract.
 
 ### Only screenshots and previews
 

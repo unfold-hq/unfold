@@ -1,7 +1,7 @@
 import * as ui from './core/ui.js';
 import { elapsedTag } from './core/elapsed.js';
-import { runAgent } from './core/agents.js';
-import { count, date as calendarDate, dateTime, dayKey, dayLabel, duration as span, modelName, money, percent, plural, timeHtml, tokens as tokenText, tokenUnit } from './core/format.js';
+import { agentWords, modelLabel, runProfile } from './core/run-profile.js';
+import { count, date as calendarDate, dateTime, dayKey, dayLabel, duration as span, money, percent, plural, timeHtml, tokens as tokenText, tokenUnit } from './core/format.js';
 import { withTaskVerdicts } from './core/early-read.js';
 import { auditActor, auditEvent, outcomeOf, runFailure, runOutcome, runState, tileDetail, unreportedOutcome, verdict as verdictMeta } from './core/states.js';
 import { markdown } from './core/markdown.js';
@@ -653,17 +653,18 @@ function runSpendCell(run, demo, { escape }) {
 }
 
 function modelNames(run, escape) {
-  const listed = run.usage?.models?.length ? run.usage.models : run.reservedModels?.length ? run.reservedModels : [];
+  const own = runProfile(run).model;
+  if (own?.ownPlan) return [`<span class="runs-model-name">${escape(own.name)}</span>`];
+  const listed = run.usage?.models?.length ? run.usage.models : run.reservedModels?.length ? run.reservedModels : run.configuredModel ? [run.configuredModel] : [];
   const names = new Map();
-  for (const model of listed) { const short = modelName(model); names.set(short, [...(names.get(short) || []), model]); }
+  for (const model of listed) { const short = modelLabel(model); names.set(short, [...(names.get(short) || []), model]); }
   return [...names].map(([short, full]) => `<span class="runs-model-name" title="${escape(full.join(', '))}">${escape(short)}</span>`);
 }
 
-const insteadOf = (run, escape) => run.insteadOf ? `<span class="meta">Instead of ${escape(modelName(run.insteadOf))}</span>` : '';
+const insteadOf = (run, escape) => run.insteadOf ? `<span class="meta">Instead of ${escape(modelLabel(run.insteadOf))}</span>` : '';
 
 function runAgentNote(run, escape) {
-  const agent = runAgent(run);
-  return agent ? `<span class="meta">${escape(agent)}</span>` : '';
+  return [agentWords(run), runProfile(run).model?.runsOn].filter(Boolean).map(fact => `<span class="meta">${escape(fact)}</span>`).join('');
 }
 
 function runTokens(run, escape) {
@@ -695,8 +696,8 @@ function runCard(run, demo, helpers, now, { grouped = false, hidden = false } = 
   const { started, took } = runTiming(run, now, escape);
   const models = modelNames(run, escape);
   const tokens = runTokens(run, escape);
-  const agent = runAgent(run);
-  const model = `${agent ? `${escape(agent)} · ` : ''}${models.length ? models.join(', ') : '<span class="subtle">Model not reported</span>'}${run.insteadOf ? ` · instead of ${escape(modelName(run.insteadOf))}` : ''}${tokens ? ` · ${tokens}` : ''}`;
+  const agent = [agentWords(run), runProfile(run).model?.runsOn].filter(Boolean).join(' · ');
+  const model = `${agent ? `${escape(agent)} · ` : ''}${models.length ? models.join(', ') : '<span class="subtle">Model not reported</span>'}${run.insteadOf ? ` · instead of ${escape(modelLabel(run.insteadOf))}` : ''}${tokens ? ` · ${tokens}` : ''}`;
   const usage = demo ? '' : `<p class="meta runs-card-line">${model}</p><div class="runs-card-spend">${runSpendCell(run, demo, helpers)}</div>`;
   const item = grouped ? dots(runRole(run), escape, 'runs-card-line') : `<a class="runs-card-title" href="#work/${escape(run.workItemId)}">${escape(runTitle(run))}</a>${dots([run.externalRef, run.team, ...runRole(run)], escape, 'runs-card-line')}`;
   return `<li class="runs-card" data-run-id="${escape(run.id)}" data-state="${escape(run.state)}"${grouped ? ' data-grouped' : ''}${hidden ? ' hidden' : ''}><div class="runs-card-head">${runBadge(run)}<span class="meta">Run ${escape(run.id)}</span></div>${notes || next ? `<div class="runs-card-notes">${notes}${next}</div>` : ''}${item}<p class="meta runs-card-line">${started}${took ? ` · ${escape(took)}` : ''}</p>${usage}</li>`;

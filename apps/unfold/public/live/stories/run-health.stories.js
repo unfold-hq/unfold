@@ -2,10 +2,12 @@ import { icon } from '../../core/icons.js';
 import { runHealthBadge, runHealthMarkup } from '../../ploeg.js';
 import { fixtureNow, scenarios } from '../fixtures.js';
 import { liveModel } from '../model.js';
-import { nowLine } from '../layouts.js';
+import { escape, liveSentence } from '../parts.js';
 import { healthEntry, meta, modelOf } from './shared.js';
 
 const running = '<span class="badge sm" data-tone="live"><span class="live-dot" aria-hidden="true"></span>Running</span>';
+
+const nowLine = model => `<p><strong>${escape(liveSentence(model).head)}</strong> ${escape(liveSentence(model).sub)}</p>`;
 
 function view(model, options = {}) {
   const entry = healthEntry(model, options);

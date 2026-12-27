@@ -26,7 +26,7 @@ An alert that a person can do nothing with is noise. How does the sentence reach
 
 * One step for the person, and the page can be closed after it.
 * What the agent made so far is kept: most of it is usually good.
-* Ploeg does not change (scope freeze), and stays the only one that stops and starts a Run.
+* Ploeg does not change, and stays the only one that stops and starts a Run.
 * The person sees whether the words arrived. Words that vanish are worse than no button.
 
 ## Considered Options
