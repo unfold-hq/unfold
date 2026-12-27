@@ -142,7 +142,7 @@ export async function run({ app, page, assert, screenshot }) {
       await press('Sprint 12');
       await question('Name the project');
       assert.equal(await page.getByLabel('Name', { exact: true }).inputValue(), 'Webshop');
-      assert.equal(await page.getByLabel('Team', { exact: true }).inputValue(), 'silver', 'the Team that takes Lists already is not filled in');
+      assert.equal(await page.getByRole('region', { name: 'New project' }).getByLabel('Team', { exact: true }).inputValue(), 'silver', 'the Team that takes Lists already is not filled in');
       await page.getByText(/^At most USD 20.* It also works on Customer portal and Shop, within the same limit\.$/).waitFor();
       await shown('finish');
       await press('Create project');

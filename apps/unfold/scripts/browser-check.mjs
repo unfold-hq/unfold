@@ -74,6 +74,9 @@ try {
   browser = await chromium.launch({ headless: true, ...(process.env.UNFOLD_CHROMIUM_BIN ? { executablePath: process.env.UNFOLD_CHROMIUM_BIN, args: ['--no-sandbox', '--no-zygote', '--single-process', '--disable-dev-shm-usage', '--disable-gpu'] } : {}) });
   const page = await browser.newPage({ viewport: { width: 1440, height: 1040 } });
   page.setDefaultTimeout(defaultTimeout);
+  const resize = page.setViewportSize.bind(page);
+  const nextLayout = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  page.setViewportSize = async size => { await resize(size); await nextLayout(); };
   const errors = [];
   let flow = '';
   page.on('pageerror', error => errors.push(`[${flow}] ${error.message}`));
