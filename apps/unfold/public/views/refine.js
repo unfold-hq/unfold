@@ -107,10 +107,10 @@ let amountObserver = null;
 /** Shows the line with the amount only while the amount itself is out of view above it. */
 function watchAmount() {
   amountObserver?.disconnect();
-  const figures = $('.estimate-figures'), bar = $('.estimate-bar');
-  if (!figures || !bar || typeof IntersectionObserver !== 'function') return;
+  const figure = $('.estimate-amount'), bar = $('.estimate-bar');
+  if (!figure || !bar || typeof IntersectionObserver !== 'function') return;
   amountObserver = new IntersectionObserver(([{ isIntersecting }]) => { view.barShown = !isIntersecting; bar.toggleAttribute('data-covered', isIntersecting); }, { rootMargin: '-48px 0px 0px 0px' });
-  amountObserver.observe(figures);
+  amountObserver.observe(figure);
 }
 
 /** Whether the page shows an amount: the estimate itself, or what a wish adds beside its Stories. */
@@ -648,7 +648,7 @@ export default {
     'estimate-story': flipStory,
     'estimate-core': onlyCore,
     'estimate-all': () => weigh({ dropped: [] }),
-    'estimate-side': () => { view.side = view.side === 'client' ? 'agency' : 'client'; renderDetail(); },
+    'estimate-side': () => { view.side = view.side === 'client' ? 'agency' : 'client'; renderDetail(); scrollTo(0, 0); },
     'estimate-as': ({ dataset: { as } }) => weigh({ offerAs: as }),
     'estimate-take': ({ dataset: { field, value } }) => weigh({ [field]: field === 'deadlineOn' ? value : Number(value) }),
     'estimate-copy': copyOffer,
