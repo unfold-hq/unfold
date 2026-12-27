@@ -1,10 +1,10 @@
 import { state, onForget, disconnect } from '../core/state.js';
 import { api, unauthorized, uploadRefusal } from '../core/api.js';
-import { $, clearTyped, download, escape, notify, renderHtml } from '../core/dom.js';
+import { $, clearTyped, download, escape, notify, renderHtml, updateHtml } from '../core/dom.js';
 import { button, callout, skeleton } from '../core/ui.js';
 import { live } from '../core/live.js';
 import { plural } from '../core/format.js';
-import { clientQuestions, epicForm, epicsOpen, exportForm, failureNote, fileSheet, isWasteFolder, materialPage, openedStory, packFiles, questionsPage, readyStories, refineList, stepLinks, steps, storiesCsv, storiesMarkdown, storiesPage, storyBrief, storyForm, storyInput, tabName, updatedText, workNote } from '../core/refine.js';
+import { apartFromProgress, clientQuestions, epicForm, epicsOpen, exportForm, failureNote, fileSheet, isWasteFolder, materialPage, openedStory, packFiles, questionsPage, readyStories, refineList, stepLinks, steps, storiesCsv, storiesMarkdown, storiesPage, storyBrief, storyForm, storyInput, tabName, updatedText, workNote } from '../core/refine.js';
 import { wishNow } from '../core/refine-wishes.js';
 import { comparePage } from '../core/refine-compare.js';
 import { contractSheet, opensWithoutText } from '../core/refine-contract.js';
@@ -59,14 +59,13 @@ function renderDetail() {
 
 const tickets = ticketsStep({ page: view, path: address, visible, show: () => { if (view.refinement && currentStep() === 'tickets') renderDetail(); }, take: show });
 const render = () => view.id ? renderDetail() : renderList();
-const without = refinement => JSON.stringify(refinement && { ...refinement, work: refinement.work && { ...refinement.work, done: 0, latest: '', step: '', of: 0, waiting: null }, updatedAt: '', use: null });
 
 function show(refinement) {
   if (!visible(refinement.id)) return;
   const before = view.refinement;
   view.refinement = refinement;
   const note = $('#refine-work');
-  if (note && before && without(before) === without(refinement)) { if (refinement.work) note.innerHTML = workNote(view); const now = refinement.work && $('#refine-wish-now'); if (now) now.innerHTML = wishNow(refinement); return; }
+  if (note && before && apartFromProgress(before) === apartFromProgress(refinement)) { if (refinement.work) drawWork(); return; }
   renderDetail();
 }
 
@@ -139,7 +138,7 @@ async function refresh() {
   const answer = await api(id ? address(id) : '/api/refinements');
   if (!visible(id) || view.sending) return false;
   if (id) {
-    const { work } = view.refinement ?? {}, moved = without(view.refinement) !== without(answer.refinement), { failure } = answer.refinement, ended = work && !answer.refinement.work;
+    const { work } = view.refinement ?? {}, moved = apartFromProgress(view.refinement) !== apartFromProgress(answer.refinement), { failure } = answer.refinement, ended = work && !answer.refinement.work;
     const others = JSON.stringify(view.runs) !== JSON.stringify(answer.runs);
     Object.assign(view, { mayEdit: answer.mayEdit, reads: answer.reads, readers: answer.readers, runs: answer.runs });
     if (ended && away()) view.ended = failure ? 'Stopped' : 'Ready';
@@ -164,6 +163,13 @@ function arrive({ kind, storyId }) {
   if (wish && view.asked === wish.id && ['stories', 'estimate'].includes(currentStep())) $(`#${wish.id}`)?.scrollIntoView({ block: 'start' });
   view.asked = '';
   if (step && currentStep() !== step) location.hash = `refine/${view.id}/${step}`;
+}
+
+/** Draws what the model does now, and nothing else of the page. */
+function drawWork() {
+  const note = $('#refine-work'), wish = view.refinement?.work && $('#refine-wish-now');
+  if (note && view.refinement) updateHtml(note, workNote(view));
+  if (wish) updateHtml(wish, wishNow(view.refinement));
 }
 
 /** Says what the model finished while the person looked at something else, and takes that off the tab again. */

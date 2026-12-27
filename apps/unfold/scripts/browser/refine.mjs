@@ -1,0 +1,46 @@
+const example = 'rf-0000000de300';
+
+/** A stand-in for a model at work on the demo's example prototype, for which the demo calls no model. What it does now is in `work`; the rest of each answer is the demo's own. */
+async function standIn(page) {
+  const held = { work: null };
+  const detail = new RegExp(`/api/refinements/${example}$`);
+  await page.route(detail, async route => {
+    const response = await route.fetch(), answer = await response.json();
+    await route.fulfill({ response, json: { ...answer, refinement: { ...answer.refinement, work: held.work } } });
+  });
+  return { held, remove: async () => { await page.unroute(detail); } };
+}
+
+/** Refine while a model reads: what it finds comes in without drawing the page again, so a button keeps its place, the keyboard and a press, and the questions open when it is done, at 1440 and 390 pixels. */
+export async function run({ app, page, assert, screenshot }) {
+  const origin = `http://127.0.0.1:${app.server.address().port}`;
+  const noSidewaysScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  const { held, remove } = await standIn(page);
+  const note = page.locator('#refine-work');
+  const reading = { kind: 'read', storyId: '', startedAt: new Date().toISOString(), done: 0, of: 0 };
+  held.work = { ...reading, step: 'prototype', latest: 'Visits of today', trail: [] };
+
+  await page.setViewportSize({ width: 1440, height: 1040 });
+  await page.goto(`${origin}/#refine/${example}/material`);
+  await note.getByText('Reading the prototype').waitFor();
+  const stop = note.getByRole('button', { name: 'Stop' });
+  await stop.focus();
+  const pressed = await stop.elementHandle();
+  const drawn = await page.locator('.refine').elementHandle();
+
+  held.work = { ...reading, step: 'pages', latest: 'A message to the technician', trail: ['Visits of today', 'Hours of a day'] };
+  await note.getByText('Checking that no page is missed').waitFor();
+  assert.deepEqual(await note.locator('.refine-trail li').allTextContents(), ['A message to the technician', 'Hours of a day', 'Visits of today']);
+  assert.ok(await pressed.evaluate(button => button.isConnected && document.activeElement === button), 'the button a person is about to press is drawn again when the model finds something');
+  assert.ok(await drawn.evaluate(node => node.isConnected), 'the whole page is drawn again when the model finds something');
+  await screenshot('refine-reading');
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await noSidewaysScroll(), 'the page widens at 390px while a model reads');
+  await screenshot('refine-reading-phone');
+
+  held.work = null;
+  await page.waitForURL(new RegExp(`#refine/${example}/questions$`));
+  await page.waitForFunction(() => !document.querySelector('.refine-work'));
+  assert.ok(await noSidewaysScroll(), 'the questions widen at 390px');
+  await remove();
+}
