@@ -94,7 +94,9 @@ export async function run({ page, assert, screenshot }) {
   assert.equal(await pageWidth(), environmentWidth, 'Administration and Environment use different content widths');
   const jobs = page.locator('section.card', { has: page.getByRole('heading', { level: 2, name: 'Background work', exact: true }) });
   await jobs.locator('.empty-state, table').first().waitFor();
-  await page.getByText('Tenant export is off', { exact: true }).waitFor();
+  const exports = page.locator('section.card', { has: page.getByRole('heading', { level: 2, name: 'Export all data', exact: true }) });
+  await exports.getByRole('button', { name: 'Start the export', exact: true }).waitFor();
+  await exports.getByText('No exports yet.').waitFor();
   await page.getByRole('button', { name: 'Check the audit trail', exact: true }).click();
   await page.getByText('The audit trail is intact', { exact: true }).waitFor();
   await page.getByText(/No signed checkpoints are configured/).waitFor();

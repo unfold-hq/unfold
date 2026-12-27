@@ -20,6 +20,7 @@ export async function run({ page, app, live, password, assert, screenshot }) {
 
   await page.setViewportSize({ width: 1440, height: 1040 });
   await page.goto(`${base}/#work/105`);
+  await page.reload();
   await page.locator('#page-title').waitFor();
   await page.waitForFunction(() => document.querySelector('link[rel~="icon"]')?.getAttribute('href')?.startsWith('data:image/png;base64,'));
   assert.equal(await page.evaluate(() => document.querySelector('link[rel~="icon"]').getAttribute('type')), 'image/png', 'the favicon shows the dot while something waits on you');
@@ -33,7 +34,7 @@ export async function run({ page, app, live, password, assert, screenshot }) {
   assert.deepEqual(await active(), { id: 'palette-option-0', selected: 'true', role: 'option', text: 'Round half-cent totals consistently' }, 'the Work Item opened last leads the Recent group');
   assert.deepEqual(await results.getByRole('group').evaluateAll(groups => groups.map(group => group.getAttribute('aria-label'))), ['Recent', 'Commands', 'Go to'], 'commands come before the destinations the sidebar already lists');
   await results.getByRole('group', { name: 'Recent' }).getByRole('option', { name: /^Round half-cent totals consistently\s*Ready for review\s*#105/ }).waitFor();
-  await results.getByRole('group', { name: 'Go to' }).getByRole('option', { name: /^Now 10 waiting on you$/ }).waitFor();
+  await results.getByRole('group', { name: 'Go to' }).getByRole('option', { name: /^Now 11 waiting on you$/ }).waitFor();
   await results.getByRole('group', { name: 'Commands' }).getByRole('option', { name: 'Switch to dark theme' }).waitFor();
   await screenshot('palette-empty');
   await page.keyboard.press('ArrowDown');
@@ -192,7 +193,7 @@ export async function run({ page, app, live, password, assert, screenshot }) {
     const next = { ...previous, waiting: [...previous.waiting, { id: '990', team: 'delivery', state: 'needs_human', title: 'A new item that needs you', updatedAt: new Date().toISOString(), closeReason: 'plan_exhausted', latestShift: { closeReason: 'plan_exhausted', closedAt: new Date().toISOString() } }] };
     state.now.data = next;
     applyNowCounts(next);
-    const empty = { ...previous, waiting: [], refused: [] };
+    const empty = { ...previous, waiting: [], refused: [], offCourse: [] };
     state.now.data = empty;
     applyNowCounts(empty);
     const plain = document.querySelector('link[rel~="icon"]').getAttribute('href');
