@@ -1,4 +1,5 @@
 import { namedDate } from './format.js';
+import { amount } from './refine-money.js';
 import { badge } from './ui.js';
 
 /** A calendar day such as 2027-05-01 with its month named, the same day in every time zone. */
@@ -19,4 +20,11 @@ export const fitsOnceAnswered = ({ budget, narrows: { answeredCents } }) => Bool
 export function verdicts({ readiness: { say }, safe, budget, narrows, timeline }) {
   const misses = [...(budget && safe && safe.amountCents > budget.amountCents ? ['above_budget'] : []), ...(timeline?.deadline?.met === false ? ['after_deadline'] : [])];
   return [...new Set([say, ...misses])].map(reason => badge({ ...readiness[reason], ...(reason === 'above_budget' && fitsOnceAnswered({ budget, narrows }) ? { tone: 'attention', label: 'Not for this budget yet' } : {}), ...(reason === 'after_deadline' && timeline?.deadline ? { label: `Not before ${day(timeline.deadline.on)}` } : {}) })).join('');
+}
+
+/** What the client wants that this amount and this time do hold. As long as it is too uncertain to agree to, nothing holds. */
+export function fits({ readiness: { say }, safe, budget, timeline }) {
+  if (say === 'find_out_first') return '';
+  const held = [...(timeline?.deadline?.met ? [`In time for ${day(timeline.deadline.on)}`] : []), ...(budget && safe && safe.amountCents <= budget.amountCents ? [`Within ${amount(budget.amountCents)}`] : [])];
+  return held.map(label => badge({ tone: 'success', glyph: 'check', label })).join('');
 }
