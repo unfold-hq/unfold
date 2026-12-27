@@ -90,7 +90,7 @@ Route only `/mcp` and `/.well-known/oauth-protected-resource` on that host to Un
 
 ### Connect everyone in a Claude organisation
 
-With [Auto-connect](https://claude.com/docs/connectors/building/enterprise-managed-auth) an owner of a Claude Team or Enterprise organisation turns Unfold on once, and members have it without pressing **Connect** or signing in. Claude signs a short statement of who the member is, and Unfold exchanges it for a one-hour token of the account with the same email address ([ADR-0032, entry of 2026-12-26](../adr/adr-0032-unfold-also-serves-its-own-read-only-mcp-tools-next-to-ploeg-mcp.md#more-information)). This has been tested against a local stand-in for Claude's issuer, not yet against Claude itself.
+With [Auto-connect](https://claude.com/docs/connectors/building/enterprise-managed-auth) an owner of a Claude Team or Enterprise organisation turns Unfold on once, and members have it without pressing **Connect** or signing in. Claude signs a short statement of who the member is, and Unfold exchanges it for a one-hour token of the account with the same email address ([ADR-0032, entry of 2026-12-26](../adr/adr-0032-unfold-also-serves-its-own-read-only-mcp-tools-next-to-ploeg-mcp.md#more-information)). It has worked with Claude itself since 2026-12-27: **Test connection** passed and a member was connected without a sign-in.
 
 1. Give Claude [a URL of its own](#a-second-url-for-claudeai) if other clients sign in through a browser. At the Auto-connect URL Unfold is the authorization server, so nobody can sign in through a browser there any more. Pressing **Connect** there opens Unfold: signing in gives the account Auto-connect needs, but does not finish that window. On that host, also route `/mcp/token` and `/.well-known/oauth-authorization-server` to Unfold.
 2. In Claude, open **Organization settings > Connectors**, choose the Unfold connector, then **Auto-connect > Set up > Claude-issued**, and copy the issuer URL.
@@ -105,6 +105,8 @@ With [Auto-connect](https://claude.com/docs/connectors/building/enterprise-manag
 
    List only domains where your identity provider decides who holds an address. If people can change their own email address there, one of them could take a colleague's address and Unfold account name.
 4. Back in Claude, press **Test connection**, choose the roles that get Unfold, and save.
+
+If the test fails with `unsupported_grant_type` at your identity provider, Claude still holds the provider it found when the connector was added. Loading the page again does not refresh that. Remove the connector and add it again with the same URL and client id while Unfold is running; whoever had connected through it loses that connection.
 
 A member needs an Unfold account that single sign-on created, whose name is that email address, and whose access the identity provider confirmed in the last 90 days, by a browser sign-in or a SCIM update. Unfold never creates one from Claude's statement; the test and the member read where to sign in first. The member acts with the role and memberships of that last confirmation. Removing somebody from a group at the identity provider therefore reaches Claude at their next Unfold sign-in or SCIM update; to end access at once, turn the account off in Unfold or remove the person from the Claude organisation, which leaves at most one hour.
 
