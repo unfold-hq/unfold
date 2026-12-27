@@ -896,7 +896,7 @@ A prototype and what was said about it, read down to its essence and written as 
 | `POST /api/refinements/:id/notes` | Adds pasted text as a file |
 | `POST /api/refinements/:id/read` | 202, then the model reads. `{reader?}` names one of the `readers`. Refused once a Story is approved |
 | `POST /api/refinements/:id/again` | 202 with a new refinement of the same files, read by the model `{reader}` names. `GET` lists both under `runs` |
-| `POST /api/refinements/:id/questions/:questionId`, `/assume`, `/aside/:entryId` | Answers a question or keeps it for the client, accepts every open proposal, puts something back into the first version |
+| `POST /api/refinements/:id/questions/:questionId`, `/assume`, `/aside/:entryId` | Answers a question or keeps it for the client, accepts every open proposal, puts something back into the first version or leaves it out. `entryId` is what was set aside, or a screen or hidden work that is in no Story |
 | `DELETE /api/refinements/:id/clashes/:entryId` | Leaves two Stories that do not go together as they are |
 | `POST /api/refinements/:id/write` | 202, then the model divides and writes. After a failure it writes only what is missing |
 | `POST /api/refinements/:id/refresh` | 202, then every Story whose answers changed is written again |
@@ -905,7 +905,7 @@ A prototype and what was said about it, read down to its essence and written as 
 | `POST /api/refinements/:id/decide` with `{stories, state}` | Approves Stories, drops them or takes that back |
 | `POST /api/refinements/:id/stories/:storyId/revise` with `{remark}` | 202, then the model rewrites that Story |
 | `POST /api/refinements/:id/stories/:storyId/work` with `{workItemId}` | Keeps which Work Item an approved Story became |
-| `GET /api/refinements/:id/sheet` | The approved Stories with their versions and the questions they wait for |
+| `GET /api/refinements/:id/sheet` | The approved Stories with their versions and the questions they wait for, the Stories that a person or an answer left out (`leftOut`), and what of the prototype is in no Story (`missing`) |
 
 While the model works, `refinement.work` says which step it is on. The browser asks again until it is null. `refinement.failure` says why it stopped, with a code from [the error codes](error-codes.md).
 

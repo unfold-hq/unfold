@@ -12,6 +12,7 @@ import { foreignTo, spotsIn } from '../src/refinement/letters.ts';
 import { goesRound, loggedReason, StructuredModel, type StructuredAnswer, repeatsItself } from '../src/refinement/model.ts';
 import { RefinementDesk } from '../src/refinement/desk.ts';
 import { RefinementStore } from '../src/refinement/store.ts';
+import { sheetOf } from '../src/refinement/sheet.ts';
 import type { Refinement, Story, StorySheet } from '../src/refinement/types.ts';
 import type { AppConfig, User } from '../src/types.ts';
 import { corrected, differences, materialPage, packFiles, questionsPage, storiesMarkdown, storiesPage, workNote } from '../public/core/refine.js';
@@ -467,6 +468,54 @@ test('what no Story delivers gets a place, and what still has none is shown', as
   assert.match(model.asked.find(entry => entry.name === 'stories')!.text, /st-1 Visits: list of today\. It delivers: Visits; Hours to the ledger; Work without a connection/);
 });
 
+test('what of the prototype is in no Story is for a person to add or to leave out, and nothing is left out without a word', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, hidden: ['Hours to the ledger', 'Hours to the payroll'].map(what => ({ what, why: 'It was said', evidence: [] })) });
+  model.answers.outline = () => ({ epics: [{ title: 'Planning', outcome: 'A planner runs the day', stories: [{ title: 'Visits: list of today', kind: 'crud', worth: 'must', covers: ['s-1'], files: [] }, { title: 'Ledger: hours every night', kind: 'crud', worth: 'should', covers: ['h-1'], files: [] }] }] });
+  model.answers.placing = () => ({ points: [] });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  await call('POST', `/${id}/write`, {});
+  await rested(id);
+  const sheet = async () => (await call('GET', `/${id}/sheet`)).body as StorySheet, missing = async () => (await sheet()).missing.map(point => point.id);
+  const aside = async (entry: string, keep: boolean) => (await call('POST', `/${id}/aside/${entry}`, { keep })).body.refinement as Refinement;
+  assert.deepEqual(await missing(), ['c-1', 'h-2']);
+  assert.equal((await call('POST', `/${id}/aside/c-1`, { keep: false })).status, 404, 'the goal cannot do without the core');
+  assert.equal((await call('POST', `/${id}/aside/s-1`, { keep: false })).status, 404, 'a Story delivers this');
+
+  const out = await aside('h-2', false);
+  assert.deepEqual(out.essence!.setAside.at(-1), { id: 'x-2', point: 'h-2', what: 'Hours to the payroll', why: '', evidence: [], keep: false });
+  assert.deepEqual(await missing(), ['c-1']);
+  const back = await aside('x-2', true);
+  assert.deepEqual([back.essence!.setAside.length, pointsToDeliver(back.essence).map(point => point.id)], [2, ['s-1', 'h-1', 'h-2']], 'it is itself again, once');
+  assert.deepEqual([(await aside('h-2', false)).essence!.setAside.length, await missing()], [2, ['c-1']]);
+  const page = storiesPage({ refinement: await rested(id), mayEdit: true, mayStart: true, open: new Set(), filter: 'all' });
+  assert.match(page, /1 point of the prototype is in no story/);
+  assert.doesNotMatch(page, /Leave it out/);
+
+  await call('POST', `/${id}/decide`, { stories: ['st-2'], state: 'left_out' });
+  assert.deepEqual([await missing(), (await sheet()).leftOut.map(({ title, epic, why }) => [title, epic.title, why])], [['c-1'], [['Ledger: hours every night', 'Planning', '']]], 'what a person left out was not forgotten');
+  assert.deepEqual((await call('POST', `/${id}/decide`, { stories: ['st-2'], state: 'proposed' })).body.refinement.stories[1].leftOutBy, undefined);
+  assert.deepEqual((await sheet()).leftOut, []);
+
+  await call('POST', `/${id}/wishes`, { asideId: 'x-2' });
+  await rested(id);
+  const taken = (await call('POST', `/${id}/wishes/w-1`, { state: 'taken' })).body.refinement as Refinement;
+  assert.deepEqual([taken.stories.at(-2)!.covers, gaps(taken).map(point => point.id)], [['h-2'], ['c-1']], 'a wish about it delivers the point itself');
+});
+
+test('a Story that was the same work twice, or about something set aside, is not named as left out', async t => {
+  const { operator: { call }, id, app } = await written(t);
+  await call('POST', `/${id}/decide`, { stories: ['st-2'], state: 'left_out' });
+  const store = new RefinementStore(app.app.store.db), named = (change: Partial<Refinement>) => sheetOf({ ...store.get(id)!, ...change }).leftOut.map(story => story.title);
+  const twice = { id: 'cl-1', kind: 'same_work', stories: [{ id: 'st-1', version: 1, words: '' }, { id: 'st-2', version: 1, words: '' }], because: '', change: 'st-2', proposal: '' } as const;
+  const { essence, epics } = store.get(id)!;
+  assert.deepEqual([named({}), named({ clashes: [{ ...twice, stories: [...twice.stories] }] })], [['Ledger: hours every night'], []]);
+  assert.deepEqual(named({ essence: { ...essence!, setAside: [{ id: 'x-1', what: 'Ledger', why: '', evidence: [], keep: false }] }, epics }), []);
+});
+
 test('work on what was set aside is left out in sight until a person brings it back', async t => {
   const { operator: { call, drop, rested }, model } = await agency(t);
   model.answers.essence = async asked => { const essence = await plannerAnswers.essence(asked) as { screens: object[] }; return { ...essence, screens: [...essence.screens, { name: 'Weather', does: 'Shows rain', evidence: [] }] }; };
@@ -510,6 +559,7 @@ test('work that an open question leaves out of the first version stays out of th
   const answered = (await call('POST', `/${id}/questions/q-1`, { state: 'answered', answer: 'Do it at once' })).body.refinement as Refinement;
   assert.equal(answered.stories[1].state, 'left_out', 'an answer never moves a Story by itself');
   assert.match(page(answered), /This answer changed after the work was divided/);
+  assert.deepEqual(((await call('GET', `/${id}/sheet`)).body as StorySheet).leftOut.map(({ title, why }) => [title, why]), [['Ledger: hours every night', 'Do it at once']]);
 
   const back = (await call('POST', `/${id}/decide`, { stories: ['st-2'], state: 'proposed' })).body.refinement as Refinement;
   assert.deepEqual([back.stories[1].state, back.stories[1].heldBy, back.stories[1].outdated], ['proposed', undefined, false]);

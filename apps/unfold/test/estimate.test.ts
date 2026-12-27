@@ -4,7 +4,7 @@ import { measure, measurePace, readCalibration, type Calibration, type FinishedW
 import { estimate, type Terms } from '../src/estimate/estimate.ts';
 import { daysNamed } from '../src/estimate/dates.ts';
 import { offer, paybackMonths } from '../src/estimate/offer.ts';
-import { storyKinds, type Question, type SheetStory, type StoryKind, type StorySheet } from '../src/refinement/types.ts';
+import { storyKinds, type LeftOut, type Question, type SheetStory, type StoryKind, type StorySheet } from '../src/refinement/types.ts';
 
 const calibration: Calibration = {
   measuredAt: '2026-01-01', pieces: 100, kinds: Object.fromEntries(storyKinds.map(kind => [kind, { hours: kind === 'external-write' ? 8 : 4, pieces: 20 }])) as Calibration['kinds'],
@@ -21,7 +21,7 @@ const story = (id: string, more: Partial<SheetStory> = {}): SheetStory => ({
 const question = (id: string, more: Partial<Question> = {}): Question => ({ id, ask: `Ask ${id}?`, why: '', proposal: 'Yes', options: [], weight: 'high', evidence: [], state: 'assumed', answer: '', answeredBy: '', ...more });
 const sheet = (stories: SheetStory[], more: Partial<StorySheet> = {}): StorySheet => ({
   refinement: { id: 'rf-1', name: 'Portal', client: 'Example', language: 'en', projectId: 'p', updatedAt: '' }, essence: null,
-  epics: [{ id: 'ep-1', title: 'Orders', outcome: 'Orders arrive by themselves' }, { id: 'ep-2', title: 'Invoices', outcome: 'Invoices leave by themselves' }], stories, questions: [], heard: [], waiting: 0, wishes: [], ...more,
+  epics: [{ id: 'ep-1', title: 'Orders', outcome: 'Orders arrive by themselves' }, { id: 'ep-2', title: 'Invoices', outcome: 'Invoices leave by themselves' }], stories, questions: [], heard: [], waiting: 0, wishes: [], leftOut: [], missing: [], ...more,
 });
 const terms = (more: Partial<Terms> = {}): Terms => ({ rateCents: 10_000, roundToCents: 50_000, fixed: [], budgetCents: null, given: {}, dropped: [], excludes: ['Hosting'], pace: null, hoursPerWeek: null, startOn: null, deadlineOn: null, offerAs: null, laterPrices: false, once: [], monthly: [], sprintWeeks: null, from: '', ...more });
 const twenty = Array.from({ length: 20 }, (_, at) => story(`st-${at}`));
@@ -86,6 +86,8 @@ test('leaving out an Epic lowers the amount by what its choice says', () => {
   assert.equal(made.epics.find(one => one.epicId === 'ep-1')!.neededBy.length, 10);
   const orphaned = estimate(sheet(stories), calibration, terms({ dropped: ['st-0'] }));
   assert.equal(orphaned.attention.find(one => one.code === 'needs_dropped_story')?.code, 'needs_dropped_story');
+  const { id, title, kind, worth, covers } = story('st-0'), onTheStories = sheet(stories.slice(1), { leftOut: [{ id, title, kind, worth, covers, epic: { id: 'ep-1', title: 'Orders', outcome: '' }, why: '' }] });
+  assert.deepEqual(estimate(onTheStories, calibration, terms()).attention.find(one => one.code === 'needs_dropped_story'), orphaned.attention.find(one => one.code === 'needs_dropped_story'), 'also when it was left out on the Stories');
 });
 
 test('a budget is compared and never moves the amount', () => {
@@ -147,6 +149,28 @@ test('what somebody leaves out of the amount moves to later, and the summary doe
   assert.deepEqual(without(['st-1']).later, ['Portal', 'Orders']);
   assert.deepEqual(without(['st-1']).core, []);
   assert.equal(without(['st-1']).mostUnseen, true);
+});
+
+test('what was left out is named the way the client knows it: a whole part, a whole screen, or else the piece of work', () => {
+  const orders = { id: 'ep-1', title: 'Orders', outcome: '' }, planning = { id: 'ep-3', title: 'Planning', outcome: '' };
+  const left = (id: string, more: Partial<LeftOut>): LeftOut => ({ id, title: `Left ${id}`, kind: 'crud', worth: 'should', covers: ['h-2'], epic: orders, why: '', ...more });
+  const told = (leftOut: LeftOut[], dropped: string[] = []) => { const asked = sheet(shownWork, { essence, leftOut }); return offer(asked, estimate(asked, calibration, terms({ dropped })), terms({ dropped })); };
+  const postponed = (leftOut: LeftOut[], dropped: string[] = []) => told(leftOut, dropped).postponed.slice(1);
+  assert.deepEqual(postponed([left('st-7', { title: 'Mail: tell the client' })]), [{ what: 'Mail: tell the client', why: '' }]);
+  assert.deepEqual(postponed([left('st-7', { epic: planning }), left('st-8', { epic: planning, why: 'Montage comes later' })]), [{ what: 'Planning', why: 'Montage comes later' }]);
+  assert.deepEqual(postponed([left('st-7', { title: 'Mail: tell the client', covers: ['s-1', 'h-2'] })]), [{ what: 'Mail: tell the client', why: '' }], 'the screen itself is still made');
+  assert.deepEqual(postponed([left('st-7', { covers: ['s-1'] })], ['st-1']), [{ what: 'Orders', why: '' }], 'the screen goes once nobody makes it');
+  assert.deepEqual(postponed([], ['st-2']), [{ what: 'Books: send every invoice', why: '' }], 'so does a piece of work that no screen shows');
+  assert.deepEqual(postponed([left('st-7', { kind: 'research' })]), []);
+  assert.deepEqual([told([left('st-7', { worth: 'must' })]).core, told([left('st-7', {})]).core], [[], ['Every order arrives']]);
+});
+
+test('an amount cannot be agreed to while a point of the prototype is in no Story, and the client is not promised it', () => {
+  const missing = [{ id: 'c-1', what: 'Every order arrives' }], asked = sheet(twenty, { essence, missing }), made = estimate(asked, calibration, terms());
+  assert.equal(estimate(sheet(twenty, { essence }), calibration, terms()).readiness.say, 'agree');
+  assert.equal(made.readiness.say, 'settle_first');
+  assert.deepEqual(made.attention.find(({ code }) => code === 'in_no_story'), { code: 'in_no_story', points: missing });
+  assert.deepEqual(offer(asked, made, terms()).core, []);
 });
 
 test('a question for the client stands under what the agency needs, also when it holds nothing up', () => {
