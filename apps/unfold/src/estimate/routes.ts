@@ -2,14 +2,14 @@ import type { RefinementAnswer, RefinementRequest } from '../refinement/routes.t
 import { TaskError } from '../task-providers/shared.ts';
 import type { EstimateDesk } from './desk.ts';
 
-const ofRefinement = /^\/api\/refinements\/([^/]+)\/estimate$/, ofTenant = /^\/api\/estimate-rules\/([^/]+)$/;
+const ofRefinement = /^\/api\/refinements\/([^/]+)\/estimate$/, ofContract = /^\/api\/refinements\/([^/]+)\/contract$/, ofTenant = /^\/api\/estimate-rules\/([^/]+)$/;
 
 /** The largest body a Tenant's finished work may have. */
 export const finishedWorkLimit = 8 * 1024 * 1024;
 export type EstimateRequest = Pick<RefinementRequest, 'method' | 'path' | 'user' | 'body'>;
 
-/** Whether a request is about an estimate or about how a Tenant estimates. */
-export const isEstimateRoute = (path: string): boolean => ofRefinement.test(path) || ofTenant.test(path);
+/** Whether a request is about an estimate, the contract that was opened with it, or how a Tenant estimates. */
+export const isEstimateRoute = (path: string): boolean => [ofRefinement, ofContract, ofTenant].some(route => route.test(path));
 /** Whether a request may carry finished work, which is larger than other requests. */
 export const isEstimateRulesRoute = (path: string): boolean => ofTenant.test(path);
 
@@ -23,6 +23,12 @@ export async function estimateRoute(desk: EstimateDesk, { method, path, user, bo
     if (method === 'GET') return { status: 200, body: desk.shown(user, named(refinement)) };
     if (method === 'PATCH') return { status: 200, body: desk.decide(user, named(refinement), await body()) };
     return wrong('Read an estimate with GET or change what it stands on with PATCH.');
+  }
+  const contract = ofContract.exec(path)?.[1];
+  if (contract) {
+    if (method === 'POST') return { status: 200, body: desk.openedContract(user, named(contract), await body()) };
+    if (method === 'DELETE') return { status: 200, body: desk.forgetContract(user, named(contract)) };
+    return wrong('Keep that a contract was opened with POST or forget it with DELETE.');
   }
   const tenant = named(ofTenant.exec(path)?.[1] ?? '');
   if (method === 'GET') return { status: 200, body: { rules: desk.rules(user, tenant) } };

@@ -2,8 +2,8 @@
 type: how-to
 audience: [owner, operator, contributor]
 owner: unfold
-last_verified: 2026-12-26
-verified_by: "Written with the implementation: src/estimate/ (calibration.ts, estimate.ts, desk.ts, routes.ts, store.ts) and the estimate block in src/http.ts; test/estimate.test.ts and test/estimate-api.test.ts passed."
+last_verified: 2026-12-27
+verified_by: "Written with the implementation: src/estimate/ (calibration.ts, estimate.ts, contract.ts, desk.ts, routes.ts, store.ts) and the estimate block in src/http.ts; test/estimate.test.ts, test/estimate-api.test.ts and test/refine-contract.test.mjs passed, and the contract step was walked in a browser with a stand-in contract system."
 ---
 
 # Estimate what approved Stories cost
@@ -124,8 +124,31 @@ A measure comes from the material, such as a Story that already looks into a sys
 
 Under each screen stand the outcomes of its approved Stories, not what the prototype does there, because a prototype often shows more than was agreed. Screens with the same outcomes share one line. An Epic or screen that somebody left out of the amount moves to what comes later. When a Story the goal cannot do without is left out, the summary drops its list, because that would promise too much. Amounts are without VAT, so set the rate without VAT.
 
+## Make the contract
+
+**Make the contract** under the amount shows what goes along to a contract: the client, the one amount, the start, how long it takes, the day it is done, and a text. The text says what is delivered, what is not, what comes later, what it is based on and what the client still has to provide or answer. It is in the language of the refinement. It names neither the amount nor the dates, because a contract has fields of its own for those. What comes beside the amount, such as hosting, does stand in it with its price. While the client gets a range, the panel first asks to agree to one amount.
+
+Unfold makes no contract, sends nothing to the client and signs nothing. The contract system of the agency does that. An administrator sets where it is, once, in the same panel: what people call it, and the address that opens a new contract there. Unfold fills in:
+
+| In the address | Becomes |
+| --- | --- |
+| `{client}`, `{name}` | The client, and the name of the refinement |
+| `{amount}` | The amount in euros, such as `36000.00` |
+| `{start}`, `{end}` | The first and the last day, such as `2027-01-18`. Empty without a start |
+| `{months}`, `{weeks}` | How long it takes, in whole months rounded up and in weeks |
+| `{link}` | The address of the estimate, to find the way back |
+| `{scope}` | The text, as Markdown. Only behind a `#` |
+
+An example is `https://contracts.example.com/new?client={client}&amount={amount}&months={months}#scope={scope}`. Unfold opens it in a new tab, and the contract system decides what it does with it. The part of an address behind the `#` never reaches a server, so the text stays out of its logs. A sign-in page in between can drop that part. Sign in first then, and open the contract again from Unfold.
+
+The address takes HTTPS only, or HTTP on the same machine. It holds no name or password, and nothing is filled in before the path, so what somebody typed in a refinement never leads to another site.
+
+Without an address, **Copy the text** and **Save as PDF** still work.
+
+Once somebody opened a contract, the estimate says who, when and with what amount and day. When the amount, the dates or the work is no longer the same, it says which of them changed. When a colleague changed one while the panel was open, Unfold says that the contract that just opened is out of date and shows the new figures. **Forget this** takes the note away when nothing came of the contract. Unfold does not know whether a contract was signed.
+
 ## Who sees what
 
-People who may change the refinement see the hours, the rate, the comparable work and the client's side. Viewers see the client's side only, in the language of the refinement: the amount, how long it takes, what it buys, what it assumes, which questions are open, what was set aside and what it leaves out.
+People who may change the refinement see the hours, the rate, the comparable work, the contract step and the client's side. Viewers see the client's side only, in the language of the refinement: the amount, how long it takes, what it buys, what it assumes, which questions are open, what was set aside and what it leaves out.
 
 What the client earns with it is never guessed. The payback time appears only after someone recorded what the client said it is worth per year.

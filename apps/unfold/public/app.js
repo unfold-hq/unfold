@@ -29,6 +29,7 @@ import { startWhatsNew, onWhatsNew } from './views/whats-new.js';
 import { startGuides } from './views/walk.js';
 import { helpWhenStuck, startHelp } from './views/help.js';
 import { projectToReturnTo } from './core/project-draft.js';
+import { typedDates } from './core/typed-dates.js';
 
 const registry = createRegistry(views);
 const landing = 'now';
@@ -146,7 +147,10 @@ document.addEventListener('click', async event => {
 document.addEventListener('focusout', handleChromeFocusOut);
 document.addEventListener('keydown', dismissRailTip, true);
 document.addEventListener('input', event => dispatchField(registry.inputs, event));
-document.addEventListener('change', event => dispatchField(registry.changes, event));
+const dates = typedDates(event => dispatchField(registry.changes, event));
+document.addEventListener('keydown', dates.key);
+document.addEventListener('change', dates.change);
+document.addEventListener('focusout', dates.leave);
 document.addEventListener('submit', async event => {
   const form = event.target.closest('[data-form]');
   if (!form) return;

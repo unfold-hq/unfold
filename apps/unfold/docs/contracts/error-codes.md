@@ -457,6 +457,7 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 
 | Code | HTTP | What happened | What to do next |
 | --- | --- | --- | --- |
+| `estimate_changed` | 409 | The amount, the dates or the work changed after you opened the page, so Unfold did not keep that you opened a contract with what they were. | Reload the estimate and open the contract again. |
 | `estimate_invalid` | 400 | A field of the estimate, or of how the Tenant estimates, is missing, holds a value Unfold does not accept, or goes over a limit. | Correct the value the message names and send it again. |
 | `estimate_rules_not_found` | 404 | There is no such Tenant, or it is outside what your account may see. | Check the Tenant, or ask an administrator to add you to it. |
 

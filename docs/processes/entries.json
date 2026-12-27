@@ -105,6 +105,8 @@
       {"entries": "DELETE /api/estimate-rules/{tenant}", "step": "refine.amount.rules"},
       {"entries": "GET /api/refinements/{refinementId}/estimate", "step": "refine.amount.offer"},
       {"entries": "PATCH /api/refinements/{refinementId}/estimate", "step": "refine.amount.offer"},
+      {"entries": "POST /api/refinements/{refinementId}/contract", "step": "refine.amount.contract"},
+      {"entries": "DELETE /api/refinements/{refinementId}/contract", "step": "refine.amount.contract"},
       {"entries": "POST /api/refinements/{refinementId}/stories/{storyId}/work", "step": "refine.amount.begin"},
       {"entries": "GET /api/refinements/{refinementId}/board", "step": "refine.amount.begin"},
       {"entries": "POST /api/refinements/{refinementId}/board", "step": "refine.amount.begin"},
