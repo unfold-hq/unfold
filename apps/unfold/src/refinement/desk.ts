@@ -60,6 +60,19 @@ const fields: { [Key in keyof StoryBody]?: (value: unknown, story: Story, refine
 
 const answersChanged = (story: Story) => `The answers to ${story.assumes.join(', ')} changed since this was written. Bring the Story in line with the answers as they are now. Keep it one Story.`;
 
+/**
+ * The text a model wrote for a Story, or for the parts it split it into, with what the Story held and no text names. Parts do the work of the Story together, so such a point or answer stays with the first.
+ * A remark on a Story that stays whole can take something out: there the list in its text counts, unless that is empty. A Story that was brought up to date with its answers goes by all of them still. A text without places of its own keeps those of the Story.
+ */
+function withWhatItHeld(story: Story, bodies: StoryBody[]): StoryBody[] {
+  const split = bodies.length > 1;
+  const kept = (of: 'covers' | 'assumes', all: boolean) => {
+    const [first] = bodies, named = new Set(bodies.flatMap(body => body[of]));
+    return all || !first[of].length ? [...first[of], ...story[of].filter(id => !named.has(id))] : first[of];
+  };
+  return bodies.map((body, place) => ({ ...body, ...(place ? {} : { covers: kept('covers', split), assumes: kept('assumes', split || story.outdated) }), evidence: body.evidence.length ? body.evidence : story.evidence }));
+}
+
 function runOf(refinement: Refinement): RefinementRun {
   const { id, reader = '', model, readAt, use, work, failure, essence, questions, epics, stories, unread } = refinement;
   const inScope = stories.filter(story => story.state !== 'left_out');
@@ -651,12 +664,13 @@ export class RefinementDesk {
     });
   }
 
-  private rewrite(id: string, story: Story, [body, ...others]: StoryBody[], by: string): void {
+  private rewrite(id: string, story: Story, bodies: StoryBody[], by: string): void {
+    const [body, ...others] = withWhatItHeld(story, bodies);
     this.update(id, now => {
       const place = now.stories.findIndex(entry => entry.id === story.id);
       if (place < 0 || now.stories[place].version !== story.version) throw new ModelError('story_changed', 'Somebody changed this Story while the model was at it, so its version was left out.');
       const { check: _, ...before } = now.stories[place];
-      const changed: Story = { ...before, ...body, covers: body.covers.length || others.length ? body.covers : story.covers, version: story.version + 1, written: true, outdated: false, state: story.state === 'left_out' ? 'left_out' : 'proposed', approvedBy: '', changedBy: by, ...approvedBefore(now.stories[place]) };
+      const changed: Story = { ...before, ...body, version: story.version + 1, written: true, outdated: false, state: story.state === 'left_out' ? 'left_out' : 'proposed', approvedBy: '', changedBy: by, ...approvedBefore(now.stories[place]) };
       const added: Story[] = [];
       for (const other of others) added.push({ ...blankStory(nextId('st', [...storyIds(now), ...added]), story.epicId), written: true, ...other, changedBy: by, ...(inAmount(story) ? { lastApproved: null } : {}) });
       return { ...now, stories: withoutCircles(now.stories.toSpliced(place, 1, changed, ...added)) };

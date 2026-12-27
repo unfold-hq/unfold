@@ -742,6 +742,31 @@ test('a written Story with too many checks is split, and every check stands in o
   assert.deepEqual((await rested(id)).stories.map(({ acceptance }) => acceptance.length), [12, 2], 'one part is no split');
 });
 
+test('a rewritten Story keeps the points and answers it held, unless a remark took them out', async t => {
+  const { model, operator: { call, rested }, id } = await written(t);
+  const text = (title: string, covers: string[] = [], assumes: string[] = []) => ({ title, role: 'planner', want: 'to see every visit of today', soThat: '', value: { outcome: '', basis: 'assumed' }, kind: 'crud', worth: 'must', clarity: 'clear', size: 'normal', acceptance: ['The list shows today'], outOfScope: [], systems: [], evidence: [], covers, assumes, dependsOn: [] });
+  const rewritten = async (path: string, stories: object[], body: object = {}) => {
+    model.answers.revision = () => ({ stories });
+    assert.equal((await call('POST', `/${id}/${path}`, body)).status, 202);
+    const refinement = await rested(id);
+    assert.equal(refinement.failure, null);
+    return refinement;
+  };
+  const holds = ({ stories }: Refinement) => stories.map(({ id, covers, assumes }) => [id, covers, assumes]);
+  const places = [{ path: 'src/pages/Visits.tsx', quote: 'All visits of today' }];
+
+  const split = await rewritten('stories/st-1/revise', [text('Visits: list'), text('Visits: filter', ['s-1'])], { remark: 'Make the filter a Story of its own' });
+  assert.deepEqual(holds(split), [['st-1', ['c-1'], ['q-1']], ['st-3', ['s-1'], []], ['st-2', ['h-1'], ['q-1']]], 'what no part names stays with the first');
+  assert.deepEqual(split.stories.slice(0, 2).map(({ evidence }) => evidence), [places, places], 'a part without places of its own keeps those of the Story');
+  assert.deepEqual(gaps(split), []);
+
+  await call('PATCH', `/${id}/stories/st-2`, { assumes: ['q-1', 'q-2'] });
+  assert.deepEqual(holds(await rewritten('stories/st-2/revise', [text('Ledger: hours at night')], { remark: 'Say when it runs' })).at(-1), ['st-2', ['h-1'], ['q-1', 'q-2']], 'a text that names nothing took nothing out');
+  await call('POST', `/${id}/questions/q-2`, { state: 'answered', answer: 'Only the lead' });
+  assert.deepEqual(holds(await rewritten('refresh', [text('Ledger: hours at night', ['h-1'], ['q-1'])])).at(-1), ['st-2', ['h-1'], ['q-1', 'q-2']], 'a Story goes by the answer it was brought up to date with');
+  assert.deepEqual(holds(await rewritten('stories/st-2/revise', [text('Ledger: hours at night', ['h-1'], ['q-1'])], { remark: 'Everybody may do this' })).at(-1), ['st-2', ['h-1'], ['q-1']], 'a remark can take an answer out');
+});
+
 test('two Stories that do not go together are shown to a person, who changes one or leaves both', async t => {
   const checker = await modelStandIn();
   t.after(() => checker.close());
