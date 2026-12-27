@@ -510,9 +510,10 @@ async function giveHours(data) {
   if (Number.isNaN(hours)) throw new Error('Write the hours as a number, such as 6 or 6.5.');
   await weigh({ given: { [data.id]: hours } });
 }
+const keepDate = (name, { value, validity }) => validity.valid ? weigh({ [name]: value || null }).catch(error => notify(error.message, true)) : notify('Fill in the whole date, with four digits for the year.', true);
 async function keepTerm(element) {
   if (element.name === 'excludes') return weigh({ excludes: element.value.split('\n').map(entry => entry.trim()).filter(Boolean) }).catch(error => notify(error.message, true));
-  if (element.type === 'date') return element.validity.valid ? weigh({ [element.name]: element.value || null }).catch(error => notify(error.message, true)) : notify('Fill in the whole date, with four digits for the year.', true);
+  if (element.type === 'date') return keepDate(element.name, element);
   const euros = typedNumber(element.value);
   if (element.name === 'hoursPerWeek') return Number.isNaN(euros) ? notify('Write the hours as a number, such as 24.', true) : weigh({ hoursPerWeek: euros }).catch(error => notify(error.message, true));
   if (Number.isNaN(euros)) { notify('Write the amount as a number, such as 50000.', true); return; }
@@ -556,7 +557,6 @@ async function forgetContract() {
   const { id } = view, amount = await api(address(id, '/contract'), { method: 'DELETE' });
   if (visible(id)) { takeAmount(amount); renderDetail(); }
 }
-const startContract = input => { if (input.validity.valid) return weigh({ startOn: input.value || null }).catch(error => notify(error.message, true)); };
 function printContract() {
   const { side } = view;
   $('#confirm-dialog').close();
@@ -644,6 +644,6 @@ export default {
     'refine-download': save,
     ...tickets.actions,
   },
-  changes: { ...tickets.changes, '#refine-files': picked, '#refine-folder': picked, '[name="refine-reader"]': input => { view.reader = input.value; renderDetail(); }, '[data-form="refine-details"] :is(input, select, textarea)': keepDetail, '[data-form="estimate-terms"] :is(input, textarea)': keepTerm, '#estimate-rules': setRules, '#contract-start': startContract },
+  changes: { ...tickets.changes, '#refine-files': picked, '#refine-folder': picked, '[name="refine-reader"]': input => { view.reader = input.value; renderDetail(); }, '[data-form="refine-details"] :is(input, select, textarea)': keepDetail, '[data-form="estimate-terms"] :is(input, textarea)': keepTerm, '#estimate-rules': setRules, '#contract-start': input => keepDate('startOn', input) },
   forms: { 'contract-place': ({ name, address: opens }) => setPlace({ name, address: opens }), 'estimate-terms': () => {}, 'estimate-hours': giveHours, 'estimate-settle-story': settleStory, 'refine-details': () => {}, 'refine-note': addNote, 'refine-answer': ownAnswer, 'refine-wish': askWish, 'refine-wish-answer': answerWish, 'refine-remark': remark, 'refine-story': saveStory, 'refine-epic': saveEpic },
 };
