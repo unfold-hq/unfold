@@ -52,11 +52,13 @@ function comesLater(sheet: StorySheet, kept: readonly SheetStory[], dropped: rea
   ];
 }
 
-const firstName = (who: string) => who.split(' ')[0]!;
+const beforeAName = new Set(['de', 'het', 't', 'van', 'der', 'den', 'ten', 'ter', 'te', 'von', 'zu', 'la', 'le', 'el', 'al', 'da', 'di', 'du', 'dhr', 'mevr', 'mw', 'mr', 'mrs', 'ms', 'dr', 'meneer', 'mevrouw', 'herr', 'frau']);
+/** The word a text calls somebody by: the first name, and without one the surname, past titles, initials and the little words before it. */
+const calledBy = (who: string) => who.match(/\p{L}{2,}/gu)?.find(word => !beforeAName.has(word.toLowerCase())) ?? '';
 /** The people whom the texts call by their name, with their part in the work: a name alone says nothing to whoever reads a contract later. */
 function namedIn(sheet: StorySheet, said: readonly string[]): Pick<Offer, 'named'> {
   const called = new Set(said.flatMap(text => text.match(/\p{L}+/gu) ?? []));
-  const named = (sheet.essence?.people ?? []).flatMap(({ name, who = [] }) => who.filter(one => called.has(firstName(one))).map(one => ({ who: one, part: name })));
+  const named = (sheet.essence?.people ?? []).flatMap(({ name, who = [] }) => who.filter(one => called.has(calledBy(one))).map(one => ({ who: one, part: name })));
   return named.length ? { named } : {};
 }
 

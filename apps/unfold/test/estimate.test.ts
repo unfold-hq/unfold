@@ -137,10 +137,11 @@ test('the client finds back the screens of the prototype and what no screen show
 });
 
 test('whom the texts of an offer call by name stands in it with their part in the work, and a contract opened without names stays the same', () => {
-  const people = [{ name: 'Planner', who: ['Anna Berg', 'Bo'], needs: '' }, { name: 'Driver', needs: '' }], work = shownWork.map(entry => ({ ...entry, assumes: ['q1'] }));
+  const people = [{ name: 'Planner', who: ['Anna Berg', 'Bo'], needs: '' }, { name: 'Driver', who: ['Mevr. De Vries'], needs: '' }, { name: 'Client', needs: '' }], work = shownWork.map(entry => ({ ...entry, assumes: ['q1'] }));
   const shown = (proposal: string) => { const asked = sheet(work, { essence: { ...essence, people }, questions: [question('q1', { proposal })] }); return offer(asked, estimate(asked, calibration, terms()), terms()); };
-  const calling = shown('Anna approves every order'), silent = shown('Somebody approves every order. Both can');
+  const calling = shown('Anna approves every order'), silent = shown('De planner approves every order. Both can');
   assert.deepEqual(calling.named, [{ who: 'Anna Berg', part: 'Planner' }]);
+  assert.deepEqual(shown('De route van mevrouw De Vries').named, [{ who: 'Mevr. De Vries', part: 'Driver' }]);
   assert.equal('named' in silent, false);
   assert.notEqual(contractTerms(calling)!.work, contractTerms({ ...calling, named: undefined })!.work);
   assert.equal(contractTerms(silent)!.work, contractTerms({ ...silent, named: undefined })!.work);
