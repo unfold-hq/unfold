@@ -194,7 +194,7 @@ test('a reading that a restart cut off goes on by itself and asks only about the
   model.answers.lines = asked => asked.text.includes('second.txt') ? new Promise(() => {}) : lines(asked);
   const cut = async (desk: RefinementDesk, end: () => unknown) => {
     desk.read(user, id);
-    while (store.get(id)!.work?.done !== 1) await new Promise(resolve => setTimeout(resolve, 10));
+    while (store.get(id)!.work?.done !== 1 || !model.asked.some(({ name, text }) => name === 'lines' && text.includes('second.txt'))) await new Promise(resolve => setTimeout(resolve, 10));
     await end();
     await desk.settled(id);
     model.asked.length = 0;
