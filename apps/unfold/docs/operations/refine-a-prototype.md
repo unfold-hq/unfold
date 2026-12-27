@@ -101,6 +101,8 @@ Each question has a proposal. Take it, choose another answer, or keep the questi
 
 Above the Epics the page lists the points of the prototype that are in no Story. **Add a story** makes one for it. **Leave it out** moves it to what was left out of the first version, where you can put it back. What the goal cannot do without has no such button. A point is not listed when you left its Story out yourself. The page also lists the Stories it left out because they are about something that was set aside. **Bring back** puts such a Story in the work again; press **Write it out** to have it written.
 
+The client reads every answer as agreed, so the page also lists the answers that no Story names. **Add a story** opens a new Story with the answer as its first check. **Nothing to add** records that you looked and that the work already does what the answer asks. The answer comes back in the list when it changes, or when the work is divided again. The form of a Story shows which answers it goes by, and you can change that there.
+
 A question can decide whether a part belongs in the first version at all. When the answer, or the proposal while nobody answered, leaves that part out, its Stories stand apart under that question. They are not written, not in the amount and not on the board. When the answer changes, the page asks you to decide again, and **Bring them all back** takes them in.
 
 A Story can turn out to rest on something nobody said and no question asks. The model then adds a question with a proposal and choices, and writes the Story by that proposal. You agree with it like any other question, or choose something else and have the Story brought up to date.

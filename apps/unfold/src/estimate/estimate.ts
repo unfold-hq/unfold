@@ -1,5 +1,5 @@
 import { unsettled } from '../refinement/sheet.ts';
-import type { SheetStory, StoryKind, StorySheet } from '../refinement/types.ts';
+import type { Question, SheetStory, StoryKind, StorySheet } from '../refinement/types.ts';
 import { calibrationNeeds, rangeHolds, usualHours, type Calibration, type Comparable, type Pace } from './calibration.ts';
 import { earlierDates, type EarlierDate } from './dates.ts';
 import { risksOf, type Risk } from './risks.ts';
@@ -59,6 +59,8 @@ export type Done = { often: number; of: number; seldom: string[] };
 export type Attention =
   | { code: 'stories_waiting'; count: number }
   | { code: 'in_no_story'; points: StorySheet['missing'] }
+  | { code: 'answer_in_no_story'; questionIds: string[] }
+  | { code: 'proposals_open'; questionIds: string[] }
   | { code: 'answer_changed'; storyIds: string[] }
   | { code: 'approve_again'; storyIds: string[] }
   | { code: 'hours_not_confirmed'; count: number; of: number }
@@ -97,6 +99,12 @@ const dayMs = 86_400_000;
 const ordinaryKinds: readonly StoryKind[] = ['crud', 'logic', 'dashboard', 'engine'];
 const alwaysNeeded: readonly StoryKind[] = ['foundation', 'infrastructure'];
 const goesByWhatWasApproved = (story: SheetStory) => story.state === 'approved' && !story.outdated;
+/** The questions whose answer matters to what is kept. A question that only Stories name that were left out does not. */
+export function questionsFor({ questions, stories, leftOut }: StorySheet, kept: readonly SheetStory[]): Question[] {
+  const namedBy = (some: readonly Pick<SheetStory, 'assumes'>[]) => new Set(some.flatMap(story => story.assumes));
+  const matters = namedBy(kept), gone = namedBy([...stories, ...leftOut]);
+  return questions.filter(({ id }) => matters.has(id) || !gone.has(id));
+}
 const groundworkAtMost = { stories: 4, share: 1 / 3 };
 const groundworkIn = (kept: readonly SheetStory[]) => kept.filter(story => alwaysNeeded.includes(story.kind)).length;
 /** Whether so many Stories are called groundwork that the kinds cannot be right. A model that calls everything groundwork would hide every open question. */
@@ -187,9 +195,9 @@ function safeAmount(weighed: Weighed, past: readonly number[]): SafeAmount | nul
   return { amountCents, hours: hours.all, parts: { ...parts, rest: amountCents - parts.expected - parts.open - parts.unconfirmed }, past: pastWithin(past, margin) };
 }
 
-function narrowing(sheet: StorySheet, waiting: readonly SheetStory[], weighed: Weighed): Narrowing {
+function narrowing(asked: readonly Question[], waiting: readonly SheetStory[], weighed: Weighed): Narrowing {
   const cents = (hours: number) => Math.round(hours * weighed.terms.rateCents);
-  const heavy = sheet.questions.filter(question => question.weight === 'high' && unsettled(question));
+  const heavy = asked.filter(question => question.weight === 'high' && unsettled(question));
   const held = new Map(waiting.filter(story => story.clarity !== 'unclear').map(story => [story.id, heavy.filter(question => story.assumes.includes(question.id)).map(question => question.id)]));
   const freedBy = (answered: ReadonlySet<string>) => new Set([...held].filter(([, ids]) => ids.length && ids.every(id => answered.has(id))).map(([id]) => id));
   const after = (freed: ReadonlySet<string>) => {
@@ -210,8 +218,10 @@ function narrowing(sheet: StorySheet, waiting: readonly SheetStory[], weighed: W
   const confirmed = (ids: ReadonlySet<string>) => cents(safeHours(weighed).all) - cents(safeHours({ ...weighed, settled: weighed.settled.map(one => ids.has(one.storyId) ? { ...one, basis: 'person' as const } : one) }).all);
   const first = weighed.settled.filter(one => one.basis === 'history').map(one => ({ id: one.storyId, byCents: confirmed(new Set([one.storyId])) }))
     .filter(one => one.byCents > 0).sort((left, right) => right.byCents - left.byCents).slice(0, confirmsShown).map(one => one.id);
-  const freed = freedBy(answered), then = questions.length ? safeAmount({ ...weighed, settled: [...weighed.settled, ...weighed.open.filter(one => freed.has(one.storyId))], open: weighed.open.filter(one => !freed.has(one.storyId)) }, []) : null;
-  return { questions, answeredCents: then?.amountCents ?? null, confirm: first.length ? { storyIds: first, byCents: confirmed(new Set(first)) } : null };
+  const rest = heavy.filter(question => !answered.has(question.id)).map(question => ({ questionId: question.id, ask: question.ask, storyIds: [], byCents: 0, byWeeks: 0 }));
+  const shown = [...questions, ...rest].slice(0, questionsShown), freed = freedBy(new Set(shown.map(({ questionId }) => questionId)));
+  const then = shown.length ? safeAmount({ ...weighed, settled: [...weighed.settled, ...weighed.open.filter(one => freed.has(one.storyId))], open: weighed.open.filter(one => !freed.has(one.storyId)) }, []) : null;
+  return { questions: shown, answeredCents: then?.amountCents ?? null, confirm: first.length ? { storyIds: first, byCents: confirmed(new Set(first)) } : null };
 }
 
 function timeline(stories: readonly SheetStory[], epics: StorySheet['epics'], weighed: Weighed): Timeline | null {
@@ -241,7 +251,7 @@ function doneBefore(kept: readonly SheetStory[], byId: ReadonlyMap<string, Story
   return { often: kept.length - seldom.length, of: kept.length, seldom: seldom.map(story => story.id) };
 }
 
-function readinessOf(sheet: StorySheet, kept: readonly SheetStory[], byId: ReadonlyMap<string, StoryEstimate>, { aboveBudget, tooLate }: { aboveBudget: boolean; tooLate: boolean }): Readiness {
+function readinessOf(sheet: StorySheet, kept: readonly SheetStory[], byId: ReadonlyMap<string, StoryEstimate>, { aboveBudget, tooLate, unanswered }: { aboveBudget: boolean; tooLate: boolean; unanswered: boolean }): Readiness {
   const hoursOf = (stories: readonly SheetStory[]) => sum(stories.map(story => byId.get(story.id)!.hours.expected)), whole = hoursOf(kept);
   const waiting = kept.filter(waitsAmong(kept)), unclear = waiting.filter(story => story.clarity === 'unclear');
   const unproven = kept.filter(story => { const own = byId.get(story.id)!; return !alwaysNeeded.includes(story.kind) && own.basis === 'history' && own.pieces < calibrationNeeds.perKind; });
@@ -249,7 +259,7 @@ function readinessOf(sheet: StorySheet, kept: readonly SheetStory[], byId: Reado
   const entries = (kind: FindOut['kind'], stories: readonly SheetStory[]) => stories.map((story): FindOut => ({ kind, storyId: story.id, amountCents: byId.get(story.id)!.amountCents })).sort((left, right) => right.amountCents - left.amountCents);
   const findOut = [...entries('unclear', unclear), ...entries('unproven', unproven.filter(story => !unclear.includes(story) && story.size === 'large'))].slice(0, findOutShown);
   const outdated = kept.some(story => byId.get(story.id)!.outdated || !goesByWhatWasApproved(story));
-  const say = !whole || kindsInDoubt(kept) || waiting.length === kept.length || openShare > tooUncertain.open || unprovenShare > tooUncertain.unproven ? 'find_out_first' : aboveBudget ? 'above_budget' : tooLate ? 'after_deadline' : waiting.length || sheet.waiting || sheet.missing.length || outdated ? 'settle_first' : 'agree';
+  const say = !whole || kindsInDoubt(kept) || waiting.length === kept.length || openShare > tooUncertain.open || unprovenShare > tooUncertain.unproven ? 'find_out_first' : aboveBudget ? 'above_budget' : tooLate ? 'after_deadline' : waiting.length || sheet.waiting || sheet.missing.length || unanswered || outdated ? 'settle_first' : 'agree';
   return { say, openShare, unprovenShare, findOut };
 }
 
@@ -328,6 +338,10 @@ export function estimate(sheet: StorySheet, calibration: Calibration, terms: Ter
   if (rewritten.length) attention.push({ code: 'approve_again', storyIds: rewritten.map(story => story.id) });
   if (sheet.waiting) attention.push({ code: 'stories_waiting', count: sheet.waiting });
   if (sheet.missing.length) attention.push({ code: 'in_no_story', points: sheet.missing });
+  const asked = questionsFor(sheet, kept), idsOf = (questions: readonly Question[]) => questions.map(question => question.id), noStory = asked.filter(question => sheet.unplaced.includes(question.id));
+  const unplaced = noStory.filter(question => !unsettled(question)), proposals = asked.filter(question => question.state === 'open' && question.weight !== 'high');
+  if (unplaced.length) attention.push({ code: 'answer_in_no_story', questionIds: idsOf(unplaced) });
+  if (proposals.length) attention.push({ code: 'proposals_open', questionIds: idsOf(proposals) });
   if (kindsInDoubt(kept)) attention.push({ code: 'mostly_groundwork', count: groundworkIn(kept), of: kept.length });
   if (waiting.length && !settled.length) attention.push({ code: 'every_story_open', count: waiting.length });
   const unconfirmed = estimates.filter(one => one.basis === 'history'), outdated = [...byId.values()].filter(one => one.outdated), apart = estimates.filter(one => one.criteria?.apart);
@@ -351,13 +365,13 @@ export function estimate(sheet: StorySheet, calibration: Calibration, terms: Ter
   const fixed = sum(terms.fixed.map(one => one.hours)), roomFor = terms.budgetCents === null ? 0 : terms.budgetCents / terms.rateCents - fixed;
   const room = roomFor / (whole.hours.expected - fixed);
   const budget = terms.budgetCents === null || !settled.length ? null : { amountCents: terms.budgetCents, holds: roomFor > 0 ? shareBelow(Math.log(room) / whole.deviation) : 0, past: pastWithin(past, room), fit: fitTo(terms.budgetCents, kept, weighed) };
-  const used = new Set(kept.flatMap(story => story.assumes)), narrows = narrowing(sheet, waiting, weighed);
+  const narrows = narrowing(asked, waiting, weighed), unanswered = unplaced.length > 0 || asked.some(question => question.state === 'open') || noStory.some(question => question.weight === 'high');
   return {
     refinementId: sheet.refinement.id, measuredAt: calibration.measuredAt, stories: [...byId.values()], build,
     surcharges: [...calibration.surcharges.map(one => ({ name: one.name, hours: build.expected * one.share })), ...terms.fixed.map(one => ({ name: one.name, hours: one.hours }))],
-    hours, amountCents, safe, done: doneBefore(kept, byId), timeline: time, wishes: wishPrices(sheet, calibration, terms, safe, time), readiness: readinessOf(sheet, kept, byId, { aboveBudget: Boolean(safe && terms.budgetCents !== null && safe.amountCents > terms.budgetCents), tooLate: time?.deadline?.met === false }), budget, narrows, risks: risksOf(sheet, kept, { byId, narrows, timeline: time, researchHours: calibration.kinds.research.hours }), epics, core,
+    hours, amountCents, safe, done: doneBefore(kept, byId), timeline: time, wishes: wishPrices(sheet, calibration, terms, safe, time), readiness: readinessOf(sheet, kept, byId, { aboveBudget: Boolean(safe && terms.budgetCents !== null && safe.amountCents > terms.budgetCents), tooLate: time?.deadline?.met === false, unanswered }), budget, narrows, risks: risksOf(sheet, kept, { byId, narrows, timeline: time, researchHours: calibration.kinds.research.hours }), epics, core,
     open: waiting.map(story => ({ storyId: story.id, title: story.title, amountCents: byId.get(story.id)!.amountCents, questions: story.openQuestions })),
-    assumed: sheet.questions.filter(question => question.state === 'assumed' && used.has(question.id)).map(question => ({ ask: question.ask, answer: question.answer || question.proposal })),
+    assumed: asked.filter(question => !unsettled(question)).map(question => ({ ask: question.ask, answer: question.answer || question.proposal })),
     excludes: terms.excludes, attention,
   };
 }

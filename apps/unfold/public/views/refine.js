@@ -412,7 +412,7 @@ function editStory({ dataset: { id } }) {
   sheet(storyForm(view.refinement, story));
   view.editing = story;
 }
-const addStory = ({ dataset: { epic, covers } }) => sheet(storyForm(view.refinement, null, epic ?? view.refinement.epics[0]?.id, covers ? [covers] : []));
+const addStory = ({ dataset: { epic, covers, answer } }) => sheet(storyForm(view.refinement, null, epic ?? view.refinement.epics[0]?.id, covers ? [covers] : [], answer ? [answer] : []));
 function editEpic({ dataset: { id } }) {
   const epic = view.refinement.epics.find(entry => entry.id === id);
   sheet(epicForm(epic));
@@ -613,7 +613,8 @@ export default {
     'refine-stop': () => change(post(address(view.id, '/stop'))),
     'refine-settle': settle,
     'refine-change-answer': changeAnswer,
-    'refine-assume': ({ dataset: { light } }) => change(post(address(view.id, '/assume'), light ? { weight: 'normal' } : {})),
+    'refine-assume': ({ dataset: { light } }) => changeWithAmount(post(address(view.id, '/assume'), light ? { weight: 'normal' } : {})),
+    'refine-checked': ({ dataset: { id } }) => changeWithAmount(post(address(view.id, `/questions/${id}`), { checked: true })),
     'refine-epics': foldEpics,
     'refine-go': goTo,
     'refine-keep': ({ dataset: { id, keep } }) => changeWithAmount(post(address(view.id, `/aside/${id}`), { keep: Boolean(keep) })),

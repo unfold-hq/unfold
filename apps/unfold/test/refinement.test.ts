@@ -15,7 +15,7 @@ import { RefinementStore } from '../src/refinement/store.ts';
 import { sheetOf } from '../src/refinement/sheet.ts';
 import type { Refinement, Story, StorySheet } from '../src/refinement/types.ts';
 import type { AppConfig, User } from '../src/types.ts';
-import { corrected, differences, materialPage, packFiles, questionsPage, storiesMarkdown, storiesPage, workNote } from '../public/core/refine.js';
+import { corrected, differences, materialPage, packFiles, questionsPage, storiesMarkdown, storiesPage, storyForm, workNote } from '../public/core/refine.js';
 import { comparePage, onlyIn } from '../public/core/refine-compare.js';
 import { refinerSettings } from '../src/config.ts';
 import { knownSecrets } from '../src/redaction.ts';
@@ -947,6 +947,40 @@ test('a person agrees with the smaller proposals at once and the heavy question 
   assert.equal((await call('POST', `/${id}/assume`, { weight: 'light' })).status, 400);
   const { refinement } = (await call('POST', `/${id}/assume`, { weight: 'normal' })).body as { refinement: Refinement };
   assert.deepEqual(refinement.questions.map(({ weight, state }) => [weight, state]), [['high', 'open'], ['normal', 'assumed']]);
+});
+
+test('an answer that no Story goes by is for a person to look at, until the answer changes or the work is divided again', async t => {
+  const { operator: { call, drop, rested } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  assert.equal((await call('POST', `/${id}/questions/q-2`, { checked: true })).body.error.code, 'refinement_question_open');
+  await call('POST', `/${id}/write`, {});
+  await rested(id);
+  const placed = async () => ((await call('GET', `/${id}/sheet`)).body as StorySheet).unplaced;
+  const answer = async (body: object) => (await call('POST', `/${id}/questions/q-2`, body)).body.refinement as Refinement;
+  const page = (refinement: Refinement, mayEdit = true) => storiesPage({ refinement, mayEdit, mayStart: true, reads: true, open: new Set(), filter: 'all' });
+  assert.deepEqual(await placed(), ['q-2']);
+  assert.doesNotMatch(page(await rested(id)), /in no story/, 'it is still open');
+  const settled = await answer({ state: 'assumed' });
+  assert.match(page(settled), /1 answer is named in no story[^]*Who may change a visit\?<\/p><p class="refine-answer">Every planner<\/p>[^]*data-answer="q-2"[^]*data-action="refine-checked"/);
+  assert.doesNotMatch(page(settled, false), /refine-checked/);
+  assert.match(storyForm(settled, null, 'ep-1', [], ['q-2']), /name="acceptance"[^>]*>Every planner<\/textarea>[^]*open[^]*The answers it goes by[^]*name="assumes" value="q-2" checked>[^]*Who may change a visit\?[^]*name="assumes" value="q-1">/);
+
+  assert.equal((await answer({ checked: true })).questions[1].checkedBy, settled.questions[1].answeredBy);
+  assert.deepEqual(await placed(), []);
+  assert.deepEqual([(await answer({ state: 'answered', answer: 'Every planner' })).questions[1].checkedBy, await placed()], [settled.questions[1].answeredBy, []], 'the same answer');
+  assert.deepEqual([(await answer({ state: 'answered', answer: 'Only the lead' })).questions[1].checkedBy, await placed()], [undefined, ['q-2']]);
+
+  const { version, epicId } = (await rested(id)).stories[0];
+  await call('PATCH', `/${id}/stories/st-1`, { version, epicId, assumes: ['q-1', 'q-2'] });
+  assert.deepEqual(await placed(), []);
+  await call('PATCH', `/${id}/stories/st-1`, { assumes: ['q-1'] });
+  await answer({ checked: true });
+  await call('POST', `/${id}/write`, { again: true });
+  await rested(id);
+  assert.deepEqual(await placed(), ['q-2']);
 });
 
 test('the Stories page opens with what is built and for whom, and many Epics start folded', () => {

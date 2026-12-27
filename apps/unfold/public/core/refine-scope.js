@@ -66,6 +66,13 @@ export function gaps({ essence, stories, traced = false }) {
   return [...traced ? corePoints(essence).filter(entry => !covered.has(entry.id)) : [], ...pointsToDeliver(essence).filter(entry => !covered.has(entry.id) && !held.has(entry.id))];
 }
 
+/** The questions that no Story goes by, once all Stories are written. One whose answer left a Story out did its work, and one that somebody looked at (`checkedBy`) asks for no Story. */
+export function unplaced({ questions, stories }) {
+  if (!stories.length || stories.some(story => !story.written && story.state !== 'left_out')) return [];
+  const placed = new Set(stories.flatMap(story => [...story.assumes, story.heldBy]));
+  return questions.filter(({ id, checkedBy }) => !checkedBy && !placed.has(id));
+}
+
 const loose = text => text.toLowerCase().replace(/\s+/g, ' ');
 /** Where a quote stands in a text, also when its spaces and capitals differ. */
 export function quotePlace(text, quote) {

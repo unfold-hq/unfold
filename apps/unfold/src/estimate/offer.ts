@@ -1,6 +1,7 @@
 import { corePoints } from '../../public/core/refine-scope.js';
 import type { LeftOut, SheetStory, SheetWish, StorySheet } from '../refinement/types.ts';
-import { stepFor, type Estimate, type Post, type Terms, type WishPrice } from './estimate.ts';
+import { unsettled } from '../refinement/sheet.ts';
+import { questionsFor, stepFor, type Estimate, type Post, type Terms, type WishPrice } from './estimate.ts';
 import { outsideSystems } from './risks.ts';
 
 /** One result the client gets, when it is built, the screens they will recognise from the prototype, and the work it takes. `gives` holds the outcomes people approved, because what the prototype does on a screen may hold things that were set aside. `work` names what is made, for a contract, which must not promise those outcomes. */
@@ -75,7 +76,7 @@ export function offer(sheet: StorySheet, made: Estimate, terms: Terms): Offer {
   const screenIds = new Set(sheet.essence?.screens.map(screen => screen.id)), shows = (story: SheetStory) => story.covers.some(id => screenIds.has(id));
   const hours = new Map(made.stories.map(story => [story.storyId, story.hours.expected])), hoursOf = (stories: readonly SheetStory[]) => stories.reduce((total, story) => total + (hours.get(story.id) ?? 0), 0);
   const postponed = comesLater(sheet, kept, out, terms.laterPrices ? made.wishes : []);
-  const asksClient = sheet.questions.filter(question => question.state === 'for_client').map(question => question.ask);
+  const asksClient = questionsFor(sheet, kept).filter(question => question.state === 'for_client' || (question.weight === 'high' && unsettled(question))).map(question => question.ask);
   return {
     name: sheet.refinement.name, client: sheet.refinement.client, from: terms.from, purpose: sheet.essence?.purpose ?? '',
     core: out.some(story => story.worth === 'must') ? [] : corePoints(sheet.essence).filter(point => !sheet.missing.some(({ id }) => id === point.id)).map(({ what }) => what),

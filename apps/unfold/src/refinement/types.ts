@@ -23,8 +23,8 @@ export type Essence = { purpose: string; people: { name: string; needs: string }
 
 /** How a question ended: still open, answered by a person, settled on the proposed answer, or left for the client. */
 export type QuestionState = 'open' | 'answered' | 'assumed' | 'for_client';
-/** One thing the material does not say. `proposal` is the answer the stories use until a person gives another. */
-export type Question = { id: string; ask: string; why: string; proposal: string; options: string[]; weight: 'high' | 'normal'; evidence: Evidence[]; state: QuestionState; answer: string; answeredBy: string };
+/** One thing the material does not say. `proposal` is the answer the stories use until a person gives another. `checkedBy` is who found that no Story is missing for an answer that no Story goes by. */
+export type Question = { id: string; ask: string; why: string; proposal: string; options: string[]; weight: 'high' | 'normal'; evidence: Evidence[]; state: QuestionState; answer: string; answeredBy: string; checkedBy?: string };
 
 /** The kinds of work a Story can be, in the terms an estimate is calibrated on. */
 export const storyKinds = ['foundation', 'connection', 'sync', 'crud', 'logic', 'dashboard', 'external-write', 'infrastructure', 'research', 'engine'] as const;
@@ -120,12 +120,12 @@ export type SheetStory = Story & { tentative: boolean; openQuestions: string[] }
 /** A wish that is worked out and not in the scope, as an estimate reads it. `why` says why it was set aside, when it was. */
 export type SheetWish = Pick<Wish, 'id' | 'title' | 'state' | 'changes' | 'asideId'> & { why: string; epic: Epic; stories: SheetStory[] };
 /** A Story that a person or an answer left out, so that the client hears it is not in there. `why` is what that answer says. */
-export type LeftOut = Pick<Story, 'id' | 'title' | 'kind' | 'worth' | 'covers'> & { epic: Epic; why: string };
-/** What an estimate reads: the approved Stories in build order with their Epics, and the answers they stand on. `waiting` counts the Stories nobody approved or left out yet, and `missing` names what of the prototype is in no Story while nobody left it out. */
+export type LeftOut = Pick<Story, 'id' | 'title' | 'kind' | 'worth' | 'covers' | 'assumes'> & { epic: Epic; why: string };
+/** What an estimate reads: the approved Stories in build order with their Epics, and the answers they stand on. `waiting` counts the Stories nobody approved or left out yet, `missing` names what of the prototype is in no Story while nobody left it out, and `unplaced` the questions no Story goes by while nobody looked at them. */
 export type StorySheet = {
   refinement: Pick<Refinement, 'id' | 'name' | 'client' | 'language' | 'projectId' | 'updatedAt'>;
   essence: Essence | null; epics: Epic[]; stories: SheetStory[]; questions: Question[]; heard: Heard[]; waiting: number; wishes: SheetWish[];
-  leftOut: LeftOut[]; missing: { id: string; what: string }[];
+  leftOut: LeftOut[]; missing: { id: string; what: string }[]; unplaced: string[];
 };
 /** A model a person can choose to read with, and where the material goes then. */
 export type Reader = { name: string; goesTo: string };
