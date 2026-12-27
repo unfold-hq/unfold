@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { contractAddress, contractNote, contractSheet, contractValues, monthsOf } from '../public/core/refine-contract.js';
+import { contractAddress, contractNote, contractSheet, contractValues, monthsOf, opensWithoutText } from '../public/core/refine-contract.js';
 import { estimatePage } from '../public/core/refine-estimate.js';
 import { scopeText } from '../public/core/refine-proposal.js';
 
@@ -61,6 +61,15 @@ test('the contract page shows what goes along and opens the contract system fill
   assert.match(page, /<strong>Facturen<\/strong>/);
   assert.match(page, /data-action="contract-copy"/);
   assert.doesNotMatch(page, /Look at this first/);
+});
+
+test('a contract system that does not take the text says so, and Unfold copies it along', () => {
+  const bare = { name: 'Contracts <x>', address: 'https://contracts.example.test/clients?search={client}' }, page = contractSheet(model({ contract: { place: bare } }));
+  assert.equal(opensWithoutText(bare), true);
+  assert.match(page, /The text for the contract[^]*Contracts &lt;x&gt; opens without this text\. Unfold copies it when you open Contracts &lt;x&gt;/);
+  assert.equal(opensWithoutText(place), false);
+  assert.match(contractSheet(model()), /The text that goes along/);
+  assert.doesNotMatch(contractSheet(model()) + contractSheet(model({ contract: { place: null } })), /opens without this text/);
 });
 
 test('what still has to be settled is named before the contract is made', () => {

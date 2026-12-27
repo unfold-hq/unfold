@@ -143,6 +143,8 @@ An example is `https://contracts.example.com/new?client={client}&amount={amount}
 
 The address takes HTTPS only, or HTTP on the same machine. It holds no name or password, and nothing is filled in before the path, so what somebody typed in a refinement never leads to another site.
 
+When the address has no `{scope}`, the contract opens without the text. Unfold then copies the text as you open the contract, so you can paste it there.
+
 Without an address, **Copy the text** and **Save as PDF** still work.
 
 Once somebody opened a contract, the estimate says who, when and with what amount and day. When the amount, the dates or the work is no longer the same, it says which of them changed. When a colleague changed one while the panel was open, Unfold says that the contract that just opened is out of date and shows the new figures. **Forget this** takes the note away when nothing came of the contract. Unfold does not know whether a contract was signed.
