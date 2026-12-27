@@ -67,6 +67,16 @@ function agentOf(run) {
 export function runProfile(run) { return { agent: agentOf(run), model: modelOf(run) }; }
 
 /**
+ * The agent of a Run and its version in one line, such as `OpenCode 1.19.6`, or '' when Ploeg did not say.
+ * @param {object} run
+ * @returns {string}
+ */
+export function agentWords(run) {
+  const agent = agentOf(run);
+  return agent ? [agent.name, agent.version].filter(Boolean).join(' ') : '';
+}
+
+/**
  * A profile in one line, such as `OpenHands · Qwen4 35B · DGX Spark`, or '' when nothing is known.
  * @param {object} run
  * @returns {string}
