@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { SourceFile } from './refiner.ts';
+import type { TimedKind, WorkTime } from './times.ts';
 import type { Material, Refinement } from './types.ts';
 
 type Row = { body: string };
@@ -15,6 +16,7 @@ export class RefinementStore {
       CREATE INDEX IF NOT EXISTS refinements_same ON refinements(json_extract(body,'$.sameAs'));
       CREATE TABLE IF NOT EXISTS refinement_files (refinement_id TEXT NOT NULL REFERENCES refinements(id), path TEXT NOT NULL, content BLOB NOT NULL, PRIMARY KEY (refinement_id, path));
       CREATE TABLE IF NOT EXISTS refinement_pieces (refinement_id TEXT NOT NULL REFERENCES refinements(id), question TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (refinement_id, question));
+      CREATE TABLE IF NOT EXISTS refinement_times (refinement_id TEXT NOT NULL REFERENCES refinements(id), kind TEXT NOT NULL, model TEXT NOT NULL, at TEXT NOT NULL, seconds INTEGER NOT NULL, shown INTEGER NOT NULL, said INTEGER NOT NULL, PRIMARY KEY (refinement_id, kind, at));
     `);
   }
 
@@ -70,6 +72,19 @@ export class RefinementStore {
 
   dropPieces(id: string): void { this.db.prepare('DELETE FROM refinement_pieces WHERE refinement_id=?').run(id); }
 
+  /** Whether a reading that is not finished left answers here, so that the next one is shorter. */
+  hasPieces(id: string): boolean { return this.db.prepare('SELECT 1 FROM refinement_pieces WHERE refinement_id=? LIMIT 1').get(id) !== undefined; }
+
+  /** Keeps how long one whole reading or writing took with a model. */
+  keepTime(id: string, { kind, model, at, seconds, shown, said }: WorkTime & { kind: TimedKind; model: string; at: string }): void {
+    this.db.prepare('INSERT OR REPLACE INTO refinement_times(refinement_id,kind,model,at,seconds,shown,said) VALUES(?,?,?,?,?,?,?)').run(id, kind, model, at, seconds, shown, said);
+  }
+
+  /** The times of the whole readings or writings of a Tenant with a model, newest first. */
+  times(tenant: string, model: string, kind: TimedKind): WorkTime[] {
+    return this.db.prepare('SELECT t.seconds, t.shown, t.said FROM refinement_times t JOIN refinements r ON r.id=t.refinement_id WHERE r.tenant=? AND t.model=? AND t.kind=? ORDER BY t.at DESC LIMIT 50').all(tenant, model, kind) as WorkTime[];
+  }
+
   /** Gives a Refinement the same files as another one. */
   copyFiles(from: string, to: string): void { this.db.prepare('INSERT INTO refinement_files(refinement_id,path,content) SELECT ?,path,content FROM refinement_files WHERE refinement_id=?').run(to, from); }
 
@@ -77,6 +92,7 @@ export class RefinementStore {
 
   remove(id: string): void {
     this.dropPieces(id);
+    this.db.prepare('DELETE FROM refinement_times WHERE refinement_id=?').run(id);
     this.db.prepare('DELETE FROM refinement_files WHERE refinement_id=?').run(id);
     this.db.prepare('DELETE FROM refinements WHERE id=?').run(id);
   }

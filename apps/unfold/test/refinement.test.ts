@@ -1021,7 +1021,7 @@ test('the Stories page opens with what is built and for whom, and many Epics sta
 
 test('the last things the model wrote down stay in sight while it works, and a restart is told', () => {
   const work = { kind: 'read', step: 'context', startedAt: '2026-01-01T00:00:00Z', done: 1, of: 3, latest: 'Newest', trail: ['Oldest', 'Older'], storyId: '', restarts: 1 };
-  const html = workNote({ language: 'en', work }, true);
+  const html = workNote({ refinement: { language: 'en', work }, mayEdit: true });
   assert.match(html, /Unfold restarted in between[^]*Newest[^]*Older[^]*Oldest/);
 });
 
@@ -1113,8 +1113,8 @@ test('the page hears of a wait only when every question waits', async () => {
 test('a wait for the model says who it waits for and when it is asked again', () => {
   const now = Date.parse('2026-01-01T00:00:00Z');
   const work = { kind: 'write', step: 'divide', startedAt: '2026-01-01T00:00:00Z', done: 0, of: 1, latest: '', storyId: '', waiting: { code: 'provider_error', until: '2026-01-01T00:00:40Z' } };
-  assert.match(workNote({ language: 'en', reader: 'Opus', work }, true, now), /Opus is not answering right now\. Unfold tries again by itself<span aria-hidden="true"> in 40 seconds<\/span>/);
-  assert.match(workNote({ language: 'en', reader: '', model: 'opus-model', work }, true, now + 41_000), /opus-model [^]*<span aria-hidden="true"> now<\/span>/);
+  assert.match(workNote({ refinement: { language: 'en', reader: 'Opus', work }, mayEdit: true }, now), /Opus is not answering right now\. Unfold tries again by itself<span aria-hidden="true"> in 40 seconds<\/span>/);
+  assert.match(workNote({ refinement: { language: 'en', reader: '', model: 'opus-model', work }, mayEdit: true }, now + 41_000), /opus-model [^]*<span aria-hidden="true"> now<\/span>/);
 });
 
 test('a refusal for money waits for a running answer, and is final only when nothing runs', async t => {

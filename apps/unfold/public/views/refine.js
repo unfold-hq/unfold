@@ -4,7 +4,7 @@ import { $, clearTyped, download, escape, notify, renderHtml } from '../core/dom
 import { button, callout, skeleton } from '../core/ui.js';
 import { live } from '../core/live.js';
 import { plural } from '../core/format.js';
-import { clientQuestions, epicForm, epicsOpen, exportForm, failureNote, fileSheet, isWasteFolder, materialPage, openedStory, packFiles, questionsPage, readyStories, refineList, stepLinks, steps, storiesCsv, storiesMarkdown, storiesPage, storyBrief, storyForm, storyInput, updatedText, workNote } from '../core/refine.js';
+import { clientQuestions, epicForm, epicsOpen, exportForm, failureNote, fileSheet, isWasteFolder, materialPage, openedStory, packFiles, questionsPage, readyStories, refineList, stepLinks, steps, storiesCsv, storiesMarkdown, storiesPage, storyBrief, storyForm, storyInput, tabName, updatedText, workNote } from '../core/refine.js';
 import { wishNow } from '../core/refine-wishes.js';
 import { comparePage } from '../core/refine-compare.js';
 import { contractSheet, opensWithoutText } from '../core/refine-contract.js';
@@ -14,16 +14,17 @@ import { offerText, scopeText } from '../core/refine-proposal.js';
 import { returnedToProject } from '../core/project-draft.js';
 import { ticketsPage } from '../core/refine-tickets.js';
 import { noTickets, ticketsStep } from './refine-tickets.js';
-import { shell } from '../shell.js';
+import { nameTab, shell } from '../shell.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { canStartWork, startWorkFrom } from './start-work.js';
 import { confirmAction, fieldError } from './dialogs.js';
 
 const workingPace = 1500;
+const awayPace = 10000;
 const restingPace = 20000;
 const looseFiles = 12;
 const uploadLimit = 40 * 1024 * 1024;
-const empty = () => ({ id: '', step: '', refinements: null, projects: null, reads: true, readers: [], runs: [], reader: '', amounts: {}, refinement: null, mayEdit: false, error: '', sending: '', filter: 'all', open: new Set(), amount: null, amountError: '', side: 'agency', editing: null, contracting: false, contractNews: '', read: 0, tickets: noTickets(), story: '', wish: '', asked: '' });
+const empty = () => ({ id: '', step: '', refinements: null, projects: null, reads: true, readers: [], runs: [], reader: '', amounts: {}, refinement: null, mayEdit: false, error: '', sending: '', filter: 'all', open: new Set(), amount: null, amountError: '', side: 'agency', editing: null, contracting: false, contractNews: '', read: 0, tickets: noTickets(), story: '', wish: '', asked: '', ended: '', news: '' });
 const view = empty();
 onForget(() => Object.assign(view, empty(), { read: view.read + 1 }));
 
@@ -31,6 +32,7 @@ const address = (id, rest = '') => `/api/refinements/${encodeURIComponent(id)}${
 const post = (path, body = {}) => api(path, { method: 'POST', body: JSON.stringify(body) });
 const patch = (path, body) => api(path, { method: 'PATCH', body: JSON.stringify(body) });
 const visible = id => state.view === 'refine' && view.id === id;
+const away = () => document.visibilityState === 'hidden';
 const viewer = () => state.bootstrap?.user?.role === 'viewer';
 const fileName = suffix => `${view.refinement.name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'stories'}-stories.${suffix}`;
 
@@ -51,7 +53,7 @@ function renderDetail() {
   }
   const note = refinement.example ? '<p class="meta">Example. The model was never called for it.</p>' : '';
   const remove = mayEdit && currentStep() === 'material' ? button({ label: 'Remove', variant: 'danger-ghost', action: 'refine-remove' }) : '';
-  renderHtml(shell(`<div class="refine">${note}${stepLinks(refinement, currentStep(), view.runs)}<div id="refine-work">${workNote(refinement, mayEdit)}</div>${failureNote(refinement, mayEdit)}${pages[currentStep()](model())}</div>`, { title: refinement.name, subtitle: [refinement.client, updatedText(refinement)].filter(Boolean).join(' · '), actions: remove, ...page }), { keepTyped: true });
+  renderHtml(shell(`<div class="refine">${note}${stepLinks(refinement, currentStep(), view.runs)}<div id="refine-work">${workNote(view)}</div>${failureNote(refinement, mayEdit)}${pages[currentStep()](model())}</div>`, { title: refinement.name, documentTitle: tabName(refinement, view.ended), subtitle: [refinement.client, updatedText(refinement)].filter(Boolean).join(' · '), actions: remove, ...page }), { keepTyped: true });
   watchAmount();
 }
 
@@ -64,7 +66,7 @@ function show(refinement) {
   const before = view.refinement;
   view.refinement = refinement;
   const note = $('#refine-work');
-  if (note && before && without(before) === without(refinement)) { if (refinement.work) note.innerHTML = workNote(refinement, view.mayEdit); const now = refinement.work && $('#refine-wish-now'); if (now) now.innerHTML = wishNow(refinement); return; }
+  if (note && before && without(before) === without(refinement)) { if (refinement.work) note.innerHTML = workNote(view); const now = refinement.work && $('#refine-wish-now'); if (now) now.innerHTML = wishNow(refinement); return; }
   renderDetail();
 }
 
@@ -137,13 +139,14 @@ async function refresh() {
   const answer = await api(id ? address(id) : '/api/refinements');
   if (!visible(id) || view.sending) return false;
   if (id) {
-    const { work } = view.refinement ?? {}, moved = without(view.refinement) !== without(answer.refinement);
+    const { work } = view.refinement ?? {}, moved = without(view.refinement) !== without(answer.refinement), { failure } = answer.refinement, ended = work && !answer.refinement.work;
     const others = JSON.stringify(view.runs) !== JSON.stringify(answer.runs);
     Object.assign(view, { mayEdit: answer.mayEdit, reads: answer.reads, readers: answer.readers, runs: answer.runs });
+    if (ended && away()) view.ended = failure ? 'Stopped' : 'Ready';
     show(answer.refinement);
     if (moved && !answer.refinement.work && showsAmount()) await loadAmount();
     if (others && currentStep() === 'compare') { renderDetail(); await loadAmounts(); }
-    if (work && !answer.refinement.work && !answer.refinement.failure) arrive(work);
+    if (ended && !failure) arrive(work);
     return;
   }
   const changed = JSON.stringify(answer.refinements) !== JSON.stringify(view.refinements);
@@ -156,11 +159,22 @@ const wishNews = wish => wish.question ? 'There is one question first.' : wish.a
 function arrive({ kind, storyId }) {
   const [step, message] = arrivals[kind];
   const wish = kind === 'wish' && view.refinement.wishes.find(({ id }) => id === storyId);
-  notify(wish ? wishNews(wish) : message);
+  const news = wish ? wishNews(wish) : message;
+  if (away()) view.news = news; else notify(news);
   if (wish && view.asked === wish.id && ['stories', 'estimate'].includes(currentStep())) $(`#${wish.id}`)?.scrollIntoView({ block: 'start' });
   view.asked = '';
   if (step && currentStep() !== step) location.hash = `refine/${view.id}/${step}`;
 }
+
+/** Says what the model finished while the person looked at something else, and takes that off the tab again. */
+function comeBack() {
+  if (away() || state.view !== 'refine' || !view.ended) return;
+  const { news } = view;
+  Object.assign(view, { ended: '', news: '' });
+  nameTab(tabName(view.refinement ?? { name: 'Refine' }));
+  if (news) notify(news);
+}
+globalThis.document?.addEventListener('visibilitychange', comeBack);
 
 function openStory() {
   const { story: id, refinement } = view;
@@ -177,7 +191,7 @@ async function enter({ id = '', step = '', story = '' } = {}) {
   disconnect(); state.session = null; state.view = 'refine';
   returnedToProject();
   const same = id && id === view.id && view.refinement;
-  if (!same) Object.assign(view, { id, refinement: null, error: '', filter: 'all', open: new Set(), amount: null, was: null, barShown: false, amountError: '', side: 'agency', runs: [], reader: '', amounts: {}, tickets: noTickets() });
+  if (!same) Object.assign(view, { id, refinement: null, error: '', filter: 'all', open: new Set(), amount: null, was: null, barShown: false, amountError: '', side: 'agency', runs: [], reader: '', amounts: {}, tickets: noTickets(), ended: '', news: '' });
   view.step = step;
   view.story = story;
   render();
@@ -601,7 +615,8 @@ async function setRules(input) {
   input.value = '';
 }
 
-live.register('refine', { interval: () => view.refinement?.work || view.refinements?.some(entry => entry.working) || (view.id && view.runs.some(run => run.working)) ? workingPace : restingPace, refresh });
+const working = () => view.refinement?.work || view.refinements?.some(entry => entry.working) || (view.id && view.runs.some(run => run.working));
+live.register('refine', { interval: () => !working() ? restingPace : away() ? awayPace : workingPace, hidden: () => Boolean(view.refinement?.work), refresh });
 
 /**
  * Refine (`#refine`, `#refine/<id>` and `#refine/<id>/<step>`): a prototype and what was said about it become an

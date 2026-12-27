@@ -12625,11 +12625,20 @@ components:
         at: { type: string }
     RefinementReader:
       type: object
-      description: 'A model a person can choose to read with, and where the material goes then.'
+      description: 'A model a person can choose to read with, and where the material goes then. Beside one refinement, `took` says how long it took before to read or write about as much.'
       required: [name, goesTo]
       properties:
         name: { type: string }
         goesTo: { type: string }
+        took: { type: object, properties: { read: { $ref: '#/components/schemas/RefinementTook' }, write: { $ref: '#/components/schemas/RefinementTook' } } }
+    RefinementTook:
+      type: object
+      description: 'How many seconds the last whole readings or writings of about as much took, at most three of them: the shortest, the longest and how many there were.'
+      required: [least, most, times]
+      properties:
+        least: { type: integer, minimum: 0 }
+        most: { type: integer, minimum: 0 }
+        times: { type: integer, minimum: 1, maximum: 3 }
     RefinementRun:
       type: object
       description: 'One of several refinements of the same material, as the comparison shows it.'

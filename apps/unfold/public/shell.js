@@ -260,6 +260,9 @@ export function shell(content, titleOrOptions, subtitle) {
   return `<div class="app-shell" data-area="${escape(area())}">${sidebarMarkup()}<div class="app-body">${topbarMarkup(page)}${contractBannerMarkup()}<main id="main" class="app-main${page.wide ? ' is-wide' : ''}" tabindex="-1">${headerMarkup(page)}${settingsMarkup()}${content}</main></div>${tabbarMarkup()}</div>`;
 }
 
+/** Names the browser tab anew without drawing the page again, for a page that says there how its work goes. */
+export function nameTab(title) { lastTitle = title; document.title = documentTitle(title); }
+
 function contractBannerMarkup() {
   return `<div class="app-contract-banner" data-ploeg-contract="${escape(state.ploegContract?.message ?? '')}" role="status" aria-live="polite" ${state.ploegContract ? '' : 'hidden'}>${contractBanner(state.ploegContract)}</div>`;
 }

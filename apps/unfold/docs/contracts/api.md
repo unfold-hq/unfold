@@ -891,7 +891,7 @@ A prototype and what was said about it, read down to its essence and written as 
 | Route | What it does |
 | --- | --- |
 | `GET`, `POST /api/refinements` | The refinements a person reaches; makes one from `{name, client?, language?, brief?, projectId?}` |
-| `GET`, `PATCH`, `DELETE /api/refinements/:id` | Reads, renames or removes it with its files and what was decided about its amount |
+| `GET`, `PATCH`, `DELETE /api/refinements/:id` | Reads, renames or removes it with its files and what was decided about its amount. `GET` also says per model in `readers` how many seconds it took before to read and to write about as much (`took`) |
 | `POST /api/refinements/:id/files?name=&origin=` | Adds one file, or everything in a zip, as raw bytes. `GET` with `?name=` reads one file and `DELETE` takes it off |
 | `POST /api/refinements/:id/notes` | Adds pasted text as a file |
 | `POST /api/refinements/:id/read` | 202, then the model reads. `{reader?}` names one of the `readers`. Refused once a Story is approved |
