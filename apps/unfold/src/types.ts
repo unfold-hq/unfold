@@ -58,6 +58,8 @@ export type WorkspaceWait = { sessionId: string; phase: WorkspaceWaitPhase; sinc
 export type Workspace = { id: string; backend: 'demo' | 'local' | 'external' | 'docker' | 'kubernetes'; directory: string; endpoint?: string; nativeSessionId?: string; metadata?: Record<string, string> };
 export type PermissionRequest = { id: string; sessionId: string; runId: string; nativeId: string; kind: 'permission' | 'question'; permission?: string; title: string; detail: string; options?: string[]; questions?: unknown[]; resolved?: boolean };
 export type ModelConfig = { id: string; name: string; providerId: string; modelId: string };
+/** Where people look things up with their own account while they refine, and which reading models may have what they find. */
+export type KnowledgeSettings = { name: string; url: string; issuer: string; clientId: string; scopes: string[]; readers: string[] };
 export type AppConfig = {
   delivery?: DeliveryConfig;
   mode: 'demo' | 'live'; host: string; port: number; dataDir: string; publicDir: string; baseUrl?: string;
@@ -82,6 +84,8 @@ export type AppConfig = {
   judgement?: { teams: Record<string, { expectations: Record<string, { readMinutes?: number; firstChangeMinutes?: number; cycles?: number; verifyBeforeShip?: boolean }> }> };
   /** The model that reads a prototype and writes Stories: an OpenAI-compatible address, Unfold's own key named by `keyEnv`, whose budget the gateway holds, and how much is read, written and done at once. Absent, refining is off. */
   refiner?: ReadingModelSettings & { others?: ReadingModelSettings[] };
+  /** A knowledge source people look in with their own account while they refine a prototype: its MCP address, the identity provider that signs them in there, and the `refiner` models that may read what comes from it. Absent, nothing is looked up. */
+  knowledge?: KnowledgeSettings;
   /** The decider the tripwire asks (RFC-0008): an OpenAI-compatible gateway, Unfold's own key named by `keyEnv`, and a cap on requests per minute. Absent, the tripwire is off. */
   decider?: { baseUrl: string; keyEnv: string; model: string; name: string; requestsPerMinute: number };
   cardThemes?: { directory?: string; assetQuotaMb: number; ai?: { baseUrl: string; model: string; keyEnv: string; maxTokens: number; timeoutMs: number; requestsPerHour: number } };

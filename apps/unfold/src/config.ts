@@ -282,6 +282,29 @@ export function refinerSettings(raw: unknown, mode: AppConfig['mode']): AppConfi
   return { ...first, ...(others.length ? { others: models.slice(1) } : {}) };
 }
 
+const knowledgeKeys = ['name', 'url', 'issuer', 'clientId', 'scopes', 'readers'];
+
+/**
+ * Checks the `knowledge` block that lets people look in a knowledge source while they refine a prototype. There is no
+ * key: everyone signs in there as themselves. `readers` has to name the models of `refiner` that may read what comes from it,
+ * so that knowledge never goes to a model nobody chose for it. Absent, or in the demo, nothing is looked up.
+ */
+export function knowledgeSettings(raw: unknown, mode: AppConfig['mode'], refiner: AppConfig['refiner']): AppConfig['knowledge'] {
+  if (raw === undefined || mode === 'demo') return undefined;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('knowledge must be an object');
+  const value = raw as Record<string, unknown>;
+  for (const key of Object.keys(value)) if (!knowledgeKeys.includes(key)) throw new Error(`knowledge.${key} is not a setting; people sign in with their own account, so it takes no key`);
+  const { name, url, issuer, clientId, scopes = ['openid', 'profile', 'offline_access'], readers } = value;
+  if (typeof name !== 'string' || !name.trim() || name.length > 64 || /[/\\\u0000-\u001f]/.test(name)) throw new Error('knowledge.name must be a text of at most 64 characters without slashes');
+  if (typeof url !== 'string') throw new Error('knowledge.url must be the address of the MCP server, for example https://knowledge.example/mcp');
+  if (typeof issuer !== 'string') throw new Error('knowledge.issuer must be the identity provider people sign in at');
+  if (typeof clientId !== 'string' || !/^[!-~]{1,300}$/.test(clientId)) throw new Error('knowledge.clientId must be the id of a public OAuth client');
+  if (!Array.isArray(scopes) || !scopes.length || scopes.length > 20 || scopes.some(scope => typeof scope !== 'string' || !oauthScopeToken.test(scope))) throw new Error('knowledge.scopes must list OAuth scopes');
+  const names = refiner ? [refiner, ...refiner.others ?? []].map(reader => reader.name ?? reader.model) : [];
+  if (!Array.isArray(readers) || !readers.length || readers.some(reader => !names.includes(reader))) throw new Error(`knowledge.readers must list which models of refiner may read this knowledge${names.length ? `: ${names.join(', ')}` : '; there are none yet'}`);
+  return { name: name.trim(), url: configuredUrl(url, 'knowledge.url'), issuer: configuredUrl(issuer, 'knowledge.issuer'), clientId, scopes: scopes as string[], readers: readers as string[] };
+}
+
 /**
  * Checks the `decider` block the tripwire asks (RFC-0008, ADR-0042): an OpenAI-compatible base URL, the `UNFOLD_`
  * environment variable holding Unfold's own virtual key (default `UNFOLD_DECIDER_KEY`), which must be set and must not
@@ -608,6 +631,7 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
     for (const key of ['tracesDatasource', 'logsDatasource'] as const) if (o[key] !== undefined) { if (typeof o[key] !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(o[key])) throw new Error(`observability.${key} must be a datasource uid`); observability[key] = o[key]; }
     for (const key of ['traceQuery', 'logsQuery'] as const) if (o[key] !== undefined) { if (typeof o[key] !== 'string' || o[key].length > 500) throw new Error(`observability.${key} must be a query template`); observability[key] = o[key]; }
   }
+  const refiner = refinerSettings(raw.refiner, mode);
   const config: AppConfig = {
     mode, host: process.env.UNFOLD_HOST || raw.host || '127.0.0.1', port: number(process.env.UNFOLD_PORT ?? raw.port, 4080, 0, 65535, 'port'),
     dataDir, publicDir: resolve(raw.publicDir || `${root}/public`), baseUrl: baseUrl ? configuredUrl(baseUrl, 'baseUrl') : undefined,
@@ -630,7 +654,8 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
     cards,
     cardThemes: cardThemeSettings(raw.cardThemes, mode),
     decider: deciderSettings(raw.decider, mode),
-    refiner: refinerSettings(raw.refiner, mode),
+    refiner,
+    knowledge: knowledgeSettings(raw.knowledge, mode, refiner),
     runHealth: runHealthSettings(raw.runHealth),
     judgement: judgementSettings(raw.judgement),
     flags: flagSettings(raw.flags, loadRegistry()),

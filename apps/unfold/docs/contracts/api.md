@@ -894,6 +894,8 @@ A prototype and what was said about it, read down to its essence and written as 
 | `GET`, `PATCH`, `DELETE /api/refinements/:id` | Reads, renames or removes it with its files and what was decided about its amount |
 | `POST /api/refinements/:id/files?name=&origin=` | Adds one file, or everything in a zip, as raw bytes. `GET` with `?name=` reads one file and `DELETE` takes it off |
 | `POST /api/refinements/:id/notes` | Adds pasted text as a file |
+| `GET`, `POST /api/refinements/:id/knowledge` | How this person stands with the knowledge source, or `{source: null}`; adds the `{client, items}` they chose as files that keep their source |
+| `POST /api/refinements/:id/knowledge/look` with `{client?, query?}` | What the source knows about a client, with this person's own account: decisions and agreements, or what fits the words |
 | `POST /api/refinements/:id/read` | 202, then the model reads. `{reader?}` names one of the `readers`. Refused once a Story is approved |
 | `POST /api/refinements/:id/again` | 202 with a new refinement of the same files, read by the model `{reader}` names. `GET` lists both under `runs` |
 | `POST /api/refinements/:id/questions/:questionId`, `/assume`, `/aside/:entryId` | Answers a question or keeps it for the client, accepts every open proposal, puts something back into the first version |

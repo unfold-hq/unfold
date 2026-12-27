@@ -78,6 +78,19 @@
       "gap": "No hand-off and no Report a problem filing, and never run against a real GitLab."
     },
     {
+      "name": "Knowledge source for Refine",
+      "claims": ["account-link:knowledge"],
+      "promise": "Looks in an MCP knowledge source with a person's own account while they refine a prototype, and adds what they choose to the material with its source",
+      "doc": "docs/operations/refine-a-prototype.md",
+      "tests": [
+        { "file": "test/refine-knowledge.test.ts", "names": ["a person links their own account, sees what was decided with the client, and what they choose is read with its source", "everyone sees only their own clients, also when they name an item of another one", "a model that may not read the source refuses the material, also for a second reading"] }
+      ],
+      "runs": [],
+      "live": [],
+      "desktop": [],
+      "gap": "Tested against a stand-in source and identity provider, never run against a real one."
+    },
+    {
       "group": "Trackers",
       "integration": "Forgejo issues",
       "claims": ["tracker:forgejo", "report-a-problem:forgejo"],

@@ -2,7 +2,7 @@ import type { AppConfig } from '../types.ts';
 import { RuntimeFailure } from '../failures.ts';
 import type { DeviceApplication } from '../device-approvals.ts';
 import type { ChangeReads, LinkContext, LinkProviderAdapter, LinkRecord, MaintainerReads } from './registry.ts';
-import { LinkError } from './shared.ts';
+import { LinkError, renewed } from './shared.ts';
 
 const refreshWindowMs = 5 * 60_000;
 const maintainerLevel = 40;
@@ -38,17 +38,6 @@ async function exchangeToken(context: LinkContext, url: string, params: Record<s
   const expiresAt = typeof data.expires_in === 'number' && data.expires_in > 0 ? new Date(issued + data.expires_in * 1000).toISOString() : undefined;
   const scopes = typeof data.scope === 'string' ? data.scope.split(/\s+/).filter(Boolean) : [];
   return { accessToken: data.access_token, refreshToken: typeof data.refresh_token === 'string' && data.refresh_token ? data.refresh_token : undefined, expiresAt, scopes };
-}
-
-const renewals = new Map<string, ReturnType<typeof exchangeToken>>();
-
-/** Uses a refresh token once: GitLab refuses it the second time, so everyone who needs it at the same moment shares one answer. */
-function renewed(refreshToken: string, exchange: () => ReturnType<typeof exchangeToken>): ReturnType<typeof exchangeToken> {
-  const running = renewals.get(refreshToken);
-  if (running) return running;
-  const exchanged = exchange().finally(() => renewals.delete(refreshToken));
-  renewals.set(refreshToken, exchanged);
-  return exchanged;
 }
 
 async function profile(context: LinkContext, url: string, accessToken: string, header: 'Bearer' | 'PRIVATE-TOKEN' = 'Bearer'): Promise<{ login: string; webUrl: string }> {

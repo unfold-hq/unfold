@@ -13,6 +13,8 @@ const phrases = [
   ['POST', `refinements/${id}/files`, 'added a file to a prototype'],
   ['DELETE', `refinements/${id}/files`, 'took a file off a prototype'],
   ['POST', `refinements/${id}/notes`, 'added notes to a prototype'],
+  ['POST', `refinements/${id}/knowledge/look`, 'looked in the knowledge source'],
+  ['POST', `refinements/${id}/knowledge`, 'added knowledge to a prototype'],
   ['POST', `refinements/${id}/read`, 'had a prototype read'],
   ['POST', `refinements/${id}/again`, 'had a prototype read by another model'],
   ['POST', `refinements/${id}/write`, 'had stories made'],

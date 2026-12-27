@@ -2,7 +2,7 @@
 type: how-to
 audience: [owner, operator, contributor]
 owner: unfold
-last_verified: 2026-12-26
+last_verified: 2026-12-27
 verified_by: "Written with the implementation: src/refinement/ (files.ts, refiner.ts, desk.ts, routes.ts, model.ts) and public/views/refine.js; test/refinement.test.ts passed and the whole way was walked in Chromium against a stand-in model."
 ---
 
@@ -47,6 +47,43 @@ It compares every Story with what the client said, and puts right what does not 
 2. Look at what was left out. Installed packages, generated code, lock files and files that may hold a key never go in.
 3. Look at **Write the stories in**. Unfold takes the language of what was said about the prototype, or else of the prototype itself, until you choose one or it has been read.
 4. Press **Read everything**.
+
+## Take along what was decided with the client
+
+Decisions and agreements often stand somewhere else than in the files you hand in. When an administrator set a knowledge source, the material step has a part for it.
+
+1. Open **From** with the name of the source, and link your own account there the first time. You see only the clients that account may see.
+2. Press **Look it up**. Unfold chooses the client when its name fits the one under **About it**; otherwise you choose. It shows decisions and agreements, the newest first. Search for anything else in your own words.
+3. Take off what does not belong to this work and press **Add**. Each item becomes a file of the material. Reading takes longer with every file, so leave out what the model does not need.
+
+Whatever the model draws from it shows the file under **Where this comes from**, and the file opens the place it came from. Everyone who may open the prototype can read what you added, also when they may not see that client in the source. One prototype holds knowledge about one client.
+
+An administrator sets the source like this:
+
+```json
+{
+  "knowledge": {
+    "name": "Client notes",
+    "url": "https://knowledge.example/mcp",
+    "issuer": "https://id.example/application/o/knowledge",
+    "clientId": "unfold",
+    "readers": ["Our own server"]
+  }
+}
+```
+
+`readers` names the models of `refiner` that may read what comes from the source. Every other model refuses a prototype that holds it, also after somebody asks it to read the same material again.
+
+The source is an MCP server over Streamable HTTP that accepts tokens of `issuer`. Register a public OAuth client there with PKCE, and `/api/links/knowledge/callback` of your Unfold as its redirect address. Unfold keeps no key for it. The source has to offer these tools:
+
+| Tool | Takes | Gives |
+| --- | --- | --- |
+| `clients` | nothing | `{clients: [{id, name}]}`, only those this person may see |
+| `recent` | `{client, kinds, limit}` | `{items}`, newest first |
+| `search` | `{client, query, kinds?}` | `{items}`, best first |
+| `item` | `{id, offset?}` | `{item, next_offset}`; `next_offset` is a number while there is more text |
+
+An item is `{id, title, body, kind, occurred_at, source_link, clients}`, with the names of its clients. `decision` and `agreement` are the kinds Unfold looks for by itself. An item that does not name the chosen client is left out.
 
 ## Compare models
 

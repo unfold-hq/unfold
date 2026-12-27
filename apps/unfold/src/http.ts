@@ -110,6 +110,7 @@ import { BoardDesk, boardRoute, isBoardRoute } from './refinement/board.ts';
 import { EstimateDesk } from './estimate/desk.ts';
 import { estimateRoute, finishedWorkLimit, isEstimateRoute, isEstimateRulesRoute } from './estimate/routes.ts';
 import { EstimateStore } from './estimate/store.ts';
+import { isKnowledgeRoute, KnowledgeDesk, knowledgeRoute } from './refinement/knowledge.ts';
 import { RefinementDesk } from './refinement/desk.ts';
 import { StructuredModel } from './refinement/model.ts';
 import { isRefinementRoute, refinementRoute } from './refinement/routes.ts';
@@ -407,11 +408,12 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const projectDesk = new ProjectDesk({ projects: trackerConnections.projects, reach: { enforced: config.tenancy?.enforce === true, reachedTenants: user => trackerConnections.reachedTenants(user) }, tenants, ploeg, release: (user, project) => trackerConnections.repositories.revoke(user, project), arrivals: (user, project) => listWork.record(user, project), permissions: (user, project) => config.mcp && config.auth.oidc ? startPermissionDesk.shown(user, project) : null, audience: (user, tenant, teams) => notifications.workAudience(user, teams.map(team => person => ploeg.allows(person, team) && trackerConnections.reachedTenants(person).includes(tenant))) });
   const refinementStore = new RefinementStore(store.db);
   const refinements = new RefinementDesk({
-    store: refinementStore, secrets: knownSecrets(config), readers: (config.refiner ? [config.refiner, ...config.refiner.others ?? []] : []).map(settings => ({ name: settings.name ?? settings.model, goesTo: settings.goesTo ?? '', readChars: settings.readChars, parallel: settings.parallel, model: new StructuredModel(settings), ...(settings.checker ? { checker: new StructuredModel(settings.checker) } : {}) })),
+    store: refinementStore, secrets: knownSecrets(config), readers: (config.refiner ? [config.refiner, ...config.refiner.others ?? []] : []).map(settings => ({ name: settings.name ?? settings.model, goesTo: settings.goesTo ?? '', knowledge: config.knowledge?.readers.includes(settings.name ?? settings.model) ?? false, readChars: settings.readChars, parallel: settings.parallel, model: new StructuredModel(settings), ...(settings.checker ? { checker: new StructuredModel(settings.checker) } : {}) })),
     reach: { reachedTenants: user => trackerConnections.reachedTenants(user), mayEdit: (user, tenant) => projectDesk.mayEdit(user, tenant), project: (user, id) => { const project = projectDesk.held(user, id); return { tenant: project.tenant, name: project.name, text: projectText(project) }; }, projectText: id => { const project = trackerConnections.projects.project(id); return project ? projectText(project) : ''; } },
   });
   const estimates = new EstimateDesk({ store: new EstimateStore(store.db), refinements, reach: { reachedTenants: user => trackerConnections.reachedTenants(user), mayEdit: (user, tenant) => projectDesk.mayEdit(user, tenant) } });
   const boards = new BoardDesk({ config, links, refinements, estimates });
+  const knowledge = new KnowledgeDesk({ settings: config.knowledge, links, refinements });
   const startPermissions = new StartPermissions(store.db);
   /** An Action Record with the name of the person or project it was about: today's name where `user` may know it, otherwise the name recorded with the action. */
   const withTargetName = (user: User, record: ActionRecord): ActionRecord & { target: (ActionTarget & { name?: string }) | null } => {
@@ -1093,6 +1095,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const provider = linkRoute[1];
           if (method === 'POST') {
             const browser = auth.beginBrowserFlow(req);
+            await links.prepare(provider);
             const url = links.begin(provider, user.id, browser.binding);
             res.setHeader('Set-Cookie', browser.cookie);
             return json(res, 200, { url });
@@ -1164,6 +1167,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         }
         if (isBoardRoute(path)) {
           const answer = await boardRoute(boards, { method, path, query: url.searchParams, user, body: () => body(req), origin: new URL(config.baseUrl || `http://${req.headers.host}`).origin });
+          return json(res, answer.status, sanitize(answer.body));
+        }
+        if (isKnowledgeRoute(path)) {
+          const answer = await knowledgeRoute(knowledge, { method, path, user, body: () => body(req) });
           return json(res, answer.status, sanitize(answer.body));
         }
         if (isEstimateRoute(path)) {

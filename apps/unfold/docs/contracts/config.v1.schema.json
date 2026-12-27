@@ -618,6 +618,20 @@
         "requestsPerMinute": { "type": "number", "minimum": 1, "maximum": 60, "default": 8, "description": "Screens allowed per minute." }
       }
     },
+    "knowledge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "url", "issuer", "clientId", "readers"],
+      "description": "A knowledge source people look in with their own account while they refine a prototype. It is an MCP server with the tools clients, search, recent and item. There is no key: everyone sees only what their account may see. Absent, nothing is looked up.",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[^/\\\\]*$", "description": "What people call the source." },
+        "url": { "$ref": "#/$defs/httpUrl", "description": "Address of the MCP server, such as https://knowledge.example/mcp. It is also sent as the resource when people sign in." },
+        "issuer": { "$ref": "#/$defs/httpUrl", "description": "Identity provider people sign in at for this source." },
+        "clientId": { "type": "string", "pattern": "^[!-~]{1,300}$", "description": "Id of the public OAuth client there. It needs the redirect address /api/links/knowledge/callback of this Unfold and no secret." },
+        "scopes": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "type": "string", "pattern": "^[!#-\\[\\]-~]{1,200}$" }, "default": ["openid", "profile", "offline_access"], "description": "OAuth scopes requested. Without offline_access people link again each time their token ends." },
+        "readers": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "type": "string" }, "description": "Names of the refiner models that may read what comes from this source. Other models refuse material that holds it." }
+      }
+    },
     "refiner": {
       "type": "object",
       "additionalProperties": false,

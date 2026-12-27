@@ -32,6 +32,10 @@ export interface LinkProviderAdapter {
   readonly name: string;
   /** The product name for messages and audit records. */
   readonly label: string;
+  /** What this installation calls the provider, where it has a name of its own. */
+  named?(config: AppConfig): string;
+  /** Whether signing in at the provider is the only way to link, so that no token can be pasted. */
+  readonly signInOnly?: boolean;
   /** Whether the provider is listed under Linked accounts. */
   listed(config: AppConfig): boolean;
   /** Whether a person can link at all, by OAuth or a pasted token. */
@@ -43,6 +47,8 @@ export interface LinkProviderAdapter {
   trackerApiRoot?(config: AppConfig): string;
   /** The origin of the provider's repositories, when a link also clones them. */
   repositoryOrigin?(config: AppConfig): string | undefined;
+  /** Finds out what `authorizeUrl` needs from the provider first. Absent when the configuration says it all. */
+  prepare?(context: LinkContext): Promise<void>;
   authorizeUrl(context: LinkContext, state: string, challenge: string): string;
   exchange(context: LinkContext, code: string, verifier: string): Promise<LinkRecord>;
   paste(context: LinkContext, token: string): Promise<LinkRecord>;
