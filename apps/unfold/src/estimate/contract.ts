@@ -33,8 +33,8 @@ export function readContractAddress(value: unknown): string {
   return address;
 }
 
-const textOf = ({ client, includes, once, monthly, parts, excludes, postponed, assumes, open, systems }: Offer): string =>
-  JSON.stringify([client, includes, once, monthly, parts.map(({ title, outcome, work }) => [title, outcome, work]), excludes, postponed.map(({ what, instead }) => [what, instead ?? '']), assumes, open, systems]);
+const textOf = ({ client, includes, once, monthly, parts, excludes, postponed, assumes, open, systems, named }: Offer): string =>
+  JSON.stringify([client, includes, once, monthly, parts.map(({ title, outcome, work }) => [title, outcome, work]), excludes, postponed.map(({ what, instead }) => [what, instead ?? '']), assumes, open, systems, ...(named ? [named] : [])]);
 
 /** What a contract would say now. Null while the client has a range or no amount, because a contract names one amount. */
 export function contractTerms(offer: Offer): ContractTerms | null {

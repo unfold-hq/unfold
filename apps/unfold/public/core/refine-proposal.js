@@ -12,6 +12,7 @@ const words = {
     earned: 'Terugverdiend in', month: 'maand', months: 'maanden', basis: 'met wat jullie zelf noemden als opbrengst per jaar', ask: 'Wat vinden jullie daarvan?',
     contract: {
       whole: includes => `Hieronder staat alles wat voor het vaste bedrag wordt gemaakt${includes ? `, inclusief ${includes}` : ''}. Wat er niet staat, hoort er niet bij.`,
+      named: people => `Namen in deze tekst staan voor een rol: ${people}.`,
       delivers: 'Wat wordt opgeleverd', beside: 'Komt los van het vaste bedrag', out: 'Niet inbegrepen', later: 'Bewust niet in deze opdracht', instead: 'In plaats daarvan', assumes: 'Uitgangspunten', answers: 'Het bedrag gaat uit van deze antwoorden:', needs: 'Wat de klant daarvoor levert', open: 'Nog te beantwoorden door de klant', late: 'Komt een antwoord of toegang later, dan kan het werk langer duren.',
     },
   },
@@ -26,6 +27,7 @@ const words = {
     earned: 'Earned back in', month: 'month', months: 'months', basis: 'from what you said it brings in per year', ask: 'What do you think?',
     contract: {
       whole: includes => `Below is everything that is made for the fixed amount${includes ? `, including ${includes}` : ''}. What is not listed is not part of it.`,
+      named: people => `Names in this text stand for a part in the work: ${people}.`,
       delivers: 'What is delivered', beside: 'Comes on top of the fixed amount', out: 'Not included', later: 'Left out of this work on purpose', instead: 'Instead', assumes: 'Assumptions', answers: 'The amount is based on these answers:', needs: 'What the client provides for it', open: 'Still to be answered by the client', late: 'When an answer or access comes later, the work can take longer.',
     },
   },
@@ -102,7 +104,7 @@ export function scopeText(offer, language) {
   const under = (entry, details) => [entry, ...details.map(detail => `  - ${flat(detail)}`)].join('\n');
   const part = ({ title, outcome, work }) => under(`**${flat(title).replace(/[.:]?$/, '.')}** ${flat(outcome)}`, work);
   return `${[
-    contract.whole(included), list(contract.delivers, offer.parts.map(part)),
+    contract.whole(included), offer.named ? contract.named(offer.named.map(({ who, part }) => `${flat(who)} (${flat(part)})`).join(', ')) : '', list(contract.delivers, offer.parts.map(part)),
     list(contract.beside, beside.flatMap(([when, posts]) => posts.map(([name, cost]) => `${flat(name)}: ${cost} ${when.toLowerCase()}`))), list(contract.out, offer.excludes.map(flat)),
     list(contract.later, offer.postponed.map(({ what, instead }) => `${flat(what)}${instead ? `. ${contract.instead}: ${flat(instead)}` : ''}`)), list(contract.assumes, offer.assumes.map(({ ask, answer }) => under(flat(ask), [answer])), contract.answers),
     list(contract.needs, offer.systems.map(system => flat(say.access(system)))), list(contract.open, offer.open.map(flat)), offer.systems.length || offer.open.length ? contract.late : '',

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { measure, measurePace, readCalibration, type Calibration, type FinishedWork } from '../src/estimate/calibration.ts';
 import { estimate, type Terms } from '../src/estimate/estimate.ts';
 import { daysNamed } from '../src/estimate/dates.ts';
+import { contractTerms } from '../src/estimate/contract.ts';
 import { offer, paybackMonths } from '../src/estimate/offer.ts';
 import { storyKinds, type Question, type SheetStory, type StoryKind, type StorySheet } from '../src/refinement/types.ts';
 
@@ -133,6 +134,16 @@ test('the client finds back the screens of the prototype and what no screen show
   assert.deepEqual(shown.postponed, [{ what: 'Portal', why: 'A next phase', instead: 'A mail per order' }]);
   assert.deepEqual(shown.later, ['Portal']);
   assert.deepEqual(shown.core, ['Every order arrives']);
+});
+
+test('whom the texts of an offer call by name stands in it with their part in the work, and a contract opened without names stays the same', () => {
+  const people = [{ name: 'Planner', who: ['Anna Berg', 'Bo'], needs: '' }, { name: 'Driver', needs: '' }], work = shownWork.map(entry => ({ ...entry, assumes: ['q1'] }));
+  const shown = (proposal: string) => { const asked = sheet(work, { essence: { ...essence, people }, questions: [question('q1', { proposal })] }); return offer(asked, estimate(asked, calibration, terms()), terms()); };
+  const calling = shown('Anna approves every order'), silent = shown('Somebody approves every order. Both can');
+  assert.deepEqual(calling.named, [{ who: 'Anna Berg', part: 'Planner' }]);
+  assert.equal('named' in silent, false);
+  assert.notEqual(contractTerms(calling)!.work, contractTerms({ ...calling, named: undefined })!.work);
+  assert.equal(contractTerms(silent)!.work, contractTerms({ ...silent, named: undefined })!.work);
 });
 
 test('each result names all the work behind it, also what no screen shows, without what has to be found out first', () => {

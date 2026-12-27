@@ -108,8 +108,18 @@ export class Sources {
     const file = this.find(path);
     const said = bare(quote);
     if (!file || said.length < 4 || (file.kind !== 'text' && !this.plain.has(file.path))) return false;
+    return this.bareOf(file).includes(said);
+  }
+
+  private bareOf(file: SourceFile): string {
     if (!this.plain.has(file.path)) this.plain.set(file.path, bare(file.content.toString('utf8')));
-    return this.plain.get(file.path)!.includes(said);
+    return this.plain.get(file.path)!;
+  }
+
+  /** Whether any file writes this name. */
+  names(person: string): boolean {
+    const said = ` ${bare(person)} `;
+    return said.trim().length > 1 && [...this.files.values()].some(file => (file.kind === 'text' || this.plain.has(file.path)) && ` ${this.bareOf(file)} `.includes(said));
   }
 
   checked(value: unknown, most = 4): Evidence[] {
@@ -339,12 +349,19 @@ const sameWords = (one: Proven, other: Proven) => {
   return one.evidence.some(place => place.quote && other.evidence.some(also => sentence(also) === sentence(place))) && [...telling(other.what)].some(word => about.has(word));
 };
 
+/** A part in the work with the names of those who have it, also when the model wrote a name in front of the part or behind it. Only names the material holds count. */
+function personOf(entry: Json, sources: Sources): Essence['people'][number] {
+  const name = words(entry.name, 100), needs = words(entry.needs), who = texts(entry.who, 8, 60).filter(one => sources.names(one));
+  const part = who.reduce((left, one) => left.replace(one, ''), name).replace(/\(\s*\)/g, '').replace(/^[\s,:;–-]+|[\s,:;–-]+$/g, '');
+  return who.length && bare(part) ? { name: part, who, needs } : { name, needs };
+}
+
 function essenceOf(value: Json, sources: Sources): Essence {
   const stays = telling([...entries(value.screens, 80).flatMap(entry => [words(entry.name), words(entry.does)]), ...entries(value.hidden, 60).map(entry => words(entry.what)), ...texts(value.core, 20)].join(' '));
   const setAside = entries(value.setAside, 60).map(entry => ({ what: words(entry.what), ...(typeof entry.screen === 'string' ? { screen: words(entry.screen, 160) } : {}), why: words(entry.why), ...insteadOf(words(entry.instead, 200), stays), evidence: sources.checked(entry.evidence), keep: false })).filter(entry => entry.what);
   return {
     purpose: words(value.purpose, 1500), core: texts(value.core, 10),
-    people: entries(value.people, 20).map(person => ({ name: words(person.name, 100), needs: words(person.needs) })).filter(person => person.name),
+    people: entries(value.people, 20).map(person => personOf(person, sources)).filter(person => person.name),
     screens: entries(value.screens, 120).map(screen => ({ name: words(screen.name, 160), does: words(screen.does), evidence: sources.checked(screen.evidence) })).filter(screen => screen.name && !isWrongAddress(screen.name, screen.evidence.map(({ path }) => path))).map((screen, index) => ({ id: `s-${index + 1}`, ...screen })),
     hidden: entries(value.hidden, 60).map(entry => ({ what: words(entry.what), why: words(entry.why), evidence: sources.checked(entry.evidence) })).filter(entry => entry.what && !setAside.some(aside => alike(aside.what, entry.what) >= 0.6 || sameWords(aside, entry))).map((entry, index) => ({ id: `h-${index + 1}`, ...entry })),
     setAside: setAside.map((entry, index) => ({ id: `x-${index + 1}`, ...entry })),

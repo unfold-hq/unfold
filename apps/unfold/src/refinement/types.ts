@@ -18,8 +18,8 @@ export type EssenceScreen = { id: string; name: string; does: string; evidence: 
 export type SetAside = { id: string; what: string; screen?: string; why: string; instead?: string; evidence: Evidence[]; keep: boolean; keptBy?: string; chosenBy?: string };
 /** Something the product needs that no screen shows, such as an integration, mail, rights or an import. */
 export type HiddenWork = { id: string; what: string; why: string; evidence: Evidence[] };
-/** The prototype reduced to what it is for. `core` holds the few things without which it is worth nothing. */
-export type Essence = { purpose: string; people: { name: string; needs: string }[]; core: string[]; screens: EssenceScreen[]; hidden: HiddenWork[]; setAside: SetAside[] };
+/** The prototype reduced to what it is for. `core` holds the few things without which it is worth nothing. Of the people, `name` is their part in the work and `who` holds the names of those the material mentions with it. */
+export type Essence = { purpose: string; people: { name: string; who?: string[]; needs: string }[]; core: string[]; screens: EssenceScreen[]; hidden: HiddenWork[]; setAside: SetAside[] };
 
 /** How a question ended: still open, answered by a person, settled on the proposed answer, or left for the client. */
 export type QuestionState = 'open' | 'answered' | 'assumed' | 'for_client';

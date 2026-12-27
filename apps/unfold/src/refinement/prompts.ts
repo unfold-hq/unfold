@@ -21,7 +21,7 @@ export const prototypeSchema = shape({ found: listOf(shape({ what: text, kind: o
 /** What the model answers after reading the whole prototype. */
 export const essenceSchema = shape({
   purpose: text,
-  people: listOf(shape({ name: text, needs: text })),
+  people: listOf(shape({ name: text, who: listOf(text), needs: text })),
   core: listOf(text),
   screens: listOf(shape({ name: text, does: text, evidence })),
   hidden: listOf(shape({ what: text, why: text, evidence })),
@@ -192,7 +192,7 @@ export const essencePrompt = (language: string) => `You are the most experienced
 ${ground(language)}
 Give:
 - purpose: in two or three sentences, whose problem this solves and what changes for them. Not a list of features.
-- people: everyone who uses it or depends on it, with what they need from it. name is their part in the work, such as planner or bookkeeper, never just client or user.
+- people: everyone who uses it or depends on it, with what they need from it. name is their part in the work, such as planner or bookkeeper, never just client or user and never the name of a person. who holds the names of the people who have this part, as the material writes them; leave it empty when the material names nobody.
 - core: the 3 to 7 things without which the product is worth nothing, each as a result for a person. Take them from what people said they need, not from what happens to be on a screen. Together they form one journey that works from start to end.
 - screens: every screen or large part of a screen that is really in the prototype, with what a person does there. Name the file it is in. Miss none. Leave out what every application has and nobody asked for, such as a page for an address that does not exist. A screen that only serves a later version or the showing of the prototype stands in setAside, not here.
 - hidden: what has to be built and no screen shows, or that the prototype only pretends. Go through all of these and name only those that apply here: signing in and rights per role, links to other systems and in which direction the data goes, bringing over existing data, mail and notices, documents such as PDFs, payments, files, calculations the prototype fakes with fixed values, what happens when something fails or two people do the same thing, history of changes, privacy and keeping periods, management of basic data, hosting and going live. Say in why how you know, from the material.
@@ -438,7 +438,7 @@ export function essenceText(essence: Essence): string {
   const dropped = essence.setAside.filter(entry => !entry.keep);
   return [
     `Purpose: ${essence.purpose}`,
-    `People:\n${essence.people.map(person => `- ${person.name}: ${person.needs}`).join('\n')}`,
+    `People:\n${essence.people.map(({ name, who, needs }) => `- ${name}${who ? ` (${who.join(', ')})` : ''}: ${needs}`).join('\n')}`,
     `Core:\n${corePoints(essence).map(({ id, what }) => `- ${id} ${what}`).join('\n')}`,
     `Screens:\n${essence.screens.map(screen => `- ${screen.id} ${screen.name}: ${screen.does} (${evidenceLine(screen.evidence)})`).join('\n')}`,
     essence.hidden.length ? `Not on any screen:\n${essence.hidden.map(entry => `- ${entry.id} ${entry.what}: ${entry.why}`).join('\n')}` : '',

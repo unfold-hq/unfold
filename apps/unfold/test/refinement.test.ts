@@ -1185,6 +1185,22 @@ test('what is set aside says what comes instead only when that rests on what sta
   assert.deepEqual(essence!.setAside.map(entry => entry.instead), ['The planner sees every visit in a list', undefined, undefined]);
 });
 
+test('the name of a person stands apart from their part in the work, and only when the material holds it', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  const people = [{ name: 'Planner (Anna)', who: ['Anna', 'Zoë'], needs: 'one list of today' }, { name: 'Bookkeeper', who: ['Ann'], needs: 'hours that are right' }, { name: 'Anna', who: ['Anna'], needs: 'less to type' }, { name: 'Technician', who: [], needs: 'a route' }];
+  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, people });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await drop(id, 'conversation.txt', 'Anna: the hours go to the ledger every night.');
+  await call('POST', `/${id}/read`);
+  const refinement = await rested(id);
+  assert.deepEqual(refinement.essence!.people, [{ name: 'Planner', who: ['Anna'], needs: 'one list of today' }, { name: 'Bookkeeper', needs: 'hours that are right' }, { name: 'Anna', needs: 'less to type' }, { name: 'Technician', needs: 'a route' }]);
+  assert.match(questionsPage({ refinement, mayEdit: true, mayStart: true, reads: true, open: new Set() }), /<strong>Planner<\/strong> <span class="meta">Anna<\/span> one list of today/);
+  await call('POST', `/${id}/write`, {});
+  await rested(id);
+  assert.match(model.asked.find(({ name }) => name === 'outline')!.text, /People:\n- Planner \(Anna\): one list of today\n- Bookkeeper: hours that are right\n/);
+});
+
 test('a long text ends at a whole word, and a reading is dated when it is done', async t => {
   const { operator: { call, drop, rested }, model } = await agency(t);
   const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
