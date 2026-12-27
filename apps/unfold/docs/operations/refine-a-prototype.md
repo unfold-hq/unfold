@@ -105,7 +105,9 @@ A question can decide whether a part belongs in the first version at all. When t
 
 A Story can turn out to rest on something nobody said and no question asks. The model then adds a question with a proposal and choices, and writes the Story by that proposal. You agree with it like any other question, or choose something else and have the Story brought up to date.
 
-When all Stories are written, the model goes through them together and looks up which Story makes what another one shows or uses, also in another Epic. The Story that uses it then waits on the one that makes it. You see that under **After** in the Story, and the order goes along to the estimate and the tickets.
+A Story with more than ten checks is more than one change that a colleague can review well. Once everything is written, the model splits such a Story into two to four parts. No check gets lost: what the model gives no part stays with the first one.
+
+Then the model goes through all Stories together and looks up which Story makes what another one shows or uses, also in another Epic. The Story that uses it then waits on the one that makes it. You see that under **After** in the Story, and the order goes along to the estimate and the tickets.
 
 Stories never wait on each other in a circle. When the model writes one, Unfold lets the later Story wait on the earlier one.
 

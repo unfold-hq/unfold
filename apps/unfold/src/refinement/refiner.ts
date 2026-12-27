@@ -5,7 +5,7 @@ import { isWrongAddress, pagePaths } from './pages.ts';
 import { pdfText } from './pdf.ts';
 import { wrongWords } from './words.ts';
 import { ModelError, type ModelPart, type ModelUse, type ModelWait, type StructuredModel } from './model.ts';
-import { aboutText, answersText, checkingPrompt, checkingSchema, choosingPrompt, choosingSchema, divisionText, heldText, heardPrompt, heardSchema, holdingPrompt, holdingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, linesPrompt, linesSchema, orderingPrompt, orderingSchema, joiningPrompt, joiningSchema, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, wordsPrompt, wordsSchema, pagesPrompt, pagesSchema, partsOfSentence, placesIn, proofreadingPrompt, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storySentence, storyText } from './prompts.ts';
+import { aboutText, answersText, checkingPrompt, checkingSchema, choosingPrompt, choosingSchema, divisionText, heldText, heardPrompt, heardSchema, holdingPrompt, holdingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, linesPrompt, linesSchema, orderingPrompt, orderingSchema, sizingPrompt, sizingSchema, joiningPrompt, joiningSchema, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, wordsPrompt, wordsSchema, pagesPrompt, pagesSchema, partsOfSentence, placesIn, proofreadingPrompt, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storySentence, storyText } from './prompts.ts';
 import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story, type Wish } from './types.ts';
 
 /** Data a Story counts on and no Story fills in, with the check that fills it in: on an existing Story, or as a Story of its own. */
@@ -19,7 +19,7 @@ const spotsAtOnce = 60;
 const spotsAlone = 10;
 const mostNamed = 40;
 const sectionsAtOnce = 12;
-const readByPeople = new Set(['essence', 'outline', 'placing', 'merging', 'stories', 'checking', 'joining', 'revision', 'wish']);
+const readByPeople = new Set(['essence', 'outline', 'placing', 'merging', 'stories', 'checking', 'joining', 'sizing', 'revision', 'wish']);
 const figuresIn = (text: string) => (text.match(/\d+/g) ?? []).sort().join(' ');
 
 /** How far a piece of model work is. `latest` is the last thing the model wrote down. */
@@ -48,6 +48,7 @@ const fewestToAskAgain = 6;
 const givenUp = ['bad_reply', 'cut_off', 'filtered'];
 const fewestToMerge = 8;
 const fewestToSplit = 3;
+const mostAcceptance = 10;
 const timesToWrite = 3;
 const alwaysFirst = ['foundation', 'infrastructure'];
 const outside: readonly string[] = ['connection', 'sync', 'external-write', 'research'];
@@ -1137,6 +1138,42 @@ export class Refiner {
       else if (epic && title) found.push({ what, usedBy: user.id, check, epicId: epic.id, title, kind: among(entry.kind, storyKinds, 'crud') });
     }
     return found.slice(0, mostUnfilled);
+  }
+
+  /** Splits written Stories that hold too many checks for one change. Every check and point goes to exactly one part; those the model gave no part stay with the first. The first part takes the place of the Story and the others wait on it. */
+  async sized(refinement: Refinement, progress: Progress, signal?: AbortSignal): Promise<{ story: Story; bodies: StoryBody[] }[]> {
+    const large = refinement.stories.filter(story => story.written && story.state === 'proposed' && story.acceptance.length > mostAcceptance);
+    if (!large.length) return [];
+    const points = refinement.essence ? new Map([...corePoints(refinement.essence), ...pointsToDeliver(refinement.essence)].map(({ id, what }) => [id, what])) : new Map<string, string>();
+    const value = await this.orNothing(this.ask({
+      name: 'sizing', system: sizingPrompt(refinement.language), schema: sizingSchema(large.map(({ id }) => id), [...new Set(large.flatMap(({ covers }) => covers))], refinement.language), signal, room: 500 + 600 * large.length,
+      parts: [{ text: [`The whole division:\n${divisionText(refinement.epics, refinement.stories)}`, `Split these Stories:\n${large.map(story => [`${story.id} ${story.title}`, storySentence(story, refinement.language), ...story.covers.map(cover => `It delivers ${cover} ${points.get(cover) ?? ''}`), ...story.acceptance.map((check, index) => `${index + 1}. ${check}`)].join('\n')).join('\n\n')}`].join('\n\n') }],
+      onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
+    }));
+    const { titles } = known(refinement);
+    const answers = new Map(entries(value.stories, large.length * 2).map(entry => [verbatim(entry.id, 20), entry.parts]));
+    return large.flatMap(story => {
+      const placed = new Set<number>(), delivered = new Set<string>();
+      const once = <Of>(values: Of[], taken: Set<Of>) => values.filter(value => !taken.has(value) && Boolean(taken.add(value)));
+      const parts = entries(answers.get(story.id), 4).flatMap(entry => {
+        const checks = once((Array.isArray(entry.checks) ? entry.checks : []).filter((number): number is number => Number.isInteger(number) && number >= 1 && number <= story.acceptance.length), placed);
+        const { role, want, soThat } = placesIn(entry), title = titleOf(entry.title);
+        if (!title || !words(want) || !checks.length) { checks.forEach(number => placed.delete(number)); return []; }
+        return [{ title, role: words(role, 120) || story.role, want: withoutIds(wantOf(words(want)), titles), soThat: withoutIds(words(soThat), titles) || story.soThat, kind: among(entry.kind, storyKinds, story.kind), size: among(entry.size, storySizes, 'normal'), checks, covers: once(texts(entry.covers, 40, 20).filter(cover => story.covers.includes(cover)), delivered) }];
+      });
+      if (parts.length < 2) return [];
+      parts[0].checks.push(...story.acceptance.map((_, index) => index + 1).filter(number => !placed.has(number)));
+      parts[0].covers.push(...story.covers.filter(cover => !delivered.has(cover)));
+      return [{ story, bodies: parts.map(({ checks, ...part }, index): StoryBody => {
+        const acceptance = checks.sort((a, b) => a - b).map(number => story.acceptance[number - 1]);
+        const said = [part.title, part.want, ...acceptance].join(' ').toLowerCase();
+        const changed = story.check?.changed.filter(({ now }) => acceptance.includes(now) || (!index && !story.acceptance.includes(now)));
+        return {
+          ...part, acceptance, value: story.value, worth: story.worth, clarity: story.clarity, evidence: story.evidence, assumes: story.assumes, outOfScope: index ? [] : story.outOfScope,
+          systems: story.systems.filter(system => !index || said.includes(system.toLowerCase())), dependsOn: index ? [story.id, ...story.dependsOn] : story.dependsOn, ...(story.check ? { check: { ...story.check, changed: changed! } } : {}),
+        };
+      }) }];
+    });
   }
 
   /** Asks for all written Stories together which one makes what another uses, and gives the ids each one waits on besides those it named itself. A model that gives no usable answer changes nothing. */

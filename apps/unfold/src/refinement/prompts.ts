@@ -47,6 +47,8 @@ const sentences = { en: 'As a <role> I want <want>, so that <soThat>', nl: 'Als 
 const sentenceOf = (language: string) => sentences[language as keyof typeof sentences] ?? sentences.en;
 const inFront = (sentence: string) => sentence.split(/<\w+>/).slice(0, 3).map(words => words.normalize('NFD').replace(/[^a-z ]/gi, '').trim().replace(/ +/g, '_'));
 const everyFront = Object.values(sentences).map(inFront);
+/** The parts of written Stories that are too large, with the checks each part takes over by their numbers. */
+export const sizingSchema = (stories: string[], points: string[], language: string) => shape({ stories: listOf(shape({ id: oneOf(stories), parts: listOf(shape({ title: text, ...Object.fromEntries(inFront(sentenceOf(language)).map(name => [name, text])), kind: oneOf(storyKinds), size: oneOf(storySizes), checks: listOf({ type: 'integer' }), covers: idsOf(points) })) })) });
 /** What each Story uses and which other Story makes it, by their ids. */
 export const orderingSchema = (stories: string[]) => shape({ stories: listOf(shape({ id: oneOf(stories), uses: listOf(shape({ data: text, madeBy: oneOf([...stories, 'none']) })) })) });
 /** The names a model writes the role, the want and the reason of a Story under: the words that stand in front of each in the sentence, so that it writes on from them. */
@@ -256,6 +258,19 @@ ${ground(language)}
 ${kindsLine}
 - worth: must when the core does not work without it, should when it can come a little later, could for the rest.
 - When a Story was left out because it is about something that was set aside, its points still need a place. Name the work without the part that was set aside.`;
+
+/** The system text for splitting written Stories that hold too many checks. */
+export const sizingPrompt = (language: string) => `You are the most experienced product owner of a software agency. The Stories below are written out and hold so many checks that a developer cannot deliver one of them in a single change that a colleague can still review well. Split each into 2 to 4 parts that are delivered one after the other.
+${ground(language)}
+- A part is something that can be delivered and shown on its own, and that a developer works on for half a day to two days: one screen or one set of rules, with everything that belongs to it.
+- checks: the numbers of the checks this part takes over. Every check of the Story stands in exactly one part. Checks about the same screen, the same rule or the same moment stay together. Nothing is added and nothing is left out.
+- The first part is the one the others build on, usually the simple version. It keeps the place of the Story.
+- title: the part, a colon, and what changes. Never "part 1" or "part 2".
+${sentenceLine(language)}
+${kindsLine}
+- size: small for one small change, normal for one screen or one set of rules with the usual cases, large for a new foundation, a calculation core or the first link to a system.
+- covers: the ids of the points of the Story that this part delivers, only from those of the Story.
+- When the checks of a Story really are one piece of work that nobody can show in parts, leave that Story out of the answer.`;
 
 /** The system text for finding what each Story needs from another one before it can work. */
 export const orderingPrompt = (language: string) => `You plan the order in which the Stories below are built. They were written apart from each other, so many do not say yet which one has to come first. Go through every Story and find out where what it uses comes from.

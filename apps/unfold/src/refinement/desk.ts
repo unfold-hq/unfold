@@ -96,6 +96,18 @@ function withUnfilled(refinement: Refinement, unfilled: Unfilled[]): Story[] {
   return all;
 }
 
+/** Puts the parts of each Story that was too large in its place. A Story somebody changed or decided on meanwhile stays whole. */
+function withParts(refinement: Refinement, split: { story: Story; bodies: StoryBody[] }[]): Story[] {
+  const all = [...refinement.stories], taken = storyIds(refinement);
+  for (const { story, bodies: [first, ...others] } of split) {
+    const at = all.findIndex(({ id, version, state }) => id === story.id && version === story.version && state === 'proposed');
+    if (at < 0) continue;
+    const added = others.map((body): Story => { const id = nextId('st', taken); taken.push({ id }); return { ...blankStory(id, story.epicId), ...body, written: true }; });
+    all.splice(at, 1, { ...all[at], ...first, version: story.version + 1 }, ...added);
+  }
+  return withoutCircles(all);
+}
+
 /** Lets each proposed Story wait on the ones that make what it uses, on top of what it waits on already. */
 const withOrder = (stories: Story[], first: ReadonlyMap<string, string[]>): Story[] => withoutCircles(stories.map(story => story.state === 'proposed' && first.has(story.id) ? { ...story, dependsOn: [...new Set([...story.dependsOn, ...first.get(story.id)!])] } : story));
 
@@ -479,7 +491,7 @@ export class RefinementDesk {
     const { id } = refinement;
     const unwritten = () => this.store.get(id)!.stories.filter(story => !story.written && story.state !== 'left_out');
     const epicsToWrite = () => new Set(unwritten().map(story => story.epicId)).size;
-    const step = fresh ? 'divide' : epicsToWrite() ? 'write' : refinement.joined ? 'order' : 'join';
+    const step = fresh ? 'divide' : epicsToWrite() ? 'write' : refinement.joined ? 'size' : 'join';
     return this.start(reader, { ...refinement, stage: 'stories', ...(fresh ? { epics: [], stories: [], joined: false, compared: false, ...withoutTickets(refinement), ...wishesUnworked(refinement) } : {}) }, by, { kind: 'write', of: Math.max(1, fresh ? 1 : epicsToWrite()), step }, async (refiner, progress, signal, current) => {
       const files = this.store.files(current);
       if (fresh) {
@@ -507,6 +519,9 @@ export class RefinementDesk {
         await writeAll();
       }
       if (this.store.get(id)!.compared !== false) return;
+      progress({ step: 'size', done: 0, of: 1, latest: '' });
+      const split = await refiner.sized(this.store.get(id)!, progress, signal);
+      if (split.length) this.update(id, now => ({ ...now, stories: withParts(now, split) }));
       progress({ step: 'order', done: 0, of: 1, latest: '' });
       const first = await refiner.ordered(this.store.get(id)!, progress, signal);
       this.update(id, now => ({ ...now, compared: true, stories: withOrder(now.stories, first) }));

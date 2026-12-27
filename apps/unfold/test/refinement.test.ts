@@ -668,6 +668,30 @@ test('a Story waits on the one that makes what it uses, also when that stands in
   assert.deepEqual([kept.failure, waits(kept)], [null, [['st-1', []], ['st-2', []]]], 'an answer nobody can use costs no Stories');
 });
 
+test('a written Story with too many checks is split, and every check stands in one part', async t => {
+  const { model, operator: { call, drop, rested } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  const checks = Array.from({ length: 12 }, (_, index) => `Check ${index + 1} holds`);
+  model.answers.stories = async asked => { const { stories } = await plannerAnswers.stories(asked) as { stories: object[] }; return { stories: stories.map((entry, index) => index || !/of e-1/.test(asked.text) ? entry : { ...entry, acceptance: checks, systems: ['Archive', 'Maps'] }) }; };
+  const part = (title: string, numbers: unknown[], covers: string[] = [], want = 'to do st-2') => ({ title, As_a: 'planner', I_want: want, so_that: '', kind: 'logic', size: 'normal', checks: numbers, covers });
+  model.answers.sizing = () => ({ stories: [{ id: 'st-1', parts: [part('Visits: list', [3, 1, 2], ['s-1']), part('Visits: send to Maps', [4, 5, 6, 3, 99, 'x'], ['s-1', 'h-1']), part('Visits: no sentence', [7], [], ''), part('Visits: nothing', [1])] }, { id: 'st-2', parts: [part('A', [1]), part('B', [2])] }] });
+  await call('POST', `/${id}/write`, {});
+  const { stories, failure } = await rested(id);
+  assert.equal(failure, null);
+  assert.deepEqual(stories.map(story => [story.id, story.epicId, story.title, story.dependsOn]), [['st-1', 'e-1', 'Visits: list', []], ['st-3', 'e-1', 'Visits: send to Maps', ['st-1']], ['st-2', 'e-2', 'Ledger: hours every night', []]]);
+  assert.deepEqual(stories.slice(0, 2).map(({ acceptance }) => acceptance), [[1, 2, 3, 7, 8, 9, 10, 11, 12], [4, 5, 6]].map(numbers => numbers.map(number => checks[number - 1])), 'what got no part stays with the first');
+  assert.deepEqual(stories.slice(0, 2).map(({ covers, systems, assumes, written, version }) => [covers, systems, assumes, written, version]), [[['s-1', 'c-1'], ['Archive', 'Maps'], ['q-1'], true, 2], [[], ['Maps'], ['q-1'], true, 1]]);
+  assert.doesNotMatch(stories[1].want, /st-2/);
+  assert.doesNotMatch(model.asked.find(({ name }) => name === 'sizing')!.text.split('Split these Stories:')[1], /st-2/, 'a Story of the usual size is not offered');
+
+  model.answers.sizing = () => ({ stories: [{ id: 'st-1', parts: [part('Everything', checks.map((_, index) => index + 1))] }] });
+  await call('POST', `/${id}/write`, { again: true });
+  assert.deepEqual((await rested(id)).stories.map(({ acceptance }) => acceptance.length), [12, 2], 'one part is no split');
+});
+
 test('work on all Stories together that failed goes on without writing them again', async t => {
   const { model, operator: { call, drop, rested } } = await agency(t);
   const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
