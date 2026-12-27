@@ -57,6 +57,7 @@ Set these variables on the existing Unfold Deployment. There are no default doma
 | `UNFOLD_MCP_ADDITIONAL_RESOURCES` | no | Comma-separated further URLs of the same endpoint, for callers that cannot use the main one, such as [claude.ai when Unfold is on your own network only](#a-second-url-for-claudeai). Each needs a host of its own and the path of `UNFOLD_MCP_RESOURCE`, and may be followed by a space and the issuer its clients are told about; default `UNFOLD_MCP_ISSUER` |
 | `UNFOLD_MCP_AUTO_CONNECT_ISSUERS` | no | Comma-separated issuer URLs of the Claude organisations whose members [connect without a sign-in](#connect-everyone-in-a-claude-organisation), such as `https://identity.anthropic.com/issuers/<id>`. Unset leaves Auto-connect off |
 | `UNFOLD_MCP_AUTO_CONNECT_DOMAINS` | with `UNFOLD_MCP_AUTO_CONNECT_ISSUERS` | Comma-separated email domains Auto-connect may name |
+| `UNFOLD_MCP_AUTO_CONNECT_PEOPLE` | no | Comma-separated email addresses Auto-connect is limited to. Unset connects everyone in the domains |
 | `UNFOLD_MCP_AUTO_CONNECT_RESOURCE` | no | The URL where Auto-connect works: `UNFOLD_MCP_RESOURCE` (default) or one of `UNFOLD_MCP_ADDITIONAL_RESOURCES` |
 | `UNFOLD_MCP_JWKS_URL` | no | The provider's key set; default is the `jwks_uri` of the issuer's discovery document |
 | `UNFOLD_MCP_SCOPE` | no | The scope a token must carry; default `unfold:mcp` |
@@ -107,6 +108,8 @@ With [Auto-connect](https://claude.com/docs/connectors/building/enterprise-manag
 4. Back in Claude, press **Test connection**, choose the roles that get Unfold, and save.
 
 If the test fails with `unsupported_grant_type` at your identity provider, Claude still holds the provider it found when the connector was added. Loading the page again does not refresh that. Remove the connector and add it again with the same URL and client id while Unfold is running; whoever had connected through it loses that connection.
+
+To try it with a few people first, list their addresses in `UNFOLD_MCP_AUTO_CONNECT_PEOPLE`. A Claude Team plan offers Auto-connect for all built-in roles together, so Claude may still ask for the others; Unfold refuses them and connects nobody who is not on the list. Remove the variable to connect everyone in the domains.
 
 A member needs an Unfold account that single sign-on created, whose name is that email address, and whose access the identity provider confirmed in the last 90 days, by a browser sign-in or a SCIM update. Unfold never creates one from Claude's statement; the test and the member read where to sign in first. The member acts with the role and memberships of that last confirmation. Removing somebody from a group at the identity provider therefore reaches Claude at their next Unfold sign-in or SCIM update; to end access at once, turn the account off in Unfold or remove the person from the Claude organisation, which leaves at most one hour.
 

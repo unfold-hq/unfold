@@ -21,7 +21,7 @@ export type McpHttpSettings = { resource: string; issuer: string; additionalIssu
  * Claude's Auto-connect: `issuers` are the trusted issuers of Claude organisations, matched as exact strings, and
  * `domains` the email domains whose addresses name the same person at Claude and at Unfold's identity provider.
  */
-export type AutoConnectSettings = { resource: string; issuers: string[]; domains: string[] };
+export type AutoConnectSettings = { resource: string; issuers: string[]; domains: string[]; people?: string[] };
 
 /**
  * The verified facts of an access token that an MCP request carries, with its verified claims for entitlement.
@@ -136,18 +136,22 @@ function listed(value: string | undefined): string[] {
 function autoConnectSettings(env: Record<string, string | undefined>, resources: string[]): AutoConnectSettings | undefined {
   const issuers = listed(env.UNFOLD_MCP_AUTO_CONNECT_ISSUERS);
   const domains = listed(env.UNFOLD_MCP_AUTO_CONNECT_DOMAINS).map(domain => domain.toLowerCase());
+  const people = listed(env.UNFOLD_MCP_AUTO_CONNECT_PEOPLE).map(email => email.toLowerCase());
   const named = env.UNFOLD_MCP_AUTO_CONNECT_RESOURCE?.trim();
   if (!issuers.length) {
-    if (named || domains.length) throw new Error('UNFOLD_MCP_AUTO_CONNECT_RESOURCE and UNFOLD_MCP_AUTO_CONNECT_DOMAINS need UNFOLD_MCP_AUTO_CONNECT_ISSUERS');
+    if (named || domains.length || people.length) throw new Error('UNFOLD_MCP_AUTO_CONNECT_RESOURCE, UNFOLD_MCP_AUTO_CONNECT_DOMAINS and UNFOLD_MCP_AUTO_CONNECT_PEOPLE need UNFOLD_MCP_AUTO_CONNECT_ISSUERS');
     return undefined;
   }
   if (issuers.some(issuer => !/^https:\/\/identity\.anthropic\.com\/issuers\/[A-Za-z0-9_-]{1,200}$/.test(issuer))) throw new Error('UNFOLD_MCP_AUTO_CONNECT_ISSUERS must list the issuer URLs Claude shows, such as https://identity.anthropic.com/issuers/<id>');
   if (!domains.length) throw new Error('UNFOLD_MCP_AUTO_CONNECT_ISSUERS needs UNFOLD_MCP_AUTO_CONNECT_DOMAINS: the email domains whose addresses your identity provider vouches for');
   if (domains.some(domain => !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain))) throw new Error('UNFOLD_MCP_AUTO_CONNECT_DOMAINS must list email domains, such as example.com, separated by commas');
+  const limited = env.UNFOLD_MCP_AUTO_CONNECT_PEOPLE !== undefined;
+  if (limited && !people.length) throw new Error('UNFOLD_MCP_AUTO_CONNECT_PEOPLE is empty: list the email addresses Auto-connect is limited to, or remove it to connect everyone in UNFOLD_MCP_AUTO_CONNECT_DOMAINS');
+  if (people.some(email => !/^[^\s@]+@[^\s@]+$/.test(email) || !domains.includes(email.slice(email.indexOf('@') + 1)))) throw new Error('UNFOLD_MCP_AUTO_CONNECT_PEOPLE must list email addresses in UNFOLD_MCP_AUTO_CONNECT_DOMAINS, separated by commas');
   const resource = named ? httpUrl(named, 'UNFOLD_MCP_AUTO_CONNECT_RESOURCE').href : resources[0];
   if (!resources.includes(resource)) throw new Error('UNFOLD_MCP_AUTO_CONNECT_RESOURCE must be UNFOLD_MCP_RESOURCE or one of UNFOLD_MCP_ADDITIONAL_RESOURCES');
   if (!resource.startsWith('https://')) throw new Error('UNFOLD_MCP_AUTO_CONNECT_RESOURCE must be an https URL');
-  return { resource, issuers, domains };
+  return { resource, issuers, domains, ...(limited ? { people } : {}) };
 }
 
 /** The well-known path of a resource's protected resource metadata, with the resource's path inserted (RFC 9728 section 3.1). */
