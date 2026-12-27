@@ -89,6 +89,7 @@ export class AutoConnect {
     if (!assertion || !client) throw new GrantRefused('invalid_request', 'The parameters assertion and client_id are required.');
     if (resource && !this.names(resource)) throw new GrantRefused('invalid_target', `The resource must be ${this.settings.resource}.`);
     const email = await this.person(assertion, client);
+    if (this.settings.people && !this.settings.people.includes(email)) throw new GrantRefused('access_denied', 'Auto-connect is limited to a list of people, and this email address is not on it. Whoever runs Unfold can add it.');
     const user = this.settings.domains.includes(email.slice(email.lastIndexOf('@') + 1)) ? this.options.findUserByEmail(email) : undefined;
     if (!user) throw new GrantRefused('access_denied', `No Unfold account signed in as this email address in the last ${autoConnectSignInDays} days. Sign in once at ${this.options.signInUrl}, then connect again.`);
     return { user, client, answer: { access_token: this.issue(user, client, email), token_type: 'Bearer', expires_in: tokenLifetimeMs / 1000, scope: this.options.scope } };

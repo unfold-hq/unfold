@@ -82,6 +82,7 @@ The chart renders `config:` from its values into the file, and its [values.schem
 | `UNFOLD_MCP_ADDITIONAL_RESOURCES` | comma-separated list |  |  | Further public URLs of the same MCP endpoint, each on a host of its own and optionally followed by a space and the issuer its clients are told about, one of the accepted issuers; the default is UNFOLD_MCP_ISSUER. |
 | `UNFOLD_MCP_AUTO_CONNECT_ISSUERS` | comma-separated list |  |  | The issuer URLs of the Claude organisations whose Auto-connect may connect their members without a sign-in, as Claude shows them; unset leaves Auto-connect off. |
 | `UNFOLD_MCP_AUTO_CONNECT_DOMAINS` | comma-separated list |  |  | The email domains Auto-connect may name, required with UNFOLD_MCP_AUTO_CONNECT_ISSUERS: domains where the identity provider, not the person, decides who holds an address. |
+| `UNFOLD_MCP_AUTO_CONNECT_PEOPLE` | comma-separated list |  |  | The email addresses Auto-connect is limited to, for a trial with a few people; unset connects everyone in UNFOLD_MCP_AUTO_CONNECT_DOMAINS. |
 | `UNFOLD_MCP_AUTO_CONNECT_RESOURCE` | string |  |  | The URL of the MCP endpoint where Auto-connect works, UNFOLD_MCP_RESOURCE by default or one of UNFOLD_MCP_ADDITIONAL_RESOURCES. Clients at that URL cannot sign in through a browser. |
 | `UNFOLD_MCP_JWKS_URL` | URL |  |  | Signing keys of that issuer; discovered from the issuer when unset. |
 | `UNFOLD_MCP_TOKEN_AUDIENCE` | resource \| client-id | `resource` |  | Which aud a token must carry: the resource URL, or also one of UNFOLD_MCP_CLIENT_IDS. |
