@@ -683,7 +683,9 @@ test('an In flight row names its models short, with the full gateway names in th
   const data = nowData();
   data.running = [{ ...data.running[0], reservedModels: ['fireworks_ai/accounts/fireworks/models/glm-5p3-flash', 'fireworks-glm-5p3-flash', 'anthropic/claude-haiku-5-5'] }];
   const html = nowMarkup(view({ data }), options, nowAt);
-  assert.match(html, /<span title="fireworks_ai\/accounts\/fireworks\/models\/glm-5p3-flash, fireworks-glm-5p3-flash, anthropic\/claude-haiku-5-5">glm-5p3-flash, claude-haiku-5-5<\/span>/);
+  assert.match(html, /<span title="fireworks_ai\/accounts\/fireworks\/models\/glm-5p3-flash, fireworks-glm-5p3-flash, anthropic\/claude-haiku-5-5">glm-5p3-flash, Claude Haiku 5\.5<\/span>/);
+  data.running = [{ ...data.running[0], reservedModels: [], harness: 'acp', harnessProfile: 'openhands', configuredModel: 'litellm_proxy/local' }];
+  assert.match(nowMarkup(view({ data }), options, nowAt), /<span title="litellm_proxy\/local">OpenHands · local<\/span>/, 'a Run that reported no usage yet names its agent and the model it was set up with');
 });
 
 test('a row says which waiting changes touch the same file, why the agents stopped, and the answer when they changed nothing', () => {

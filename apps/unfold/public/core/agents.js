@@ -1,6 +1,6 @@
 const names = Object.freeze({
   openhands: 'OpenHands', 'claude-code': 'Claude Code', 'claude-environment': 'Claude environment', exec: 'Command',
-  'acp/opencode': 'OpenCode', 'acp/goose': 'goose', 'acp/qwen-code': 'Qwen Code',
+  'acp/openhands': 'OpenHands', 'acp/opencode': 'OpenCode', 'acp/goose': 'goose', 'acp/qwen-code': 'Qwen Code',
 });
 
 /**

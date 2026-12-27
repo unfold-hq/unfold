@@ -72,7 +72,7 @@ export type AppConfig = {
   /** `unfold-mcp` served over Streamable HTTP on its own path, from `UNFOLD_MCP_*`; off when absent. */
   mcp?: McpHttpSettings;
   maxConcurrentSessions: number; maxBudgetUsd: number;
-  ploeg?: { url: string; tokenEnv?: string; teams?: string[]; userTeams?: Record<string, string[]>; sharedTeams?: string[]; connects?: string[]; forgeLogins?: Record<string, string>; trackerUrl?: string; demo?: boolean; personTokens?: PersonTokenSettings };
+  ploeg?: { url: string; tokenEnv?: string; teams?: string[]; userTeams?: Record<string, string[]>; sharedTeams?: string[]; connects?: string[]; forgeLogins?: Record<string, string>; trackerUrl?: string; demo?: boolean; personTokens?: PersonTokenSettings; models?: KnownModel[] };
   links?: { gitlab?: { baseUrl: string; clientId?: string; scopes: string[] }; clickup?: { clientId?: string; clientSecret?: string; apiUrl: string; appUrl: string } };
   gatewayPolicy?: { providers?: string[]; regions?: string[] };
   cards?: { backfillPeriods: number; teams: Record<string, { lengthDays: number; anchor: string }>; publishPullRequestComment?: boolean; rules?: CardRuleSettings };
@@ -123,6 +123,8 @@ export type AppConfig = {
 export type ReportTarget = { source: TaskSourceConfig; project: string; acknowledgement?: string };
 /** Where errors and notable failures are reported: a Sentry-protocol DSN, an OTLP/HTTP logs URL, or both, and the environment name reports carry. */
 export type ErrorReportConfig = { sentryDsn?: string; otlpUrl?: string; environment: string };
+/** What people call a gateway model and where it runs. `names` holds the gateway aliases and the names the gateway records for it; `ownHardware` says whether the work stays on hardware of the installation's owner. */
+export type KnownModel = { names: string[]; label: string; runsOn: string; ownHardware: boolean };
 /** Remote MCP servers people connect their own editor to: each an exact URL and the public OAuth client their sign-in uses. Never a token. */
 export type McpServersConfig = { ploeg?: { url: string; clientId: string } };
 /** How long the security audit keeps records, and where its OTLP logs go when export is on. */

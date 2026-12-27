@@ -105,6 +105,7 @@ test('the finished Runs of a period are read page by page until a Run started a 
   const week = await ploeg.runsBetween(ada, now - 168 * hour, now + 1);
   assert.deepEqual([week.runs.length, week.runs[0]!.id, week.runs.at(-1)!.id, week.truncated], [169, '900', '732', false]);
   assert.deepEqual(week.runs.filter(run => run.insteadOf).map(run => [run.id, run.insteadOf]), [['900', 'coding'], ['800', 'coding']]);
+  assert.equal(week.runs.at(-1)!.configuredModel, 'coding');
   assert.deepEqual(asked.map(query => [query.get('state'), query.get('limit')]).at(-1), ['finished', '200']);
   const reads = asked.length;
   const earlier = await ploeg.runsBetween(ada, now - 600 * hour, now - 500 * hour);

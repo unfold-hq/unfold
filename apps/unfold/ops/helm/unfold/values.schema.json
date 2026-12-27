@@ -637,6 +637,33 @@
               "propertyNames": { "title": "user id", "pattern": "^[A-Za-z0-9_-]{1,128}$" },
               "additionalProperties": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$" }
             },
+            "models": {
+              "type": "array",
+              "maxItems": 100,
+              "description": "What people call the models your gateway serves and where they run, so a Run says who does the work. A model that is not listed shows under its gateway name.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "names": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "uniqueItems": true,
+                    "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,255}$" },
+                    "description": "Gateway names of the model: every alias a Team uses, and the name the gateway records for its answers."
+                  },
+                  "label": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Name people know the model by, such as Qwen4 35B." },
+                  "runsOn": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "Machine or company that runs it, such as DGX Spark or Anthropic."
+                  },
+                  "ownHardware": { "type": "boolean", "description": "Whether that machine is yours, so the work does not leave your organisation." }
+                }
+              }
+            },
             "trackerUrl": { "type": "string", "maxLength": 2048, "pattern": "^https?://\\S+$", "description": "Link to the tracker Ploeg dispatches from." },
             "demo": { "const": true, "description": "Shows Ploeg's illustrative demo records; demo mode only." },
             "personTokens": {
