@@ -1,5 +1,5 @@
 import type { Epic, Essence, Fact, Question, Refinement, Story } from './types.ts';
-import { corePoints } from '../../public/core/refine-scope.js';
+import { corePoints, putBack } from '../../public/core/refine-scope.js';
 import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths } from './types.ts';
 
 const text = { type: 'string' } as const;
@@ -434,7 +434,7 @@ export function partsText(parts: Finding[][], most: number): { text: string; lef
 
 /** The essence with its ids, and what is set aside apart from what a person took back. */
 export function essenceText(essence: Essence): string {
-  const kept = essence.setAside.filter(entry => entry.keep);
+  const kept = putBack(essence);
   const dropped = essence.setAside.filter(entry => !entry.keep);
   return [
     `Purpose: ${essence.purpose}`,

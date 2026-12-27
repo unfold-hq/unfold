@@ -2422,7 +2422,7 @@ paths:
       tags: [Tasks]
       operationId: answerRefinementQuestion
       summary: 'Answer a question or leave it for the client'
-      description: 'Stories that rest on it are marked `outdated` when the answer they go by changes.'
+      description: 'Stories that rest on it are marked `outdated` when the answer they go by changes. `checked` says that no Story is missing for an answer that no Story goes by.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -2431,7 +2431,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [state], properties: { state: { type: string, enum: [open, answered, assumed, for_client] }, answer: { type: string, maxLength: 2000 } } }
+            schema: { type: object, anyOf: [{ required: [state] }, { required: [checked] }], properties: { state: { type: string, enum: [open, answered, assumed, for_client] }, answer: { type: string, maxLength: 2000 }, checked: { type: boolean, const: true } } }
       responses:
         '200':
           description: 'Answer a question or leave it for the client'
@@ -2442,6 +2442,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
@@ -2453,7 +2454,7 @@ paths:
       tags: [Tasks]
       operationId: keepRefinementEntry
       summary: 'Put something back into the first version'
-      description: 'Or leave it out again.'
+      description: 'Or leave it out. The entry is what was set aside, or a screen or hidden work that is in no Story.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -12499,6 +12500,7 @@ components:
         dependsOn: { type: array, items: { type: string } }
         evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }
         heldBy: { type: string, description: 'The question whose answer leaves this Story out of the first version. It is gone once somebody brings the Story back.' }
+        leftOutBy: { type: string, description: 'Who left this Story out. It is gone once somebody brings the Story back.' }
         check: { type: object, description: 'What a checker made of this Story next to what the client said. It is absent when nothing was checked, and gone once the model writes the Story again.', required: [failed, changed], properties: { failed: { type: boolean, description: 'The check did not work, so the Story stands as it was written.' }, changed: { type: array, items: { type: object, required: [was, now, because], properties: { was: { type: string }, now: { type: string }, because: { type: string } } } } } }
         fills: { type: array, description: 'Data this Story lets somebody fill in, because another Story counts on it and none did.', items: { type: object, required: [what, usedBy], properties: { what: { type: string }, usedBy: { type: string } } } }
         state: { type: string, enum: [proposed, approved, left_out] }
@@ -12524,6 +12526,7 @@ components:
         state: { type: string, enum: [open, answered, assumed, for_client] }
         answer: { type: string }
         answeredBy: { type: string }
+        checkedBy: { type: string, description: 'Who found that no Story is missing for an answer that no Story goes by.' }
     RefinementEssence:
       type: object
       description: 'What the prototype is for. `hidden` is work no screen shows and `setAside` what the first version can do without.'
@@ -12534,7 +12537,7 @@ components:
         core: { type: array, items: { type: string } }
         screens: { type: array, items: { type: object, required: [id, name, does, evidence], properties: { id: { type: string }, name: { type: string }, does: { type: string }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } } } } }
         hidden: { type: array, items: { type: object, required: [id, what, why, evidence], properties: { id: { type: string }, what: { type: string }, why: { type: string }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } } } } }
-        setAside: { type: array, items: { type: object, required: [id, what, why, evidence, keep], properties: { id: { type: string }, what: { type: string }, screen: { type: string, description: 'The screen that goes as a whole. Empty when only a part goes, absent when it was read before Unfold asked for this.' }, why: { type: string }, instead: { type: string, description: 'What the first version does do on this point. Absent when the material does not say.' }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }, keep: { type: boolean } } } }
+        setAside: { type: array, items: { type: object, required: [id, what, why, evidence, keep], properties: { id: { type: string }, what: { type: string }, screen: { type: string, description: 'The screen that goes as a whole. Empty when only a part goes, absent when it was read before Unfold asked for this.' }, point: { type: string, description: 'The screen or hidden work a person left out with this. Absent when it was set aside while reading.' }, why: { type: string }, instead: { type: string, description: 'What the first version does do on this point. Absent when the material does not say.' }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }, keep: { type: boolean } } } }
     RefinementHeard:
       type: object
       description: 'What the client said about time and money. The amounts are what the client named, for `worth` per year, and null when they named none.'
@@ -12670,7 +12673,7 @@ components:
     StorySheet:
       type: object
       description: 'The approved Stories in build order. A `tentative` Story waits for an answer that may change what is built.'
-      required: [refinement, essence, epics, stories, questions, heard, waiting, wishes]
+      required: [refinement, essence, epics, stories, questions, heard, waiting, wishes, leftOut, missing, unplaced]
       properties:
         refinement: { type: object, required: [id, name, client, language, projectId, updatedAt], properties: { id: { type: string }, name: { type: string }, client: { type: string }, language: { type: string }, projectId: { type: string }, updatedAt: { type: string } } }
         essence: { anyOf: [{ $ref: '#/components/schemas/RefinementEssence' }, { type: 'null' }] }
@@ -12679,6 +12682,9 @@ components:
         questions: { type: array, items: { $ref: '#/components/schemas/RefinementQuestion' } }
         heard: { type: array, items: { $ref: '#/components/schemas/RefinementHeard' } }
         waiting: { type: integer }
+        leftOut: { type: array, description: 'The Stories that a person or an answer left out. `why` is what that answer says, or empty.', items: { type: object, required: [id, title, kind, worth, covers, assumes, epic, why], properties: { id: { type: string }, title: { type: string }, kind: { type: string }, worth: { type: string }, covers: { type: array, items: { type: string } }, assumes: { type: array, items: { type: string } }, epic: { type: object, required: [id, title, outcome], properties: { id: { type: string }, title: { type: string }, outcome: { type: string } } }, why: { type: string } } } }
+        missing: { type: array, description: 'What of the prototype is in no Story while nobody left it out.', items: { type: object, required: [id, what], properties: { id: { type: string }, what: { type: string } } } }
+        unplaced: { type: array, description: 'The questions that no Story goes by while nobody looked whether one is missing.', items: { type: string } }
         wishes: { type: array, description: 'Worked out and not in the scope.', items: { type: object, required: [id, title, state, why, epic, stories, changes], properties: { id: { type: string }, title: { type: string }, state: { type: string, enum: [open, later] }, why: { type: string, description: 'Why it was set aside, or empty.' }, epic: { type: object, required: [id, title, outcome], properties: { id: { type: string }, title: { type: string }, outcome: { type: string } } }, stories: { type: array, items: { allOf: [{ $ref: '#/components/schemas/RefinementStory' }, { type: object, required: [tentative, openQuestions], properties: { tentative: { type: boolean }, openQuestions: { type: array, items: { type: string } } } }] } }, changes: { type: array, items: { type: object, required: [storyId, check], properties: { storyId: { type: string }, check: { type: string } } } } } } }
     EstimateView:
       type: object
@@ -12719,7 +12725,7 @@ components:
             open: { type: array, items: { type: object } }
             assumed: { type: array, items: { type: object } }
             excludes: { type: array, items: { type: string } }
-            attention: { type: array, items: { type: object, required: [code], properties: { code: { enum: [answer_changed, approve_again, stories_waiting, every_story_open, mostly_groundwork, hours_not_confirmed, hours_outdated, criteria_disagree, cut_finer, over_budget, after_deadline, earlier_date, outside_system, needs_dropped_story] } } } }
+            attention: { type: array, items: { type: object, required: [code], properties: { code: { enum: [answer_changed, approve_again, stories_waiting, in_no_story, answer_in_no_story, proposals_open, every_story_open, mostly_groundwork, hours_not_confirmed, hours_outdated, criteria_disagree, cut_finer, over_budget, after_deadline, earlier_date, outside_system, needs_dropped_story] } } } }
     ProjectOutcome:
       type: object
       required: [project, links, problem]

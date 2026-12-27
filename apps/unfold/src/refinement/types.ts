@@ -14,8 +14,8 @@ export type Fact = { id: string; says: string; kind: FactKind; evidence: Evidenc
 
 /** A screen of the prototype, or another part a person can point at. */
 export type EssenceScreen = { id: string; name: string; does: string; evidence: Evidence[] };
-/** Something the prototype shows that the first version can do without, and why. `instead` says what the first version does do on this point, when what stays in it says so. A person may put it back, and `chosenBy` is who last chose. `keptBy` names the question whose answer asks for it after all, for as long as nobody chose. */
-export type SetAside = { id: string; what: string; screen?: string; why: string; instead?: string; evidence: Evidence[]; keep: boolean; keptBy?: string; chosenBy?: string };
+/** Something the prototype shows that the first version can do without, and why. `instead` says what the first version does do on this point, when what stays in it says so. A person may put it back, and `chosenBy` is who last chose. `keptBy` names the question whose answer asks for it after all, for as long as nobody chose. When a person left out a whole screen or a piece of hidden work, `point` names it. */
+export type SetAside = { id: string; what: string; screen?: string; point?: string; why: string; instead?: string; evidence: Evidence[]; keep: boolean; keptBy?: string; chosenBy?: string };
 /** Something the product needs that no screen shows, such as an integration, mail, rights or an import. */
 export type HiddenWork = { id: string; what: string; why: string; evidence: Evidence[] };
 /** The prototype reduced to what it is for. `core` holds the few things without which it is worth nothing. Of the people, `name` is their part in the work and `who` holds the names of those the material mentions with it. */
@@ -23,8 +23,8 @@ export type Essence = { purpose: string; people: { name: string; who?: string[];
 
 /** How a question ended: still open, answered by a person, settled on the proposed answer, or left for the client. */
 export type QuestionState = 'open' | 'answered' | 'assumed' | 'for_client';
-/** One thing the material does not say. `proposal` is the answer the stories use until a person gives another. */
-export type Question = { id: string; ask: string; why: string; proposal: string; options: string[]; weight: 'high' | 'normal'; evidence: Evidence[]; state: QuestionState; answer: string; answeredBy: string };
+/** One thing the material does not say. `proposal` is the answer the stories use until a person gives another. `checkedBy` is who found that no Story is missing for an answer that no Story goes by. */
+export type Question = { id: string; ask: string; why: string; proposal: string; options: string[]; weight: 'high' | 'normal'; evidence: Evidence[]; state: QuestionState; answer: string; answeredBy: string; checkedBy?: string };
 
 /** The kinds of work a Story can be, in the terms an estimate is calibrated on. */
 export const storyKinds = ['foundation', 'connection', 'sync', 'crud', 'logic', 'dashboard', 'external-write', 'infrastructure', 'research', 'engine'] as const;
@@ -53,7 +53,7 @@ export type StoryCheck = { failed: boolean; changed: { was: string; now: string;
  * One piece of work the client would recognise: a proposed Work Item. `version` rises with every change to what it says,
  * so an estimate can tell which text it was made for. `assumes` names the questions its text depends on, `covers` the
  * screens and the hidden work it delivers, `outdated` that one of those questions got another answer since, `fills` the data it lets somebody fill in because the Story `usedBy` counts on it and no other did, and `workItemId` the Work Item it became.
- * `heldBy` names the question whose answer leaves a Story out of the first version, for as long as nobody decided otherwise.
+ * `heldBy` names the question whose answer leaves a Story out of the first version, for as long as nobody decided otherwise, and `leftOutBy` the person who left it out.
  * `lastApproved` is the text a person approved before it was written again, or null for a Story that came out of splitting one, until somebody decides on it.
  */
 export type Story = {
@@ -63,6 +63,7 @@ export type Story = {
   fills?: { what: string; usedBy: string }[];
   lastApproved?: ApprovedText | null;
   heldBy?: string;
+  leftOutBy?: string;
   check?: StoryCheck;
   state: StoryState; version: number; outdated: boolean; written: boolean; changedBy: string; approvedBy: string; workItemId: string;
 };
@@ -118,10 +119,13 @@ export type Refinement = {
 export type SheetStory = Story & { tentative: boolean; openQuestions: string[] };
 /** A wish that is worked out and not in the scope, as an estimate reads it. `why` says why it was set aside, when it was. */
 export type SheetWish = Pick<Wish, 'id' | 'title' | 'state' | 'changes' | 'asideId'> & { why: string; epic: Epic; stories: SheetStory[] };
-/** What an estimate reads: the approved Stories in build order with their Epics, and the answers they stand on. `waiting` counts the Stories nobody approved or left out yet. */
+/** A Story that a person or an answer left out, so that the client hears it is not in there. `why` is what that answer says. */
+export type LeftOut = Pick<Story, 'id' | 'title' | 'kind' | 'worth' | 'covers' | 'assumes'> & { epic: Epic; why: string };
+/** What an estimate reads: the approved Stories in build order with their Epics, and the answers they stand on. `waiting` counts the Stories nobody approved or left out yet, `missing` names what of the prototype is in no Story while nobody left it out, and `unplaced` the questions no Story goes by while nobody looked at them. */
 export type StorySheet = {
   refinement: Pick<Refinement, 'id' | 'name' | 'client' | 'language' | 'projectId' | 'updatedAt'>;
   essence: Essence | null; epics: Epic[]; stories: SheetStory[]; questions: Question[]; heard: Heard[]; waiting: number; wishes: SheetWish[];
+  leftOut: LeftOut[]; missing: { id: string; what: string }[]; unplaced: string[];
 };
 /** A model a person can choose to read with, and where the material goes then. */
 export type Reader = { name: string; goesTo: string };

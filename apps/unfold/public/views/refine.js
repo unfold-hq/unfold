@@ -412,7 +412,7 @@ function editStory({ dataset: { id } }) {
   sheet(storyForm(view.refinement, story));
   view.editing = story;
 }
-const addStory = ({ dataset: { epic, covers } }) => sheet(storyForm(view.refinement, null, epic ?? view.refinement.epics[0]?.id, covers ? [covers] : []));
+const addStory = ({ dataset: { epic, covers, answer } }) => sheet(storyForm(view.refinement, null, epic ?? view.refinement.epics[0]?.id, covers ? [covers] : [], answer ? [answer] : []));
 function editEpic({ dataset: { id } }) {
   const epic = view.refinement.epics.find(entry => entry.id === id);
   sheet(epicForm(epic));
@@ -420,7 +420,7 @@ function editEpic({ dataset: { id } }) {
 }
 
 async function saveSheet(form, request) {
-  try { await change(request); form.closest('dialog')?.close(); }
+  try { await changeWithAmount(request); form.closest('dialog')?.close(); }
   catch (error) { const failure = $('#refine-form-failure'); if (failure) failure.innerHTML = callout({ tone: 'danger', title: 'Not saved', body: `<p>${escape(error.message)}</p>` }); }
 }
 async function saveStory(_, form) {
@@ -613,10 +613,11 @@ export default {
     'refine-stop': () => change(post(address(view.id, '/stop'))),
     'refine-settle': settle,
     'refine-change-answer': changeAnswer,
-    'refine-assume': ({ dataset: { light } }) => change(post(address(view.id, '/assume'), light ? { weight: 'normal' } : {})),
+    'refine-assume': ({ dataset: { light } }) => changeWithAmount(post(address(view.id, '/assume'), light ? { weight: 'normal' } : {})),
+    'refine-checked': ({ dataset: { id } }) => changeWithAmount(post(address(view.id, `/questions/${id}`), { checked: true })),
     'refine-epics': foldEpics,
     'refine-go': goTo,
-    'refine-keep': ({ dataset: { id, keep } }) => change(post(address(view.id, `/aside/${id}`), { keep: Boolean(keep) })),
+    'refine-keep': ({ dataset: { id, keep } }) => changeWithAmount(post(address(view.id, `/aside/${id}`), { keep: Boolean(keep) })),
     'refine-wish-aside': ({ dataset: { id } }) => workOutWish('/wishes', { asideId: id }),
     'refine-wish-open': openWish,
     'refine-wish-again': ({ dataset: { id } }) => workOutWish(`/wishes/${id}/answer`, {}),

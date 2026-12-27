@@ -38,25 +38,39 @@ const sharesWord = (one, other) => { const starts = text => wordsOf(text).filter
 /** Whether something set aside takes this whole screen along. The screen the model named decides, as long as what is set aside is about it; without one the words do, as in what was read before models named it. */
 export const takesScreen = (aside, name) => aside.screen === undefined ? isScreen(aside.what, name) : wordsOf(aside.what).join(' ') === wordsOf(name).join(' ') || namesScreen(aside.what, name) || (alike(aside.screen, name) >= 0.6 && (saysAll(aside.what, name) || sharesWord(aside.what, name)));
 
+/** What was set aside while reading and a person put back. A screen or hidden work that a person left out and put back is itself again.
+ * @returns {{ id: string, what: string }[]} */
+export const putBack = essence => (essence?.setAside ?? []).filter(entry => entry.keep && !entry.point);
+
 /** Everything in the essence a Story has to deliver: the screens and the hidden work that are not set aside, and what a person put back. */
 export function pointsToDeliver(essence) {
   if (!essence) return [];
-  const aside = essence.setAside.filter(entry => !entry.keep);
-  const screens = essence.screens.filter(({ name }) => !aside.some(entry => takesScreen(entry, name))).map(({ id, name }) => ({ id, what: name }));
-  const hidden = essence.hidden.filter(({ what }) => !aside.some(entry => isScreen(entry.what, what))).map(({ id, what }) => ({ id, what }));
-  return [...screens, ...hidden, ...essence.setAside.filter(entry => entry.keep).map(({ id, what }) => ({ id, what }))];
+  const aside = essence.setAside.filter(entry => !entry.keep), leftOut = new Set(aside.map(({ point }) => point)), read = aside.filter(({ point }) => !point);
+  const screens = essence.screens.filter(({ id, name }) => !leftOut.has(id) && !read.some(entry => takesScreen(entry, name))).map(({ id, name }) => ({ id, what: name }));
+  const hidden = essence.hidden.filter(({ id, what }) => !leftOut.has(id) && !read.some(entry => isScreen(entry.what, what))).map(({ id, what }) => ({ id, what }));
+  return [...screens, ...hidden, ...putBack(essence).map(({ id, what }) => ({ id, what }))];
 }
 
 /** The things without which the product is worth nothing, by an id a Story can name.
  * @returns {{ id: string, what: string }[]} */
 export const corePoints = essence => (essence?.core ?? []).map((what, index) => ({ id: `c-${index + 1}`, what }));
 
-/** What has to be delivered and is in no Story of the scope. The core counts when the Stories were made to name it (`traced`). What an answer leaves out of the first version is no gap, unless it is the core. */
+/** Whether a person or an answer left a Story out, and not the model because it is about something that was set aside. */
+export const leftOutOnPurpose = story => story.state === 'left_out' && Boolean(story.heldBy || story.leftOutBy);
+
+/** What has to be delivered and is in no Story of the scope. The core counts when the Stories were made to name it (`traced`). What a person or an answer leaves out of the first version is no gap, unless it is the core. */
 export function gaps({ essence, stories, traced = false }) {
   if (!stories.length) return [];
   const covered = new Set(stories.filter(story => story.state !== 'left_out').flatMap(story => story.covers));
-  const held = new Set(stories.filter(story => story.heldBy).flatMap(story => story.covers));
+  const held = new Set(stories.filter(leftOutOnPurpose).flatMap(story => story.covers));
   return [...traced ? corePoints(essence).filter(entry => !covered.has(entry.id)) : [], ...pointsToDeliver(essence).filter(entry => !covered.has(entry.id) && !held.has(entry.id))];
+}
+
+/** The questions that no Story goes by, once all Stories are written. One whose answer left a Story out did its work, and one that somebody looked at (`checkedBy`) asks for no Story. */
+export function unplaced({ questions, stories }) {
+  if (!stories.length || stories.some(story => !story.written && story.state !== 'left_out')) return [];
+  const placed = new Set(stories.flatMap(story => [...story.assumes, story.heldBy]));
+  return questions.filter(({ id, checkedBy }) => !checkedBy && !placed.has(id));
 }
 
 const loose = text => text.toLowerCase().replace(/\s+/g, ' ');

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { alike, asideExactly, asideOf, corePoints, gaps, takesScreen, pointsToDeliver, quotePlace, within } from '../../public/core/refine-scope.js';
+import { alike, asideExactly, asideOf, corePoints, gaps, takesScreen, pointsToDeliver, putBack, quotePlace, within } from '../../public/core/refine-scope.js';
 import { foreignTo, proseIn, spotsIn, type Spot } from './letters.ts';
 import { isWrongAddress, pagePaths } from './pages.ts';
 import { pdfText } from './pdf.ts';
@@ -412,7 +412,7 @@ function heardOf(value: Json, sources: Sources): Heard[] {
 type Known = { covers: Set<string>; questions: Set<string>; stories: Set<string>; titles: Map<string, string> };
 const titlesIn = ({ stories, epics }: Pick<Refinement, 'stories' | 'epics'>) => new Map([...stories, ...epics].map(({ id, title }) => [id, title]));
 const known = (refinement: Refinement): Known => ({
-  covers: new Set([...corePoints(refinement.essence), ...(refinement.essence?.screens ?? []), ...(refinement.essence?.hidden ?? []), ...(refinement.essence?.setAside.filter(entry => entry.keep) ?? [])].map(entry => entry.id)),
+  covers: new Set([...corePoints(refinement.essence), ...(refinement.essence?.screens ?? []), ...(refinement.essence?.hidden ?? []), ...putBack(refinement.essence)].map(entry => entry.id)),
   questions: new Set(refinement.questions.map(question => question.id)), stories: new Set(refinement.stories.map(story => story.id)), titles: titlesIn(refinement),
 });
 
@@ -1306,6 +1306,8 @@ export class Refiner {
     const to: Known = { covers: new Set(point ? [point.id] : []), questions: new Set(refinement.questions.map(question => question.id)), stories: new Set([...active, ...named].map(({ id }) => id)), titles: titlesIn(refinement) };
     const stories = named.map(({ entry, id }) => ({ id, body: storyBody(entry, id, to, sources) })).filter(({ body }) => body.title && body.want && body.acceptance.length);
     if (point && stories.length && !stories.some(({ body }) => body.covers.length)) stories[0].body.covers = [point.id];
+    const leftOut = point?.point;
+    if (leftOut) for (const { body } of stories) body.covers = body.covers.map(() => leftOut);
     const inScope = (id: unknown): id is string => active.some(story => story.id === id);
     const already = stories.length ? [] : texts(value.already, 10, 20).filter(inScope);
     const question = stories.length || already.length ? '' : words(value.question);

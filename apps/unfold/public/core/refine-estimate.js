@@ -2,6 +2,7 @@ import { escape } from './dom.js';
 import { decimal, listed, plural } from './format.js';
 import { contractNote } from './refine-contract.js';
 import { answerChoices } from './refine-question.js';
+import { answerCards, answersInNoStory, gapList, looseAnswers } from './refine-gaps.js';
 import { amount, hoursText } from './refine-money.js';
 import { inAmount } from './refine-scope.js';
 import { clientSide } from './refine-proposal.js';
@@ -26,7 +27,7 @@ const namesShown = 3;
 function attentionText(entry, titles) {
   const names = ids => listed([...ids.slice(0, namesShown).map(id => `“${titles.get(id) ?? id}”`), ...(ids.length > namesShown ? [`${ids.length - namesShown} more`] : [])]);
   return {
-    stories_waiting: () => `${plural(entry.count, 'story is', 'stories are')} not approved yet, so they are not in the amount.`,
+    stories_waiting: () => `${plural(entry.count, 'story is', 'stories are')} not approved yet, so ${entry.count === 1 ? 'it is' : 'they are'} not in the amount.`,
     hours_not_confirmed: () => `Nobody confirmed the hours of ${entry.count} of ${plural(entry.of, 'story', 'stories')}. They come from comparable work.`,
     hours_outdated: () => `The text of ${names(entry.storyIds)} changed since somebody gave hours, so those no longer count.`,
     criteria_disagree: () => `The number of checks does not fit the hours of ${names(entry.storyIds)}. Look at ${entry.storyIds.length === 1 ? 'it' : 'them'} again.`,
@@ -178,6 +179,17 @@ export function settledStory({ version, acceptance }, data) {
   return { version, clarity: 'clear', acceptance: [...acceptance.filter((_, at) => holds.has(String(at))), ...agreed] };
 }
 
+/** What of the prototype is in no Story, to add or to leave out. What is left out, the client reads. */
+const missingStep = ({ points }, refinement) => [`<div class="estimate-changed"><p>${plural(points.length, 'point')} of the prototype ${points.length === 1 ? 'is' : 'are'} in no story.</p>${gapList(points, refinement, true)}</div>`, 'Not in the amount'];
+
+const unplacedStep = (questions, refinement) => [`<div class="estimate-changed"><p>${answersInNoStory(questions.length)}.</p>${looseAnswers(questions, refinement, true)}</div>`, 'Maybe not in the amount'];
+
+/** The smaller questions nobody settled. The Stories go by the proposals, so agreeing with those is enough. */
+function proposalsStep(questions, refinement) {
+  const one = questions.length === 1;
+  return [`<div class="estimate-changed"><p>${plural(questions.length, 'smaller question is', 'smaller questions are')} still open. The stories go by our ${one ? 'proposal' : 'proposals'}.</p>${answerCards(questions, refinement)}${button({ label: one ? 'Agree with the proposal' : `Agree with the ${questions.length} proposals`, size: 'sm', icon: 'check', action: 'refine-assume', data: { light: '1' } })}</div>`, 'No change in the amount'];
+}
+
 /** What to leave for later to stay within the client's budget: whole parts by their name, and otherwise the Stories. */
 function fitStep({ amountCents, fit }, { stories, epics }, dropped, said) {
   if (!fit.storyIds.length) return [`Nothing can be left for later: the goal cannot do without any of this, and it costs more than ${amount(amountCents)}.`, ''];
@@ -194,12 +206,14 @@ function firstSteps({ attention, readiness: { say, findOut }, narrows: { questio
   const { language, questions: asked, stories } = refinement;
   const said = text => `<span lang="${escape(language)}">${escape(text)}</span>`, title = id => `“${said(titles.get(id) ?? id)}”`;
   const lowers = ({ byCents, byWeeks }) => byCents > 0 ? `${amount(byCents)}${byWeeks > 0 ? ` and ${plural(byWeeks, 'week')}` : ''} less` : 'No change in the amount yet';
-  const behind = attention.find(entry => entry.code === 'answer_changed'), again = attention.find(entry => entry.code === 'approve_again');
-  const known = budget && safe && safe.amountCents > budget.amountCents, notes = attention.filter(entry => entry !== behind && entry !== again && !forDeveloper.includes(entry.code) && entry.code !== 'after_deadline' && !(known && entry.code === 'over_budget'));
+  const [behind, again, missing, unplaced, proposals] = ['answer_changed', 'approve_again', 'in_no_story', 'answer_in_no_story', 'proposals_open'].map(code => attention.find(entry => entry.code === code));
+  const named = ({ questionIds }) => asked.filter(({ id }) => questionIds.includes(id));
+  const known = budget && safe && safe.amountCents > budget.amountCents, notes = attention.filter(entry => ![behind, again, missing, unplaced, proposals].includes(entry) && !forDeveloper.includes(entry.code) && entry.code !== 'after_deadline' && !(known && entry.code === 'over_budget'));
   const answersFit = fitsOnceAnswered({ budget, narrows: { answeredCents } });
   const steps = [
-    ...(behind ? [behindStep(behind, title, refinement)] : []), ...(again ? [againStep(again, refinement, open)] : []),
+    ...(behind ? [behindStep(behind, title, refinement)] : []), ...(again ? [againStep(again, refinement, open)] : []), ...(missing ? [missingStep(missing, refinement)] : []), ...(unplaced ? [unplacedStep(named(unplaced), refinement)] : []),
     ...questions.map(entry => questionStep(entry, asked.find(question => question.id === entry.questionId), { open, language, effect: lowers(entry) })),
+    ...(proposals ? [proposalsStep(named(proposals), refinement)] : []),
     ...(budget?.fit && !answersFit ? [fitStep(budget, refinement, dropped, said)] : []),
     ...notes.map(entry => [escape(attentionText(entry, titles)), '']),
     ...findOut.map(({ kind, storyId, amountCents }) => [kind === 'unclear' ? unclearStep(stories.find(story => story.id === storyId), title(storyId), { open, language }) : `Try ${title(storyId)} in a short test, because you finished little of this kind.`, `Now counted as ${amount(amountCents)}`]),

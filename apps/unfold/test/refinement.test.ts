@@ -12,9 +12,10 @@ import { foreignTo, spotsIn } from '../src/refinement/letters.ts';
 import { goesRound, loggedReason, StructuredModel, type StructuredAnswer, repeatsItself } from '../src/refinement/model.ts';
 import { RefinementDesk } from '../src/refinement/desk.ts';
 import { RefinementStore } from '../src/refinement/store.ts';
+import { sheetOf } from '../src/refinement/sheet.ts';
 import type { Refinement, Story, StorySheet } from '../src/refinement/types.ts';
 import type { AppConfig, User } from '../src/types.ts';
-import { corrected, differences, materialPage, packFiles, questionsPage, storiesMarkdown, storiesPage, workNote } from '../public/core/refine.js';
+import { corrected, differences, materialPage, packFiles, questionsPage, storiesMarkdown, storiesPage, storyForm, workNote } from '../public/core/refine.js';
 import { comparePage, onlyIn } from '../public/core/refine-compare.js';
 import { refinerSettings } from '../src/config.ts';
 import { knownSecrets } from '../src/redaction.ts';
@@ -193,7 +194,7 @@ test('a reading that a restart cut off goes on by itself and asks only about the
   model.answers.lines = asked => asked.text.includes('second.txt') ? new Promise(() => {}) : lines(asked);
   const cut = async (desk: RefinementDesk, end: () => unknown) => {
     desk.read(user, id);
-    while (store.get(id)!.work?.done !== 1) await new Promise(resolve => setTimeout(resolve, 10));
+    while (store.get(id)!.work?.done !== 1 || !model.asked.some(({ name, text }) => name === 'lines' && text.includes('second.txt'))) await new Promise(resolve => setTimeout(resolve, 10));
     await end();
     await desk.settled(id);
     model.asked.length = 0;
@@ -467,6 +468,54 @@ test('what no Story delivers gets a place, and what still has none is shown', as
   assert.match(model.asked.find(entry => entry.name === 'stories')!.text, /st-1 Visits: list of today\. It delivers: Visits; Hours to the ledger; Work without a connection/);
 });
 
+test('what of the prototype is in no Story is for a person to add or to leave out, and nothing is left out without a word', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, hidden: ['Hours to the ledger', 'Hours to the payroll'].map(what => ({ what, why: 'It was said', evidence: [] })) });
+  model.answers.outline = () => ({ epics: [{ title: 'Planning', outcome: 'A planner runs the day', stories: [{ title: 'Visits: list of today', kind: 'crud', worth: 'must', covers: ['s-1'], files: [] }, { title: 'Ledger: hours every night', kind: 'crud', worth: 'should', covers: ['h-1'], files: [] }] }] });
+  model.answers.placing = () => ({ points: [] });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  await call('POST', `/${id}/write`, {});
+  await rested(id);
+  const sheet = async () => (await call('GET', `/${id}/sheet`)).body as StorySheet, missing = async () => (await sheet()).missing.map(point => point.id);
+  const aside = async (entry: string, keep: boolean) => (await call('POST', `/${id}/aside/${entry}`, { keep })).body.refinement as Refinement;
+  assert.deepEqual(await missing(), ['c-1', 'h-2']);
+  assert.equal((await call('POST', `/${id}/aside/c-1`, { keep: false })).status, 404, 'the goal cannot do without the core');
+  assert.equal((await call('POST', `/${id}/aside/s-1`, { keep: false })).status, 404, 'a Story delivers this');
+
+  const out = await aside('h-2', false);
+  assert.deepEqual(out.essence!.setAside.at(-1), { id: 'x-2', point: 'h-2', what: 'Hours to the payroll', why: '', evidence: [], keep: false, chosenBy: 'po' });
+  assert.deepEqual(await missing(), ['c-1']);
+  const back = await aside('x-2', true);
+  assert.deepEqual([back.essence!.setAside.length, pointsToDeliver(back.essence).map(point => point.id)], [2, ['s-1', 'h-1', 'h-2']], 'it is itself again, once');
+  assert.deepEqual([(await aside('h-2', false)).essence!.setAside.length, await missing()], [2, ['c-1']]);
+  const page = storiesPage({ refinement: await rested(id), mayEdit: true, mayStart: true, open: new Set(), filter: 'all' });
+  assert.match(page, /1 point of the prototype is in no story/);
+  assert.doesNotMatch(page, /Leave it out/);
+
+  await call('POST', `/${id}/decide`, { stories: ['st-2'], state: 'left_out' });
+  assert.deepEqual([await missing(), (await sheet()).leftOut.map(({ title, epic, why }) => [title, epic.title, why])], [['c-1'], [['Ledger: hours every night', 'Planning', '']]], 'what a person left out was not forgotten');
+  assert.deepEqual((await call('POST', `/${id}/decide`, { stories: ['st-2'], state: 'proposed' })).body.refinement.stories[1].leftOutBy, undefined);
+  assert.deepEqual((await sheet()).leftOut, []);
+
+  await call('POST', `/${id}/wishes`, { asideId: 'x-2' });
+  await rested(id);
+  const taken = (await call('POST', `/${id}/wishes/w-1`, { state: 'taken' })).body.refinement as Refinement;
+  assert.deepEqual([taken.stories.at(-2)!.covers, gaps(taken).map(point => point.id)], [['h-2'], ['c-1']], 'a wish about it delivers the point itself');
+});
+
+test('a Story that was the same work twice, or about something set aside, is not named as left out', async t => {
+  const { operator: { call }, id, app } = await written(t);
+  await call('POST', `/${id}/decide`, { stories: ['st-2'], state: 'left_out' });
+  const store = new RefinementStore(app.app.store.db), named = (change: Partial<Refinement>) => sheetOf({ ...store.get(id)!, ...change }).leftOut.map(story => story.title);
+  const twice = { id: 'cl-1', kind: 'same_work', stories: [{ id: 'st-1', version: 1, words: '' }, { id: 'st-2', version: 1, words: '' }], because: '', change: 'st-2', proposal: '' } as const;
+  const { essence, epics } = store.get(id)!;
+  assert.deepEqual([named({}), named({ clashes: [{ ...twice, stories: [...twice.stories] }] })], [['Ledger: hours every night'], []]);
+  assert.deepEqual(named({ essence: { ...essence!, setAside: [{ id: 'x-1', what: 'Ledger', why: '', evidence: [], keep: false }] }, epics }), []);
+});
+
 test('work on what was set aside is left out in sight until a person brings it back', async t => {
   const { operator: { call, drop, rested }, model } = await agency(t);
   model.answers.essence = async asked => { const essence = await plannerAnswers.essence(asked) as { screens: object[] }; return { ...essence, screens: [...essence.screens, { name: 'Weather', does: 'Shows rain', evidence: [] }] }; };
@@ -510,6 +559,7 @@ test('work that an open question leaves out of the first version stays out of th
   const answered = (await call('POST', `/${id}/questions/q-1`, { state: 'answered', answer: 'Do it at once' })).body.refinement as Refinement;
   assert.equal(answered.stories[1].state, 'left_out', 'an answer never moves a Story by itself');
   assert.match(page(answered), /This answer changed after the work was divided/);
+  assert.deepEqual(((await call('GET', `/${id}/sheet`)).body as StorySheet).leftOut.map(({ title, why }) => [title, why]), [['Ledger: hours every night', 'Do it at once']]);
 
   const back = (await call('POST', `/${id}/decide`, { stories: ['st-2'], state: 'proposed' })).body.refinement as Refinement;
   assert.deepEqual([back.stories[1].state, back.stories[1].heldBy, back.stories[1].outdated], ['proposed', undefined, false]);
@@ -754,6 +804,31 @@ test('a written Story with too many checks is split, and every check stands in o
   assert.deepEqual((await rested(id)).stories.map(({ acceptance }) => acceptance.length), [12, 2], 'one part is no split');
 });
 
+test('a rewritten Story keeps the points and answers it held, unless a remark took them out', async t => {
+  const { model, operator: { call, rested }, id } = await written(t);
+  const text = (title: string, covers: string[] = [], assumes: string[] = []) => ({ title, role: 'planner', want: 'to see every visit of today', soThat: '', value: { outcome: '', basis: 'assumed' }, kind: 'crud', worth: 'must', clarity: 'clear', size: 'normal', acceptance: ['The list shows today'], outOfScope: [], systems: [], evidence: [], covers, assumes, dependsOn: [] });
+  const rewritten = async (path: string, stories: object[], body: object = {}) => {
+    model.answers.revision = () => ({ stories });
+    assert.equal((await call('POST', `/${id}/${path}`, body)).status, 202);
+    const refinement = await rested(id);
+    assert.equal(refinement.failure, null);
+    return refinement;
+  };
+  const holds = ({ stories }: Refinement) => stories.map(({ id, covers, assumes }) => [id, covers, assumes]);
+  const places = [{ path: 'src/pages/Visits.tsx', quote: 'All visits of today' }];
+
+  const split = await rewritten('stories/st-1/revise', [text('Visits: list'), text('Visits: filter', ['s-1'])], { remark: 'Make the filter a Story of its own' });
+  assert.deepEqual(holds(split), [['st-1', ['c-1'], ['q-1']], ['st-3', ['s-1'], []], ['st-2', ['h-1'], ['q-1']]], 'what no part names stays with the first');
+  assert.deepEqual(split.stories.slice(0, 2).map(({ evidence }) => evidence), [places, places], 'a part without places of its own keeps those of the Story');
+  assert.deepEqual(gaps(split), []);
+
+  await call('PATCH', `/${id}/stories/st-2`, { assumes: ['q-1', 'q-2'] });
+  assert.deepEqual(holds(await rewritten('stories/st-2/revise', [text('Ledger: hours at night')], { remark: 'Say when it runs' })).at(-1), ['st-2', ['h-1'], ['q-1', 'q-2']], 'a text that names nothing took nothing out');
+  await call('POST', `/${id}/questions/q-2`, { state: 'answered', answer: 'Only the lead' });
+  assert.deepEqual(holds(await rewritten('refresh', [text('Ledger: hours at night', ['h-1'], ['q-1'])])).at(-1), ['st-2', ['h-1'], ['q-1', 'q-2']], 'a Story goes by the answer it was brought up to date with');
+  assert.deepEqual(holds(await rewritten('stories/st-2/revise', [text('Ledger: hours at night', ['h-1'], ['q-1'])], { remark: 'Everybody may do this' })).at(-1), ['st-2', ['h-1'], ['q-1']], 'a remark can take an answer out');
+});
+
 test('two Stories that do not go together are shown to a person, who changes one or leaves both', async t => {
   const checker = await modelStandIn();
   t.after(() => checker.close());
@@ -959,6 +1034,40 @@ test('a person agrees with the smaller proposals at once and the heavy question 
   assert.equal((await call('POST', `/${id}/assume`, { weight: 'light' })).status, 400);
   const { refinement } = (await call('POST', `/${id}/assume`, { weight: 'normal' })).body as { refinement: Refinement };
   assert.deepEqual(refinement.questions.map(({ weight, state }) => [weight, state]), [['high', 'open'], ['normal', 'assumed']]);
+});
+
+test('an answer that no Story goes by is for a person to look at, until the answer changes or the work is divided again', async t => {
+  const { operator: { call, drop, rested } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  assert.equal((await call('POST', `/${id}/questions/q-2`, { checked: true })).body.error.code, 'refinement_question_open');
+  await call('POST', `/${id}/write`, {});
+  await rested(id);
+  const placed = async () => ((await call('GET', `/${id}/sheet`)).body as StorySheet).unplaced;
+  const answer = async (body: object) => (await call('POST', `/${id}/questions/q-2`, body)).body.refinement as Refinement;
+  const page = (refinement: Refinement, mayEdit = true) => storiesPage({ refinement, mayEdit, mayStart: true, reads: true, open: new Set(), filter: 'all' });
+  assert.deepEqual(await placed(), ['q-2']);
+  assert.doesNotMatch(page(await rested(id)), /in no story/, 'it is still open');
+  const settled = await answer({ state: 'assumed' });
+  assert.match(page(settled), /1 answer is named in no story[^]*Who may change a visit\?<\/p><p class="refine-answer">Every planner<\/p>[^]*data-answer="q-2"[^]*data-action="refine-checked"/);
+  assert.doesNotMatch(page(settled, false), /refine-checked/);
+  assert.match(storyForm(settled, null, 'ep-1', [], ['q-2']), /name="acceptance"[^>]*>Every planner<\/textarea>[^]*open[^]*The answers it goes by[^]*name="assumes" value="q-2" checked>[^]*Who may change a visit\?[^]*name="assumes" value="q-1">/);
+
+  assert.equal((await answer({ checked: true })).questions[1].checkedBy, settled.questions[1].answeredBy);
+  assert.deepEqual(await placed(), []);
+  assert.deepEqual([(await answer({ state: 'answered', answer: 'Every planner' })).questions[1].checkedBy, await placed()], [settled.questions[1].answeredBy, []], 'the same answer');
+  assert.deepEqual([(await answer({ state: 'answered', answer: 'Only the lead' })).questions[1].checkedBy, await placed()], [undefined, ['q-2']]);
+
+  const { version, epicId } = (await rested(id)).stories[0];
+  await call('PATCH', `/${id}/stories/st-1`, { version, epicId, assumes: ['q-1', 'q-2'] });
+  assert.deepEqual(await placed(), []);
+  await call('PATCH', `/${id}/stories/st-1`, { assumes: ['q-1'] });
+  await answer({ checked: true });
+  await call('POST', `/${id}/write`, { again: true });
+  await rested(id);
+  assert.deepEqual(await placed(), ['q-2']);
 });
 
 test('the Stories page opens with what is built and for whom, and many Epics start folded', () => {
