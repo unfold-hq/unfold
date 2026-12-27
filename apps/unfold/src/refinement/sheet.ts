@@ -1,4 +1,4 @@
-import { asideOf, buildOrdered, gaps, leftOutOnPurpose, titled } from '../../public/core/refine-scope.js';
+import { asideOf, buildOrdered, gaps, leftOutOnPurpose, titled, unplaced } from '../../public/core/refine-scope.js';
 import type { LeftOut, Question, Refinement, SheetStory, Story, StorySheet } from './types.ts';
 
 /** Puts Stories in the order they can be built in. */
@@ -14,7 +14,7 @@ function leftOut({ essence, epics, stories, questions, clashes }: Refinement): L
   const says = (story: Story) => { const question = questions.find(({ id }) => id === story.heldBy); return question?.state === 'answered' ? question.answer : question?.state === 'assumed' ? question.proposal : ''; };
   return stories.flatMap(story => {
     const epic = epics.find(({ id }) => id === story.epicId);
-    return epic && leftOutOnPurpose(story) && story.covers.length && !twice(story) && !asideOf(essence, story, epic) ? [{ id: story.id, title: story.title, kind: story.kind, worth: story.worth, covers: story.covers, epic, why: says(story) }] : [];
+    return epic && leftOutOnPurpose(story) && story.covers.length && !twice(story) && !asideOf(essence, story, epic) ? [{ id: story.id, title: story.title, kind: story.kind, worth: story.worth, covers: story.covers, assumes: story.assumes, epic, why: says(story) }] : [];
   });
 }
 
@@ -29,5 +29,5 @@ export function sheetOf(numbered: Refinement, counts: (story: Story) => boolean 
   };
   const stories = approved.map(asSheet);
   const wishes = (refinement.wishes ?? []).flatMap(({ id, title, state, epic, changes, asideId, stories: own }) => state !== 'taken' && epic && own.length ? [{ id, title, state, asideId, why: essence?.setAside.find(entry => entry.id === asideId)?.why ?? '', epic, changes, stories: own.map(asSheet) }] : []);
-  return { refinement: { id, name, client, language, projectId, updatedAt }, essence, epics: refinement.epics.filter(epic => stories.some(story => story.epicId === epic.id)), stories, questions, heard: refinement.heard ?? [], waiting: refinement.stories.filter(story => story.state === 'proposed' && !counts(story)).length, wishes, leftOut: leftOut(refinement), missing: gaps(refinement) };
+  return { refinement: { id, name, client, language, projectId, updatedAt }, essence, epics: refinement.epics.filter(epic => stories.some(story => story.epicId === epic.id)), stories, questions, heard: refinement.heard ?? [], waiting: refinement.stories.filter(story => story.state === 'proposed' && !counts(story)).length, wishes, leftOut: leftOut(refinement), missing: gaps(refinement), unplaced: unplaced(refinement).map((question: Question) => question.id) };
 }

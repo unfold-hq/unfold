@@ -173,6 +173,14 @@ test('screens that give the same share one line for the client', () => {
   assert.match(offerText(offer, null, 'nl'), /  Installaties en Installatie: Alles van een pand/);
 });
 
+test('an answer in no story and the smaller open questions stand in what to do first, each with what settles it', () => {
+  const questions = [{ id: 'q-7', ask: 'Who gets <mail>?', proposal: 'The client', answer: 'Nobody', state: 'answered', weight: 'normal', options: [] }, { id: 'q-8', ask: 'How often?', proposal: 'Every <night>', answer: '', state: 'open', weight: 'normal', options: [] }];
+  const shown = model({ readiness: { say: 'settle_first', openShare: 0, unprovenShare: 0, findOut: [] }, attention: [{ code: 'answer_in_no_story', questionIds: ['q-7'] }, { code: 'proposals_open', questionIds: ['q-8'] }] });
+  const page = estimatePage({ ...shown, refinement: { ...shown.refinement, questions } });
+  assert.match(page, /1 answer is named in no story\.[^]*Who gets &lt;mail&gt;\?<\/p><p class="refine-answer">Nobody<\/p>[^]*data-action="refine-add"[^]*data-answer="q-7"[^]*data-action="refine-checked"[^]*data-id="q-7"/);
+  assert.match(page, /1 smaller question is still open\. The stories go by our proposal\.[^]*How often\?<\/p><p class="refine-answer">Every &lt;night&gt;<\/p>[^]*data-action="refine-assume"[^]*data-light="1"[^]*Agree with the proposal/);
+});
+
 test('a point of the prototype in no story stands in what to do first, to add or to leave out', () => {
   const page = estimatePage(model({ readiness: { say: 'settle_first', openShare: 0, unprovenShare: 0, findOut: [] }, attention: [{ code: 'in_no_story', points: [{ id: 'c-1', what: 'Every <order> arrives' }, { id: 's-4', what: 'Planning' }] }] }));
   assert.match(page, /2 points of the prototype are in no story/);
