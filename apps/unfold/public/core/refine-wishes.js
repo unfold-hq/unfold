@@ -77,9 +77,10 @@ export function wishesBesideAmount(model) {
   if (!wishes.length && !reads) return '';
   const free = !work || work.kind === 'wish';
   const rows = [...wishes].reverse().map(wish => {
-    const busy = workedOn(refinement, wish), found = wish.state !== 'taken' && !busy && (wish.question || wish.already.length) ? outcome(wish, model, !work) : wishPrice(model, wish);
+    const busy = workedOn(refinement, wish), found = wish.state !== 'taken' && !busy && Boolean(wish.question || wish.already.length), price = found ? '' : wishPrice(model, wish);
+    const said = found ? `<div class="refine-wish-found">${outcome(wish, model, !work)}</div>` : price ? `<div class="refine-wish-price">${price}</div>` : '';
     const now = busy ? `<div id="refine-wish-now" data-private>${wishNow(refinement)}</div>` : '';
-    return `<li id="${wish.id}"><div class="estimate-wish-head"><p class="refine-wish-name" lang="${escape(language)}">${escape(nameOf(wish))}</p><span class="refine-story-flags">${flag(wish, refinement)}</span></div>${now}${found ? `<div class="refine-wish-price">${found}</div>` : ''}${free && !busy ? `<div class="refine-story-actions">${choices(wish, refinement)}${wish.stories.length ? button({ label: 'See the stories', size: 'sm', variant: 'ghost', action: 'refine-wish-open', data: { id: wish.id } }) : ''}</div>` : ''}</li>`;
+    return `<li id="${wish.id}"><div class="estimate-wish-head"><p class="refine-wish-name" lang="${escape(language)}">${escape(nameOf(wish))}</p><span class="refine-story-flags">${flag(wish, refinement)}</span></div>${now}${said}${free && !busy ? `<div class="refine-story-actions">${choices(wish, refinement)}${wish.stories.length ? button({ label: 'See the stories', size: 'sm', variant: 'ghost', action: 'refine-wish-open', data: { id: wish.id } }) : ''}</div>` : ''}</li>`;
   });
   const aside = reads ? (refinement.essence?.setAside ?? []).filter(entry => !entry.keep && !wishAbout(refinement, entry.id)) : [];
   const left = aside.length ? `<details class="estimate-aside" id="estimate-aside"${model.open.has('estimate-aside') ? ' open' : ''}><summary>${plural(aside.length, 'point', 'points')} left out of the first version</summary><ul lang="${escape(language)}">${aside.map(entry => `<li><span>${escape(entry.what)}</span>${button({ label: 'What would it cost?', size: 'sm', action: 'refine-wish-aside', data: { id: entry.id }, disabled: Boolean(work) })}</li>`).join('')}</ul></details>` : '';

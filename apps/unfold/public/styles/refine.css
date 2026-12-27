@@ -196,6 +196,8 @@
 .estimate-changed > ul { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .refine-wish-price { display: grid; margin: 0; font-variant-numeric: tabular-nums; }
 .refine-wish-price:empty { display: none; }
+.refine-wish-found { display: grid; gap: var(--space-2); }
+.refine-wish-found p { margin: 0; }
 .refine-wish-name { margin: 0; font-weight: 600; }
 .estimate-wishes { display: grid; gap: var(--space-4); margin: var(--space-4) 0 0; padding: 0; list-style: none; }
 .estimate-wishes > li { display: grid; gap: var(--space-2); padding-block-start: var(--space-4); border-block-start: var(--border-width) solid var(--border-subtle); }
