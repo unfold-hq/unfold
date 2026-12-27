@@ -52,7 +52,7 @@ export type StoryCheck = { failed: boolean; changed: { was: string; now: string;
 /**
  * One piece of work the client would recognise: a proposed Work Item. `version` rises with every change to what it says,
  * so an estimate can tell which text it was made for. `assumes` names the questions its text depends on, `covers` the
- * screens and the hidden work it delivers, `outdated` that one of those questions got another answer since, `fills` the data it lets somebody fill in because the Story `usedBy` counts on it and no other did, and `workItemId` the Work Item it became.
+ * screens and the hidden work it delivers, `outdated` that one of those questions got another answer since, `fills` what it does because `usedBy`, a Story that counts on it or a question whose answer asks for it, found it in no other, and `workItemId` the Work Item it became.
  * `heldBy` names the question whose answer leaves a Story out of the first version, for as long as nobody decided otherwise, and `leftOutBy` the person who left it out.
  * `lastApproved` is the text a person approved before it was written again, or null for a Story that came out of splitting one, until somebody decides on it.
  */

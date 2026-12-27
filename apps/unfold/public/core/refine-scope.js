@@ -76,6 +76,9 @@ export const unplaced = refinement => unnamed(refinement).filter(({ checkedBy })
 /** The questions for whose answer nobody has to build anything, as the checker found, each with why. */
 export const withoutWork = refinement => unnamed(refinement).filter(({ checkedBy, finding }) => checkedBy && finding);
 
+/** Whether something was added to a Story because an answer asks for it, and not because another Story counts on it. */
+export const askedByAnswer = ({ usedBy }) => usedBy.startsWith('q-');
+
 const loose = text => text.toLowerCase().replace(/\s+/g, ' ');
 /** Where a quote stands in a text, also when its spaces and capitals differ. */
 export function quotePlace(text, quote) {

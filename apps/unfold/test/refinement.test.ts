@@ -1027,6 +1027,48 @@ test('a checker finds the Stories behind the answers that no Story names, and sa
   assert.deepEqual([without.failure, without.stories[0].assumes, without.questions.some(({ finding, checkedBy }) => finding || checkedBy)], [null, ['q-1'], false]);
 });
 
+test('work that an answer asks for and no Story builds is added after a second look, to a Story or as one of its own', async t => {
+  const checker = await modelStandIn();
+  t.after(() => checker.close());
+  const { operator: { call, drop, rested }, model } = await agency(t, { checker: { ...settings(checker.url), model: 'thinks' } });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await drop(id, 'conversation.txt', 'Anna: the hours go to the ledger every night.');
+  const more = (ask: string, proposal: string) => ({ ask, why: '', proposal, options: [], weight: 'normal', evidence: [] });
+  model.answers.essence = given => {
+    const said = plannerAnswers.essence(given) as { questions: object[] };
+    return { ...said, questions: [...said.questions, more('Is the list printed?', 'Yes, every morning'), more('Who gets a copy?', 'The driver, by mail'), more('Does the driver hear of a change?', 'Yes, in the same mail'), more('Is an empty day shown?', 'Yes'), more('Who signs it off?', 'The lead')] };
+  };
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  checker.answers.answering = ({ text }) => ({ answers: [...text.matchAll(/^(\d+)\. /gm)].map(([, number]) => ({ number: Number(number), asks: '', stories: [], follows: 'nobody', because: 'Nothing does this' })) });
+  const place = (number: number, given: object) => ({ number, story: 'none', words: '', missing: 'Something', addTo: 'none', epic: 'e-1', title: '', kind: 'crud', check: 'It is there', ...given }), copy = { title: 'Copy: a mail for the driver', kind: 'external-write' };
+  checker.answers.adding = () => ({ answers: [
+    place(1, { story: 'st-1', words: 'A visit without a technician' }),
+    place(2, { missing: 'A print of the list', addTo: 'st-1', check: 'The planner prints the list of st-1' }),
+    place(3, { ...copy, missing: 'A mail to the driver', check: 'The driver gets the list by mail' }),
+    place(4, { ...copy, missing: 'A mail when it changes', check: 'The driver gets a mail when a visit moves' }),
+    place(5, { addTo: 'st-1', check: 'An empty day says so' }),
+    place(6, {}),
+  ] });
+  await call('POST', `/${id}/write`, {});
+  const refinement = await rested(id), [visits, mail, ledger] = refinement.stories;
+  assert.equal(refinement.failure, null);
+  assert.match(checker.asked.find(({ name }) => name === 'adding')!.text, /^The answers:\n1\. Who may change a visit\? The answer: Every planner\n[^]*The Epics:\n- e-1 Planning: [^]*The Stories:\nst-1 /);
+  assert.deepEqual([visits.id, mail.id, ledger.id, refinement.stories.length, mail.written, visits.version, mail.version], ['st-1', 'st-3', 'st-2', 3, true, 2, 1]);
+  assert.deepEqual([visits.assumes, mail.assumes], [['q-1', 'q-2', 'q-6', 'q-3'], ['q-4', 'q-5', 'q-1']], 'they go by the answers, also when the model that writes names none');
+  assert(visits.acceptance.includes('The planner prints the list of “Visits: list of today”'), 'without the id the model gave');
+  assert.deepEqual([visits.fills, mail.fills], [[{ what: 'A print of the list', usedBy: 'q-3' }], [{ what: 'A mail to the driver', usedBy: 'q-4' }, { what: 'A mail when it changes', usedBy: 'q-5' }]], 'one Story for what gets the same title');
+  assert.deepEqual(refinement.questions.map(({ finding }) => finding), [undefined, undefined, undefined, undefined, undefined, undefined, 'Nothing does this']);
+  assert.match(model.asked.filter(({ name }) => name === 'stories').at(-1)!.text, /The answer to q-4 and q-5 asks for it, and no Story did it yet: A mail to the driver; A mail when it changes\. It must hold that: The driver gets the list by mail The driver gets a mail when a visit moves$/m);
+  assert.match(checker.asked.filter(({ name }) => name === 'checking').at(-1)!.text, /^It is there because an answer asks for it: A mail to the driver$/m);
+
+  const settled = (await call('POST', `/${id}/assume`, {})).body.refinement as Refinement;
+  const page = storiesPage({ refinement: settled, mayEdit: true, mayStart: true, reads: true, open: new Set(), filter: 'all' });
+  assert.match(page, /1 answer asks for work that is in no story[^]*Who signs it off\?[^]*3 answers asked for work that was in no story, now added[^]*A print of the list<\/strong> <span class="meta">asked for in the answer to “Is the list printed\?”, now in Visits: list of today/);
+  assert.equal(checker.asked.filter(({ name }) => name === 'adding').length, 1);
+});
+
 test('the Stories page opens with what is built and for whom, and many Epics start folded', () => {
   const epics = Array.from({ length: 5 }, (_, index) => ({ id: `e-${index + 1}`, title: `Epic ${index + 1}`, outcome: 'It works' }));
   const refinement = { id: 'rf-1', language: 'en', work: null, joined: true, questions: [], epics, stories: [], essence: { purpose: 'Planners see every visit', people: [{ name: 'Planner', needs: 'a list' }], core: [], screens: [], hidden: [], setAside: [] } };
@@ -1903,7 +1945,7 @@ test('a checker answers only the questions that look over the Stories', async t 
   await rested(id);
   await call('POST', `/${id}/write`, {});
   assert.equal((await rested(id)).failure, null);
-  assert.deepEqual([...new Set(checker.asked.map(({ name }) => name))], ['joining', 'ordering', 'answering', 'comparing']);
+  assert.deepEqual([...new Set(checker.asked.map(({ name }) => name))], ['joining', 'answering', 'ordering', 'comparing']);
   assert.equal(model.asked.some(({ name }) => name === 'joining'), false);
 });
 
