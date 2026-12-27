@@ -55,12 +55,12 @@ function ask(url: string, host: string, options: { method?: string; headers?: Re
   });
 }
 
-async function served(t: TestContext) {
+async function served(t: TestContext, people?: string[]) {
   const claudeIssuer = await claude(t);
   const unfold = await application('live', config => {
     config.baseUrl = undefined;
     (config.auth as any).oidc = { issuer: browserIssuer, clientId: 'unfold', scopes: ['openid'], displayName: 'Authentik', roleClaim: 'unfold_role', groupsClaim: 'groups', roles: { admin: ['unfold-admins'], operator: ['unfold-operators'], viewer: ['unfold-viewers'] } };
-    config.mcp = { resource: inside, issuer: 'https://sso.example.test/application/o/unfold-mcp/', additionalResources: [{ resource: outside, issuer: 'https://sso.example.test/application/o/unfold-mcp/' }], clientIds: ['unfold-mcp'], audience: 'resource', scope: 'unfold:mcp', requestScopes: ['openid', 'unfold:mcp'], maxLifetimeMs: 600_000, autoConnect: { resource: outside, issuers: [claudeIssuer], domains: ['example.com'] } };
+    config.mcp = { resource: inside, issuer: 'https://sso.example.test/application/o/unfold-mcp/', additionalResources: [{ resource: outside, issuer: 'https://sso.example.test/application/o/unfold-mcp/' }], clientIds: ['unfold-mcp'], audience: 'resource', scope: 'unfold:mcp', requestScopes: ['openid', 'unfold:mcp'], maxLifetimeMs: 600_000, autoConnect: { resource: outside, issuers: [claudeIssuer], domains: ['example.com'], ...(people ? { people } : {}) } };
   });
   t.after(() => unfold.close());
   const account = (subject: string, name: string, passwordHash = '') => {
@@ -126,6 +126,18 @@ test('nobody without a recent company sign-in under that address is connected, a
   assert.equal(unfold.app.store.getUserByName('nobody@example.com'), undefined);
 });
 
+test('a list of people connects them and refuses everyone else, with an account or without one', async t => {
+  const { account, connect } = await served(t, ['person@example.com']);
+  account('person-sub', 'person@example.com');
+  account('colleague-sub', 'colleague@example.com');
+  assert.equal((await connect()).status, 200);
+  for (const email of ['colleague@example.com', 'nobody@example.com']) {
+    const refused = await connect({ email });
+    assert.deepEqual([refused.status, refused.json.error], [400, 'access_denied'], email);
+    assert.match(refused.json.error_description, /limited to a list of people/);
+  }
+});
+
 test('the token endpoint grants nothing but one unused assertion for this resource', async t => {
   const { claudeIssuer, account, token } = await served(t);
   account('person-sub', 'person@example.com');
@@ -186,5 +198,9 @@ test('UNFOLD_MCP_AUTO_CONNECT_*: a Claude issuer, the domains it may name and on
   assert.throws(() => read({ ...on, UNFOLD_MCP_AUTO_CONNECT_DOMAINS: '' }), /needs UNFOLD_MCP_AUTO_CONNECT_DOMAINS/);
   assert.throws(() => read({ ...on, UNFOLD_MCP_AUTO_CONNECT_DOMAINS: '*' }), /must list email domains/);
   assert.throws(() => read({ ...on, UNFOLD_MCP_AUTO_CONNECT_ISSUERS: 'https://identity.example.test/issuers/org-1' }), /issuer URLs Claude shows/);
+  assert.deepEqual(read({ ...on, UNFOLD_MCP_AUTO_CONNECT_PEOPLE: 'A@Example.com, b@example.com' })?.people, ['a@example.com', 'b@example.com']);
+  assert.throws(() => read({ ...on, UNFOLD_MCP_AUTO_CONNECT_PEOPLE: ' ' }), /PEOPLE is empty/, 'an empty list must not open it to everyone');
+  assert.throws(() => read({ ...on, UNFOLD_MCP_AUTO_CONNECT_PEOPLE: 'a@elsewhere.example' }), /addresses in UNFOLD_MCP_AUTO_CONNECT_DOMAINS/);
+  assert.throws(() => read({ UNFOLD_MCP_AUTO_CONNECT_PEOPLE: 'a@example.com' }), /need UNFOLD_MCP_AUTO_CONNECT_ISSUERS/);
   assert.throws(() => read({ UNFOLD_MCP_AUTO_CONNECT_DOMAINS: 'example.com' }), /need UNFOLD_MCP_AUTO_CONNECT_ISSUERS/);
 });
