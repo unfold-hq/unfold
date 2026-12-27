@@ -3,7 +3,7 @@ export async function run({ page, app, assert, screenshot }) {
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const hash = () => page.evaluate(() => location.hash);
   await page.setViewportSize({ width: 1440, height: 1040 });
-  for (const [from, to, heading] of [['#ploeg/lane/needs_human', '#work?lane=needs_human', 'Work'], ['#ploeg/105', '#work/105', 'Work'], ['#ploeg', '#insights', 'Insights'], ['#ploeg/runs', '#runs', 'Runs'], ['#account', '#settings/accounts', 'Linked accounts'], ['#system', '#settings/environment', 'Environment'], ['#compare/a/b', '#sessions', 'Sessions']]) {
+  for (const [from, to, heading] of [['#ploeg/lane/needs_human', '#work?lane=needs_human', 'Work'], ['#ploeg/105', '#work/105', 'Work'], ['#ploeg', '#insights', 'Insights'], ['#ploeg/runs', '#runs', 'Runs'], ['#account', '#settings/connections', 'Connections'], ['#settings/accounts', '#settings/connections', 'Connections'], ['#system', '#settings/environment', 'Environment'], ['#compare/a/b', '#sessions', 'Sessions']]) {
     await page.goto(`${base}/${from}`);
     await page.getByRole('heading', { level: 1, name: heading, exact: true }).waitFor();
     const landed = await hash();

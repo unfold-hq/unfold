@@ -46,7 +46,7 @@ model {
       }
 
       write = step 'Write epics and stories' {
-        description 'The model divides the essence and writes each epic by itself, so an epic that fails keeps the others.'
+        description 'The model divides the essence and writes each epic by itself, so an epic that fails keeps the others. Whoever started the reading or the writing hears when it is done.'
         metadata {
           certainty 'observed'
           source 'unfold:apps/unfold/src/refinement/desk.ts#write'

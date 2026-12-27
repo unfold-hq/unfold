@@ -40,7 +40,7 @@ test('the first question is the one this moment raises', () => {
   assert.equal(first('work/4'), 'proposals');
   assert.equal(first('work/5'), 'follow');
   assert.equal(first('tasks'), 'give-task');
-  assert.equal(first('settings/accounts'), 'notify');
+  assert.equal(first('settings/preferences'), 'notify');
   assert.equal(first('now'), 'answer');
   assert.equal(first('now', { now: nowData({ waiting: [], active: [], running: [] }) }), 'start-work', 'with nothing waiting, the next step is new work');
   const moving = facts({ now: nowData({ waiting: [], active: [entry(6, 'queued')], running: [] }) });

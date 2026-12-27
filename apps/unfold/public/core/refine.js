@@ -1,5 +1,5 @@
 import { answerChoices, goesBy } from './refine-question.js';
-import { readerChoice, readerMissing } from './refine-compare.js';
+import { readerChoice, readerFor, readerMissing, tookText } from './refine-compare.js';
 import { ticketButton, ticketFlag } from './refine-tickets.js';
 import { ownIdea, spoken, storyMarkdown, wordsOf } from './refine-text.js';
 import { asideOf, corePoints, gaps, putBack, quotePlace, standingClashes, titled, unplaced } from './refine-scope.js';
@@ -83,14 +83,38 @@ function waitNote({ reader, model, work }, now) {
   return `<p class="refine-wait">${escape(reader || model || 'The model')} ${waitTexts[work.waiting.code] ?? waitTexts.provider_error}. Unfold tries again by itself<span aria-hidden="true">${seconds > 0 ? ` in ${plural(seconds, 'second')}` : ' now'}</span>. What is done stays.</p>`;
 }
 
-/** What the model does now, how far it is and the last thing it wrote down, and why nothing happens when it waits. */
-export function workNote(refinement, mayEdit, now = Date.now()) {
-  const { work } = refinement;
+const busyNames = { read: 'Reading', write: 'Writing' };
+/** What the browser tab says: what the model does now, or `ended` for how that ended while the person looked at something else, and the name. */
+export const tabName = ({ name, work }, ended = '') => [work ? busyNames[work.kind] ?? 'Working' : ended, name].filter(Boolean).join(' · ');
+
+const goesOn = 'You need not wait here: the model goes on when you close this page.';
+const chooseHow = button({ label: 'Choose how to be told', icon: 'bell', size: 'sm', action: 'refine-tell-settings', id: 'refine-tell-settings' });
+const tellings = {
+  told: { words: 'You need not wait here: you get a message when it is done.', control: '' },
+  push: { words: goesOn, control: button({ label: 'Tell me when it is done', icon: 'bell', size: 'sm', action: 'refine-tell', id: 'refine-tell' }) },
+  asking: { words: goesOn, control: button({ label: 'Tell me when it is done', icon: 'bell', size: 'sm', action: 'refine-tell', id: 'refine-tell', busy: true }) },
+  settings: { words: goesOn, control: chooseHow },
+  silent: { words: `${goesOn} Messages to you do not arrive now.`, control: chooseHow },
+  refused: { words: 'This browser cannot get messages now. Another browser, your phone or a chat app may.', control: chooseHow },
+};
+
+/** How long a person can expect to wait, that they need not do it here, and how they hear that it is done. A single Story or wish is done too soon for that. */
+function awayNote(model) {
+  const { kind } = model.refinement.work, { words, control } = tellings[model.telling] ?? { words: goesOn, control: '' };
+  return busyNames[kind] ? `<p class="meta">${escape([tookText(kind, readerFor(model)), words].filter(Boolean).join(' '))}</p>${control && `<div>${control}</div>`}` : '';
+}
+
+/** What the model does now, how far it is, how long that took before and the last thing it wrote down, and why nothing happens when it waits. */
+export function workNote(model, now = Date.now()) {
+  const { refinement, mayEdit } = model, { work } = refinement;
   if (!work) return '';
   const far = work.of > 1 && unitOf[work.step] ? ` · ${work.done} of ${work.of} ${unitOf[work.step]}` : '';
   const went = work.restarts ? `<p class="meta">Unfold restarted in between. ${work.kind === 'read' ? 'The model goes on with what it had not read yet.' : 'The model goes on with what it had not written yet.'}</p>` : '';
-  return `<div class="refine-work" role="status"><span class="refine-pulse" aria-hidden="true"></span><div class="refine-work-text"><p class="refine-work-title">${stepTexts[work.step] ?? 'Working'}${far} <span class="meta" aria-hidden="true">${elapsedTag(work.startedAt)}</span></p>${waitNote(refinement, now)}${went}${work.latest || work.trail?.length ? `<ol class="refine-trail" lang="${escape(refinement.language)}" data-private>${[...work.latest ? [work.latest] : [], ...[...work.trail ?? []].reverse()].map(entry => `<li>${escape(entry)}</li>`).join('')}</ol>` : ''}${work.of > 1 ? `<progress max="${work.of}" value="${work.done}">${work.done} of ${work.of}</progress>` : ''}</div>${mayEdit ? button({ label: 'Stop', size: 'sm', action: 'refine-stop' }) : ''}</div>`;
+  return `<div class="refine-work" role="status"><span class="refine-pulse" aria-hidden="true"></span><div class="refine-work-text"><p class="refine-work-title">${stepTexts[work.step] ?? 'Working'}${far} <span class="meta" aria-hidden="true">${elapsedTag(work.startedAt)}</span></p>${awayNote(model)}${waitNote(refinement, now)}${went}${work.latest || work.trail?.length ? `<ol class="refine-trail" lang="${escape(refinement.language)}" data-private>${[...work.latest ? [work.latest] : [], ...[...work.trail ?? []].reverse()].map(entry => `<li>${escape(entry)}</li>`).join('')}</ol>` : ''}${work.of > 1 ? `<progress max="${work.of}" value="${work.done}">${work.done} of ${work.of}</progress>` : ''}</div>${mayEdit ? button({ label: 'Stop', size: 'sm', action: 'refine-stop', id: 'refine-stop' }) : ''}</div>`;
 }
+
+/** What a page about `refinement` shows apart from how far the model is, as text to compare. While this stays the same, only `workNote` needs drawing again. */
+export const apartFromProgress = refinement => JSON.stringify(refinement && { ...refinement, work: refinement.work && { kind: refinement.work.kind, storyId: refinement.work.storyId }, updatedAt: '', use: null });
 
 const failureTitles = { read: 'Reading stopped', write: 'Writing stopped', revise: 'Not every story was changed', wish: 'The wish is not worked out' };
 export function failureNote(refinement, mayEdit) {
@@ -107,13 +131,14 @@ const fileGroup = (id, title, materials, mayEdit, open) => materials.length ? di
 const skippedList = (id, title, entries, open) => entries.length ? disclosure({ id, open: open.has(id) || (id === 'refine-unread' && !open.has(`${id}-shut`) && entries.length <= 10), summary: `${title} · ${entries.length}`, plain: true, body: `<ul class="refine-skipped">${entries.map(entry => `<li><strong>${escape(entry.path)}</strong> ${escape(entry.why)}</li>`).join('')}</ul>` }) : '';
 
 export function materialPage(model) {
-  const { refinement, mayEdit, reads, sending, projects, open } = model;
+  const { refinement, mayEdit, reads, readers = [], sending, projects, open } = model;
   const locked = !mayEdit || Boolean(refinement.work);
   const of = origin => refinement.materials.filter(material => material.origin === origin);
   const approved = refinement.stories.some(story => story.state === 'approved');
   const newer = refinement.readAt && refinement.materials.some(material => material.addedAt > refinement.readAt);
   const readButton = locked ? '' : button({ label: refinement.readAt ? 'Read everything again' : 'Read everything', icon: 'spark', variant: refinement.readAt && !newer ? 'secondary' : 'primary', action: 'refine-read', disabled: !reads || !refinement.materials.length || approved || readerMissing(model) || Boolean(sending) });
-  const why = !refinement.materials.length ? 'Drop the prototype in first.' : !reads ? 'An administrator has to add a model under refiner in the settings first.' : readerMissing(model) ? 'Choose which model reads it first. The material goes there.' : approved ? 'Take the approvals off before everything is read again.' : refinement.readAt ? newer ? 'You added files since it was last read. Reading again replaces the questions and the stories.' : 'Reading again replaces the questions and the stories.' : `Unfold reads every file, says what it is really for and asks what is missing. It writes in ${languageNames[refinement.language] ?? 'English'}.`;
+  const took = readers.length > 1 && !refinement.readAt ? '' : tookText('read', readerFor(model));
+  const why = !refinement.materials.length ? 'Drop the prototype in first.' : !reads ? 'An administrator has to add a model under refiner in the settings first.' : readerMissing(model) ? 'Choose which model reads it first. The material goes there.' : approved ? 'Take the approvals off before everything is read again.' : [refinement.readAt ? newer ? 'You added files since it was last read. Reading again replaces the questions and the stories.' : 'Reading again replaces the questions and the stories.' : `Unfold reads every file, says what it is really for and asks what is missing. It writes in ${languageNames[refinement.language] ?? 'English'}.`, took].filter(Boolean).join(' ');
   const details = `<form data-form="refine-details" class="refine-details"><fieldset${locked ? ' disabled' : ''}>
     <div class="field"><label class="field-label" for="refine-name">Name</label><input id="refine-name" name="name" maxlength="120" required value="${escape(refinement.name)}"></div>
     <div class="field"><label class="field-label" for="refine-client">Client</label><input id="refine-client" name="client" maxlength="120" value="${escape(refinement.client)}"></div>
@@ -175,7 +200,7 @@ export function questionsPage(model) {
   const { heard = [] } = refinement;
   const hidden = essence.hidden.filter(({ id }) => !apart.some(entry => entry.id === id));
   const lang = `lang="${escape(refinement.language)}"`;
-  const next = mayEdit && !refinement.work ? `<div class="refine-next">${refinement.stories.length ? button({ label: 'Go to the stories', variant: 'primary', href: `#refine/${refinement.id}/stories` }) : button({ label: 'Make the stories', icon: 'spark', variant: 'primary', action: 'refine-write' })}<p class="meta">${left.length ? `${plural(left.length, 'open question')} will go by our proposal until you answer.` : 'Every question is settled.'}</p></div>` : '';
+  const next = mayEdit && !refinement.work ? `<div class="refine-next">${refinement.stories.length ? button({ label: 'Go to the stories', variant: 'primary', href: `#refine/${refinement.id}/stories` }) : button({ label: 'Make the stories', icon: 'spark', variant: 'primary', action: 'refine-write' })}<p class="meta">${escape([left.length ? `${plural(left.length, 'open question')} will go by our proposal until you answer.` : 'Every question is settled.', refinement.stories.length ? '' : tookText('write', readerFor(model))].filter(Boolean).join(' '))}</p></div>` : '';
   const light = left.filter(question => question.weight !== 'high').length;
   const onlyLight = light > 0 && light < left.length;
   const settling = mayEdit && left.length > 1 ? button({ label: onlyLight ? `Agree with the ${plural(light, 'smaller one')}` : `Agree with all ${left.length} proposals`, size: 'sm', icon: 'check', action: 'refine-assume', data: { light: onlyLight ? '1' : '' } }) : '';

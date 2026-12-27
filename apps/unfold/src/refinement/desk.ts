@@ -1,6 +1,7 @@
 import { corePoints, gaps, inAmount, withoutCircles } from '../../public/core/refine-scope.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { cleanText } from '../ask/service.ts';
+import type { EndedReading } from '../notify/refinement-notices.ts';
 import { TaskError } from '../task-providers/shared.ts';
 import { defaultTenant, validTenancyId } from '../tenancy.ts';
 import type { User } from '../types.ts';
@@ -11,7 +12,8 @@ import { questionsText, refinementLanguages } from './prompts.ts';
 import { blankStory, Refiner, alreadyAsks, together, withPutBack, type Progress, type RefinerSettings, type StoryBody, type Unfilled, type WorkedWish } from './refiner.ts';
 import { sheetOf, unsettled } from './sheet.ts';
 import type { RefinementStore } from './store.ts';
-import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Epic, type Material, type MaterialOrigin, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type SetAside, type Story, type StorySheet, type Wish } from './types.ts';
+import { sizeOf, tookBefore, type TimedKind } from './times.ts';
+import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Epic, type Material, type MaterialOrigin, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type SetAside, type Story, type StorySheet, type TimedReader, type Wish } from './types.ts';
 
 /** Who reaches and edits which Tenant's Refinements, and what a Client Project says that every question to the model starts with. `projectText` gives that text for work that goes on after a restart, when nobody asks. */
 export type RefinementReach = { reachedTenants(user: User): string[]; mayEdit(user: User, tenant: string): boolean; project(user: User, id: string): { tenant: string; name: string; text: string }; projectText(id: string): string };
@@ -217,7 +219,9 @@ export class RefinementDesk {
         const run: Run = { by: left.updatedBy, project: left.projectId ? this.reach.projectText(left.projectId) : '', restarts };
         if (work.kind === 'read') this.reading(this.readerOf(idle), idle, run); else this.writing(this.readerOf(idle), idle, run, !left.stories.length);
       } catch {
-        this.store.save({ ...idle, failure: { kind: work.kind, code: 'interrupted', message: stoppedText('restart', work), at: this.now(), ...keptOf(work) } });
+        const at = this.now();
+        this.store.save({ ...idle, failure: { kind: work.kind, code: 'interrupted', message: stoppedText('restart', work), at, ...keptOf(work) } });
+        this.store.ended(left.id, work.kind, at);
       }
     }
   }
@@ -270,10 +274,38 @@ export class RefinementDesk {
 
   list(user: User): RefinementSummary[] { return this.store.list(this.reach.reachedTenants(user)).map(refinement => this.summary(user, refinement)); }
 
-  shown(user: User, id: string): { refinement: Refinement; mayEdit: boolean; reads: boolean; readers: Reader[]; runs: RefinementRun[] } {
+  /** A Refinement as a person sees it. `followed` says that they started the last reading or writing and have not said that they saw how it ended. */
+  shown(user: User, id: string): { refinement: Refinement; mayEdit: boolean; reads: boolean; readers: TimedReader[]; runs: RefinementRun[]; followed: boolean } {
     const refinement = this.found(user, id);
     const family = this.store.sameMaterial(refinement.sameAs || id).filter(({ tenant }) => tenant === refinement.tenant);
-    return { refinement, mayEdit: this.reach.mayEdit(user, refinement.tenant), reads: this.reads, readers: this.readers, runs: family.length > 1 ? family.map(runOf) : [] };
+    return { refinement, mayEdit: this.reach.mayEdit(user, refinement.tenant), reads: this.reads, readers: this.timed(refinement), runs: family.length > 1 ? family.map(runOf) : [], followed: this.store.follows(id, user.id) };
+  }
+
+  /** Records that a person sees how the reading or writing they started ended. */
+  seen(user: User, id: string): void {
+    this.found(user, id);
+    this.store.saw(id, user.id);
+  }
+
+  /** What a person had read or written here that ended and they have not seen. */
+  unseen(user: User): EndedReading[] {
+    const tenants = this.reach.reachedTenants(user);
+    return this.store.unseen(user.id).filter(({ refinement }) => tenants.includes(refinement.tenant)).map(({ refinement: { id, name, failure, questions, stories, epics }, kind, at }) => ({
+      id, name, kind, at, stopped: Boolean(failure), questions: questions.filter(({ state }) => state === 'open').length, stories: stories.filter(({ state }) => state !== 'left_out').length, epics: epics.length,
+    }));
+  }
+
+  private followed(user: User, started: Refinement, kind: TimedKind): Refinement {
+    this.store.follow(started.id, user.id, kind);
+    return started;
+  }
+
+  /** The readers, each with how long it took before in this Tenant over about as much as this Refinement holds. */
+  private timed(refinement: Refinement): TimedReader[] {
+    return this.models.map(({ name, goesTo, model }) => {
+      const [read, write] = (['read', 'write'] as const).map(kind => tookBefore(kind, refinement, this.store.times(refinement.tenant, model.model, kind)));
+      return { name, goesTo, ...(read || write ? { took: { ...(read ? { read } : {}), ...(write ? { write } : {}) } } : {}) };
+    });
   }
 
   /** What an estimate reads. */
@@ -378,8 +410,9 @@ export class RefinementDesk {
     return this.saved({ ...refinement, materials: refinement.materials.filter(material => material.path !== path) }, user.name);
   }
 
-  private start(reader: ReadingModel, refinement: Refinement, by: string, job: Pick<RefinementWork, 'kind' | 'of' | 'step'> & { storyId?: string; typed?: string }, run: (refiner: Refiner, progress: Progress, signal: AbortSignal, current: Refinement) => Promise<void>, restarts = 0): Refinement {
-    const { id } = refinement, { typed = '', ...work } = job;
+  /** Has the model do a piece of work after the request. `timed` says that this is all of it, from nothing, so that the time it takes tells how long the next one will. */
+  private start(reader: ReadingModel, refinement: Refinement, by: string, job: Pick<RefinementWork, 'kind' | 'of' | 'step'> & { storyId?: string; typed?: string; timed?: TimedKind }, run: (refiner: Refiner, progress: Progress, signal: AbortSignal, current: Refinement) => Promise<void>, restarts = 0): Refinement {
+    const { id } = refinement, { typed = '', timed, ...work } = job;
     const started = this.saved({ ...refinement, failure: null, reader: reader.name, model: reader.model.model, work: { startedAt: this.now(), done: 0, latest: '', storyId: '', ...(restarts ? { restarts } : {}), ...work } }, by);
     const stop = new AbortController();
     const used = (use: ModelUse) => this.update(id, current => ({ ...current, use: { ...current.use, calls: current.use.calls + 1, inputTokens: current.use.inputTokens + use.inputTokens, outputTokens: current.use.outputTokens + use.outputTokens } }));
@@ -394,11 +427,14 @@ export class RefinementDesk {
       this.running.delete(id);
       const stopped = stop.signal.aborted;
       if (error && !stopped && !(error instanceof ModelError)) console.error(JSON.stringify({ level: 'error', event: 'refinement.failed', refinement: id, message: String(error?.message ?? error).slice(0, 300) }));
-      const cutOff = stopped && this.closing;
+      const cutOff = stopped && this.closing, at = this.now(), seconds = Math.max(0, Math.round((Date.parse(at) - Date.parse(started.work!.startedAt)) / 1000));
       this.update(id, current => ({
-        ...current, work: cutOff ? current.work : null, use: { ...current.use, seconds: (current.use.seconds ?? 0) + Math.max(0, Math.round((Date.parse(this.now()) - Date.parse(started.work!.startedAt)) / 1000)) },
+        ...current, work: cutOff ? current.work : null, use: { ...current.use, seconds: (current.use.seconds ?? 0) + seconds },
         failure: cutOff ? null : stopped ? { kind: work.kind, code: 'stopped', message: stoppedText('person', current.work ?? started.work!), at: this.now(), ...keptOf(current.work ?? started.work!) } : error ? { kind: work.kind, code: error instanceof ModelError ? error.code : 'internal_error', message: error instanceof ModelError ? cleanText(error.message, 400, this.secrets) : 'Unfold could not finish this. Try again; if it keeps failing, report a problem.', at: this.now(), ...keptOf(current.work ?? started.work!) } : null,
       }));
+      if (cutOff) return;
+      if (stopped) this.store.unfollow(id, work.kind); else this.store.ended(id, work.kind, at);
+      if (timed && !error && !stopped) this.store.keepTime(id, { kind: timed, model: started.model, at, seconds, ...sizeOf(timed, started) });
     }).catch(error => console.error(JSON.stringify({ level: 'error', event: 'refinement.unsaved', refinement: id, message: String(error?.message ?? error).slice(0, 300) })));
     this.running.set(id, { stop, done });
     return started;
@@ -455,14 +491,14 @@ export class RefinementDesk {
     const reader = input.reader === undefined ? this.readerOf(refinement) : this.chosen(line(input.reader, 'Model', nameLimit));
     if (!refinement.materials.length) conflict('refinement_empty', 'Drop the prototype in first.');
     if (refinement.stories.some(story => story.state === 'approved')) conflict('refinement_approved', 'Some Stories are approved already. Take their approval off before everything is read again.');
-    return this.reading(reader, refinement, { by: user.name, project: this.projectText(user, refinement) });
+    return this.followed(user, this.reading(reader, refinement, { by: user.name, project: this.projectText(user, refinement) }), 'read');
   }
 
   private reading(reader: ReadingModel, refinement: Refinement, { by, project, restarts }: Run): Refinement {
     const { id } = refinement;
     const answered = refinement.questions.filter(question => question.state === 'answered');
     const brief = [refinement.brief, answered.length ? `Answered by the team before; do not ask these again.\n${questionsText(answered)}` : ''].filter(Boolean).join('\n\n');
-    return this.start(reader, refinement, by, { kind: 'read', of: 1, step: 'context' }, async (refiner, progress, signal, current) => {
+    return this.start(reader, refinement, by, { kind: 'read', of: 1, step: 'context', ...(restarts || this.store.hasPieces(id) ? {} : { timed: 'read' }) }, async (refiner, progress, signal, current) => {
       const { facts, essence, questions, heard, unread } = await refiner.read({ ...current, brief }, this.store.files(current), project, progress, signal);
       const kept = answered.map((question, index) => ({ ...unchecked(question), id: `q-${questions.length + index + 1}`, evidence: question.evidence }));
       this.update(id, now => ({ ...now, stage: 'questions', facts, essence, heard, questions: [...questions, ...kept], unread, epics: [], stories: [], ...withoutTickets(now), ...wishesUnworked(now, { read: true }), readAt: this.now() }));
@@ -520,7 +556,7 @@ export class RefinementDesk {
     if (input.again === true && refinement.stories.some(story => story.state === 'approved')) conflict('refinement_approved', 'Some Stories are approved already. Take their approval off before the work is divided again.');
     const fresh = input.again === true || !refinement.stories.length;
     if (!fresh && refinement.joined && refinement.compared !== false && refinement.stories.every(story => story.written || story.state === 'left_out')) conflict('refinement_written', 'Every Story is written.');
-    return this.writing(this.readerOf(refinement), refinement, { by: user.name, project: this.projectText(user, refinement) }, fresh);
+    return this.followed(user, this.writing(this.readerOf(refinement), refinement, { by: user.name, project: this.projectText(user, refinement) }, fresh), 'write');
   }
 
   private writing(reader: ReadingModel, refinement: Refinement, { by, project, restarts }: Run, fresh: boolean): Refinement {
@@ -528,7 +564,7 @@ export class RefinementDesk {
     const unwritten = () => this.store.get(id)!.stories.filter(story => !story.written && story.state !== 'left_out');
     const epicsToWrite = () => new Set(unwritten().map(story => story.epicId)).size;
     const step = fresh ? 'divide' : epicsToWrite() ? 'write' : refinement.joined ? 'size' : 'join';
-    return this.start(reader, { ...refinement, stage: 'stories', ...(fresh ? { essence: withoutPutBack(refinement.essence), epics: [], stories: [], joined: false, compared: false, clashes: undefined, questions: refinement.questions.map(unchecked), ...withoutTickets(refinement), ...wishesUnworked(refinement) } : {}) }, by, { kind: 'write', of: Math.max(1, fresh ? 1 : epicsToWrite()), step }, async (refiner, progress, signal, current) => {
+    return this.start(reader, { ...refinement, stage: 'stories', ...(fresh ? { essence: withoutPutBack(refinement.essence), epics: [], stories: [], joined: false, compared: false, clashes: undefined, questions: refinement.questions.map(unchecked), ...withoutTickets(refinement), ...wishesUnworked(refinement) } : {}) }, by, { kind: 'write', of: Math.max(1, fresh ? 1 : epicsToWrite()), step, ...(fresh && !restarts ? { timed: 'write' } : {}) }, async (refiner, progress, signal, current) => {
       const files = this.store.files(current);
       if (fresh) {
         const { epics, stories, files: plan, putBack } = await refiner.divide(current, files, project, progress, signal);
