@@ -36,8 +36,7 @@ import { workActionsMarkup } from './action-log.js';
 import { defaultLogView, logViewerMarkup, podLabels } from './run-log-view.js';
 import { consoleMarkup, consoleSections } from './console-view.js';
 import { healthMeta } from './core/run-health.js';
-import { runAgent } from './core/agents.js';
-import { runProfile } from './core/run-profile.js';
+import { agentWords, runProfile } from './core/run-profile.js';
 import { tripwireScoreMeta } from './core/tripwire.js';
 import { checkLabel, isProgressCheck } from './core/checks.js';
 import { answeredNotResumed, resumeOffer, takesNotes, waitingQuestion, waitingQuestions } from './core/blackboard.js';
@@ -1348,7 +1347,7 @@ function runBody(run, { demo, now, live, attempts, grafanaUrl, logs, transcripts
   const links = runLinks(run);
   if (links) parts.push(links);
   const tokens = run.usage && (amount(run.usage.inputTokens) || amount(run.usage.outputTokens)) ? `${escape(formatCount(run.usage.inputTokens))} in · ${escape(formatCount(run.usage.outputTokens))} out` : null;
-  const agent = runAgent(run);
+  const agent = agentWords(run);
   const used = runProfile(run).model;
   parts.push(ui.dl([
     ...(agent ? [['Agent', escape(agent)]] : []),

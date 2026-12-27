@@ -1,7 +1,6 @@
 import * as ui from './core/ui.js';
 import { elapsedTag } from './core/elapsed.js';
-import { runAgent } from './core/agents.js';
-import { modelLabel, runProfile } from './core/run-profile.js';
+import { agentWords, modelLabel, runProfile } from './core/run-profile.js';
 import { count, date as calendarDate, dateTime, dayKey, dayLabel, duration as span, money, percent, plural, timeHtml, tokens as tokenText, tokenUnit } from './core/format.js';
 import { withTaskVerdicts } from './core/early-read.js';
 import { auditActor, auditEvent, outcomeOf, runFailure, runOutcome, runState, tileDetail, unreportedOutcome, verdict as verdictMeta } from './core/states.js';
@@ -665,8 +664,7 @@ function modelNames(run, escape) {
 const insteadOf = (run, escape) => run.insteadOf ? `<span class="meta">Instead of ${escape(modelLabel(run.insteadOf))}</span>` : '';
 
 function runAgentNote(run, escape) {
-  const facts = [runAgent(run), runProfile(run).model?.runsOn].filter(Boolean);
-  return facts.length ? `<span class="meta">${escape(facts.join(' · '))}</span>` : '';
+  return [agentWords(run), runProfile(run).model?.runsOn].filter(Boolean).map(fact => `<span class="meta">${escape(fact)}</span>`).join('');
 }
 
 function runTokens(run, escape) {
@@ -698,7 +696,7 @@ function runCard(run, demo, helpers, now, { grouped = false, hidden = false } = 
   const { started, took } = runTiming(run, now, escape);
   const models = modelNames(run, escape);
   const tokens = runTokens(run, escape);
-  const agent = [runAgent(run), runProfile(run).model?.runsOn].filter(Boolean).join(' · ');
+  const agent = [agentWords(run), runProfile(run).model?.runsOn].filter(Boolean).join(' · ');
   const model = `${agent ? `${escape(agent)} · ` : ''}${models.length ? models.join(', ') : '<span class="subtle">Model not reported</span>'}${run.insteadOf ? ` · instead of ${escape(modelLabel(run.insteadOf))}` : ''}${tokens ? ` · ${tokens}` : ''}`;
   const usage = demo ? '' : `<p class="meta runs-card-line">${model}</p><div class="runs-card-spend">${runSpendCell(run, demo, helpers)}</div>`;
   const item = grouped ? dots(runRole(run), escape, 'runs-card-line') : `<a class="runs-card-title" href="#work/${escape(run.workItemId)}">${escape(runTitle(run))}</a>${dots([run.externalRef, run.team, ...runRole(run)], escape, 'runs-card-line')}`;
