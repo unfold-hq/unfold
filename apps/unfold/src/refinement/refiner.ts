@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
-import { alike, asideExactly, asideOf, corePoints, gaps, takesScreen, pointsToDeliver, putBack, quotePlace, within } from '../../public/core/refine-scope.js';
+import { alike, asideExactly, asideOf, corePoints, gaps, takesScreen, pointsToDeliver, putBack, quotePlace, unplaced, within } from '../../public/core/refine-scope.js';
 import { foreignTo, proseIn, spotsIn, type Spot } from './letters.ts';
 import { isWrongAddress, pagePaths } from './pages.ts';
 import { pdfText } from './pdf.ts';
 import { wrongWords } from './words.ts';
 import { ModelError, type ModelPart, type ModelUse, type ModelWait, type StructuredModel } from './model.ts';
-import { aboutText, answersText, checkingPrompt, checkingSchema, choosingPrompt, choosingSchema, divisionText, heldText, heardPrompt, heardSchema, holdingPrompt, holdingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, linesPrompt, linesSchema, clashKinds, comparingPrompt, comparingSchema, orderingPrompt, orderingSchema, sizingPrompt, sizingSchema, joiningPrompt, joiningSchema, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, wordsPrompt, wordsSchema, pagesPrompt, pagesSchema, partsOfSentence, placesIn, proofreadingPrompt, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storySentence, storyText } from './prompts.ts';
+import { aboutText, answerFollows, answeringPrompt, answeringSchema, answersText, checkingPrompt, checkingSchema, choosingPrompt, choosingSchema, divisionText, heldText, heardPrompt, heardSchema, holdingPrompt, holdingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, linesPrompt, linesSchema, clashKinds, comparingPrompt, comparingSchema, orderingPrompt, orderingSchema, sizingPrompt, sizingSchema, joiningPrompt, joiningSchema, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, wordsPrompt, wordsSchema, pagesPrompt, pagesSchema, partsOfSentence, placesIn, proofreadingPrompt, quotesPrompt, quotesSchema, factsText, numberedAnswers, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storySentence, storyText } from './prompts.ts';
 import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Clash, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story, type Wish } from './types.ts';
 
 /** Data a Story counts on and no Story fills in, with the check that fills it in: on an existing Story, or as a Story of its own. */
@@ -28,11 +28,13 @@ export type Progress = (state: { step?: string; done?: number; of?: number; late
 export type Reading = { facts: Fact[]; essence: Essence; questions: Question[]; heard: Heard[]; unread: SkippedMaterial[] };
 /** What a Story says, without who decided what about it. */
 export type StoryBody = Pick<Story, 'title' | 'role' | 'want' | 'soThat' | 'value' | 'kind' | 'worth' | 'clarity' | 'size' | 'acceptance' | 'outOfScope' | 'systems' | 'covers' | 'evidence' | 'assumes' | 'dependsOn' | 'check'>;
+/** What the checker found for an answer that no Story names: the Stories that build what it asks, or whether nothing has to be built, with the reason. */
+export type AnswerFound = { storyIds: string[]; nothing: boolean; because: string };
 export type AskedModel = Pick<StructuredModel, 'ask' | 'model'>;
 export type RefinerSettings = { name: string; readChars: number; parallel: number; checker?: AskedModel };
 
 /** The questions that look over what was written, which a model that thinks answers better. */
-const checks = new Set(['checking', 'joining', 'ordering', 'comparing']);
+const checks = new Set(['checking', 'joining', 'ordering', 'answering', 'comparing']);
 
 const pieceChars = 14_000;
 const mostHeavy = 4;
@@ -1191,6 +1193,27 @@ export class Refiner {
       const id = verbatim(entry.id, 20);
       const first = new Set(entries(entry.uses, 40).map(use => verbatim(use.madeBy, 20)).filter(other => other !== id && ids.has(other)));
       return ids.has(id) && first.size ? [[id, [...first]] as const] : [];
+    }));
+  }
+
+  /** Has the checker find the Stories that build what an answer asks which no Story names, by the id of its question. A Story counts only with words that stand in it, and never with what it says it leaves out. An answer without a usable reply is not in what comes back. Without a checker nobody looks, because a model that does not think calls work done that is not. */
+  async answering(refinement: Refinement, progress: Progress, signal?: AbortSignal): Promise<Map<string, AnswerFound>> {
+    const asked: Question[] = unplaced(refinement), stories = refinement.stories.filter(story => story.written && story.state !== 'left_out');
+    if (!this.settings.checker || !asked.length) return new Map();
+    const value = await this.orNothing(this.ask({
+      name: 'answering', system: answeringPrompt(refinement.language), schema: answeringSchema(stories.map(({ id }) => id)), signal, room: 500 + 300 * asked.length,
+      parts: [{ text: `The answers:\n${numberedAnswers(asked)}\n\nThe Stories:\n${storiesText(stories)}`.slice(0, this.settings.readChars) }],
+      onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
+    }));
+    const { titles } = known(refinement);
+    return new Map(byNumber(entries(value.answers, asked.length * 2), asked.length).flatMap(([place, entry]): [string, AnswerFound][] => {
+      const storyIds = entries(entry.stories, 20).flatMap(one => {
+        const story = stories.find(({ id }) => id === verbatim(one.id, 20)), quote = verbatim(one.words, 400);
+        return story && quote && [story.title, story.want, ...story.acceptance].some(line => quotePlace(line, quote)) ? [story.id] : [];
+      });
+      const { id } = asked[place], because = withoutIds(words(entry.because, 400), titles), follows = verbatim(entry.follows, 20);
+      if (follows === 'story') return storyIds.length ? [[id, { storyIds: [...new Set(storyIds)], nothing: false, because: '' }]] : [];
+      return because && (answerFollows as readonly string[]).includes(follows) ? [[id, { storyIds: [], nothing: follows === 'nothing', because }]] : [];
     }));
   }
 

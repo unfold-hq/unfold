@@ -23,8 +23,8 @@ export type Essence = { purpose: string; people: { name: string; needs: string }
 
 /** How a question ended: still open, answered by a person, settled on the proposed answer, or left for the client. */
 export type QuestionState = 'open' | 'answered' | 'assumed' | 'for_client';
-/** One thing the material does not say. `proposal` is the answer the stories use until a person gives another. `checkedBy` is who found that no Story is missing for an answer that no Story goes by. */
-export type Question = { id: string; ask: string; why: string; proposal: string; options: string[]; weight: 'high' | 'normal'; evidence: Evidence[]; state: QuestionState; answer: string; answeredBy: string; checkedBy?: string };
+/** One thing the material does not say. `proposal` is the answer the stories use until a person gives another. `checkedBy` is who found that no Story is missing for an answer that no Story goes by, and `finding` what the checker says about such an answer: why nothing has to be built for it, or what no Story builds. */
+export type Question = { id: string; ask: string; why: string; proposal: string; options: string[]; weight: 'high' | 'normal'; evidence: Evidence[]; state: QuestionState; answer: string; answeredBy: string; checkedBy?: string; finding?: string };
 
 /** The kinds of work a Story can be, in the terms an estimate is calibrated on. */
 export const storyKinds = ['foundation', 'connection', 'sync', 'crud', 'logic', 'dashboard', 'external-write', 'infrastructure', 'research', 'engine'] as const;

@@ -12527,6 +12527,7 @@ components:
         answer: { type: string }
         answeredBy: { type: string }
         checkedBy: { type: string, description: 'Who found that no Story is missing for an answer that no Story goes by.' }
+        finding: { type: string, description: 'What the checker says about an answer that no Story goes by: why nothing has to be built for it, or what no Story builds.' }
     RefinementEssence:
       type: object
       description: 'What the prototype is for. `hidden` is work no screen shows and `setAside` what the first version can do without.'

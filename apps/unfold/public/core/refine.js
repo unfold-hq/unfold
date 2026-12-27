@@ -2,13 +2,13 @@ import { answerChoices, goesBy } from './refine-question.js';
 import { readerChoice, readerMissing } from './refine-compare.js';
 import { ticketButton, ticketFlag } from './refine-tickets.js';
 import { ownIdea, spoken, storyMarkdown, wordsOf } from './refine-text.js';
-import { asideOf, corePoints, gaps, putBack, quotePlace, standingClashes, titled, unplaced } from './refine-scope.js';
+import { asideOf, corePoints, gaps, putBack, quotePlace, standingClashes, titled, unplaced, withoutWork } from './refine-scope.js';
 import { escape } from './dom.js';
 import { icon } from './icons.js';
 import { count as number, dateTime, listed, plural } from './format.js';
 import { badge, button, callout, card, disclosure, emptyState, iconButton, listRow, section, segmented, skeleton, timeAgo } from './ui.js';
 import { wishAbout, wishSection } from './refine-wishes.js';
-import { answersInNoStory, gapList, looseAnswers } from './refine-gaps.js';
+import { answersInNoStory, answersWithoutWork, gapList, looseAnswers } from './refine-gaps.js';
 import { elapsedTag } from './elapsed.js';
 
 export const kindNames = { foundation: 'Foundation', connection: 'Connection', sync: 'Data sync', crud: 'Screens', logic: 'Rules', dashboard: 'Dashboard', 'external-write': 'Writes elsewhere', infrastructure: 'Infrastructure', research: 'Find out first', engine: 'Engine' };
@@ -300,7 +300,9 @@ export function storiesPage(shown) {
   const tools = `<div class="refine-tools">${segmented({ label: 'Show', action: 'refine-filter', items: [['all', 'All'], ['todo', 'To decide'], ['approved', 'Approved'], ['left_out', 'Left out']].map(([id, label]) => ({ id, label, count: total(id), selected: id === filter })) })}<span class="refine-tools-end">${mayEdit && canApprove ? button({ label: `Approve ${plural(canApprove, 'story', 'stories')}`, size: 'sm', icon: 'check', action: 'refine-approve-all' }) : ''}${epics.length > 1 ? button({ label: epicsOpen(model) ? 'Fold all' : 'Unfold all', size: 'sm', variant: 'ghost', action: 'refine-epics' }) : ''}${refinement.work ? '' : button({ label: 'Download', size: 'sm', icon: 'download', action: 'refine-export' })}</span></div>`;
   const gapNote = missing.length ? callout({ tone: 'attention', title: `${plural(missing.length, 'point')} of the prototype ${missing.length === 1 ? 'is' : 'are'} in no story`, body: gapList(missing, refinement, mayEdit) }) : scope.length && !refinement.work && scope.every(story => story.written) ? `<p class="refine-complete">${icon('check-circle')} Everything in the prototype that you kept is in a story.</p>` : '';
   const answers = refinement.work ? [] : unplaced(refinement).filter(({ state }) => ['answered', 'assumed'].includes(state));
-  const answerNote = answers.length ? callout({ tone: 'attention', title: answersInNoStory(answers.length), body: looseAnswers(answers, refinement, mayEdit) }) : '';
+  const answerNote = answers.length ? callout({ tone: 'attention', title: answersInNoStory(answers), body: looseAnswers(answers, refinement, mayEdit) }) : '';
+  const idle = refinement.work ? [] : withoutWork(refinement);
+  const idleNote = idle.length ? disclosure({ id: 'refine-idle', open: model.open.has('refine-idle'), summary: `${plural(idle.length, 'answer asks', 'answers ask')} for nothing to be built`, body: answersWithoutWork(idle, refinement, mayEdit) }) : '';
   const again = stories.filter(story => story.state === 'left_out' && !story.heldBy && asideOf(refinement.essence, story, epics.find(epic => epic.id === story.epicId)));
   const againNote = again.length ? callout({ tone: 'neutral', title: `${plural(again.length, 'story is', 'stories are')} left out, because ${again.length === 1 ? 'it is' : 'they are'} about something that was set aside`, body: `<ul class="refine-gaps">${again.map(story => `<li>${escape(story.title)}${mayEdit ? ` ${button({ label: 'Bring back', size: 'xs', variant: 'ghost', action: 'refine-decide', data: { id: story.id, state: 'proposed' } })}` : ''}</li>`).join('')}</ul>` }) : '';
   const heldNotes = refinement.questions.map(question => heldNote(question, stories.filter(story => story.heldBy === question.id), model)).join('');
@@ -319,7 +321,7 @@ export function storiesPage(shown) {
     const id = `epic-${epic.id}`;
     return `<details class="refine-epic" id="${id}"${epicOpen(model, id) ? ' open' : ''}><summary><span class="refine-epic-name"><h2 id="${id}-title">${escape(epic.title)}</h2>${epic.outcome ? `<span>${escape(epic.outcome)}</span>` : ''}</span><span class="refine-story-flags">${epicFlags(mine, refinement)}</span>${icon('chevron-down')}</summary>${actions ? `<div class="refine-epic-actions">${actions}</div>` : ''}${mine.length ? `<ul class="refine-stories">${mine.map(story => storyItem(story, model)).join('')}</ul>` : '<p class="meta">No stories here yet.</p>'}</details>`;
   }).join('');
-  return `${bar}${tools}${oldNote}${gapNote}${answerNote}${heldNotes}${bareNote}${againNote}${clashNote(model)}${joinNote}${checkNote(scope, model)}<div lang="${escape(refinement.language)}">${bodies}</div>${scope.length && scope.every(story => story.written) ? wishSection(model, story => storyItem(story, toRead(model))) : ''}${mayEdit && !refinement.work ? `<div class="refine-end">${button({ label: 'Add an epic', size: 'sm', icon: 'plus', action: 'refine-epic' })}${approved.length ? '' : button({ label: 'Divide the work again', size: 'sm', variant: 'ghost', action: 'refine-again' })}</div>` : ''}`;
+  return `${bar}${tools}${oldNote}${gapNote}${answerNote}${heldNotes}${bareNote}${againNote}${clashNote(model)}${joinNote}${idleNote}${checkNote(scope, model)}<div lang="${escape(refinement.language)}">${bodies}</div>${scope.length && scope.every(story => story.written) ? wishSection(model, story => storyItem(story, toRead(model))) : ''}${mayEdit && !refinement.work ? `<div class="refine-end">${button({ label: 'Add an epic', size: 'sm', icon: 'plus', action: 'refine-epic' })}${approved.length ? '' : button({ label: 'Divide the work again', size: 'sm', variant: 'ghost', action: 'refine-again' })}</div>` : ''}`;
 }
 
 const formField = (id, label, control) => `<div class="field"><label class="field-label" for="${id}">${label}</label>${control}</div>`;

@@ -46,6 +46,7 @@ export const plannerAnswers: StandIn['answers'] = {
   joining: () => ({ missing: [] }),
   sizing: () => ({ stories: [] }),
   ordering: () => ({ stories: [] }),
+  answering: () => ({ answers: [] }),
   comparing: () => ({ clashes: [] }),
   checking: () => ({ wrong: [] }),
   proofreading: () => ({ texts: [] }),
