@@ -2,8 +2,8 @@
 type: how-to
 audience: [owner, operator]
 owner: unfold
-last_verified: 2026-12-24
-verified_by: "Read docs/workflows/local-demo.md, apps/unfold/docs/operations/demo.md, docs/concepts/who-unfold-is-for.md and the Known gaps of docs/how-to/self-host-the-whole-stack.md; checked that https://unfoldhq.dev/demo/ answers 200. On 2026-12-24 the image command and the clone command of step 2 were run on Linux and scripts/smoke.mjs passed against both; the demo with both applications passed with PostgreSQL 16."
+last_verified: 2026-12-27
+verified_by: "Read docs/workflows/local-demo.md, apps/unfold/docs/operations/demo.md, docs/concepts/who-unfold-is-for.md and the Known gaps of docs/how-to/self-host-the-whole-stack.md; checked that https://unfoldhq.dev/demo/ answers 200. On 2026-12-27 the image command of step 2 was run on Linux with 0.4.0-rc.337 and scripts/smoke.mjs passed against it. On 2026-12-24 the clone command was run and passed too, and the demo with both applications passed with PostgreSQL 16."
 ---
 
 # Evaluate Unfold
@@ -27,7 +27,7 @@ To decide whether Unfold fits your team, watch it turn a Work Item into a review
 2. **Run the Unfold application on your machine.** Start the released image:
 
     ```sh
-    docker run --rm -p 127.0.0.1:4080:4080 -e UNFOLD_MODE=demo ghcr.io/unfold-hq/unfold:0.4.0-rc.219
+    docker run --rm -p 127.0.0.1:4080:4080 -e UNFOLD_MODE=demo ghcr.io/unfold-hq/unfold:0.4.0-rc.337
     ```
 
     Or, from a clone, run `npm ci --omit=dev` and `npm run demo` in `apps/unfold`. Open `http://127.0.0.1:4080` and follow [A ten-minute coworker walkthrough](../../apps/unfold/docs/operations/demo.md#walkthrough).
