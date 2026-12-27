@@ -189,16 +189,28 @@ const filters = { all: () => true, todo: story => story.state === 'proposed', ap
 const sentence = story => [['As', story.role], ['I want', story.want], ['so that', story.soThat]].filter(([, text]) => text).map(([label, text]) => `<div><dt>${label}</dt><dd>${escape(text)}</dd></div>`).join('');
 const bullets = (title, entries, className = '') => entries.length ? `<div class="refine-part"><h4>${title}</h4><ul class="${className}">${entries.map(entry => `<li>${escape(entry)}</li>`).join('')}</ul></div>` : '';
 
-/** A sentence as it was and as it is, with only the words that differ struck out and put in. */
+/** A sentence as it was and as it is, with only the words that differ struck out and put in. One or two words between two changes go along with them, so that a person reads whole phrases. */
 export function corrected({ was, now }) {
   const [before, after] = [was, now].map(text => text.split(' '));
-  const most = Math.min(before.length, after.length);
-  let front = 0, end = 0;
-  while (front < most && before[front] === after[front]) front += 1;
-  while (end < most - front && before.at(-1 - end) === after.at(-1 - end)) end += 1;
-  const part = (words, from, to) => escape(words.slice(from, to).join(' '));
-  const [gone, come] = [before, after].map(words => part(words, front, words.length - end));
-  return [part(before, 0, front), gone && `<del>${gone}</del>`, come && `<ins>${come}</ins>`, part(before, before.length - end)].filter(Boolean).join(' ');
+  const alike = (a, b) => before[a].replace(/[.,;:!?]+$/, '') === after[b].replace(/[.,;:!?]+$/, '');
+  const shared = Array.from({ length: before.length + 1 }, () => Array(after.length + 1).fill(0));
+  for (let a = before.length - 1; a >= 0; a -= 1) for (let b = after.length - 1; b >= 0; b -= 1) shared[a][b] = alike(a, b) ? shared[a + 1][b + 1] + 1 : Math.max(shared[a + 1][b], shared[a][b + 1]);
+  const parts = [];
+  const add = (same, gone, come) => {
+    if (parts.at(-1)?.same !== same) parts.push({ same, gone: [], come: [] });
+    parts.at(-1).gone.push(...gone);
+    parts.at(-1).come.push(...come);
+  };
+  for (let a = 0, b = 0; a < before.length || b < after.length;) {
+    const [more, other] = [a < before.length, b < after.length];
+    if (more && other && alike(a, b)) add(true, [before[a++]], [after[b++]]);
+    else if (more && (!other || shared[a + 1][b] >= shared[a][b + 1])) add(false, [before[a++]], []);
+    else add(false, [], [after[b++]]);
+  }
+  const phrases = parts.splice(0);
+  phrases.forEach(({ same, gone, come }, place) => add(same && (come.length > 2 || !place || place === phrases.length - 1), gone, come));
+  const text = words => escape(words.join(' '));
+  return parts.map(({ same, gone, come }) => same ? text(come) : [gone.length && `<del>${text(gone)}</del>`, come.length && `<ins>${text(come)}</ins>`].filter(Boolean).join(' ')).join(' ');
 }
 const correctionList = changed => `<ul class="refine-corrections">${changed.map(change => `<li><p>${corrected(change)}</p>${change.because ? `<p class="meta">${escape(change.because)}</p>` : ''}</li>`).join('')}</ul>`;
 

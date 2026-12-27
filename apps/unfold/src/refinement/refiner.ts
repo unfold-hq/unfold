@@ -74,6 +74,10 @@ export function byNumber(answers: Json[], count: number): [number, Json][] {
 }
 const quoted = /^["“„'‘](.*)["”'’]$/s;
 const unquoted = (text: string, was: string) => quoted.test(was) ? text : text.replace(quoted, '$1').trim();
+const otherSentences = /(?<!\p{L})(?:zin(?:nen)?|sentences?|stor(?:y|ies))\s+(\d+(?:(?:\s*,\s*|\s+(?:en|and|tot(?: en met)?|to)\s+)\d+)*)(?![\p{L}\d])/giu;
+/** A reason in which another numbered text goes by its first words, because the person who reads it never sees the numbers. */
+const byItsWords = (reason: string, spots: readonly Spot[]): string => reason.replace(otherSentences, (whole, numbers: string) =>
+  numbers.match(/\d+/g)!.every(number => spots[Number(number) - 1]) ? numbers.replace(/\d+/g, number => `“${words(spots[Number(number) - 1].text, 60)}”`) : whole);
 /** A text without the number a model repeats in front of it. */
 const withoutNumber = (text: string, number: number) => text.startsWith(`${number}. `) ? text.slice(`${number}. `.length).trim() : text;
 const texts = (value: unknown, most: number, length = 600): string[] => Array.isArray(value) ? [...new Set(value.map(entry => words(entry, length)).filter(Boolean))].slice(0, most) : [];
@@ -1089,7 +1093,7 @@ export class Refiner {
       const right = spot && putRight(spot.text, unquoted(again, spot.text));
       if (right && bare(right) !== bare(spot.text) && (notThereYet.test(spot.text) || !notThereYet.test(right))) {
         const { was, because } = corrected.get(spot) ?? { was: spot.text, because: '' };
-        corrected.set(spot, { spot, was, because: words([because, words(entry.because, 400)].filter(Boolean).join(/[.!?]$/.test(because) ? ' ' : '. '), 1200) });
+        corrected.set(spot, { spot, was, because: words([because, byItsWords(words(entry.because, 400), spots)].filter(Boolean).join(/[.!?]$/.test(because) ? ' ' : '. '), 1200) });
         spot.put(spot.text = right);
       }
     }
