@@ -512,7 +512,7 @@ async function giveHours(data) {
 }
 async function keepTerm(element) {
   if (element.name === 'excludes') return weigh({ excludes: element.value.split('\n').map(entry => entry.trim()).filter(Boolean) }).catch(error => notify(error.message, true));
-  if (element.type === 'date') return weigh({ [element.name]: element.value || null }).catch(error => notify(error.message, true));
+  if (element.type === 'date') return element.validity.valid ? weigh({ [element.name]: element.value || null }).catch(error => notify(error.message, true)) : notify('Fill in the whole date, with four digits for the year.', true);
   const euros = typedNumber(element.value);
   if (element.name === 'hoursPerWeek') return Number.isNaN(euros) ? notify('Write the hours as a number, such as 24.', true) : weigh({ hoursPerWeek: euros }).catch(error => notify(error.message, true));
   if (Number.isNaN(euros)) { notify('Write the amount as a number, such as 50000.', true); return; }
