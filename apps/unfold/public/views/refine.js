@@ -107,10 +107,10 @@ let amountObserver = null;
 /** Shows the line with the amount only while the amount itself is out of view above it. */
 function watchAmount() {
   amountObserver?.disconnect();
-  const figures = $('.estimate-figures'), bar = $('.estimate-bar');
-  if (!figures || !bar || typeof IntersectionObserver !== 'function') return;
+  const figure = $('.estimate-amount'), bar = $('.estimate-bar');
+  if (!figure || !bar || typeof IntersectionObserver !== 'function') return;
   amountObserver = new IntersectionObserver(([{ isIntersecting }]) => { view.barShown = !isIntersecting; bar.toggleAttribute('data-covered', isIntersecting); }, { rootMargin: '-48px 0px 0px 0px' });
-  amountObserver.observe(figures);
+  amountObserver.observe(figure);
 }
 
 /** Whether the page shows an amount: the estimate itself, or what a wish adds beside its Stories. */
@@ -497,6 +497,12 @@ const weigh = async input => {
   takeAmount(amount);
   renderDetail();
 };
+/** Lays the client's deadline beside the time from this start, and goes to what comes out of it. */
+async function tryStart({ deadlineOn, startOn }) {
+  await weigh({ deadlineOn, startOn });
+  $('.estimate-total')?.scrollIntoView({ block: 'start' });
+  $('#estimate-verdict')?.focus({ preventScroll: true });
+}
 const approvedStories = () => view.refinement.stories.filter(inAmount);
 const approveAgain = () => decide(view.amount.estimate.attention.find(entry => entry.code === 'approve_again').storyIds.filter(id => view.refinement.stories.find(story => story.id === id)?.acceptance.length), 'approved');
 function flip(ids) {
@@ -648,9 +654,9 @@ export default {
     'estimate-story': flipStory,
     'estimate-core': onlyCore,
     'estimate-all': () => weigh({ dropped: [] }),
-    'estimate-side': () => { view.side = view.side === 'client' ? 'agency' : 'client'; renderDetail(); },
+    'estimate-side': () => { view.side = view.side === 'client' ? 'agency' : 'client'; renderDetail(); scrollTo(0, 0); },
     'estimate-as': ({ dataset: { as } }) => weigh({ offerAs: as }),
-    'estimate-take': ({ dataset: { field, value } }) => weigh({ [field]: field === 'deadlineOn' ? value : Number(value) }),
+    'estimate-take': ({ dataset: { field, value } }) => weigh({ [field]: field.endsWith('On') ? value : Number(value) }),
     'estimate-copy': copyOffer,
     'estimate-print': printOffer,
     'contract-show': showContract,
@@ -664,5 +670,5 @@ export default {
     ...tickets.actions,
   },
   changes: { ...tickets.changes, '#refine-files': picked, '#refine-folder': picked, '[name="refine-reader"]': input => { view.reader = input.value; renderDetail(); }, '[data-form="refine-details"] :is(input, select, textarea)': keepDetail, '[data-form="estimate-terms"] :is(input, textarea)': keepTerm, '#estimate-rules': setRules, '#contract-start': input => keepDate('startOn', input) },
-  forms: { 'contract-place': ({ name, address: opens }) => setPlace({ name, address: opens }), 'estimate-terms': () => {}, 'estimate-hours': giveHours, 'estimate-settle-story': settleStory, 'refine-details': () => {}, 'refine-note': addNote, 'refine-answer': ownAnswer, 'refine-wish': askWish, 'refine-wish-answer': answerWish, 'refine-remark': remark, 'refine-story': saveStory, 'refine-epic': saveEpic },
+  forms: { 'contract-place': ({ name, address: opens }) => setPlace({ name, address: opens }), 'estimate-terms': () => {}, 'estimate-hours': giveHours, 'estimate-start': tryStart, 'estimate-settle-story': settleStory, 'refine-details': () => {}, 'refine-note': addNote, 'refine-answer': ownAnswer, 'refine-wish': askWish, 'refine-wish-answer': answerWish, 'refine-remark': remark, 'refine-story': saveStory, 'refine-epic': saveEpic },
 };

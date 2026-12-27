@@ -176,6 +176,8 @@
 .estimate-verdicts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .estimate-ways { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--bg-surface-subtle); }
 .estimate-ways :is(p, ul) { margin: 0; }
+.estimate-ways ul { display: grid; gap: var(--space-2); }
+.estimate-start { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
 .estimate-own { display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; }
 .estimate-bar { position: sticky; top: var(--shell-topbar); z-index: 2; height: 0; margin-block-end: calc(-1 * var(--space-6)); }
 .estimate-bar[data-covered] { visibility: hidden; }
@@ -210,6 +212,9 @@
 .estimate-steps { display: grid; gap: var(--space-3); margin: 0; padding-inline-start: var(--space-5); }
 .estimate-steps > li > div { display: inline-block; width: calc(100% - 13rem); vertical-align: top; overflow-wrap: anywhere; }
 .estimate-steps > li > strong { display: inline-block; width: 12.5rem; vertical-align: top; text-align: end; font-variant-numeric: tabular-nums; }
+.estimate-steps .refine-question { grid-template-columns: minmax(0, 1fr); }
+.estimate-steps .refine-question-end { justify-content: flex-start; }
+.estimate-steps .refine-question-end:empty { display: none; }
 .estimate-checks { margin-block-start: var(--space-4); }
 .contract-first { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .contract-text { display: grid; gap: var(--space-3); padding: var(--space-4); border: var(--border-width) solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface-subtle); }
@@ -319,6 +324,7 @@
   .client-proposal-now { display: block; margin-block-start: var(--space-2); color: var(--text-muted); font-size: var(--text-sm); }
 }
 @media (width < 40rem) {
+  :root:has(.estimate-bar) { scroll-padding-top: calc(var(--shell-topbar) + 6.5rem); }
   .estimate-steps > li > :is(div, strong) { display: block; width: auto; text-align: start; }
   .client-proposal { gap: var(--space-8); padding: var(--space-5); }
   .client-proposal-amount { padding: var(--space-5); }
