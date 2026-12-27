@@ -5,7 +5,7 @@ import { isWrongAddress, pagePaths } from './pages.ts';
 import { pdfText } from './pdf.ts';
 import { wrongWords } from './words.ts';
 import { ModelError, type ModelPart, type ModelUse, type ModelWait, type StructuredModel } from './model.ts';
-import { aboutText, answersText, checkingPrompt, checkingSchema, choosingPrompt, choosingSchema, divisionText, heldText, heardPrompt, heardSchema, holdingPrompt, holdingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, linesPrompt, linesSchema, joiningPrompt, joiningSchema, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, wordsPrompt, wordsSchema, pagesPrompt, pagesSchema, partsOfSentence, placesIn, proofreadingPrompt, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storySentence, storyText } from './prompts.ts';
+import { aboutText, answersText, checkingPrompt, checkingSchema, choosingPrompt, choosingSchema, divisionText, heldText, heardPrompt, heardSchema, holdingPrompt, holdingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, linesPrompt, linesSchema, orderingPrompt, orderingSchema, joiningPrompt, joiningSchema, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, wordsPrompt, wordsSchema, pagesPrompt, pagesSchema, partsOfSentence, placesIn, proofreadingPrompt, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storySentence, storyText } from './prompts.ts';
 import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story, type Wish } from './types.ts';
 
 /** Data a Story counts on and no Story fills in, with the check that fills it in: on an existing Story, or as a Story of its own. */
@@ -32,7 +32,7 @@ export type AskedModel = Pick<StructuredModel, 'ask' | 'model'>;
 export type RefinerSettings = { name: string; readChars: number; parallel: number; checker?: AskedModel };
 
 /** The questions that look over what was written, which a model that thinks answers better. */
-const checks = new Set(['checking', 'joining']);
+const checks = new Set(['checking', 'joining', 'ordering']);
 
 const pieceChars = 14_000;
 const mostHeavy = 4;
@@ -880,11 +880,11 @@ export class Refiner {
     const large = stories.filter(story => story.state !== 'left_out' && !joined.has(story.id) && pointsOf(story).length >= fewestToSplit);
     if (!large.length) return stories;
     progress({ step: 'divide', latest: '' });
-    const value = await this.ask({
+    const value = await this.orNothing(this.ask({
       name: 'splitting', system: splittingPrompt(refinement.language), schema: splittingSchema(large.map(story => story.id), [...new Set(large.flatMap(story => story.covers))]), signal, room: 500 + 200 * large.flatMap(pointsOf).length,
       parts: [{ text: [essenceText(essence), questionsText(refinement.questions), `The whole division:\n${divisionText(epics, stories)}`, `Split these Stories:\n${large.map(story => `${story.id} ${story.title}\n${pointsNamedIn(story, essence)}`).join('\n')}`].filter(Boolean).join('\n\n') }],
       onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
-    }).catch((error): Json => { if (error instanceof ModelError && givenUp.includes(error.code)) return {}; throw error; });
+    }));
     const answers = new Map(entries(value.stories, large.length * 2).map(entry => [verbatim(entry.id, 20), entry.parts]));
     let last = Math.max(...stories.map(({ id }) => Number(id.slice(3)) || 0));
     return stories.flatMap(story => {
@@ -1138,6 +1138,26 @@ export class Refiner {
     }
     return found.slice(0, mostUnfilled);
   }
+
+  /** Asks for all written Stories together which one makes what another uses, and gives the ids each one waits on besides those it named itself. A model that gives no usable answer changes nothing. */
+  async ordered(refinement: Refinement, progress: Progress, signal?: AbortSignal): Promise<Map<string, string[]>> {
+    const stories = refinement.stories.filter(story => story.written && story.state !== 'left_out');
+    if (stories.length < 2) return new Map();
+    const ids = new Set(stories.map(({ id }) => id));
+    const value = await this.orNothing(this.ask({
+      name: 'ordering', system: orderingPrompt(refinement.language), schema: orderingSchema([...ids]), signal, room: 500 + 300 * stories.length,
+      parts: [{ text: `The Stories:\n${storiesText(stories)}`.slice(0, this.settings.readChars) }],
+      onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
+    }));
+    return new Map(entries(value.stories, stories.length * 2).flatMap(entry => {
+      const id = verbatim(entry.id, 20);
+      const first = new Set(entries(entry.uses, 40).map(use => verbatim(use.madeBy, 20)).filter(other => other !== id && ids.has(other)));
+      return ids.has(id) && first.size ? [[id, [...first]] as const] : [];
+    }));
+  }
+
+  /** The answer, or an empty one when the model could not give a usable one. */
+  private orNothing(answer: Promise<Json>): Promise<Json> { return answer.catch(error => { if (error instanceof ModelError && givenUp.includes(error.code)) return {}; throw error; }); }
 
   /** Rewrites one Story after a remark, or splits it. The first body belongs to the Story itself, the others are new. */
   async revise(refinement: Refinement, story: Story, remark: string, files: SourceFile[], project: string, progress: Progress, signal?: AbortSignal): Promise<StoryBody[]> {

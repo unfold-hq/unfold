@@ -96,6 +96,9 @@ function withUnfilled(refinement: Refinement, unfilled: Unfilled[]): Story[] {
   return all;
 }
 
+/** Lets each proposed Story wait on the ones that make what it uses, on top of what it waits on already. */
+const withOrder = (stories: Story[], first: ReadonlyMap<string, string[]>): Story[] => withoutCircles(stories.map(story => story.state === 'proposed' && first.has(story.id) ? { ...story, dependsOn: [...new Set([...story.dependsOn, ...first.get(story.id)!])] } : story));
+
 function besideOthers(files: ReadyFile[], name: string, materials: Refinement['materials']): ReadyFile[] {
   const taken = new Set(materials.map(material => material.path));
   const same = files.filter(file => taken.has(file.path)).length;
@@ -468,7 +471,7 @@ export class RefinementDesk {
     if (!refinement.essence) conflict('refinement_unread', 'Have the material read first.');
     if (input.again === true && refinement.stories.some(story => story.state === 'approved')) conflict('refinement_approved', 'Some Stories are approved already. Take their approval off before the work is divided again.');
     const fresh = input.again === true || !refinement.stories.length;
-    if (!fresh && refinement.joined && refinement.stories.every(story => story.written || story.state === 'left_out')) conflict('refinement_written', 'Every Story is written.');
+    if (!fresh && refinement.joined && refinement.compared !== false && refinement.stories.every(story => story.written || story.state === 'left_out')) conflict('refinement_written', 'Every Story is written.');
     return this.writing(this.readerOf(refinement), refinement, { by: user.name, project: this.projectText(user, refinement) }, fresh);
   }
 
@@ -476,8 +479,8 @@ export class RefinementDesk {
     const { id } = refinement;
     const unwritten = () => this.store.get(id)!.stories.filter(story => !story.written && story.state !== 'left_out');
     const epicsToWrite = () => new Set(unwritten().map(story => story.epicId)).size;
-    const step = fresh ? 'divide' : epicsToWrite() ? 'write' : 'join';
-    return this.start(reader, { ...refinement, stage: 'stories', ...(fresh ? { epics: [], stories: [], joined: false, ...withoutTickets(refinement), ...wishesUnworked(refinement) } : {}) }, by, { kind: 'write', of: Math.max(1, fresh ? 1 : epicsToWrite()), step }, async (refiner, progress, signal, current) => {
+    const step = fresh ? 'divide' : epicsToWrite() ? 'write' : refinement.joined ? 'order' : 'join';
+    return this.start(reader, { ...refinement, stage: 'stories', ...(fresh ? { epics: [], stories: [], joined: false, compared: false, ...withoutTickets(refinement), ...wishesUnworked(refinement) } : {}) }, by, { kind: 'write', of: Math.max(1, fresh ? 1 : epicsToWrite()), step }, async (refiner, progress, signal, current) => {
       const files = this.store.files(current);
       if (fresh) {
         const { epics, stories, files: plan } = await refiner.divide(current, files, project, progress, signal);
@@ -497,11 +500,16 @@ export class RefinementDesk {
         if (left) throw new ModelError('incomplete', left === 1 ? 'One Story is not written yet. Go on to have the model write it, or write it yourself.' : `${left} Stories are not written yet. Go on to have the model write them, or write them yourself.`);
       };
       await writeAll();
-      if (this.store.get(id)!.joined) return;
-      progress({ step: 'join', done: 0, of: 1, latest: '' });
-      const unfilled = await refiner.join(this.store.get(id)!, progress, signal);
-      this.update(id, now => ({ ...now, joined: true, stories: withUnfilled(now, unfilled) }));
-      await writeAll();
+      if (!this.store.get(id)!.joined) {
+        progress({ step: 'join', done: 0, of: 1, latest: '' });
+        const unfilled = await refiner.join(this.store.get(id)!, progress, signal);
+        this.update(id, now => ({ ...now, joined: true, compared: false, stories: withUnfilled(now, unfilled) }));
+        await writeAll();
+      }
+      if (this.store.get(id)!.compared !== false) return;
+      progress({ step: 'order', done: 0, of: 1, latest: '' });
+      const first = await refiner.ordered(this.store.get(id)!, progress, signal);
+      this.update(id, now => ({ ...now, compared: true, stories: withOrder(now.stories, first) }));
     }, restarts);
   }
 

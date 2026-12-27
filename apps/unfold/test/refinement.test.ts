@@ -146,7 +146,7 @@ test('an Epic that fails keeps the others, and going on writes only what is miss
   const before = model.asked.length;
   await call('POST', `/${id}/write`, {});
   assert.deepEqual((await rested(id)).stories.map(story => story.written), [true, true]);
-  assert.deepEqual(model.asked.slice(before).map(({ name }) => name), ['stories', 'joining']);
+  assert.deepEqual(model.asked.slice(before).map(({ name }) => name), ['stories', 'joining', 'ordering']);
 });
 
 test('work that a restart cut off three times, or that changed Stories, stays stopped and asks the model nothing', async t => {
@@ -640,6 +640,51 @@ test('Stories never wait on each other in a circle', () => {
   assert.deepEqual(waits([['a', ['b', 'c']], ['b', ['a']], ['c', []]]), [['a', ['c']], ['b', ['a']], ['c', []]], 'a wait on a later Story stays when it closes no circle');
   assert.deepEqual(waits([['a', ['c']], ['b', ['a']], ['c', ['b']]]), [['a', []], ['b', ['a']], ['c', ['b']]]);
   assert.deepEqual(waits([['a', ['a', 'gone']]]), [['a', ['gone']]]);
+});
+
+test('a Story waits on the one that makes what it uses, also when that stands in another Epic', async t => {
+  const { model, operator: { call, drop, rested } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  const waits = ({ stories }: Refinement) => stories.map(story => [story.id, story.dependsOn]);
+  const uses = (...madeBy: string[]) => madeBy.map(from => ({ data: 'The hours', madeBy: from }));
+  model.answers.ordering = () => ({ stories: [{ id: 'st-1', uses: uses('st-2', 'st-1', 'none', 'st-9') }, { id: 'st-9', uses: uses('st-1') }] });
+  await call('POST', `/${id}/write`, {});
+  const ordered = await rested(id);
+  assert.deepEqual(waits(ordered), [['st-1', ['st-2']], ['st-2', []]], 'only on Stories that are there, and never on itself');
+  assert.deepEqual([ordered.compared, ordered.stories[0].version], [true, 1]);
+  assert.match(model.asked.find(({ name }) => name === 'ordering')!.text, /st-1 \(e-1\) Visits[^]*A visit without a technician[^]*st-2 \(e-2\) Ledger/);
+  assert.equal((await call('POST', `/${id}/write`, {})).status, 409);
+
+  model.answers.ordering = () => ({ stories: [{ id: 'st-1', uses: uses('st-2') }, { id: 'st-2', uses: uses('st-1') }] });
+  await call('POST', `/${id}/write`, { again: true });
+  assert.deepEqual(waits(await rested(id)), [['st-1', []], ['st-2', ['st-1']]], 'and never in a circle');
+
+  model.answers.ordering = () => 'no answer at all';
+  await call('POST', `/${id}/write`, { again: true });
+  const kept = await rested(id);
+  assert.deepEqual([kept.failure, waits(kept)], [null, [['st-1', []], ['st-2', []]]], 'an answer nobody can use costs no Stories');
+});
+
+test('work on all Stories together that failed goes on without writing them again', async t => {
+  const { model, operator: { call, drop, rested } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  model.answers.ordering = () => { model.status = 401; return {}; };
+  model.answers.joining = () => { model.status = 401; return { missing: [] }; };
+  await call('POST', `/${id}/write`, {});
+  const stopped = await rested(id);
+  assert.deepEqual([stopped.failure?.kind, stopped.joined, stopped.compared], ['write', true, false]);
+  model.status = 200;
+  model.answers.ordering = () => ({ stories: [{ id: 'st-2', uses: [{ data: 'The visits', madeBy: 'st-1' }] }] });
+  const before = model.asked.length;
+  assert.equal((await call('POST', `/${id}/write`, {})).status, 202);
+  assert.deepEqual((await rested(id)).stories[1].dependsOn, ['st-1']);
+  assert.deepEqual(model.asked.slice(before).map(({ name }) => name), ['ordering']);
 });
 
 test('the answers stand right before the Stories they hold for', async t => {
@@ -1656,7 +1701,7 @@ test('a checker answers only the questions that look over the Stories', async t 
   await rested(id);
   await call('POST', `/${id}/write`, {});
   assert.equal((await rested(id)).failure, null);
-  assert.deepEqual([...new Set(checker.asked.map(({ name }) => name))], ['joining']);
+  assert.deepEqual([...new Set(checker.asked.map(({ name }) => name))], ['joining', 'ordering']);
   assert.equal(model.asked.some(({ name }) => name === 'joining'), false);
 });
 

@@ -47,6 +47,8 @@ const sentences = { en: 'As a <role> I want <want>, so that <soThat>', nl: 'Als 
 const sentenceOf = (language: string) => sentences[language as keyof typeof sentences] ?? sentences.en;
 const inFront = (sentence: string) => sentence.split(/<\w+>/).slice(0, 3).map(words => words.normalize('NFD').replace(/[^a-z ]/gi, '').trim().replace(/ +/g, '_'));
 const everyFront = Object.values(sentences).map(inFront);
+/** What each Story uses and which other Story makes it, by their ids. */
+export const orderingSchema = (stories: string[]) => shape({ stories: listOf(shape({ id: oneOf(stories), uses: listOf(shape({ data: text, madeBy: oneOf([...stories, 'none']) })) })) });
 /** The names a model writes the role, the want and the reason of a Story under: the words that stand in front of each in the sentence, so that it writes on from them. */
 export const storyPlaces: readonly string[] = everyFront.flat();
 /** Where a role or a want runs on into the next part of the sentence, in the order of the languages. */
@@ -254,6 +256,17 @@ ${ground(language)}
 ${kindsLine}
 - worth: must when the core does not work without it, should when it can come a little later, could for the rest.
 - When a Story was left out because it is about something that was set aside, its points still need a place. Name the work without the part that was set aside.`;
+
+/** The system text for finding what each Story needs from another one before it can work. */
+export const orderingPrompt = (language: string) => `You plan the order in which the Stories below are built. They were written apart from each other, so many do not say yet which one has to come first. Go through every Story and find out where what it uses comes from.
+${ground(language)}
+- uses: every kind of record, list, setting, status, file or right that the Story shows, chooses from, filters on, calculates with, changes, removes or sends, and that has to be there before it works. Name the thing in a few words.
+- madeBy: the id of the Story that first makes it: where a person enters it, where it is imported or fetched from another system, or where it is calculated. none when the Story makes it itself, when everybody has it without work, or when no Story in the list makes it.
+- Showing, printing or changing something is not making it. When several Stories write the same thing, name the one that brings it into being.
+- When two Stories use something of each other, the one that still works without the other comes first: only the other one names it.
+- A Story on another screen or in another Epic counts as much as one next to it. That a screen could be tried with example data is no reason to leave it out.
+- Not the hosting, the house style or how the project is set up, unless the Story is about just that.
+- Answer once for every Story, also when its list is empty.`;
 
 /** The system text for finding data that Stories count on and no Story fills in. */
 export const joiningPrompt = (language: string) => `You are the most experienced product owner of a software agency. The Stories below are everything that will be built. They were written apart from each other. Find what a Story counts on and no Story delivers: work that is left to another Story, and data that nobody can fill in.

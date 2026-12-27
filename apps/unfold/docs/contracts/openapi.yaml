@@ -12538,6 +12538,7 @@ components:
         client: { type: string }
         language: { type: string }
         joined: { type: boolean, description: 'Whether the Stories were read together for data that one counts on and none fills in.' }
+        compared: { type: boolean, description: 'False until the written Stories were read together for the order they can be built in. It is absent for Stories from before that was done.' }
         traced: { type: boolean, description: 'Whether the Stories name the points of the core they deliver, so one without a Story shows.' }
         board: { $ref: '#/components/schemas/RefinementBoard' }
         wishes: { type: array, items: { $ref: '#/components/schemas/RefinementWish' } }
