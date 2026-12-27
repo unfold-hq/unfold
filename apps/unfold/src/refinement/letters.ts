@@ -1,9 +1,11 @@
+import { storyPlaces } from './prompts.ts';
+
 type Json = Record<string, unknown>;
 /** One text in an answer of the model, and how to put another in its place. */
 export type Spot = { text: string; put: (text: string) => void };
 
 const scripts: [string, RegExp][] = ['Han', 'Hiragana', 'Katakana', 'Hangul', 'Cyrillic', 'Arabic', 'Hebrew', 'Thai', 'Devanagari'].map(name => [name, new RegExp(`\\p{Script=${name}}`, 'u')]);
-const prose = new Set(['title', 'role', 'want', 'soThat', 'outcome', 'acceptance', 'outOfScope', 'purpose', 'needs', 'core', 'does', 'what', 'why', 'instead', 'ask', 'proposal', 'options', 'question', 'check', 'epicTitle', 'epicOutcome']);
+const prose = new Set([...storyPlaces, 'title', 'role', 'want', 'soThat', 'outcome', 'acceptance', 'outOfScope', 'purpose', 'needs', 'core', 'does', 'what', 'why', 'instead', 'ask', 'proposal', 'options', 'question', 'check', 'right', 'epicTitle', 'epicOutcome']);
 const copied = new Set(['quote', 'path', 'id', 'words']);
 
 /** Finds the scripts other than the Latin one that none of `known` uses, as a test for one text. */

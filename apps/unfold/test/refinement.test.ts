@@ -6,10 +6,10 @@ import { hashPassword } from '../src/auth.ts';
 import { unpackMaterial } from '../src/refinement/files.ts';
 import { pdfText } from '../src/refinement/pdf.ts';
 import { languageOf } from '../src/refinement/language.ts';
-import { blankStory, excerpt, Refiner, type RefinerSettings, numberedSentences, byNumber } from '../src/refinement/refiner.ts';
+import { blankStory, byNumber, excerpt, isRewrite, numberedSentences, putRight, Refiner, type RefinerSettings, withoutIds } from '../src/refinement/refiner.ts';
 import { isWrongAddress, pagePaths } from '../src/refinement/pages.ts';
 import { foreignTo, spotsIn } from '../src/refinement/letters.ts';
-import { loggedReason, StructuredModel, type StructuredAnswer, repeatsItself } from '../src/refinement/model.ts';
+import { goesRound, loggedReason, StructuredModel, type StructuredAnswer, repeatsItself } from '../src/refinement/model.ts';
 import { RefinementDesk } from '../src/refinement/desk.ts';
 import { RefinementStore } from '../src/refinement/store.ts';
 import type { Refinement, Story, StorySheet } from '../src/refinement/types.ts';
@@ -19,11 +19,11 @@ import { comparePage, onlyIn } from '../public/core/refine-compare.js';
 import { refinerSettings } from '../src/config.ts';
 import { knownSecrets } from '../src/redaction.ts';
 import { wrongDutch } from '../src/refinement/dutch.ts';
-import { partsText } from '../src/refinement/prompts.ts';
+import { partsOfSentence, partsText, placesIn, storiesText, storySentence } from '../src/refinement/prompts.ts';
 import { wrongWords } from '../src/refinement/words.ts';
 import { alike, gaps, pointsToDeliver, titled, withoutCircles } from '../public/core/refine-scope.js';
 import { application, login, request } from './api-support.ts';
-import { modelStandIn, plannerAnswers, sentencesSaying } from './refiner-stand-in.ts';
+import { modelStandIn, plannerAnswers, sentencesSaying, versionsIn, writtenAgain } from './refiner-stand-in.ts';
 
 const text = (value: string) => new TextEncoder().encode(value);
 const zipOf = (files: Record<string, string>) => Buffer.concat(packFiles(Object.entries(files).map(([path, content]) => ({ path, content: text(content) }))));
@@ -69,6 +69,9 @@ async function written(t: TestContext) {
   return { ...world, id, refinement: await rested(id) };
 }
 
+/** The questions that only put words right, which come after any other. */
+const mends = new Set(['mending', 'words']);
+
 test('a dropped prototype becomes an essence, questions, and Epics with Stories a person approves', async t => {
   const { operator: { call, rested }, model, id, refinement } = await written(t);
   assert.equal(refinement.failure, null);
@@ -76,7 +79,7 @@ test('a dropped prototype becomes an essence, questions, and Epics with Stories 
   assert.deepEqual(refinement.facts.map(fact => fact.evidence), [[{ path: 'conversation.txt', quote: 'Anna: the hours go to the ledger every night.' }]]);
   assert.deepEqual(refinement.epics.map(epic => epic.title), ['Planning', 'Ledger']);
   assert.deepEqual(refinement.stories.map(story => [story.id, story.epicId, story.covers, story.state]), [['st-1', 'e-1', ['c-1', 's-1'], 'proposed'], ['st-2', 'e-2', ['h-1'], 'proposed']]);
-  assert(model.asked.every(asked => asked.name === 'mending' || asked.system.includes('Write every text in Dutch')));
+  assert(model.asked.every(asked => mends.has(asked.name) || asked.system.includes('Write every text in Dutch')));
 
   assert.equal((await call('POST', `/${id}/decide`, { stories: ['st-1', 'st-2'], state: 'approved' })).status, 200);
   const sheet = (await call('GET', `/${id}/sheet`)).body as StorySheet;
@@ -90,7 +93,7 @@ test('a dropped prototype becomes an essence, questions, and Epics with Stories 
   const fresh = await rested(id);
   assert.deepEqual(fresh.stories.map(story => [story.outdated, story.state, story.version]), [[false, 'proposed', 2], [false, 'proposed', 2]]);
   assert.deepEqual(fresh.stories.map(story => story.lastApproved?.title), after.stories.map(story => story.title));
-  assert.match(model.asked.findLast(({ name }) => name !== 'mending')!.text, /answered\): A new one/);
+  assert.match(model.asked.findLast(({ name }) => !mends.has(name))!.text, /answered\): A new one/);
   assert.equal((await call('POST', `/${id}/refresh`)).body.error.code, 'refinement_fresh');
 });
 
@@ -231,7 +234,7 @@ test('what a Story uses and nobody fills in is added, only when that Story reall
   const entry = { takes: 'screen', usedBy: 'st-2', words: 'travel zone counts in the total', epic: 'e-1', kind: 'crud' };
   model.answers.joining = () => ({ missing: [
     { ...entry, data: 'Travel zone', story: 'st-1', title: 'Visits', check: 'The technician chooses the travel zone on the visit' },
-    { ...entry, data: 'Used parts', story: '', title: 'Parts: choose what was used', check: 'The technician finds a part by its name' },
+    { ...entry, data: 'Used parts (st-2 and h-1, no screen has them)', story: '', title: 'Parts: choose what was used', check: 'The technician finds a part by its name (q-1)' },
     { ...entry, data: 'Year of building', takes: 'field', story: '', title: 'Year: write it down', check: 'The technician types the year of building' },
     { ...entry, data: 'Shoe size', story: 'st-1', title: 'Visits', words: 'the shoe size is printed', check: 'Somebody types a shoe size' },
   ] });
@@ -241,10 +244,10 @@ test('what a Story uses and nobody fills in is added, only when that Story reall
   const [visits, parts, ledger] = refinement.stories;
   assert.deepEqual([visits.id, parts.title === '', ledger.id, refinement.stories.length], ['st-1', false, 'st-2', 3]);
   assert(visits.acceptance.includes('The technician chooses the travel zone on the visit'));
-  assert.deepEqual([visits.fills, parts.fills], [[{ what: 'Travel zone', usedBy: 'st-2' }], [{ what: 'Used parts', usedBy: 'st-2' }]]);
+  assert.deepEqual([visits.fills, parts.fills], [[{ what: 'Travel zone', usedBy: 'st-2' }], [{ what: 'Used parts (no screen has them)', usedBy: 'st-2' }]], 'without the ids the model was given');
   assert.equal(parts.written, true);
   assert(ledger.acceptance.includes('The technician types the year of building'), 'one field is no Story of its own');
-  assert.match(model.asked.filter(({ name }) => name === 'stories').at(-1)!.text, /Another Story counts on it, and nobody could fill it in yet: Used parts/);
+  assert.match(model.asked.filter(({ name }) => name === 'stories').at(-1)!.text, /Another Story counts on it, and nobody could fill it in yet: Used parts.*The technician finds a part by its name$/m);
   assert.doesNotMatch(JSON.stringify(refinement), /shoe size/i);
   assert.equal((await call('POST', `/${id}/write`, {})).status, 409);
 
@@ -561,18 +564,18 @@ test('what nobody said becomes one question that both Stories go by', async t =>
 test('a Story is only left out by a question when the answer plainly says so, and never most of the work', async t => {
   const { operator: { call, drop, rested }, model } = await agency(t);
   const part = (title: string, more = {}) => ({ title, kind: 'crud', worth: 'must', covers: [], files: [], leftOutBy: 'q-1', ...more });
-  model.answers.outline = () => ({ epics: [{ title: 'Planning', outcome: 'It runs', stories: [part('Project setup', { kind: 'foundation' }), part('Visits: list', { covers: ['c-1', 's-1'] }), part('Hours: import'), part('Hours: ledger', { covers: ['h-1'] }), part('Rates per zone'), part('Reports', { leftOutBy: 'none' })] }] });
+  model.answers.outline = () => ({ epics: [{ title: 'Planning', outcome: 'It runs', stories: [part('Project setup', { kind: 'foundation' }), part('Visits: list', { covers: ['c-1', 's-1'] }), part('Hours: import'), part('Hours: ledger', { covers: ['h-1'] }), part('Rates per zone'), part('Start page'), part('Reports', { leftOutBy: 'none' })] }] });
   const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
   await drop(id, 'planner.zip', zipOf(planner));
   await call('POST', `/${id}/read`);
   await rested(id);
   const out = async () => { await call('POST', `/${id}/write`, { again: true }); const { stories, failure } = await rested(id); assert.equal(failure, null); return stories.filter(story => story.heldBy).map(({ title }) => title); };
-  model.answers.holding = () => ({ stories: [{ id: 'st-3', because: 'It is done', first: 'yes' }, { id: 'st-4', because: 'It comes later', first: 'no' }] });
-  assert.deepEqual(await out(), ['Hours: ledger'], 'without an answer a Story stays in');
+  model.answers.holding = () => ({ stories: [{ id: 'st-3', because: 'It is done', first: 'yes' }, { id: 'st-4', because: 'It comes later', first: 'no' }, { id: 'st-6', because: 'Another ledger comes later', first: 'no' }] });
+  assert.deepEqual(await out(), ['Hours: ledger'], 'without an answer a Story stays in, and so does one that neither the question nor the answer is about');
   assert.match(model.asked.find(({ name }) => name === 'holding')!.text, /^The Stories:\nst-3 Hours: import\n  .+ We go by: .+\nst-4 Hours: ledger/);
   model.answers.holding = () => 'no idea';
   assert.deepEqual(await out(), []);
-  model.answers.outline = () => ({ epics: [{ title: 'Planning', outcome: 'It runs', stories: [part('Visits: list', { covers: ['c-1', 's-1'] }), part('Hours: import'), part('Hours: ledger', { covers: ['h-1'] })] }] });
+  model.answers.outline = () => ({ epics: [{ title: 'Planning', outcome: 'It runs', stories: [part('Visits: list', { covers: ['c-1', 's-1'] }), part('Ledger: import'), part('Hours: ledger', { covers: ['h-1'] })] }] });
   model.answers.holding = plannerAnswers.holding;
   assert.deepEqual(await out(), [], 'when most of the work would go, all of it stays');
 });
@@ -592,6 +595,22 @@ test('a Story that delivers three points is split when no point gets lost', asyn
   model.answers.splitting = parts(['s-1'], ['h-1']);
   assert.deepEqual(await divided(), [['st-1', ['c-1', 's-1', 'h-1', 'h-2']], ['st-2', ['h-3']]], 'a split that loses a point is not taken');
   assert.equal(model.asked.some(({ name }) => name === 'merging'), false, 'fewer Stories than points have nothing to join');
+});
+
+test('Stories that the model cannot write in one answer are asked for one by one', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.answers.outline = () => ({ epics: [{ title: 'Planning', outcome: 'A planner runs the day', stories: [{ title: 'Visits: list of today', kind: 'crud', worth: 'must', covers: ['c-1', 's-1'], files: [] }, { title: 'Ledger: hours every night', kind: 'external-write', worth: 'should', covers: ['h-1'], files: [] }] }] });
+  const wanted = (text: string) => [...text.slice(text.indexOf('Write out these Stories')).matchAll(/^- (st-\d+)/gm)].map(([, id]) => id);
+  model.answers.stories = asked => wanted(asked.text).length > 1 ? 'no answer at all' : plannerAnswers.stories({ ...asked, text: wanted(asked.text)[0] });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  await call('POST', `/${id}/write`, {});
+  const { stories, failure } = await rested(id);
+  assert.equal(failure, null);
+  assert.deepEqual(stories.map(({ written }) => written), [true, true]);
+  assert.deepEqual(model.asked.filter(({ name }) => name === 'stories').map(({ text }) => wanted(text)), [['st-1', 'st-2'], ['st-1', 'st-2'], ['st-1'], ['st-2']]);
 });
 
 test('a Story the model skips is asked for again, and ids stay out of titles', async t => {
@@ -1083,6 +1102,9 @@ test('a list whose entries look alike does not count as repeating', () => {
   assert.equal(repeatsItself(list(200, 2)), false);
   assert.equal(repeatsItself(`${list(3)}${'\n'.repeat(1300)}`), true);
   assert.equal(repeatsItself(`${list(3)}${'and so on, '.repeat(30)}`), false);
+  assert.deepEqual([goesRound(list(400)), goesRound(list(400, 2))], [false, false]);
+  const checks = Array.from({ length: 80 }, (_, index) => `The list shows visit ${index} of the planner when the planner opens the list of ${['today', 'tomorrow'][index % 2]}`);
+  assert.deepEqual([repeatsItself(JSON.stringify(checks)), goesRound(JSON.stringify(checks))], [false, true], 'the same sentence with another number does');
 });
 
 test('the prototype stands next to what was said where both have words, with the way to its question', () => {
@@ -1098,22 +1120,24 @@ test('what the client said about time and money is kept only with their own word
   const { model, operator: { call, drop, rested } } = await agency(t);
   const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
   await drop(id, 'planner.zip', zipOf(planner));
-  await drop(id, 'talk.txt', 'Anna: we must be over before 1 May 2027. I had forty to fifty thousand in mind. Three percent of the orders gets lost.');
+  await drop(id, 'talk.txt', 'Anna: we must be over before 1 March 2028. I had sixty to seventy thousand in mind. Some orders get lost. An order is 90 euros. The old package goes from 2,000 to 3,500 a year.');
   const heard = (about: string, says: string, quote: string, more = {}, path = 'talk.txt') => ({ about, says, firm: false, date: '', from: 0, to: 0, evidence: [{ path, quote }], ...more });
   model.answers.heard = () => ({ heard: [
-    heard('deadline', 'It has to work before 1 May 2027', 'before 1 May 2027', { firm: true, date: '2027-05-01', from: 5 }),
-    heard('deadline', 'A day that does not exist', 'before 1 May 2027', { date: '2027-02-31' }),
-    heard('budget', 'Forty to fifty thousand euros', 'forty to fifty thousand', { from: 50_000, to: 40_000 }),
-    heard('worth', 'Three percent of the orders gets lost', 'Three percent of the orders'),
+    heard('deadline', 'It has to work before 1 March 2028', 'before 1 March 2028', { firm: true, date: '2028-03-01', from: 5 }),
+    heard('deadline', 'A day that does not exist', 'before 1 March 2028', { date: '2028-02-31' }),
+    heard('budget', 'Sixty to seventy thousand euros', 'sixty to seventy thousand', { from: 70_000, to: 60_000 }),
+    heard('worth', 'Some orders get lost', 'Some orders get lost'),
+    heard('worth', 'An order that gets lost is 90 euros', 'An order is 90 euros', { from: 90, to: 90 }),
+    heard('worth', 'The old package gets more expensive', 'from 2,000 to 3,500 a year', { from: 2_000, to: 3_500 }),
     heard('budget', 'A hundred thousand', 'a hundred thousand', { from: 100_000, to: 100_000 }),
     heard('budget', 'Words of the prototype', 'All visits of today', { from: 1 }, 'src/pages/Visits.tsx'),
   ] });
   await call('POST', `/${id}/read`);
   const refinement = await rested(id);
   assert.deepEqual(refinement.heard!.map(({ about, firm, date, fromCents, toCents }) => [about, firm, date, fromCents, toCents]), [
-    ['deadline', true, '2027-05-01', null, null], ['deadline', false, '', null, null], ['budget', false, '', 4_000_000, 5_000_000], ['worth', false, '', null, null],
-  ]);
-  assert.match(questionsPage({ refinement, mayEdit: true, open: new Set<string>() }), /When<[^]*before 1 May 2027[^]*Budget<[^]*Not settled yet[^]*forty to fifty thousand/);
+    ['deadline', true, '2028-03-01', null, null], ['deadline', false, '', null, null], ['budget', false, '', 6_000_000, 7_000_000], ['worth', false, '', null, null], ['worth', false, '', null, null], ['worth', false, '', 200_000, 350_000],
+  ], 'an amount that is not for a year is no worth to count with');
+  assert.match(questionsPage({ refinement, mayEdit: true, open: new Set<string>() }), /When<[^]*before 1 March 2028[^]*Budget<[^]*Not settled yet[^]*sixty to seventy thousand/);
   assert.deepEqual((await call('GET', `/${id}/sheet`)).body.heard, refinement.heard);
 });
 
@@ -1155,7 +1179,7 @@ test('a wish on top of the scope is worked out apart, and counts once a person t
   assert.deepEqual(worked.stories.map(story => story.id), ['st-1', 'st-2'], 'the scope is as it was');
   const before = await sheet();
   assert.deepEqual([before.stories.length, before.wishes.map(entry => [entry.id, entry.why, entry.stories.map(story => story.tentative)])], [2, [['w-1', '', [true, true]]]]);
-  assert.match(model.asked.findLast(({ name }) => name !== 'mending')!.text, /<wish>\nShow the visits on a map\n<\/wish>/);
+  assert.match(model.asked.findLast(({ name }) => !mends.has(name))!.text, /<wish>\nShow the visits on a map\n<\/wish>/);
   assert.match(storiesPage({ refinement: worked, mayEdit: true, reads: true, filter: 'all', open: new Set(['w-1']) }), /Take it in/);
 
   await call('POST', `/${id}/stories`, { epicId: 'e-1', title: 'Added by hand' });
@@ -1182,7 +1206,7 @@ test('a wish asks what decides the work, and one about a point that was set asid
   assert.equal((await call('POST', `/${id}/wishes/w-1/answer`, {})).status, 400);
   await call('POST', `/${id}/wishes/w-1/answer`, { answer: 'Only to look at' });
   assert.equal((await rested(id)).wishes![0].stories.length, 2);
-  assert.match(model.asked.findLast(({ name }) => name !== 'mending')!.text, /The answer: Only to look at/);
+  assert.match(model.asked.findLast(({ name }) => !mends.has(name))!.text, /The answer: Only to look at/);
 
   await call('POST', `/${id}/wishes`, { asideId: 'x-1' });
   const aside = (await rested(id)).wishes![1];
@@ -1217,7 +1241,7 @@ test('a wish in words about a point that was set aside is that point, whether th
   };
   const aboutIt = ['x-1', ['x-1'], 'Nobody asked for it'];
   assert.deepEqual(await work('Rain on screen', 'x-1'), aboutIt);
-  assert.match(model.asked.findLast(({ name }) => name !== 'mending')!.text, /set aside, by id:\nx-1 Weather widget/);
+  assert.match(model.asked.findLast(({ name }) => !mends.has(name))!.text, /set aside, by id:\nx-1 Weather widget/);
   assert.deepEqual(await work('Weather widget', 'none'), aboutIt);
   assert.deepEqual(await work('Rain on screen', 'none'), ['', [], '']);
 });
@@ -1415,9 +1439,15 @@ test('Dutch words that do not exist are found, and those of the client and compo
   const material = ['De monteur opent de werkbon. Monteur, monteur, monteur en monteur. We zeggen Flexbus tegen de wagen.'];
   const texts = ['De montuur zoekt het bonummer', 'De monteur ziet de werkbonregels in de Flexbus', 'Een klant ziet de factuur van € 25', 'Telefoonootjes inplasssen'];
   assert.deepEqual(await wrongWords(material, texts), [['montuur', 'bonummer'], [], [], ['Telefoonootjes', 'inplasssen']]);
-  const plain = wrongDutch(word => ['de', 'werk', 'bon', 'klant', 'lijst'].includes(word), []);
+  const joined = ['Een voorbrie voor diensthebben, een perklant en de materiaaallijst', 'Een hoofdletterongevoelig zoekveld met klantenlijsten, responstijden en een wachtwoordherstel, en doorschuiven naar de monteursagenda'];
+  assert.deepEqual(await wrongWords(material, joined), [['voorbrie', 'diensthebben', 'perklant', 'materiaaallijst'], []], 'two known words written as one are not a compound by that alone');
+  assert.deepEqual(await wrongWords(material, ['Een webapp met een service worker, een apikoppeling en een webhook in de sidebar']), [[]], 'words that people who make software use as they are');
+  const dictionary = (...words: string[]) => { const holds = (word: string) => words.includes(word); return { correct: holds, isNoun: holds, isVerb: () => false }; };
+  const plain = wrongDutch(dictionary('de', 'werk', 'bon', 'klant', 'lijst'), []);
   assert.deepEqual(plain('De klantenlijst, werklijst en KVK'), []);
   assert.deepEqual(plain('De werkbonn'), ['werkbonn']);
+  const often = ['Ter controle ter plekke, ter info, ter hoogte van de bon en ter inzage. De bon, een bon, elke bon en die bon.'];
+  assert.deepEqual(wrongDutch(dictionary('het', 'werk', 'ros', 'ter', 'bon'), often)('Het werkbon, het roster'), ['roster'], 'a small word ends no compound, however often the client says it');
 });
 
 test('a Dutch text with a word that does not exist is written again, and only taken when it is right', async t => {
@@ -1436,6 +1466,148 @@ test('a Dutch text with a word that does not exist is written again, and only ta
   const asked = model.asked.filter(({ name }) => name === 'mending');
   assert.equal(asked.length, 1);
   assert.match(asked[0].text, /1\. \(inplasssen\) "De klant krijgt 25 inplasssen"/);
+});
+
+test('a word that is still wrong after the text was written again is asked for on its own', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, people: [], purpose: 'De klant krijgt 25 inplasssen', core: ['Een montuuur per dag', 'De wagen heeft een glimpfert', 'Merk Zwoefke staat erop'], questions: [], hidden: [], setAside: [], screens: [{ name: 'Planbord', does: 'De klant ziet de dag', evidence: [] }] });
+  model.answers.words = ({ text }) => ({ words: Object.entries({ inplasssen: 'afspraken', montuuur: '**monteur**', glimpfert: 'glimpferd', Zwoefke: 'Zwoefke' }).map(([word, right]) => ({ number: Number(new RegExp(`^(\\d+)\\. .*\\*\\*${word}\\*\\*`, 'm').exec(text)![1]), right })) });
+  const { id } = (await call('POST', '', { name: 'Planner', language: 'nl' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  const { essence } = await rested(id);
+  assert.equal(essence!.purpose, 'De klant krijgt 25 afspraken');
+  assert.deepEqual(essence!.core, ['Een monteur per dag', 'De wagen heeft een glimpfert', 'Merk Zwoefke staat erop'], 'a word that does not exist either is not taken');
+  assert.equal(model.asked.filter(({ name }) => name === 'words').length, 1);
+});
+
+test('written Stories are checked against what the client said, and only what was wrong changes', async t => {
+  const checker = await modelStandIn();
+  t.after(() => checker.close());
+  const { operator: { call, drop, rested }, model } = await agency(t, { checker: { ...settings(checker.url), model: 'thinks' } });
+  const acceptance = ['The hours go at eight. A planner sees that they went.', 'A visit without a technician is red', 'The list shows today'];
+  model.answers.proofreading = writtenAgain({ 'Planning by itself': 'Planning all by itself', 'The list shows today': 'The list show today' });
+  model.answers.choosing = versionsIn(['Planning all by itself', 'The list shows today']);
+  model.answers.stories = async asked => { const { stories } = await plannerAnswers.stories(asked) as { stories: object[] }; return { stories: stories.map(entry => ({ ...entry, acceptance })) }; };
+  checker.answers.checking = ({ text }) => {
+    if (!text.includes('The Stories:')) return { wrong: [] };
+    const at = (words: string) => Number(new RegExp(`^(\\d+)\\. ${words}`, 'm').exec(text)![1]);
+    return { wrong: [
+      { number: at('The hours go'), because: 'Anna said every night', right: 'The hours go every night.' },
+      { number: at('The hours go'), because: 'Anna wants to see when', right: 'A planner sees that they went and when.' },
+      { number: at('A visit without'), because: 'It is about something else', right: 'Nobody may change the ledger' },
+      { number: at('The list shows'), because: 'Anna misses that list', right: 'The list shows today, but it is not yet there' },
+      { number: at('As a planner'), because: 'It is about hours', right: 'As a planner I want to see every visit with its hours, so that nobody waits for a technician' },
+      { number: 99, because: 'There is no such number', right: 'The list shows tomorrow' },
+    ] };
+  };
+  const wrote = async () => {
+    const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+    await drop(id, 'planner.zip', zipOf(planner));
+    await drop(id, 'conversation.txt', 'Anna: the hours go to the ledger every night.');
+    await call('POST', `/${id}/read`);
+    await rested(id);
+    await call('POST', `/${id}/write`, {});
+    return rested(id);
+  };
+  const { stories, failure } = await wrote();
+  assert.equal(failure, null);
+  assert.deepEqual(stories[0].acceptance, ['The hours go every night. A planner sees that they went and when.', ...acceptance.slice(1)]);
+  assert.deepEqual(stories[0].outOfScope, ['Planning all by itself'], 'the language of every sentence is read over after that');
+  assert.deepEqual([stories[0].want, stories[0].soThat], ['to see every visit with its hours', 'nobody waits for a technician']);
+  const asked = checker.asked.filter(({ name, text }) => name === 'checking' && text.includes('The Stories:'));
+  assert.equal(asked.length, 2, 'one question for each Epic');
+  assert.match(asked[0].text, /the hours go to the ledger every night[\s\S]*nobody confirmed yet:\n- Which ledger is it\?/);
+  checker.answers.joining = () => ({ missing: [{ data: 'Used parts', takes: 'screen', usedBy: 'st-1', words: 'The list shows today', story: '', epic: 'e-1', title: 'Parts: choose what was used', kind: 'crud', check: 'The technician finds a part by its name' }] });
+  assert.equal((await wrote()).stories.length, 3);
+  assert.match(checker.asked.filter(({ name }) => name === 'checking').at(-1)!.text, /^It is there so that somebody fills in: Used parts\n\d+\. /m, 'the checker hears why a Story nobody spoke about is there');
+  checker.answers.joining = plannerAnswers.joining;
+  checker.answers.checking = () => 'no answer at all';
+  const again = await wrote();
+  assert.deepEqual([again.failure, again.stories[0].acceptance], [null, acceptance], 'a check that fails changes nothing');
+});
+
+test('a question stands on its own, and what the model told behind it goes with why it is asked', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.answers.essence = async asked => { const essence = await plannerAnswers.essence(asked) as { questions: Record<string, unknown>[] }; return { ...essence, questions: [{ ...essence.questions[0], ask: 'Which ledger is it? Anna does not know. She asks Tom.' }, { ...essence.questions[1], ask: 'There are two planners. Who may change a visit?' }] }; };
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  const { questions } = await rested(id);
+  assert.deepEqual(questions.map(({ ask, why }) => [ask, why]), [['Which ledger is it?', 'Anna does not know. She asks Tom. The link depends on it'], ['There are two planners. Who may change a visit?', 'It decides the rights']]);
+});
+
+test('the language of the essence and the questions is read over before anybody sees them, and what they say stays', async t => {
+  const checker = await modelStandIn();
+  t.after(() => checker.close());
+  const { operator: { call, drop, rested }, model } = await agency(t, { checker: { ...settings(checker.url), model: 'thinks' } });
+  const [wrong, right] = ['sees', 'see'].map(form => `Anna has two planners. They ${form} at once which visit has no technician.`);
+  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, purpose: wrong });
+  model.answers.proofreading = writtenAgain({
+    [wrong]: right, 'It was said and no screen shows it': '6. It was said and no screen ever shows it', 'Which ledger is it?': 'Which ledger are it?',
+    'Shows the visits of today': 'Shows the 12 visits of today', 'The one they use now': 'Is it the one they use now?', 'It decides the rights': 'Anna said that every planner may change it',
+  });
+  model.answers.choosing = versionsIn([right, 'It was said and no screen ever shows it', 'Which ledger is it?']);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await drop(id, 'conversation.txt', 'Anna: the hours go to the ledger every night.');
+  await call('POST', `/${id}/read`);
+  const { essence, questions, failure } = await rested(id);
+  assert.deepEqual([failure, essence!.purpose, essence!.hidden[0].why], [null, right, 'It was said and no screen ever shows it']);
+  assert.equal(questions[0].ask, 'Which ledger is it?', 'the old text is the correct one');
+  assert.deepEqual([essence!.screens[0].does, questions[0].proposal, questions[1].why], ['Shows the visits of today', 'The one they use now', 'It decides the rights']);
+  const picked = model.asked.filter(({ name }) => name === 'choosing').map(({ text }) => text).join('\n');
+  assert.equal([...picked.matchAll(/^a: /gm)].length, 3, 'a figure, a question or other words are no matter of language');
+  const asked = model.asked.filter(({ name }) => name === 'proofreading');
+  assert.deepEqual(asked.flatMap(({ text }) => [...text.matchAll(/^## (.+)$/gm)].map(([, title]) => title)), ['What it is for', 'What has to work first', 'Planner', 'Screen: Visits', 'No screen shows', 'Not in the first version: Weather widget', 'Question 1', 'Question 2']);
+  assert.equal(checker.asked.length, 0, 'the checker does not see the prototype');
+});
+
+test('a text written again keeps its names and most of its words', () => {
+  const was = 'Anna Planners heeft 7 collega’s en 60 klanten, en houdt het bezoeklogboeek bij op papier. Niemand anders kan daar bij.';
+  assert.equal(isRewrite(was.replace('bezoeklogboeek', 'bezoekenlogboek'), was, ['bezoeklogboeek'], ['Planners']), true);
+  assert.equal(isRewrite(was.replace('het bezoeklogboeek', 'de bezoeken'), was, ['bezoeklogboeek'], ['Planners']), true);
+  assert.equal(isRewrite(was.replace('bezoeklogboeek', 'bezoekenlogboek').replace('Anna Planners', 'Het bezoekenlogboek'), was, ['bezoeklogboeek'], ['Planners']), false);
+  assert.equal(isRewrite('Anna Planners heeft 7 collega’s en 60 klanten, en houdt een bezoekenlogboek bij.', was, ['bezoeklogboeek'], ['Planners']), false);
+  assert.equal(isRewrite('De lijst toont vandaag', was, ['bezoeklogboeek']), false);
+});
+
+test('a text that a check writes again takes the place of what it is about', () => {
+  const rule = 'The new amount is the old one times the index, in whole euros.', example = 'Example: 200 with 4% becomes 207.', last = 'Nobody is told.';
+  assert.equal(putRight(`${rule} ${example} ${last}`, `The new amount is the old one times the index, in cents. Example: 200 with 4% becomes 208.20.`), `The new amount is the old one times the index, in cents. Example: 200 with 4% becomes 208.20. ${last}`);
+  assert.equal(putRight(`${last} ${rule}`, `Anna is told. ${rule}`), `Anna is told. ${rule}`, 'also what became of a sentence next to one that stayed');
+  assert.equal(putRight('A visit shows its hours. The planner types them in.', 'A visit shows its hours, and the planner types them in.'), 'A visit shows its hours, and the planner types them in.');
+  assert.equal(putRight(`${rule} ${example}`, 'Example: 200 with 4% becomes 208.'), `${rule} Example: 200 with 4% becomes 208.`);
+  assert.equal(putRight('A visit without a technician turns green', 'A visit without a technician turns red'), 'A visit without a technician turns red');
+  assert.equal(putRight(example, 'A planner opens the list'), undefined);
+});
+
+test('a Story is one sentence in the language of the client, and its parts come back out of it', () => {
+  const story = { role: 'planner', want: 'de lijst van vandaag, met de monteurs, zien', soThat: 'niemand wacht' };
+  assert.equal(storySentence(story, 'nl'), 'Als planner wil ik de lijst van vandaag, met de monteurs, zien, zodat niemand wacht');
+  assert.deepEqual(partsOfSentence(storySentence(story, 'nl'), 'nl'), story);
+  assert.deepEqual(partsOfSentence('As a planner, I want to see today so that nobody waits', 'en'), { role: 'planner', want: 'to see today', soThat: 'nobody waits' });
+  assert.equal(partsOfSentence('The list shows today', 'en'), undefined);
+  assert.match(storiesText([{ ...blankStory('st-1', 'e-1'), title: 'Visits', want: 'to see today', acceptance: ['Today is on top'], outOfScope: ['Making a visit'] }]), /- Today is on top\n {2}- Not here: Making a visit/);
+});
+
+test('a part of the sentence that runs on into the next one stops where that one starts', () => {
+  const planner = { role: 'planner', want: 'de lijst van vandaag zien', soThat: 'niemand wacht' };
+  for (const said of [
+    { Als: 'planner', wil_ik: 'de lijst van vandaag zien', zodat: 'niemand wacht' },
+    { Als: 'planner', wil_ik: 'de lijst van vandaag zien, zodat', zodat: 'niemand wacht' },
+    { Als: 'planner', wil_ik: 'de lijst van vandaag zien, zodat ik weet wie er is.', zodat: 'niemand wacht' },
+    { Als: 'planner wil ik de lijst van vandaag zien, zodat niemand wacht.', wil_ik: 'de lijst van vandaag zien, zodat niemand wacht', zodat: 'niemand wacht' },
+    { Als: 'planner', wil_ik: 'de lijst van vandaag zien, zodat niemand wacht', zodat: '' },
+  ]) assert.deepEqual(placesIn(said), planner, JSON.stringify(said));
+  assert.deepEqual(placesIn({ As_a: 'planner', I_want: 'to sort the list so that the newest comes first', so_that: 'I see what is new' }), { role: 'planner', want: 'to sort the list so that the newest comes first', soThat: 'I see what is new' });
+  assert.deepEqual(placesIn({ role: 'planner', want: 'to see today', soThat: 'nobody waits' }), { role: 'planner', want: 'to see today', soThat: 'nobody waits' });
+});
+
+test('the sentences of a Story call another one by its title, and hold no other ids', () => {
+  const titles = new Map([['st-2', 'Ledger: hours every night'], ['e-1', 'Planning']]);
+  assert.deepEqual(['The list (s-1) shows today', 'As in the answers (q-1, q-2) and (screen s-3)', 'That is st-2.', 'That is st-2 Ledger', 'Part of e-1', 'See st-9'].map(text => withoutIds(text, titles)),
+    ['The list shows today', 'As in the answers and', 'That is “Ledger: hours every night”.', 'That is Ledger', 'Part of “Planning”', 'See st-9']);
 });
 
 test('findings of a long page share the room, lose their quotes first, and are named when they do not fit', () => {
@@ -1486,14 +1658,29 @@ test('the page for a wrong address is no screen, and a customer who does not exi
   assert.deepEqual([isWrongAddress('Not found'), isWrongAddress('Lost', ['src/pages/not-found.tsx']), isWrongAddress('Lost', ['src/pages/not-found.tsx', 'src/App.tsx'])], [true, true, false]);
 });
 
-test('the sampling that is set goes along with every question but those that list the points of a whole piece', async () => {
+test('the sampling that is set goes along with every question, but not with those that list the points of a whole piece, and cooler with those about language', async () => {
   const sent: Record<string, unknown>[] = [];
   const answer = async (_: unknown, init?: RequestInit) => { sent.push(JSON.parse(String(init!.body))); return Response.json({ choices: [{ message: { content: '{}' }, finish_reason: 'stop' }] }); };
   const ask = (more: object, name: string) => new StructuredModel({ ...settings('http://127.0.0.1:1/v1'), ...more }, { fetch: answer as typeof fetch }).ask({ name, system: 'x', parts: [{ text: 'x' }], schema: {} });
   for (const name of ['facts', 'quotes', 'lines', 'heard', 'stories']) await ask({ temperature: 0.7, topP: 0.8 }, name);
+  await ask({ temperature: 0.7, topP: 0.8 }, 'proofreading');
+  await ask({}, 'proofreading');
   await ask({}, 'stories');
-  assert.deepEqual(sent.map(({ temperature, top_p }) => [temperature, top_p]), [[undefined, undefined], [undefined, undefined], [0.7, 0.8], [0.7, 0.8], [0.7, 0.8], [undefined, undefined]]);
-  assert.equal('temperature' in sent.at(-1)!, false);
+  assert.deepEqual(sent.map(({ temperature, top_p }) => [temperature, top_p]), [[undefined, undefined], [undefined, undefined], [0.7, 0.8], [0.7, 0.8], [0.7, 0.8], [0.2, 0.8], [undefined, undefined], [undefined, undefined]]);
+  assert.ok(sent.slice(-2).every(body => !('temperature' in body)), 'a model that takes no temperature gets none');
+});
+
+test('a model writes the parts of a Story under the words in front of them, and they are read in any language', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.answers.stories = async asked => { const { stories } = await plannerAnswers.stories(asked) as { stories: Record<string, unknown>[] }; return { stories: stories.map(({ role, want, soThat, ...entry }) => ({ ...entry, Als: 'planner', wil_ik: 'de lijst van vandaag zien', zodat: 'niemand wacht' })) }; };
+  const { id } = (await call('POST', '', { name: 'Planner', language: 'nl' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  await call('POST', `/${id}/write`, {});
+  const { stories } = await rested(id);
+  assert.deepEqual([stories[0].role, stories[0].want, stories[0].soThat], ['planner', 'de lijst van vandaag zien', 'niemand wacht']);
+  assert.match(model.asked.find(({ name }) => name === 'stories')!.system, /- Als, wil_ik and zodat are the three parts of one sentence, "Als \.\.\. wil ik \.\.\., zodat \.\.\."/);
 });
 
 test('a Story reads as one sentence when the model repeats its own words', async t => {

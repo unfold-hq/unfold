@@ -225,11 +225,12 @@ function firstSteps({ attention, readiness: { say, findOut }, narrows: { questio
 }
 
 /** The ways to still make a deadline the time to agree to is after, or that there is none. */
-function waysOut({ deadline }, titles) {
+function waysOut({ deadline, hoursPerWeek, paceBy }, titles) {
   if (deadline?.met !== false) return '';
   const { fits } = deadline, today = new Date().toISOString().slice(0, 10);
+  const earlier = decimal(hoursPerWeek, 0), holds = paceBy === 'history' && deadline.hoursPerWeek <= Number(earlier);
   const ways = [
-    ...(deadline.hoursPerWeek ? [`Give it ${deadline.hoursPerWeek} building hours a week.`] : []), ...(deadline.startBy > today ? [`Start by ${day(deadline.startBy)}.`] : []),
+    ...(deadline.hoursPerWeek ? [holds ? `Keep ${deadline.hoursPerWeek} building hours free for it every week. Earlier projects got about ${earlier}, and some of them fewer.` : `Give it ${deadline.hoursPerWeek} building hours a week.`] : []), ...(deadline.startBy > today ? [`Start by ${day(deadline.startBy)}.`] : []),
     ...(fits.length ? [`Do it in two steps. Before that day: ${listed(fits.map(id => titles.get(id) ?? ''))}. The rest after it.`] : []),
   ];
   return ways.length ? `<div class="estimate-ways"><p><strong>To make ${day(deadline.on)}</strong></p><ul>${ways.map(way => `<li>${escape(way)}</li>`).join('')}</ul></div>` : '';

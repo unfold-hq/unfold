@@ -533,7 +533,7 @@ The model that reads a prototype and writes Stories (Refine). Absent, or in demo
 | `refiner.outputTokens` | number, 2000–128000 | `32000` | Tokens one answer may use. |
 | `refiner.timeoutSeconds` | number, 30–3600 | `600` | How long one answer may take. |
 | `refiner.parallel` | number, 1–32 | `4` | Questions asked at the same time. |
-| `refiner.checker` | object |  | Another model that looks over the written Stories. Without it the model that wrote them does. The material goes to it as well, so goesTo has to be true for both. |
+| `refiner.checker` | object |  | Another model that checks what the first one wrote: every Story against what the client said, and whether everything the Stories count on is filled in somewhere. With it set, the model that writes also reads over the language of all it wrote. Without it only the last check is done, by the model that wrote them. The material goes to it as well, so goesTo has to be true for both. |
 | `refiner.checker.model` | string |  | Model that checks, on the same endpoint and with the same key. One that thinks before it answers finds more. |
 | `refiner.checker.effort` | one of `low`, `medium`, `high` |  | How long the checker may think, sent as reasoning_effort. Leave it out for a model that does not take it. |
 | `refiner.checker.temperature` | number, 0–2 |  | How freely the checker words its answers. Not taken over from the model that writes. |
@@ -553,7 +553,7 @@ The model that reads a prototype and writes Stories (Refine). Absent, or in demo
 | `refiner.others[].outputTokens` | number, 2000–128000 | `32000` | Tokens one answer may use. |
 | `refiner.others[].timeoutSeconds` | number, 30–3600 | `600` | How long one answer may take. |
 | `refiner.others[].parallel` | number, 1–32 | `4` | Questions asked at the same time. |
-| `refiner.others[].checker` | object |  | Another model that looks over the written Stories. Without it the model that wrote them does. The material goes to it as well, so goesTo has to be true for both. |
+| `refiner.others[].checker` | object |  | Another model that checks what the first one wrote: every Story against what the client said, and whether everything the Stories count on is filled in somewhere. With it set, the model that writes also reads over the language of all it wrote. Without it only the last check is done, by the model that wrote them. The material goes to it as well, so goesTo has to be true for both. |
 | `refiner.others[].checker.model` | string |  | Model that checks, on the same endpoint and with the same key. One that thinks before it answers finds more. |
 | `refiner.others[].checker.effort` | one of `low`, `medium`, `high` |  | How long the checker may think, sent as reasoning_effort. Leave it out for a model that does not take it. |
 | `refiner.others[].checker.temperature` | number, 0–2 |  | How freely the checker words its answers. Not taken over from the model that writes. |

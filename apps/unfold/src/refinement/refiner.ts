@@ -5,7 +5,7 @@ import { isWrongAddress, pagePaths } from './pages.ts';
 import { pdfText } from './pdf.ts';
 import { wrongWords } from './words.ts';
 import { ModelError, type ModelPart, type ModelUse, type ModelWait, type StructuredModel } from './model.ts';
-import { aboutText, answersText, divisionText, heldText, heardPrompt, heardSchema, holdingPrompt, holdingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, linesPrompt, linesSchema, joiningPrompt, joiningSchema, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, pagesPrompt, pagesSchema, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
+import { aboutText, answersText, checkingPrompt, checkingSchema, choosingPrompt, choosingSchema, divisionText, heldText, heardPrompt, heardSchema, holdingPrompt, holdingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, linesPrompt, linesSchema, joiningPrompt, joiningSchema, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, wordsPrompt, wordsSchema, pagesPrompt, pagesSchema, partsOfSentence, placesIn, proofreadingPrompt, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storySentence, storyText } from './prompts.ts';
 import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story, type Wish } from './types.ts';
 
 /** Data a Story counts on and no Story fills in, with the check that fills it in: on an existing Story, or as a Story of its own. */
@@ -18,7 +18,8 @@ const worthTelling = 5_000;
 const spotsAtOnce = 60;
 const spotsAlone = 10;
 const mostNamed = 40;
-const readByPeople = new Set(['essence', 'outline', 'placing', 'merging', 'stories', 'joining', 'revision', 'wish']);
+const sectionsAtOnce = 12;
+const readByPeople = new Set(['essence', 'outline', 'placing', 'merging', 'stories', 'checking', 'joining', 'revision', 'wish']);
 const figuresIn = (text: string) => (text.match(/\d+/g) ?? []).sort().join(' ');
 
 /** How far a piece of model work is. `latest` is the last thing the model wrote down. */
@@ -31,7 +32,7 @@ export type AskedModel = Pick<StructuredModel, 'ask' | 'model'>;
 export type RefinerSettings = { name: string; readChars: number; parallel: number; checker?: AskedModel };
 
 /** The questions that look over what was written, which a model that thinks answers better. */
-const checks = new Set(['joining']);
+const checks = new Set(['checking', 'joining']);
 
 const pieceChars = 14_000;
 const mostHeavy = 4;
@@ -73,9 +74,13 @@ export function byNumber(answers: Json[], count: number): [number, Json][] {
 }
 const quoted = /^["“„'‘](.*)["”'’]$/s;
 const unquoted = (text: string, was: string) => quoted.test(was) ? text : text.replace(quoted, '$1').trim();
+/** A text without the number a model repeats in front of it. */
+const withoutNumber = (text: string, number: number) => text.startsWith(`${number}. `) ? text.slice(`${number}. `.length).trim() : text;
 const texts = (value: unknown, most: number, length = 600): string[] => Array.isArray(value) ? [...new Set(value.map(entry => words(entry, length)).filter(Boolean))].slice(0, most) : [];
 const among = <T extends string>(value: unknown, choices: readonly T[], otherwise: T): T => choices.includes(value as T) ? value as T : otherwise;
 const bare = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** A text without its commas, points and quotation marks, which nobody has to put right. */
+const unmarked = (value: string) => value.replace(/[.,;:!?"“”„'‘’]/g, '').replace(/\s+/g, ' ').trim();
 
 /** Checks where the model says it found something: only files that exist, and only words that are really in them. */
 export class Sources {
@@ -204,6 +209,94 @@ export function pieces(text: string, size = pieceChars): string[] {
 
 const quotesIn = (evidence: Evidence[]) => new Map(evidence.map(({ path }) => [path, evidence.flatMap(place => place.path === path && place.quote ? [place.quote] : [])]));
 
+/** Texts with a number in front of each, so that a model can name one, and the place each came from. */
+function numbering(): { spots: Spot[]; line: (text: string, put: (text: string) => void) => string } {
+  const spots: Spot[] = [];
+  return { spots, line: (text, put) => `${spots.push({ text, put })}. ${text}` };
+}
+
+const allWords = (text: string): string[] => text.toLowerCase().match(/[\p{L}\d]+/gu) ?? [];
+
+/** How much of two texts is the same words, from 0 to 1. */
+const overlap = (one: string, other: string): number => { const [mine, theirs] = [allWords(one), new Set(allWords(other))]; return 2 * mine.filter(word => theirs.has(word)).length / Math.max(1, mine.length + allWords(other).length); };
+
+/** Whether a text names what another is about: a longer word of the one stands in the other, also as a part of a word there. */
+const mentions = (text: string, subject: string): boolean => {
+  const [there, about] = [text, subject].map(value => allWords(value).filter(word => word.length >= 4));
+  return about.some(word => there.some(other => other.includes(word) || word.includes(other)));
+};
+
+/** Says that something is not there yet. A Story says how it works once it is built, so a correction that adds this only tells how things are today. */
+const notThereYet = /\b(?:nog (?:niet|geen)|not yet|yet to be)\b/i;
+
+/**
+ * Whether `text` is `was` written again: its names are still in it, and of its other words, the wrong ones aside, at least half and all but a few.
+ * A model sometimes answers under the number of another sentence, or puts another word in the place of a name.
+ */
+export function isRewrite(text: string, was: string, wrong: readonly string[] = [], names: readonly string[] = []): boolean {
+  const gone = new Set(wrong.flatMap(allWords)), now = new Set(allWords(text));
+  const others = allWords(was).filter(word => !gone.has(word));
+  const lost = others.filter(word => !now.has(word)).length;
+  return lost * 2 <= others.length && lost <= 2 + 2 * wrong.length && names.every(name => !was.includes(name) || text.includes(name));
+}
+
+/** How many words of one text the other does not have. */
+const without = (one: string, other: string): number => { const there = new Set(allWords(other)); return allWords(one).filter(word => !there.has(word)).length; };
+
+/** Whether `text` still says what `was` says when only its language was put right: with the same figures, names and questions, and in all but a few places the same words. */
+export function saysTheSame(text: string, was: string, names: readonly string[] = []): boolean {
+  const few = 2 + Math.floor(allWords(was).length / 15);
+  return figuresIn(text) === figuresIn(was) && text.split('?').length === was.split('?').length && names.every(name => !was.includes(name) || text.includes(name)) && without(was, text) <= few && without(text, was) <= few;
+}
+
+const sentencesOf = (text: string) => text.split(/(?<=[.!?])\s+(?=\p{Lu})/u);
+
+/** `was` with `right` in it: in the place of all of it, or of the sentences of it that `right` writes again. Nothing when it is about something else. */
+export function putRight(was: string, right: string): string | undefined {
+  const parts = sentencesOf(was), again = sentencesOf(right);
+  const starts = again.flatMap((sentence, index) => {
+    const [best] = parts.map((part, at) => ({ at, same: overlap(part, sentence) })).sort((one, other) => other.same - one.same);
+    return best.same < 0.5 ? [] : [best.at - index];
+  });
+  const first = Math.max(0, Math.min(...starts)), past = Math.max(...starts) + again.length;
+  const inPart = overlap(parts.slice(first, past).join(' '), right), whole = overlap(was, right);
+  if (Math.max(inPart, whole) < 0.5) return undefined;
+  return whole >= inPart ? right : [...parts.slice(0, first), right, ...parts.slice(past)].join(' ');
+}
+
+/** How many letters have to change to make one word of the other, or more than `most`. */
+function apart(one: string, other: string, most: number): number {
+  if (Math.abs(one.length - other.length) > most) return most + 1;
+  let above = Array.from({ length: other.length + 1 }, (_, index) => index);
+  for (let row = 1; row <= one.length; row += 1) {
+    const now = [row];
+    for (let at = 1; at <= other.length; at += 1) now.push(Math.min(above[at] + 1, now[at - 1] + 1, above[at - 1] + (one[row - 1] === other[at - 1] ? 0 : 1)));
+    above = now;
+  }
+  return above.at(-1)!;
+}
+
+/** The names in a client's own words: what stands with a capital in the middle of a sentence. */
+export const namesIn = (material: readonly string[]): string[] => [...new Set(material.flatMap(text => [...text.matchAll(/(?<=[\p{Ll}\d,] )\p{Lu}[\p{L}'’]{4,}/gu)].map(([name]) => name)))];
+
+/** Puts the client's name in the place of a wrong word that is that name written badly. */
+export function named(spot: Spot & { wrong: string[] }, names: readonly string[]): Spot & { wrong: string[] } {
+  let { text } = spot;
+  const wrong = spot.wrong.flatMap(word => {
+    const parts = word.split('-');
+    const right = parts.map(part => {
+      if (!/^\p{Lu}\p{Ll}/u.test(part) || names.includes(part)) return part;
+      const most = Math.floor(part.length / 4);
+      return names.filter(name => name[0] === part[0]).map(name => ({ name, far: apart(part.toLowerCase(), name.toLowerCase(), most) })).filter(({ far }) => far <= most).sort((a, b) => a.far - b.far)[0]?.name ?? part;
+    }).join('-');
+    if (right === word) return [word];
+    text = text.replace(word, right);
+    return [];
+  });
+  if (text !== spot.text) spot.put(text);
+  return { text, put: spot.put, wrong };
+}
+
 /** Runs `work` on every item, at most `parallel` at a time, and gives every outcome. */
 export async function together<T, R>(items: T[], parallel: number, work: (item: T) => Promise<R>): Promise<PromiseSettledResult<R>[]> {
   const results: PromiseSettledResult<R>[] = new Array(items.length);
@@ -250,8 +343,15 @@ function essenceOf(value: Json, sources: Sources): Essence {
 export const alreadyAsks = (known: Omit<Question, 'id'>, question: Omit<Question, 'id'>): boolean => within(known.ask, question.ask) >= 0.7 && within(known.proposal, question.proposal) >= 0.5;
 const sameQuestion = (one: Omit<Question, 'id'>, other: Omit<Question, 'id'>) => alike(one.ask, other.ask) >= 0.7 && alike(one.proposal, other.proposal) >= 0.5;
 
+/** A question without what the model told behind it, which belongs with why it is asked. */
+function askedFor(entry: Json): Pick<Question, 'ask' | 'why'> {
+  const [parts, why] = [sentencesOf(words(entry.ask)), words(entry.why)];
+  const last = parts.findLastIndex(part => part.endsWith('?')) + 1 || parts.length;
+  return { ask: parts.slice(0, last).join(' '), why: words([...parts.slice(last), why].join(' ')) };
+}
+
 function questionsOf(value: Json, sources: Sources): Question[] {
-  const asked = entries(value.questions, 20).map(entry => ({ ask: words(entry.ask), why: words(entry.why), proposal: words(entry.proposal), options: texts(entry.options, 5, 300).filter(option => bare(option) !== bare(words(entry.proposal))), weight: among(entry.weight, ['high', 'normal'] as const, 'normal'), evidence: sources.checked(entry.evidence), state: 'open' as const, answer: '', answeredBy: '' }))
+  const asked = entries(value.questions, 20).map(entry => ({ ...askedFor(entry), proposal: words(entry.proposal), options: texts(entry.options, 5, 300).filter(option => bare(option) !== bare(words(entry.proposal))), weight: among(entry.weight, ['high', 'normal'] as const, 'normal'), evidence: sources.checked(entry.evidence), state: 'open' as const, answer: '', answeredBy: '' }))
     .filter(entry => entry.ask).sort((a, b) => Number(b.weight === 'high') - Number(a.weight === 'high'));
   const apart: Omit<Question, 'id'>[] = [];
   for (const question of asked) {
@@ -265,23 +365,26 @@ function questionsOf(value: Json, sources: Sources): Question[] {
 
 const centsOf = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1_000_000_000 ? Math.round(value * 100) : null;
 const dayOf = (value: unknown) => { const day = verbatim(value, 10); return /^\d{4}-\d{2}-\d{2}$/.test(day) && new Date(`${day}T00:00:00Z`).toJSON()?.startsWith(day) ? day : ''; };
-/** What the client said about time and money. Only what stands in the context with its words is kept. */
+/** The words that say an amount is for a year, in every language a Refinement is written in. */
+const yearly = /\b(?:jaar\w*|jaren|years?|yearly|annual\w*|annum|jahr\w*|jährlich\w*|par an|année\w*|annuel\w*|años?|anual\w*)\b/iu;
+/** What the client said about time and money. Only what stands in the context with its words is kept, and what something is worth only as an amount for a year. */
 function heardOf(value: Json, sources: Sources): Heard[] {
   return entries(value.heard, 12).flatMap(entry => {
     const about = heardKinds.find(kind => kind === entry.about);
     const says = words(entry.says, 400);
     const evidence = sources.checked(entry.evidence).filter(place => place.quote && sources.fromContext([place]));
     if (!about || !says || !evidence.length) return [];
-    const amounts = about === 'deadline' ? [] : [centsOf(entry.from), centsOf(entry.to)].filter(amount => amount !== null).sort((a, b) => a - b);
+    const amounts = about === 'deadline' || about === 'worth' && ![says, ...evidence.map(({ quote }) => quote)].some(text => yearly.test(text)) ? [] : [centsOf(entry.from), centsOf(entry.to)].filter(amount => amount !== null).sort((a, b) => a - b);
     return [{ about, says, firm: entry.firm === true, date: about === 'deadline' ? dayOf(entry.date) : '', fromCents: amounts[0] ?? null, toCents: amounts.at(-1) ?? null, evidence }];
   });
 }
 
 /** What a Refinement knows that a Story may point at. */
-type Known = { covers: Set<string>; questions: Set<string>; stories: Set<string> };
+type Known = { covers: Set<string>; questions: Set<string>; stories: Set<string>; titles: Map<string, string> };
+const titlesIn = ({ stories, epics }: Pick<Refinement, 'stories' | 'epics'>) => new Map([...stories, ...epics].map(({ id, title }) => [id, title]));
 const known = (refinement: Refinement): Known => ({
   covers: new Set([...corePoints(refinement.essence), ...(refinement.essence?.screens ?? []), ...(refinement.essence?.hidden ?? []), ...(refinement.essence?.setAside.filter(entry => entry.keep) ?? [])].map(entry => entry.id)),
-  questions: new Set(refinement.questions.map(question => question.id)), stories: new Set(refinement.stories.map(story => story.id)),
+  questions: new Set(refinement.questions.map(question => question.id)), stories: new Set(refinement.stories.map(story => story.id)), titles: titlesIn(refinement),
 });
 
 /** The points a model named by id or, where an endpoint does not hold it to the ids, by their name. */
@@ -310,18 +413,30 @@ export const blankStory = (id: string, epicId: string): Story => ({ id, epicId, 
 /** A title without the id a model puts in front of it. Empty when there is nothing else. */
 const titleOf = (value: unknown, most = 200) => words(value, most).replace(/^[\s([]*(?:st|e)-\d+\b[\])]*[\s:.,–—-]*/i, '');
 
+const aside = (essence: Essence): string => { const left = essence.setAside.filter(({ keep }) => !keep); return left.length ? `Not in the first version:\n${left.map(({ what }) => `- ${what}`).join('\n')}` : ''; };
+
 /** What a Story wants, as it reads after "I want", also when the model wrote those words itself. */
 const wantOf = (text: string) => text.replace(/^(?:(?:(?:ik|we|wij|ze|zij|hij) )?wil(?:len)?(?: (?:ik|we|wij|ze|zij|hij))?(?: graag)?|(?:(?:i|we|they|he|she) )?wants?)\s+/i, '').replace(/^ik\s+/i, 'dat ik ').replace(/^I\s+/, 'that I ');
+
+const anId = '(?:st|[cefhqs])-\\d+';
+const idsInBrackets = new RegExp(`\\s*\\((?:\\p{L}+ )?${anId}(?:(?:,| en| and| of| or)+ (?:\\p{L}+ )?${anId})*(?:[,;:] ([^()]+))?\\)`, 'gu');
+/** A sentence without the ids the model was given: one in brackets goes, and a Story or an Epic is called by its title. */
+export const withoutIds = (text: string, titles: ReadonlyMap<string, string>): string => text.replace(idsInBrackets, (_, more?: string) => more ? ` (${more})` : '').replace(/\b((?:st|e)-\d+)\b( (\p{L}+))?/gu, (whole, id: string, after = '', next = '') => {
+  const title = titles.get(id);
+  return !title ? whole : next && title.toLowerCase().startsWith(next.toLowerCase()) ? next : `“${title}”${after}`;
+});
 
 /** Reads what the model wrote for one Story: lengths bounded, places checked, and only ids that exist. A value counts as the client's own only when the words were found in the context. */
 export function storyBody(entry: Json, id: string, to: Known, sources: Sources): StoryBody {
   const evidence = sources.checked(entry.evidence);
   const value = entry.value && typeof entry.value === 'object' ? entry.value as Json : {};
+  const { role, want, soThat } = placesIn(entry);
+  const plain = (text: string) => withoutIds(text, to.titles);
   return {
-    title: titleOf(entry.title), role: words(entry.role, 120).replace(/^(?:als|as an?)\s+/i, ''), want: wantOf(words(entry.want)), soThat: words(entry.soThat).replace(/^(?:zodat|so that)\s+/i, ''),
+    title: titleOf(entry.title), role: words(role, 120).replace(/^(?:als|as an?)\s+/i, ''), want: plain(wantOf(words(want))), soThat: plain(words(soThat)).replace(/^(?:zodat|so that)\s+/i, ''),
     value: { outcome: words(value.outcome), basis: value.basis === 'client' && sources.fromContext(evidence) ? 'client' : 'assumed' },
     kind: among(entry.kind, storyKinds, 'crud'), worth: among(entry.worth, storyWorths, 'should'), clarity: among(entry.clarity, storyClarities, 'partly'), size: among(entry.size, storySizes, 'normal'),
-    acceptance: texts(entry.acceptance, 40), outOfScope: texts(entry.outOfScope, 12), systems: texts(entry.systems, 10, 80), covers: texts(entry.covers, 40, 20).filter(cover => to.covers.has(cover)),
+    acceptance: texts(entry.acceptance, 40).map(plain), outOfScope: texts(entry.outOfScope, 12).map(plain), systems: texts(entry.systems, 10, 80), covers: texts(entry.covers, 40, 20).filter(cover => to.covers.has(cover)),
     evidence, assumes: texts(entry.assumes, 12, 20).filter(question => to.questions.has(question)), dependsOn: texts(entry.dependsOn, 20, 20).filter(story => story !== id && to.stories.has(story)),
   };
 }
@@ -329,9 +444,9 @@ export function storyBody(entry: Json, id: string, to: Known, sources: Sources):
 /** The question a Story cannot do without, when the model had one with an answer to go by. */
 function unsettledOf(value: unknown, evidence: Evidence[]): Omit<Question, 'id'> | undefined {
   const entry = value && typeof value === 'object' ? value as Json : {};
-  const [ask, proposal] = [words(entry.ask), words(entry.proposal)];
+  const [{ ask, why }, proposal] = [askedFor(entry), words(entry.proposal)];
   if (!ask || !proposal) return undefined;
-  return { ask, why: words(entry.why), proposal, options: texts(entry.options, 3, 300).filter(option => bare(option) !== bare(proposal)), weight: 'normal', evidence, state: 'open', answer: '', answeredBy: '' };
+  return { ask, why, proposal, options: texts(entry.options, 3, 300).filter(option => bare(option) !== bare(proposal)), weight: 'normal', evidence, state: 'open', answer: '', answeredBy: '' };
 }
 
 /** The division a model proposed, with the ids Unfold gives and the files each Story is written from. */
@@ -372,6 +487,7 @@ export class Refiner {
   private readonly clientWords?: () => string[];
   private foreign?: (text: string) => boolean;
   private readonly fine = new Set<string>();
+  private names?: string[];
 
   constructor(model: Pick<StructuredModel, 'ask' | 'model'>, settings: RefinerSettings, used: (use: ModelUse) => void, answers: PieceAnswers = { get: () => undefined, keep: () => {} }, waits: (waiting: ModelWait | undefined) => void = () => {}, language = 'en', clientWords?: () => string[]) { this.clientWords = clientWords; this.model = model; this.settings = settings; this.used = used; this.answers = answers; this.waits = waits; this.language = language; }
 
@@ -401,19 +517,35 @@ export class Refiner {
     const own = [...this.clientWords(), ...this.fine];
     const all = proseIn(value);
     const found = await wrongWords(own, all.map(({ text }) => text));
-    const spots = all.map((spot, index) => ({ ...spot, wrong: found[index] })).filter(({ wrong }) => wrong.length).slice(0, spotsAtOnce);
+    const names = this.names ??= namesIn(this.clientWords());
+    const spots = all.map((spot, index) => named({ ...spot, wrong: found[index] }, names)).filter(({ wrong }) => wrong.length).slice(0, spotsAtOnce);
     if (!spots.length) return value;
     console.error(JSON.stringify({ level: 'warn', event: 'refiner.unknown_words', model: this.model.model, texts: spots.length }));
     try {
       const answer = await this.askAs({ name: 'mending', system: mendingPrompt, schema: spellingSchema, signal, room: 200 + spots.reduce((sum, { text }) => sum + text.length + 30, 0), parts: [{ text: spots.map(({ text, wrong }, index) => `${index + 1}. (${wrong.join(', ')}) ${JSON.stringify(text)}`).join('\n') }] });
       const again = byNumber(entries(answer.texts, spots.length * 2), spots.length).map(([place, entry]) => ({ spot: spots[place], text: unquoted(words(entry.text, 1500), spots[place].text) }));
       const left = await wrongWords(own, again.map(({ text }) => text));
-      again.forEach(({ spot, text }, index) => {
-        if (text === spot.text) spot.wrong.forEach(word => this.fine.add(word));
-        else if (text && !left[index].length && figuresIn(text) === figuresIn(spot.text)) spot.put(text);
-      });
+      const open = new Set(spots);
+      again.forEach(({ spot, text }, index) => { if (text && !left[index].length && figuresIn(text) === figuresIn(spot.text) && isRewrite(text, spot.text, spot.wrong, names)) { spot.put(text); open.delete(spot); } });
+      await this.reworded([...open], own, signal);
     } catch (error) { if (!(error instanceof ModelError) || error.code === 'stopped') throw error; }
     return value;
+  }
+
+  /** The words in each Dutch text that do not exist. */
+  private async unknownIn(texts: string[]): Promise<string[][]> { return this.language === 'nl' && this.clientWords && texts.length ? wrongWords([...this.clientWords(), ...this.fine], texts) : texts.map(() => []); }
+
+  /** Asks for only the word that belongs in the place of each one that is still wrong. A word the model stands by is right from then on. */
+  private async reworded(spots: (Spot & { wrong: string[] })[], own: string[], signal?: AbortSignal): Promise<void> {
+    const places = spots.filter(({ text, wrong }) => wrong.length <= 2 || wrong.length * 3 <= allWords(text).length).flatMap(spot => spot.wrong.map(word => ({ spot, word }))).slice(0, spotsAtOnce);
+    if (!places.length) return;
+    const answer = await this.askAs({ name: 'words', system: wordsPrompt, schema: wordsSchema, signal, room: 200 + 40 * places.length, parts: [{ text: places.map(({ spot, word }, index) => `${index + 1}. ${spot.text.replace(word, `**${word}**`)}`).join('\n') }] });
+    const given = new Map(byNumber(entries(answer.words, places.length * 2), places.length).map(([place, entry]) => [place, words(entry.right, 60).replace(/^\*+|\*+$/g, '').trim()]));
+    places.forEach(({ word }, index) => { if (given.get(index) === word) this.fine.add(word); });
+    const texts = spots.map(spot => places.reduce((text, place, index) => place.spot === spot && given.get(index) ? text.replace(place.word, given.get(index)!) : text, spot.text));
+    if (texts.every((text, index) => text === spots[index].text)) return;
+    const left = await wrongWords([...own, ...this.fine], texts);
+    spots.forEach((spot, index) => { if (texts[index] !== spot.text && !left[index].length && figuresIn(texts[index]) === figuresIn(spot.text)) spot.put(texts[index]); });
   }
 
   private async spelled({ parts, signal }: Parameters<StructuredModel['ask']>[0], value: Json): Promise<Json> {
@@ -609,8 +741,10 @@ export class Refiner {
     if (!first.purpose || !(first.screens.length + first.hidden.length)) throw new ModelError('nothing_found', 'The model found nothing to build in this material. Check that the prototype itself is in it.');
     const { essence, unplaced } = await this.paged(first, files.filter(file => ofPages.includes(file.path)), [about, factsText(facts)].filter(Boolean).join('\n\n'), refinement.language, sources, progress, signal);
     for (const path of unplaced) unread.push({ path, why: 'The model gave this page no place. Look at it yourself, and add what is missing.' });
+    if (this.settings.checker) progress({ step: 'checking', latest: '' });
+    const inOrder = await this.readOver({ essence, questions: questionsOf(value, sources) }, refinement.language, signal);
     progress({ done: of, latest: '' });
-    return { facts, essence, questions: questionsOf(value, sources), heard: heard ?? [], unread: [...unread, ...cut] };
+    return { facts, ...inOrder, heard: heard ?? [], unread: [...unread, ...cut] };
   }
 
   /** Asks what the client said about time and money, over the words themselves, because a list of points loses a guess in passing. Undefined when the model could not answer. */
@@ -711,7 +845,7 @@ export class Refiner {
     return { epics: epics.filter(epic => cut.some(story => story.epicId === epic.id)), stories: cut, files: toRead };
   }
 
-  /** Asks once more about the Stories that a question leaves out of the first version. Only a plain no keeps one out, and never most of the work at once. */
+  /** Asks once more about the Stories that a question leaves out of the first version. Only a plain no keeps one out, when the question or its answer names what the Story is about, and never most of the work at once. */
   private async held(refinement: Refinement, stories: Story[], progress: Progress, signal?: AbortSignal): Promise<Story[]> {
     const doubtful = stories.filter(story => story.heldBy);
     if (!doubtful.length) return stories;
@@ -722,7 +856,7 @@ export class Refiner {
       parts: [{ text: `The Stories:\n${doubtful.map(story => `${story.id} ${story.title}\n  ${goesBy(story.heldBy)}`).join('\n')}` }],
     }).catch((error): Json => { if (error instanceof ModelError && givenUp.includes(error.code)) return {}; throw error; });
     const answers = new Map(entries(value.stories, doubtful.length * 2).map(entry => [verbatim(entry.id, 20), entry.first]));
-    const out = new Set(doubtful.filter(({ id }) => answers.get(id) === 'no').map(({ id }) => id));
+    const out = new Set(doubtful.filter(({ id, title, heldBy }) => answers.get(id) === 'no' && mentions(goesBy(heldBy), title)).map(({ id }) => id));
     const all = stories.filter(story => story.heldBy || story.state !== 'left_out').length;
     if (out.size * 2 > all) out.clear();
     return stories.map((story): Story => { const { heldBy, ...rest } = story; return !heldBy || out.has(story.id) ? story : { ...rest, state: 'proposed' }; });
@@ -830,12 +964,13 @@ export class Refiner {
     const about = [aboutText(refinement, project), essenceText(essence), questionsText(refinement.questions), factsText(refinement.facts), `The whole division:\n${divisionText(refinement.epics, refinement.stories)}`, heldText(refinement.stories)].filter(Boolean).join('\n\n');
     const points = new Map([...corePoints(essence), ...pointsToDeliver(essence)].map(({ id, what }) => [id, what]));
     const places = new Map([...essence.screens, ...essence.hidden, ...essence.setAside].map(entry => [entry.id, entry.evidence]));
+    const saidByClient = this.saidIn(files, refinement.facts);
     const writeSome = async (epic: Epic, mine: Story[]) => {
       const found = mine.flatMap(story => story.covers.flatMap(cover => places.get(cover) ?? []));
       const paths = new Set([...mine.flatMap(story => toRead.get(story.id) ?? []), ...found.map(place => place.path)]);
       const shown = files.filter(file => file.origin === 'prototype' && [...paths].some(path => file.path === path || file.path.endsWith(`/${path}`)));
       const value = await this.ask({
-        name: 'stories', system: storiesPrompt(refinement.language), schema: storiesSchema(mine.map(story => story.id), refinement.questions.map(question => question.id)), signal,
+        name: 'stories', system: storiesPrompt(refinement.language), schema: storiesSchema(mine.map(story => story.id), refinement.questions.map(question => question.id), refinement.language), signal,
         parts: [{ text: about }, { text: `${layOut(shown, Math.min(epicChars, this.settings.readChars), quotesIn(found)).text}\n\n${answersText(refinement.questions)}\n\nWrite out these Stories of ${epic.id} ${epic.title}:\n${mine.map(story => `- ${story.id} ${story.title}${story.covers.length ? `. It delivers: ${story.covers.map(cover => points.get(cover) ?? cover).join('; ')}` : ''}${story.fills?.length ? `. Another Story counts on it, and nobody could fill it in yet: ${story.fills.map(({ what }) => what).join('; ')}. It must hold that: ${story.acceptance.join(' ')}` : ''}`).join('\n')}` }],
         onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
       });
@@ -857,18 +992,108 @@ export class Refiner {
       const mine = refinement.stories.filter(story => story.epicId === epic.id && !story.written && story.state !== 'left_out');
       const bodies = new Map<string, StoryBody>(), asked = new Map<string, Omit<Question, 'id'>>();
       let failed: unknown;
-      for (let time = 0; time < timesToWrite && bodies.size < mine.length && !failed; time += 1) {
-        try {
-          const some = await writeSome(epic, mine.filter(({ id }) => !bodies.has(id)));
-          some.bodies.forEach((body, id) => bodies.set(id, body));
-          if (!asked.size) for (const [id, question] of [...some.asked].slice(0, 1)) asked.set(id, question);
-        } catch (error) { failed = error; }
+      const gaveUp = () => failed instanceof ModelError && givenUp.includes(failed.code);
+      for (let time = 0; time < timesToWrite && bodies.size < mine.length && (!failed || gaveUp()); time += 1) {
+        const left = mine.filter(({ id }) => !bodies.has(id));
+        const turns = failed ? left.map(story => [story]) : [left];
+        failed = undefined;
+        for (const stories of turns) {
+          try {
+            const some = await writeSome(epic, stories);
+            some.bodies.forEach((body, id) => bodies.set(id, body));
+            if (!asked.size) for (const [id, question] of [...some.asked].slice(0, 1)) asked.set(id, question);
+          } catch (error) { failed = error; if (!gaveUp()) break; }
+        }
       }
-      if (bodies.size) written(epic, bodies, asked);
+      if (bodies.size) written(epic, await this.checked(refinement, bodies, saidByClient, signal), asked);
       if (failed && (!bodies.size || !(failed instanceof ModelError) || !givenUp.includes(failed.code))) throw failed;
       if (!bodies.size) throw new ModelError('bad_reply', `The model did not write out ${epic.title}. Try again.`);
     });
     return results.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
+  }
+
+  /** The words of the client themselves, and only the points of what holds no words to quote. */
+  private saidIn(files: SourceFile[], facts: Fact[]): string {
+    const talks = files.filter(file => file.origin === 'context' && file.kind === 'text' && !withoutSentences.test(file.path));
+    const unquotable = facts.filter(fact => fact.evidence.some(({ path }) => files.some(file => file.path === path && file.kind !== 'text')));
+    return [layOut(talks, Math.min(epicChars, this.settings.readChars), quotesIn(facts.flatMap(fact => fact.evidence))).text, unquotable.length ? factsText(unquotable) : ''].filter(Boolean).join('\n\n');
+  }
+
+  /** Has the checker compare what was written for one Epic with the words of the client and puts right what it finds, and then has the language read over. */
+  private async checked(refinement: Refinement, bodies: Map<string, StoryBody>, said: string, signal?: AbortSignal): Promise<Map<string, StoryBody>> {
+    if (!this.settings.checker) return bodies;
+    const checked = new Map([...bodies].map(([id, body]) => [id, structuredClone(body)]));
+    const { language } = refinement;
+    const laidOut = (withRest: boolean) => {
+      const { spots, line } = numbering();
+      const inPlace = (list: string[]) => list.map((entry, index) => line(entry, text => { list[index] = text; }));
+      return { spots, shown: [...checked].map(([id, body]) => [
+        `## ${body.title}`,
+        ...withRest ? [] : (refinement.stories.find(story => story.id === id)?.fills ?? []).map(({ what }) => `It is there so that somebody fills in: ${what}`),
+        ...body.want && body.soThat ? [line(storySentence(body, language), text => { const parts = partsOfSentence(text, language); if (parts) Object.assign(body, { role: words(parts.role, 120), want: wantOf(parts.want), soThat: parts.soThat }); })] : [],
+        ...body.value.outcome ? [line(body.value.outcome, text => { body.value.outcome = text; })] : [],
+        ...inPlace(body.acceptance),
+        ...withRest ? inPlace(body.outOfScope) : [],
+      ].join('\n')).join('\n\n') };
+    };
+    if (said) {
+      const confirmed = refinement.questions.filter(({ state }) => state === 'answered'), open = refinement.questions.filter(({ state }) => state !== 'answered');
+      const answers = [answersText(confirmed), open.length ? `The answers nobody confirmed yet:\n${open.map(({ ask, proposal }) => `- ${ask} ${proposal}`).join('\n')}` : '', aside(refinement.essence!)].filter(Boolean).join('\n\n');
+      const { spots, shown } = laidOut(false);
+      await this.putsRight(spots, `${said}\n\n${answers}`, `The Stories:\n${shown}`, language, signal);
+    }
+    const { spots, shown } = laidOut(true);
+    await this.readsOver(spots, shown, language, signal);
+    return checked;
+  }
+
+  /** Has the language of the essence and the questions read over, before anybody reads them. What they say is not checked: the checker does not see the prototype. */
+  private async readOver(reading: Pick<Reading, 'essence' | 'questions'>, language: string, signal?: AbortSignal): Promise<Pick<Reading, 'essence' | 'questions'>> {
+    if (!this.settings.checker) return reading;
+    const { essence, questions } = structuredClone(reading);
+    const sections: { title: string; at: object; keys: string[] }[] = [
+      { title: 'What it is for', at: essence, keys: ['purpose'] }, { title: 'What has to work first', at: essence.core, keys: Object.keys(essence.core) },
+      ...essence.people.map(person => ({ title: person.name, at: person, keys: ['needs'] })), ...essence.screens.map(screen => ({ title: `Screen: ${screen.name}`, at: screen, keys: ['does'] })),
+      ...essence.hidden.map(entry => ({ title: 'No screen shows', at: entry, keys: ['what', 'why'] })), ...essence.setAside.map(entry => ({ title: `Not in the first version: ${entry.what}`, at: entry, keys: ['why', 'instead'] })),
+      ...questions.map((question, index) => ({ title: `Question ${index + 1}`, at: question, keys: ['ask', 'why', 'proposal'] })),
+    ];
+    const parts = Array.from({ length: Math.ceil(sections.length / sectionsAtOnce) }, (_, index) => sections.slice(index * sectionsAtOnce, (index + 1) * sectionsAtOnce));
+    const checks = await together(parts, this.settings.parallel, async part => {
+      const { spots, line } = numbering();
+      const shown = part.map(({ title, at, keys }) => [`## ${title}`, ...keys.flatMap(key => { const entry = at as Record<string, string | undefined>; return entry[key] ? [line(entry[key], text => { entry[key] = text; })] : []; })].join('\n')).join('\n\n');
+      await this.readsOver(spots, shown, language, signal);
+    });
+    for (const check of checks) if (check.status === 'rejected') throw check.reason;
+    return { essence, questions };
+  }
+
+  /** Has the checker name what is wrong in numbered texts, and puts that right, also when it gives the number of another text. Without an answer they stay as they are. */
+  private async putsRight(spots: Spot[], said: string, shown: string, language: string, signal?: AbortSignal): Promise<void> {
+    let wrong: Json[];
+    try { wrong = entries((await this.ask({ name: 'checking', system: checkingPrompt(language), schema: checkingSchema, signal, room: 6000, parts: [{ text: said }, { text: shown }] })).wrong, spots.length); }
+    catch (error) { if (!(error instanceof ModelError) || error.code === 'stopped') throw error; return; }
+    for (const entry of wrong) {
+      const again = withoutNumber(words(entry.right, 1500), Number(entry.number)), at = spots[Number(entry.number) - 1];
+      const spot = at && putRight(at.text, again) ? at : spots.find(({ text }) => overlap(text, again) >= 0.8);
+      const right = spot && putRight(spot.text, unquoted(again, spot.text));
+      if (right && bare(right) !== bare(spot.text) && (notThereYet.test(spot.text) || !notThereYet.test(right))) spot.put(spot.text = right);
+    }
+  }
+
+  /** Has the model write numbered texts again with only their language put right. A text is taken when it says the same, and when the model also picks it without knowing which of the two is new. */
+  private async readsOver(spots: Spot[], shown: string, language: string, signal?: AbortSignal): Promise<void> {
+    if (!spots.length) return;
+    const names = this.names ??= namesIn(this.clientWords?.() ?? []);
+    try {
+      const { texts: given } = await this.ask({ name: 'proofreading', system: proofreadingPrompt(language), schema: spellingSchema, signal, room: 500 + shown.length, parts: [{ text: shown }] });
+      const changed = byNumber(entries(given, spots.length * 2), spots.length).map(([place, entry]) => ({ spot: spots[place], text: unquoted(withoutNumber(words(entry.text, 1500), place + 1), spots[place].text) }))
+        .filter(({ spot, text }) => text && unmarked(text) !== unmarked(spot.text) && saysTheSame(text, spot.text, names));
+      const [before, after] = [await this.unknownIn(changed.map(({ spot }) => spot.text)), await this.unknownIn(changed.map(({ text }) => text))];
+      const pairs = changed.filter((_, index) => after[index].length <= before[index].length).map(({ spot, text }) => ({ spot, text, isA: text.length % 2 === 0 }));
+      if (!pairs.length) return;
+      const { entries: picked } = await this.ask({ name: 'choosing', system: choosingPrompt(language), schema: choosingSchema, signal, room: 200 + 100 * pairs.length, parts: [{ text: pairs.map(({ spot, text, isA }, place) => `${place + 1}.\na: ${isA ? text : spot.text}\nb: ${isA ? spot.text : text}`).join('\n\n') }] });
+      for (const [place, entry] of byNumber(entries(picked, pairs.length), pairs.length)) if (entry.right === (pairs[place].isA ? 'a' : 'b')) pairs[place].spot.put(pairs[place].text);
+    } catch (error) { if (!(error instanceof ModelError) || error.code === 'stopped') throw error; }
   }
 
   /** Goes through all written Stories together for data that one counts on and none fills in. Only what the Story that counts on it really says is kept. */
@@ -879,14 +1104,14 @@ export class Refiner {
       parts: [{ text: [refinement.essence ? essenceText(refinement.essence) : '', questionsText(refinement.questions), `The Epics:\n${refinement.epics.map(epic => `- ${epic.id} ${epic.title}: ${epic.outcome}`).join('\n')}`, `The Stories:\n${storiesText(stories)}`].filter(Boolean).join('\n\n').slice(0, this.settings.readChars) }],
       onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
     });
-    const found: Unfilled[] = [];
+    const found: Unfilled[] = [], { titles } = known(refinement);
     for (const entry of entries(value.missing, 40)) {
       const user = stories.find(story => story.id === entry.usedBy);
       const small = entry.takes === 'field' || entry.kind === 'external-write';
       const home = stories.find(story => story.id === verbatim(entry.story, 20) && story.state !== 'approved') ?? (small && user?.state !== 'approved' ? user : undefined);
       const epic = refinement.epics.find(({ id }) => id === entry.epic);
-      const [what, check, title] = [words(entry.data, 200), words(entry.check), titleOf(entry.title)];
-      const said = user && [user.title, user.want, ...user.acceptance].some(text => quotePlace(text, verbatim(entry.words, 300)));
+      const [what, check, title] = [withoutIds(words(entry.data, 200), titles), withoutIds(words(entry.check), titles), titleOf(entry.title)];
+      const said = user && [user.title, user.want, ...user.acceptance, ...user.outOfScope, ...refinement.epics.map(({ outcome }) => outcome)].some(text => quotePlace(text, verbatim(entry.words, 300)));
       if (!what || !check || !said || found.some(other => alike(other.what, what) >= 0.6) || home?.acceptance.some(other => alike(other, check) >= 0.6)) continue;
       if (home) found.push({ what, usedBy: user.id, check, storyId: home.id });
       else if (epic && title) found.push({ what, usedBy: user.id, check, epicId: epic.id, title, kind: among(entry.kind, storyKinds, 'crud') });
@@ -899,8 +1124,8 @@ export class Refiner {
     const sources = new Sources(files);
     const shown = files.filter(file => file.kind === 'text' && story.evidence.some(place => place.path === file.path));
     const value = await this.ask({
-      name: 'revision', system: revisionPrompt(refinement.language), schema: revisionSchema([...known(refinement).covers], refinement.questions.map(question => question.id)), signal,
-      parts: [{ text: [aboutText(refinement, project), refinement.essence ? essenceText(refinement.essence) : '', questionsText(refinement.questions), `The whole division:\n${divisionText(refinement.epics, refinement.stories)}`, heldText(refinement.stories), layOut(shown, 40_000, quotesIn(story.evidence)).text, `The Story ${story.id}:\n${storyText(story)}`, `<remark>\n${remark}\n</remark>`].filter(Boolean).join('\n\n') }],
+      name: 'revision', system: revisionPrompt(refinement.language), schema: revisionSchema([...known(refinement).covers], refinement.questions.map(question => question.id), refinement.language), signal,
+      parts: [{ text: [aboutText(refinement, project), refinement.essence ? essenceText(refinement.essence) : '', questionsText(refinement.questions), `The whole division:\n${divisionText(refinement.epics, refinement.stories)}`, heldText(refinement.stories), layOut(shown, 40_000, quotesIn(story.evidence)).text, `The Story ${story.id}:\n${storyText(story, refinement.language)}`, `<remark>\n${remark}\n</remark>`].filter(Boolean).join('\n\n') }],
       onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
     });
     const bodies = entries(value.stories, 4).map((entry, index) => { const body = storyBody(entry, story.id, known(refinement), sources); return { ...body, title: body.title || (index ? '' : story.title) }; }).filter(body => body.title && body.want && body.acceptance.length);
@@ -922,14 +1147,14 @@ export class Refiner {
     const setAside = !aside && nameable.length ? `The points that were set aside, by id:\n${nameable.map(entry => `${entry.id} ${entry.what}`).join('\n')}` : '';
     const answered = wish.answer ? `You asked: ${wish.question}\nThe answer: ${wish.answer}` : '';
     const value = await this.ask({
-      name: 'wish', system: wishPrompt(refinement.language), schema: wishSchema(points, refinement.questions.map(question => question.id), refinement.epics.map(epic => epic.id), active.map(story => story.id)), signal,
+      name: 'wish', system: wishPrompt(refinement.language), schema: wishSchema(points, refinement.questions.map(question => question.id), refinement.epics.map(epic => epic.id), active.map(story => story.id), refinement.language), signal,
       parts: [{ text: [aboutText(refinement, project), essenceText(essence), questionsText(refinement.questions), factsText(refinement.facts, 20_000), layOut(shown, 40_000, quotesIn(near)).text, `The whole division:\n${divisionText(refinement.epics, active)}`, `What the Stories say:\n${storiesText(active)}`, setAside, `<wish>\n${[wish.ask, about, answered].filter(Boolean).join('\n')}\n</wish>`].filter(Boolean).join('\n\n') }],
       onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
     });
     const sources = new Sources(files);
     const named = entries(value.stories, mostWished).map((entry, index) => ({ entry, id: verbatim(entry.id, 20) || `n-${index + 1}` }));
     const point = aside ?? nameable.find(({ id }) => id === value.aside) ?? asideExactly({ setAside: nameable }, words(value.title, 120) || wish.ask);
-    const to: Known = { covers: new Set(point ? [point.id] : []), questions: new Set(refinement.questions.map(question => question.id)), stories: new Set([...active, ...named].map(({ id }) => id)) };
+    const to: Known = { covers: new Set(point ? [point.id] : []), questions: new Set(refinement.questions.map(question => question.id)), stories: new Set([...active, ...named].map(({ id }) => id)), titles: titlesIn(refinement) };
     const stories = named.map(({ entry, id }) => ({ id, body: storyBody(entry, id, to, sources) })).filter(({ body }) => body.title && body.want && body.acceptance.length);
     if (point && stories.length && !stories.some(({ body }) => body.covers.length)) stories[0].body.covers = [point.id];
     const inScope = (id: unknown): id is string => active.some(story => story.id === id);
