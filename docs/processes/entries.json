@@ -274,6 +274,7 @@
       {"entries": "designer", "step": "learn.look-back.run-card"},
       {"entries": "editor-sign-in", "step": "access.tools.confirm-code"},
       {"entries": "editors", "step": "access.tools.keep-key"},
+      {"entries": "claude-code", "step": "access.tools.ask-code"},
       {"entries": "labs", "step": "operate.settings.flags"},
       {"entries": "notifications", "step": "follow.notice.choose-channel"},
       {"entries": "connections", "step": "connect.code.check-ready"},

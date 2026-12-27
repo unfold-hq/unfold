@@ -49,7 +49,7 @@ export async function linkOwnAccount({ provider, oauth, approval }) {
   leaveProject(globalThis.location.hash.slice(1));
   if (!oauth) {
     if (approval) void approveOwnAccount(provider);
-    globalThis.location.hash = 'settings/accounts';
+    globalThis.location.hash = `settings/accounts/${encodeURIComponent(provider)}`;
     return;
   }
   const { url } = await api(`/api/links/${encodeURIComponent(provider)}`, { method: 'POST', body: '{}' });

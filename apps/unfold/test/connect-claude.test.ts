@@ -141,7 +141,7 @@ test('a person connects their routine, starts a Work Item with it and removes it
   const line = checklist.body.stages.find((entry: { id: string }) => entry.id === 'connect-claude');
   assert.equal(line.status, 'ok', checklist.text);
   assert.match(line.text, /connected for delivery/);
-  assert.equal(line.action.href, '#settings/accounts');
+  assert.equal(line.action.href, '#settings/accounts/claude');
 
   const fired = await request(server.url, '/api/ploeg/work-items/109/fire-routine', { method: 'POST', cookie: op.cookie });
   answers.push(fired.text);
@@ -252,7 +252,7 @@ test('the Work Item offers Start with my Claude only to its person, once their r
   assert.doesNotMatch(connected, /\/unfold:start 109/, 'a routine Team does not offer the Claude Code command');
   const notConnected = linkedWorkMarkup(detail, { userId: 'op', claudeRoutines: [] });
   assert.doesNotMatch(notConnected, /work-fire-routine/);
-  assert.match(notConnected, /#settings\/accounts/, 'the person is pointed to Linked accounts');
+  assert.match(notConnected, /#settings\/accounts\/claude/, 'the person is pointed to their own Claude account');
   assert.doesNotMatch(linkedWorkMarkup(detail, { userId: 'someone-else', claudeRoutines: ['delivery'] }), /work-fire-routine/, 'nobody starts a colleague’s Run');
   const refused = linkedWorkMarkup(detail, { userId: 'op', claudeRoutines: ['delivery'], routineFire: { id: '109', error: 'Your routine was started as often this hour as Anthropic allows.', code: 'routine_rate_limited' } });
   assert.match(refused, /as often this hour[^<]*\(routine_rate_limited\)/);

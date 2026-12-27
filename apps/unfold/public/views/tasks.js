@@ -167,7 +167,7 @@ function listBody(source) {
   if (state.taskLoading) return `<div class="tasks-list-state" aria-busy="true">${skeleton({ rows: 5 })}</div>`;
   if (state.taskError) {
     const unlinked = listErrorCode === 'source_unlinked';
-    const actions = unlinked ? button({ label: 'Open Linked accounts', href: '#settings/accounts', size: 'sm', variant: 'primary' }) : act('data-action="task-refresh"', { label: 'Try again', icon: 'refresh', size: 'sm' });
+    const actions = unlinked ? linkAccount(selectedTaskSource()?.needsLink, 'primary') : act('data-action="task-refresh"', { label: 'Try again', icon: 'refresh', size: 'sm' });
     return emptyState({ tone: unlinked ? 'attention' : 'danger', icon: unlinked ? 'link' : 'x-circle', title: unlinked ? 'Link your account first' : 'Could not load tasks', body: `<span role="alert">${escape(state.taskError)}</span>`, actions });
   }
   const shown = filteredTasks();
@@ -388,10 +388,12 @@ function detailPane(source) {
   return `<div class="tasks-detail"><article class="card tasks-task" aria-labelledby="task-preview-title">${detailHeader(task)}<div class="tasks-task-body">${brief(task)}</div></article>${ploegOwned(source) ? ploegCard(task) : ''}${notices(task)}${importArea(task, source)}</div>`;
 }
 
+const linkAccount = (provider, variant = 'secondary') => button({ label: provider ? `Link ${providerLabels[provider] || provider}` : 'Open Connections', href: provider ? `#settings/accounts/${encodeURIComponent(provider)}` : '#settings/connections', size: 'sm', variant });
+
 function unlinkedNotice(source) {
   if (!source?.needsLink || listErrorCode === 'source_unlinked' || (state.links || []).some(link => link.provider === source.needsLink && link.linked)) return '';
   const label = providerLabels[source.needsLink] || source.needsLink;
-  return callout({ tone: 'attention', icon: 'link', title: `${label} is not linked`, body: `<p>${escape(source.name)} reads tasks with your own ${escape(label)} account.</p>`, actions: button({ label: 'Open Linked accounts', href: '#settings/accounts', size: 'sm' }) });
+  return callout({ tone: 'attention', icon: 'link', title: `${label} is not linked`, body: `<p>${escape(source.name)} reads tasks with your own ${escape(label)} account.</p>`, actions: linkAccount(source.needsLink) });
 }
 
 function layoutFocus() {

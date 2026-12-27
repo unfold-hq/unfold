@@ -20,7 +20,7 @@ An administrator does this part once, on **Settings › Connect a tracker**, as 
 2. Picks your ClickUp List by name, checks it, chooses the repository the work goes to, and chooses **Save**. Its tasks show in Unfold at once.
 3. Makes sure Ploeg routes that List, and gives each Team a ClickUp user, such as `unfold-bronze`. Assigning that user is how a task reaches the Team.
 
-To look around ClickUp from Unfold, link your own ClickUp account under **Settings › Linked accounts**. Unfold uses it to show you what your own account sees, for example while you set a List up.
+To look around ClickUp from Unfold, link your own ClickUp account under **Your own accounts** on **Settings › Connections**. Unfold uses it to show you what your own account sees, for example while you set a List up.
 
 ## Hand a task to a Team
 

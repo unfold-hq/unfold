@@ -81,7 +81,7 @@ export function ticketsPage({ refinement: numbered, mayEdit, tickets, open }) {
   const provider = tickets.providers.find(entry => entry.provider === tickets.provider) ?? tickets.providers[0];
   if (!provider) return emptyState({ icon: 'link', title: 'No tracker here takes tickets', body: '<p>An administrator can connect ClickUp. Until then you can download the stories and import that file.</p>', actions: button({ label: 'Download the stories', icon: 'download', action: 'refine-export' }) });
   const made = ticketsOf(refinement);
-  if (!provider.linked) return callout({ tone: 'attention', icon: 'link', title: `Link your ${escape(provider.label)} account first`, body: `<p>Unfold makes the tickets with your own account, so it reaches only the ${escape(placeWord(provider))}s you can open yourself.</p>`, actions: button({ label: 'Open Linked accounts', href: '#settings/accounts', variant: 'primary', size: 'sm' }) });
+  if (!provider.linked) return callout({ tone: 'attention', icon: 'link', title: `Link your ${escape(provider.label)} account first`, body: `<p>Unfold makes the tickets with your own account, so it reaches only the ${escape(placeWord(provider))}s you can open yourself.</p>`, actions: button({ label: `Link ${provider.label}`, icon: 'link', action: 'tickets-link', data: { provider: provider.provider }, variant: 'primary', size: 'sm' }) });
   if (!tickets.project) return `<div class="refine-tickets">${picker({ provider, steps: tickets.steps })}</div>`;
   if (!tickets.shape) return skeleton({ rows: 4 });
   const { shape, off, hours, busy, failure, epicInTitle } = tickets;

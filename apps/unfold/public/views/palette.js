@@ -324,10 +324,11 @@ const lanes = [
   { hash: 'work?lane=closed', label: 'Closed Work Items', icon: 'check-circle', keywords: 'done withdrawn finished archived history' },
 ];
 const settings = [
-  { hash: 'settings/accounts', label: 'Linked accounts', icon: 'link', keywords: 'github gitlab clickup vikunja token credentials connect' },
   { hash: 'settings/notifications', label: 'Notifications', icon: 'bell', keywords: 'ntfy web push alerts notify phone quiet hours' },
   { hash: 'settings/environment', label: 'Environment', icon: 'globe', keywords: 'health system configuration checks gateway status' },
-  { hash: 'settings/connections', label: 'Connections', icon: 'link', keywords: 'boards repositories webhooks wiring routing tracker forge ploeg connect' },
+  { hash: 'settings/connections', label: 'Connections', icon: 'link', keywords: 'boards repositories webhooks wiring routing tracker forge ploeg connect linked own accounts github gitlab clickup claude token credentials signed-in editors apps' },
+  { hash: 'settings/editors', label: 'Connect VS Code', icon: 'code', keywords: 'editor extension agents window sign in' },
+  { hash: 'settings/claude-code', label: 'Connect Claude Code', icon: 'terminal', keywords: 'plugin sessions terminal sign in' },
   { hash: 'settings/connect-clickup', label: 'Connect ClickUp', icon: 'link', keywords: 'clickup list member token tasks tracker add', admin: true, connects: 'clickup' },
   { hash: 'settings/connections/github', label: 'Connect GitHub', icon: 'link', keywords: 'github app organisation repository install', admin: true, connects: 'github' },
   { hash: 'settings/connections/gitlab', label: 'Connect GitLab', icon: 'link', keywords: 'gitlab group project service account repository', admin: true, connects: 'gitlab' },

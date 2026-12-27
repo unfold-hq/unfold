@@ -54,7 +54,8 @@ const pageNames = {
   insights: 'Insights',
   status: 'Status',
   'settings/notifications': 'Notifications',
-  'settings/editors': 'Signed-in editors',
+  'settings/editors': 'VS Code',
+  'settings/claude-code': 'Claude Code',
   'settings/agent-sessions': 'Agent sessions',
   projects: 'Projects',
   'projects/new': 'New project',
@@ -173,8 +174,8 @@ export const guideGroups = [
     { id: 'editor', title: 'use Unfold from my editor', keywords: 'vs code claude code terminal connect ide editor koppelen', when: acts,
       answer: 'Connect VS Code or Claude Code once. After that you work with Unfold from your editor or terminal.',
       steps: [
-        { page: 'settings/editors', target: ['[aria-labelledby="vscode-connect-title"]', '#vscode-connect-title'], text: 'Do you use VS Code? Connect it under **Signed-in editors**. You then work with Unfold in its Agents window.', none: 'Is it not there? An administrator has to turn VS Code access on first.' },
-        { page: 'settings/agent-sessions', target: ['#linked-setup'], text: 'Do you use Claude Code? Follow the steps under **Agent sessions**. Its sessions then show up in Unfold.', none: 'Your sessions are on this page.' },
+        { page: 'settings/editors', target: ['[aria-labelledby="vscode-connect-title"]', '#vscode-connect-title'], text: 'Do you use VS Code? Connect it here. You then work with Unfold in its Agents window.' },
+        { page: 'settings/claude-code', target: ['#claude-code-setup'], text: 'Do you use Claude Code? Follow these steps. Its sessions then show up in Unfold.' },
       ] },
   ] },
 ];
