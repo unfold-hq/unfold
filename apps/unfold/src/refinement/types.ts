@@ -46,6 +46,9 @@ export type StoryValue = { outcome: string; basis: 'client' | 'assumed' };
 export type Epic = { id: string; title: string; outcome: string };
 /** What of an approved Story decides how much work it is, kept to show what changed since. */
 export type ApprovedText = { title: string; kind: StoryKind; size: StorySize; acceptance: string[] };
+/** What the checker made of a Story next to what the client said: each sentence it put right with the reason, or that the check did not work. */
+export type StoryCheck = { failed: boolean; changed: { was: string; now: string; because: string }[] };
+
 /**
  * One piece of work the client would recognise: a proposed Work Item. `version` rises with every change to what it says,
  * so an estimate can tell which text it was made for. `assumes` names the questions its text depends on, `covers` the
@@ -60,6 +63,7 @@ export type Story = {
   fills?: { what: string; usedBy: string }[];
   lastApproved?: ApprovedText | null;
   heldBy?: string;
+  check?: StoryCheck;
   state: StoryState; version: number; outdated: boolean; written: boolean; changedBy: string; approvedBy: string; workItemId: string;
 };
 
