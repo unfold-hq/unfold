@@ -24,16 +24,17 @@ const model = ({ contract = {}, more = {}, estimate = {}, admin = false } = {}) 
 
 test('the text for a contract says what is delivered, what is not and what is needed, with nothing the contract itself names', () => {
   const text = scopeText(offer, 'nl');
-  assert.match(text, /^Hieronder staat alles wat voor het vaste bedrag wordt gemaakt, inclusief overleg en testen\. Wat er niet staat, hoort er niet bij\.\n\n\*\*Wat wordt opgeleverd\*\*\n\n- \*\*Facturen\*\*: Gaan vanzelf de deur uit\.\n {2}- Facturen: overzicht met zoeken\n {2}- Boekhouding: facturen doorzetten\n\n/);
-  for (const line of ['- Beheer: € 125,50 per maand', '- Hosting', '- Klantportaal. In plaats daarvan: De bon gaat per mail', '- Kaart', '- Wie keurt goed? De planner', '- Toegang tot het boekhoudpakket, en iemand die vragen daarover kan beantwoorden.', '- Welk systeem gebruiken jullie?']) assert.ok(text.replaceAll('\u00a0', ' ').split('\n').includes(line), line);
+  assert.match(text, /^Hieronder staat alles wat voor het vaste bedrag wordt gemaakt, inclusief overleg en testen\. Wat er niet staat, hoort er niet bij\.\n\n\*\*Wat wordt opgeleverd\*\*\n\n- \*\*Facturen\.\*\* Gaan vanzelf de deur uit\.\n {2}- Facturen: overzicht met zoeken\n {2}- Boekhouding: facturen doorzetten\n\n/);
+  for (const line of ['- Beheer: € 125,50 per maand', '- Hosting', '- Klantportaal. In plaats daarvan: De bon gaat per mail', '- Kaart', 'Het bedrag gaat uit van deze antwoorden:', '- Wie keurt goed?', '  - De planner', '**Wat de klant daarvoor levert**', '- Toegang tot het boekhoudpakket, en iemand die vragen daarover kan beantwoorden.', '- Welk systeem gebruiken jullie?', 'Komt een antwoord of toegang later, dan kan het werk langer duren.']) assert.ok(text.replaceAll('\u00a0', ' ').split('\n').includes(line), line);
   assert.doesNotMatch(text, /3\.000|2027|18 weken|Bakker|Bonnen raken|Fase twee|900/);
   assert.doesNotMatch(text, /staan bij elkaar/, 'what the client gains is no promise in a contract');
+  assert.doesNotMatch(text, /datum/, 'the contract may name no day');
   assert.match(scopeText({ ...offer, includes: [] }, 'en'), /^Below is everything that is made for the fixed amount\. What is not listed is not part of it\./);
 });
 
 test('what stands in a contract text stays text, and a part without anything in it is left out', () => {
   const bare = scopeText({ ...offer, parts: [{ title: 'Lijst *nieuw*', outcome: 'Kies <soort> of `code`', screens: [], work: [] }], unseen: [], monthly: [], excludes: [], postponed: [], assumes: [], open: [], systems: [] }, 'nl');
-  assert.match(bare, /- \*\*Lijst \\\*nieuw\\\*\*\*: Kies \\<soort> of \\`code\\`\n$/);
+  assert.match(bare, /- \*\*Lijst \\\*nieuw\\\*\.\*\* Kies \\<soort> of \\`code\\`\n$/);
   assert.equal((bare.match(/^\*\*/gm) ?? []).length, 1);
 });
 
@@ -58,7 +59,7 @@ test('the contract page shows what goes along and opens the contract system fill
   assert.match(page, /<a class="button primary" href="https:\/\/contracts\.example\.test\/new\?client=Bakker%20%26%20Zoon&amp;amount=3000\.00[^"]*#scope=[^"]+" target="_blank" rel="noopener noreferrer" data-action="contract-opened"/);
   assert.match(page, /Open it in Contracts/);
   assert.match(page, /18 weeks, 5 months in the contract/);
-  assert.match(page, /<strong>Facturen<\/strong>/);
+  assert.match(page, /<strong>Facturen\.<\/strong>/);
   assert.match(page, /data-action="contract-copy"/);
   assert.doesNotMatch(page, /Look at this first/);
 });
