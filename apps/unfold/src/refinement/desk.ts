@@ -8,10 +8,10 @@ import { likelyOrigin, materialLimits, unpackMaterial, type ReadyFile } from './
 import { languageOf } from './language.ts';
 import { ModelError, type ModelUse, type StructuredModel } from './model.ts';
 import { questionsText, refinementLanguages } from './prompts.ts';
-import { blankStory, Refiner, alreadyAsks, together, type Progress, type RefinerSettings, type StoryBody, type Unfilled, type WorkedWish } from './refiner.ts';
+import { blankStory, Refiner, alreadyAsks, together, withPutBack, type Progress, type RefinerSettings, type StoryBody, type Unfilled, type WorkedWish } from './refiner.ts';
 import { sheetOf } from './sheet.ts';
 import type { RefinementStore } from './store.ts';
-import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Epic, type Material, type MaterialOrigin, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type Story, type StorySheet, type Wish } from './types.ts';
+import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Epic, type Material, type MaterialOrigin, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type SetAside, type Story, type StorySheet, type Wish } from './types.ts';
 
 /** Who reaches and edits which Tenant's Refinements, and what a Client Project says that every question to the model starts with. `projectText` gives that text for work that goes on after a restart, when nobody asks. */
 export type RefinementReach = { reachedTenants(user: User): string[]; mayEdit(user: User, tenant: string): boolean; project(user: User, id: string): { tenant: string; name: string; text: string }; projectText(id: string): string };
@@ -156,6 +156,8 @@ function withQuestions(refinement: Refinement, asked: ReadonlyMap<string, Omit<Q
 const withCheck = (story: Story, check: string): Story => story.acceptance.includes(check) ? story : { ...story, acceptance: [...story.acceptance, check], version: story.version + 1 };
 const withoutCheck = (story: Story, check: string): Story => story.acceptance.includes(check) ? { ...story, acceptance: story.acceptance.filter(entry => entry !== check), version: story.version + 1 } : story;
 const changedBy = (stories: Story[], changes: Wish['changes'], change: (story: Story, check: string) => Story): Story[] => stories.map(story => changes.filter(entry => entry.storyId === story.id).reduce((next, { check }) => change(next, check), story));
+/** The essence without what the answer to a question put back in the first version, or any answer. */
+const withoutPutBack = (essence: Refinement['essence'], questionId = ''): Refinement['essence'] => essence && { ...essence, setAside: essence.setAside.map((entry): SetAside => { const { keptBy, ...rest } = entry; return keptBy && (!questionId || keptBy === questionId) ? { ...rest, keep: false } : entry; }) };
 const asideKept = ({ essence }: Refinement, id: string, keep: boolean): Refinement['essence'] => essence && { ...essence, setAside: essence.setAside.map(entry => entry.id === id ? { ...entry, keep } : entry) };
 
 /** Keeps the text a person approved while a Story is written again. */
@@ -457,8 +459,10 @@ export class RefinementDesk {
     const goesBy = (entry: Pick<Question, 'state' | 'answer' | 'proposal'>) => entry.state === 'answered' ? entry.answer : entry.proposal;
     const next: Question = { ...question, state, answer, answeredBy: state === 'open' ? '' : user.name };
     const other = goesBy(next) !== goesBy(question);
-    const marked = (stories: Story[]) => stories.map(story => (story.assumes.includes(questionId) && story.written) || story.heldBy === questionId ? { ...story, outdated: true } : story);
-    const rests = other ? { stories: marked(refinement.stories), ...(refinement.wishes ? { wishes: refinement.wishes.map(wish => ({ ...wish, stories: marked(wish.stories) })) } : {}) } : {};
+    const putBack = new Set(refinement.essence?.setAside.filter(entry => entry.keptBy === questionId).map(entry => entry.id));
+    const restsOnIt = (story: Story) => story.heldBy === questionId || story.written && (story.assumes.includes(questionId) || story.covers.some(cover => putBack.has(cover)));
+    const marked = (stories: Story[]) => stories.map(story => restsOnIt(story) ? { ...story, outdated: true } : story);
+    const rests = other ? { essence: withoutPutBack(refinement.essence, questionId), stories: marked(refinement.stories), ...(refinement.wishes ? { wishes: refinement.wishes.map(wish => ({ ...wish, stories: marked(wish.stories) })) } : {}) } : {};
     return this.saved({ ...refinement, questions: refinement.questions.map(entry => entry.id === questionId ? next : entry), ...rests }, user.name);
   }
 
@@ -474,7 +478,7 @@ export class RefinementDesk {
     const refinement = this.editable(user, id);
     if (!refinement.essence?.setAside.some(entry => entry.id === entryId)) throw new TaskError(404, 'refinement_entry_not_found', 'This is gone from the list.');
     const keep = input.keep === true;
-    return this.saved({ ...refinement, essence: { ...refinement.essence, setAside: refinement.essence.setAside.map(entry => entry.id === entryId ? { ...entry, keep } : entry) } }, user.name);
+    return this.saved({ ...refinement, essence: { ...refinement.essence, setAside: refinement.essence.setAside.map((entry): SetAside => { const { keptBy: _, ...rest } = entry; return entry.id === entryId ? { ...rest, keep, chosenBy: user.name } : entry; }) } }, user.name);
   }
 
   /** Takes a pair of Stories that a person finds fine as they are off the list of what does not go together. */
@@ -499,12 +503,12 @@ export class RefinementDesk {
     const unwritten = () => this.store.get(id)!.stories.filter(story => !story.written && story.state !== 'left_out');
     const epicsToWrite = () => new Set(unwritten().map(story => story.epicId)).size;
     const step = fresh ? 'divide' : epicsToWrite() ? 'write' : refinement.joined ? 'size' : 'join';
-    return this.start(reader, { ...refinement, stage: 'stories', ...(fresh ? { epics: [], stories: [], joined: false, compared: false, clashes: undefined, ...withoutTickets(refinement), ...wishesUnworked(refinement) } : {}) }, by, { kind: 'write', of: Math.max(1, fresh ? 1 : epicsToWrite()), step }, async (refiner, progress, signal, current) => {
+    return this.start(reader, { ...refinement, stage: 'stories', ...(fresh ? { essence: withoutPutBack(refinement.essence), epics: [], stories: [], joined: false, compared: false, clashes: undefined, ...withoutTickets(refinement), ...wishesUnworked(refinement) } : {}) }, by, { kind: 'write', of: Math.max(1, fresh ? 1 : epicsToWrite()), step }, async (refiner, progress, signal, current) => {
       const files = this.store.files(current);
       if (fresh) {
-        const { epics, stories, files: plan } = await refiner.divide(current, files, project, progress, signal);
+        const { epics, stories, files: plan, putBack } = await refiner.divide(current, files, project, progress, signal);
         this.store.savePlan(id, plan);
-        this.update(id, now => ({ ...now, epics, stories, traced: true }));
+        this.update(id, now => ({ ...now, essence: withPutBack(now, putBack), epics, stories, traced: true }));
       }
       const writeAll = async () => {
         if (!unwritten().length) return;
@@ -627,10 +631,15 @@ export class RefinementDesk {
     const old = refinement.stories.filter(story => story.outdated && story.state !== 'left_out');
     if (!old.length) conflict('refinement_fresh', 'Every Story goes by the answers as they are now.');
     const project = this.projectText(user, refinement);
-    return this.start(this.readerOf(refinement), refinement, user.name, { kind: 'revise', of: old.length, step: 'refresh' }, async (refiner, progress, signal, current) => {
-      const files = this.store.files(current);
-      let done = 0;
-      const results = await together(old, this.readerOf(refinement).parallel, async story => {
+    return this.start(this.readerOf(refinement), refinement, user.name, { kind: 'revise', of: old.length, step: 'refresh' }, async (refiner, progress, signal, started) => {
+      const files = this.store.files(started);
+      const putBack = await refiner.askedAfterAll(started, signal);
+      const current = { ...started, essence: withPutBack(started, putBack) };
+      const aside = new Set(current.essence.setAside.filter(entry => !entry.keep).map(entry => entry.id));
+      const gone = new Set(old.filter(story => story.state === 'proposed' && story.covers.length && story.covers.every(cover => aside.has(cover))).map(story => story.id));
+      this.update(id, now => ({ ...now, essence: withPutBack(now, putBack), stories: now.stories.map(story => gone.has(story.id) && story.state === 'proposed' ? { ...undecided(story), state: 'left_out', outdated: false } : story) }));
+      let done = gone.size;
+      const results = await together(old.filter(story => !gone.has(story.id)), this.readerOf(refinement).parallel, async story => {
         signal.throwIfAborted();
         this.rewrite(id, story, (await refiner.revise(current, story, answersChanged(story), files, project, progress, signal)).slice(0, 1), user.name);
         progress({ done: done += 1 });

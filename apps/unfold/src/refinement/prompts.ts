@@ -39,6 +39,8 @@ export const outlineSchema = (points: string[], questions: string[]) => shape({
 export const mergingSchema = (stories: string[]) => shape({ groups: listOf(shape({ keep: oneOf(stories), join: listOf(oneOf(stories)), title: text })) });
 /** Whether Stories are in the first version when the answer to their question holds, by their ids. */
 export const holdingSchema = (stories: string[]) => shape({ stories: listOf(shape({ id: oneOf(stories), because: text, first: oneOf(['yes', 'no']) })) });
+/** Which answer asks for something that was set aside, by the ids of both. */
+export const keepingSchema = (entries: string[], questions: string[]) => shape({ entries: listOf(shape({ id: oneOf(entries), question: oneOf([...questions, 'none']), because: text, first: oneOf(['yes', 'no']) })) });
 /** The parts of Stories that hold too much, by the id of the Story. */
 export const splittingSchema = (stories: string[], points: string[]) => shape({ stories: listOf(shape({ id: oneOf(stories), parts: listOf(shape({ title: text, kind: oneOf(storyKinds), worth: oneOf(storyWorths), covers: idsOf(points) })) })) });
 /** Where the points go that no Story delivers yet: an existing Story by its id, or a new one with an empty id. */
@@ -241,6 +243,14 @@ ${ground(language)}
 - A Story that only depends on the question is in the first version: yes. When in doubt, yes.
 - Answer once for every Story.`;
 
+/** The system text for asking whether an answer asks for something that was set aside. */
+export const keepingPrompt = (language: string) => `You are the product owner of a software agency. Below are things from a prototype that were set aside, so nobody builds them, and the answers the team goes by. An answer can ask for such a thing all the same. When nobody notices, the client is promised something that nobody builds. Say for each thing whether an answer asks for it.
+${ground(language)}
+- question: the id of the question whose answer is about this very thing. none when no answer is about it.
+- because: what that answer says about this thing, in at most fifteen words.
+- first: yes only when that answer says that this very thing is made or can be done in the first version, also in other words, such as a price list on paper for a print button. no when the answer says that it comes later, that another system does it or that something else takes its place, and no when no answer is about it. When in doubt, no.
+- Answer once for every thing.`;
+
 /** The system text for splitting Stories that hold too much. */
 export const splittingPrompt = (language: string) => `You are the most experienced product owner of a software agency. The work behind a prototype is divided into Stories, and the ones below hold so much that an estimate would come out too low. Split each into the pieces a developer delivers one after the other.
 ${ground(language)}
@@ -432,7 +442,7 @@ export function essenceText(essence: Essence): string {
     `Core:\n${corePoints(essence).map(({ id, what }) => `- ${id} ${what}`).join('\n')}`,
     `Screens:\n${essence.screens.map(screen => `- ${screen.id} ${screen.name}: ${screen.does} (${evidenceLine(screen.evidence)})`).join('\n')}`,
     essence.hidden.length ? `Not on any screen:\n${essence.hidden.map(entry => `- ${entry.id} ${entry.what}: ${entry.why}`).join('\n')}` : '',
-    kept.length ? `Kept in the first version by the product owner:\n${kept.map(entry => `- ${entry.id} ${entry.what}`).join('\n')}` : '',
+    kept.length ? `In the first version all the same, because the product owner or an answer asks for it:\n${kept.map(entry => `- ${entry.id} ${entry.what}`).join('\n')}` : '',
     dropped.length ? `Set aside, not in the first version:\n${dropped.map(entry => `- ${entry.what}`).join('\n')}` : '',
   ].filter(Boolean).join('\n\n');
 }

@@ -84,7 +84,7 @@ Each point of the core also needs a Story. One without a Story is listed above t
 
 ## Settle what is unclear
 
-The page now shows what the prototype is for, its screens, what the screens do not show, and what was set aside because nobody asked for it. Put back what does belong in the first version.
+The page now shows what the prototype is for, its screens, what the screens do not show, and what was set aside because nobody asked for it. Put back what does belong in the first version. When the answer to a question asks for something that was set aside, Unfold puts it back when it divides the work and names that answer beside it. **Leave out** keeps it out after all.
 
 Under the summary stands what the client said about the deadline, the budget and what it is worth to them, with their own words. Unfold shows only amounts the client named and computes none.
 
