@@ -1084,9 +1084,9 @@ test('work that is added for an answer is no longer a gap or left out, unless a 
   checker.answers.answering = ({ text }) => ({ answers: [...text.matchAll(/^(\d+)\. /gm)].map(([, number]) => ({ number: Number(number), asks: '', stories: [], follows: 'nobody', because: 'Nothing does this' })) });
   const place = (number: number, given: object) => ({ number, story: 'none', words: '', addTo: 'none', epic: 'e-1', title: '', kind: 'crud', check: `Check ${number}`, ...given });
   checker.answers.adding = () => ({ answers: [
-    place(1, { missing: 'A print of the list', addTo: 'st-1' }),
-    place(2, { missing: 'A copy', title: 'Copy: a mail for the driver' }),
-    place(3, { missing: 'A button', title: 'Day: sign-off by the lead' }),
+    place(1, { missing: 'The list on paper, a print', addTo: 'st-1', covers: ['h-2', 'x-1', 'h-1'] }),
+    place(2, { missing: 'A copy', title: 'Copy: a mail for the driver', covers: ['x-2'] }),
+    place(3, { missing: 'A button', title: 'Day: sign-off by the lead', covers: ['h-3', 'x-3'] }),
   ] });
   await call('POST', `/${id}/read`);
   await rested(id);
@@ -1095,6 +1095,7 @@ test('work that is added for an answer is no longer a gap or left out, unless a 
 
   assert.deepEqual(await written({}), { covers: [['st-1', ['c-1', 's-1', 'h-2']], ['st-3', ['x-2']], ['st-4', ['h-3']], ['st-2', ['h-1']]], aside: [['Weather widget', false], ['Mail to the driver', true]], open: [] });
   assert.deepEqual(await missing(), []);
+  assert.match(checker.asked.find(({ name }) => name === 'adding')!.text, /\n\nIn no Story:\n- h-2 Print of the list\n- h-3 Sign-off by the lead\n- x-1 Weather widget\n- x-2 Mail to the driver\n\nThe Epics:/);
 
   const added = checker.answers.adding;
   checker.answers.adding = () => ({ answers: [] });

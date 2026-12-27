@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { alike, askedByAnswer, asideExactly, asideOf, corePoints, gaps, isAbout, takesScreen, pointsToDeliver, putBack, quotePlace, unplaced, within } from '../../public/core/refine-scope.js';
+import { alike, askedByAnswer, asideExactly, asideOf, corePoints, gaps, takesScreen, pointsToDeliver, putBack, quotePlace, unplaced, within } from '../../public/core/refine-scope.js';
 import { foreignTo, proseIn, spotsIn, type Spot } from './letters.ts';
 import { isWrongAddress, pagePaths } from './pages.ts';
 import { pdfText } from './pdf.ts';
@@ -1226,23 +1226,22 @@ export class Refiner {
 
   /** Has the checker say where the work goes that these answers ask and no Story builds, after one more look whether there really is none. A Story that builds it after all comes back in `found`, by the id of the question. A check goes only on a Story nobody approved, and what a person left out of the first version is not added. */
   async adding(refinement: Refinement, lacking: Question[], progress: Progress, signal?: AbortSignal): Promise<{ found: Map<string, AnswerFound>; unfilled: Unfilled[] }> {
-    const stories = refinement.stories.filter(story => story.written && story.state !== 'left_out');
+    const stories = refinement.stories.filter(story => story.written && story.state !== 'left_out'), aside = (refinement.essence?.setAside ?? []).filter(({ keep }) => !keep);
+    const loose = [...gaps(refinement), ...aside], undecided = stillAside(refinement), decided = new Set(aside.filter(entry => !undecided.includes(entry)).map(({ id }) => id));
     const value = await this.orNothing(this.ask({
-      name: 'adding', system: addingPrompt(refinement.language), schema: addingSchema(stories.map(({ id }) => id), refinement.epics.map(({ id }) => id)), signal, room: 500 + 400 * lacking.length,
-      parts: [{ text: `The answers:\n${numberedAnswers(lacking)}\n\nThe Epics:\n${refinement.epics.map(epic => `- ${epic.id} ${epic.title}: ${epic.outcome}`).join('\n')}\n\nThe Stories:\n${storiesText(stories)}`.slice(0, this.settings.readChars) }],
+      name: 'adding', system: addingPrompt(refinement.language), schema: addingSchema(stories.map(({ id }) => id), refinement.epics.map(({ id }) => id), loose.map(({ id }) => id)), signal, room: 500 + 400 * lacking.length,
+      parts: [{ text: `The answers:\n${numberedAnswers(lacking)}\n\nIn no Story:\n${loose.map(({ id, what }) => `- ${id} ${what}`).join('\n') || '- nothing'}\n\nThe Epics:\n${refinement.epics.map(epic => `- ${epic.id} ${epic.title}: ${epic.outcome}`).join('\n')}\n\nThe Stories:\n${storiesText(stories)}`.slice(0, this.settings.readChars) }],
       onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
     }));
     const { titles } = known(refinement), found = new Map<string, AnswerFound>(), unfilled: Unfilled[] = [];
-    const aside = stillAside(refinement), open = [...gaps(refinement), ...aside], decided = (refinement.essence?.setAside ?? []).filter(entry => !entry.keep && !aside.includes(entry));
     for (const [place, entry] of byNumber(entries(value.answers, lacking.length * 2), lacking.length)) {
       const { id: usedBy } = lacking[place], named = (id: unknown) => stories.find(story => story.id === verbatim(id, 20));
       const [what, check, title] = [withoutIds(words(entry.missing, 200), titles), withoutIds(words(entry.check), titles), titleOf(entry.title)];
       const builds = named(entry.story), home = named(entry.addTo) ?? stories.find(story => story.title === title), epic = refinement.epics.find(({ id }) => id === entry.epic);
       const has = builds && says(builds, verbatim(entry.words, 400)) ? builds : home?.acceptance.some(other => alike(other, check) >= 0.6) ? home : undefined;
-      const isIt = (point: { what: string }) => [what, home ? '' : title].some(text => isAbout(point.what, text));
-      const work = { what, usedBy, check, covers: open.filter(isIt).map(({ id }) => id) };
+      const said = texts(entry.covers, 20, 20), covers = loose.filter(point => said.includes(point.id) && mentions(`${title} ${what} ${check}`, point.what)).map(({ id }) => id), work = { what, usedBy, check, covers };
       if (has) found.set(usedBy, { storyIds: [has.id], nothing: false, because: '' });
-      else if (!what || !check || (home && home.state !== 'proposed') || decided.some(isIt)) continue;
+      else if (!what || !check || (home && home.state !== 'proposed') || covers.some(id => decided.has(id))) continue;
       else if (home) unfilled.push({ ...work, storyId: home.id });
       else if (title && epic) unfilled.push({ ...work, epicId: epic.id, title, kind: among(entry.kind, storyKinds, 'crud') });
     }
