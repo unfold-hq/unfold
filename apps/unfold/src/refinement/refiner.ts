@@ -27,7 +27,7 @@ export type Progress = (state: { step?: string; done?: number; of?: number; late
 /** What reading the material gives. */
 export type Reading = { facts: Fact[]; essence: Essence; questions: Question[]; heard: Heard[]; unread: SkippedMaterial[] };
 /** What a Story says, without who decided what about it. */
-export type StoryBody = Pick<Story, 'title' | 'role' | 'want' | 'soThat' | 'value' | 'kind' | 'worth' | 'clarity' | 'size' | 'acceptance' | 'outOfScope' | 'systems' | 'covers' | 'evidence' | 'assumes' | 'dependsOn'>;
+export type StoryBody = Pick<Story, 'title' | 'role' | 'want' | 'soThat' | 'value' | 'kind' | 'worth' | 'clarity' | 'size' | 'acceptance' | 'outOfScope' | 'systems' | 'covers' | 'evidence' | 'assumes' | 'dependsOn' | 'check'>;
 export type AskedModel = Pick<StructuredModel, 'ask' | 'model'>;
 export type RefinerSettings = { name: string; readChars: number; parallel: number; checker?: AskedModel };
 
@@ -210,10 +210,16 @@ export function pieces(text: string, size = pieceChars): string[] {
 const quotesIn = (evidence: Evidence[]) => new Map(evidence.map(({ path }) => [path, evidence.flatMap(place => place.path === path && place.quote ? [place.quote] : [])]));
 
 /** Texts with a number in front of each, so that a model can name one, and the place each came from. */
-function numbering(): { spots: Spot[]; line: (text: string, put: (text: string) => void) => string } {
-  const spots: Spot[] = [];
-  return { spots, line: (text, put) => `${spots.push({ text, put })}. ${text}` };
+function numbering<Of = undefined>(): { spots: (Spot & { of: Of })[]; line: (text: string, put: (text: string) => void, of: Of) => string } {
+  const spots: (Spot & { of: Of })[] = [];
+  return { spots, line: (text, put, of) => `${spots.push({ text, put, of })}. ${text}` };
 }
+
+/** A text the checker put right, as it was before, and why. */
+type Correction<Of> = { spot: Spot & { of: Of }; was: string; because: string };
+
+/** Where a sentence of a Story stands, to read it again after others changed it. */
+type InStory = { body: StoryBody; read: () => string };
 
 const allWords = (text: string): string[] => text.toLowerCase().match(/[\p{L}\d]+/gu) ?? [];
 
@@ -1025,25 +1031,29 @@ export class Refiner {
     const checked = new Map([...bodies].map(([id, body]) => [id, structuredClone(body)]));
     const { language } = refinement;
     const laidOut = (withRest: boolean) => {
-      const { spots, line } = numbering();
-      const inPlace = (list: string[]) => list.map((entry, index) => line(entry, text => { list[index] = text; }));
+      const { spots, line } = numbering<InStory>();
+      const inPlace = (body: StoryBody, list: string[]) => list.map((entry, index) => line(entry, text => { list[index] = text; }, { body, read: () => list[index] }));
       return { spots, shown: [...checked].map(([id, body]) => [
         `## ${body.title}`,
         ...withRest ? [] : (refinement.stories.find(story => story.id === id)?.fills ?? []).map(({ what }) => `It is there so that somebody fills in: ${what}`),
-        ...body.want && body.soThat ? [line(storySentence(body, language), text => { const parts = partsOfSentence(text, language); if (parts) Object.assign(body, { role: words(parts.role, 120), want: wantOf(parts.want), soThat: parts.soThat }); })] : [],
-        ...body.value.outcome ? [line(body.value.outcome, text => { body.value.outcome = text; })] : [],
-        ...inPlace(body.acceptance),
-        ...withRest ? inPlace(body.outOfScope) : [],
+        ...body.want && body.soThat ? [line(storySentence(body, language), text => { const parts = partsOfSentence(text, language); if (parts) Object.assign(body, { role: words(parts.role, 120), want: wantOf(parts.want), soThat: parts.soThat }); }, { body, read: () => storySentence(body, language) })] : [],
+        ...body.value.outcome ? [line(body.value.outcome, text => { body.value.outcome = text; }, { body, read: () => body.value.outcome })] : [],
+        ...inPlace(body, body.acceptance),
+        ...withRest ? inPlace(body, body.outOfScope) : [],
       ].join('\n')).join('\n\n') };
     };
+    let corrected: Correction<InStory>[] = [];
     if (said) {
       const confirmed = refinement.questions.filter(({ state }) => state === 'answered'), open = refinement.questions.filter(({ state }) => state !== 'answered');
       const answers = [answersText(confirmed), open.length ? `The answers nobody confirmed yet:\n${open.map(({ ask, proposal }) => `- ${ask} ${proposal}`).join('\n')}` : '', aside(refinement.essence!)].filter(Boolean).join('\n\n');
       const { spots, shown } = laidOut(false);
-      await this.putsRight(spots, `${said}\n\n${answers}`, `The Stories:\n${shown}`, language, signal);
+      const found = await this.putsRight(spots, `${said}\n\n${answers}`, `The Stories:\n${shown}`, language, signal);
+      for (const body of checked.values()) body.check = { failed: !found, changed: [] };
+      corrected = found ?? [];
     }
     const { spots, shown } = laidOut(true);
     await this.readsOver(spots, shown, language, signal);
+    for (const { spot: { of: { body, read } }, was, because } of corrected) if (read() !== was) body.check!.changed.push({ was, now: read(), because: withoutIds(because, titlesIn(refinement)) });
     return checked;
   }
 
@@ -1060,24 +1070,30 @@ export class Refiner {
     const parts = Array.from({ length: Math.ceil(sections.length / sectionsAtOnce) }, (_, index) => sections.slice(index * sectionsAtOnce, (index + 1) * sectionsAtOnce));
     const checks = await together(parts, this.settings.parallel, async part => {
       const { spots, line } = numbering();
-      const shown = part.map(({ title, at, keys }) => [`## ${title}`, ...keys.flatMap(key => { const entry = at as Record<string, string | undefined>; return entry[key] ? [line(entry[key], text => { entry[key] = text; })] : []; })].join('\n')).join('\n\n');
+      const shown = part.map(({ title, at, keys }) => [`## ${title}`, ...keys.flatMap(key => { const entry = at as Record<string, string | undefined>; return entry[key] ? [line(entry[key], text => { entry[key] = text; }, undefined)] : []; })].join('\n')).join('\n\n');
       await this.readsOver(spots, shown, language, signal);
     });
     for (const check of checks) if (check.status === 'rejected') throw check.reason;
     return { essence, questions };
   }
 
-  /** Has the checker name what is wrong in numbered texts, and puts that right, also when it gives the number of another text. Without an answer they stay as they are. */
-  private async putsRight(spots: Spot[], said: string, shown: string, language: string, signal?: AbortSignal): Promise<void> {
+  /** Has the checker name what is wrong in numbered texts, and puts that right, also when it gives the number of another text. Gives what it changed and why. Without an answer they stay as they are and it gives nothing. */
+  private async putsRight<Of>(spots: (Spot & { of: Of })[], said: string, shown: string, language: string, signal?: AbortSignal): Promise<Correction<Of>[] | undefined> {
     let wrong: Json[];
     try { wrong = entries((await this.ask({ name: 'checking', system: checkingPrompt(language), schema: checkingSchema, signal, room: 6000, parts: [{ text: said }, { text: shown }] })).wrong, spots.length); }
-    catch (error) { if (!(error instanceof ModelError) || error.code === 'stopped') throw error; return; }
+    catch (error) { if (!(error instanceof ModelError) || error.code === 'stopped') throw error; return undefined; }
+    const corrected = new Map<Spot, Correction<Of>>();
     for (const entry of wrong) {
       const again = withoutNumber(words(entry.right, 1500), Number(entry.number)), at = spots[Number(entry.number) - 1];
       const spot = at && putRight(at.text, again) ? at : spots.find(({ text }) => overlap(text, again) >= 0.8);
       const right = spot && putRight(spot.text, unquoted(again, spot.text));
-      if (right && bare(right) !== bare(spot.text) && (notThereYet.test(spot.text) || !notThereYet.test(right))) spot.put(spot.text = right);
+      if (right && bare(right) !== bare(spot.text) && (notThereYet.test(spot.text) || !notThereYet.test(right))) {
+        const { was, because } = corrected.get(spot) ?? { was: spot.text, because: '' };
+        corrected.set(spot, { spot, was, because: words([because, words(entry.because, 400)].filter(Boolean).join(/[.!?]$/.test(because) ? ' ' : '. '), 1200) });
+        spot.put(spot.text = right);
+      }
     }
+    return [...corrected.values()];
   }
 
   /** Has the model write numbered texts again with only their language put right. A text is taken when it says the same, and when the model also picks it without knowing which of the two is new. */

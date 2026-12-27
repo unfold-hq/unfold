@@ -14,7 +14,7 @@ import { RefinementDesk } from '../src/refinement/desk.ts';
 import { RefinementStore } from '../src/refinement/store.ts';
 import type { Refinement, Story, StorySheet } from '../src/refinement/types.ts';
 import type { AppConfig, User } from '../src/types.ts';
-import { differences, materialPage, packFiles, questionsPage, storiesMarkdown, storiesPage, workNote } from '../public/core/refine.js';
+import { corrected, differences, materialPage, packFiles, questionsPage, storiesMarkdown, storiesPage, workNote } from '../public/core/refine.js';
 import { comparePage, onlyIn } from '../public/core/refine-compare.js';
 import { refinerSettings } from '../src/config.ts';
 import { knownSecrets } from '../src/redaction.ts';
@@ -1515,6 +1515,10 @@ test('written Stories are checked against what the client said, and only what wa
   assert.deepEqual(stories[0].acceptance, ['The hours go every night. A planner sees that they went and when.', ...acceptance.slice(1)]);
   assert.deepEqual(stories[0].outOfScope, ['Planning all by itself'], 'the language of every sentence is read over after that');
   assert.deepEqual([stories[0].want, stories[0].soThat], ['to see every visit with its hours', 'nobody waits for a technician']);
+  assert.deepEqual(stories[0].check, { failed: false, changed: [
+    { was: acceptance[0], now: 'The hours go every night. A planner sees that they went and when.', because: 'Anna said every night. Anna wants to see when' },
+    { was: 'As a planner I want to see every visit of today, so that nobody waits for a technician', now: 'As a planner I want to see every visit with its hours, so that nobody waits for a technician', because: 'It is about hours' },
+  ] });
   const asked = checker.asked.filter(({ name, text }) => name === 'checking' && text.includes('The Stories:'));
   assert.equal(asked.length, 2, 'one question for each Epic');
   assert.match(asked[0].text, /the hours go to the ledger every night[\s\S]*nobody confirmed yet:\n- Which ledger is it\?/);
@@ -1525,6 +1529,21 @@ test('written Stories are checked against what the client said, and only what wa
   checker.answers.checking = () => 'no answer at all';
   const again = await wrote();
   assert.deepEqual([again.failure, again.stories[0].acceptance], [null, acceptance], 'a check that fails changes nothing');
+  assert.deepEqual(again.stories[0].check, { failed: true, changed: [] }, 'and the page can say so');
+});
+
+test('the page shows what the check put right word for word, and which Stories nobody checked', () => {
+  assert.equal(corrected({ was: 'More than <500> metres a day', now: 'At least <500> metres a day' }), '<del>More than</del> <ins>At least</ins> &lt;500&gt; metres a day');
+  assert.equal(corrected({ was: 'The list shows today', now: 'The list also shows today' }), 'The list <ins>also</ins> shows today');
+  assert.equal(corrected({ was: 'It is is red', now: 'It is red' }), 'It is <del>is</del> red');
+  const story = (id: string, title: string, check?: object) => ({ ...blankStory(id, 'e-1'), title, written: true, check });
+  const refinement = { id: 'r-1', language: 'en', stage: 'stories', essence: { purpose: 'x', core: [], people: [], screens: [], hidden: [], setAside: [] }, questions: [], facts: [], materials: [], epics: [{ id: 'e-1', title: 'All', outcome: '' }], joined: true,
+    stories: [story('st-1', 'Visits', { failed: false, changed: [{ was: 'It is red', now: 'It is green', because: 'Anna said green' }] }), story('st-2', 'Hours', { failed: true, changed: [] }), story('st-3', 'Rights')] } as unknown as Refinement;
+  const page = (more = {}) => storiesPage({ refinement: { ...refinement, ...more }, mayEdit: true, filter: 'all', reads: true, open: new Set(['refine-checked', 'st-1']) });
+  assert.match(page(), /1 sentence put right after a check[^]*Visits[^]*It is <del>red<\/del> <ins>green<\/ins>[^]*Anna said green/);
+  assert.match(page(), /1 story was not checked against what was said[^]*<li>Hours<\/li><\/ul>/);
+  assert.match(page(), /Put right by the check · 1/);
+  assert.doesNotMatch(page({ work: { kind: 'write' } }), /after a check/);
 });
 
 test('a question stands on its own, and what the model told behind it goes with why it is asked', async t => {
