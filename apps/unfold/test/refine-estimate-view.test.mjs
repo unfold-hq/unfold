@@ -10,7 +10,7 @@ const story = { id: 'st-1', epicId: 'e-1', title: 'Send <slips>', state: 'approv
 const model = (estimate = {}, offer = {}) => ({
   refinement: { id: 'rf-1', language: 'en', epics: [{ id: 'e-1', title: 'Billing', outcome: 'Slips leave by themselves' }], stories: [story], questions: [] }, open: new Set(), admin: false, side: 'agency',
   amount: {
-    ready: true, mayEdit: true, payback: null, proof: null, rateCents: 10_000, choices: { given: {}, dropped: [], budgetCents: null, yearlyWorthCents: null },
+    ready: true, mayEdit: true, payback: null, proof: null, rateCents: 10_000, choices: { given: {}, dropped: [], budgetCents: null, yearlyWorthCents: null }, contract: { place: null, terms: null, made: null },
     offer: { name: 'Portal', client: '', from: '', purpose: '', core: [], includes: [], once: [], monthly: [], sprints: null, systems: [], unseen: [], mostUnseen: false, amountCents: { low: 300_000, high: 300_000 }, weeks: 6, startOn: null, endsOn: null, parts: [], assumes: [], open: [], postponed: [], excludes: [], ...offer },
     estimate: { stories: [], hours: range, amountCents: range, surcharges: [], narrows: { questions: [], confirm: null }, safe: { amountCents: 300_000, hours: 30, parts: { expected: 200_000, open: 0, unconfirmed: 60_000, rest: 40_000 }, past: { within: 6, of: 7 } }, done: { often: 1, of: 1, seldom: [] }, timeline: null, readiness: { say: 'agree', openShare: 0, unprovenShare: 0, findOut: [] }, budget: null, risks: [], epics: [], core: null, open: [], excludes: [], attention: [], ...estimate },
   },

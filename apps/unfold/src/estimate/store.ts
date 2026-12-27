@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { EstimateChoices, EstimateRules } from './desk.ts';
+import type { EstimateRules, KeptEstimate } from './desk.ts';
 
 type Row = { body: string };
 
@@ -25,12 +25,12 @@ export class EstimateStore {
 
   removeRules(tenant: string): void { this.db.prepare('DELETE FROM estimate_rules WHERE tenant=?').run(tenant); }
 
-  choices(refinement: string): EstimateChoices | undefined {
+  choices(refinement: string): KeptEstimate | undefined {
     const row = this.db.prepare('SELECT body FROM refinement_estimates WHERE refinement_id=?').get(refinement) as Row | undefined;
-    return row && JSON.parse(row.body) as EstimateChoices;
+    return row && JSON.parse(row.body) as KeptEstimate;
   }
 
-  saveChoices(refinement: string, choices: EstimateChoices): void {
+  saveChoices(refinement: string, choices: KeptEstimate): void {
     this.db.prepare('INSERT INTO refinement_estimates(refinement_id,body) VALUES(?,?) ON CONFLICT(refinement_id) DO UPDATE SET body=excluded.body').run(refinement, JSON.stringify(choices));
   }
 }
