@@ -112,6 +112,28 @@ test('a hidden job keeps a global refresh going in a background tab, and a refre
   assert.equal(calls.length, 3, 'pausing live updates also stops the hidden job');
 });
 
+test('a page that waits for something is read on in a background tab until that is there, and only while it is the page of that tab', async () => {
+  const env = fakeEnvironment();
+  const scheduler = createLive(env);
+  const calls = [];
+  let waits = true;
+  scheduler.register('activity', { interval: 10000, hidden: () => waits, refresh: async () => { calls.push(env.clock); if (calls.length === 3) waits = false; } });
+  scheduler.start();
+  env.visibleNow = false;
+  scheduler.wake();
+  await env.advance(60000);
+  assert.deepEqual(calls, [10000, 20000, 30000]);
+  assert.equal(env.timers.length, 0, 'once it is there the hidden tab keeps no timer');
+  waits = true;
+  env.view = 'runs';
+  scheduler.wake();
+  assert.equal(env.timers.length, 0, 'nor for a page that is not open');
+  env.view = 'activity';
+  scheduler.wake();
+  await env.advance(1000);
+  assert.deepEqual(calls.slice(3), [60000]);
+});
+
 test('nothing refreshes while the tab is hidden, a dialog is open, nobody is signed in or live updates are paused', async () => {
   for (const block of ['hidden', 'dialog', 'signedOut', 'paused']) {
     const env = fakeEnvironment();

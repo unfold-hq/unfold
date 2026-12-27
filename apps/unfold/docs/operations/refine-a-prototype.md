@@ -2,7 +2,7 @@
 type: how-to
 audience: [owner, operator, contributor]
 owner: unfold
-last_verified: 2026-12-26
+last_verified: 2026-12-27
 verified_by: "Written with the implementation: src/refinement/ (files.ts, refiner.ts, desk.ts, routes.ts, model.ts) and public/views/refine.js; test/refinement.test.ts passed and the whole way was walked in Chromium against a stand-in model."
 ---
 
@@ -155,6 +155,12 @@ Dividing the work again, or reading everything again, keeps the wishes in their 
 Each ticket holds the text of the Story with its checks as a list, its open questions, its source in the prototype and a link back. It gets the usual hours from the [estimate](estimates.md) when there is one, never an amount, and it waits on the tickets it depends on directly. What follows through another ticket is left out, so the links stay readable. It starts in the first status and nobody is assigned, because assigning can start an agent.
 
 A Story never gets a second ticket. When ClickUp stops halfway, press the button again and Unfold goes on with the rest. A Story that changes later says **Changed since its ticket**; the ticket itself stays as it is. When you removed the tickets in ClickUp, **Start over** lets every Story get a new one.
+
+## While the model works
+
+Reading and writing take minutes. Beside **Read everything** and **Make the stories** stands how long the last three times took. Unfold counts only whole readings and writings by the same model in the same Tenant, of about as much material: between half and twice as much of the prototype, and also of what was said about it. It says nothing when there was none.
+
+You need not stay on the page. The model goes on when you close it. In a tab that stays open, the name begins with **Reading** or **Writing**. When the model is done while you look at another tab, it becomes **Ready**, or **Stopped** when it could not finish.
 
 When Unfold restarts while a model is reading or writing, it goes on by itself and the page says so. It asks only about the parts it had not finished. After three restarts during the same work it stops and waits for you.
 

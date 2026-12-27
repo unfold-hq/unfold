@@ -129,6 +129,10 @@ export type StorySheet = {
 };
 /** A model a person can choose to read with, and where the material goes then. */
 export type Reader = { name: string; goesTo: string };
+/** How many seconds the last whole readings or writings of about as much took: the shortest, the longest, and how many times that was. */
+export type TookBefore = { least: number; most: number; times: number };
+/** A model to read with, and how long it took before over about as much as one Refinement holds, for the work of which it did that before. */
+export type TimedReader = Reader & { took?: { read?: TookBefore; write?: TookBefore } };
 /** One of several Refinements of the same material, as the comparison shows it. */
 export type RefinementRun = Pick<Refinement, 'id' | 'model' | 'readAt' | 'use'> & {
   reader: string; working: boolean; failed: boolean; screens: string[]; hidden: string[]; setAside: string[]; questions: { ask: string; heavy: boolean }[];
