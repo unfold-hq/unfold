@@ -2476,6 +2476,29 @@ paths:
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/clashes/{entryId}:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+      - $ref: '#/components/parameters/RefinementEntryId'
+    delete:
+      tags: [Tasks]
+      operationId: leaveRefinementClash
+      summary: 'Leave two Stories as they are'
+      description: 'Takes a pair of Stories off the list of what does not go together. The Stories do not change.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: 'Leave two Stories as they are'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/refinements/{refinementId}/wishes:
     parameters:
       - $ref: '#/components/parameters/RefinementId'
@@ -12538,6 +12561,20 @@ components:
         client: { type: string }
         language: { type: string }
         joined: { type: boolean, description: 'Whether the Stories were read together for data that one counts on and none fills in.' }
+        compared: { type: boolean, description: 'False until the written Stories were read together for their size, the order they can be built in and what clashes. It is absent for Stories from before that was done.' }
+        clashes:
+          type: [array, 'null']
+          description: 'Pairs of Stories that build the same or contradict each other. A pair counts while both Stories are in the scope at the version given. Null when that check did not work, absent when no checker is set.'
+          items:
+            type: object
+            required: [id, kind, stories, because, change, proposal]
+            properties:
+              id: { type: string }
+              kind: { type: string, enum: [same_work, contradiction] }
+              stories: { type: array, items: { type: object, required: [id, version, words], properties: { id: { type: string }, version: { type: integer }, words: { type: string } } } }
+              because: { type: string }
+              change: { type: string, description: 'The Story that the proposal is about.' }
+              proposal: { type: string }
         traced: { type: boolean, description: 'Whether the Stories name the points of the core they deliver, so one without a Story shows.' }
         board: { $ref: '#/components/schemas/RefinementBoard' }
         wishes: { type: array, items: { $ref: '#/components/schemas/RefinementWish' } }
