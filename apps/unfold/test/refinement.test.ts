@@ -1069,6 +1069,43 @@ test('work that an answer asks for and no Story builds is added after a second l
   assert.equal(checker.asked.filter(({ name }) => name === 'adding').length, 1);
 });
 
+test('work that is added for an answer is no longer a gap or left out, unless a person left it out', async t => {
+  const checker = await modelStandIn();
+  t.after(() => checker.close());
+  const { operator: { call, drop, rested }, model } = await agency(t, { checker: { ...settings(checker.url), model: 'thinks' } });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  const thing = (what: string) => ({ what, why: 'It was said', evidence: [] }), asks = (ask: string, proposal: string) => ({ ask, why: '', proposal, options: [], weight: 'normal', evidence: [] });
+  model.answers.essence = given => {
+    const said = plannerAnswers.essence(given) as { questions: object[]; setAside: object[] };
+    return { ...said, hidden: ['Hours to the ledger', 'Print of the list', 'Sign-off by the lead'].map(thing), setAside: [...said.setAside, thing('Mail to the driver')], questions: [said.questions[0], asks('Is the list printed?', 'Yes, every morning'), asks('Who gets a copy?', 'The driver, by mail'), asks('Who signs it off?', 'The lead')] };
+  };
+  model.answers.placing = () => ({ points: [] });
+  checker.answers.answering = ({ text }) => ({ answers: [...text.matchAll(/^(\d+)\. /gm)].map(([, number]) => ({ number: Number(number), asks: '', stories: [], follows: 'nobody', because: 'Nothing does this' })) });
+  const place = (number: number, given: object) => ({ number, story: 'none', words: '', addTo: 'none', epic: 'e-1', title: '', kind: 'crud', check: `Check ${number}`, ...given });
+  checker.answers.adding = () => ({ answers: [
+    place(1, { missing: 'A print of the list', addTo: 'st-1' }),
+    place(2, { missing: 'A copy', title: 'Copy: a mail for the driver' }),
+    place(3, { missing: 'A button', title: 'Day: sign-off by the lead' }),
+  ] });
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  const missing = async () => ((await call('GET', `/${id}/sheet`)).body as StorySheet).missing.map(point => point.id);
+  const written = async (input: object) => { await call('POST', `/${id}/write`, input); const { stories, essence, questions } = await rested(id); return { covers: stories.map(story => [story.id, story.covers]), aside: essence!.setAside.map(entry => [entry.what, entry.keep]), open: questions.filter(({ finding }) => finding).map(({ ask }) => ask) }; };
+
+  assert.deepEqual(await written({}), { covers: [['st-1', ['c-1', 's-1', 'h-2']], ['st-3', ['x-2']], ['st-4', ['h-3']], ['st-2', ['h-1']]], aside: [['Weather widget', false], ['Mail to the driver', true]], open: [] });
+  assert.deepEqual(await missing(), []);
+
+  const added = checker.answers.adding;
+  checker.answers.adding = () => ({ answers: [] });
+  await written({ again: true });
+  assert.deepEqual(await missing(), ['h-2', 'h-3', 'x-2']);
+  await call('POST', `/${id}/aside/h-3`, { keep: false });
+  checker.answers.adding = added;
+  assert.deepEqual(await written({ again: true }), { covers: [['st-1', ['c-1', 's-1', 'h-2']], ['st-3', ['x-2']], ['st-2', ['h-1']]], aside: [['Weather widget', false], ['Mail to the driver', true], ['Sign-off by the lead', false]], open: ['Who signs it off?'] });
+  assert.deepEqual(await missing(), []);
+});
+
 test('the Stories page opens with what is built and for whom, and many Epics start folded', () => {
   const epics = Array.from({ length: 5 }, (_, index) => ({ id: `e-${index + 1}`, title: `Epic ${index + 1}`, outcome: 'It works' }));
   const refinement = { id: 'rf-1', language: 'en', work: null, joined: true, questions: [], epics, stories: [], essence: { purpose: 'Planners see every visit', people: [{ name: 'Planner', needs: 'a list' }], core: [], screens: [], hidden: [], setAside: [] } };

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { alike, askedByAnswer, asideExactly, asideOf, corePoints, gaps, takesScreen, pointsToDeliver, putBack, quotePlace, unplaced, within } from '../../public/core/refine-scope.js';
+import { alike, askedByAnswer, asideExactly, asideOf, corePoints, gaps, isAbout, takesScreen, pointsToDeliver, putBack, quotePlace, unplaced, within } from '../../public/core/refine-scope.js';
 import { foreignTo, proseIn, spotsIn, type Spot } from './letters.ts';
 import { isWrongAddress, pagePaths } from './pages.ts';
 import { pdfText } from './pdf.ts';
@@ -8,8 +8,8 @@ import { ModelError, type ModelPart, type ModelUse, type ModelWait, type Structu
 import { aboutText, addingPrompt, addingSchema, answerFollows, answeringPrompt, answeringSchema, answersText, checkingPrompt, checkingSchema, choosingPrompt, choosingSchema, divisionText, heldText, heardPrompt, heardSchema, holdingPrompt, holdingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, linesPrompt, linesSchema, clashKinds, comparingPrompt, comparingSchema, orderingPrompt, orderingSchema, sizingPrompt, sizingSchema, joiningPrompt, joiningSchema, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, wordsPrompt, wordsSchema, pagesPrompt, pagesSchema, partsOfSentence, placesIn, proofreadingPrompt, quotesPrompt, quotesSchema, factsText, numberedAnswers, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storySentence, storyText } from './prompts.ts';
 import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Clash, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story, type Wish } from './types.ts';
 
-/** What nobody would build: data a Story counts on, or work an answer asks for. `usedBy` is that Story or the question, and `check` what puts it right: on an existing Story, or as a Story of its own. */
-export type Unfilled = { what: string; usedBy: string; check: string } & ({ storyId: string } | { epicId: string; title: string; kind: Story['kind'] });
+/** What nobody would build: data a Story counts on, or work an answer asks for. `usedBy` is that Story or the question, and `check` what puts it right: on an existing Story, or as a Story of its own. `covers` names what of the essence it is, also what was set aside. */
+export type Unfilled = { what: string; usedBy: string; check: string; covers?: string[] } & ({ storyId: string } | { epicId: string; title: string; kind: Story['kind'] });
 /** What a wish takes, before its Stories and a new Epic have their ids: they are named `n-1`, `n-2` and so on until then. */
 export type WorkedWish = Pick<Wish, 'title' | 'question' | 'options' | 'already' | 'changes' | 'asideId'> & { epic: { id: string } | { title: string; outcome: string }; stories: { id: string; body: StoryBody }[] };
 /** A kept file with its content, as the reader works on it. */
@@ -416,6 +416,9 @@ function onlyAside(value: unknown, essence: Essence) {
   });
   return found.every(Boolean) ? found[0] : undefined;
 }
+
+/** What was set aside and nobody decided on yet, so an answer may still ask for it. What a person left out stays out, and a wish of the client has its own way back. */
+const stillAside = ({ essence, wishes = [] }: Pick<Refinement, 'essence' | 'wishes'>) => (essence?.setAside ?? []).filter(({ id, keep, point }) => !keep && !point && !wishes.some(wish => wish.asideId === id));
 
 const pointsNamedIn = (story: Story, essence: Essence) => [...corePoints(essence), ...pointsToDeliver(essence)].filter(({ id }) => story.covers.includes(id)).map(({ id, what }) => `- ${id} ${what}`).join('\n');
 
@@ -1221,7 +1224,7 @@ export class Refiner {
     }));
   }
 
-  /** Has the checker say where the work goes that these answers ask and no Story builds, after one more look whether there really is none. A Story that builds it after all comes back in `found`, by the id of the question. A check goes only on a Story nobody approved. */
+  /** Has the checker say where the work goes that these answers ask and no Story builds, after one more look whether there really is none. A Story that builds it after all comes back in `found`, by the id of the question. A check goes only on a Story nobody approved, and what a person left out of the first version is not added. */
   async adding(refinement: Refinement, lacking: Question[], progress: Progress, signal?: AbortSignal): Promise<{ found: Map<string, AnswerFound>; unfilled: Unfilled[] }> {
     const stories = refinement.stories.filter(story => story.written && story.state !== 'left_out');
     const value = await this.orNothing(this.ask({
@@ -1230,15 +1233,18 @@ export class Refiner {
       onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
     }));
     const { titles } = known(refinement), found = new Map<string, AnswerFound>(), unfilled: Unfilled[] = [];
+    const aside = stillAside(refinement), open = [...gaps(refinement), ...aside], decided = (refinement.essence?.setAside ?? []).filter(entry => !entry.keep && !aside.includes(entry));
     for (const [place, entry] of byNumber(entries(value.answers, lacking.length * 2), lacking.length)) {
       const { id: usedBy } = lacking[place], named = (id: unknown) => stories.find(story => story.id === verbatim(id, 20));
       const [what, check, title] = [withoutIds(words(entry.missing, 200), titles), withoutIds(words(entry.check), titles), titleOf(entry.title)];
       const builds = named(entry.story), home = named(entry.addTo) ?? stories.find(story => story.title === title), epic = refinement.epics.find(({ id }) => id === entry.epic);
       const has = builds && says(builds, verbatim(entry.words, 400)) ? builds : home?.acceptance.some(other => alike(other, check) >= 0.6) ? home : undefined;
+      const isIt = (point: { what: string }) => [what, home ? '' : title].some(text => isAbout(point.what, text));
+      const work = { what, usedBy, check, covers: open.filter(isIt).map(({ id }) => id) };
       if (has) found.set(usedBy, { storyIds: [has.id], nothing: false, because: '' });
-      else if (!what || !check || (home && home.state !== 'proposed')) continue;
-      else if (home) unfilled.push({ what, usedBy, check, storyId: home.id });
-      else if (title && epic) unfilled.push({ what, usedBy, check, epicId: epic.id, title, kind: among(entry.kind, storyKinds, 'crud') });
+      else if (!what || !check || (home && home.state !== 'proposed') || decided.some(isIt)) continue;
+      else if (home) unfilled.push({ ...work, storyId: home.id });
+      else if (title && epic) unfilled.push({ ...work, epicId: epic.id, title, kind: among(entry.kind, storyKinds, 'crud') });
     }
     return { found, unfilled };
   }

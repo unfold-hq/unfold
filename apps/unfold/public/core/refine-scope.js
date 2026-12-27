@@ -13,14 +13,15 @@ export function within(one, other) {
   return [...first].filter(word => second.has(word)).length / (Math.min(first.size, second.size) || 1);
 }
 
-const mentions = (aside, text) => {
-  const telling = wordsOf(aside).filter(word => word.length >= 5);
+/** Whether a text is about this thing: it says nearly the same, or all of its telling words. */
+export const isAbout = (what, text) => {
+  const telling = wordsOf(what).filter(word => word.length >= 5);
   const said = new Set(wordsOf(text));
-  return alike(aside, text) >= 0.6 || (telling.length > 0 && telling.every(word => said.has(word)));
+  return alike(what, text) >= 0.6 || (telling.length > 0 && telling.every(word => said.has(word)));
 };
 
 /** What was set aside that a text is about, or undefined. What a person put back does not count. */
-const asideNamed = (essence, text) => essence?.setAside.find(entry => !entry.keep && mentions(entry.what, text));
+const asideNamed = (essence, text) => essence?.setAside.find(entry => !entry.keep && isAbout(entry.what, text));
 
 /** The set aside point a Story is about, by its own title or by that of its Epic. */
 export const asideOf = (essence, story, epic) => asideNamed(essence, story.title) ?? asideNamed(essence, epic?.title ?? '');

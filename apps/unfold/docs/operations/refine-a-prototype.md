@@ -103,9 +103,9 @@ Above the Epics the page lists the points of the prototype that are in no Story.
 
 The client reads every answer as agreed, so the page also lists the answers that no Story names. **Add a story** opens a new Story with the answer as its first check. **Nothing to add** records that you looked and that the work already does what the answer asks. The answer comes back in the list when it changes, or when the work is divided again. The form of a Story shows which answers it goes by, and you can change that there.
 
-With a `checker` set, Unfold first looks up which Stories do what such an answer asks. Those Stories go by the answer from then on, and it leaves the list. When no Story does it, the checker looks once more and says where the work goes: as one more check on a Story, or in a Story of its own, which the model then writes out like the others. Above the Epics the page says what was added and where, so look there before you approve.
+With a `checker` set, Unfold first looks up which Stories do what such an answer asks. Those Stories go by the answer from then on, and it leaves the list. When no Story does it, the checker looks once more and says where the work goes: as one more check on a Story, or in a Story of its own, which the model then writes out like the others. What was set aside is put back when it is added this way. Above the Epics the page says what was added and where, so look there before you approve.
 
-An answer that could not be placed stays on the list with a line about what is missing, and the estimate says that this is not in the amount. The answers that ask for nothing to be built stand folded below, each with the reason.
+An answer that could not be placed, or that asks for what you left out yourself, stays on the list with a line about what is missing. The estimate says that this is not in the amount. The answers that ask for nothing to be built stand folded below, each with the reason.
 
 A question can decide whether a part belongs in the first version at all. When the answer, or the proposal while nobody answered, leaves that part out, its Stories stand apart under that question. They are not written, not in the amount and not on the board. When the answer changes, the page asks you to decide again, and **Bring them all back** takes them in.
 

@@ -88,8 +88,8 @@ function stoppedText(by: 'restart' | 'person', { kind, done, of }: RefinementWor
 /** Puts what nobody would build on the Story it belongs to, or adds a Story for it in its Epic, one for all that gets the same title. A Story that an answer asks for goes by that answer. A Story somebody approved meanwhile stays as it is. */
 function withUnfilled(refinement: Refinement, unfilled: Unfilled[]): Story[] {
   const all = [...refinement.stories];
-  for (const { what, usedBy, check, ...place } of unfilled) {
-    const fill = { what, usedBy }, more = (story: Story): Story => ({ ...story, acceptance: [...story.acceptance, check], fills: [...story.fills ?? [], fill], assumes: askedByAnswer(fill) ? allOf(story.assumes, [usedBy]) : story.assumes });
+  for (const { what, usedBy, check, covers = [], ...place } of unfilled) {
+    const fill = { what, usedBy }, more = (story: Story): Story => ({ ...story, covers: allOf(story.covers, covers), acceptance: [...story.acceptance, check], fills: [...story.fills ?? [], fill], assumes: askedByAnswer(fill) ? allOf(story.assumes, [usedBy]) : story.assumes });
     const at = all.findIndex('storyId' in place ? story => story.id === place.storyId : story => !story.written && story.state === 'proposed' && story.epicId === place.epicId && story.title === place.title);
     if (at >= 0) { if (all[at].state === 'proposed') all[at] = { ...more(all[at]), version: all[at].version + (all[at].written ? 1 : 0) }; continue; }
     if ('storyId' in place) continue;
@@ -123,11 +123,15 @@ function withFound(refinement: Refinement, asked: Refinement, found: ReadonlyMap
   };
 }
 
-/** Adds the work that answers ask for and no Story builds. An answer that a Story goes by meanwhile gets nothing more. */
+/** Adds the work that answers ask for and no Story builds. An answer that a Story goes by meanwhile gets nothing more. What was set aside and is work after all is put back, because the client must not read it under what is not included. */
 function withAsked(refinement: Refinement, unfilled: Unfilled[]): Refinement {
   const open = new Set<string>(unplaced(refinement).map((question: Question) => question.id)), asked = unfilled.filter(({ usedBy }) => open.has(usedBy));
   const stories = withUnfilled(refinement, asked), added = new Set(stories.flatMap(({ fills = [] }) => fills.map(({ usedBy }) => usedBy)));
-  return { ...refinement, stories, questions: refinement.questions.map(question => added.has(question.id) ? unchecked(question) : question) };
+  const { essence } = refinement, isWork = (id: string) => asked.some(({ covers = [] }) => covers.includes(id)) && stories.some(story => story.covers.includes(id));
+  return {
+    ...refinement, stories, questions: refinement.questions.map(question => added.has(question.id) ? unchecked(question) : question),
+    essence: essence && { ...essence, setAside: essence.setAside.map(entry => !entry.keep && isWork(entry.id) ? { ...entry, keep: true } : entry) },
+  };
 }
 
 /** Lets each proposed Story wait on the ones that make what it uses, on top of what it waits on already. */
