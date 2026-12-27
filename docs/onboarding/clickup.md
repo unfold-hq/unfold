@@ -36,8 +36,8 @@ Full detail: [Connect ClickUp](../how-to/connect-clickup.md) and [Connect ClickU
 Linking your ClickUp account lets Unfold read ClickUp for you, with your own access. Task connections that have no token of their own show nothing to you until you link, and an administrator setting up a List on **Settings › Connect a tracker** picks it with their own link. Your link never hands work over, never goes to an agent workspace, and is never used to comment as you.
 
 1. In ClickUp, open your avatar menu, **Settings › Apps**, and copy your **API Token** (it starts with `pk_`).
-2. In Unfold, open **Settings › Linked accounts**. On the **ClickUp** card, paste the token into **Personal token** and choose **Save token**. If the card shows **Link ClickUp**, you may sign in with ClickUp instead.
-3. The card now shows **Linked** and **Signed in as** with your ClickUp name.
+2. In Unfold, open **Settings › Connections** and choose **ClickUp** under **Your own accounts**. Paste the token into **Personal token** and choose **Save token**. If the page shows **Link ClickUp**, you may sign in with ClickUp instead.
+3. The page now shows **Linked** and **Signed in as** with your ClickUp name.
 
 When it works, the Tasks page shows the ClickUp tasks your account can see, under their ClickUp id, such as `WEB-12`.
 

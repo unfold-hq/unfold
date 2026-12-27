@@ -29,7 +29,7 @@ Unfold connects to people, their tools, Ploeg and outside systems in more than t
 
 | Connection | Set up by | Secret kept by | What it gives | Decided |
 |---|---|---|---|---|
-| **Signed-in editors** (VS Code, the ACP agent) | you | the editor, one credential per editor you approved | Now, Tasks, Work and Sessions in the editor, the Work Item panel, language-model tools that act after a confirmation. | stands |
+| **Signed-in apps** (VS Code, Claude Code, the ACP agent), listed under **Your apps** | you | the app, one credential per app you approved | Now, Tasks, Work and Sessions in the editor, the Work Item panel, language-model tools that act after a confirmation. | stands |
 | Agents window (Agent Host Protocol) | you | a personal token in the `wss://` address | Sessions and Work Items as chats in VS Code's Agents window, with Candidate review. | stands |
 | MCP (`unfold-mcp`) | you | `UNFOLD_TOKEN` for stdio; the identity provider's OAuth token over HTTPS | Unfold's tools in Claude Code, ChatGPT and other MCP clients: Now, find work, hand off with a confirmation. | stands |
 | **Agent sessions** (the Claude Code plugin; Codex, OpenCode and ACP reporters) | you | none: the plugin reports, Unfold never holds your Claude sign-in | Your own sessions shown and linked to Work Items, their cost estimate, `/unfold:handoff` and `/unfold:takeover`. | stands |
@@ -38,9 +38,9 @@ Unfold connects to people, their tools, Ploeg and outside systems in more than t
 
 | Connection | Set up by | Secret kept by | What it gives | Decided |
 |---|---|---|---|---|
-| **Linked accounts › ClickUp** | you | Unfold, sealed for your account | Pick ClickUp Lists by name under **Connect a tracker**; read ClickUp sources that name no `tokenEnv` with your own account. It does not hand work to Ploeg. | removed: no personal tracker links (ADR-0060 rule 6) |
-| **Linked accounts › GitLab** | you, by approving Unfold in GitLab, or with a token where Unfold has no application there | Unfold, sealed for your account | You add the repositories you maintain there to a [project](../../apps/unfold/docs/browser-ui.md#projects), with their Lists, without an administrator: Unfold asks GitLab for your role. Sessions started in Unfold clone private repositories from that GitLab host; GitLab issue sources read with your own account. Only the clone step gets the token, never the agent. Work handed to Ploeg does not use it. | stays, only to prove your role ([ADR-0071](../adr/adr-0071-whoever-maintains-a-repository-connects-it-to-a-project.md)) |
-| **Claude** (a card on Linked accounts) | you | Ploeg | **Start with my Claude** on a Work Item: Ploeg starts your own Claude routine for that Team. Needs Ploeg 0.2.0-rc.128 or later. | stands |
+| **Your ClickUp account** | you | Unfold, sealed for your account | Pick ClickUp Lists by name under **Connect a tracker**; read ClickUp sources that name no `tokenEnv` with your own account. It does not hand work to Ploeg. | removed: no personal tracker links (ADR-0060 rule 6) |
+| **Your GitLab account** | you, by approving Unfold in GitLab, or with a token where Unfold has no application there | Unfold, sealed for your account | You add the repositories you maintain there to a [project](../../apps/unfold/docs/browser-ui.md#projects), with their Lists, without an administrator: Unfold asks GitLab for your role. Sessions started in Unfold clone private repositories from that GitLab host; GitLab issue sources read with your own account. Only the clone step gets the token, never the agent. Work handed to Ploeg does not use it. | stays, only to prove your role ([ADR-0071](../adr/adr-0071-whoever-maintains-a-repository-connects-it-to-a-project.md)) |
+| **Your Claude account** | you | Ploeg | **Start with my Claude** on a Work Item: Ploeg starts your own Claude routine for that Team. Needs Ploeg 0.2.0-rc.128 or later. | stands |
 | **Card logins** | you | none: only logins | Run cards from those forge and tracker logins in your binder and packs. Never used for attribution. | stands |
 | **Notifications** (ntfy, Web Push, Slack) | you | Unfold: a topic, a push subscription or a Slack user | A notice when something waits for you and, for an administrator, when agents stop starting or a connection breaks; in Slack also answering tool-permission prompts. | stands: a product integration (ADR-0060 rule 2) |
 
@@ -52,7 +52,7 @@ Unfold connects to people, their tools, Ploeg and outside systems in more than t
 | Task sources in the configuration (`taskSources`) | installation | the environment (`tokenEnv`), or each person's linked account when there is none | The Tasks page: list, preview, import; hand-off for Vikunja and ClickUp; Report a problem where the tracker supports it. | reads and hand-off go through Ploeg (rules 4 and 5) |
 | **Connect a tracker** | admin | Unfold, a sealed service-account token ([application ADR-0064](../../apps/unfold/docs/adrs/0064-people-add-tracker-connections-from-the-screen-and-unfold-keeps-them-with-an-encrypted-service-account-token.md)) | A ClickUp source without a configuration change or restart, picked by name through your own link; **Test connection** for every source. | the token is relayed to Ploeg instead of kept |
 | **Connect ClickUp** | admin | Ploeg; Unfold keeps only the connection id | Ploeg takes in a task once it is assigned to Unfold's ClickUp member in a List bound to a Team. The Tasks page cannot read or hand off such a List yet. | already the decided shape |
-| **Connections** | — | — | Reads what Ploeg routes: boards, repositories, Teams and whether each is wired. Connects nothing itself. | stands |
+| **Connections** (`#settings/connections`) | — | — | The one page that lists what is connected, by whom it is for: **For agents**, **Your own accounts** and **Your apps**. **All checks** reads whether each board, repository and Team that Ploeg routes is wired. | stands |
 | Repositories | installation; admin, or whoever maintains the repository on GitLab, as part of a [project](../../apps/unfold/docs/browser-ui.md#projects) | a shared clone Secret (`kubernetes.gitSecretName`), or the GitLab link of the person who starts the Session | Where Unfold's own Sessions work. Repositories added from the screen are cloned anonymously. | Runs clone with a credential Ploeg mints per Run |
 | Delivery publisher (Forgejo, GitHub, GitLab) | installation | the environment | A verified Candidate of an Unfold Session becomes a pull or merge request. Merging stays with a person. | forge writes are Ploeg's (rule 1) |
 | Model gateway (LiteLLM) | installation | a key Ploeg issues per use | Asks, Chat, the Ready check, Run health and card art. | stands |
@@ -66,7 +66,7 @@ They do different things and none replaces another:
 
 | Place | Whose account | Secret kept by | What it is for |
 |---|---|---|---|
-| Linked accounts | yours | Unfold, for you only | looking around ClickUp as yourself and picking Lists by name |
+| Your own accounts | yours | Unfold, for you only | looking around ClickUp as yourself and picking Lists by name |
 | Connect a tracker | a service account | Unfold, sealed | a source for the Tasks page that can also hand off |
 | Connect ClickUp | Unfold's ClickUp member | Ploeg | Ploeg takes in tasks assigned to that member |
 | `taskSources` in the configuration | `tokenEnv`, or each person's link | the environment | the same as Connect a tracker, kept in GitOps |

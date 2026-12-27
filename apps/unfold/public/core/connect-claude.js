@@ -39,11 +39,27 @@ function shellOf(state, body, footer = '') {
   return `<section class="card settings-card account-card" aria-labelledby="${claudeTitleId}"><header class="card-header account-header"><div class="account-heading"><h2 class="card-title" id="${claudeTitleId}" tabindex="-1">Claude</h2><p class="card-subtitle">claude.ai</p></div>${state}</header><div class="card-body">${body}</div>${footer}</section>`;
 }
 
+/** One Team or several in words: "Team delivery", "Teams delivery and research". */
+export const teamsInWords = names => names.length === 1 ? `Team ${names[0]}` : `Teams ${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+
+const offered = data => Boolean(data && !data.demo && data.served === true && data.refused?.code !== 'routines_not_accepted' && data.teams.length);
+
 /**
- * The Claude card of Linked accounts, or '' when there is nothing a person can do with it: no Team of theirs runs work
- * on a person's own Claude, the installation does not do so, or they start no work. `data` is `GET /api/claude-routines`,
- * null before it is read; `ui` holds a failed read, and what was typed in the form with the problem it met. The token
- * is never sent back to the page.
+ * The Teams that run work on a person's own Claude, split in those they connected and those they did not, or null when
+ * there is nothing they can do with it: no Team of theirs does so, the installation does not, or they start no work.
+ * @param {object | null} data `GET /api/claude-routines`, null before it is read.
+ * @param {string | undefined} role
+ * @returns {{ connected: object[], free: object[] } | null}
+ */
+export function claudeStanding(data, role) {
+  if (role === 'viewer' || !offered(data) || data.refused) return null;
+  return { connected: data.teams.filter(entry => entry.routine), free: data.teams.filter(entry => !entry.routine) };
+}
+
+/**
+ * The card on the page of a person's own Claude account, or '' when there is nothing they can do with it, as for
+ * `claudeStanding`. `data` is `GET /api/claude-routines`, null before it is read; `ui` holds a failed read, and what was
+ * typed in the form with the problem it met. The token is never sent back to the page.
  * @param {object | null} data
  * @param {string | undefined} role
  * @param {{ error?: string, problem?: string, team?: string, fireUrl?: string, busy?: boolean }} ui
@@ -53,13 +69,11 @@ export function claudeCard(data, role, ui = {}) {
   const again = button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'claude-refresh' });
   if (role === 'viewer') return '';
   if (ui.error) return shellOf('', callout({ tone: 'danger', title: 'Could not read your Claude connection', body: `<p>${escape(ui.error)}</p>`, actions: again }));
-  if (!data || data.demo || data.served !== true || data.refused?.code === 'routines_not_accepted' || !data.teams.length) return '';
+  if (!offered(data)) return '';
   if (data.refused) return shellOf('', callout({ tone: 'danger', title: 'Ploeg refused', body: `<p>${escape(data.refused.message)} (${escape(data.refused.code)})</p>`, actions: again }));
-  const connected = data.teams.filter(entry => entry.routine);
-  const free = data.teams.filter(entry => !entry.routine);
+  const { connected, free } = claudeStanding(data, role);
   const status = connected.length ? badge({ tone: 'success', glyph: 'check-circle', label: 'Linked' }) : badge({ tone: 'neutral', glyph: 'circle-dashed', label: 'Not linked' });
-  const names = data.teams.map(entry => entry.team);
-  const who = names.length === 1 ? `Team ${names[0]}` : `Teams ${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+  const who = teamsInWords(data.teams.map(entry => entry.team));
   const why = `<p class="account-why"><strong>${connected.length ? 'With this link you can' : 'Link Claude to'}</strong> ${escape(`start work of ${who} on your own Claude account and limits, with Start with my Claude on a Work Item that waits for you. The task and the repository then go to Anthropic.`)} Other Teams do not need it.</p>`;
   const rows = connected.length ? `<ul class="claude-teams">${connected.map(connectedRow).join('')}</ul>` : '';
   const setup = disclosure({ summary: !connected.length ? 'Link Claude' : free.length ? 'Connect another Team or replace a token' : 'Replace the token', body: form(data.teams, ui), id: 'claude-setup', open: !connected.length || Boolean(ui.problem || ui.busy) });

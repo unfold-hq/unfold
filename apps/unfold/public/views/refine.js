@@ -11,6 +11,7 @@ import { contractSheet, opensWithoutText } from '../core/refine-contract.js';
 import { estimatePage, settledStory, typedNumber } from '../core/refine-estimate.js';
 import { inAmount } from '../core/refine-scope.js';
 import { offerText, scopeText } from '../core/refine-proposal.js';
+import { returnedToProject } from '../core/project-draft.js';
 import { ticketsPage } from '../core/refine-tickets.js';
 import { noTickets, ticketsStep } from './refine-tickets.js';
 import { shell } from '../shell.js';
@@ -174,6 +175,7 @@ function openStory() {
 
 async function enter({ id = '', step = '', story = '' } = {}) {
   disconnect(); state.session = null; state.view = 'refine';
+  returnedToProject();
   const same = id && id === view.id && view.refinement;
   if (!same) Object.assign(view, { id, refinement: null, error: '', filter: 'all', open: new Set(), amount: null, was: null, barShown: false, amountError: '', side: 'agency', runs: [], reader: '', amounts: {}, tickets: noTickets() });
   view.step = step;

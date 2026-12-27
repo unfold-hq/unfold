@@ -234,7 +234,7 @@ export async function run({ page, app, live, password, assert, screenshot }) {
     await page.locator('#page-title').waitFor();
   };
   const secret = { kind: 'work', id: '4242', title: 'Confidential acquisition of Acme', at: new Date().toISOString() };
-  await page.goto(`${liveBase}/#settings/accounts`);
+  await page.goto(`${liveBase}/#settings/connections`);
   await page.getByRole('heading', { name: 'Welcome back.' }).waitFor();
   await page.evaluate(entry => localStorage.setItem('unfold.recent', JSON.stringify([entry])), secret);
   await signIn();
@@ -248,7 +248,7 @@ export async function run({ page, app, live, password, assert, screenshot }) {
   assert.equal(await page.evaluate(() => localStorage.getItem('unfold.recent')), null, 'and are dropped from this browser');
   await close();
   await route('work/4242');
-  await route('settings/accounts');
+  await route('settings/connections');
   await search('');
   await results.getByRole('group', { name: 'Recent' }).getByRole('option', { name: /^Work Item #4242/ }).waitFor();
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('unfold.recent')).user === 'someone-else'), false, 'the list now belongs to this account');

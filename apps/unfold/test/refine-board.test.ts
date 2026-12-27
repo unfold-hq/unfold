@@ -131,6 +131,8 @@ test('the preview says what goes along, what stays behind and that hours are mis
   assert.deepEqual(toMake(refinement, new Set()), ['st-2', 'st-1']);
   assert.match(ticketsPage({ refinement, mayEdit: true, tickets: { ...tickets, values: { f: 'o' }, off: new Set(), hours: { 'st-1': 4, 'st-2': 6 } }, open: new Set() }), /Make 2 tickets in Backlog/);
   assert.match(ticketsPage({ refinement: { ...refinement, stories: [] }, mayEdit: true, tickets, open: new Set() }), /No approved stories yet/);
+  const unlinked = { ...tickets, project: '', providers: [{ ...tickets.providers[0]!, linked: false }] };
+  assert.match(ticketsPage({ refinement, mayEdit: true, tickets: unlinked, open: new Set() }), /Link your ClickUp account first[^]*data-action="tickets-link"[^]*data-provider="clickup"/);
 });
 
 test('an address that is no valid encoding is an unknown refinement and no fault', async t => {
