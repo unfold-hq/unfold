@@ -1497,7 +1497,7 @@ test('written Stories are checked against what the client said, and only what wa
       { number: at('The hours go'), because: 'Anna wants to see when', right: 'A planner sees that they went and when.' },
       { number: at('A visit without'), because: 'It is about something else', right: 'Nobody may change the ledger' },
       { number: at('The list shows'), because: 'Anna misses that list', right: 'The list shows today, but it is not yet there' },
-      { number: at('As a planner'), because: 'It is about hours', right: 'As a planner I want to see every visit with its hours, so that nobody waits for a technician' },
+      { number: at('As a planner'), because: `Sentence ${at('The hours go')} and stories ${at('A visit without')} to ${at('The list shows')} are about hours, and so is sentence 98`, right: 'As a planner I want to see every visit with its hours, so that nobody waits for a technician' },
       { number: 99, because: 'There is no such number', right: 'The list shows tomorrow' },
     ] };
   };
@@ -1517,7 +1517,7 @@ test('written Stories are checked against what the client said, and only what wa
   assert.deepEqual([stories[0].want, stories[0].soThat], ['to see every visit with its hours', 'nobody waits for a technician']);
   assert.deepEqual(stories[0].check, { failed: false, changed: [
     { was: acceptance[0], now: 'The hours go every night. A planner sees that they went and when.', because: 'Anna said every night. Anna wants to see when' },
-    { was: 'As a planner I want to see every visit of today, so that nobody waits for a technician', now: 'As a planner I want to see every visit with its hours, so that nobody waits for a technician', because: 'It is about hours' },
+    { was: 'As a planner I want to see every visit of today, so that nobody waits for a technician', now: 'As a planner I want to see every visit with its hours, so that nobody waits for a technician', because: '“The hours go every night. A planner sees that they went and…” and “A visit without a technician is red” to “The list shows today” are about hours, and so is sentence 98' },
   ] });
   const asked = checker.asked.filter(({ name, text }) => name === 'checking' && text.includes('The Stories:'));
   assert.equal(asked.length, 2, 'one question for each Epic');
@@ -1536,6 +1536,8 @@ test('the page shows what the check put right word for word, and which Stories n
   assert.equal(corrected({ was: 'More than <500> metres a day', now: 'At least <500> metres a day' }), '<del>More than</del> <ins>At least</ins> &lt;500&gt; metres a day');
   assert.equal(corrected({ was: 'The list shows today', now: 'The list also shows today' }), 'The list <ins>also</ins> shows today');
   assert.equal(corrected({ was: 'It is is red', now: 'It is red' }), 'It is <del>is</del> red');
+  assert.equal(corrected({ was: 'As a planner I want can see every visit, so that nobody waits', now: 'As a planner I want to see every visit, so that nobody waits.' }), 'As a planner I want <del>can</del> <ins>to</ins> see every visit, so that nobody waits.', 'a full stop is no change');
+  assert.equal(corrected({ was: 'It is red at eight and the list says so', now: 'It is green at nine and the list says so' }), 'It is <del>red at eight</del> <ins>green at nine</ins> and the list says so', 'a word between two changes goes along');
   const story = (id: string, title: string, check?: object) => ({ ...blankStory(id, 'e-1'), title, written: true, check });
   const refinement = { id: 'r-1', language: 'en', stage: 'stories', essence: { purpose: 'x', core: [], people: [], screens: [], hidden: [], setAside: [] }, questions: [], facts: [], materials: [], epics: [{ id: 'e-1', title: 'All', outcome: '' }], joined: true,
     stories: [story('st-1', 'Visits', { failed: false, changed: [{ was: 'It is red', now: 'It is green', because: 'Anna said green' }] }), story('st-2', 'Hours', { failed: true, changed: [] }), story('st-3', 'Rights')] } as unknown as Refinement;

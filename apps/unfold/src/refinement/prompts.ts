@@ -298,7 +298,7 @@ A sentence is wrong when:
 A sentence that adds a detail nobody spoke about is not wrong, and neither is one you would only write differently. When you are not sure, leave it out. An empty list is a good answer.
 A Story says how it works once it is built. That something is missing today, in the prototype or at the client, is why the Story is there and no mistake in it. A line without a number says what else a Story is there for: that stays in it.
 - number: the number of the sentence.
-- because: what the client said, or how the sum comes out, in one short sentence.
+- because: what the client said, or how the sum comes out, in one short sentence. Whoever reads it does not see the numbers, so name another sentence by its words.
 - right: the whole sentence written again, changed only where it is wrong. The first sentence of a Story keeps its form: "${sentenceOf(language).replace(/<\w+>/g, '...')}".`;
 
 /** The system text for writing texts again with only their language put right. */
