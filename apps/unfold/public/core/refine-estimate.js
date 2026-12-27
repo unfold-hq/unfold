@@ -2,6 +2,7 @@ import { escape } from './dom.js';
 import { decimal, listed, plural } from './format.js';
 import { contractNote } from './refine-contract.js';
 import { answerChoices } from './refine-question.js';
+import { gapList } from './refine-gaps.js';
 import { amount, hoursText } from './refine-money.js';
 import { inAmount } from './refine-scope.js';
 import { clientSide } from './refine-proposal.js';
@@ -178,6 +179,9 @@ export function settledStory({ version, acceptance }, data) {
   return { version, clarity: 'clear', acceptance: [...acceptance.filter((_, at) => holds.has(String(at))), ...agreed] };
 }
 
+/** What of the prototype is in no Story, to add or to leave out. What is left out, the client reads. */
+const missingStep = ({ points }, refinement) => [`<div class="estimate-changed"><p>${plural(points.length, 'point')} of the prototype ${points.length === 1 ? 'is' : 'are'} in no story.</p>${gapList(points, refinement, true)}</div>`, 'Not in the amount'];
+
 /** What to leave for later to stay within the client's budget: whole parts by their name, and otherwise the Stories. */
 function fitStep({ amountCents, fit }, { stories, epics }, dropped, said) {
   if (!fit.storyIds.length) return [`Nothing can be left for later: the goal cannot do without any of this, and it costs more than ${amount(amountCents)}.`, ''];
@@ -194,11 +198,11 @@ function firstSteps({ attention, readiness: { say, findOut }, narrows: { questio
   const { language, questions: asked, stories } = refinement;
   const said = text => `<span lang="${escape(language)}">${escape(text)}</span>`, title = id => `“${said(titles.get(id) ?? id)}”`;
   const lowers = ({ byCents, byWeeks }) => byCents > 0 ? `${amount(byCents)}${byWeeks > 0 ? ` and ${plural(byWeeks, 'week')}` : ''} less` : 'No change in the amount yet';
-  const behind = attention.find(entry => entry.code === 'answer_changed'), again = attention.find(entry => entry.code === 'approve_again');
-  const known = budget && safe && safe.amountCents > budget.amountCents, notes = attention.filter(entry => entry !== behind && entry !== again && !forDeveloper.includes(entry.code) && entry.code !== 'after_deadline' && !(known && entry.code === 'over_budget'));
+  const [behind, again, missing] = ['answer_changed', 'approve_again', 'in_no_story'].map(code => attention.find(entry => entry.code === code));
+  const known = budget && safe && safe.amountCents > budget.amountCents, notes = attention.filter(entry => ![behind, again, missing].includes(entry) && !forDeveloper.includes(entry.code) && entry.code !== 'after_deadline' && !(known && entry.code === 'over_budget'));
   const answersFit = fitsOnceAnswered({ budget, narrows: { answeredCents } });
   const steps = [
-    ...(behind ? [behindStep(behind, title, refinement)] : []), ...(again ? [againStep(again, refinement, open)] : []),
+    ...(behind ? [behindStep(behind, title, refinement)] : []), ...(again ? [againStep(again, refinement, open)] : []), ...(missing ? [missingStep(missing, refinement)] : []),
     ...questions.map(entry => questionStep(entry, asked.find(question => question.id === entry.questionId), { open, language, effect: lowers(entry) })),
     ...(budget?.fit && !answersFit ? [fitStep(budget, refinement, dropped, said)] : []),
     ...notes.map(entry => [escape(attentionText(entry, titles)), '']),

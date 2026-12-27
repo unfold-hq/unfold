@@ -173,6 +173,15 @@ test('screens that give the same share one line for the client', () => {
   assert.match(offerText(offer, null, 'nl'), /  Installaties en Installatie: Alles van een pand/);
 });
 
+test('a point of the prototype in no story stands in what to do first, to add or to leave out', () => {
+  const page = estimatePage(model({ readiness: { say: 'settle_first', openShare: 0, unprovenShare: 0, findOut: [] }, attention: [{ code: 'in_no_story', points: [{ id: 'c-1', what: 'Every <order> arrives' }, { id: 's-4', what: 'Planning' }] }] }));
+  assert.match(page, /2 points of the prototype are in no story/);
+  assert.match(page, /Every &lt;order&gt; arrives/);
+  assert.equal(page.match(/data-action="refine-add"/g).length, 2);
+  assert.deepEqual(page.match(/data-action="refine-keep"[^>]*/g).map(found => /data-id="([^"]*)"/.exec(found)[1]), ['s-4'], 'the goal cannot do without the core');
+  assert.match(page, /Not in the amount/);
+});
+
 const changedModel = (code, more, work = null) => {
   const page = model({ readiness: { say: 'settle_first', openShare: 0, unprovenShare: 0, findOut: [] }, attention: [{ code, storyIds: ['st-1'] }] });
   page.refinement = { ...page.refinement, work, stories: [{ ...story, ...more }] };

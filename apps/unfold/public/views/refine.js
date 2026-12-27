@@ -420,7 +420,7 @@ function editEpic({ dataset: { id } }) {
 }
 
 async function saveSheet(form, request) {
-  try { await change(request); form.closest('dialog')?.close(); }
+  try { await changeWithAmount(request); form.closest('dialog')?.close(); }
   catch (error) { const failure = $('#refine-form-failure'); if (failure) failure.innerHTML = callout({ tone: 'danger', title: 'Not saved', body: `<p>${escape(error.message)}</p>` }); }
 }
 async function saveStory(_, form) {
@@ -616,7 +616,7 @@ export default {
     'refine-assume': ({ dataset: { light } }) => change(post(address(view.id, '/assume'), light ? { weight: 'normal' } : {})),
     'refine-epics': foldEpics,
     'refine-go': goTo,
-    'refine-keep': ({ dataset: { id, keep } }) => change(post(address(view.id, `/aside/${id}`), { keep: Boolean(keep) })),
+    'refine-keep': ({ dataset: { id, keep } }) => changeWithAmount(post(address(view.id, `/aside/${id}`), { keep: Boolean(keep) })),
     'refine-wish-aside': ({ dataset: { id } }) => workOutWish('/wishes', { asideId: id }),
     'refine-wish-open': openWish,
     'refine-wish-again': ({ dataset: { id } }) => workOutWish(`/wishes/${id}/answer`, {}),

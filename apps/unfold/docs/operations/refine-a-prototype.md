@@ -99,7 +99,7 @@ Each question has a proposal. Take it, choose another answer, or keep the questi
 3. Change the text yourself, or say what is wrong and let the model rewrite it. Either makes a new version.
 4. Approve it, or drop it.
 
-Above the Epics the page lists the points of the prototype that are in no Story, with a button to add one. It also lists the Stories it left out because they are about something that was set aside. **Bring back** puts such a Story in the work again; press **Write it out** to have it written.
+Above the Epics the page lists the points of the prototype that are in no Story. **Add a story** makes one for it. **Leave it out** moves it to what was left out of the first version, where you can put it back. What the goal cannot do without has no such button. A point is not listed when you left its Story out yourself. The page also lists the Stories it left out because they are about something that was set aside. **Bring back** puts such a Story in the work again; press **Write it out** to have it written.
 
 A question can decide whether a part belongs in the first version at all. When the answer, or the proposal while nobody answered, leaves that part out, its Stories stand apart under that question. They are not written, not in the amount and not on the board. When the answer changes, the page asks you to decide again, and **Bring them all back** takes them in.
 
