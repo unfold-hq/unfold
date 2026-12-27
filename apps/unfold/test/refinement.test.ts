@@ -735,6 +735,13 @@ test('two Stories that do not go together are shown to a person, who changes one
   assert.equal(model.asked.some(({ name }) => name === 'comparing'), false);
 });
 
+test('the model is told to take rules that no screen shows from the code, and to read the files that hold them', async t => {
+  const { model } = await written(t);
+  const system = (name: string) => model.asked.find(asked => asked.name === name)!.system;
+  assert.match(system('stories'), /rules that no screen shows[^]*with the number and the unit as the code has them/);
+  assert.match(system('outline'), /Name the files that hold its rules too/);
+});
+
 test('work on all Stories together that failed goes on without writing them again', async t => {
   const { model, operator: { call, drop, rested } } = await agency(t);
   const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
