@@ -7,7 +7,7 @@ import { plural } from '../core/format.js';
 import { clientQuestions, epicForm, epicsOpen, exportForm, failureNote, fileSheet, isWasteFolder, materialPage, openedStory, packFiles, questionsPage, readyStories, refineList, stepLinks, steps, storiesCsv, storiesMarkdown, storiesPage, storyBrief, storyForm, storyInput, updatedText, workNote } from '../core/refine.js';
 import { wishNow } from '../core/refine-wishes.js';
 import { comparePage } from '../core/refine-compare.js';
-import { contractSheet } from '../core/refine-contract.js';
+import { contractSheet, opensWithoutText } from '../core/refine-contract.js';
 import { estimatePage, settledStory, typedNumber } from '../core/refine-estimate.js';
 import { inAmount } from '../core/refine-scope.js';
 import { offerText, scopeText } from '../core/refine-proposal.js';
@@ -472,6 +472,15 @@ async function copyText(text, { told = 'Copied. Paste it in a mail to the client
   try { await navigator.clipboard.writeText(text); notify(told); }
   catch { download(fileName(suffix).replace('-stories', name), text, type); }
 }
+/** Copies while the click still counts, because that same click opens a tab that takes the focus the clipboard needs. */
+function copyAtOnce(text, shown) {
+  const give = event => { event.clipboardData.setData('text/plain', text); event.preventDefault(); }, selected = getSelection();
+  selected.selectAllChildren(shown);
+  addEventListener('copy', give);
+  document.execCommand('copy');
+  removeEventListener('copy', give);
+  selected.removeAllRanges();
+}
 const copyQuestions = () => copyText(clientQuestions(view.refinement), { name: '-questions' });
 const exports = { md: ['text/markdown', storiesMarkdown], csv: ['text/csv', storiesCsv] };
 const save = ({ dataset: { form } }) => { const [type, made] = exports[form]; download(fileName(form), made(view.refinement), type); $('#confirm-dialog').close(); };
@@ -527,6 +536,7 @@ function printOffer() {
   print();
 }
 
+const contractText = () => scopeText(view.amount.offer, view.refinement.language);
 function showContract() {
   view.contractNews = '';
   sheet(contractSheet(model())).addEventListener('close', () => { view.contracting = false; }, { once: true });
@@ -541,6 +551,7 @@ function drawContract() {
 /** Keeps what the contract was opened with, while the contract system opens in a new tab. When a colleague changed the figures meanwhile, the page says so and shows the new ones. */
 async function contractOpened() {
   const { id } = view;
+  if (opensWithoutText(view.amount.contract.place)) copyAtOnce(contractText(), $('#contract-text'));
   try {
     const amount = await post(address(id, '/contract'), view.amount.contract.terms);
     if (!visible(id)) return;
@@ -636,7 +647,7 @@ export default {
     'estimate-print': printOffer,
     'contract-show': showContract,
     'contract-opened': contractOpened,
-    'contract-copy': () => copyText(scopeText(view.amount.offer, view.refinement.language), { told: 'Copied. Paste it in the contract.', name: '-contract', suffix: 'md', type: 'text/markdown' }),
+    'contract-copy': () => copyText(contractText(), { told: 'Copied. Paste it in the contract.', name: '-contract', suffix: 'md', type: 'text/markdown' }),
     'contract-print': printContract,
     'contract-forget': forgetContract,
     'contract-place-remove': () => setPlace(null),

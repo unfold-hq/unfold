@@ -126,7 +126,7 @@ Under each screen stand the outcomes of its approved Stories, not what the proto
 
 ## Make the contract
 
-**Make the contract** under the amount shows what goes along to a contract: the client, the one amount, the start, how long it takes, the day it is done, and a text. The text says what is delivered, what is not, what comes later, what it is based on and what the client still has to provide or answer. It is in the language of the refinement. It names neither the amount nor the dates, because a contract has fields of its own for those. What comes beside the amount, such as hosting, does stand in it with its price. While the client gets a range, the panel first asks to agree to one amount.
+**Make the contract** under the amount shows what goes along to a contract: the client, the one amount, the start, how long it takes, the day it is done, and a text. The text says what is delivered, what is not, what comes later, what it is based on and what the client still has to provide or answer. It is in the language of the refinement. It names neither the amount nor the dates, because a contract has fields of its own for those. Under each result stands what is made for it, by the titles of its Stories. What the client gains with it stands in the client's document only, because an agency answers for whatever a contract promises. What comes beside the amount, such as hosting, does stand in it with its price. While the client gets a range, the panel first asks to agree to one amount.
 
 Unfold makes no contract, sends nothing to the client and signs nothing. The contract system of the agency does that. An administrator sets where it is, once, in the same panel: what people call it, and the address that opens a new contract there. Unfold fills in:
 
@@ -142,6 +142,8 @@ Unfold makes no contract, sends nothing to the client and signs nothing. The con
 An example is `https://contracts.example.com/new?client={client}&amount={amount}&months={months}#scope={scope}`. Unfold opens it in a new tab, and the contract system decides what it does with it. The part of an address behind the `#` never reaches a server, so the text stays out of its logs. A sign-in page in between can drop that part. Sign in first then, and open the contract again from Unfold.
 
 The address takes HTTPS only, or HTTP on the same machine. It holds no name or password, and nothing is filled in before the path, so what somebody typed in a refinement never leads to another site.
+
+When the address has no `{scope}`, the contract opens without the text. Unfold then copies the text as you open the contract, so you can paste it there.
 
 Without an address, **Copy the text** and **Save as PDF** still work.
 

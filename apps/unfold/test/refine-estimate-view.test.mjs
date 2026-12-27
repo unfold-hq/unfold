@@ -71,7 +71,7 @@ test('the client reads everything in their own language, on the page and in the 
   const offer = {
     client: 'Bakker', from: 'Bureau Noord', purpose: 'Bonnen raken niet meer kwijt.', core: ['Elke bon komt binnen'], includes: ['Overleg', 'Testen'], startOn: '2027-01-18', endsOn: '2027-03-01', open: ['Welk systeem?'], postponed: [{ what: 'Klantportaal', why: 'Fase twee', instead: 'De bon gaat per mail' }], excludes: ['Hosting'], assumes: [{ ask: 'Wie?', answer: 'Wij' }],
     once: [], monthly: [{ name: 'Beheer', cents: 12_550 }], sprints: { count: 3, weeks: 2 }, systems: ['het boekhoudpakket'],
-    parts: [{ title: 'Facturen', outcome: 'Gaan vanzelf', from: 1, to: 3, screens: [{ name: 'Overzicht', gives: ['Alle facturen'] }] }], unseen: ['Koppeling met de boekhouding'], mostUnseen: true,
+    parts: [{ title: 'Facturen', outcome: 'Gaan vanzelf', from: 1, to: 3, screens: [{ name: 'Overzicht', gives: ['Alle facturen'] }], work: ['Facturen: overzicht'] }], unseen: ['Koppeling met de boekhouding'], mostUnseen: true,
   };
   const shown = { ...model({}, offer), side: 'client' };
   shown.refinement.language = 'nl';

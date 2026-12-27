@@ -135,6 +135,11 @@ test('the client finds back the screens of the prototype and what no screen show
   assert.deepEqual(shown.core, ['Every order arrives']);
 });
 
+test('each result names all the work behind it, also what no screen shows, without what has to be found out first', () => {
+  const asked = sheet([...shownWork, story('st-5', { title: 'Books: find out how', kind: 'research' })], { essence }), shown = offer(asked, estimate(asked, calibration, terms()), terms());
+  assert.deepEqual(shown.parts.map(part => part.work), [[shownWork[0]!.title, 'Books: send every invoice', 'Books: fetch the payments'], [shownWork[3]!.title]]);
+});
+
 test('what somebody leaves out of the amount moves to later, and the summary does not promise it', () => {
   const asked = sheet(shownWork, { essence }), without = (dropped: string[]) => offer(asked, estimate(asked, calibration, terms({ dropped })), terms({ dropped }));
   assert.deepEqual(without(['st-4']).later, ['Portal', 'Invoices']);
