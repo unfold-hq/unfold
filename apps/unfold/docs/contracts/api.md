@@ -901,6 +901,7 @@ A prototype and what was said about it, read down to its essence and written as 
 | `POST /api/refinements/:id/write` | 202, then the model divides and writes. After a failure it writes only what is missing |
 | `POST /api/refinements/:id/refresh` | 202, then every Story whose answers changed is written again |
 | `POST /api/refinements/:id/stop` | Stops the model work and keeps what is there |
+| `POST /api/refinements/:id/seen` | Whoever started the last reading or writing sees how it ended (`followed` in `GET` until then), so no [notice](../operations/notifications.md#a-prototype-you-had-read) follows |
 | `POST`, `PATCH` on `/epics` and `/stories` | Adds or changes one by hand. A `version` that is not the latest is refused with 409 |
 | `POST /api/refinements/:id/decide` with `{stories, state}` | Approves Stories, drops them or takes that back |
 | `POST /api/refinements/:id/stories/:storyId/revise` with `{remark}` | 202, then the model rewrites that Story |

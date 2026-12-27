@@ -2044,7 +2044,7 @@ paths:
           description: 'One refinement with everything decided about it'
           content:
             application/json:
-              schema: { type: object, required: [refinement, mayEdit, reads, readers, runs], properties: { readers: { type: array, items: { $ref: '#/components/schemas/RefinementReader' } }, runs: { type: array, items: { $ref: '#/components/schemas/RefinementRun' } }, refinement: { $ref: '#/components/schemas/Refinement' }, mayEdit: { type: boolean }, reads: { type: boolean } } }
+              schema: { type: object, required: [refinement, mayEdit, reads, readers, runs, followed], properties: { readers: { type: array, items: { $ref: '#/components/schemas/RefinementReader' } }, runs: { type: array, items: { $ref: '#/components/schemas/RefinementRun' } }, refinement: { $ref: '#/components/schemas/Refinement' }, mayEdit: { type: boolean }, reads: { type: boolean }, followed: { type: boolean, description: 'Whether you started the last reading or writing and have not said that you saw how it ended.' } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
@@ -2349,6 +2349,28 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/seen:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: sawRefinement
+      summary: 'Say that you saw how it ended'
+      description: 'Records that the person who started the last reading or writing sees how it ended, so that no notice follows and one that was sent is taken back. Changes nothing while the model works, or for anybody else.'
+      x-unfold-role: viewer
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: 'Its id'
+          content:
+            application/json:
+              schema: { type: object, required: [seen], properties: { seen: { type: string } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }

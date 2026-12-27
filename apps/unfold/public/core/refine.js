@@ -87,10 +87,21 @@ const busyNames = { read: 'Reading', write: 'Writing' };
 /** What the browser tab says: what the model does now, or `ended` for how that ended while the person looked at something else, and the name. */
 export const tabName = ({ name, work }, ended = '') => [work ? busyNames[work.kind] ?? 'Working' : ended, name].filter(Boolean).join(' · ');
 
-/** How long a person can expect to wait, and that they need not do it here. A single Story or wish is done too soon for that. */
+const goesOn = 'You need not wait here: the model goes on when you close this page.';
+const chooseHow = button({ label: 'Choose how to be told', icon: 'bell', size: 'sm', action: 'refine-tell-settings', id: 'refine-tell-settings' });
+const tellings = {
+  told: { words: 'You need not wait here: you get a message when it is done.', control: '' },
+  push: { words: goesOn, control: button({ label: 'Tell me when it is done', icon: 'bell', size: 'sm', action: 'refine-tell', id: 'refine-tell' }) },
+  asking: { words: goesOn, control: button({ label: 'Tell me when it is done', icon: 'bell', size: 'sm', action: 'refine-tell', id: 'refine-tell', busy: true }) },
+  settings: { words: goesOn, control: chooseHow },
+  silent: { words: `${goesOn} Messages to you do not arrive now.`, control: chooseHow },
+  refused: { words: 'This browser cannot get messages now. Another browser, your phone or a chat app may.', control: chooseHow },
+};
+
+/** How long a person can expect to wait, that they need not do it here, and how they hear that it is done. A single Story or wish is done too soon for that. */
 function awayNote(model) {
-  const { kind } = model.refinement.work;
-  return busyNames[kind] ? `<p class="meta">${escape([tookText(kind, readerFor(model)), 'You need not wait here: the model goes on when you close this page.'].filter(Boolean).join(' '))}</p>` : '';
+  const { kind } = model.refinement.work, { words, control } = tellings[model.telling] ?? { words: goesOn, control: '' };
+  return busyNames[kind] ? `<p class="meta">${escape([tookText(kind, readerFor(model)), words].filter(Boolean).join(' '))}</p>${control && `<div>${control}</div>`}` : '';
 }
 
 /** What the model does now, how far it is, how long that took before and the last thing it wrote down, and why nothing happens when it waits. */
@@ -99,8 +110,11 @@ export function workNote(model, now = Date.now()) {
   if (!work) return '';
   const far = work.of > 1 && unitOf[work.step] ? ` · ${work.done} of ${work.of} ${unitOf[work.step]}` : '';
   const went = work.restarts ? `<p class="meta">Unfold restarted in between. ${work.kind === 'read' ? 'The model goes on with what it had not read yet.' : 'The model goes on with what it had not written yet.'}</p>` : '';
-  return `<div class="refine-work" role="status"><span class="refine-pulse" aria-hidden="true"></span><div class="refine-work-text"><p class="refine-work-title">${stepTexts[work.step] ?? 'Working'}${far} <span class="meta" aria-hidden="true">${elapsedTag(work.startedAt)}</span></p>${awayNote(model)}${waitNote(refinement, now)}${went}${work.latest || work.trail?.length ? `<ol class="refine-trail" lang="${escape(refinement.language)}" data-private>${[...work.latest ? [work.latest] : [], ...[...work.trail ?? []].reverse()].map(entry => `<li>${escape(entry)}</li>`).join('')}</ol>` : ''}${work.of > 1 ? `<progress max="${work.of}" value="${work.done}">${work.done} of ${work.of}</progress>` : ''}</div>${mayEdit ? button({ label: 'Stop', size: 'sm', action: 'refine-stop' }) : ''}</div>`;
+  return `<div class="refine-work" role="status"><span class="refine-pulse" aria-hidden="true"></span><div class="refine-work-text"><p class="refine-work-title">${stepTexts[work.step] ?? 'Working'}${far} <span class="meta" aria-hidden="true">${elapsedTag(work.startedAt)}</span></p>${awayNote(model)}${waitNote(refinement, now)}${went}${work.latest || work.trail?.length ? `<ol class="refine-trail" lang="${escape(refinement.language)}" data-private>${[...work.latest ? [work.latest] : [], ...[...work.trail ?? []].reverse()].map(entry => `<li>${escape(entry)}</li>`).join('')}</ol>` : ''}${work.of > 1 ? `<progress max="${work.of}" value="${work.done}">${work.done} of ${work.of}</progress>` : ''}</div>${mayEdit ? button({ label: 'Stop', size: 'sm', action: 'refine-stop', id: 'refine-stop' }) : ''}</div>`;
 }
+
+/** What a page about `refinement` shows apart from how far the model is, as text to compare. While this stays the same, only `workNote` needs drawing again. */
+export const apartFromProgress = refinement => JSON.stringify(refinement && { ...refinement, work: refinement.work && { kind: refinement.work.kind, storyId: refinement.work.storyId }, updatedAt: '', use: null });
 
 const failureTitles = { read: 'Reading stopped', write: 'Writing stopped', revise: 'Not every story was changed', wish: 'The wish is not worked out' };
 export function failureNote(refinement, mayEdit) {

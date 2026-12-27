@@ -16,6 +16,7 @@ export class RefinementStore {
       CREATE INDEX IF NOT EXISTS refinements_same ON refinements(json_extract(body,'$.sameAs'));
       CREATE TABLE IF NOT EXISTS refinement_files (refinement_id TEXT NOT NULL REFERENCES refinements(id), path TEXT NOT NULL, content BLOB NOT NULL, PRIMARY KEY (refinement_id, path));
       CREATE TABLE IF NOT EXISTS refinement_pieces (refinement_id TEXT NOT NULL REFERENCES refinements(id), question TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (refinement_id, question));
+      CREATE TABLE IF NOT EXISTS refinement_follows (refinement_id TEXT PRIMARY KEY REFERENCES refinements(id), user_id TEXT NOT NULL, kind TEXT NOT NULL, ended_at TEXT NOT NULL DEFAULT '');
       CREATE TABLE IF NOT EXISTS refinement_times (refinement_id TEXT NOT NULL REFERENCES refinements(id), kind TEXT NOT NULL, model TEXT NOT NULL, at TEXT NOT NULL, seconds INTEGER NOT NULL, shown INTEGER NOT NULL, said INTEGER NOT NULL, PRIMARY KEY (refinement_id, kind, at));
     `);
   }
@@ -85,6 +86,27 @@ export class RefinementStore {
     return this.db.prepare('SELECT t.seconds, t.shown, t.said FROM refinement_times t JOIN refinements r ON r.id=t.refinement_id WHERE r.tenant=? AND t.model=? AND t.kind=? ORDER BY t.at DESC LIMIT 50').all(tenant, model, kind) as WorkTime[];
   }
 
+  /** Keeps who started the reading or writing that goes on now, until they saw how it ended. */
+  follow(id: string, userId: string, kind: TimedKind): void { this.db.prepare('INSERT OR REPLACE INTO refinement_follows(refinement_id,user_id,kind) VALUES(?,?,?)').run(id, userId, kind); }
+
+  /** Forgets who started the work of this `kind`, because a person ended it. */
+  unfollow(id: string, kind: string): void { this.db.prepare("DELETE FROM refinement_follows WHERE refinement_id=? AND kind=? AND ended_at=''").run(id, kind); }
+
+  /** Records when the work of this `kind` that somebody started ended. */
+  ended(id: string, kind: string, at: string): void { this.db.prepare("UPDATE refinement_follows SET ended_at=? WHERE refinement_id=? AND kind=? AND ended_at=''").run(at, id, kind); }
+
+  /** Whether a person started the last reading or writing, and has not seen how it ended. */
+  follows(id: string, userId: string): boolean { return this.db.prepare('SELECT 1 FROM refinement_follows WHERE refinement_id=? AND user_id=?').get(id, userId) !== undefined; }
+
+  /** Records that a person saw how the work they started ended. What still goes on stays theirs. */
+  saw(id: string, userId: string): void { this.db.prepare("DELETE FROM refinement_follows WHERE refinement_id=? AND user_id=? AND ended_at<>''").run(id, userId); }
+
+  /** What a person started that ended and they have not seen, the oldest first. */
+  unseen(userId: string): { refinement: Refinement; kind: TimedKind; at: string }[] {
+    const rows = this.db.prepare("SELECT r.body, f.kind, f.ended_at AS at FROM refinement_follows f JOIN refinements r ON r.id=f.refinement_id WHERE f.user_id=? AND f.ended_at<>'' ORDER BY f.ended_at").all(userId) as (Row & { kind: TimedKind; at: string })[];
+    return rows.map(({ body, kind, at }) => ({ refinement: JSON.parse(body) as Refinement, kind, at }));
+  }
+
   /** Gives a Refinement the same files as another one. */
   copyFiles(from: string, to: string): void { this.db.prepare('INSERT INTO refinement_files(refinement_id,path,content) SELECT ?,path,content FROM refinement_files WHERE refinement_id=?').run(to, from); }
 
@@ -93,6 +115,7 @@ export class RefinementStore {
   remove(id: string): void {
     this.dropPieces(id);
     this.db.prepare('DELETE FROM refinement_times WHERE refinement_id=?').run(id);
+    this.db.prepare('DELETE FROM refinement_follows WHERE refinement_id=?').run(id);
     this.db.prepare('DELETE FROM refinement_files WHERE refinement_id=?').run(id);
     this.db.prepare('DELETE FROM refinements WHERE id=?').run(id);
   }

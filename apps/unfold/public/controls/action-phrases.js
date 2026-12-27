@@ -18,6 +18,7 @@ const phrases = [
   ['POST', `refinements/${id}/write`, 'had stories made'],
   ['POST', `refinements/${id}/refresh`, 'had stories brought up to date'],
   ['POST', `refinements/${id}/stop`, 'stopped the reading of a prototype'],
+  ['POST', `refinements/${id}/seen`, 'saw what a model made of a prototype'],
   ['POST', `refinements/${id}/assume`, 'settled the open questions of a prototype'],
   ['POST', `refinements/${id}/questions/${id}`, 'answered a question about a prototype'],
   ['POST', `refinements/${id}/aside/${id}`, 'changed what is in the first version'],

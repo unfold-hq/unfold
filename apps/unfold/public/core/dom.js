@@ -53,6 +53,35 @@ export function renderHtml(markup, { keepTyped = false } = {}) {
   }
 }
 
+const alike = (shown, wanted) => shown.nodeType === 1 && shown.tagName === wanted.tagName && shown.id === wanted.id && shown.dataset.action === wanted.dataset.action;
+
+function takeAttributes(shown, wanted) {
+  for (const { name } of [...shown.attributes]) if (!wanted.hasAttribute(name)) shown.removeAttribute(name);
+  for (const { name, value } of wanted.attributes) if (shown.getAttribute(name) !== value) shown.setAttribute(name, value);
+}
+
+function align(node, next) {
+  const children = [...next.childNodes];
+  children.forEach((wanted, place) => {
+    const shown = node.childNodes[place];
+    if (!shown) node.append(wanted);
+    else if (shown.isEqualNode(wanted)) return;
+    else if (alike(shown, wanted)) { takeAttributes(shown, wanted); align(shown, wanted); }
+    else shown.replaceWith(wanted);
+  });
+  while (node.childNodes.length > children.length) node.lastChild.remove();
+}
+
+/**
+ * Makes `node` hold `markup` and leaves every element in place that stays the same, for a part of a page that is drawn
+ * again every second or two. A button someone is pressing or has focused is then still there.
+ */
+export function updateHtml(node, markup) {
+  const next = document.createElement('template');
+  next.innerHTML = markup;
+  align(node, next.content);
+}
+
 /** Saves `content` as a file named `filename`. */
 export function download(filename, content, type = 'text/plain') {
   const link = document.createElement('a'); const url = URL.createObjectURL(new Blob([content], { type }));

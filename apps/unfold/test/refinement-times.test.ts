@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
-import { materialPage, questionsPage, tabName, workNote } from '../public/core/refine.js';
+import { apartFromProgress, materialPage, questionsPage, tabName, workNote } from '../public/core/refine.js';
 import { RefinementDesk } from '../src/refinement/desk.ts';
 import { StructuredModel } from '../src/refinement/model.ts';
 import { RefinementStore } from '../src/refinement/store.ts';
@@ -137,4 +137,13 @@ test('while the model works, the page says that nobody has to stay, and the tab 
 
   assert.deepEqual(['read', 'write', 'wish'].map(kind => tabName(busy(kind).refinement, 'Ready')), ['Reading · Planner', 'Writing · Planner', 'Working · Planner']);
   assert.deepEqual([tabName(refinement), tabName(refinement, 'Ready')], ['Planner', 'Ready · Planner']);
+});
+
+test('while the model gets further, only the note about its work is drawn again', () => {
+  const work = { kind: 'write', step: 'write', startedAt: '2028-02-01T09:00:00Z', done: 1, of: 10, latest: 'Visits: list of today', trail: ['Hours: to the bookkeeping'], waiting: null, storyId: '' };
+  const shown = apartFromProgress({ ...refinement, work });
+  assert.equal(apartFromProgress({ ...refinement, updatedAt: '2028-02-01T09:05:00Z', use: { calls: 3, inputTokens: 9, outputTokens: 1 }, work: { ...work, step: 'join', done: 2, latest: 'Visits: give away', trail: ['Visits: list of today'], waiting: { code: 'timeout', until: '2028-02-01T09:06:00Z' }, restarts: 1 } }), shown);
+  assert.notEqual(apartFromProgress(refinement), shown, 'the model is done');
+  assert.notEqual(apartFromProgress({ ...refinement, work: { ...work, kind: 'wish', storyId: 'w-1' } }), shown, 'it works on something else');
+  assert.notEqual(apartFromProgress({ ...refinement, stories: [{ id: 'st-1' }], work }), shown, 'there is a Story to read');
 });

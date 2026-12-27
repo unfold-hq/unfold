@@ -3,7 +3,7 @@ import { api } from '../core/api.js';
 import { escape, renderHtml, notify } from '../core/dom.js';
 import { badge, button, callout, emptyState, skeleton, table, timeAt } from '../core/ui.js';
 import { failureCallout, failureOf } from '../core/failure.js';
-import { proposedTriggers } from '../core/push-offer.js';
+import { followingPreferences, proposedTriggers } from '../core/push-offer.js';
 import { shell } from '../shell.js';
 import { confirmAction } from './dialogs.js';
 import { administrator } from '../core/administrators.js';
@@ -98,14 +98,14 @@ function form(data) {
   const moments = proposedTriggers(chosen, data.triggers);
   const zone = chosen.quietHours?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
   const channels = data.channels.map(channel => check(`channel.${channel.id}`, channel.label, chosen.channels.includes(channel.id), channel.available ? '' : 'not configured', !channel.available)).join('');
-  const triggers = data.triggers.map(trigger => check(`trigger.${trigger.id}`, trigger.label, moments.includes(trigger.id), triggerHints[trigger.id])).join('') + check('handedOff', 'Notify me about work I started or handed off', chosen.handedOff !== false, 'when it starts needing you, its pull request is ready, or agents can start in your project. This covers work from Unfold, your editor and Claude or ChatGPT, also what they start for you, not a task you assign in the tracker itself: the moments above tell you about those') + check('reports', 'Notify me about what I reported', chosen.reports !== false, 'when somebody answers or closes it, and when the work on it is over so you can check whether it is there');
+  const triggers = data.triggers.map(trigger => check(`trigger.${trigger.id}`, trigger.label, moments.includes(trigger.id), triggerHints[trigger.id])).join('') + check('handedOff', 'Notify me about work I started or handed off', chosen.handedOff !== false, 'when it starts needing you, its pull request is ready, agents can start in your project, or a model has read a prototype for you or written its stories. This covers work from Unfold, your editor and Claude or ChatGPT, also what they start for you, not a task you assign in the tracker itself: the moments above tell you about those') + check('reports', 'Notify me about what I reported', chosen.reports !== false, 'when somebody answers or closes it, and when the work on it is over so you can check whether it is there');
   const quiet = chosen.quietHours;
   return `<form data-form="notify-preferences" class="settings-rows">
 <fieldset><legend class="settings-row-label">Send to</legend>${channels}</fieldset>
 <fieldset><legend class="settings-row-label">Tell me when</legend><p class="meta">For all work of your Teams. Everyone in a Team who ticks a moment is told.</p>${triggers}</fieldset>
 <fieldset><legend class="settings-row-label">Quiet hours</legend>${check('quiet', 'Hold notices during quiet hours, then send what still waits', Boolean(quiet))}
 <div class="flag-rule-grid"><div class="field"><label class="field-label" for="notify-quiet-start">From</label><input id="notify-quiet-start" name="quietStart" type="time" value="${escape(quiet?.start ?? '22:00')}"></div><div class="field"><label class="field-label" for="notify-quiet-end">Until</label><input id="notify-quiet-end" name="quietEnd" type="time" value="${escape(quiet?.end ?? '07:00')}"></div><div class="field"><label class="field-label" for="notify-zone">Time zone</label><input id="notify-zone" name="timeZone" type="text" autocomplete="off" value="${escape(zone)}"></div></div></fieldset>
-<p class="meta">A notice names the Work Item's number, title and Team, the title of a report, or the Team or connection that stopped, and links to it. It never carries a price, spend, note, answer or question text.</p>
+<p class="meta">A notice names the Work Item's number, title and Team, the title of a report, the name of a prototype, or the Team or connection that stopped, and links to it. It never carries a price, spend, note, answer or question text.</p>
 <div class="flag-actions">${button({ type: 'submit', label: 'Save', variant: 'primary', size: 'sm' })}${button({ label: 'Send a test notice', size: 'sm', action: 'notify-test' })}${button({ label: 'Turn everything off', size: 'sm', variant: 'danger-ghost', action: 'notify-forget' })}</div>
 </form>`;
 }
@@ -179,6 +179,15 @@ export async function subscribeBrowser(publicKey) {
   const current = held && !sameKey(held.options?.applicationServerKey, key) ? (await held.unsubscribe(), null) : held;
   const subscription = current ?? await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
   return api(`${path}/channels/web-push/subscriptions`, { method: 'POST', body: JSON.stringify(subscription.toJSON()) });
+}
+
+/**
+ * Turns messages on in this browser for what the person started or reported themselves, with no other moment chosen for
+ * them. Takes the Notifications view that offered it and returns the new one, or null when this browser cannot get messages.
+ */
+export async function followHere({ channels }) {
+  const subscribed = await subscribeBrowser(channels.find(channel => channel.id === 'web-push').publicKey).catch(problem => { if (problem instanceof DOMException) return null; throw problem; });
+  return subscribed && api(path, { method: 'PUT', body: JSON.stringify(followingPreferences(subscribed.preferences)) });
 }
 
 async function subscribe() {
