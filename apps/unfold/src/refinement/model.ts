@@ -67,7 +67,7 @@ const longestRest = 65_000;
 const wordsInARow = 6;
 
 /** The most tokens an answer to each kind of question gets at first. A gateway sets money aside for all of them while it answers, so a short answer must not hold the room of a long one. A kind that is not here gets all the room there is. */
-export const roomAtFirst: Readonly<Record<string, number>> = { facts: 16_000, lines: 16_000, quotes: 16_000, prototype: 16_000, placing: 16_000, pages: 16_000, merging: 16_000, holding: 16_000, splitting: 16_000, joining: 16_000, spelling: 16_000, mending: 16_000, heard: 16_000, revision: 16_000, wish: 16_000, stories: 24_000 };
+export const roomAtFirst: Readonly<Record<string, number>> = { facts: 16_000, lines: 16_000, quotes: 16_000, prototype: 16_000, placing: 16_000, pages: 16_000, merging: 16_000, holding: 16_000, splitting: 16_000, joining: 16_000, spelling: 16_000, mending: 16_000, proofreading: 16_000, choosing: 16_000, heard: 16_000, revision: 16_000, wish: 16_000, stories: 24_000 };
 
 const retryAfterOf = (header: string | null): number => {
   if (!header) return 0;
@@ -77,6 +77,10 @@ const retryAfterOf = (header: string | null): number => {
 
 /** The questions that list the points of a whole piece at once. They keep the model's own sampling, because it finds more that way than with a cooler one that writes better. */
 const asTheModelDoes = new Set(['facts', 'quotes']);
+/** The questions about language that leave no room for another way to say it. */
+const steady = new Set(['proofreading', 'choosing']);
+/** How freely such a question is answered at most. */
+const steadyTemperature = 0.2;
 
 /** Why the gateway refused, for the log. A reason that repeats the material is left out, since the log is no place for what a client said. */
 export function loggedReason(body: string, question: Pick<StructuredQuestion, 'parts'>, secrets: readonly string[]): string {
@@ -95,6 +99,8 @@ const repeatTail = 60;
 const repeatLength = 1200;
 const repeatTimes = 8;
 const checkEvery = 400;
+const roundLengths = [4000, 8000];
+const fewestOtherWords = 0.1;
 
 /** Whether a text ends in the same words over and over, at least eight times and 1,200 characters long. */
 export function repeatsItself(text: string): boolean {
@@ -107,6 +113,15 @@ export function repeatsItself(text: string): boolean {
   return end.slice(period) === end.slice(0, -period);
 }
 
+/** Whether a text goes round with small changes: in its last thousands of characters fewer than one word in ten is another one. Lists as models write them stay above two in ten. */
+export function goesRound(text: string): boolean {
+  return roundLengths.some(length => {
+    if (text.length < length) return false;
+    const words = text.slice(-length).toLowerCase().match(/[\p{L}\d]+/gu) ?? [];
+    return new Set(words).size < words.length * fewestOtherWords;
+  });
+}
+
 const tokens = (usage: any): ModelUse => ({ inputTokens: Number(usage?.prompt_tokens) || 0, outputTokens: Number(usage?.completion_tokens) || 0 });
 
 async function streamed(response: Response, refused: (status: number, body: string, use: ModelUse) => ModelError, onText?: (soFar: string) => void): Promise<Reply> {
@@ -116,7 +131,7 @@ async function streamed(response: Response, refused: (status: number, body: stri
     part.all += more;
     if (part.all.length - part.checked < checkEvery) return;
     part.checked = part.all.length;
-    reply.repeats ||= repeatsItself(part.all);
+    reply.repeats ||= repeatsItself(part.all) || goesRound(part.all);
   };
   const take = (line: string) => {
     if (!line.startsWith('data:')) return;
@@ -311,7 +326,7 @@ export class StructuredModel {
         body: JSON.stringify({
           model: this.model, max_tokens: way.room, stream: true, stream_options: { include_usage: true },
           ...(this.settings.effort ? { reasoning_effort: this.settings.effort } : {}),
-          ...(asTheModelDoes.has(name) ? {} : { temperature: this.settings.temperature, top_p: this.settings.topP }),
+          ...(asTheModelDoes.has(name) ? {} : { temperature: this.settings.temperature && steady.has(name) ? Math.min(steadyTemperature, this.settings.temperature) : this.settings.temperature, top_p: this.settings.topP }),
           messages: [{ role: 'system', content: system + shape }, { role: 'user', content }],
           ...(way.schema ? { response_format: { type: 'json_schema', json_schema: { name, strict: true, schema } } } : {}),
         }),

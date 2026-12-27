@@ -56,6 +56,13 @@ test('a missed budget and a missed deadline both show, beside what makes the dea
   assert.doesNotMatch(page, /Start by/);
 });
 
+test('fewer hours a week than earlier projects got still make the deadline when they are kept free, and the page says so', () => {
+  const timeline = { weeks: 16, expectedWeeks: 10, roomWeeks: 6, hoursPerWeek: 14.2, paceBy: 'history', phases: [], startOn: '2027-01-18', endsOn: '2027-05-10', expectedOn: '2027-03-29', deadline: { on: '2027-05-01', startBy: '2026-01-01', met: false, hoursPerWeek: 13, fits: [] } };
+  assert.match(estimatePage(model({ timeline })), /Keep 13 building hours free for it every week\. Earlier projects got about 14, and some of them fewer\./);
+  assert.match(estimatePage(model({ timeline: { ...timeline, deadline: { ...timeline.deadline, hoursPerWeek: 17 } } })), /Give it 17 building hours a week\./);
+  assert.match(estimatePage(model({ timeline: { ...timeline, paceBy: 'person' } })), /Give it 13 building hours a week\./);
+});
+
 test('days the client reads that come before the promise are named once per day', () => assert.match(estimatePage(model({ attention: [{ code: 'earlier_date', endsOn: '2027-08-30', named: [{ on: '2027-05-01', where: '' }, { on: '2027-05-01', where: 'Billing' }] }] })), /names [^<]*2027, in the summary and “Billing”, but you promise/));
 
 test('with nothing left to settle the estimate gives no advice', () => assert.doesNotMatch(estimatePage(model()), /What to do first|What makes it safer/));
