@@ -84,6 +84,15 @@ model {
         }
       }
 
+      contract = step 'Make the contract' {
+        description 'The contract system of the agency opens with the amount, the dates and the text of the work filled in. Unfold keeps with what it was opened and says what changed since. It sends nothing to the client.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/estimate/desk.ts#openedContract'
+          test 'unfold:apps/unfold/test/estimate-api.test.ts#"a contract that was opened keeps its amount, its dates and its work, and says what changed since"'
+        }
+      }
+
       begin = step 'Start work on a story' {
         description 'An approved story opens the start of work with its text. The story then keeps which Work Item it became.'
         metadata {
@@ -109,6 +118,8 @@ model {
   refine.amount.rules -[uses]-> product.unfold
   product-owner -[does]-> refine.amount.offer
   refine.amount.offer -[uses]-> product.unfold
+  product-owner -[does]-> refine.amount.contract
+  refine.amount.contract -[uses]-> product.unfold
   developer -[does]-> refine.amount.begin
   refine.amount.begin -[uses]-> product.unfold
 }
@@ -147,6 +158,9 @@ views {
     }
     product-owner -> product.unfold 'Choose what is in the amount' {
       notes '[[refine.amount.offer]]'
+    }
+    product-owner -> product.unfold 'Make the contract' {
+      notes '[[refine.amount.contract]]'
     }
     developer -> product.unfold 'Start work on a story' {
       notes '[[refine.amount.begin]]'

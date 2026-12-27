@@ -10,6 +10,10 @@ const words = {
     beside: 'Wat er daarnaast bij komt', once: 'Eenmalig', monthly: 'Per maand', sprint: count => count === 1 ? '1 sprint' : `${count} sprints`, of: 'van',
     ready: 'Klaar op', done: 'Klaar', within: weeks => `binnen ${weeks}`, start: 'met een start op', week: 'week', weeks: 'weken', waits: 'Het bedrag volgt zodra de vragen hieronder beantwoord zijn.', nothing: 'Er is nog niets gekozen.',
     earned: 'Terugverdiend in', month: 'maand', months: 'maanden', basis: 'met wat jullie zelf noemden als opbrengst per jaar', ask: 'Wat vinden jullie daarvan?',
+    contract: {
+      whole: includes => `Hieronder staat alles wat voor het vaste bedrag wordt gemaakt${includes ? `, inclusief ${includes}` : ''}. Wat er niet staat, hoort er niet bij.`,
+      delivers: 'Wat wordt opgeleverd', unseen: 'Ook onderdeel van de opdracht, zonder eigen scherm', beside: 'Komt los van het vaste bedrag', out: 'Niet inbegrepen', later: 'Bewust niet in deze opdracht', instead: 'In plaats daarvan', assumes: 'Uitgangspunten', needs: 'Wat de opdrachtgever daarvoor levert', open: 'Nog te beantwoorden door de opdrachtgever',
+    },
   },
   en: {
     locale: 'en-IE', summary: 'Summary', price: 'What it costs', expect: 'What we expect', to: 'to', without: 'excluding VAT', and: 'and',
@@ -20,6 +24,10 @@ const words = {
     beside: 'What comes beside it', once: 'Once', monthly: 'Every month', sprint: count => count === 1 ? '1 sprint' : `${count} sprints`, of: 'of',
     ready: 'Done by', done: 'Done', within: weeks => `within ${weeks}`, start: 'starting on', week: 'week', weeks: 'weeks', waits: 'The amount follows once the questions below are answered.', nothing: 'Nothing is chosen yet.',
     earned: 'Earned back in', month: 'month', months: 'months', basis: 'from what you said it brings in per year', ask: 'What do you think?',
+    contract: {
+      whole: includes => `Below is everything that is made for the fixed amount${includes ? `, including ${includes}` : ''}. What is not listed is not part of it.`,
+      delivers: 'What is delivered', unseen: 'Also part of the work, without a screen of its own', beside: 'Comes on top of the fixed amount', out: 'Not included', later: 'Left out of this work on purpose', instead: 'Instead', assumes: 'What this is based on', needs: 'What the client provides for it', open: 'Still to be answered by the client',
+    },
   },
 };
 
@@ -34,14 +42,14 @@ function proposal(offer, payback, language) {
   const say = words[language] ?? words.en, { locale } = say, { amountCents, parts, weeks, sprints, startOn, endsOn } = offer;
   const money = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }), exact = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', trailingZeroDisplay: 'stripIfInteger' }), dates = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   const day = date => dates.format(new Date(date)), count = (number, one, many) => `${number} ${number === 1 ? one : many}`, lower = text => text.charAt(0).toLowerCase() + text.slice(1);
-  const one = amountCents && amountCents.low === amountCents.high, includes = offer.includes.map(lower), last = includes.pop();
+  const one = amountCents && amountCents.low === amountCents.high, includes = offer.includes.map(lower), last = includes.pop(), included = last ? `${includes.length ? `${includes.join(', ')} ${say.and} ` : ''}${last}` : '';
   const screens = parts.reduce((total, part) => total + part.screens.length, 0), span = weeks ? count(weeks, say.week, say.weeks) : '';
   const inSprints = sprints ? `${say.sprint(sprints.count)} ${say.of} ${count(sprints.weeks, say.week, say.weeks)}` : '';
   return {
-    say, language: words[language] ? language : 'en', madeBy: [offer.from ? `${say.by} ${offer.from}` : '', dates.format(new Date())].filter(Boolean).join(', '),
+    say, included, language: words[language] ? language : 'en', madeBy: [offer.from ? `${say.by} ${offer.from}` : '', dates.format(new Date())].filter(Boolean).join(', '),
     amount: !amountCents ? '' : one ? money.format(amountCents.low / 100) : `${money.format(amountCents.low / 100)} ${say.to} ${money.format(amountCents.high / 100)}`,
     amountLabel: one ? say.price : say.expect, noAmount: offer.open.length ? say.waits : say.nothing,
-    terms: one ? say.fixed(last ? `${includes.length ? `${includes.join(', ')} ${say.and} ` : ''}${last}` : '') : say.range,
+    terms: one ? say.fixed(included) : say.range,
     time: endsOn ? day(endsOn) : span && say.within(span), timeLabel: endsOn ? say.ready : say.done, timeNote: [endsOn && startOn ? `${say.within(span)}, ${say.start} ${day(startOn)}` : '', inSprints].filter(Boolean).join(', '),
     beside: [[say.once, offer.once], [say.monthly, offer.monthly]].filter(([, posts]) => posts.length).map(([title, posts]) => [title, posts.map(post => [post.name, exact.format(post.cents / 100)])]),
     earned: payback ? `${say.earned} ${payback.soonest === payback.latest ? '' : `${payback.soonest} ${say.to} `}${count(payback.latest, say.month, say.months)}, ${say.basis}.` : '',
@@ -82,5 +90,20 @@ export function offerText(offer, payback, language) {
     offer.client || offer.name, madeBy, offer.purpose, amount ? `${amountLabel}: ${amount} ${say.without}. ${terms}` : noAmount, time ? `${timeLabel}: ${time}${timeNote ? `, ${timeNote}` : ''}.` : '', earned,
     list(buys, offer.parts.flatMap(part => [`${part.title}: ${part.outcome}`, ...together(part.screens, say).map(screen => `  ${screen.name}: ${screen.gives}`)])), list(unseen, offer.unseen),
     list(say.beside, beside.flatMap(([title, posts]) => posts.map(([name, cost]) => `${name}: ${cost}, ${title.toLowerCase()}`))), list(say.later, offer.postponed.map(({ what, instead, cents, ...entry }) => `${cents ? `${what} (${extra({ cents })})` : what}${reason(entry) ? `: ${reason(entry)}` : ''}${instead ? ` (${say.now}: ${instead})` : ''}`)), list(say.out, offer.excludes), list(say.assumes, offer.assumes.map(entry => `${entry.answer} (${entry.ask})`)), list(say.open, [...offer.systems.map(say.access), ...offer.open]), offer.systems.length || offer.open.length ? say.late : '', amount ? say.ask : '',
+  ].filter(Boolean).join('\n\n')}\n`;
+}
+
+const flat = text => text.replace(/\s+/g, ' ').trim().replace(/[\\`*<]/g, '\\$&');
+
+/** What the work holds, as Markdown for a contract. It names no amount for the work and no dates, because the contract has fields of its own for those, and two of them could differ. */
+export function scopeText(offer, language) {
+  const { say, included, beside } = proposal(offer, null, language), { contract } = say;
+  const list = (title, entries) => entries.length ? `**${title}**\n\n${entries.map(entry => `- ${entry}`).join('\n')}` : '';
+  const part = ({ title, outcome, screens }) => [`**${flat(title)}**: ${flat(outcome)}`, ...together(screens, say).map(({ name, gives }) => `  - ${flat(name)}${gives ? `: ${flat(gives)}` : ''}`)].join('\n');
+  return `${[
+    contract.whole(included), list(contract.delivers, offer.parts.map(part)), list(contract.unseen, offer.unseen.map(flat)),
+    list(contract.beside, beside.flatMap(([when, posts]) => posts.map(([name, cost]) => `${flat(name)}: ${cost} ${when.toLowerCase()}`))), list(contract.out, offer.excludes.map(flat)),
+    list(contract.later, offer.postponed.map(({ what, instead }) => `${flat(what)}${instead ? `. ${contract.instead}: ${flat(instead)}` : ''}`)), list(contract.assumes, offer.assumes.map(({ ask, answer }) => `${flat(ask)} ${flat(answer)}`)),
+    list(contract.needs, offer.systems.map(system => flat(say.access(system)))), list(contract.open, offer.open.map(flat)), offer.systems.length || offer.open.length ? say.late : '',
   ].filter(Boolean).join('\n\n')}\n`;
 }

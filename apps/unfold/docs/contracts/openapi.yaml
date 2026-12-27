@@ -2904,6 +2904,57 @@ paths:
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/refinements/{refinementId}/contract:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: keepRefinementContract
+      summary: 'Keep with what amount, dates and work a contract was opened'
+      description: 'Send the `contract.terms` of the estimate the contract was opened with. When they are no longer the ones Unfold has, it answers `estimate_changed` and keeps nothing, because the contract that was opened is out of date. Unfold sends nothing to the contract system or to the client.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EstimateContractTerms' }
+      responses:
+        '200':
+          description: 'The estimate, with the contract that was opened'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EstimateView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Tasks]
+      operationId: forgetRefinementContract
+      summary: 'Forget that a contract was opened'
+      description: 'For when nothing came of it. It changes nothing in the contract system.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: 'The estimate without that contract'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EstimateView' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/estimate-rules/{tenant}:
     parameters:
       - $ref: '#/components/parameters/EstimateTenant'
@@ -12211,6 +12262,7 @@ components:
         sprintWeeks: { type: [integer, 'null'] }
         from: { type: string }
         excludes: { type: array, items: { type: string } }
+        contract: { anyOf: [{ $ref: '#/components/schemas/EstimateContractPlace' }, { type: 'null' }] }
         changedBy: { type: string }
         changedAt: { type: string, format: date-time }
     EstimateRulesInput:
@@ -12228,6 +12280,7 @@ components:
         sprintWeeks: { type: [integer, 'null'], minimum: 1, maximum: 8 }
         from: { type: string, maxLength: 120, description: 'What the agency calls itself on the document for the client.' }
         excludes: { type: array, maxItems: 40, items: { type: string } }
+        contract: { anyOf: [{ $ref: '#/components/schemas/EstimateContractPlace' }, { type: 'null' }], description: 'Null takes it away.' }
     EstimateChoicesInput:
       type: object
       properties:
@@ -12242,6 +12295,31 @@ components:
         deadlineOn: { type: [string, 'null'], format: date }
         laterPrices: { type: boolean, description: 'Whether the client reads what a wish that was left for later would cost. False until somebody chooses it.' }
         offerAs: { enum: [amount, range, null], description: 'What the client gets. Null is one amount, and the range while too much is uncertain.' }
+    EstimateContractPlace:
+      type: object
+      description: 'Where the agency makes its contracts. The browser of whoever opens a contract fills in the address, each value encoded: `{client}`, `{name}`, `{amount}` in euros such as 36000.00, `{months}`, `{weeks}`, `{start}`, `{end}`, `{link}` back to the estimate, and `{scope}`, the text of the work as Markdown. `{scope}` only goes behind a `#`, so that it stays out of the logs of that system.'
+      required: [name, address]
+      properties:
+        name: { type: string, maxLength: 60 }
+        address: { type: string, maxLength: 2000, description: 'HTTPS, or HTTP on loopback, without credentials and with nothing to fill in before the path.' }
+    EstimateContractTerms:
+      type: object
+      description: 'What a contract says about the refinement. `work` changes as soon as the text of the work would say something else.'
+      required: [amountCents, weeks, startOn, endsOn, work]
+      properties:
+        amountCents: { type: integer }
+        weeks: { type: [integer, 'null'] }
+        startOn: { type: [string, 'null'], format: date }
+        endsOn: { type: [string, 'null'], format: date }
+        work: { type: string }
+    EstimateContract:
+      type: object
+      description: 'Where contracts are made, what a contract would say now, null while there is no single amount, and what the last one that was opened said, with what changed since. Unfold does not know whether it was signed.'
+      required: [place, terms, made]
+      properties:
+        place: { anyOf: [{ $ref: '#/components/schemas/EstimateContractPlace' }, { type: 'null' }] }
+        terms: { anyOf: [{ $ref: '#/components/schemas/EstimateContractTerms' }, { type: 'null' }] }
+        made: { type: [object, 'null'], required: [amountCents, weeks, startOn, endsOn, work, place, by, at, changed], properties: { amountCents: { type: integer }, weeks: { type: [integer, 'null'] }, startOn: { type: [string, 'null'] }, endsOn: { type: [string, 'null'] }, work: { type: string }, place: { type: string }, by: { type: string }, at: { type: string, format: date-time }, changed: { type: array, items: { enum: [amount, time, work] } } } }
     EstimateOffer:
       type: object
       description: 'What the client sees. It carries no hours, rate or Story figures.'
@@ -12578,6 +12656,7 @@ components:
         rateCents: { type: integer }
         proof: { anyOf: [{ $ref: '#/components/schemas/EstimateProof' }, { type: 'null' }] }
         choices: { type: object, description: 'What people decided, with who changed it last and when.' }
+        contract: { $ref: '#/components/schemas/EstimateContract' }
         estimate:
           type: object
           description: 'The amount with everything under it, for whoever may change the refinement.'

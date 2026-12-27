@@ -7,9 +7,10 @@ import { plural } from '../core/format.js';
 import { clientQuestions, epicForm, epicsOpen, exportForm, failureNote, fileSheet, isWasteFolder, materialPage, openedStory, packFiles, questionsPage, readyStories, refineList, stepLinks, steps, storiesCsv, storiesMarkdown, storiesPage, storyBrief, storyForm, storyInput, updatedText, workNote } from '../core/refine.js';
 import { wishNow } from '../core/refine-wishes.js';
 import { comparePage } from '../core/refine-compare.js';
+import { contractSheet } from '../core/refine-contract.js';
 import { estimatePage, settledStory, typedNumber } from '../core/refine-estimate.js';
 import { inAmount } from '../core/refine-scope.js';
-import { offerText } from '../core/refine-proposal.js';
+import { offerText, scopeText } from '../core/refine-proposal.js';
 import { ticketsPage } from '../core/refine-tickets.js';
 import { noTickets, ticketsStep } from './refine-tickets.js';
 import { shell } from '../shell.js';
@@ -21,7 +22,7 @@ const workingPace = 1500;
 const restingPace = 20000;
 const looseFiles = 12;
 const uploadLimit = 40 * 1024 * 1024;
-const empty = () => ({ id: '', step: '', refinements: null, projects: null, reads: true, readers: [], runs: [], reader: '', amounts: {}, refinement: null, mayEdit: false, error: '', sending: '', filter: 'all', open: new Set(), amount: null, amountError: '', side: 'agency', editing: null, read: 0, tickets: noTickets(), story: '', wish: '', asked: '' });
+const empty = () => ({ id: '', step: '', refinements: null, projects: null, reads: true, readers: [], runs: [], reader: '', amounts: {}, refinement: null, mayEdit: false, error: '', sending: '', filter: 'all', open: new Set(), amount: null, amountError: '', side: 'agency', editing: null, contracting: false, contractNews: '', read: 0, tickets: noTickets(), story: '', wish: '', asked: '' });
 const view = empty();
 onForget(() => Object.assign(view, empty(), { read: view.read + 1 }));
 
@@ -37,7 +38,7 @@ function renderList() {
 }
 
 const pages = { material: materialPage, questions: questionsPage, stories: storiesPage, estimate: estimatePage, tickets: ticketsPage, compare: comparePage };
-const model = () => ({ ...view, mayStart: canStartWork(), admin: state.bootstrap?.user?.role === 'admin' });
+const model = () => ({ ...view, mayStart: canStartWork(), admin: state.bootstrap?.user?.role === 'admin', page: `${location.href.split('#')[0]}#refine/${view.id}/estimate` });
 const currentStep = () => view.step || view.refinement?.stage || 'material';
 
 function renderDetail() {
@@ -99,6 +100,7 @@ function takeAmount(amount) {
   if (!amount.ready) view.was = null;
   else if (before?.ready && figuresOf(before) !== figuresOf(amount)) view.was = before;
   view.amount = amount;
+  if (view.contracting && !document.activeElement?.closest('[data-form="contract-place"]')) drawContract();
 }
 
 let amountObserver = null;
@@ -465,10 +467,12 @@ function remove() {
   confirmAction(`Remove ${view.refinement.name}?`, 'Its files, questions and stories are deleted. Work that started from a story keeps running.', 'Remove', async () => { await api(address(view.id), { method: 'DELETE' }); location.hash = 'refine'; }, { tone: 'danger' });
 }
 
-async function copyQuestions() {
-  try { await navigator.clipboard.writeText(clientQuestions(view.refinement)); notify('Copied. Paste it in a mail to the client.'); }
-  catch { download(fileName('txt').replace('-stories', '-questions'), clientQuestions(view.refinement)); }
+/** Copies a text, or saves it as a file where the browser does not allow copying. */
+async function copyText(text, { told = 'Copied. Paste it in a mail to the client.', name, suffix = 'txt', type }) {
+  try { await navigator.clipboard.writeText(text); notify(told); }
+  catch { download(fileName(suffix).replace('-stories', name), text, type); }
 }
+const copyQuestions = () => copyText(clientQuestions(view.refinement), { name: '-questions' });
 const exports = { md: ['text/markdown', storiesMarkdown], csv: ['text/csv', storiesCsv] };
 const save = ({ dataset: { form } }) => { const [type, made] = exports[form]; download(fileName(form), made(view.refinement), type); $('#confirm-dialog').close(); };
 
@@ -506,27 +510,69 @@ async function giveHours(data) {
   if (Number.isNaN(hours)) throw new Error('Write the hours as a number, such as 6 or 6.5.');
   await weigh({ given: { [data.id]: hours } });
 }
+const keepDate = (name, { value, validity }) => validity.valid ? weigh({ [name]: value || null }).catch(error => notify(error.message, true)) : notify('Fill in the whole date, with four digits for the year.', true);
 async function keepTerm(element) {
   if (element.name === 'excludes') return weigh({ excludes: element.value.split('\n').map(entry => entry.trim()).filter(Boolean) }).catch(error => notify(error.message, true));
-  if (element.type === 'date') return element.validity.valid ? weigh({ [element.name]: element.value || null }).catch(error => notify(error.message, true)) : notify('Fill in the whole date, with four digits for the year.', true);
+  if (element.type === 'date') return keepDate(element.name, element);
   const euros = typedNumber(element.value);
   if (element.name === 'hoursPerWeek') return Number.isNaN(euros) ? notify('Write the hours as a number, such as 24.', true) : weigh({ hoursPerWeek: euros }).catch(error => notify(error.message, true));
   if (Number.isNaN(euros)) { notify('Write the amount as a number, such as 50000.', true); return; }
   await weigh({ [element.name]: euros === null ? null : Math.round(euros * 100) }).catch(error => notify(error.message, true));
 }
-async function copyOffer() {
-  const text = offerText(view.amount.offer, view.amount.payback, view.refinement.language);
-  try { await navigator.clipboard.writeText(text); notify('Copied. Paste it in a mail to the client.'); }
-  catch { download(fileName('txt').replace('-stories', '-estimate'), text); }
-}
+const copyOffer = () => copyText(offerText(view.amount.offer, view.amount.payback, view.refinement.language), { name: '-estimate' });
 function printOffer() {
   const shown = document.title;
   document.title = view.refinement.name;
   addEventListener('afterprint', () => { document.title = shown; }, { once: true });
   print();
 }
+
+function showContract() {
+  view.contractNews = '';
+  sheet(contractSheet(model())).addEventListener('close', () => { view.contracting = false; }, { once: true });
+  view.contracting = true;
+}
+/** Draws the open contract again after a change. What had the focus keeps it. */
+function drawContract() {
+  const held = document.activeElement?.id;
+  $('#confirm-dialog').innerHTML = contractSheet(model());
+  if (held) document.getElementById(held)?.focus();
+}
+/** Keeps what the contract was opened with, while the contract system opens in a new tab. When a colleague changed the figures meanwhile, the page says so and shows the new ones. */
+async function contractOpened() {
+  const { id } = view;
+  try {
+    const amount = await post(address(id, '/contract'), view.amount.contract.terms);
+    if (!visible(id)) return;
+    takeAmount(amount);
+    $('#confirm-dialog').close();
+    renderDetail();
+  } catch (error) {
+    if (error.code !== 'estimate_changed') throw error;
+    view.contractNews = error.message;
+    await loadAmount();
+  }
+}
+async function forgetContract() {
+  const { id } = view, amount = await api(address(id, '/contract'), { method: 'DELETE' });
+  if (visible(id)) { takeAmount(amount); renderDetail(); }
+}
+function printContract() {
+  const { side } = view;
+  $('#confirm-dialog').close();
+  view.side = 'client';
+  renderDetail();
+  addEventListener('afterprint', () => { view.side = side; renderDetail(); }, { once: true });
+  printOffer();
+}
+
+const putRules = rules => api(`/api/estimate-rules/${encodeURIComponent(view.refinement.tenant)}`, { method: 'PUT', body: JSON.stringify(rules) });
+async function setPlace(contract) {
+  try { await putRules({ contract }); await loadAmount(); if (view.contracting) drawContract(); }
+  catch (error) { const failure = $('#contract-place-failure'); if (failure) failure.innerHTML = callout({ tone: 'danger', title: 'Not saved', body: `<p>${escape(error.message)}</p>` }); }
+}
 async function setRules(input) {
-  try { await api(`/api/estimate-rules/${encodeURIComponent(view.refinement.tenant)}`, { method: 'PUT', body: JSON.stringify(JSON.parse(await input.files[0].text())) }); notify('Unfold now knows how you estimate.'); await loadAmount(); }
+  try { await putRules(JSON.parse(await input.files[0].text())); notify('Unfold now knows how you estimate.'); await loadAmount(); }
   catch (error) { notify(error instanceof SyntaxError ? 'This file is not JSON.' : error.message, true); }
   input.value = '';
 }
@@ -588,10 +634,16 @@ export default {
     'estimate-take': ({ dataset: { field, value } }) => weigh({ [field]: field === 'deadlineOn' ? value : Number(value) }),
     'estimate-copy': copyOffer,
     'estimate-print': printOffer,
+    'contract-show': showContract,
+    'contract-opened': contractOpened,
+    'contract-copy': () => copyText(scopeText(view.amount.offer, view.refinement.language), { told: 'Copied. Paste it in the contract.', name: '-contract', suffix: 'md', type: 'text/markdown' }),
+    'contract-print': printContract,
+    'contract-forget': forgetContract,
+    'contract-place-remove': () => setPlace(null),
     'refine-export': () => openPloegDialog(exportForm(view.refinement)),
     'refine-download': save,
     ...tickets.actions,
   },
-  changes: { ...tickets.changes, '#refine-files': picked, '#refine-folder': picked, '[name="refine-reader"]': input => { view.reader = input.value; renderDetail(); }, '[data-form="refine-details"] :is(input, select, textarea)': keepDetail, '[data-form="estimate-terms"] :is(input, textarea)': keepTerm, '#estimate-rules': setRules },
-  forms: { 'estimate-terms': () => {}, 'estimate-hours': giveHours, 'estimate-settle-story': settleStory, 'refine-details': () => {}, 'refine-note': addNote, 'refine-answer': ownAnswer, 'refine-wish': askWish, 'refine-wish-answer': answerWish, 'refine-remark': remark, 'refine-story': saveStory, 'refine-epic': saveEpic },
+  changes: { ...tickets.changes, '#refine-files': picked, '#refine-folder': picked, '[name="refine-reader"]': input => { view.reader = input.value; renderDetail(); }, '[data-form="refine-details"] :is(input, select, textarea)': keepDetail, '[data-form="estimate-terms"] :is(input, textarea)': keepTerm, '#estimate-rules': setRules, '#contract-start': input => keepDate('startOn', input) },
+  forms: { 'contract-place': ({ name, address: opens }) => setPlace({ name, address: opens }), 'estimate-terms': () => {}, 'estimate-hours': giveHours, 'estimate-settle-story': settleStory, 'refine-details': () => {}, 'refine-note': addNote, 'refine-answer': ownAnswer, 'refine-wish': askWish, 'refine-wish-answer': answerWish, 'refine-remark': remark, 'refine-story': saveStory, 'refine-epic': saveEpic },
 };

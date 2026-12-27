@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { test, type TestContext } from 'node:test';
 import { hashPassword } from '../src/auth.ts';
 import { RefinementStore } from '../src/refinement/store.ts';
-import type { Refinement, Story } from '../src/refinement/types.ts';
+import type { Essence, Refinement, Story } from '../src/refinement/types.ts';
 import type { User } from '../src/types.ts';
 import { application, login, request } from './api-support.ts';
 
@@ -155,4 +155,74 @@ test('an approved Story that is written again stays in the amount until somebody
   assert.equal((await amount()).amountCents.expected, again.amountCents.expected);
   await operator('POST', decide, { stories: ['st-1'], state: 'left_out' });
   assert.ok((await amount()).amountCents.expected < before.amountCents.expected);
+});
+
+const contracts = { name: 'Contracts', address: 'https://contracts.example.test/new?client={client}&amount={amount}&months={months}&start={start}&from={link}#scope={scope}' };
+const contractPath = '/api/refinements/rf-000000000001/contract', rulesPath = '/api/estimate-rules/default';
+const planned = { hoursPerWeek: 2, startOn: '2027-01-18' };
+
+test('an administrator sets where contracts are made, once, and an address that is not safe to open is refused', async t => {
+  const { admin, operator } = await office(t);
+  assert.equal((await admin('PUT', rulesPath, { work, ...money })).body.rules.contract, null);
+  assert.deepEqual((await admin('PUT', rulesPath, { contract: { ...contracts, name: ' Contracts ' } })).body.rules.contract, contracts);
+  assert.deepEqual((await admin('PUT', rulesPath, { rateCents: 12_000 })).body.rules.contract, contracts);
+  assert.deepEqual((await operator('GET', path)).body.contract.place, contracts);
+  const address = (text: string) => ({ contract: { name: 'Contracts', address: text } });
+  for (const wrong of [
+    address('contracts'), address('http://contracts.example.test/new'), address('javascript:alert(1)'), address('https://someone:secret@contracts.example.test/'), address('https://{client}.example.test/new'), address('https://contracts.example.test:{amount}/new'),
+    address('https://contracts.example.test/new?hours={hours}'), address('https://contracts.example.test/new?text={scope}'), address(`https://contracts.example.test/${'a'.repeat(2000)}`), { contract: { ...contracts, name: ' ' } }, { contract: 'https://contracts.example.test/' },
+  ]) assert.equal((await admin('PUT', rulesPath, wrong)).status, 400, JSON.stringify(wrong).slice(0, 120));
+  assert.equal((await admin('PUT', rulesPath, address('http://localhost:9000/new?client={client}'))).status, 200);
+  assert.equal((await admin('PUT', rulesPath, { contract: null })).body.rules.contract, null);
+  assert.equal((await operator('GET', path)).body.contract.place, null);
+});
+
+test('a contract that was opened keeps its amount, its dates and its work, and says what changed since', async t => {
+  const { admin, operator, store } = await office(t);
+  const essence: Essence = { purpose: '', people: [], core: [], screens: [{ id: 'sc-1', name: 'Orders', does: '', evidence: [] }], hidden: [], setAside: [] };
+  store.save({ ...refinement([story('st-1'), story('st-2', { worth: 'could', value: { outcome: 'Every order stands on one list', basis: 'assumed' }, covers: ['sc-1'] })]), essence });
+  await admin('PUT', rulesPath, { work, ...money, contract: contracts });
+  const { contract: first, offer } = (await operator('PATCH', path, planned)).body;
+  assert.equal(first.made, null);
+  assert.deepEqual([first.terms.amountCents, first.terms.weeks, first.terms.startOn, first.terms.endsOn], [offer.amountCents.high, offer.weeks, '2027-01-18', offer.endsOn]);
+  const opened = await operator('POST', contractPath, first.terms), { made } = opened.body.contract;
+  assert.equal(opened.status, 200);
+  assert.deepEqual([made.place, made.by, made.amountCents, made.endsOn, made.changed], ['Contracts', 'dev', first.terms.amountCents, first.terms.endsOn, []]);
+  assert.ok(Date.parse(made.at));
+  assert.equal('contract' in opened.body.choices, false);
+  const changed = async (input: object) => (await operator('PATCH', path, input)).body.contract.made.changed;
+  assert.deepEqual(await changed({ startOn: '2027-01-25' }), ['time']);
+  assert.deepEqual(await changed({ startOn: '2027-01-18' }), []);
+  assert.deepEqual(await changed({ excludes: ['Hosting'] }), ['work']);
+  assert.deepEqual(await changed({ excludes: null, dropped: ['st-2'] }), ['amount', 'time', 'work']);
+  assert.deepEqual(await changed({ dropped: [], offerAs: 'range' }), ['amount']);
+  assert.deepEqual(await changed({ offerAs: null }), []);
+  assert.equal((await operator('DELETE', contractPath)).body.contract.made, null);
+});
+
+test('a contract is not kept with figures that somebody else changed meanwhile, without one amount or without a place', async t => {
+  const { admin, operator } = await office(t);
+  await admin('PUT', rulesPath, { work, ...money, contract: contracts });
+  const { terms } = (await operator('PATCH', path, planned)).body.contract;
+  await operator('PATCH', path, { dropped: ['st-2'] });
+  const late = await operator('POST', contractPath, terms);
+  assert.deepEqual([late.status, late.body.error.code], [409, 'estimate_changed']);
+  assert.equal((await operator('GET', path)).body.contract.made, null);
+  const range = (await operator('PATCH', path, { dropped: [], offerAs: 'range' })).body.contract;
+  assert.equal(range.terms, null);
+  assert.deepEqual([(await operator('POST', contractPath, terms)).body.error.code], ['estimate_invalid']);
+  await operator('PATCH', path, { offerAs: null });
+  await admin('PUT', rulesPath, { contract: null });
+  assert.deepEqual([(await operator('POST', contractPath, terms)).body.error.code], ['estimate_invalid']);
+  assert.equal((await operator('GET', contractPath)).status, 405);
+});
+
+test('someone who may only look neither sees nor opens a contract', async t => {
+  const { admin, operator, viewer } = await office(t);
+  await admin('PUT', rulesPath, { work, ...money, contract: contracts });
+  const { terms } = (await operator('GET', path)).body.contract;
+  assert.equal('contract' in (await viewer('GET', path)).body, false);
+  assert.equal((await viewer('POST', contractPath, terms)).status, 403);
+  assert.equal((await viewer('DELETE', contractPath)).status, 403);
+  assert.equal((await operator('POST', '/api/refinements/rf-00000000000f/contract', terms)).status, 404);
 });
