@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { acceptedPreferences, followingPreferences, momentsFor, offeredTriggers, offerMoment, offerWords, phoneQuery, phoneSized, proposedTriggers, pushOffer, pushOfferMarkup, reportOfferMarkup } from '../public/core/push-offer.js';
+import { acceptedPreferences, doneOffer, followingPreferences, momentsFor, offeredTriggers, offerMoment, offerWords, phoneQuery, phoneSized, proposedTriggers, pushOffer, pushOfferMarkup, reportOfferMarkup } from '../public/core/push-offer.js';
 import { createPrefs } from '../public/core/prefs.js';
 import { ntfyAppLink, recentNotices, subscribedPreferences } from '../public/views/notifications.js';
 
@@ -32,6 +32,22 @@ test('nothing is offered while it is not due, once answered, in the demo, with t
 test('a phone that cannot subscribe here is sent to the Notifications page instead', () => {
   assert.equal(offered({ pushReady: false }), 'settings');
   assert.equal(offered({ data: view({ channels: [{ id: 'ntfy', available: true }, { id: 'web-push', available: false }] }) }), 'settings');
+});
+
+test('whoever waits for a model is told, offered or sent to the settings, and hears nothing about notices that will not come', () => {
+  const waiting = (extra = {}) => doneOffer({ data: view(), pushReady: true, permission: 'default', ...extra });
+  const chosen = (extra = {}, preferences = {}) => waiting({ data: view({ preferences: { channels: ['ntfy'], triggers: [], handedOff: true, quietHours: null, ...preferences }, ...extra }) });
+  assert.equal(waiting(), 'push');
+  assert.equal(waiting({ pushReady: false }), 'settings');
+  assert.equal(chosen(), 'told');
+  assert.equal(chosen({}, { handedOff: undefined }), 'told', 'being told about work you started is on until you turn it off');
+  assert.equal(chosen({}, { handedOff: false }), null, 'who turned it off is not offered it again');
+  assert.equal(chosen({ silence: { all: true } }), 'silent', 'nothing sent to them arrives');
+  assert.equal(chosen({ silence: { all: false } }), 'told', 'another channel of theirs still works');
+  assert.equal(chosen({ demo: true }), null);
+  assert.equal(waiting({ permission: 'denied' }), null);
+  assert.equal(waiting({ data: null }), null);
+  assert.equal(waiting({ data: {} }), null, 'the notification settings could not be read');
 });
 
 test('accepting adds Web Push and the moments that need the person, and keeps what they chose before', () => {

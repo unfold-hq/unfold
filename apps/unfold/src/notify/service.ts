@@ -18,6 +18,7 @@ import { JobWorker, type JobOutcome } from '../jobs/worker.ts';
 import { alertRule } from '../../public/core/course-alert.js';
 import { readyProjectMessage, type NotifyProjects } from './project-notices.ts';
 import { isUnanswered, preparedStartMessage, type NotifyPreparedStarts } from './prepared-notices.ts';
+import { endedReadingMessage, isUnseen, type NotifyReadings } from './refinement-notices.ts';
 import { blockedReportMessage, isLate, lateAfterMs, lateReportsMessage, ownReportMessage, type NotifyReports } from './report-notices.ts';
 import { correctionFailedMessage, handedOffMessage, moreStoppedMessage, offCourseMessage, permissionMessage, platformMessage, sharedStop, summaryMessage, testMessage, traceable, triggers, waitingStates, withLookFirst, withSharedStop, workItemMessage, type NotificationMessage, type NoticeSubject, type NoticeWorkItem, type TriggerId } from './triggers.ts';
 import { lateWorkMessage, reminderDue, type WaitingWork } from './late-work.ts';
@@ -81,6 +82,8 @@ export type NotificationsOptions = {
   reports?: NotifyReports;
   /** The starts AI clients prepared that wait for their person. Absent, nobody gets notices about them. */
   preparedStarts?: NotifyPreparedStarts;
+  /** The prototypes people had read, and their Stories written, that ended unseen. Absent, nobody gets notices about them. */
+  readings?: NotifyReadings;
   /** Counts a notice that arrived, once per person whatever the number of channels. Absent, nothing is counted and links carry no moment. */
   arrived?: (user: User, trigger: TriggerId) => void;
   /** What the past seven days brought and what waits now, as a person reads it. Absent, nobody gets the Monday summary. */
@@ -201,6 +204,7 @@ export class Notifications {
     await this.collectFailedCorrections();
     await this.collectReports();
     await this.collectPreparedStarts();
+    await this.collectReadings();
     await this.followPloeg();
     await this.collectOver();
   }
@@ -654,12 +658,11 @@ export class Notifications {
     const { reports, baseUrl } = this.options;
     if (!reports || !this.store.subscribers().length) return 0;
     const now = this.clock();
-    const recent = (at: string) => now - Date.parse(at) < maxNoticeAgeMs;
     let queued = 0;
     const waiting = reports.waiting();
     const administrators = waiting.length ? await this.recipients('report', user => user.role === 'admin') : [];
     for (const report of waiting) {
-      if (report.blocks && recent(report.since)) queued += this.queue(administrators.filter(({ user }) => user.id !== report.reporterId), `report:${report.id}:${report.since}`, blockedReportMessage(report, baseUrl));
+      if (report.blocks && this.isRecent(report.since)) queued += this.queue(administrators.filter(({ user }) => user.id !== report.reporterId), `report:${report.id}:${report.since}`, blockedReportMessage(report, baseUrl));
     }
     const late = waiting.filter(report => isLate(report, now)).sort((a, b) => a.since.localeCompare(b.since));
     const told = Date.parse(this.store.cursor(lateReportsCursor) ?? '') || 0;
@@ -672,7 +675,7 @@ export class Notifications {
     }
     for (const { userId, preferences } of this.listening()) {
       const user = followsReports(preferences) ? this.userOf(userId) : undefined;
-      const news = user ? reports.news(user).filter(entry => recent(entry.at)) : [];
+      const news = user ? reports.news(user).filter(entry => this.isRecent(entry.at)) : [];
       if (!user || !news.length) continue;
       const recipient = { user, preferences, channels: await this.usable(user) };
       for (const entry of news) queued += this.queue([recipient], `own-report:${entry.id}:${entry.kind}:${entry.at}`, ownReportMessage(entry, baseUrl));
@@ -680,19 +683,33 @@ export class Notifications {
     return queued;
   }
 
-  /** Queues one notice for each start an AI client prepared that its person left unanswered, under their choice about work they handed off. */
-  async collectPreparedStarts(): Promise<number> {
-    const { preparedStarts, baseUrl } = this.options;
-    if (!preparedStarts) return 0;
+  private isRecent(at: string): boolean { return this.clock() - Date.parse(at) < maxNoticeAgeMs; }
+
+  /** Queues the notices `of` a person about what they started themselves, each once per `key`, under their choice about work they started or handed off. */
+  private async tellStarters(of: (user: User) => { key: string; message: NotificationMessage }[]): Promise<number> {
     let queued = 0;
     for (const { userId, preferences } of this.listening()) {
       const user = followsHandedOff(preferences) ? this.userOf(userId) : undefined;
-      const unanswered = user ? preparedStarts.waiting(userId).filter(start => isUnanswered(start, this.clock()) && this.clock() - Date.parse(start.preparedAt) < maxNoticeAgeMs) : [];
-      if (!user || !unanswered.length) continue;
+      const notices = user ? of(user) : [];
+      if (!user || !notices.length) continue;
       const recipient = { user, preferences, channels: await this.usable(user) };
-      for (const start of unanswered) queued += this.queue([recipient], `prepared-start:${start.id}:${start.preparedAt}`, preparedStartMessage(start, baseUrl));
+      for (const { key, message } of notices) queued += this.queue([recipient], key, message);
     }
     return queued;
+  }
+
+  /** Queues one notice for each start an AI client prepared that its person left unanswered. */
+  async collectPreparedStarts(): Promise<number> {
+    const { preparedStarts, baseUrl } = this.options;
+    if (!preparedStarts) return 0;
+    return this.tellStarters(user => preparedStarts.waiting(user.id).filter(start => isUnanswered(start, this.clock()) && this.isRecent(start.preparedAt)).map(start => ({ key: `prepared-start:${start.id}:${start.preparedAt}`, message: preparedStartMessage(start, baseUrl) })));
+  }
+
+  /** Queues one notice for each prototype somebody had read, or whose Stories they had written, that ended while they looked at something else. */
+  async collectReadings(): Promise<number> {
+    const { readings, baseUrl } = this.options;
+    if (!readings) return 0;
+    return this.tellStarters(user => readings.unseen(user).filter(reading => isUnseen(reading, this.clock()) && this.isRecent(reading.at)).map(reading => ({ key: `refinement:${reading.id}:${reading.at}`, message: endedReadingMessage(reading, baseUrl) })));
   }
 
   /** Who hears that work of each Team `user` reads waits while they are away. Undefined for a viewer, who may be a client and is not shown colleagues, and in the demo. */
@@ -713,11 +730,12 @@ export class Notifications {
     return isAway(away, this.clock()) ? away!.until : undefined;
   }
 
-  /** Whether what a notice says is still so: the Work Item still waits, the tool permission is still open, the Run is still off course, the report still waits or has news its reporter has not seen, the prepared start still waits for its person, or the project still waits for its next step. What cannot be read counts as so. */
+  /** Whether what a notice says is still so: the Work Item still waits, the tool permission is still open, the Run is still off course, the report still waits or has news its reporter has not seen, the prepared start still waits for its person, the person has not looked at the prototype since, or the project still waits for its next step. What cannot be read counts as so. */
   private async stillTrue({ message: { trigger, workItemId, runId, subject, project }, userId }: Pick<OutboxEntry, 'message' | 'userId'>, stateOf = (id: string) => this.stateOf(id)): Promise<boolean> {
     if (runId) return !this.store.hasTable('course_alerts') || this.store.db.prepare('SELECT 1 FROM course_alerts WHERE run_id=? AND ended_at IS NULL LIMIT 1').get(runId) !== undefined;
     if (subject?.kind === 'permission') return !this.store.hasTable('linked_session_permissions') || (this.store.db.prepare('SELECT state FROM linked_session_permissions WHERE id=?').get(subject.requestId) as { state: string } | undefined)?.state === 'pending';
     if (subject?.kind === 'prepared-start') return this.options.preparedStarts?.waiting(userId).some(start => start.id === subject.id) ?? true;
+    if (subject?.kind === 'refinement') return this.readingStands(subject, userId);
     if (subject) return this.reportStands(subject, userId);
     if (project) return this.options.projects?.waits(project) ?? true;
     const states = waitingStates[trigger];
@@ -775,7 +793,12 @@ export class Notifications {
     return outcome.kind === 'delivered';
   }
 
-  private reportStands(subject: Exclude<NoticeSubject, { kind: 'permission' | 'prepared-start' }>, userId: string): boolean {
+  private readingStands(subject: Extract<NoticeSubject, { kind: 'refinement' }>, userId: string): boolean {
+    const { readings } = this.options, user = this.userOf(userId);
+    return !readings || Boolean(user) && readings.unseen(user!).some(({ id, at }) => id === subject.id && at === subject.at);
+  }
+
+  private reportStands(subject: Exclude<NoticeSubject, { kind: 'permission' | 'prepared-start' | 'refinement' }>, userId: string): boolean {
     const { reports } = this.options;
     if (!reports) return true;
     if (subject.kind === 'report') return reports.waiting().some(report => report.id === subject.id);

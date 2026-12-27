@@ -36,7 +36,8 @@ export type RefinerSettings = { name: string; readChars: number; parallel: numbe
 /** The questions that look over what was written, which a model that thinks answers better. */
 const checks = new Set(['checking', 'joining', 'ordering', 'answering', 'adding', 'comparing']);
 
-const pieceChars = 14_000;
+/** The most characters of a text the model gets in one question. */
+export const pieceChars = 14_000;
 const mostHeavy = 4;
 const leastPdfText = 20;
 const mostPictures = 20;

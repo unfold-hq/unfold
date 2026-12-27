@@ -891,7 +891,7 @@ A prototype and what was said about it, read down to its essence and written as 
 | Route | What it does |
 | --- | --- |
 | `GET`, `POST /api/refinements` | The refinements a person reaches; makes one from `{name, client?, language?, brief?, projectId?}` |
-| `GET`, `PATCH`, `DELETE /api/refinements/:id` | Reads, renames or removes it with its files and what was decided about its amount |
+| `GET`, `PATCH`, `DELETE /api/refinements/:id` | Reads, renames or removes it with its files and what was decided about its amount. `GET` also says per model in `readers` how many seconds it took before to read and to write about as much (`took`) |
 | `POST /api/refinements/:id/files?name=&origin=` | Adds one file, or everything in a zip, as raw bytes. `GET` with `?name=` reads one file and `DELETE` takes it off |
 | `POST /api/refinements/:id/notes` | Adds pasted text as a file |
 | `POST /api/refinements/:id/read` | 202, then the model reads. `{reader?}` names one of the `readers`. Refused once a Story is approved |
@@ -901,6 +901,7 @@ A prototype and what was said about it, read down to its essence and written as 
 | `POST /api/refinements/:id/write` | 202, then the model divides and writes. After a failure it writes only what is missing |
 | `POST /api/refinements/:id/refresh` | 202, then every Story whose answers changed is written again |
 | `POST /api/refinements/:id/stop` | Stops the model work and keeps what is there |
+| `POST /api/refinements/:id/seen` | Whoever started the last reading or writing sees how it ended (`followed` in `GET` until then), so no [notice](../operations/notifications.md#a-prototype-you-had-read) follows |
 | `POST`, `PATCH` on `/epics` and `/stories` | Adds or changes one by hand. A `version` that is not the latest is refused with 409 |
 | `POST /api/refinements/:id/decide` with `{stories, state}` | Approves Stories, drops them or takes that back |
 | `POST /api/refinements/:id/stories/:storyId/revise` with `{remark}` | 202, then the model rewrites that Story |

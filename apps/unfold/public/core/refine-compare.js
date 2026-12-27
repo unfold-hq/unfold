@@ -4,23 +4,35 @@ import { amount, hoursText } from './refine-money.js';
 import { badge, button, disclosure, section, table } from './ui.js';
 import { alike } from './refine-scope.js';
 
-const readerLine = ({ name, goesTo }) => `<strong>${escape(name)}</strong>${goesTo ? `<span class="meta">${escape(goesTo)}</span>` : ''}`;
+const minutes = seconds => Math.max(1, Math.round(seconds / 60));
+const amountRead = { read: 'Material of this size', write: 'Stories for a prototype of this size' };
+/** How long a reader took before to read or write about as much, as a sentence. Empty when that never happened here. */
+export function tookText(kind, reader) {
+  const took = reader?.took?.[kind];
+  if (!took) return '';
+  const [least, most] = [minutes(took.least), minutes(took.most)];
+  return `${amountRead[kind]} took ${least === most ? plural(least, 'minute') : `${number(least)} to ${number(most)} minutes`} ${took.times === 1 ? 'the last time' : `the last ${took.times} times`}.`;
+}
+/** The model that reads this material: the one that did, the one a person chose on the page, or the only one there is. */
+export const readerFor = ({ refinement, readers = [], reader = '' }) => readers.find(({ name }) => name === (reader || refinement.reader)) ?? (readers.length === 1 ? readers[0] : undefined);
+
+const readerLine = ({ name, goesTo }, took = '') => `<strong>${escape(name)}</strong>${[goesTo, took].filter(Boolean).map(text => `<span class="meta">${escape(text)}</span>`).join('')}`;
 
 /** Whether a person still has to say which model reads the material. With several models Unfold picks none, because the choice decides where the material goes. */
 export const readerMissing = ({ refinement, readers = [], reader = '' }) => readers.length > 1 && !refinement.readAt && !readers.some(({ name }) => name === (reader || refinement.reader));
 
 /** The models to read with. Before the first reading a person chooses one; after it is done the choice stands, and another model reads the same material in a refinement of its own. */
 export function readerChoice({ refinement, readers = [], runs = [], reader = '', mayEdit }) {
-  const chosen = readers.find(({ name }) => name === (reader || refinement.reader)) ?? (readers.length === 1 ? readers[0] : undefined);
+  const chosen = readerFor({ refinement, readers, reader });
   const read = Boolean(refinement.readAt);
   if (!readers.length || refinement.work) return '';
   if (!read) {
     if (!mayEdit) return '';
     if (readers.length === 1) return chosen.goesTo ? `<p class="refine-reader">${readerLine(chosen)}</p>` : '';
-    return `<fieldset class="refine-readers"><legend class="field-label">Which model reads it</legend>${readers.map((entry, index) => `<label class="refine-reader"><input type="radio" name="refine-reader" id="refine-reader-${index}" value="${escape(entry.name)}"${entry === chosen ? ' checked' : ''}><span>${readerLine(entry)}</span></label>`).join('')}</fieldset>`;
+    return `<fieldset class="refine-readers"><legend class="field-label">Which model reads it</legend>${readers.map((entry, index) => `<label class="refine-reader"><input type="radio" name="refine-reader" id="refine-reader-${index}" value="${escape(entry.name)}"${entry === chosen ? ' checked' : ''}><span>${readerLine(entry, tookText('read', entry))}</span></label>`).join('')}</fieldset>`;
   }
   const others = mayEdit ? readers.filter(({ name }) => name !== refinement.reader && !runs.some(run => run.reader === name)) : [];
-  return others.length && refinement.reader && refinement.materials.length ? `<div class="refine-readers"><p class="field-label">Compare with another model</p>${others.map(entry => `<div class="refine-reader">${readerLine(entry)}${button({ label: `Read it with ${entry.name} too`, size: 'sm', action: 'refine-other', data: { reader: entry.name } })}</div>`).join('')}<p class="meta">It reads the same files again, next to what is here. Nothing here changes.</p></div>` : '';
+  return others.length && refinement.reader && refinement.materials.length ? `<div class="refine-readers"><p class="field-label">Compare with another model</p>${others.map(entry => `<div class="refine-reader">${readerLine(entry, tookText('read', entry))}${button({ label: `Read it with ${entry.name} too`, size: 'sm', action: 'refine-other', data: { reader: entry.name } })}</div>`).join('')}<p class="meta">It reads the same files again, next to what is here. Nothing here changes.</p></div>` : '';
 }
 
 const approvedOnly = run => run.approved < run.epics.flatMap(({ stories }) => stories).length ? `for ${plural(run.approved, 'approved story', 'approved stories')}` : '';
