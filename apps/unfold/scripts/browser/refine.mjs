@@ -2,16 +2,20 @@ const example = 'rf-0000000de300';
 
 /** A stand-in for a model at work on the demo's example prototype, for which the demo calls no model. What it does now is in `work`; the rest of each answer is the demo's own. */
 async function standIn(page) {
-  const held = { work: null };
+  const held = { work: null, followed: true, seen: 0 };
   const detail = new RegExp(`/api/refinements/${example}$`);
+  const seen = `**/api/refinements/${example}/seen`;
+  const notices = '**/api/me/notifications';
   await page.route(detail, async route => {
     const response = await route.fetch(), answer = await response.json();
-    await route.fulfill({ response, json: { ...answer, refinement: { ...answer.refinement, work: held.work } } });
+    await route.fulfill({ response, json: { ...answer, followed: held.followed, refinement: { ...answer.refinement, work: held.work } } });
   });
-  return { held, remove: async () => { await page.unroute(detail); } };
+  await page.route(seen, async route => { held.seen++; held.followed = false; await route.fulfill({ json: { seen: example } }); });
+  await page.route(notices, route => route.fulfill({ json: { enabled: true, demo: false, triggers: [], channels: [{ id: 'ntfy', label: 'ntfy', available: true }], preferences: { channels: ['ntfy'], triggers: [], handedOff: true, quietHours: null }, recent: [] } }));
+  return { held, remove: async () => { await page.unroute(detail); await page.unroute(seen); await page.unroute(notices); } };
 }
 
-/** Refine while a model reads: what it finds comes in without drawing the page again, so a button keeps its place, the keyboard and a press, and the questions open when it is done, at 1440 and 390 pixels. */
+/** Refine while a model reads: what it finds comes in without drawing the page again, so a button keeps its place, the keyboard and a press; the page says how the person hears that it is done, and opens the questions when it is, at 1440 and 390 pixels. */
 export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   const noSidewaysScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
@@ -23,6 +27,7 @@ export async function run({ app, page, assert, screenshot }) {
   await page.setViewportSize({ width: 1440, height: 1040 });
   await page.goto(`${origin}/#refine/${example}/material`);
   await note.getByText('Reading the prototype').waitFor();
+  await note.getByText('You need not wait here: you get a message when it is done.').waitFor();
   const stop = note.getByRole('button', { name: 'Stop' });
   await stop.focus();
   const pressed = await stop.elementHandle();
@@ -37,10 +42,13 @@ export async function run({ app, page, assert, screenshot }) {
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(await noSidewaysScroll(), 'the page widens at 390px while a model reads');
   await screenshot('refine-reading-phone');
+  assert.equal(held.seen, 0, 'the end counts as seen while the model still reads');
 
   held.work = null;
   await page.waitForURL(new RegExp(`#refine/${example}/questions$`));
+  await page.getByRole('heading', { name: 'Visit planner (example)' }).waitFor();
   await page.waitForFunction(() => !document.querySelector('.refine-work'));
+  assert.equal(held.seen, 1, 'the person saw the end, so Unfold need not tell them');
   assert.ok(await noSidewaysScroll(), 'the questions widen at 390px');
   await remove();
 }

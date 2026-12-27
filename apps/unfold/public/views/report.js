@@ -12,8 +12,8 @@ import { hasMarkLines, withMarkLines, withoutEmptyMarkLines, withoutMarkNumber }
 import { screenshotUrl } from '../core/report-desk.js';
 import { screenFields } from '../core/insight.js';
 import { parseHash } from '../core/route.js';
-import { followingPreferences, pushOffer, reportOfferMarkup } from '../core/push-offer.js';
-import { pushSupported, subscribeBrowser } from './notifications.js';
+import { pushOffer, reportOfferMarkup } from '../core/push-offer.js';
+import { followHere, pushSupported } from './notifications.js';
 import { takeShared } from '../core/shared-picture.js';
 import { canStartWork, startWorkFrom } from './start-work.js';
 import { startWorkOn } from './reports.js';
@@ -972,10 +972,7 @@ async function tellMe(control) {
   const place = control.closest('[data-report-offer]');
   busy(control, true);
   try {
-    const offered = await api(notificationsPath);
-    const subscribed = await subscribeBrowser(offered.channels.find(channel => channel.id === 'web-push').publicKey).catch(problem => { if (problem instanceof DOMException) return null; throw problem; });
-    if (!subscribed) { place.innerHTML = reportOfferMarkup('settings', { refused: true }); return; }
-    await api(notificationsPath, { method: 'PUT', body: JSON.stringify(followingPreferences(subscribed.preferences)) });
+    if (!await followHere(await api(notificationsPath))) { place.innerHTML = reportOfferMarkup('settings', { refused: true }); return; }
     place.innerHTML = `<p class="report-tell">${icon('check-circle')}<span>You get a message in this browser. Change it under Settings › Notifications.</span></p>`;
   } catch (problem) { busy(control, false); notify(problem.message, true); }
 }

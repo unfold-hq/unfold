@@ -10,6 +10,7 @@ import { comparePage } from '../core/refine-compare.js';
 import { contractSheet, opensWithoutText } from '../core/refine-contract.js';
 import { estimatePage, settledStory, typedNumber } from '../core/refine-estimate.js';
 import { inAmount } from '../core/refine-scope.js';
+import { doneOffer } from '../core/push-offer.js';
 import { offerText, scopeText } from '../core/refine-proposal.js';
 import { returnedToProject } from '../core/project-draft.js';
 import { ticketsPage } from '../core/refine-tickets.js';
@@ -18,13 +19,15 @@ import { nameTab, shell } from '../shell.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { canStartWork, startWorkFrom } from './start-work.js';
 import { confirmAction, fieldError } from './dialogs.js';
+import { followHere, pushSupported } from './notifications.js';
 
 const workingPace = 1500;
 const awayPace = 10000;
 const restingPace = 20000;
+const tellingPace = 60000;
 const looseFiles = 12;
 const uploadLimit = 40 * 1024 * 1024;
-const empty = () => ({ id: '', step: '', refinements: null, projects: null, reads: true, readers: [], runs: [], reader: '', amounts: {}, refinement: null, mayEdit: false, error: '', sending: '', filter: 'all', open: new Set(), amount: null, amountError: '', side: 'agency', editing: null, contracting: false, contractNews: '', read: 0, tickets: noTickets(), story: '', wish: '', asked: '', ended: '', news: '' });
+const empty = () => ({ id: '', step: '', refinements: null, projects: null, reads: true, readers: [], runs: [], reader: '', amounts: {}, refinement: null, mayEdit: false, error: '', sending: '', filter: 'all', open: new Set(), amount: null, amountError: '', side: 'agency', editing: null, contracting: false, contractNews: '', read: 0, tickets: noTickets(), story: '', wish: '', asked: '', ended: '', news: '', followed: false, notices: null, learnedAt: 0, telling: '' });
 const view = empty();
 onForget(() => Object.assign(view, empty(), { read: view.read + 1 }));
 
@@ -78,7 +81,7 @@ async function load() {
     if (read !== view.read) return;
     Object.assign(view, answer);
   } catch (error) { if (error.status === 401 || read !== view.read) return; Object.assign(view, { error: error.message, refinement: null, refinements: null }); }
-  if (visible(id)) render();
+  if (visible(id)) { render(); sawTheEnd(); void learnTelling(); }
   live.wake();
   if (id && view.refinement && showsAmount()) await loadAmount();
   if (id && view.refinement && view.step === 'tickets' && !view.tickets.busy) await tickets.open();
@@ -140,9 +143,11 @@ async function refresh() {
   if (id) {
     const { work } = view.refinement ?? {}, moved = apartFromProgress(view.refinement) !== apartFromProgress(answer.refinement), { failure } = answer.refinement, ended = work && !answer.refinement.work;
     const others = JSON.stringify(view.runs) !== JSON.stringify(answer.runs);
-    Object.assign(view, { mayEdit: answer.mayEdit, reads: answer.reads, readers: answer.readers, runs: answer.runs });
+    Object.assign(view, { mayEdit: answer.mayEdit, reads: answer.reads, readers: answer.readers, runs: answer.runs, followed: answer.followed });
     if (ended && away()) view.ended = failure ? 'Stopped' : 'Ready';
     show(answer.refinement);
+    sawTheEnd();
+    void learnTelling();
     if (moved && !answer.refinement.work && showsAmount()) await loadAmount();
     if (others && currentStep() === 'compare') { renderDetail(); await loadAmounts(); }
     if (ended && !failure) arrive(work);
@@ -165,6 +170,13 @@ function arrive({ kind, storyId }) {
   if (step && currentStep() !== step) location.hash = `refine/${view.id}/${step}`;
 }
 
+/** Lets Unfold know that the person sees how what they started ended, so that it does not tell them again. */
+function sawTheEnd() {
+  if (away() || !view.followed || !view.refinement || view.refinement.work) return;
+  view.followed = false;
+  post(address(view.id, '/seen')).catch(() => {});
+}
+
 /** Draws what the model does now, and nothing else of the page. */
 function drawWork() {
   const note = $('#refine-work'), wish = view.refinement?.work && $('#refine-wish-now');
@@ -172,8 +184,34 @@ function drawWork() {
   if (wish) updateHtml(wish, wishNow(view.refinement));
 }
 
+const decidedHere = () => ['asking', 'refused'].includes(view.telling);
+
+/** Finds out how whoever waits for the model hears that it is done, and once a minute whether messages to them still arrive. */
+async function learnTelling() {
+  if (!view.followed || !view.refinement?.work || decidedHere() || Date.now() - view.learnedAt < tellingPace) return;
+  const { id } = view;
+  view.learnedAt = Date.now();
+  const notices = await api('/api/me/notifications').catch(() => null);
+  if (!notices || decidedHere()) return;
+  Object.assign(view, { notices, telling: doneOffer({ data: notices, pushReady: pushSupported(), permission: globalThis.Notification?.permission }) ?? '' });
+  if (visible(id)) drawWork();
+}
+
+async function tellMe() {
+  view.telling = 'asking';
+  drawWork();
+  try {
+    view.telling = await followHere(view.notices) ? 'told' : 'refused';
+    if (view.telling !== 'told') return;
+    await post('/api/me/notifications/test');
+    notify('A test message is on its way, so you know that it works.');
+  } catch (error) { if (view.telling === 'asking') view.telling = 'push'; throw error; }
+  finally { drawWork(); }
+}
+
 /** Says what the model finished while the person looked at something else, and takes that off the tab again. */
 function comeBack() {
+  if (state.view === 'refine') sawTheEnd();
   if (away() || state.view !== 'refine' || !view.ended) return;
   const { news } = view;
   Object.assign(view, { ended: '', news: '' });
@@ -197,7 +235,8 @@ async function enter({ id = '', step = '', story = '' } = {}) {
   disconnect(); state.session = null; state.view = 'refine';
   returnedToProject();
   const same = id && id === view.id && view.refinement;
-  if (!same) Object.assign(view, { id, refinement: null, error: '', filter: 'all', open: new Set(), amount: null, was: null, barShown: false, amountError: '', side: 'agency', runs: [], reader: '', amounts: {}, tickets: noTickets(), ended: '', news: '' });
+  if (!same) Object.assign(view, { id, refinement: null, error: '', filter: 'all', open: new Set(), amount: null, was: null, barShown: false, amountError: '', side: 'agency', runs: [], reader: '', amounts: {}, tickets: noTickets(), ended: '', news: '', followed: false, telling: '' });
+  Object.assign(view, { learnedAt: 0, ...(view.telling === 'refused' ? { telling: '' } : {}) });
   view.step = step;
   view.story = story;
   render();
@@ -640,6 +679,8 @@ export default {
     'refine-write': write,
     'refine-again': again,
     'refine-stop': () => change(post(address(view.id, '/stop'))),
+    'refine-tell': tellMe,
+    'refine-tell-settings': () => { location.hash = '#settings/notifications'; },
     'refine-settle': settle,
     'refine-change-answer': changeAnswer,
     'refine-assume': ({ dataset: { light } }) => changeWithAmount(post(address(view.id, '/assume'), light ? { weight: 'normal' } : {})),

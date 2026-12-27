@@ -87,10 +87,21 @@ const busyNames = { read: 'Reading', write: 'Writing' };
 /** What the browser tab says: what the model does now, or `ended` for how that ended while the person looked at something else, and the name. */
 export const tabName = ({ name, work }, ended = '') => [work ? busyNames[work.kind] ?? 'Working' : ended, name].filter(Boolean).join(' · ');
 
-/** How long a person can expect to wait, and that they need not do it here. A single Story or wish is done too soon for that. */
+const goesOn = 'You need not wait here: the model goes on when you close this page.';
+const chooseHow = button({ label: 'Choose how to be told', icon: 'bell', size: 'sm', action: 'refine-tell-settings', id: 'refine-tell-settings' });
+const tellings = {
+  told: { words: 'You need not wait here: you get a message when it is done.', control: '' },
+  push: { words: goesOn, control: button({ label: 'Tell me when it is done', icon: 'bell', size: 'sm', action: 'refine-tell', id: 'refine-tell' }) },
+  asking: { words: goesOn, control: button({ label: 'Tell me when it is done', icon: 'bell', size: 'sm', action: 'refine-tell', id: 'refine-tell', busy: true }) },
+  settings: { words: goesOn, control: chooseHow },
+  silent: { words: `${goesOn} Messages to you do not arrive now.`, control: chooseHow },
+  refused: { words: 'This browser cannot get messages now. Another browser, your phone or a chat app may.', control: chooseHow },
+};
+
+/** How long a person can expect to wait, that they need not do it here, and how they hear that it is done. A single Story or wish is done too soon for that. */
 function awayNote(model) {
-  const { kind } = model.refinement.work;
-  return busyNames[kind] ? `<p class="meta">${escape([tookText(kind, readerFor(model)), 'You need not wait here: the model goes on when you close this page.'].filter(Boolean).join(' '))}</p>` : '';
+  const { kind } = model.refinement.work, { words, control } = tellings[model.telling] ?? { words: goesOn, control: '' };
+  return busyNames[kind] ? `<p class="meta">${escape([tookText(kind, readerFor(model)), words].filter(Boolean).join(' '))}</p>${control && `<div>${control}</div>`}` : '';
 }
 
 /** What the model does now, how far it is, how long that took before and the last thing it wrote down, and why nothing happens when it waits. */

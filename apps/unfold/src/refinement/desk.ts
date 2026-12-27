@@ -1,6 +1,7 @@
 import { corePoints, gaps, inAmount, withoutCircles } from '../../public/core/refine-scope.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { cleanText } from '../ask/service.ts';
+import type { EndedReading } from '../notify/refinement-notices.ts';
 import { TaskError } from '../task-providers/shared.ts';
 import { defaultTenant, validTenancyId } from '../tenancy.ts';
 import type { User } from '../types.ts';
@@ -216,7 +217,9 @@ export class RefinementDesk {
         const run: Run = { by: left.updatedBy, project: left.projectId ? this.reach.projectText(left.projectId) : '', restarts };
         if (work.kind === 'read') this.reading(this.readerOf(idle), idle, run); else this.writing(this.readerOf(idle), idle, run, !left.stories.length);
       } catch {
-        this.store.save({ ...idle, failure: { kind: work.kind, code: 'interrupted', message: stoppedText('restart', work), at: this.now(), ...keptOf(work) } });
+        const at = this.now();
+        this.store.save({ ...idle, failure: { kind: work.kind, code: 'interrupted', message: stoppedText('restart', work), at, ...keptOf(work) } });
+        this.store.ended(left.id, work.kind, at);
       }
     }
   }
@@ -269,10 +272,30 @@ export class RefinementDesk {
 
   list(user: User): RefinementSummary[] { return this.store.list(this.reach.reachedTenants(user)).map(refinement => this.summary(user, refinement)); }
 
-  shown(user: User, id: string): { refinement: Refinement; mayEdit: boolean; reads: boolean; readers: TimedReader[]; runs: RefinementRun[] } {
+  /** A Refinement as a person sees it. `followed` says that they started the last reading or writing and have not said that they saw how it ended. */
+  shown(user: User, id: string): { refinement: Refinement; mayEdit: boolean; reads: boolean; readers: TimedReader[]; runs: RefinementRun[]; followed: boolean } {
     const refinement = this.found(user, id);
     const family = this.store.sameMaterial(refinement.sameAs || id).filter(({ tenant }) => tenant === refinement.tenant);
-    return { refinement, mayEdit: this.reach.mayEdit(user, refinement.tenant), reads: this.reads, readers: this.timed(refinement), runs: family.length > 1 ? family.map(runOf) : [] };
+    return { refinement, mayEdit: this.reach.mayEdit(user, refinement.tenant), reads: this.reads, readers: this.timed(refinement), runs: family.length > 1 ? family.map(runOf) : [], followed: this.store.follows(id, user.id) };
+  }
+
+  /** Records that a person sees how the reading or writing they started ended. */
+  seen(user: User, id: string): void {
+    this.found(user, id);
+    this.store.saw(id, user.id);
+  }
+
+  /** What a person had read or written here that ended and they have not seen. */
+  unseen(user: User): EndedReading[] {
+    const tenants = this.reach.reachedTenants(user);
+    return this.store.unseen(user.id).filter(({ refinement }) => tenants.includes(refinement.tenant)).map(({ refinement: { id, name, failure, questions, stories, epics }, kind, at }) => ({
+      id, name, kind, at, stopped: Boolean(failure), questions: questions.filter(({ state }) => state === 'open').length, stories: stories.filter(({ state }) => state !== 'left_out').length, epics: epics.length,
+    }));
+  }
+
+  private followed(user: User, started: Refinement, kind: TimedKind): Refinement {
+    this.store.follow(started.id, user.id, kind);
+    return started;
   }
 
   /** The readers, each with how long it took before in this Tenant over about as much as this Refinement holds. */
@@ -407,6 +430,8 @@ export class RefinementDesk {
         ...current, work: cutOff ? current.work : null, use: { ...current.use, seconds: (current.use.seconds ?? 0) + seconds },
         failure: cutOff ? null : stopped ? { kind: work.kind, code: 'stopped', message: stoppedText('person', current.work ?? started.work!), at: this.now(), ...keptOf(current.work ?? started.work!) } : error ? { kind: work.kind, code: error instanceof ModelError ? error.code : 'internal_error', message: error instanceof ModelError ? cleanText(error.message, 400, this.secrets) : 'Unfold could not finish this. Try again; if it keeps failing, report a problem.', at: this.now(), ...keptOf(current.work ?? started.work!) } : null,
       }));
+      if (cutOff) return;
+      if (stopped) this.store.unfollow(id, work.kind); else this.store.ended(id, work.kind, at);
       if (timed && !error && !stopped) this.store.keepTime(id, { kind: timed, model: started.model, at, seconds, ...sizeOf(timed, started) });
     }).catch(error => console.error(JSON.stringify({ level: 'error', event: 'refinement.unsaved', refinement: id, message: String(error?.message ?? error).slice(0, 300) })));
     this.running.set(id, { stop, done });
@@ -464,7 +489,7 @@ export class RefinementDesk {
     const reader = input.reader === undefined ? this.readerOf(refinement) : this.chosen(line(input.reader, 'Model', nameLimit));
     if (!refinement.materials.length) conflict('refinement_empty', 'Drop the prototype in first.');
     if (refinement.stories.some(story => story.state === 'approved')) conflict('refinement_approved', 'Some Stories are approved already. Take their approval off before everything is read again.');
-    return this.reading(reader, refinement, { by: user.name, project: this.projectText(user, refinement) });
+    return this.followed(user, this.reading(reader, refinement, { by: user.name, project: this.projectText(user, refinement) }), 'read');
   }
 
   private reading(reader: ReadingModel, refinement: Refinement, { by, project, restarts }: Run): Refinement {
@@ -526,7 +551,7 @@ export class RefinementDesk {
     if (input.again === true && refinement.stories.some(story => story.state === 'approved')) conflict('refinement_approved', 'Some Stories are approved already. Take their approval off before the work is divided again.');
     const fresh = input.again === true || !refinement.stories.length;
     if (!fresh && refinement.joined && refinement.compared !== false && refinement.stories.every(story => story.written || story.state === 'left_out')) conflict('refinement_written', 'Every Story is written.');
-    return this.writing(this.readerOf(refinement), refinement, { by: user.name, project: this.projectText(user, refinement) }, fresh);
+    return this.followed(user, this.writing(this.readerOf(refinement), refinement, { by: user.name, project: this.projectText(user, refinement) }, fresh), 'write');
   }
 
   private writing(reader: ReadingModel, refinement: Refinement, { by, project, restarts }: Run, fresh: boolean): Refinement {
