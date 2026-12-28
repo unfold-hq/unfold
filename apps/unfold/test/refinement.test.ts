@@ -257,6 +257,30 @@ test('what a Story uses and nobody fills in is added, only when that Story reall
   assert.doesNotMatch(text, /\bst-\d/);
 });
 
+test('work that a Story leaves to another one gets a Story of its own, also when the model copies the label in front of that line', async t => {
+  const { model, operator: { call, drop, rested } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, setAside: [{ what: 'Route on a map', why: 'For later', evidence: [] }] });
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  const letter = 'The letter to the customer goes out from another Story', route = 'The route on a map is not made here';
+  model.answers.stories = async asked => { const { stories } = await plannerAnswers.stories(asked) as { stories: { outOfScope: string[] }[] }; for (const { outOfScope } of stories) outOfScope.push(letter, route); return { stories }; };
+  const entry = { takes: 'screen', usedBy: 'st-2', story: '', epic: 'e-2', kind: 'external-write' };
+  model.answers.joining = () => ({ missing: [
+    { ...entry, data: 'Letter to the customer', words: `Not here: ${letter}`, title: 'Letter: tell the customer', check: 'The customer gets the letter' },
+    { ...entry, data: 'Password', words: `An empty day says so | Not here: Planning by itself`, title: 'Accounts: choose who gets in', check: 'Somebody new signs in' },
+    { ...entry, data: 'Map with the route', words: `- Not here: ${route}`, title: 'Route on a map', check: 'The route is on the map' },
+    { ...entry, data: 'Shoe size', words: 'An empty day says so | Not here: The shoe size is printed', title: 'Shoes: note the size', check: 'Somebody types a shoe size' },
+    { ...entry, data: 'Message to the planner', words: 'An empty day says so', title: 'Message: tell the planner', check: 'The planner gets a message' },
+  ] });
+  await call('POST', `/${id}/write`, {});
+  const { failure, stories } = await rested(id);
+  assert.equal(failure, null);
+  assert.deepEqual(stories.map(({ id, fills = [] }) => [id, fills.map(({ what }) => what)]), [['st-1', []], ['st-2', ['Message to the planner']], ['st-3', ['Letter to the customer']], ['st-4', ['Password']]]);
+  assert.equal(stories[1].acceptance.includes('The customer gets the letter'), false, 'a Story that leaves this to another one does not promise it as well');
+});
+
 test('a needed point of a Story that is left out gets another place', async t => {
   const { model, operator: { call, drop, rested } } = await agency(t);
   const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
@@ -905,22 +929,24 @@ test('two Stories that do not go together are shown to a person, who changes one
     pair('stands at the top', 'an empty day', { because: 'No third one', change: 'st-3' }),
     pair('An empty day', 'An empty day', { kind: 'same_work', because: 'Both build the message', change: 'st-1' }),
     { ...pair('', ''), stories: [{ id: 'st-1', words: 'An empty day' }, { id: 'st-1', words: 'at the top' }] },
+    pair('- Not here: Planning by itself', 'An empty day', { because: 'Nobody makes the planning', proposal: 'Make the planning here' }),
   ] });
   await call('POST', `/${id}/write`, {});
   const { clashes, failure, ...refinement } = await rested(id);
   assert.equal(failure, null);
-  assert.deepEqual(clashes!.map(({ id, kind, change }) => [id, kind, change]), [['x-1', 'contradiction', 'st-2'], ['x-2', 'same_work', 'st-1']]);
+  assert.deepEqual(clashes!.map(({ id, kind, change }) => [id, kind, change]), [['x-1', 'contradiction', 'st-2'], ['x-2', 'same_work', 'st-1'], ['x-3', 'contradiction', 'st-2']]);
+  assert.equal(clashes![2].stories[0].words, 'Planning by itself', 'a line that says what is left out, without the label the model read in front of it');
   assert.deepEqual(clashes![0].stories, [{ id: 'st-1', version: 1, words: 'A visit without a technician stands at the top' }, { id: 'st-2', version: 1, words: 'An empty day says so' }]);
   assert.match(clashes![0].because, /^“Ledger: hours every night” empties the day that “.*Visits: list of today” shows$/);
   const page = (more: object = {}, mayEdit = true) => storiesPage({ refinement: { ...refinement, clashes, ...more } as Refinement, mayEdit, filter: 'all', reads: true, open: new Set() });
-  assert.match(page(), /2 pairs of stories do not go together[^]*They contradict each other[^]*Keep the visits of the day[^]*Change it like this[^]*Leave both as they are/);
+  assert.match(page(), /3 pairs of stories do not go together[^]*They contradict each other[^]*Keep the visits of the day[^]*Change it like this[^]*Leave both as they are/);
   assert.doesNotMatch(page({}, false), /Change it like this|Leave both/);
   assert.match(page({ clashes: null }), /Nobody checked whether the stories contradict each other/);
   assert.doesNotMatch(page({ clashes: undefined }), /go together|contradict/);
 
   assert.equal((await viewer.call('DELETE', `/${id}/clashes/x-2`)).status, 403);
   const left = await call('DELETE', `/${id}/clashes/x-2`);
-  assert.deepEqual([left.status, left.body.refinement.clashes.length], [200, 1]);
+  assert.deepEqual([left.status, left.body.refinement.clashes.length], [200, 2]);
   assert.equal((await call('DELETE', `/${id}/clashes/x-2`)).status, 404);
   assert.equal((await call('POST', `/${id}/stories/st-2/revise`, { remark: clashes![0].proposal })).status, 202);
   assert.doesNotMatch(storiesPage({ refinement: await rested(id), mayEdit: true, filter: 'all', reads: true, open: new Set() }), /go together/, 'gone once one of the two changed');

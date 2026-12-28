@@ -123,6 +123,7 @@ const unusable: Record<string, string> = {
   installation_suspended: 'Unfold is suspended on the forge. Allow it there again.',
   grant_revoked: 'The account agents use may no longer push to it. Give that account access again on the forge.',
   repository_gone: 'The forge no longer has this repository. Take it off this project and choose another.',
+  excluded: 'The person who installed Unfold keeps agents out of this repository now. Take it off this project and choose another.',
   repository_moved: 'The repository has another name or place on the forge now. Take it off this project and add it again.',
 };
 

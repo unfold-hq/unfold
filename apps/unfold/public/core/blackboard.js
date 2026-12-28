@@ -42,16 +42,57 @@ const verdicts = new Set(['approve', 'request_changes']);
 const listed = value => Array.isArray(value) ? value : null;
 const whole = value => Number.isInteger(value) && value >= 0 ? value : null;
 
+function choices(entry) {
+  const options = (listed(entry?.options) || []).slice(0, 4).map(option => ({ answer: text(option?.answer, 1000), consequence: text(option?.consequence, 2000), advised: option?.advised === true })).filter(option => option.answer);
+  const background = text(entry?.background, 8000);
+  return { ...(options.length > 1 ? { options } : {}), ...(background ? { background } : {}) };
+}
+
+/** What a chosen option sends as the answer: the answer and, below it, what the person was told follows from it. */
+export function optionAnswer(option) {
+  return (option.consequence ? `${option.answer}\n\n${option.consequence}` : option.answer).slice(0, answerLimit);
+}
+
+const askingLimit = 320;
+const shortQuestion = 220;
+
+/**
+ * What a question asks, taken out of the text an agent wrote around it: its last one or two asking sentences without
+ * what stands between brackets. A short text, or one without a sentence that asks, is returned whole.
+ * @param {string} value
+ * @returns {{ ask: string, whole: boolean }}
+ */
+export function askingPart(value) {
+  const written = String(value ?? '').trim();
+  if (written.length <= shortQuestion) return { ask: written, whole: true };
+  const sentences = written.replace(/\s*\([^()]*\)/g, '').split(/(?<=[.!?])\s+|\n+/).map(part => part.trim()).filter(Boolean);
+  const asking = sentences.filter(part => part.endsWith('?')).slice(-2);
+  while (asking.length > 1 && asking.join(' ').length > askingLimit) asking.shift();
+  const ask = asking.join(' ');
+  return ask && ask.length <= askingLimit ? { ask, whole: false } : { ask: written, whole: true };
+}
+
+/**
+ * What people already answered about this change, newest first: on this Work Item, and on the others of its pull
+ * request as Ploeg lists them (`earlierAnswers`). `workItemId` is '' for this Work Item.
+ * @returns {{ workItemId: string, text: string, answer: string, at: string | null }[]}
+ */
+export function earlierAnswers(detail) {
+  const own = detailQuestions(detail).filter(entry => entry.to === 'person' && entry.answer && entry.answeredBy === 'person').map(entry => ({ workItemId: '', text: entry.text, answer: entry.answer, at: null }));
+  const others = (listed(detail?.earlierAnswers) || []).map(entry => ({ workItemId: text(entry?.workItemId, 32), text: text(entry?.text, 4096), answer: text(entry?.answer, 4096), at: text(entry?.answeredAt, 64) || null })).filter(entry => entry.workItemId && entry.text && entry.answer);
+  return [...own.reverse(), ...others.reverse()];
+}
+
 /**
  * The questions of a Work Item detail (Ploeg ADR-0121 `questions`), oldest first, each with a known recipient and
  * text. An older ploegd sends none, and an entry Unfold cannot read is left out.
- * @returns {{ id: string, runId: string, shiftId: string | null, role: string, round: number | null, to: string, text: string, answer: string | null, answeredBy: string | null, waitingForPerson: boolean }[]}
+ * @returns {{ id: string, runId: string, shiftId: string | null, role: string, round: number | null, to: string, text: string, answer: string | null, answeredBy: string | null, waitingForPerson: boolean, options?: { answer: string, consequence: string, advised: boolean }[], background?: string }[]}
  */
 export function detailQuestions(detail) {
   return (listed(detail?.questions) || []).map(entry => ({
     id: text(entry?.id, 128), runId: text(entry?.runId, 32), shiftId: text(entry?.shiftId, 32) || null, role: text(entry?.role, 100), round: whole(entry?.round),
     to: typeof entry?.to === 'string' && Object.hasOwn(questionRecipients, entry.to) ? entry.to : '', text: text(entry?.text, 4096),
-    answer: text(entry?.answer, 4096) || null, answeredBy: text(entry?.answeredBy, 256) || null, waitingForPerson: entry?.waitingForPerson === true,
+    answer: text(entry?.answer, 4096) || null, answeredBy: text(entry?.answeredBy, 256) || null, waitingForPerson: entry?.waitingForPerson === true, ...choices(entry),
   })).filter(entry => entry.id && entry.to && entry.text);
 }
 
@@ -93,7 +134,7 @@ const asksNothing = new Set(['clone_failed', 'agent_failed', 'repository_refused
  * request merged. `reason` is the detail's `detailReason`.
  * @param {object | null | undefined} detail
  * @param {{ code?: string, variant?: string | null, headline?: string | null, run?: { id: string, role?: string, round?: number | null, text?: string } | null } | null} reason
- * @returns {{ id: string, text: string, typed: boolean, runId: string, role: string, round: number | null, at: string | null, beforeStart?: 'ask' | 'too_big' } | null}
+ * @returns {{ id: string, text: string, typed: boolean, runId: string, role: string, round: number | null, at: string | null, beforeStart?: 'ask' | 'too_big', options?: { answer: string, consequence: string, advised: boolean }[], background?: string } | null}
  */
 export function waitingQuestion(detail, reason) {
   const item = detail?.item;
@@ -103,7 +144,7 @@ export function waitingQuestion(detail, reason) {
   const runs = detail.runs || [];
   const when = runId => { const run = runs.find(entry => String(entry.id) === String(runId)); return run?.finishedAt || run?.startedAt || null; };
   const waiting = detailQuestions(detail).find(entry => entry.to === 'person' && entry.waitingForPerson);
-  if (waiting) return { id: waiting.id, text: waiting.text, typed: true, runId: waiting.runId, role: waiting.role, round: waiting.round, at: when(waiting.runId) };
+  if (waiting) return { id: waiting.id, text: waiting.text, typed: true, runId: waiting.runId, role: waiting.role, round: waiting.round, at: when(waiting.runId), ...choices(waiting) };
   if (reason?.code === 'person_question') {
     if (answeredNotResumed(detail).length) return null;
     const headline = text(reason.headline, 4096);
@@ -268,7 +309,7 @@ export function answeredBy(detail, run) {
  */
 export function waitingQuestions(detail) {
   if (detail?.item?.state !== 'needs_human') return [];
-  return detailQuestions(detail).filter(entry => entry.to === 'person' && entry.waitingForPerson).map(entry => ({ id: entry.id, text: entry.text, typed: true, runId: entry.runId, role: entry.role, round: entry.round, at: null }));
+  return detailQuestions(detail).filter(entry => entry.to === 'person' && entry.waitingForPerson).map(entry => ({ id: entry.id, text: entry.text, typed: true, runId: entry.runId, role: entry.role, round: entry.round, at: null, ...choices(entry) }));
 }
 
 /**

@@ -118,7 +118,7 @@ export const guideGroups = [
       answer: 'Choose **Answer** and type what the agent needs to know. The work continues with your answer.',
       steps: [
         { page: 'now', target: ['[id^="now-answer-"]'], text: 'An agent that misses information stops and asks you. Its question is on **Now** with an **Answer** button.', none: 'Is it not there? Then no agent has a question for you.' },
-        { page: anyWorkItem, target: ['[data-action="work-answer-open"]', '#work-decision'], text: 'Read the question and choose **Answer**. Before you send it, you see where the work continues and what that may cost.' },
+        { page: anyWorkItem, target: ['#work-question', '#work-decision'], text: 'Read the question. Choose one of the answers, or write your own. Below it you see where the work continues and what that may cost.' },
       ] },
     { id: 'review', title: 'review a pull request', keywords: 'merge approve accept send back change request code check beoordelen goedkeuren samenvoegen terugsturen controleren', when: acts,
       answer: 'Read the change in the pull request. Do you agree? Merge it as you always do. Is something missing? Choose **Send back** and the agents continue on the same pull request.',

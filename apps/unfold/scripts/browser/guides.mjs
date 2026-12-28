@@ -75,8 +75,7 @@ export async function run({ page, app, assert, screenshot }) {
   await screenshot('help-work-item');
   await help.locator('#help-answer').getByRole('button', { name: 'Answer', exact: true }).click();
   await help.waitFor({ state: 'hidden' });
-  await page.locator('#work-answer-text-0').waitFor();
-  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'work-answer-inline', 'Answer leads to the field below the question');
 
   await goTo('tasks');
   await page.locator('.tasks-list-card').waitFor();
