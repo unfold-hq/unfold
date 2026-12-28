@@ -43,7 +43,7 @@ After that, [make a project](../../apps/unfold/docs/browser-ui.md#projects) in U
 
 ### Who pushes, and with what
 
-An agent never gets the token of that account. For each Run, Ploeg uses it to mint a project access token for the one repository of that Run: a writer gets the Developer role, a reader may only read. GitLab shows a temporary bot named `ploeg-run-…` on the commits and the merge request, and the commits name the person the work is for. The token stops when the Run settles, when a crashed Run loses its Lease, and in any case within 48 hours. The Developer role cannot change protected branches, CI variables, members or webhooks.
+An agent never gets the token of that account. For each Run, Ploeg uses it to mint a project access token for the one repository of that Run: a writer gets the Developer role, a reader may only read. GitLab shows a temporary bot named `ploeg-run-…` on the commits and the merge request, and the commits name the person the work is for. The token stops when the Run settles, when a crashed Run loses its Lease, and by itself within 48 hours if Ploeg could not end it. The Developer role cannot change protected branches, CI variables, members or webhooks.
 
 ### Keep a repository out
 
