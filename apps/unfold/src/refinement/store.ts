@@ -33,6 +33,11 @@ export class RefinementStore {
 
   working(): Refinement[] { return (this.db.prepare("SELECT body FROM refinements WHERE json_type(body,'$.work')='object'").all() as Row[]).map(row => JSON.parse(row.body) as Refinement); }
 
+  /** The Refinements that hold text from the knowledge source of which the end date passed. */
+  overdue(now: string): Refinement[] {
+    return (this.db.prepare("SELECT body FROM refinements WHERE EXISTS (SELECT 1 FROM json_each(body,'$.materials') m WHERE json_extract(m.value,'$.source.until')<=? AND json_extract(m.value,'$.source.ended') IS NULL)").all(now) as Row[]).map(row => JSON.parse(row.body) as Refinement);
+  }
+
   get(id: string): Refinement | undefined {
     const row = this.db.prepare('SELECT body FROM refinements WHERE id=?').get(id) as Row | undefined;
     return row && JSON.parse(row.body) as Refinement;

@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { createHash, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { PloegError, PloegOperatorRefusal, type PloegConnections } from './ploeg.ts';
@@ -57,6 +58,8 @@ type Steps = {
   optedIn(step: StepId): void;
   unproven?(): ShownRefusal | null;
 };
+const newAccountPauses = [1_000, 2_000, 4_000, 8_000];
+
 type Repositories = {
   admitRegistration(user: User, url: string): void;
   register(user: User, input: { url: string; baseBranch: string; integrationAccount?: string }, registration: PloegRegistration): PublicRepository;
@@ -70,7 +73,7 @@ type EntityFact = { action: 'create' | 'update' | 'delete'; type: string; uid: s
 export type ForgeOptions = {
   db: DatabaseSync; store: StateStore; ploeg: PloegCalls; steps: Steps; repositories: Repositories;
   usedBy: (repositoryId: string) => string[]; audit: (user: User, fact: EntityFact) => void;
-  pinned: string; plan: PloegSteps; now?: () => Date;
+  pinned: string; plan: PloegSteps; now?: () => Date; pause?: (ms: number) => Promise<unknown>;
 };
 type Options = ForgeOptions & { baseUrl: string | undefined };
 /**
@@ -391,10 +394,23 @@ export class ForgeConnections {
     return { ...done, repository: stored };
   }
 
-  /** Whether Ploeg finds, looking again now, that it can give each agent access through this connection: it last looked when the account behind it may not have had a repository yet. */
+  /**
+   * Whether Ploeg finds, looking again now, that it can give each agent access through this connection: it last looked
+   * when the account behind it may not have had a repository yet. A forge shows a new account its one repository a
+   * moment after it was let in, so for an account of one repository Unfold keeps looking for a while.
+   */
   private async reachesNow(user: User, connection: string): Promise<boolean> {
-    const looked = await this.call(user, `forge-connections/${encodeURIComponent(connection)}/probe`, {}, true).catch(() => ({}));
-    return forgeConnection(object(object(looked).connection)).canMint === true;
+    const look = async () => {
+      const looked = await this.call(user, `forge-connections/${encodeURIComponent(connection)}/probe`, {}, true).catch(() => ({}));
+      return forgeConnection(object(object(looked).connection)).canMint === true;
+    };
+    if (await look()) return true;
+    if (!this.accounts().find(entry => entry.connection === connection)?.repository) return false;
+    for (const ms of newAccountPauses) {
+      await (this.options.pause ?? delay)(ms);
+      if (await look()) return true;
+    }
+    return false;
   }
 
   private async attempt(user: User, path: string, body: Record<string, unknown>, dryRun: boolean): Promise<TargetOutcome> {
@@ -473,7 +489,13 @@ export class ForgeConnections {
     try {
       const held = this.items((await this.call(user, 'targets')).targets, 1_000).find(entry => entry.key === target && entry.source === 'runtime');
       if (!held) throw new PloegOperatorRefusal(404, 'unknown_target', 'Ploeg no longer lists this repository.', {});
-      if (held.connection !== connection) await this.options.ploeg.operatorCall(user, `targets/${encodeURIComponent(target)}`, { method: 'PUT', body: { connection }, slow: true, ifMatch: `"${Number(held.revision)}"` });
+      if (held.connection !== connection) {
+        const move = () => this.options.ploeg.operatorCall(user, `targets/${encodeURIComponent(target)}`, { method: 'PUT', body: { connection }, slow: true, ifMatch: `"${Number(held.revision)}"` });
+        await move().catch(async (error: unknown) => {
+          if (!(error instanceof PloegOperatorRefusal) || error.code !== 'capability_missing' || !await this.reachesNow(user, connection)) throw error;
+          return move();
+        });
+      }
     } catch (error) { return this.refuse(user, this.forge.register, error, this.forge.targetWords, { status: 422, code: 'target_refused' }); }
     this.options.repositories.reachThrough(user, id, connection, this.accountFor(connection));
     return true;

@@ -70,6 +70,7 @@ The [configuration reference](configuration.md) lists every configuration key an
 | `LITELLM_ADMIN_URL` | Gateway root the Status page checks for liveness; defaults to inference URL with trailing `/v1` removed |
 | `LITELLM_MASTER_KEY` | Not used: Ploeg holds the gateway management credential and Unfold discards this value under managed execution. Leave it unset |
 | The variable `ploeg.tokenEnv` names | Unfold's Ploeg operator consumer token, the same one registered in Ploeg's `PLOEG_OPERATOR_CONSUMERS`; never listed in `agentEnvironment` |
+| The variable `knowledge.personTokens.clientSecretEnv` names | The same for the [knowledge source of Refine](refine-a-prototype.md#take-along-what-was-decided-with-the-client); may be the same variable |
 | The variable `ploeg.personTokens.clientSecretEnv` names | The secret of the confidential client Unfold exchanges sign-in tokens with ([Proving people to Ploeg](#proving-people-to-ploeg)); never listed in `agentEnvironment` |
 | `UNFOLD_INSIGHT_EVENTS` | `on` (default) records product events from the browser; `off` stores none, and the browser posts none |
 | `UNFOLD_INSIGHT_EXPORT` | Product-event sink: `off` (default), `faro` or `otlp` |

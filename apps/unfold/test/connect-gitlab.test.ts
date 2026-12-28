@@ -545,7 +545,7 @@ test('an approval connects only groups GitLab makes a service account in: owned,
 type Held = { id: string; group?: string; repository?: string; state: string };
 type Target = { key: string; repository: string; connection: string; revision: number; source: string };
 
-async function approving(t: TestContext, options: { refuse?: (reach: string) => string; held?: Held[]; targets?: Target[]; refuseMove?: string } = {}) {
+async function approving(t: TestContext, options: { refuse?: (reach: string) => string; held?: Held[]; targets?: Target[]; refuseMove?: string; looksUntilReached?: number } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'unfold-gitlab-'));
   const store = new Store(join(directory, 'gitlab.sqlite'));
   ensureIntegrationSchema(store.db, '2026-11-19T10:00:00.000Z');
@@ -554,6 +554,8 @@ async function approving(t: TestContext, options: { refuse?: (reach: string) => 
   const sent: Record<string, unknown>[] = [];
   const repaired: unknown[] = [];
   const moved: unknown[] = [];
+  const looks: string[] = [];
+  const pauses: number[] = [];
   const made: Held[] = [];
   const through = new Map((options.targets ?? []).map(({ key, connection }) => [key, connection]));
   const connectionOf = (id: string, state = 'active') => ({ id, kind: 'gitlab', instance: 'gitlab', method: 'gitlab_service_account', account: { login: id.replace('gitlab', 'unfold') }, source: 'runtime', state, canMint: true });
@@ -568,9 +570,14 @@ async function approving(t: TestContext, options: { refuse?: (reach: string) => 
         if (path === 'connection-flows') { repaired.push(object(call?.body).connection); return { flow: { id: 'flow-1', method: 'gitlab_service_account', state: flowState }, next: {} }; }
         if (path === 'targets' && options.targets) return { targets: options.targets };
         if (path.startsWith('targets/') && call?.method === 'PUT') {
+          if (looks.length < (options.looksUntilReached ?? 0)) throw new PloegOperatorRefusal(422, 'capability_missing', 'refused', {});
           if (options.refuseMove) throw new PloegOperatorRefusal(412, options.refuseMove, 'refused', {});
           moved.push([path, call.body, call.ifMatch]);
           return { target: {} };
+        }
+        if (path.endsWith('/probe')) {
+          looks.push(path);
+          return { connection: { ...connectionOf(path.split('/')[1]), canMint: looks.length >= (options.looksUntilReached ?? 0) } };
         }
         if (path !== 'connection-flows/complete') throw new PloegOperatorRefusal(404, 'not_found', 'not found', {});
         sent.push(call?.body as Record<string, unknown>);
@@ -587,10 +594,11 @@ async function approving(t: TestContext, options: { refuse?: (reach: string) => 
     steps: { manages: user => user.role === 'admin', offers: () => true, connects: () => true, admit: async () => undefined, available: async () => ({ served: true }), notOptedIn: () => undefined, optedIn: () => undefined },
     repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, reachThrough: (_user, id, connection) => { through.set(id, connection); }, repositories: () => (options.targets ?? []).map(({ key, repository }) => ({ id: key, key: `gitlab.example.com/${repository}`, tenant: 'default', name: repository, provider: 'gitlab', url: `https://gitlab.example.com/${repository}`, baseBranch: 'main', source: 'stored', ploeg: { target: key, connection: through.get(key)! } })) as never },
     usedBy: () => [], audit: () => undefined, pinned: '0.2.0-rc.240', plan: ploegSteps,
+    pause: async ms => { pauses.push(ms); },
     gitlabUrl: 'https://gitlab.example.com', application: { name: 'GitLab', origin: fake.base, clientId: 'application-id-1234', scope: 'api' },
     fetch: ((input: string, init?: RequestInit) => fetch(input.replace('https://gitlab.example.com', fake.base), init)) as typeof fetch,
   });
-  return { gitlab, fake, sent, repaired, moved, through, store, admin: { id: 'admin-1', name: 'Admin', role: 'admin' as const } };
+  return { gitlab, fake, sent, repaired, moved, looks, pauses, through, store, admin: { id: 'admin-1', name: 'Admin', role: 'admin' as const } };
 }
 
 test('a group on gitlab.com is connected through the application of Unfold itself, and at another GitLab through the configured one', () => {
@@ -731,6 +739,28 @@ test('a repository agents reach through a group moves to its own account and kee
   assert.deepEqual(moved, [['targets/acme-shop', { connection: 'gitlab-acme-shop' }, '"4"']]);
   assert.equal(through.get('acme-shop'), 'gitlab-acme-shop');
   assert.equal((await gitlab.connectRepository(admin, id, { repository: 'acme/shop' })).moved, false);
+});
+
+test('a repository moves to its new account although GitLab lets that account in a moment later', async t => {
+  const { gitlab, fake, looks, pauses, moved, through, admin } = await approving(t, { held: [{ id: 'gitlab-acme', group: 'acme', state: 'active' }], targets: [shopTarget], looksUntilReached: 3 });
+  const id = await approvedFor(gitlab, fake, admin, []);
+  assert.equal((await gitlab.connectRepository(admin, id, { repository: 'acme/shop' })).moved, true);
+  assert.deepEqual(looks, Array(3).fill('forge-connections/gitlab-acme-shop/probe'));
+  assert.deepEqual(pauses, [1_000, 2_000]);
+  assert.equal(moved.length, 1);
+  assert.equal(through.get('acme-shop'), 'gitlab-acme-shop');
+});
+
+test('an account GitLab never lets in is refused after a while, and the repository stays where it is', async t => {
+  const { gitlab, fake, pauses, moved, through, admin } = await approving(t, { held: [{ id: 'gitlab-acme', group: 'acme', state: 'active' }], targets: [shopTarget], looksUntilReached: 100 });
+  fake.projects = [{ path_with_namespace: 'acme/shop' }];
+  const id = await approvedFor(gitlab, fake, admin, []);
+  await assert.rejects(gitlab.connectRepository(admin, id, { repository: 'acme/shop' }), /cannot give each agent its own GitLab access/);
+  assert.equal(pauses.length, 4);
+  const given = await gitlab.approval(admin, id);
+  assert.deepEqual(given.state === 'approved' && given.repositories, [{ path: 'acme/shop', own: false, shared: true }], 'the repository can be chosen again');
+  assert.deepEqual(moved, []);
+  assert.equal(through.get('acme-shop'), 'gitlab-acme');
 });
 
 test('a move Ploeg refuses leaves the repository where it is, and another try only moves it', async t => {

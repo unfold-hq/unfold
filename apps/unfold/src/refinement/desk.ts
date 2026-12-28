@@ -13,12 +13,14 @@ import { blankStory, Refiner, alreadyAsks, together, type AnswerFound, type Prog
 import { sheetOf, unsettled } from './sheet.ts';
 import type { RefinementStore } from './store.ts';
 import { sizeOf, tookBefore, type TimedKind } from './times.ts';
-import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Epic, type Material, type MaterialOrigin, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type SetAside, type Story, type StorySheet, type TimedReader, type Wish } from './types.ts';
+import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Epic, type Evidence, type Fact, type Material, type MaterialOrigin, type MaterialSource, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type SetAside, type Story, type StorySheet, type TimedReader, type Wish } from './types.ts';
 
 /** Who reaches and edits which Tenant's Refinements, and what a Client Project says that every question to the model starts with. `projectText` gives that text for work that goes on after a restart, when nobody asks. */
 export type RefinementReach = { reachedTenants(user: User): string[]; mayEdit(user: User, tenant: string): boolean; project(user: User, id: string): { tenant: string; name: string; text: string }; projectText(id: string): string };
-/** A model that reads material here, under the name people choose it by. */
-export type ReadingModel = Reader & Omit<RefinerSettings, 'name'> & { model: Pick<StructuredModel, 'ask' | 'model'> };
+/** A model that reads material here, under the name people choose it by. `knowledge` says that it may read what comes from the knowledge source. */
+export type ReadingModel = Reader & Omit<RefinerSettings, 'name'> & { knowledge?: boolean; model: Pick<StructuredModel, 'ask' | 'model'> };
+/** One thing taken from the knowledge source, as the text the model reads. */
+export type KnownText = { path: string; text: string; source: MaterialSource };
 type Run = { by: string; project: string; restarts?: number };
 export type RefinementDeskOptions = { store: RefinementStore; reach: RefinementReach; readers?: ReadingModel[]; secrets?: readonly string[]; now?: () => string };
 
@@ -90,6 +92,7 @@ function runOf(refinement: Refinement): RefinementRun {
 }
 
 /** A zip that brings mostly files already here is a newer version and replaces them. Of any other zip, a file whose path is taken goes in a folder of its own, so that two projects do not overwrite each other. */
+const hourMs = 3_600_000;
 const trailLength = 6;
 const trailOf = ({ latest, trail = [] }: RefinementWork, next?: string) => next === undefined || !latest || latest === next ? trail : [...trail.filter(entry => entry !== latest && entry !== next), latest].slice(-trailLength);
 const keptOf = ({ kind, done }: RefinementWork) => kind === 'read' && done ? { kept: done } : {};
@@ -211,6 +214,13 @@ function approvedBefore(story: Story): Pick<Story, 'lastApproved'> {
 }
 const undecided = ({ lastApproved: _, heldBy: __, leftOutBy: ___, ...story }: Story): Story => ({ ...story, outdated: story.outdated && story.written });
 
+/** The Refinement with every place found in these files as `change` makes it, wherever it stands. */
+function withEvidence(refinement: Refinement, paths: ReadonlySet<string>, change: (place: Evidence) => Evidence): Refinement {
+  return JSON.parse(JSON.stringify(refinement), (key, value) => key === 'evidence' && Array.isArray(value) ? value.map((place: Evidence) => paths.has(place.path) ? change(place) : place) : value) as Refinement;
+}
+/** What the context said without the points that only these files made. */
+const factsBeside = (facts: Fact[], paths: ReadonlySet<string>): Fact[] => facts.filter(({ evidence }) => !evidence.length || evidence.some(({ path }) => !paths.has(path)));
+
 /**
  * Refining a prototype: material goes in, a model reads it and asks what is missing, a person answers, the model writes
  * Epics and Stories, and a person changes, approves or leaves out each one. What a person decided is never overwritten
@@ -224,18 +234,21 @@ export class RefinementDesk {
   private readonly secrets: readonly string[];
   private readonly now: () => string;
   private closing = false;
+  private lapsing: NodeJS.Timeout | undefined;
   private readonly running = new Map<string, { stop: AbortController; done: Promise<void> }>();
 
   constructor({ store, reach, readers = [], secrets = [], now = () => new Date().toISOString() }: RefinementDeskOptions) {
     this.store = store; this.reach = reach; this.models = readers; this.secrets = secrets; this.now = now;
   }
 
-  /** Goes on with the reading and writing that a restart cut off. Work that was cut off too often, or that cannot go on, ends with a message instead. */
+  /** Starts taking away what is past its end date, and goes on with the reading and writing that a restart cut off. Work that was cut off too often, or that cannot go on, ends with a message instead. */
   resume(): void {
+    this.lapse();
+    this.lapsing = setInterval(() => this.lapse(), hourMs).unref();
     for (const left of this.store.working()) {
       const work = left.work!;
       const restarts = (work.restarts ?? 0) + 1;
-      const idle = { ...left, work: null };
+      const idle = this.lapsed({ ...left, work: null });
       try {
         if (restarts > mostRestarts || work.kind === 'revise' || work.kind === 'wish') throw new Error('stays stopped');
         const run: Run = { by: left.updatedBy, project: left.projectId ? this.reach.projectText(left.projectId) : '', restarts };
@@ -267,7 +280,33 @@ export class RefinementDesk {
   private found(user: User, id: string): Refinement {
     const refinement = this.store.get(id);
     if (!refinement || !this.reach.reachedTenants(user).includes(refinement.tenant)) throw new TaskError(404, 'refinement_not_found', 'There is no such refinement, or it is outside what your account may see.');
-    return refinement;
+    return this.lapsed(refinement);
+  }
+
+  /** Takes away the text from the knowledge source of which the end date passed, with the quotes from it and the points only it made. While the model works it waits. */
+  private lapsed(refinement: Refinement): Refinement {
+    const now = this.now(), { id } = refinement;
+    const gone = refinement.work ? [] : refinement.materials.filter(({ source }) => source && !source.ended && source.until <= now);
+    if (!gone.length) return refinement;
+    const paths = new Set(gone.map(({ path }) => path));
+    for (const path of paths) this.store.removeFile(id, path);
+    this.store.dropPieces(id);
+    const next = withEvidence({ ...refinement, facts: factsBeside(refinement.facts, paths) }, paths, ({ path }) => ({ path, quote: '' }));
+    const ended = { ...next, materials: next.materials.map(material => material.source && paths.has(material.path) ? { ...material, bytes: 0, source: { ...material.source, ended: true as const } } : material) };
+    this.store.save(ended);
+    return ended;
+  }
+
+  /** Takes away all text from the knowledge source that is past its end date, also in what nobody opens. */
+  lapse(): void { for (const refinement of this.store.overdue(this.now())) this.lapsed(refinement); }
+
+  /** Takes a file from the knowledge source out for good: what pointed at it names only the source from then on. */
+  private forgotten(refinement: Refinement, gone: Material[]): Refinement {
+    const names = new Map(gone.flatMap(({ path, source }) => source ? [[path, source.name] as const] : []));
+    if (!names.size) return refinement;
+    const paths = new Set(names.keys());
+    this.store.dropPieces(refinement.id);
+    return withEvidence({ ...refinement, facts: factsBeside(refinement.facts, paths) }, paths, ({ path }) => ({ path: names.get(path)!, quote: '' }));
   }
 
   private editable(user: User, id: string, { idle = false } = {}): Refinement {
@@ -382,7 +421,28 @@ export class RefinementDesk {
     const from: MaterialOrigin = oneOf(origin || likelyOrigin(name), ['prototype', 'context'] as const, 'Origin');
     const { files: unpacked, skipped } = unpackMaterial(name, from, await read());
     const refinement = this.editable(user, id, { idle: true });
-    const files = besideOthers(unpacked, name, refinement.materials);
+    return this.keepFiles(user, refinement, besideOthers(unpacked, name, refinement.materials), skipped);
+  }
+
+  /** Keeps what somebody took from the knowledge source as files of the context. The same thing taken again replaces the older text. */
+  addKnown(user: User, id: string, found: KnownText[]): Refinement {
+    const refinement = this.editable(user, id, { idle: true });
+    const again = new Set(found.map(({ source }) => source.id));
+    const older = refinement.materials.filter(({ source }) => source && again.has(source.id));
+    const others = refinement.materials.filter(material => !older.includes(material));
+    const taken = new Set(others.map(({ path }) => path));
+    const files = found.map(({ path, text, source }) => {
+      const free = [path, ...Array.from({ length: found.length + others.length }, (_, index) => path.replace(/(\.[a-z]+)$/, ` ${index + 2}$1`))].find(entry => !taken.has(entry))!;
+      taken.add(free);
+      return { path: free, origin: 'context' as const, kind: 'text' as const, mediaType: 'text/markdown', content: Buffer.from(text), source };
+    });
+    for (const { path } of older) this.store.removeFile(id, path);
+    const used = new Set(files.map(({ path }) => path));
+    return this.keepFiles(user, { ...this.forgotten(refinement, older.filter(({ path }) => !used.has(path))), materials: others }, files);
+  }
+
+  private keepFiles(user: User, refinement: Refinement, files: (ReadyFile & Pick<Material, 'source'>)[], skipped: Refinement['skipped'] = []): Refinement {
+    const { id } = refinement;
     const materials = new Map(refinement.materials.map(material => [material.path, material]));
     const refused = [...skipped];
     let total = refinement.materials.reduce((sum, material) => sum + material.bytes, 0);
@@ -393,7 +453,7 @@ export class RefinementDesk {
       if (!before && materials.size >= materialLimits.files) { refused.push({ path: file.path, why: `Unfold keeps at most ${materialLimits.files.toLocaleString('en-US')} files.` }); continue; }
       if (total - (before?.bytes ?? 0) + file.content.length > materialLimits.total) { refused.push({ path: file.path, why: 'No room left: the files are at most 48 MiB together.' }); continue; }
       total += file.content.length - (before?.bytes ?? 0);
-      materials.set(file.path, { path: file.path, origin: file.origin, kind: file.kind, mediaType: file.mediaType, bytes: file.content.length, sha256: createHash('sha256').update(file.content).digest('hex'), addedBy: user.name, addedAt: at });
+      materials.set(file.path, { path: file.path, origin: file.origin, kind: file.kind, mediaType: file.mediaType, bytes: file.content.length, sha256: createHash('sha256').update(file.content).digest('hex'), addedBy: user.name, addedAt: at, ...(file.source ? { source: file.source } : {}) });
       kept.push(file);
     }
     for (const file of kept) this.store.putFile(id, file.path, file.content);
@@ -420,6 +480,7 @@ export class RefinementDesk {
   file(user: User, id: string, path: string): { path: string; kind: string; mediaType: string; content: Buffer } {
     const refinement = this.found(user, id);
     const material = refinement.materials.find(entry => entry.path === path);
+    if (material?.source?.ended) throw new TaskError(410, 'refinement_file_ended', `The text was removed on its end date. Take it along from ${material.source.name} again to read it here.`);
     const content = material && this.store.content(id, path);
     if (!material || !content) throw new TaskError(404, 'refinement_file_not_found', 'This file is not in the material.');
     return { path, kind: material.kind, mediaType: material.mediaType, content };
@@ -427,14 +488,21 @@ export class RefinementDesk {
 
   removeFile(user: User, id: string, path: string): Refinement {
     const refinement = this.editable(user, id, { idle: true });
-    if (!refinement.materials.some(material => material.path === path)) throw new TaskError(404, 'refinement_file_not_found', 'This file is not in the material.');
+    const gone = refinement.materials.filter(material => material.path === path);
+    if (!gone.length) throw new TaskError(404, 'refinement_file_not_found', 'This file is not in the material.');
     this.store.removeFile(id, path);
-    return this.saved({ ...refinement, materials: refinement.materials.filter(material => material.path !== path) }, user.name);
+    return this.saved({ ...this.forgotten(refinement, gone), materials: refinement.materials.filter(material => material.path !== path) }, user.name);
+  }
+
+  private cleared(reader: ReadingModel, { materials }: Pick<Refinement, 'materials'>): void {
+    const source = reader.knowledge ? undefined : materials.find(material => material.source)?.source;
+    if (source) conflict('refiner_not_cleared', `${reader.name} may not read what comes from ${source.name}. Choose another model, or take those files out.`);
   }
 
   /** Has the model do a piece of work after the request. `timed` says that this is all of it, from nothing, so that the time it takes tells how long the next one will. */
   private start(reader: ReadingModel, refinement: Refinement, by: string, job: Pick<RefinementWork, 'kind' | 'of' | 'step'> & { storyId?: string; typed?: string; timed?: TimedKind }, run: (refiner: Refiner, progress: Progress, signal: AbortSignal, current: Refinement) => Promise<void>, restarts = 0): Refinement {
     const { id } = refinement, { typed = '', timed, ...work } = job;
+    this.cleared(reader, refinement);
     const started = this.saved({ ...refinement, failure: null, reader: reader.name, model: reader.model.model, work: { startedAt: this.now(), done: 0, latest: '', storyId: '', ...(restarts ? { restarts } : {}), ...work } }, by);
     const stop = new AbortController();
     const used = (use: ModelUse) => this.update(id, current => ({ ...current, use: { ...current.use, calls: current.use.calls + 1, inputTokens: current.use.inputTokens + use.inputTokens, outputTokens: current.use.outputTokens + use.outputTokens } }));
@@ -487,7 +555,7 @@ export class RefinementDesk {
   }
 
   /** Stops all model work when Unfold goes down, and leaves it marked as working for `resume` at the next start. */
-  close(): void { this.closing = true; for (const { stop } of this.running.values()) stop.abort(); }
+  close(): void { this.closing = true; clearInterval(this.lapsing); for (const { stop } of this.running.values()) stop.abort(); }
 
   private projectText(user: User, refinement: Refinement): string {
     if (!refinement.projectId) return '';
@@ -498,7 +566,8 @@ export class RefinementDesk {
   again(user: User, id: string, input: Record<string, unknown>): Refinement {
     const refinement = this.editable(user, id);
     const reader = this.chosen(line(input.reader, 'Model', nameLimit));
-    if (!refinement.materials.length) conflict('refinement_empty', 'Drop the prototype in first.');
+    if (!refinement.materials.some(({ source }) => !source?.ended)) conflict('refinement_empty', 'Drop the prototype in first.');
+    this.cleared(reader, refinement);
     const { projectId, name, client, brief, language, languageFrom, materials, skipped } = refinement;
     const copy = { ...this.create(user, { tenant: refinement.tenant, projectId, name, client, brief, language }), materials, skipped, ...(languageFrom ? { languageFrom } : {}), sameAs: refinement.sameAs || id };
     this.store.save(copy);
@@ -511,7 +580,7 @@ export class RefinementDesk {
     const refinement = this.editable(user, id, { idle: true });
     if (input.reader === undefined && !refinement.reader && this.models.length > 1) invalid('Choose which model reads it. The material goes there.');
     const reader = input.reader === undefined ? this.readerOf(refinement) : this.chosen(line(input.reader, 'Model', nameLimit));
-    if (!refinement.materials.length) conflict('refinement_empty', 'Drop the prototype in first.');
+    if (!refinement.materials.some(({ source }) => !source?.ended)) conflict('refinement_empty', 'Drop the prototype in first.');
     if (refinement.stories.some(story => story.state === 'approved')) conflict('refinement_approved', 'Some Stories are approved already. Take their approval off before everything is read again.');
     return this.followed(user, this.reading(reader, refinement, { by: user.name, project: this.projectText(user, refinement) }), 'read');
   }
