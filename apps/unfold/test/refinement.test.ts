@@ -826,6 +826,22 @@ test('a button or step of the prototype that no Story holds is added, and one wi
   assert.deepEqual([(await rested(id)).combed, (await rested(id)).unread.length], ['all', 1]);
 });
 
+test('files of the prototype in which the model found no step are asked about once more, on their own', async t => {
+  const { model, operator: { call, drop, rested } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  const buttons = ['Copy last week', 'Plan the route', 'Count the stock'], inCode = (text: string) => buttons.filter(words => text.includes(`>${words}<`));
+  await drop(id, 'planner.zip', zipOf({ ...planner, ...Object.fromEntries(buttons.map((words, index) => [`planner/src/pages/Page${index}.tsx`, `<button onClick={act}>${words}</button>`])) }));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  model.answers.combing = ({ text }) => ({ steps: inCode(text).slice(0, 1).map(quote => ({ what: `Planner: ${quote}`, quote, story: 'none', words: '' })) });
+  model.answers.lacking = () => ({ steps: [] });
+  await call('POST', `/${id}/write`, {});
+  const { essence, failure, combed } = await rested(id);
+  assert.deepEqual([failure, combed], [null, 'all']);
+  assert.deepEqual(model.asked.filter(({ name }) => name === 'combing').map(({ text }) => inCode(text)), [buttons, buttons.slice(1)], 'once more and no third time');
+  assert.deepEqual(essence!.steps!.map(({ what }) => what), ['Planner: Copy last week', 'Planner: Plan the route']);
+});
+
 test('a rewritten Story keeps the points and answers it held, unless a remark took them out', async t => {
   const { model, operator: { call, rested }, id } = await written(t);
   const text = (title: string, covers: string[] = [], assumes: string[] = []) => ({ title, role: 'planner', want: 'to see every visit of today', soThat: '', value: { outcome: '', basis: 'assumed' }, kind: 'crud', worth: 'must', clarity: 'clear', size: 'normal', acceptance: ['The list shows today'], outOfScope: [], systems: [], evidence: [], covers, assumes, dependsOn: [] });

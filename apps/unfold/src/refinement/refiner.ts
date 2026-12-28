@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { alike, asideExactly, asideOf, corePoints, gaps, takesScreen, pointsToDeliver, putBack, quotePlace, shownByPrototype, within } from '../../public/core/refine-scope.js';
 import { foreignTo, proseIn, spotsIn, type Spot } from './letters.ts';
 import { unsettled } from './sheet.ts';
-import { partChars as stepChars, stepParts } from './steps.ts';
+import { inStepParts, partChars as stepChars, stepParts, type StepPart, type StepPiece } from './steps.ts';
 import { isWrongAddress, pagePaths } from './pages.ts';
 import { pdfText } from './pdf.ts';
 import { wrongWords } from './words.ts';
@@ -1184,7 +1184,7 @@ export class Refiner {
   }
 
   /**
-   * Goes through the code of the prototype for what a person can do and what happens then, and finds the steps no written Story holds. A Story holds a step only with words that stand in it.
+   * Goes through the code of the prototype for what a person can do and what happens then, and finds the steps no written Story holds. A Story holds a step only with words that stand in it. A model may stop before the end of a long part, so files that gave no step are asked about once more, on their own.
    * What seems to be missing is looked at once more next to all Stories, because it often stands there in other words. A step that gets no answer then counts as missing, so that a person sees it.
    */
   async combed(refinement: Refinement, files: SourceFile[], progress: Progress, signal?: AbortSignal): Promise<Combed> {
@@ -1192,26 +1192,34 @@ export class Refiner {
     if (!stories.length || !parts.length) return { steps: [], unfilled: [], unseen: beyond };
     const sources = new Sources(files), { essence } = refinement;
     const scope = [essence ? essenceText(essence) : '', heldText(refinement.stories), answersText(refinement.questions), `The Stories:\n${storiesText(stories)}`].filter(Boolean).join('\n\n').slice(0, Math.max(stepChars, this.settings.readChars - stepChars));
+    const unseen = [...beyond], seemOpen: { what: string; evidence: Evidence[] }[] = [];
     let done = 0;
-    progress({ done, of: parts.length, latest: '' });
-    const found = await together(parts, this.settings.parallel, async ({ paths, text }) => {
-      const value = await this.ask({
-        name: 'combing', system: combingPrompt(refinement.language), schema: combingSchema(stories.map(({ id }) => id)), signal, parts: [{ text: scope }, { text }],
-        onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
+    const comb = async (asked: StepPart[]): Promise<StepPiece[]> => {
+      progress({ done, of: done + asked.length, latest: '' });
+      const found = await together(asked, this.settings.parallel, async ({ pieces, text }) => {
+        const value = await this.ask({
+          name: 'combing', system: combingPrompt(refinement.language), schema: combingSchema(stories.map(({ id }) => id)), signal, parts: [{ text: scope }, { text }],
+          onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
+        });
+        progress({ done: done += 1 });
+        const went = new Set<string>();
+        const open = entries(value.steps, 120).flatMap(entry => {
+          const what = words(entry.what, 300), quote = verbatim(entry.quote, 300), path = pieces.find(piece => sources.has(piece.path, quote))?.path, story = stories.find(({ id }) => id === verbatim(entry.story, 20));
+          if (path) went.add(path);
+          return !what || !path || entry.story === 'aside' || (story && says(story, verbatim(entry.words, 400))) ? [] : [{ what, evidence: [{ path, quote }] }];
+        });
+        return { open, skipped: pieces.filter(({ path }) => !went.has(path)) };
       });
-      progress({ done: done += 1 });
-      return entries(value.steps, 120).flatMap(entry => {
-        const what = words(entry.what, 300), quote = verbatim(entry.quote, 300), path = paths.find(candidate => sources.has(candidate, quote)), story = stories.find(({ id }) => id === verbatim(entry.story, 20));
-        return !what || !path || entry.story === 'aside' || (story && says(story, verbatim(entry.words, 400))) ? [] : [{ what, evidence: [{ path, quote }] }];
+      return found.flatMap((result, index) => {
+        if (result.status === 'fulfilled') { seemOpen.push(...result.value.open); return result.value.skipped; }
+        if (!(result.reason instanceof ModelError) || !givenUp.includes(result.reason.code)) throw result.reason;
+        unseen.push(...asked[index].pieces.map(({ path }) => path));
+        return [];
       });
-    });
-    const unseen = [...beyond];
-    found.forEach((result, index) => {
-      if (result.status === 'fulfilled') return;
-      if (!(result.reason instanceof ModelError) || !givenUp.includes(result.reason.code)) throw result.reason;
-      unseen.push(...parts[index].paths);
-    });
-    const open = found.flatMap(result => result.status === 'fulfilled' ? result.value : []).filter((step, index, all) => all.findIndex(other => alike(other.what, step.what) >= 0.7 || sentence(other.evidence[0]) === sentence(step.evidence[0])) === index);
+    };
+    const skipped = await comb(parts);
+    if (skipped.length) await comb(inStepParts(skipped, tagged));
+    const open = seemOpen.filter((step, index, all) => all.findIndex(other => alike(other.what, step.what) >= 0.7 || sentence(other.evidence[0]) === sentence(step.evidence[0])) === index);
     const steps: MissedStep[] = [], unfilled: Unfilled[] = [];
     const missed = (what: string, evidence: Evidence[]): string => { const id = `p-${steps.length + 1}`; steps.push({ id, what, evidence }); return id; };
     for (let at = 0; at < open.length; at += stepsAtOnce) {

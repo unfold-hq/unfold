@@ -1,7 +1,10 @@
 import type { SourceFile } from './refiner.ts';
 
-/** A stretch of the prototype's code that goes along in one question about its steps, with the files in it. */
-export type StepPart = { paths: string[]; text: string };
+/** A file of the prototype's code, or a stretch of one that is too long for one question. */
+export type StepPiece = { path: string; text: string };
+
+/** The pieces of the prototype's code that go along in one question about its steps, and their text together. */
+export type StepPart = { pieces: StepPiece[]; text: string };
 
 /** The most characters of code in one such question. */
 export const partChars = 24_000;
@@ -20,17 +23,22 @@ const cutBetweenLines = (text: string): string[] => {
   return rest.trim() ? [...parts, rest] : parts;
 };
 
-/** The code in which a person does something or hears something, in parts for one question each, and the files that go beyond the most parts. A kit of bare components, example data and styles hold no steps of the product. */
-export function stepParts(files: SourceFile[], tagged: (path: string, text: string) => string): { parts: StepPart[]; beyond: string[] } {
+type Tagged = (path: string, text: string) => string;
+
+/** Puts pieces of code together, as many in one question as there is room for. */
+export function inStepParts(pieces: StepPiece[], tagged: Tagged): StepPart[] {
   const parts: (StepPart & { room: number })[] = [];
-  for (const file of files.filter(({ origin, kind, path }) => origin === 'prototype' && kind === 'text' && !withoutSteps.test(path))) {
-    const code = file.content.toString('utf8');
-    if (!step.test(code)) continue;
-    for (const text of cutBetweenLines(code)) {
-      const last = parts.at(-1);
-      if (last && text.length <= last.room) { last.paths.push(file.path); last.text += `\n${tagged(file.path, text)}`; last.room -= text.length; }
-      else parts.push({ paths: [file.path], text: tagged(file.path, text), room: partChars - text.length });
-    }
+  for (const piece of pieces) {
+    const last = parts.at(-1), text = tagged(piece.path, piece.text);
+    if (last && piece.text.length <= last.room) { last.pieces.push(piece); last.text += `\n${text}`; last.room -= piece.text.length; }
+    else parts.push({ pieces: [piece], text, room: partChars - piece.text.length });
   }
-  return { parts: parts.slice(0, mostParts).map(({ paths, text }) => ({ paths: [...new Set(paths)], text })), beyond: [...new Set(parts.slice(mostParts).flatMap(({ paths }) => paths))] };
+  return parts.map(({ pieces, text }) => ({ pieces, text }));
+}
+
+/** The code in which a person does something or hears something, in parts for one question each, and the files that go beyond the most parts. A kit of bare components, example data and styles hold no steps of the product. */
+export function stepParts(files: SourceFile[], tagged: Tagged): { parts: StepPart[]; beyond: string[] } {
+  const code = files.filter(({ origin, kind, path }) => origin === 'prototype' && kind === 'text' && !withoutSteps.test(path)).map(({ path, content }) => ({ path, text: content.toString('utf8') })).filter(({ text }) => step.test(text));
+  const parts = inStepParts(code.flatMap(({ path, text }) => cutBetweenLines(text).map(piece => ({ path, text: piece }))), tagged);
+  return { parts: parts.slice(0, mostParts), beyond: [...new Set(parts.slice(mostParts).flatMap(({ pieces }) => pieces.map(({ path }) => path)))] };
 }
