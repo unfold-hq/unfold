@@ -42,14 +42,18 @@ export const takesScreen = (aside, name) => aside.screen === undefined ? isScree
  * @returns {{ id: string, what: string }[]} */
 export const putBack = essence => (essence?.setAside ?? []).filter(entry => entry.keep && !entry.point);
 
-/** Everything in the essence a Story has to deliver: the screens and the hidden work that are not set aside, and what a person put back. */
+/** Everything in the essence a Story has to deliver: the screens, the hidden work and the missed steps that are not set aside, and what a person put back. */
 export function pointsToDeliver(essence) {
   if (!essence) return [];
   const aside = essence.setAside.filter(entry => !entry.keep), leftOut = new Set(aside.map(({ point }) => point)), read = aside.filter(({ point }) => !point);
   const screens = essence.screens.filter(({ id, name }) => !leftOut.has(id) && !read.some(entry => takesScreen(entry, name))).map(({ id, name }) => ({ id, what: name }));
   const hidden = essence.hidden.filter(({ id, what }) => !leftOut.has(id) && !read.some(entry => isScreen(entry.what, what))).map(({ id, what }) => ({ id, what }));
-  return [...screens, ...hidden, ...putBack(essence).map(({ id, what }) => ({ id, what }))];
+  const steps = (essence.steps ?? []).filter(({ id }) => !leftOut.has(id)).map(({ id, what }) => ({ id, what }));
+  return [...screens, ...hidden, ...steps, ...putBack(essence).map(({ id, what }) => ({ id, what }))];
 }
+
+/** Whether something was added to a Story because the prototype shows it, and not because another Story counts on it. */
+export const shownByPrototype = ({ usedBy }) => usedBy.startsWith('p-');
 
 /** The things without which the product is worth nothing, by an id a Story can name.
  * @returns {{ id: string, what: string }[]} */
@@ -93,7 +97,7 @@ export function titled(refinement) {
   const { essence } = refinement;
   const sources = new Map([
     ...(refinement.questions ?? []).map(({ id, ask }) => [id, ask]), ...(refinement.facts ?? []).map(({ id, says }) => [id, says]),
-    ...(essence ? [...corePoints(essence).map(({ id, what }) => [id, what]), ...(essence.screens ?? []).map(({ id, name }) => [id, name]), ...[...essence.hidden ?? [], ...essence.setAside ?? []].map(({ id, what }) => [id, what])] : []),
+    ...(essence ? [...corePoints(essence).map(({ id, what }) => [id, what]), ...(essence.screens ?? []).map(({ id, name }) => [id, name]), ...[...essence.hidden ?? [], ...essence.steps ?? [], ...essence.setAside ?? []].map(({ id, what }) => [id, what])] : []),
   ]);
   const withoutSources = text => text.replace(/\s*\(((?:[a-z]-\d+)(?:(?:\s*[,;&]\s*|\s+)[a-z]-\d+)*)\)/g, (whole, ids) => ids.match(/[a-z]-\d+/g).every(id => sources.has(id)) ? '' : whole);
   const named = text => withoutSources(text).replace(/\b(?:st|[a-z])-\d+\b/g, id => titles.has(id) || sources.has(id) ? `“${titles.get(id) ?? sources.get(id)}”` : id);

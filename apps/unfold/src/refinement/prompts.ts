@@ -1,5 +1,6 @@
 import type { Epic, Essence, Fact, Question, Refinement, Story } from './types.ts';
 import { corePoints, putBack } from '../../public/core/refine-scope.js';
+import { unsettled } from './sheet.ts';
 import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths } from './types.ts';
 
 const text = { type: 'string' } as const;
@@ -97,8 +98,15 @@ export const storiesSchema = (stories: string[], questions: string[], language: 
 /** One Story rewritten after a person's remark, or the Stories it is split into, the first of which keeps its place. */
 export const revisionSchema = (points: string[], questions: string[], language: string) => shape({ stories: listOf(shape({ ...storyBody(questions, language), covers: idsOf(points) })) });
 
-/** The sentences in written Stories that are wrong, by their number, with how each should read. */
-export const checkingSchema = shape({ wrong: listOf(shape({ number: { type: 'integer' }, because: text, right: text })) });
+/** What can show that a sentence is wrong: the words of the client or a settled answer, a sum, another sentence, or the language itself. */
+export const wrongBy = ['client', 'sum', 'sentence', 'language'] as const;
+/** The sentences in written Stories that are wrong, by their number, with what shows it, the words of that, and how each should read. */
+export const checkingSchema = shape({ wrong: listOf(shape({ number: { type: 'integer' }, by: oneOf(wrongBy), words: text, because: text, right: text })) });
+
+/** What a person can do in one part of the prototype and what it does or says then, each with the Story that holds it and the words that say so. */
+export const combingSchema = (stories: string[]) => shape({ steps: listOf(shape({ what: text, quote: text, story: oneOf([...stories, 'aside', 'none']), words: text })) });
+/** Whether a step that seemed to be in no Story is work, and where it goes: on an existing Story as one more check, or in a Story of its own. */
+export const lackingSchema = (stories: string[], epics: string[]) => shape({ steps: listOf(shape({ number: { type: 'integer' }, story: oneOf([...stories, 'none']), words: text, is: oneOf(['work', 'aside', 'nothing']), step: text, addTo: oneOf([...stories, 'none']), epic: oneOf(epics), title: text, kind: oneOf(storyKinds), check: text })) });
 
 /** Texts written again in the right letters, by their number. */
 export const spellingSchema = shape({ texts: listOf(shape({ number: { type: 'integer' }, text })) });
@@ -195,7 +203,7 @@ Give:
 - screens: every screen or large part of a screen that is really in the prototype, with what a person does there. Name the file it is in. Miss none. Leave out what every application has and nobody asked for, such as a page for an address that does not exist. A screen that only serves a later version or the showing of the prototype stands in setAside, not here.
 - hidden: what has to be built and no screen shows, or that the prototype only pretends. Go through all of these and name only those that apply here: signing in and rights per role, links to other systems and in which direction the data goes, bringing over existing data, mail and notices, documents such as PDFs, payments, files, calculations the prototype fakes with fixed values, what happens when something fails or two people do the same thing, history of changes, privacy and keeping periods, management of basic data, hosting and going live. Say in why how you know, from the material.
 - setAside: what the prototype shows but the first version can do without, because nobody asked for it, it was said to be for later, it is decoration, or it repeats something. Go through the screens once more for this: a part that nobody mentions in what was said, and that no core point needs, belongs here. Give in what only the name of the thing, such as "Customer portal". When a whole screen goes, give in screen the exact name of that screen, as the prototype shows it or as you wrote it in screens; when only a part of a screen goes, or no screen at all, leave screen empty. Be strict: this is the stripping. But when only a part goes, name only that part: a stock count can go while choosing an item from the list stays, because an invoice needs it. What stays then stands in screens or hidden. Never put a thing here that the client called necessary. A thing stands in hidden or in setAside, never in both: what was said to be for later stands here. Give in instead, in one short sentence a client can read, what the first version does do on this point, in the words of the screen or hidden work it rests on, such as "The planner enters the hours by hand". Only when a screen or hidden point of yours covers it, or it was said; otherwise leave instead empty.
-- questions: only what the material does not settle and what changes what is built or how much work it is. A contradiction between the conversations and the prototype, or between two people, is always a question, with both places as evidence. At most 12. Ask about one subject once: when the same question goes for several things, name them all in one question. weight is high for at most four, the ones that move the amount of work the most, and those come first. proposal is the answer you would choose, written so that somebody can say yes to it. options holds 1 to 3 other short answers that are really different, without the proposal. why says in one sentence what depends on it.
+- questions: only what the material does not settle and what changes what is built or how much work it is. A contradiction between the conversations and the prototype, or between two people, is always a question, with both places as evidence. At most 12. Ask about one subject once: when the same question goes for several things, name them all in one question. weight is high for at most four, the ones that move the amount of work the most, and those come first. proposal is the answer you would choose, written so that somebody can say yes to it. Never propose to leave out or postpone something that the prototype shows working or that somebody asked for, unless it was said that it can wait. options holds 1 to 3 other short answers that are really different, without the proposal. why says in one sentence what depends on it.
 - evidence: the file, by its exact path, and in quote the words copied letter for letter from it, at most 200 characters. For something said in the context, use the path and quote of that point. Leave quote empty when no words fit.`;
 
 /** The system text for the pages of a prototype that the essence does not name. */
@@ -214,11 +222,11 @@ ${ground(language)}
 - An Epic gives the client one result they would recognise. Its outcome says what they can do when it is finished. Usually 4 to 14 Epics.
 - A Story is one piece of work that can be delivered and shown on its own, through every layer: one screen or function with everything on it, one kind of data brought in from one system, or one link to a system. An experienced developer works on it for half a day to two days. Split only what surely takes longer than two days, first the simple version and then what comes on top.
 - The overview of one thing, its search and filters, its detail and its form are one Story together. One field, one setting, one message, a menu or a page for a wrong address is never a Story: it goes in the Story of the screen it stands on, or in the project setup. People have to be able to read the whole list in one go.
-- Build order: the project itself, its hosting and house style first, then how a new environment gets its first administrator, then signing in and rights, then the links and data others build on, then the rest in the order it builds on itself.
+- Build order: the project itself with its house style first, then how a new environment gets its first administrator, then signing in and rights, then the links and data others build on, then the rest in the order it builds on itself. The place it runs, such as hosting and storage, is a Story of its own of the kind infrastructure, apart from the setup of the project: a choice that is still open there holds up nothing else.
 - What no screen shows gets its own Story: a link to a system, writing to another system, mail, an import, rights. An uncertain link to a system first gets a research Story.
 - Cover every core point, every screen, every hidden point and every kept point by its id in covers. Name a core point on the Story that finishes it for the person it is for, never on one that only comes near it. A Story almost always covers something; only the project setup and hosting cover nothing.
 - What is set aside is no work, also when it has a screen. Make no Story for it. What another Story needs from it, such as choosing an item or the page with the details, is work: give that its Story, without the part that was set aside.
-- What people said and the answers to the questions win over what the prototype shows.
+- What people said and the settled answers win over what the prototype shows. An answer that we only assume says how work is done.
 - leftOutBy: almost always none. A question can decide whether a part is in the first version at all. When its answer, or what we assume for now, leaves this whole Story out of the first version, name that question here by its id. Give work that is left out this way Stories of its own, never together with work that stays, so that people see what waits for the answer.
 - title: the part, a colon, and what changes, such as "Orders: overview with filters and detail". Never a class or file name.
 ${kindsLine}
@@ -297,7 +305,7 @@ ${ground(language)}
 - Showing, printing or changing something is not making it. When several Stories write the same thing, name the one that brings it into being.
 - When two Stories use something of each other, the one that still works without the other comes first: only the other one names it.
 - A Story on another screen or in another Epic counts as much as one next to it. That a screen could be tried with example data is no reason to leave it out.
-- Not the hosting, the house style or how the project is set up, unless the Story is about just that.
+- Never the hosting, the house style or how the project is set up, unless the Story is about just that. Neither a service in the background, such as mail, storage, logging or a queue: a developer builds with a stand-in for it, so madeBy is none. A choice that is still open there never holds up another Story.
 - Answer once for every Story, also when its list is empty.`;
 
 /** The system text for finding data that Stories count on and no Story fills in. */
@@ -313,11 +321,35 @@ ${ground(language)}
 - check: what a tester does and sees when it is filled in, as one check. epic: where it belongs. title: for a Story of its own, the part, a colon, and what changes; for an existing Story, its title. kind: of that Story.
 - Name each value once. Only what is really missing: an empty list is a good answer.`;
 
+/** The system text for going through the code of the prototype for steps that no written Story holds. */
+export const combingPrompt = (language: string) => `You compare one part of the code of a clickable prototype with the Stories that were written from it, so that nothing a person can do there is forgotten. Go through the code from top to bottom and write down every step in it. Then find the Story that holds it.
+${ground(language)}
+- A step is something a person can do: a button, a menu entry, a link or a key that does something. Or it is what the product does by itself then: it creates, copies, changes, sends, imports, exports or removes something, also something that comes or goes along with it. Or it is a message that tells more than that it worked: why something is refused, what goes along, who hears of it.
+- what: the step in one short sentence, with the screen it is on and who does it.
+- quote: the words in the code it rests on, copied letter for letter, at most 200 characters, such as the text on the button or of the message.
+- story: the Story that says that this can be done or happens. A Story about the same screen that does not say it does not hold it. aside when the step belongs to something under "Set aside" or "Not in the first version". none when no Story says it.
+- words: the words in that Story that say so, copied letter for letter from one line. Never from a line that starts with "Not here". Empty for aside and none.
+- Take what happens after one press together as one step, but give what is created, sent or removed with it by itself a step of its own.
+- Leave out going to another screen, opening, closing and folding, sorting, paging, waiting, colours, and what only serves to show the prototype, such as choosing another example user or putting the example data back.
+- A part without steps gives an empty list.`;
+
+/** The system text for looking once more at the steps that seemed to be in no Story, and giving them a place. */
+export const lackingPrompt = (language: string) => `Somebody compared a clickable prototype with the Stories for the real product and found the numbered steps below in none of them. Some are there after all in other words, and some are no work. Decide for each step, and give the ones that are work a place.
+${ground(language)}
+- Give every number once.
+- story: look once more. When a Story already says this, also in other words, its id, and in words the words that say so, copied letter for letter from one line. Never copy from a line that starts with "Not here". Otherwise none, with words empty.
+- is: work when the product has to do this. aside when it belongs to something under "Set aside" or "Not in the first version", or a settled answer says that it is not done. nothing when it only serves to show the prototype, or when everybody has it without work. A proposal that nobody confirmed is no reason for aside.
+- step: the step in one short sentence that the client understands without the code.
+- addTo: the Story it belongs in, because it is on the screen or part of the action that Story makes. That is almost always so. none only when it takes a screen, a document or a link of its own.
+- epic: where it belongs. title: for a Story of its own the part, a colon, and what changes; for an existing Story its title. kind: of that Story. When two steps are the same piece of work, give both the same title.
+- check: what a tester does and then sees, as one check, with the text the prototype shows then. Never a technical solution.
+- Name a Story by its title, never by its id.`;
+
 /** The system text for writing the Stories of one Epic out. */
 export const storiesPrompt = (language: string) => `You are the most experienced product owner of a software agency. You write out the Stories of one Epic, so that a developer who was not there can build them and a tester can check them.
 ${ground(language)}
 - Write exactly the Stories of the Epic you are given, with the same ids. The other Epics are there so that you do not do their work. A Story does everything it is said to deliver.
-- The answers to the questions and what people said win over the prototype. When the prototype shows a list per week and the answer says per month, write per month, and never put the answer under outOfScope.
+- The settled answers and what people said win over the prototype. A proposal nobody confirmed only fills in what neither of them says; what the prototype shows stays in the Story. When the prototype shows a list per week and the answer says per month, write per month, and never put the answer under outOfScope.
 - unsettled: only when the most important thing about this Story is known nowhere, so that nobody could build it, and no question in the list asks it. Then ask one question a client can answer in ask, say in why what depends on it, give in proposal the answer you would choose and in options 1 to 3 other short answers. Write the Story as that proposal says. Leave all four empty otherwise, which is almost always. Who may see something, a label, an order or a period is a detail: take what is usual and ask nothing. At most one Story of the Epic has such a question.
 ${sentenceLine(language)} For technical work the first one names whoever suffers when it is missing.
 - value.outcome: one sentence on what the client gains. basis is client only when the client said so in the context, else assumed.
@@ -332,17 +364,19 @@ ${kindsLine}
 - Ids belong only in id, assumes and dependsOn. In every sentence name another Story or Epic by its title.`;
 
 /** The system text for checking the written Stories of one Epic against what the client said. */
-export const checkingPrompt = (language: string) => `You check Stories that a colleague wrote for a software project, before the client reads them. You have what the client said, the answers that hold and the Stories, with a number in front of every sentence. Name only the sentences that are wrong.
+export const checkingPrompt = (language: string) => `You check Stories that a colleague wrote for a software project, before the client reads them. You have what the client said, the answers that are settled and the Stories, with a number in front of every sentence. Name only the sentences that are wrong.
 ${ground(language)}
 A sentence is wrong when:
-- the client or an answer says something else: another number, another time, another rule, another person, or the opposite. Where the client said something else than an answer nobody confirmed, the client is right.
+- the client or a settled answer says something else: another number, another time, another rule, another person, or the opposite.
 - a sum or an example in it does not come out. Work out every sum and every example with a time, an amount or a count, step by step, with the rule the client gave.
 - it contradicts another numbered sentence.
 - a word or a name in it turns the meaning around, or makes no sense there.
 - it is not correct ${languages[language] ?? 'English'}: a word does not exist or is missing, a verb has the wrong form, or the sentence does not run.
-A sentence that adds a detail nobody spoke about is not wrong, and neither is one you would only write differently. When you are not sure, leave it out. An empty list is a good answer.
+A sentence that adds a detail nobody spoke about is not wrong, and neither is one you would only write differently. Much of what the Stories say comes from the code of the prototype, which you do not see: that you find a number, a text or a step nowhere is no reason to change it or to take it out. A proposal of the team that nobody confirmed is no answer: it never makes a sentence wrong, and no work goes because of it. When you are not sure, leave it out. An empty list is a good answer.
 A Story says how it works once it is built. That something is missing today, in the prototype or at the client, is why the Story is there and no mistake in it. A line without a number says what else a Story is there for: that stays in it.
 - number: the number of the sentence.
+- by: client when the client or a settled answer says something else, sum when a sum or example does not come out, sentence when another numbered sentence says something else, language when only the words are wrong.
+- words: for client, the words of the client or of the settled answer that say something else, copied letter for letter. For sentence, the words of that other sentence, copied letter for letter. Otherwise empty. When you cannot copy such words, the sentence is not wrong.
 - because: what the client said, or how the sum comes out, in one short sentence. Whoever reads it does not see the numbers, so name another sentence by its words.
 - right: the whole sentence written again, changed only where it is wrong. The first sentence of a Story keeps its form: "${sentenceOf(language).replace(/<\w+>/g, '...')}".`;
 
@@ -432,6 +466,7 @@ export function essenceText(essence: Essence): string {
     `Core:\n${corePoints(essence).map(({ id, what }) => `- ${id} ${what}`).join('\n')}`,
     `Screens:\n${essence.screens.map(screen => `- ${screen.id} ${screen.name}: ${screen.does} (${evidenceLine(screen.evidence)})`).join('\n')}`,
     essence.hidden.length ? `Not on any screen:\n${essence.hidden.map(entry => `- ${entry.id} ${entry.what}: ${entry.why}`).join('\n')}` : '',
+    essence.steps?.length ? `Steps in the prototype that the Stories missed at first:\n${essence.steps.map(entry => `- ${entry.id} ${entry.what}`).join('\n')}` : '',
     kept.length ? `Kept in the first version by the product owner:\n${kept.map(entry => `- ${entry.id} ${entry.what}`).join('\n')}` : '',
     dropped.length ? `Set aside, not in the first version:\n${dropped.map(entry => `- ${entry.what}`).join('\n')}` : '',
   ].filter(Boolean).join('\n\n');
@@ -456,5 +491,12 @@ export const storiesText = (stories: Story[]): string => stories.map(story => `$
 /** One Story as text, for a rewrite. */
 export const storyText = (story: Story, language: string): string => JSON.stringify({ title: story.title, ...Object.fromEntries(inFront(sentenceOf(language)).map((name, place) => [name, [story.role, story.want, story.soThat][place]])), value: story.value, kind: story.kind, worth: story.worth, clarity: story.clarity, size: story.size, acceptance: story.acceptance, outOfScope: story.outOfScope, systems: story.systems, covers: story.covers, evidence: story.evidence, assumes: story.assumes, dependsOn: story.dependsOn }, null, 1);
 
-/** The answers once more, as the last thing before the Stories they hold for. */
-export const answersText = (questions: Question[]): string => questions.length ? `These answers hold, also where the prototype shows something else:\n${questions.map(question => `- ${question.id} ${question.ask} ${question.state === 'answered' ? question.answer : question.proposal}`).join('\n')}` : '';
+const answerLines = (questions: Question[]) => questions.map(question => `- ${question.id} ${question.ask} ${question.state === 'answered' ? question.answer : question.proposal}`).join('\n');
+/** The answers once more, as the last thing before the Stories they hold for: the settled ones, and apart from those the proposals nobody confirmed. */
+export function answersText(questions: Question[]): string {
+  const [answers, proposals] = [questions.filter(question => !unsettled(question)), questions.filter(unsettled)];
+  return [
+    answers.length ? `These answers hold, also where the prototype shows something else:\n${answerLines(answers)}` : '',
+    proposals.length ? `Our own proposals, which nobody confirmed. Go by them for how the work is done. They take nothing away that the prototype shows or somebody asked for:\n${answerLines(proposals)}` : '',
+  ].filter(Boolean).join('\n\n');
+}

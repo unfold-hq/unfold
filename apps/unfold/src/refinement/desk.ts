@@ -9,11 +9,11 @@ import { likelyOrigin, materialLimits, unpackMaterial, type ReadyFile } from './
 import { languageOf } from './language.ts';
 import { ModelError, type ModelUse, type StructuredModel } from './model.ts';
 import { questionsText, refinementLanguages } from './prompts.ts';
-import { blankStory, Refiner, alreadyAsks, together, type Progress, type RefinerSettings, type StoryBody, type Unfilled, type WorkedWish } from './refiner.ts';
+import { blankStory, Refiner, alreadyAsks, together, type Combed, type Progress, type RefinerSettings, type StoryBody, type Unfilled, type WorkedWish } from './refiner.ts';
 import { sheetOf, unsettled } from './sheet.ts';
 import type { RefinementStore } from './store.ts';
 import { sizeOf, tookBefore, type TimedKind } from './times.ts';
-import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Epic, type Evidence, type Fact, type Material, type MaterialOrigin, type MaterialSource, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type SetAside, type Story, type StorySheet, type TimedReader, type Wish } from './types.ts';
+import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Epic, type Essence, type Evidence, type Fact, type Material, type MaterialOrigin, type MaterialSource, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type SetAside, type Story, type StorySheet, type TimedReader, type Wish } from './types.ts';
 
 /** Who reaches and edits which Tenant's Refinements, and what a Client Project says that every question to the model starts with. `projectText` gives that text for work that goes on after a restart, when nobody asks. */
 export type RefinementReach = { reachedTenants(user: User): string[]; mayEdit(user: User, tenant: string): boolean; project(user: User, id: string): { tenant: string; name: string; text: string }; projectText(id: string): string };
@@ -57,7 +57,7 @@ const fields: { [Key in keyof StoryBody]?: (value: unknown, story: Story, refine
   kind: value => oneOf(value, storyKinds, 'Kind'), worth: value => oneOf(value, storyWorths, 'Worth'), clarity: value => oneOf(value, storyClarities, 'Clarity'), size: value => oneOf(value, storySizes, 'Size'),
   acceptance: value => lines(value, 'Checks', 40), outOfScope: value => lines(value, 'Not included', 12), systems: value => lines(value, 'Systems', 10),
   value: (value, story) => ({ outcome: line((value as { outcome?: unknown } | null)?.outcome, 'Value', 600), basis: oneOf((value as { basis?: unknown } | null)?.basis ?? story.value.basis, ['client', 'assumed'] as const, 'Basis') }),
-  covers: (value, _, refinement) => { const ids = new Set([...refinement.essence?.screens ?? [], ...refinement.essence?.hidden ?? [], ...refinement.essence?.setAside ?? [], ...corePoints(refinement.essence)].map(entry => entry.id)); return lines(value, 'What it covers', 60).filter(id => ids.has(id)); },
+  covers: (value, _, refinement) => { const ids = new Set([...refinement.essence?.screens ?? [], ...refinement.essence?.hidden ?? [], ...refinement.essence?.steps ?? [], ...refinement.essence?.setAside ?? [], ...corePoints(refinement.essence)].map(entry => entry.id)); return lines(value, 'What it covers', 60).filter(id => ids.has(id)); },
   assumes: (value, _, refinement) => lines(value, 'Questions', 20).filter(id => refinement.questions.some(question => question.id === id)),
   dependsOn: (value, story, refinement) => lines(value, 'Stories that come first', 20).filter(id => id !== story.id && refinement.stories.some(other => other.id === id)),
 };
@@ -100,20 +100,30 @@ function stoppedText(by: 'restart' | 'person', { kind, done, of }: RefinementWor
   return done ? `${why} The model had read ${done} of ${of} parts. They are kept, so going on starts with the rest.` : `${why} Nothing was read yet.`;
 }
 
-/** Puts each value nobody could fill in on the Story it belongs to, or adds a Story for it in its Epic. A Story somebody approved meanwhile stays as it is. */
+/** Puts what nobody would build on the Story it belongs to, or adds a Story for it in its Epic, one for all that gets the same title. A Story somebody approved meanwhile stays as it is. */
 function withUnfilled(refinement: Refinement, unfilled: Unfilled[]): Story[] {
   const all = [...refinement.stories];
-  for (const { what, usedBy, check, ...place } of unfilled) {
-    const fill = { what, usedBy };
-    if ('storyId' in place) {
-      const at = all.findIndex(story => story.id === place.storyId && story.state === 'proposed');
-      if (at >= 0) all[at] = { ...all[at], acceptance: [...all[at].acceptance, check], fills: [...all[at].fills ?? [], fill], version: all[at].version + 1 };
-      continue;
-    }
+  for (const { what, usedBy, check, covers = [], ...place } of unfilled) {
+    const more = (story: Story): Story => ({ ...story, covers: [...new Set([...story.covers, ...covers])], acceptance: [...story.acceptance, check], fills: [...story.fills ?? [], { what, usedBy }] });
+    const at = all.findIndex('storyId' in place ? story => story.id === place.storyId : story => !story.written && story.state === 'proposed' && story.epicId === place.epicId && story.title === place.title);
+    if (at >= 0) { if (all[at].state === 'proposed') all[at] = { ...more(all[at]), version: all[at].version + (all[at].written ? 1 : 0) }; continue; }
+    if ('storyId' in place) continue;
     const last = all.findLastIndex(story => story.epicId === place.epicId);
-    all.splice(last < 0 ? all.length : last + 1, 0, { ...blankStory(nextId('st', [...all, ...storyIds(refinement)]), place.epicId), title: place.title, kind: place.kind, worth: all.find(story => story.id === usedBy)?.worth ?? 'should', acceptance: [check], fills: [fill] });
+    all.splice(last < 0 ? all.length : last + 1, 0, more({ ...blankStory(nextId('st', [...all, ...storyIds(refinement)]), place.epicId), title: place.title, kind: place.kind, worth: all.find(story => story.id === usedBy)?.worth ?? 'should' }));
   }
   return all;
+}
+
+const notCombed = 'Nobody compared the buttons and steps in this file with the Stories, because the model gave no usable answer. Look at it yourself.';
+/** Keeps the steps the written Stories missed, and names the files nobody could compare with them. */
+function withCombed(refinement: Refinement, { steps, unfilled, unseen }: Combed): Refinement {
+  const { essence, unread } = refinement;
+  return { ...refinement, combed: unseen.length ? 'part' : 'all', essence: essence && { ...essence, steps }, unread: [...unread, ...unseen.map(path => ({ path, why: notCombed }))], stories: withUnfilled(refinement, unfilled) };
+}
+/** The Refinement as it was before the prototype was compared with its Stories. A step a person left out stays out by its name, because the steps are found and numbered anew. */
+function uncombed({ essence, unread, ...refinement }: Refinement): Refinement {
+  const { steps: _, ...before } = essence ?? { steps: [] };
+  return { ...refinement, combed: undefined, unread: unread.filter(({ why }) => why !== notCombed), essence: essence && { ...before as Essence, setAside: essence.setAside.map(({ point, ...entry }) => point && !point.startsWith('p-') ? { ...entry, point } : entry) } };
 }
 
 /** Puts the parts of each Story that was too large in its place. A Story somebody changed or decided on meanwhile stays whole. */
@@ -128,8 +138,12 @@ function withParts(refinement: Refinement, split: { story: Story; bodies: StoryB
   return withoutCircles(all);
 }
 
-/** Lets each proposed Story wait on the ones that make what it uses, on top of what it waits on already. */
-const withOrder = (stories: Story[], first: ReadonlyMap<string, string[]>): Story[] => withoutCircles(stories.map(story => story.state === 'proposed' && first.has(story.id) ? { ...story, dependsOn: [...new Set([...story.dependsOn, ...first.get(story.id)!])] } : story));
+/** Lets each proposed Story wait on the ones that make what it uses, on top of what it waits on already. Only work on the environment waits on the environment, because the rest is built with a stand-in for it. */
+function withOrder(stories: Story[], first: ReadonlyMap<string, string[]>): Story[] {
+  const environment = new Set(stories.filter(({ kind }) => kind === 'infrastructure').map(({ id }) => id));
+  const waitsOn = ({ id, kind, dependsOn }: Story) => [...new Set([...dependsOn, ...first.get(id) ?? []])].filter(other => kind === 'infrastructure' || !environment.has(other));
+  return withoutCircles(stories.map(story => story.state === 'proposed' ? { ...story, dependsOn: waitsOn(story) } : story));
+}
 
 function besideOthers(files: ReadyFile[], name: string, materials: Refinement['materials']): ReadyFile[] {
   const taken = new Set(materials.map(material => material.path));
@@ -176,9 +190,9 @@ function withQuestions(refinement: Refinement, asked: ReadonlyMap<string, Omit<Q
 const withCheck = (story: Story, check: string): Story => story.acceptance.includes(check) ? story : { ...story, acceptance: [...story.acceptance, check], version: story.version + 1 };
 const withoutCheck = (story: Story, check: string): Story => story.acceptance.includes(check) ? { ...story, acceptance: story.acceptance.filter(entry => entry !== check), version: story.version + 1 } : story;
 const changedBy = (stories: Story[], changes: Wish['changes'], change: (story: Story, check: string) => Story): Story[] => stories.map(story => changes.filter(entry => entry.storyId === story.id).reduce((next, { check }) => change(next, check), story));
-/** A screen or hidden work that is in no Story, as something a person leaves out of the first version. */
+/** A screen, hidden work or a step that is in no Story, as something a person leaves out of the first version. */
 function leftOutPoint(refinement: Refinement, id: string): SetAside | undefined {
-  const { essence } = refinement, found = [...essence?.screens ?? [], ...essence?.hidden ?? []].find(entry => entry.id === id), gap = gaps(refinement).find(entry => entry.id === id);
+  const { essence } = refinement, found = [...essence?.screens ?? [], ...essence?.hidden ?? [], ...essence?.steps ?? []].find(entry => entry.id === id), gap = gaps(refinement).find(entry => entry.id === id);
   return essence && found && gap ? { id: nextId('x', essence.setAside), point: id, what: gap.what, why: '', evidence: found.evidence, keep: false } : undefined;
 }
 const asideKept = ({ essence }: Refinement, id: string, keep: boolean): Refinement['essence'] => essence && { ...essence, setAside: essence.setAside.map(entry => entry.id === id ? { ...entry, keep } : entry) };
@@ -627,8 +641,8 @@ export class RefinementDesk {
     const { id } = refinement;
     const unwritten = () => this.store.get(id)!.stories.filter(story => !story.written && story.state !== 'left_out');
     const epicsToWrite = () => new Set(unwritten().map(story => story.epicId)).size;
-    const step = fresh ? 'divide' : epicsToWrite() ? 'write' : refinement.joined ? 'size' : 'join';
-    return this.start(reader, { ...refinement, stage: 'stories', ...(fresh ? { epics: [], stories: [], joined: false, compared: false, clashes: undefined, questions: refinement.questions.map(unchecked), ...withoutTickets(refinement), ...wishesUnworked(refinement) } : {}) }, by, { kind: 'write', of: Math.max(1, fresh ? 1 : epicsToWrite()), step, ...(fresh && !restarts ? { timed: 'write' } : {}) }, async (refiner, progress, signal, current) => {
+    const step = fresh ? 'divide' : epicsToWrite() ? 'write' : refinement.joined ? refinement.combed ? 'size' : 'comb' : 'join';
+    return this.start(reader, { ...(fresh ? uncombed(refinement) : refinement), stage: 'stories', ...(fresh ? { epics: [], stories: [], joined: false, compared: false, clashes: undefined, questions: refinement.questions.map(unchecked), ...withoutTickets(refinement), ...wishesUnworked(refinement) } : {}) }, by, { kind: 'write', of: Math.max(1, fresh ? 1 : epicsToWrite()), step, ...(fresh && !restarts ? { timed: 'write' } : {}) }, async (refiner, progress, signal, current) => {
       const files = this.store.files(current);
       if (fresh) {
         const { epics, stories, files: plan } = await refiner.divide(current, files, project, progress, signal);
@@ -655,6 +669,12 @@ export class RefinementDesk {
         await writeAll();
       }
       if (this.store.get(id)!.compared !== false) return;
+      if (!this.store.get(id)!.combed) {
+        progress({ step: 'comb', done: 0, of: 1, latest: '' });
+        const combed = await refiner.combed(this.store.get(id)!, files, progress, signal);
+        this.update(id, now => withCombed(now, combed));
+        await writeAll();
+      }
       progress({ step: 'size', done: 0, of: 1, latest: '' });
       const split = await refiner.sized(this.store.get(id)!, progress, signal);
       if (split.length) this.update(id, now => ({ ...now, stories: withParts(now, split) }));

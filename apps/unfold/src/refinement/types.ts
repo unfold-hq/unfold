@@ -20,8 +20,10 @@ export type EssenceScreen = { id: string; name: string; does: string; evidence: 
 export type SetAside = { id: string; what: string; screen?: string; point?: string; why: string; instead?: string; evidence: Evidence[]; keep: boolean };
 /** Something the product needs that no screen shows, such as an integration, mail, rights or an import. */
 export type HiddenWork = { id: string; what: string; why: string; evidence: Evidence[] };
-/** The prototype reduced to what it is for. `core` holds the few things without which it is worth nothing. */
-export type Essence = { purpose: string; people: { name: string; needs: string }[]; core: string[]; screens: EssenceScreen[]; hidden: HiddenWork[]; setAside: SetAside[] };
+/** Something a person can do in the prototype, or that it does or says then, which no written Story held. */
+export type MissedStep = { id: string; what: string; evidence: Evidence[] };
+/** The prototype reduced to what it is for. `core` holds the few things without which it is worth nothing, and `steps` what the written Stories turned out to miss. */
+export type Essence = { purpose: string; people: { name: string; needs: string }[]; core: string[]; screens: EssenceScreen[]; hidden: HiddenWork[]; setAside: SetAside[]; steps?: MissedStep[] };
 
 /** How a question ended: still open, answered by a person, settled on the proposed answer, or left for the client. */
 export type QuestionState = 'open' | 'answered' | 'assumed' | 'for_client';
@@ -54,7 +56,7 @@ export type StoryCheck = { failed: boolean; changed: { was: string; now: string;
 /**
  * One piece of work the client would recognise: a proposed Work Item. `version` rises with every change to what it says,
  * so an estimate can tell which text it was made for. `assumes` names the questions its text depends on, `covers` the
- * screens and the hidden work it delivers, `outdated` that one of those questions got another answer since, `fills` the data it lets somebody fill in because the Story `usedBy` counts on it and no other did, and `workItemId` the Work Item it became.
+ * screens and the hidden work it delivers, `outdated` that one of those questions got another answer since, `fills` what it does because `usedBy`, a Story that counts on it or a step of the prototype, found it in no other, and `workItemId` the Work Item it became.
  * `heldBy` names the question whose answer leaves a Story out of the first version, for as long as nobody decided otherwise, and `leftOutBy` the person who left it out.
  * `lastApproved` is the text a person approved before it was written again, or null for a Story that came out of splitting one, until somebody decides on it.
  */
@@ -107,13 +109,13 @@ export type StoryTicket = { storyId: string; version: number; title: string; pro
 /** The project on a tracker that takes the Stories, what every ticket there starts with, and the tickets made. `values` holds an option id per field, or `order` for the place in the build order. `former` are tickets of Stories that an earlier division had. */
 export type Board = { provider: string; project: string; name: string; type: string; values: Record<string, string>; epicInTitle: boolean; tickets: StoryTicket[]; former?: StoryTicket[] };
 
-/** The material of one prototype on its way to approved Stories, with everything people decided about it. `readAt` is when the model last read the material; what was added later is not in the Stories. `reader` is the name of the model that was chosen for it, and `sameAs` the first Refinement of the same material, when this one was made to compare models. `languageFrom` says whether the language follows the material or somebody chose it. `joined` says the model went through the Stories together for data that one counts on and none fills in. `compared` is false until the model went through the written Stories together for their size, their order and what clashes, and absent for Stories from before it did. `clashes` are the pairs of Stories that did not go together, null when that check did not work and absent without a checker. `traced` says its Stories name the points of the core they deliver. */
+/** The material of one prototype on its way to approved Stories, with everything people decided about it. `readAt` is when the model last read the material; what was added later is not in the Stories. `reader` is the name of the model that was chosen for it, and `sameAs` the first Refinement of the same material, when this one was made to compare models. `languageFrom` says whether the language follows the material or somebody chose it. `joined` says the model went through the Stories together for data that one counts on and none fills in. `combed` says how far the prototype was gone through for steps that no Story holds, and is absent when nobody did. `compared` is false until the model went through the written Stories together for their size, their order and what clashes, and absent for Stories from before it did. `clashes` are the pairs of Stories that did not go together, null when that check did not work and absent without a checker. `traced` says its Stories name the points of the core they deliver. */
 export type Refinement = {
   id: string; tenant: string; projectId: string; name: string; client: string; language: string; brief: string;
   stage: RefinementStage; work: RefinementWork | null; failure: RefinementFailure | null;
   materials: Material[]; skipped: SkippedMaterial[]; unread: SkippedMaterial[];
   facts: Fact[]; essence: Essence | null; questions: Question[]; epics: Epic[]; stories: Story[];
-  readAt: string; model: string; reader?: string; sameAs?: string; languageFrom?: 'material' | 'person'; joined?: boolean; compared?: boolean; clashes?: Clash[] | null; traced?: boolean; heard?: Heard[]; board?: Board; wishes?: Wish[]; use: RefinementUse; example: boolean;
+  readAt: string; model: string; reader?: string; sameAs?: string; languageFrom?: 'material' | 'person'; joined?: boolean; combed?: 'all' | 'part'; compared?: boolean; clashes?: Clash[] | null; traced?: boolean; heard?: Heard[]; board?: Board; wishes?: Wish[]; use: RefinementUse; example: boolean;
   createdAt: string; createdBy: string; updatedAt: string; updatedBy: string;
 };
 
