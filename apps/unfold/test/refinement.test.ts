@@ -896,6 +896,23 @@ test('two Stories that do not go together are shown to a person, who changes one
   assert.equal(model.asked.some(({ name }) => name === 'comparing'), false);
 });
 
+test('the order and the contradictions are looked for at the same time, and both are kept', async t => {
+  const checker = await modelStandIn();
+  t.after(() => checker.close());
+  const { operator: { call, drop, rested } } = await agency(t, { checker: { ...settings(checker.url), model: 'thinks' } });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  let compared = () => {};
+  const comparing = new Promise<void>(done => { compared = done; });
+  checker.answers.ordering = async () => { await comparing; return { stories: [{ id: 'st-2', uses: [{ data: 'The visits', madeBy: 'st-1' }] }] }; };
+  checker.answers.comparing = () => { compared(); return { clashes: [{ kind: 'contradiction', stories: [{ id: 'st-1', words: 'stands at the top' }, { id: 'st-2', words: 'an empty day' }], because: 'One empties the day', change: 'st-2', proposal: 'Keep the visits' }] }; };
+  await call('POST', `/${id}/write`, {});
+  const { failure, stories, clashes, compared: done } = await rested(id);
+  assert.deepEqual([failure, done, stories.map(({ dependsOn }) => dependsOn), clashes!.map(({ change }) => change)], [null, true, [[], ['st-1']], ['st-2']]);
+});
+
 test('the model is told to take rules that no screen shows from the code, and to read the files that hold them', async t => {
   const { model } = await written(t);
   const system = (name: string) => model.asked.find(asked => asked.name === name)!.system;

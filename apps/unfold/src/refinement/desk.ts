@@ -679,11 +679,15 @@ export class RefinementDesk {
       const split = await refiner.sized(this.store.get(id)!, progress, signal);
       if (split.length) this.update(id, now => ({ ...now, stories: withParts(now, split) }));
       progress({ step: 'order', done: 0, of: 1, latest: '' });
-      const first = await refiner.ordered(this.store.get(id)!, progress, signal);
-      this.update(id, now => ({ ...now, stories: withOrder(now.stories, first) }));
-      progress({ step: 'compare', done: 0, of: 1, latest: '' });
-      const clashes = await refiner.clashing(this.store.get(id)!, progress, signal);
-      this.update(id, now => ({ ...now, compared: true, ...(clashes === undefined ? {} : { clashes }) }));
+      const whole = this.store.get(id)!;
+      const order = async () => {
+        const first = await refiner.ordered(whole, progress, signal);
+        this.update(id, now => ({ ...now, stories: withOrder(now.stories, first) }));
+        progress({ step: 'compare', done: 0, of: 1, latest: '' });
+      };
+      const compare = async () => { const clashes = await refiner.clashing(whole, progress, signal); this.update(id, now => clashes === undefined ? now : { ...now, clashes }); };
+      for (const result of await together([order, compare], 2, step => step())) if (result.status === 'rejected') throw result.reason;
+      this.update(id, now => ({ ...now, compared: true }));
     }, restarts);
   }
 
