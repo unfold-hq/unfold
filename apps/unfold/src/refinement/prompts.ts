@@ -56,6 +56,11 @@ export const sizingSchema = (stories: string[], points: string[], language: stri
 export const clashKinds = ['same_work', 'contradiction'] as const;
 /** The pairs of Stories that do not go together, with the words of each and what to change in one of them. */
 export const comparingSchema = (stories: string[]) => shape({ clashes: listOf(shape({ kind: oneOf(clashKinds), stories: listOf(shape({ id: oneOf(stories), words: text })), because: text, change: oneOf(stories), proposal: text })) });
+export const answerFollows = ['story', 'nothing', 'nobody'] as const;
+/** What has to be built for each numbered answer, the Stories that build it with their words, and what follows for whoever agrees to it. */
+export const answeringSchema = (stories: string[]) => shape({ answers: listOf(shape({ number: { type: 'integer' }, asks: text, stories: listOf(shape({ id: oneOf(stories), words: text })), follows: oneOf(answerFollows), because: text })) });
+/** Where the work goes that an answer asks and no Story builds: on an existing Story as one more check, or in a Story of its own. */
+export const addingSchema = (stories: string[], epics: string[], points: string[]) => shape({ answers: listOf(shape({ number: { type: 'integer' }, story: oneOf([...stories, 'none']), words: text, missing: text, covers: idsOf(points), addTo: oneOf([...stories, 'none']), epic: oneOf(epics), title: text, kind: oneOf(storyKinds), check: text })) });
 /** What each Story uses and which other Story makes it, by their ids. */
 export const orderingSchema = (stories: string[]) => shape({ stories: listOf(shape({ id: oneOf(stories), uses: listOf(shape({ data: text, madeBy: oneOf([...stories, 'none']) })) })) });
 /** The names a model writes the role, the want and the reason of a Story under: the words that stand in front of each in the sentence, so that it writes on from them. */
@@ -307,6 +312,28 @@ ${ground(language)}
 - proposal: what should be different in that Story, as an instruction to whoever writes it, in one or two sentences that are clear without the rest.
 - Name each pair once. When you are not sure, leave it out: an empty list is a good answer.`;
 
+/** The system text for finding the work behind the answers that no Story names. */
+export const answeringPrompt = (language: string) => `A client and a software agency settled the numbered answers below, and the client agrees to them. The Stories are everything that will be built. No Story says that it goes by one of these answers, so find out for each answer whether the Stories build what it asks.
+${ground(language)}
+- Give every number once, also when nobody has to build anything for it.
+- asks: what somebody has to build because of this answer, in one short sentence. Empty when nobody has to build anything for it.
+- stories: each Story that builds it, by its id. words: the words in that Story that say so, copied letter for letter from one line. A Story that only speaks about the same thing does not build it. A line that starts with "Not here" says that the Story does not do it, so never copy from such a line. Empty when no Story builds it.
+- follows: story when these Stories together build all that the answer asks. nothing when nobody has to build anything for it: it says who does something by hand or who delivers something, it gives a date or a number of people, or it says that something is not done now. nobody when something has to be built and no Story builds it, or only a part of it.
+- because: one short sentence that is clear to somebody who did not read the Stories. For nothing: why no work follows from the answer. For nobody: what no Story builds. Empty for story.
+- Name a Story by its title, never by its id.`;
+
+/** The system text for giving work a place that an answer asks and no Story builds. */
+export const addingPrompt = (language: string) => `A client and a software agency settled the numbered answers below, and the client agrees to them. The Stories are everything that will be built. Somebody went through them and found no Story that builds what these answers ask, so say for each answer where that work goes.
+${ground(language)}
+- Give every number once.
+- story: look once more. When a Story builds all of it after all, give its id, and in words the words that say so, copied letter for letter from one line. Never copy from a line that starts with "Not here". Otherwise none, with words empty.
+- missing: what still has to be built, in a few words.
+- covers: the ids of what stands under "In no Story" and is this very work, also when it is said in other words there. Empty when none of it is.
+- addTo: the Story it belongs in, when it is one button, one field or one line on the screen that Story makes. None when it takes a screen, a document, a message that goes out or a link with another system: then it becomes a Story of its own.
+- epic: where it belongs. title: for a Story of its own the part, a colon, and what changes; for an existing Story its title. kind: of that Story. When two answers ask for the same work, give both the same title.
+- check: what a tester does and then sees once it is built, as one check. Never a technical solution.
+- Only what the answer asks, and nothing more. Name a Story by its title, never by its id.`;
+
 /** The system text for finding what each Story needs from another one before it can work. */
 export const orderingPrompt = (language: string) => `You plan the order in which the Stories below are built. They were written apart from each other, so many do not say yet which one has to come first. Go through every Story and find out where what it uses comes from.
 ${ground(language)}
@@ -485,6 +512,9 @@ export function essenceText(essence: Essence): string {
 const settled: Record<Question['state'], string> = { open: 'not answered yet; for now assume', assumed: 'not asked; assume', for_client: 'waits for the client; for now assume', answered: 'answered' };
 /** The questions with the answer the work goes by. */
 export const questionsText = (questions: Question[]): string => questions.length ? `Questions:\n${questions.map(question => `- ${question.id} ${question.ask} (${settled[question.state]}): ${question.state === 'answered' ? question.answer : question.proposal}`).join('\n')}` : '';
+
+/** Answers by number, to ask about each of them apart. */
+export const numberedAnswers = (questions: Question[]): string => questions.map((question, place) => `${place + 1}. ${question.ask} The answer: ${question.state === 'answered' ? question.answer : question.proposal}`).join('\n');
 
 /** Who and what the Refinement is about, as every question to the model starts. */
 export const aboutText = (refinement: Pick<Refinement, 'name' | 'client' | 'brief'>, project: string): string => [`Prototype: ${refinement.name}`, refinement.client ? `Client: ${refinement.client}` : '', refinement.brief ? `What the team says about it:\n${refinement.brief}` : '', project].filter(Boolean).join('\n');

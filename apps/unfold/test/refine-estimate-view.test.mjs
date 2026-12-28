@@ -229,7 +229,9 @@ test('an answer in no story and the smaller open questions stand in what to do f
   const questions = [{ id: 'q-7', ask: 'Who gets <mail>?', proposal: 'The client', answer: 'Nobody', state: 'answered', weight: 'normal', options: [] }, { id: 'q-8', ask: 'How often?', proposal: 'Every <night>', answer: '', state: 'open', weight: 'normal', options: [] }];
   const shown = model({ readiness: { say: 'settle_first', openShare: 0, unprovenShare: 0, findOut: [] }, attention: [{ code: 'answer_in_no_story', questionIds: ['q-7'] }, { code: 'proposals_open', questionIds: ['q-8'] }] });
   const page = estimatePage({ ...shown, refinement: { ...shown.refinement, questions } });
-  assert.match(page, /1 answer is named in no story\.[^]*Who gets &lt;mail&gt;\?<\/p><p class="refine-answer">Nobody<\/p>[^]*data-action="refine-add"[^]*data-answer="q-7"[^]*data-action="refine-checked"[^]*data-id="q-7"/);
+  assert.match(page, /1 answer is named in no story\.[^]*Who gets &lt;mail&gt;\?<\/p><p class="refine-answer">Nobody<\/p>[^]*data-action="refine-add"[^]*data-answer="q-7"[^]*data-action="refine-checked"[^]*data-id="q-7"[^]*Maybe not in the amount/);
+  const looked = estimatePage({ ...shown, refinement: { ...shown.refinement, questions: [{ ...questions[0], finding: 'Nothing sends <mail>' }, questions[1]] } });
+  assert.match(looked, /1 answer asks for work that is in no story\.[^]*Nobody<\/p><p class="refine-finding">Nothing sends &lt;mail&gt;<\/p>[^]*Not in the amount/);
   assert.match(page, /1 smaller question is still open\. The stories go by our proposal\.[^]*How often\?<\/p><p class="refine-answer">Every &lt;night&gt;<\/p>[^]*data-action="refine-assume"[^]*data-light="1"[^]*Agree with the proposal/);
 });
 

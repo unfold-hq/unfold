@@ -70,12 +70,18 @@ export function gaps({ essence, stories, traced = false }) {
   return [...traced ? corePoints(essence).filter(entry => !covered.has(entry.id)) : [], ...pointsToDeliver(essence).filter(entry => !covered.has(entry.id) && !held.has(entry.id))];
 }
 
-/** The questions that no Story goes by, once all Stories are written. One whose answer left a Story out did its work, and one that somebody looked at (`checkedBy`) asks for no Story. */
-export function unplaced({ questions, stories }) {
+function unnamed({ questions, stories }) {
   if (!stories.length || stories.some(story => !story.written && story.state !== 'left_out')) return [];
   const placed = new Set(stories.flatMap(story => [...story.assumes, story.heldBy]));
-  return questions.filter(({ id, checkedBy }) => !checkedBy && !placed.has(id));
+  return questions.filter(({ id }) => !placed.has(id));
 }
+/** The questions that no Story goes by, once all Stories are written. One whose answer left a Story out did its work, and one that somebody looked at (`checkedBy`) asks for no Story. */
+export const unplaced = refinement => unnamed(refinement).filter(({ checkedBy }) => !checkedBy);
+/** The questions for whose answer nobody has to build anything, as the checker found, each with why. */
+export const withoutWork = refinement => unnamed(refinement).filter(({ checkedBy, finding }) => checkedBy && finding);
+
+/** Whether something was added to a Story because an answer asks for it, and not because another Story counts on it. */
+export const askedByAnswer = ({ usedBy }) => usedBy.startsWith('q-');
 
 const loose = text => text.toLowerCase().replace(/\s+/g, ' ');
 /** Where a quote stands in a text, also when its spaces and capitals differ. */
