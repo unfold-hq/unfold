@@ -2149,6 +2149,10 @@ test('a check changes a Story only with words that show it, and never takes out 
   assert.equal(holds('client', 'Every planner may change a visit', 'A photo is refused with "This photo is too large"'), false, 'these words say nothing about the number in the code');
   assert.equal(holds('client', 'Every planner may change a visit', 'Every planner may change a visit', 'Only 1 planner may change a visit'), true, 'a number that is in no file may go');
   assert.equal(holds('sentence', 'closes after 30 days', 'A visit closes after 30 days', 'A visit closes after 14 days'), true);
+  const room = 'The report holds a photo of every room', floor = 'The report holds a photo of every floor';
+  const said = (words: string, right: string, from: string) => isGrounded({ by: 'client', words, was: from, right }, { ...grounds, said: 'We want a photo of every room. The weather comes later' }, []);
+  assert.deepEqual([said('a photo of every room', floor, room), said('a photo of every room', room, floor)], [false, true], 'the words of the client have to speak for the change');
+  assert.equal(said('The weather comes later', 'The page shows the visits', 'The page shows the visits and the weather'), true, 'what comes later may go');
   assert.equal(holds('language', '', 'A photo is refused with "This photo is too large"'), false);
   assert.equal(holds('language', '', was.replace('is refused', 'gets refused')), true);
   assert.deepEqual([holds('sum', '', 'That makes 208.20', 'That makes 207'), holds('sum', '', 'That makes a total', 'That makes 207')], [true, false]);

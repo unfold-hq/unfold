@@ -323,13 +323,20 @@ const valuesIn = (text: string): string[] => [...text.match(/\d+(?:[.,:]\d+)*/g)
 /** Whether a text holds such a value: a figure as a whole number, and words wherever they stand. */
 const hasValue = (text: string, value: string): boolean => /^\d/.test(value) ? new RegExp(`(?<![\\d.,:])${value.replace(/[.]/g, '\\.')}(?!\\d|[.,:]\\d)`).test(text) : Boolean(quotePlace(text, value));
 
+/** Whether a correction swaps a word that the words it rests on have for one they do not have. Those words then say that the sentence was right. */
+function goesAgainst(quote: string, was: string, right: string): boolean {
+  const telling = (text: string) => [...new Set(allWords(text))].filter(word => word.length >= 4), [said, before, after] = [quote, was, right].map(telling);
+  const cameIn = after.filter(word => !before.some(one => one.includes(word)));
+  return said.some(word => before.includes(word) && !after.includes(word)) && cameIn.length > 0 && !cameIn.some(word => said.includes(word));
+}
+
 /** What a correction of a written Story may rest on: `said` holds the words of the client with the settled answers, `given` everything else that came along with the prototype, such as a table, and `prototype` the text of its files. */
 type Grounds = { said: string; given: string; prototype: string };
 /** Whether what the checker names really shows that a sentence is wrong. A value of the prototype goes only when the client said another one, and not because a table counts something else. That the checker, which does not see the code, finds it nowhere says nothing. */
 export function isGrounded({ by, words: quote, was, right }: { by: string; words: string; was: string; right: string }, { said, given, prototype }: Grounds, others: readonly string[]): boolean {
   if (by === 'sum') return figuresIn(right) !== figuresIn(was) && valuesIn(right).length >= valuesIn(was).length;
   if (by === 'language') return saysTheSame(right, was) && valuesIn(was).every(value => right.includes(value));
-  if (!hasWords([said, given, ...others].join('\n'), quote)) return false;
+  if (!hasWords([said, given, ...others].join('\n'), quote) || goesAgainst(quote, was, right)) return false;
   const now = valuesIn(right), gone = valuesIn(was).filter(value => !now.includes(value) && hasValue(prototype, value));
   return !gone.length || (valuesIn(quote).length > 0 && hasWords([said, ...others].join('\n'), quote));
 }
