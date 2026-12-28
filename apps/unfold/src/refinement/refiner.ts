@@ -7,7 +7,7 @@ import { isWrongAddress, pagePaths } from './pages.ts';
 import { pdfText } from './pdf.ts';
 import { wrongWords } from './words.ts';
 import { ModelError, type ModelPart, type ModelUse, type ModelWait, type StructuredModel } from './model.ts';
-import { aboutText, answersText, checkingPrompt, checkingSchema, combingPrompt, combingSchema, lackingPrompt, lackingSchema, choosingPrompt, choosingSchema, divisionText, heldText, heardPrompt, heardSchema, holdingPrompt, holdingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, linesPrompt, linesSchema, clashKinds, comparingPrompt, comparingSchema, orderingPrompt, orderingSchema, sizingPrompt, sizingSchema, joiningPrompt, joiningSchema, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, wordsPrompt, wordsSchema, pagesPrompt, pagesSchema, partsOfSentence, placesIn, proofreadingPrompt, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storySentence, storyText } from './prompts.ts';
+import { aboutText, answersText, checkingPrompt, checkingSchema, combingPrompt, combingSchema, lackingPrompt, lackingSchema, choosingPrompt, choosingSchema, divisionText, heldText, heardPrompt, heardSchema, holdingPrompt, holdingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, linesPrompt, linesSchema, clashKinds, comparingPrompt, comparingSchema, orderingPrompt, orderingSchema, sizingPrompt, sizingSchema, joiningPrompt, joiningSchema, leavesOut, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, wordsPrompt, wordsSchema, pagesPrompt, pagesSchema, partsOfSentence, placesIn, proofreadingPrompt, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storySentence, storyText } from './prompts.ts';
 import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Clash, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MissedStep, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story, type Wish } from './types.ts';
 
 /** What nobody would build: data a Story counts on, or a step of the prototype. `usedBy` is that Story or that step, and `check` what puts it right: on an existing Story, or as a Story of its own. `covers` names what of the essence it is. */
@@ -493,6 +493,9 @@ function whyAdded({ fills = [] }: Pick<Story, 'fills'>): string {
   const [shown, counted] = [fills.filter(shownByPrototype), fills.filter(fill => !shownByPrototype(fill))].map(some => some.map(({ what }) => what).join('; '));
   return [counted && `Another Story counts on it, and nobody could fill it in yet: ${counted}`, shown && `The prototype shows it, and no Story did it yet: ${shown}`].filter(Boolean).join('. ');
 }
+const copiedLabel = new RegExp(`^(?:- )?${leavesOut}\\s*`, 'i');
+/** The lines a model copied out of the Stories it read, without what stands in front of them there. */
+const copiedLines = (value: unknown, most: number): string[] => verbatim(value, most).split(/\s*\n\s*|\s+\|\s+/).map(line => line.replace(copiedLabel, '')).filter(Boolean);
 /** Whether a Story says these words about what it does, and not only about what it leaves out. */
 const says = (story: Story, quote: string) => Boolean(quote) && [story.title, story.want, ...story.acceptance].some(line => quotePlace(line, quote));
 
@@ -1156,7 +1159,7 @@ export class Refiner {
     } catch (error) { if (!(error instanceof ModelError) || error.code === 'stopped') throw error; }
   }
 
-  /** Goes through all written Stories together for data that one counts on and none fills in. Only what the Story that counts on it really says is kept. */
+  /** Goes through all written Stories together for data that one counts on and none fills in. Only what the Story that counts on it really says is kept, and work that Story leaves to another one never lands on that Story itself. */
   async join(refinement: Refinement, progress: Progress, signal?: AbortSignal): Promise<Unfilled[]> {
     const stories = refinement.stories.filter(story => story.written && story.state !== 'left_out');
     const value = await this.ask({
@@ -1167,14 +1170,15 @@ export class Refiner {
     const found: Unfilled[] = [], { titles } = known(refinement);
     for (const entry of entries(value.missing, 40)) {
       const user = stories.find(story => story.id === entry.usedBy);
-      const small = entry.takes === 'field' || entry.kind === 'external-write';
+      const quotes = copiedLines(entry.words, 300), stands = (quote: string, lines: string[]) => lines.some(line => quotePlace(line, quote));
+      const small = entry.takes === 'field' || (entry.kind === 'external-write' && !quotes.some(quote => user && stands(quote, user.outOfScope)));
       const home = stories.find(story => story.id === verbatim(entry.story, 20) && story.state !== 'approved') ?? (small && user?.state !== 'approved' ? user : undefined);
       const epic = refinement.epics.find(({ id }) => id === entry.epic);
       const [what, check, title] = [withoutIds(words(entry.data, 200), titles), withoutIds(words(entry.check), titles), titleOf(entry.title)];
-      const said = user && [user.title, user.want, ...user.acceptance, ...user.outOfScope, ...refinement.epics.map(({ outcome }) => outcome)].some(text => quotePlace(text, verbatim(entry.words, 300)));
+      const said = user && quotes.length && quotes.every(quote => stands(quote, [user.title, user.want, ...user.acceptance, ...user.outOfScope, ...refinement.epics.map(({ outcome }) => outcome)]));
       if (!what || !check || !said || found.some(other => alike(other.what, what) >= 0.6) || home?.acceptance.some(other => alike(other, check) >= 0.6)) continue;
       if (home) found.push({ what, usedBy: user.id, check, storyId: home.id });
-      else if (epic && title) found.push({ what, usedBy: user.id, check, epicId: epic.id, title, kind: among(entry.kind, storyKinds, 'crud') });
+      else if (epic && title && !asideExactly(refinement.essence, title)) found.push({ what, usedBy: user.id, check, epicId: epic.id, title, kind: among(entry.kind, storyKinds, 'crud') });
     }
     return found.slice(0, mostUnfilled);
   }
@@ -1308,7 +1312,7 @@ export class Refiner {
     const linesOf = (story: Story) => [story.title, story.want, ...story.acceptance, ...story.outOfScope];
     for (const entry of entries(value.clashes, 40)) {
       const pair = entries(entry.stories, 2).flatMap(one => {
-        const story = stories.find(({ id }) => id === verbatim(one.id, 20)), quote = verbatim(one.words, 400);
+        const story = stories.find(({ id }) => id === verbatim(one.id, 20)), [quote] = copiedLines(one.words, 400);
         const line = story && quote && linesOf(story).find(text => quotePlace(text, quote));
         return line ? [{ id: story.id, version: story.version, words: line }] : [];
       });
