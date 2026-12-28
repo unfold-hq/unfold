@@ -718,6 +718,23 @@ test('a Story waits on the one that makes what it uses, also when that stands in
   assert.deepEqual([kept.failure, waits(kept)], [null, [['st-1', []], ['st-2', []]]], 'an answer nobody can use costs no Stories');
 });
 
+test('an open choice about where it runs holds up only the work on that', async t => {
+  const { model, operator: { call, drop, rested } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  const titles = ['Project: set up', 'Hosting: choose and set up', 'Mail: send in the background', 'Visits: list of today', 'Hosting: watch over it'];
+  const kinds = ['foundation', 'infrastructure', 'connection', 'crud', 'infrastructure'];
+  model.answers.outline = () => ({ epics: [{ title: 'Planning', outcome: 'A planner runs the day', stories: titles.map((title, index) => ({ title, kind: kinds[index], worth: 'must', covers: index === 3 ? ['c-1', 's-1', 'h-1'] : [], files: [] })) }] });
+  model.answers.stories = async asked => { const { stories } = await plannerAnswers.stories(asked) as { stories: { id: string }[] }; return { stories: stories.map(entry => ({ ...entry, title: titles[Number(entry.id.slice(3)) - 1], kind: kinds[Number(entry.id.slice(3)) - 1], dependsOn: entry.id === 'st-3' ? ['st-2'] : [] })) }; };
+  model.answers.ordering = () => ({ stories: Object.entries({ 'st-1': ['st-2'], 'st-4': ['st-3', 'st-2'], 'st-5': ['st-2'] }).map(([story, first]) => ({ id: story, uses: first.map(madeBy => ({ data: 'What it needs', madeBy })) })) });
+  await call('POST', `/${id}/write`, {});
+  const { stories, failure } = await rested(id);
+  assert.equal(failure, null);
+  assert.deepEqual(stories.map(story => [story.id, story.dependsOn]), [['st-1', []], ['st-2', []], ['st-3', []], ['st-4', ['st-3']], ['st-5', ['st-2']]]);
+});
+
 test('a written Story with too many checks is split, and every check stands in one part', async t => {
   const { model, operator: { call, drop, rested } } = await agency(t);
   const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;

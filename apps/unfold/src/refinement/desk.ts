@@ -125,8 +125,12 @@ function withParts(refinement: Refinement, split: { story: Story; bodies: StoryB
   return withoutCircles(all);
 }
 
-/** Lets each proposed Story wait on the ones that make what it uses, on top of what it waits on already. */
-const withOrder = (stories: Story[], first: ReadonlyMap<string, string[]>): Story[] => withoutCircles(stories.map(story => story.state === 'proposed' && first.has(story.id) ? { ...story, dependsOn: [...new Set([...story.dependsOn, ...first.get(story.id)!])] } : story));
+/** Lets each proposed Story wait on the ones that make what it uses, on top of what it waits on already. Only work on the environment waits on the environment, because the rest is built with a stand-in for it. */
+function withOrder(stories: Story[], first: ReadonlyMap<string, string[]>): Story[] {
+  const environment = new Set(stories.filter(({ kind }) => kind === 'infrastructure').map(({ id }) => id));
+  const waitsOn = ({ id, kind, dependsOn }: Story) => [...new Set([...dependsOn, ...first.get(id) ?? []])].filter(other => kind === 'infrastructure' || !environment.has(other));
+  return withoutCircles(stories.map(story => story.state === 'proposed' ? { ...story, dependsOn: waitsOn(story) } : story));
+}
 
 function besideOthers(files: ReadyFile[], name: string, materials: Refinement['materials']): ReadyFile[] {
   const taken = new Set(materials.map(material => material.path));

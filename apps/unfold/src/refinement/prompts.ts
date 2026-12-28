@@ -217,7 +217,7 @@ ${ground(language)}
 - An Epic gives the client one result they would recognise. Its outcome says what they can do when it is finished. Usually 4 to 14 Epics.
 - A Story is one piece of work that can be delivered and shown on its own, through every layer: one screen or function with everything on it, one kind of data brought in from one system, or one link to a system. An experienced developer works on it for half a day to two days. Split only what surely takes longer than two days, first the simple version and then what comes on top.
 - The overview of one thing, its search and filters, its detail and its form are one Story together. One field, one setting, one message, a menu or a page for a wrong address is never a Story: it goes in the Story of the screen it stands on, or in the project setup. People have to be able to read the whole list in one go.
-- Build order: the project itself, its hosting and house style first, then how a new environment gets its first administrator, then signing in and rights, then the links and data others build on, then the rest in the order it builds on itself.
+- Build order: the project itself with its house style first, then how a new environment gets its first administrator, then signing in and rights, then the links and data others build on, then the rest in the order it builds on itself. The place it runs, such as hosting and storage, is a Story of its own of the kind infrastructure, apart from the setup of the project: a choice that is still open there holds up nothing else.
 - What no screen shows gets its own Story: a link to a system, writing to another system, mail, an import, rights. An uncertain link to a system first gets a research Story.
 - Cover every core point, every screen, every hidden point and every kept point by its id in covers. Name a core point on the Story that finishes it for the person it is for, never on one that only comes near it. A Story almost always covers something; only the project setup and hosting cover nothing.
 - What is set aside is no work, also when it has a screen. Make no Story for it. What another Story needs from it, such as choosing an item or the page with the details, is work: give that its Story, without the part that was set aside.
@@ -300,7 +300,7 @@ ${ground(language)}
 - Showing, printing or changing something is not making it. When several Stories write the same thing, name the one that brings it into being.
 - When two Stories use something of each other, the one that still works without the other comes first: only the other one names it.
 - A Story on another screen or in another Epic counts as much as one next to it. That a screen could be tried with example data is no reason to leave it out.
-- Not the hosting, the house style or how the project is set up, unless the Story is about just that.
+- Never the hosting, the house style or how the project is set up, unless the Story is about just that. Neither a service in the background, such as mail, storage, logging or a queue: a developer builds with a stand-in for it, so madeBy is none. A choice that is still open there never holds up another Story.
 - Answer once for every Story, also when its list is empty.`;
 
 /** The system text for finding data that Stories count on and no Story fills in. */
