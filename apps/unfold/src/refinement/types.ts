@@ -27,8 +27,8 @@ export type Essence = { purpose: string; people: { name: string; needs: string }
 
 /** How a question ended: still open, answered by a person, settled on the proposed answer, or left for the client. */
 export type QuestionState = 'open' | 'answered' | 'assumed' | 'for_client';
-/** One thing the material does not say. `proposal` is the answer the stories use until a person gives another. `checkedBy` is who found that no Story is missing for an answer that no Story goes by. */
-export type Question = { id: string; ask: string; why: string; proposal: string; options: string[]; weight: 'high' | 'normal'; evidence: Evidence[]; state: QuestionState; answer: string; answeredBy: string; checkedBy?: string };
+/** One thing the material does not say. `proposal` is the answer the stories use until a person gives another. `checkedBy` is who found that no Story is missing for an answer that no Story goes by, and `finding` what the checker says about such an answer: why nothing has to be built for it, or what no Story builds. */
+export type Question = { id: string; ask: string; why: string; proposal: string; options: string[]; weight: 'high' | 'normal'; evidence: Evidence[]; state: QuestionState; answer: string; answeredBy: string; checkedBy?: string; finding?: string };
 
 /** The kinds of work a Story can be, in the terms an estimate is calibrated on. */
 export const storyKinds = ['foundation', 'connection', 'sync', 'crud', 'logic', 'dashboard', 'external-write', 'infrastructure', 'research', 'engine'] as const;
@@ -56,7 +56,7 @@ export type StoryCheck = { failed: boolean; changed: { was: string; now: string;
 /**
  * One piece of work the client would recognise: a proposed Work Item. `version` rises with every change to what it says,
  * so an estimate can tell which text it was made for. `assumes` names the questions its text depends on, `covers` the
- * screens and the hidden work it delivers, `outdated` that one of those questions got another answer since, `fills` what it does because `usedBy`, a Story that counts on it or a step of the prototype, found it in no other, and `workItemId` the Work Item it became.
+ * screens and the hidden work it delivers, `outdated` that one of those questions got another answer since, `fills` what it does because `usedBy`, a Story that counts on it, a question whose answer asks for it or a step of the prototype, found it in no other, and `workItemId` the Work Item it became.
  * `heldBy` names the question whose answer leaves a Story out of the first version, for as long as nobody decided otherwise, and `leftOutBy` the person who left it out.
  * `lastApproved` is the text a person approved before it was written again, or null for a Story that came out of splitting one, until somebody decides on it.
  */

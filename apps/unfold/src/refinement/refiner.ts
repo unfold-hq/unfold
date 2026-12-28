@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { alike, asideExactly, asideOf, corePoints, gaps, takesScreen, pointsToDeliver, putBack, quotePlace, shownByPrototype, within } from '../../public/core/refine-scope.js';
+import { alike, askedByAnswer, asideExactly, asideOf, corePoints, gaps, takesScreen, pointsToDeliver, putBack, quotePlace, shownByPrototype, unplaced, within } from '../../public/core/refine-scope.js';
 import { foreignTo, proseIn, spotsIn, type Spot } from './letters.ts';
 import { unsettled } from './sheet.ts';
 import { partChars as stepChars, stepParts } from './steps.ts';
@@ -7,10 +7,10 @@ import { isWrongAddress, pagePaths } from './pages.ts';
 import { pdfText } from './pdf.ts';
 import { wrongWords } from './words.ts';
 import { ModelError, type ModelPart, type ModelUse, type ModelWait, type StructuredModel } from './model.ts';
-import { aboutText, answersText, checkingPrompt, checkingSchema, combingPrompt, combingSchema, lackingPrompt, lackingSchema, choosingPrompt, choosingSchema, divisionText, heldText, heardPrompt, heardSchema, holdingPrompt, holdingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, linesPrompt, linesSchema, clashKinds, comparingPrompt, comparingSchema, orderingPrompt, orderingSchema, sizingPrompt, sizingSchema, joiningPrompt, joiningSchema, leavesOut, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, wordsPrompt, wordsSchema, pagesPrompt, pagesSchema, partsOfSentence, placesIn, proofreadingPrompt, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storySentence, storyText } from './prompts.ts';
+import { aboutText, addingPrompt, addingSchema, answerFollows, answeringPrompt, answeringSchema, answersText, checkingPrompt, checkingSchema, choosingPrompt, choosingSchema, combingPrompt, combingSchema, divisionText, lackingPrompt, lackingSchema, heldText, heardPrompt, heardSchema, holdingPrompt, holdingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, linesPrompt, linesSchema, clashKinds, comparingPrompt, comparingSchema, orderingPrompt, orderingSchema, sizingPrompt, sizingSchema, joiningPrompt, joiningSchema, leavesOut, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, wordsPrompt, wordsSchema, pagesPrompt, pagesSchema, partsOfSentence, placesIn, proofreadingPrompt, quotesPrompt, quotesSchema, factsText, numberedAnswers, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storySentence, storyText } from './prompts.ts';
 import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Clash, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MissedStep, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story, type Wish } from './types.ts';
 
-/** What nobody would build: data a Story counts on, or a step of the prototype. `usedBy` is that Story or that step, and `check` what puts it right: on an existing Story, or as a Story of its own. `covers` names what of the essence it is. */
+/** What nobody would build: data a Story counts on, work an answer asks for, or a step of the prototype. `usedBy` is that Story, that question or that step, and `check` what puts it right: on an existing Story, or as a Story of its own. `covers` names what of the essence it is, also what was set aside. */
 export type Unfilled = { what: string; usedBy: string; check: string; covers?: string[] } & ({ storyId: string } | { epicId: string; title: string; kind: Story['kind'] });
 /** The steps of the prototype that no Story held, with where the work on them goes, and the files the model gave no usable answer about. */
 export type Combed = { steps: MissedStep[]; unfilled: Unfilled[]; unseen: string[] };
@@ -32,11 +32,13 @@ export type Progress = (state: { step?: string; done?: number; of?: number; late
 export type Reading = { facts: Fact[]; essence: Essence; questions: Question[]; heard: Heard[]; unread: SkippedMaterial[] };
 /** What a Story says, without who decided what about it. */
 export type StoryBody = Pick<Story, 'title' | 'role' | 'want' | 'soThat' | 'value' | 'kind' | 'worth' | 'clarity' | 'size' | 'acceptance' | 'outOfScope' | 'systems' | 'covers' | 'evidence' | 'assumes' | 'dependsOn' | 'check'>;
+/** What the checker found for an answer that no Story names: the Stories that build what it asks, or whether nothing has to be built, with the reason. */
+export type AnswerFound = { storyIds: string[]; nothing: boolean; because: string };
 export type AskedModel = Pick<StructuredModel, 'ask' | 'model'>;
 export type RefinerSettings = { name: string; readChars: number; parallel: number; checker?: AskedModel };
 
 /** The questions that look over what was written, which a model that thinks answers better. */
-const checks = new Set(['checking', 'joining', 'lacking', 'ordering', 'comparing']);
+const checks = new Set(['checking', 'joining', 'answering', 'adding', 'lacking', 'ordering', 'comparing']);
 
 /** The most characters of a text the model gets in one question. */
 export const pieceChars = 14_000;
@@ -442,6 +444,9 @@ function onlyAside(value: unknown, essence: Essence) {
   return found.every(Boolean) ? found[0] : undefined;
 }
 
+/** What was set aside and nobody decided on yet, so an answer may still ask for it. What a person left out stays out, and a wish of the client has its own way back. */
+const stillAside = ({ essence, wishes = [] }: Pick<Refinement, 'essence' | 'wishes'>) => (essence?.setAside ?? []).filter(({ id, keep, point }) => !keep && !point && !wishes.some(wish => wish.asideId === id));
+
 const pointsNamedIn = (story: Story, essence: Essence) => [...corePoints(essence), ...pointsToDeliver(essence)].filter(({ id }) => story.covers.includes(id)).map(({ id, what }) => `- ${id} ${what}`).join('\n');
 
 const nextEpic = (epics: Epic[]) => `e-${Math.max(0, ...epics.map(({ id }) => Number(id.slice(2)) || 0)) + 1}`;
@@ -450,6 +455,20 @@ const nextEpic = (epics: Epic[]) => `e-${Math.max(0, ...epics.map(({ id }) => Nu
 export const blankStory = (id: string, epicId: string): Story => ({ id, epicId, title: '', role: '', want: '', soThat: '', value: { outcome: '', basis: 'assumed' }, kind: 'crud', worth: 'should', clarity: 'partly', size: 'normal', acceptance: [], outOfScope: [], covers: [], systems: [], evidence: [], assumes: [], dependsOn: [], state: 'proposed', version: 1, outdated: false, written: false, changedBy: '', approvedBy: '', workItemId: '' });
 
 /** A title without the id a model puts in front of it. Empty when there is nothing else. */
+/** Why a Story was added once the others were written, for the model that writes it out. */
+function whyAdded({ fills = [] }: Pick<Story, 'fills'>): string {
+  const [asked, shown] = [fills.filter(askedByAnswer), fills.filter(shownByPrototype)], counted = fills.filter(fill => !asked.includes(fill) && !shown.includes(fill)), named = (some: typeof fills) => some.map(({ what }) => what).join('; ');
+  return [
+    counted.length ? `Another Story counts on it, and nobody could fill it in yet: ${named(counted)}` : '',
+    asked.length ? `The answer to ${asked.map(({ usedBy }) => usedBy).join(' and ')} asks for it, and no Story did it yet: ${named(asked)}` : '',
+    shown.length ? `The prototype shows it, and no Story did it yet: ${named(shown)}` : '',
+  ].filter(Boolean).join('. ');
+}
+const copiedLabel = new RegExp(`^(?:- )?${leavesOut}\\s*`, 'i');
+/** The lines a model copied out of the Stories it read, without what stands in front of them there. */
+const copiedLines = (value: unknown, most: number): string[] => verbatim(value, most).split(/\s*\n\s*|\s+\|\s+/).map(line => line.replace(copiedLabel, '')).filter(Boolean);
+/** Whether a Story says these words about what it does, and not only about what it leaves out. */
+const says = (story: Story, quote: string) => Boolean(quote) && [story.title, story.want, ...story.acceptance].some(line => quotePlace(line, quote));
 const titleOf = (value: unknown, most = 200) => words(value, most).replace(/^[\s([]*(?:st|e)-\d+\b[\])]*[\s:.,–—-]*/i, '');
 
 const aside = (essence: Essence): string => { const left = essence.setAside.filter(({ keep }) => !keep); return left.length ? `Not in the first version:\n${left.map(({ what }) => `- ${what}`).join('\n')}` : ''; };
@@ -487,17 +506,6 @@ function unsettledOf(value: unknown, evidence: Evidence[]): Omit<Question, 'id'>
   if (!ask || !proposal) return undefined;
   return { ask, why, proposal, options: texts(entry.options, 3, 300).filter(option => bare(option) !== bare(proposal)), weight: 'normal', evidence, state: 'open', answer: '', answeredBy: '' };
 }
-
-/** Why a Story was added once the others were written, for the model that writes it out. */
-function whyAdded({ fills = [] }: Pick<Story, 'fills'>): string {
-  const [shown, counted] = [fills.filter(shownByPrototype), fills.filter(fill => !shownByPrototype(fill))].map(some => some.map(({ what }) => what).join('; '));
-  return [counted && `Another Story counts on it, and nobody could fill it in yet: ${counted}`, shown && `The prototype shows it, and no Story did it yet: ${shown}`].filter(Boolean).join('. ');
-}
-const copiedLabel = new RegExp(`^(?:- )?${leavesOut}\\s*`, 'i');
-/** The lines a model copied out of the Stories it read, without what stands in front of them there. */
-const copiedLines = (value: unknown, most: number): string[] => verbatim(value, most).split(/\s*\n\s*|\s+\|\s+/).map(line => line.replace(copiedLabel, '')).filter(Boolean);
-/** Whether a Story says these words about what it does, and not only about what it leaves out. */
-const says = (story: Story, quote: string) => Boolean(quote) && [story.title, story.want, ...story.acceptance].some(line => quotePlace(line, quote));
 
 /** The division a model proposed, with the ids Unfold gives and the files each Story is written from. */
 function outlineOf(value: Json, essence: Essence, questions: Question[]): { epics: Epic[]; stories: Story[]; toRead: Map<string, string[]> } {
@@ -1081,7 +1089,7 @@ export class Refiner {
       const inPlace = (body: StoryBody, list: string[]) => list.map((entry, index) => line(entry, text => { list[index] = text; }, { body, read: () => list[index] }));
       return { spots, shown: [...checked].map(([id, body]) => [
         `## ${body.title}`,
-        ...withRest ? [] : (refinement.stories.find(story => story.id === id)?.fills ?? []).map(fill => shownByPrototype(fill) ? `It is there because the prototype shows it: ${fill.what}` : `It is there so that somebody fills in: ${fill.what}`),
+        ...withRest ? [] : (refinement.stories.find(story => story.id === id)?.fills ?? []).map(fill => `${askedByAnswer(fill) ? 'It is there because an answer asks for it' : shownByPrototype(fill) ? 'It is there because the prototype shows it' : 'It is there so that somebody fills in'}: ${fill.what}`),
         ...body.want && body.soThat ? [line(storySentence(body, language), text => { const parts = partsOfSentence(text, language); if (parts) Object.assign(body, { role: words(parts.role, 120), want: wantOf(parts.want), soThat: parts.soThat }); }, { body, read: () => storySentence(body, language) })] : [],
         ...body.value.outcome ? [line(body.value.outcome, text => { body.value.outcome = text; }, { body, read: () => body.value.outcome })] : [],
         ...inPlace(body, body.acceptance),
@@ -1295,6 +1303,49 @@ export class Refiner {
       const first = new Set(entries(entry.uses, 40).map(use => verbatim(use.madeBy, 20)).filter(other => other !== id && ids.has(other)));
       return ids.has(id) && first.size ? [[id, [...first]] as const] : [];
     }));
+  }
+
+  /** Has the checker find the Stories that build what an answer asks which no Story names, by the id of its question. A Story counts only with words that stand in it, and never with what it says it leaves out. An answer without a usable reply is not in what comes back. Without a checker nobody looks, because a model that does not think calls work done that is not. */
+  async answering(refinement: Refinement, progress: Progress, signal?: AbortSignal): Promise<Map<string, AnswerFound>> {
+    const asked: Question[] = unplaced(refinement), stories = refinement.stories.filter(story => story.written && story.state !== 'left_out');
+    if (!this.settings.checker || !asked.length) return new Map();
+    const value = await this.orNothing(this.ask({
+      name: 'answering', system: answeringPrompt(refinement.language), schema: answeringSchema(stories.map(({ id }) => id)), signal, room: 500 + 300 * asked.length,
+      parts: [{ text: `The answers:\n${numberedAnswers(asked)}\n\nThe Stories:\n${storiesText(stories)}`.slice(0, this.settings.readChars) }],
+      onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
+    }));
+    const { titles } = known(refinement);
+    return new Map(byNumber(entries(value.answers, asked.length * 2), asked.length).flatMap(([place, entry]): [string, AnswerFound][] => {
+      const storyIds = entries(entry.stories, 20).flatMap(one => { const story = stories.find(({ id }) => id === verbatim(one.id, 20)); return story && says(story, verbatim(one.words, 400)) ? [story.id] : []; });
+      const { id } = asked[place], because = withoutIds(words(entry.because, 400), titles), follows = verbatim(entry.follows, 20);
+      if (follows === 'story') return storyIds.length ? [[id, { storyIds: [...new Set(storyIds)], nothing: false, because: '' }]] : [];
+      return because && (answerFollows as readonly string[]).includes(follows) ? [[id, { storyIds: [], nothing: follows === 'nothing', because }]] : [];
+    }));
+  }
+
+  /** Has the checker say where the work goes that these answers ask and no Story builds, after one more look whether there really is none. A Story that builds it after all comes back in `found`, by the id of the question; one that holds only a part does not, and the rest gets its place. A check goes only on a Story nobody approved, and what a person left out of the first version is not added. */
+  async adding(refinement: Refinement, lacking: Question[], progress: Progress, signal?: AbortSignal): Promise<{ found: Map<string, AnswerFound>; unfilled: Unfilled[] }> {
+    const stories = refinement.stories.filter(story => story.written && story.state !== 'left_out'), aside = (refinement.essence?.setAside ?? []).filter(({ keep }) => !keep);
+    const loose = [...gaps(refinement), ...aside], undecided = stillAside(refinement), decided = new Set(aside.filter(entry => !undecided.includes(entry)).map(({ id }) => id));
+    const value = await this.orNothing(this.ask({
+      name: 'adding', system: addingPrompt(refinement.language), schema: addingSchema(stories.map(({ id }) => id), refinement.epics.map(({ id }) => id), loose.map(({ id }) => id)), signal, room: 500 + 400 * lacking.length,
+      parts: [{ text: `The answers:\n${numberedAnswers(lacking)}\n\nIn no Story:\n${loose.map(({ id, what }) => `- ${id} ${what}`).join('\n') || '- nothing'}\n\nThe Epics:\n${refinement.epics.map(epic => `- ${epic.id} ${epic.title}: ${epic.outcome}`).join('\n')}\n\nThe Stories:\n${storiesText(stories)}`.slice(0, this.settings.readChars) }],
+      onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
+    }));
+    const { titles } = known(refinement), found = new Map<string, AnswerFound>(), unfilled: Unfilled[] = [];
+    for (const [place, entry] of byNumber(entries(value.answers, lacking.length * 2), lacking.length)) {
+      const { id: usedBy } = lacking[place], named = (id: unknown) => stories.find(story => story.id === verbatim(id, 20));
+      const [what, check, title] = [withoutIds(words(entry.missing, 200), titles), withoutIds(words(entry.check), titles), titleOf(entry.title)];
+      const builds = named(entry.story), home = named(entry.addTo) ?? stories.find(story => story.title === title), epic = refinement.epics.find(({ id }) => id === entry.epic);
+      const partly = Boolean(what && check) && (home ? home !== builds : Boolean(title && epic));
+      const has = builds && !partly && says(builds, verbatim(entry.words, 400)) ? builds : home?.acceptance.some(other => alike(other, check) >= 0.6) ? home : undefined;
+      const said = texts(entry.covers, 20, 20), covers = loose.filter(point => said.includes(point.id) && mentions(`${title} ${what} ${check}`, point.what)).map(({ id }) => id), work = { what, usedBy, check, covers };
+      if (has) found.set(usedBy, { storyIds: [has.id], nothing: false, because: '' });
+      else if (!what || !check || (home && home.state !== 'proposed') || covers.some(id => decided.has(id))) continue;
+      else if (home) unfilled.push({ ...work, storyId: home.id });
+      else if (title && epic) unfilled.push({ ...work, epicId: epic.id, title, kind: among(entry.kind, storyKinds, 'crud') });
+    }
+    return { found, unfilled };
   }
 
   /** Has the checker look for Stories that build the same or contradict each other. Only a pair whose words really stand in both Stories is kept. Without a checker nothing is compared, because a model that does not think names clashes that are none; null means that it gave no usable answer. */

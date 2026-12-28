@@ -2,7 +2,7 @@ import { escape } from './dom.js';
 import { decimal, listed, plural } from './format.js';
 import { contractNote } from './refine-contract.js';
 import { answerChoices } from './refine-question.js';
-import { answerCards, answersInNoStory, gapList, looseAnswers } from './refine-gaps.js';
+import { answerCards, answersInNoStory, gapList, lacksWork, looseAnswers } from './refine-gaps.js';
 import { heardList, wantedSteps } from './refine-heard.js';
 import { amount, hoursText } from './refine-money.js';
 import { inAmount } from './refine-scope.js';
@@ -166,7 +166,7 @@ export function settledStory({ version, acceptance }, data) {
 /** What of the prototype is in no Story, to add or to leave out. What is left out, the client reads. */
 const missingStep = ({ points }, refinement) => [`<div class="estimate-changed"><p>${plural(points.length, 'point')} of the prototype ${points.length === 1 ? 'is' : 'are'} in no story.</p>${gapList(points, refinement, true)}</div>`, 'Not in the amount'];
 
-const unplacedStep = (questions, refinement) => [`<div class="estimate-changed"><p>${answersInNoStory(questions.length)}.</p>${looseAnswers(questions, refinement, true)}</div>`, 'Maybe not in the amount'];
+const unplacedStep = (questions, refinement) => [`<div class="estimate-changed"><p>${answersInNoStory(questions)}.</p>${looseAnswers(questions, refinement, true)}</div>`, lacksWork(questions) ? 'Not in the amount' : 'Maybe not in the amount'];
 
 /** The smaller questions nobody settled. The Stories go by the proposals, so agreeing with those is enough. */
 function proposalsStep(questions, refinement) {

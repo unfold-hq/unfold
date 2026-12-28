@@ -1,4 +1,4 @@
-import { corePoints, gaps, inAmount, withoutCircles } from '../../public/core/refine-scope.js';
+import { askedByAnswer, corePoints, gaps, inAmount, unplaced, withoutCircles } from '../../public/core/refine-scope.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { cleanText } from '../ask/service.ts';
 import type { EndedReading } from '../notify/refinement-notices.ts';
@@ -9,7 +9,7 @@ import { likelyOrigin, materialLimits, unpackMaterial, type ReadyFile } from './
 import { languageOf } from './language.ts';
 import { ModelError, type ModelUse, type StructuredModel } from './model.ts';
 import { questionsText, refinementLanguages } from './prompts.ts';
-import { blankStory, Refiner, alreadyAsks, together, type Combed, type Progress, type RefinerSettings, type StoryBody, type Unfilled, type WorkedWish } from './refiner.ts';
+import { blankStory, Refiner, alreadyAsks, together, type AnswerFound, type Combed, type Progress, type RefinerSettings, type StoryBody, type Unfilled, type WorkedWish } from './refiner.ts';
 import { sheetOf, unsettled } from './sheet.ts';
 import type { RefinementStore } from './store.ts';
 import { sizeOf, tookBefore, type TimedKind } from './times.ts';
@@ -48,8 +48,11 @@ const nextId = (prefix: string, taken: { id: string }[]) => `${prefix}-${taken.r
 const storyIds = ({ stories, wishes = [] }: Pick<Refinement, 'stories' | 'wishes'>): { id: string }[] => [...stories, ...wishes.flatMap(wish => wish.stories)];
 const epicIds = ({ epics, wishes = [] }: Pick<Refinement, 'epics' | 'wishes'>): { id: string }[] => [...epics, ...wishes.flatMap(({ epic }) => epic ? [epic] : [])];
 const settledQuestion = (question: Question) => question.state !== 'open';
+const allOf = (...lists: string[][]): string[] => [...new Set(lists.flat())];
+/** The answer the work goes by: the one a person gave, and otherwise the proposal. */
+const goesBy = ({ state, answer, proposal }: Pick<Question, 'state' | 'answer' | 'proposal'>) => state === 'answered' ? answer : proposal;
 /** The question as it was before anybody looked whether a Story is missing for its answer. */
-const unchecked = ({ checkedBy: _, ...question }: Question): Question => question;
+const unchecked = ({ checkedBy: _, finding: _finding, ...question }: Question): Question => question;
 
 const fields: { [Key in keyof StoryBody]?: (value: unknown, story: Story, refinement: Refinement) => StoryBody[Key] } = {
   title: value => line(value, 'Title', 200) || invalid('Give the Story a title.'),
@@ -100,11 +103,11 @@ function stoppedText(by: 'restart' | 'person', { kind, done, of }: RefinementWor
   return done ? `${why} The model had read ${done} of ${of} parts. They are kept, so going on starts with the rest.` : `${why} Nothing was read yet.`;
 }
 
-/** Puts what nobody would build on the Story it belongs to, or adds a Story for it in its Epic, one for all that gets the same title. A Story somebody approved meanwhile stays as it is. */
+/** Puts what nobody would build on the Story it belongs to, or adds a Story for it in its Epic, one for all that gets the same title. A Story that an answer asks for goes by that answer. A Story somebody approved meanwhile stays as it is. */
 function withUnfilled(refinement: Refinement, unfilled: Unfilled[]): Story[] {
   const all = [...refinement.stories];
   for (const { what, usedBy, check, covers = [], ...place } of unfilled) {
-    const more = (story: Story): Story => ({ ...story, covers: [...new Set([...story.covers, ...covers])], acceptance: [...story.acceptance, check], fills: [...story.fills ?? [], { what, usedBy }] });
+    const fill = { what, usedBy }, more = (story: Story): Story => ({ ...story, covers: allOf(story.covers, covers), acceptance: [...story.acceptance, check], fills: [...story.fills ?? [], fill], assumes: askedByAnswer(fill) ? allOf(story.assumes, [usedBy]) : story.assumes });
     const at = all.findIndex('storyId' in place ? story => story.id === place.storyId : story => !story.written && story.state === 'proposed' && story.epicId === place.epicId && story.title === place.title);
     if (at >= 0) { if (all[at].state === 'proposed') all[at] = { ...more(all[at]), version: all[at].version + (all[at].written ? 1 : 0) }; continue; }
     if ('storyId' in place) continue;
@@ -136,6 +139,29 @@ function withParts(refinement: Refinement, split: { story: Story; bodies: StoryB
     all.splice(at, 1, { ...all[at], ...first, version: story.version + 1 }, ...added);
   }
   return withoutCircles(all);
+}
+
+/** Lets the Stories go by the answers they turn out to build, and keeps what `by` says about an answer that none builds. An answer that somebody changed or looked at meanwhile stays as it is. */
+function withFound(refinement: Refinement, asked: Refinement, found: ReadonlyMap<string, AnswerFound>, by: string): Refinement {
+  const loose = new Set<string>(unplaced(refinement).filter((question: Question) => { const was = asked.questions.find(({ id }) => id === question.id); return was && goesBy(was) === goesBy(question); }).map((question: Question) => question.id));
+  const standing = [...found].filter(([id]) => loose.has(id)), about = new Map(standing);
+  const builds = (story: Story) => standing.flatMap(([id, { storyIds }]) => storyIds.includes(story.id) && story.state !== 'left_out' ? [id] : []);
+  return {
+    ...refinement,
+    stories: refinement.stories.map(story => { const more = builds(story); return more.length ? { ...story, assumes: allOf(story.assumes, more) } : story; }),
+    questions: refinement.questions.map(question => { const one = about.get(question.id); return !one ? question : one.storyIds.length ? unchecked(question) : { ...question, finding: one.because, ...(one.nothing ? { checkedBy: by } : {}) }; }),
+  };
+}
+
+/** Adds the work that answers ask for and no Story builds. An answer that a Story goes by meanwhile gets nothing more. What was set aside and is work after all is put back, because the client must not read it under what is not included. */
+function withAsked(refinement: Refinement, unfilled: Unfilled[]): Refinement {
+  const open = new Set<string>(unplaced(refinement).map((question: Question) => question.id)), asked = unfilled.filter(({ usedBy }) => open.has(usedBy));
+  const stories = withUnfilled(refinement, asked), added = new Set(stories.flatMap(({ fills = [] }) => fills.map(({ usedBy }) => usedBy)));
+  const { essence } = refinement, isWork = (id: string) => asked.some(({ covers = [] }) => covers.includes(id)) && stories.some(story => story.covers.includes(id));
+  return {
+    ...refinement, stories, questions: refinement.questions.map(question => added.has(question.id) ? unchecked(question) : question),
+    essence: essence && { ...essence, setAside: essence.setAside.map(entry => !entry.keep && isWork(entry.id) ? { ...entry, keep: true } : entry) },
+  };
 }
 
 /** Lets each proposed Story wait on the ones that make what it uses, on top of what it waits on already. Only work on the environment waits on the environment, because the rest is built with a stand-in for it. */
@@ -593,11 +619,10 @@ export class RefinementDesk {
     const question = refinement.questions.find(entry => entry.id === questionId) ?? (() => { throw new TaskError(404, 'refinement_question_not_found', 'This question is gone.'); })();
     if (input.checked === true) {
       if (unsettled(question)) conflict('refinement_question_open', 'Answer this question first.');
-      return this.saved({ ...refinement, questions: refinement.questions.map(entry => entry === question ? { ...question, checkedBy: user.name } : entry) }, user.name);
+      return this.saved({ ...refinement, questions: refinement.questions.map(entry => entry === question ? { ...unchecked(question), checkedBy: user.name } : entry) }, user.name);
     }
     const state = oneOf(input.state, ['open', 'answered', 'assumed', 'for_client'] as const, 'State');
     const answer = state === 'answered' ? line(input.answer, 'The answer', 2000) || invalid('Write the answer first.') : '';
-    const goesBy = (entry: Pick<Question, 'state' | 'answer' | 'proposal'>) => entry.state === 'answered' ? entry.answer : entry.proposal;
     const given = { state, answer, answeredBy: state === 'open' ? '' : user.name }, other = goesBy({ ...question, ...given }) !== goesBy(question);
     const next: Question = { ...other ? unchecked(question) : question, ...given };
     const marked = (stories: Story[]) => stories.map(story => (story.assumes.includes(questionId) && story.written) || story.heldBy === questionId ? { ...story, outdated: true } : story);
@@ -654,7 +679,7 @@ export class RefinementDesk {
         let done = 0;
         progress({ step: 'write', done, of: epicsToWrite(), latest: '' });
         const failed = await refiner.write(this.store.get(id)!, files, project, this.store.plan(id), (_epic, bodies, asked) => {
-          this.update(id, now => withQuestions({ ...now, stories: withoutCircles(now.stories.map(story => { const body = bodies.get(story.id); return body && !story.written ? { ...story, ...body, written: true } : story; })) }, asked));
+          this.update(id, now => withQuestions({ ...now, stories: withoutCircles(now.stories.map(story => { const body = bodies.get(story.id); return body && !story.written ? { ...story, ...body, assumes: allOf(story.assumes, body.assumes), written: true } : story; })) }, asked));
           progress({ done: done += 1 });
         }, progress, signal);
         if (failed.length) throw failed.find(error => error instanceof ModelError) ?? failed[0];
@@ -669,6 +694,15 @@ export class RefinementDesk {
         await writeAll();
       }
       if (this.store.get(id)!.compared !== false) return;
+      progress({ step: 'answers', done: 0, of: 1, latest: '' });
+      const before = this.store.get(id)!, found = await refiner.answering(before, progress, signal);
+      this.update(id, now => withFound(now, before, found, reader.name));
+      const looked = this.store.get(id)!, lacking = unplaced(looked).filter(({ finding }: Question) => finding);
+      if (lacking.length) {
+        const { found: afterAll, unfilled } = await refiner.adding(looked, lacking, progress, signal);
+        this.update(id, now => withAsked(withFound(now, looked, afterAll, reader.name), unfilled));
+        await writeAll();
+      }
       if (!this.store.get(id)!.combed) {
         progress({ step: 'comb', done: 0, of: 1, latest: '' });
         const combed = await refiner.combed(this.store.get(id)!, files, progress, signal);

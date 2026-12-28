@@ -100,6 +100,7 @@
 .refine-ask { flex: 1 1 20rem; font-weight: var(--weight-semibold); }
 .refine-question.settled .refine-ask { color: var(--text-muted); font-size: var(--text-sm); font-weight: var(--weight-regular); }
 .refine-why { color: var(--text-muted); font-size: var(--text-sm); line-height: var(--leading-sm); }
+.refine-question .refine-finding { margin-block-start: var(--space-1); padding-inline-start: var(--space-3); border-inline-start: var(--border-width-strong) solid var(--border-strong); font-size: var(--text-sm); line-height: var(--leading-sm); }
 .refine-options { display: grid; gap: var(--space-2); }
 .refine-option { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--border-control); border-radius: var(--radius-md); background: var(--bg-surface); color: inherit; font: inherit; font-size: var(--text-md); text-align: start; cursor: pointer; overflow-wrap: anywhere; }
 .refine-option.proposal { border-color: var(--success-border); background: var(--success-bg); }
