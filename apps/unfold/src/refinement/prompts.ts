@@ -230,7 +230,7 @@ ${ground(language)}
 - What is set aside is no work, also when it has a screen. Make no Story for it. What another Story needs from it, such as choosing an item or the page with the details, is work: give that its Story, without the part that was set aside.
 - What people said and the settled answers win over what the prototype shows. An answer that we only assume says how work is done.
 - leftOutBy: almost always none. A question can decide whether a part is in the first version at all. When its answer, or what we assume for now, leaves this whole Story out of the first version, name that question here by its id. Give work that is left out this way Stories of its own, never together with work that stays, so that people see what waits for the answer.
-- title: the part, a colon, and what changes, such as "Orders: overview with filters and detail". Never a class or file name.
+- title: the part, a colon, and what changes, such as "Orders: overview with filters and detail". Never a class or file name, and never the day it has to be done by.
 ${kindsLine}
 - worth: must when the core does not work without it, should when it can come a little later, could for the rest. Be honest: not everything is a must.
 - files: the paths of the prototype the writer of this Story needs to read, at most 6. Name the files that hold its rules too, such as server functions, checks on what is filled in and settings, not only the screen.`;
