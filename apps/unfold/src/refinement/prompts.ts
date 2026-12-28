@@ -22,7 +22,7 @@ export const prototypeSchema = shape({ found: listOf(shape({ what: text, kind: o
 /** What the model answers after reading the whole prototype. */
 export const essenceSchema = shape({
   purpose: text,
-  people: listOf(shape({ name: text, needs: text })),
+  people: listOf(shape({ name: text, who: listOf(text), needs: text })),
   core: listOf(text),
   screens: listOf(shape({ name: text, does: text, evidence })),
   hidden: listOf(shape({ what: text, why: text, evidence })),
@@ -40,6 +40,8 @@ export const outlineSchema = (points: string[], questions: string[]) => shape({
 export const mergingSchema = (stories: string[]) => shape({ groups: listOf(shape({ keep: oneOf(stories), join: listOf(oneOf(stories)), title: text })) });
 /** Whether Stories are in the first version when the answer to their question holds, by their ids. */
 export const holdingSchema = (stories: string[]) => shape({ stories: listOf(shape({ id: oneOf(stories), because: text, first: oneOf(['yes', 'no']) })) });
+/** Which answer asks for something that was set aside, by the ids of both. */
+export const keepingSchema = (entries: string[], questions: string[]) => shape({ entries: listOf(shape({ id: oneOf(entries), question: oneOf([...questions, 'none']), because: text, first: oneOf(['yes', 'no']) })) });
 /** The parts of Stories that hold too much, by the id of the Story. */
 export const splittingSchema = (stories: string[], points: string[]) => shape({ stories: listOf(shape({ id: oneOf(stories), parts: listOf(shape({ title: text, kind: oneOf(storyKinds), worth: oneOf(storyWorths), covers: idsOf(points) })) })) });
 /** Where the points go that no Story delivers yet: an existing Story by its id, or a new one with an empty id. */
@@ -203,12 +205,12 @@ export const essencePrompt = (language: string) => `You are the most experienced
 ${ground(language)}
 Give:
 - purpose: in two or three sentences, whose problem this solves and what changes for them. Not a list of features.
-- people: everyone who uses it or depends on it, with what they need from it. name is their part in the work, such as planner or bookkeeper, never just client or user.
+- people: everyone who uses it or depends on it, with what they need from it. name is their part in the work, such as planner or bookkeeper, never just client or user and never the name of a person. who holds the names of the people who have this part, as the material writes them; leave it empty when the material names nobody.
 - core: the 3 to 7 things without which the product is worth nothing, each as a result for a person. Take them from what people said they need, not from what happens to be on a screen. Together they form one journey that works from start to end.
 - screens: every screen or large part of a screen that is really in the prototype, with what a person does there. Name the file it is in. Miss none. Leave out what every application has and nobody asked for, such as a page for an address that does not exist. A screen that only serves a later version or the showing of the prototype stands in setAside, not here.
 - hidden: what has to be built and no screen shows, or that the prototype only pretends. Go through all of these and name only those that apply here: signing in and rights per role, links to other systems and in which direction the data goes, bringing over existing data, mail and notices, documents such as PDFs, payments, files, calculations the prototype fakes with fixed values, what happens when something fails or two people do the same thing, history of changes, privacy and keeping periods, management of basic data, hosting and going live. Say in why how you know, from the material.
 - setAside: what the prototype shows but the first version can do without, because nobody asked for it, it was said to be for later, it is decoration, or it repeats something. Go through the screens once more for this: a part that nobody mentions in what was said, and that no core point needs, belongs here. Give in what only the name of the thing, such as "Customer portal". When a whole screen goes, give in screen the exact name of that screen, as the prototype shows it or as you wrote it in screens; when only a part of a screen goes, or no screen at all, leave screen empty. Be strict: this is the stripping. But when only a part goes, name only that part: a stock count can go while choosing an item from the list stays, because an invoice needs it. What stays then stands in screens or hidden. Never put a thing here that the client called necessary. A thing stands in hidden or in setAside, never in both: what was said to be for later stands here. Give in instead, in one short sentence a client can read, what the first version does do on this point, in the words of the screen or hidden work it rests on, such as "The planner enters the hours by hand". Only when a screen or hidden point of yours covers it, or it was said; otherwise leave instead empty.
-- questions: only what the material does not settle and what changes what is built or how much work it is. A contradiction between the conversations and the prototype, or between two people, is always a question, with both places as evidence. At most 12. Ask about one subject once: when the same question goes for several things, name them all in one question. weight is high for at most four, the ones that move the amount of work the most, and those come first. proposal is the answer you would choose, written so that somebody can say yes to it. Never propose to leave out or postpone something that the prototype shows working or that somebody asked for, unless it was said that it can wait. options holds 1 to 3 other short answers that are really different, without the proposal. why says in one sentence what depends on it.
+- questions: only what the material does not settle and what changes what is built or how much work it is. A contradiction between the conversations and the prototype, or between two people, is always a question, with both places as evidence. At most 12. Ask about one subject once: when the same question goes for several things, name them all in one question. weight is high for at most four, the ones that move the amount of work the most, and those come first. proposal is the answer you would choose, so that somebody can say yes to it. The client reads it back as an agreement: say in one or two short sentences how it will be, such as "The planner enters the hours by hand". Never write a task for somebody, such as "Check it with the supplier", never a delivery date or a price, never what happens when it turns out otherwise, and never promise what you set aside. Never propose to leave out or postpone something that the prototype shows working or that somebody asked for, unless it was said that it can wait. options holds 1 to 3 other short answers that are really different, without the proposal. why says in one sentence what depends on it.
 - evidence: the file, by its exact path, and in quote the words copied letter for letter from it, at most 200 characters. For something said in the context, use the path and quote of that point. Leave quote empty when no words fit.`;
 
 /** The system text for the pages of a prototype that the essence does not name. */
@@ -224,7 +226,7 @@ ${ground(language)}
 /** The system text for dividing the work into Epics and Stories. */
 export const outlinePrompt = (language: string) => `You are the most experienced product owner of a software agency. You divide the work behind a prototype into Epics and Stories that a team can estimate and build.
 ${ground(language)}
-- An Epic gives the client one result they would recognise. Its outcome says what they can do when it is finished. Usually 4 to 14 Epics.
+- An Epic gives the client one result they would recognise. Its outcome says what they can do when it is finished, without a date and without what is set aside or comes later. Usually 4 to 14 Epics.
 - A Story is one piece of work that can be delivered and shown on its own, through every layer: one screen or function with everything on it, one kind of data brought in from one system, or one link to a system. An experienced developer works on it for half a day to two days. Split only what surely takes longer than two days, first the simple version and then what comes on top.
 - The overview of one thing, its search and filters, its detail and its form are one Story together. One field, one setting, one message, a menu or a page for a wrong address is never a Story: it goes in the Story of the screen it stands on, or in the project setup. People have to be able to read the whole list in one go.
 - Build order: the project itself with its house style first, then how a new environment gets its first administrator, then signing in and rights, then the links and data others build on, then the rest in the order it builds on itself. The place it runs, such as hosting and storage, is a Story of its own of the kind infrastructure, apart from the setup of the project: a choice that is still open there holds up nothing else.
@@ -233,7 +235,7 @@ ${ground(language)}
 - What is set aside is no work, also when it has a screen. Make no Story for it. What another Story needs from it, such as choosing an item or the page with the details, is work: give that its Story, without the part that was set aside.
 - What people said and the settled answers win over what the prototype shows. An answer that we only assume says how work is done.
 - leftOutBy: almost always none. A question can decide whether a part is in the first version at all. When its answer, or what we assume for now, leaves this whole Story out of the first version, name that question here by its id. Give work that is left out this way Stories of its own, never together with work that stays, so that people see what waits for the answer.
-- title: the part, a colon, and what changes, such as "Orders: overview with filters and detail". Never a class or file name.
+- title: the part, a colon, and what changes, such as "Orders: overview with filters and detail". Never a class or file name, and never the day it has to be done by.
 ${kindsLine}
 - worth: must when the core does not work without it, should when it can come a little later, could for the rest. Be honest: not everything is a must.
 - files: the paths of the prototype the writer of this Story needs to read, at most 6. Name the files that hold its rules too, such as server functions, checks on what is filled in and settings, not only the screen.`;
@@ -253,6 +255,14 @@ ${ground(language)}
 - first: yes when the answer says the work is done, changes how it is done or says nothing about it. no only when the answer says that this very work is not in the first version, comes later or stays in another system.
 - A Story that only depends on the question is in the first version: yes. When in doubt, yes.
 - Answer once for every Story.`;
+
+/** The system text for asking whether an answer asks for something that was set aside. */
+export const keepingPrompt = (language: string) => `You are the product owner of a software agency. Below are things from a prototype that were set aside, so nobody builds them, and the answers the team goes by. An answer can ask for such a thing all the same. When nobody notices, the client is promised something that nobody builds. Say for each thing whether an answer asks for it.
+${ground(language)}
+- question: the id of the question whose answer is about this very thing. none when no answer is about it.
+- because: what that answer says about this thing, in at most fifteen words.
+- first: yes only when that answer says that this very thing is made or can be done in the first version, also in other words, such as a price list on paper for a print button. no when the answer says that it comes later, that another system does it or that something else takes its place, and no when no answer is about it. When in doubt, no.
+- Answer once for every thing.`;
 
 /** The system text for splitting Stories that hold too much. */
 export const splittingPrompt = (language: string) => `You are the most experienced product owner of a software agency. The work behind a prototype is divided into Stories, and the ones below hold so much that an estimate would come out too low. Split each into the pieces a developer delivers one after the other.
@@ -377,7 +387,7 @@ export const storiesPrompt = (language: string) => `You are the most experienced
 ${ground(language)}
 - Write exactly the Stories of the Epic you are given, with the same ids. The other Epics are there so that you do not do their work. A Story does everything it is said to deliver.
 - The settled answers and what people said win over the prototype. A proposal nobody confirmed only fills in what neither of them says; what the prototype shows stays in the Story. When the prototype shows a list per week and the answer says per month, write per month, and never put the answer under outOfScope.
-- unsettled: only when the most important thing about this Story is known nowhere, so that nobody could build it, and no question in the list asks it. Then ask one question a client can answer in ask, say in why what depends on it, give in proposal the answer you would choose and in options 1 to 3 other short answers. Write the Story as that proposal says. Leave all four empty otherwise, which is almost always. Who may see something, a label, an order or a period is a detail: take what is usual and ask nothing. At most one Story of the Epic has such a question.
+- unsettled: only when the most important thing about this Story is known nowhere, so that nobody could build it, and no question in the list asks it. Then ask one question a client can answer in ask, say in why what depends on it, give in proposal the answer you would choose, as one or two short sentences that say how it will be and never as a task for somebody, and in options 1 to 3 other short answers. Write the Story as that proposal says. Leave all four empty otherwise, which is almost always. Who may see something, a label, an order or a period is a detail: take what is usual and ask nothing. At most one Story of the Epic has such a question.
 ${sentenceLine(language)} For technical work the first one names whoever suffers when it is missing.
 - value.outcome: one sentence on what the client gains. basis is client only when the client said so in the context, else assumed.
 - acceptance: what a tester does and then sees, one check per entry, that two people read the same way. Take fields, statuses, filters, limits and texts from the prototype's files. Include what happens when it is empty, wrong, gone or not allowed, with the message the prototype shows then, the limits of fields and the exact form of a file that comes out. Code also holds rules that no screen shows, often in a part that runs on a server: a largest or smallest number, a length, a size of a file, what is refused and to whom, how often something may be tried, when something runs out or is locked, what is removed and when. Every such rule in the files you see that belongs to this Story is a check of its own, with the number and the unit as the code has them, unless people said something else. Say what a person notices of it, never how the code does it. A rule you do not see in the files or in what was said is not there: do not make one up. Add the check that rules out the cheap way out. 3 to 8 per Story, more only when the screen really holds more. Never a technical solution. What is set aside or not in the first version gets no check, also no setting for it. What somebody only named as an example is no fixed choice: write it as an example. A rule that calculates is written as the rule itself, with an example only when the client worked that very example out. Never write that something still has to be agreed or decided; a tester cannot check that.
@@ -489,12 +499,12 @@ export function essenceText(essence: Essence): string {
   const dropped = essence.setAside.filter(entry => !entry.keep);
   return [
     `Purpose: ${essence.purpose}`,
-    `People:\n${essence.people.map(person => `- ${person.name}: ${person.needs}`).join('\n')}`,
+    `People:\n${essence.people.map(({ name, who, needs }) => `- ${name}${who ? ` (${who.join(', ')})` : ''}: ${needs}`).join('\n')}`,
     `Core:\n${corePoints(essence).map(({ id, what }) => `- ${id} ${what}`).join('\n')}`,
     `Screens:\n${essence.screens.map(screen => `- ${screen.id} ${screen.name}: ${screen.does} (${evidenceLine(screen.evidence)})`).join('\n')}`,
     essence.hidden.length ? `Not on any screen:\n${essence.hidden.map(entry => `- ${entry.id} ${entry.what}: ${entry.why}`).join('\n')}` : '',
     essence.steps?.length ? `Steps in the prototype that the Stories missed at first:\n${essence.steps.map(entry => `- ${entry.id} ${entry.what}`).join('\n')}` : '',
-    kept.length ? `Kept in the first version by the product owner:\n${kept.map(entry => `- ${entry.id} ${entry.what}`).join('\n')}` : '',
+    kept.length ? `In the first version all the same, because the product owner or an answer asks for it:\n${kept.map(entry => `- ${entry.id} ${entry.what}`).join('\n')}` : '',
     dropped.length ? `Set aside, not in the first version:\n${dropped.map(entry => `- ${entry.what}`).join('\n')}` : '',
   ].filter(Boolean).join('\n\n');
 }

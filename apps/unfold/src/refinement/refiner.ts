@@ -7,7 +7,7 @@ import { isWrongAddress, pagePaths } from './pages.ts';
 import { pdfText } from './pdf.ts';
 import { wrongWords } from './words.ts';
 import { ModelError, type ModelPart, type ModelUse, type ModelWait, type StructuredModel } from './model.ts';
-import { aboutText, addingPrompt, addingSchema, answerFollows, answeringPrompt, answeringSchema, answersText, checkingPrompt, checkingSchema, choosingPrompt, choosingSchema, combingPrompt, combingSchema, divisionText, lackingPrompt, lackingSchema, heldText, heardPrompt, heardSchema, holdingPrompt, holdingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, linesPrompt, linesSchema, clashKinds, comparingPrompt, comparingSchema, orderingPrompt, orderingSchema, sizingPrompt, sizingSchema, joiningPrompt, joiningSchema, leavesOut, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, wordsPrompt, wordsSchema, pagesPrompt, pagesSchema, partsOfSentence, placesIn, proofreadingPrompt, quotesPrompt, quotesSchema, factsText, numberedAnswers, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storySentence, storyText } from './prompts.ts';
+import { aboutText, addingPrompt, addingSchema, answerFollows, answeringPrompt, answeringSchema, answersText, checkingPrompt, checkingSchema, choosingPrompt, choosingSchema, combingPrompt, combingSchema, divisionText, heldText, heardPrompt, heardSchema, holdingPrompt, holdingSchema, keepingPrompt, keepingSchema, lackingPrompt, lackingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, linesPrompt, linesSchema, clashKinds, comparingPrompt, comparingSchema, orderingPrompt, orderingSchema, sizingPrompt, sizingSchema, joiningPrompt, joiningSchema, leavesOut, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, wordsPrompt, wordsSchema, pagesPrompt, pagesSchema, partsOfSentence, placesIn, proofreadingPrompt, quotesPrompt, quotesSchema, factsText, numberedAnswers, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storySentence, storyText } from './prompts.ts';
 import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Clash, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MissedStep, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story, type Wish } from './types.ts';
 
 /** What nobody would build: data a Story counts on, work an answer asks for, or a step of the prototype. `usedBy` is that Story, that question or that step, and `check` what puts it right: on an existing Story, or as a Story of its own. `covers` names what of the essence it is, also what was set aside. */
@@ -38,7 +38,7 @@ export type AskedModel = Pick<StructuredModel, 'ask' | 'model'>;
 export type RefinerSettings = { name: string; readChars: number; parallel: number; checker?: AskedModel };
 
 /** The questions that look over what was written, which a model that thinks answers better. */
-const checks = new Set(['checking', 'joining', 'answering', 'adding', 'lacking', 'ordering', 'comparing']);
+const checks = new Set(['checking', 'keeping', 'joining', 'answering', 'adding', 'lacking', 'ordering', 'comparing']);
 
 /** The most characters of a text the model gets in one question. */
 export const pieceChars = 14_000;
@@ -117,8 +117,18 @@ export class Sources {
     const file = this.find(path);
     const said = bare(quote);
     if (!file || said.length < 4 || (file.kind !== 'text' && !this.plain.has(file.path))) return false;
+    return this.bareOf(file).includes(said);
+  }
+
+  private bareOf(file: SourceFile): string {
     if (!this.plain.has(file.path)) this.plain.set(file.path, bare(file.content.toString('utf8')));
-    return this.plain.get(file.path)!.includes(said);
+    return this.plain.get(file.path)!;
+  }
+
+  /** Whether any file writes this name. */
+  names(person: string): boolean {
+    const said = ` ${bare(person)} `;
+    return said.trim().length > 1 && [...this.files.values()].some(file => (file.kind === 'text' || this.plain.has(file.path)) && ` ${this.bareOf(file)} `.includes(said));
   }
 
   checked(value: unknown, most = 4): Evidence[] {
@@ -368,12 +378,19 @@ const sameWords = (one: Proven, other: Proven) => {
   return one.evidence.some(place => place.quote && other.evidence.some(also => sentence(also) === sentence(place))) && [...telling(other.what)].some(word => about.has(word));
 };
 
+/** A part in the work with the names of those who have it, also when the model wrote a name in front of the part or behind it. Only names the material holds count. */
+function personOf(entry: Json, sources: Sources): Essence['people'][number] {
+  const name = words(entry.name, 100), needs = words(entry.needs), who = texts(entry.who, 8, 60).filter(one => sources.names(one));
+  const part = who.reduce((left, one) => left.replace(one, ''), name).replace(/\(\s*\)/g, '').replace(/^[\s,:;–-]+|[\s,:;–-]+$/g, '');
+  return who.length && bare(part) ? { name: part, who, needs } : { name, needs };
+}
+
 function essenceOf(value: Json, sources: Sources): Essence {
   const stays = telling([...entries(value.screens, 80).flatMap(entry => [words(entry.name), words(entry.does)]), ...entries(value.hidden, 60).map(entry => words(entry.what)), ...texts(value.core, 20)].join(' '));
   const setAside = entries(value.setAside, 60).map(entry => ({ what: words(entry.what), ...(typeof entry.screen === 'string' ? { screen: words(entry.screen, 160) } : {}), why: words(entry.why), ...insteadOf(words(entry.instead, 200), stays), evidence: sources.checked(entry.evidence), keep: false })).filter(entry => entry.what);
   return {
     purpose: words(value.purpose, 1500), core: texts(value.core, 10),
-    people: entries(value.people, 20).map(person => ({ name: words(person.name, 100), needs: words(person.needs) })).filter(person => person.name),
+    people: entries(value.people, 20).map(person => personOf(person, sources)).filter(person => person.name),
     screens: entries(value.screens, 120).map(screen => ({ name: words(screen.name, 160), does: words(screen.does), evidence: sources.checked(screen.evidence) })).filter(screen => screen.name && !isWrongAddress(screen.name, screen.evidence.map(({ path }) => path))).map((screen, index) => ({ id: `s-${index + 1}`, ...screen })),
     hidden: entries(value.hidden, 60).map(entry => ({ what: words(entry.what), why: words(entry.why), evidence: sources.checked(entry.evidence) })).filter(entry => entry.what && !setAside.some(aside => alike(aside.what, entry.what) >= 0.6 || sameWords(aside, entry))).map((entry, index) => ({ id: `h-${index + 1}`, ...entry })),
     setAside: setAside.map((entry, index) => ({ id: `x-${index + 1}`, ...entry })),
@@ -445,7 +462,15 @@ function onlyAside(value: unknown, essence: Essence) {
 }
 
 /** What was set aside and nobody decided on yet, so an answer may still ask for it. What a person left out stays out, and a wish of the client has its own way back. */
-const stillAside = ({ essence, wishes = [] }: Pick<Refinement, 'essence' | 'wishes'>) => (essence?.setAside ?? []).filter(({ id, keep, point }) => !keep && !point && !wishes.some(wish => wish.asideId === id));
+const stillAside = ({ essence, wishes = [] }: Pick<Refinement, 'essence' | 'wishes'>) => (essence?.setAside ?? []).filter(({ id, keep, chosenBy }) => !keep && !chosenBy && !wishes.some(wish => wish.asideId === id));
+/** The essence with what answers ask for in the first version after all. `askedBy` holds the question of each such thing, by the id of the thing. */
+export function withPutBack(refinement: Pick<Refinement, 'essence' | 'wishes'>, askedBy: ReadonlyMap<string, string>): Essence {
+  const open = new Set(stillAside(refinement).map(({ id }) => id));
+  return { ...refinement.essence!, setAside: refinement.essence!.setAside.map(entry => open.has(entry.id) && askedBy.has(entry.id) ? { ...entry, keep: true, keptBy: askedBy.get(entry.id) } : entry) };
+}
+
+/** A question with the answer the work goes by. */
+const goesBy = ({ ask, state, answer, proposal }: Question) => `${ask} We go by: ${state === 'answered' ? answer : proposal}`;
 
 const pointsNamedIn = (story: Story, essence: Essence) => [...corePoints(essence), ...pointsToDeliver(essence)].filter(({ id }) => story.covers.includes(id)).map(({ id, what }) => `- ${id} ${what}`).join('\n');
 
@@ -877,9 +902,25 @@ export class Refiner {
     return { whole: layOut(files.filter(({ path }) => !tooLong.includes(path)), Math.floor(this.settings.readChars / 2)).text, long, cut: [...cut, ...beyond] };
   }
 
-  /** Divides the work into Epics and Stories that are named but not written out yet. */
-  async divide(refinement: Refinement, files: SourceFile[], project: string, progress: Progress, signal?: AbortSignal): Promise<{ epics: Epic[]; stories: Story[]; files: Map<string, string[]> }> {
-    const essence = refinement.essence!;
+  /** What was set aside and an answer asks for all the same, with the question of each. Only a plain yes counts, about a thing the question or its answer names. */
+  async askedAfterAll(refinement: Refinement, signal?: AbortSignal): Promise<ReadonlyMap<string, string>> {
+    const [aside, questions] = [stillAside(refinement), new Map(refinement.questions.map(question => [question.id, question]))];
+    if (!aside.length || !questions.size) return new Map();
+    const value = await this.orNothing(this.ask({
+      name: 'keeping', system: keepingPrompt(refinement.language), schema: keepingSchema(aside.map(({ id }) => id), [...questions.keys()]), signal, room: 300 + 120 * aside.length,
+      parts: [{ text: `What was set aside:\n${aside.map(({ id, what, why }) => `${id} ${what} (${why})`).join('\n')}\n\nThe answers we go by:\n${[...questions.values()].map(question => `${question.id} ${goesBy(question)}`).join('\n')}` }],
+    }));
+    return new Map(entries(value.entries, aside.length * 2).flatMap((entry): [string, string][] => {
+      const thing = aside.find(({ id }) => id === verbatim(entry.id, 20)), question = questions.get(verbatim(entry.question, 20));
+      return entry.first === 'yes' && thing && question && mentions(goesBy(question), thing.what) ? [[thing.id, question.id]] : [];
+    }));
+  }
+
+  /** Divides the work into Epics and Stories that are named but not written out yet. What an answer asks for after all is divided along and given back as `putBack`. */
+  async divide(given: Refinement, files: SourceFile[], project: string, progress: Progress, signal?: AbortSignal): Promise<{ epics: Epic[]; stories: Story[]; files: Map<string, string[]>; putBack: ReadonlyMap<string, string> }> {
+    const putBack = await this.askedAfterAll(given, signal);
+    const essence = withPutBack(given, putBack);
+    const refinement: Refinement = { ...given, essence };
     const paths = files.filter(file => file.kind === 'text' && file.origin === 'prototype').map(file => file.path);
     const points = [...corePoints(essence), ...pointsToDeliver(essence)];
     const outline = async (before = '') => outlineOf(await this.ask({
@@ -900,7 +941,7 @@ export class Refiner {
     const merged = await this.merged(refinement, epics, all, toRead, progress, signal);
     const joined = new Set(merged.filter(story => !all.includes(story)).map(({ id }) => id));
     const cut = await this.split(refinement, epics, merged, joined, toRead, progress, signal);
-    return { epics: epics.filter(epic => cut.some(story => story.epicId === epic.id)), stories: cut, files: toRead };
+    return { epics: epics.filter(epic => cut.some(story => story.epicId === epic.id)), stories: cut, files: toRead, putBack };
   }
 
   /** Asks once more about the Stories that a question leaves out of the first version. Only a plain no keeps one out, when the question or its answer names what the Story is about, and never most of the work at once. */
@@ -908,13 +949,13 @@ export class Refiner {
     const doubtful = stories.filter(story => story.heldBy);
     if (!doubtful.length) return stories;
     progress({ latest: '' });
-    const goesBy = (id?: string) => { const question = refinement.questions.find(entry => entry.id === id)!; return `${question.ask} We go by: ${question.state === 'answered' ? question.answer : question.proposal}`; };
+    const questionOf = ({ heldBy }: Story) => goesBy(refinement.questions.find(({ id }) => id === heldBy)!);
     const value = await this.ask({
       name: 'holding', system: holdingPrompt(refinement.language), schema: holdingSchema(doubtful.map(story => story.id)), signal, room: 300 + 120 * doubtful.length,
-      parts: [{ text: `The Stories:\n${doubtful.map(story => `${story.id} ${story.title}\n  ${goesBy(story.heldBy)}`).join('\n')}` }],
+      parts: [{ text: `The Stories:\n${doubtful.map(story => `${story.id} ${story.title}\n  ${questionOf(story)}`).join('\n')}` }],
     }).catch((error): Json => { if (error instanceof ModelError && givenUp.includes(error.code)) return {}; throw error; });
     const answers = new Map(entries(value.stories, doubtful.length * 2).map(entry => [verbatim(entry.id, 20), entry.first]));
-    const out = new Set(doubtful.filter(({ id, title, heldBy }) => answers.get(id) === 'no' && mentions(goesBy(heldBy), title)).map(({ id }) => id));
+    const out = new Set(doubtful.filter(story => answers.get(story.id) === 'no' && mentions(questionOf(story), story.title)).map(({ id }) => id));
     const all = stories.filter(story => story.heldBy || story.state !== 'left_out').length;
     if (out.size * 2 > all) out.clear();
     return stories.map((story): Story => { const { heldBy, ...rest } = story; return !heldBy || out.has(story.id) ? story : { ...rest, state: 'proposed' }; });

@@ -510,7 +510,7 @@ test('what of the prototype is in no Story is for a person to add or to leave ou
   assert.equal((await call('POST', `/${id}/aside/s-1`, { keep: false })).status, 404, 'a Story delivers this');
 
   const out = await aside('h-2', false);
-  assert.deepEqual(out.essence!.setAside.at(-1), { id: 'x-2', point: 'h-2', what: 'Hours to the payroll', why: '', evidence: [], keep: false });
+  assert.deepEqual(out.essence!.setAside.at(-1), { id: 'x-2', point: 'h-2', what: 'Hours to the payroll', why: '', evidence: [], keep: false, chosenBy: 'po' });
   assert.deepEqual(await missing(), ['c-1']);
   const back = await aside('x-2', true);
   assert.deepEqual([back.essence!.setAside.length, pointsToDeliver(back.essence).map(point => point.id)], [2, ['s-1', 'h-1', 'h-2']], 'it is itself again, once');
@@ -669,6 +669,68 @@ test('a Story that delivers three points is split when no point gets lost', asyn
   model.answers.splitting = parts(['s-1'], ['h-1']);
   assert.deepEqual(await divided(), [['st-1', ['c-1', 's-1', 'h-1', 'h-2']], ['st-2', ['h-3']]], 'a split that loses a point is not taken');
   assert.equal(model.asked.some(({ name }) => name === 'merging'), false, 'fewer Stories than points have nothing to join');
+});
+
+const withFileExport: typeof plannerAnswers.essence = async asked => ({
+  ...await plannerAnswers.essence(asked) as object,
+  setAside: ['Weather widget', 'Visits as a PDF', 'Dark colours'].map(what => ({ what, why: 'It works without', evidence: [] })),
+  questions: [{ ask: 'How does the office get the visits of a week?', why: 'It decides the export', proposal: 'Every visit can be saved as a PDF', options: ['Only on the screen'], weight: 'high', evidence: [] }],
+});
+const asksForPdf = (first = 'yes') => () => ({ entries: [{ id: 'x-1', question: 'q-1', because: 'The answer is about the visits', first: 'yes' }, { id: 'x-2', question: 'q-1', because: 'It is saved as a PDF', first }, { id: 'x-3', question: 'none', because: 'No answer is about it', first: 'no' }] });
+const withPdfStory: typeof plannerAnswers.outline = async asked => {
+  const { epics } = await plannerAnswers.outline(asked) as { epics: { stories: object[] }[] };
+  if (/x-2 Visits as a PDF/.test(asked.text)) epics[0].stories.push({ title: 'Visits: saved as a PDF', kind: 'logic', worth: 'should', covers: ['x-2'], files: [] });
+  return { epics };
+};
+const asideIn = ({ essence }: Refinement) => essence!.setAside.map(({ keep, keptBy, chosenBy }) => [keep, keptBy, chosenBy]);
+
+test('what an answer asks for after all is in the first version, with that answer beside it, until a person leaves it out', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  Object.assign(model.answers, { essence: withFileExport, keeping: asksForPdf(), outline: withPdfStory });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  assert.deepEqual(asideIn(await rested(id)), [[false, undefined, undefined], [false, undefined, undefined], [false, undefined, undefined]]);
+  await call('POST', `/${id}/write`, {});
+  const divided = await rested(id);
+  assert.equal(divided.failure, null);
+  assert.deepEqual(asideIn(divided), [[false, undefined, undefined], [true, 'q-1', undefined], [false, undefined, undefined]], 'a thing the answer does not name stays out, whatever the model says');
+  assert.deepEqual([divided.stories.map(story => story.covers), gaps(divided)], [[['c-1', 's-1'], ['x-2'], ['h-1']], []]);
+  assert.match(model.asked.find(({ name }) => name === 'keeping')!.text, /^What was set aside:\nx-1 Weather widget \(It works without\)\nx-2 Visits as a PDF .+\nx-3 .+\n\nThe answers we go by:\nq-1 How does the office get the visits of a week\? We go by: Every visit can be saved as a PDF$/);
+  const page = questionsPage({ refinement: divided, mayEdit: true, mayStart: true, reads: true, open: new Set() });
+  assert.match(page, /An answer asks for it:<\/span> How does the office get the visits of a week\? Every visit can be saved as a PDF</);
+  assert.equal(page.match(/An answer asks for it/g)!.length, 1);
+
+  const out = (await call('POST', `/${id}/aside/x-2`, { keep: false })).body.refinement as Refinement;
+  assert.deepEqual(asideIn(out)[1], [false, undefined, 'po']);
+  await call('POST', `/${id}/write`, { again: true });
+  assert.deepEqual(asideIn(await rested(id))[1], [false, undefined, 'po'], 'what a person chose stays');
+  assert.doesNotMatch(model.asked.findLast(({ name }) => name === 'keeping')!.text, /x-2/);
+});
+
+test('when the answer that asked for it changes, a thing goes aside again until the new answer asks for it too', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  Object.assign(model.answers, { essence: withFileExport, keeping: asksForPdf(), outline: withPdfStory });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  await call('POST', `/${id}/write`, {});
+  await rested(id);
+  const answered = async (answer: string) => (await call('POST', `/${id}/questions/q-1`, { state: 'answered', answer })).body.refinement as Refinement;
+  model.answers.revision = async asked => { const { stories: [story] } = await plannerAnswers.revision(asked) as { stories: object[] }; return { stories: [{ ...story, covers: /"covers": \[\s*"x-2"/.test(asked.text) ? ['x-2'] : ['s-1'] }] }; };
+  const refreshed = async () => { await call('POST', `/${id}/refresh`); const refinement = await rested(id); assert.equal(refinement.failure, null); return refinement; };
+
+  const again = await answered('As a PDF with our logo');
+  assert.deepEqual([asideIn(again)[1], again.stories[1].outdated], [[false, undefined, undefined], true]);
+  const both = await refreshed();
+  assert.deepEqual([asideIn(both)[1], both.stories[1].state, both.stories[1].outdated], [[true, 'q-1', undefined], 'proposed', false]);
+
+  await answered('Only on the screen, the PDF comes later');
+  model.answers.keeping = asksForPdf('no');
+  const later = await refreshed();
+  assert.deepEqual([asideIn(later)[1], later.stories[1].state, later.stories[1].outdated], [[false, undefined, undefined], 'left_out', false]);
+  assert(later.stories.every(story => story.outdated === false));
 });
 
 test('Stories that the model cannot write in one answer are asked for one by one', async t => {
@@ -1252,19 +1314,19 @@ test('work that is added for an answer is no longer a gap or left out, unless a 
   await call('POST', `/${id}/read`);
   await rested(id);
   const missing = async () => ((await call('GET', `/${id}/sheet`)).body as StorySheet).missing.map(point => point.id);
-  const written = async (input: object) => { await call('POST', `/${id}/write`, input); const { stories, essence, questions } = await rested(id); return { covers: stories.map(story => [story.id, story.covers]), aside: essence!.setAside.map(entry => [entry.what, entry.keep]), open: questions.filter(({ finding }) => finding).map(({ ask }) => ask) }; };
+  const written = async (input: object) => { await call('POST', `/${id}/write`, input); const { stories, essence, questions } = await rested(id); return { covers: stories.map(story => [story.id, story.covers]), aside: essence!.setAside.map(({ what, keep, keptBy }) => [what, keep, ...keptBy ? [keptBy] : []]), open: questions.filter(({ finding }) => finding).map(({ ask }) => ask) }; };
 
-  assert.deepEqual(await written({}), { covers: [['st-1', ['c-1', 's-1', 'h-2']], ['st-3', ['x-2']], ['st-4', ['h-3']], ['st-2', ['h-1']]], aside: [['Weather widget', false], ['Mail to the driver', true]], open: [] });
+  assert.deepEqual(await written({}), { covers: [['st-1', ['c-1', 's-1', 'h-2']], ['st-3', ['x-2']], ['st-4', ['h-3']], ['st-2', ['h-1']]], aside: [['Weather widget', false], ['Mail to the driver', true, 'q-3']], open: [] });
   assert.deepEqual(await missing(), []);
   assert.match(checker.asked.find(({ name }) => name === 'adding')!.text, /\n\nIn no Story:\n- h-2 Print of the list\n- h-3 Sign-off by the lead\n- x-1 Weather widget\n- x-2 Mail to the driver\n\nThe Epics:/);
 
   const added = checker.answers.adding;
   checker.answers.adding = () => ({ answers: [] });
-  await written({ again: true });
-  assert.deepEqual(await missing(), ['h-2', 'h-3', 'x-2']);
+  assert.deepEqual((await written({ again: true })).aside, [['Weather widget', false], ['Mail to the driver', false]], 'it is asked again when the work is divided again');
+  assert.deepEqual(await missing(), ['h-2', 'h-3']);
   await call('POST', `/${id}/aside/h-3`, { keep: false });
   checker.answers.adding = added;
-  assert.deepEqual(await written({ again: true }), { covers: [['st-1', ['c-1', 's-1', 'h-2']], ['st-3', ['x-2']], ['st-2', ['h-1']]], aside: [['Weather widget', false], ['Mail to the driver', true], ['Sign-off by the lead', false]], open: ['Who signs it off?'] });
+  assert.deepEqual(await written({ again: true }), { covers: [['st-1', ['c-1', 's-1', 'h-2']], ['st-3', ['x-2']], ['st-2', ['h-1']]], aside: [['Weather widget', false], ['Mail to the driver', true, 'q-3'], ['Sign-off by the lead', false]], open: ['Who signs it off?'] });
   assert.deepEqual(await missing(), []);
 });
 
@@ -1490,6 +1552,22 @@ test('what is set aside says what comes instead only when that rests on what sta
   await call('POST', `/${id}/read`);
   const { essence } = await rested(id);
   assert.deepEqual(essence!.setAside.map(entry => entry.instead), ['The planner sees every visit in a list', undefined, undefined]);
+});
+
+test('the name of a person stands apart from their part in the work, and only when the material holds it', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  const people = [{ name: 'Planner (Anna)', who: ['Anna', 'Zoë'], needs: 'one list of today' }, { name: 'Bookkeeper', who: ['Ann'], needs: 'hours that are right' }, { name: 'Anna', who: ['Anna'], needs: 'less to type' }, { name: 'Technician', who: [], needs: 'a route' }];
+  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, people });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await drop(id, 'conversation.txt', 'Anna: the hours go to the ledger every night.');
+  await call('POST', `/${id}/read`);
+  const refinement = await rested(id);
+  assert.deepEqual(refinement.essence!.people, [{ name: 'Planner', who: ['Anna'], needs: 'one list of today' }, { name: 'Bookkeeper', needs: 'hours that are right' }, { name: 'Anna', needs: 'less to type' }, { name: 'Technician', needs: 'a route' }]);
+  assert.match(questionsPage({ refinement, mayEdit: true, mayStart: true, reads: true, open: new Set() }), /<strong>Planner<\/strong> <span class="meta">Anna<\/span> one list of today/);
+  await call('POST', `/${id}/write`, {});
+  await rested(id);
+  assert.match(model.asked.find(({ name }) => name === 'outline')!.text, /People:\n- Planner \(Anna\): one list of today\n- Bookkeeper: hours that are right\n/);
 });
 
 test('a long text ends at a whole word, and a reading is dated when it is done', async t => {
@@ -2154,7 +2232,7 @@ test('findings of a long page share the room, lose their quotes first, and are n
   assert(short.text.length < 850);
 });
 
-test('a checker answers only the questions that look over the Stories', async t => {
+test('a checker answers only the questions that look over what was written', async t => {
   const checker = await modelStandIn();
   t.after(() => checker.close());
   const { operator: { call, drop, rested }, model } = await agency(t, { checker: { ...settings(checker.url), model: 'thinks' } });
@@ -2164,7 +2242,7 @@ test('a checker answers only the questions that look over the Stories', async t 
   await rested(id);
   await call('POST', `/${id}/write`, {});
   assert.equal((await rested(id)).failure, null);
-  assert.deepEqual([...new Set(checker.asked.map(({ name }) => name))], ['joining', 'answering', 'ordering', 'comparing']);
+  assert.deepEqual([...new Set(checker.asked.map(({ name }) => name))], ['keeping', 'joining', 'answering', 'ordering', 'comparing']);
   assert.equal(model.asked.some(({ name }) => name === 'joining'), false);
 });
 

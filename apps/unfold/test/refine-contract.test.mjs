@@ -32,6 +32,11 @@ test('the text for a contract says what is delivered, what is not and what is ne
   assert.match(scopeText({ ...offer, includes: [] }, 'en'), /^Below is everything that is made for the fixed amount\. What is not listed is not part of it\./);
 });
 
+test('a contract text says which part in the work the people have whom it calls by name', () => {
+  assert.doesNotMatch(scopeText(offer, 'nl'), /staan voor een rol/);
+  assert.match(scopeText({ ...offer, named: [{ who: 'Anna Berg', part: 'planner' }, { who: 'Bo', part: 'kantoor *en* kas' }] }, 'nl'), /hoort er niet bij\.\n\nNamen in deze tekst staan voor een rol: Anna Berg \(planner\), Bo \(kantoor \\\*en\\\* kas\)\.\n\n\*\*Wat wordt opgeleverd/);
+});
+
 test('what stands in a contract text stays text, and a part without anything in it is left out', () => {
   const bare = scopeText({ ...offer, parts: [{ title: 'Lijst *nieuw*', outcome: 'Kies <soort> of `code`', screens: [], work: [] }], unseen: [], monthly: [], excludes: [], postponed: [], assumes: [], open: [], systems: [] }, 'nl');
   assert.match(bare, /- \*\*Lijst \\\*nieuw\\\*\.\*\* Kies \\<soort> of \\`code\\`\n$/);
