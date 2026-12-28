@@ -43,8 +43,6 @@ export interface LinkProviderAdapter {
   trackerApiRoot?(config: AppConfig): string;
   /** The origin of the provider's repositories, when a link also clones them. */
   repositoryOrigin?(config: AppConfig): string | undefined;
-  /** Finds out what `authorizeUrl` needs from the provider first. Absent when the configuration says it all. */
-  prepare?(context: LinkContext): Promise<void>;
   authorizeUrl(context: LinkContext, state: string, challenge: string): string;
   exchange(context: LinkContext, code: string, verifier: string): Promise<LinkRecord>;
   paste(context: LinkContext, token: string): Promise<LinkRecord>;

@@ -2,11 +2,8 @@ import { api } from '../core/api.js';
 import { announce, notify } from '../core/dom.js';
 import { plural } from '../core/format.js';
 import { noKnowledge } from '../core/refine-knowledge.js';
-import { rememberReturnHash } from './login.js';
 
-const openKey = 'unfold.refine-knowledge';
 const mostItems = 20;
-const relinks = ['link_rejected', 'knowledge_unlinked'];
 
 /** What a person does with the knowledge source on the Material step. `page` holds the state under `knowledge`, `show` draws the step, `take` shows the Refinement after something was added. */
 export function knowledgeStep({ page, path, visible, show, take }) {
@@ -14,10 +11,10 @@ export function knowledgeStep({ page, path, visible, show, take }) {
 
   async function during(busy, work) {
     const { id } = page;
-    Object.assign(page.knowledge, { busy, error: '', relink: false });
+    Object.assign(page.knowledge, { busy, error: '' });
     show();
     try { await work(() => visible(id)); }
-    catch (error) { if (error.status !== 401 && visible(id)) Object.assign(page.knowledge, { error: error.message, relink: relinks.includes(error.code) }); }
+    catch (error) { if (error.status !== 401 && visible(id)) page.knowledge.error = error.message; }
     if (!visible(id)) return;
     page.knowledge.busy = '';
     show();
@@ -43,13 +40,6 @@ export function knowledgeStep({ page, path, visible, show, take }) {
     notify(`${plural(chosen.length, 'item')} added to the material.`);
   });
 
-  async function link() {
-    const { url } = await api(`/api/links/${encodeURIComponent(page.knowledge.source.provider)}`, { method: 'POST', body: '{}' });
-    rememberReturnHash();
-    try { sessionStorage.setItem(openKey, page.id); } catch {}
-    globalThis.location.assign(url);
-  }
-
   function pick(input) {
     page.knowledge.picked[input.checked ? 'add' : 'delete'](input.value);
     show();
@@ -57,17 +47,16 @@ export function knowledgeStep({ page, path, visible, show, take }) {
   }
 
   return {
-    /** Finds out whether there is a source and whether this person linked their account. */
+    /** Finds out whether there is a source and whether it can know who this person is. */
     async open() {
       const { id } = page;
       if (page.knowledge.source || !page.mayEdit) return;
       const answer = await api(path(id, '/knowledge')).catch(() => null);
       if (!answer?.source || !visible(id)) return;
       page.knowledge = { ...noKnowledge(), source: answer.source };
-      try { if (sessionStorage.getItem(openKey) === id) page.open.add('refine-knowledge'); sessionStorage.removeItem(openKey); } catch {}
       show();
     },
-    actions: { 'knowledge-look': () => look(), 'knowledge-take': add, 'knowledge-link': link },
+    actions: { 'knowledge-look': () => look(), 'knowledge-take': add },
     changes: { '[data-knowledge-client]': input => { if (input.value) void look({ client: input.value }); }, '[data-knowledge-item]': pick },
     forms: { 'knowledge-search': data => look({ query: String(data.query).trim() }) },
   };

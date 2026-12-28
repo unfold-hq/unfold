@@ -52,11 +52,15 @@ It compares every Story with what the client said, and puts right what does not 
 
 Decisions and agreements often stand somewhere else than in the files you hand in. When an administrator set a knowledge source, the material step has a part for it.
 
-1. Open **From** with the name of the source, and link your own account there the first time. You see only the clients that account may see.
+1. Open **From** with the name of the source. Your single sign-on tells the source who you are, so you see only the clients you may see there. With a password of Unfold itself you cannot look in it.
 2. Press **Look it up**. Unfold chooses the client when its name fits the one under **About it**; otherwise you choose. It shows decisions and agreements, the newest first. Search for anything else in your own words.
 3. Take off what does not belong to this work and press **Add**. Each item becomes a file of the material. Reading takes longer with every file, so leave out what the model does not need.
 
 Whatever the model draws from it shows the file under **Where this comes from**, and the file opens the place it came from. Everyone who may open the prototype can read what you added, also when they may not see that client in the source. One prototype holds knowledge about one client.
+
+What you add has an end date, which the material shows. After it Unfold removes the text and the quotes from it; the Stories and the questions stay. Take it along again when you still need it.
+
+Tickets and downloads name the source, without titles or quotes from it. The words of the Story itself do go along, so **Tickets** names the Stories that rest on the source. Read those before you make their tickets: everyone on the board can see them.
 
 An administrator sets the source like this:
 
@@ -65,16 +69,25 @@ An administrator sets the source like this:
   "knowledge": {
     "name": "Client notes",
     "url": "https://knowledge.example/mcp",
-    "issuer": "https://id.example/application/o/knowledge",
-    "clientId": "unfold",
-    "readers": ["Our own server"]
+    "personTokens": {
+      "tokenUrl": "https://id.example/application/o/token/",
+      "clientId": "unfold-exchange",
+      "clientSecretEnv": "UNFOLD_EXCHANGE_CLIENT_SECRET",
+      "audience": "https://knowledge.example/mcp"
+    },
+    "readers": ["Our own server"],
+    "keepDays": 30
   }
 }
 ```
 
 `readers` names the models of `refiner` that may read what comes from the source. Every other model refuses a prototype that holds it, also after somebody asks it to read the same material again.
 
-The source is an MCP server over Streamable HTTP that accepts tokens of `issuer`. Register a public OAuth client there with PKCE, and `/api/links/knowledge/callback` of your Unfold as its redirect address. Unfold keeps no key for it. The source has to offer these tools:
+`keepDays` is how long a copy stays, 30 days when left out.
+
+`personTokens` works as in [Proving people to Ploeg](live.md#proving-people-to-ploeg), and may use the same client. The identity provider has to allow that client to exchange the sign-in tokens of Unfold for the `audience` of the source. Ask for `offline_access` in `auth.oidc.scopes`, or people have to sign in again when their first token ends.
+
+The source is an MCP server over Streamable HTTP that accepts tokens for that audience. It has to offer these tools:
 
 | Tool | Takes | Gives |
 | --- | --- | --- |

@@ -523,16 +523,19 @@ The decider the tripwire asks (RFC-0008, ADR-0042). Absent, or in demo mode, the
 
 ### `knowledge`
 
-A knowledge source people look in with their own account while they refine a prototype. It is an MCP server with the tools clients, search, recent and item. There is no key: everyone sees only what their account may see. Absent, nothing is looked up.
+A knowledge source people look in as themselves while they refine a prototype. It is an MCP server with the tools clients, search, recent and item. Unfold exchanges the sign-in of each person for a short token there, so everyone sees only what they may see. Needs auth.oidc. Absent, nothing is looked up.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `knowledge.name` | string |  | What people call the source. |
-| `knowledge.url` | string |  | Address of the MCP server, such as https://knowledge.example/mcp. It is also sent as the resource when people sign in. |
-| `knowledge.issuer` | string |  | Identity provider people sign in at for this source. |
-| `knowledge.clientId` | string |  | Id of the public OAuth client there. It needs the redirect address /api/links/knowledge/callback of this Unfold and no secret. |
-| `knowledge.scopes` | list of string (1–20 entries) | `["openid","profile","offline_access"]` | OAuth scopes requested. Without offline_access people link again each time their token ends. |
+| `knowledge.url` | string |  | Address of the MCP server, such as https://knowledge.example/mcp. |
+| `knowledge.personTokens` | object |  | Exchanges each person's sign-in token for one the knowledge source accepts (RFC 8693). The client may be the one of ploeg.personTokens. |
+| `knowledge.personTokens.tokenUrl` | string |  | Identity provider token endpoint. |
+| `knowledge.personTokens.clientId` | string |  | Exchange client id. |
+| `knowledge.personTokens.clientSecretEnv` | string |  | Environment variable holding the exchange client secret. |
+| `knowledge.personTokens.audience` | string |  | Audience the knowledge source accepts, often its address. |
 | `knowledge.readers` | list of string (1–8 entries) |  | Names of the refiner models that may read what comes from this source. Other models refuse material that holds it. |
+| `knowledge.keepDays` | integer, 1–365 | `30` | Days after which Unfold removes the text somebody took along, with its quotes. |
 
 ### `refiner`
 

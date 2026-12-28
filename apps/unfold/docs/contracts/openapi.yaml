@@ -1579,7 +1579,7 @@ paths:
           description: '`{links}`'
           content:
             application/json:
-              schema: { type: object, properties: { links: { type: array, items: { type: object, properties: { provider: { type: string }, state: { type: string }, approval: { type: boolean, description: 'Whether the person can link by approving Unfold at the provider, without an address to come back to.' }, tokenPage: { type: string, description: 'The page of the provider that makes a personal token, filled in with a name and the scopes Unfold asks for.' }, name: { type: string, description: 'What this installation calls the provider, where it has a name of its own.' }, signInOnly: { type: boolean, description: 'Whether signing in there is the only way to link, so no token can be pasted.' } }, additionalProperties: true } } } }
+              schema: { type: object, properties: { links: { type: array, items: { type: object, properties: { provider: { type: string }, state: { type: string }, approval: { type: boolean, description: 'Whether the person can link by approving Unfold at the provider, without an address to come back to.' }, tokenPage: { type: string, description: 'The page of the provider that makes a personal token, filled in with a name and the scopes Unfold asks for.' } }, additionalProperties: true } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /api/links/{provider}:
@@ -1606,11 +1606,6 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
-        '502':
-          description: 'The sign-in of the provider does not match the settings of Unfold.'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
     put:
       tags: [Linked accounts]
@@ -2136,6 +2131,11 @@ paths:
               schema: { type: object, required: [file], properties: { file: { type: object, required: [path, kind, mediaType, content], properties: { path: { type: string }, kind: { type: string, enum: [text, picture, pdf] }, mediaType: { type: string }, content: { type: string } } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '410':
+          description: 'The text came from the knowledge source and was removed on its end date.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
     post:
       tags: [Tasks]
       operationId: addRefinementFile
@@ -2235,14 +2235,14 @@ paths:
           description: 'The knowledge source, as this person can use it here'
           content:
             application/json:
-              schema: { type: object, required: [source], properties: { source: { type: [object, 'null'], required: [name, provider, linked, login, readers], properties: { name: { type: string }, provider: { type: string }, linked: { type: boolean }, login: { type: string }, readers: { type: array, items: { type: string }, description: 'The models that may read what comes from it.' } } } } }
+              schema: { type: object, required: [source], properties: { source: { type: [object, 'null'], required: [name, signedIn, readers, keepDays], properties: { name: { type: string }, signedIn: { type: boolean, description: 'Whether this sign-in can show the source who the person is. Only single sign-on in a browser can.' }, readers: { type: array, items: { type: string }, description: 'The models that may read what comes from it.' }, keepDays: { type: integer, description: 'Days after which the text of what somebody took along is removed.' } } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [Tasks]
       operationId: addRefinementKnowledge
       summary: 'Add things from the knowledge source to the material'
-      description: 'Unfold fetches each one from the source itself, with the linked account of this person, and keeps it as a file of the context with its `source`. All of it is about one client.'
+      description: 'Unfold fetches each one from the source itself, as this person, and keeps it as a file of the context with its `source`. All of it is about one client.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -2278,7 +2278,7 @@ paths:
       tags: [Tasks]
       operationId: lookUpRefinementKnowledge
       summary: 'Look in the knowledge source'
-      description: 'With the linked account of this person. Without `query` it answers the decisions and agreements with the client, without `client` it takes the client the refinement names. Changes nothing.'
+      description: 'As this person, through their single sign-on. Without `query` it answers the decisions and agreements with the client, without `client` it takes the client the refinement names. Changes nothing.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -11768,7 +11768,7 @@ components:
       name: provider
       in: path
       required: true
-      description: 'A registered link provider: `gitlab`, `clickup` or `knowledge`. Any other name answers 404.'
+      description: 'A registered link provider: `gitlab` or `clickup`. Any other name answers 404.'
       schema: { type: string, pattern: '^[a-z][a-z0-9-]{0,63}$' }
       example: gitlab
     SourceId:
@@ -12701,7 +12701,7 @@ components:
         stage: { type: string, enum: [material, questions, stories] }
         work: { anyOf: [{ type: object, required: [kind, startedAt, done, of, step, latest, storyId], properties: { kind: { type: string, enum: [read, write, revise, wish] }, startedAt: { type: string }, done: { type: integer }, of: { type: integer }, step: { type: string }, latest: { type: string }, storyId: { type: string }, restarts: { type: integer }, trail: { type: array, items: { type: string } }, waiting: { type: object, description: 'Every question waits because the model does not answer: why, and when the first is asked again.', required: [code, until], properties: { code: { type: string }, until: { type: string } } } } }, { type: 'null' }] }
         failure: { anyOf: [{ type: object, required: [kind, code, message, at], properties: { kind: { type: string }, code: { type: string }, message: { type: string }, at: { type: string }, kept: { type: integer, description: 'How many parts a reading that stopped had read. Reading again starts with the rest.' } } }, { type: 'null' }] }
-        materials: { type: array, items: { type: object, required: [path, origin, kind, mediaType, bytes, sha256, addedBy, addedAt], properties: { path: { type: string }, origin: { type: string, enum: [prototype, context] }, kind: { type: string, enum: [text, picture, pdf] }, mediaType: { type: string }, bytes: { type: integer }, sha256: { type: string }, addedBy: { type: string }, addedAt: { type: string }, source: { type: object, description: 'Where a file from the knowledge source stands there. `partial` says that only the first part of a long text was taken.', required: [name, id, client, clientName, title, kind, url, at], properties: { name: { type: string }, id: { type: string }, client: { type: string }, clientName: { type: string }, title: { type: string }, kind: { type: string }, url: { type: string }, at: { type: string }, partial: { type: boolean } } } } } }
+        materials: { type: array, items: { type: object, required: [path, origin, kind, mediaType, bytes, sha256, addedBy, addedAt], properties: { path: { type: string }, origin: { type: string, enum: [prototype, context] }, kind: { type: string, enum: [text, picture, pdf] }, mediaType: { type: string }, bytes: { type: integer }, sha256: { type: string }, addedBy: { type: string }, addedAt: { type: string }, source: { type: object, description: 'Where a file from the knowledge source stands there. `partial` says that only the first part of a long text was taken. The text is removed after `until`; `ended` says that this happened.', required: [name, id, client, clientName, title, kind, url, at, until], properties: { name: { type: string }, id: { type: string }, client: { type: string }, clientName: { type: string }, title: { type: string }, kind: { type: string }, url: { type: string }, at: { type: string }, until: { type: string }, partial: { type: boolean }, ended: { type: boolean } } } } } }
         skipped: { type: array, items: { type: object, required: [path, why], properties: { path: { type: string }, why: { type: string } } } }
         unread: { type: array, items: { type: object, required: [path, why], properties: { path: { type: string }, why: { type: string } } } }
         facts: { type: array, items: { type: object, required: [id, says, kind, evidence], properties: { id: { type: string }, says: { type: string }, kind: { type: string, enum: [decided, wish, later, fact] }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } } } } }

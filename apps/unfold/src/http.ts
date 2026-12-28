@@ -37,6 +37,7 @@ import { fileURLToPath } from 'node:url';
 import { ConnectionWatch, holdingBack, type BrokenConnection } from './broken-connections.ts';
 import { StatusBoard, gatewayProbe, ploegProbeFailure } from './status.ts';
 import { personProof, type PersonProofStatus } from './person-proof.ts';
+import { PersonTokens, rememberSignIn } from './person-tokens.ts';
 import { PloegAttribution } from './ploeg-attribution.ts';
 import { offeredKinds } from './connect-kinds.ts';
 import { teamsGiven } from './ploeg-teams.ts';
@@ -381,7 +382,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const cards = config.ploeg && !config.ploeg.demo ? new CardService(ploeg, new CardStore(store.db), { settings: config.cards?.rules ?? {}, publish: config.cards?.publishPullRequestComment === true }) : undefined;
   if (cards) ploeg.useCards(cards);
   const attribution = new PloegAttribution(Date.now, { personTokensConfigured: Boolean(config.ploeg?.personTokens) });
-  const proof = personProof(config, store, oidc?.configured() ? refreshToken => oidc.refresh(refreshToken) : undefined, attribution);
+  const renewSignIn = oidc?.configured() ? (refreshToken: string) => oidc.refresh(refreshToken) : undefined;
+  const proof = personProof(config, store, renewSignIn, attribution);
   ploeg.usePersonProof(proof, attribution);
   engine.usePersonProof(proof, attribution);
   agentHost?.usePersonProof(proof, attribution);
@@ -413,7 +415,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   });
   const estimates = new EstimateDesk({ store: new EstimateStore(store.db), refinements, reach: { reachedTenants: user => trackerConnections.reachedTenants(user), mayEdit: (user, tenant) => projectDesk.mayEdit(user, tenant) } });
   const boards = new BoardDesk({ config, links, refinements, estimates });
-  const knowledge = new KnowledgeDesk({ settings: config.knowledge, links, refinements });
+  const knowledge = new KnowledgeDesk({ settings: config.knowledge, tokens: config.knowledge && config.auth.oidc ? new PersonTokens(config.knowledge.personTokens, store, { refresh: renewSignIn, sameSubject: false, event: 'knowledge_sign_in.degraded' }) : undefined, refinements });
   const startPermissions = new StartPermissions(store.db);
   /** An Action Record with the name of the person or project it was about: today's name where `user` may know it, otherwise the name recorded with the action. */
   const withTargetName = (user: User, record: ActionRecord): ActionRecord & { target: (ActionTarget & { name?: string }) | null } => {
@@ -745,7 +747,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const identity = await oidc.complete(url.searchParams.get('code') ?? '', url.searchParams.get('state') ?? '', auth.browserBinding(req), url.searchParams.get('iss') ?? undefined);
           const name = admittedAccount(identity, () => { throw Object.assign(new Error('This account is turned off.'), { code: 'account_disabled' }); });
           const issued = auth.issue({ id: identity.id, name, role: identity.role, memberships: identity.memberships });
-          if (proof && identity.tokens) proof.remember(issued.signIn, identity.id, identity.subject, identity.tokens);
+          if (identity.tokens && (proof || config.knowledge)) rememberSignIn(store, issued.signIn, identity.id, identity.subject, identity.tokens);
           if (identity.editor) auth.claimEditor(identity.editor, issued.user);
           res.writeHead(303, { Location: identity.editor ? `/#editor-sign-in/${encodeURIComponent(identity.editor)}` : '/', 'Set-Cookie': issued.cookie });
         } catch (error) {
@@ -1095,7 +1097,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const provider = linkRoute[1];
           if (method === 'POST') {
             const browser = auth.beginBrowserFlow(req);
-            await links.prepare(provider);
             const url = links.begin(provider, user.id, browser.binding);
             res.setHeader('Set-Cookie', browser.cookie);
             return json(res, 200, { url });
@@ -1170,7 +1171,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           return json(res, answer.status, sanitize(answer.body));
         }
         if (isKnowledgeRoute(path)) {
-          const answer = await knowledgeRoute(knowledge, { method, path, user, body: () => body(req) });
+          const answer = await knowledgeRoute(knowledge, { method, path, asker: { user, signIn: auth.scope(req) === 'browser' ? auth.signIn(req) : undefined }, body: () => body(req) });
           return json(res, answer.status, sanitize(answer.body));
         }
         if (isEstimateRoute(path)) {

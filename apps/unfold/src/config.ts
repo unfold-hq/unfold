@@ -1,3 +1,4 @@
+import { personTokenSettings } from './person-tokens.ts';
 import { defaultWorkspaceRetentionDays } from './runtime/retention.ts';
 import { readFileSync, existsSync, mkdirSync, chmodSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -282,27 +283,26 @@ export function refinerSettings(raw: unknown, mode: AppConfig['mode']): AppConfi
   return { ...first, ...(others.length ? { others: models.slice(1) } : {}) };
 }
 
-const knowledgeKeys = ['name', 'url', 'issuer', 'clientId', 'scopes', 'readers'];
+const knowledgeKeys = ['name', 'url', 'personTokens', 'readers', 'keepDays'];
 
 /**
  * Checks the `knowledge` block that lets people look in a knowledge source while they refine a prototype. There is no
- * key: everyone signs in there as themselves. `readers` has to name the models of `refiner` that may read what comes from it,
- * so that knowledge never goes to a model nobody chose for it. Absent, or in the demo, nothing is looked up.
+ * key: Unfold exchanges the sign-in of each person for a short token of the source. `readers` has to name the models of
+ * `refiner` that may read what comes from it, so that knowledge never goes to a model nobody chose for it, and a copy
+ * goes after `keepDays`. Absent, or in the demo, nothing is looked up.
  */
 export function knowledgeSettings(raw: unknown, mode: AppConfig['mode'], refiner: AppConfig['refiner']): AppConfig['knowledge'] {
   if (raw === undefined || mode === 'demo') return undefined;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('knowledge must be an object');
   const value = raw as Record<string, unknown>;
-  for (const key of Object.keys(value)) if (!knowledgeKeys.includes(key)) throw new Error(`knowledge.${key} is not a setting; people sign in with their own account, so it takes no key`);
-  const { name, url, issuer, clientId, scopes = ['openid', 'profile', 'offline_access'], readers } = value;
+  for (const key of Object.keys(value)) if (!knowledgeKeys.includes(key)) throw new Error(`knowledge.${key} is not a setting; it takes ${knowledgeKeys.join(', ')}`);
+  const { name, url, personTokens, readers, keepDays = 30 } = value;
   if (typeof name !== 'string' || !name.trim() || name.length > 64 || /[/\\\u0000-\u001f]/.test(name)) throw new Error('knowledge.name must be a text of at most 64 characters without slashes');
   if (typeof url !== 'string') throw new Error('knowledge.url must be the address of the MCP server, for example https://knowledge.example/mcp');
-  if (typeof issuer !== 'string') throw new Error('knowledge.issuer must be the identity provider people sign in at');
-  if (typeof clientId !== 'string' || !/^[!-~]{1,300}$/.test(clientId)) throw new Error('knowledge.clientId must be the id of a public OAuth client');
-  if (!Array.isArray(scopes) || !scopes.length || scopes.length > 20 || scopes.some(scope => typeof scope !== 'string' || !oauthScopeToken.test(scope))) throw new Error('knowledge.scopes must list OAuth scopes');
+  if (!Number.isInteger(keepDays) || Number(keepDays) < 1 || Number(keepDays) > 365) throw new Error('knowledge.keepDays must be a whole number of days from 1 to 365');
   const names = refiner ? [refiner, ...refiner.others ?? []].map(reader => reader.name ?? reader.model) : [];
   if (!Array.isArray(readers) || !readers.length || readers.some(reader => !names.includes(reader))) throw new Error(`knowledge.readers must list which models of refiner may read this knowledge${names.length ? `: ${names.join(', ')}` : '; there are none yet'}`);
-  return { name: name.trim(), url: configuredUrl(url, 'knowledge.url'), issuer: configuredUrl(issuer, 'knowledge.issuer'), clientId, scopes: scopes as string[], readers: readers as string[] };
+  return { name: name.trim(), url: configuredUrl(url, 'knowledge.url'), personTokens: personTokenSettings(personTokens, 'knowledge.personTokens'), readers: readers as string[], keepDays: Number(keepDays) };
 }
 
 /**
@@ -697,10 +697,10 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
   } else delete (config.auth as { oidc?: unknown }).oidc;
   config.auth.localLogin = localLoginSetting(raw.auth?.localLogin);
   if (!config.auth.localLogin && !config.auth.oidc) throw new Error('Local password sign-in is turned off (auth.localLogin or UNFOLD_LOCAL_LOGIN is false) and auth.oidc is not configured, so nobody could sign in. Configure auth.oidc, or turn local sign-in back on.');
-  const exchange = config.ploeg?.personTokens;
-  if (exchange) {
-    if (!config.auth.oidc) throw new Error('ploeg.personTokens needs auth.oidc: Unfold exchanges the token a person signed in with');
-    if (!process.env[exchange.clientSecretEnv]) throw new Error(`ploeg.personTokens.clientSecretEnv names ${exchange.clientSecretEnv}, which is not set`);
+  for (const [at, exchange] of [['ploeg.personTokens', config.ploeg?.personTokens], ['knowledge.personTokens', config.knowledge?.personTokens]] as const) {
+    if (!exchange) continue;
+    if (!config.auth.oidc) throw new Error(`${at} needs auth.oidc: Unfold exchanges the token a person signed in with`);
+    if (!process.env[exchange.clientSecretEnv]) throw new Error(`${at}.clientSecretEnv names ${exchange.clientSecretEnv}, which is not set`);
     if (config.runtime.agentEnvironment?.includes(exchange.clientSecretEnv)) throw new Error('The token exchange secret must never enter an agent workspace');
   }
   const mcp = mcpHttpSettings();

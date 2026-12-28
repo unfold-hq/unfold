@@ -4,8 +4,8 @@ export type MaterialKind = 'text' | 'picture' | 'pdf';
 export type MaterialOrigin = 'prototype' | 'context';
 /** One file of a Refinement as people see it, without its content. */
 export type Material = { path: string; origin: MaterialOrigin; kind: MaterialKind; mediaType: string; bytes: number; sha256: string; addedBy: string; addedAt: string; source?: MaterialSource };
-/** Where a file from the knowledge source stands there. `url` is empty when the source gives no address, `partial` says that only the first part was taken. */
-export type MaterialSource = { name: string; id: string; client: string; clientName: string; title: string; kind: string; url: string; at: string; partial?: true };
+/** Where a file from the knowledge source stands there. `url` is empty when the source gives no address, `partial` says that only the first part was taken. Its text goes after `until`; `ended` says that this happened. */
+export type MaterialSource = { name: string; id: string; client: string; clientName: string; title: string; kind: string; url: string; at: string; until: string; partial?: true; ended?: true };
 /** A file that was dropped but is not read, and why. */
 export type SkippedMaterial = { path: string; why: string };
 /** Where something was found: a file of the material, and the words in it when the model quoted them exactly. */

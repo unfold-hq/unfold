@@ -8,7 +8,7 @@ import { icon } from './icons.js';
 import { count as number, dateTime, listed, plural } from './format.js';
 import { badge, button, callout, card, disclosure, emptyState, iconButton, listRow, section, segmented, skeleton, timeAgo } from './ui.js';
 import { wishAbout, wishSection } from './refine-wishes.js';
-import { knowledgeSection, sourceLine } from './refine-knowledge.js';
+import { keptUntil, knowledgeSection, sourceLine } from './refine-knowledge.js';
 import { answersInNoStory, gapList, looseAnswers } from './refine-gaps.js';
 import { elapsedTag } from './elapsed.js';
 
@@ -127,7 +127,7 @@ export function failureNote(refinement, mayEdit) {
 
 const sizeOf = bytes => bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 const options = (values, selected) => Object.entries(values).map(([value, label]) => `<option value="${escape(value)}"${value === selected ? ' selected' : ''}>${escape(label)}</option>`).join('');
-const fileRow = (material, mayEdit) => `<li><button type="button" class="refine-file" data-action="refine-file" data-path="${escape(material.path)}">${icon(material.kind === 'picture' ? 'image' : 'file')}<span>${escape(material.path)}</span></button><span class="meta">${sizeOf(material.bytes)}</span>${mayEdit ? iconButton({ icon: 'x', label: `Take ${material.path} out`, size: 'xs', action: 'refine-file-remove', data: { path: material.path } }) : ''}</li>`;
+const fileRow = (material, mayEdit) => `<li><button type="button" class="refine-file" data-action="refine-file" data-path="${escape(material.path)}">${icon(material.kind === 'picture' ? 'image' : 'file')}<span>${escape(material.path)}</span></button><span class="meta">${material.source ? keptUntil(material.source) : sizeOf(material.bytes)}</span>${mayEdit ? iconButton({ icon: 'x', label: `Take ${material.path} out`, size: 'xs', action: 'refine-file-remove', data: { path: material.path } }) : ''}</li>`;
 const fileGroup = (id, title, materials, mayEdit, open) => materials.length ? disclosure({ id, open: open.has(id) || (id === 'refine-context' && !open.has(`${id}-shut`) && materials.length <= 30), summary: `${title} · ${plural(materials.length, 'file')}`, body: `<ul class="refine-files">${materials.map(material => fileRow(material, mayEdit)).join('')}</ul>` }) : '';
 const skippedList = (id, title, entries, open) => entries.length ? disclosure({ id, open: open.has(id) || (id === 'refine-unread' && !open.has(`${id}-shut`) && entries.length <= 10), summary: `${title} · ${entries.length}`, plain: true, body: `<ul class="refine-skipped">${entries.map(entry => `<li><strong>${escape(entry.path)}</strong> ${escape(entry.why)}</li>`).join('')}</ul>` }) : '';
 

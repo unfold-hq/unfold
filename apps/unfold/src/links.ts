@@ -8,7 +8,7 @@ import { LinkError } from './link-providers/shared.ts';
 export { LinkError } from './link-providers/shared.ts';
 /** The name a link provider adapter registered under, in `src/link-providers/`. */
 export type LinkProvider = string;
-export type PublicLink = { provider: LinkProvider; host: string; configured: boolean; oauth: boolean; approval: boolean; linked: boolean; method?: 'oauth' | 'token'; login?: string; webUrl?: string; scopes?: string[]; linkedAt?: string; expiresAt?: string; tokenPage?: string; name?: string; signInOnly?: boolean };
+export type PublicLink = { provider: LinkProvider; host: string; configured: boolean; oauth: boolean; approval: boolean; linked: boolean; method?: 'oauth' | 'token'; login?: string; webUrl?: string; scopes?: string[]; linkedAt?: string; expiresAt?: string; tokenPage?: string };
 /** Where the approval of a personal link stands: nobody approved yet, over without one, or linked. */
 export type LinkApproval = { state: 'waiting' } | { state: 'over'; reason: 'expired' | 'denied' } | { state: 'approved'; link: PublicLink };
 type Pending = { provider: LinkProvider; userId: string; verifier: string; createdAt: number; browserBinding: string };
@@ -49,7 +49,7 @@ export class Links {
   describe(userId: string, provider: LinkProvider = linkProviders()[0]): PublicLink {
     const links = adapter(provider);
     const record = this.record(provider, userId);
-    const page = { ...(links.tokenPage ? { tokenPage: links.tokenPage(this.config) } : {}), ...(links.named ? { name: links.named(this.config) } : {}), ...(links.signInOnly ? { signInOnly: true } : {}) };
+    const page = links.tokenPage ? { tokenPage: links.tokenPage(this.config) } : {};
     const ways = { oauth: links.oauth(this.config), approval: Boolean(links.application?.(this.config)) };
     if (!record) return { provider, host: links.host(this.config), configured: links.configured(this.config), ...ways, linked: false, ...page };
     return { provider, host: links.host(this.config), configured: true, ...ways, linked: true, method: record.method ?? 'oauth', login: record.login, webUrl: record.webUrl, scopes: record.scopes, linkedAt: record.linkedAt, expiresAt: record.expiresAt, ...page };
@@ -102,12 +102,6 @@ export class Links {
     const links = this.servingRepository(url);
     const record = links && this.record(links.name, userId);
     return links?.changes && record ? links.changes.files(this.context(links.name), record, this.saver(links.name, userId), path, number) : undefined;
-  }
-
-  /** Gets ready to send somebody to the provider; call it before `begin`. */
-  async prepare(provider: LinkProvider): Promise<void> {
-    const links = adapter(provider);
-    if (links.oauth(this.config)) await links.prepare?.(this.context(provider));
   }
 
   begin(provider: LinkProvider, userId: string, browserBinding: string): string {

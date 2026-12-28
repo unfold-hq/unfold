@@ -69,7 +69,7 @@ export class KnowledgeSource {
       const body = await textOf(response);
       if (response.ok) return { response, body };
     } catch { throw this.unreachable(); }
-    if (response.status === 401) throw new TaskError(409, 'link_rejected', `${this.name} no longer accepts your linked account. Link it again.`);
+    if (response.status === 401) throw new TaskError(409, 'knowledge_sign_in', `${this.name} did not accept your sign-in. Sign out and sign in again.`);
     if (response.status === 403) throw new TaskError(403, 'knowledge_refused', `${this.name} does not let your account in.`);
     if (response.status === 429) throw new TaskError(429, 'knowledge_busy', `You asked ${this.name} a lot in a short time. Wait a minute and try again.`, Number(response.headers.get('retry-after')) || 60);
     throw this.unreachable();

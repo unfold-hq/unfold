@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -13,20 +13,24 @@ const knowledge = (): Item[] => [
   item('k-9', 'Garage South', 'decision', '2026-05-01', 'Tyres are out of scope', 'Nothing about tyres goes in the first version.'),
 ];
 
-/** A knowledge source with its own sign-in. `person` is who signs in next, and `rights` which clients each person sees. */
+/** A knowledge source and the identity provider people sign in at. `enter` signs somebody in, and `rights` holds which clients each person sees. */
 export async function knowledgeStandIn() {
   const source = {
-    url: '', issuer: '', person: 'sam', rights: { sam: ['bakery-north'], alex: ['garage-south'], kim: ['bakery-north', 'garage-south'] } as Record<string, string[]>,
-    items: knowledge(), partChars: 8000, tokenSeconds: 240, status: 200, events: false, issuerSaid: '',
-    calls: [] as { person: string; tool: string; input: Record<string, unknown> }[], signIns: [] as URLSearchParams[], tokenRequests: [] as Record<string, string>[], revoked: [] as string[],
-    endSignIns: () => { refresh.clear(); }, close: async () => {},
+    url: '', issuer: '', rights: { sam: ['bakery-north'], alex: ['garage-south'], kim: ['bakery-north', 'garage-south'] } as Record<string, string[]>,
+    items: knowledge(), partChars: 8000, tokenSeconds: 240, status: 200, events: false,
+    calls: [] as { person: string; tool: string; input: Record<string, unknown> }[], tokenRequests: [] as Record<string, string>[],
+    enter: (person: string, seconds = 3600) => signedIn(person, seconds), endSignIns: () => { signIns.clear(); renewals.clear(); }, endTokens: () => { access.clear(); }, close: async () => {},
   };
-  const codes = new Map<string, { person: string; challenge: string; redirect: string }>();
-  const access = new Map<string, string>(), refresh = new Map<string, string>();
-  const issued = (person: string) => {
-    const [token, renewal] = [`at-${randomUUID()}`, `rt-${randomUUID()}`];
-    access.set(token, person); refresh.set(renewal, person);
-    return { access_token: token, refresh_token: renewal, expires_in: source.tokenSeconds, token_type: 'Bearer', id_token: `x.${Buffer.from(JSON.stringify({ preferred_username: person })).toString('base64url')}.x` };
+  const signIns = new Map<string, string>([['at', 'sam']]), renewals = new Map<string, string>(), access = new Map<string, string>();
+  const signedIn = (person: string, seconds: number) => {
+    const [accessToken, refreshToken] = [`in-${randomUUID()}`, `rt-${randomUUID()}`];
+    signIns.set(accessToken, person); renewals.set(refreshToken, person);
+    return { accessToken, refreshToken, expiresInSeconds: seconds };
+  };
+  const exchanged = (person: string) => {
+    const token = `x.${Buffer.from(JSON.stringify({ sub: `opaque-${person}`, n: randomUUID() })).toString('base64url')}.x`;
+    access.set(token, person);
+    return { access_token: token, expires_in: source.tokenSeconds, token_type: 'Bearer', issued_token_type: 'urn:ietf:params:oauth:token-type:access_token' };
   };
   const answer = (person: string, tool: string, input: Record<string, any>): Record<string, unknown> | string => {
     source.calls.push({ person, tool, input });
@@ -47,22 +51,19 @@ export async function knowledgeStandIn() {
     for await (const chunk of req) body += chunk;
     const url = new URL(req.url!, source.issuer);
     const reply = (status: number, value: unknown, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(JSON.stringify(value)); };
-    if (url.pathname === '/id/.well-known/openid-configuration') return reply(200, { issuer: source.issuerSaid || `${source.issuer}/`, authorization_endpoint: `${source.issuer}/authorize`, token_endpoint: `${source.issuer}/token`, revocation_endpoint: `${source.issuer}/revoke` });
-    if (url.pathname === '/id/authorize') {
-      source.signIns.push(url.searchParams);
-      const code = randomUUID(), redirect = url.searchParams.get('redirect_uri')!;
-      codes.set(code, { person: source.person, challenge: url.searchParams.get('code_challenge')!, redirect });
-      res.writeHead(303, { location: `${redirect}?${new URLSearchParams({ code, state: url.searchParams.get('state')! })}` });
-      return res.end();
-    }
-    if (url.pathname === '/id/revoke') { source.revoked.push(new URLSearchParams(body).get('token')!); return reply(200, {}); }
+    if (url.pathname === '/id/.well-known/openid-configuration') return reply(200, { issuer: source.issuer, authorization_endpoint: `${source.issuer}/authorize`, token_endpoint: `${source.issuer}/token`, jwks_uri: `${source.issuer}/jwks` });
     if (url.pathname === '/id/token') {
       const form = Object.fromEntries(new URLSearchParams(body));
       source.tokenRequests.push(form);
-      const code = codes.get(form.code), person = refresh.get(form.refresh_token);
-      codes.delete(form.code); refresh.delete(form.refresh_token);
-      if (code && code.redirect === form.redirect_uri && createHash('sha256').update(form.code_verifier).digest('base64url') === code.challenge) return reply(200, issued(code.person));
-      return person ? reply(200, issued(person)) : reply(400, { error: 'invalid_grant' });
+      if (form.grant_type === 'refresh_token') {
+        const person = renewals.get(form.refresh_token);
+        renewals.delete(form.refresh_token);
+        if (!person) return reply(400, { error: 'invalid_grant' });
+        const { accessToken, refreshToken, expiresInSeconds } = signedIn(person, 3600);
+        return reply(200, { access_token: accessToken, refresh_token: refreshToken, expires_in: expiresInSeconds, token_type: 'Bearer' });
+      }
+      const person = signIns.get(form.subject_token);
+      return person && form.audience === source.url && form.client_secret === 'exchange-secret' ? reply(200, exchanged(person)) : reply(400, { error: 'invalid_grant' });
     }
     const person = access.get(String(req.headers.authorization).replace('Bearer ', ''));
     if (url.pathname !== '/mcp') return reply(404, {});

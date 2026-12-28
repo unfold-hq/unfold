@@ -44,7 +44,7 @@ test('every registry refuses a provider no adapter registered', async () => {
   assert.throws(() => registerTaskProvider({ ...taskProvider('vikunja'), name: 'Not A Slug' }), /lowercase slugs/);
 
   const links = new Links(new Store(':memory:'), { baseUrl: 'https://unfold.example' } as AppConfig);
-  assert.deepEqual(linkProviders(), ['gitlab', 'clickup', 'knowledge']);
+  assert.deepEqual(linkProviders(), ['gitlab', 'clickup']);
   assert.equal(isLinkProvider('jira'), false);
   assert.throws(() => links.describe('u1', 'jira'), (error: unknown) => error instanceof LinkError && error.status === 404);
   assert.equal(await links.token('u1', 'jira'), undefined);

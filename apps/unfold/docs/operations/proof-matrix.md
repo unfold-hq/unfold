@@ -31,12 +31,6 @@ Test files link to the file; the JSON names the tests in each file that carry th
 | [GitLab issues](task-connections.md) | Reads a project's issues by numeric id or namespace path, and links a person's GitLab account | [tasks.test.ts](../../test/tasks.test.ts) (2)<br>[api-links.test.ts](../../test/api-links.test.ts) (1) | `mise run browser` flow `tasks` | none | none | Deterministic run | No hand-off and no Report a problem filing, and never run against a real GitLab. |
 | [Forgejo issues](task-connections.md) | Reads a repository's issues and files Report a problem issues with attachments | [tasks.test.ts](../../test/tasks.test.ts) (1)<br>[api-reports.test.ts](../../test/api-reports.test.ts) (1) | `mise run browser` flow `tasks` | none | none | Deterministic run | No hand-off, and never run against a real Forgejo from Unfold's tests. |
 
-## undefined
-
-| Integration | Unfold claims | Fakes and unit tests | Deterministic runs | Live, opt-in | Desktop probe | Strongest proof | Not proven |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| [undefined](refine-a-prototype.md) | Looks in an MCP knowledge source with a person's own account while they refine a prototype, and adds what they choose to the material with its source | [refine-knowledge.test.ts](../../test/refine-knowledge.test.ts) (3) | none | none | none | Fakes only | Tested against a stand-in source and identity provider, never run against a real one. |
-
 ## Forges
 
 | Integration | Unfold claims | Fakes and unit tests | Deterministic runs | Live, opt-in | Desktop probe | Strongest proof | Not proven |
@@ -90,7 +84,7 @@ Test files link to the file; the JSON names the tests in each file that carry th
 
 ## Gaps
 
-Proven only against fakes (21 of 33): Jira Cloud; ; GitHub pull requests; GitLab merge requests; Slack; Web Push; ntfy; SCIM 2.0; unfold-mcp over stdio; ACP agent (PhpStorm and other ACP editors); ACP proxy; Claude Code plugin; Claude Code channel plugin; Codex hooks; FOCUS cost export, CSV; FOCUS cost export, Parquet; OCSF audit log; Audit checkpoints; Outbound webhooks; Billing lines to Simplicate; Billing lines as CSV and UBL files.
+Proven only against fakes (20 of 32): Jira Cloud; GitHub pull requests; GitLab merge requests; Slack; Web Push; ntfy; SCIM 2.0; unfold-mcp over stdio; ACP agent (PhpStorm and other ACP editors); ACP proxy; Claude Code plugin; Claude Code channel plugin; Codex hooks; FOCUS cost export, CSV; FOCUS cost export, Parquet; OCSF audit log; Audit checkpoints; Outbound webhooks; Billing lines to Simplicate; Billing lines as CSV and UBL files.
 
 No proof at all: none.
 

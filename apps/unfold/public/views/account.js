@@ -27,11 +27,6 @@ const tokenHelp = {
     notFor: 'Handing tasks to Ploeg does not need it: that runs through the workbench’s own ClickUp member.',
     kept: 'Used for your requests only and never given to an agent workspace.',
   },
-  knowledge: {
-    gives: 'look up what was decided and agreed with a client while you refine a prototype, and take along what you choose. You see only the clients your account may see there.',
-    notFor: 'Agents do not get it.',
-    kept: 'Used for your requests only and never given to an agent.',
-  },
 };
 
 let loadError = null;
@@ -43,7 +38,7 @@ const claude = freshClaude();
 onForget(() => Object.assign(claude, freshClaude()));
 
 const act = (attribute, options) => button(options).replace('<button ', `<button ${attribute} `);
-const nameOf = provider => state.links?.find(link => link.provider === provider)?.name ?? (providerLabels[provider] || provider);
+const nameOf = provider => providerLabels[provider] || provider;
 const soon = 7 * 86400e3;
 
 function expiresAt(link) {
@@ -117,7 +112,7 @@ function linkCard(link) {
     body = `${why}${accountProblem(link)}${linkedFacts(link)}${again}${link.method === 'token' ? disclosure({ summary: 'Use another token', body: tokenForm(link), id: `${id}-token` }) : ''}`;
     note = help.kept || 'Used for your requests only.';
   } else if (link.oauth || approves(link)) {
-    body = `${why}${accountProblem(link)}<div class="account-primary">${linkAction(link, `Link ${label}`)}</div>${link.signInOnly ? '' : disclosure({ summary: 'Use a personal token instead', body: tokenForm(link), id: `${id}-token` })}`;
+    body = `${why}${accountProblem(link)}<div class="account-primary">${linkAction(link, `Link ${label}`)}</div>${disclosure({ summary: 'Use a personal token instead', body: tokenForm(link), id: `${id}-token` })}`;
     note = `You sign in at ${label}; the workbench never sees your password.`;
   } else {
     body = `${why}${accountProblem(link)}${tokenForm(link)}`;
@@ -158,8 +153,8 @@ function renderClaude() {
 export function linkFailure(code) {
   if (code === 'exchange_401') return 'The provider refused the exchange. For GitLab that means the application is marked Confidential: edit it, untick Confidential, and link again.';
   if (code === 'link_state') return 'The link attempt expired or was started elsewhere. Start it again from this page.';
-  if (code === 'access_denied') return 'You declined to link the account.';
-  return `The account was not linked: ${code}.`;
+  if (code === 'access_denied') return 'You declined the authorization at GitLab.';
+  return `Linking GitLab failed: ${code}.`;
 }
 
 async function loadClaude() {
