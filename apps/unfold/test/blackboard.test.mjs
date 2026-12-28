@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answerNote, answeredBy, answeredNotResumed, detailQuestions, disagreementSummary, resumeOffer, reviewDisagreements, waitingQuestion, waitingQuestions, workItemFindings, writeError } from '../public/core/blackboard.js';
+import { answerNote, answeredBy, answeredNotResumed, askingPart, detailQuestions, disagreementSummary, earlierAnswers, optionAnswer, resumeOffer, reviewDisagreements, waitingQuestion, waitingQuestions, workItemFindings, writeError } from '../public/core/blackboard.js';
 import { detailReason, listReason } from '../public/core/reasons.js';
 import { closeReasonLabel } from '../public/core/states.js';
 import { detailMarkup, ploegReview } from '../public/ploeg.js';
@@ -53,13 +53,14 @@ test('the decision box offers Answer once, and says why the agent stopped when t
   const stopped = asking();
   stopped.runs = stopped.runs.map(run => run.id === '43' ? { ...run, stuckReason: 'The task names no status for an invalid quantity.' } : run);
   const shown = box(stopped);
-  assert.equal(shown.split('data-action="work-answer-open"').length - 1, 1);
-  assert.match(shown, /Must the API answer 422[^]*Why it stopped:[^]*The task names no status for an invalid quantity\./);
+  assert.equal(shown.split('data-form="work-answer"').length - 1, 1);
+  assert.doesNotMatch(shown, /data-action="work-answer-open"/);
+  assert.match(shown, /A question for you[^]*Must the API answer 422[^]*The task names no status for an invalid quantity\./);
   assert.doesNotMatch(shown, /Answer it here/);
   const same = asking();
   same.runs = same.runs.map(run => run.id === '43' ? { ...run, stuckReason: 'Must the API answer 422 or is 400 fine?' } : run);
-  assert.doesNotMatch(box(same), /Why it stopped/, 'the question is not said twice');
-  assert.doesNotMatch(box(stopped, false), /Answer it here|data-action="work-answer-open"/, 'who cannot answer is not told to answer');
+  assert.doesNotMatch(box(same), /work-question-why/, 'the question is not said twice');
+  assert.doesNotMatch(box(stopped, false), /Answer it here|data-form="work-answer"|data-action="work-answer/, 'who cannot answer is not told to answer');
 });
 
 test('work that only Ploeg holds is never sent to a tracker', () => {
@@ -107,7 +108,7 @@ test('a task Ploeg finds too big shows the suggested split, and a person says ho
   const detail = checked('too_big', 'First the export, then the import.');
   const reason = detailReason(detail);
   assert.deepEqual([reason.code, reason.chip], ['start_too_big', 'Too big for one go']);
-  assert.match(detailMarkup(detail, model({ detailId: '109', canWrite: true })), /Ploeg suggests a split[^]*“First the export, then the import\.”/);
+  assert.match(detailMarkup(detail, model({ detailId: '109', canWrite: true })), /Ploeg suggests a split[^]*First the export, then the import\.</);
   assert.match(answerNote(waitingQuestion(detail, reason), 'Only the export.'), /suggested a split, and a person answered\.\n\nSuggested split: “First the export/);
 });
 
@@ -255,15 +256,15 @@ test('fixed findings are folded and counted, and what is still open stays in sig
 
 test('the Work Item page shows the question with an Answer action, both verdicts and the findings', () => {
   const stuck = detailMarkup(demoDetail('111'), model({ detailId: '111', canWrite: true }));
-  assert.match(stuck, /What the builder needs from you in Round 2[^]*every source in the repository stops at 2023[^]*data-action="work-answer-open"/);
-  assert.equal(stuck.match(/data-action="work-answer-open"/g).length, 3, 'the status panel, the question and the phone bar offer the answer; the steps do not repeat it');
+  assert.match(stuck, /What the builder needs from you<[^]*every source in the repository stops at 2023[^]*data-form="work-answer"/);
+  assert.equal(stuck.match(/data-action="work-answer-open"/g).length, 2, 'the status panel and the phone bar lead to the question, which has the field itself');
   assert.match(stuck, /<div class="work-sticky-actions" role="group" aria-label="Next step"><button[^>]*data-action="work-answer-open"/, 'answering is the primary next step');
   const viewer = detailMarkup(demoDetail('111'), model({ detailId: '111' }));
   assert.doesNotMatch(viewer, /data-action="work-answer-open"/, 'a viewer cannot restart work');
   assert.match(viewer, /Only a member who may restart work can answer here/);
   const typed = detailMarkup(asking(), model({ detailId: '109', canWrite: true }));
-  assert.match(typed, /The implementer asks you in Round 3[^]*Must the API answer 422 or is 400 fine\?/);
-  assert.match(questionMarkup({ ...waitingQuestion(asking(), detailReason(asking())), role: 'tests', round: 1 }), /The tests agent asks you in Round 1/, 'a Role that names no person reads as an agent');
+  assert.match(typed, /The implementer asks you<[^]*Must the API answer 422 or is 400 fine\?/);
+  assert.match(questionMarkup({ ...waitingQuestion(asking(), detailReason(asking())), role: 'tests', round: 1 }), /The tests agent asks you</, 'a Role that names no person reads as an agent');
   const split = detailMarkup(demoDetail('109'), model({ detailId: '109', canWrite: true }));
   assert.match(split, /id="work-disagreements"[^]*Reviewers disagree[^]*<strong>reviewer<\/strong> <span class="meta">acts<\/span>[^]*Agent asked for changes[^]*data-shadow[^]*<strong>second-reviewer<\/strong>[^]*Agent approved[^]*Ploeg followed the acting reviewer: agent asked for changes\./);
   assert.match(split, /id="work-findings"/);
@@ -349,12 +350,13 @@ test('when Ploeg offers to resume, answering every question of the Round resumes
   const older = answerDialogMarkup({ ...detail, demo: false }, questions, { budget: 'US$ 3,00' });
   assert.doesNotMatch(older, /value="resume"|goes on where it stopped/, 'an older ploegd offers no resume');
   const page = detailMarkup({ ...detail, demo: false }, model({ detailId: '109', canWrite: true }));
-  assert.match(page, /One more question from the same Round[^]*Answer all/);
-  const order = markup => [...markup.matchAll(/Question (\d): “([^”]*)”/g)].map(match => [match[1], match[2]]);
-  assert.deepEqual(order(page), [['1', 'Must the API answer 422 or is 400 fine?'], ['2', 'And for a quantity of zero?']]);
-  assert.deepEqual(order(page), order(html), 'the page and the dialog number the questions alike');
+  assert.match(page, /Question 1 of 2[^]*Question 2 of 2[^]*Answer all/);
+  const order = (markup, pattern) => [...markup.matchAll(pattern)].map(match => [match[1], match[2]]);
+  const inPage = order(page, /Question (\d) of 2<\/p><p class="work-question-ask" data-private>([^<]*)</g);
+  assert.deepEqual(inPage, [['1', 'Must the API answer 422 or is 400 fine?'], ['2', 'And for a quantity of zero?']]);
+  assert.deepEqual(inPage, order(html, /Question (\d): “([^”]*)”/g), 'the page and the dialog number the questions alike');
   assert.doesNotMatch(answerDialogMarkup({ ...detail, demo: false }, questions.slice(0, 1)), /Question 1/, 'a single question needs no number');
-  assert.match(page, /The work goes on where it stopped, for at most US\$\s2,25\. Nothing happens before you send your answer\./);
+  assert.match(page, /Nothing happens until you answer\. After that the work goes on where it stopped, for at most US\$\s2,25\./);
 });
 
 test('the git output of a failed clone is never the question a Work Item waits on', () => {
@@ -397,4 +399,63 @@ test('a finding of an earlier attempt folds away once a later attempt was approv
   assert.match(card([review('26', 2, 'approve'), review('26', 3, 'request_changes')], [raised('a')], shifts), /No answer recorded/, 'the last review of the newest attempt counts');
   assert.match(card([review('20', 3, 'approve')], [raised('a')], shifts), /No answer recorded/, 'an approval from before it settles nothing');
   assert.match(card([review('21', 1, 'request_changes')], [raised('a')], [{ id: '21', closedAt: null }]), /Waiting for the writer/);
+});
+
+const offers = [{ answer: 'Only <b>teams</b>', consequence: 'Nothing changes for users.', advised: true }, { answer: 'Every list', consequence: 'Status filters move too.' }];
+const decisionBox = html => html.slice(html.indexOf('id="work-decision"'), html.indexOf('</section>', html.indexOf('id="work-decision"')));
+
+test('a question with options is a choice: each answer with what follows from it, the advised one first in weight', () => {
+  const detail = asking({ text: 'Which filters?', options: offers, background: 'FilterField::isListValued()' });
+  const box = decisionBox(detailMarkup({ ...detail, demo: false }, model({ detailId: '109', canWrite: true })));
+  assert.match(box, /class="work-question-ask" data-private>Which filters\?</);
+  assert.match(box, /The agent advises this[^]*Only &lt;b&gt;teams&lt;\/b&gt;[^]*Nothing changes for users\.[^]*class="button primary"[^>]*data-action="work-choose" data-id="0"[^]*Every list[^]*class="button secondary"[^>]*data-action="work-choose" data-id="1"/);
+  assert.match(box, /Write your own answer/);
+  assert.match(box, /<details class="disclosure plain"[^>]*><summary>[^]*Read what the agent wrote[^]*FilterField::isListValued\(\)/, 'the technical part is folded');
+  assert.match(box, /Nothing happens until you choose\./);
+  assert.doesNotMatch(box, /data-form="work-answer"|Answered earlier/);
+  const viewer = decisionBox(detailMarkup(detail, model({ detailId: '109' })));
+  assert.match(viewer, /Every list/);
+  assert.doesNotMatch(viewer, /data-action="work-choose"/);
+  const chosen = { question: 'q43-1', answer: 'Every list' };
+  const sent = decisionBox(detailMarkup(detail, model({ detailId: '109', canWrite: true, chosen })));
+  assert.match(sent, /Every list[^]*Your answer goes out in 10 seconds[^]*data-action="work-choose-undo"/);
+  assert.doesNotMatch(sent, /data-action="work-choose"/);
+  assert.equal(optionAnswer(offers[1]), 'Every list\n\nStatus filters move too.');
+  assert.match(answerDialogMarkup(detail, waitingQuestions(detail)), /data-action="work-answer-use" data-say="Every list/);
+});
+
+test('one option, or options Unfold cannot read, leave a question to answer in words', () => {
+  for (const options of [[offers[0]], 'both', [{ consequence: 'x' }, null]]) assert.equal(detailQuestions(asking({ options })).at(-1).options, undefined);
+});
+
+test('a long question shows what it asks, and the rest stays readable below it', () => {
+  const written = `The merge kept \`isListValued()\` for every field. ${'The other branch narrowed it. '.repeat(8)}Must the filter work for every choice field (so also Priority and Status), or only for teams? Should I go on?`;
+  assert.deepEqual(askingPart(written), { ask: 'Must the filter work for every choice field, or only for teams? Should I go on?', whole: false });
+  assert.deepEqual(askingPart('Is 400 fine (or 422)?'), { ask: 'Is 400 fine (or 422)?', whole: true });
+  const statement = 'It stops here. '.repeat(30).trim();
+  assert.deepEqual(askingPart(statement), { ask: statement, whole: true });
+  const box = decisionBox(detailMarkup(asking({ text: written }), model({ detailId: '109', canWrite: true })));
+  assert.match(box, /class="work-question-ask" data-private>Must the filter work for every choice field, or only for teams\?[^]*Read what the agent wrote[^]*The merge kept[^]*so also Priority and Status/);
+});
+
+test('what people answered earlier about the same change is ready to use, with where it was said', () => {
+  const detail = asking();
+  detail.earlierAnswers = [{ workItemId: '16', questionId: 'q53-1', text: 'Every choice field?', answer: 'Only teams.', answeredAt: '2026-10-15T10:00:00Z' }, { workItemId: '16', text: 'No answer' }];
+  assert.deepEqual(earlierAnswers(detail).map(entry => [entry.workItemId, entry.answer]), [['', 'Yes'], ['16', 'Only teams.']]);
+  const box = decisionBox(detailMarkup(detail, model({ detailId: '109', canWrite: true })));
+  assert.match(box, /Answered earlier on <a href="#work\/16">Work Item 16<\/a>[^]*Only teams\.[^]*data-action="work-answer-use"[^>]*data-say="Only teams\."/);
+  assert.deepEqual(earlierAnswers({}), []);
+});
+
+test('the client keeps the options, background and earlier answers Ploeg sends, and drops what it cannot read', () => {
+  const base = structuredClone(ploegDemo.details['109']);
+  const raw = { schemaVersion: '1.0', item: base.item, shifts: base.shifts, runs: base.runs, checkpoints: base.checkpoints, events: base.events, truncated: base.truncated };
+  assert.equal(parseDetail(raw).earlierAnswers, undefined);
+  raw.questions = [{ ...question(), options: [...offers, { answer: 7 }], background: 'a.go' }, { ...question({ id: 'q43-2' }), options: [offers[0]] }];
+  raw.earlierAnswers = [{ workItemId: '16', questionId: 'q53-1', text: 'Every field?', answer: 'Only teams.', answeredAt: 'yesterday' }, { workItemId: 'x' }];
+  const read = parseDetail(raw);
+  assert.deepEqual(read.questions[0].options, [offers[0], { ...offers[1], advised: false }]);
+  assert.equal(read.questions[0].background, 'a.go');
+  assert.equal('options' in read.questions[1], false);
+  assert.deepEqual(read.earlierAnswers, [{ workItemId: '16', questionId: 'q53-1', text: 'Every field?', answer: 'Only teams.', answeredAt: null }]);
 });

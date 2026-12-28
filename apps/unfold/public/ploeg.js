@@ -39,7 +39,7 @@ import { healthMeta } from './core/run-health.js';
 import { agentWords, runProfile } from './core/run-profile.js';
 import { tripwireScoreMeta } from './core/tripwire.js';
 import { checkLabel, isProgressCheck } from './core/checks.js';
-import { answeredNotResumed, resumeOffer, takesNotes, waitingQuestion, waitingQuestions } from './core/blackboard.js';
+import { answeredNotResumed, earlierAnswers, resumeOffer, takesNotes, waitingQuestion, waitingQuestions } from './core/blackboard.js';
 import { revertLink, undoOffer } from './core/undo.js';
 import { takeControlOffer, takeOverMarkup, takeOverOf } from './core/take-over.js';
 import { correctButton, correcting, correctionMarkup } from './core/correction.js';
@@ -845,16 +845,16 @@ function needsYouBox(detail, model, reason, plan) {
   const driving = reason.code === 'operator_failed' ? drivingSession(detail, model.sessions) : null;
   const sentBack = askedForChanges(driving);
   const answered = reason.code === 'person_question' ? answeredNotResumed(detail) : [];
-  const why = [`<p class="work-decision-sentence">${escape(sentBack ? `${askedForChangesTitle(sentBack)}. ${askedForChangesFate(driving)}` : answered.length ? 'The agent’s question has an answer, but the work has not continued.' : reason.sentence)}</p>`];
+  const why = question?.typed && !question.beforeStart ? [] : [`<p class="work-decision-sentence">${escape(sentBack ? `${askedForChangesTitle(sentBack)}. ${askedForChangesFate(driving)}` : answered.length ? 'The agent’s question has an answer, but the work has not continued.' : reason.sentence)}</p>`];
   if (answered.length) why.push(answeredMarkup(answered));
-  if (question) why.push(questionMarkup(question, { canAnswer: Boolean(model.canWrite), demo: Boolean(detail.demo), others: waitingQuestions(detail).filter(entry => entry.id !== question.id), resume: resumeOffer(detail), because: whyAsked(detail, question), commentsIn: commentsAnswerQuestions(detail.item.provider) ? trackerOr(detail.item.provider) : '' }));
-  if (reason.headline && !answered.length && !(question && overlaps(question.text, reason.headline.split(' — ').at(-1))) && !evidence.some(run => overlaps(evidenceText(run, reason), reason.headline.split(' — ').at(-1)))) why.push(quote(reason.headline, event?.at));
+  if (question) why.push(questionMarkup(question, { canAnswer: Boolean(model.canWrite), demo: Boolean(detail.demo), others: waitingQuestions(detail).filter(entry => entry.id !== question.id), resume: resumeOffer(detail), because: whyAsked(detail, question), earlier: question.options ? [] : earlierAnswers(detail), chosen: model.chosen?.question === question.id ? model.chosen : null, detailId: item.id, commentsIn: commentsAnswerQuestions(detail.item.provider) ? trackerOr(detail.item.provider) : '' }));
+  if (reason.headline && !answered.length && !question?.id && !(question && overlaps(question.text, reason.headline.split(' — ').at(-1))) && !evidence.some(run => overlaps(evidenceText(run, reason), reason.headline.split(' — ').at(-1)))) why.push(quote(reason.headline, event?.at));
   const shift = latestShift(detail);
   if (shift && ['budget_exhausted', 'budget_exhausted_before_fix_round', 'budget_held'].includes(reason.code)) why.push(`<div class="work-decision-meter">${shiftMeter(shift, detail.demo)}</div>`);
   if (evidence.length) why.push(`<ul class="work-evidence-list" aria-label="Evidence">${evidence.map(run => evidenceLine(run, reason, detail)).join('')}</ul>`);
   if (warning) why.push(`<div class="work-warning" data-tone="${warning.tone}">${icon(warning.glyph)}<p><strong>${escape(warning.chip)}.</strong> ${escape(warning.sentence)}</p></div>`);
   const body = `<div class="work-decision-part">${why.join('')}</div>${awaitsReviewer(detail) ? `${lookFirstPart(model.lookFirst, { id: item.id, canSendBack: canSendBack(detail, model), address: prLink(detail) })}${wordingPart(model.wording, { id: item.id, canSendBack: canSendBack(detail, model) })}` : ''}${question ? waysBesideAnswering(plan.entries) : whatYouCanDo(steps(plan.entries))}${sendBackPart(detail, model)}`;
-  return ui.card({ id: 'work-decision', region: true, title: 'Why this needs you', icon: reason.glyph, tone: reason.tone, level: 3, body });
+  return ui.card({ id: 'work-decision', region: true, title: question?.typed ? 'A question for you' : 'Why this needs you', icon: reason.glyph, tone: reason.tone, level: 3, body });
 }
 
 function check(tone, glyph, title, detailText, short = '') {
