@@ -165,7 +165,7 @@ A Story can turn out to rest on something nobody said and no question asks. The 
 
 Limits, refusals and times after which something runs out often stand only in the code behind a screen. The model takes those it finds in the files of a Story over as checks.
 
-A Story with more than ten checks is more than one change that a colleague can review well. Once everything is written, the model splits such a Story into two to four parts. No check gets lost: what the model gives no part stays with the first one.
+A Story with more than ten checks is more than one change that a colleague can review well. Once everything is written, the model splits such a Story into two to four parts. No check gets lost: what the model gives no part stays with the first one, and so does a part with a single check.
 
 You can also ask for a split yourself, by saying so in a remark. The parts do the same work together, so a point of the prototype or an answer that the model names with none of them stays with the first. A remark can also take something out of a Story that stays whole. A point that no Story covers any more is then back in the list above the Epics.
 

@@ -1006,7 +1006,7 @@ export class Refiner {
     return stories.map((story): Story => { const { heldBy, ...rest } = story; return !heldBy || out.has(story.id) ? story : { ...rest, state: 'proposed' }; });
   }
 
-  /** Splits Stories that deliver so many points that their estimate would come out too low. A split that loses a point is not taken, and what was only just joined stays together. */
+  /** Splits Stories that deliver so many points that their estimate would come out too low. A split that loses a point is not taken, and what was only just joined stays together. A part with only points that another Story delivers goes back into the first part, so that no work is written out twice. */
   private async split(refinement: Refinement, epics: Epic[], stories: Story[], joined: ReadonlySet<string>, toRead: Map<string, string[]>, progress: Progress, signal?: AbortSignal): Promise<Story[]> {
     const essence = refinement.essence!;
     const points = new Map(pointsToDeliver(essence).map(({ id, what }) => [id, what]));
@@ -1021,10 +1021,15 @@ export class Refiner {
     }));
     const answers = new Map(entries(value.stories, large.length * 2).map(entry => [verbatim(entry.id, 20), entry.parts]));
     let last = Math.max(...stories.map(({ id }) => Number(id.slice(3)) || 0));
+    const elsewhere = new Set(stories.filter(story => story.state !== 'left_out' && !large.includes(story)).flatMap(pointsOf));
     return stories.flatMap(story => {
-      const parts = large.includes(story) ? entries(answers.get(story.id), 12).map(part => ({ title: titleOf(part.title), kind: among(part.kind, storyKinds, story.kind), worth: among(part.worth, storyWorths, story.worth), covers: pointsNamed(part.covers, essence).filter(cover => story.covers.includes(cover)) })).filter(part => part.title && part.covers.length) : [];
-      const placed = new Set(parts.flatMap(part => part.covers));
+      const named = large.includes(story) ? entries(answers.get(story.id), 12).map(part => ({ title: titleOf(part.title), kind: among(part.kind, storyKinds, story.kind), worth: among(part.worth, storyWorths, story.worth), covers: pointsNamed(part.covers, essence).filter(cover => story.covers.includes(cover)) })).filter(part => part.title && part.covers.length) : [];
+      const placed = new Set(named.flatMap(part => part.covers));
+      const doubled = named.slice(1).filter(({ covers }) => covers.every(cover => elsewhere.has(cover)));
+      const parts = named.filter(part => !doubled.includes(part));
+      if (large.includes(story)) for (const cover of pointsOf(story)) elsewhere.add(cover);
       if (parts.length < 2 || pointsOf(story).some(cover => !placed.has(cover))) return [story];
+      parts[0].covers = [...new Set([...parts[0].covers, ...doubled.flatMap(({ covers }) => covers)])];
       parts.at(-1)!.covers.push(...story.covers.filter(cover => !placed.has(cover)));
       return parts.map((part, index): Story => {
         const id = index ? `st-${last += 1}` : story.id;
@@ -1347,7 +1352,7 @@ export class Refiner {
     }));
   }
 
-  /** Splits written Stories that hold too many checks for one change. Every check and point goes to exactly one part; those the model gave no part stay with the first. The first part takes the place of the Story and the others wait on it. */
+  /** Splits written Stories that hold too many checks for one change. Every check and point goes to exactly one part; those the model gave no part, or a part with nothing else, stay with the first. The first part takes the place of the Story and the others wait on it. */
   async sized(refinement: Refinement, progress: Progress, signal?: AbortSignal): Promise<{ story: Story; bodies: StoryBody[] }[]> {
     const large = refinement.stories.filter(story => story.written && story.state === 'proposed' && story.acceptance.length > mostAcceptance);
     if (!large.length) return [];
@@ -1365,7 +1370,7 @@ export class Refiner {
       const parts = entries(answers.get(story.id), 4).flatMap(entry => {
         const checks = once((Array.isArray(entry.checks) ? entry.checks : []).filter((number): number is number => Number.isInteger(number) && number >= 1 && number <= story.acceptance.length), placed);
         const { role, want, soThat } = placesIn(entry), title = titleOf(entry.title);
-        if (!title || !words(want) || !checks.length) { checks.forEach(number => placed.delete(number)); return []; }
+        if (!title || !words(want) || checks.length < 2) { checks.forEach(number => placed.delete(number)); return []; }
         return [{ title, role: words(role, 120) || story.role, want: withoutIds(wantOf(words(want)), titles), soThat: withoutIds(words(soThat), titles) || story.soThat, kind: among(entry.kind, storyKinds, story.kind), size: among(entry.size, storySizes, 'normal'), checks, covers: once(texts(entry.covers, 40, 20).filter(cover => story.covers.includes(cover)), delivered) }];
       });
       if (parts.length < 2) return [];
