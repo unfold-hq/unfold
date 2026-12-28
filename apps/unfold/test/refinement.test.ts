@@ -1285,7 +1285,6 @@ test('work that an answer asks for and no Story builds is added after a second l
   assert.deepEqual([visits.fills, mail.fills], [[{ what: 'A print of the list', usedBy: 'q-3' }], [{ what: 'A mail to the driver', usedBy: 'q-4' }, { what: 'A mail when it changes', usedBy: 'q-5' }]], 'one Story for what gets the same title');
   assert.deepEqual(refinement.questions.map(({ finding }) => finding), [undefined, undefined, undefined, undefined, undefined, undefined, 'Nothing does this']);
   assert.match(model.asked.filter(({ name }) => name === 'stories').at(-1)!.text, /The answer to q-4 and q-5 asks for it, and no Story did it yet: A mail to the driver; A mail when it changes\. It must hold that: The driver gets the list by mail The driver gets a mail when a visit moves$/m);
-  assert.match(checker.asked.filter(({ name }) => name === 'checking').at(-1)!.text, /^It is there because an answer asks for it: A mail to the driver$/m);
 
   const settled = (await call('POST', `/${id}/assume`, {})).body.refinement as Refinement;
   const page = storiesPage({ refinement: settled, mayEdit: true, mayStart: true, reads: true, open: new Set(), filter: 'all' });
@@ -2070,14 +2069,15 @@ test('written Stories are checked against what the client said, and only what wa
   t.after(() => checker.close());
   const { operator: { call, drop, rested }, model } = await agency(t, { checker: { ...settings(checker.url), model: 'thinks' } });
   const acceptance = ['The hours go at eight. A planner sees that they went.', 'A visit without a technician is red', 'The list shows today'];
-  model.answers.proofreading = writtenAgain({ 'Planning by itself': 'Planning all by itself', 'The list shows today': 'The list show today' });
-  model.answers.choosing = versionsIn(['Planning all by itself', 'The list shows today']);
+  const right = 'The hours go every night. A planner sees that they went and when.';
+  model.answers.proofreading = writtenAgain({ 'Planning by itself': 'Planning all by itself', 'The list shows today': 'The list show today', [right.replace('night', 'nights')]: right });
+  model.answers.choosing = versionsIn(['Planning all by itself', 'The list shows today', right]);
   model.answers.stories = async asked => { const { stories } = await plannerAnswers.stories(asked) as { stories: object[] }; return { stories: stories.map(entry => ({ ...entry, acceptance })) }; };
   checker.answers.checking = ({ text }) => {
     if (!text.includes('The Stories:')) return { wrong: [] };
     const at = (words: string) => Number(new RegExp(`^(\\d+)\\. ${words}`, 'm').exec(text)![1]);
     return { wrong: [
-      { number: at('The hours go'), by: 'client', words: 'go to the ledger every night', because: 'Anna said every night', right: 'The hours go every night.' },
+      { number: at('The hours go'), by: 'client', words: 'go to the ledger every night', because: 'Anna said every night', right: 'The hours go every nights.' },
       { number: at('The hours go'), by: 'client', words: 'the hours go to the ledger', because: 'Anna wants to see when', right: 'A planner sees that they went and when.' },
       { number: at('A visit without'), by: 'client', words: 'every night', because: 'It is about something else', right: 'Nobody may change the ledger' },
       { number: at('The list shows'), by: 'client', words: 'every night', because: 'Anna misses that list', right: 'The list shows today, but it is not yet there' },
@@ -2098,24 +2098,60 @@ test('written Stories are checked against what the client said, and only what wa
   };
   const { stories, failure } = await wrote();
   assert.equal(failure, null);
-  assert.deepEqual(stories[0].acceptance, ['The hours go every night. A planner sees that they went and when.', ...acceptance.slice(1)]);
-  assert.deepEqual(stories[0].outOfScope, ['Planning all by itself'], 'the language of every sentence is read over after that');
+  assert.deepEqual(stories[0].acceptance, [right, ...acceptance.slice(1)], 'and the language of what changed is read over after that');
+  assert.deepEqual(stories[0].outOfScope, ['Planning all by itself'], 'the language of every sentence is read over');
+  assert.deepEqual(stories.map(({ version }) => version), [2, 1], 'whoever has the Story open hears that it changed');
   assert.deepEqual([stories[0].want, stories[0].soThat], ['to see every visit with its hours', 'nobody waits for a technician']);
   assert.deepEqual(stories[0].check, { failed: false, changed: [
-    { was: acceptance[0], now: 'The hours go every night. A planner sees that they went and when.', because: 'Anna said every night. Anna wants to see when' },
-    { was: 'As a planner I want to see every visit of today, so that nobody waits for a technician', now: 'As a planner I want to see every visit with its hours, so that nobody waits for a technician', because: '“The hours go every night. A planner sees that they went and…” and “A visit without a technician is red” to “The list shows today” are about hours, and so is sentence 98' },
+    { was: acceptance[0], now: right, because: 'Anna said every night. Anna wants to see when' },
+    { was: 'As a planner I want to see every visit of today, so that nobody waits for a technician', now: 'As a planner I want to see every visit with its hours, so that nobody waits for a technician', because: '“The hours go every nights. A planner sees that they went…” and “A visit without a technician is red” to “The list shows today” are about hours, and so is sentence 98' },
   ] });
   const asked = checker.asked.filter(({ name, text }) => name === 'checking' && text.includes('The Stories:'));
-  assert.equal(asked.length, 2, 'one question for each Epic');
+  assert.equal(asked.length, 1, 'one question for the Stories of both Epics');
   assert.match(asked[0].text, /the hours go to the ledger every night[\s\S]*nobody confirmed\.[^\n]*\n- q-1 Which ledger is it\?/);
   checker.answers.joining = () => ({ missing: [{ data: 'Used parts', takes: 'screen', usedBy: 'st-1', words: 'The list shows today', story: '', epic: 'e-1', title: 'Parts: choose what was used', kind: 'crud', check: 'The technician finds a part by its name' }] });
-  assert.equal((await wrote()).stories.length, 3);
-  assert.match(checker.asked.filter(({ name }) => name === 'checking').at(-1)!.text, /^It is there so that somebody fills in: Used parts\n\d+\. /m, 'the checker hears why a Story nobody spoke about is there');
+  assert.deepEqual((await wrote()).stories.map(({ check }) => Boolean(check)), [true, false, true], 'a Story that comes in after that is not checked');
   checker.answers.joining = plannerAnswers.joining;
   checker.answers.checking = () => 'no answer at all';
   const again = await wrote();
   assert.deepEqual([again.failure, again.stories[0].acceptance], [null, acceptance], 'a check that fails changes nothing');
   assert.deepEqual(again.stories[0].check, { failed: true, changed: [] }, 'and the page can say so');
+});
+
+test('the check runs while the Stories are read for what they need, on many Stories at once, and leaves alone what a person changes meanwhile', async t => {
+  const checker = await modelStandIn(), asked: string[] = [];
+  t.after(() => checker.close());
+  let met = () => {};
+  const both = new Promise<void>(resolve => { met = resolve; });
+  const { operator: { call, drop, rested }, model } = await agency(t, { parallel: 3, checker: { ...settings(checker.url), model: 'thinks' } });
+  const epics = ['Planning', 'Ledger', 'Parts'].map((title, epic) => ({ title, outcome: 'It works', stories: Array.from({ length: 8 }, (_, index) => ({ title: `${title}: part ${index + 1}`, kind: 'crud', worth: 'must', covers: epic || index ? [] : ['c-1', 's-1', 'h-1'], files: [] })) }));
+  model.answers.outline = () => ({ epics });
+  const things = ['bus', 'map', 'key', 'roof', 'pump', 'tank', 'door', 'wall', 'lamp', 'sink', 'fan', 'pipe', 'rack', 'desk', 'gate', 'sign', 'seat', 'step', 'tray', 'vent', 'wire', 'tool', 'tyre', 'belt'];
+  model.answers.stories = async given => { const { stories } = await plannerAnswers.stories(given) as { stories: { id: string }[] }; return { stories: stories.map(({ id }) => ({ id, title: '', want: `a ${things[Number(id.slice(3)) - 1]}`, soThat: '', acceptance: ['The hours go at eight', 'The list shows today'] })) }; };
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  const meets = (name: string) => { asked.push(name); if (new Set(asked).size === 2) met(); return both; };
+  checker.answers.joining = async () => { await meets('joining'); return { missing: [] }; };
+  checker.answers.checking = async ({ text }) => {
+    await meets('checking');
+    if (text.includes('## Planning: part 1\n')) assert.equal((await call('PATCH', `/${id}/stories/st-1`, { acceptance: ['The hours go at nine', 'The list shows today'] })).status, 200);
+    if (text.includes('## Planning: part 2\n')) assert.equal((await call('POST', `/${id}/decide`, { stories: ['st-2'], state: 'approved' })).status, 200);
+    return { wrong: [...text.matchAll(/^(\d+)\. The (hours go at eight|list shows today)$/gm)].slice(0, 6).map(([, number, what]) => ({ number: Number(number), by: 'client', words: 'the hours go to the ledger every night', because: 'Anna said so', right: what.startsWith('hours') ? 'The hours go every night' : 'The list shows tonight' })) };
+  };
+  await drop(id, 'planner.zip', zipOf(planner));
+  await drop(id, 'conversation.txt', 'Anna: the hours go to the ledger every night.');
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  await call('POST', `/${id}/write`, {});
+  const { stories, failure } = await rested(id);
+  assert.equal(failure, null);
+  const parts = checker.asked.filter(({ name }) => name === 'checking').map(({ text }) => [...text.matchAll(/^## (.*)$/gm)].map(([, title]) => title));
+  assert.deepEqual(parts.map(titles => titles.length).sort(), [16, 8], 'an Epic is never cut in two');
+  assert.deepEqual(parts.flat().sort(), stories.map(({ title }) => title).sort(), 'and every Story is in one question');
+  const [one, two, three, ...others] = stories;
+  assert.deepEqual([one.acceptance, one.check!.changed.map(({ was }) => was)], [['The hours go at nine', 'The list shows tonight'], ['The list shows today']]);
+  assert.deepEqual([two.state, two.acceptance, two.check], ['approved', ['The hours go at eight', 'The list shows today'], undefined]);
+  assert.deepEqual([three.acceptance, three.check!.changed.length, three.version], [['The hours go every night', 'The list shows tonight'], 2, 2]);
+  assert(others.every(({ check }) => check && !check.failed), 'nobody has to look at one again');
 });
 
 test('a check changes a Story only with words that show it, and never takes out what the prototype holds', () => {
@@ -2131,6 +2167,10 @@ test('a check changes a Story only with words that show it, and never takes out 
   assert.equal(holds('client', 'Every planner may change a visit', 'A photo is refused with "This photo is too large"'), false, 'these words say nothing about the number in the code');
   assert.equal(holds('client', 'Every planner may change a visit', 'Every planner may change a visit', 'Only 1 planner may change a visit'), true, 'a number that is in no file may go');
   assert.equal(holds('sentence', 'closes after 30 days', 'A visit closes after 30 days', 'A visit closes after 14 days'), true);
+  const room = 'The report holds a photo of every room', floor = 'The report holds a photo of every floor';
+  const said = (words: string, right: string, from: string) => isGrounded({ by: 'client', words, was: from, right }, { ...grounds, said: 'We want a photo of every room. The weather comes later' }, []);
+  assert.deepEqual([said('a photo of every room', floor, room), said('a photo of every room', room, floor)], [false, true], 'the words of the client have to speak for the change');
+  assert.equal(said('The weather comes later', 'The page shows the visits', 'The page shows the visits and the weather'), true, 'what comes later may go');
   assert.equal(holds('language', '', 'A photo is refused with "This photo is too large"'), false);
   assert.equal(holds('language', '', was.replace('is refused', 'gets refused')), true);
   assert.deepEqual([holds('sum', '', 'That makes 208.20', 'That makes 207'), holds('sum', '', 'That makes a total', 'That makes 207')], [true, false]);

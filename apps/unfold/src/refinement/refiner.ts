@@ -8,7 +8,7 @@ import { pdfText } from './pdf.ts';
 import { wrongWords } from './words.ts';
 import { ModelError, type ModelPart, type ModelUse, type ModelWait, type StructuredModel } from './model.ts';
 import { aboutText, addingPrompt, addingSchema, answerFollows, answeringPrompt, answeringSchema, answersText, checkingPrompt, checkingSchema, choosingPrompt, choosingSchema, combingPrompt, combingSchema, divisionText, heldText, heardPrompt, heardSchema, holdingPrompt, holdingSchema, keepingPrompt, keepingSchema, lackingPrompt, lackingSchema, splittingPrompt, splittingSchema, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, linesPrompt, linesSchema, clashKinds, comparingPrompt, comparingSchema, orderingPrompt, orderingSchema, sizingPrompt, sizingSchema, joiningPrompt, joiningSchema, leavesOut, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, wordsPrompt, wordsSchema, pagesPrompt, pagesSchema, partsOfSentence, placesIn, proofreadingPrompt, quotesPrompt, quotesSchema, factsText, numberedAnswers, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storySentence, storyText } from './prompts.ts';
-import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Clash, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MissedStep, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story, type Wish } from './types.ts';
+import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Clash, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MissedStep, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story, type StoryCheck, type Wish } from './types.ts';
 
 /** What nobody would build: data a Story counts on, work an answer asks for, or a step of the prototype. `usedBy` is that Story, that question or that step, and `check` what puts it right: on an existing Story, or as a Story of its own. `covers` names what of the essence it is, also what was set aside. */
 export type Unfilled = { what: string; usedBy: string; check: string; covers?: string[] } & ({ storyId: string } | { epicId: string; title: string; kind: Story['kind'] });
@@ -58,6 +58,8 @@ const fewestToSplit = 3;
 const mostAcceptance = 10;
 const mostClashes = 12;
 const timesToWrite = 3;
+const storiesToCheck = 20;
+const checksAtOnce = 2;
 const stepsAtOnce = 20;
 const timesToPlace = 2;
 const alwaysFirst = ['foundation', 'infrastructure'];
@@ -243,8 +245,38 @@ function numbering<Of = undefined>(): { spots: (Spot & { of: Of })[]; line: (tex
 /** A text the checker put right, as it was before, and why. */
 type Correction<Of> = { spot: Spot & { of: Of }; was: string; because: string };
 
-/** Where a sentence of a Story stands, to read it again after others changed it. */
-type InStory = { body: StoryBody; read: () => string };
+/** The sentence of which Story it is, to read it again after others changed it. */
+type InStory = { id: string; read: () => string };
+
+/** The sentences of Stories with a number in front of each, and `withRest` also of what they leave out. */
+function laidOut(bodies: ReadonlyMap<string, Pick<StoryBody, 'title' | 'role' | 'want' | 'soThat' | 'value' | 'acceptance' | 'outOfScope'>>, language: string, { withRest = false } = {}) {
+  const { spots, line } = numbering<InStory>();
+  return { spots, shown: [...bodies].map(([id, body]) => {
+    const inPlace = (list: string[]) => list.map((entry, index) => line(entry, text => { list[index] = text; }, { id, read: () => list[index] }));
+    return [
+      `## ${body.title}`,
+      ...body.want && body.soThat ? [line(storySentence(body, language), text => { Object.assign(body, saying(text, language)); }, { id, read: () => storySentence(body, language) })] : [],
+      ...body.value.outcome ? [line(body.value.outcome, text => { body.value.outcome = text; }, { id, read: () => body.value.outcome })] : [],
+      ...inPlace(body.acceptance),
+      ...withRest ? inPlace(body.outOfScope) : [],
+    ].join('\n');
+  }).join('\n\n') };
+}
+
+/** A Story with `now` in the place of the sentence `was`, or the same Story when that sentence is not in it any more. */
+export function withSentence(story: Story, was: string, now: string, language: string): Story {
+  if (storySentence(story, language) === was) return { ...story, ...saying(now, language) };
+  if (story.value.outcome === was) return { ...story, value: { ...story.value, outcome: now } };
+  return story.acceptance.includes(was) ? { ...story, acceptance: story.acceptance.map(entry => entry === was ? now : entry) } : story;
+}
+
+/** Cuts a list in at most `parts` stretches that are about as large. */
+function stretches<T>(entries: T[], parts: number, sizeOf: (entry: T) => number): T[][] {
+  const sizes = entries.map(sizeOf), whole = sizes.reduce((sum, size) => sum + size, 0), found: T[][] = Array.from({ length: parts }, () => []);
+  let before = 0;
+  entries.forEach((entry, index) => { found[Math.floor(parts * before / whole)].push(entry); before += sizes[index]; });
+  return found.filter(stretch => stretch.length);
+}
 
 const allWords = (text: string): string[] => text.toLowerCase().match(/[\p{L}\d]+/gu) ?? [];
 
@@ -291,13 +323,20 @@ const valuesIn = (text: string): string[] => [...text.match(/\d+(?:[.,:]\d+)*/g)
 /** Whether a text holds such a value: a figure as a whole number, and words wherever they stand. */
 const hasValue = (text: string, value: string): boolean => /^\d/.test(value) ? new RegExp(`(?<![\\d.,:])${value.replace(/[.]/g, '\\.')}(?!\\d|[.,:]\\d)`).test(text) : Boolean(quotePlace(text, value));
 
+/** Whether a correction swaps a word that the words it rests on have for one they do not have. Those words then say that the sentence was right. */
+function goesAgainst(quote: string, was: string, right: string): boolean {
+  const telling = (text: string) => [...new Set(allWords(text))].filter(word => word.length >= 4), [said, before, after] = [quote, was, right].map(telling);
+  const cameIn = after.filter(word => !before.some(one => one.includes(word)));
+  return said.some(word => before.includes(word) && !after.includes(word)) && cameIn.length > 0 && !cameIn.some(word => said.includes(word));
+}
+
 /** What a correction of a written Story may rest on: `said` holds the words of the client with the settled answers, `given` everything else that came along with the prototype, such as a table, and `prototype` the text of its files. */
 type Grounds = { said: string; given: string; prototype: string };
 /** Whether what the checker names really shows that a sentence is wrong. A value of the prototype goes only when the client said another one, and not because a table counts something else. That the checker, which does not see the code, finds it nowhere says nothing. */
 export function isGrounded({ by, words: quote, was, right }: { by: string; words: string; was: string; right: string }, { said, given, prototype }: Grounds, others: readonly string[]): boolean {
   if (by === 'sum') return figuresIn(right) !== figuresIn(was) && valuesIn(right).length >= valuesIn(was).length;
   if (by === 'language') return saysTheSame(right, was) && valuesIn(was).every(value => right.includes(value));
-  if (!hasWords([said, given, ...others].join('\n'), quote)) return false;
+  if (!hasWords([said, given, ...others].join('\n'), quote) || goesAgainst(quote, was, right)) return false;
   const now = valuesIn(right), gone = valuesIn(was).filter(value => !now.includes(value) && hasValue(prototype, value));
   return !gone.length || (valuesIn(quote).length > 0 && hasWords([said, ...others].join('\n'), quote));
 }
@@ -504,6 +543,8 @@ const aside = (essence: Essence): string => { const left = essence.setAside.filt
 
 /** What a Story wants, as it reads after "I want", also when the model wrote those words itself. */
 const wantOf = (text: string) => text.replace(/^(?:(?:(?:ik|we|wij|ze|zij|hij) )?wil(?:len)?(?: (?:ik|we|wij|ze|zij|hij))?(?: graag)?|(?:(?:i|we|they|he|she) )?wants?)\s+/i, '').replace(/^ik\s+/i, 'dat ik ').replace(/^I\s+/, 'that I ');
+/** The role, the want and the reason that a sentence about a Story gives it, or nothing when it is no such sentence. */
+const saying = (text: string, language: string): Partial<Pick<Story, 'role' | 'want' | 'soThat'>> => { const parts = partsOfSentence(text, language); return parts ? { role: words(parts.role, 120), want: wantOf(parts.want), soThat: parts.soThat } : {}; };
 
 const anId = '(?:st|[cefhpqs])-\\d+';
 const idsInBrackets = new RegExp(`\\s*\\((?:\\p{L}+ )?${anId}(?:(?:,| en| and| of| or)+ (?:\\p{L}+ )?${anId})*(?:[,;:] ([^()]+))?\\)`, 'gu');
@@ -1067,9 +1108,6 @@ export class Refiner {
     const about = [aboutText(refinement, project), essenceText(essence), questionsText(refinement.questions), factsText(refinement.facts), `The whole division:\n${divisionText(refinement.epics, refinement.stories)}`, heldText(refinement.stories)].filter(Boolean).join('\n\n');
     const points = new Map([...corePoints(essence), ...pointsToDeliver(essence)].map(({ id, what }) => [id, what]));
     const places = new Map([...essence.screens, ...essence.hidden, ...essence.steps ?? [], ...essence.setAside].map(entry => [entry.id, entry.evidence]));
-    const saidByClient = this.saidIn(files, refinement.facts);
-    const textOf = (origin: MaterialOrigin) => files.filter(file => file.origin === origin && file.kind === 'text').map(file => file.content.toString('utf8')).join('\n');
-    const prototype = textOf('prototype'), given = `${textOf('context')}\n${factsText(refinement.facts)}`;
     const writeSome = async (epic: Epic, mine: Story[]) => {
       const found = mine.flatMap(story => story.covers.flatMap(cover => places.get(cover) ?? []));
       const paths = new Set([...mine.flatMap(story => toRead.get(story.id) ?? []), ...found.map(place => place.path)]);
@@ -1110,7 +1148,7 @@ export class Refiner {
           } catch (error) { failed = error; if (!gaveUp()) break; }
         }
       }
-      if (bodies.size) written(epic, await this.checked(refinement, bodies, { said: saidByClient, given, prototype }, signal), asked);
+      if (bodies.size) written(epic, await this.storiesReadOver(bodies, refinement.language, signal), asked);
       if (failed && (!bodies.size || !(failed instanceof ModelError) || !givenUp.includes(failed.code))) throw failed;
       if (!bodies.size) throw new ModelError('bad_reply', `The model did not write out ${epic.title}. Try again.`);
     });
@@ -1124,36 +1162,40 @@ export class Refiner {
     return [layOut(talks, Math.min(epicChars, this.settings.readChars), quotesIn(facts.flatMap(fact => fact.evidence))).text, unquotable.length ? factsText(unquotable) : ''].filter(Boolean).join('\n\n');
   }
 
-  /** Has the checker compare what was written for one Epic with the words of the client and puts right what it finds, and then has the language read over. */
-  private async checked(refinement: Refinement, bodies: Map<string, StoryBody>, { said, given, prototype }: Grounds, signal?: AbortSignal): Promise<Map<string, StoryBody>> {
+  /** Has the language of written Stories read over. What they say stays the same. */
+  private async storiesReadOver(bodies: Map<string, StoryBody>, language: string, signal?: AbortSignal): Promise<Map<string, StoryBody>> {
     if (!this.settings.checker) return bodies;
-    const checked = new Map([...bodies].map(([id, body]) => [id, structuredClone(body)]));
-    const { language } = refinement;
-    const laidOut = (withRest: boolean) => {
-      const { spots, line } = numbering<InStory>();
-      const inPlace = (body: StoryBody, list: string[]) => list.map((entry, index) => line(entry, text => { list[index] = text; }, { body, read: () => list[index] }));
-      return { spots, shown: [...checked].map(([id, body]) => [
-        `## ${body.title}`,
-        ...withRest ? [] : (refinement.stories.find(story => story.id === id)?.fills ?? []).map(fill => `${askedByAnswer(fill) ? 'It is there because an answer asks for it' : shownByPrototype(fill) ? 'It is there because the prototype shows it' : 'It is there so that somebody fills in'}: ${fill.what}`),
-        ...body.want && body.soThat ? [line(storySentence(body, language), text => { const parts = partsOfSentence(text, language); if (parts) Object.assign(body, { role: words(parts.role, 120), want: wantOf(parts.want), soThat: parts.soThat }); }, { body, read: () => storySentence(body, language) })] : [],
-        ...body.value.outcome ? [line(body.value.outcome, text => { body.value.outcome = text; }, { body, read: () => body.value.outcome })] : [],
-        ...inPlace(body, body.acceptance),
-        ...withRest ? inPlace(body, body.outOfScope) : [],
-      ].join('\n')).join('\n\n') };
-    };
-    let corrected: Correction<InStory>[] = [];
-    if (said) {
-      const settled = refinement.questions.filter(question => !unsettled(question)).map(({ state, answer, proposal }) => state === 'answered' ? answer : proposal).join('\n');
-      const answers = [answersText(refinement.questions), aside(refinement.essence!)].filter(Boolean).join('\n\n');
-      const { spots, shown } = laidOut(false);
-      const found = await this.putsRight(spots, `${said}\n\n${answers}`, `The Stories:\n${shown}`, { said: `${said}\n${settled}`, given, prototype }, language, signal);
-      for (const body of checked.values()) body.check = { failed: !found, changed: [] };
-      corrected = found ?? [];
-    }
-    const { spots, shown } = laidOut(true);
+    const again = new Map([...bodies].map(([id, body]) => [id, structuredClone(body)]));
+    const { spots, shown } = laidOut(again, language, { withRest: true });
     await this.readsOver(spots, shown, language, signal);
-    for (const { spot: { of: { body, read } }, was, because } of corrected) if (read() !== was) body.check!.changed.push({ was, now: read(), because: withoutIds(because, titlesIn(refinement)) });
-    return checked;
+    return again;
+  }
+
+  /**
+   * Has the checker compare written Stories with the words of the client and puts right what it finds. A model that thinks takes about as long for a few Stories as for many, so one question holds the Stories of several Epics.
+   * Gives for every Story it looked at which sentences changed. Without a checker or words of the client it gives none, and a Story a person changed is left alone.
+   */
+  async check(refinement: Refinement, files: SourceFile[], signal?: AbortSignal): Promise<Map<string, StoryCheck>> {
+    const { language } = refinement, checks = new Map<string, StoryCheck>();
+    const stories = refinement.stories.filter(story => story.written && story.state === 'proposed' && !story.check && !story.changedBy);
+    const said = this.settings.checker && stories.length ? this.saidIn(files, refinement.facts) : '';
+    if (!said) return checks;
+    const textOf = (origin: MaterialOrigin) => files.filter(file => file.origin === origin && file.kind === 'text').map(file => file.content.toString('utf8')).join('\n');
+    const settled = refinement.questions.filter(question => !unsettled(question)).map(({ state, answer, proposal }) => state === 'answered' ? answer : proposal).join('\n');
+    const grounds = { said: `${said}\n${settled}`, given: `${textOf('context')}\n${factsText(refinement.facts)}`, prototype: textOf('prototype') };
+    const answers = [answersText(refinement.questions), aside(refinement.essence!)].filter(Boolean).join('\n\n');
+    const inEpics = refinement.epics.map(({ id }) => stories.filter(story => story.epicId === id)).filter(group => group.length);
+    const parts = stretches(inEpics, Math.ceil(stories.length / storiesToCheck), group => storiesText(group).length).map(groups => groups.flat());
+    const looks = await together(parts, Math.max(1, Math.min(checksAtOnce, this.settings.parallel - 1)), async part => {
+      const { spots, shown } = laidOut(new Map(part.map(story => [story.id, structuredClone(story)])), language);
+      const found = await this.putsRight(spots, `${said}\n\n${answers}`, `The Stories:\n${shown}`, grounds, language, signal);
+      const { spots: again, line } = numbering(), shownAgain = (found ?? []).map(({ spot }) => line(spot.of.read(), spot.put, undefined)).join('\n');
+      await this.readsOver(again, shownAgain, language, signal);
+      for (const { id } of part) checks.set(id, { failed: !found, changed: [] });
+      for (const { spot: { of: { id, read } }, was, because } of found ?? []) if (read() !== was) checks.get(id)!.changed.push({ was, now: read(), because: withoutIds(because, titlesIn(refinement)) });
+    });
+    for (const look of looks) if (look.status === 'rejected') throw look.reason;
+    return checks;
   }
 
   /** Has the language of the essence and the questions read over, before anybody reads them. What they say is not checked: the checker does not see the prototype. */
