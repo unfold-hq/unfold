@@ -9,11 +9,11 @@ import { likelyOrigin, materialLimits, unpackMaterial, type ReadyFile } from './
 import { languageOf } from './language.ts';
 import { ModelError, type ModelUse, type StructuredModel } from './model.ts';
 import { questionsText, refinementLanguages } from './prompts.ts';
-import { blankStory, Refiner, alreadyAsks, together, withPutBack, type AnswerFound, type Combed, type Progress, type RefinerSettings, type StoryBody, type Unfilled, type WorkedWish } from './refiner.ts';
+import { blankStory, Refiner, alreadyAsks, together, withPutBack, withSentence, type AnswerFound, type Combed, type Progress, type RefinerSettings, type StoryBody, type Unfilled, type WorkedWish } from './refiner.ts';
 import { sheetOf, unsettled } from './sheet.ts';
 import type { RefinementStore } from './store.ts';
 import { sizeOf, tookBefore, type TimedKind } from './times.ts';
-import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Epic, type Essence, type Evidence, type Fact, type Material, type MaterialOrigin, type MaterialSource, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type SetAside, type Story, type StorySheet, type TimedReader, type Wish } from './types.ts';
+import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Epic, type Essence, type Evidence, type Fact, type Material, type MaterialOrigin, type MaterialSource, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type SetAside, type Story, type StoryCheck, type StorySheet, type TimedReader, type Wish } from './types.ts';
 
 /** Who reaches and edits which Tenant's Refinements, and what a Client Project says that every question to the model starts with. `projectText` gives that text for work that goes on after a restart, when nobody asks. */
 export type RefinementReach = { reachedTenants(user: User): string[]; mayEdit(user: User, tenant: string): boolean; project(user: User, id: string): { tenant: string; name: string; text: string }; projectText(id: string): string };
@@ -116,6 +116,15 @@ function withUnfilled(refinement: Refinement, unfilled: Unfilled[]): Story[] {
   }
   return all;
 }
+
+/** Puts right in the Stories what the check found. A sentence somebody changed meanwhile stays, and so does a Story somebody decided on. */
+const withChecks = ({ stories, language }: Refinement, checks: ReadonlyMap<string, StoryCheck>): Story[] => stories.map(story => {
+  const check = story.state === 'proposed' ? checks.get(story.id) : undefined;
+  if (!check) return story;
+  let right = story;
+  const changed = check.changed.filter(({ was, now }) => { const before = right; right = withSentence(before, was, now, language); return right !== before; });
+  return { ...right, check: { ...check, changed }, version: story.version + (changed.length ? 1 : 0) };
+});
 
 const notCombed = 'Nobody compared the buttons and steps in this file with the Stories, because the model gave no usable answer. Look at it yourself.';
 /** Keeps the steps the written Stories missed, and names the files nobody could compare with them. */
@@ -668,7 +677,7 @@ export class RefinementDesk {
     const { id } = refinement;
     const unwritten = () => this.store.get(id)!.stories.filter(story => !story.written && story.state !== 'left_out');
     const epicsToWrite = () => new Set(unwritten().map(story => story.epicId)).size;
-    const step = fresh ? 'divide' : epicsToWrite() ? 'write' : refinement.joined ? refinement.combed ? 'size' : 'comb' : 'join';
+    const step = fresh ? 'divide' : epicsToWrite() ? 'write' : refinement.joined ? refinement.combed ? 'size' : 'comb' : reader.checker ? 'check' : 'join';
     const begins = fresh ? uncombed(refinement) : refinement;
     return this.start(reader, { ...begins, stage: 'stories', ...(fresh ? { essence: withoutPutBack(begins.essence), epics: [], stories: [], joined: false, compared: false, clashes: undefined, questions: refinement.questions.map(unchecked), ...withoutTickets(refinement), ...wishesUnworked(refinement) } : {}) }, by, { kind: 'write', of: Math.max(1, fresh ? 1 : epicsToWrite()), step, ...(fresh && !restarts ? { timed: 'write' } : {}) }, async (refiner, progress, signal, current) => {
       const files = this.store.files(current);
@@ -691,8 +700,12 @@ export class RefinementDesk {
       };
       await writeAll();
       if (!this.store.get(id)!.joined) {
-        progress({ step: 'join', done: 0, of: 1, latest: '' });
-        const unfilled = await refiner.join(this.store.get(id)!, progress, signal);
+        progress({ step: reader.checker ? 'check' : 'join', done: 0, of: 1, latest: '' });
+        const written = this.store.get(id)!;
+        let unfilled: Unfilled[] = [];
+        const join = async () => { unfilled = await refiner.join(written, progress, signal); };
+        const check = async () => { const checks = await refiner.check(written, files, signal); this.update(id, now => ({ ...now, stories: withChecks(now, checks) })); };
+        for (const result of await together([join, check], 2, step => step())) if (result.status === 'rejected') throw result.reason;
         this.update(id, now => ({ ...now, joined: true, compared: false, stories: withUnfilled(now, unfilled) }));
         await writeAll();
       }
