@@ -125,6 +125,8 @@ Stories never wait on each other in a circle. When the model writes one, Unfold 
 
 When all Stories are written, the model reads them once more together. It looks for data that one Story counts on and no Story lets anybody fill in, such as a travel zone an invoice uses. Unfold adds a check to the Story it belongs to, or a Story of its own when it takes a screen, and lists what it added above the Epics. Stories made before this check have a **Check it now** button. A Story marked **No source** rests on nothing in the material: the model added it, so decide whether you want it.
 
+It also goes through the code of the prototype and looks for every button, message and step the Story that holds it. A step that no Story holds is added to the Story of its screen, or becomes a Story of its own. The page lists what was added under **steps of the prototype that no story held**. A step without a place stands above the Epics with the other points in no Story. Files that could not be compared are listed under **Not fully read**. This takes one question for about every 24,000 characters of code, so writing takes longer.
+
 When you change an answer later, the Stories that lean on it are marked. **Bring them up to date** rewrites all of them at once; they need your approval again. A Story still goes by all the answers it went by, so it is marked again when one of them changes once more.
 
 ## Answer "and what if we also want this?"

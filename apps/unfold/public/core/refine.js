@@ -2,7 +2,7 @@ import { answerChoices, goesBy } from './refine-question.js';
 import { readerChoice, readerFor, readerMissing, tookText } from './refine-compare.js';
 import { ticketButton, ticketFlag } from './refine-tickets.js';
 import { ownIdea, spoken, storyMarkdown, wordsOf } from './refine-text.js';
-import { asideOf, corePoints, gaps, putBack, quotePlace, standingClashes, titled, unplaced } from './refine-scope.js';
+import { asideOf, corePoints, gaps, putBack, shownByPrototype, quotePlace, standingClashes, titled, unplaced } from './refine-scope.js';
 import { escape } from './dom.js';
 import { icon } from './icons.js';
 import { count as number, dateTime, listed, plural } from './format.js';
@@ -72,8 +72,8 @@ export function refineList({ refinements, reads, error, sending, mayStart }) {
 /** The steps, with the one a person looks at marked. Comparing is one only when several models read the material. */
 export const stepLinks = (refinement, current, runs = []) => segmented({ label: 'Steps', items: steps.filter(([id]) => id !== 'compare' || runs.length > 1).map(([id, label], index) => ({ id, label: id === 'compare' ? label : `${index + 1}. ${label}`, href: `#refine/${refinement.id}/${id}`, selected: id === current, count: id === 'material' ? refinement.materials.length || null : id === 'questions' ? openQuestions(refinement).length || null : id === 'stories' ? inScope(refinement).length || null : null })) });
 
-const stepTexts = { context: 'Reading what was said', parts: 'Reading the prototype in parts', prototype: 'Reading the prototype', pages: 'Checking that no page is missed', checking: 'Reading over the language', divide: 'Dividing the work into epics and stories', merge: 'Joining what was cut too small', write: 'Writing the stories', join: 'Checking that everything the stories use is filled in somewhere', size: 'Checking that no story is too large', order: 'Putting the stories in the order they can be built in', compare: 'Checking that no two stories contradict each other', revise: 'Changing the story', refresh: 'Bringing the stories up to date', wish: 'Working out what the wish takes' };
-const unitOf = { context: 'pieces read', parts: 'pieces read', write: 'epics written', refresh: 'stories done' };
+const stepTexts = { context: 'Reading what was said', parts: 'Reading the prototype in parts', prototype: 'Reading the prototype', pages: 'Checking that no page is missed', checking: 'Reading over the language', divide: 'Dividing the work into epics and stories', merge: 'Joining what was cut too small', write: 'Writing the stories', join: 'Checking that everything the stories use is filled in somewhere', comb: 'Checking that every button and step of the prototype is in a story', size: 'Checking that no story is too large', order: 'Putting the stories in the order they can be built in', compare: 'Checking that no two stories contradict each other', revise: 'Changing the story', refresh: 'Bringing the stories up to date', wish: 'Working out what the wish takes' };
+const unitOf = { context: 'pieces read', parts: 'pieces read', comb: 'pieces compared', write: 'epics written', refresh: 'stories done' };
 
 const waitTexts = { provider_error: 'is not answering right now', unreachable: 'cannot be reached right now', timeout: 'took too long to answer', rate_limited: 'is busy right now', budget_exceeded: 'has no room left in its budget right now', spend_limit_reached: 'has no room left in its budget right now' };
 
@@ -267,7 +267,7 @@ function storyFlags(story, refinement) {
 }
 
 function storyBody(story, { refinement, mayEdit, mayStart, open }) {
-  const names = new Map([...refinement.essence?.screens ?? [], ...refinement.essence?.hidden ?? [], ...refinement.essence?.setAside ?? []].map(entry => [entry.id, entry.name ?? entry.what]));
+  const names = new Map([...refinement.essence?.screens ?? [], ...refinement.essence?.hidden ?? [], ...refinement.essence?.steps ?? [], ...refinement.essence?.setAside ?? []].map(entry => [entry.id, entry.name ?? entry.what]));
   const assumes = refinement.questions.filter(question => story.assumes.includes(question.id));
   const before = refinement.stories.filter(other => story.dependsOn.includes(other.id) && other.state !== 'left_out');
   const idle = mayEdit && !refinement.work;
@@ -323,7 +323,7 @@ export function storiesPage(shown) {
   const overview = refinement.essence?.purpose ? `<div class="refine-overview" lang="${escape(refinement.language)}"><p class="refine-purpose">${escape(refinement.essence.purpose)}</p>${people.length ? `<p class="meta"><span lang="en">For</span> ${escape(listed(people.map(person => person.name)))}</p>` : ''}</div>` : '';
   const bar = `${overview}<div class="refine-bar"><p><strong>${plural(epics.length, 'epic')}, ${plural(scope.length, 'story', 'stories')}</strong> <span class="meta">${plural(checks, 'check')} · ${approved.length} approved</span></p>${refinement.work ? '' : `<progress max="${Math.max(1, scope.length)}" value="${approved.length}" aria-label="Approved">${approved.length}</progress>`}${approved.length && approved.length === scope.length ? `<div>${button({ label: 'See what it costs', icon: 'coins', variant: 'primary', href: `#refine/${refinement.id}/estimate` })}</div>` : ''}</div>`;
   const tools = `<div class="refine-tools">${segmented({ label: 'Show', action: 'refine-filter', items: [['all', 'All'], ['todo', 'To decide'], ['approved', 'Approved'], ['left_out', 'Left out']].map(([id, label]) => ({ id, label, count: total(id), selected: id === filter })) })}<span class="refine-tools-end">${mayEdit && canApprove ? button({ label: `Approve ${plural(canApprove, 'story', 'stories')}`, size: 'sm', icon: 'check', action: 'refine-approve-all' }) : ''}${epics.length > 1 ? button({ label: epicsOpen(model) ? 'Fold all' : 'Unfold all', size: 'sm', variant: 'ghost', action: 'refine-epics' }) : ''}${refinement.work ? '' : button({ label: 'Download', size: 'sm', icon: 'download', action: 'refine-export' })}</span></div>`;
-  const gapNote = missing.length ? callout({ tone: 'attention', title: `${plural(missing.length, 'point')} of the prototype ${missing.length === 1 ? 'is' : 'are'} in no story`, body: gapList(missing, refinement, mayEdit) }) : scope.length && !refinement.work && scope.every(story => story.written) ? `<p class="refine-complete">${icon('check-circle')} Everything in the prototype that you kept is in a story.</p>` : '';
+  const gapNote = missing.length ? callout({ tone: 'attention', title: `${plural(missing.length, 'point')} of the prototype ${missing.length === 1 ? 'is' : 'are'} in no story`, body: gapList(missing, refinement, mayEdit) }) : scope.length && !refinement.work && scope.every(story => story.written) ? `<p class="refine-complete">${icon('check-circle')} ${refinement.combed === 'all' ? 'Every screen, button and step of the prototype that you kept is in a story.' : 'Every screen of the prototype that you kept is in a story.'}</p>` : '';
   const answers = refinement.work ? [] : unplaced(refinement).filter(({ state }) => ['answered', 'assumed'].includes(state));
   const answerNote = answers.length ? callout({ tone: 'attention', title: answersInNoStory(answers.length), body: looseAnswers(answers, refinement, mayEdit) }) : '';
   const again = stories.filter(story => story.state === 'left_out' && !story.heldBy && asideOf(refinement.essence, story, epics.find(epic => epic.id === story.epicId)));
@@ -333,7 +333,9 @@ export function storiesPage(shown) {
   const bareNote = bare ? callout({ tone: 'neutral', title: `${plural(bare, 'story has', 'stories have')} only a title`, actions: mayEdit && reads ? button({ label: bare === 1 ? 'Write it out' : 'Write them out', icon: 'spark', size: 'sm', action: 'refine-write' }) : '' }) : '';
   const old = scope.filter(story => story.outdated).length;
   const oldNote = old ? callout({ tone: 'attention', title: `${plural(old, 'story rests', 'stories rest')} on an answer that changed`, actions: mayEdit && !refinement.work ? button({ label: old === 1 ? 'Bring it up to date' : 'Bring them up to date', icon: 'spark', size: 'sm', action: 'refine-refresh' }) : '' }) : '';
-  const added = scope.flatMap(story => (story.fills ?? []).map(({ what, usedBy }) => ({ what, story, user: stories.find(other => other.id === usedBy) })));
+  const fills = scope.flatMap(story => (story.fills ?? []).map(({ what, usedBy }) => ({ what, usedBy, story, user: stories.find(other => other.id === usedBy) })));
+  const added = fills.filter(fill => !shownByPrototype(fill)), steps = fills.filter(shownByPrototype);
+  const stepNote = steps.length && !refinement.work ? disclosure({ id: 'refine-steps', open: model.open.has('refine-steps'), summary: `${plural(steps.length, 'step')} of the prototype that no story held, now added`, body: `<ul class="refine-gaps">${steps.map(({ what, story }) => `<li><strong lang="${escape(refinement.language)}" data-private>${escape(what)}</strong> <span class="meta">added to <span lang="${escape(refinement.language)}" data-private>${escape(story.title)}</span></span></li>`).join('')}</ul>` }) : '';
   const written = scope.length > 0 && scope.every(story => story.written);
   const joinNote = refinement.work ? '' : added.length ? disclosure({ id: 'refine-joined', open: model.open.has('refine-joined'), summary: `${plural(added.length, 'value')} that a story uses and nobody filled in, now added`, body: `<ul class="refine-gaps">${added.map(({ what, story, user }) => `<li><strong>${escape(what)}</strong> <span class="meta">${user ? `used by ${escape(user.title)}, ` : ''}filled in with ${escape(story.title)}</span></li>`).join('')}</ul>` }) : written && !refinement.joined && mayEdit && reads ? callout({ tone: 'neutral', title: 'Nobody checked yet whether everything the stories use is filled in somewhere', actions: button({ label: 'Check it now', icon: 'spark', size: 'sm', action: 'refine-write' }) }) : '';
   const bodies = epics.map(epic => {
@@ -344,7 +346,7 @@ export function storiesPage(shown) {
     const id = `epic-${epic.id}`;
     return `<details class="refine-epic" id="${id}"${epicOpen(model, id) ? ' open' : ''}><summary><span class="refine-epic-name"><h2 id="${id}-title">${escape(epic.title)}</h2>${epic.outcome ? `<span>${escape(epic.outcome)}</span>` : ''}</span><span class="refine-story-flags">${epicFlags(mine, refinement)}</span>${icon('chevron-down')}</summary>${actions ? `<div class="refine-epic-actions">${actions}</div>` : ''}${mine.length ? `<ul class="refine-stories">${mine.map(story => storyItem(story, model)).join('')}</ul>` : '<p class="meta">No stories here yet.</p>'}</details>`;
   }).join('');
-  return `${bar}${tools}${oldNote}${gapNote}${answerNote}${heldNotes}${bareNote}${againNote}${clashNote(model)}${joinNote}${checkNote(scope, model)}<div lang="${escape(refinement.language)}">${bodies}</div>${scope.length && scope.every(story => story.written) ? wishSection(model, story => storyItem(story, toRead(model))) : ''}${mayEdit && !refinement.work ? `<div class="refine-end">${button({ label: 'Add an epic', size: 'sm', icon: 'plus', action: 'refine-epic' })}${approved.length ? '' : button({ label: 'Divide the work again', size: 'sm', variant: 'ghost', action: 'refine-again' })}</div>` : ''}`;
+  return `${bar}${tools}${oldNote}${gapNote}${answerNote}${heldNotes}${bareNote}${againNote}${clashNote(model)}${joinNote}${stepNote}${checkNote(scope, model)}<div lang="${escape(refinement.language)}">${bodies}</div>${scope.length && scope.every(story => story.written) ? wishSection(model, story => storyItem(story, toRead(model))) : ''}${mayEdit && !refinement.work ? `<div class="refine-end">${button({ label: 'Add an epic', size: 'sm', icon: 'plus', action: 'refine-epic' })}${approved.length ? '' : button({ label: 'Divide the work again', size: 'sm', variant: 'ghost', action: 'refine-again' })}</div>` : ''}`;
 }
 
 const formField = (id, label, control) => `<div class="field"><label class="field-label" for="${id}">${label}</label>${control}</div>`;
@@ -354,7 +356,7 @@ const area = (id, name, value, rows, most, hint = '') => `<textarea id="${id}" n
 export function storyForm(refinement, numbered, epicId, covers = [], assumes = []) {
   const story = numbered && titled(refinement).stories.find(({ id }) => id === numbered.id);
   const { essence, questions } = refinement, by = new Set(story?.assumes ?? assumes), asked = questions.filter(({ id }) => assumes.includes(id));
-  const points = [...corePoints(essence), ...essence?.screens ?? [], ...essence?.hidden ?? [], ...putBack(essence)];
+  const points = [...corePoints(essence), ...essence?.screens ?? [], ...essence?.hidden ?? [], ...essence?.steps ?? [], ...putBack(essence)];
   const has = new Set(story?.covers ?? covers);
   const pick = (id, name, values, selected) => `<select id="${id}" name="${name}">${options(values, selected)}</select>`;
   return `<form data-form="refine-story" class="sheet" novalidate><header class="dialog-header sheet-header"><div class="sheet-heading"><h2 id="confirm-title">${story ? 'Edit story' : 'Add a story'}</h2></div>${iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body sheet-body" lang="${escape(refinement.language)}">

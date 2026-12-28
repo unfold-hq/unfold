@@ -103,6 +103,11 @@ export const wrongBy = ['client', 'sum', 'sentence', 'language'] as const;
 /** The sentences in written Stories that are wrong, by their number, with what shows it, the words of that, and how each should read. */
 export const checkingSchema = shape({ wrong: listOf(shape({ number: { type: 'integer' }, by: oneOf(wrongBy), words: text, because: text, right: text })) });
 
+/** What a person can do in one part of the prototype and what it does or says then, each with the Story that holds it and the words that say so. */
+export const combingSchema = (stories: string[]) => shape({ steps: listOf(shape({ what: text, quote: text, story: oneOf([...stories, 'aside', 'none']), words: text })) });
+/** Whether a step that seemed to be in no Story is work, and where it goes: on an existing Story as one more check, or in a Story of its own. */
+export const lackingSchema = (stories: string[], epics: string[]) => shape({ steps: listOf(shape({ number: { type: 'integer' }, story: oneOf([...stories, 'none']), words: text, is: oneOf(['work', 'aside', 'nothing']), step: text, addTo: oneOf([...stories, 'none']), epic: oneOf(epics), title: text, kind: oneOf(storyKinds), check: text })) });
+
 /** Texts written again in the right letters, by their number. */
 export const spellingSchema = shape({ texts: listOf(shape({ number: { type: 'integer' }, text })) });
 /** Which of two versions of each text is correct, by its number. */
@@ -316,6 +321,30 @@ ${ground(language)}
 - check: what a tester does and sees when it is filled in, as one check. epic: where it belongs. title: for a Story of its own, the part, a colon, and what changes; for an existing Story, its title. kind: of that Story.
 - Name each value once. Only what is really missing: an empty list is a good answer.`;
 
+/** The system text for going through the code of the prototype for steps that no written Story holds. */
+export const combingPrompt = (language: string) => `You compare one part of the code of a clickable prototype with the Stories that were written from it, so that nothing a person can do there is forgotten. Go through the code from top to bottom and write down every step in it. Then find the Story that holds it.
+${ground(language)}
+- A step is something a person can do: a button, a menu entry, a link or a key that does something. Or it is what the product does by itself then: it creates, copies, changes, sends, imports, exports or removes something, also something that comes or goes along with it. Or it is a message that tells more than that it worked: why something is refused, what goes along, who hears of it.
+- what: the step in one short sentence, with the screen it is on and who does it.
+- quote: the words in the code it rests on, copied letter for letter, at most 200 characters, such as the text on the button or of the message.
+- story: the Story that says that this can be done or happens. A Story about the same screen that does not say it does not hold it. aside when the step belongs to something under "Set aside" or "Not in the first version". none when no Story says it.
+- words: the words in that Story that say so, copied letter for letter from one line. Never from a line that starts with "Not here". Empty for aside and none.
+- Take what happens after one press together as one step, but give what is created, sent or removed with it by itself a step of its own.
+- Leave out going to another screen, opening, closing and folding, sorting, paging, waiting, colours, and what only serves to show the prototype, such as choosing another example user or putting the example data back.
+- A part without steps gives an empty list.`;
+
+/** The system text for looking once more at the steps that seemed to be in no Story, and giving them a place. */
+export const lackingPrompt = (language: string) => `Somebody compared a clickable prototype with the Stories for the real product and found the numbered steps below in none of them. Some are there after all in other words, and some are no work. Decide for each step, and give the ones that are work a place.
+${ground(language)}
+- Give every number once.
+- story: look once more. When a Story already says this, also in other words, its id, and in words the words that say so, copied letter for letter from one line. Never copy from a line that starts with "Not here". Otherwise none, with words empty.
+- is: work when the product has to do this. aside when it belongs to something under "Set aside" or "Not in the first version", or a settled answer says that it is not done. nothing when it only serves to show the prototype, or when everybody has it without work. A proposal that nobody confirmed is no reason for aside.
+- step: the step in one short sentence that the client understands without the code.
+- addTo: the Story it belongs in, because it is on the screen or part of the action that Story makes. That is almost always so. none only when it takes a screen, a document or a link of its own.
+- epic: where it belongs. title: for a Story of its own the part, a colon, and what changes; for an existing Story its title. kind: of that Story. When two steps are the same piece of work, give both the same title.
+- check: what a tester does and then sees, as one check, with the text the prototype shows then. Never a technical solution.
+- Name a Story by its title, never by its id.`;
+
 /** The system text for writing the Stories of one Epic out. */
 export const storiesPrompt = (language: string) => `You are the most experienced product owner of a software agency. You write out the Stories of one Epic, so that a developer who was not there can build them and a tester can check them.
 ${ground(language)}
@@ -437,6 +466,7 @@ export function essenceText(essence: Essence): string {
     `Core:\n${corePoints(essence).map(({ id, what }) => `- ${id} ${what}`).join('\n')}`,
     `Screens:\n${essence.screens.map(screen => `- ${screen.id} ${screen.name}: ${screen.does} (${evidenceLine(screen.evidence)})`).join('\n')}`,
     essence.hidden.length ? `Not on any screen:\n${essence.hidden.map(entry => `- ${entry.id} ${entry.what}: ${entry.why}`).join('\n')}` : '',
+    essence.steps?.length ? `Steps in the prototype that the Stories missed at first:\n${essence.steps.map(entry => `- ${entry.id} ${entry.what}`).join('\n')}` : '',
     kept.length ? `Kept in the first version by the product owner:\n${kept.map(entry => `- ${entry.id} ${entry.what}`).join('\n')}` : '',
     dropped.length ? `Set aside, not in the first version:\n${dropped.map(entry => `- ${entry.what}`).join('\n')}` : '',
   ].filter(Boolean).join('\n\n');

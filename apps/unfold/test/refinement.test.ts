@@ -759,6 +759,49 @@ test('a written Story with too many checks is split, and every check stands in o
   assert.deepEqual((await rested(id)).stories.map(({ acceptance }) => acceptance.length), [12, 2], 'one part is no split');
 });
 
+test('a button or step of the prototype that no Story holds is added, and one without a place is shown', async t => {
+  const { model, operator: { call, drop, rested } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  const button = (words: string) => `<button onClick={act}>${words}</button>`;
+  await drop(id, 'planner.zip', zipOf({
+    ...planner, 'planner/src/pages/Hours.tsx': ['Copy last week', 'Remove these hours', 'Print the list', 'Send to the ledger', 'Try as another user', 'Undo'].map(button).join('\n'),
+    'planner/src/components/ui/button.tsx': button('Bare button'), 'planner/src/mocks/visits.ts': 'export const removeVisit = () => {};',
+  }));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  const step = (quote: string, story = 'none', words = '') => ({ what: `Planner: ${quote}`, quote, story, words });
+  model.answers.combing = () => ({ steps: [step('Copy last week'), step('Remove these hours', 'st-1', 'Hours can be removed'), step('Print the list', 'st-1', 'A visit without a technician stands at the top'), step('Send to the ledger'), step('Try as another user'), step('Undo'), step('Archive all'), step('Copy last week')] });
+  const place = (number: number, more: object) => ({ number, story: 'none', words: '', is: 'work', step: '', addTo: 'none', epic: 'e-1', title: '', kind: 'crud', check: `Check ${number} holds`, ...more });
+  model.answers.lacking = ({ text }) => /1\. Planner: Undo/.test(text) ? { steps: [] } : { steps: [
+    place(1, { step: 'A planner copies the hours of last week', title: 'Hours: copy a week' }), place(2, { step: 'A planner removes hours', addTo: 'st-1' }),
+    place(3, { story: 'st-2', words: 'A visit without a technician stands at the top' }), place(4, { is: 'nothing' }),
+  ] };
+  await call('POST', `/${id}/write`, {});
+  const { stories, essence, failure, combed, unread } = await rested(id);
+  assert.deepEqual([failure, combed, unread.map(({ why }) => why).filter(why => /compared/.test(why))], [null, 'all', []]);
+  assert.deepEqual(essence!.steps!.map(({ id: step, what, evidence }) => [step, what, evidence[0].quote]), [['p-1', 'A planner copies the hours of last week', 'Copy last week'], ['p-2', 'A planner removes hours', 'Remove these hours'], ['p-3', 'Planner: Undo', 'Undo']]);
+  assert.deepEqual(stories.map(story => [story.id, story.epicId, story.written, story.fills?.map(({ usedBy }) => usedBy)]), [['st-1', 'e-1', true, ['p-2']], ['st-3', 'e-1', true, ['p-1']], ['st-2', 'e-2', true, undefined]]);
+  assert.deepEqual(stories[1].covers, ['p-1']);
+  assert.ok(stories[0].covers.includes('p-2') && stories[0].acceptance.includes('Check 2 holds'));
+  assert.deepEqual(gaps({ essence, stories, traced: true }).map(({ id: gap }) => gap), ['p-3'], 'a step nobody gave a place is for a person');
+  const asked = model.asked.filter(({ name }) => name === 'combing');
+  assert.equal(asked.length, 1);
+  assert.doesNotMatch(asked[0].text, /Bare button|removeVisit/, 'a kit of components and example data hold no steps');
+  assert.match(asked[0].text, /The Stories:\nst-1[^]*Copy last week/);
+  assert.match(model.asked.filter(({ name }) => name === 'stories').at(-1)!.text, /The prototype shows it, and no Story did it yet: A planner copies the hours of last week/);
+
+  const { body } = await call('POST', `/${id}/aside/p-3`, { keep: false });
+  assert.deepEqual([body.refinement.essence.setAside.at(-1).point, gaps(body.refinement)], ['p-3', []]);
+  model.answers.combing = () => 'no answer at all';
+  await call('POST', `/${id}/write`, { again: true });
+  const again = await rested(id);
+  assert.deepEqual([again.failure, again.combed, again.essence!.steps, again.essence!.setAside.at(-1)!.point], [null, 'part', [], undefined]);
+  assert.deepEqual(again.unread.filter(({ why }) => /compared/.test(why)).map(({ path }) => path), ['src/pages/Hours.tsx'], 'what nobody compared is named');
+  model.answers.combing = plannerAnswers.combing;
+  await call('POST', `/${id}/write`, { again: true });
+  assert.deepEqual([(await rested(id)).combed, (await rested(id)).unread.length], ['all', 1]);
+});
+
 test('a rewritten Story keeps the points and answers it held, unless a remark took them out', async t => {
   const { model, operator: { call, rested }, id } = await written(t);
   const text = (title: string, covers: string[] = [], assumes: string[] = []) => ({ title, role: 'planner', want: 'to see every visit of today', soThat: '', value: { outcome: '', basis: 'assumed' }, kind: 'crud', worth: 'must', clarity: 'clear', size: 'normal', acceptance: ['The list shows today'], outOfScope: [], systems: [], evidence: [], covers, assumes, dependsOn: [] });
@@ -1780,11 +1823,13 @@ test('written Stories are checked against what the client said, and only what wa
 });
 
 test('a check changes a Story only with words that show it, and never takes out what the prototype holds', () => {
-  const grounds = { said: 'Anna: a photo of the visit may be 20 MB.\nEvery planner may change a visit', prototype: "if (size > 25 * mb) refuse('This photo is too large')" };
+  const grounds = { said: 'Anna: a photo of the visit may be 20 MB.\nEvery planner may change a visit', given: 'kind;most\nindexation;4%\nphotos;32', prototype: "if (size > 25 * mb) refuse('This photo is too large')" };
   const was = 'A photo of more than 25 MB is refused with "This photo is too large"', others = ['A visit closes after 30 days'];
   const holds = (by: string, words: string, right: string, from = was) => isGrounded({ by, words, was: from, right }, grounds, others);
   assert.equal(holds('client', 'may be 20 MB', was.replace('25', '20')), true);
   assert.equal(holds('client', 'Anna says that the photo of a visit may be 20 MB', was.replace('25', '20')), true, 'also when a few words differ');
+  assert.equal(holds('client', 'indexation;4%', 'Hours rise with 4% at most', 'Hours rise with 5% at most'), true, 'a table that came along counts too');
+  assert.equal(holds('client', 'photos;32', was.replace('25', '32')), false, 'but not against the prototype');
   assert.equal(holds('client', 'may be 15 MB', was.replace('25', '15')), false, 'nobody said this');
   assert.equal(holds('client', '', 'A photo is refused'), false);
   assert.equal(holds('client', 'Every planner may change a visit', 'A photo is refused with "This photo is too large"'), false, 'these words say nothing about the number in the code');
