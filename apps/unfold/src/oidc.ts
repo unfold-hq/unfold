@@ -1,6 +1,6 @@
 import { createHash, createPublicKey, randomBytes, verify as verifySignature, type KeyObject } from 'node:crypto';
 import type { AppConfig, UserRole } from './types.ts';
-import type { SignInTokens } from './person-proof.ts';
+import type { SignInTokens } from './person-tokens.ts';
 import { membershipsFromGroups, type Membership } from './tenancy.ts';
 
 /** Which identity-provider tokens an editor may trade for an editor credential, how their person is found, and whether a person without an account gets one. */

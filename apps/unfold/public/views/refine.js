@@ -15,6 +15,8 @@ import { offerText, scopeText } from '../core/refine-proposal.js';
 import { returnedToProject } from '../core/project-draft.js';
 import { ticketsPage } from '../core/refine-tickets.js';
 import { noTickets, ticketsStep } from './refine-tickets.js';
+import { noKnowledge } from '../core/refine-knowledge.js';
+import { knowledgeStep } from './refine-knowledge.js';
 import { nameTab, shell } from '../shell.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { canStartWork, startWorkFrom } from './start-work.js';
@@ -27,7 +29,7 @@ const restingPace = 20000;
 const tellingPace = 60000;
 const looseFiles = 12;
 const uploadLimit = 40 * 1024 * 1024;
-const empty = () => ({ id: '', step: '', refinements: null, projects: null, reads: true, readers: [], runs: [], reader: '', amounts: {}, refinement: null, mayEdit: false, error: '', sending: '', filter: 'all', open: new Set(), amount: null, amountError: '', side: 'agency', editing: null, contracting: false, contractNews: '', read: 0, tickets: noTickets(), story: '', wish: '', asked: '', ended: '', news: '', followed: false, notices: null, learnedAt: 0, telling: '' });
+const empty = () => ({ id: '', step: '', refinements: null, projects: null, reads: true, readers: [], runs: [], reader: '', amounts: {}, refinement: null, mayEdit: false, error: '', sending: '', filter: 'all', open: new Set(), amount: null, amountError: '', side: 'agency', editing: null, contracting: false, contractNews: '', read: 0, tickets: noTickets(), knowledge: noKnowledge(), story: '', wish: '', asked: '', ended: '', news: '', followed: false, notices: null, learnedAt: 0, telling: '' });
 const view = empty();
 onForget(() => Object.assign(view, empty(), { read: view.read + 1 }));
 
@@ -61,6 +63,7 @@ function renderDetail() {
 }
 
 const tickets = ticketsStep({ page: view, path: address, visible, show: () => { if (view.refinement && currentStep() === 'tickets') renderDetail(); }, take: show });
+const knowledge = knowledgeStep({ page: view, path: address, visible, show: () => { if (view.refinement && currentStep() === 'material') renderDetail(); }, take: show });
 const render = () => view.id ? renderDetail() : renderList();
 
 function show(refinement) {
@@ -84,6 +87,7 @@ async function load() {
   if (visible(id)) { render(); sawTheEnd(); void learnTelling(); }
   live.wake();
   if (id && view.refinement && showsAmount()) await loadAmount();
+  if (id && view.refinement && currentStep() === 'material') void knowledge.open();
   if (id && view.refinement && view.step === 'tickets' && !view.tickets.busy) await tickets.open();
   if (id && view.refinement && view.story) openStory();
   if (id && view.step === 'compare') await loadAmounts();
@@ -235,7 +239,7 @@ async function enter({ id = '', step = '', story = '' } = {}) {
   disconnect(); state.session = null; state.view = 'refine';
   returnedToProject();
   const same = id && id === view.id && view.refinement;
-  if (!same) Object.assign(view, { id, refinement: null, error: '', filter: 'all', open: new Set(), amount: null, was: null, barShown: false, amountError: '', side: 'agency', runs: [], reader: '', amounts: {}, tickets: noTickets(), ended: '', news: '', followed: false, telling: '' });
+  if (!same) Object.assign(view, { id, refinement: null, error: '', filter: 'all', open: new Set(), amount: null, was: null, barShown: false, amountError: '', side: 'agency', runs: [], reader: '', amounts: {}, tickets: noTickets(), knowledge: noKnowledge(), ended: '', news: '', followed: false, telling: '' });
   Object.assign(view, { learnedAt: 0, ...(view.telling === 'refused' ? { telling: '' } : {}) });
   view.step = step;
   view.story = story;
@@ -512,12 +516,13 @@ function startStory({ dataset: { id } }) {
 }
 
 async function openFile({ dataset: { path, quote = '' } }) {
-  const dialog = openPloegDialog(fileSheet({ path, quote }));
+  const source = view.refinement.materials.find(material => material.path === path)?.source;
+  const dialog = openPloegDialog(fileSheet({ path, quote, source }));
   dialog.classList.add('sheet-dialog', 'refine-file-dialog');
   dialog.addEventListener('close', () => dialog.classList.remove('refine-file-dialog'), { once: true });
   const answer = await api(address(view.id, `/files?${new URLSearchParams({ name: path })}`)).catch(error => ({ error: error.message }));
   if (!dialog.open) return;
-  dialog.innerHTML = fileSheet({ path, quote, ...answer });
+  dialog.innerHTML = fileSheet({ path, quote, source, ...answer });
   $('#refine-mark')?.scrollIntoView({ block: 'center' });
 }
 
@@ -673,6 +678,7 @@ export default {
   enter,
   render,
   actions: {
+    ...knowledge.actions,
     'refine-reload': load,
     'refine-read': read,
     'refine-other': readWithOther,
@@ -733,6 +739,6 @@ export default {
     'refine-download': save,
     ...tickets.actions,
   },
-  changes: { ...tickets.changes, '#refine-files': picked, '#refine-folder': picked, '[name="refine-reader"]': input => { view.reader = input.value; renderDetail(); }, '[data-form="refine-details"] :is(input, select, textarea)': keepDetail, '[data-form="estimate-terms"] :is(input, textarea)': keepTerm, '#estimate-rules': setRules, '#contract-start': input => keepDate('startOn', input) },
-  forms: { 'contract-place': ({ name, address: opens }) => setPlace({ name, address: opens }), 'estimate-terms': () => {}, 'estimate-hours': giveHours, 'estimate-start': tryStart, 'estimate-settle-story': settleStory, 'refine-details': () => {}, 'refine-note': addNote, 'refine-answer': ownAnswer, 'refine-wish': askWish, 'refine-wish-answer': answerWish, 'refine-remark': remark, 'refine-story': saveStory, 'refine-epic': saveEpic },
+  changes: { ...tickets.changes, ...knowledge.changes, '#refine-files': picked, '#refine-folder': picked, '[name="refine-reader"]': input => { view.reader = input.value; renderDetail(); }, '[data-form="refine-details"] :is(input, select, textarea)': keepDetail, '[data-form="estimate-terms"] :is(input, textarea)': keepTerm, '#estimate-rules': setRules, '#contract-start': input => keepDate('startOn', input) },
+  forms: { ...knowledge.forms, 'contract-place': ({ name, address: opens }) => setPlace({ name, address: opens }), 'estimate-terms': () => {}, 'estimate-hours': giveHours, 'estimate-start': tryStart, 'estimate-settle-story': settleStory, 'refine-details': () => {}, 'refine-note': addNote, 'refine-answer': ownAnswer, 'refine-wish': askWish, 'refine-wish-answer': answerWish, 'refine-remark': remark, 'refine-story': saveStory, 'refine-epic': saveEpic },
 };
