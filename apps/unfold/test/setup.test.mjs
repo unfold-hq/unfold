@@ -41,7 +41,7 @@ test('an administrator of an empty installation is sent to a first project, and 
 test('with one tool connected the page is the list of accounts, and what is left to connect sits below it', () => {
   const data = page(codeDone, { tools: [github, tool('GitLab', 'code'), tool('ClickUp', 'tasks')] });
   const html = front(setupMarkup(data));
-  assert.match(html, /Connected<\/h2>[\s\S]*GitHub[\s\S]*acme\/shop[\s\S]*Works[\s\S]*Connect more[\s\S]*Connect GitLab[\s\S]*Connect ClickUp/);
+  assert.match(html, /For agents<\/h2>[\s\S]*You connect these once, for everybody[\s\S]*GitHub[\s\S]*acme\/shop[\s\S]*Works[\s\S]*Connect more[\s\S]*Connect GitLab[\s\S]*Connect ClickUp/);
   assert.doesNotMatch(html, /setup-now|Connect GitHub/);
   assert.equal(setupHeadline(data), 'Nothing to fix.');
 });
@@ -54,7 +54,7 @@ test('a List that waits for its first event is not a problem to fix', () => {
 test('once set up, the page says what is connected and leads with what needs a repair', () => {
   const repositories = ['shop', 'docs', 'site', 'api', 'app'].map(name => `acme/${name}`);
   const html = front(setupMarkup(page(finished, { tools: [clickup, tool('GitHub', 'code'), tool('GitLab', 'code', { state: 'broken', reaches: repositories }), tool('Forgejo', 'code', { state: 'unknown', configured: true, href: null, reaches: ['acme/infra'] })] })));
-  assert.match(html, /To fix[\s\S]*Unfold can no longer reach GitLab, so its repositories wait[\s\S]*aria-label="Repair GitLab"[\s\S]*Connected[\s\S]*Needs repair[\s\S]*ClickUp[\s\S]*Works/);
+  assert.match(html, /To fix[\s\S]*Unfold can no longer reach GitLab, so its repositories wait[\s\S]*aria-label="Repair GitLab"[\s\S]*For agents[\s\S]*Needs repair[\s\S]*ClickUp[\s\S]*Works/);
   assert.match(html, /acme\/shop, acme\/docs, acme\/site and 2 more/);
   assert.match(html, /Forgejo[\s\S]*Set by the installation/);
   assert.match(html, /Connect more[\s\S]*aria-label="Connect GitHub"[\s\S]*Another tracker/);
@@ -63,7 +63,7 @@ test('once set up, the page says what is connected and leads with what needs a r
 
 test('a connection that breaks during setup comes first, and a colleague reads no state Unfold may not check', () => {
   const broken = page(tasksDone, { tools: [tool('GitLab', 'code', { state: 'broken', reaches: ['acme/shop'] }), clickup] });
-  assert.match(front(setupMarkup(broken)), /To fix[\s\S]*Repair GitLab[\s\S]*Connected/);
+  assert.match(front(setupMarkup(broken)), /To fix[\s\S]*Repair GitLab[\s\S]*For agents/);
   assert.equal(setupHeadline(broken), '1 thing to fix.');
   const unread = { ...page(tasksDone, { tools: [tool('GitLab', 'code', { state: 'unknown', reaches: ['acme/shop'] })] }), connections: null, reads: { connections: 'ploeg_scope', teams: 'ploeg_scope' } };
   assert.match(front(setupMarkup(unread)), /Not checked/);
@@ -97,7 +97,7 @@ test('a colleague reads who makes the first project and gets nothing to press', 
   const empty = front(setupMarkup(page({}, { manage: false })));
   assert.match(empty, /Unfold is not set up yet[\s\S]*An administrator makes the first project/);
   const connected = front(setupMarkup(page(codeDone, { manage: false, tools: [github, tool('GitLab', 'code')] })));
-  assert.match(connected, /acme\/shop/);
+  assert.match(connected, /An administrator connects these once, for everybody[\s\S]*acme\/shop/);
   for (const html of [empty, connected]) assert.doesNotMatch(html, /<button|href=|Connect more/);
 });
 

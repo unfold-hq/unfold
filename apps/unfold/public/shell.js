@@ -41,11 +41,11 @@ const groups = [
 const cardPages = [['binder', '#binder', 'cards', 'Binder'], ['packs', '#packs', 'pack', 'Packs'], ['season', '#season', 'calendar', 'Season']];
 const quick = ['now', 'take-on', 'work', 'runs'];
 const settingsSections = [
-  { label: 'You', pages: [['preferences', '#settings/preferences', 'Preferences'], ['notifications', '#settings/notifications', 'Notifications'], ['account', '#settings/accounts', 'Linked accounts'], ['editors', '#settings/editors', 'Signed-in editors'], ['linked-sessions', '#settings/agent-sessions', 'Agent sessions'], ['usage', '#settings/usage', 'Your usage'], ['labs', '#settings/labs', 'Labs']], within: ['card-identity', 'designer'] },
-  { label: 'Connections', pages: [['connections', '#settings/connections', 'Connections']], within: ['connect-clickup', 'connect-forge', 'task-setup'] },
+  { label: 'You', pages: [['preferences', '#settings/preferences', 'Preferences'], ['notifications', '#settings/notifications', 'Notifications'], ['linked-sessions', '#settings/agent-sessions', 'Agent sessions'], ['usage', '#settings/usage', 'Your usage'], ['labs', '#settings/labs', 'Labs']], within: ['card-identity', 'designer'] },
+  { label: 'Connections', pages: [['connections', '#settings/connections', 'Connections']], within: ['connect-clickup', 'connect-forge', 'task-setup', 'account', 'editors', 'editor-sign-in', 'claude-code'] },
   { label: 'Workbench', pages: [['system', '#settings/environment', 'Environment'], ['admin', '#settings/admin', 'Administration', 'admin'], ['billing', '#settings/billing', 'Billing', 'admin'], ['webhooks', '#settings/webhooks', 'Webhooks', 'admin'], ['people', '#settings/people', 'People', 'admin'], ['scim', '#settings/scim', 'SCIM provisioning', 'admin']], within: [] },
 ];
-const areas = { 'new-project': 'projects', admin: 'settings', actions: 'activity', session: 'sessions', account: 'settings', system: 'settings', connections: 'settings', 'task-setup': 'settings', 'connect-clickup': 'settings', 'connect-forge': 'settings', webhooks: 'settings', people: 'settings', scim: 'settings', billing: 'settings', preferences: 'settings', notifications: 'settings', labs: 'settings', design: 'settings', 'card-identity': 'settings', designer: 'settings', editors: 'settings', 'editor-sign-in': 'settings', usage: 'settings' };
+const areas = { 'new-project': 'projects', admin: 'settings', actions: 'activity', session: 'sessions', account: 'settings', system: 'settings', connections: 'settings', 'task-setup': 'settings', 'connect-clickup': 'settings', 'connect-forge': 'settings', webhooks: 'settings', people: 'settings', scim: 'settings', billing: 'settings', preferences: 'settings', notifications: 'settings', labs: 'settings', design: 'settings', 'card-identity': 'settings', designer: 'settings', editors: 'settings', 'editor-sign-in': 'settings', 'claude-code': 'settings', usage: 'settings' };
 const groupOf = { binder: 'Your cards', card: 'Your cards', packs: 'Your cards', season: 'Your cards', settings: 'Settings' };
 const themes = [['system', 'monitor', 'System'], ['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']];
 const ploegStates = {
@@ -159,7 +159,7 @@ function themeSwitch() {
 
 function accountItems() {
   const demo = state.bootstrap.mode === 'demo';
-  return `${themeSwitch()}<p class="app-menu-heading">Your cards</p>${cardPages.map(([, href, glyph, label]) => `<a class="app-menu-item" href="${href}">${icon(glyph)}<span>${label}</span></a>`).join('')}<hr class="app-menu-rule"><a class="app-menu-item" href="#settings/preferences">${icon('settings')}<span>Preferences</span></a><a class="app-menu-item" href="#settings/editors">${icon('code')}<span>Connect VS Code</span></a><button class="app-menu-item" type="button" data-action="whats-new-open">${icon('spark')}<span>What’s new</span><span class="app-version-dot" data-whats-new aria-hidden="true"${unreadReleases() ? '' : ' hidden'}></span></button><button class="app-menu-item" type="button" data-action="shortcuts-open">${icon('keyboard')}<span>Keyboard shortcuts</span>${singleKeysEnabled() ? '<kbd class="app-kbd">?</kbd>' : ''}</button>${demo ? '' : `<button class="app-menu-item" type="button" data-action="logout">${icon('logout')}<span>Sign out</span></button>`}`;
+  return `${themeSwitch()}<p class="app-menu-heading">Your cards</p>${cardPages.map(([, href, glyph, label]) => `<a class="app-menu-item" href="${href}">${icon(glyph)}<span>${label}</span></a>`).join('')}<hr class="app-menu-rule"><a class="app-menu-item" href="#settings/preferences">${icon('settings')}<span>Preferences</span></a><a class="app-menu-item" href="#settings/connections">${icon('link')}<span>Connections</span></a><button class="app-menu-item" type="button" data-action="whats-new-open">${icon('spark')}<span>What’s new</span><span class="app-version-dot" data-whats-new aria-hidden="true"${unreadReleases() ? '' : ' hidden'}></span></button><button class="app-menu-item" type="button" data-action="shortcuts-open">${icon('keyboard')}<span>Keyboard shortcuts</span>${singleKeysEnabled() ? '<kbd class="app-kbd">?</kbd>' : ''}</button>${demo ? '' : `<button class="app-menu-item" type="button" data-action="logout">${icon('logout')}<span>Sign out</span></button>`}`;
 }
 
 function userAvatar(size) {
@@ -259,6 +259,9 @@ export function shell(content, titleOrOptions, subtitle) {
   document.title = documentTitle(lastTitle);
   return `<div class="app-shell" data-area="${escape(area())}">${sidebarMarkup()}<div class="app-body">${topbarMarkup(page)}${contractBannerMarkup()}<main id="main" class="app-main${page.wide ? ' is-wide' : ''}" tabindex="-1">${headerMarkup(page)}${settingsMarkup()}${content}</main></div>${tabbarMarkup()}</div>`;
 }
+
+/** Names the browser tab anew without drawing the page again, for a page that says there how its work goes. */
+export function nameTab(title) { lastTitle = title; document.title = documentTitle(title); }
 
 function contractBannerMarkup() {
   return `<div class="app-contract-banner" data-ploeg-contract="${escape(state.ploegContract?.message ?? '')}" role="status" aria-live="polite" ${state.ploegContract ? '' : 'hidden'}>${contractBanner(state.ploegContract)}</div>`;

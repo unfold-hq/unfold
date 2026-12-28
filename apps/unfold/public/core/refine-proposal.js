@@ -12,7 +12,7 @@ const words = {
     earned: 'Terugverdiend in', month: 'maand', months: 'maanden', basis: 'met wat jullie zelf noemden als opbrengst per jaar', ask: 'Wat vinden jullie daarvan?',
     contract: {
       whole: includes => `Hieronder staat alles wat voor het vaste bedrag wordt gemaakt${includes ? `, inclusief ${includes}` : ''}. Wat er niet staat, hoort er niet bij.`,
-      delivers: 'Wat wordt opgeleverd', unseen: 'Ook onderdeel van de opdracht, zonder eigen scherm', beside: 'Komt los van het vaste bedrag', out: 'Niet inbegrepen', later: 'Bewust niet in deze opdracht', instead: 'In plaats daarvan', assumes: 'Uitgangspunten', needs: 'Wat de opdrachtgever daarvoor levert', open: 'Nog te beantwoorden door de opdrachtgever',
+      delivers: 'Wat wordt opgeleverd', beside: 'Komt los van het vaste bedrag', out: 'Niet inbegrepen', later: 'Bewust niet in deze opdracht', instead: 'In plaats daarvan', assumes: 'Uitgangspunten', answers: 'Het bedrag gaat uit van deze antwoorden:', needs: 'Wat de klant daarvoor levert', open: 'Nog te beantwoorden door de klant', late: 'Komt een antwoord of toegang later, dan kan het werk langer duren.',
     },
   },
   en: {
@@ -26,7 +26,7 @@ const words = {
     earned: 'Earned back in', month: 'month', months: 'months', basis: 'from what you said it brings in per year', ask: 'What do you think?',
     contract: {
       whole: includes => `Below is everything that is made for the fixed amount${includes ? `, including ${includes}` : ''}. What is not listed is not part of it.`,
-      delivers: 'What is delivered', unseen: 'Also part of the work, without a screen of its own', beside: 'Comes on top of the fixed amount', out: 'Not included', later: 'Left out of this work on purpose', instead: 'Instead', assumes: 'What this is based on', needs: 'What the client provides for it', open: 'Still to be answered by the client',
+      delivers: 'What is delivered', beside: 'Comes on top of the fixed amount', out: 'Not included', later: 'Left out of this work on purpose', instead: 'Instead', assumes: 'Assumptions', answers: 'The amount is based on these answers:', needs: 'What the client provides for it', open: 'Still to be answered by the client', late: 'When an answer or access comes later, the work can take longer.',
     },
   },
 };
@@ -95,15 +95,16 @@ export function offerText(offer, payback, language) {
 
 const flat = text => text.replace(/\s+/g, ' ').trim().replace(/[\\`*<]/g, '\\$&');
 
-/** What the work holds, as Markdown for a contract. It names no amount for the work and no dates, because the contract has fields of its own for those, and two of them could differ. */
+/** What the work holds, as Markdown for a contract. Under each result stands what is made for it, not what the client gains with it, because an agency answers for whatever a contract promises. It names no amount for the work and no dates, because the contract has fields of its own for those, and two of them could differ. */
 export function scopeText(offer, language) {
   const { say, included, beside } = proposal(offer, null, language), { contract } = say;
-  const list = (title, entries) => entries.length ? `**${title}**\n\n${entries.map(entry => `- ${entry}`).join('\n')}` : '';
-  const part = ({ title, outcome, screens }) => [`**${flat(title)}**: ${flat(outcome)}`, ...together(screens, say).map(({ name, gives }) => `  - ${flat(name)}${gives ? `: ${flat(gives)}` : ''}`)].join('\n');
+  const list = (title, entries, before) => entries.length ? `**${title}**\n\n${before ? `${before}\n\n` : ''}${entries.map(entry => `- ${entry}`).join('\n')}` : '';
+  const under = (entry, details) => [entry, ...details.map(detail => `  - ${flat(detail)}`)].join('\n');
+  const part = ({ title, outcome, work }) => under(`**${flat(title).replace(/[.:]?$/, '.')}** ${flat(outcome)}`, work);
   return `${[
-    contract.whole(included), list(contract.delivers, offer.parts.map(part)), list(contract.unseen, offer.unseen.map(flat)),
+    contract.whole(included), list(contract.delivers, offer.parts.map(part)),
     list(contract.beside, beside.flatMap(([when, posts]) => posts.map(([name, cost]) => `${flat(name)}: ${cost} ${when.toLowerCase()}`))), list(contract.out, offer.excludes.map(flat)),
-    list(contract.later, offer.postponed.map(({ what, instead }) => `${flat(what)}${instead ? `. ${contract.instead}: ${flat(instead)}` : ''}`)), list(contract.assumes, offer.assumes.map(({ ask, answer }) => `${flat(ask)} ${flat(answer)}`)),
-    list(contract.needs, offer.systems.map(system => flat(say.access(system)))), list(contract.open, offer.open.map(flat)), offer.systems.length || offer.open.length ? say.late : '',
+    list(contract.later, offer.postponed.map(({ what, instead }) => `${flat(what)}${instead ? `. ${contract.instead}: ${flat(instead)}` : ''}`)), list(contract.assumes, offer.assumes.map(({ ask, answer }) => under(flat(ask), [answer])), contract.answers),
+    list(contract.needs, offer.systems.map(system => flat(say.access(system)))), list(contract.open, offer.open.map(flat)), offer.systems.length || offer.open.length ? contract.late : '',
   ].filter(Boolean).join('\n\n')}\n`;
 }

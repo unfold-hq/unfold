@@ -1,4 +1,4 @@
-import { state, onForget } from '../core/state.js';
+import { state, onForget, disconnect } from '../core/state.js';
 import { api } from '../core/api.js';
 import { announce, escape, safeUrl, renderHtml, notify } from '../core/dom.js';
 import { icon } from '../core/icons.js';
@@ -6,7 +6,8 @@ import { date, dateTime, plural, relative } from '../core/format.js';
 import { badge, button, chip, disclosure, dl, emptyState, skeleton, timeAt } from '../core/ui.js';
 import { providerLabels } from '../core/lookup.js';
 import { failureCallout, failureOf } from '../core/failure.js';
-import { shell } from '../shell.js';
+import { linkExpired } from '../core/own-connections.js';
+import { shell, underConnections } from '../shell.js';
 import { confirmAction } from './dialogs.js';
 import { claudeCard, claudeTitleId } from '../core/connect-claude.js';
 import { backToProject, projectBackLink } from '../core/project-draft.js';
@@ -22,7 +23,7 @@ const tokenHelp = {
   },
   clickup: {
     where: 'In ClickUp: your avatar › Settings › Apps › API Token.', placeholder: 'pk_…',
-    gives: 'pick ClickUp Lists by name under Connect a tracker, and see the tasks of ClickUp connections that read with each person’s own account.',
+    gives: 'pick ClickUp Lists by name under Connect a tracker, see the tasks of ClickUp connections that read with each person’s own account, and put the stories you refined on a List.',
     notFor: 'Handing tasks to Ploeg does not need it: that runs through the workbench’s own ClickUp member.',
     kept: 'Used for your requests only and never given to an agent workspace.',
   },
@@ -34,9 +35,10 @@ const tokenHelp = {
 };
 
 let loadError = null;
+let shownAccount = '';
 let notApproved = {};
-onForget(() => { notApproved = {}; });
-const freshClaude = () => ({ data: null, error: '', problem: '', team: '', fireUrl: '', busy: false });
+onForget(() => { notApproved = {}; shownAccount = ''; });
+const freshClaude = () => ({ data: null, loading: false, error: '', problem: '', team: '', fireUrl: '', busy: false });
 const claude = freshClaude();
 onForget(() => Object.assign(claude, freshClaude()));
 
@@ -49,13 +51,8 @@ function expiresAt(link) {
   return Number.isFinite(at) && link.method !== 'oauth' ? at : null;
 }
 
-function expired(link) {
-  const at = expiresAt(link);
-  return link.linked && at !== null && at <= Date.now();
-}
-
 function linkState(link) {
-  if (expired(link)) return badge({ tone: 'danger', glyph: 'x-circle', label: 'Expired' });
+  if (linkExpired(link)) return badge({ tone: 'danger', glyph: 'x-circle', label: 'Expired' });
   if (link.linked) return badge({ tone: 'success', glyph: 'check-circle', label: 'Linked' });
   return badge({ tone: 'neutral', glyph: 'circle-dashed', label: 'Not linked' });
 }
@@ -96,7 +93,7 @@ function linkedFacts(link) {
   const scopes = (link.scopes || []).length ? `<span class="account-scopes">${link.scopes.map(scope => chip({ label: scope })).join('')}</span>` : null;
   const rows = [
     ['Signed in as', who],
-    ['Method', link.method === 'token' ? 'Personal token' : link.method === 'oauth' ? 'Signed in with OAuth' : null],
+    ['Method', link.method === 'token' ? 'Personal token' : link.method === 'oauth' ? 'Approved in the browser' : null],
     ['Linked', link.linkedAt ? timeAt(link.linkedAt) : null],
     [link.method === 'oauth' ? 'Access' : 'Expires', expiry(link)],
     ['Scopes', scopes],
@@ -116,7 +113,7 @@ function linkCard(link) {
     body = approvalMarkup(approval, { action: 'link-approve-cancel' });
     note = `You approve this at ${label}; the workbench never sees your password.`;
   } else if (link.linked) {
-    const again = expired(link) && approves(link) ? `<div class="account-primary">${linkAction(link, `Link ${label} again`)}</div>` : '';
+    const again = linkExpired(link) && approves(link) ? `<div class="account-primary">${linkAction(link, `Link ${label} again`)}</div>` : '';
     body = `${why}${accountProblem(link)}${linkedFacts(link)}${again}${link.method === 'token' ? disclosure({ summary: 'Use another token', body: tokenForm(link), id: `${id}-token` }) : ''}`;
     note = help.kept || 'Used for your requests only.';
   } else if (link.oauth || approves(link)) {
@@ -131,26 +128,30 @@ function linkCard(link) {
   return `<section class="card settings-card account-card" aria-labelledby="${id}-title"><header class="card-header account-header"><div class="account-heading"><h2 class="card-title" id="${id}-title">${escape(label)}</h2><p class="card-subtitle">${escape(link.host)}</p></div>${linkState(link)}</header><div class="card-body">${body}</div>${footer}</section>`;
 }
 
-function claudeMarkup() { return claudeCard(claude.data, state.bootstrap?.user?.role, claude); }
+const claudeName = 'claude';
+const titleOf = provider => `Your ${provider === claudeName ? 'Claude' : nameOf(provider)} account`;
+const absent = provider => `<section class="card settings-card account-empty">${emptyState({ icon: 'link', title: 'Nothing to link here', body: `<p>${escape(`This Unfold does not work with personal ${provider === claudeName ? 'Claude' : nameOf(provider)} accounts.`)}</p>`, actions: button({ label: 'Open Connections', href: '#settings/connections', size: 'sm' }) })}</section>`;
+const waiting = () => `<section class="card settings-card account-card account-loading" aria-busy="true">${skeleton({ rows: 2 })}</section>`;
 
-function claudeSlot(markup) { return `<div class="account-slot" id="claude-slot">${markup}</div>`; }
+function claudeMarkup() {
+  return claudeCard(claude.data, state.bootstrap?.user?.role, claude) || (claude.loading ? waiting() : absent(claudeName));
+}
 
-function renderClaude() {
-  if (state.view !== 'account' || !state.bootstrap) return;
-  const slot = document.getElementById('claude-slot');
-  if (slot) slot.innerHTML = claudeMarkup();
-  else renderAccount();
+function linkMarkup() {
+  if (loadError && !state.links) return failureCallout({ title: 'Could not read your accounts', failure: loadError, action: 'accounts-retry' });
+  if (!state.links) return waiting();
+  const link = state.links.find(entry => entry.provider === shownAccount);
+  return link ? linkCard(link) : absent(shownAccount);
 }
 
 function renderAccount() {
-  const links = state.links;
-  const own = claudeMarkup();
-  let content;
-  if (loadError && !links) content = `${failureCallout({ title: 'Could not read your linked accounts', failure: loadError, action: 'accounts-retry' })}<div class="account-grid">${claudeSlot(own)}</div>`;
-  else if (!links) content = `<div class="account-grid" aria-busy="true"><section class="card settings-card account-card account-loading">${skeleton({ rows: 2 })}</section></div>`;
-  else if (!links.length && !own) content = `<section class="card settings-card account-empty">${emptyState({ icon: 'link', title: 'No accounts to link', body: 'This workbench has no GitLab or ClickUp connection that works with personal accounts. When an administrator adds one, you link your account here, once.' })}</section>`;
-  else content = `<div class="account-grid">${links.map(linkCard).join('')}${claudeSlot(own)}</div>`;
-  renderHtml(shell(`<div class="settings-page">${content}</div>`, { title: 'Linked accounts', subtitle: 'Personal accounts the workbench uses on your behalf. Only you can use them.', ...projectBackLink('Linked accounts') }));
+  const title = titleOf(shownAccount);
+  const content = shownAccount === claudeName ? claudeMarkup() : linkMarkup();
+  renderHtml(shell(`<div class="settings-page connect-page">${content}</div>`, { ...underConnections(title), subtitle: 'Only you can use it.', ...projectBackLink(title) }));
+}
+
+function renderClaude() {
+  if (state.view === 'account' && shownAccount === claudeName && state.bootstrap) renderAccount();
 }
 
 /** Explains a `link_error` code returned from a provider's authorization page. */
@@ -163,8 +164,11 @@ export function linkFailure(code) {
 
 async function loadClaude() {
   if (state.ploegStatus === 'unconfigured' || state.bootstrap?.user?.role === 'viewer') return;
+  claude.loading = true;
+  renderClaude();
   try { Object.assign(claude, { data: await api('/api/claude-routines'), error: '' }); }
   catch (error) { if (error.status !== 401) claude.error = error.message || 'Unfold could not read your Claude connection.'; }
+  claude.loading = false;
   renderClaude();
 }
 
@@ -197,10 +201,16 @@ function removeClaude(button) {
 
 async function loadAccount() {
   loadError = null;
-  void loadClaude();
   try { state.links = (await api('/api/links')).links; }
   catch (error) { if (error.status !== 401) loadError = failureOf(error); state.links = null; }
   if (state.view === 'account' && state.bootstrap) renderAccount();
+}
+
+async function enterAccount({ provider }) {
+  disconnect(); state.session = null; state.view = 'account';
+  shownAccount = provider;
+  renderAccount();
+  await (provider === claudeName ? loadClaude() : loadAccount());
 }
 
 async function linkByApproval(button) {
@@ -239,11 +249,11 @@ async function pasteToken(data, form) {
   if (state.view === 'account' && state.bootstrap) renderAccount();
 }
 
-/** The Linked accounts page (`#settings/accounts`): per provider its link state, and link, unlink or paste a personal token; and per Team the person's own Claude, through Ploeg (Ploeg ADR-0197 section 7). */
+/** One of a person's own accounts (`#settings/accounts/<provider>`): its state, and link, unlink or paste a personal token; `claude` is the person's own Claude per Team, through Ploeg (Ploeg ADR-0197 section 7). */
 export default {
   id: 'account',
-  match: hash => hash === 'settings/accounts' ? {} : null,
-  load: loadAccount,
+  match: hash => { const found = /^settings\/accounts\/([a-z][a-z0-9-]{0,39})$/.exec(hash); return found ? { provider: found[1] } : null; },
+  enter: enterAccount,
   render: renderAccount,
   actions: { link, unlink, 'link-approve': linkByApproval, 'link-approve-cancel': () => { cancelApproval(); renderAccount(); }, 'claude-refresh': loadClaude, 'claude-remove': removeClaude, 'accounts-retry': () => { state.links = null; renderAccount(); return loadAccount(); } },
   forms: { 'paste-token': pasteToken, 'claude-connect': connectClaude },

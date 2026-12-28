@@ -136,17 +136,29 @@ Each question has a proposal. Take it, choose another answer, or keep the questi
 3. Change the text yourself, or say what is wrong and let the model rewrite it. Either makes a new version.
 4. Approve it, or drop it.
 
-Above the Epics the page lists the points of the prototype that are in no Story, with a button to add one. It also lists the Stories it left out because they are about something that was set aside. **Bring back** puts such a Story in the work again; press **Write it out** to have it written.
+Above the Epics the page lists the points of the prototype that are in no Story. **Add a story** makes one for it. **Leave it out** moves it to what was left out of the first version, where you can put it back. What the goal cannot do without has no such button. A point is not listed when you left its Story out yourself. The page also lists the Stories it left out because they are about something that was set aside. **Bring back** puts such a Story in the work again; press **Write it out** to have it written.
+
+The client reads every answer as agreed, so the page also lists the answers that no Story names. **Add a story** opens a new Story with the answer as its first check. **Nothing to add** records that you looked and that the work already does what the answer asks. The answer comes back in the list when it changes, or when the work is divided again. The form of a Story shows which answers it goes by, and you can change that there.
 
 A question can decide whether a part belongs in the first version at all. When the answer, or the proposal while nobody answered, leaves that part out, its Stories stand apart under that question. They are not written, not in the amount and not on the board. When the answer changes, the page asks you to decide again, and **Bring them all back** takes them in.
 
 A Story can turn out to rest on something nobody said and no question asks. The model then adds a question with a proposal and choices, and writes the Story by that proposal. You agree with it like any other question, or choose something else and have the Story brought up to date.
 
+Limits, refusals and times after which something runs out often stand only in the code behind a screen. The model takes those it finds in the files of a Story over as checks.
+
+A Story with more than ten checks is more than one change that a colleague can review well. Once everything is written, the model splits such a Story into two to four parts. No check gets lost: what the model gives no part stays with the first one.
+
+You can also ask for a split yourself, by saying so in a remark. The parts do the same work together, so a point of the prototype or an answer that the model names with none of them stays with the first. A remark can also take something out of a Story that stays whole. A point that no Story covers any more is then back in the list above the Epics.
+
+Then the model goes through all Stories together and looks up which Story makes what another one shows or uses, also in another Epic. The Story that uses it then waits on the one that makes it. You see that under **After** in the Story, and the order goes along to the estimate and the tickets.
+
+With a `checker` set, it then looks for two Stories that build the same thing or contradict each other. Such a pair stands above the Epics with the words of both, what goes wrong and a proposal. **Change it like this** has the model rewrite one Story by that proposal. **Leave both as they are** takes the pair off the list. Unfold never decides this by itself. A pair also goes away once one of the two Stories changed.
+
 Stories never wait on each other in a circle. When the model writes one, Unfold lets the later Story wait on the earlier one.
 
 When all Stories are written, the model reads them once more together. It looks for data that one Story counts on and no Story lets anybody fill in, such as a travel zone an invoice uses. Unfold adds a check to the Story it belongs to, or a Story of its own when it takes a screen, and lists what it added above the Epics. Stories made before this check have a **Check it now** button. A Story marked **No source** rests on nothing in the material: the model added it, so decide whether you want it.
 
-When you change an answer later, the Stories that lean on it are marked. **Bring them up to date** rewrites all of them at once; they need your approval again.
+When you change an answer later, the Stories that lean on it are marked. **Bring them up to date** rewrites all of them at once; they need your approval again. A Story still goes by all the answers it went by, so it is marked again when one of them changes once more.
 
 ## Answer "and what if we also want this?"
 
@@ -180,6 +192,14 @@ Dividing the work again, or reading everything again, keeps the wishes in their 
 Each ticket holds the text of the Story with its checks as a list, its open questions, its source in the prototype and a link back. It gets the usual hours from the [estimate](estimates.md) when there is one, never an amount, and it waits on the tickets it depends on directly. What follows through another ticket is left out, so the links stay readable. It starts in the first status and nobody is assigned, because assigning can start an agent.
 
 A Story never gets a second ticket. When ClickUp stops halfway, press the button again and Unfold goes on with the rest. A Story that changes later says **Changed since its ticket**; the ticket itself stays as it is. When you removed the tickets in ClickUp, **Start over** lets every Story get a new one.
+
+## While the model works
+
+Reading and writing take minutes. Beside **Read everything** and **Make the stories** stands how long the last three times took. Unfold counts only whole readings and writings by the same model in the same Tenant, of about as much material: between half and twice as much of the prototype, and also of what was said about it. It says nothing when there was none.
+
+You need not stay on the page. The model goes on when you close it. In a tab that stays open, the name begins with **Reading** or **Writing**. When the model is done while you look at another tab, it becomes **Ready**, or **Stopped** when it could not finish.
+
+**Tell me when it is done**, beside the wait, sends a message to this browser, also when Unfold is closed. Whoever already gets [notices](notifications.md#a-prototype-you-had-read) gets this one too, and reads there that it comes. No message comes while you look at the page.
 
 When Unfold restarts while a model is reading or writing, it goes on by itself and the page says so. It asks only about the parts it had not finished. After three restarts during the same work it stops and waits for you.
 

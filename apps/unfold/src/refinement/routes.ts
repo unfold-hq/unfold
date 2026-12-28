@@ -38,10 +38,12 @@ const routes: [RegExp, Partial<Record<string, Handler>>][] = [
   [/^\/api\/refinements\/([^/]+)\/write$/, { POST: async (desk, { user, body }, [id]) => changed(desk.write(user, id, await body()), 202) }],
   [/^\/api\/refinements\/([^/]+)\/refresh$/, { POST: (desk, { user }, [id]) => changed(desk.refresh(user, id), 202) }],
   [/^\/api\/refinements\/([^/]+)\/stop$/, { POST: async (desk, { user }, [id]) => changed(await desk.stop(user, id)) }],
+  [/^\/api\/refinements\/([^/]+)\/seen$/, { POST: (desk, { user }, [id]) => { desk.seen(user, id); return { status: 200, body: { seen: id } }; } }],
   [/^\/api\/refinements\/([^/]+)\/assume$/, { POST: async (desk, { user, body }, [id]) => changed(desk.assumeRest(user, id, await body())) }],
   [/^\/api\/refinements\/([^/]+)\/decide$/, { POST: async (desk, { user, body }, [id]) => changed(desk.decide(user, id, await body())) }],
   [/^\/api\/refinements\/([^/]+)\/questions\/([^/]+)$/, { POST: async (desk, { user, body }, [id, question]) => changed(desk.answer(user, id, question, await body())) }],
   [/^\/api\/refinements\/([^/]+)\/aside\/([^/]+)$/, { POST: async (desk, { user, body }, [id, entry]) => changed(desk.keep(user, id, entry, await body())) }],
+  [/^\/api\/refinements\/([^/]+)\/clashes\/([^/]+)$/, { DELETE: (desk, { user }, [id, clash]) => changed(desk.leaveClash(user, id, clash)) }],
   [/^\/api\/refinements\/([^/]+)\/wishes$/, { POST: async (desk, { user, body }, [id]) => changed(desk.wish(user, id, await body()), 202) }],
   [/^\/api\/refinements\/([^/]+)\/wishes\/([^/]+)$/, {
     POST: async (desk, { user, body }, [id, wish]) => changed(desk.decideWish(user, id, wish, await body())),

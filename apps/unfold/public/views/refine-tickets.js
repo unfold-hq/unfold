@@ -1,5 +1,6 @@
 import { api } from '../core/api.js';
 import { $, notify } from '../core/dom.js';
+import { linkOwnAccount } from '../core/own-account.js';
 import { epicHelps, toMake } from '../core/refine-tickets.js';
 import { confirmAction } from './dialogs.js';
 
@@ -100,6 +101,7 @@ export function ticketsStep({ page, path, visible, show, take }) {
   return {
     open,
     actions: {
+      'tickets-link': ({ dataset: { provider } }) => linkOwnAccount({ provider }),
       'tickets-reload': load,
       'tickets-again': ({ dataset: { index } }) => choose(Number(index), mine().steps[Number(index)].parent),
       'tickets-elsewhere': async () => { Object.assign(mine(), { project: '', shape: null, steps: [] }); await load(); },

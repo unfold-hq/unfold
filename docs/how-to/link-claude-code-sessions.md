@@ -25,7 +25,7 @@ Nobody generates or pastes a token. The plugin needs only `UNFOLD_URL`, and it s
 
 **For a whole organisation**, an administrator puts the plugin, `UNFOLD_URL` and the telemetry settings in Claude Code's managed settings once, and nobody installs anything: see [Send every Claude Code session in your organisation to Unfold](send-every-claude-code-session-to-unfold.md).
 
-**For yourself only**, add `"env": { "UNFOLD_URL": "https://unfold.example.org" }` to `~/.claude/settings.json` and run in Claude Code:
+**For yourself only**, open **Settings › Connections** in Unfold and choose **Claude Code** under **Your apps** (`#settings/claude-code`), which shows these steps with your address filled in. Or add `"env": { "UNFOLD_URL": "https://unfold.example.org" }` to `~/.claude/settings.json` and run in Claude Code:
 
 ```text
 /plugin marketplace add https://github.com/unfold-hq/unfold.git
@@ -97,7 +97,7 @@ You approve once, and the plugin keeps itself signed in for ninety days:
 
 `/unfold:login status` shows until when the plugin renews by itself. The plugin signs the old credential out of Unfold after a new approval.
 
-Two things end a credential early. If you do not use Claude Code for 14 days, the credential signs out, and the next session asks for an approval. When Unfold refuses a credential, because it was revoked under **Settings › Signed-in editors** or went unused for 14 days, the plugin forgets it and signs you in again at the next session. If a copy of your credential is used after the plugin swapped it, Unfold signs out the whole family and the plugin signs you in again. If you ignore a sign-in, the plugin asks again after an hour, not on every session.
+Two things end a credential early. If you do not use Claude Code for 14 days, the credential signs out, and the next session asks for an approval. When Unfold refuses a credential, because you signed it out under **Your apps** on **Settings › Connections** or went unused for 14 days, the plugin forgets it and signs you in again at the next session. If a copy of your credential is used after the plugin swapped it, Unfold signs out the whole family and the plugin signs you in again. If you ignore a sign-in, the plugin asks again after an hour, not on every session.
 
 ### One sign-in for every tool
 

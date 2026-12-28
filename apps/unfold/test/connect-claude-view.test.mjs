@@ -7,7 +7,7 @@ const fireUrl = 'https://api.anthropic.com/v1/claude_code/routines/trig_01AbCdEf
 const routine = (fields = {}) => ({ team: 'delivery', fireUrl, creatorPinned: false, registeredAt: '2026-11-18T19:00:00Z', updatedAt: '2026-11-18T19:00:00Z', ...fields });
 const overview = (fields = {}) => ({ demo: false, served: true, waitsFor: null, refused: null, teams: [{ team: 'delivery', routine: null }], ...fields });
 
-test('Linked accounts shows no Claude card to a person who can do nothing with it', () => {
+test('a person who can do nothing with their own Claude gets no card for it', () => {
   const none = { 'nothing read yet': null, 'no Team runs work on a person’s own Claude': overview({ teams: [] }), 'a Ploeg without the step': overview({ served: false, teams: [] }), 'Ploeg could not be asked': overview({ served: null, teams: [] }), 'the demo': overview({ demo: true }), 'not turned on': overview({ refused: { code: 'routines_not_accepted', message: 'x' } }) };
   for (const [why, data] of Object.entries(none)) assert.equal(claudeCard(data, 'operator'), '', why);
   assert.equal(claudeCard(overview(), 'viewer'), '', 'a viewer starts no work');
@@ -62,6 +62,6 @@ test('a failed read and any other refusal say so on the card, with Check again',
   assert.doesNotMatch(refused, /<form/);
 });
 
-test('the old Connect Claude link opens Linked accounts', () => {
-  assert.equal(redirect('#settings/claude'), 'settings/accounts');
+test('the old Connect Claude link opens the page of the person’s own Claude account', () => {
+  assert.equal(redirect('#settings/claude'), 'settings/accounts/claude');
 });

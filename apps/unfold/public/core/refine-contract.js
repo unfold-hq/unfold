@@ -1,6 +1,7 @@
 import { escape, safeUrl } from './dom.js';
 import { listed, plural } from './format.js';
 import { markdown } from './markdown.js';
+import { wantedPoints } from './refine-heard.js';
 import { amount } from './refine-money.js';
 import { scopeText } from './refine-proposal.js';
 import { day, verdicts } from './refine-verdict.js';
@@ -24,6 +25,9 @@ export function contractValues({ language }, { offer, contract: { terms } }, pag
 /** The address of a new contract with every value filled in. */
 export const contractAddress = (address, values) => address.replace(/\{([a-z]+)\}/g, (_, name) => encodeURIComponent((values[name] ?? '').toWellFormed()));
 
+/** Whether a contract opens without the text of the work, so that somebody has to paste it. */
+export const opensWithoutText = place => Boolean(place) && !place.address.includes('{scope}');
+
 const parts = { amount: 'the amount', time: 'the dates', work: 'the work' };
 const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -34,10 +38,11 @@ export function contractNote({ contract: { made } }) {
   return callout({ tone: changed.length ? 'attention' : 'neutral', icon: 'file', title: `A contract was opened in ${made.place}`, body: `<p>By ${escape(by)}, ${timeAgo(at)}, for ${amount(amountCents)}${time}.</p>${changed.length ? `<p>${capital(listed(changed.map(change => parts[change])))} changed since. Change the contract too, or make it again.</p>` : ''}`, actions: button({ label: 'Forget this', size: 'sm', action: 'contract-forget' }) });
 }
 
-function lookAtFirst({ refinement, amount: { offer, estimate, contract: { terms } } }) {
+function lookAtFirst({ refinement, amount: { offer, estimate, choices, contract: { terms } } }) {
   const count = offer.open.length, points = [
     ...(estimate.readiness.say === 'agree' ? [] : [`<span class="estimate-verdicts">${verdicts(estimate)}</span>`]),
     ...(count ? [`${plural(count, 'question')} for the client ${count === 1 ? 'has' : 'have'} no answer yet. The contract names ${count === 1 ? 'it' : 'them'} as something the client still has to answer.`] : []),
+    ...wantedPoints(refinement.heard, choices),
     ...(offer.client ? [] : [`There is no client name yet. <a href="#refine/${refinement.id}/material">Fill it in</a>.`]),
     ...(terms.startOn ? [] : ['There is no start yet. With one, the contract gets its dates.']),
   ];
@@ -67,7 +72,7 @@ export function contractSheet(model) {
   const news = contractNews ? callout({ tone: 'danger', title: 'The contract you opened is out of date', body: `<p>${escape(contractNews)}</p>` }) : '';
   const start = () => `<input id="contract-start" type="date" min="2000-01-01" aria-label="Start" value="${escape(terms.startOn ?? '')}">`;
   const facts = () => dl([['Client', offer.client ? escape(offer.client) : null], ['Amount', `${amount(terms.amountCents)} <span class="meta">excluding VAT</span>`], ['Start', start()], ['Takes', takesText(terms) || null], ['Done by', terms.endsOn ? day(terms.endsOn) : null]], { rows: true });
-  const text = () => `<section class="contract-text" aria-labelledby="contract-text-title"><h3 id="contract-text-title">The text that goes along</h3><div class="prose" data-private lang="${escape(refinement.language)}">${markdown(scopeText(offer, refinement.language), { baseLevel: 4 })}</div></section>`;
+  const bare = opensWithoutText(place), text = () => `<section class="contract-text" aria-labelledby="contract-text-title"><h3 id="contract-text-title">${place && !bare ? 'The text that goes along' : 'The text for the contract'}</h3>${link && bare ? `<p class="meta">${escape(place.name)} opens without this text. Unfold copies it when you open ${escape(place.name)}, so you can paste it there.</p>` : ''}<div id="contract-text" class="prose" data-private lang="${escape(refinement.language)}">${markdown(scopeText(offer, refinement.language), { baseLevel: 4 })}</div></section>`;
   const actions = () => `<footer class="dialog-footer">${button({ label: 'Copy the text', icon: 'copy', action: 'contract-copy', variant: link ? 'secondary' : 'primary' })}${button({ label: 'Save as PDF', icon: 'download', action: 'contract-print' })}${link ? button({ label: `Open it in ${place.name}`, variant: 'primary', href: link, external: true, action: 'contract-opened' }) : ''}</footer>`;
   return `<div class="sheet dialog-frame"><header class="dialog-header sheet-header"><div class="sheet-heading"><h2 id="confirm-title">The contract</h2><p class="meta">Read what goes along. Unfold sends nothing to the client.</p></div>${iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body sheet-body contract-sheet">${news}${terms ? `${lookAtFirst(model)}${facts()}${text()}` : oneAmountFirst(model)}${placeForm(model)}</div>${terms ? actions() : ''}</div>`;
 }

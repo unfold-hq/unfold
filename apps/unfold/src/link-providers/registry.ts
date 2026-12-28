@@ -32,11 +32,7 @@ export interface LinkProviderAdapter {
   readonly name: string;
   /** The product name for messages and audit records. */
   readonly label: string;
-  /** What this installation calls the provider, where it has a name of its own. */
-  named?(config: AppConfig): string;
-  /** Whether signing in at the provider is the only way to link, so that no token can be pasted. */
-  readonly signInOnly?: boolean;
-  /** Whether the provider is listed under Linked accounts. */
+  /** Whether the provider is listed among a person's own accounts. */
   listed(config: AppConfig): boolean;
   /** Whether a person can link at all, by OAuth or a pasted token. */
   configured(config: AppConfig): boolean;

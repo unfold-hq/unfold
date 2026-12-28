@@ -27,18 +27,18 @@ export const triggers: readonly TriggerSpec[] = [
 export const waitingStates: Readonly<Partial<Record<TriggerId | 'test', readonly string[]>>> = { needs_you: ['needs_human', 'stale'], question: ['needs_human', 'stale'], review: ['awaiting_review'] };
 /** The triggers that interrupt a person: agents have stopped until somebody answers, or one spends time on the wrong thing. The others can wait until the person looks. */
 export const interrupts: ReadonlySet<TriggerId | 'test'> = new Set(['needs_you', 'question', 'off_course', 'platform']);
-/** Whether a notice interrupts a person: its trigger does, or it is `urgent` because a colleague stopped or the task is urgent in its tracker. One that says a problem is over, or that a project is ready, never does. */
-export const interrupting = (message: Pick<NotificationMessage, 'trigger' | 'over' | 'urgent' | 'project'>): boolean => (interrupts.has(message.trigger) || message.urgent === true) && !message.over && !message.project;
+/** Whether a notice interrupts a person: its trigger does, or it is `urgent` because a colleague stopped or the task is urgent in its tracker. One that says a problem is over, that a project is ready or that a prototype is read, never does. */
+export const interrupting = (message: Pick<NotificationMessage, 'trigger' | 'over' | 'urgent' | 'project' | 'subject'>): boolean => (interrupts.has(message.trigger) || message.urgent === true) && !message.over && !message.project && message.subject?.kind !== 'refinement';
 
 /** Whether `value` names a trigger. */
 export function isTrigger(value: unknown): value is TriggerId { return typeof value === 'string' && (triggerIds as readonly string[]).includes(value); }
 
 /**
  * What a notice is about when it is no Work Item: a tool-permission request of a person's own session, which a channel
- * may offer an action on, a report that waits for an administrator, all of those that wait too long, or news about the
- * person's own report.
+ * may offer an action on, a report that waits for an administrator, all of those that wait too long, news about the
+ * person's own report, a start their AI client prepared, or a prototype they had read whose reading or writing ended `at`.
  */
-export type NoticeSubject = { kind: 'permission'; sessionId: string; requestId: string } | { kind: 'report'; id: string } | { kind: 'late-reports' } | { kind: 'own-report'; id: string; news: string } | { kind: 'prepared-start'; id: string };
+export type NoticeSubject = { kind: 'permission'; sessionId: string; requestId: string } | { kind: 'report'; id: string } | { kind: 'late-reports' } | { kind: 'own-report'; id: string; news: string } | { kind: 'prepared-start'; id: string } | { kind: 'refinement'; id: string; at: string };
 /**
  * What a channel sends: a headline, one line of body, where a click goes, a tag that collapses repeats of the same
  * notice, and optionally what it is about, for a channel that offers an action on it. `route` is the workbench hash

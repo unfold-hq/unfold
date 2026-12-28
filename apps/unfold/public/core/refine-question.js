@@ -1,6 +1,9 @@
 import { escape } from './dom.js';
 import { button } from './ui.js';
 
+/** The answer the work goes by: the one a person gave, and otherwise the proposal. */
+export const goesBy = question => question.state === 'answered' ? question.answer : question.proposal;
+
 /** The ways to settle an open question: our proposal, the other answers, one of your own, or asking the client. */
 export function answerChoices(question) {
   const others = question.options.filter(option => option !== question.proposal);

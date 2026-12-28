@@ -1,15 +1,17 @@
-import type { SheetStory, SheetWish, StorySheet } from '../refinement/types.ts';
-import { stepFor, type Estimate, type Post, type Terms, type WishPrice } from './estimate.ts';
+import { corePoints } from '../../public/core/refine-scope.js';
+import type { LeftOut, SheetStory, SheetWish, StorySheet } from '../refinement/types.ts';
+import { unsettled } from '../refinement/sheet.ts';
+import { questionsFor, stepFor, type Estimate, type Post, type Terms, type WishPrice } from './estimate.ts';
 import { outsideSystems } from './risks.ts';
 
-/** One result the client gets, when it is built, and the screens they will recognise from the prototype. `gives` holds the outcomes people approved, because what the prototype does on a screen may hold things that were set aside. */
-export type OfferPart = { title: string; outcome: string; from: number | null; to: number | null; screens: { name: string; gives: string[] }[] };
+/** One result the client gets, when it is built, the screens they will recognise from the prototype, and the work it takes. `gives` holds the outcomes people approved, because what the prototype does on a screen may hold things that were set aside. `work` names what is made, for a contract, which must not promise those outcomes. */
+export type OfferPart = { title: string; outcome: string; from: number | null; to: number | null; screens: { name: string; gives: string[] }[]; work: string[] };
 /**
  * What the client reads, in the order a proposal has: what it is for, the amount and the time, what they get, what no screen
  * shows, what comes later and why, what is not included, what it assumes and what they still have to answer. `amountCents` is
  * one amount when `low` and `high` are equal, and null while no Story is settled. `core` is empty when a Story the goal cannot do
- * without was left out, because it would promise too much. `mostUnseen` says that work no screen shows is more than half of it.
- * `once` and `monthly` come beside the amount, and `systems` are the outside systems the client has to give access to. `later` names what `postponed` also gives the reasons for. It carries no hours, rate or Story.
+ * without was left out, because it would promise too much, and never holds what is in no Story. `mostUnseen` says that work no screen shows is more than half of it.
+ * `once` and `monthly` come beside the amount, and `systems` are the outside systems the client has to give access to. `later` names what `postponed` also gives the reasons for. It carries no hours and no rate, and of a Story only what it is called.
  */
 export type Offer = {
   name: string; client: string; from: string; purpose: string; core: string[]; amountCents: { low: number; high: number } | null; includes: string[];
@@ -38,38 +40,51 @@ function byPart(stories: readonly SheetStory[]): string[] {
   return [...parts].map(([part, does]) => does.length ? `${part}: ${does.join('; ')}` : part);
 }
 
-/** What the client may miss: what was set aside, the Epics that were left out of the amount, and the screens that went with other Stories. */
-function comesLater(sheet: StorySheet, kept: readonly SheetStory[], dropped: readonly SheetStory[], prices: readonly WishPrice[]): Offer['postponed'] {
+/** What somebody or an answer left out, by the name the client knows it by: a whole part, a whole screen, or else the piece of work. What had to be found out first says nothing to a client. */
+function namesOf(sheet: StorySheet, kept: readonly SheetStory[], out: readonly LeftOut[]): Offer['postponed'] {
+  const stays = new Set(kept.map(story => story.epicId)), covered = new Set(kept.flatMap(story => story.covers));
+  const screens = new Map(sheet.essence?.screens.map(({ id, name }) => [id, name])), names = new Map<string, string>();
+  const add = (what: string, why: string) => names.set(what, names.get(what) || why);
+  for (const { epic, why } of out) if (!stays.has(epic.id)) add(epic.title, why);
+  for (const { epic, title, kind, covers, why } of out) {
+    if (!stays.has(epic.id) || kind === 'research') continue;
+    const shown = covers.filter(id => screens.has(id)), gone = shown.filter(id => !covered.has(id));
+    for (const id of gone) add(screens.get(id)!, why);
+    if (!gone.length || gone.length < shown.length) add(title, why);
+  }
+  return [...names].map(([what, why]) => ({ what, why }));
+}
+
+/** What the client may miss: what was set aside, the wishes for later, and what was left out of the scope or of the amount. */
+function comesLater(sheet: StorySheet, kept: readonly SheetStory[], out: readonly LeftOut[], prices: readonly WishPrice[]): Offer['postponed'] {
   const later = sheet.wishes.filter(wish => wish.state === 'later'), sure = new Map(prices.filter(price => !price.uncertain && price.byCents > 0).map(price => [price.id, price.byCents]));
   const costs = (wish: SheetWish | undefined) => wish && sure.has(wish.id) ? { cents: sure.get(wish.id)! } : {};
-  const gone = sheet.epics.filter(epic => dropped.some(story => story.epicId === epic.id) && !kept.some(story => story.epicId === epic.id));
-  const goneIds = new Set(gone.map(epic => epic.id)), covers = (stories: readonly SheetStory[], id: string) => stories.some(story => story.covers.includes(id));
-  const screens = (sheet.essence?.screens ?? []).filter(screen => !covers(kept, screen.id) && covers(dropped.filter(story => !goneIds.has(story.epicId)), screen.id));
   return [
     ...(sheet.essence?.setAside ?? []).filter(one => !one.keep).map(({ id, what, why, instead }) => ({ what, why, ...(instead ? { instead } : {}), ...costs(later.find(wish => wish.asideId === id)) })),
     ...later.filter(wish => !sheet.essence?.setAside.some(one => one.id === wish.asideId)).map(wish => ({ what: wish.title, why: wish.why, askedFor: true as const, ...costs(wish) })),
-    ...gone.map(epic => ({ what: epic.title, why: '' })), ...screens.map(screen => ({ what: screen.name, why: '' })),
+    ...namesOf(sheet, kept, out),
   ];
 }
 
 /** The client's side of an estimate. It is one amount that carries the risk, unless a person chose the range or too much is still uncertain for one amount. A range runs from what is expected, open work included, to the amount that carries the risk: a client remembers the lowest figure, so it is never below what the agency expects itself. */
 export function offer(sheet: StorySheet, made: Estimate, terms: Terms): Offer {
-  const left = new Set(terms.dropped), kept = sheet.stories.filter(story => !left.has(story.id)), dropped = sheet.stories.filter(story => left.has(story.id));
-  const { expected } = made.amountCents, step = stepFor(expected, terms.roundToCents);
+  const left = new Set(terms.dropped), kept = sheet.stories.filter(story => !left.has(story.id));
+  const dropped = sheet.stories.filter(story => left.has(story.id)).map(story => ({ ...story, epic: sheet.epics.find(epic => epic.id === story.epicId)!, why: '' })), out: LeftOut[] = [...dropped, ...sheet.leftOut];
+  const { expected } = made.amountCents, step = stepFor(expected, terms.roundToCents), built = kept.filter(story => story.kind !== 'research');
   const as = terms.offerAs ?? (made.readiness.say === 'find_out_first' ? 'range' : 'amount'), one = as === 'amount' && made.safe ? made.safe.amountCents : null;
   const spans = new Map(made.timeline?.phases.map(phase => [phase.epicId, phase])), screens = screensByEpic(sheet, kept);
   const screenIds = new Set(sheet.essence?.screens.map(screen => screen.id)), shows = (story: SheetStory) => story.covers.some(id => screenIds.has(id));
   const hours = new Map(made.stories.map(story => [story.storyId, story.hours.expected])), hoursOf = (stories: readonly SheetStory[]) => stories.reduce((total, story) => total + (hours.get(story.id) ?? 0), 0);
-  const postponed = comesLater(sheet, kept, dropped, terms.laterPrices ? made.wishes : []);
-  const asksClient = sheet.questions.filter(question => question.state === 'for_client').map(question => question.ask);
+  const postponed = comesLater(sheet, kept, out, terms.laterPrices ? made.wishes : []);
+  const asksClient = questionsFor(sheet, kept).filter(question => question.state === 'for_client' || (question.weight === 'high' && unsettled(question))).map(question => question.ask);
   return {
     name: sheet.refinement.name, client: sheet.refinement.client, from: terms.from, purpose: sheet.essence?.purpose ?? '',
-    core: dropped.some(story => story.worth === 'must') ? [] : sheet.essence?.core ?? [],
+    core: out.some(story => story.worth === 'must') ? [] : corePoints(sheet.essence).filter(point => !sheet.missing.some(({ id }) => id === point.id)).map(({ what }) => what),
     amountCents: one ? { low: one, high: one } : expected > 0 && made.safe ? { low: Math.min(Math.ceil(expected / step) * step, made.safe.amountCents), high: made.safe.amountCents } : null,
     includes: made.surcharges.map(entry => entry.name),
     once: terms.once, monthly: terms.monthly, weeks: made.timeline?.weeks ?? null, sprints: made.timeline && terms.sprintWeeks ? { count: Math.ceil(made.timeline.weeks / terms.sprintWeeks), weeks: terms.sprintWeeks } : null, startOn: made.timeline?.startOn ?? null, endsOn: made.timeline?.endsOn ?? null,
-    parts: sheet.epics.filter(epic => kept.some(story => story.epicId === epic.id)).map(epic => ({ title: epic.title, outcome: epic.outcome, from: spans.get(epic.id)?.from ?? null, to: spans.get(epic.id)?.to ?? null, screens: screens.get(epic.id) ?? [] })),
-    unseen: screenIds.size ? byPart(kept.filter(story => !shows(story) && story.kind !== 'research')) : [],
+    parts: sheet.epics.filter(epic => kept.some(story => story.epicId === epic.id)).map(epic => ({ title: epic.title, outcome: epic.outcome, from: spans.get(epic.id)?.from ?? null, to: spans.get(epic.id)?.to ?? null, screens: screens.get(epic.id) ?? [], work: built.filter(story => story.epicId === epic.id).map(story => story.title) })),
+    unseen: screenIds.size ? byPart(built.filter(story => !shows(story))) : [],
     mostUnseen: screenIds.size > 0 && hoursOf(kept.filter(story => !shows(story))) > hoursOf(kept) / 2,
     later: postponed.map(one => one.what), postponed, excludes: made.excludes, assumes: made.assumed,
     open: [...new Set([...kept.filter(story => story.tentative).flatMap(story => story.openQuestions), ...asksClient])], systems: outsideSystems(kept),

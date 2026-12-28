@@ -65,7 +65,7 @@ async function standIn(page) {
 async function standInForMaintainer(page) {
   const held = { state: 'unlinked', made: null };
   const sent = [];
-  const you = () => ({ provider: 'gitlab', oauth: false, state: held.state, text: held.state === 'relink' ? 'GitLab no longer accepts your linked account. Link it again under Linked accounts.' : '' });
+  const you = () => ({ provider: 'gitlab', oauth: false, state: held.state, text: held.state === 'relink' ? 'GitLab no longer accepts your linked account. Link it again under Settings › Connections.' : '' });
   const linked = () => held.state === 'linked';
   const project = () => ({ id, tenant: 'default', slug: 'webshop', isDefault: false, goal: '', brief: '', files: [], budgetUsd: null, createdAt: at, createdBy: 'Dana', updatedAt: at, updatedBy: 'Dana', name: 'Webshop', targets: ['webshop'], team: 'silver' });
   const links = () => ({ manage: linked(), own: linked() ? null : you(), unread: false, team: { id: 'silver', spendCap: cap, guideUsd: 2 }, repositories: [{ key: 'webshop', name: 'acme/webshop', state: 'needs_guide', reason: '', pullRequestUrl: '', workItemId: '' }], lists: [{ id: 'waiting:777', name: 'Sprint 12', member: 'Unfold Bot', state: 'waiting', text: '', action: null }] });

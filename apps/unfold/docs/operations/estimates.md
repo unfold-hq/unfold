@@ -41,12 +41,18 @@ When the budget is too small but answering the open questions brings the amount 
 | Too uncertain to agree to yet | More than a quarter of the work waits for an answer, or more than 35% is of a kind the agency finished little of, or more than a third of the Stories, and at least five, are called groundwork |
 | Not for this budget | The amount to agree to is above the client's budget. With *yet* behind it, answering the open questions is enough |
 | Not before the deadline | The date to agree to is after the deadline |
-| Settle a few things before you agree | A question is open, a Story is not approved yet or goes by an answer that changed, or somebody's hours are for an older text |
+| Settle a few things before you agree | A question is open, a Story is not approved yet or goes by an answer that changed, a point of the prototype is in no Story, an answer is named in no Story, or somebody's hours are for an older text |
 | You can agree to this amount | None of these |
 
 What the client said about the deadline, the budget and what it is worth stands under **What you decide**, with their words. One click takes it over; nothing is filled in by itself. Of a range Unfold takes the most they want to spend and the least it is worth to them.
 
-A budget and a deadline can both be missed, and then both show. For a deadline the page gives the ways to still make it: more hours a week, an earlier start, or two steps with what fits before that day. **What to do first** is one list with the open questions on top, each entry with what it does to the amount and the time. A question can be answered there. A Story nobody could say yet what it has to do can be written down there: what you agreed becomes one of its checks, checks you untick go, and it is approved in the same step. Once the amount can be agreed to, it is called **What makes it safer**. What only a developer can judge stands apart below it, with the note that it can still change the amount. It also points out a text for the client that names an earlier day than the promised one.
+As long as nobody looked at the deadline or the budget the client named, **What to do first** starts with it. For a deadline it asks when you can start, because without a start there is no day to compare it with. Of more than one it takes the strictest: a firm one before any other, and then the earliest day or the lowest amount. The contract names it as well, because that is the last moment to look at it.
+
+A budget and a deadline can both be missed, and then both show. When they hold, the page says so too: *In time for* that day, *Within* that amount. While it is too uncertain to agree to, it does not. All of this stays in view beside the amount when you scroll down.
+
+For a missed deadline the page gives the ways to still make it: more hours a week, an earlier start, or two steps with what fits before that day. The hours and the start take one click. A little more a week can save many weeks, because the pace of earlier projects also counts the ones that got fewer hours than usual.
+
+**What to do first** is one list, each entry with what it does to the amount and the time. A question can be answered there. A Story nobody could say yet what it has to do can be written down there: what you agreed becomes one of its checks, checks you untick go, and it is approved in the same step. A point of the prototype that is in no Story gets one there, or is left out. An answer that no Story names gets one too, or you say that there is nothing to add. The smaller open questions stand there together, and you agree with their proposals in one go. Once the amount can be agreed to, it is called **What makes it safer**. What only a developer can judge stands apart below it, with the note that it can still change the amount. It also points out a text for the client that names an earlier day than the promised one.
 
 Below the amount stands for how many Stories the agency finished enough comparable work, and for which it did not. With too much uncertainty the client's side shows a range instead of one amount. A person can still choose either. That range starts at what the agency expects, with the open work in it, and ends at the amount to agree to. A client remembers the lowest figure, so it is never below what the agency expects itself.
 
@@ -70,7 +76,7 @@ The number of acceptance criteria is only a check. How many there are depends on
 
 ## Make the amount lower
 
-The estimate names what helps most: up to three open questions in the order to answer them, and up to five Stories whose hours a developer had best confirm first, each with how much lower the amount to agree to gets. The figures assume that the answer or the developer leaves the work and the hours as they are.
+The estimate names what helps most: up to five open questions in the order to answer them, and up to five Stories whose hours a developer had best confirm first, each with how much lower the amount to agree to gets. An important question that changes nothing in the amount yet comes after the others. The figures assume that the answer or the developer leaves the work and the hours as they are.
 
 Each of those questions opens on the spot, with our proposal, the other answers and room for your own. After an answer the amount and the date follow at once, with what they were before. They stay in view in a narrow bar while you scroll.
 
@@ -122,11 +128,11 @@ A measure comes from the material, such as a Story that already looks into a sys
 
 **See what the client sees** opens the client's side as a proposal in the language of the refinement, with the client as its title and the agency and the day under it: a summary, the amount and the date, what the client gets with the screens they know from the prototype, what no screen shows, what comes later and why, what is not included, what it assumes, and which answers the agency still needs. **Save as PDF** prints only that document. **Copy as text** gives the same in plain text.
 
-Under each screen stand the outcomes of its approved Stories, not what the prototype does there, because a prototype often shows more than was agreed. Screens with the same outcomes share one line. An Epic or screen that somebody left out of the amount moves to what comes later. When a Story the goal cannot do without is left out, the summary drops its list, because that would promise too much. Amounts are without VAT, so set the rate without VAT.
+Under each screen stand the outcomes of its approved Stories, not what the prototype does there, because a prototype often shows more than was agreed. Screens with the same outcomes share one line. What was left out stands under what comes later, whether a person left it out, on the Stories or beside the amount, or an answer did, with what that answer says. A whole Epic or screen goes by its name, and a part of one by the title of its Story. A Story that was the same work twice is not named, because that work is still done. When a Story the goal cannot do without is left out, the summary drops its list, because that would promise too much. It never names what is in no Story. What it assumes is every answer that is settled, also the ones the client gave, except the answers that only matter to work that was left out. Amounts are without VAT, so set the rate without VAT.
 
 ## Make the contract
 
-**Make the contract** under the amount shows what goes along to a contract: the client, the one amount, the start, how long it takes, the day it is done, and a text. The text says what is delivered, what is not, what comes later, what it is based on and what the client still has to provide or answer. It is in the language of the refinement. It names neither the amount nor the dates, because a contract has fields of its own for those. What comes beside the amount, such as hosting, does stand in it with its price. While the client gets a range, the panel first asks to agree to one amount.
+**Make the contract** under the amount shows what goes along to a contract: the client, the one amount, the start, how long it takes, the day it is done, and a text. The text says what is delivered, what is not, what comes later, what it is based on and what the client still has to provide or answer. It is in the language of the refinement. It names neither the amount nor the dates, because a contract has fields of its own for those. Under each result stands what is made for it, by the titles of its Stories. What the client gains with it stands in the client's document only, because an agency answers for whatever a contract promises. What the amount is based on stands there as each question with its answer. What comes beside the amount, such as hosting, does stand in it with its price. While the client gets a range, the panel first asks to agree to one amount.
 
 Unfold makes no contract, sends nothing to the client and signs nothing. The contract system of the agency does that. An administrator sets where it is, once, in the same panel: what people call it, and the address that opens a new contract there. Unfold fills in:
 
@@ -142,6 +148,8 @@ Unfold makes no contract, sends nothing to the client and signs nothing. The con
 An example is `https://contracts.example.com/new?client={client}&amount={amount}&months={months}#scope={scope}`. Unfold opens it in a new tab, and the contract system decides what it does with it. The part of an address behind the `#` never reaches a server, so the text stays out of its logs. A sign-in page in between can drop that part. Sign in first then, and open the contract again from Unfold.
 
 The address takes HTTPS only, or HTTP on the same machine. It holds no name or password, and nothing is filled in before the path, so what somebody typed in a refinement never leads to another site.
+
+When the address has no `{scope}`, the contract opens without the text. Unfold then copies the text as you open the contract, so you can paste it there.
 
 Without an address, **Copy the text** and **Save as PDF** still work.
 

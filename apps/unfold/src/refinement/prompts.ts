@@ -1,5 +1,5 @@
 import type { Epic, Essence, Fact, Question, Refinement, Story } from './types.ts';
-import { corePoints } from '../../public/core/refine-scope.js';
+import { corePoints, putBack } from '../../public/core/refine-scope.js';
 import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths } from './types.ts';
 
 const text = { type: 'string' } as const;
@@ -47,6 +47,14 @@ const sentences = { en: 'As a <role> I want <want>, so that <soThat>', nl: 'Als 
 const sentenceOf = (language: string) => sentences[language as keyof typeof sentences] ?? sentences.en;
 const inFront = (sentence: string) => sentence.split(/<\w+>/).slice(0, 3).map(words => words.normalize('NFD').replace(/[^a-z ]/gi, '').trim().replace(/ +/g, '_'));
 const everyFront = Object.values(sentences).map(inFront);
+/** The parts of written Stories that are too large, with the checks each part takes over by their numbers. */
+export const sizingSchema = (stories: string[], points: string[], language: string) => shape({ stories: listOf(shape({ id: oneOf(stories), parts: listOf(shape({ title: text, ...Object.fromEntries(inFront(sentenceOf(language)).map(name => [name, text])), kind: oneOf(storyKinds), size: oneOf(storySizes), checks: listOf({ type: 'integer' }), covers: idsOf(points) })) })) });
+/** The kinds of trouble between two Stories: both build the same, or they cannot both be true. */
+export const clashKinds = ['same_work', 'contradiction'] as const;
+/** The pairs of Stories that do not go together, with the words of each and what to change in one of them. */
+export const comparingSchema = (stories: string[]) => shape({ clashes: listOf(shape({ kind: oneOf(clashKinds), stories: listOf(shape({ id: oneOf(stories), words: text })), because: text, change: oneOf(stories), proposal: text })) });
+/** What each Story uses and which other Story makes it, by their ids. */
+export const orderingSchema = (stories: string[]) => shape({ stories: listOf(shape({ id: oneOf(stories), uses: listOf(shape({ data: text, madeBy: oneOf([...stories, 'none']) })) })) });
 /** The names a model writes the role, the want and the reason of a Story under: the words that stand in front of each in the sentence, so that it writes on from them. */
 export const storyPlaces: readonly string[] = everyFront.flat();
 /** Where a role or a want runs on into the next part of the sentence, in the order of the languages. */
@@ -215,7 +223,7 @@ ${ground(language)}
 - title: the part, a colon, and what changes, such as "Orders: overview with filters and detail". Never a class or file name.
 ${kindsLine}
 - worth: must when the core does not work without it, should when it can come a little later, could for the rest. Be honest: not everything is a must.
-- files: the paths of the prototype the writer of this Story needs to read, at most 6.`;
+- files: the paths of the prototype the writer of this Story needs to read, at most 6. Name the files that hold its rules too, such as server functions, checks on what is filled in and settings, not only the screen.`;
 
 /** The system text for joining Stories that were cut too small. */
 export const mergingPrompt = (language: string) => `You are the most experienced product owner of a software agency. The work behind a prototype is divided into Stories, and some are cut too small. Too many small Stories make a list nobody reads and an estimate that is too high. Say which ones belong together.
@@ -255,6 +263,43 @@ ${kindsLine}
 - worth: must when the core does not work without it, should when it can come a little later, could for the rest.
 - When a Story was left out because it is about something that was set aside, its points still need a place. Name the work without the part that was set aside.`;
 
+/** The system text for splitting written Stories that hold too many checks. */
+export const sizingPrompt = (language: string) => `You are the most experienced product owner of a software agency. The Stories below are written out and hold so many checks that a developer cannot deliver one of them in a single change that a colleague can still review well. Split each into 2 to 4 parts that are delivered one after the other.
+${ground(language)}
+- A part is something that can be delivered and shown on its own, and that a developer works on for half a day to two days: one screen or one set of rules, with everything that belongs to it.
+- checks: the numbers of the checks this part takes over. Every check of the Story stands in exactly one part. Checks about the same screen, the same rule or the same moment stay together. Nothing is added and nothing is left out.
+- The first part is the one the others build on, usually the simple version. It keeps the place of the Story.
+- title: the part, a colon, and what changes. Never "part 1" or "part 2".
+${sentenceLine(language)}
+${kindsLine}
+- size: small for one small change, normal for one screen or one set of rules with the usual cases, large for a new foundation, a calculation core or the first link to a system.
+- covers: the ids of the points of the Story that this part delivers, only from those of the Story.
+- When the checks of a Story really are one piece of work that nobody can show in parts, leave that Story out of the answer.`;
+
+/** The system text for finding Stories that do the same work or contradict each other. */
+export const comparingPrompt = (language: string) => `You read the Stories below before they are built. They were written apart from each other. Find the pairs that do not go together, so that a person can settle it first.
+${ground(language)}
+- same_work: both Stories build the same thing, so that it would be made twice or in two different ways: the same screen, the same rule or calculation, or the same moment at which data is changed, sent or removed.
+- contradiction: both cannot be true at once: another number, another time, another order, another person who may do it, another status, or one keeps what the other removes.
+- Look at every Story next to every other one, also in another Epic. Take what they say about the same thing side by side.
+- Not a clash: one Story that shows, uses or links to what another makes; one that says "Not here" and names the other; the same subject with a different part of the work; a detail that only one of them mentions.
+- stories: the two Stories by id. words: the words in each that clash, copied letter for letter from one line of that Story.
+- because: what goes wrong when both are built as they stand, in one or two short sentences. Name the Stories by their titles.
+- change: the id of the Story that should change. The one that does the thing as its main work stays as it is; when an answer or what is said settles it, the one that goes against it changes.
+- proposal: what should be different in that Story, as an instruction to whoever writes it, in one or two sentences that are clear without the rest.
+- Name each pair once. When you are not sure, leave it out: an empty list is a good answer.`;
+
+/** The system text for finding what each Story needs from another one before it can work. */
+export const orderingPrompt = (language: string) => `You plan the order in which the Stories below are built. They were written apart from each other, so many do not say yet which one has to come first. Go through every Story and find out where what it uses comes from.
+${ground(language)}
+- uses: every kind of record, list, setting, status, file or right that the Story shows, chooses from, filters on, calculates with, changes, removes or sends, and that has to be there before it works. Name the thing in a few words.
+- madeBy: the id of the Story that first makes it: where a person enters it, where it is imported or fetched from another system, or where it is calculated. none when the Story makes it itself, when everybody has it without work, or when no Story in the list makes it.
+- Showing, printing or changing something is not making it. When several Stories write the same thing, name the one that brings it into being.
+- When two Stories use something of each other, the one that still works without the other comes first: only the other one names it.
+- A Story on another screen or in another Epic counts as much as one next to it. That a screen could be tried with example data is no reason to leave it out.
+- Not the hosting, the house style or how the project is set up, unless the Story is about just that.
+- Answer once for every Story, also when its list is empty.`;
+
 /** The system text for finding data that Stories count on and no Story fills in. */
 export const joiningPrompt = (language: string) => `You are the most experienced product owner of a software agency. The Stories below are everything that will be built. They were written apart from each other. Find what a Story counts on and no Story delivers: work that is left to another Story, and data that nobody can fill in.
 ${ground(language)}
@@ -276,7 +321,7 @@ ${ground(language)}
 - unsettled: only when the most important thing about this Story is known nowhere, so that nobody could build it, and no question in the list asks it. Then ask one question a client can answer in ask, say in why what depends on it, give in proposal the answer you would choose and in options 1 to 3 other short answers. Write the Story as that proposal says. Leave all four empty otherwise, which is almost always. Who may see something, a label, an order or a period is a detail: take what is usual and ask nothing. At most one Story of the Epic has such a question.
 ${sentenceLine(language)} For technical work the first one names whoever suffers when it is missing.
 - value.outcome: one sentence on what the client gains. basis is client only when the client said so in the context, else assumed.
-- acceptance: what a tester does and then sees, one check per entry, that two people read the same way. Take fields, statuses, filters, limits and texts from the prototype's files. Include what happens when it is empty, wrong, gone or not allowed, with the message the prototype shows then, the limits of fields and the exact form of a file that comes out. Add the check that rules out the cheap way out. 3 to 8 per Story, more only when the screen really holds more. Never a technical solution. What is set aside or not in the first version gets no check, also no setting for it. What somebody only named as an example is no fixed choice: write it as an example. A rule that calculates is written as the rule itself, with an example only when the client worked that very example out. Never write that something still has to be agreed or decided; a tester cannot check that.
+- acceptance: what a tester does and then sees, one check per entry, that two people read the same way. Take fields, statuses, filters, limits and texts from the prototype's files. Include what happens when it is empty, wrong, gone or not allowed, with the message the prototype shows then, the limits of fields and the exact form of a file that comes out. Code also holds rules that no screen shows, often in a part that runs on a server: a largest or smallest number, a length, a size of a file, what is refused and to whom, how often something may be tried, when something runs out or is locked, what is removed and when. Every such rule in the files you see that belongs to this Story is a check of its own, with the number and the unit as the code has them, unless people said something else. Say what a person notices of it, never how the code does it. A rule you do not see in the files or in what was said is not there: do not make one up. Add the check that rules out the cheap way out. 3 to 8 per Story, more only when the screen really holds more. Never a technical solution. What is set aside or not in the first version gets no check, also no setting for it. What somebody only named as an example is no fixed choice: write it as an example. A rule that calculates is written as the rule itself, with an example only when the client worked that very example out. Never write that something still has to be agreed or decided; a tester cannot check that.
 - outOfScope: what somebody could reasonably expect here but does not get, and where it goes.
 - systems: the outside systems it touches, by name, such as an accounting package. Often there is none; then leave the list empty. The browser and a programming language are no outside systems.
 ${kindsLine}
@@ -379,7 +424,7 @@ export function partsText(parts: Finding[][], most: number): { text: string; lef
 
 /** The essence with its ids, and what is set aside apart from what a person took back. */
 export function essenceText(essence: Essence): string {
-  const kept = essence.setAside.filter(entry => entry.keep);
+  const kept = putBack(essence);
   const dropped = essence.setAside.filter(entry => !entry.keep);
   return [
     `Purpose: ${essence.purpose}`,
