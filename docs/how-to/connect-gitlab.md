@@ -45,6 +45,8 @@ After that, [make a project](../../apps/unfold/docs/browser-ui.md#projects) in U
 
 An agent never gets the token of that account. For each Run, Ploeg uses it to mint a project access token for the one repository of that Run: a writer gets the Developer role, a reader may only read. GitLab shows a temporary bot named `ploeg-run-…` on the commits and the merge request, and the commits name the person the work is for. The token stops when the Run settles, when a crashed Run loses its Lease, and by itself within 48 hours if Ploeg could not end it. The Developer role cannot change protected branches, CI variables, members or webhooks.
 
+GitLab mails the Maintainers and Owners of a repository about tokens that are about to expire, from 01:00 UTC. An agent that works at that hour causes such a mail, although nobody has to do anything. With [ploeg-hq/ploeg#701](https://github.com/ploeg-hq/ploeg/pull/701) in your Ploeg, `runTokensWithoutMail` stops it.
+
 ### Keep a repository out
 
 The account of a group is Maintainer of everything in it, so decide about the repository that deploys your cluster before you connect:
