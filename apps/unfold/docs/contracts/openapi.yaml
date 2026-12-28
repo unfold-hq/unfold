@@ -1606,6 +1606,7 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
     put:
       tags: [Linked accounts]
       operationId: pasteLinkToken
@@ -2044,7 +2045,7 @@ paths:
           description: 'One refinement with everything decided about it'
           content:
             application/json:
-              schema: { type: object, required: [refinement, mayEdit, reads, readers, runs], properties: { readers: { type: array, items: { $ref: '#/components/schemas/RefinementReader' } }, runs: { type: array, items: { $ref: '#/components/schemas/RefinementRun' } }, refinement: { $ref: '#/components/schemas/Refinement' }, mayEdit: { type: boolean }, reads: { type: boolean } } }
+              schema: { type: object, required: [refinement, mayEdit, reads, readers, runs, followed], properties: { readers: { type: array, items: { $ref: '#/components/schemas/RefinementReader' } }, runs: { type: array, items: { $ref: '#/components/schemas/RefinementRun' } }, refinement: { $ref: '#/components/schemas/Refinement' }, mayEdit: { type: boolean }, reads: { type: boolean }, followed: { type: boolean, description: 'Whether you started the last reading or writing and have not said that you saw how it ended.' } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
@@ -2130,6 +2131,11 @@ paths:
               schema: { type: object, required: [file], properties: { file: { type: object, required: [path, kind, mediaType, content], properties: { path: { type: string }, kind: { type: string, enum: [text, picture, pdf] }, mediaType: { type: string }, content: { type: string } } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '410':
+          description: 'The text came from the knowledge source and was removed on its end date.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
     post:
       tags: [Tasks]
       operationId: addRefinementFile
@@ -2215,6 +2221,92 @@ paths:
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/knowledge:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    get:
+      tags: [Tasks]
+      operationId: readRefinementKnowledge
+      summary: 'The knowledge source, as this person can use it here'
+      description: 'Asks the source nothing. `source` is null when none is set or the person may only look.'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: 'The knowledge source, as this person can use it here'
+          content:
+            application/json:
+              schema: { type: object, required: [source], properties: { source: { type: [object, 'null'], required: [name, signedIn, readers, keepDays], properties: { name: { type: string }, signedIn: { type: boolean, description: 'Whether this sign-in can show the source who the person is. Only single sign-on in a browser can.' }, readers: { type: array, items: { type: string }, description: 'The models that may read what comes from it.' }, keepDays: { type: integer, description: 'Days after which the text of what somebody took along is removed.' } } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Tasks]
+      operationId: addRefinementKnowledge
+      summary: 'Add things from the knowledge source to the material'
+      description: 'Unfold fetches each one from the source itself, as this person, and keeps it as a file of the context with its `source`. All of it is about one client.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [client, items], properties: { client: { type: string }, items: { type: array, minItems: 1, maxItems: 20, items: { type: string, maxLength: 100 } } } }
+      responses:
+        '201':
+          description: 'Add things from the knowledge source to the material'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502':
+          description: 'The knowledge source did not answer, or refused.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/refinements/{refinementId}/knowledge/look:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: lookUpRefinementKnowledge
+      summary: 'Look in the knowledge source'
+      description: 'As this person, through their single sign-on. Without `query` it answers the decisions and agreements with the client, without `client` it takes the client the refinement names. Changes nothing.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { client: { type: string }, query: { type: string, maxLength: 1000 } } }
+      responses:
+        '200':
+          description: 'Look in the knowledge source'
+          content:
+            application/json:
+              schema: { type: object, required: [clients, client, items], properties: { clients: { type: array, items: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } } }, client: { type: string, description: 'Empty when nobody chose one and none fits the name.' }, items: { type: array, maxItems: 20, items: { type: object, required: [id, title, text, kind, at, url, taken], properties: { id: { type: string }, title: { type: string }, text: { type: string, description: 'The start of it.' }, kind: { type: string }, at: { type: string }, url: { type: string }, taken: { type: boolean, description: 'Whether it is in the material already.' } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502':
+          description: 'The knowledge source did not answer, or refused.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/refinements/{refinementId}/read:
     parameters:
       - $ref: '#/components/parameters/RefinementId'
@@ -2353,6 +2445,28 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/seen:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: sawRefinement
+      summary: 'Say that you saw how it ended'
+      description: 'Records that the person who started the last reading or writing sees how it ended, so that no notice follows and one that was sent is taken back. Changes nothing while the model works, or for anybody else.'
+      x-unfold-role: viewer
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: 'Its id'
+          content:
+            application/json:
+              schema: { type: object, required: [seen], properties: { seen: { type: string } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/refinements/{refinementId}/assume:
     parameters:
       - $ref: '#/components/parameters/RefinementId'
@@ -2422,7 +2536,7 @@ paths:
       tags: [Tasks]
       operationId: answerRefinementQuestion
       summary: 'Answer a question or leave it for the client'
-      description: 'Stories that rest on it are marked `outdated` when the answer they go by changes.'
+      description: 'Stories that rest on it are marked `outdated` when the answer they go by changes. `checked` says that no Story is missing for an answer that no Story goes by.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -2431,7 +2545,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [state], properties: { state: { type: string, enum: [open, answered, assumed, for_client] }, answer: { type: string, maxLength: 2000 } } }
+            schema: { type: object, anyOf: [{ required: [state] }, { required: [checked] }], properties: { state: { type: string, enum: [open, answered, assumed, for_client] }, answer: { type: string, maxLength: 2000 }, checked: { type: boolean, const: true } } }
       responses:
         '200':
           description: 'Answer a question or leave it for the client'
@@ -2442,6 +2556,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
@@ -2453,7 +2568,7 @@ paths:
       tags: [Tasks]
       operationId: keepRefinementEntry
       summary: 'Put something back into the first version'
-      description: 'Or leave it out again.'
+      description: 'Or leave it out. The entry is what was set aside, or a screen or hidden work that is in no Story.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -7419,7 +7534,7 @@ paths:
       tags: [Ploeg]
       operationId: getClaudeRoutines
       summary: 'Your Claude routines per Team'
-      description: 'What Settings → Linked accounts shows (Ploeg ADR-0197 section 7): whether this Ploeg serves the step, which Ploeg read as the proven person through the person-token exchange, and each of your Teams that has a `claude-environment` Role, or a routine already, with the routine Ploeg holds for it (every Team when Ploeg does not report its Roles'' Harnesses). No answer carries a routine''s token. `served` is false while the pinned Ploeg predates the routes, null when Ploeg could not be asked; `refused` carries Ploeg''s named refusal, such as `routines_not_accepted`, in plain words.'
+      description: 'What a person''s own Claude account on Settings → Connections shows (Ploeg ADR-0197 section 7): whether this Ploeg serves the step, which Ploeg read as the proven person through the person-token exchange, and each of your Teams that has a `claude-environment` Role, or a routine already, with the routine Ploeg holds for it (every Team when Ploeg does not report its Roles'' Harnesses). No answer carries a routine''s token. `served` is false while the pinned Ploeg predates the routes, null when Ploeg could not be asked; `refused` carries Ploeg''s named refusal, such as `routines_not_accepted`, in plain words.'
       x-unfold-role: viewer
       responses:
         '200':
@@ -12499,8 +12614,9 @@ components:
         dependsOn: { type: array, items: { type: string } }
         evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }
         heldBy: { type: string, description: 'The question whose answer leaves this Story out of the first version. It is gone once somebody brings the Story back.' }
+        leftOutBy: { type: string, description: 'Who left this Story out. It is gone once somebody brings the Story back.' }
         check: { type: object, description: 'What a checker made of this Story next to what the client said. It is absent when nothing was checked, and gone once the model writes the Story again.', required: [failed, changed], properties: { failed: { type: boolean, description: 'The check did not work, so the Story stands as it was written.' }, changed: { type: array, items: { type: object, required: [was, now, because], properties: { was: { type: string }, now: { type: string }, because: { type: string } } } } } }
-        fills: { type: array, description: 'Data this Story lets somebody fill in, because another Story counts on it and none did.', items: { type: object, required: [what, usedBy], properties: { what: { type: string }, usedBy: { type: string } } } }
+        fills: { type: array, description: 'What this Story does because no other did: data another Story counts on, or a step of the prototype. `usedBy` names that Story or that step.', items: { type: object, required: [what, usedBy], properties: { what: { type: string }, usedBy: { type: string } } } }
         state: { type: string, enum: [proposed, approved, left_out] }
         lastApproved: { type: [object, 'null'], description: 'What a person approved before this Story was written again, or null for one that came out of splitting it. It is gone once somebody decides on the Story, and until then the Story counts in the amount.', required: [title, kind, size, acceptance], properties: { title: { type: string }, kind: { type: string }, size: { type: string }, acceptance: { type: array, items: { type: string } } } }
         version: { type: integer }
@@ -12524,6 +12640,7 @@ components:
         state: { type: string, enum: [open, answered, assumed, for_client] }
         answer: { type: string }
         answeredBy: { type: string }
+        checkedBy: { type: string, description: 'Who found that no Story is missing for an answer that no Story goes by.' }
     RefinementEssence:
       type: object
       description: 'What the prototype is for. `hidden` is work no screen shows and `setAside` what the first version can do without.'
@@ -12534,7 +12651,8 @@ components:
         core: { type: array, items: { type: string } }
         screens: { type: array, items: { type: object, required: [id, name, does, evidence], properties: { id: { type: string }, name: { type: string }, does: { type: string }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } } } } }
         hidden: { type: array, items: { type: object, required: [id, what, why, evidence], properties: { id: { type: string }, what: { type: string }, why: { type: string }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } } } } }
-        setAside: { type: array, items: { type: object, required: [id, what, why, evidence, keep], properties: { id: { type: string }, what: { type: string }, screen: { type: string, description: 'The screen that goes as a whole. Empty when only a part goes, absent when it was read before Unfold asked for this.' }, why: { type: string }, instead: { type: string, description: 'What the first version does do on this point. Absent when the material does not say.' }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }, keep: { type: boolean } } } }
+        steps: { type: array, description: 'What a person can do in the prototype, or what it does then, that the written Stories missed at first. Absent when nobody looked.', items: { type: object, required: [id, what, evidence], properties: { id: { type: string }, what: { type: string }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } } } } }
+        setAside: { type: array, items: { type: object, required: [id, what, why, evidence, keep], properties: { id: { type: string }, what: { type: string }, screen: { type: string, description: 'The screen that goes as a whole. Empty when only a part goes, absent when it was read before Unfold asked for this.' }, point: { type: string, description: 'The screen, hidden work or step a person left out with this. Absent when it was set aside while reading.' }, why: { type: string }, instead: { type: string, description: 'What the first version does do on this point. Absent when the material does not say.' }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }, keep: { type: boolean } } } }
     RefinementHeard:
       type: object
       description: 'What the client said about time and money. The amounts are what the client named, for `worth` per year, and null when they named none.'
@@ -12560,6 +12678,7 @@ components:
         sameAs: { type: string, description: 'The first refinement of the same material, when this one was made to compare models.' }
         client: { type: string }
         language: { type: string }
+        combed: { type: string, enum: [all, part], description: 'How far the prototype was gone through for steps that no Story holds. Absent when nobody did.' }
         joined: { type: boolean, description: 'Whether the Stories were read together for data that one counts on and none fills in.' }
         compared: { type: boolean, description: 'False until the written Stories were read together for their size, the order they can be built in and what clashes. It is absent for Stories from before that was done.' }
         clashes:
@@ -12584,7 +12703,7 @@ components:
         stage: { type: string, enum: [material, questions, stories] }
         work: { anyOf: [{ type: object, required: [kind, startedAt, done, of, step, latest, storyId], properties: { kind: { type: string, enum: [read, write, revise, wish] }, startedAt: { type: string }, done: { type: integer }, of: { type: integer }, step: { type: string }, latest: { type: string }, storyId: { type: string }, restarts: { type: integer }, trail: { type: array, items: { type: string } }, waiting: { type: object, description: 'Every question waits because the model does not answer: why, and when the first is asked again.', required: [code, until], properties: { code: { type: string }, until: { type: string } } } } }, { type: 'null' }] }
         failure: { anyOf: [{ type: object, required: [kind, code, message, at], properties: { kind: { type: string }, code: { type: string }, message: { type: string }, at: { type: string }, kept: { type: integer, description: 'How many parts a reading that stopped had read. Reading again starts with the rest.' } } }, { type: 'null' }] }
-        materials: { type: array, items: { type: object, required: [path, origin, kind, mediaType, bytes, sha256, addedBy, addedAt], properties: { path: { type: string }, origin: { type: string, enum: [prototype, context] }, kind: { type: string, enum: [text, picture, pdf] }, mediaType: { type: string }, bytes: { type: integer }, sha256: { type: string }, addedBy: { type: string }, addedAt: { type: string } } } }
+        materials: { type: array, items: { type: object, required: [path, origin, kind, mediaType, bytes, sha256, addedBy, addedAt], properties: { path: { type: string }, origin: { type: string, enum: [prototype, context] }, kind: { type: string, enum: [text, picture, pdf] }, mediaType: { type: string }, bytes: { type: integer }, sha256: { type: string }, addedBy: { type: string }, addedAt: { type: string }, source: { type: object, description: 'Where a file from the knowledge source stands there. `partial` says that only the first part of a long text was taken. The text is removed after `until`; `ended` says that this happened.', required: [name, id, client, clientName, title, kind, url, at, until], properties: { name: { type: string }, id: { type: string }, client: { type: string }, clientName: { type: string }, title: { type: string }, kind: { type: string }, url: { type: string }, at: { type: string }, until: { type: string }, partial: { type: boolean }, ended: { type: boolean } } } } } }
         skipped: { type: array, items: { type: object, required: [path, why], properties: { path: { type: string }, why: { type: string } } } }
         unread: { type: array, items: { type: object, required: [path, why], properties: { path: { type: string }, why: { type: string } } } }
         facts: { type: array, items: { type: object, required: [id, says, kind, evidence], properties: { id: { type: string }, says: { type: string }, kind: { type: string, enum: [decided, wish, later, fact] }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } } } } }
@@ -12622,11 +12741,20 @@ components:
         at: { type: string }
     RefinementReader:
       type: object
-      description: 'A model a person can choose to read with, and where the material goes then.'
+      description: 'A model a person can choose to read with, and where the material goes then. Beside one refinement, `took` says how long it took before to read or write about as much.'
       required: [name, goesTo]
       properties:
         name: { type: string }
         goesTo: { type: string }
+        took: { type: object, properties: { read: { $ref: '#/components/schemas/RefinementTook' }, write: { $ref: '#/components/schemas/RefinementTook' } } }
+    RefinementTook:
+      type: object
+      description: 'How many seconds the last whole readings or writings of about as much took, at most three of them: the shortest, the longest and how many there were.'
+      required: [least, most, times]
+      properties:
+        least: { type: integer, minimum: 0 }
+        most: { type: integer, minimum: 0 }
+        times: { type: integer, minimum: 1, maximum: 3 }
     RefinementRun:
       type: object
       description: 'One of several refinements of the same material, as the comparison shows it.'
@@ -12670,7 +12798,7 @@ components:
     StorySheet:
       type: object
       description: 'The approved Stories in build order. A `tentative` Story waits for an answer that may change what is built.'
-      required: [refinement, essence, epics, stories, questions, heard, waiting, wishes]
+      required: [refinement, essence, epics, stories, questions, heard, waiting, wishes, leftOut, missing, unplaced]
       properties:
         refinement: { type: object, required: [id, name, client, language, projectId, updatedAt], properties: { id: { type: string }, name: { type: string }, client: { type: string }, language: { type: string }, projectId: { type: string }, updatedAt: { type: string } } }
         essence: { anyOf: [{ $ref: '#/components/schemas/RefinementEssence' }, { type: 'null' }] }
@@ -12679,6 +12807,9 @@ components:
         questions: { type: array, items: { $ref: '#/components/schemas/RefinementQuestion' } }
         heard: { type: array, items: { $ref: '#/components/schemas/RefinementHeard' } }
         waiting: { type: integer }
+        leftOut: { type: array, description: 'The Stories that a person or an answer left out. `why` is what that answer says, or empty.', items: { type: object, required: [id, title, kind, worth, covers, assumes, epic, why], properties: { id: { type: string }, title: { type: string }, kind: { type: string }, worth: { type: string }, covers: { type: array, items: { type: string } }, assumes: { type: array, items: { type: string } }, epic: { type: object, required: [id, title, outcome], properties: { id: { type: string }, title: { type: string }, outcome: { type: string } } }, why: { type: string } } } }
+        missing: { type: array, description: 'What of the prototype is in no Story while nobody left it out.', items: { type: object, required: [id, what], properties: { id: { type: string }, what: { type: string } } } }
+        unplaced: { type: array, description: 'The questions that no Story goes by while nobody looked whether one is missing.', items: { type: string } }
         wishes: { type: array, description: 'Worked out and not in the scope.', items: { type: object, required: [id, title, state, why, epic, stories, changes], properties: { id: { type: string }, title: { type: string }, state: { type: string, enum: [open, later] }, why: { type: string, description: 'Why it was set aside, or empty.' }, epic: { type: object, required: [id, title, outcome], properties: { id: { type: string }, title: { type: string }, outcome: { type: string } } }, stories: { type: array, items: { allOf: [{ $ref: '#/components/schemas/RefinementStory' }, { type: object, required: [tentative, openQuestions], properties: { tentative: { type: boolean }, openQuestions: { type: array, items: { type: string } } } }] } }, changes: { type: array, items: { type: object, required: [storyId, check], properties: { storyId: { type: string }, check: { type: string } } } } } } }
     EstimateView:
       type: object
@@ -12719,7 +12850,7 @@ components:
             open: { type: array, items: { type: object } }
             assumed: { type: array, items: { type: object } }
             excludes: { type: array, items: { type: string } }
-            attention: { type: array, items: { type: object, required: [code], properties: { code: { enum: [answer_changed, approve_again, stories_waiting, every_story_open, mostly_groundwork, hours_not_confirmed, hours_outdated, criteria_disagree, cut_finer, over_budget, after_deadline, earlier_date, outside_system, needs_dropped_story] } } } }
+            attention: { type: array, items: { type: object, required: [code], properties: { code: { enum: [answer_changed, approve_again, stories_waiting, in_no_story, answer_in_no_story, proposals_open, every_story_open, mostly_groundwork, hours_not_confirmed, hours_outdated, criteria_disagree, cut_finer, over_budget, after_deadline, earlier_date, outside_system, needs_dropped_story] } } } }
     ProjectOutcome:
       type: object
       required: [project, links, problem]

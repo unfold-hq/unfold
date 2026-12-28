@@ -1,28 +1,35 @@
 import { state, onForget, disconnect } from '../core/state.js';
 import { api, unauthorized, uploadRefusal } from '../core/api.js';
-import { $, clearTyped, download, escape, notify, renderHtml } from '../core/dom.js';
+import { $, clearTyped, download, escape, notify, renderHtml, updateHtml } from '../core/dom.js';
 import { button, callout, skeleton } from '../core/ui.js';
 import { live } from '../core/live.js';
 import { plural } from '../core/format.js';
-import { clientQuestions, epicForm, epicsOpen, exportForm, failureNote, fileSheet, isWasteFolder, materialPage, openedStory, packFiles, questionsPage, readyStories, refineList, stepLinks, steps, storiesCsv, storiesMarkdown, storiesPage, storyBrief, storyForm, storyInput, updatedText, workNote } from '../core/refine.js';
+import { apartFromProgress, clientQuestions, epicForm, epicsOpen, exportForm, failureNote, fileSheet, isWasteFolder, materialPage, openedStory, packFiles, questionsPage, readyStories, refineList, stepLinks, steps, storiesCsv, storiesMarkdown, storiesPage, storyBrief, storyForm, storyInput, tabName, updatedText, workNote } from '../core/refine.js';
 import { wishNow } from '../core/refine-wishes.js';
 import { comparePage } from '../core/refine-compare.js';
 import { contractSheet, opensWithoutText } from '../core/refine-contract.js';
 import { estimatePage, settledStory, typedNumber } from '../core/refine-estimate.js';
 import { inAmount } from '../core/refine-scope.js';
+import { doneOffer } from '../core/push-offer.js';
 import { offerText, scopeText } from '../core/refine-proposal.js';
+import { returnedToProject } from '../core/project-draft.js';
 import { ticketsPage } from '../core/refine-tickets.js';
 import { noTickets, ticketsStep } from './refine-tickets.js';
-import { shell } from '../shell.js';
+import { noKnowledge } from '../core/refine-knowledge.js';
+import { knowledgeStep } from './refine-knowledge.js';
+import { nameTab, shell } from '../shell.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { canStartWork, startWorkFrom } from './start-work.js';
 import { confirmAction, fieldError } from './dialogs.js';
+import { followHere, pushSupported } from './notifications.js';
 
 const workingPace = 1500;
+const awayPace = 10000;
 const restingPace = 20000;
+const tellingPace = 60000;
 const looseFiles = 12;
 const uploadLimit = 40 * 1024 * 1024;
-const empty = () => ({ id: '', step: '', refinements: null, projects: null, reads: true, readers: [], runs: [], reader: '', amounts: {}, refinement: null, mayEdit: false, error: '', sending: '', filter: 'all', open: new Set(), amount: null, amountError: '', side: 'agency', editing: null, contracting: false, contractNews: '', read: 0, tickets: noTickets(), story: '', wish: '', asked: '' });
+const empty = () => ({ id: '', step: '', refinements: null, projects: null, reads: true, readers: [], runs: [], reader: '', amounts: {}, refinement: null, mayEdit: false, error: '', sending: '', filter: 'all', open: new Set(), amount: null, amountError: '', side: 'agency', editing: null, contracting: false, contractNews: '', read: 0, tickets: noTickets(), knowledge: noKnowledge(), story: '', wish: '', asked: '', ended: '', news: '', followed: false, notices: null, learnedAt: 0, telling: '' });
 const view = empty();
 onForget(() => Object.assign(view, empty(), { read: view.read + 1 }));
 
@@ -30,6 +37,7 @@ const address = (id, rest = '') => `/api/refinements/${encodeURIComponent(id)}${
 const post = (path, body = {}) => api(path, { method: 'POST', body: JSON.stringify(body) });
 const patch = (path, body) => api(path, { method: 'PATCH', body: JSON.stringify(body) });
 const visible = id => state.view === 'refine' && view.id === id;
+const away = () => document.visibilityState === 'hidden';
 const viewer = () => state.bootstrap?.user?.role === 'viewer';
 const fileName = suffix => `${view.refinement.name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'stories'}-stories.${suffix}`;
 
@@ -50,20 +58,20 @@ function renderDetail() {
   }
   const note = refinement.example ? '<p class="meta">Example. The model was never called for it.</p>' : '';
   const remove = mayEdit && currentStep() === 'material' ? button({ label: 'Remove', variant: 'danger-ghost', action: 'refine-remove' }) : '';
-  renderHtml(shell(`<div class="refine">${note}${stepLinks(refinement, currentStep(), view.runs)}<div id="refine-work">${workNote(refinement, mayEdit)}</div>${failureNote(refinement, mayEdit)}${pages[currentStep()](model())}</div>`, { title: refinement.name, subtitle: [refinement.client, updatedText(refinement)].filter(Boolean).join(' · '), actions: remove, ...page }), { keepTyped: true });
+  renderHtml(shell(`<div class="refine">${note}${stepLinks(refinement, currentStep(), view.runs)}<div id="refine-work">${workNote(view)}</div>${failureNote(refinement, mayEdit)}${pages[currentStep()](model())}</div>`, { title: refinement.name, documentTitle: tabName(refinement, view.ended), subtitle: [refinement.client, updatedText(refinement)].filter(Boolean).join(' · '), actions: remove, ...page }), { keepTyped: true });
   watchAmount();
 }
 
 const tickets = ticketsStep({ page: view, path: address, visible, show: () => { if (view.refinement && currentStep() === 'tickets') renderDetail(); }, take: show });
+const knowledge = knowledgeStep({ page: view, path: address, visible, show: () => { if (view.refinement && currentStep() === 'material') renderDetail(); }, take: show });
 const render = () => view.id ? renderDetail() : renderList();
-const without = refinement => JSON.stringify(refinement && { ...refinement, work: refinement.work && { ...refinement.work, done: 0, latest: '', step: '', of: 0, waiting: null }, updatedAt: '', use: null });
 
 function show(refinement) {
   if (!visible(refinement.id)) return;
   const before = view.refinement;
   view.refinement = refinement;
   const note = $('#refine-work');
-  if (note && before && without(before) === without(refinement)) { if (refinement.work) note.innerHTML = workNote(refinement, view.mayEdit); const now = refinement.work && $('#refine-wish-now'); if (now) now.innerHTML = wishNow(refinement); return; }
+  if (note && before && apartFromProgress(before) === apartFromProgress(refinement)) { if (refinement.work) drawWork(); return; }
   renderDetail();
 }
 
@@ -76,9 +84,10 @@ async function load() {
     if (read !== view.read) return;
     Object.assign(view, answer);
   } catch (error) { if (error.status === 401 || read !== view.read) return; Object.assign(view, { error: error.message, refinement: null, refinements: null }); }
-  if (visible(id)) render();
+  if (visible(id)) { render(); sawTheEnd(); void learnTelling(); }
   live.wake();
   if (id && view.refinement && showsAmount()) await loadAmount();
+  if (id && view.refinement && currentStep() === 'material') void knowledge.open();
   if (id && view.refinement && view.step === 'tickets' && !view.tickets.busy) await tickets.open();
   if (id && view.refinement && view.story) openStory();
   if (id && view.step === 'compare') await loadAmounts();
@@ -107,10 +116,10 @@ let amountObserver = null;
 /** Shows the line with the amount only while the amount itself is out of view above it. */
 function watchAmount() {
   amountObserver?.disconnect();
-  const figures = $('.estimate-figures'), bar = $('.estimate-bar');
-  if (!figures || !bar || typeof IntersectionObserver !== 'function') return;
+  const figure = $('.estimate-amount'), bar = $('.estimate-bar');
+  if (!figure || !bar || typeof IntersectionObserver !== 'function') return;
   amountObserver = new IntersectionObserver(([{ isIntersecting }]) => { view.barShown = !isIntersecting; bar.toggleAttribute('data-covered', isIntersecting); }, { rootMargin: '-48px 0px 0px 0px' });
-  amountObserver.observe(figures);
+  amountObserver.observe(figure);
 }
 
 /** Whether the page shows an amount: the estimate itself, or what a wish adds beside its Stories. */
@@ -136,13 +145,16 @@ async function refresh() {
   const answer = await api(id ? address(id) : '/api/refinements');
   if (!visible(id) || view.sending) return false;
   if (id) {
-    const { work } = view.refinement ?? {}, moved = without(view.refinement) !== without(answer.refinement);
+    const { work } = view.refinement ?? {}, moved = apartFromProgress(view.refinement) !== apartFromProgress(answer.refinement), { failure } = answer.refinement, ended = work && !answer.refinement.work;
     const others = JSON.stringify(view.runs) !== JSON.stringify(answer.runs);
-    Object.assign(view, { mayEdit: answer.mayEdit, reads: answer.reads, readers: answer.readers, runs: answer.runs });
+    Object.assign(view, { mayEdit: answer.mayEdit, reads: answer.reads, readers: answer.readers, runs: answer.runs, followed: answer.followed });
+    if (ended && away()) view.ended = failure ? 'Stopped' : 'Ready';
     show(answer.refinement);
+    sawTheEnd();
+    void learnTelling();
     if (moved && !answer.refinement.work && showsAmount()) await loadAmount();
     if (others && currentStep() === 'compare') { renderDetail(); await loadAmounts(); }
-    if (work && !answer.refinement.work && !answer.refinement.failure) arrive(work);
+    if (ended && !failure) arrive(work);
     return;
   }
   const changed = JSON.stringify(answer.refinements) !== JSON.stringify(view.refinements);
@@ -155,11 +167,62 @@ const wishNews = wish => wish.question ? 'There is one question first.' : wish.a
 function arrive({ kind, storyId }) {
   const [step, message] = arrivals[kind];
   const wish = kind === 'wish' && view.refinement.wishes.find(({ id }) => id === storyId);
-  notify(wish ? wishNews(wish) : message);
+  const news = wish ? wishNews(wish) : message;
+  if (away()) view.news = news; else notify(news);
   if (wish && view.asked === wish.id && ['stories', 'estimate'].includes(currentStep())) $(`#${wish.id}`)?.scrollIntoView({ block: 'start' });
   view.asked = '';
   if (step && currentStep() !== step) location.hash = `refine/${view.id}/${step}`;
 }
+
+/** Lets Unfold know that the person sees how what they started ended, so that it does not tell them again. */
+function sawTheEnd() {
+  if (away() || !view.followed || !view.refinement || view.refinement.work) return;
+  view.followed = false;
+  post(address(view.id, '/seen')).catch(() => {});
+}
+
+/** Draws what the model does now, and nothing else of the page. */
+function drawWork() {
+  const note = $('#refine-work'), wish = view.refinement?.work && $('#refine-wish-now');
+  if (note && view.refinement) updateHtml(note, workNote(view));
+  if (wish) updateHtml(wish, wishNow(view.refinement));
+}
+
+const decidedHere = () => ['asking', 'refused'].includes(view.telling);
+
+/** Finds out how whoever waits for the model hears that it is done, and once a minute whether messages to them still arrive. */
+async function learnTelling() {
+  if (!view.followed || !view.refinement?.work || decidedHere() || Date.now() - view.learnedAt < tellingPace) return;
+  const { id } = view;
+  view.learnedAt = Date.now();
+  const notices = await api('/api/me/notifications').catch(() => null);
+  if (!notices || decidedHere()) return;
+  Object.assign(view, { notices, telling: doneOffer({ data: notices, pushReady: pushSupported(), permission: globalThis.Notification?.permission }) ?? '' });
+  if (visible(id)) drawWork();
+}
+
+async function tellMe() {
+  view.telling = 'asking';
+  drawWork();
+  try {
+    view.telling = await followHere(view.notices) ? 'told' : 'refused';
+    if (view.telling !== 'told') return;
+    await post('/api/me/notifications/test');
+    notify('A test message is on its way, so you know that it works.');
+  } catch (error) { if (view.telling === 'asking') view.telling = 'push'; throw error; }
+  finally { drawWork(); }
+}
+
+/** Says what the model finished while the person looked at something else, and takes that off the tab again. */
+function comeBack() {
+  if (state.view === 'refine') sawTheEnd();
+  if (away() || state.view !== 'refine' || !view.ended) return;
+  const { news } = view;
+  Object.assign(view, { ended: '', news: '' });
+  nameTab(tabName(view.refinement ?? { name: 'Refine' }));
+  if (news) notify(news);
+}
+globalThis.document?.addEventListener('visibilitychange', comeBack);
 
 function openStory() {
   const { story: id, refinement } = view;
@@ -174,8 +237,10 @@ function openStory() {
 
 async function enter({ id = '', step = '', story = '' } = {}) {
   disconnect(); state.session = null; state.view = 'refine';
+  returnedToProject();
   const same = id && id === view.id && view.refinement;
-  if (!same) Object.assign(view, { id, refinement: null, error: '', filter: 'all', open: new Set(), amount: null, was: null, barShown: false, amountError: '', side: 'agency', runs: [], reader: '', amounts: {}, tickets: noTickets() });
+  if (!same) Object.assign(view, { id, refinement: null, error: '', filter: 'all', open: new Set(), amount: null, was: null, barShown: false, amountError: '', side: 'agency', runs: [], reader: '', amounts: {}, tickets: noTickets(), knowledge: noKnowledge(), ended: '', news: '', followed: false, telling: '' });
+  Object.assign(view, { learnedAt: 0, ...(view.telling === 'refused' ? { telling: '' } : {}) });
   view.step = step;
   view.story = story;
   render();
@@ -412,7 +477,7 @@ function editStory({ dataset: { id } }) {
   sheet(storyForm(view.refinement, story));
   view.editing = story;
 }
-const addStory = ({ dataset: { epic, covers } }) => sheet(storyForm(view.refinement, null, epic ?? view.refinement.epics[0]?.id, covers ? [covers] : []));
+const addStory = ({ dataset: { epic, covers, answer } }) => sheet(storyForm(view.refinement, null, epic ?? view.refinement.epics[0]?.id, covers ? [covers] : [], answer ? [answer] : []));
 function editEpic({ dataset: { id } }) {
   const epic = view.refinement.epics.find(entry => entry.id === id);
   sheet(epicForm(epic));
@@ -420,7 +485,7 @@ function editEpic({ dataset: { id } }) {
 }
 
 async function saveSheet(form, request) {
-  try { await change(request); form.closest('dialog')?.close(); }
+  try { await changeWithAmount(request); form.closest('dialog')?.close(); }
   catch (error) { const failure = $('#refine-form-failure'); if (failure) failure.innerHTML = callout({ tone: 'danger', title: 'Not saved', body: `<p>${escape(error.message)}</p>` }); }
 }
 async function saveStory(_, form) {
@@ -451,12 +516,13 @@ function startStory({ dataset: { id } }) {
 }
 
 async function openFile({ dataset: { path, quote = '' } }) {
-  const dialog = openPloegDialog(fileSheet({ path, quote }));
+  const source = view.refinement.materials.find(material => material.path === path)?.source;
+  const dialog = openPloegDialog(fileSheet({ path, quote, source }));
   dialog.classList.add('sheet-dialog', 'refine-file-dialog');
   dialog.addEventListener('close', () => dialog.classList.remove('refine-file-dialog'), { once: true });
   const answer = await api(address(view.id, `/files?${new URLSearchParams({ name: path })}`)).catch(error => ({ error: error.message }));
   if (!dialog.open) return;
-  dialog.innerHTML = fileSheet({ path, quote, ...answer });
+  dialog.innerHTML = fileSheet({ path, quote, source, ...answer });
   $('#refine-mark')?.scrollIntoView({ block: 'center' });
 }
 
@@ -497,6 +563,12 @@ const weigh = async input => {
   takeAmount(amount);
   renderDetail();
 };
+/** Lays the client's deadline beside the time from this start, and goes to what comes out of it. */
+async function tryStart({ deadlineOn, startOn }) {
+  await weigh({ deadlineOn, startOn });
+  $('.estimate-total')?.scrollIntoView({ block: 'start' });
+  $('#estimate-verdict')?.focus({ preventScroll: true });
+}
 const approvedStories = () => view.refinement.stories.filter(inAmount);
 const approveAgain = () => decide(view.amount.estimate.attention.find(entry => entry.code === 'approve_again').storyIds.filter(id => view.refinement.stories.find(story => story.id === id)?.acceptance.length), 'approved');
 function flip(ids) {
@@ -593,7 +665,8 @@ async function setRules(input) {
   input.value = '';
 }
 
-live.register('refine', { interval: () => view.refinement?.work || view.refinements?.some(entry => entry.working) || (view.id && view.runs.some(run => run.working)) ? workingPace : restingPace, refresh });
+const working = () => view.refinement?.work || view.refinements?.some(entry => entry.working) || (view.id && view.runs.some(run => run.working));
+live.register('refine', { interval: () => !working() ? restingPace : away() ? awayPace : workingPace, hidden: () => Boolean(view.refinement?.work), refresh });
 
 /**
  * Refine (`#refine`, `#refine/<id>` and `#refine/<id>/<step>`): a prototype and what was said about it become an
@@ -605,18 +678,22 @@ export default {
   enter,
   render,
   actions: {
+    ...knowledge.actions,
     'refine-reload': load,
     'refine-read': read,
     'refine-other': readWithOther,
     'refine-write': write,
     'refine-again': again,
     'refine-stop': () => change(post(address(view.id, '/stop'))),
+    'refine-tell': tellMe,
+    'refine-tell-settings': () => { location.hash = '#settings/notifications'; },
     'refine-settle': settle,
     'refine-change-answer': changeAnswer,
-    'refine-assume': ({ dataset: { light } }) => change(post(address(view.id, '/assume'), light ? { weight: 'normal' } : {})),
+    'refine-assume': ({ dataset: { light } }) => changeWithAmount(post(address(view.id, '/assume'), light ? { weight: 'normal' } : {})),
+    'refine-checked': ({ dataset: { id } }) => changeWithAmount(post(address(view.id, `/questions/${id}`), { checked: true })),
     'refine-epics': foldEpics,
     'refine-go': goTo,
-    'refine-keep': ({ dataset: { id, keep } }) => change(post(address(view.id, `/aside/${id}`), { keep: Boolean(keep) })),
+    'refine-keep': ({ dataset: { id, keep } }) => changeWithAmount(post(address(view.id, `/aside/${id}`), { keep: Boolean(keep) })),
     'refine-wish-aside': ({ dataset: { id } }) => workOutWish('/wishes', { asideId: id }),
     'refine-wish-open': openWish,
     'refine-wish-again': ({ dataset: { id } }) => workOutWish(`/wishes/${id}/answer`, {}),
@@ -647,9 +724,9 @@ export default {
     'estimate-story': flipStory,
     'estimate-core': onlyCore,
     'estimate-all': () => weigh({ dropped: [] }),
-    'estimate-side': () => { view.side = view.side === 'client' ? 'agency' : 'client'; renderDetail(); },
+    'estimate-side': () => { view.side = view.side === 'client' ? 'agency' : 'client'; renderDetail(); scrollTo(0, 0); },
     'estimate-as': ({ dataset: { as } }) => weigh({ offerAs: as }),
-    'estimate-take': ({ dataset: { field, value } }) => weigh({ [field]: field === 'deadlineOn' ? value : Number(value) }),
+    'estimate-take': ({ dataset: { field, value } }) => weigh({ [field]: field.endsWith('On') ? value : Number(value) }),
     'estimate-copy': copyOffer,
     'estimate-print': printOffer,
     'contract-show': showContract,
@@ -662,6 +739,6 @@ export default {
     'refine-download': save,
     ...tickets.actions,
   },
-  changes: { ...tickets.changes, '#refine-files': picked, '#refine-folder': picked, '[name="refine-reader"]': input => { view.reader = input.value; renderDetail(); }, '[data-form="refine-details"] :is(input, select, textarea)': keepDetail, '[data-form="estimate-terms"] :is(input, textarea)': keepTerm, '#estimate-rules': setRules, '#contract-start': input => keepDate('startOn', input) },
-  forms: { 'contract-place': ({ name, address: opens }) => setPlace({ name, address: opens }), 'estimate-terms': () => {}, 'estimate-hours': giveHours, 'estimate-settle-story': settleStory, 'refine-details': () => {}, 'refine-note': addNote, 'refine-answer': ownAnswer, 'refine-wish': askWish, 'refine-wish-answer': answerWish, 'refine-remark': remark, 'refine-story': saveStory, 'refine-epic': saveEpic },
+  changes: { ...tickets.changes, ...knowledge.changes, '#refine-files': picked, '#refine-folder': picked, '[name="refine-reader"]': input => { view.reader = input.value; renderDetail(); }, '[data-form="refine-details"] :is(input, select, textarea)': keepDetail, '[data-form="estimate-terms"] :is(input, textarea)': keepTerm, '#estimate-rules': setRules, '#contract-start': input => keepDate('startOn', input) },
+  forms: { ...knowledge.forms, 'contract-place': ({ name, address: opens }) => setPlace({ name, address: opens }), 'estimate-terms': () => {}, 'estimate-hours': giveHours, 'estimate-start': tryStart, 'estimate-settle-story': settleStory, 'refine-details': () => {}, 'refine-note': addNote, 'refine-answer': ownAnswer, 'refine-wish': askWish, 'refine-wish-answer': answerWish, 'refine-remark': remark, 'refine-story': saveStory, 'refine-epic': saveEpic },
 };

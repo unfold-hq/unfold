@@ -30,11 +30,19 @@ test('connecting a tool brings a person back to the project they left, for an ho
 test('a person who links their account from a Work Item comes back to it', () => {
   leaveProject('work/42?lane=awaiting_review');
   assert.equal(projectToReturnTo(), 'work/42?lane=awaiting_review');
-  assert.deepEqual(projectBackLink('Linked accounts').breadcrumbs.map(step => step.label), ['Work', 'Your Work Item', 'Linked accounts']);
+  assert.deepEqual(projectBackLink('Your GitLab account').breadcrumbs.map(step => step.label), ['Work', 'Your Work Item', 'Your GitLab account']);
   returnedToProject();
 });
 
-test('only a project or a Work Item is a place to go back to', () => {
+test('a person who links their tracker to make tickets comes back to their stories', () => {
+  leaveProject('refine/rf-0123456789ab/tickets');
+  assert.deepEqual(projectBackLink('Your ClickUp account').breadcrumbs.map(step => step.label), ['Refine', 'Your stories', 'Your ClickUp account']);
+  assert.equal(backToProject(), true);
+  assert.equal(globalThis.location.hash, 'refine/rf-0123456789ab/tickets');
+  returnedToProject();
+});
+
+test('only a project, a Work Item or a Refinement is a place to go back to', () => {
   leaveProject('https://elsewhere.example/');
   assert.equal(projectToReturnTo(), '');
 });

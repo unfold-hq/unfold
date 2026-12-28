@@ -29,7 +29,7 @@ test('Settings shows three sections, and the pages of the section a person is in
   const own = nav('preferences', colleague);
   assert.match(own.markup, /<nav class="app-subnav" aria-label="Settings">/);
   assert.deepEqual(own.sections, [['You', 'settings/preferences'], ['Connections', 'settings/connections'], ['Environment', 'settings/environment']], 'a section with one page carries that page’s name');
-  assert.deepEqual(own.pages, ['Preferences', 'Notifications', 'Linked accounts', 'Signed-in editors', 'Agent sessions', 'Your usage', 'Labs']);
+  assert.deepEqual(own.pages, ['Preferences', 'Notifications', 'Agent sessions', 'Your usage', 'Labs']);
   assert.match(own.markup, /href="#settings\/preferences" aria-current="true">You</);
   assert.match(own.markup, /href="#settings\/preferences" aria-current="page">Preferences</);
   assert.deepEqual(nav('system', colleague).pages, [], 'one page needs no second row');
@@ -42,7 +42,7 @@ test('Settings shows three sections, and the pages of the section a person is in
 
 test('a page that opens from another page keeps that section marked', () => {
   const current = view => settingsNavMarkup(view, { admin: true }).match(/aria-current="true">([^<]+)</)?.[1];
-  assert.deepEqual(['connect-clickup', 'connect-forge', 'task-setup'].map(current), Array(3).fill('Connections'));
+  assert.deepEqual(['connect-clickup', 'connect-forge', 'task-setup', 'account', 'editors', 'editor-sign-in', 'claude-code'].map(current), Array(7).fill('Connections'));
   assert.deepEqual(['card-identity', 'designer'].map(current), Array(2).fill('You'));
 });
 

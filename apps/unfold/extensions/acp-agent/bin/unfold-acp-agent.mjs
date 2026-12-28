@@ -37,7 +37,7 @@ if (command === 'login') {
 
 if (command === 'logout') {
   await storeCredential(url, null);
-  process.stderr.write('Forgot the editor credential on this machine. Sign it out in Unfold too, under Settings › Signed-in editors.\n');
+  process.stderr.write('Forgot the editor credential on this machine. Sign it out in Unfold too, under Settings › Connections.\n');
   process.exit(0);
 }
 

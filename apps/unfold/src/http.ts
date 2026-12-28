@@ -37,6 +37,7 @@ import { fileURLToPath } from 'node:url';
 import { ConnectionWatch, holdingBack, type BrokenConnection } from './broken-connections.ts';
 import { StatusBoard, gatewayProbe, ploegProbeFailure } from './status.ts';
 import { personProof, type PersonProofStatus } from './person-proof.ts';
+import { PersonTokens, rememberSignIn } from './person-tokens.ts';
 import { PloegAttribution } from './ploeg-attribution.ts';
 import { offeredKinds } from './connect-kinds.ts';
 import { teamsGiven } from './ploeg-teams.ts';
@@ -110,6 +111,7 @@ import { BoardDesk, boardRoute, isBoardRoute } from './refinement/board.ts';
 import { EstimateDesk } from './estimate/desk.ts';
 import { estimateRoute, finishedWorkLimit, isEstimateRoute, isEstimateRulesRoute } from './estimate/routes.ts';
 import { EstimateStore } from './estimate/store.ts';
+import { isKnowledgeRoute, KnowledgeDesk, knowledgeRoute } from './refinement/knowledge.ts';
 import { RefinementDesk } from './refinement/desk.ts';
 import { StructuredModel } from './refinement/model.ts';
 import { isRefinementRoute, refinementRoute } from './refinement/routes.ts';
@@ -380,7 +382,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const cards = config.ploeg && !config.ploeg.demo ? new CardService(ploeg, new CardStore(store.db), { settings: config.cards?.rules ?? {}, publish: config.cards?.publishPullRequestComment === true }) : undefined;
   if (cards) ploeg.useCards(cards);
   const attribution = new PloegAttribution(Date.now, { personTokensConfigured: Boolean(config.ploeg?.personTokens) });
-  const proof = personProof(config, store, oidc?.configured() ? refreshToken => oidc.refresh(refreshToken) : undefined, attribution);
+  const renewSignIn = oidc?.configured() ? (refreshToken: string) => oidc.refresh(refreshToken) : undefined;
+  const proof = personProof(config, store, renewSignIn, attribution);
   ploeg.usePersonProof(proof, attribution);
   engine.usePersonProof(proof, attribution);
   agentHost?.usePersonProof(proof, attribution);
@@ -407,11 +410,12 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const projectDesk = new ProjectDesk({ projects: trackerConnections.projects, reach: { enforced: config.tenancy?.enforce === true, reachedTenants: user => trackerConnections.reachedTenants(user) }, tenants, ploeg, release: (user, project) => trackerConnections.repositories.revoke(user, project), arrivals: (user, project) => listWork.record(user, project), permissions: (user, project) => config.mcp && config.auth.oidc ? startPermissionDesk.shown(user, project) : null, audience: (user, tenant, teams) => notifications.workAudience(user, teams.map(team => person => ploeg.allows(person, team) && trackerConnections.reachedTenants(person).includes(tenant))) });
   const refinementStore = new RefinementStore(store.db);
   const refinements = new RefinementDesk({
-    store: refinementStore, secrets: knownSecrets(config), readers: (config.refiner ? [config.refiner, ...config.refiner.others ?? []] : []).map(settings => ({ name: settings.name ?? settings.model, goesTo: settings.goesTo ?? '', readChars: settings.readChars, parallel: settings.parallel, model: new StructuredModel(settings), ...(settings.checker ? { checker: new StructuredModel(settings.checker) } : {}) })),
+    store: refinementStore, secrets: knownSecrets(config), readers: (config.refiner ? [config.refiner, ...config.refiner.others ?? []] : []).map(settings => ({ name: settings.name ?? settings.model, goesTo: settings.goesTo ?? '', knowledge: config.knowledge?.readers.includes(settings.name ?? settings.model) ?? false, readChars: settings.readChars, parallel: settings.parallel, model: new StructuredModel(settings), ...(settings.checker ? { checker: new StructuredModel(settings.checker) } : {}) })),
     reach: { reachedTenants: user => trackerConnections.reachedTenants(user), mayEdit: (user, tenant) => projectDesk.mayEdit(user, tenant), project: (user, id) => { const project = projectDesk.held(user, id); return { tenant: project.tenant, name: project.name, text: projectText(project) }; }, projectText: id => { const project = trackerConnections.projects.project(id); return project ? projectText(project) : ''; } },
   });
   const estimates = new EstimateDesk({ store: new EstimateStore(store.db), refinements, reach: { reachedTenants: user => trackerConnections.reachedTenants(user), mayEdit: (user, tenant) => projectDesk.mayEdit(user, tenant) } });
   const boards = new BoardDesk({ config, links, refinements, estimates });
+  const knowledge = new KnowledgeDesk({ settings: config.knowledge, tokens: config.knowledge && config.auth.oidc ? new PersonTokens(config.knowledge.personTokens, store, { refresh: renewSignIn, sameSubject: false, event: 'knowledge_sign_in.degraded' }) : undefined, refinements });
   const startPermissions = new StartPermissions(store.db);
   /** An Action Record with the name of the person or project it was about: today's name where `user` may know it, otherwise the name recorded with the action. */
   const withTargetName = (user: User, record: ActionRecord): ActionRecord & { target: (ActionTarget & { name?: string }) | null } => {
@@ -549,7 +553,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const lookFirst = new LookFirstService({ detail: (user, id) => ploeg.detail(user, id), personNotes: detail => ploeg.personNotes(detail), workItemFacts: id => ploeg.workItemFacts(id), factsSince: async (team, since) => (await ploeg.factsPage({ team, since, limit: 25 })).facts, waitingBeside: (user, detail) => ploeg.waitingBeside(user, detail), course: async (user, id) => courseAlerts.on(await runCourses.course(user, id)) }, { demo: askDemo, repositories: config.cards?.rules?.repositories });
   const wording = new WordingService({ detail: (user, id) => ploeg.detail(user, id), personNotes: detail => ploeg.personNotes(detail), workItemFacts: id => ploeg.workItemFacts(id) }, links, { demo: askDemo, repositories: config.cards?.rules?.repositories });
   const tripwireHits = new TripwireService(store, ploeg, { demo: askDemo, connected: tripwireConnected, decider: decider?.identity ?? null, enabled: async team => await tripwireEnabled(team) || await progressEnabled(team), record: recordWork });
-  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm), audit: audit.changesFor(user), notices: notifications.standing(), backup: backups.news() }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), teams: async user => (await ploeg.teams(user)).map(({ id }) => ({ team: id, reads: person => ploeg.allows(person, id) })), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, priority: async (user, id) => (await ploeg.detail(user, id)).item.priority, ...(config.productEvents === false ? {} : { arrived: noticeArrived }), ...(config.ploeg && !ploeg.isDemo ? { week: weekOf, waiting: waitingOf } : {}), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, preparedStarts, ...(config.ploeg && !ploeg.isDemo ? { ploeg, projects: projectSetup, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
+  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm), audit: audit.changesFor(user), notices: notifications.standing(), backup: backups.news() }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), teams: async user => (await ploeg.teams(user)).map(({ id }) => ({ team: id, reads: person => ploeg.allows(person, id) })), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, priority: async (user, id) => (await ploeg.detail(user, id)).item.priority, ...(config.productEvents === false ? {} : { arrived: noticeArrived }), ...(config.ploeg && !ploeg.isDemo ? { week: weekOf, waiting: waitingOf } : {}), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, preparedStarts, readings: refinements, ...(config.ploeg && !ploeg.isDemo ? { ploeg, projects: projectSetup, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
   const people = new People({
     store, accounts: identityAccounts(store.db), administration: new AccountAdministration(store, { revocation: lifecycle.revocation }), enforced: tenants.enforced,
     singleSignOn: Boolean(config.auth.oidc), sessionHours: config.auth.sessionHours,
@@ -743,7 +747,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const identity = await oidc.complete(url.searchParams.get('code') ?? '', url.searchParams.get('state') ?? '', auth.browserBinding(req), url.searchParams.get('iss') ?? undefined);
           const name = admittedAccount(identity, () => { throw Object.assign(new Error('This account is turned off.'), { code: 'account_disabled' }); });
           const issued = auth.issue({ id: identity.id, name, role: identity.role, memberships: identity.memberships });
-          if (proof && identity.tokens) proof.remember(issued.signIn, identity.id, identity.subject, identity.tokens);
+          if (identity.tokens && (proof || config.knowledge)) rememberSignIn(store, issued.signIn, identity.id, identity.subject, identity.tokens);
           if (identity.editor) auth.claimEditor(identity.editor, issued.user);
           res.writeHead(303, { Location: identity.editor ? `/#editor-sign-in/${encodeURIComponent(identity.editor)}` : '/', 'Set-Cookie': issued.cookie });
         } catch (error) {
@@ -1111,7 +1115,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const provider = sourceLinkProvider(source);
           if (!provider) return source;
           const linked = links ? await links.token(user.id, provider) : undefined;
-          if (!linked) fault(409, 'source_unlinked', `Link ${trackerName(source)} under Linked accounts to use this connection.`);
+          if (!linked) fault(409, 'source_unlinked', `Link ${trackerName(source)} under Settings › Connections to use this connection.`);
           return withLinkedToken(source, linked!);
         };
         if (method === 'GET' && path === '/api/task-sources') return json(res, 200, sanitize(tenants.sources(user).map(source => ({ ...publicTaskSource(source, config.ploeg), needsLink: sourceLinkProvider(source) ?? null }))));
@@ -1164,6 +1168,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         }
         if (isBoardRoute(path)) {
           const answer = await boardRoute(boards, { method, path, query: url.searchParams, user, body: () => body(req), origin: new URL(config.baseUrl || `http://${req.headers.host}`).origin });
+          return json(res, answer.status, sanitize(answer.body));
+        }
+        if (isKnowledgeRoute(path)) {
+          const answer = await knowledgeRoute(knowledge, { method, path, asker: { user, signIn: auth.scope(req) === 'browser' ? auth.signIn(req) : undefined }, body: () => body(req) });
           return json(res, answer.status, sanitize(answer.body));
         }
         if (isEstimateRoute(path)) {

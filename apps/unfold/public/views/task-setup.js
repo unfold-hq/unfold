@@ -128,7 +128,7 @@ export function sourceOrigin(source) {
 
 function providerIntro(provider) {
   if (provider.linked) return `<p class="setup-linked">${icon('check-circle')}<span>Looking through ${escape(provider.label)} as <strong>${escape(provider.login || 'your linked account')}</strong>. You see only what that account sees.</span></p>`;
-  return callout({ tone: 'attention', icon: 'link', title: `Link your ${escape(provider.label)} account first`, body: `<p>Unfold looks through ${escape(provider.label)} with your own account, so you pick by name instead of copying ids. It only reads while you set up.</p>`, actions: button({ label: 'Open Linked accounts', href: '#settings/accounts', variant: 'primary', size: 'sm' }) });
+  return callout({ tone: 'attention', icon: 'link', title: `Link your ${escape(provider.label)} account first`, body: `<p>Unfold looks through ${escape(provider.label)} with your own account, so you pick by name instead of copying ids. It only reads while you set up.</p>`, actions: button({ label: `Link ${provider.label}`, href: `#settings/accounts/${encodeURIComponent(provider.linkProvider)}`, variant: 'primary', size: 'sm' }) });
 }
 
 function pickers(provider) {

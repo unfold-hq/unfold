@@ -4,7 +4,7 @@ import { listed, plural } from './format.js';
 import { markdown } from './markdown.js';
 import { badge, button, callout, disclosure, emptyState, skeleton } from './ui.js';
 import { buildOrdered, directWaits, titled } from './refine-scope.js';
-import { ticketText, ticketTitle } from './refine-text.js';
+import { restsOnKnowledge, ticketText, ticketTitle } from './refine-text.js';
 
 const article = word => (/^[aeiou]/i.test(word) ? 'an' : 'a');
 const select = ({ id, label, hint = '', required = false, options, value, data }) => `<div class="field"><label class="field-label" for="${id}">${escape(label)}${required ? ' <span class="meta">required</span>' : ''}</label><select id="${id}" ${data}>${options.map(option => `<option value="${escape(option.id)}"${option.id === value ? ' selected' : ''}>${escape(option.name)}</option>`).join('')}</select>${hint ? `<p class="field-hint">${escape(hint)}</p>` : ''}</div>`;
@@ -81,7 +81,7 @@ export function ticketsPage({ refinement: numbered, mayEdit, tickets, open }) {
   const provider = tickets.providers.find(entry => entry.provider === tickets.provider) ?? tickets.providers[0];
   if (!provider) return emptyState({ icon: 'link', title: 'No tracker here takes tickets', body: '<p>An administrator can connect ClickUp. Until then you can download the stories and import that file.</p>', actions: button({ label: 'Download the stories', icon: 'download', action: 'refine-export' }) });
   const made = ticketsOf(refinement);
-  if (!provider.linked) return callout({ tone: 'attention', icon: 'link', title: `Link your ${escape(provider.label)} account first`, body: `<p>Unfold makes the tickets with your own account, so it reaches only the ${escape(placeWord(provider))}s you can open yourself.</p>`, actions: button({ label: 'Open Linked accounts', href: '#settings/accounts', variant: 'primary', size: 'sm' }) });
+  if (!provider.linked) return callout({ tone: 'attention', icon: 'link', title: `Link your ${escape(provider.label)} account first`, body: `<p>Unfold makes the tickets with your own account, so it reaches only the ${escape(placeWord(provider))}s you can open yourself.</p>`, actions: button({ label: `Link ${provider.label}`, icon: 'link', action: 'tickets-link', data: { provider: provider.provider }, variant: 'primary', size: 'sm' }) });
   if (!tickets.project) return `<div class="refine-tickets">${picker({ provider, steps: tickets.steps })}</div>`;
   if (!tickets.shape) return skeleton({ rows: 4 });
   const { shape, off, hours, busy, failure, epicInTitle } = tickets;
@@ -95,6 +95,9 @@ export function ticketsPage({ refinement: numbered, mayEdit, tickets, open }) {
   const done = made.size && !left.length && !busy && !failure && !tickets.unlinked ? callout({ tone: 'success', title: `${plural(made.size, 'ticket stands', 'tickets stand')} in ${provider.label}`, body: '<p>A story never gets a second ticket. What changes here afterwards is marked on the story, and the ticket stays as it is.</p>' }) : '';
   const noHours = left.filter(id => !hours[id]).length;
   const hoursNote = noHours ? `<p class="meta">${noHours === left.length ? 'There is no estimate yet, so the tickets get no hours.' : `${plural(noHours, 'ticket gets', 'tickets get')} no hours.`} <a href="#refine/${refinement.id}/estimate">Go to the estimate</a></p>` : '';
+  const known = order.filter(story => left.includes(story.id) && restsOnKnowledge(refinement, story));
+  const sources = [...new Set((refinement.materials ?? []).flatMap(({ source }) => source ? [source.name] : []))];
+  const knownNote = known.length && !busy ? callout({ tone: 'attention', title: `${plural(known.length, 'story rests', 'stories rest')} on ${listed(sources)}`, body: `<p>Titles and quotes from there stay in Unfold. The text of the story itself goes along, so read it first: everyone on the board can see it.</p><ul>${known.map(story => `<li><a href="#refine/${refinement.id}/stories/${escape(story.id)}">${escape(story.title)}</a></li>`).join('')}</ul>` }) : '';
   const example = left.length ? order.find(story => story.id === left[0]) : null;
   const shown = example ? disclosure({ id: 'tickets-example', open: open.has('tickets-example'), summary: 'What the first ticket says', body: `<div class="refine-ticket-text" data-private lang="${escape(refinement.language)}">${markdown(ticketText(refinement, example, `${globalThis.location?.origin ?? ''}/#refine/${refinement.id}/stories/${example.id}`))}</div>` }) : '';
   const rows = `<section class="refine-ticket-part"><h2>${made.size ? 'Tickets' : plural(left.length, 'ticket')}</h2><ol class="refine-ticket-list" data-private lang="${escape(refinement.language)}">${order.map(story => storyRow(story, { order, waits, made, off, hours, epicInTitle, epics, busy })).join('')}</ol>${shown}</section>`;
@@ -102,5 +105,5 @@ export function ticketsPage({ refinement: numbered, mayEdit, tickets, open }) {
   const missing = shape.fields.find(field => field.required && !tickets.values[field.id]);
   const go = busy || !(left.length || tickets.unlinked) ? '' : `<div class="refine-ticket-go">${button({ label: left.length ? `Make ${plural(left.length, 'ticket')} in ${shape.name}` : 'Set what waits on what', variant: 'primary', icon: 'check', action: 'tickets-make', disabled: Boolean(missing) })}${missing ? `<p class="meta">Choose a value for ${escape(missing.name)} first.</p>` : ''}${hoursNote}</div>`;
   const forget = made.size && !busy ? `<p class="meta">Did you remove the tickets there? ${button({ label: 'Start over', size: 'xs', variant: 'ghost', action: 'tickets-forget' })}</p>` : '';
-  return `<div class="refine-tickets">${place}${former}${done}${left.length && !busy ? sameForAll({ ...tickets, open }) : ''}${failed}${working}${go}${rows}${forget}</div>`;
+  return `<div class="refine-tickets">${place}${former}${done}${left.length && !busy ? sameForAll({ ...tickets, open }) : ''}${failed}${working}${knownNote}${go}${rows}${forget}</div>`;
 }

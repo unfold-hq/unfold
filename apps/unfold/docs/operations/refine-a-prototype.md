@@ -2,7 +2,7 @@
 type: how-to
 audience: [owner, operator, contributor]
 owner: unfold
-last_verified: 2026-12-26
+last_verified: 2026-12-27
 verified_by: "Written with the implementation: src/refinement/ (files.ts, refiner.ts, desk.ts, routes.ts, model.ts) and public/views/refine.js; test/refinement.test.ts passed and the whole way was walked in Chromium against a stand-in model."
 ---
 
@@ -41,12 +41,64 @@ Another model on the same endpoint can look over what the first one wrote. Give 
 
 It compares every Story with what the client said, and puts right what does not agree with it, a sum that does not come out and a sentence that does not read well. It also looks for what Stories count on and nobody fills in. With a checker set, the model that writes also goes over the language of the essence, the questions and the Stories. It writes every sentence again, and a new version counts only when the model picks it without knowing which of the two is new. Without a checker only that last question is asked, because a model that does not think finds mistakes that are not there. Above the Epics the page lists every sentence the comparison put right, with the old words, the new ones and the reason, and so does each Story. What only the language round changed is not in that list. When the comparison did not work, the page names the Stories that nobody checked. Expect a few minutes more for a whole prototype. The key must allow both models, and `goesTo` must be true for both. `effort`, `temperature` and `topP` are not taken over from the first model. Each model under `others` can have a `checker` of its own.
 
+The check does not see the code of the prototype, so it may only change a Story with words that show the mistake: those of the client, of a settled answer or of another Story. Unfold looks these up and drops a correction without them. A proposal nobody confirmed yet is no answer of the client.
+
 ## Hand in the material
 
 1. Open **Refine** and drop the prototype as a folder or a zip, and everything that was said about it: notes of a conversation, mails (`.eml`), PDF, Word, Excel and CSV files, text.
 2. Look at what was left out. Installed packages, generated code, lock files and files that may hold a key never go in.
 3. Look at **Write the stories in**. Unfold takes the language of what was said about the prototype, or else of the prototype itself, until you choose one or it has been read.
 4. Press **Read everything**.
+
+## Take along what was decided with the client
+
+Decisions and agreements often stand somewhere else than in the files you hand in. When an administrator set a knowledge source, the material step has a part for it.
+
+1. Open **From** with the name of the source. Your single sign-on tells the source who you are, so you see only the clients you may see there. With a password of Unfold itself you cannot look in it.
+2. Press **Look it up**. Unfold chooses the client when its name fits the one under **About it**; otherwise you choose. It shows decisions and agreements, the newest first. Search for anything else in your own words.
+3. Take off what does not belong to this work and press **Add**. Each item becomes a file of the material. Reading takes longer with every file, so leave out what the model does not need.
+
+Whatever the model draws from it shows the file under **Where this comes from**, and the file opens the place it came from. Everyone who may open the prototype can read what you added, also when they may not see that client in the source. One prototype holds knowledge about one client.
+
+What you add has an end date, which the material shows. After it Unfold removes the text and the quotes from it; the Stories and the questions stay. Take it along again when you still need it.
+
+Tickets and downloads name the source, without titles or quotes from it. The words of the Story itself do go along, so **Tickets** names the Stories that rest on the source. Read those before you make their tickets: everyone on the board can see them.
+
+An administrator sets the source like this:
+
+```json
+{
+  "knowledge": {
+    "name": "Client notes",
+    "url": "https://knowledge.example/mcp",
+    "personTokens": {
+      "tokenUrl": "https://id.example/application/o/token/",
+      "clientId": "unfold-exchange",
+      "clientSecretEnv": "UNFOLD_EXCHANGE_CLIENT_SECRET",
+      "audience": "https://knowledge.example/mcp"
+    },
+    "readers": ["Our own server"],
+    "keepDays": 30
+  }
+}
+```
+
+`readers` names the models of `refiner` that may read what comes from the source. Every other model refuses a prototype that holds it, also after somebody asks it to read the same material again.
+
+`keepDays` is how long a copy stays, 30 days when left out.
+
+`personTokens` works as in [Proving people to Ploeg](live.md#proving-people-to-ploeg), and may use the same client. The identity provider has to allow that client to exchange the sign-in tokens of Unfold for the `audience` of the source. Ask for `offline_access` in `auth.oidc.scopes`, or people have to sign in again when their first token ends.
+
+The source is an MCP server over Streamable HTTP that accepts tokens for that audience. It has to offer these tools:
+
+| Tool | Takes | Gives |
+| --- | --- | --- |
+| `clients` | nothing | `{clients: [{id, name}]}`, only those this person may see |
+| `recent` | `{client, kinds, limit}` | `{items}`, newest first |
+| `search` | `{client, query, kinds?}` | `{items}`, best first |
+| `item` | `{id, offset?}` | `{item, next_offset}`; `next_offset` is a number while there is more text |
+
+An item is `{id, title, body, kind, occurred_at, source_link, clients}`, with the names of its clients. `decision` and `agreement` are the kinds Unfold looks for by itself. An item that does not name the chosen client is left out.
 
 ## Compare models
 
@@ -99,7 +151,9 @@ Each question has a proposal. Take it, choose another answer, or keep the questi
 3. Change the text yourself, or say what is wrong and let the model rewrite it. Either makes a new version.
 4. Approve it, or drop it.
 
-Above the Epics the page lists the points of the prototype that are in no Story, with a button to add one. It also lists the Stories it left out because they are about something that was set aside. **Bring back** puts such a Story in the work again; press **Write it out** to have it written.
+Above the Epics the page lists the points of the prototype that are in no Story. **Add a story** makes one for it. **Leave it out** moves it to what was left out of the first version, where you can put it back. What the goal cannot do without has no such button. A point is not listed when you left its Story out yourself. The page also lists the Stories it left out because they are about something that was set aside. **Bring back** puts such a Story in the work again; press **Write it out** to have it written.
+
+The client reads every answer as agreed, so the page also lists the answers that no Story names. **Add a story** opens a new Story with the answer as its first check. **Nothing to add** records that you looked and that the work already does what the answer asks. The answer comes back in the list when it changes, or when the work is divided again. The form of a Story shows which answers it goes by, and you can change that there.
 
 A question can decide whether a part belongs in the first version at all. When the answer, or the proposal while nobody answered, leaves that part out, its Stories stand apart under that question. They are not written, not in the amount and not on the board. When the answer changes, the page asks you to decide again, and **Bring them all back** takes them in.
 
@@ -109,7 +163,11 @@ Limits, refusals and times after which something runs out often stand only in th
 
 A Story with more than ten checks is more than one change that a colleague can review well. Once everything is written, the model splits such a Story into two to four parts. No check gets lost: what the model gives no part stays with the first one.
 
+You can also ask for a split yourself, by saying so in a remark. The parts do the same work together, so a point of the prototype or an answer that the model names with none of them stays with the first. A remark can also take something out of a Story that stays whole. A point that no Story covers any more is then back in the list above the Epics.
+
 Then the model goes through all Stories together and looks up which Story makes what another one shows or uses, also in another Epic. The Story that uses it then waits on the one that makes it. You see that under **After** in the Story, and the order goes along to the estimate and the tickets.
+
+No Story waits on hosting, except other work on the environment. An open choice about where it runs then holds up only the Story it is about.
 
 With a `checker` set, it then looks for two Stories that build the same thing or contradict each other. Such a pair stands above the Epics with the words of both, what goes wrong and a proposal. **Change it like this** has the model rewrite one Story by that proposal. **Leave both as they are** takes the pair off the list. Unfold never decides this by itself. A pair also goes away once one of the two Stories changed.
 
@@ -117,7 +175,9 @@ Stories never wait on each other in a circle. When the model writes one, Unfold 
 
 When all Stories are written, the model reads them once more together. It looks for data that one Story counts on and no Story lets anybody fill in, such as a travel zone an invoice uses. Unfold adds a check to the Story it belongs to, or a Story of its own when it takes a screen, and lists what it added above the Epics. Stories made before this check have a **Check it now** button. A Story marked **No source** rests on nothing in the material: the model added it, so decide whether you want it.
 
-When you change an answer later, the Stories that lean on it are marked. **Bring them up to date** rewrites all of them at once; they need your approval again.
+It also goes through the code of the prototype and looks for every button, message and step the Story that holds it. A step that no Story holds is added to the Story of its screen, or becomes a Story of its own. The page lists what was added under **steps of the prototype that no story held**. A step without a place stands above the Epics with the other points in no Story. Files that could not be compared are listed under **Not fully read**. This takes one question for about every 24,000 characters of code, so writing takes longer.
+
+When you change an answer later, the Stories that lean on it are marked. **Bring them up to date** rewrites all of them at once; they need your approval again. A Story still goes by all the answers it went by, so it is marked again when one of them changes once more.
 
 ## Answer "and what if we also want this?"
 
@@ -151,6 +211,14 @@ Dividing the work again, or reading everything again, keeps the wishes in their 
 Each ticket holds the text of the Story with its checks as a list, its open questions, its source in the prototype and a link back. It gets the usual hours from the [estimate](estimates.md) when there is one, never an amount, and it waits on the tickets it depends on directly. What follows through another ticket is left out, so the links stay readable. It starts in the first status and nobody is assigned, because assigning can start an agent.
 
 A Story never gets a second ticket. When ClickUp stops halfway, press the button again and Unfold goes on with the rest. A Story that changes later says **Changed since its ticket**; the ticket itself stays as it is. When you removed the tickets in ClickUp, **Start over** lets every Story get a new one.
+
+## While the model works
+
+Reading and writing take minutes. Beside **Read everything** and **Make the stories** stands how long the last three times took. Unfold counts only whole readings and writings by the same model in the same Tenant, of about as much material: between half and twice as much of the prototype, and also of what was said about it. It says nothing when there was none.
+
+You need not stay on the page. The model goes on when you close it. In a tab that stays open, the name begins with **Reading** or **Writing**. When the model is done while you look at another tab, it becomes **Ready**, or **Stopped** when it could not finish.
+
+**Tell me when it is done**, beside the wait, sends a message to this browser, also when Unfold is closed. Whoever already gets [notices](notifications.md#a-prototype-you-had-read) gets this one too, and reads there that it comes. No message comes while you look at the page.
 
 When Unfold restarts while a model is reading or writing, it goes on by itself and the page says so. It asks only about the parts it had not finished. After three restarts during the same work it stops and waits for you.
 

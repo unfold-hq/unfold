@@ -38,7 +38,7 @@ test('a session on a forge the person has not linked is refused before anything 
   const { started, minted } = await startOnForge(t, onLinkedForge());
   assert.equal(started.status, 409, JSON.stringify(started.body));
   assert.equal(started.body.error.code, 'link_required');
-  assert.match(started.body.error.message, /Order service .*gitlab\.example link.*Linked accounts/);
+  assert.match(started.body.error.message, /Order service .*gitlab\.example link.*Settings › Connections/);
   assert.deepEqual(minted, [], 'no budget is minted for a session that cannot clone');
 });
 

@@ -16,7 +16,7 @@ export function restartLike(error) {
 /**
  * Creates the one live-update scheduler. `env` supplies the clock and timers (`now`, `setTimeout`,
  * `clearTimeout`) and the conditions (`visible`, `signedIn`, `blocked` for an open dialog, `currentView`,
- * `paused`, `setPaused`). A job runs only while the tab is visible (or the job is `hidden`), someone is signed in,
+ * `paused`, `setPaused`). A job runs only while the tab is visible (or the job is `hidden` now), someone is signed in,
  * no dialog is open, live updates are on, and its view is current (or it is `scope: 'global'`). A failing job backs off
  * exponentially, from its interval up to five minutes, or up to fifteen seconds while the failure looks like a
  * restart. Once any job succeeds again, every failed job is due at once. One timer serves every job.
@@ -30,7 +30,8 @@ export function createLive(env) {
   let updatedView = null;
   const record = view => { lastUpdated = env.now(); updatedView = view; };
   const notify = () => { for (const listener of listeners) { try { listener(); } catch {} } };
-  const eligible = job => !job.running && (env.visible() || job.hidden) && env.signedIn() && !env.paused() && !env.blocked() && (job.scope === 'global' || env.currentView() === job.id);
+  const awake = job => (env.visible() || job.hidden()) && (job.scope === 'global' || env.currentView() === job.id);
+  const eligible = job => !job.running && awake(job) && env.signedIn() && !env.paused() && !env.blocked();
   const backoff = (job, error) => Math.min(job.interval() * 2 ** job.failures, restartLike(error) ? restartBackoff : Math.max(maxBackoff, job.interval()));
   const dueAt = job => job.failures ? job.due : Math.min(job.due, job.readAt + job.interval());
   const read = job => { job.readAt = env.now(); job.due = job.readAt + job.interval(); };
@@ -41,7 +42,7 @@ export function createLive(env) {
 
   function schedule() {
     if (timer !== null) { env.clearTimeout(timer); timer = null; }
-    if (!started || (!env.visible() && ![...jobs.values()].some(job => job.hidden))) return;
+    if (!started || (!env.visible() && ![...jobs.values()].some(awake))) return;
     const now = env.now();
     let next = now + heartbeat;
     for (const job of jobs.values()) if (eligible(job)) next = Math.min(next, dueAt(job));
@@ -67,14 +68,16 @@ export function createLive(env) {
     /**
      * Registers `refresh` for the view `id` every `interval` ms; a function is asked again at every heartbeat, for a
      * page that reads more often while its work moves. `scope: 'global'` runs it on every view; `hidden`
-     * lets it run while the tab is hidden too (browsers throttle hidden timers to about once a minute). A refresh
+     * lets it run while the tab is hidden too (browsers throttle hidden timers to about once a minute), and may be a
+     * function for a page that has something to wait for only now and then. A refresh
      * that resolves to `false` read nothing, without failing: it neither backs off nor counts as an update.
      * Registering the same id again replaces the job.
      */
     register(id, { interval, refresh, scope = 'view', hidden = false }) {
       const every = typeof interval === 'function' ? interval : () => interval;
+      const behind = typeof hidden === 'function' ? hidden : () => hidden;
       if (typeof refresh !== 'function' || !(every() > 0)) throw new Error(`The live job "${id}" needs a refresh function and a positive interval.`);
-      jobs.set(id, { id, interval: every, refresh, scope, hidden, readAt: env.now(), due: env.now() + every(), failures: 0, running: false });
+      jobs.set(id, { id, interval: every, refresh, scope, hidden: behind, readAt: env.now(), due: env.now() + every(), failures: 0, running: false });
       schedule();
     },
     /** Removes the job `id`. */

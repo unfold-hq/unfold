@@ -5,10 +5,11 @@ const moved = {
   'ploeg/activity': 'activity',
   'ploeg/runs': 'runs',
   'ploeg/proposed': 'proposed',
-  account: 'settings/accounts',
+  account: 'settings/connections',
+  'settings/accounts': 'settings/connections',
   system: 'settings/environment',
   settings: 'settings/preferences',
-  'settings/claude': 'settings/accounts',
+  'settings/claude': 'settings/accounts/claude',
 };
 
 /**

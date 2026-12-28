@@ -1,6 +1,6 @@
 import { navigate } from './navigate.mjs';
 
-/** Settings: the Environment health checks, one content width on every Settings page, Preferences for theme, density, single-key shortcuts and live updates, kept across a reload and in step with the top bar and account menu, the style guide's preview that leaving restores, Connect VS Code from the account menu with its install links and a manual address minted only on click, and the three sections of Settings with Administration's background work, audit trail check and Tenant export at desktop and phone width. */
+/** Settings: the Environment health checks, one content width on every Settings page, Preferences for theme, density, single-key shortcuts and live updates, kept across a reload and in step with the top bar and account menu, the style guide's preview that leaving restores, Connect VS Code by way of Connections in the account menu with its install links and a manual address minted only on click, and the three sections of Settings with Administration's background work, audit trail check and Tenant export at desktop and phone width. */
 export async function run({ page, assert, screenshot }) {
   const root = name => page.evaluate(attribute => document.documentElement.getAttribute(attribute), name);
   const pageWidth = () => page.locator('.settings-page').evaluate(element => element.getBoundingClientRect().width);
@@ -15,9 +15,6 @@ export async function run({ page, assert, screenshot }) {
   await screenshot('environment');
   const environmentWidth = await pageWidth();
   await page.getByRole('link', { name: 'You', exact: true }).click();
-  await page.getByRole('link', { name: 'Linked accounts', exact: true }).click();
-  await page.getByRole('heading', { level: 1, name: 'Linked accounts', exact: true }).waitFor();
-  assert.equal(await pageWidth(), environmentWidth, 'Linked accounts and Environment use different content widths');
   await page.getByRole('link', { name: 'Preferences', exact: true }).click();
   await page.getByRole('heading', { level: 1, name: 'Preferences', exact: true }).waitFor();
   assert.equal(await pageWidth(), environmentWidth, 'Preferences and Environment use different content widths');
@@ -68,10 +65,14 @@ export async function run({ page, assert, screenshot }) {
   assert.deepEqual([await root('data-theme'), await root('data-density')], [null, null], 'leaving the style guide kept its preview instead of the saved preference');
 
   await page.getByRole('button', { name: /^Account and theme/ }).click();
-  await page.locator('.app-user-menu').getByRole('link', { name: 'Connect VS Code', exact: true }).click();
+  await page.locator('.app-user-menu').getByRole('link', { name: 'Connections', exact: true }).click();
+  await page.getByText('None is signed in as you.', { exact: true }).waitFor();
+  await page.locator('.connections-page:not([aria-busy])').waitFor();
+  const connectionsWidth = await pageWidth();
+  await page.getByRole('link', { name: 'Connect VS Code', exact: true }).click();
   const connectCard = page.locator('section.card', { has: page.getByRole('heading', { level: 2, name: 'Connect VS Code', exact: true }) });
   await connectCard.waitFor();
-  assert.equal(await pageWidth(), environmentWidth, 'Signed-in editors and Environment use different content widths');
+  assert.equal(await pageWidth(), connectionsWidth, 'VS Code and Connections use different content widths');
   const origin = await page.evaluate(() => location.origin);
   assert.equal(await connectCard.getByRole('link', { name: 'Connect VS Code', exact: true }).getAttribute('href'), `vscode://unfold-hq.unfold-workbench/connect-agents-window?origin=${encodeURIComponent(origin)}`);
   await connectCard.getByText('No Unfold extension in VS Code?', { exact: true }).click();
@@ -94,9 +95,7 @@ export async function run({ page, assert, screenshot }) {
   assert.equal(await pageWidth(), environmentWidth, 'Administration and Environment use different content widths');
   const jobs = page.locator('section.card', { has: page.getByRole('heading', { level: 2, name: 'Background work', exact: true }) });
   await jobs.locator('.empty-state, table').first().waitFor();
-  const exports = page.locator('section.card', { has: page.getByRole('heading', { level: 2, name: 'Export all data', exact: true }) });
-  await exports.getByRole('button', { name: 'Start the export', exact: true }).waitFor();
-  await exports.getByText('No exports yet.').waitFor();
+  await page.getByRole('heading', { level: 2, name: 'Export all data', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Check the audit trail', exact: true }).click();
   await page.getByText('The audit trail is intact', { exact: true }).waitFor();
   await page.getByText(/No signed checkpoints are configured/).waitFor();

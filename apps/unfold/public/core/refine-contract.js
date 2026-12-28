@@ -1,6 +1,7 @@
 import { escape, safeUrl } from './dom.js';
 import { listed, plural } from './format.js';
 import { markdown } from './markdown.js';
+import { wantedPoints } from './refine-heard.js';
 import { amount } from './refine-money.js';
 import { scopeText } from './refine-proposal.js';
 import { day, verdicts } from './refine-verdict.js';
@@ -37,10 +38,11 @@ export function contractNote({ contract: { made } }) {
   return callout({ tone: changed.length ? 'attention' : 'neutral', icon: 'file', title: `A contract was opened in ${made.place}`, body: `<p>By ${escape(by)}, ${timeAgo(at)}, for ${amount(amountCents)}${time}.</p>${changed.length ? `<p>${capital(listed(changed.map(change => parts[change])))} changed since. Change the contract too, or make it again.</p>` : ''}`, actions: button({ label: 'Forget this', size: 'sm', action: 'contract-forget' }) });
 }
 
-function lookAtFirst({ refinement, amount: { offer, estimate, contract: { terms } } }) {
+function lookAtFirst({ refinement, amount: { offer, estimate, choices, contract: { terms } } }) {
   const count = offer.open.length, points = [
     ...(estimate.readiness.say === 'agree' ? [] : [`<span class="estimate-verdicts">${verdicts(estimate)}</span>`]),
     ...(count ? [`${plural(count, 'question')} for the client ${count === 1 ? 'has' : 'have'} no answer yet. The contract names ${count === 1 ? 'it' : 'them'} as something the client still has to answer.`] : []),
+    ...wantedPoints(refinement.heard, choices),
     ...(offer.client ? [] : [`There is no client name yet. <a href="#refine/${refinement.id}/material">Fill it in</a>.`]),
     ...(terms.startOn ? [] : ['There is no start yet. With one, the contract gets its dates.']),
   ];

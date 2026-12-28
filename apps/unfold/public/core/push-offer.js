@@ -48,9 +48,22 @@ export function pushOffer({ due, answered, data, pushReady, permission }) {
   return 'settings';
 }
 
+/**
+ * How somebody who waits for what they started hears that it is done: `told` when a channel they chose works and they
+ * follow such work, `silent` when nothing sent to them arrives, `push` or `settings` for how they can turn it on, or
+ * null when Unfold cannot offer it or they turned it off.
+ * @param {{ data: object|null, pushReady: boolean, permission?: string }} input
+ * @returns {'told'|'silent'|'push'|'settings'|null}
+ */
+export function doneOffer({ data, pushReady, permission }) {
+  const { channels = [], handedOff } = data?.preferences ?? {};
+  if (channels.length) return data.demo || handedOff === false ? null : data.silence?.all ? 'silent' : 'told';
+  return pushOffer({ due: true, answered: false, data, pushReady, permission });
+}
+
 const union = (list, extra) => [...new Set([...(list ?? []), ...extra])];
 
-/** The preferences of a person who follows only their own reports: Web Push added to the chosen channels, and no other moment chosen for them. */
+/** The preferences of a person who follows only what is their own, such as a report or a prototype a model reads: Web Push added to the chosen channels, and no other moment chosen for them. */
 export function followingPreferences(preferences = {}) {
   return { channels: union(preferences.channels, ['web-push']), triggers: preferences.triggers ?? [], handedOff: preferences.handedOff !== false, reports: preferences.reports !== false, quietHours: preferences.quietHours ?? null };
 }

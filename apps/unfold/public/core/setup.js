@@ -1,5 +1,6 @@
 import { escape } from './dom.js';
 import { badge, button, callout, disclosure } from './ui.js';
+import { connectionCard, connectionRow, connectMoreFooter } from './connection-card.js';
 import { checklistMarkup, connectionsMarkup, connectionsModel } from '../connections.js';
 import { administrator, anAdministrator } from './administrators.js';
 
@@ -47,7 +48,7 @@ const anotherTracker = button({ label: 'Another tracker', size: 'sm', variant: '
 function connectMore(data, label) {
   if (!data.manage || data.demo) return '';
   const open = toolsOf(data).filter(tool => !isConnected(tool) && tool.href);
-  return `<footer class="settings-card-footer setup-more"><p class="settings-card-note">${label}</p>${open.map(tool => button({ label: tool.name, ariaLabel: `Connect ${tool.name}`, size: 'sm', variant: 'ghost', href: tool.href })).join('')}${anotherTracker}</footer>`;
+  return connectMoreFooter(label, `${open.map(tool => button({ label: tool.name, ariaLabel: `Connect ${tool.name}`, size: 'sm', variant: 'ghost', href: tool.href })).join('')}${anotherTracker}`);
 }
 
 function startCard(data) {
@@ -70,14 +71,16 @@ const shown = 3;
 function toolRow(tool, manage) {
   const look = tool.state !== 'unknown' ? looks[tool.lost?.length ? 'partly' : tool.state] : tool.configured ? { tone: 'neutral', label: 'Set by the installation' } : manage ? looks.unknown : null;
   const rest = tool.reaches.length - shown;
-  const reaches = tool.reaches.length ? `<p class="connect-list-route">${escape(rest > 0 ? `${tool.reaches.slice(0, shown).join(', ')} and ${rest} more` : andList(tool.reaches))}</p>` : '';
+  const reaches = rest > 0 ? `${tool.reaches.slice(0, shown).join(', ')} and ${rest} more` : andList(tool.reaches);
   const open = manage && tool.href ? button({ ...link('Open', tool), size: 'sm' }) : '';
-  return `<li class="connect-list"><div class="connect-list-main"><h3 class="connect-list-name">${escape(tool.name)}</h3>${reaches}</div>${look ? badge({ ...look, size: 'sm' }) : ''}${open ? `<div class="connect-list-actions">${open}</div>` : ''}</li>`;
+  return connectionRow({ name: tool.name, text: [reaches], state: look, actions: open });
 }
 
 function toolsCard(data) {
   const held = toolsOf(data).filter(isConnected).sort((a, b) => rank(a) - rank(b));
-  return held.length ? `<section class="card settings-card" aria-labelledby="tools-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="tools-title">Connected</h2></div></header><ul class="connect-lists">${held.map(tool => toolRow(tool, data.manage)).join('')}</ul>${connectMore(data, 'Connect more')}</section>` : '';
+  if (!held.length) return '';
+  const who = data.manage ? 'You connect these' : `${anAdministrator()} connects these`;
+  return connectionCard({ id: 'tools-title', title: 'For agents', subtitle: `Where agents get the code and the tasks. ${who} once, for everybody.`, rows: held.map(tool => toolRow(tool, data.manage)), more: connectMore(data, 'Connect more') });
 }
 
 const brokenTools = data => toolsOf(data).filter(tool => tool.state === 'broken');
@@ -125,14 +128,14 @@ export function setupHeadline(data) {
 
 /**
  * The Connections page: what is connected and what to fix, or the way to a first project while nothing is connected,
- * and every check of Ploeg folded away under **All checks**.
+ * then `own`, the markup of the person's own connections, and every check of Ploeg folded away under **All checks**.
  * @param {object} data A `GET /api/onboarding` response.
- * @param {{ checksOpen?: boolean }} [options]
+ * @param {{ checksOpen?: boolean, own?: string }} [options]
  * @returns {string}
  */
-export function setupMarkup(data, { checksOpen = false } = {}) {
+export function setupMarkup(data, { checksOpen = false, own = '' } = {}) {
   const model = data.connections ? connectionsModel(data.connections) : null;
   const checks = disclosure({ id: 'connections-checks', summary: 'All checks', open: checksOpen, body: `<div class="setup-checks">${checklistMarkup(data)}${model ? connectionsMarkup(model) : ''}</div>` });
   const start = settingUp(data) && !anyTool(data) ? startCard(data) : '';
-  return `${readFailure(data)}${settingUp(data) ? installGaps(data) : ''}${fixCard(toFix(data, model), data.manage)}${start}${toolsCard(data)}${checks}`;
+  return `${readFailure(data)}${settingUp(data) ? installGaps(data) : ''}${fixCard(toFix(data, model), data.manage)}${start}${toolsCard(data)}${own}${checks}`;
 }

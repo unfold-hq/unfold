@@ -521,6 +521,22 @@ The decider the tripwire asks (RFC-0008, ADR-0042). Absent, or in demo mode, the
 | `decider.name` | string | `Hetzner Qwen` | Name a hit shows. |
 | `decider.requestsPerMinute` | number, 1–60 | `8` | Screens allowed per minute. |
 
+### `knowledge`
+
+A knowledge source people look in as themselves while they refine a prototype. It is an MCP server with the tools clients, search, recent and item. Unfold exchanges the sign-in of each person for a short token there, so everyone sees only what they may see. Needs auth.oidc. Absent, nothing is looked up.
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `knowledge.name` | string |  | What people call the source. |
+| `knowledge.url` | string |  | Address of the MCP server, such as https://knowledge.example/mcp. |
+| `knowledge.personTokens` | object |  | Exchanges each person's sign-in token for one the knowledge source accepts (RFC 8693). The client may be the one of ploeg.personTokens. |
+| `knowledge.personTokens.tokenUrl` | string |  | Identity provider token endpoint. |
+| `knowledge.personTokens.clientId` | string |  | Exchange client id. |
+| `knowledge.personTokens.clientSecretEnv` | string |  | Environment variable holding the exchange client secret. |
+| `knowledge.personTokens.audience` | string |  | Audience the knowledge source accepts, often its address. |
+| `knowledge.readers` | list of string (1–8 entries) |  | Names of the refiner models that may read what comes from this source. Other models refuse material that holds it. |
+| `knowledge.keepDays` | integer, 1–365 | `30` | Days after which Unfold removes the text somebody took along, with its quotes. |
+
 ### `refiner`
 
 The model that reads a prototype and writes Stories (Refine). Absent, or in demo mode, nothing is read by a model.

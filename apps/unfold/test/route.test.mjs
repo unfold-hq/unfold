@@ -29,11 +29,11 @@ test('every old link redirects permanently to its new home, and current links st
     ['#ploeg', 'insights'], ['#ploeg/overview', 'insights'], ['#ploeg/105', 'work/105'], ['#ploeg/lane/needs_human', 'work?lane=needs_human'],
     ['#ploeg/lane/queued', 'work?lane=queued'], ['#ploeg/work', 'work'], ['#ploeg/activity', 'activity'], ['#ploeg/runs', 'runs'], ['#ploeg/proposed', 'proposed'],
     ['#ploeg/something-else', 'insights'], ['#ploeg/0', 'insights'],
-    ['#account', 'settings/accounts'], ['#system', 'settings/environment'], ['#settings', 'settings/preferences'],
+    ['#account', 'settings/connections'], ['#settings/accounts', 'settings/connections'], ['#settings/claude', 'settings/accounts/claude'], ['#system', 'settings/environment'], ['#settings', 'settings/preferences'],
     ['#compare/a/b', 'sessions'], ['#compare', 'sessions'],
   ];
   for (const [from, to] of cases) assert.equal(redirect(from), to, from);
-  for (const current of ['#now', '#work', '#work/105', '#work?lane=queued', '#proposed', '#runs?state=running', '#activity', '#insights?window=7d', '#tasks', '#sessions', '#session/abc', '#settings/accounts', '#settings/environment', '#settings/preferences', '#design', '#nowhere']) assert.equal(redirect(current), null, current);
+  for (const current of ['#now', '#work', '#work/105', '#work?lane=queued', '#proposed', '#runs?state=running', '#activity', '#insights?window=7d', '#tasks', '#sessions', '#session/abc', '#settings/accounts/gitlab', '#settings/environment', '#settings/preferences', '#design', '#nowhere']) assert.equal(redirect(current), null, current);
 });
 
 test('every redirect lands on a registered view', () => {
