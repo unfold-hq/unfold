@@ -1242,6 +1242,23 @@ test('work that an answer asks for and no Story builds is added after a second l
   assert.equal(checker.asked.filter(({ name }) => name === 'adding').length, 1);
 });
 
+test('a second look that names a Story and still gives the missing work a place of its own adds that work', async t => {
+  const checker = await modelStandIn();
+  t.after(() => checker.close());
+  const { operator: { call, drop, rested } } = await agency(t, { checker: { ...settings(checker.url), model: 'thinks' } });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  const second = { number: 1, story: 'st-1', words: 'A visit without a technician', missing: 'An export of the list', covers: [], epic: 'e-1', kind: 'crud', check: 'The planner gets the list as a file' };
+  checker.answers.answering = () => ({ answers: [{ number: 1, asks: '', stories: [], follows: 'nobody', because: 'The list is shown and never exported' }] });
+  const added = async (given: object) => { checker.answers.adding = () => ({ answers: [{ ...second, ...given }] }); await call('POST', `/${id}/write`, { again: true }); const { stories, questions } = await rested(id); return { filled: stories.flatMap(story => story.fills?.map(({ what }) => [story.id, what]) ?? []), open: questions.some(({ finding }) => finding) }; };
+
+  assert.deepEqual(await added({ addTo: 'none', title: 'List: export to a file' }), { filled: [['st-3', 'An export of the list']], open: false });
+  assert.deepEqual(await added({ addTo: 'st-1', title: '' }), { filled: [], open: false });
+  assert.deepEqual(await added({ addTo: 'none', title: '' }), { filled: [], open: false });
+});
+
 test('work that is added for an answer is no longer a gap or left out, unless a person left it out', async t => {
   const checker = await modelStandIn();
   t.after(() => checker.close());

@@ -1364,7 +1364,7 @@ export class Refiner {
     }));
   }
 
-  /** Has the checker say where the work goes that these answers ask and no Story builds, after one more look whether there really is none. A Story that builds it after all comes back in `found`, by the id of the question. A check goes only on a Story nobody approved, and what a person left out of the first version is not added. */
+  /** Has the checker say where the work goes that these answers ask and no Story builds, after one more look whether there really is none. A Story that builds it after all comes back in `found`, by the id of the question; one that holds only a part does not, and the rest gets its place. A check goes only on a Story nobody approved, and what a person left out of the first version is not added. */
   async adding(refinement: Refinement, lacking: Question[], progress: Progress, signal?: AbortSignal): Promise<{ found: Map<string, AnswerFound>; unfilled: Unfilled[] }> {
     const stories = refinement.stories.filter(story => story.written && story.state !== 'left_out'), aside = (refinement.essence?.setAside ?? []).filter(({ keep }) => !keep);
     const loose = [...gaps(refinement), ...aside], undecided = stillAside(refinement), decided = new Set(aside.filter(entry => !undecided.includes(entry)).map(({ id }) => id));
@@ -1378,7 +1378,8 @@ export class Refiner {
       const { id: usedBy } = lacking[place], named = (id: unknown) => stories.find(story => story.id === verbatim(id, 20));
       const [what, check, title] = [withoutIds(words(entry.missing, 200), titles), withoutIds(words(entry.check), titles), titleOf(entry.title)];
       const builds = named(entry.story), home = named(entry.addTo) ?? stories.find(story => story.title === title), epic = refinement.epics.find(({ id }) => id === entry.epic);
-      const has = builds && says(builds, verbatim(entry.words, 400)) ? builds : home?.acceptance.some(other => alike(other, check) >= 0.6) ? home : undefined;
+      const partly = Boolean(what && check) && (home ? home !== builds : Boolean(title && epic));
+      const has = builds && !partly && says(builds, verbatim(entry.words, 400)) ? builds : home?.acceptance.some(other => alike(other, check) >= 0.6) ? home : undefined;
       const said = texts(entry.covers, 20, 20), covers = loose.filter(point => said.includes(point.id) && mentions(`${title} ${what} ${check}`, point.what)).map(({ id }) => id), work = { what, usedBy, check, covers };
       if (has) found.set(usedBy, { storyIds: [has.id], nothing: false, because: '' });
       else if (!what || !check || (home && home.state !== 'proposed') || covers.some(id => decided.has(id))) continue;
