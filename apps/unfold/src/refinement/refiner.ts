@@ -489,11 +489,15 @@ function whyAdded({ fills = [] }: Pick<Story, 'fills'>): string {
     shown.length ? `The prototype shows it, and no Story did it yet: ${named(shown)}` : '',
   ].filter(Boolean).join('. ');
 }
-const copiedLabel = new RegExp(`^(?:- )?${leavesOut}\\s*`, 'i');
+const copiedLabel = new RegExp(`^["“„'‘]*(?:- )?${leavesOut}\\s*`, 'i');
+/** Words a model copied, without the quote marks it put around them. What is left still stands in the text they came from. */
+const withoutMarks = (text: string) => text.replace(/^["“„'‘]+|["”'’]+$/g, '').trim();
 /** The lines a model copied out of the Stories it read, without what stands in front of them there. */
-const copiedLines = (value: unknown, most: number): string[] => verbatim(value, most).split(/\s*\n\s*|\s+\|\s+/).map(line => line.replace(copiedLabel, '')).filter(Boolean);
+const copiedLines = (value: unknown, most: number): string[] => verbatim(value, most).split(/\s*\n\s*|\s+\|\s+/).map(line => withoutMarks(line.replace(copiedLabel, ''))).filter(Boolean);
 /** Whether a Story says these words about what it does, and not only about what it leaves out. */
-const says = (story: Story, quote: string) => Boolean(quote) && [story.title, story.want, ...story.acceptance].some(line => quotePlace(line, quote));
+const says = (story: Story, copied: string) => { const quote = withoutMarks(copied); return Boolean(quote) && [story.title, story.want, ...story.acceptance].some(line => quotePlace(line, quote)); };
+/** The Story a model means with the title of new work: it gives that title, or puts it in front of what is new. Only a Story nobody approved can take new work that way. */
+const titledAs = (stories: Story[], title: string) => stories.find(story => story.title === title) ?? stories.find(story => story.state === 'proposed' && story.title.includes(': ') && title.startsWith(`${story.title}: `));
 const titleOf = (value: unknown, most = 200) => words(value, most).replace(/^[\s([]*(?:st|e)-\d+\b[\])]*[\s:.,–—-]*/i, '');
 
 const aside = (essence: Essence): string => { const left = essence.setAside.filter(({ keep }) => !keep); return left.length ? `Not in the first version:\n${left.map(({ what }) => `- ${what}`).join('\n')}` : ''; };
@@ -1294,7 +1298,7 @@ export class Refiner {
     type Place = { check: string } & ({ storyId: string } | { epicId: string; title: string; kind: Story['kind'] });
     return new Map(byNumber(entries(value.steps, steps.length * 2), steps.length).map(([index, entry]): [number, { work: boolean; what: string; place?: Place }] => {
       const what = withoutIds(words(entry.step, 300), titles) || steps[index].what, check = withoutIds(words(entry.check), titles), title = titleOf(entry.title);
-      const holds = named(entry.story), home = named(entry.addTo) ?? holds ?? stories.find(story => story.title === title), epic = refinement.epics.find(({ id }) => id === entry.epic);
+      const holds = named(entry.story), home = named(entry.addTo) ?? holds ?? titledAs(stories, title), epic = refinement.epics.find(({ id }) => id === entry.epic);
       if (entry.is !== 'work' || (holds && says(holds, verbatim(entry.words, 400))) || home?.acceptance.some(other => alike(other, check) >= 0.6)) return [index, { work: false, what }];
       if (!check || (home && home.state !== 'proposed')) return [index, { work: true, what }];
       return [index, { work: true, what, ...(home ? { place: { check, storyId: home.id } } : epic && title ? { place: { check, epicId: epic.id, title, kind: among(entry.kind, storyKinds, 'crud') } } : {}) }];

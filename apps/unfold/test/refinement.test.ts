@@ -904,6 +904,24 @@ test('files of the prototype in which the model found no step are asked about on
   assert.deepEqual(essence!.steps!.map(({ what }) => what), ['Planner: Copy last week', 'Planner: Plan the route']);
 });
 
+test('a step counts as held when the words stand between quote marks, and small new work joins the Story its title begins with', async t => {
+  const { model, operator: { call, drop, rested } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  const buttons = ['Copy last week', 'Plan the route', 'Count the stock'];
+  await drop(id, 'planner.zip', zipOf({ ...planner, 'planner/src/pages/Hours.tsx': buttons.map(words => `<button onClick={act}>${words}</button>`).join('\n') }));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  const held = '“A visit without a technician stands at the top”';
+  model.answers.combing = () => ({ steps: buttons.map((quote, index) => ({ what: `Planner: ${quote}`, quote, story: index ? 'none' : 'st-1', words: index ? '' : held })) });
+  const place = (number: number, title: string) => ({ number, story: 'none', words: '', is: 'work', step: '', addTo: 'none', epic: 'e-1', title, kind: 'crud', check: `Check ${number} holds` });
+  model.answers.lacking = () => ({ steps: [place(1, 'Visits: list of today: plan the route'), place(2, 'Visits: count the stock')] });
+  await call('POST', `/${id}/write`, {});
+  const { stories, essence, failure } = await rested(id);
+  assert.deepEqual([failure, essence!.steps!.map(({ what }) => what)], [null, ['Planner: Plan the route', 'Planner: Count the stock']]);
+  assert.deepEqual(stories.map(({ id: story, fills }) => [story, fills?.map(({ usedBy }) => usedBy)]), [['st-1', ['p-1']], ['st-3', ['p-2']], ['st-2', undefined]]);
+  assert.ok(stories[0].acceptance.includes('Check 1 holds'));
+});
+
 test('a rewritten Story keeps the points and answers it held, unless a remark took them out', async t => {
   const { model, operator: { call, rested }, id } = await written(t);
   const text = (title: string, covers: string[] = [], assumes: string[] = []) => ({ title, role: 'planner', want: 'to see every visit of today', soThat: '', value: { outcome: '', basis: 'assumed' }, kind: 'crud', worth: 'must', clarity: 'clear', size: 'normal', acceptance: ['The list shows today'], outOfScope: [], systems: [], evidence: [], covers, assumes, dependsOn: [] });
