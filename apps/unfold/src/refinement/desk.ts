@@ -677,7 +677,7 @@ export class RefinementDesk {
     const { id } = refinement;
     const unwritten = () => this.store.get(id)!.stories.filter(story => !story.written && story.state !== 'left_out');
     const epicsToWrite = () => new Set(unwritten().map(story => story.epicId)).size;
-    const step = fresh ? 'divide' : epicsToWrite() ? 'write' : refinement.joined ? refinement.combed ? 'size' : 'comb' : 'join';
+    const step = fresh ? 'divide' : epicsToWrite() ? 'write' : refinement.joined ? refinement.combed ? 'size' : 'comb' : reader.checker ? 'check' : 'join';
     const begins = fresh ? uncombed(refinement) : refinement;
     return this.start(reader, { ...begins, stage: 'stories', ...(fresh ? { essence: withoutPutBack(begins.essence), epics: [], stories: [], joined: false, compared: false, clashes: undefined, questions: refinement.questions.map(unchecked), ...withoutTickets(refinement), ...wishesUnworked(refinement) } : {}) }, by, { kind: 'write', of: Math.max(1, fresh ? 1 : epicsToWrite()), step, ...(fresh && !restarts ? { timed: 'write' } : {}) }, async (refiner, progress, signal, current) => {
       const files = this.store.files(current);
@@ -700,7 +700,7 @@ export class RefinementDesk {
       };
       await writeAll();
       if (!this.store.get(id)!.joined) {
-        progress({ step: 'join', done: 0, of: 1, latest: '' });
+        progress({ step: reader.checker ? 'check' : 'join', done: 0, of: 1, latest: '' });
         const written = this.store.get(id)!;
         let unfilled: Unfilled[] = [];
         const join = async () => { unfilled = await refiner.join(written, progress, signal); };

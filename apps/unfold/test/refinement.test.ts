@@ -2112,9 +2112,11 @@ test('the check runs while the Stories are read for what they need, on many Stor
   model.answers.stories = async given => { const { stories } = await plannerAnswers.stories(given) as { stories: { id: string }[] }; return { stories: stories.map(({ id }) => ({ id, title: '', want: `a ${things[Number(id.slice(3)) - 1]}`, soThat: '', acceptance: ['The hours go at eight', 'The list shows today'] })) }; };
   const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
   const meets = (name: string) => { asked.push(name); if (new Set(asked).size === 2) met(); return both; };
+  let step = '';
   checker.answers.joining = async () => { await meets('joining'); return { missing: [] }; };
   checker.answers.checking = async ({ text }) => {
     await meets('checking');
+    step = (await call('GET', `/${id}`)).body.refinement.work.step;
     if (text.includes('## Planning: part 1\n')) assert.equal((await call('PATCH', `/${id}/stories/st-1`, { acceptance: ['The hours go at nine', 'The list shows today'] })).status, 200);
     if (text.includes('## Planning: part 2\n')) assert.equal((await call('POST', `/${id}/decide`, { stories: ['st-2'], state: 'approved' })).status, 200);
     return { wrong: [...text.matchAll(/^(\d+)\. The (hours go at eight|list shows today)$/gm)].slice(0, 6).map(([, number, what]) => ({ number: Number(number), by: 'client', words: 'the hours go to the ledger every night', because: 'Anna said so', right: what.startsWith('hours') ? 'The hours go every night' : 'The list shows tonight' })) };
@@ -2125,7 +2127,7 @@ test('the check runs while the Stories are read for what they need, on many Stor
   await rested(id);
   await call('POST', `/${id}/write`, {});
   const { stories, failure } = await rested(id);
-  assert.equal(failure, null);
+  assert.deepEqual([failure, step], [null, 'check']);
   const parts = checker.asked.filter(({ name }) => name === 'checking').map(({ text }) => [...text.matchAll(/^## (.*)$/gm)].map(([, title]) => title));
   assert.deepEqual(parts.map(titles => titles.length).sort(), [16, 8], 'an Epic is never cut in two');
   assert.deepEqual(parts.flat().sort(), stories.map(({ title }) => title).sort(), 'and every Story is in one question');
