@@ -41,7 +41,7 @@ export async function run({ page, app, assert, screenshot }) {
   await dialog.getByText('1 mark.', { exact: false }).waitFor();
   await screenshot('report-phone-say');
   await dialog.getByRole('button', { name: 'Draw on it' }).click();
-  assert.equal((await whole()).height, marked, 'the picture is as large as before on the way back');
+  await page.waitForFunction(height => Math.round(document.querySelector('#report-dialog canvas').getBoundingClientRect().height) === height, marked);
   await dialog.getByRole('button', { name: 'Undo' }).click();
   await dialog.getByRole('button', { name: 'Next' }).click();
   await page.locator('#report-happened').fill('The first of many reports.');

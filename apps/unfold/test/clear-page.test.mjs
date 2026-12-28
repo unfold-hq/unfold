@@ -45,6 +45,14 @@ test('a viewer reads where it stands and gets no button to send it back', () => 
   assert.doesNotMatch(page(work(), { canWrite: false, canCancel: false }), /work-send-back|work-cancel/);
 });
 
+test('every choice on the page has its own id, so the focus stays on it when the page is drawn again', () => {
+  const choices = page(work()).match(/<input[^>]*type="radio"[^>]*>/g);
+  assert.ok(choices.some(choice => choice.includes('wp-filter-radio')) && choices.some(choice => choice.includes('lv-intent-radio')));
+  const ids = choices.map(choice => / id="([^"]+)"/.exec(choice)?.[1]);
+  assert.ok(ids.every(Boolean), `a choice without an id: ${choices[ids.indexOf(undefined)]}`);
+  assert.equal(new Set(ids).size, ids.length);
+});
+
 test('without the flag the page is the one people know', () => {
   assert.doesNotMatch(page(work(), { flags: {} }), /class="lv lv-page wp"/);
 });
