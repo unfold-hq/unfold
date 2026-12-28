@@ -279,10 +279,11 @@ export class GitlabConnections extends ForgeConnections {
 
   private repositoriesOf(maintained: ReadProject[], connections: ForgeConnection[]): GitlabRepository[] {
     const working = new Set(connections.filter(({ state }) => state === 'active').map(({ id }) => id));
-    const own = new Set(this.accounts().flatMap(({ repository, connection }) => repository && working.has(connection) ? [repository.toLowerCase()] : []));
-    const added = new Set(this.added().map(({ repository }) => repository.toLowerCase()));
+    const own = new Set(this.accounts().flatMap(({ repository, connection }) => repository && working.has(connection) ? [`${repository.toLowerCase()} ${connection}`] : []));
+    const hasOwn = new Set([...own].map(entry => entry.split(' ')[0]));
+    const shared = new Set(this.added().filter(({ repository, connection }) => !own.has(`${repository.toLowerCase()} ${connection}`)).map(({ repository }) => repository.toLowerCase()));
     return maintained.filter(project => !project.archived && !project.marked_for_deletion_on).map(project => short(project.path_with_namespace, 512)).filter(path => this.forge.repository.test(path))
-      .map(path => ({ path, own: own.has(path.toLowerCase()), shared: added.has(path.toLowerCase()) && !own.has(path.toLowerCase()) }));
+      .map(path => ({ path, own: hasOwn.has(path.toLowerCase()) && !shared.has(path.toLowerCase()), shared: shared.has(path.toLowerCase()) }));
   }
 
   private async heldNow(user: User): Promise<ForgeConnection[]> {
