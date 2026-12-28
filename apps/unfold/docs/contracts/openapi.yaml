@@ -1606,6 +1606,7 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
     put:
       tags: [Linked accounts]
       operationId: pasteLinkToken
@@ -2130,6 +2131,11 @@ paths:
               schema: { type: object, required: [file], properties: { file: { type: object, required: [path, kind, mediaType, content], properties: { path: { type: string }, kind: { type: string, enum: [text, picture, pdf] }, mediaType: { type: string }, content: { type: string } } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '410':
+          description: 'The text came from the knowledge source and was removed on its end date.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
     post:
       tags: [Tasks]
       operationId: addRefinementFile
@@ -2215,6 +2221,92 @@ paths:
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/knowledge:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    get:
+      tags: [Tasks]
+      operationId: readRefinementKnowledge
+      summary: 'The knowledge source, as this person can use it here'
+      description: 'Asks the source nothing. `source` is null when none is set or the person may only look.'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: 'The knowledge source, as this person can use it here'
+          content:
+            application/json:
+              schema: { type: object, required: [source], properties: { source: { type: [object, 'null'], required: [name, signedIn, readers, keepDays], properties: { name: { type: string }, signedIn: { type: boolean, description: 'Whether this sign-in can show the source who the person is. Only single sign-on in a browser can.' }, readers: { type: array, items: { type: string }, description: 'The models that may read what comes from it.' }, keepDays: { type: integer, description: 'Days after which the text of what somebody took along is removed.' } } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Tasks]
+      operationId: addRefinementKnowledge
+      summary: 'Add things from the knowledge source to the material'
+      description: 'Unfold fetches each one from the source itself, as this person, and keeps it as a file of the context with its `source`. All of it is about one client.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [client, items], properties: { client: { type: string }, items: { type: array, minItems: 1, maxItems: 20, items: { type: string, maxLength: 100 } } } }
+      responses:
+        '201':
+          description: 'Add things from the knowledge source to the material'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502':
+          description: 'The knowledge source did not answer, or refused.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/refinements/{refinementId}/knowledge/look:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: lookUpRefinementKnowledge
+      summary: 'Look in the knowledge source'
+      description: 'As this person, through their single sign-on. Without `query` it answers the decisions and agreements with the client, without `client` it takes the client the refinement names. Changes nothing.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { client: { type: string }, query: { type: string, maxLength: 1000 } } }
+      responses:
+        '200':
+          description: 'Look in the knowledge source'
+          content:
+            application/json:
+              schema: { type: object, required: [clients, client, items], properties: { clients: { type: array, items: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } } }, client: { type: string, description: 'Empty when nobody chose one and none fits the name.' }, items: { type: array, maxItems: 20, items: { type: object, required: [id, title, text, kind, at, url, taken], properties: { id: { type: string }, title: { type: string }, text: { type: string, description: 'The start of it.' }, kind: { type: string }, at: { type: string }, url: { type: string }, taken: { type: boolean, description: 'Whether it is in the material already.' } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502':
+          description: 'The knowledge source did not answer, or refused.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/refinements/{refinementId}/read:
     parameters:
       - $ref: '#/components/parameters/RefinementId'
@@ -12611,7 +12703,7 @@ components:
         stage: { type: string, enum: [material, questions, stories] }
         work: { anyOf: [{ type: object, required: [kind, startedAt, done, of, step, latest, storyId], properties: { kind: { type: string, enum: [read, write, revise, wish] }, startedAt: { type: string }, done: { type: integer }, of: { type: integer }, step: { type: string }, latest: { type: string }, storyId: { type: string }, restarts: { type: integer }, trail: { type: array, items: { type: string } }, waiting: { type: object, description: 'Every question waits because the model does not answer: why, and when the first is asked again.', required: [code, until], properties: { code: { type: string }, until: { type: string } } } } }, { type: 'null' }] }
         failure: { anyOf: [{ type: object, required: [kind, code, message, at], properties: { kind: { type: string }, code: { type: string }, message: { type: string }, at: { type: string }, kept: { type: integer, description: 'How many parts a reading that stopped had read. Reading again starts with the rest.' } } }, { type: 'null' }] }
-        materials: { type: array, items: { type: object, required: [path, origin, kind, mediaType, bytes, sha256, addedBy, addedAt], properties: { path: { type: string }, origin: { type: string, enum: [prototype, context] }, kind: { type: string, enum: [text, picture, pdf] }, mediaType: { type: string }, bytes: { type: integer }, sha256: { type: string }, addedBy: { type: string }, addedAt: { type: string } } } }
+        materials: { type: array, items: { type: object, required: [path, origin, kind, mediaType, bytes, sha256, addedBy, addedAt], properties: { path: { type: string }, origin: { type: string, enum: [prototype, context] }, kind: { type: string, enum: [text, picture, pdf] }, mediaType: { type: string }, bytes: { type: integer }, sha256: { type: string }, addedBy: { type: string }, addedAt: { type: string }, source: { type: object, description: 'Where a file from the knowledge source stands there. `partial` says that only the first part of a long text was taken. The text is removed after `until`; `ended` says that this happened.', required: [name, id, client, clientName, title, kind, url, at, until], properties: { name: { type: string }, id: { type: string }, client: { type: string }, clientName: { type: string }, title: { type: string }, kind: { type: string }, url: { type: string }, at: { type: string }, until: { type: string }, partial: { type: boolean }, ended: { type: boolean } } } } } }
         skipped: { type: array, items: { type: object, required: [path, why], properties: { path: { type: string }, why: { type: string } } } }
         unread: { type: array, items: { type: object, required: [path, why], properties: { path: { type: string }, why: { type: string } } } }
         facts: { type: array, items: { type: object, required: [id, says, kind, evidence], properties: { id: { type: string }, says: { type: string }, kind: { type: string, enum: [decided, wish, later, fact] }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } } } } }

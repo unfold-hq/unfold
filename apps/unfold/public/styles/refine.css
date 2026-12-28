@@ -48,6 +48,16 @@
 .refine-details fieldset { display: grid; gap: var(--space-3); margin: 0; padding: 0; border: 0; min-width: 0; }
 .refine-note { display: grid; gap: var(--space-3); justify-items: start; }
 .refine-note .field { width: 100%; }
+.refine-knowledge { width: 100%; }
+.refine-knowledge p { margin: 0; }
+.refine-knowns { display: grid; gap: var(--space-4); width: 100%; margin: 0; padding: 0; list-style: none; }
+.refine-known { display: grid; gap: var(--space-1); justify-items: start; }
+.refine-known > :not(.refine-check) { margin-inline-start: calc(1em + var(--space-3)); }
+.refine-known > p { color: var(--text-muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.refine-known-search { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); width: 100%; }
+.refine-known-search .field { flex: 1 1 14rem; width: auto; }
+.refine-known-link { font-size: var(--text-sm); }
+.refine-known-from { margin: 0; }
 .refine-next { display: grid; gap: var(--space-2); justify-items: start; }
 .refine-next p { margin: 0; }
 .refine-files li { display: flex; align-items: center; gap: var(--space-2); min-height: 2rem; }

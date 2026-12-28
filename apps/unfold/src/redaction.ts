@@ -45,6 +45,7 @@ export function knownSecrets(config: AppConfig): string[] {
     config.litellm?.masterKey, config.runtime.password, config.auth.bootstrapPassword,
     config.ploeg?.tokenEnv ? process.env[config.ploeg.tokenEnv] : undefined,
     config.ploeg?.personTokens ? process.env[config.ploeg.personTokens.clientSecretEnv] : undefined,
+    config.knowledge ? process.env[config.knowledge.personTokens.clientSecretEnv] : undefined,
     ...[...(config.taskSources ?? []), ...(config.reports ? [config.reports.source] : [])].flatMap(source => [source.token, ...secretParts(appKey(source.app))]),
     config.errorReports?.sentryDsn,
     config.audit?.checkpointStorage?.secretAccessKey, config.backup?.bucket.secretAccessKey,

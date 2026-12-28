@@ -373,6 +373,7 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Unfold | [0089](../../apps/unfold/docs/adrs/0089-a-feature-flag-exists-only-while-somebody-still-has-to-choose.md) | A feature flag exists only while somebody still has to choose | 2026-12-26 | unknown | — |
 | Unfold | [0090](../../apps/unfold/docs/adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md) | An unfinished part leaves Unfold with its code | 2026-12-26 | unknown | — |
 | Unfold | [0091](../../apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md) | Feature flags are on or off, for everyone or per Team | 2026-12-26 | unknown | — |
+| Unfold | [0092](../../apps/unfold/docs/adrs/0092-refine-reads-a-knowledge-source-as-the-person-and-only-what-they-choose.md) | Refine reads a knowledge source as the person, and only what they choose | 2026-12-27 | unknown | — |
 
 ## Other statuses
 

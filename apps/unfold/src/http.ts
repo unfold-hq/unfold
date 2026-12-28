@@ -37,6 +37,7 @@ import { fileURLToPath } from 'node:url';
 import { ConnectionWatch, holdingBack, type BrokenConnection } from './broken-connections.ts';
 import { StatusBoard, gatewayProbe, ploegProbeFailure } from './status.ts';
 import { personProof, type PersonProofStatus } from './person-proof.ts';
+import { PersonTokens, rememberSignIn } from './person-tokens.ts';
 import { PloegAttribution } from './ploeg-attribution.ts';
 import { offeredKinds } from './connect-kinds.ts';
 import { teamsGiven } from './ploeg-teams.ts';
@@ -110,6 +111,7 @@ import { BoardDesk, boardRoute, isBoardRoute } from './refinement/board.ts';
 import { EstimateDesk } from './estimate/desk.ts';
 import { estimateRoute, finishedWorkLimit, isEstimateRoute, isEstimateRulesRoute } from './estimate/routes.ts';
 import { EstimateStore } from './estimate/store.ts';
+import { isKnowledgeRoute, KnowledgeDesk, knowledgeRoute } from './refinement/knowledge.ts';
 import { RefinementDesk } from './refinement/desk.ts';
 import { StructuredModel } from './refinement/model.ts';
 import { isRefinementRoute, refinementRoute } from './refinement/routes.ts';
@@ -380,7 +382,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const cards = config.ploeg && !config.ploeg.demo ? new CardService(ploeg, new CardStore(store.db), { settings: config.cards?.rules ?? {}, publish: config.cards?.publishPullRequestComment === true }) : undefined;
   if (cards) ploeg.useCards(cards);
   const attribution = new PloegAttribution(Date.now, { personTokensConfigured: Boolean(config.ploeg?.personTokens) });
-  const proof = personProof(config, store, oidc?.configured() ? refreshToken => oidc.refresh(refreshToken) : undefined, attribution);
+  const renewSignIn = oidc?.configured() ? (refreshToken: string) => oidc.refresh(refreshToken) : undefined;
+  const proof = personProof(config, store, renewSignIn, attribution);
   ploeg.usePersonProof(proof, attribution);
   engine.usePersonProof(proof, attribution);
   agentHost?.usePersonProof(proof, attribution);
@@ -407,11 +410,12 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const projectDesk = new ProjectDesk({ projects: trackerConnections.projects, reach: { enforced: config.tenancy?.enforce === true, reachedTenants: user => trackerConnections.reachedTenants(user) }, tenants, ploeg, release: (user, project) => trackerConnections.repositories.revoke(user, project), arrivals: (user, project) => listWork.record(user, project), permissions: (user, project) => config.mcp && config.auth.oidc ? startPermissionDesk.shown(user, project) : null, audience: (user, tenant, teams) => notifications.workAudience(user, teams.map(team => person => ploeg.allows(person, team) && trackerConnections.reachedTenants(person).includes(tenant))) });
   const refinementStore = new RefinementStore(store.db);
   const refinements = new RefinementDesk({
-    store: refinementStore, secrets: knownSecrets(config), readers: (config.refiner ? [config.refiner, ...config.refiner.others ?? []] : []).map(settings => ({ name: settings.name ?? settings.model, goesTo: settings.goesTo ?? '', readChars: settings.readChars, parallel: settings.parallel, model: new StructuredModel(settings), ...(settings.checker ? { checker: new StructuredModel(settings.checker) } : {}) })),
+    store: refinementStore, secrets: knownSecrets(config), readers: (config.refiner ? [config.refiner, ...config.refiner.others ?? []] : []).map(settings => ({ name: settings.name ?? settings.model, goesTo: settings.goesTo ?? '', knowledge: config.knowledge?.readers.includes(settings.name ?? settings.model) ?? false, readChars: settings.readChars, parallel: settings.parallel, model: new StructuredModel(settings), ...(settings.checker ? { checker: new StructuredModel(settings.checker) } : {}) })),
     reach: { reachedTenants: user => trackerConnections.reachedTenants(user), mayEdit: (user, tenant) => projectDesk.mayEdit(user, tenant), project: (user, id) => { const project = projectDesk.held(user, id); return { tenant: project.tenant, name: project.name, text: projectText(project) }; }, projectText: id => { const project = trackerConnections.projects.project(id); return project ? projectText(project) : ''; } },
   });
   const estimates = new EstimateDesk({ store: new EstimateStore(store.db), refinements, reach: { reachedTenants: user => trackerConnections.reachedTenants(user), mayEdit: (user, tenant) => projectDesk.mayEdit(user, tenant) } });
   const boards = new BoardDesk({ config, links, refinements, estimates });
+  const knowledge = new KnowledgeDesk({ settings: config.knowledge, tokens: config.knowledge && config.auth.oidc ? new PersonTokens(config.knowledge.personTokens, store, { refresh: renewSignIn, sameSubject: false, event: 'knowledge_sign_in.degraded' }) : undefined, refinements });
   const startPermissions = new StartPermissions(store.db);
   /** An Action Record with the name of the person or project it was about: today's name where `user` may know it, otherwise the name recorded with the action. */
   const withTargetName = (user: User, record: ActionRecord): ActionRecord & { target: (ActionTarget & { name?: string }) | null } => {
@@ -743,7 +747,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const identity = await oidc.complete(url.searchParams.get('code') ?? '', url.searchParams.get('state') ?? '', auth.browserBinding(req), url.searchParams.get('iss') ?? undefined);
           const name = admittedAccount(identity, () => { throw Object.assign(new Error('This account is turned off.'), { code: 'account_disabled' }); });
           const issued = auth.issue({ id: identity.id, name, role: identity.role, memberships: identity.memberships });
-          if (proof && identity.tokens) proof.remember(issued.signIn, identity.id, identity.subject, identity.tokens);
+          if (identity.tokens && (proof || config.knowledge)) rememberSignIn(store, issued.signIn, identity.id, identity.subject, identity.tokens);
           if (identity.editor) auth.claimEditor(identity.editor, issued.user);
           res.writeHead(303, { Location: identity.editor ? `/#editor-sign-in/${encodeURIComponent(identity.editor)}` : '/', 'Set-Cookie': issued.cookie });
         } catch (error) {
@@ -1164,6 +1168,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         }
         if (isBoardRoute(path)) {
           const answer = await boardRoute(boards, { method, path, query: url.searchParams, user, body: () => body(req), origin: new URL(config.baseUrl || `http://${req.headers.host}`).origin });
+          return json(res, answer.status, sanitize(answer.body));
+        }
+        if (isKnowledgeRoute(path)) {
+          const answer = await knowledgeRoute(knowledge, { method, path, asker: { user, signIn: auth.scope(req) === 'browser' ? auth.signIn(req) : undefined }, body: () => body(req) });
           return json(res, answer.status, sanitize(answer.body));
         }
         if (isEstimateRoute(path)) {

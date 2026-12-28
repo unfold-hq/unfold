@@ -1,5 +1,6 @@
 import { ploegAttribution } from './action-records.ts';
-import type { PersonProof, PersonTokenSettings } from './person-proof.ts';
+import type { PersonProof } from './person-proof.ts';
+import { personTokenSettings } from './person-tokens.ts';
 import { logPloegWarning, personUnprovenCode, unprovenAnswer, unprovenMessage, type PloegAttribution } from './ploeg-attribution.ts';
 import { legacyServed, type PloegCompatibility, type PloegContractGate, type PloegContractRequirement, type PloegServed, type PloegServedContract } from './ploeg-compatibility.ts';
 import type { AppConfig, User } from './types.ts';
@@ -1243,20 +1244,6 @@ const attributionId = (value: unknown, label: string): string => {
   return text;
 };
 
-function personTokenSettings(raw: unknown, demo: boolean): PersonTokenSettings {
-  if (demo) throw new Error('ploeg.personTokens needs a real Ploeg; the demo proves nobody');
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('ploeg.personTokens must be an object');
-  const data = raw as Record<string, unknown>;
-  if (Object.keys(data).some(key => !['tokenUrl', 'clientId', 'clientSecretEnv', 'audience'].includes(key))) throw new Error('Unknown ploeg.personTokens field; it takes tokenUrl, clientId, clientSecretEnv and audience');
-  let tokenUrl: URL;
-  try { tokenUrl = new URL(typeof data.tokenUrl === 'string' && data.tokenUrl.length <= 2048 ? data.tokenUrl : ''); } catch { throw new Error('ploeg.personTokens.tokenUrl must be the identity provider token endpoint URL'); }
-  if (!['http:', 'https:'].includes(tokenUrl.protocol) || tokenUrl.username || tokenUrl.password || tokenUrl.hash) throw new Error('ploeg.personTokens.tokenUrl must use HTTP(S) without credentials or fragment');
-  if (typeof data.clientId !== 'string' || !/^[A-Za-z0-9_.:-]{1,200}$/.test(data.clientId)) throw new Error('ploeg.personTokens.clientId must be the exchange client id');
-  if (typeof data.clientSecretEnv !== 'string' || !/^[A-Z][A-Z0-9_]{0,127}$/.test(data.clientSecretEnv)) throw new Error('ploeg.personTokens.clientSecretEnv must name an environment variable');
-  if (typeof data.audience !== 'string' || !/^[A-Za-z0-9_.:/-]{1,200}$/.test(data.audience)) throw new Error('ploeg.personTokens.audience must be the target provider audience, without spaces');
-  return { tokenUrl: tokenUrl.href, clientId: data.clientId, clientSecretEnv: data.clientSecretEnv, audience: data.audience };
-}
-
 /** Why a demo-mode Unfold refuses a `ploeg` block that is not `ploeg.demo`: demo mode signs every visitor in as an administrator. */
 export const demoRefusesRealPloeg = 'Demo mode gives every visitor admin; it cannot use a real Ploeg. Set mode: live, or use ploeg.demo';
 
@@ -1291,7 +1278,8 @@ export function validatePloeg(raw: unknown, mode: AppConfig['mode']): AppConfig[
   if (forgeLogins && (Object.keys(forgeLogins).length > 1000 || Object.entries(forgeLogins).some(([id, login]) => !/^[A-Za-z0-9_-]{1,128}$/.test(id) || typeof login !== 'string' || !forgeLogin.test(login)))) throw new Error('ploeg.forgeLogins must map user IDs to forge logins');
   const trackerUrl = data.trackerUrl === undefined ? undefined : link(data.trackerUrl);
   if (data.trackerUrl !== undefined && !trackerUrl) throw new Error('ploeg.trackerUrl must be an HTTP(S) URL without credentials');
-  const personTokens = data.personTokens === undefined ? undefined : personTokenSettings(data.personTokens, Boolean(data.demo));
+  if (data.personTokens !== undefined && data.demo) throw new Error('ploeg.personTokens needs a real Ploeg; the demo proves nobody');
+  const personTokens = data.personTokens === undefined ? undefined : personTokenSettings(data.personTokens, 'ploeg.personTokens');
   const models = data.models === undefined ? undefined : knownModels(data.models);
   return { url: url.href.replace(/\/+$/, ''), ...(models ? { models } : {}), ...(data.tokenEnv ? { tokenEnv: data.tokenEnv as string } : {}), ...(personTokens ? { personTokens } : {}), ...(teams ? { teams } : {}), ...(sharedTeams ? { sharedTeams } : {}), ...(connects ? { connects } : {}), ...(userTeams ? { userTeams: Object.fromEntries(Object.entries(userTeams).map(([id, value]) => [id, parseTeams(value)])) } : {}), ...(forgeLogins ? { forgeLogins: { ...forgeLogins } as Record<string, string> } : {}), ...(trackerUrl ? { trackerUrl } : {}), ...(data.demo ? { demo: true } : {}) };
 }
