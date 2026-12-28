@@ -260,7 +260,7 @@ function accountLine(view, connection) {
 
 const leftBehind = {
   service_account: id => `The account ${id} is still in GitLab. Remove it there under Settings, Service accounts, if nothing else uses it.`,
-  run_token: id => `An agent that was working can still reach its repository with the token ${id}. Revoke it in that repository in GitLab under Settings, Access tokens. It ends by itself within two days.`,
+  run_token: id => `An agent that was working can still reach its repository with the token ${id}. Revoke it in that repository in GitLab under Settings, Access tokens.`,
   token: id => `The token ${id} still works. Revoke it in GitLab under Access tokens.`,
   webhook: id => `The project webhook ${id} is still there. Remove it under the project’s Settings, Webhooks.`,
   installation: () => 'Unfold is still installed on GitHub. Uninstall it there under Settings, GitHub Apps.',

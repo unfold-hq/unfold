@@ -140,7 +140,7 @@ test('once connected the administrator reads that whoever maintains a repository
 });
 
 test('a token of a working agent that could not be ended is named with the place to revoke it', () => {
-  assert.match(show('gitlab', {}, { left: [{ kind: 'run_token', id: 'acme/shop:7' }] }), /An agent that was working can still reach its repository with the token acme\/shop:7[\s\S]*Access tokens[\s\S]*within two days/);
+  assert.match(show('gitlab', {}, { left: [{ kind: 'run_token', id: 'acme/shop:7' }] }), /An agent that was working can still reach its repository with the token acme\/shop:7[\s\S]*Access tokens/);
 });
 
 test('while a person approves, the page says what to press there, which code to expect and that it goes on by itself', () => {
