@@ -54,7 +54,7 @@ const brokenOwn = { connections: [connection({ state: 'invalid', invalidReason: 
 test('where GitLab lets an Owner approve Unfold, one press asks for everything they own, without a token or a group', () => {
   const markup = show('gitlab', approving);
   assert.deepEqual(buttons(markup), ['Continue to GitLab', 'Connect one group only', 'I already have a service account']);
-  assert.match(markup, /reaches every group you own, and there is nothing to copy or paste/);
+  assert.match(markup, /Approve Unfold in GitLab once, as an Owner/);
   assert.match(markup, /Agents only work in repositories you add to a project\. Each one gets a token for that one repository/);
   const narrow = show('gitlab', approving, { scope: 'group' });
   assert.match(narrow, /Then you choose the group it may reach/);
@@ -68,12 +68,18 @@ const each = { ...approving, perRepository: true };
 const maintained = [{ path: 'acme/shop', own: false, shared: true }, { path: 'acme/site', own: false, shared: false }, { path: 'acme/web', own: true, shared: false }];
 const approvedAs = (repositories, extra = {}) => ({ approved: { id: 'a1', login: 'ada', connection: '', scope: 'repositories', repositories }, ...extra });
 
-test('where each repository can have its own account, that is what the page asks for, and a whole group is another way', () => {
+test('connecting everything once is what the page asks for, and an account per repository is another way', () => {
   const markup = show('gitlab', each);
-  assert.match(markup, /then choose the repositories agents may work in/);
-  assert.deepEqual(buttons(markup), ['Continue to GitLab', 'Connect everything I own', 'Connect one group only', 'I already have a service account']);
-  assert.ok(buttons(show('gitlab', each, { scope: 'group' })).includes('Choose repositories'));
-  assert.ok(!buttons(show('gitlab', approving, { scope: 'group' })).includes('Choose repositories'));
+  assert.match(markup, /everybody adds the repositories they maintain to a project themselves, without a new account or approval/);
+  assert.match(markup, /To keep a repository away from agents, connect only the group it is not in/);
+  assert.deepEqual(buttons(markup), ['Continue to GitLab', 'Connect one group only', 'Give each repository its own account', 'I already have a service account']);
+  assert.match(show('gitlab', each, { scope: 'repositories' }), /then choose the repositories agents may work in/);
+  assert.ok(!buttons(show('gitlab', approving, { scope: 'group' })).includes('Give each repository its own account'));
+});
+
+test('who owns no group chooses repositories after all, and reads why', () => {
+  assert.match(show('gitlab', each, approvedAs(maintained, { approved: { id: 'a1', login: 'ada', connection: '', scope: 'repositories', repositories: maintained, groupless: true } })), /<strong>ada<\/strong> is not an Owner of a GitLab group, so you connect repositories one by one/);
+  assert.doesNotMatch(show('gitlab', each, approvedAs(maintained)), /not an Owner/);
 });
 
 test('after approving, a person ticks repositories; those with an account of their own are done already', () => {
@@ -112,13 +118,29 @@ test('a repository says which others its account reads for its CI, and which CI 
   assert.doesNotMatch(show('gitlab', own({})), /Its CI uses/);
 });
 
-test('repositories that share an account are offered one of their own, and afterwards the shared one can go', () => {
+test('repositories that share an account are fine as they are, and the page offers no account of their own', () => {
   const sharing = { ...each, connections: [connection()], accounts: [account({ group: 'acme' })], repositories: [added('r1', 'acme/shop'), added('r2', 'acme/site')] };
-  assert.match(show('gitlab', sharing), /Give each repository its own account[\s\S]*acme\/shop and acme\/site[\s\S]*data-action="forge-narrow"/);
-  assert.doesNotMatch(show('gitlab', { ...sharing, perRepository: false }), /its own account/);
-  assert.doesNotMatch(show('gitlab', { ...sharing, repositories: [] }), /No repository uses|its own account/);
-  const moved = { ...sharing, connections: [connection(), connection({ id: 'c2' })], accounts: [account({ group: 'acme' }), account({ id: 'ia-c2', connection: 'c2', repository: 'acme/shop' })], repositories: [added('r1', 'acme/shop', { connection: 'c2' })] };
-  assert.match(show('gitlab', moved), /No repository uses the account for acme any more[\s\S]*data-action="forge-disconnect" data-connection="c1"/);
+  assert.doesNotMatch(show('gitlab', sharing), /its own account|any more/);
+  const wideAndOwn = { ...sharing, connections: [connection(), connection({ id: 'c2' })], accounts: [account({ group: 'acme' }), account({ id: 'ia-c2', connection: 'c2', repository: 'acme/shop' })], repositories: [added('r1', 'acme/shop', { connection: 'c2' })] };
+  assert.doesNotMatch(show('gitlab', wideAndOwn), /its own account|any more/);
+});
+
+test('a colleague who maintains a repository is sent to a new project, not to an administrator', () => {
+  const colleague = { ...each, manage: false, connections: [connection()], accounts: [account({ group: 'acme' })] };
+  const markup = show('gitlab', colleague);
+  assert.match(markup, /Are you a Maintainer of a repository in GitLab\? Make a project and choose it/);
+  assert.match(markup, /href="#projects\/new"/);
+  const broken = show('gitlab', { ...colleague, connections: [connection({ state: 'invalid', invalidReason: 'credential_refused' })] });
+  assert.doesNotMatch(broken, /#projects\/new/);
+});
+
+test('once connected the administrator reads that whoever maintains a repository goes on without them', () => {
+  assert.match(show('gitlab', { ...each, connections: [connection()], accounts: [account({ group: 'acme' })] }), /Whoever maintains a repository in it can do that too, without you/);
+  assert.doesNotMatch(show('gitlab', { ...each, connections: [connection()], accounts: [account({ repository: 'acme/shop' })] }), /without you/);
+});
+
+test('a token of a working agent that could not be ended is named with the place to revoke it', () => {
+  assert.match(show('gitlab', {}, { left: [{ kind: 'run_token', id: 'acme/shop:7' }] }), /An agent that was working can still reach its repository with the token acme\/shop:7[\s\S]*Access tokens[\s\S]*within two days/);
 });
 
 test('while a person approves, the page says what to press there, which code to expect and that it goes on by itself', () => {

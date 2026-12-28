@@ -26,8 +26,8 @@ export const groupOf = (data, connection) => data.accounts.find(entry => entry.c
 export const repositoryOf = (data, connection) => data.accounts.find(entry => entry.connection === connection.id)?.repository ?? '';
 const reachOf = (data, connection) => repositoryOf(data, connection) || groupOf(data, connection);
 const nameOf = (data, connection) => reachOf(data, connection) || accountOf(connection);
-/** What an approval connects: repositories one by one, everything its person owns, or one group. */
-export const scopeOf = view => view.scope || (view.data.perRepository ? 'repositories' : 'everything');
+/** What an approval connects: everything its person owns unless they ask for one group, or for repositories one by one. */
+export const scopeOf = view => view.scope || 'everything';
 
 const formError = view => view.formError ? `<p class="field-error" id="forge-error" role="alert">${escape(view.formError)}</p>` : '';
 const describedBy = (view, hint) => `aria-describedby="${hint}${view.formError ? ' forge-error' : ''}"${view.formError ? ' aria-invalid="true"' : ''}`;
@@ -79,7 +79,8 @@ function repositoryChoice({ approved, chosen, query }) {
   const rows = found.slice(0, shownAtOnce).map(entry => repositoryCheck(entry, chosen)).join('');
   const count = chosen.length;
   const submit = button({ id: 'forge-repositories-connect', type: 'submit', label: count ? `Connect ${count} ${count === 1 ? 'repository' : 'repositories'}` : 'Connect', variant: 'primary', disabled: !count });
-  return `<p id="forge-repositories-ask">Choose the repositories agents may work in. Each gets a GitLab account of its own that works nowhere else. If its CI uses files from other private repositories, the account may read those too.</p>${repositories.length >= searchFrom ? findField('Find a repository', query) : ''}<form data-form="forge-repositories" class="connect-form"><div class="scope-picker" role="group" aria-labelledby="forge-repositories-ask">${rows ? `<ul class="scope-list" id="forge-choices">${rows}</ul>` : `<p class="scope-empty">No repository has “${escape(query.trim())}” in its name.</p>`}</div>${beyondShown(found)}<div class="connect-actions">${submit}${all}</div></form><p class="field-hint">You approved as ${escape(login)}.</p>${approveAgain(approved)}`;
+  const why = approved.groupless ? `<p><strong>${escape(login)}</strong> is not an Owner of a GitLab group, so you connect repositories one by one. An Owner connects a whole group at once.</p>` : '';
+  return `${why}<p id="forge-repositories-ask">Choose the repositories agents may work in. Each gets a GitLab account of its own that works nowhere else. If its CI uses files from other private repositories, the account may read those too.</p>${repositories.length >= searchFrom ? findField('Find a repository', query) : ''}<form data-form="forge-repositories" class="connect-form"><div class="scope-picker" role="group" aria-labelledby="forge-repositories-ask">${rows ? `<ul class="scope-list" id="forge-choices">${rows}</ul>` : `<p class="scope-empty">No repository has “${escape(query.trim())}” in its name.</p>`}</div>${beyondShown(found)}<div class="connect-actions">${submit}${all}</div></form><p class="field-hint">You approved as ${escape(login)}.</p>${approveAgain(approved)}`;
 }
 
 function groupChoice({ approved, query }) {
@@ -95,12 +96,12 @@ function approvalWords(view, repairing) {
   const own = repairing && repositoryOf(view.data, repairing);
   const approver = view.data.accounts.some(({ connection, reads }) => connection === repairing?.id && reads?.length) ? `an Owner of ${escape(own.split('/')[0])}` : `a Maintainer of ${escape(own)}`;
   if (repairing) return { ask: own ? `Approve Unfold in GitLab as ${approver}. There is nothing to copy or paste.` : `Approve Unfold in GitLab as an Owner of ${escape(groupOf(view.data, repairing) || 'your group')}. There is nothing to copy or paste.`, what: `Unfold uses your approval once, to make a new token for <strong>${escape(accountOf(repairing))}</strong>, its own GitLab account. Then it withdraws the approval. Agents never work as you.` };
-  if (scopeOf(view) === 'repositories') return { ask: 'Approve Unfold in GitLab, then choose the repositories agents may work in. There is nothing to copy or paste.', what: 'Unfold uses your approval once, to make a GitLab account of its own in each repository you choose. That account works only in that repository. Then Unfold withdraws the approval. Agents never work as you.' };
+  if (scopeOf(view) === 'repositories') return { ask: 'Approve Unfold in GitLab, then choose the repositories agents may work in. You come back here for every repository you add later.', what: 'Unfold uses your approval once, to make a GitLab account of its own in each repository you choose. That account works only in that repository. Then Unfold withdraws the approval. Agents never work as you.' };
   if (scopeOf(view) === 'group') return { ask: 'Approve Unfold in GitLab as an Owner. Then you choose the group it may reach.', what: 'Unfold uses your approval once, to make a GitLab account of its own that is Maintainer of that group. Then it withdraws the approval. Agents never work as you.' };
-  return { ask: 'Approve Unfold in GitLab once, as an Owner. It then reaches every group you own, and there is nothing to copy or paste.', what: 'Unfold uses your approval once, to make a GitLab account of its own that is Maintainer of your groups. Then it withdraws the approval.' };
+  return { ask: 'Approve Unfold in GitLab once, as an Owner. After that, everybody adds the repositories they maintain to a project themselves, without a new account or approval.', what: 'Unfold uses your approval once, to make a GitLab account of its own that is Maintainer of your groups. Then it withdraws the approval. Agents never work as you, and never get the key of that account.</p><p>To keep a repository away from agents, connect only the group it is not in. The person who installed Unfold can also exclude it by name.' };
 }
 
-const scopes = { repositories: 'Choose repositories', everything: 'Connect everything I own', group: 'Connect one group only' };
+const scopes = { everything: 'Connect everything I own', group: 'Connect one group only', repositories: 'Give each repository its own account' };
 const agentsReach = 'Agents only work in repositories you add to a project. Each one gets a token for that one repository, which stops when its work ends.';
 
 function gitlabApproval(view, { repairing, other }) {
@@ -239,21 +240,12 @@ function whatNext(view) {
   if (!data.manage || data.repositories.length || !connectionsOf(data).some(works)) return '';
   if (data.served.register === null) return callout({ tone: 'attention', title: 'Unfold could not check whether repositories can be added', body: '<p>Try again in a minute.</p>', actions: checkAgain });
   if (data.served.register === false) return callout({ tone: 'neutral', title: 'Repositories cannot be added from this screen yet', body: '<p>This installation runs a version that cannot do it. The person who installed Unfold can add them in its configuration.</p>' });
-  return callout({ tone: 'success', title: `${forges[view.kind].name} is connected`, body: '<p>Make a project to choose the repository agents work in.</p>', actions: button({ id: 'forge-project', label: 'New project', size: 'sm', variant: 'primary', href: '#projects/new' }) });
+  const everybody = data.approval && connectionsOf(data).some(connection => works(connection) && !repositoryOf(data, connection));
+  return callout({ tone: 'success', title: `${forges[view.kind].name} is connected`, body: `<p>Make a project to choose the repository agents work in.${everybody ? ' Whoever maintains a repository in it can do that too, without you.' : ''}</p>`, actions: button({ id: 'forge-project', label: 'New project', size: 'sm', variant: 'primary', href: '#projects/new' }) });
 }
 
 /** The repositories of projects that agents reach through `connection`. */
 export const addedThrough = (data, connection) => data.repositories.filter(entry => entry.connection === connection.id);
-
-function narrowing(view) {
-  const { data } = view;
-  if (!data.perRepository || !data.approval || view.approvalRefused || view.another || data.addressRefused || data.offered === false) return '';
-  const wide = data.connections.filter(connection => works(connection) && connection.source === 'runtime' && !repositoryOf(data, connection));
-  const sharing = wide.flatMap(connection => addedThrough(data, connection));
-  if (sharing.length) return callout({ tone: 'neutral', title: 'Give each repository its own account', body: `<p>Agents reach ${escape(andList(sharing.map(({ repository }) => repository)))} through an account that can reach more than that. With an account of its own, a repository stays apart from the rest. Work that is going on continues.</p>`, actions: button({ id: 'forge-narrow', label: 'Continue to GitLab', size: 'sm', action: 'forge-narrow' }) });
-  const moved = data.accounts.some(({ repository }) => repository);
-  return moved ? wide.map(connection => callout({ tone: 'neutral', title: `No repository uses the account for ${nameOf(data, connection)} any more`, body: '<p>Your repositories have accounts of their own. Disconnect this one, unless you want to add more repositories through it.</p>', actions: button({ label: 'Disconnect', ariaLabel: `Disconnect ${nameOf(data, connection)}`, size: 'sm', action: 'forge-disconnect', data: { connection: connection.id } }) })).join('') : '';
-}
 
 function accountLine(view, connection) {
   const forge = forges[view.kind];
@@ -268,6 +260,7 @@ function accountLine(view, connection) {
 
 const leftBehind = {
   service_account: id => `The account ${id} is still in GitLab. Remove it there under Settings, Service accounts, if nothing else uses it.`,
+  run_token: id => `An agent that was working can still reach its repository with the token ${id}. Revoke it in that repository in GitLab under Settings, Access tokens. It ends by itself within two days.`,
   token: id => `The token ${id} still works. Revoke it in GitLab under Access tokens.`,
   webhook: id => `The project webhook ${id} is still there. Remove it under the project’s Settings, Webhooks.`,
   installation: () => 'Unfold is still installed on GitHub. Uninstall it there under Settings, GitHub Apps.',
@@ -303,7 +296,9 @@ function forColleagues(view) {
   const { data } = view;
   const { name } = forges[view.kind];
   const known = data.accounts.length || data.connections.length;
-  const empty = known ? { title: `${name} has no repositories here yet`, body: `<p>Ask ${escape(administrator())} to add one.</p>` } : { title: `${name} is not connected yet`, body: `<p>Ask ${escape(administrator())} to connect it.</p>` };
+  const usable = connectionsOf(data).some(works) && data.served.register !== false && !data.addressRefused;
+  const own = usable ? { body: `<p>Are you a Maintainer of a repository in ${name}? Make a project and choose it. Otherwise a Maintainer or ${escape(administrator())} adds it.</p>`, actions: button({ label: 'New project', icon: 'plus', variant: 'primary', href: '#projects/new' }) } : { body: `<p>Ask ${escape(administrator())} to add one.</p>` };
+  const empty = known ? { title: `${name} has no repositories here yet`, ...own } : { title: `${name} is not connected yet`, body: `<p>Ask ${escape(administrator())} to connect it.</p>` };
   return `${connectionsOf(data).map(connection => brokenConnection(view, connection)).join('')}${repositoriesCard(view) || `<div class="card">${emptyState({ icon: 'link', ...empty })}</div>`}`;
 }
 
@@ -323,5 +318,5 @@ export function forgeMarkup(view) {
   const back = view.approval || view.busy ? '' : `<div class="connect-actions">${button({ label: 'Cancel', action: 'forge-another' })}</div>`;
   const another = view.another ? `${card('forge-connect-title', forge.another, forge.form(view))}${back}` : '';
   const more = !shut && !view.another && !data.addressRefused && data.connections.length ? `<div class="connect-account">${button({ id: 'forge-another', label: forge.another, icon: 'plus', size: 'sm', variant: 'ghost', action: 'forge-another' })}</div>` : '';
-  return `${aftermath(view)}${connections.map(connection => brokenConnection(view, connection)).join('')}${whatNext(view)}${narrowing(view)}${repositoriesCard(view)}${another}${connections.map(connection => accountLine(view, connection)).join('')}${more}`;
+  return `${aftermath(view)}${connections.map(connection => brokenConnection(view, connection)).join('')}${whatNext(view)}${repositoriesCard(view)}${another}${connections.map(connection => accountLine(view, connection)).join('')}${more}`;
 }
