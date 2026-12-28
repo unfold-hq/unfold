@@ -1,4 +1,4 @@
-/** Following handed-off work: Now's "Handed off by you" card from a stubbed `GET /api/handoffs` with each row's app, state and why it waits and agent text kept as text, then the deep link a notification opens, `#work/101`, with a question stubbed into the demo detail, answered in place by keyboard at 390px without widening the page. Nothing is submitted, so the demo records and spends nothing. */
+/** Following handed-off work: Now's "Handed off by you" card from a stubbed `GET /api/handoffs` with each row's app, state and why it waits and agent text kept as text, then the deep link a notification opens, `#work/101`, with a question stubbed into the demo detail, answered in place by keyboard at 390px without widening the page. A question with options is chosen by keyboard and undone, at both widths, and the technical part stays folded. Nothing is submitted, so the demo records and spends nothing. */
 export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   const handoffs = {
@@ -10,10 +10,11 @@ export async function run({ app, page, assert, screenshot }) {
     ],
   };
   await page.route('**/api/handoffs*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(handoffs) }));
+  let offered = {};
   await page.route(/\/api\/ploeg\/work-items\/101(\?.*)?$/, async route => {
     const response = await route.fetch();
     const detail = await response.json();
-    detail.questions = [{ id: 'q-rounding', runId: '1', role: 'builder', round: 1, to: 'person', text: 'Round half up or half to even?', waitingForPerson: true }];
+    detail.questions = [{ id: 'q-rounding', runId: '1', role: 'builder', round: 1, to: 'person', text: 'Round half up or half to even?', waitingForPerson: true, ...offered }];
     await route.fulfill({ response, json: detail });
   });
   try {
@@ -37,25 +38,49 @@ export async function run({ app, page, assert, screenshot }) {
     }
     await page.locator('.now-handed').getByRole('link', { name: /Answer the question on/ }).click();
     await page.waitForURL(/#work\/101(\?|$)/);
-    const answer = page.getByRole('button', { name: 'Answer', exact: true }).first();
-    await answer.waitFor();
-    await answer.focus();
-    await page.keyboard.press('Enter');
-    const dialog = page.locator('dialog[open]');
-    await dialog.waitFor();
-    assert.match(await dialog.textContent(), /Round half up or half to even\?/);
-    const field = dialog.locator('#work-answer-text-0');
+    const asked = page.locator('#work-question');
+    await asked.waitFor();
+    assert.match(await asked.textContent(), /Round half up or half to even\?/);
+    const field = asked.locator('#work-answer-inline');
     assert.equal(await field.evaluate(element => element === document.activeElement), true, 'the answer field does not take focus');
     await field.fill('Half to even.');
     const box = await field.boundingBox();
     assert.ok(box && box.x >= 0 && box.x + box.width <= 390, 'the answer field does not fit 390px');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'the Work Item page widens the page at 390px');
     await screenshot('handed-off-answer-390');
-    await page.keyboard.press('Escape');
-    await dialog.waitFor({ state: 'detached' }).catch(() => dialog.waitFor({ state: 'hidden' }));
+    await choices({ page, assert, screenshot, origin, ask: options => { offered = options; } });
   } finally {
     await page.unroute('**/api/handoffs*');
     await page.unroute(/\/api\/ploeg\/work-items\/101(\?.*)?$/);
     await page.setViewportSize({ width: 1440, height: 1040 });
+  }
+}
+
+async function choices({ page, assert, screenshot, origin, ask }) {
+  ask({ background: 'RoundingPolicy::apply() in src/rounding.ts', options: [
+    { answer: 'Half to even', consequence: 'Totals of long invoices stay right to the cent. A single line can differ from what people work out by hand.', advised: true },
+    { answer: 'Half up', consequence: 'Every line reads as people expect. Long invoices can be a cent off.' },
+  ] });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1040 });
+    await page.goto(`${origin}/#work/101`);
+    await page.reload();
+    const asked = page.locator('#work-question');
+    const advised = asked.getByRole('button', { name: 'Choose this, answer 1' });
+    await advised.waitFor();
+    assert.equal(await asked.getByText('RoundingPolicy').isVisible(), false, 'the technical part is not folded');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `the choices widen the page at ${width}px`);
+    await asked.scrollIntoViewIfNeeded();
+    await screenshot(`question-choices-${width}`);
+    await advised.focus();
+    await page.keyboard.press('Enter');
+    const undo = asked.getByRole('button', { name: 'Undo' });
+    await undo.waitFor();
+    assert.match(await asked.textContent(), /Half to even[^]*Your answer goes out in 10 seconds/);
+    assert.equal(await undo.evaluate(element => element === document.activeElement), true, 'Undo does not take focus');
+    await screenshot(`question-chosen-${width}`);
+    await page.keyboard.press('Enter');
+    await advised.waitFor();
+    assert.equal(await advised.evaluate(element => element === document.activeElement), true, 'focus does not return to the choices');
   }
 }

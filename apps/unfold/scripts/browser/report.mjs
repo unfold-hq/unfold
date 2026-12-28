@@ -1,8 +1,15 @@
+/** Presses ! once the focus has left the dialog that just closed: until then the key counts as typing in it. */
+async function pressReportKey(page) {
+  await page.waitForFunction(() => !document.activeElement?.closest('dialog:not([open])'));
+  await page.keyboard.press('!');
+}
+
 /** Report a problem: open it from the top bar, the palette and !, see private text blurred, point at a control, draw round it with the marker, mark it up, keep a draft, file with Ctrl Enter in the demo, mark up a picture of another app, hand a marked-up screenshot to Start work, photograph a scrolled page where it is scrolled to, with and without reduced motion, and compare the screenshot with the screen pixel by pixel. */
 export async function run({ page, app, assert, screenshot }) {
   const base = `http://127.0.0.1:${app.server.address().port}`;
   await page.goto(`${base}/#now`);
   await page.waitForFunction(() => document.getElementById('page-title'));
+  await page.evaluate(() => localStorage.removeItem('unfold.report.draft'));
   await page.waitForSelector('main a[href^="#work/"]');
   const item = await page.evaluate(() => /#work\/(\d+)/.exec(document.querySelector('a[href^="#work/"]')?.getAttribute('href') ?? '')?.[1]);
   assert(item, 'the demo Now page links a Work Item');
@@ -104,7 +111,7 @@ export async function run({ page, app, assert, screenshot }) {
   await page.mouse.move(nothing.x + width / 2, nothing.y + 20, { steps: 5 });
   await page.mouse.move(nothing.x + width, nothing.y, { steps: 5 });
   await page.mouse.up();
-  await dialog.getByText('Marked: inside navigation “Primary navigation”, between list item “Sessions” and list item “Settings”').waitFor();
+  await dialog.getByText(/Marked: inside navigation “Primary navigation”, between list item “Sessions(?: \d+)?” and list item “Settings”/).waitFor();
   await undo.click();
   await page.mouse.click(flagOnShot.x, flagOnShot.y);
   await dialog.getByRole('button', { name: 'Highlight' }).click();
@@ -143,7 +150,7 @@ export async function run({ page, app, assert, screenshot }) {
 
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
-  await page.keyboard.press('!');
+  await pressReportKey(page);
   await dialog.waitFor();
   await dialog.getByText('Your unsent report is back.').waitFor();
   assert.equal(await page.locator('#report-happened').inputValue(), 'The waiting count did not match the rows. It said 9.', 'closing by accident keeps the text');
@@ -160,7 +167,7 @@ export async function run({ page, app, assert, screenshot }) {
   await dialog.getByRole('button', { name: 'Done' }).click();
   await dialog.waitFor({ state: 'hidden' });
   await page.evaluate(() => localStorage.setItem('unfold.report.draft', JSON.stringify({ by: 'somebody-else', kind: 'broken', happened: 'What another person typed', expected: '', title: '', at: Date.now() })));
-  await page.keyboard.press('!');
+  await pressReportKey(page);
   await dialog.waitFor();
   assert.equal(await page.locator('#report-happened').inputValue(), '', 'the unsent report of another person in the same browser stays theirs');
   await page.keyboard.press('Escape');
@@ -174,7 +181,7 @@ export async function run({ page, app, assert, screenshot }) {
   const files = app.store.db.prepare('SELECT name FROM report_files WHERE report_id=(SELECT id FROM reports ORDER BY created_at DESC LIMIT 1)').all().map(row => row.name);
   assert(files.includes('screenshot.png'), 'the screenshot was attached');
 
-  await page.keyboard.press('!');
+  await pressReportKey(page);
   await dialog.waitFor();
   assert.equal(await page.locator('#report-happened').inputValue(), '', 'a filed report leaves no draft behind');
   await dialog.getByRole('button', { name: 'Missing' }).click();
@@ -204,7 +211,7 @@ export async function run({ page, app, assert, screenshot }) {
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
 
-  await page.keyboard.press('!');
+  await pressReportKey(page);
   await dialog.waitFor();
   await canvas.waitFor({ timeout: 15000 });
   assert.equal(await dialog.getByRole('button', { name: 'Missing' }).getAttribute('aria-pressed'), 'true');
@@ -227,7 +234,7 @@ export async function run({ page, app, assert, screenshot }) {
   await sheet.getByLabel('What should be done?').fill('');
   await page.keyboard.press('Escape');
   await sheet.waitFor({ state: 'hidden' });
-  await page.keyboard.press('!');
+  await pressReportKey(page);
   await dialog.waitFor();
   assert.equal(await page.locator('#report-happened').inputValue(), '', 'a report handed to Start work leaves no draft behind');
   await page.keyboard.press('Escape');
@@ -283,7 +290,7 @@ export async function run({ page, app, assert, screenshot }) {
     await page.mouse.move(0, 0);
     await page.waitForTimeout(200);
     const seen = (await page.screenshot()).toString('base64');
-    await page.keyboard.press('!');
+    await pressReportKey(page);
     await canvas.waitFor({ timeout: 15000 });
     await screenshot(`report-copy-of-${route}`);
     const share = await page.evaluate(async png => {

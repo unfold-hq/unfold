@@ -4,7 +4,7 @@ import * as ui from './core/ui.js';
 import { markdown } from './core/markdown.js';
 import { verdict as verdictMeta } from './core/states.js';
 import { money } from './core/format.js';
-import { answerLimit, answeredBy, noteLimit, reviewDisagreements, takesNotes, workItemFindings } from './core/blackboard.js';
+import { answerLimit, answeredBy, askingPart, noteLimit, optionAnswer, reviewDisagreements, takesNotes, workItemFindings } from './core/blackboard.js';
 
 const findingsClip = 1200;
 
@@ -14,25 +14,63 @@ const asker = question => question.beforeStart ? 'Ploeg' : question.role ? `The 
 const clip = (value, max) => { const body = String(value ?? '').trim(); return body.length > max ? `${body.slice(0, max - 1)}…` : body; };
 
 
+const whole = value => `<p data-private>${escape(value)}</p>`;
+
+function optionList(options, choose) {
+  const card = (option, index) => {
+    const advice = option.advised ? `<p class="work-option-advice">${icon('check')}<span>${escape('The agent advises this')}</span></p>` : '';
+    const pick = choose ? ui.button({ label: 'Choose this', variant: option.advised ? 'primary' : 'secondary', action: 'work-choose', id: `work-choose-${index}`, data: { id: String(index) }, ariaLabel: `Choose this, answer ${index + 1}` }) : '';
+    return `<li class="work-option"${option.advised ? ' data-advised' : ''}>${advice}<p class="work-option-answer" data-private>${escape(option.answer)}</p>${option.consequence ? `<p class="work-option-consequence" data-private>${escape(option.consequence)}</p>` : ''}${pick}</li>`;
+  };
+  return `<ul class="work-options" aria-label="${escape('The answers to choose from')}">${options.map(card).join('')}</ul>`;
+}
+
+function earlierMarkup(entries, canUse) {
+  return entries.slice(0, 2).map((entry, index) => {
+    const where = entry.workItemId ? `Answered earlier on <a href="#work/${encodeURIComponent(entry.workItemId)}">${escape(`Work Item ${entry.workItemId}`)}</a>, for the same change` : escape('Answered earlier on this Work Item');
+    const { ask } = askingPart(entry.text);
+    return `<div class="work-earlier"><p class="work-earlier-lead">${icon('check')}<span>${where}${entry.at ? ` · ${ui.timeAgo(entry.at)}` : ''}</span></p><p class="meta" data-private>${escape(clip(ask, 320))}</p><p class="work-earlier-answer" data-private>${escape(entry.answer)}</p>${canUse ? ui.button({ label: 'Use this answer', size: 'sm', action: 'work-answer-use', id: `work-answer-use-${index}`, data: { say: entry.answer } }) : ''}</div>`;
+  }).join('');
+}
+
+function ownAnswer(question, detailId, resumes) {
+  const name = escape(answerField(question));
+  return `<form data-form="work-answer" data-id="${escape(detailId)}" class="work-own-answer" novalidate><label class="field-label" for="work-answer-inline">Your answer</label><textarea id="work-answer-inline" name="${name}" rows="3" maxlength="${answerLimit}" required></textarea><p class="field-error" data-error-for="${name}" hidden></p><div class="work-decision-actions">${ui.button({ label: question.beforeStart ? 'Answer and start' : 'Send answer', icon: 'send', variant: 'primary', type: 'submit', value: resumes ? 'resume' : 'restart' })}</div></form>`;
+}
+
 /**
- * The question a stopped Work Item waits on, at the top of its decision box: who asked it and in which Round, the
- * question as the agent wrote it, and, for a person who may restart work, the Answer action. A typed question says
- * it is one; a stuck reason standing in for it says what the agent needs. `because` is what the agent wrote about why
- * it stopped, when that says more than the question. `commentsIn` names the tracker whose
- * comments Ploeg reads as an answer, or is empty.
+ * The question a stopped Work Item waits on, at the top of its decision box, for a person who may not read code: who
+ * asks, what they ask in large type, the answers to choose from with what follows from each, and what answering costs.
+ * What the agent wrote around it is folded. A question without options has a field for the answer, with what people
+ * answered earlier about this change (`earlier`) ready to use. `chosen` is the option that goes out within a few
+ * seconds, with Undo. Several questions are answered together in the Answer dialog. `because` is what the agent wrote
+ * about why it stopped, when that says more than the question; `commentsIn` names the tracker whose comments Ploeg
+ * reads as an answer, or is empty.
  */
-export function questionMarkup(question, { canAnswer = false, demo = false, others = [], resume = null, because = '', commentsIn = '' } = {}) {
+export function questionMarkup(question, { canAnswer = false, demo = false, others = [], resume = null, because = '', commentsIn = '', earlier = [], chosen = null, detailId = '' } = {}) {
   if (!question) return '';
-  const lead = question.beforeStart === 'too_big' ? 'Ploeg suggests a split' : question.typed ? `${asker(question)} asks you${question.round ? ` in Round ${question.round}` : ''}` : `What ${asker(question).toLowerCase()} needs from you${question.round ? ` in Round ${question.round}` : ''}`;
-  const answer = canAnswer ? ui.button({ label: others.length ? 'Answer all' : 'Answer', icon: 'send', variant: 'primary', action: 'work-answer-open' }) : '';
-  const viewer = canAnswer ? '' : `<p class="meta">${escape(`Only a member who may restart work can answer here.${commentsIn ? ` You can still answer in a comment in ${commentsIn}.` : ''}`)}</p>`;
-  const continues = `${resume ? `The work goes on where it stopped, for at most ${money(resume.poolUsd)}.` : question.beforeStart ? 'The work then starts, from the Team’s budget.' : 'The agents then start again, from the Team’s budget.'} Nothing happens before you send your answer.`;
-  const reach = canAnswer ? `<p class="meta">${escape(demo ? 'In the demo nothing is stored, nothing restarts and nothing is spent.' : continues)}</p>` : '';
-  const more = others.length ? `<p class="overline">${escape(`${others.length === 1 ? 'One more question' : `${others.length} more questions`} from the same Round`)}</p>${others.map((other, index) => `<blockquote class="work-quote work-question-text"><p data-private>${escape(`Question ${index + 2}: “${other.text}”`)}</p><footer class="meta">${escape(`${asker(other)}${other.round ? ` · Round ${other.round}` : ''}`)}</footer></blockquote>`).join('')}` : '';
-  const origin = question.beforeStart ? 'Asked before the start, from the text of the task alone' : question.typed ? '' : 'The reason the agent gave for stopping';
-  const why = because ? `<p class="work-question-why"><strong>Why it stopped:</strong> <span data-private>${escape(clip(because, 600))}</span></p>` : '';
-  const show = question.runId ? jump(question.runId, 'Show this Run') : '';
-  return `<div class="work-question" data-tone="attention"><p class="overline work-question-lead">${icon('help-circle')}<span>${escape(lead)}</span></p><blockquote class="work-quote work-question-text"><p data-private>${escape(`${others.length ? 'Question 1: ' : ''}“${question.text}”`)}</p>${origin ? `<footer class="meta">${escape(origin)}</footer>` : ''}</blockquote>${why}${more}<div class="work-decision-actions">${answer}${show}</div>${reach}${viewer}</div>`;
+  const lead = question.beforeStart === 'too_big' ? 'Ploeg suggests a split' : question.typed ? `${asker(question)} asks you` : `What ${asker(question).toLowerCase()} needs from you`;
+  const all = [question, ...others];
+  const several = others.length > 0;
+  const resumes = Boolean(resume) && Boolean(question.id) && resume.readyAfter(all.map(entry => entry.id));
+  const single = canAnswer && !several;
+  const parts = all.map(entry => ({ entry, ...askingPart(entry.text) }));
+  const asked = ({ entry, ask }, index) => `<div class="work-question-part">${several ? `<p class="overline">${escape(`Question ${index + 1} of ${all.length}`)}</p>` : ''}<p class="work-question-ask"${ask.length > 320 ? ' data-long' : ''} data-private>${escape(ask)}</p>${entry.options && !chosen ? optionList(entry.options, single) : ''}</div>`;
+  const shortWhy = because && because.length <= 240;
+  const why = shortWhy ? `<p class="work-question-why" data-private>${escape(because)}</p>` : '';
+  const written = parts.flatMap(({ entry, whole: complete }) => [complete ? '' : entry.text, entry.background ?? '']).concat(shortWhy ? '' : because).filter(Boolean);
+  const jumps = question.runId ? jump(question.runId, 'Show this Run') : '';
+  const fold = written.length ? ui.disclosure({ summary: 'Read what the agent wrote', plain: true, id: `work-question-written-${question.id || question.runId || 'start'}`, body: `<div class="work-question-written">${written.map(whole).join('')}${jumps}</div>` }) : jumps;
+  if (chosen && canAnswer) {
+    return `<div class="work-question" id="work-question">${parts.map(asked).join('')}<div class="work-chosen" role="status"><p class="work-option-answer" data-private>${escape(chosen.answer)}</p><p>${escape('Your answer goes out in 10 seconds. Then the agents go on.')}</p>${ui.button({ label: 'Undo', icon: 'undo', action: 'work-choose-undo', id: 'work-choose-undo' })}</div></div>`;
+  }
+  const own = question.options ? ui.button({ label: 'Write your own answer', variant: 'ghost', action: 'work-answer-own' }) : ownAnswer(question, detailId, resumes);
+  const answer = several ? `<div class="work-decision-actions">${ui.button({ label: 'Answer all', icon: 'send', variant: 'primary', action: 'work-answer-own' })}</div>` : own;
+  const restart = resumes && !several && !question.options ? ui.button({ label: 'Start over with your answer', variant: 'ghost', action: 'work-answer-own' }) : '';
+  const goesOn = resumes ? `the work goes on where it stopped, for at most ${money(resume.poolUsd)}` : question.beforeStart ? 'the work starts, from the Team’s budget' : 'the agents start again, from the Team’s budget';
+  const cost = demo ? 'In the demo nothing is stored, nothing restarts and nothing is spent.' : `Nothing happens until you ${question.options && !several ? 'choose' : 'answer'}. After that ${goesOn}.`;
+  const viewer = `Only a member who may restart work can answer here.${commentsIn ? ` You can still answer in a comment in ${commentsIn}.` : ''}`;
+  return `<div class="work-question" id="work-question"><p class="overline work-question-lead">${icon('help-circle')}<span>${escape(lead)}</span></p>${parts.map(asked).join('')}${why}${earlierMarkup(earlier, single)}${canAnswer ? answer : ''}<div class="work-question-more">${fold}${canAnswer ? restart : ''}</div><p class="meta">${escape(canAnswer ? cost : viewer)}</p></div>`;
 }
 
 /**
@@ -58,6 +96,8 @@ export function answerField(question) {
   return question.id ? `answer:${question.id}` : 'answer';
 }
 
+const offered = (question, field) => question.options ? `<div class="work-answer-offers" role="group" aria-label="${escape('Answers the agent offers')}">${question.options.map(option => ui.button({ label: option.answer, size: 'sm', action: 'work-answer-use', data: { say: optionAnswer(option), for: field } })).join('')}</div>` : '';
+
 /**
  * The Answer dialog: every question the Work Item waits on, each with its own answer field, and what sending does and
  * costs in Ploeg's own numbers. When Ploeg offers to resume the Round that asked and these answers are all it waits
@@ -74,10 +114,10 @@ export function answerDialogMarkup(detail, questions, { demo = false, budget = '
   const fields = list.map((question, index) => {
     const id = `work-answer-text-${index}`;
     const quote = `<blockquote class="work-quote"><p data-private>${escape(`${several ? `Question ${index + 1}: ` : ''}“${question.text}”`)}</p><footer class="meta">${escape(`${asker(question)}${question.round ? ` · Round ${question.round}` : ''}`)}</footer></blockquote>`;
-    return `${quote}<div class="field"><label class="field-label" for="${id}">${escape(several ? `Your answer to question ${index + 1}` : 'Your answer')}</label><textarea id="${id}" name="${escape(answerField(question))}" rows="4" maxlength="${answerLimit}" required aria-describedby="work-answer-hint">${index === said ? escape(`\n${filled.say}`) : ''}</textarea><p class="field-error" data-error-for="${escape(answerField(question))}" hidden></p></div>`;
+    return `${quote}<div class="field"><label class="field-label" for="${id}">${escape(several ? `Your answer to question ${index + 1}` : 'Your answer')}</label><textarea id="${id}" name="${escape(answerField(question))}" rows="4" maxlength="${answerLimit}" required aria-describedby="work-answer-hint">${index === said ? escape(`\n${filled.say}`) : ''}</textarea>${offered(question, id)}<p class="field-error" data-error-for="${escape(answerField(question))}" hidden></p></div>`;
   }).join('');
   const hint = `<p class="field-hint" id="work-answer-hint">${escape(`Say what the agent should do, as you would to a colleague. At most ${answerLimit} characters${several ? ' each. The work goes on once every question has an answer' : ''}. It is stored under your name.`)}</p>`;
-  const came = said === -1 ? '' : ui.callout({ tone: 'accent', title: 'This answer came with the link you opened', body: `<p>${escape('Read it and change what you want. Nothing is sent before you press the button below.')}</p>` });
+  const came = said === -1 || filled.earlier ? '' : ui.callout({ tone: 'accent', title: 'This answer came with the link you opened', body: `<p>${escape('Read it and change what you want. Nothing is sent before you press the button below.')}</p>` });
   const ids = list.map(question => question.id).filter(Boolean);
   const canResume = Boolean(resume) && ids.length === list.length && resume.readyAfter(ids);
   const restartCost = `It spends from the Team’s budget${budget ? `, up to ${budget} like the last attempt` : ''}.`;

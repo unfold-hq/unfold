@@ -71,12 +71,16 @@ export type PloegBlackboardRun = { shadow?: true };
 export type PloegFinding = { id: string; shiftId: string | null; runId: string; role: string; round: number; lastRaisedRound: number; shadow: boolean; severity?: 'blocking' | 'should_fix' | 'nit'; title: string; body?: string; path?: string; line?: number; answer: { status: PloegFindingAnswerStatus; reason?: string; runId: string; role: string; round: number } | null; unanswered: boolean };
 export type PloegFindingAnswerStatus = typeof findingAnswerStatuses[number];
 /** A question a Run of the Work Item asked (Ploeg ADR-0121). `waitingForPerson` marks one to a person nobody answered. */
-export type PloegQuestion = { id: string; shiftId: string | null; runId: string; role: string; round: number; to: 'person' | 'reviewer' | 'next_run'; text: string; answer: string | null; answeredBy: string | null; waitingForPerson: boolean };
+export type PloegQuestion = { id: string; shiftId: string | null; runId: string; role: string; round: number; to: 'person' | 'reviewer' | 'next_run'; text: string; answer: string | null; answeredBy: string | null; waitingForPerson: boolean; options?: PloegQuestionOption[]; background?: string };
+/** An answer a Run offers a person: the answer, what follows from it and whether the Run advises it. */
+export type PloegQuestionOption = { answer: string; consequence: string; advised: boolean };
+/** What a person answered on another Work Item of the same pull request, such as the one a rebase works for. */
+export type PloegEarlierAnswer = { workItemId: string; questionId: string; text: string; answer: string; answeredAt: string | null };
 /** A review Round whose shadow reviewer gave another verdict than the acting readers (Ploeg ADR-0121). */
 export type PloegReviewDisagreement = { shiftId: string; round: number; shadowRunId: string; shadowRole: string; primaryVerdict: PloegDisagreementVerdict; shadowVerdict: PloegDisagreementVerdict };
 export type PloegDisagreementVerdict = 'approve' | 'request_changes' | 'none';
 /** What a Work Item detail adds on the blackboard (Ploeg ADR-0121). Each list is absent from an older ploegd. */
-export type PloegBlackboard = { findings?: PloegFinding[]; questions?: PloegQuestion[]; reviewDisagreements?: PloegReviewDisagreement[]; resume?: PloegResumeOffer | null; takeOver?: PloegTakeOver | null };
+export type PloegBlackboard = { findings?: PloegFinding[]; questions?: PloegQuestion[]; earlierAnswers?: PloegEarlierAnswer[]; reviewDisagreements?: PloegReviewDisagreement[]; resume?: PloegResumeOffer | null; takeOver?: PloegTakeOver | null };
 /** What resuming a Work Item parked on a question would do (Ploeg ADR-0121): the Round it reopens and what it may spend. */
 export type PloegResumeOffer = { shiftId: string; askedRound: number; fromRound: number; roundCapUsd: number; poolUsd: number; ready: boolean; waitingQuestionIds: string[]; reason?: 'question_for_person' | 'taken_over' };
 /** A person's take-over of a Work Item's running Runs (Ploeg ADR-0142): `yielding` until they stop at a safe point, `taken_over` while the person holds it, `handed_back` after their resume, `ended` when the Shift closed another way first. */
@@ -481,10 +485,19 @@ function finding(data: Record<string, unknown>): PloegFinding | null {
   const line = wholeNumber(data.line);
   return { id, shiftId: ref(data.shiftId) || null, runId: run, role: shortText(data.role, 100), round, lastRaisedRound: wholeNumber(data.lastRaisedRound) ?? round, shadow: data.shadow === true, ...(severity ? { severity } : {}), title, ...(shortText(data.body, 16000) ? { body: shortText(data.body, 16000) } : {}), ...(shortText(data.path, 1024) ? { path: shortText(data.path, 1024) } : {}), ...(line ? { line } : {}), answer, unanswered: !answer && data.unanswered === true };
 }
+function questionOptions(value: unknown): PloegQuestionOption[] {
+  const options = entries(value, 4).map(entry => ({ answer: shortText(entry.answer, 1000), consequence: shortText(entry.consequence, 2000), advised: entry.advised === true })).filter(option => option.answer);
+  return options.length > 1 ? options : [];
+}
+function earlierAnswer(data: Record<string, unknown>): PloegEarlierAnswer | null {
+  const workItemId = ref(data.workItemId), questionId = shortText(data.questionId, 128), text = shortText(data.text, 4096), answer = shortText(data.answer, 4096);
+  return workItemId && questionId && text && answer ? { workItemId, questionId, text, answer, answeredAt: moment(data.answeredAt) } : null;
+}
 function question(data: Record<string, unknown>): PloegQuestion | null {
   const id = shortText(data.id, 128), text = shortText(data.text, 4096), run = ref(data.runId), to = pick(data.to, questionRecipients);
   if (!id || !text || !run || !to) return null;
-  return { id, shiftId: ref(data.shiftId) || null, runId: run, role: shortText(data.role, 100), round: wholeNumber(data.round) ?? 0, to, text, answer: shortText(data.answer, 4096) || null, answeredBy: shortText(data.answeredBy, 256) || null, waitingForPerson: data.waitingForPerson === true };
+  const options = questionOptions(data.options), background = shortText(data.background, 8000);
+  return { id, shiftId: ref(data.shiftId) || null, runId: run, role: shortText(data.role, 100), round: wholeNumber(data.round) ?? 0, to, text, answer: shortText(data.answer, 4096) || null, answeredBy: shortText(data.answeredBy, 256) || null, waitingForPerson: data.waitingForPerson === true, ...(options.length ? { options } : {}), ...(background ? { background } : {}) };
 }
 function disagreement(data: Record<string, unknown>): PloegReviewDisagreement | null {
   const shiftId = ref(data.shiftId), shadowRunId = ref(data.shadowRunId), round = wholeNumber(data.round);
@@ -534,6 +547,7 @@ function blackboardDetail(data: Record<string, unknown>): PloegBlackboard {
   const out: PloegBlackboard = {};
   if (Array.isArray(data.findings)) out.findings = entries(data.findings, 500).map(finding).filter((entry): entry is PloegFinding => entry !== null);
   if (Array.isArray(data.questions)) out.questions = entries(data.questions, 200).map(question).filter((entry): entry is PloegQuestion => entry !== null);
+  if (Array.isArray(data.earlierAnswers)) out.earlierAnswers = entries(data.earlierAnswers, 10).map(earlierAnswer).filter((entry): entry is PloegEarlierAnswer => entry !== null);
   if (data.resume !== undefined) out.resume = resumeOffer(data.resume);
   if (data.takeOver !== undefined) out.takeOver = takeOverOf(data.takeOver);
   if (Array.isArray(data.reviewDisagreements)) out.reviewDisagreements = entries(data.reviewDisagreements, 200).map(disagreement).filter((entry): entry is PloegReviewDisagreement => entry !== null);

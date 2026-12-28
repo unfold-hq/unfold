@@ -21,7 +21,7 @@ import { agentsWindowAvailable, openAgentsWindow } from '../agents-window.js';
 import { actionsCsv, actionsJson, workActionRows } from '../action-log.js';
 import { linkedChangedEvent } from './linked-sessions.js';
 import { answerDialogMarkup, answerField, noteDialogMarkup, resumeDialogMarkup } from '../blackboard-view.js';
-import { answerLimit, answerNote, answeredNotResumed, resumeOffer, waitingQuestion, waitingQuestions, writeError, noteLimit } from '../core/blackboard.js';
+import { answerLimit, answerNote, answeredNotResumed, optionAnswer, resumeOffer, waitingQuestion, waitingQuestions, writeError, noteLimit } from '../core/blackboard.js';
 import { detailReason, retryable } from '../core/reasons.js';
 import { retryMarkup, retryNotice, sendBackMarkup, sendBackNotice } from '../start.js';
 import { attachSession, sessionParts } from './session.js';
@@ -47,9 +47,9 @@ const transcriptInterval = 4000;
 const healthInterval = 30_000;
 const transcriptPages = 10;
 const transcriptPanel = /^work-run-transcript-([1-9][0-9]{0,19})$/;
-const work = { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), stickyObserver: null, savedTeam: false, pickLane: null, card: null, cardRequest: 0, stream: null, streamRequest: 0, streamZoom: 'all', trace: null, traceRequest: 0, traceBusy: false, traceResult: null, context: null, contextRequest: 0, contextBusy: false, contextResult: null, asks: null, askRequest: 0, linked: null, linkedRequest: 0, actions: null, actionsRequest: 0, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: 0, routineBusy: false, routineFire: null };
+const work = { writeBusy: false, chosen: null, team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), stickyObserver: null, savedTeam: false, pickLane: null, card: null, cardRequest: 0, stream: null, streamRequest: 0, streamZoom: 'all', trace: null, traceRequest: 0, traceBusy: false, traceResult: null, context: null, contextRequest: 0, contextBusy: false, contextResult: null, asks: null, askRequest: 0, linked: null, linkedRequest: 0, actions: null, actionsRequest: 0, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: 0, routineBusy: false, routineFire: null };
 
-onForget(() => Object.assign(work, { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, stream: null, streamRequest: work.streamRequest + 1, streamZoom: 'all', trace: null, traceRequest: work.traceRequest + 1, traceBusy: false, traceResult: null, context: null, contextRequest: work.contextRequest + 1, contextBusy: false, contextResult: null, asks: null, askRequest: work.askRequest + 1, linked: null, linkedRequest: work.linkedRequest + 1, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: work.routinesRequest + 1, routineBusy: false, routineFire: null }));
+onForget(() => { forgetChoice(); Object.assign(work, { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, stream: null, streamRequest: work.streamRequest + 1, streamZoom: 'all', trace: null, traceRequest: work.traceRequest + 1, traceBusy: false, traceResult: null, context: null, contextRequest: work.contextRequest + 1, contextBusy: false, contextResult: null, asks: null, askRequest: work.askRequest + 1, linked: null, linkedRequest: work.linkedRequest + 1, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: work.routinesRequest + 1, routineBusy: false, routineFire: null }); });
 
 const laneOfState = { needs_human: 'needs_human', stale: 'stale', awaiting_review: 'awaiting_review', leased: 'leased', queued: 'queued', done: 'closed', withdrawn: 'closed' };
 const laneFor = item => laneOfState[item?.state] || 'open';
@@ -121,6 +121,7 @@ function model() {
     canAddContext: canAddContext(),
     canWrite: canAddContext(),
     writeBusy: work.writeBusy,
+    chosen: work.chosen?.id === work.detailId ? work.chosen : null,
     asks: work.asks?.id === work.detailId ? work.asks.data : null,
     askBusy: work.askBusy,
     askDraft: work.askDraft,
@@ -277,7 +278,7 @@ function openPendingAnswer() {
   const filled = work.pendingAnswer;
   work.pendingAnswer = null;
   keepFiltersInHash();
-  openAnswer(filled);
+  if (filled.say || !focusQuestion()) openAnswer(filled);
 }
 
 function keepFiltersInHash() {
@@ -1351,7 +1352,58 @@ function openAnswer(filled = null) {
   const budget = detail.shifts?.[0]?.budgetUsd ?? detail.item.latestShift?.budgetUsd;
   const dialog = openPloegDialog(answerDialogMarkup(detail, questions, { demo: Boolean(detail.demo || state.bootstrap?.mode === 'demo'), budget: typeof budget === 'number' && budget > 0 ? money(budget) : '', resume: resumeOffer(detail), filled }));
   dialog.querySelector('#work-answer-text-0')?.focus();
-  dialog.addEventListener('close', () => { if (!work.writeBusy) $('[data-action="work-answer-open"]')?.focus(); }, { once: true });
+  dialog.addEventListener('close', () => { if (!work.writeBusy) $('[data-action="work-answer-own"], [data-action="work-answer-open"]')?.focus(); }, { once: true });
+}
+
+function focusQuestion() {
+  const question = $('#work-question');
+  const control = question?.querySelector('#work-answer-inline, [data-action="work-choose"][class*="primary"], [data-action="work-choose"]');
+  if (!control) return false;
+  question.scrollIntoView({ block: 'nearest' });
+  control.focus();
+  return true;
+}
+
+const undoTime = 10_000;
+const warnUnsent = event => { event.preventDefault(); };
+
+function forgetChoice() {
+  clearTimeout(work.chosen?.timer);
+  work.chosen = null;
+  window.removeEventListener('beforeunload', warnUnsent);
+}
+
+function chooseAnswer(control) {
+  const detail = currentDetail();
+  const [question, ...others] = detail ? pendingQuestions(detail) : [];
+  const option = question?.options?.[Number(control.dataset.id)];
+  if (!option || others.length || work.writeBusy || work.chosen || !canAddContext()) return;
+  const choice = { id: detail.item.id, question: question.id, answer: option.answer };
+  const offer = resumeOffer(detail);
+  choice.timer = setTimeout(() => {
+    forgetChoice();
+    if (detail.demo) { notify(continued({ demo: true })); renderWork(); return; }
+    void sendAnswers(choice.id, [question], [optionAnswer(option)], Boolean(offer?.readyAfter([question.id])));
+  }, undoTime);
+  work.chosen = choice;
+  window.addEventListener('beforeunload', warnUnsent);
+  renderWork();
+  $('#work-choose-undo')?.focus({ preventScroll: true });
+}
+
+function undoChoice() {
+  forgetChoice();
+  renderWork();
+  focusQuestion();
+  announce('Your answer was not sent.');
+}
+
+function useAnswer(control) {
+  const say = control.dataset.say || '';
+  const field = document.getElementById(control.dataset.for || 'work-answer-inline');
+  if (!field) { openAnswer({ say, question: '', earlier: true }); return; }
+  field.value = say;
+  field.focus();
 }
 
 function openNote() {
@@ -1397,20 +1449,26 @@ async function submitAnswer(data, form, event) {
   const detail = currentDetail();
   const questions = detail ? pendingQuestions(detail) : [];
   for (const question of questions) if (fieldError(form, answerField(question), writeError(data[answerField(question)], answerLimit, 'Type your answer.'))) return;
-  if (!id || !questions.length || id !== detail.item.id || work.writeBusy) return;
+  if (!id || !questions.length || id !== detail.item.id || work.writeBusy || work.chosen) return;
   const resume = event?.submitter?.value === 'resume' && resumeOffer(detail);
+  const answers = questions.map(question => String(data[answerField(question)]).trim());
   form.closest('dialog')?.close();
+  if (detail.demo) { notify(continued({ demo: true })); return; }
+  await sendAnswers(id, questions, answers, Boolean(resume));
+}
+
+async function sendAnswers(id, questions, answers, resume) {
   const commandId = crypto.randomUUID();
   const untyped = questions.find(question => !question.id);
   if (untyped) {
-    await sendWrite(id, 'requeue', { commandId, expectedState: 'needs_human', note: answerNote(untyped, String(data[answerField(untyped)]).trim()) }, untyped.beforeStart ? started : continued);
+    await sendWrite(id, 'requeue', { commandId, expectedState: 'needs_human', note: answerNote(untyped, answers[questions.indexOf(untyped)]) }, untyped.beforeStart ? started : continued);
     return;
   }
   work.writeBusy = true;
   renderWork();
   for (const [index, question] of questions.entries()) {
     try {
-      await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/questions/${encodeURIComponent(question.id)}/answer`, { method: 'POST', body: JSON.stringify({ commandId: `${commandId}-a${index + 1}`, answer: String(data[answerField(question)]).trim() }) });
+      await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/questions/${encodeURIComponent(question.id)}/answer`, { method: 'POST', body: JSON.stringify({ commandId: `${commandId}-a${index + 1}`, answer: answers[index] }) });
     } catch (error) {
       if (error.code === 'already_answered') continue;
       work.writeBusy = false;
@@ -1838,7 +1896,11 @@ export default {
     fold: rememberFold,
     'work-context-add': () => openContext(),
     'work-ask-open': () => openAsk(),
-    'work-answer-open': () => openAnswer(),
+    'work-answer-open': () => { if (!focusQuestion()) openAnswer(); },
+    'work-answer-own': () => openAnswer(),
+    'work-answer-use': useAnswer,
+    'work-choose': chooseAnswer,
+    'work-choose-undo': undoChoice,
     'work-resume': control => openResume(control),
     'work-retry': openRetry, 'work-send-back': control => openSendBack(control), 'work-send-back-later': openSendBackLater, 'work-undo': openUndo, 'work-send-back-unlike': openSendBackUnlike, 'work-own-account': linkForWording,
     'work-note-open': () => openNote(),

@@ -163,6 +163,7 @@ export const sharedTargetWords: Record<string, string> = {
   probe_failed: 'A check failed, so the repository was not added.',
   target_not_ready: 'Agents cannot work in this repository as it is.',
   conflicts_with_static: 'The installation’s own configuration already names this repository or its short name, and the configuration wins.',
+  repository_excluded: 'The person who installed Unfold keeps agents out of this repository (targetRegistration.exclude). Choose another one.',
   key_taken: 'Another repository already has this short name. Pick another one.',
   target_exists: 'This repository was already added with other settings.',
   target_limit: 'This installation allows no more repositories (targetRegistration.max). Remove one first, or ask the person who installed Unfold to raise it.',

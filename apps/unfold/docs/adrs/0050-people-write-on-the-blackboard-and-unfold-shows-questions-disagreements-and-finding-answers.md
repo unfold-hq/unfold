@@ -80,6 +80,8 @@ The blackboard brief of 2026-10-18, Ploeg ADRs 0120 to 0123 and ploeg-hq/ploeg#1
 
 2026-12-25: the main action in the browser dialog reads **Send answer** instead of **Answer and resume Round N**, and its cost line reads "at most US$ <poolUsd>, of which US$ <roundCapUsd> in this Round". A walk of a first task by a member without administrator rights showed that "resume Round 2" says nothing to somebody who only wants to answer a colleague. What it does and both numbers stay the same.
 
+2026-12-28: the question itself moved out of a quote and a dialog into the decision box, because the person who answers often does not read code and met one block of agent text. Ploeg's `options` and `background` (its ADR-0121 note of the same day) make a question a choice with **Choose this** per answer, sent after 10 seconds unless undone; a question with text alone shows its asking sentences large and has its field in the box. `earlierAnswers` shows what people decided on the Work Item a repair works for. The dialog stays for an answer in one's own words, for several questions at once and for starting over. A Ploeg that sends none of these fields shows the text form.
+
 ### Choices to re-check
 
 1. Resuming is the main action and starting over the secondary one. Should starting over be offered at all once Ploeg can resume?

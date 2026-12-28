@@ -515,8 +515,10 @@ export const divisionText = (epics: Epic[], stories: Story[]): string => epics.m
 /** What an answer leaves out of the first version, so that no Story counts on it. */
 export const heldText = (stories: Story[]): string => { const held = stories.filter(story => story.heldBy); return held.length ? `Not in the first version, because of the answer to a question:\n${held.map(story => `- ${story.title} (${story.heldBy})`).join('\n')}` : ''; };
 
+/** Stands in front of what a Story leaves out, wherever a model reads the Stories. */
+export const leavesOut = 'Not here:';
 /** What the Stories say, short enough to read them all at once. */
-export const storiesText = (stories: Story[]): string => stories.map(story => `${story.id} (${story.epicId}) ${story.title}\n  ${story.want}\n${[...story.acceptance, ...story.outOfScope.map(entry => `Not here: ${entry}`)].map(entry => `  - ${entry}`).join('\n')}`).join('\n');
+export const storiesText = (stories: Story[]): string => stories.map(story => `${story.id} (${story.epicId}) ${story.title}\n  ${story.want}\n${[...story.acceptance, ...story.outOfScope.map(entry => `${leavesOut} ${entry}`)].map(entry => `  - ${entry}`).join('\n')}`).join('\n');
 
 /** One Story as text, for a rewrite. */
 export const storyText = (story: Story, language: string): string => JSON.stringify({ title: story.title, ...Object.fromEntries(inFront(sentenceOf(language)).map((name, place) => [name, [story.role, story.want, story.soThat][place]])), value: story.value, kind: story.kind, worth: story.worth, clarity: story.clarity, size: story.size, acceptance: story.acceptance, outOfScope: story.outOfScope, systems: story.systems, covers: story.covers, evidence: story.evidence, assumes: story.assumes, dependsOn: story.dependsOn }, null, 1);
