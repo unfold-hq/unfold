@@ -6,7 +6,7 @@ import { hashPassword } from '../src/auth.ts';
 import { unpackMaterial } from '../src/refinement/files.ts';
 import { pdfText } from '../src/refinement/pdf.ts';
 import { languageOf } from '../src/refinement/language.ts';
-import { blankStory, byNumber, excerpt, isRewrite, numberedSentences, putRight, Refiner, type RefinerSettings, withoutIds } from '../src/refinement/refiner.ts';
+import { isGrounded, blankStory, byNumber, excerpt, isRewrite, numberedSentences, putRight, Refiner, type RefinerSettings, withoutIds } from '../src/refinement/refiner.ts';
 import { isWrongAddress, pagePaths } from '../src/refinement/pages.ts';
 import { foreignTo, spotsIn } from '../src/refinement/letters.ts';
 import { goesRound, loggedReason, StructuredModel, type StructuredAnswer, repeatsItself } from '../src/refinement/model.ts';
@@ -845,7 +845,7 @@ test('the answers stand right before the Stories they hold for', async t => {
   await call('POST', `/${id}/questions/q-1`, { state: 'answered', answer: 'A new ledger' });
   await call('POST', `/${id}/write`, {});
   await rested(id);
-  assert.match(model.asked.find(entry => entry.name === 'stories')!.text, /These answers hold[^\n]*\n- q-1 Which ledger is it\? A new ledger\n- q-2 Who may change a visit\? Every planner\n\nWrite out/);
+  assert.match(model.asked.find(entry => entry.name === 'stories')!.text, /These answers hold[^\n]*\n- q-1 Which ledger is it\? A new ledger\n\nOur own proposals, which nobody confirmed\.[^\n]*\n- q-2 Who may change a visit\? Every planner\n\nWrite out/, 'a proposal is no answer of the client');
 });
 
 test('a prototype in one large page is read in parts, and a Story is written from the pieces it rests on', async t => {
@@ -1721,11 +1721,13 @@ test('written Stories are checked against what the client said, and only what wa
     if (!text.includes('The Stories:')) return { wrong: [] };
     const at = (words: string) => Number(new RegExp(`^(\\d+)\\. ${words}`, 'm').exec(text)![1]);
     return { wrong: [
-      { number: at('The hours go'), because: 'Anna said every night', right: 'The hours go every night.' },
-      { number: at('The hours go'), because: 'Anna wants to see when', right: 'A planner sees that they went and when.' },
-      { number: at('A visit without'), because: 'It is about something else', right: 'Nobody may change the ledger' },
-      { number: at('The list shows'), because: 'Anna misses that list', right: 'The list shows today, but it is not yet there' },
-      { number: at('As a planner'), because: `Sentence ${at('The hours go')} and stories ${at('A visit without')} to ${at('The list shows')} are about hours, and so is sentence 98`, right: 'As a planner I want to see every visit with its hours, so that nobody waits for a technician' },
+      { number: at('The hours go'), by: 'client', words: 'go to the ledger every night', because: 'Anna said every night', right: 'The hours go every night.' },
+      { number: at('The hours go'), by: 'client', words: 'the hours go to the ledger', because: 'Anna wants to see when', right: 'A planner sees that they went and when.' },
+      { number: at('A visit without'), by: 'client', words: 'every night', because: 'It is about something else', right: 'Nobody may change the ledger' },
+      { number: at('The list shows'), by: 'client', words: 'every night', because: 'Anna misses that list', right: 'The list shows today, but it is not yet there' },
+      { number: at('The list shows'), by: 'client', words: 'The one they use now', because: 'Only a proposal says so', right: 'The list shows no hours today' },
+      { number: at('The list shows'), by: 'client', words: '', because: 'Nobody said this', right: 'The list shows' },
+      { number: at('As a planner'), by: 'sentence', words: 'A planner sees that they went.', because: `Sentence ${at('The hours go')} and stories ${at('A visit without')} to ${at('The list shows')} are about hours, and so is sentence 98`, right: 'As a planner I want to see every visit with its hours, so that nobody waits for a technician' },
       { number: 99, because: 'There is no such number', right: 'The list shows tomorrow' },
     ] };
   };
@@ -1749,7 +1751,7 @@ test('written Stories are checked against what the client said, and only what wa
   ] });
   const asked = checker.asked.filter(({ name, text }) => name === 'checking' && text.includes('The Stories:'));
   assert.equal(asked.length, 2, 'one question for each Epic');
-  assert.match(asked[0].text, /the hours go to the ledger every night[\s\S]*nobody confirmed yet:\n- Which ledger is it\?/);
+  assert.match(asked[0].text, /the hours go to the ledger every night[\s\S]*nobody confirmed\.[^\n]*\n- q-1 Which ledger is it\?/);
   checker.answers.joining = () => ({ missing: [{ data: 'Used parts', takes: 'screen', usedBy: 'st-1', words: 'The list shows today', story: '', epic: 'e-1', title: 'Parts: choose what was used', kind: 'crud', check: 'The technician finds a part by its name' }] });
   assert.equal((await wrote()).stories.length, 3);
   assert.match(checker.asked.filter(({ name }) => name === 'checking').at(-1)!.text, /^It is there so that somebody fills in: Used parts\n\d+\. /m, 'the checker hears why a Story nobody spoke about is there');
@@ -1758,6 +1760,22 @@ test('written Stories are checked against what the client said, and only what wa
   const again = await wrote();
   assert.deepEqual([again.failure, again.stories[0].acceptance], [null, acceptance], 'a check that fails changes nothing');
   assert.deepEqual(again.stories[0].check, { failed: true, changed: [] }, 'and the page can say so');
+});
+
+test('a check changes a Story only with words that show it, and never takes out what the prototype holds', () => {
+  const grounds = { said: 'Anna: a photo of the visit may be 20 MB.\nEvery planner may change a visit', prototype: "if (size > 25 * mb) refuse('This photo is too large')" };
+  const was = 'A photo of more than 25 MB is refused with "This photo is too large"', others = ['A visit closes after 30 days'];
+  const holds = (by: string, words: string, right: string, from = was) => isGrounded({ by, words, was: from, right }, grounds, others);
+  assert.equal(holds('client', 'may be 20 MB', was.replace('25', '20')), true);
+  assert.equal(holds('client', 'Anna says that the photo of a visit may be 20 MB', was.replace('25', '20')), true, 'also when a few words differ');
+  assert.equal(holds('client', 'may be 15 MB', was.replace('25', '15')), false, 'nobody said this');
+  assert.equal(holds('client', '', 'A photo is refused'), false);
+  assert.equal(holds('client', 'Every planner may change a visit', 'A photo is refused with "This photo is too large"'), false, 'these words say nothing about the number in the code');
+  assert.equal(holds('client', 'Every planner may change a visit', 'Every planner may change a visit', 'Only 1 planner may change a visit'), true, 'a number that is in no file may go');
+  assert.equal(holds('sentence', 'closes after 30 days', 'A visit closes after 30 days', 'A visit closes after 14 days'), true);
+  assert.equal(holds('language', '', 'A photo is refused with "This photo is too large"'), false);
+  assert.equal(holds('language', '', was.replace('is refused', 'gets refused')), true);
+  assert.deepEqual([holds('sum', '', 'That makes 208.20', 'That makes 207'), holds('sum', '', 'That makes a total', 'That makes 207')], [true, false]);
 });
 
 test('the page shows what the check put right word for word, and which Stories nobody checked', () => {

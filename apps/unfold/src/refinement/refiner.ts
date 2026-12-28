@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { alike, asideExactly, asideOf, corePoints, gaps, takesScreen, pointsToDeliver, putBack, quotePlace, within } from '../../public/core/refine-scope.js';
 import { foreignTo, proseIn, spotsIn, type Spot } from './letters.ts';
+import { unsettled } from './sheet.ts';
 import { isWrongAddress, pagePaths } from './pages.ts';
 import { pdfText } from './pdf.ts';
 import { wrongWords } from './words.ts';
@@ -263,6 +264,23 @@ export function saysTheSame(text: string, was: string, names: readonly string[] 
 }
 
 const sentencesOf = (text: string) => text.split(/(?<=[.!?])\s+(?=\p{Lu})/u);
+
+/** Whether a text has these words: letter for letter, or all but a few of them in one sentence with the same figures. */
+const hasWords = (text: string, quote: string): boolean => allWords(quote).length > 0 && (Boolean(quotePlace(text, quote)) || (allWords(quote).length >= 4 && text.split('\n').flatMap(sentencesOf).some(sentence => figuresIn(quote).split(' ').every(figure => !figure || sentence.includes(figure)) && allWords(quote).filter(word => allWords(sentence).includes(word)).length >= allWords(quote).length * 0.8)));
+
+/** The figures and quoted words in a text, which a tester looks for letter for letter. */
+const valuesIn = (text: string): string[] => [...text.match(/\d+(?:[.,:]\d+)*/g) ?? [], ...[...text.matchAll(/["“„‘]([^"“”„‘’]{3,})["”’]/g)].map(([, words]) => words)];
+
+/** What a correction of a written Story may rest on: `said` holds the words of the client with the settled answers, and `prototype` the text of its files. */
+type Grounds = { said: string; prototype: string };
+/** Whether what the checker names really shows that a sentence is wrong. A value of the prototype goes only when the client's words give another one: that the checker, which does not see the code, finds it nowhere says nothing. */
+export function isGrounded({ by, words: quote, was, right }: { by: string; words: string; was: string; right: string }, { said, prototype }: Grounds, others: readonly string[]): boolean {
+  if (by === 'sum') return figuresIn(right) !== figuresIn(was) && valuesIn(right).length >= valuesIn(was).length;
+  if (by === 'language') return saysTheSame(right, was) && valuesIn(was).every(value => right.includes(value));
+  if (!hasWords([said, ...others].join('\n'), quote)) return false;
+  const now = valuesIn(right), gone = valuesIn(was).filter(value => !now.includes(value) && quotePlace(prototype, value));
+  return !gone.length || valuesIn(quote).length > 0;
+}
 
 /** `was` with `right` in it: in the place of all of it, or of the sentences of it that `right` writes again. Nothing when it is about something else. */
 export function putRight(was: string, right: string): string | undefined {
@@ -978,6 +996,7 @@ export class Refiner {
     const points = new Map([...corePoints(essence), ...pointsToDeliver(essence)].map(({ id, what }) => [id, what]));
     const places = new Map([...essence.screens, ...essence.hidden, ...essence.setAside].map(entry => [entry.id, entry.evidence]));
     const saidByClient = this.saidIn(files, refinement.facts);
+    const prototype = files.filter(file => file.origin === 'prototype' && file.kind === 'text').map(file => file.content.toString('utf8')).join('\n');
     const writeSome = async (epic: Epic, mine: Story[]) => {
       const found = mine.flatMap(story => story.covers.flatMap(cover => places.get(cover) ?? []));
       const paths = new Set([...mine.flatMap(story => toRead.get(story.id) ?? []), ...found.map(place => place.path)]);
@@ -1018,7 +1037,7 @@ export class Refiner {
           } catch (error) { failed = error; if (!gaveUp()) break; }
         }
       }
-      if (bodies.size) written(epic, await this.checked(refinement, bodies, saidByClient, signal), asked);
+      if (bodies.size) written(epic, await this.checked(refinement, bodies, { said: saidByClient, prototype }, signal), asked);
       if (failed && (!bodies.size || !(failed instanceof ModelError) || !givenUp.includes(failed.code))) throw failed;
       if (!bodies.size) throw new ModelError('bad_reply', `The model did not write out ${epic.title}. Try again.`);
     });
@@ -1033,7 +1052,7 @@ export class Refiner {
   }
 
   /** Has the checker compare what was written for one Epic with the words of the client and puts right what it finds, and then has the language read over. */
-  private async checked(refinement: Refinement, bodies: Map<string, StoryBody>, said: string, signal?: AbortSignal): Promise<Map<string, StoryBody>> {
+  private async checked(refinement: Refinement, bodies: Map<string, StoryBody>, { said, prototype }: Grounds, signal?: AbortSignal): Promise<Map<string, StoryBody>> {
     if (!this.settings.checker) return bodies;
     const checked = new Map([...bodies].map(([id, body]) => [id, structuredClone(body)]));
     const { language } = refinement;
@@ -1051,10 +1070,10 @@ export class Refiner {
     };
     let corrected: Correction<InStory>[] = [];
     if (said) {
-      const confirmed = refinement.questions.filter(({ state }) => state === 'answered'), open = refinement.questions.filter(({ state }) => state !== 'answered');
-      const answers = [answersText(confirmed), open.length ? `The answers nobody confirmed yet:\n${open.map(({ ask, proposal }) => `- ${ask} ${proposal}`).join('\n')}` : '', aside(refinement.essence!)].filter(Boolean).join('\n\n');
+      const settled = refinement.questions.filter(question => !unsettled(question)).map(({ state, answer, proposal }) => state === 'answered' ? answer : proposal).join('\n');
+      const answers = [answersText(refinement.questions), aside(refinement.essence!)].filter(Boolean).join('\n\n');
       const { spots, shown } = laidOut(false);
-      const found = await this.putsRight(spots, `${said}\n\n${answers}`, `The Stories:\n${shown}`, language, signal);
+      const found = await this.putsRight(spots, `${said}\n\n${answers}`, `The Stories:\n${shown}`, { said: `${said}\n${settled}`, prototype }, language, signal);
       for (const body of checked.values()) body.check = { failed: !found, changed: [] };
       corrected = found ?? [];
     }
@@ -1084,17 +1103,18 @@ export class Refiner {
     return { essence, questions };
   }
 
-  /** Has the checker name what is wrong in numbered texts, and puts that right, also when it gives the number of another text. Gives what it changed and why. Without an answer they stay as they are and it gives nothing. */
-  private async putsRight<Of>(spots: (Spot & { of: Of })[], said: string, shown: string, language: string, signal?: AbortSignal): Promise<Correction<Of>[] | undefined> {
+  /** Has the checker name what is wrong in numbered texts, and puts that right when what it names really shows it, also when it gives the number of another text. Gives what it changed and why. Without an answer they stay as they are and it gives nothing. */
+  private async putsRight<Of>(spots: (Spot & { of: Of })[], said: string, shown: string, grounds: Grounds, language: string, signal?: AbortSignal): Promise<Correction<Of>[] | undefined> {
     let wrong: Json[];
-    try { wrong = entries((await this.ask({ name: 'checking', system: checkingPrompt(language), schema: checkingSchema, signal, room: 6000, parts: [{ text: said }, { text: shown }] })).wrong, spots.length); }
+    try { wrong = entries((await this.ask({ name: 'checking', system: checkingPrompt(language), schema: checkingSchema, signal, room: 6000, parts: [{ text: said }, { text: shown }] })).wrong, spots.length * 2); }
     catch (error) { if (!(error instanceof ModelError) || error.code === 'stopped') throw error; return undefined; }
-    const corrected = new Map<Spot, Correction<Of>>();
+    const corrected = new Map<Spot, Correction<Of>>(), before = spots.map(({ text }) => text);
     for (const entry of wrong) {
       const again = withoutNumber(words(entry.right, 1500), Number(entry.number)), at = spots[Number(entry.number) - 1];
       const spot = at && putRight(at.text, again) ? at : spots.find(({ text }) => overlap(text, again) >= 0.8);
       const right = spot && putRight(spot.text, unquoted(again, spot.text));
-      if (right && bare(right) !== bare(spot.text) && (notThereYet.test(spot.text) || !notThereYet.test(right))) {
+      if (!right || !isGrounded({ by: verbatim(entry.by, 20), words: verbatim(entry.words, 400), was: spot.text, right }, grounds, before.filter((_, index) => spots[index] !== spot))) continue;
+      if (bare(right) !== bare(spot.text) && (notThereYet.test(spot.text) || !notThereYet.test(right))) {
         const { was, because } = corrected.get(spot) ?? { was: spot.text, because: '' };
         corrected.set(spot, { spot, was, because: words([because, byItsWords(words(entry.because, 400), spots)].filter(Boolean).join(/[.!?]$/.test(because) ? ' ' : '. '), 1200) });
         spot.put(spot.text = right);

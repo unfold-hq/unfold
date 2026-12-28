@@ -41,6 +41,8 @@ Another model on the same endpoint can look over what the first one wrote. Give 
 
 It compares every Story with what the client said, and puts right what does not agree with it, a sum that does not come out and a sentence that does not read well. It also looks for what Stories count on and nobody fills in. With a checker set, the model that writes also goes over the language of the essence, the questions and the Stories. It writes every sentence again, and a new version counts only when the model picks it without knowing which of the two is new. Without a checker only that last question is asked, because a model that does not think finds mistakes that are not there. Above the Epics the page lists every sentence the comparison put right, with the old words, the new ones and the reason, and so does each Story. What only the language round changed is not in that list. When the comparison did not work, the page names the Stories that nobody checked. Expect a few minutes more for a whole prototype. The key must allow both models, and `goesTo` must be true for both. `effort`, `temperature` and `topP` are not taken over from the first model. Each model under `others` can have a `checker` of its own.
 
+The check does not see the code of the prototype, so it may only change a Story with words that show the mistake: those of the client, of a settled answer or of another Story. Unfold looks these up and drops a correction without them. A proposal nobody confirmed yet is no answer of the client.
+
 ## Hand in the material
 
 1. Open **Refine** and drop the prototype as a folder or a zip, and everything that was said about it: notes of a conversation, mails (`.eml`), PDF, Word, Excel and CSV files, text.

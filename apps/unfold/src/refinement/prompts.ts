@@ -1,5 +1,6 @@
 import type { Epic, Essence, Fact, Question, Refinement, Story } from './types.ts';
 import { corePoints, putBack } from '../../public/core/refine-scope.js';
+import { unsettled } from './sheet.ts';
 import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths } from './types.ts';
 
 const text = { type: 'string' } as const;
@@ -97,8 +98,10 @@ export const storiesSchema = (stories: string[], questions: string[], language: 
 /** One Story rewritten after a person's remark, or the Stories it is split into, the first of which keeps its place. */
 export const revisionSchema = (points: string[], questions: string[], language: string) => shape({ stories: listOf(shape({ ...storyBody(questions, language), covers: idsOf(points) })) });
 
-/** The sentences in written Stories that are wrong, by their number, with how each should read. */
-export const checkingSchema = shape({ wrong: listOf(shape({ number: { type: 'integer' }, because: text, right: text })) });
+/** What can show that a sentence is wrong: the words of the client or a settled answer, a sum, another sentence, or the language itself. */
+export const wrongBy = ['client', 'sum', 'sentence', 'language'] as const;
+/** The sentences in written Stories that are wrong, by their number, with what shows it, the words of that, and how each should read. */
+export const checkingSchema = shape({ wrong: listOf(shape({ number: { type: 'integer' }, by: oneOf(wrongBy), words: text, because: text, right: text })) });
 
 /** Texts written again in the right letters, by their number. */
 export const spellingSchema = shape({ texts: listOf(shape({ number: { type: 'integer' }, text })) });
@@ -195,7 +198,7 @@ Give:
 - screens: every screen or large part of a screen that is really in the prototype, with what a person does there. Name the file it is in. Miss none. Leave out what every application has and nobody asked for, such as a page for an address that does not exist. A screen that only serves a later version or the showing of the prototype stands in setAside, not here.
 - hidden: what has to be built and no screen shows, or that the prototype only pretends. Go through all of these and name only those that apply here: signing in and rights per role, links to other systems and in which direction the data goes, bringing over existing data, mail and notices, documents such as PDFs, payments, files, calculations the prototype fakes with fixed values, what happens when something fails or two people do the same thing, history of changes, privacy and keeping periods, management of basic data, hosting and going live. Say in why how you know, from the material.
 - setAside: what the prototype shows but the first version can do without, because nobody asked for it, it was said to be for later, it is decoration, or it repeats something. Go through the screens once more for this: a part that nobody mentions in what was said, and that no core point needs, belongs here. Give in what only the name of the thing, such as "Customer portal". When a whole screen goes, give in screen the exact name of that screen, as the prototype shows it or as you wrote it in screens; when only a part of a screen goes, or no screen at all, leave screen empty. Be strict: this is the stripping. But when only a part goes, name only that part: a stock count can go while choosing an item from the list stays, because an invoice needs it. What stays then stands in screens or hidden. Never put a thing here that the client called necessary. A thing stands in hidden or in setAside, never in both: what was said to be for later stands here. Give in instead, in one short sentence a client can read, what the first version does do on this point, in the words of the screen or hidden work it rests on, such as "The planner enters the hours by hand". Only when a screen or hidden point of yours covers it, or it was said; otherwise leave instead empty.
-- questions: only what the material does not settle and what changes what is built or how much work it is. A contradiction between the conversations and the prototype, or between two people, is always a question, with both places as evidence. At most 12. Ask about one subject once: when the same question goes for several things, name them all in one question. weight is high for at most four, the ones that move the amount of work the most, and those come first. proposal is the answer you would choose, written so that somebody can say yes to it. options holds 1 to 3 other short answers that are really different, without the proposal. why says in one sentence what depends on it.
+- questions: only what the material does not settle and what changes what is built or how much work it is. A contradiction between the conversations and the prototype, or between two people, is always a question, with both places as evidence. At most 12. Ask about one subject once: when the same question goes for several things, name them all in one question. weight is high for at most four, the ones that move the amount of work the most, and those come first. proposal is the answer you would choose, written so that somebody can say yes to it. Never propose to leave out or postpone something that the prototype shows working or that somebody asked for, unless it was said that it can wait. options holds 1 to 3 other short answers that are really different, without the proposal. why says in one sentence what depends on it.
 - evidence: the file, by its exact path, and in quote the words copied letter for letter from it, at most 200 characters. For something said in the context, use the path and quote of that point. Leave quote empty when no words fit.`;
 
 /** The system text for the pages of a prototype that the essence does not name. */
@@ -218,7 +221,7 @@ ${ground(language)}
 - What no screen shows gets its own Story: a link to a system, writing to another system, mail, an import, rights. An uncertain link to a system first gets a research Story.
 - Cover every core point, every screen, every hidden point and every kept point by its id in covers. Name a core point on the Story that finishes it for the person it is for, never on one that only comes near it. A Story almost always covers something; only the project setup and hosting cover nothing.
 - What is set aside is no work, also when it has a screen. Make no Story for it. What another Story needs from it, such as choosing an item or the page with the details, is work: give that its Story, without the part that was set aside.
-- What people said and the answers to the questions win over what the prototype shows.
+- What people said and the settled answers win over what the prototype shows. An answer that we only assume says how work is done.
 - leftOutBy: almost always none. A question can decide whether a part is in the first version at all. When its answer, or what we assume for now, leaves this whole Story out of the first version, name that question here by its id. Give work that is left out this way Stories of its own, never together with work that stays, so that people see what waits for the answer.
 - title: the part, a colon, and what changes, such as "Orders: overview with filters and detail". Never a class or file name.
 ${kindsLine}
@@ -317,7 +320,7 @@ ${ground(language)}
 export const storiesPrompt = (language: string) => `You are the most experienced product owner of a software agency. You write out the Stories of one Epic, so that a developer who was not there can build them and a tester can check them.
 ${ground(language)}
 - Write exactly the Stories of the Epic you are given, with the same ids. The other Epics are there so that you do not do their work. A Story does everything it is said to deliver.
-- The answers to the questions and what people said win over the prototype. When the prototype shows a list per week and the answer says per month, write per month, and never put the answer under outOfScope.
+- The settled answers and what people said win over the prototype. A proposal nobody confirmed only fills in what neither of them says; what the prototype shows stays in the Story. When the prototype shows a list per week and the answer says per month, write per month, and never put the answer under outOfScope.
 - unsettled: only when the most important thing about this Story is known nowhere, so that nobody could build it, and no question in the list asks it. Then ask one question a client can answer in ask, say in why what depends on it, give in proposal the answer you would choose and in options 1 to 3 other short answers. Write the Story as that proposal says. Leave all four empty otherwise, which is almost always. Who may see something, a label, an order or a period is a detail: take what is usual and ask nothing. At most one Story of the Epic has such a question.
 ${sentenceLine(language)} For technical work the first one names whoever suffers when it is missing.
 - value.outcome: one sentence on what the client gains. basis is client only when the client said so in the context, else assumed.
@@ -332,17 +335,19 @@ ${kindsLine}
 - Ids belong only in id, assumes and dependsOn. In every sentence name another Story or Epic by its title.`;
 
 /** The system text for checking the written Stories of one Epic against what the client said. */
-export const checkingPrompt = (language: string) => `You check Stories that a colleague wrote for a software project, before the client reads them. You have what the client said, the answers that hold and the Stories, with a number in front of every sentence. Name only the sentences that are wrong.
+export const checkingPrompt = (language: string) => `You check Stories that a colleague wrote for a software project, before the client reads them. You have what the client said, the answers that are settled and the Stories, with a number in front of every sentence. Name only the sentences that are wrong.
 ${ground(language)}
 A sentence is wrong when:
-- the client or an answer says something else: another number, another time, another rule, another person, or the opposite. Where the client said something else than an answer nobody confirmed, the client is right.
+- the client or a settled answer says something else: another number, another time, another rule, another person, or the opposite.
 - a sum or an example in it does not come out. Work out every sum and every example with a time, an amount or a count, step by step, with the rule the client gave.
 - it contradicts another numbered sentence.
 - a word or a name in it turns the meaning around, or makes no sense there.
 - it is not correct ${languages[language] ?? 'English'}: a word does not exist or is missing, a verb has the wrong form, or the sentence does not run.
-A sentence that adds a detail nobody spoke about is not wrong, and neither is one you would only write differently. When you are not sure, leave it out. An empty list is a good answer.
+A sentence that adds a detail nobody spoke about is not wrong, and neither is one you would only write differently. Much of what the Stories say comes from the code of the prototype, which you do not see: that you find a number, a text or a step nowhere is no reason to change it or to take it out. A proposal of the team that nobody confirmed is no answer: it never makes a sentence wrong, and no work goes because of it. When you are not sure, leave it out. An empty list is a good answer.
 A Story says how it works once it is built. That something is missing today, in the prototype or at the client, is why the Story is there and no mistake in it. A line without a number says what else a Story is there for: that stays in it.
 - number: the number of the sentence.
+- by: client when the client or a settled answer says something else, sum when a sum or example does not come out, sentence when another numbered sentence says something else, language when only the words are wrong.
+- words: for client, the words of the client or of the settled answer that say something else, copied letter for letter. For sentence, the words of that other sentence, copied letter for letter. Otherwise empty. When you cannot copy such words, the sentence is not wrong.
 - because: what the client said, or how the sum comes out, in one short sentence. Whoever reads it does not see the numbers, so name another sentence by its words.
 - right: the whole sentence written again, changed only where it is wrong. The first sentence of a Story keeps its form: "${sentenceOf(language).replace(/<\w+>/g, '...')}".`;
 
@@ -456,5 +461,12 @@ export const storiesText = (stories: Story[]): string => stories.map(story => `$
 /** One Story as text, for a rewrite. */
 export const storyText = (story: Story, language: string): string => JSON.stringify({ title: story.title, ...Object.fromEntries(inFront(sentenceOf(language)).map((name, place) => [name, [story.role, story.want, story.soThat][place]])), value: story.value, kind: story.kind, worth: story.worth, clarity: story.clarity, size: story.size, acceptance: story.acceptance, outOfScope: story.outOfScope, systems: story.systems, covers: story.covers, evidence: story.evidence, assumes: story.assumes, dependsOn: story.dependsOn }, null, 1);
 
-/** The answers once more, as the last thing before the Stories they hold for. */
-export const answersText = (questions: Question[]): string => questions.length ? `These answers hold, also where the prototype shows something else:\n${questions.map(question => `- ${question.id} ${question.ask} ${question.state === 'answered' ? question.answer : question.proposal}`).join('\n')}` : '';
+const answerLines = (questions: Question[]) => questions.map(question => `- ${question.id} ${question.ask} ${question.state === 'answered' ? question.answer : question.proposal}`).join('\n');
+/** The answers once more, as the last thing before the Stories they hold for: the settled ones, and apart from those the proposals nobody confirmed. */
+export function answersText(questions: Question[]): string {
+  const [answers, proposals] = [questions.filter(question => !unsettled(question)), questions.filter(unsettled)];
+  return [
+    answers.length ? `These answers hold, also where the prototype shows something else:\n${answerLines(answers)}` : '',
+    proposals.length ? `Our own proposals, which nobody confirmed. Go by them for how the work is done. They take nothing away that the prototype shows or somebody asked for:\n${answerLines(proposals)}` : '',
+  ].filter(Boolean).join('\n\n');
+}
