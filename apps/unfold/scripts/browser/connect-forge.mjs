@@ -56,7 +56,7 @@ export async function run({ app, page, assert, screenshot }) {
       await page.context().route('https://gitlab.com/**', route => route.fulfill({ contentType: 'text/html', body: '<title>GitLab</title>' }));
       await page.goto(`${origin}/#now`);
       await page.goto(`${origin}/#settings/connections/gitlab`);
-      await page.getByText('there is nothing to copy or paste').waitFor();
+      await page.getByText('Approve Unfold in GitLab once, as an Owner').waitFor();
       assert.equal(await page.locator('form[data-form="forge-token"]').count(), 0, 'the page asks for a token where approving is enough');
       await screenshot(`connect-gitlab-approve-${width}`);
       const opened = page.waitForEvent('popup');
@@ -75,6 +75,8 @@ export async function run({ app, page, assert, screenshot }) {
       const choosing = await standIn(page, 'gitlab', true, true);
       await page.goto(`${origin}/#now`);
       await page.goto(`${origin}/#settings/connections/gitlab`);
+      await page.getByText('Other ways to connect').click();
+      await press('Give each repository its own account');
       await page.getByText('then choose the repositories agents may work in').waitFor();
       await press('Continue to GitLab');
       await page.getByLabel('garden/site').check();

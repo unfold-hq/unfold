@@ -123,9 +123,8 @@ function missingOwnRepository(options) {
   const linked = options.forges.filter(tool => tool.you?.state === 'linked');
   const without = own(options).find(you => you.state === 'nothing');
   if (!linked.length) return missing(['Not in the list?', without ? maintainsNothing(without) : `${anAdministrator()} adds it.`], without ? [lookAgain] : []);
-  const wide = linked.flatMap(tool => reachesMore(tool.accounts) ?? []);
-  if (!wide.length) return missing(['Not in the list?', `${anAdministrator()} connects it in ${connectedName(linked)} first.`], [lookAgain]);
-  return missing(['Not in the list?', `You and ${andList(wide.map(({ account }) => account || 'the Unfold account'))} both need to be Maintainer of it in ${connectedName(linked)}.`], [lookAgain]);
+  if (!linked.some(tool => reachesMore(tool.accounts))) return missing(['Not in the list?', `${anAdministrator()} connects it in ${connectedName(linked)} first.`], [lookAgain]);
+  return missing(['Not in the list?', `It shows up once you are Maintainer of it in ${connectedName(linked)}. Are you already? Then ${administrator()} looks at what Unfold may reach there.`], [lookAgain]);
 }
 
 const missing = (sentences, actions) => `<div class="connect-missing"><p class="field-hint">${escape(sentences.join(' '))}</p>${actions.length ? `<div class="connect-actions">${actions.join('')}</div>` : ''}</div>`;

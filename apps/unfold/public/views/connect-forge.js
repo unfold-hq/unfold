@@ -212,9 +212,9 @@ function notReached(message) {
   render();
 }
 
-function chooseRepositories({ login, repositories }, id, connection, only) {
+function chooseRepositories({ login, repositories, groupless = false }, id, connection, only) {
   if (only && !repositories.some(({ path }) => path === only)) { notReached(`${login} is not a Maintainer of ${only}. Approve Unfold as a Maintainer of that repository.`); return; }
-  Object.assign(view, { approved: { id, login, repositories, connection, scope: 'repositories' }, chosen: repositories.filter(({ shared }) => shared).map(({ path }) => path), query: '' });
+  Object.assign(view, { approved: { id, login, repositories, connection, groupless, scope: 'repositories' }, chosen: groupless ? [] : repositories.filter(({ shared }) => shared).map(({ path }) => path), query: '' });
   if (only) { void connectRepositories([only]); return; }
   render();
   focus('forge-connect-title');
@@ -225,6 +225,7 @@ function approved({ login, groups, repositories }, id, connection) {
   const repairs = connectionsOf(view.data).find(entry => entry.id === connection);
   const only = repairs ? repositoryOf(view.data, repairs) : '';
   if (only || !connection && scopeOf(view) === 'repositories') { chooseRepositories({ login, repositories }, id, connection, only); return; }
+  if (!connection && !groups.length && repositories?.length && view.data.perRepository) { chooseRepositories({ login, repositories, groupless: true }, id, connection, only); return; }
   const known = repairs ? groupOf(view.data, repairs) : '';
   if (known && !groups.some(({ path }) => path === known)) { notReached(`${login} is not an Owner of ${known}. Approve Unfold as an Owner of that group.`); return; }
   const everything = connection || scopeOf(view) === 'group' ? [] : groups.map(({ path }) => path).filter(path => !path.includes('/'));
@@ -270,7 +271,6 @@ export default {
     'forge-reload': reload,
     'forge-approve': approve,
     'forge-scope': control => { Object.assign(view, { scope: control.dataset.scope, formError: '' }); render(); focus('forge-approve'); },
-    'forge-narrow': control => { view.scope = 'repositories'; return approve(control); },
     'forge-choose-all': chooseAll,
     'forge-group': control => connectGroup(control.dataset.group),
     'forge-approve-cancel': () => { stopApproving(); render(); focus('forge-approve'); },

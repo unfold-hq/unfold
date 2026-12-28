@@ -32,23 +32,37 @@ Unfold starts the `token` flow from **Settings › Connections › Connect GitLa
 
 ## Connect GitLab in Unfold by approving it
 
-Someone approves Unfold in GitLab once and chooses repositories. Each repository gets a GitLab account of its own that works nowhere else. Nobody makes or pastes a token.
+An Owner approves Unfold in GitLab once. After that, whoever maintains a repository adds it to a project themselves. Nobody makes or pastes a token, and nobody needs a new GitLab account.
 
-1. An Admin of Unfold who is Maintainer of the repositories in GitLab opens **Settings › Connections › Connect GitLab** and chooses **Continue to GitLab**.
+1. An Admin of Unfold who is Owner of the groups in GitLab opens **Settings › Connections › Connect GitLab** and chooses **Continue to GitLab**.
 2. GitLab opens in a new tab with a code. They check that Unfold shows the same one, then choose **Authorize** and **Confirm**. The tab closes by itself. Unfold asks with the device authorization grant ([RFC 8628](https://www.rfc-editor.org/rfc/rfc8628)), so GitLab needs no address to send anyone back to.
-3. They choose the repositories and press **Connect**. For each one, Unfold hands the approval to Ploeg, which makes a service account that belongs to that repository alone, makes it Maintainer there and keeps only that account's own token in its secret store. Ploeg renews that token by itself. A repository with an account that works is left alone; a broken one is repaired.
+3. For each top-level group they own, Unfold hands the approval to Ploeg, which makes one service account that is Maintainer of the group and keeps only that account's own token in its secret store. Ploeg renews that token by itself. A group with an account that works is left alone; a broken one is repaired.
 4. Unfold withdraws the approval. When GitLab does not confirm that, the page says where to remove it.
-5. For each writer Run, Ploeg mints a project access token limited to that Run's project and revokes it when the Run settles, so no Run holds a token that reaches another project.
 
-After that, [make a project](../../apps/unfold/docs/browser-ui.md#projects) in Unfold: it lists the repositories you connected, checks the one you choose and lets agents work in it.
+After that, [make a project](../../apps/unfold/docs/browser-ui.md#projects) in Unfold: it lists the repositories the account reaches, checks the one you choose and lets agents work in it. A Maintainer sees the ones they maintain ([Let Maintainers connect their own repositories](../onboarding/gitlab.md#admin-connect-gitlab-once)).
+
+### Who pushes, and with what
+
+An agent never gets the token of that account. For each Run, Ploeg uses it to mint a project access token for the one repository of that Run: a writer gets the Developer role, a reader may only read. GitLab shows a temporary bot named `ploeg-run-…` on the commits and the merge request, and the commits name the person the work is for. The token stops when the Run settles, when a crashed Run loses its Lease, and in any case within 48 hours. The Developer role cannot change protected branches, CI variables, members or webhooks.
+
+### Keep a repository out
+
+The account of a group is Maintainer of everything in it, so decide about the repository that deploys your cluster before you connect:
+
+- The person who installed Ploeg lists it in `targetRegistration.exclude`, by its full path or as `group/*` ([Ploeg's how-to](https://github.com/ploeg-hq/ploeg/blob/development/docs/how-to/register-work-targets-at-runtime.md)). Unfold then does not show it, nobody can add it, and no Run gets a token for it. This needs a Ploeg with [ploeg-hq/ploeg#698](https://github.com/ploeg-hq/ploeg/pull/698).
+- Or choose **Connect one group only** under **Other ways to connect** and name a group or subgroup it is not in. Then the account itself cannot reach it either.
+
+### Stop everything at once
+
+**Disconnect** on the same page removes the repositories and the connection. With [ploeg-hq/ploeg#699](https://github.com/ploeg-hq/ploeg/pull/699) in your Ploeg it also ends the tokens of agents that are working. The account stays in GitLab until an Owner deletes it there. Deleting that account in GitLab also works when Unfold is down: Ploeg can then mint nothing any more.
+
+### An account per repository
+
+**Give each repository its own account**, under **Other ways to connect**, makes an account that works in one repository only. It is for somebody who is Maintainer of repositories but not Owner of their group, and for an installation where no token may reach a whole group. Unfold chooses this way by itself for an approval by somebody who owns no group. It needs GitLab 18.11 or later, and a new approval for every repository you add later, because Unfold keeps nothing that could connect a repository without one.
 
 **When the CI uses other private repositories.** GitLab starts a pipeline only for an account that can read every project the CI configuration includes, and the jobs of that pipeline fetch with the same account. Unfold therefore reads the CI configuration of the default branch while you connect. For the private projects it includes, clones or fetches packages from, the new account becomes a Reporter. Such an account belongs to the top-level group, so approve as an Owner of that group. The page names those projects under the repository. Without an Owner the account reaches the repository alone, and a person starts its CI in GitLab. Unfold does not see a project that a job names only through a variable of its own; make the account a Reporter there yourself. If the CI starts to use another project later, do the same, or disconnect the repository and connect it again.
 
-**More repositories later.** Choose **Connect more of GitLab** and approve again. Unfold keeps nothing that could connect a repository without a new approval.
-
-**From a group's account to one per repository.** Where agents reach repositories through an account for a whole group, the page offers **Give each repository its own account**. Approve, leave the repositories ticked and press **Connect**. Ploeg moves each repository, with its webhook, to its new account and the Lists and work that name it stay. When nothing uses the group's account any more, the page offers to disconnect it; Ploeg leaves the account itself in GitLab, for you to remove.
-
-**A whole group.** Under **Other ways to connect** an Owner connects every top-level group they own, or one group or subgroup. That makes one service account that is Maintainer of everything in the group, now and later. It is also the way for a GitLab older than 18.11, which has no accounts for one repository.
+A repository that agents already reach through a group's account can be ticked here too. Ploeg then moves it, with its webhook, to its new account, and the Lists and work that name it stay.
 
 **Which application GitLab asks about.** On gitlab.com it is Unfold's own, named Unfold and registered by the project; GitLab names it before you confirm. A GitLab of your own needs an application you register there ([GitLab onboarding](../onboarding/gitlab.md#a-gitlab-of-your-own)). Without one, the page asks for a temporary Owner token with the scope `api` and the path of one group; Ploeg uses that token once and revokes it.
 

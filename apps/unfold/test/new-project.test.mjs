@@ -120,7 +120,7 @@ test('a linked developer who maintains nothing reads that, with no failure and n
 });
 
 test('a Maintainer chooses a List for the repositories they maintain, and for no other', () => {
-  assert.match(open(show(maintainer(), {}, { reached })), /Not in the list\? You and unfold-acme both need to be Maintainer of it in GitLab\.[\s\S]*project-look/);
+  assert.match(open(show(maintainer(), {}, { reached })), /Not in the list\? It shows up once you are Maintainer of it in GitLab\.[\s\S]*project-look/);
   assert.equal(openStep(draft({ repository: code }), maintainer()), 'tasks');
   assert.equal(openStep(draft({ repository: known('shop', 'acme/web-shop') }), maintainer()), 'tasks');
   assert.equal(openStep(draft({ repository: known('pay', 'acme/payroll') }), maintainer()), 'finish');
