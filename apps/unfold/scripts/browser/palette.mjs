@@ -212,6 +212,7 @@ export async function run({ page, app, live, password, assert, screenshot }) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('.app-topbar').getByRole('button', { name: 'Search and commands' }).click();
   await input.waitFor();
+  await palette.evaluate(async element => { await Promise.all(element.getAnimations().map(animation => animation.finished)); });
   const sheet = await palette.boundingBox();
   assert.deepEqual([Math.round(sheet.x), Math.round(sheet.width)], [0, 390], 'the palette is a full-width sheet on phones');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth || document.getElementById('palette').scrollWidth > document.getElementById('palette').clientWidth), false, 'the phone palette overflows horizontally');
