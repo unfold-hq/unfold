@@ -69,10 +69,11 @@ process.env.UNFOLD_BROWSER_ART_KEY = randomBytes(12).toString('hex');
 const password = randomBytes(24).toString('hex');
 const live = await createApplication({ ...demoConfig, mode: 'live', dataDir: join(root, 'live'), litellm: undefined, runtime: { ...demoConfig.runtime, kind: 'opencode' }, cardThemes: { assetQuotaMb: 64, ai: { baseUrl: artModel.url, model: 'fake-art', keyEnv: 'UNFOLD_BROWSER_ART_KEY', maxTokens: 2048, timeoutMs: 10000, requestsPerHour: 30 } }, auth: { ...demoConfig.auth, secureCookies: false, bootstrapName: 'browser-operator', bootstrapPassword: password } });
 let browser;
+const greyLetterEdges = '--disable-lcd-text';
 const screenshots = process.env.UNFOLD_SCREENSHOTS ? resolve(process.env.UNFOLD_SCREENSHOTS) : undefined;
 try {
   await Promise.all([new Promise(done => app.server.listen(0, '127.0.0.1', done)), new Promise(done => live.server.listen(0, '127.0.0.1', done))]);
-  browser = await chromium.launch({ headless: true, ...(process.env.UNFOLD_CHROMIUM_BIN ? { executablePath: process.env.UNFOLD_CHROMIUM_BIN, args: ['--no-sandbox', '--no-zygote', '--single-process', '--disable-dev-shm-usage', '--disable-gpu'] } : {}) });
+  browser = await chromium.launch({ headless: true, args: [greyLetterEdges, ...(process.env.UNFOLD_CHROMIUM_BIN ? ['--no-sandbox', '--no-zygote', '--single-process', '--disable-dev-shm-usage', '--disable-gpu'] : [])], ...(process.env.UNFOLD_CHROMIUM_BIN ? { executablePath: process.env.UNFOLD_CHROMIUM_BIN } : {}) });
   const page = await browser.newPage({ viewport: { width: 1440, height: 1040 } });
   page.setDefaultTimeout(defaultTimeout);
   const resize = page.setViewportSize.bind(page);
