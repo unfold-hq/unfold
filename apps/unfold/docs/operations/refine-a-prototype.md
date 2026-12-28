@@ -41,6 +41,8 @@ Another model on the same endpoint can look over what the first one wrote. Give 
 
 It compares every Story with what the client said, and puts right what does not agree with it, a sum that does not come out and a sentence that does not read well. It also looks for what Stories count on and nobody fills in, and for the Stories behind each answer, and adds the work that is in none. With a checker set, the model that writes also goes over the language of the essence, the questions and the Stories. It writes every sentence again, and a new version counts only when the model picks it without knowing which of the two is new. Without a checker only that last question is asked, because a model that does not think finds mistakes that are not there. Above the Epics the page lists every sentence the comparison put right, with the old words, the new ones and the reason, and so does each Story. What only the language round changed is not in that list. When the comparison did not work, the page names the Stories that nobody checked. Expect a few minutes more for a whole prototype. The key must allow both models, and `goesTo` must be true for both. `effort`, `temperature` and `topP` are not taken over from the first model. Each model under `others` can have a `checker` of its own.
 
+The check does not see the code of the prototype, so it may only change a Story with words that show the mistake: those of the client, of a settled answer or of another Story. Unfold looks these up and drops a correction without them. A proposal nobody confirmed yet is no answer of the client.
+
 ## Hand in the material
 
 1. Open **Refine** and drop the prototype as a folder or a zip, and everything that was said about it: notes of a conversation, mails (`.eml`), PDF, Word, Excel and CSV files, text.
@@ -169,11 +171,15 @@ You can also ask for a split yourself, by saying so in a remark. The parts do th
 
 Then the model goes through all Stories together and looks up which Story makes what another one shows or uses, also in another Epic. The Story that uses it then waits on the one that makes it. You see that under **After** in the Story, and the order goes along to the estimate and the tickets.
 
+No Story waits on hosting, except other work on the environment. An open choice about where it runs then holds up only the Story it is about.
+
 With a `checker` set, it then looks for two Stories that build the same thing or contradict each other. Such a pair stands above the Epics with the words of both, what goes wrong and a proposal. **Change it like this** has the model rewrite one Story by that proposal. **Leave both as they are** takes the pair off the list. Unfold never decides this by itself. A pair also goes away once one of the two Stories changed.
 
 Stories never wait on each other in a circle. When the model writes one, Unfold lets the later Story wait on the earlier one.
 
 When all Stories are written, the model reads them once more together. It looks for data that one Story counts on and no Story lets anybody fill in, such as a travel zone an invoice uses. Unfold adds a check to the Story it belongs to, or a Story of its own when it takes a screen, and lists what it added above the Epics. Stories made before this check have a **Check it now** button. A Story marked **No source** rests on nothing in the material: the model added it, so decide whether you want it.
+
+It also goes through the code of the prototype and looks for every button, message and step the Story that holds it. A step that no Story holds is added to the Story of its screen, or becomes a Story of its own. The page lists what was added under **steps of the prototype that no story held**. A step without a place stands above the Epics with the other points in no Story. Files that could not be compared are listed under **Not fully read**. This takes one question for about every 24,000 characters of code, so writing takes longer.
 
 When you change an answer later, the Stories that lean on it are marked. **Bring them up to date** rewrites all of them at once; they need your approval again. A Story still goes by all the answers it went by, so it is marked again when one of them changes once more.
 
