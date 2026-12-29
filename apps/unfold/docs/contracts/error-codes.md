@@ -338,6 +338,10 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `ask_unavailable` | 503 | Asking needs a connected Ploeg and model gateway, and one of them is not available. | Try again in a minute, or ask an administrator to configure them. |
 | `ask_unconfigured` | 409 | Ploeg has no Ask model for this Team. | Ask an administrator to set one in Ploeg. |
 | `ask_replayed` | 409 | Ploeg already issued a key for this Ask. | Ask again. |
+| `dictation_off` | 404 | This workbench has no model that writes down speech. | Type it instead, or ask an administrator to set dictation in the configuration. |
+| `dictation_silent` | 422 | The recording holds no words the model could hear. | Check that the right microphone is on and try once more, or type it. |
+| `dictation_failed` | 502 | The model that writes down speech did not answer, refused or gave something Unfold cannot read. | Try once more, or type it. An administrator finds the reason in the log line dictation.failed. |
+| `dictation_timeout` | 504 | Writing down the recording took longer than this workbench allows. | Say it in shorter pieces, or type it. |
 | `chat_message` | 400 | Ploeg refused the chat message. | Keep it under 4,000 characters. |
 | `chat_unconfigured` | 409 | Ploeg has no chat model for this Team. | Ask an administrator to set one in Ploeg. |
 | `chat_conflict` | 409 | Ploeg already holds a different message under this chat id. | Send it again as a new message. |

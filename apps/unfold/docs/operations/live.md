@@ -311,6 +311,21 @@ The server looks at the running Runs of every Team once a minute and calls a per
 * Ploeg records a take-over and a hand-back by that person, and says both in the tracker task.
 * Ploeg out of reach is tried again and logged as `correction.try_again`. Six refusals in a row, or an agent that has not stopped after half an hour, end the correction; the person who typed it gets a notice and finds the reason on the Work Item. The log never holds the sentence.
 
+### Speaking instead of typing
+
+With `dictation` set, **Send back** and **Correct it** have a microphone ([ADR 0095](../adrs/0095-a-person-speaks-their-words-and-the-installations-own-model-writes-them-down.md)). A person says what is not right, reads the text and sends it.
+
+```json
+"dictation": { "baseUrl": "https://litellm.example/v1", "model": "whisper-large-v3", "keyEnv": "UNFOLD_DICTATION_KEY", "goesTo": "Our own server, nothing leaves the building." }
+```
+
+* The address serves OpenAI's `POST /audio/transcriptions`. A Whisper server does that by itself. In LiteLLM the model needs `model_info: { mode: audio_transcription }`. The server has to read WebM and MP4, the formats browsers record in.
+* `keyEnv` names Unfold's own key at that address; leave it out when the address asks for none. In the chart the block goes under `config.dictation`, and the key in `credentialsSecret` or `credentialRefs`.
+* `goesTo` stands beside the button. Say where the voice goes, because it is personal data and people talk about clients.
+* `language`, such as `nl`, helps a model that mistakes short Dutch sentences for another language. Leave it out when people speak more than one.
+* A browser records only on an HTTPS address, or on `localhost`. A proxy in front of Unfold has to accept a body of 2 MB, about five minutes of speech.
+* Unfold keeps neither the recording nor the text. When it fails, the person reads why and types; the log has `dictation.failed` with the model and the reason, never the words.
+
 ## Card themes and generated art
 
 Run card themes are proposed ([ADR 0031](../adrs/0031-card-themes-a-card-designer-and-generated-art.md), [contract](../contracts/card-themes.md)). Administrators make them in **Settings › Card designer** and Unfold keeps them in its store. A Work Target picks one in Ploeg's configuration with `cardStyle: { skin, theme }`; Unfold never edits that file. Two optional settings:

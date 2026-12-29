@@ -60,6 +60,7 @@ import { CardThemes, ThemeError } from './card-themes.ts';
 import { publicError } from './error-catalogue.ts';
 import { AssetError, assetLimits, maxImageSide, maxUploadBytes } from './card-assets.ts';
 import { CardArtError, CardArtGenerator, maxArtAttempts } from './card-art.ts';
+import { Dictation, DictationError, dictationLimits, dictationTypes, recordingType } from './dictation.ts';
 import { StoreUpkeep } from './store-upkeep.ts';
 import { readUptake } from './uptake.ts';
 import { InsightService, maxEventPayloadBytes, parseInsightEvents } from './insight.ts';
@@ -456,6 +457,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const collection = new Collection(config, store, ploeg, config.mode === 'demo' && (!config.ploeg || config.ploeg.demo === true));
   const themes = new CardThemes(store, config);
   const cardArt = new CardArtGenerator(config);
+  const dictation = config.dictation ? new Dictation(config.dictation, { secrets: knownSecrets(config) }) : undefined;
   const upkeep = new StoreUpkeep(store, errors);
   const testedPloeg = pinnedRelease();
   const backups = new Backups({ store, settings: config.backup, dataDir: config.dataDir, version: applicationVersion, storeKey: storeKeyFromEnvironment() });
@@ -1023,6 +1025,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           observability: config.observability ?? null,
           insight: { events: config.productEvents !== false && user.role !== 'viewer' },
           reports: { target: reports.publicTarget(), demo: config.mode === 'demo' },
+          dictation: user.role === 'viewer' ? null : dictation?.offer ?? null,
           repositories: tenants.repositories(user).map(({ id, name, description, baseBranch, trackerUrl, executionOwner }) => ({ id, name, description, baseBranch, trackerUrl, executionOwner: executionOwner ?? 'interactive' })),
           taskSources: tenants.sources(user).map(source => ({ ...publicTaskSource(source, config.ploeg), needsLink: sourceLinkProvider(source) ?? null })),
           administratorTaskSources: tenants.administratorSources(user),
@@ -1035,6 +1038,14 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           maxBudgetUsd: config.maxBudgetUsd, maxConcurrentSessions: config.maxConcurrentSessions,
           flags: flags.clientValues(flagContext(user))
         }));
+        if (path === '/api/dictation') {
+          if (method !== 'POST') fault(405, 'method', 'Send a recording with POST.');
+          if (user.role === 'viewer') fault(403, 'forbidden', 'Viewers have nothing to dictate: they cannot send words to an agent.');
+          if (!dictation) fault(404, 'dictation_off', 'This workbench has no model that writes down speech. Type it instead.');
+          const type = recordingType(req.headers['content-type']);
+          if (!type) fault(415, 'content_type', `Send the recording as one of ${dictationTypes.join(', ')}.`);
+          return json(res, 200, { text: await dictation!.write(await rawBody(req, dictationLimits.bytes), type!) });
+        }
         if (method === 'GET' && path === '/api/status') return json(res, 200, sanitize({ ...await status.report(user), alerts: await notifications.platformAudience(user), ownSilence: await notifications.silence(user), away: notifications.awayUntil(user) ?? null, ...(user.role === 'admin' ? { silentChannels: notifications.standing().silent } : {}), ...personProofLine(attribution.status(user.id, proof?.status(user.id, auth.scope(req) === 'browser' ? auth.signIn(req) : undefined))) }));
         if (method === 'POST' && path === '/api/status/notes') return json(res, 201, sanitize(status.addNote(user, await body(req))));
         const statusNote = path.match(/^\/api\/status\/notes\/([0-9a-f-]{36})\/resolve$/);
@@ -1807,7 +1818,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
       await staticFiles.serve(req, res, file, Boolean(assets[path]));
     } catch (error: any) {
       if (res.headersSent) { res.end(); return; }
-      const { status, code, message } = publicError(error, error instanceof TaskError || error instanceof PloegError || error instanceof CardArtError || error instanceof AssetError || error instanceof ThemeError);
+      const { status, code, message } = publicError(error, error instanceof TaskError || error instanceof PloegError || error instanceof CardArtError || error instanceof AssetError || error instanceof ThemeError || error instanceof DictationError);
       if (status >= 500 && !(error instanceof PloegContractIncompatible)) {
         console.error(JSON.stringify({ level: 'error', event: 'http.failed', message: String(error.message).slice(0, 200).replace(/sk-[\w-]+/g, '[redacted]') }));
         const route = `${req.method || 'GET'} ${routeShape(requestUrl(req).pathname)}`;

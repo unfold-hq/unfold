@@ -49,6 +49,7 @@ const flows = [
   ['coordination', 'agents that work together in a project: switched on in the demo, a decision for every agent, an answer that is shown with its quotes and sent, and a stop, at 1440 and 390px'],
   ['prepared-start', 'work an AI client asked for where it could not show a form: the link opens it at 390 pixels with who prepared it, Now lists it, what the person changed is kept, putting it away, and the start names what it was prepared as'],
   ['handed', 'following handed-off work: the Handed off by you card on Now with each row\'s app, state and why it waits, agent text kept as text, at desktop and 390px, and the deep link a notification opens answering the Work Item\'s question in place by keyboard at 390px'],
+  ['dictation', 'speaking under Send back with a made-up microphone and a stand-in for the model: the words land behind what was typed, nothing can be sent while it records, a silence keeps the text, closing the dialog throws the recording away and a refused microphone says what to do, at 1440 and 390px'],
   ['login', 'live login with a failed attempt that keeps the account name, the password reveal, logout, an expired session that keeps its deep link, and a sign-out after which the next person never sees the previous Now page'],
 ];
 
@@ -70,10 +71,11 @@ const password = randomBytes(24).toString('hex');
 const live = await createApplication({ ...demoConfig, mode: 'live', dataDir: join(root, 'live'), litellm: undefined, runtime: { ...demoConfig.runtime, kind: 'opencode' }, cardThemes: { assetQuotaMb: 64, ai: { baseUrl: artModel.url, model: 'fake-art', keyEnv: 'UNFOLD_BROWSER_ART_KEY', maxTokens: 2048, timeoutMs: 10000, requestsPerHour: 30 } }, auth: { ...demoConfig.auth, secureCookies: false, bootstrapName: 'browser-operator', bootstrapPassword: password } });
 let browser;
 const greyLetterEdges = '--disable-lcd-text';
+const madeUpMicrophone = '--use-fake-device-for-media-stream';
 const screenshots = process.env.UNFOLD_SCREENSHOTS ? resolve(process.env.UNFOLD_SCREENSHOTS) : undefined;
 try {
   await Promise.all([new Promise(done => app.server.listen(0, '127.0.0.1', done)), new Promise(done => live.server.listen(0, '127.0.0.1', done))]);
-  browser = await chromium.launch({ headless: true, args: [greyLetterEdges, ...(process.env.UNFOLD_CHROMIUM_BIN ? ['--no-sandbox', '--no-zygote', '--single-process', '--disable-dev-shm-usage', '--disable-gpu'] : [])], ...(process.env.UNFOLD_CHROMIUM_BIN ? { executablePath: process.env.UNFOLD_CHROMIUM_BIN } : {}) });
+  browser = await chromium.launch({ headless: true, args: [greyLetterEdges, madeUpMicrophone, ...(process.env.UNFOLD_CHROMIUM_BIN ? ['--no-sandbox', '--no-zygote', '--single-process', '--disable-dev-shm-usage', '--disable-gpu'] : [])], ...(process.env.UNFOLD_CHROMIUM_BIN ? { executablePath: process.env.UNFOLD_CHROMIUM_BIN } : {}) });
   const page = await browser.newPage({ viewport: { width: 1440, height: 1040 } });
   page.setDefaultTimeout(defaultTimeout);
   const resize = page.setViewportSize.bind(page);

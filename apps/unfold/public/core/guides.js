@@ -120,7 +120,7 @@ export const guideGroups = [
         { page: 'now', target: ['[id^="now-answer-"]'], text: 'An agent that misses information stops and asks you. Its question is on **Now** with an **Answer** button.', none: 'Is it not there? Then no agent has a question for you.' },
         { page: anyWorkItem, target: ['#work-question', '#work-decision'], text: 'Read the question. Choose one of the answers, or write your own. Below it you see where the work continues and what that may cost.' },
       ] },
-    { id: 'review', title: 'review a pull request', keywords: 'merge approve accept send back change request code check beoordelen goedkeuren samenvoegen terugsturen controleren', when: acts,
+    { id: 'review', title: 'review a pull request', keywords: 'merge approve accept send back change request code check speak voice microphone beoordelen goedkeuren samenvoegen terugsturen controleren inspreken stem microfoon', when: acts,
       answer: 'Read the change in the pull request. Do you agree? Merge it as you always do. Is something missing? Choose **Send back** and the agents continue on the same pull request.',
       steps: [readyForReview, readResult, decideReview] },
     { id: 'proposals', title: 'decide on work that agents suggest', keywords: 'proposed approve reject follow-up suggestion voorstel vervolg afwijzen', when: acts,

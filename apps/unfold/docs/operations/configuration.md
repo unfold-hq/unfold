@@ -521,6 +521,19 @@ The decider the tripwire asks (RFC-0008, ADR-0042). Absent, or in demo mode, the
 | `decider.name` | string | `Hetzner Qwen` | Name a hit shows. |
 | `decider.requestsPerMinute` | number, 1–60 | `8` | Screens allowed per minute. |
 
+### `dictation`
+
+The model that writes down what a person says (ADR 0095). With it, a person can speak their words when they correct an agent or send work back. Absent, or in demo mode, there is no microphone.
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `dictation.baseUrl` | string |  | OpenAI-compatible base URL that serves /audio/transcriptions, such as https://litellm.example/v1. |
+| `dictation.model` | string |  | Model the endpoint serves, such as a Whisper of your own. |
+| `dictation.keyEnv` | string |  | UNFOLD_ environment variable holding Unfold's own virtual key; it must be set. Leave it out for an address that asks for no key. |
+| `dictation.goesTo` | string |  | Where the voice goes, in words for the people who speak, such as: Our own server, nothing leaves the building. |
+| `dictation.language` | string |  | Language people speak, for a model that takes it as language. Leave it out to let the model hear it, or when people speak more than one. |
+| `dictation.timeoutSeconds` | number, 5–600 | `60` | How long writing down one recording may take. |
+
 ### `knowledge`
 
 A knowledge source people look in as themselves while they refine a prototype. It is an MCP server with the tools clients, search, recent and item. Unfold exchanges the sign-in of each person for a short token there, so everyone sees only what they may see. Needs auth.oidc. Absent, nothing is looked up.

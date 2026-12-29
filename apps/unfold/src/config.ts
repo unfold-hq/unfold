@@ -306,6 +306,34 @@ export function knowledgeSettings(raw: unknown, mode: AppConfig['mode'], refiner
 }
 
 /**
+ * Checks the `dictation` block (ADR 0095): the OpenAI-compatible base URL and model that write down what a person says,
+ * the `UNFOLD_` environment variable with Unfold's own key when the address wants one, where the voice goes in words
+ * for that person, the language when the model should not guess it, and how long an answer may take (default 60
+ * seconds). Absent, or in the demo, nobody is offered a microphone.
+ */
+export function dictationSettings(raw: unknown, mode: AppConfig['mode']): AppConfig['dictation'] {
+  if (raw === undefined || mode === 'demo') return undefined;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('dictation must be an object');
+  const { baseUrl, model, keyEnv, goesTo, language, timeoutSeconds, ...rest } = raw as Record<string, unknown>;
+  const unknown = Object.keys(rest)[0];
+  if (unknown) throw new Error(`dictation.${unknown} is not a setting; put the key in the environment variable keyEnv names`);
+  if (typeof baseUrl !== 'string') throw new Error('dictation.baseUrl must be the OpenAI-compatible base URL, for example https://litellm.example/v1');
+  if (typeof model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,127}$/.test(model)) throw new Error('dictation.model must name a model the endpoint serves');
+  if (goesTo !== undefined && (typeof goesTo !== 'string' || !goesTo.trim() || goesTo.length > 160 || /[\u0000-\u001f\u007f]/.test(goesTo))) throw new Error('dictation.goesTo must say in at most 160 characters where the voice goes');
+  if (language !== undefined && (typeof language !== 'string' || !/^[a-z]{2,3}$/.test(language))) throw new Error('dictation.language must be a language code such as nl or en');
+  if (keyEnv !== undefined) {
+    if (typeof keyEnv !== 'string' || !/^UNFOLD_[A-Z0-9_]{1,100}$/.test(keyEnv)) throw new Error('dictation.keyEnv must name a UNFOLD_ environment variable that holds Unfold’s own virtual key');
+    const key = process.env[keyEnv];
+    if (!key || key.length > 4096 || /[^\x21-\x7e]/.test(key)) throw new Error(`dictation.keyEnv names ${keyEnv}, which is not set to a valid key`);
+    if (process.env.LITELLM_MASTER_KEY && key === process.env.LITELLM_MASTER_KEY) throw new Error('dictation must use its own virtual key, never the LiteLLM master key');
+  }
+  return {
+    baseUrl: configuredUrl(baseUrl, 'dictation.baseUrl'), model, ...(keyEnv ? { keyEnv } : {}), ...(goesTo ? { goesTo: goesTo.trim() } : {}), ...(language ? { language } : {}),
+    timeoutMs: number(timeoutSeconds, 60, 5, 600, 'dictation.timeoutSeconds') * 1000,
+  };
+}
+
+/**
  * Checks the `decider` block the tripwire asks (RFC-0008, ADR-0042): an OpenAI-compatible base URL, the `UNFOLD_`
  * environment variable holding Unfold's own virtual key (default `UNFOLD_DECIDER_KEY`), which must be set and must not
  * be the gateway master key, the model (default Hetzner's free `hetzner-qwen3-8-27b`), the name a hit shows, and at
@@ -654,6 +682,7 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
     cards,
     cardThemes: cardThemeSettings(raw.cardThemes, mode),
     decider: deciderSettings(raw.decider, mode),
+    dictation: dictationSettings(raw.dictation, mode),
     refiner,
     knowledge: knowledgeSettings(raw.knowledge, mode, refiner),
     runHealth: runHealthSettings(raw.runHealth),

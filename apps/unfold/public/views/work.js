@@ -28,6 +28,7 @@ import { attachSession, sessionParts } from './session.js';
 import { startWorkButton, startWorkFrom } from './start-work.js';
 import { announcesTripwire, tripwireCheckLabel } from '../core/tripwire.js';
 import { correctDialogMarkup, correctionProblem } from '../core/correction.js';
+import { dictate } from '../core/dictation.js';
 import { takeControlDialogMarkup, takeControlOffer } from '../core/take-over.js';
 import { answerAlerts } from '../core/off-course.js';
 import { laterChanges, laterChangesNote } from '../core/look-first.js';
@@ -1553,7 +1554,7 @@ function openRetry(control) {
 function sendBackDialog(detail) {
   const entry = { ...detail.item, latestShift: detail.shifts?.[0] ?? detail.item.latestShift ?? null };
   const number = ploegReview(detail).pullRequestNumber;
-  const options = { demo: Boolean(detail.demo || state.bootstrap?.mode === 'demo'), pullRequest: number ? `#${number}` : '' };
+  const options = { demo: Boolean(detail.demo || state.bootstrap?.mode === 'demo'), pullRequest: number ? `#${number}` : '', dictation: state.bootstrap?.dictation };
   return { entry, markup: extra => sendBackMarkup(entry, { ...options, ...extra }) };
 }
 
@@ -1640,7 +1641,7 @@ async function submitNote(data, form) {
 function openCorrect() {
   const detail = currentDetail();
   if (!detail || work.writeBusy || !canAddContext()) return;
-  const dialog = openPloegDialog(correctDialogMarkup(detail));
+  const dialog = openPloegDialog(correctDialogMarkup(detail, { dictation: state.bootstrap?.dictation }));
   dialog.querySelector('[name="note"]')?.focus();
   dialog.addEventListener('close', () => { if (!work.writeBusy) $('[data-action="work-correct-open"]')?.focus(); }, { once: true });
 }
@@ -1925,6 +1926,7 @@ export default {
     'work-retry': openRetry, 'work-send-back': control => openSendBack(control), 'work-send-back-later': openSendBackLater, 'work-undo': openUndo, 'work-send-back-unlike': openSendBackUnlike, 'work-own-account': linkForWording,
     'work-note-open': () => openNote(),
     'work-correct-open': () => openCorrect(),
+    dictate,
     'work-take-control': () => openTakeControl(),
     'work-fire-routine': fireRoutine,
     'work-ask-model': askModelAnyway,

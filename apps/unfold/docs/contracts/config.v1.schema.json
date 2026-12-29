@@ -618,6 +618,20 @@
         "requestsPerMinute": { "type": "number", "minimum": 1, "maximum": 60, "default": 8, "description": "Screens allowed per minute." }
       }
     },
+    "dictation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baseUrl", "model"],
+      "description": "The model that writes down what a person says (ADR 0095). With it, a person can speak their words when they correct an agent or send work back. Absent, or in demo mode, there is no microphone.",
+      "properties": {
+        "baseUrl": { "$ref": "#/$defs/httpUrl", "description": "OpenAI-compatible base URL that serves /audio/transcriptions, such as https://litellm.example/v1." },
+        "model": { "$ref": "#/$defs/modelName", "description": "Model the endpoint serves, such as a Whisper of your own." },
+        "keyEnv": { "$ref": "#/$defs/unfoldEnvName", "description": "UNFOLD_ environment variable holding Unfold's own virtual key; it must be set. Leave it out for an address that asks for no key." },
+        "goesTo": { "type": "string", "minLength": 1, "maxLength": 160, "description": "Where the voice goes, in words for the people who speak, such as: Our own server, nothing leaves the building." },
+        "language": { "type": "string", "pattern": "^[a-z]{2,3}$", "x-expected": "a language code such as nl or en", "description": "Language people speak, for a model that takes it as language. Leave it out to let the model hear it, or when people speak more than one." },
+        "timeoutSeconds": { "type": "number", "minimum": 5, "maximum": 600, "default": 60, "description": "How long writing down one recording may take." }
+      }
+    },
     "knowledge": {
       "type": "object",
       "additionalProperties": false,

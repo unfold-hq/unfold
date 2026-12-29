@@ -480,6 +480,10 @@ paths:
                     type: object
                     description: '`land` is true for an Admin of a Tenant that has no task source and no repository, configured or stored; the browser then opens Settings → Connections instead of Now, and Unfold records `onboarding.started` once per Tenant.'
                     properties: { land: { type: boolean } }
+                  dictation:
+                    type: [object, 'null']
+                    description: 'The microphone: how long one recording may last, and where the voice goes in the installation''s own words. Null without `dictation` in the configuration, in the demo and for a viewer.'
+                    properties: { maxSeconds: { type: integer }, goesTo: { type: [string, 'null'] } }
                   reports: { type: object }
                   repositories: { type: array, items: { type: object } }
                   taskSources: { type: array, items: { type: object } }
@@ -9267,6 +9271,44 @@ paths:
         '501': { $ref: '#/components/responses/NotImplemented' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/dictation:
+    post:
+      tags: [Workbench]
+      operationId: writeDownSpeech
+      summary: 'Write down what a person says'
+      description: 'Live mode with `dictation` only, else 404 `dictation_off`. Takes one recording of at most 10 MiB and answers with its words. Unfold keeps neither.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          audio/webm: { schema: { type: string, format: binary } }
+          audio/ogg: { schema: { type: string, format: binary } }
+          audio/mp4: { schema: { type: string, format: binary } }
+          audio/x-m4a: { schema: { type: string, format: binary } }
+          audio/mpeg: { schema: { type: string, format: binary } }
+          audio/wav: { schema: { type: string, format: binary } }
+      responses:
+        '200':
+          description: '`{text}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [text]
+                properties:
+                  text: { type: string, maxLength: 12000 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '504': { $ref: '#/components/responses/GatewayTimeout' }
   /api/ploeg/work-items/{workItemId}/hand-back:
     parameters:
       - $ref: '#/components/parameters/WorkItemId'
