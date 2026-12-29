@@ -454,6 +454,11 @@
     },
     {
       "contract": "operator-api",
+      "method": "GET",
+      "path": "/api/v1/operator/work-items/{id}/change-proof/{commit}/{file}"
+    },
+    {
+      "contract": "operator-api",
       "method": "PUT",
       "path": "/api/v1/operator/work-items/{id}/pull-request-comments/{key}",
       "request": {"definition": "pullRequestCommentRequest", "example": {"markdown": "Run card"}},
