@@ -80,7 +80,7 @@ export type PloegEarlierAnswer = { workItemId: string; questionId: string; text:
 /** A review Round whose shadow reviewer gave another verdict than the acting readers (Ploeg ADR-0121). */
 export type PloegReviewDisagreement = { shiftId: string; round: number; shadowRunId: string; shadowRole: string; primaryVerdict: PloegDisagreementVerdict; shadowVerdict: PloegDisagreementVerdict };
 export type PloegDisagreementVerdict = 'approve' | 'request_changes' | 'none';
-/** What a Run's agent said to the agents of other Work Items while it worked (Ploeg ADR-0219). `to` is the Work Item in the agent's own words, such as #41, or empty for whoever it concerns. */
+/** What a Run's agent said to the agents of other Work Items while it worked (Ploeg ADR-0220). `to` is the Work Item in the agent's own words, such as #41, or empty for whoever it concerns. */
 export type PloegSaid = { id: string; runId: string; role: string; round: number; to: string; text: string; saidAt: string };
 /** What a Work Item detail adds on the blackboard (Ploeg ADR-0121). Each list is absent from an older ploegd. `liveMessages` says whether agents talk while they work there. */
 export type PloegBlackboard = { liveMessages?: boolean; messages?: PloegSaid[]; findings?: PloegFinding[]; questions?: PloegQuestion[]; earlierAnswers?: PloegEarlierAnswer[]; reviewDisagreements?: PloegReviewDisagreement[]; resume?: PloegResumeOffer | null; takeOver?: PloegTakeOver | null };
