@@ -573,8 +573,8 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
             return choice;
           };
           const admit = async (choice: StartChoice, demo: boolean, sent: Json, confirmation?: string) => {
-            const { project, target, team, agent, versions } = choice;
-            const { workItem, projectFiles, versions: others = [] } = await get('/api/ploeg/work-items', { ...sent, team: team.id, target: target.key, title, brief, ...chosenAgents(agent, versions), ...(project ? { project: project.id, projectRevision: project.revision } : {}) }, confirmation);
+            const { project, target, team, agent, versions, named } = choice;
+            const { workItem, projectFiles, versions: others = [] } = await get('/api/ploeg/work-items', { ...sent, team: team.id, target: target.key, title, brief, ...(named ? { agent: '' } : {}), ...chosenAgents(agent, versions), ...(project ? { project: project.id, projectRevision: project.revision } : {}) }, confirmation);
             const failed = ((projectFiles?.failed ?? []) as Json[]).map(file => ` ${clip(file.name, 200)} did not go along: ${clip(file.message, 200)}`).join('');
             const did = workItem.replayed ? `Work Item ${workItem.id} "${title}" was already started today from the same words` : `Started Work Item ${workItem.id} "${title}"`;
             return settle(String(workItem.id), demo, `${did} in ${target.repository} with Team ${team.id}${agent && !versions.length ? ` and ${agent.name}` : ''}; it is ${plain(workItem.state)}.${versionsStarted(others)}${failed}`, { workItemId: String(workItem.id), state: String(workItem.state ?? ''), team: team.id, ...(agent ? { agent: agent.name } : {}), ...(versions.length ? { versions: others.map((version: Json) => version.workItem ? { agent: version.name, workItemId: String(version.workItem.id) } : { agent: version.name, refused: clip(version.error, 300) }) } : {}), repository: target.repository, project: project ? { id: project.id, name: project.name } : null });

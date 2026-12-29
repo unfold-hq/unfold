@@ -832,14 +832,26 @@ People make agents ([ADR 0097](../adrs/0097-people-make-agents-from-a-harness-an
 | --- | --- |
 | `GET /api/agents` | `{demo, tenants: [{tenant, mayEdit, agents}], steps, message}`. `steps` are the Roles in the plans of the person's Teams, in order: `{team, role, name, round, writes, maxBudgetUsd, harness, model, harnesses, models, skills, tools}`. `harness` and `model` are what the step works with when nobody puts an agent on it, the lists are what an agent can be there, and `skills` and `tools` are null where the installation has none. A harness Ploeg calls unqualified is left out. Without steps `message` says why |
 | `POST /api/agents` with `{name, harness, model?, instructions?, skills?, tools?, maxBudgetUsd?, maxMinutes?, tenant?}` | 201 `{agent}`. 409 `agent_name_taken`, 409 `agents_full` at 100 agents in a Tenant |
-| `PATCH /api/agents/:id` | `{agent}`. Changes the fields it names. Other settings raise `version`, another name does not. Send the `updatedAt` you read, and a change someone else saved in between answers 409 `agent_changed` |
-| `DELETE /api/agents/:id` | `{removed}`. Takes the agent out of the lists. Its versions stay, and work that was started keeps running |
+| `PATCH /api/agents/:id` | `{agent, lists}`. Changes the fields it names. Other settings raise `version`, another name does not. Send the `updatedAt` you read, and a change someone else saved in between answers 409 `agent_changed` |
+| `DELETE /api/agents/:id` | `{removed, lists}`. Takes the agent out of the lists and off the steps it stands on. Its versions stay, and work that was started keeps running |
 
 `instructions` is at most 4,000 characters, `maxBudgetUsd` 0.10 to 10,000 for one step and `maxMinutes` 5 to 1,440. An empty `model`, and null for the other fields, leave that part to the step. `skills` and `tools` hold ids from `steps`; an empty list keeps none. Every mutation needs a browser session of an operator or administrator (403 `browser_only`); while `tenancy.enforce` is on, also a Developer or Admin membership of the Tenant. Each change is an Action Record and an audit event.
 
+#### Agents that stand on the steps
+
+An agent stands on a step of a Team's work, in every project of a Tenant or in one. What a project chose goes before what holds for every project. Work that starts without another choice gets the agents that stand there, whether a person starts it, an AI client does or a task of a List becomes work.
+
+| Route | Answer |
+| --- | --- |
+| `GET /api/agent-placements` | `{tenants: [{tenant, mayEdit, placements, projects}], lists}`. Each of `placements` is `{project, team, role, agent}`: an empty `project` holds for every project, an empty `agent` leaves the step to its Team. `projects` are `{id, name, team, shared}`; in a `shared` one several harnesses build each task, so nobody stands on the steps that change code. `lists` are the Lists whose tasks become work, `{id, name, project, follows, text}`, or null when Ploeg cannot be read |
+| `PUT /api/agent-placements` with `{project?, tenant?, team, role, agent}` | The same answer after the change. Without `project` it holds for every project. An empty `agent` leaves the step to its Team and null takes the choice of the project away. 404 `agent_not_found`, 409 `agent_unfit`. A browser session only |
+| `POST /api/agent-placements/lists` | `{lists}`, after Unfold gave the Lists that did not follow yet the agents that stand on the steps now |
+
+Ploeg keeps the agents of a List on its binding, so Unfold changes the bindings whenever an agent, a placement or the harnesses of a project change. It does that as the person who made the change. A List they may not change, or that Ploeg refuses, keeps the agents it had, and `text` says why; `follows` is false until somebody who may change it sends the Lists along. A Ploeg whose Lists name no agents keeps working as before. An agent whose step stopped offering its harness or model is left out, and the step stays with the Team.
+
 #### Agents on the steps of a start
 
-`GET /api/ploeg/start-options` lists the agents the person can use as `agents: [{id, version, name, harness, model, targets}]`, and for each Team its `steps`. `POST /api/ploeg/work-items` takes `steps: [{role, agent, version}]`, from a browser session only. Ploeg gets the agent's harness, model, name and instructions, the skills and tools it keeps of what the step has, and its limits where they are lower than those of the step. The other steps stay with the Team. Nothing starts when one of them fails:
+`GET /api/ploeg/start-options` lists the agents the person can use as `agents: [{id, version, name, harness, model, targets}]`, for each Team its `steps`, and in `standing` who [stands on them](#agents-that-stand-on-the-steps), by Team, for work outside a project and for each project. `POST /api/ploeg/work-items` takes `steps: [{role, agent, version}]`, from a browser session only. Without `steps` the standing agents do their steps, except on a step that changes code when the person named a harness or several build the task. An empty list leaves every step to the Team. Ploeg gets the agent's harness, model, name and instructions, the skills and tools it keeps of what the step has, and its limits where they are lower than those of the step. The other steps stay with the Team. Nothing starts when one of them fails:
 
 * 404 `agent_not_found` for an agent that is gone, or that may not work in the repository: while tenancy is enforced an agent works only in the repositories of its own Tenant.
 * 409 `agent_changed` when `version` is not the current one.

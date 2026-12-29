@@ -67,19 +67,26 @@ export function chosenBuilders(team, draft = {}, project = null, steps = []) {
   return offeredBuilders(team?.agents, draft.agents ?? (project && team?.id === project.team ? buildersOf(project) : ['']));
 }
 
-/** Which harnesses build a draft and which agents do its steps. An agent on a step that changes code goes before other harnesses, unless the person ticked several of them. */
+/**
+ * Which harnesses build a draft and which agents do its steps: the ones the person chose, or else the ones that stand
+ * there for the project. An agent on a step that changes code goes before other harnesses, unless several of them build
+ * the task. `overrules` says that agents stand on the steps, so that a start also says when nobody does one.
+ */
 export function chosenWorkers(options, draft, where, project) {
   const team = options?.teams.find(entry => entry.id === where.team);
-  const shared = (draft.agents?.length ?? 0) > 1;
-  const steps = chosenSteps(team, options?.agents, draft, where.target, shared);
+  const standing = (project ?? options)?.standing?.[where.team] ?? [];
+  const several = chosenBuilders(team, draft, project).length > 1;
+  const usual = standing.filter(({ role }) => !(several && team?.steps?.some(step => step.role === role && step.writes)));
+  const chosen = { steps: { ...Object.fromEntries(usual.map(({ role, agent }) => [role, agent])), ...draft.steps } };
+  const steps = chosenSteps(team, options?.agents, chosen, where.target, (draft.agents?.length ?? 0) > 1);
   const builders = chosenBuilders(team, draft, project, steps);
-  return { builders, steps: builders.length > 1 ? chosenSteps(team, options?.agents, draft, where.target, true) : steps };
+  return { builders, steps: builders.length > 1 ? chosenSteps(team, options?.agents, chosen, where.target, true) : steps, overrules: standing.length > 0 };
 }
 
-/** What a draft is sent as. Work without a project says nothing about one, and neither does work that leaves the agent to the Team. Work an AI client prepared names what it was prepared as. */
-export function startBody(draft, where, project, builders = [''], steps = []) {
+/** What a draft is sent as. Work without a project says nothing about one, and neither does work that leaves the agent to the Team. With `overrules` it names the steps nobody does too, so that no agent that stands there comes along. Work an AI client prepared names what it was prepared as. */
+export function startBody(draft, where, project, builders = [''], steps = [], overrules = false) {
   const { agent, versions } = buildersBody(builders);
-  return { team: where.team, target: where.target, ...(agent ? { agent } : {}), ...(versions.length ? { versions } : {}), ...(steps.length ? { steps } : {}), title: draft.title.trim(), brief: draft.brief.trim(), ...(project ? { project: project.id, projectRevision: project.revision } : {}), ...(draft.prepared ? { prepared: draft.prepared.id } : {}) };
+  return { team: where.team, target: where.target, ...(agent ? { agent } : {}), ...(versions.length ? { versions } : {}), ...(steps.length || overrules ? { steps } : {}), title: draft.title.trim(), brief: draft.brief.trim(), ...(project ? { project: project.id, projectRevision: project.revision } : {}), ...(draft.prepared ? { prepared: draft.prepared.id } : {}) };
 }
 
 /** The request a draft is sent as: the same id while nothing in it changed, so a retry never starts the work twice, and a new one after an edit. */

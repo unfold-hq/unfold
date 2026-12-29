@@ -1,23 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import type { StartProject } from '../src/client-projects.ts';
 import { startSpend } from '../src/hand-off-spend.ts';
 import { buildersSay, listedProjects, startChoice, startExtras, type StartRequest } from '../src/mcp-start-work.ts';
 import { openStartedId, openTaskId, sealStartedId, sealTaskId, taskKeyRing } from '../src/mcp-tasks.ts';
 import { createMcpServer } from '../src/mcp.ts';
-import type { StartOptions } from '../src/start-work.ts';
+import type { OfferedProject, StartOptions } from '../src/start-work.ts';
 
 type Json = Record<string, any>;
 const base = 'https://unfold.example.test';
 const cap = { usd: 20, period: 'day' as const, periodEnd: '2026-12-26T00:00:00Z', remainingUsd: 12.5 };
-const project = (fields: Partial<StartProject> = {}): StartProject => ({ id: 'cp-00000000000a', name: 'Checkout', gives: '## Project: Checkout\n\nAmounts are cents.', team: 'delivery', agent: '', versions: [], targets: ['order-service'], budgetUsd: 3, files: [{ name: 'terms.md', bytes: 15 }], revision: 'r1', ...fields });
+const project = (fields: Partial<OfferedProject> = {}): OfferedProject => ({ id: 'cp-00000000000a', name: 'Checkout', gives: '## Project: Checkout\n\nAmounts are cents.', team: 'delivery', agent: '', versions: [], targets: ['order-service'], budgetUsd: 3, files: [{ name: 'terms.md', bytes: 15 }], revision: 'r1', standing: {}, ...fields });
 const offered = (fields: Partial<StartOptions> = {}): StartOptions => ({
   demo: false, message: '',
   teams: [{ id: 'delivery', roles: ['implementer'], spendCap: cap }, { id: 'research', roles: ['implementer'], spendCap: null }],
   targets: [{ key: 'order-service', repository: 'example/order-service', baseBranch: 'main' }, { key: 'checkout', repository: 'example/checkout', baseBranch: 'main' }],
   projects: [project(), project({ id: 'cp-00000000000b', name: 'Shop', team: '', targets: ['order-service', 'checkout'], budgetUsd: null, gives: '', files: [] })],
-  agents: [],
+  agents: [], standing: {},
   ...fields,
 });
 const asks = (fields: Partial<StartRequest> = {}): StartRequest => ({ project: '', repository: '', team: '', agents: [], ...fields });
@@ -58,6 +57,18 @@ test('several agents build the same task: those the person names, or else those 
   assert.match(picked(['Claude Code', 'Codex']) as string, /^Team delivery does not offer the agent Codex\./);
   const choice = startChoice(choosing(), asks({ project: 'Checkout', agents: ['openhands', 'Claude Code'] }));
   assert.deepEqual(typeof choice === 'string' ? choice : buildersSay(choice), { by: ', built by OpenHands and Claude Code', kept: ' The reviewer keeps OpenHands.', cost: ' 2 harnesses build this, each in a pull request of its own. That costs at most 2 × $3.00 = $6.00 for one attempt.' });
+});
+
+test('an agent that stands on a step does it, unless the person names who builds', () => {
+  const steps = [{ role: 'implementer', name: 'Build', writes: true }, { role: 'reviewer', name: 'Review', writes: false }].map(step => ({ ...step, harness: 'openhands', model: 'glm', harnesses: [], models: [] }));
+  const made = [{ id: 'ag-1', name: 'House builder' }, { id: 'ag-2', name: 'Careful reviewer' }].map(agent => ({ ...agent, version: 1, harness: 'openhands', model: '', targets: ['order-service'] }));
+  const standing = { delivery: [{ role: 'implementer', agent: 'ag-1', version: 1 }, { role: 'reviewer', agent: 'ag-2', version: 1 }] };
+  const options = choosing({ agents: made, projects: [project({ agent: 'claude-code', standing })] });
+  options.teams[0] = { ...options.teams[0], steps };
+  const said = (names: string[]) => { const choice = startChoice(options, asks({ project: 'Checkout', agents: names })); return typeof choice === 'string' ? choice : [choice.agent?.key ?? '', buildersSay(choice).kept]; };
+  assert.deepEqual(said([]), ['', ' House builder does Build. Careful reviewer does Review.']);
+  assert.deepEqual(said(['Claude Code']), ['claude-code', ' Careful reviewer does Review.'], 'the harness somebody names goes before the agent that builds');
+  assert.deepEqual(said(['Claude Code', 'OpenCode']), ['claude-code', ' Careful reviewer does Review.']);
 });
 
 test('the confirmation says what the agents get besides the brief, and what bounds the money', () => {

@@ -132,7 +132,7 @@ test('a person makes, changes and removes an agent; other settings are a new ver
   assert.deepEqual([now.name, now.version, now.skills, now.maxBudgetUsd, now.tools, now.maxMinutes], ['Test first', 3, null, null, [], 45], 'what the change does not name stays');
   assert.equal((await op('PATCH', path, { updatedAt, model: 'qwen3-coder' })).body.error.code, 'agent_changed');
   assert.equal((await op('POST', '/api/agents', { ...builder, name: 'TEST first' })).body.error.code, 'agent_name_taken');
-  assert.deepEqual((await op('DELETE', path)).body, { removed: id });
+  assert.deepEqual((await op('DELETE', path)).body, { removed: id, lists: [] });
   assert.equal((await op('PATCH', path, { name: 'Back' })).body.error.code, 'agent_not_found');
   assert.equal((await op('POST', '/api/agents', { ...builder, name: 'Test first' })).status, 201, 'the name of a removed agent is free');
   const versions = app.app.store.db.prepare('SELECT version FROM agent_versions WHERE agent_id=? ORDER BY version').all(id).map(row => row.version);
@@ -209,6 +209,29 @@ test('starting work puts the chosen agents on their steps and leaves the other s
   assert.deepEqual(ploeg.admissions[0].roles, [{ role: 'builder', harness: 'acp/opencode', model: 'devstral', agent: { ref: `${made.id}@1`, name: 'Careful builder' }, instructions: 'Write the test first.', skills: [php.id], tools: [], maxBudgetUsd: 1.5, maxMinutes: 45 }]);
   assert.equal((await op('POST', '/api/ploeg/work-items', { ...start, requestId: 'unfold-start-agents-2', steps: [] })).status, 201);
   assert.equal('roles' in ploeg.admissions[1], false);
+});
+
+test('work starts with the agents that stand on the steps, unless the person chooses for this one task', async t => {
+  const ploeg = await fakePloeg(t);
+  const app = await application('live', config => ploeg.connect(config, { op: ['delivery'] }));
+  t.after(() => app.close());
+  const op = call(app, await person(app, 'op', 'operator'));
+  const { agent: made } = (await op('POST', '/api/agents', builder)).body;
+  assert.equal((await op('PUT', '/api/agent-placements', { project: '', team: 'delivery', role: 'builder', agent: made.id })).status, 200);
+  assert.deepEqual((await op('GET', '/api/ploeg/start-options')).body.standing, { delivery: [{ role: 'builder', agent: made.id, version: 1 }] });
+  const sent = async (fields: object) => { assert.equal((await op('POST', '/api/ploeg/work-items', { ...start, requestId: `unfold-start-standing-${ploeg.admissions.length}`, ...fields })).status, 201); return ploeg.admissions.at(-1)!; };
+  assert.deepEqual((await sent({})).roles?.map((role: Json) => role.agent.ref), [`${made.id}@1`]);
+  assert.equal((await sent({ steps: [] })).roles, undefined, 'the person leaves every step to the Team');
+  assert.deepEqual([(await sent({ agent: 'acp/opencode' })).roles, ploeg.admissions.at(-1)!.harness], [undefined, 'acp/opencode'], 'the harness somebody names builds');
+  const { project } = (await op('POST', '/api/client-projects', { name: 'Shop', team: 'delivery' })).body;
+  const offered = async () => (await op('GET', '/api/ploeg/start-options')).body.projects.find((entry: Json) => entry.id === project.id);
+  const before = await offered();
+  await op('PUT', '/api/agent-placements', { project: project.id, team: 'delivery', role: 'builder', agent: '' });
+  const after = await offered();
+  assert.deepEqual([before.standing.delivery.length, after.standing], [1, {}]);
+  assert.notEqual(before.revision, after.revision, 'who asked before the change has to look again');
+  assert.equal((await op('POST', '/api/ploeg/work-items', { ...start, project: project.id, projectRevision: before.revision })).body.error.code, 'project_changed');
+  assert.equal((await sent({ project: project.id, projectRevision: after.revision })).roles, undefined);
 });
 
 test('starting work refuses an agent that is gone, changed, on an unknown step or on one it cannot do', async t => {

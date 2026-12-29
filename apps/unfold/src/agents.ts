@@ -124,8 +124,9 @@ export class AgentDesk {
   private readonly reach: AgentReach;
   private readonly tenants: Pick<TenantScope, 'workItemOwner'>;
   private readonly ploeg: AgentPloeg;
+  private readonly removed: (id: string) => void;
   private readonly now: () => string;
-  constructor({ store, reach, tenants, ploeg, now = () => new Date().toISOString() }: { store: AgentStore; reach: AgentReach; tenants: Pick<TenantScope, 'workItemOwner'>; ploeg: AgentPloeg; now?: () => string }) { this.store = store; this.reach = reach; this.tenants = tenants; this.ploeg = ploeg; this.now = now; }
+  constructor({ store, reach, tenants, ploeg, removed = () => {}, now = () => new Date().toISOString() }: { store: AgentStore; reach: AgentReach; tenants: Pick<TenantScope, 'workItemOwner'>; ploeg: AgentPloeg; removed?: (id: string) => void; now?: () => string }) { this.store = store; this.reach = reach; this.tenants = tenants; this.ploeg = ploeg; this.removed = removed; this.now = now; }
 
   private confirmEditor(user: User, tenant: string): void {
     if (!this.reach.mayEdit(user, tenant)) throw new TaskError(403, 'forbidden', 'Viewers cannot change agents.');
@@ -194,8 +195,11 @@ export class AgentDesk {
     return changed;
   }
 
-  /** Removes an agent. Work it was started with keeps running, because Ploeg has all it needs. */
-  remove(user: User, id: string): void { this.store.remove(this.editable(user, id).id, this.now()); }
+  /** Removes an agent and takes it off every step it stands on. Work it was started with keeps running, because Ploeg has all it needs. */
+  remove(user: User, id: string): void {
+    this.store.remove(this.editable(user, id).id, this.now());
+    this.removed(id);
+  }
 
   /** The Tenant of an agent, for the audit chain. */
   ownerOf(path: string): string | undefined {
@@ -229,15 +233,15 @@ const agentRoute = /^\/api\/agents\/(ag-[0-9a-f]{12})$/;
 /** Whether a request is one of the agent routes. */
 export function isAgentRoute(path: string): boolean { return path === '/api/agents' || path.startsWith('/api/agents/'); }
 
-/** Serves the agent routes. A refusal is thrown with its status and code. */
-export async function agentsRoute(desk: AgentDesk, { method, path, user, body }: { method: string; path: string; user: User; body: () => Promise<Record<string, unknown>> }): Promise<{ status: number; body: unknown; location?: string }> {
+/** Serves the agent routes. After a change `follow` gives the tasks of the Lists the agent as it is now, and the answer says which Lists do not follow yet. A refusal is thrown with its status and code. */
+export async function agentsRoute(desk: AgentDesk, { method, path, user, body, follow }: { method: string; path: string; user: User; body: () => Promise<Record<string, unknown>>; follow: (user: User) => Promise<unknown> }): Promise<{ status: number; body: unknown; location?: string }> {
   if (path === '/api/agents') {
     if (method === 'GET') return { status: 200, body: await desk.list(user) };
     if (method === 'POST') { const agent = desk.create(user, await body()); return { status: 201, body: { agent }, location: `/api/agents/${agent.id}` }; }
     throw new TaskError(405, 'method', 'List agents with GET and make one with POST.');
   }
   const id = agentRoute.exec(path)?.[1] ?? notFound();
-  if (method === 'PATCH') return { status: 200, body: { agent: desk.change(user, id, await body()) } };
-  if (method === 'DELETE') { desk.remove(user, id); return { status: 200, body: { removed: id } }; }
+  if (method === 'PATCH') { const agent = desk.change(user, id, await body()); return { status: 200, body: { agent, lists: await follow(user) } }; }
+  if (method === 'DELETE') { desk.remove(user, id); return { status: 200, body: { removed: id, lists: await follow(user) } }; }
   throw new TaskError(405, 'method', 'Change an agent with PATCH or remove it with DELETE; the list has every agent.');
 }

@@ -3244,10 +3244,10 @@ paths:
                 - { type: object, properties: { updatedAt: { type: string, description: 'The `updatedAt` of the agent as the person saw it.' } } }
       responses:
         '200':
-          description: '`{agent}`'
+          description: '`{agent, lists}`'
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/AgentAnswer' }
+              schema: { $ref: '#/components/schemas/ChangedAgent' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -3259,19 +3259,88 @@ paths:
       tags: [Tasks]
       operationId: removeAgent
       summary: 'Remove an agent'
-      description: 'Takes it out of the lists. Unfold keeps its versions, so results of earlier work keep its name, and work that was started keeps running. A browser session only.'
+      description: 'Takes it out of the lists and off every step it stands on. Unfold keeps its versions, so results of earlier work keep its name, and work that was started keeps running. A browser session only.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
       responses:
         '200':
-          description: '`{removed}`, the id of the agent'
+          description: '`{removed, lists}`: the id of the agent, and the Lists after it left the steps it stood on'
           content:
             application/json:
-              schema: { type: object, required: [removed], properties: { removed: { type: string } } }
+              schema: { type: object, required: [removed, lists], properties: { removed: { type: string }, lists: { $ref: '#/components/schemas/FollowingLists' } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/agent-placements:
+    get:
+      tags: [Tasks]
+      operationId: listAgentPlacements
+      summary: 'Which agent stands on which step'
+      description: 'Per Tenant the person reaches: the agents that stand on the steps of each Team, for every project or for one, its projects, and whether the person may change it. `lists` says which Lists give their tasks those agents.'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: '`{tenants, lists}`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentPlacements' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      tags: [Tasks]
+      operationId: placeAgent
+      summary: 'Put an agent on a step'
+      description: 'For every project of the Tenant without `project`, or for one project, which goes before it. An empty `agent` leaves the step to its Team in that project, and null takes the choice away, so that the step follows every project. Work that starts from now on gets the agent, and Unfold gives it to the Lists as the person; a List that cannot follow keeps the agents it had and says why. A browser session only (403 `browser_only`). 404 `agent_not_found`, 409 `agent_unfit` for a step the agent cannot do.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [team, role, agent]
+              properties:
+                tenant: { type: string, description: 'The Tenant it holds for, and the one of the project; the default Tenant when left out.' }
+                project: { type: string, description: 'The id of a Client Project, or empty for every project.' }
+                team: { type: string }
+                role: { type: string }
+                agent: { type: [string, 'null'], description: 'The id of an agent, empty for the Team, or null to follow every project.' }
+      responses:
+        '200':
+          description: '`{tenants, lists}` after the change'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentPlacements' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/agent-placements/lists:
+    post:
+      tags: [Tasks]
+      operationId: bringListsAlong
+      summary: 'Give the tasks of the Lists the agents that stand on the steps now'
+      description: 'For the Lists that did not follow a change, because the person who made it may not change them or because Ploeg did not answer. Unfold changes each List as the person who asks. A List that follows already is left alone.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: '`{lists}`'
+          content:
+            application/json:
+              schema: { type: object, required: [lists], properties: { lists: { $ref: '#/components/schemas/FollowingLists' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/client-projects:
     get:
@@ -7799,12 +7868,12 @@ paths:
         - mcpDelegated: []
       responses:
         '200':
-          description: '`{demo, teams, targets, message, projects, agents}`'
+          description: '`{demo, teams, targets, message, projects, agents, standing}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [demo, teams, targets, message, projects, agents]
+                required: [demo, teams, targets, message, projects, agents, standing]
                 properties:
                   demo: { type: boolean }
                   teams:
@@ -7857,11 +7926,12 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, name, gives, team, agent, versions, targets, budgetUsd, files, revision]
+                      required: [id, name, gives, team, agent, versions, targets, budgetUsd, files, standing, revision]
                       properties:
                         id: { type: string }
                         name: { type: string }
                         gives: { type: string, description: 'The text the work gets after the person''s own, word for word.' }
+                        standing: { $ref: '#/components/schemas/StandingAgents' }
                         team: { type: string, description: 'The project''s default Team, or empty.' }
                         agent: { type: string, description: 'The agent that does the work of the project, or empty for the Team''s own.' }
                         versions: { type: array, items: { type: string }, description: 'The agents that build the same task too, each its own version.' }
@@ -7882,6 +7952,7 @@ paths:
                         harness: { type: string }
                         model: { type: string }
                         targets: { type: array, items: { type: string }, description: 'The keys of the ready Work Targets it may work in.' }
+                  standing: { $ref: '#/components/schemas/StandingAgents' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '502': { $ref: '#/components/responses/BadGateway' }
@@ -7939,7 +8010,7 @@ paths:
                 steps:
                   type: array
                   maxItems: 50
-                  description: 'The agents people made that do single steps, one for each step at most; the other steps stay with the Team. A browser session only (else 403 `browser_only`). 404 `agent_not_found`, 409 `agent_changed` when `version` is not the current one, 409 `agent_unfit` for a step the agent cannot do, and 409 `step_shared` for a step that changes code while `versions` names more agents.'
+                  description: 'The agents people made that do single steps, one for each step at most; the other steps stay with the Team. Left out, the agents that stand on the steps do them (`standing` in `GET /api/ploeg/start-options`); an empty list leaves every step to the Team. A browser session only (else 403 `browser_only`). 404 `agent_not_found`, 409 `agent_changed` when `version` is not the current one, 409 `agent_unfit` for a step the agent cannot do, and 409 `step_shared` for a step that changes code while `versions` names more agents.'
                   items:
                     type: object
                     required: [role, agent, version]
@@ -12515,6 +12586,64 @@ components:
       type: object
       required: [agent]
       properties: { agent: { $ref: '#/components/schemas/Agent' } }
+    ChangedAgent:
+      type: object
+      required: [agent, lists]
+      properties: { agent: { $ref: '#/components/schemas/Agent' }, lists: { $ref: '#/components/schemas/FollowingLists' } }
+    FollowingLists:
+      type: [array, 'null']
+      description: 'The Lists whose tasks become work, and whether those tasks get the agents that stand on the steps now. Null when Ploeg could not be read.'
+      items:
+        type: object
+        required: [id, name, project, follows, text]
+        properties:
+          id: { type: string }
+          name: { type: string }
+          project: { type: string }
+          follows: { type: boolean }
+          text: { type: string, description: 'Why the tasks of the List still get the agents they had, or empty.' }
+    AgentPlacements:
+      type: object
+      required: [tenants, lists]
+      properties:
+        tenants:
+          type: array
+          items:
+            type: object
+            required: [tenant, mayEdit, placements, projects]
+            properties:
+              tenant: { type: string }
+              mayEdit: { type: boolean }
+              placements:
+                type: array
+                items:
+                  type: object
+                  required: [project, team, role, agent]
+                  properties:
+                    project: { type: string, description: 'Empty for every project.' }
+                    team: { type: string }
+                    role: { type: string }
+                    agent: { type: string, description: 'Empty when the project leaves the step to its Team.' }
+              projects:
+                type: array
+                items:
+                  type: object
+                  required: [id, name, team, shared]
+                  properties:
+                    id: { type: string }
+                    name: { type: string }
+                    team: { type: string, description: 'The Team of the project, or empty.' }
+                    shared: { type: boolean, description: 'Several harnesses build each task of the project, so no agent stands on the steps that change code.' }
+        lists: { $ref: '#/components/schemas/FollowingLists' }
+    StandingAgents:
+      type: object
+      description: 'The agents that stand on the steps of the work of each Team by its id, for work that starts without another choice.'
+      additionalProperties:
+        type: array
+        items:
+          type: object
+          required: [role, agent, version]
+          properties: { role: { type: string }, agent: { type: string }, version: { type: integer } }
     AgentOffer:
       type: object
       required: [id, key, name, contents]
