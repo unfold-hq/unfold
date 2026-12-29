@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { alike, askedByAnswer, asideExactly, asideOf, corePoints, gaps, takesScreen, pointsToDeliver, putBack, quotePlace, shownByPrototype, unplaced, within } from '../../public/core/refine-scope.js';
+import { daysNamed } from './days.ts';
 import { foreignTo, proseIn, spotsIn, type Spot } from './letters.ts';
 import { unsettled } from './sheet.ts';
 import { inStepParts, partChars as stepChars, stepParts, type StepPart, type StepPiece } from './steps.ts';
@@ -463,17 +464,25 @@ function questionsOf(value: Json, sources: Sources): Question[] {
 
 const centsOf = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1_000_000_000 ? Math.round(value * 100) : null;
 const dayOf = (value: unknown) => { const day = verbatim(value, 10); return /^\d{4}-\d{2}-\d{2}$/.test(day) && new Date(`${day}T00:00:00Z`).toJSON()?.startsWith(day) ? day : ''; };
+/** The day a deadline is about. The model sometimes gives the day of the talk, so a day that the words name goes first; without a year it is the next one after the day it gave. When they name none, a day that has passed is no deadline. */
+function deadlineIn(texts: string[], given: string, language: string): string {
+  if (!given) return '';
+  const named = texts.flatMap(text => daysNamed(text, language, given));
+  if (named.length) return named.includes(given) ? given : named[0];
+  return Date.parse(given) > Date.now() ? given : '';
+}
 /** The words that say an amount is for a year, in every language a Refinement is written in. */
 const yearly = /\b(?:jaar\w*|jaren|years?|yearly|annual\w*|annum|jahr\w*|jährlich\w*|par an|année\w*|annuel\w*|años?|anual\w*)\b/iu;
 /** What the client said about time and money. Only what stands in the context with its words is kept, and what something is worth only as an amount for a year. */
-function heardOf(value: Json, sources: Sources): Heard[] {
+function heardOf(value: Json, sources: Sources, language: string): Heard[] {
   return entries(value.heard, 12).flatMap(entry => {
     const about = heardKinds.find(kind => kind === entry.about);
     const says = words(entry.says, 400);
     const evidence = sources.checked(entry.evidence).filter(place => place.quote && sources.fromContext([place]));
     if (!about || !says || !evidence.length) return [];
-    const amounts = about === 'deadline' || about === 'worth' && ![says, ...evidence.map(({ quote }) => quote)].some(text => yearly.test(text)) ? [] : [centsOf(entry.from), centsOf(entry.to)].filter(amount => amount !== null).sort((a, b) => a - b);
-    return [{ about, says, firm: entry.firm === true, date: about === 'deadline' ? dayOf(entry.date) : '', fromCents: amounts[0] ?? null, toCents: amounts.at(-1) ?? null, evidence }];
+    const texts = [says, ...evidence.map(({ quote }) => quote)];
+    const amounts = about === 'deadline' || about === 'worth' && !texts.some(text => yearly.test(text)) ? [] : [centsOf(entry.from), centsOf(entry.to)].filter(amount => amount !== null).sort((a, b) => a - b);
+    return [{ about, says, firm: entry.firm === true, date: about === 'deadline' ? deadlineIn(texts, dayOf(entry.date), language) : '', fromCents: amounts[0] ?? null, toCents: amounts.at(-1) ?? null, evidence }];
   });
 }
 
@@ -885,7 +894,7 @@ export class Refiner {
       if (groups.length && groups.at(-1)!.length + text.length <= size) groups[groups.length - 1] += `\n\n${text}`;
       else groups.push(text);
     }
-    const answers = await together(groups, this.settings.parallel, async group => heardOf(await this.askOnce({ name: 'heard', system: heardPrompt(language), schema: heardSchema, signal, room: 2500, parts: [{ text: about }, { text: group }] }), sources));
+    const answers = await together(groups, this.settings.parallel, async group => heardOf(await this.askOnce({ name: 'heard', system: heardPrompt(language), schema: heardSchema, signal, room: 2500, parts: [{ text: about }, { text: group }] }), sources, language));
     const found: Heard[] = [];
     for (const answer of answers) {
       if (answer.status === 'rejected') { if (answer.reason instanceof ModelError && unreadable.includes(answer.reason.code)) return undefined; throw answer.reason; }

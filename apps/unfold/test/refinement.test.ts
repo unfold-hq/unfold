@@ -1729,6 +1729,22 @@ test('what the client said about time and money is kept only with their own word
   assert.deepEqual((await call('GET', `/${id}/sheet`)).body.heard, refinement.heard);
 });
 
+test('the day of a deadline is the one the client named, and never the day of the talk', async t => {
+  const { model, operator: { call, drop, rested } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await drop(id, 'talk.txt', 'Friday 4 June 2027. Anna: the lease ends on 1 March. We open before 15 May 2028. It has to work before the summer. The board wants it by Christmas.');
+  const deadline = (says: string, quote: string, date: string) => ({ about: 'deadline', says, firm: true, date, from: 0, to: 0, evidence: [{ path: 'talk.txt', quote }] });
+  model.answers.heard = () => ({ heard: [
+    deadline('They have to be out before the lease ends', 'the lease ends on 1 March', '2027-06-04'),
+    deadline('It works before 15 May 2028', 'We open before 15 May 2028', '2020-06-04'),
+    deadline('It has to work before the summer', 'It has to work before the summer', '2020-06-04'),
+    deadline('It has to be there by Christmas', 'The board wants it by Christmas', '2099-12-25'),
+  ] });
+  await call('POST', `/${id}/read`);
+  assert.deepEqual((await rested(id)).heard!.map(({ date }) => date), ['2028-03-01', '2028-05-15', '', '2099-12-25']);
+});
+
 test('with several models nobody is chosen for a person, and a second one is offered only after the reading', async t => {
   const { app, model, operator: { call, drop } } = await agency(t);
   const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
