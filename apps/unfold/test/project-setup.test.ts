@@ -264,6 +264,31 @@ test('several agents of a project build every task of its Lists, once Ploeg take
   assert.deepEqual(await linked(), [['', []]], 'a Team that refuses an agent keeps its own on the Lists');
 });
 
+test('the agents that stand on the steps do the tasks of the Lists too, and a change to them reaches those tasks', async t => {
+  const { world, admin, op, list } = await workbench(t);
+  world.listRoles = true;
+  const made = (await admin('POST', '/api/agents', { name: 'House builder', harness: 'claude-code', model: 'kimi' })).body.agent;
+  await admin('PUT', '/api/agent-placements', { project: '', team: 'silver', role: 'builder', agent: made.id });
+  const { id } = (await admin('POST', '/api/client-projects/setup', { name: 'Website', team: 'silver', repository: website, list: list() })).body.project;
+  const refs = () => world.bindings.map(({ roles }) => roles?.map((role: any) => `${role.role} ${role.agent.ref}`));
+  assert.deepEqual(refs(), [[`builder ${made.id}@1`]], 'a List that is linked later has them at once');
+
+  const changed = await op('PATCH', `/api/agents/${made.id}`, { instructions: 'Watch the cents.' });
+  assert.equal(changed.status, 200);
+  assert.deepEqual(changed.body.lists.map(({ project, follows }: any) => [project, follows]), [[id, false]], 'somebody who may not change the List leaves its agents as they were');
+  assert.match(changed.body.lists[0].text, /^Only an administrator, or a Maintainer .* Its tasks still get the agents they had\.$/);
+  assert.deepEqual(refs(), [[`builder ${made.id}@1`]]);
+  assert.deepEqual((await admin('POST', '/api/agent-placements/lists')).body.lists.map(({ follows }: any) => follows), [true]);
+  assert.deepEqual(refs(), [[`builder ${made.id}@2`]]);
+
+  const own = await admin('PUT', '/api/agent-placements', { project: id, team: 'silver', role: 'builder', agent: '' });
+  assert.deepEqual([own.status, own.body.lists[0].follows, refs()], [200, true, [[]]], 'the project leaves the step to its Team');
+  await admin('PUT', '/api/agent-placements', { project: id, team: 'silver', role: 'builder', agent: null });
+  assert.deepEqual(refs(), [[`builder ${made.id}@2`]]);
+  assert.deepEqual((await admin('DELETE', `/api/agents/${made.id}`)).body, { removed: made.id, lists: [{ id: own.body.lists[0].id, name: own.body.lists[0].name, project: id, follows: true, text: '' }] });
+  assert.deepEqual([refs(), (await admin('GET', '/api/agent-placements')).body.tenants[0].placements], [[[]], []]);
+});
+
 test('a Ploeg whose Lists name no agent keeps them linked when a project chooses one', async t => {
   const { world, admin, op, list } = await workbench(t);
   const { id } = (await admin('POST', '/api/client-projects/setup', { name: 'Website', team: 'silver', repository: website, list: list() })).body.project;

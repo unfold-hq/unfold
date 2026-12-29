@@ -234,6 +234,19 @@ model {
         }
       }
 
+      standing = step 'Put agents on the steps' {
+        description '''
+          An agent stands on a step for every project or for one, and a person can choose another for one task.
+
+          Tasks of a List get the agents too. Unfold changes the binding of the List in Ploeg as the person who made the change.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/agent-placements.ts#PlacementDesk'
+          test 'unfold:apps/unfold/test/project-setup.test.ts#"the agents that stand on the steps do the tasks of the Lists too, and a change to them reaches those tasks"'
+        }
+      }
+
       first-task = step 'Hand over the first ticket' {
         description 'The checklist follows the first ticket until it has a pull request, and keeps the time that took.'
         metadata {
@@ -287,6 +300,8 @@ model {
   connect.team.tools -[uses]-> product.ploeg
   developer -[does]-> connect.team.agents
   connect.team.agents -[uses]-> product.unfold
+  developer -[does]-> connect.team.standing
+  connect.team.standing -[uses]-> product.unfold
   administrator -[does]-> connect.team.first-task
   connect.team.first-task -[uses]-> tracker
 }
@@ -377,6 +392,9 @@ views {
     }
     developer -> product.unfold 'Make agents for the steps' {
       notes '[[connect.team.agents]]'
+    }
+    developer -> product.unfold 'Put agents on the steps' {
+      notes '[[connect.team.standing]]'
     }
     administrator -> tracker 'Hand over the first ticket' {
       notes '[[connect.team.first-task]]'

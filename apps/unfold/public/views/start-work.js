@@ -231,8 +231,8 @@ async function start(form) {
   const draft = view.draft;
   const where = chosenWhere(view.options, draft, remembered());
   const project = chosenProject(view.options, draft);
-  const { builders, steps } = chosenWorkers(view.options, draft, where, project);
-  const body = startBody(draft, where, project, builders, steps);
+  const { builders, steps, overrules } = chosenWorkers(view.options, draft, where, project);
+  const body = startBody(draft, where, project, builders, steps, overrules);
   const invalid = [
     fieldError(form, 'start-work-brief', body.brief ? '' : 'Say what should be done.'),
     fieldError(form, 'start-work-title', body.title || !body.brief ? '' : 'Give the work a title.'),

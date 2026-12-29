@@ -7,7 +7,8 @@ import { LinkedSessionError } from './linked-sessions.ts';
 import { admissionTargets, startInput } from './linked-handoff.ts';
 import { connectedRepositories, type RegisteredTargets } from './ploeg-connection-api.ts';
 import { PloegError, type PloegAdmitted, type PloegClient, type PloegTeam } from './ploeg.ts';
-import { agentSteps, type AgentDesk, type AgentStep, type StartableAgent } from './agents.ts';
+import type { PlacementDesk, StandingAgents } from './agent-placements.ts';
+import { agentSteps, stepName, type AgentDesk, type AgentStep, type PlacedAgent, type StartableAgent } from './agents.ts';
 import { agentName, buildersOf, startAgents, type StartAgents } from './start-agents.ts';
 import type { PreparedStarts } from './prepared-starts.ts';
 import { permissionConfirmation, type StartPermission, type StartPermissions } from './start-permissions.ts';
@@ -21,8 +22,10 @@ export type StartPloeg = Pick<PloegClient, 'teams' | 'connections' | 'admitWorkI
 export type StartTeam = { id: string; roles: string[]; spendCap?: TeamSpendCap | null; agents?: StartAgents; steps?: StartStep[] };
 /** A step of the work of a Team, with what it works with when nobody puts an agent on it. */
 export type StartStep = Pick<AgentStep, 'role' | 'name' | 'writes' | 'harness' | 'model' | 'harnesses' | 'models'>;
-/** What the Start work form offers. `message` says in plain words why there is nothing to choose, or is empty; `projects` are the Client Projects the work can start from and `agents` the ones people made, to put on steps. */
-export type StartOptions = { demo: boolean; teams: StartTeam[]; targets: { key: string; repository: string; baseBranch: string }[]; message: string; projects: StartProject[]; agents: StartableAgent[] };
+/** A project work can start from, with the agents that stand on the steps there. */
+export type OfferedProject = StartProject & { standing: StandingAgents };
+/** What the Start work form offers. `message` says in plain words why there is nothing to choose, or is empty; `projects` are the Client Projects the work can start from and `agents` the ones people made, to put on steps. `standing` names the agents that stand on the steps of work outside any project. */
+export type StartOptions = { demo: boolean; teams: StartTeam[]; targets: { key: string; repository: string; baseBranch: string }[]; message: string; projects: OfferedProject[]; agents: StartableAgent[]; standing: StandingAgents };
 /** The admitted Work Item, and for work started from a project which of its files went along. */
 type Started = { workItem: PloegAdmitted; projectFiles?: SentFiles };
 /** Another version of the started task: the agent that makes it with its Work Item, or in `error` why Ploeg did not take it. */
@@ -33,6 +36,8 @@ export type StartedWorkItem = Started & { versions?: StartedVersion[] };
 export type StartProjects = Pick<ProjectDesk, 'startable' | 'started'>;
 /** The agents people made, for the steps of the work. */
 export type StepAgents = Pick<AgentDesk, 'startable' | 'choices'>;
+/** Who stands on the steps when nobody chooses for one task. */
+export type StepStanding = Pick<PlacementDesk, 'standing'>;
 
 type Admission = Parameters<PloegClient['admitWorkItem']>[1];
 type Chosen = { harness: string };
@@ -50,10 +55,11 @@ export class StartWork {
   private readonly tenants: Pick<TenantScope, 'reachesWorkItem'>;
   private readonly projects: StartProjects;
   private readonly agents: StepAgents;
+  private readonly placements: StepStanding;
   private readonly registered: RegisteredTargets;
   private readonly permissions: StartPermissions;
   private readonly prepared: Pick<PreparedStarts, 'started'>;
-  constructor({ ploeg, tenants, projects, agents, registered, permissions, prepared }: { ploeg: StartPloeg; tenants: Pick<TenantScope, 'reachesWorkItem'>; projects: StartProjects; agents: StepAgents; registered: RegisteredTargets; permissions: StartPermissions; prepared: Pick<PreparedStarts, 'started'> }) { this.ploeg = ploeg; this.tenants = tenants; this.projects = projects; this.agents = agents; this.registered = registered; this.permissions = permissions; this.prepared = prepared; }
+  constructor({ ploeg, tenants, projects, agents, placements, registered, permissions, prepared }: { ploeg: StartPloeg; tenants: Pick<TenantScope, 'reachesWorkItem'>; projects: StartProjects; agents: StepAgents; placements: StepStanding; registered: RegisteredTargets; permissions: StartPermissions; prepared: Pick<PreparedStarts, 'started'> }) { this.ploeg = ploeg; this.tenants = tenants; this.projects = projects; this.agents = agents; this.placements = placements; this.registered = registered; this.permissions = permissions; this.prepared = prepared; }
 
   private refuseViewer(user: User): void {
     if (user.role === 'viewer') throw new PloegError(403, 'forbidden', 'Viewers cannot start work.');
@@ -66,14 +72,18 @@ export class StartWork {
     const reached = [...connections.repositories, ...registered].filter(repository => this.tenants.reachesWorkItem(user, repository));
     const { targets } = admissionTargets(reached, '');
     const ready = targets.map(target => ({ key: target.key, repository: reached.find(entry => entry.key === target.key)! }));
+    const steps = teams.flatMap(agentSteps);
     const message = !teams.length ? 'You have no Team to start work with. An administrator gives you one.'
       : !connections.supported ? 'This Ploeg cannot list its repositories, so none can be offered.'
       : !targets.length ? 'Ploeg has no ready repository to start work in. Connections shows what each one still needs.' : '';
-    return { demo: this.ploeg.isDemo, teams: teams.map(startTeam), targets, message, projects: this.offered(user, this.projects.startable(user, ready)), agents: this.agents.startable(user, ready) };
+    return { demo: this.ploeg.isDemo, teams: teams.map(startTeam), targets, message, projects: this.offered(user, this.projects.startable(user, ready), steps), agents: this.agents.startable(user, ready), standing: this.placements.standing('', steps) };
   }
 
-  private offered(user: User, projects: StartProject[]): StartProject[] {
-    return projects.map(project => ({ ...project, permission: this.permissions.standing(project.id, user.id) }));
+  private offered(user: User, projects: StartProject[], steps: AgentStep[]): OfferedProject[] {
+    return projects.map(project => {
+      const standing = this.placements.standing(project.id, steps);
+      return { ...project, standing, revision: revisionWith(project.revision, standing), permission: this.permissions.standing(project.id, user.id) };
+    });
   }
 
   /**
@@ -98,14 +108,16 @@ export class StartWork {
     const permission = scope === 'mcp' && !confirmation ? this.permitted(user, input) : undefined;
     if (scope !== 'browser' && !confirmation && !permission) throw new PloegError(403, 'confirmation_required', 'Starting work from an editor or an AI client needs your confirmation of what it starts.');
     const { brief, ...admission } = startInput(input, 'unfold-start');
-    const { teams, targets, projects, agents } = await this.options(user);
+    const options = await this.options(user);
+    const { teams, targets, projects, agents } = options;
     if (!targets.some(target => target.key === admission.target)) throw new PloegError(404, 'unknown_target', 'Choose a repository from the list. This one is not ready in Ploeg, or you do not reach it.');
     const [first, ...others] = chosenBuilders(teams.find(team => team.id === admission.team), input);
-    Object.assign(first, await this.onSteps(user, agents, admission, others, input.steps));
-    if (input.project === undefined || input.project === null || input.project === '') {
+    const project = input.project === undefined || input.project === null || input.project === '' ? null : this.chosen(projects, input, admission.target);
+    const buildersNamed = others.length > 0 || input.agent !== undefined && input.agent !== null;
+    Object.assign(first, await this.onSteps(user, agents, admission, { asked: input.steps ?? null, standing: (project ?? options).standing[admission.team] ?? [], buildersNamed, shared: others.length > 0 }));
+    if (!project) {
       return this.everyVersion({ ...admission, ...first, description: brief }, others, async start => ({ workItem: await this.ploeg.admitWorkItem(user, start) }));
     }
-    const project = this.chosen(projects, input, admission.target);
     const description = [brief, project.gives].filter(Boolean).join('\n\n');
     const start = { ...admission, ...first, description, ...(project.budgetUsd === null ? {} : { budgetUsd: project.budgetUsd }) };
     const admitted = permission ? this.permittedStart(start, permission) : start;
@@ -120,14 +132,17 @@ export class StartWork {
     });
   }
 
-  private async onSteps(user: User, agents: StartableAgent[], { team, target }: Pick<Admission, 'team' | 'target'>, others: Chosen[], asked: unknown): Promise<Pick<Admission, 'roles'>> {
-    if (asked === undefined || asked === null || (Array.isArray(asked) && !asked.length)) return {};
-    if ((actionContext.getStore()?.scope ?? 'browser') !== 'browser') throw new PloegError(403, 'browser_only', 'Put agents on the steps from Unfold in your browser.');
+  /** What Ploeg gets for the steps: the agents a person chose for this start in `asked`, or else the ones that stand there. A builder somebody named goes before the agent that stands on a step that changes code. */
+  private async onSteps(user: User, agents: StartableAgent[], { team, target }: Pick<Admission, 'team' | 'target'>, { asked, standing, buildersNamed, shared }: { asked: unknown; standing: PlacedAgent[]; buildersNamed: boolean; shared: boolean }): Promise<Pick<Admission, 'roles'>> {
+    if (asked === null ? !standing.length : Array.isArray(asked) && !asked.length) return {};
+    if (asked !== null && (actionContext.getStore()?.scope ?? 'browser') !== 'browser') throw new PloegError(403, 'browser_only', 'Put agents on the steps from Unfold in your browser.');
     const steps = (await this.ploeg.teams(user)).filter(entry => entry.id === team).flatMap(agentSteps);
-    const roles = this.agents.choices(agents, steps, target, asked);
-    const shared = others.length ? steps.find(step => step.writes && roles.some(({ role }) => role === step.role)) : undefined;
-    if (shared) throw new PloegError(409, 'step_shared', `Several agents build this, so the step ${shared.name} cannot have one agent of its own. Choose one or the other.`);
-    return { roles };
+    const writes = (role: string) => steps.some(step => step.role === role && step.writes);
+    const here = ({ role, agent }: PlacedAgent) => !(buildersNamed && writes(role)) && agents.some(entry => entry.id === agent && entry.targets.includes(target));
+    const roles = this.agents.choices(agents, steps, target, asked ?? standing.filter(here));
+    const taken = shared ? roles.find(({ role }) => writes(role)) : undefined;
+    if (taken) throw new PloegError(409, 'step_shared', `Several agents build this, so the step ${stepName(taken.role)} cannot have one agent of its own. Choose one or the other.`);
+    return roles.length ? { roles } : {};
   }
 
   private async everyVersion(first: Admission, others: Chosen[], admit: (start: Admission) => Promise<Started>): Promise<StartedWorkItem> {
@@ -168,7 +183,7 @@ export class StartWork {
     confirmedEarlier(permissionConfirmation(permission));
   }
 
-  private chosen(projects: StartProject[], input: Record<string, unknown>, target: string): StartProject {
+  private chosen(projects: OfferedProject[], input: Record<string, unknown>, target: string): OfferedProject {
     const project = projects.find(entry => entry.id === input.project);
     if (!project) throw new TaskError(404, 'project_not_found', 'Choose a project from the list. This one is gone, or you do not reach it.');
     if (input.projectRevision !== project.revision) throw new TaskError(409, 'project_changed', `${project.name} changed since you opened this. Check what the agents get, then start again.`);
@@ -198,6 +213,7 @@ function chosenBuilders(team: StartTeam | undefined, { agent, versions = [] }: R
   return [first, ...others];
 }
 
+const revisionWith = (revision: string, standing: StandingAgents) => Object.keys(standing).length ? createHash('sha256').update(JSON.stringify([revision, standing])).digest('hex').slice(0, 16) : revision;
 const versionRequest = (requestId: string, harness: string) => `${requestId.slice(0, 127 - harness.length)}-${harness.replace('/', '-')}`;
 const refusedByPloeg = (error: unknown) => error instanceof PloegError && error.status < 500;
 

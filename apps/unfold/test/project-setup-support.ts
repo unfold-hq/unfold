@@ -6,8 +6,8 @@ import { hashPassword } from '../src/auth.ts';
 import { application, login, request } from './api-support.ts';
 
 type Target = { key: string; repository: string; ready: boolean };
-type Binding = { id: string; team: string; scope: { id: string; name: string }; default: string; allow: string[]; state: string; harness?: string | null; versions?: string[] };
-type World = { targets: Target[]; bindings: Binding[]; unready: Set<string>; silent: Set<string>; lost: Map<string, string>; admitted: Record<string, unknown>[]; pullRequest: string; refuseTargets: boolean; writes: string[]; registrars: string[] | null; listAgents: string[] | null; listVersions: boolean; beforeConnections: () => Promise<void> | void };
+type Binding = { id: string; team: string; scope: { id: string; name: string }; default: string; allow: string[]; state: string; harness?: string | null; versions?: string[]; roles?: Record<string, unknown>[]; revision?: string };
+type World = { targets: Target[]; bindings: Binding[]; unready: Set<string>; silent: Set<string>; lost: Map<string, string>; admitted: Record<string, unknown>[]; pullRequest: string; refuseTargets: boolean; writes: string[]; registrars: string[] | null; listAgents: string[] | null; listVersions: boolean; listRoles: boolean; beforeConnections: () => Promise<void> | void };
 /** What gitlab.com knows of the people here: each one's token and the level they have on a project, 40 for a Maintainer. */
 type Gitlab = { people: Record<string, { token: string; levels: Record<string, number> }>; asked: string[]; answers: 'normally' | 'nothing' | 'no scope'; beforeAnswer: () => Promise<void> | void };
 
@@ -17,7 +17,7 @@ const consumerLimitUsd = 5;
 
 /** Ploeg with one GitLab connection, one ClickUp connection and a Team with a spend cap; a repository in `unready` misses AGENTS.md, its forge says nothing about one in `silent`, one in `lost` is invalid for the reason given. */
 export async function connectedPloeg(t: TestContext): Promise<{ world: World; url: string }> {
-  const world: World = { targets: [], bindings: [], unready: new Set(), silent: new Set(), lost: new Map(), admitted: [], pullRequest: '', refuseTargets: false, writes: [], registrars: null, listAgents: null, listVersions: false, beforeConnections: () => {} };
+  const world: World = { targets: [], bindings: [], unready: new Set(), silent: new Set(), lost: new Map(), admitted: [], pullRequest: '', refuseTargets: false, writes: [], registrars: null, listAgents: null, listVersions: false, listRoles: false, beforeConnections: () => {} };
   const readiness = (repository: string) => world.silent.has(repository) ? { state: 'unknown', reasons: [], reason: `could not read ${repository} from forge "gitlab": vendor unreachable`, prepareAvailable: false } : !world.unready.has(repository) ? { state: 'ready', reasons: [], prepareAvailable: false } : { state: 'not_ready', reasons: ['instruction_file_missing'], reason: 'AGENTS.md is missing', prepareAvailable: true };
   const server = createServer(async (req, res) => {
     let raw = '';
@@ -28,13 +28,14 @@ export async function connectedPloeg(t: TestContext): Promise<{ world: World; ur
     const dryRun = url.searchParams.has('dryRun');
     const send = (status: number, value: object) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', ...value }));
     if (req.method !== 'GET' && !dryRun) world.writes.push(`${req.method} ${path}`);
-    if (path === 'teams') return send(200, { teams: ['silver', 'gold'].map(id => ({ id, paused: false, queueDepth: 0, roles: [], assignees: [], pinnedScopes: [], spendCap: cap, prepareRepository: { maxBudgetUsd: 2 } })) });
+    const steps = world.listRoles ? [{ id: 'builder', queueDepth: 0, round: 1, writes: true, maxBudgetUsd: 3, defaultModel: 'glm', models: ['glm', 'kimi'], harnesses: ['openhands', 'claude-code'].map((key, place) => ({ key, name: key, profile: null, qualification: 'qualified', default: place === 0, observedVersion: null })), skills: null, tools: null }] : [];
+    if (path === 'teams') return send(200, { teams: ['silver', 'gold'].map(id => ({ id, paused: false, queueDepth: 0, roleChoices: world.listRoles, roles: steps, assignees: [], pinnedScopes: [], spendCap: cap, prepareRepository: { maxBudgetUsd: 2 } })) });
     if (path === 'connections') await world.beforeConnections();
     if (path === 'connections') return send(200, { checkedAt: null, eventWindowDays: 30, boards: [], repositories: [] });
     if (path === 'connection-apps') return send(200, { connectionApps: [] });
     if (path === 'forge-connections') return send(200, { connections: [{ id: 'gitlab-acme', port: 'forge', kind: 'gitlab', instance: 'gitlab', method: 'gitlab_service_account', account: { id: '77', login: 'unfold-acme' }, source: 'runtime', state: 'active', invalidReason: null, canMint: true, label: 'x', revision: 1 }], nextCursor: null });
     if (path === 'tracker-connections') return send(200, { connections: [{ id: 'clickup-unfold', kind: 'clickup', state: 'active', source: 'runtime', account: { id: '42', login: 'unfold' } }] });
-    if (path === 'tracker-bindings') return send(200, { bindings: world.bindings.map(binding => ({ ...binding, connection: 'clickup-unfold', source: 'runtime', revision: 1 })) });
+    if (path === 'tracker-bindings') return send(200, { bindings: world.bindings.map(binding => ({ revision: '1', ...binding, connection: 'clickup-unfold', source: 'runtime' })) });
     if (path === 'connection-flows') return send(201, { flow: { id: 'f', method: body.method, port: body.port, kind: body.kind, instance: body.instance, status: 'pending', expiresAt: new Date(Date.now() + 9e5).toISOString(), state: `state-${body.kind}-aaaaaaaaaaaaaaaa` }, next: {} });
     if (path === 'connection-flows/complete') return body.state.includes('clickup')
       ? send(201, { connection: { id: 'clickup-unfold', kind: 'clickup', instance: 'clickup', method: 'token', source: 'runtime', state: 'active', account: { id: '42', login: 'unfold', email: 'unfold@agency.example' } } })
@@ -50,18 +51,26 @@ export async function connectedPloeg(t: TestContext): Promise<{ world: World; ur
       return send(dryRun ? 200 : 201, { target: { key: body.key, repository: body.repository, branch: 'main', state: dryRun ? 'not_registered' : 'active', readiness: readiness(body.repository) }, checks: [{ name: 'granted', result: 'pass' }] });
     }
     const team = /^teams\/(silver|gold)\/tracker-bindings/.exec(path)?.[1];
+    if (team && path === `teams/${team}/tracker-bindings` && req.method === 'GET') return send(200, { bindings: world.bindings.filter(binding => binding.team === team).map(binding => ({ revision: '1', ...binding })) });
     if (team && path === `teams/${team}/tracker-bindings`) {
+      if (body.roles && !world.listRoles) return send(400, { error: { code: 'invalid_request', message: 'The binding request is invalid.' } });
       if (body.harness && !world.listAgents) return send(400, { error: { code: 'invalid_request', message: 'The binding request is invalid.' } });
       if (body.harness && !world.listAgents!.includes(body.harness)) return send(422, { error: { code: 'harness_not_allowed', message: 'Not in the allowlist.' } });
       if (body.versions && !world.listVersions) return send(400, { error: { code: 'invalid_request', message: 'The binding request is invalid.' } });
       if (body.versions?.some((key: string) => !world.listAgents!.includes(key))) return send(422, { error: { code: 'harness_not_allowed', message: 'Not in the allowlist.' } });
       const existing = world.bindings.find(binding => binding.scope.id === body.scope.id);
-      const made: Binding = existing ?? { id: `b-${body.scope.id}-${team}`, team, scope: { id: body.scope.id, name: body.label }, default: body.default, allow: body.allow ?? [], state: 'active', ...(world.listAgents ? { harness: body.harness ?? null } : {}), ...(world.listVersions ? { versions: body.versions ?? [] } : {}) };
+      const made: Binding = existing ?? { id: `b-${body.scope.id}-${team}`, team, scope: { id: body.scope.id, name: body.label }, default: body.default, allow: body.allow ?? [], state: 'active', ...(world.listAgents ? { harness: body.harness ?? null } : {}), ...(world.listVersions ? { versions: body.versions ?? [] } : {}), ...(world.listRoles ? { roles: body.roles ?? [] } : {}) };
       if (!dryRun && !existing) world.bindings.push(made);
       const answer = { ...made, connection: 'clickup-unfold', source: 'runtime', revision: 1 };
       return dryRun ? send(200, { binding: answer, checks: [{ check: 'scope_readable', ok: true, code: null, message: 'ok' }] }) : send(existing ? 200 : 201, { binding: answer, created: !existing });
     }
     const unbound = /^teams\/(?:silver|gold)\/tracker-bindings\/(.+)$/.exec(path);
+    if (unbound && req.method === 'PUT') {
+      const bound = world.bindings.find(binding => binding.id === unbound[1]);
+      if (!bound || req.headers['if-match'] !== `"${bound.revision ?? '1'}"`) return send(412, { error: { code: 'stale_revision', message: 'Read the binding again.' } });
+      Object.assign(bound, { default: body.default, allow: body.allow ?? [], harness: body.harness ?? null, roles: body.roles ?? [], revision: String(Number(bound.revision ?? 1) + 1) });
+      return send(200, { binding: { ...bound, connection: 'clickup-unfold', source: 'runtime' }, created: false, checks: [] });
+    }
     if (unbound) { world.bindings = world.bindings.filter(binding => binding.id !== unbound[1]); return res.writeHead(204).end(); }
     const item = { id: '41', provider: 'manual', externalId: '', revision: '', team: 'silver', state: world.pullRequest ? 'awaiting_review' : 'queued', kind: 'prepare_repository', title: 'Add AGENTS.md', description: '', url: '', priority: 0, attempts: 0, infraFailures: 0, nextEligibleAt: null, createdAt: at, updatedAt: at, target: null, latestShift: null, lease: null, pullRequest: world.pullRequest ? { url: world.pullRequest, number: 1, headSha: 'abc' } : null };
     if (path === 'work-items' && req.method === 'POST' && body.budgetUsd > consumerLimitUsd) return send(400, { error: { code: 'budget_above_limit', message: 'budgetUsd exceeds the consumer\'s maxBudgetUsd.' } });

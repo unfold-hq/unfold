@@ -120,7 +120,7 @@ test('a start sends the agents a person sees, and one that is gone, unfit or els
   const where = { team: 'delivery', target: 'shop' }, steps = { builder: 'ag-1', reviewer: 'ag-2' };
   const workers = chosenWorkers(options, draft({ steps }), where, null);
   const placed = [{ role: 'builder', agent: 'ag-1', version: 2 }, { role: 'reviewer', agent: 'ag-2', version: 1 }];
-  assert.deepEqual(workers, { builders: [''], steps: placed });
+  assert.deepEqual(workers, { builders: [''], steps: placed, overrules: false });
   const body = startBody(draft({ steps }), where, null, workers.builders, workers.steps);
   assert.deepEqual([body.steps, 'agent' in body, 'versions' in body], [placed, false, false]);
   assert.equal('steps' in startBody(draft(), where, null), false);
@@ -131,10 +131,23 @@ test('a start sends the agents a person sees, and one that is gone, unfit or els
   assert.equal(buildsAlone(team, [placed[1]]), false);
 });
 
+test('a start takes the agents that stand on the steps, until the person chooses', () => {
+  const where = { team: 'delivery', target: 'shop' };
+  const standing = { delivery: [{ role: 'builder', agent: 'ag-1', version: 2 }, { role: 'reviewer', agent: 'ag-2', version: 1 }] };
+  const project = { id: 'cp-1', team: 'delivery', agent: '', versions: [], targets: ['shop'], revision: 'r1', standing };
+  const sent = (fields, from = project) => { const workers = chosenWorkers(options, draft(fields), where, from); const body = startBody(draft(fields), where, from, workers.builders, workers.steps, workers.overrules); return [body.steps?.map(({ role, agent }) => `${role} ${agent}`), body.agent, body.versions]; };
+  assert.deepEqual(sent({}), [['builder ag-1', 'reviewer ag-2'], undefined, undefined]);
+  assert.deepEqual(sent({ steps: { builder: '' } }), [['reviewer ag-2'], undefined, undefined], 'the person leaves Build to the Team');
+  assert.deepEqual(sent({ steps: { builder: '', reviewer: '' } }), [[], undefined, undefined], 'a start says so when nobody does a step, or the ones that stand there would');
+  assert.deepEqual(sent({}, { ...project, versions: ['claude-code'] }), [['reviewer ag-2'], undefined, ['claude-code']], 'several harnesses of the project build it');
+  assert.deepEqual(chosenWorkers({ ...options, standing }, draft(), where, null).steps.length, 2, 'work outside a project has the agents of every project');
+  assert.deepEqual(sent({}, { ...project, standing: {} }), [undefined, undefined, undefined]);
+});
+
 test('several harnesses each build the task, so only the steps that read take an agent', () => {
   const where = { team: 'delivery', target: 'shop' };
   const several = draft({ agents: ['', 'claude-code'], steps: { builder: 'ag-1', reviewer: 'ag-2' } });
-  assert.deepEqual(chosenWorkers(options, several, where, null), { builders: ['', 'claude-code'], steps: [{ role: 'reviewer', agent: 'ag-2', version: 1 }] });
+  assert.deepEqual(chosenWorkers(options, several, where, null), { builders: ['', 'claude-code'], steps: [{ role: 'reviewer', agent: 'ag-2', version: 1 }], overrules: false });
   assert.match(startSteps({ team, agents: offered, chosen: [], target: 'shop', builders: ['', 'claude-code'] }), /Each harness you ticked builds the task itself\.[\s\S]*data-start-step="reviewer"/);
   assert.match(startSteps({ team, agents: offered, chosen: [], target: 'shop', builders: ['claude-code'] }), /Default: Claude Code with/, 'the default follows the harness of the whole task');
 });

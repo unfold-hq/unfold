@@ -2,12 +2,14 @@ import { dollars } from './hand-off-spend.ts';
 import type { StartProject } from './client-projects.ts';
 import type { StandingPermission } from './start-permissions.ts';
 import { agentName, builderNames, buildersOf, keptAgents, versionsCost, type StartAgent } from './start-agents.ts';
-import type { StartOptions, StartTeam } from './start-work.ts';
+import type { OfferedProject, StartOptions, StartTeam } from './start-work.ts';
 
 /** What `unfold_start_work` was asked to start. `project` is an id or a name and `repository` a name or a key; an empty repository or Team is filled in when there is only one it can be. `agents` are names or keys, each building a version of its own; none takes the agents of the project, and else leaves the choice to the Team. */
 export type StartRequest = { project: string; repository: string; team: string; agents: string[] };
-/** The one start a request comes down to. `project` is null for work outside any project, `agent` when each Role uses its own. `versions` are the agents that build the same task too. */
-export type StartChoice = { project: StartProject | null; target: { key: string; repository: string }; team: StartTeam; agent: StartAgent | null; versions: StartAgent[] };
+/** The one start a request comes down to. `project` is null for work outside any project, `agent` when each Role uses its own. `versions` are the agents that build the same task too, and `steps` the agents people made that stand on single steps. `named` says whether the request itself names who builds, which goes before the agent on that step. */
+export type StartChoice = { project: OfferedProject | null; target: { key: string; repository: string }; team: StartTeam; agent: StartAgent | null; versions: StartAgent[]; named: boolean; steps: StepAgent[] };
+/** An agent people made on one step of a start. */
+export type StepAgent = { role: string; step: string; writes: boolean; agent: string };
 /** A project as `unfold_projects` lists it, with its repositories by the name people know them by, the agents a start there can name, how many of them can build one task and what the person lets this client start there without asking. */
 export type ListedProject = { id: string; name: string; repositories: string[]; team: string; agents: string[]; buildWith: string[]; mostAgents: number; budgetUsd: number | null; files: string[]; gives: string; withoutAsking: { perDay: number; leftToday: number; budgetUsd: number; until: string } | null };
 
@@ -15,7 +17,7 @@ const givesShown = 2000;
 const same = (one: string, other: string) => one.toLowerCase() === other.toLowerCase();
 const listed = (names: string[]) => names.join(', ') || 'none';
 
-function chosenProject(options: StartOptions, wanted: string): StartProject | null | string {
+function chosenProject(options: StartOptions, wanted: string): OfferedProject | null | string {
   if (!wanted) return null;
   const byId = options.projects.filter(project => project.id === wanted);
   const found = byId.length ? byId : options.projects.filter(project => same(project.name, wanted));
@@ -36,16 +38,27 @@ export function startChoice(options: StartOptions, request: StartRequest): Start
   const preferred = request.team || project?.team || '';
   const team = preferred ? options.teams.find(entry => same(entry.id, preferred)) : options.teams.length === 1 ? options.teams[0] : undefined;
   if (!team) return `${preferred ? `Team ${preferred} is not one of yours` : 'You have more than one Team'}. Name one of: ${listed(options.teams.map(entry => entry.id))}.`;
-  const builders = request.agents.length ? namedBuilders(team, request.agents) : usualBuilders(team, project);
+  const named = request.agents.length > 0;
+  const standing = standingAgents(options, project, team, target.key);
+  const builders = named ? namedBuilders(team, request.agents) : usualBuilders(team, project);
   if (typeof builders === 'string') return builders;
-  const [agent, ...versions] = builders;
-  return { project, target: { key: target.key, repository: target.repository }, team, agent, versions };
+  const steps = standing.filter(step => !(step.writes && (named || builders.length > 1)));
+  const [agent, ...versions] = steps.some(step => step.writes) ? [null] : builders;
+  return { project, target: { key: target.key, repository: target.repository }, team, agent, versions, named, steps };
 }
 
-/** The agents of a start as people read them: what builds it, which Roles keep their own agent, and what several agents cost. */
-export function buildersSay({ project, team, agent, versions }: StartChoice): { by: string; kept: string; cost: string } {
+function standingAgents(options: StartOptions, project: OfferedProject | null, team: StartTeam, target: string): StepAgent[] {
+  return ((project ?? options).standing[team.id] ?? []).flatMap(({ role, agent: id }) => {
+    const step = team.steps?.find(entry => entry.role === role), agent = options.agents.find(entry => entry.id === id && entry.targets.includes(target));
+    return step && agent ? [{ role, step: step.name, writes: step.writes, agent: agent.name }] : [];
+  });
+}
+
+/** The agents of a start as people read them: what builds it, which Roles keep their own agent, who does single steps, and what several agents cost. */
+export function buildersSay({ project, team, agent, versions, steps }: StartChoice): { by: string; kept: string; cost: string } {
   const chosen = [agent, ...versions];
-  const kept = [...new Set(chosen.flatMap(builder => builder ? keptAgents(builder) : []))].join('');
+  const others = chosen.flatMap(builder => builder ? keptAgents({ ...builder, keeps: builder.keeps.filter(({ role }) => !steps.some(step => step.role === role)) }) : []);
+  const kept = [...new Set(others), ...steps.map(step => ` ${step.agent} does ${step.step}.`)].join('');
   const by = builderNames(chosen.map(builder => builder?.key ?? ''), team.agents?.own);
   return { by: versions.length ? `, built by ${by}` : agent ? ` and ${by}` : '', kept, cost: versions.length ? ` ${versionsCost(chosen.length, project?.budgetUsd ?? null, dollars)}` : '' };
 }

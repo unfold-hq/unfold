@@ -88,6 +88,8 @@ const entityRules: readonly EntityRule[] = [
   { method: 'POST', pattern: /^\/api\/agents$/, entity: 'Agent', action: 'create', tenant: 'body', uid: 'location' },
   { method: 'PATCH', pattern: /^\/api\/agents\/([^/]+)$/, entity: 'Agent', action: 'update', tenant: 'owner' },
   { method: 'DELETE', pattern: /^\/api\/agents\/([^/]+)$/, entity: 'Agent', action: 'delete', tenant: 'owner' },
+  { method: 'PUT', pattern: /^\/api\/agent-placements$/, entity: 'Agent placement', action: 'update', tenant: 'body' },
+  { method: 'POST', pattern: /^\/api\/agent-placements\/lists$/, entity: 'Agent placement', action: 'update', change: 'lists_brought_along' },
   { method: 'POST', pattern: /^\/api\/client-projects$/, entity: 'Client Project', action: 'create', tenant: 'body', uid: 'location' },
   { method: 'PATCH', pattern: /^\/api\/client-projects\/([^/]+)$/, entity: 'Client Project', action: 'update', tenant: 'owner' },
   { method: 'DELETE', pattern: /^\/api\/client-projects\/([^/]+)$/, entity: 'Client Project', action: 'delete', tenant: 'owner' },

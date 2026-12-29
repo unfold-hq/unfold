@@ -34,9 +34,12 @@ Chosen option: **an agent is something people make and keep in Unfold, and put o
 * **What an agent is.** A harness that does the work and a model that does the thinking, with instructions, the skills and tools it keeps, the most a step may cost and the longest it may take. It does one step of one task. An empty model leaves the model to the step. An agent belongs to a Tenant.
 * **Versions.** Every change to the settings makes a new version, and Unfold keeps the old ones. Another name does not make one. Removing an agent takes it out of the lists and keeps its versions.
 * **Putting it on a step.** A step is a Role in the plan of a Team. Whether a step may change code is a fact of the step and not of the agent. A step only takes a harness and a model its Team offers it; Unfold says which of the two is missing. What the agent keeps of skills and tools never adds to what the step has, and its limits only lower those of the step.
+* **Standing on a step.** An agent stands on a step of a Team's work, in every project or in one, and a person can choose another for one task. The nearest choice counts: the task, then the project, then every project, then the Team. A project can also leave a step to its Team.
+* **Work without a person in front of it.** Tasks of a List and work an AI client starts get the agents that stand on the steps. Ploeg keeps them on the binding of the List, so Unfold changes the bindings when an agent or a placement changes, as the person who made the change. A List they may not change keeps the agents it had, and Unfold says so until somebody who may sends the Lists along.
+* **An agent that no longer fits** its step, because the Team stopped offering its harness or model, is left out. The step stays with the Team instead of stopping the work.
 * **What Ploeg gets.** Unfold sends everything the agent brings along with the Work Item, with `<id>@<version>` as its reference ([Ploeg ADR-0218](https://github.com/ploeg-hq/ploeg/blob/development/docs/adrs/0218-a-choice-for-a-role-also-carries-the-instructions-skills-tools-and-limits-of-the-consumers-agent.md)). A later change therefore never alters work that was started.
 * **Who.** Whoever may change projects may make agents, and only in the browser, because agents do what the settings say. While tenancy is enforced an agent works only in the repositories of its own Tenant.
-* **Several agents on one task.** Each version of a task has its own builder, so a step that changes code cannot have one agent of its own then. The steps that only read can.
+* **Several agents on one task.** Each version of a task has its own builder, so a step that changes code cannot have one agent of its own then. The steps that only read can. A harness somebody chooses for the whole task goes before the agent that stands on a step that changes code.
 * **An older Ploeg.** Without `skills` on the Roles of the Teams read Unfold offers no steps and says that Ploeg needs an update. Agents can be made all the same.
 
 ### Consequences
@@ -51,6 +54,7 @@ Chosen option: **an agent is something people make and keep in Unfold, and put o
 
 * `test/agents.test.ts` covers making, changing and removing agents, versions, who may do it, the steps of a Team, and what Ploeg gets when work starts with agents on its steps.
 * `test/agents-view.test.mjs` covers the screen that makes an agent, the explanation of each harness, and the choice for each step of a start.
+* `test/agent-placements.test.ts` covers which agent stands where, who may change it, and the Lists that follow; `test/project-setup.test.ts` follows a List from the placement to its binding in Ploeg.
 * `test/openapi.test.ts` checks the routes against their description.
 
 ## Pros and Cons of the Options
@@ -69,5 +73,5 @@ Chosen option: **an agent is something people make and keep in Unfold, and put o
 ## More Information
 
 * 2026-12-29: the owner approved the concept with agents, steps and results, and asked to build it. This record waits for the owner's acceptance.
-* Built: agents with their versions, the screen that makes them, the choice for each step of a start, and the names of the chosen agents on the page of a task. To follow, each with its own change: agents that stay on the steps of a project or of every project, and results for each agent and for each pair of harness and model.
+* Built: agents with their versions, the screen that makes them, the choice for each step of a start, the names of the chosen agents on the page of a task, and the server part of agents that stand on the steps of a project or of every project. To follow, each with its own change: the screen for that, and results for each agent and for each pair of harness and model.
 * Re-evaluate when an agent has to hand over to another when it gets stuck, or when people want an agent to use something its step does not have.
