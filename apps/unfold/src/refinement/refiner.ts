@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { alike, askedByAnswer, asideExactly, asideOf, corePoints, gaps, takesScreen, pointsToDeliver, putBack, quotePlace, shownByPrototype, unplaced, within } from '../../public/core/refine-scope.js';
+import { alike, askedByAnswer, asideExactly, asideOf, asideTogether, corePoints, gaps, takesScreen, pointsToDeliver, putBack, quotePlace, shownByPrototype, unplaced, within } from '../../public/core/refine-scope.js';
 import { foreignTo, proseIn, spotsIn, type Spot } from './letters.ts';
 import { unsettled } from './sheet.ts';
 import { inStepParts, partChars as stepChars, stepParts, type StepPart, type StepPiece } from './steps.ts';
@@ -1512,7 +1512,8 @@ export class Refiner {
     });
     const sources = new Sources(files);
     const named = entries(value.stories, mostWished).map((entry, index) => ({ entry, id: verbatim(entry.id, 20) || `n-${index + 1}` }));
-    const point = aside ?? nameable.find(({ id }) => id === value.aside) ?? asideExactly({ setAside: nameable }, words(value.title, 120) || wish.ask);
+    const title = words(value.title, 120), left = { setAside: nameable };
+    const point = aside ?? nameable.find(({ id }) => id === value.aside) ?? asideExactly(left, title || wish.ask) ?? asideTogether(left, [wish.ask, title, words(value.epicTitle, 160), ...named.map(({ entry }) => words(entry.title, 200))]);
     const to: Known = { covers: new Set(point ? [point.id] : []), questions: new Set(refinement.questions.map(question => question.id)), stories: new Set([...active, ...named].map(({ id }) => id)), titles: titlesIn(refinement) };
     const stories = named.map(({ entry, id }) => ({ id, body: storyBody(entry, id, to, sources) })).filter(({ body }) => body.title && body.want && body.acceptance.length);
     if (point && stories.length && !stories.some(({ body }) => body.covers.length)) stories[0].body.covers = [point.id];
@@ -1524,7 +1525,7 @@ export class Refiner {
     if (!stories.length && !already.length && !question) throw new ModelError('bad_reply', 'The model could not work this wish out. Say it differently and try again.');
     const epic = refinement.epics.find(entry => entry.id === value.epic);
     return {
-      title: words(value.title, 120) || words(wish.ask, 120), question, options: question ? texts(value.options, 4, 300) : [], already, stories, asideId: already.length ? wish.asideId : point?.id ?? '',
+      title: title || words(wish.ask, 120), question, options: question ? texts(value.options, 4, 300) : [], already, stories, asideId: already.length ? wish.asideId : point?.id ?? '',
       epic: epic ? { id: epic.id } : { title: words(value.epicTitle, 160) || words(value.title, 160) || words(wish.ask, 160), outcome: words(value.epicOutcome) },
       changes: stories.length ? entries(value.changes, 10).flatMap(entry => { const check = words(entry.check); return inScope(entry.story) && check ? [{ storyId: entry.story, check }] : []; }) : [],
     };
