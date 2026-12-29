@@ -22,7 +22,7 @@ import { knownSecrets } from '../src/redaction.ts';
 import { wrongDutch } from '../src/refinement/dutch.ts';
 import { partsOfSentence, partsText, placesIn, storiesText, storySentence } from '../src/refinement/prompts.ts';
 import { wrongWords } from '../src/refinement/words.ts';
-import { alike, gaps, pointsToDeliver, titled, withoutCircles } from '../public/core/refine-scope.js';
+import { alike, asideTogether, gaps, pointsToDeliver, titled, withoutCircles } from '../public/core/refine-scope.js';
 import { application, login, request } from './api-support.ts';
 import { modelStandIn, plannerAnswers, sentencesSaying, versionsIn, writtenAgain } from './refiner-stand-in.ts';
 
@@ -1819,8 +1819,8 @@ test('a wish asks what decides the work, and one about a point that was set asid
 test('a wish in words about a point that was set aside is that point, whether the model says so or it has the same name', async t => {
   const { operator: { call, rested }, model, id } = await written(t);
   const { wish } = model.answers;
-  const work = async (title: string, aside: string) => {
-    model.answers.wish = async asked => ({ ...await wish(asked) as object, title, aside });
+  const work = async (title: string, aside: string, named = '') => {
+    model.answers.wish = async asked => { const { stories: [first, ...rest], ...made } = await wish(asked) as { stories: { title: string }[] }; return { ...made, title, aside, stories: [{ ...first, title: named || first.title }, ...rest] }; };
     await call('POST', `/${id}/wishes`, { ask: 'Show me if it will rain' });
     const [made] = (await rested(id)).wishes!;
     const { wishes } = (await call('GET', `/${id}/sheet`)).body as StorySheet;
@@ -1831,7 +1831,16 @@ test('a wish in words about a point that was set aside is that point, whether th
   assert.deepEqual(await work('Rain on screen', 'x-1'), aboutIt);
   assert.match(model.asked.findLast(({ name }) => !mends.has(name))!.text, /set aside, by id:\nx-1 Weather widget/);
   assert.deepEqual(await work('Weather widget', 'none'), aboutIt);
+  assert.deepEqual(await work('Rain on screen', 'none', 'Weather: rain per hour in a widget'), aboutIt);
   assert.deepEqual(await work('Rain on screen', 'none'), ['', [], '']);
+});
+
+test('a wish is about what was set aside when its words and the titles of its Stories name all of it', () => {
+  const aside = (id: string, what: string, keep = false) => ({ id, what, keep });
+  const about = (...texts: string[]) => asideTogether({ setAside: [aside('x-1', 'Newsletter'), aside('x-2', 'Print the seating plan'), aside('x-3', 'Calendar', true)] }, texts)?.id;
+  assert.deepEqual([about('Tell members about new books', 'Newsletter: sign up'), about('Remind members in time', 'Reminder: link to the newsletter')], ['x-1', undefined]);
+  assert.deepEqual([about('The plan on paper', 'Tables: print the seating'), about('Print the list of tables')], ['x-2', undefined]);
+  assert.equal(about('Calendar'), undefined);
 });
 
 test('a wish that fails keeps its words, and one the first version covers takes no work', async t => {
