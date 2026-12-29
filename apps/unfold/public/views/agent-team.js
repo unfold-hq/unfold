@@ -3,7 +3,7 @@ import { api } from '../core/api.js';
 import { renderHtml, notify } from '../core/dom.js';
 import { agentPages, fitsSeat, placeAfter, placedWords, placeOf, seatsOf, teamPage, teamTitle } from '../core/agent-team.js';
 import { fillIn, filledWords, placesOf } from '../core/agent-fill.js';
-import { resultsPath } from '../core/agent-scores.js';
+import { readResults, resultsPath } from '../core/agent-scores.js';
 import { dragCards } from '../core/dragging.js';
 import { shell } from '../shell.js';
 
@@ -37,7 +37,7 @@ async function loadTeam() {
 async function loadScores() {
   const at = here();
   if (!at?.team) return;
-  const path = resultsPath(at), results = await api(path).catch(() => null);
+  const path = resultsPath(at), results = await api(path).then(readResults, () => null);
   if (state.view !== 'agent-team' || resultsPath(here()) !== path) return;
   view.results = results;
   renderTeam();

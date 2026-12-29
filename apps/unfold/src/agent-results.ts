@@ -17,11 +17,11 @@ export const resultDays = economicsWindows['30d'] / 86_400_000;
 
 /**
  * How the work on one step went. `tasks` were judged, and `right` of them were right the first time; `waiting` are done
- * and not judged yet. A step that reads the task before anything is built is judged by nobody: there `right` is null and
- * `tasks` counts what was done. `seconds` and `costUsd` are what one of the `tasks` typically took on this step (the
- * median), repairs included, or null when no task says.
+ * and not judged yet. A step that reads the task before anything is built is judged by nobody: there `tasks` is 0 and
+ * `unjudged` counts what was done. `seconds` and `costUsd` are what one of the `tasks`, or of the `unjudged` ones,
+ * typically took on this step (the median), repairs included, or null when no task says.
  */
-export type Score = { tasks: number; right: number | null; waiting: number; seconds: number | null; costUsd: number | null };
+export type Score = { tasks: number; right: number; waiting: number; unjudged: number; seconds: number | null; costUsd: number | null };
 /** How one version of an agent did on one step. */
 export type AgentScore = Score & { agent: string; version: number; role: string };
 /** How a harness with a model did on one step, whoever chose them. */
@@ -98,9 +98,9 @@ function scores<Key>(facts: WorkItemFacts[], now: number, keyOf: (run: FactsRun)
     for (const [name, runs] of work) count(tallies.get(name)!.tally, runs, item, now);
   }
   return [...tallies.values()].map(({ key, tally: { judged, early, right, waiting } }) => {
-    const unjudged = !judged.tasks && !waiting && early.tasks > 0, { tasks, seconds, costs } = unjudged ? early : judged;
+    const unjudged = judged.tasks || waiting ? 0 : early.tasks, { seconds, costs } = unjudged ? early : judged;
     const time = median(seconds), cost = median(costs);
-    return { ...key, tasks, right: unjudged ? null : right, waiting, seconds: time === null ? null : Math.round(time), costUsd: cost === null ? null : Math.round(cost * 1e6) / 1e6 };
+    return { ...key, tasks: judged.tasks, right, waiting, unjudged, seconds: time === null ? null : Math.round(time), costUsd: cost === null ? null : Math.round(cost * 1e6) / 1e6 };
   });
 }
 

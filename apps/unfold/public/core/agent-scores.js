@@ -7,6 +7,11 @@ import { harnessFacts, modelFacts } from './harnesses.js';
  * @typedef {'right' | 'time' | 'cost'} Look What the squares show.
  */
 
+const read = ({ unjudged = 0, ...entry }) => unjudged ? { ...entry, tasks: unjudged, right: null } : entry;
+
+/** The results as `GET /api/agent-results` gives them, with one count of tasks on each step. `right` is null where nothing judges them. */
+export const readResults = ({ agents, pairs, ...results }) => ({ ...results, agents: agents.map(read), pairs: pairs.map(read) });
+
 /** Whether anything after this step says if its work was right. A step before the change is not judged. */
 const isJudged = ({ right }) => right !== null;
 

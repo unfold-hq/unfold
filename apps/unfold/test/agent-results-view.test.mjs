@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pairAxes, resultsPage, resultsTitle } from '../public/core/agent-results.js';
-import { agentScore, scoreWords, standingScore } from '../public/core/agent-scores.js';
+import { agentScore, readResults, scoreWords, standingScore } from '../public/core/agent-scores.js';
 import { setKnownModels } from '../public/core/run-profile.js';
 
 setKnownModels([{ names: ['glm'], label: 'GLM-5.3 Flash', runsOn: 'Z.ai', ownHardware: false }, { names: ['kimi'], label: 'Kimi K3', runsOn: 'Moonshot AI', ownHardware: false }]);
@@ -32,13 +32,14 @@ test('each agent has a square for each step, with how often it was right and wha
 });
 
 test('a step before the change shows what it took and says that nothing judges it', () => {
-  const numbers = results([ofAgent(house, 'builder', 2, score(7, null)), ofAgent(careful, 'builder', 3, score(9, null, { seconds: 60 }))]), key = `${house.id}.builder`;
+  const unjudged = (done, fields) => score(0, 0, { unjudged: done, ...fields });
+  const numbers = readResults(results([ofAgent(house, 'builder', 2, unjudged(7)), ofAgent(careful, 'builder', 3, unjudged(9, { seconds: 60 }))])), key = `${house.id}.builder`;
   const html = page({ results: numbers, picked: key });
   assert.match(squareOf(html, key), /Not judged[\s\S]*15 min, US\$\s0,40/);
   assert.doesNotMatch(squareOf(html, key), /<rect|Best|null|NaN/);
   assert.match(html, /Did 7 tasks\. This step comes before the change, so nothing after it shows whether its work was right\. A task typically takes 15 min/);
   assert.match(squareOf(page({ results: numbers, look: 'time' }), `${careful.id}.builder`), /Fastest[\s\S]*1 min[\s\S]*US\$\s0,40/);
-  assert.match(page({ results: results([ofAgent(house, 'builder', 1, score(9, null))]), picked: key }), /Version 1: 9 tasks[\s\S]*Version 1 did 9 tasks\./);
+  assert.match(page({ results: readResults(results([ofAgent(house, 'builder', 1, unjudged(9))])), picked: key }), /Version 1: 9 tasks[\s\S]*Version 1 did 9 tasks\./);
   const standing = standingScore(numbers, house, { harness: 'openhands', model: 'glm' }, 'builder');
   assert.match(standing, /Time[\s\S]*Cost/);
   assert.doesNotMatch(standing, /Right first time/);
