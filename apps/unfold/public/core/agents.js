@@ -31,15 +31,15 @@ export function builderNames(builders, own = []) {
 }
 
 /**
- * What several agents on one task cost, in one sentence, with the amount where one attempt has a limit.
+ * What several harnesses on one task cost, in one sentence, with the amount where one attempt has a limit.
  * @param {number} count
  * @param {number | null} budgetUsd
  * @param {(usd: number) => string} money
  * @returns {string}
  */
 export function versionsCost(count, budgetUsd, money) {
-  const cost = budgetUsd === null ? `about ${count} times as much as one agent` : `at most ${count} × ${money(budgetUsd)} = ${money(count * budgetUsd)} for one attempt`;
-  return `${count} agents build this, each in a pull request of its own. That costs ${cost}.`;
+  const cost = budgetUsd === null ? `about ${count} times as much as one` : `at most ${count} × ${money(budgetUsd)} = ${money(count * budgetUsd)} for one attempt`;
+  return `${count} harnesses build this, each in a pull request of its own. That costs ${cost}.`;
 }
 
 /**

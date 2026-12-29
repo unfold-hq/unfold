@@ -36,7 +36,7 @@ import { workActionsMarkup } from './action-log.js';
 import { defaultLogView, logViewerMarkup, podLabels } from './run-log-view.js';
 import { consoleMarkup, consoleSections } from './console-view.js';
 import { healthMeta } from './core/run-health.js';
-import { agentWords, runProfile } from './core/run-profile.js';
+import { agentWords, modelLabel, runProfile } from './core/run-profile.js';
 import { tripwireScoreMeta } from './core/tripwire.js';
 import { checkLabel, isProgressCheck } from './core/checks.js';
 import { answeredNotResumed, earlierAnswers, resumeOffer, takesNotes, waitingQuestion, waitingQuestions } from './core/blackboard.js';
@@ -62,6 +62,7 @@ import { changeRequest } from './core/change-request.js';
 import { retryTogetherButton } from './core/retry-together.js';
 import { versionsMarkup } from './core/work-versions.js';
 import { agentName } from './core/agents.js';
+import { stepName } from './core/agent-steps.js';
 
 /** The Work lanes in the order the lane control shows them: closest to shipping first. */
 export const ploegLanes = Object.freeze([
@@ -1800,6 +1801,16 @@ function rolesFact(detail, view) {
   return { label: 'Roles', value, detail: round, text: true };
 }
 
+function agentsFact({ item }) {
+  if (!item.roles?.length) return [];
+  const line = ({ role, harness, model, agent }) => {
+    const made = [harness ? agentName(harness) : '', model ? modelLabel(model) : ''].filter(Boolean).join(' with ');
+    return `<span class="work-step-agent">${escape(stepName(role))}: ${agent ? `<a class="work-inline-link" href="#agents/${escape(agent.id)}">${escape(agent.name)}</a>${made ? ` (${escape(made)})` : ''}` : escape(made)}</span>`;
+  };
+  const named = [...new Set(item.roles.flatMap(({ agent }) => agent ? [agent.name] : []))];
+  return [{ label: 'Chosen for the steps', value: named.join(', ') || 'Another harness or model', detailHtml: item.roles.map(line).join(''), text: true }];
+}
+
 function pullRequestFact(detail, view) {
   const url = safeUrl(view?.pr?.url || prLink(detail));
   const number = view?.pr?.number ?? pullRequestPath.exec(url)?.[1];
@@ -1838,7 +1849,7 @@ export function statusFacts(detail, card, { now = Date.now() } = {}) {
   const tokens = view?.tokens.known ? { label: 'Tokens', value: view.tokens.value, detail: view.tokens.detail } : quiet('Tokens', detail.demo ? 'None' : view ? view.tokens.value : 'Not reported', detail.demo ? 'Demo · no model calls' : '');
   const flow = (view?.kpis.headline || []).filter(entry => flowKeys.has(entry.key)).map(entry => ({ label: entry.label, value: entry.value, detail: [entry.working ? `${entry.working} in working hours` : '', entry.detail].filter(Boolean).join(' · ') }));
   return [
-    { id: 'agents', label: 'Agent work', facts: [spendFact(detail, card, now), tokens, runTimeFact(detail, view, now), rolesFact(detail, view)] },
+    { id: 'agents', label: 'Agent work', facts: [spendFact(detail, card, now), tokens, runTimeFact(detail, view, now), rolesFact(detail, view), ...agentsFact(detail)] },
     { id: 'change', label: 'Change', facts: [pullRequestFact(detail, view), checksFact(detail, view), changeFact(view), approvalFact(view)] },
     ...(flow.length ? [{ id: 'flow', label: 'Flow', facts: flow }] : []),
   ];

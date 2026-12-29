@@ -158,7 +158,7 @@ export class AgentDesk {
     try {
       const teams = await this.ploeg.teams(user);
       const steps = teams.flatMap(agentSteps);
-      return { steps, message: steps.length ? '' : teams.length ? 'This Ploeg cannot put an agent on a step yet. It needs a release after 0.2.0-rc.275.' : 'You have no Team to put agents to work in. An administrator gives you one.' };
+      return { steps, message: steps.length ? '' : teams.length ? 'This Ploeg cannot put an agent on a step yet. It needs version 0.2.0-rc.277 or later.' : 'You have no Team to put agents to work in. An administrator gives you one.' };
     } catch (error) {
       if (error instanceof PloegError) return { steps: [], message: error.message };
       throw error;

@@ -34,6 +34,16 @@ export function modelLabel(name) {
   return claude ? `Claude ${capital(claude[1])} ${[claude[2], claude[3]].filter(Boolean).join('.')}` : short;
 }
 
+/**
+ * Where a gateway model runs as the configuration says it, or null for a model it does not name.
+ * @param {string} name
+ * @returns {{ runsOn: string, ownHardware: boolean } | null}
+ */
+export function modelPlace(name) {
+  const entry = entryOf(name);
+  return entry ? { runsOn: entry.runsOn, ownHardware: entry.ownHardware } : null;
+}
+
 /** The models that answered a Run. A call the gateway refused is recorded too, without a token, and no model saw that one. */
 function answeredBy({ usage }) {
   return usage && usage.inputTokens === 0 && usage.outputTokens === 0 ? [] : usage?.models ?? [];

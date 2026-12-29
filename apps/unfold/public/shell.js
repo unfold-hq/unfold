@@ -22,6 +22,7 @@ const groups = [
   { id: 'home', items: [{ id: 'now', href: '#now', glyph: 'inbox', label: 'Now', count: 'waiting', describe: n => `${n} waiting on you`, tone: 'attention' }] },
   { id: 'work', items: [
     { id: 'projects', href: '#projects', glyph: 'folder', label: 'Projects' },
+    { id: 'agents', href: '#agents', glyph: 'bot', label: 'Agents' },
     { id: 'refine', href: '#refine', glyph: 'spark', label: 'Refine' },
     { id: 'work', href: '#work', glyph: 'work', label: 'Work' },
     { id: 'proposed', href: '#proposed', glyph: 'proposed', label: 'Proposed', count: 'proposed', describe: n => `${n} proposed`, tone: 'neutral' },

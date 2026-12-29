@@ -7,7 +7,9 @@ import { actionContext, type ActionContext } from '../src/action-records.ts';
 import { AgentStore, type Agent } from '../src/agent-store.ts';
 import { AgentDesk, agentLimits, agentSteps, roleChoice, stepName, unfitFor, type AgentStep } from '../src/agents.ts';
 import { Auth, hashPassword } from '../src/auth.ts';
+import { demoModels, seedDemoAgents } from '../src/demo-agents.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
+import { chosenRoles } from '../src/ploeg-role-choices.ts';
 import type { Membership } from '../src/tenancy.ts';
 import type { AppConfig, User } from '../src/types.ts';
 import { application, login, request } from './api-support.ts';
@@ -238,4 +240,31 @@ test('every version of a task has the same agent on a step that only reads', asy
   const { status, body } = await op('POST', '/api/ploeg/work-items', { ...start, versions: ['acp/opencode'], steps: [{ role: 'reviewer', agent: reader.id, version: 1 }] });
   assert.deepEqual([status, body.versions.length], [201, 1]);
   assert.deepEqual(ploeg.admissions.map(admission => [admission.harness, admission.roles[0].agent.name]), [[undefined, 'Reader'], ['acp/opencode', 'Reader']]);
+});
+
+test('the demo shows example agents that its steps can take, and seeds none again after somebody removed them', () => {
+  const at = '2026-12-29T10:00:00.000Z';
+  const database = new DatabaseSync(':memory:');
+  try {
+    const agents = new AgentStore(database);
+    seedDemoAgents(agents, at);
+    const made = agents.list('default');
+    assert.deepEqual(made.map(({ name }) => name), ['House builder', 'Strong builder', 'Careful reviewer']);
+    const steps = ploegDemo.teams.flatMap(agentSteps);
+    assert.deepEqual(steps.map(({ name, writes }) => [name, writes]), [['Build', true], ['Review', false]]);
+    for (const agent of made) assert.ok(steps.some(step => !unfitFor(agent, step)), agent.name);
+    const names = demoModels.flatMap(({ names }) => names);
+    for (const step of steps) assert.ok(step.models.every(model => names.includes(model)));
+    for (const agent of made) agents.remove(agent.id, at);
+    seedDemoAgents(agents, at);
+    assert.deepEqual(agents.list('default'), []);
+  } finally { database.close(); }
+});
+
+test('a Work Item says what people chose for its steps, and reads nothing it does not know', () => {
+  assert.deepEqual(chosenRoles([
+    { role: 'builder', harness: 'claude-code', model: 'glm', agent: { ref: 'ag-0123456789ab@3', name: 'House builder' }, instructions: 'Keep it small.' },
+    { role: 'reviewer', harness: null, model: null, agent: { ref: 'somebody-else', name: 'Other' } }, { harness: 'openhands' }, 'builder',
+  ]), { roles: [{ role: 'builder', harness: 'claude-code', model: 'glm', agent: { id: 'ag-0123456789ab', version: 3, name: 'House builder' } }, { role: 'reviewer', harness: null, model: null, agent: null }] });
+  assert.deepEqual([chosenRoles([]), chosenRoles(undefined), chosenRoles('builder')], [{}, {}, {}]);
 });

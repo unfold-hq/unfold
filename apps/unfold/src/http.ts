@@ -110,6 +110,7 @@ import { StartPermissionDesk, StartPermissions, startPermissionRoute } from './s
 import { PreparedStartDesk, PreparedStarts, preparedStartRoute } from './prepared-starts.ts';
 import { ListWork } from './list-work.ts';
 import { AgentStore } from './agent-store.ts';
+import { demoModels } from './demo-agents.ts';
 import { AgentDesk, agentsRoute, isAgentRoute } from './agents.ts';
 import { ProjectDesk, clientProjectRoute, isClientProjectRoute, projectText } from './client-projects.ts';
 import { BoardDesk, boardRoute, isBoardRoute } from './refinement/board.ts';
@@ -1041,7 +1042,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           connects: offeredKinds(config),
           administrators: administratorsToAsk(user, store, person => onboarding.manages(person)),
           trackers: trackerDisplay(),
-          teams: config.teams, crews: config.teams, models: config.models, knownModels: config.ploeg?.models ?? [],
+          teams: config.teams, crews: config.teams, models: config.models, knownModels: config.ploeg?.models ?? (ploeg.isDemo ? demoModels : []),
           runtimes: runtimeKinds.map(id => ({ id, name: id === 'demo' ? 'Demonstration' : id === 'opencode' ? 'OpenCode' : 'Command bridge', available: true })),
           placements: placements(config),
           maxBudgetUsd: config.maxBudgetUsd, maxConcurrentSessions: config.maxConcurrentSessions,

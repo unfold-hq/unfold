@@ -55,7 +55,7 @@ export async function run({ app, page, assert, screenshot }) {
   assert.equal(await sheet.getByLabel('Title').inputValue(), 'Retry failed webhooks five times', 'closing the sheet loses what the person changed');
   await screenshot('prepared-start');
   await sheet.getByRole('button', { name: 'Start work' }).click();
-  await page.waitForURL(/#work\/101$/);
+  await page.waitForURL(/#work\/101(\?|$)/);
   assert.equal(sent.length, 1);
   assert.deepEqual([sent[0].title, sent[0].prepared], ['Retry failed webhooks five times', first.link.split('/').at(-1)]);
   await page.unroute('**/api/ploeg/work-items');
