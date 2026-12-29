@@ -668,6 +668,11 @@ test('a Story that delivers three points is split when no point gets lost', asyn
   assert.deepEqual(await divided(), [['st-1', ['s-1', 'h-2']], ['st-3', ['h-1', 'c-1']], ['st-2', ['h-3']]]);
   model.answers.splitting = parts(['s-1'], ['h-1']);
   assert.deepEqual(await divided(), [['st-1', ['c-1', 's-1', 'h-1', 'h-2']], ['st-2', ['h-3']]], 'a split that loses a point is not taken');
+  model.answers.splitting = parts(['s-1'], ['h-1'], ['h-2']);
+  assert.equal((await divided()).length, 4);
+  const outline = model.answers.outline;
+  model.answers.outline = async asked => { const { epics } = await outline(asked) as { epics: { stories: { covers: string[] }[] }[] }; epics[0].stories[1].covers.push('h-2'); return { epics }; };
+  assert.deepEqual(await divided(), [['st-1', ['s-1', 'h-2']], ['st-3', ['h-1', 'c-1']], ['st-2', ['h-3', 'h-2']]], 'what another Story delivers gets no part of its own');
   assert.equal(model.asked.some(({ name }) => name === 'merging'), false, 'fewer Stories than points have nothing to join');
 });
 

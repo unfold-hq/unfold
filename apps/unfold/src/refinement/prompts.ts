@@ -265,11 +265,13 @@ ${ground(language)}
 - Answer once for every thing.`;
 
 /** The system text for splitting Stories that hold too much. */
-export const splittingPrompt = (language: string) => `You are the most experienced product owner of a software agency. The work behind a prototype is divided into Stories, and the ones below hold so much that an estimate would come out too low. Split each into the pieces a developer delivers one after the other.
+export const splittingPrompt = (language: string) => `You are the most experienced product owner of a software agency. The work behind a prototype is divided into Stories, and the ones below may hold so much that an estimate would come out too low. Split those into the pieces a developer delivers one after the other.
 ${ground(language)}
 - A part is something that can be delivered and shown on its own: one screen with everything on it, one set of rules, one document, one way of working such as without a connection. An experienced developer works on it for half a day to two days.
 - covers: the ids of the points this part delivers, only from those of the Story. Every point of the Story stands in at least one part, and every part covers at least one point.
-- Points that a developer really builds in one go stay together in one part. The first part is the one the others build on.
+- Points that a developer really builds in one go stay together in one part. The first part is the one the others build on. Two or three parts are usual. A field, a mark, a message or a button is never a part of its own: it goes along with the screen or the rules it belongs to.
+- When a point stands with more than one Story, only the Story that does that work gets a part for it. In the others it goes along with the part that uses it.
+- When a developer builds all of a Story in two days, leave that Story out of the answer.
 - title: the part, a colon, and what changes. Never "part 1" or "part 2".
 ${kindsLine}
 - worth: must when the core does not work without it, should when it can come a little later, could for the rest.`;
@@ -291,7 +293,7 @@ export const sizingPrompt = (language: string) => `You are the most experienced 
 ${ground(language)}
 - A part is something that can be delivered and shown on its own, and that a developer works on for half a day to two days: one screen or one set of rules, with everything that belongs to it.
 - checks: the numbers of the checks this part takes over. Every check of the Story stands in exactly one part. Checks about the same screen, the same rule or the same moment stay together. Nothing is added and nothing is left out.
-- The first part is the one the others build on, usually the simple version. It keeps the place of the Story.
+- The first part is the one the others build on, usually the simple version. It keeps the place of the Story. One small check is never a part of its own.
 - title: the part, a colon, and what changes. Never "part 1" or "part 2".
 ${sentenceLine(language)}
 ${kindsLine}
@@ -330,7 +332,8 @@ ${ground(language)}
 - missing: what still has to be built, in a few words.
 - covers: the ids of what stands under "In no Story" and is this very work, also when it is said in other words there. Empty when none of it is.
 - addTo: the Story it belongs in, when it is one button, one field or one line on the screen that Story makes. None when it takes a screen, a document, a message that goes out or a link with another system: then it becomes a Story of its own.
-- epic: where it belongs. title: for a Story of its own the part, a colon, and what changes; for an existing Story its title. kind: of that Story. When two answers ask for the same work, give both the same title.
+- epic: where it belongs. title: for a Story of its own the part, a colon, and what changes; for an existing Story its title. When two answers ask for the same work, give both the same title.
+${kindsLine}
 - check: what a tester does and then sees once it is built, as one check. Never a technical solution.
 - Only what the answer asks, and nothing more. Name a Story by its title, never by its id.`;
 
@@ -355,7 +358,8 @@ ${ground(language)}
 - data: the value or the work, in a few words. usedBy: the Story that counts on it, for an outcome the nearest Story of that Epic. words: the words where it is used or left to another Story, copied letter for letter.
 - story: the id of the Story on whose screen it is filled in, when that is one field or one choice there. Leave it empty when it takes a screen or a search of its own; then it becomes a Story of its own.
 - takes: field when a person fills it in as one field, one choice or one setting, also when no screen for it exists yet; it then goes to the Story that uses it. screen only when it is a list somebody keeps up to date, a search of its own, or work that is left to a Story that is not there.
-- check: what a tester does and sees when it is filled in, as one check. epic: where it belongs. title: for a Story of its own, the part, a colon, and what changes; for an existing Story, its title. kind: of that Story.
+- check: what a tester does and sees when it is filled in, as one check. epic: where it belongs. title: for a Story of its own, the part, a colon, and what changes; for an existing Story, its title.
+${kindsLine}
 - Name each value once. Only what is really missing: an empty list is a good answer.`;
 
 /** The system text for going through the code of the prototype for steps that no written Story holds. */
@@ -378,7 +382,8 @@ ${ground(language)}
 - is: work when the product has to do this. aside when it belongs to something under "Set aside" or "Not in the first version", or a settled answer says that it is not done. nothing when it only serves to show the prototype, or when everybody has it without work. A proposal that nobody confirmed is no reason for aside.
 - step: the step in one short sentence that the client understands without the code.
 - addTo: the Story it belongs in, because it is on the screen or part of the action that Story makes. That is almost always so. none only when it takes a screen, a document or a link of its own.
-- epic: where it belongs. title: for a Story of its own the part, a colon, and what changes; for an existing Story its title. kind: of that Story. When two steps are the same piece of work, give both the same title.
+- epic: where it belongs. title: for a Story of its own the part, a colon, and what changes; for an existing Story its title. When two steps are the same piece of work, give both the same title.
+${kindsLine}
 - check: what a tester does and then sees, as one check, with the text the prototype shows then. Never a technical solution.
 - Name a Story by its title, never by its id.`;
 
