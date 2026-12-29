@@ -51,6 +51,7 @@ const routes: [RegExp, Partial<Record<string, Handler>>][] = [
     DELETE: (desk, { user }, [id, wish]) => changed(desk.removeWish(user, id, wish)),
   }],
   [/^\/api\/refinements\/([^/]+)\/wishes\/([^/]+)\/answer$/, { POST: async (desk, { user, body }, [id, wish]) => changed(desk.answerWish(user, id, wish, await body()), 202) }],
+  [/^\/api\/refinements\/([^/]+)\/essence$/, { PATCH: async (desk, { user, body }, [id]) => changed(desk.changeEssence(user, id, await body())) }],
   [/^\/api\/refinements\/([^/]+)\/epics$/, { POST: async (desk, { user, body }, [id]) => changed(desk.addEpic(user, id, await body()), 201) }],
   [/^\/api\/refinements\/([^/]+)\/epics\/([^/]+)$/, { PATCH: async (desk, { user, body }, [id, epic]) => changed(desk.changeEpic(user, id, epic, await body())) }],
   [/^\/api\/refinements\/([^/]+)\/stories$/, { POST: async (desk, { user, body }, [id]) => changed(desk.addStory(user, id, await body()), 201) }],

@@ -168,6 +168,12 @@ const missingStep = ({ points }, refinement) => [`<div class="estimate-changed">
 
 const unplacedStep = (questions, refinement) => [`<div class="estimate-changed"><p>${answersInNoStory(questions)}.</p>${looseAnswers(questions, refinement, true)}</div>`, lacksWork(questions) ? 'Not in the amount' : 'Maybe not in the amount'];
 
+/** A remark on the amount. One about the summary for the client can be settled right there. */
+function noteStep(entry, titles) {
+  const says = escape(attentionText(entry, titles));
+  return [entry.named?.some(({ where }) => !where) ? `<div class="estimate-changed"><p>${says}</p>${button({ label: 'Edit the summary', size: 'sm', action: 'refine-summary' })}</div>` : says, ''];
+}
+
 /** The smaller questions nobody settled. The Stories go by the proposals, so agreeing with those is enough. */
 function proposalsStep(questions, refinement) {
   const one = questions.length === 1;
@@ -200,7 +206,7 @@ function firstSteps({ attention, readiness: { say, findOut }, narrows: { questio
     ...questions.map(entry => questionStep(entry, asked.find(question => question.id === entry.questionId), { open, language, effect: lowers(entry) })),
     ...(proposals ? [proposalsStep(named(proposals), refinement)] : []),
     ...(budget?.fit && !answersFit ? [fitStep(budget, refinement, choices.dropped, said)] : []),
-    ...notes.map(entry => [escape(attentionText(entry, titles)), '']),
+    ...notes.map(entry => noteStep(entry, titles)),
     ...findOut.map(({ kind, storyId, amountCents }) => [kind === 'unclear' ? unclearStep(stories.find(story => story.id === storyId), title(storyId), { open, language }) : `Try ${title(storyId)} in a short test, because you finished little of this kind.`, `Now counted as ${amount(amountCents)}`]),
     ...(confirm ? [[`Let a developer give the hours of ${listed([...confirm.storyIds.slice(0, namesShown).map(title), ...(confirm.storyIds.length > namesShown ? [`${confirm.storyIds.length - namesShown} more`] : [])])}.`, lowers(confirm)]] : []),
   ];
@@ -272,7 +278,7 @@ export function estimatePage(model) {
   if (!view.ready) return notYet(view, refinement, model.admin);
   if (!view.mayEdit) return `<div class="refine-tools-end">${button({ label: 'Save as PDF', icon: 'download', action: 'estimate-print' })}</div>${clientSide(view.offer, view.payback, refinement.language)}`;
   const priced = view.choices.laterPrices || view.estimate.wishes?.some(price => !price.uncertain && price.byCents > 0 && refinement.wishes?.find(wish => wish.id === price.id)?.state === 'later');
-  return side === 'client' ? `<div class="refine-tools-end">${button({ label: 'Back to our own view', icon: 'back', action: 'estimate-side' })}${priced ? button({ label: view.choices.laterPrices ? 'Hide what a later wish costs' : 'Show what a later wish costs', action: 'estimate-later-prices', data: { show: String(!view.choices.laterPrices) } }) : ''}${button({ label: 'Copy as text', icon: 'copy', action: 'estimate-copy' })}${button({ label: 'Save as PDF', variant: 'primary', icon: 'download', action: 'estimate-print' })}</div>${clientSide(view.offer, view.payback, refinement.language)}` : `<div class="estimate-own">${agencySide(model)}</div>`;
+  return side === 'client' ? `<div class="refine-tools-end">${button({ label: 'Back to our own view', icon: 'back', action: 'estimate-side' })}${refinement.essence ? button({ label: 'Edit the summary', action: 'refine-summary' }) : ''}${priced ? button({ label: view.choices.laterPrices ? 'Hide what a later wish costs' : 'Show what a later wish costs', action: 'estimate-later-prices', data: { show: String(!view.choices.laterPrices) } }) : ''}${button({ label: 'Copy as text', icon: 'copy', action: 'estimate-copy' })}${button({ label: 'Save as PDF', variant: 'primary', icon: 'download', action: 'estimate-print' })}</div>${clientSide(view.offer, view.payback, refinement.language)}` : `<div class="estimate-own">${agencySide(model)}</div>`;
 }
 
 /** An amount or a number of hours as somebody typed it, also with a decimal comma or thousands points. Null when empty, NaN when it is no number. */

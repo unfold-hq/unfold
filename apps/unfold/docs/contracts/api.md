@@ -966,6 +966,7 @@ A prototype and what was said about it, read down to its essence and written as 
 | `POST /api/refinements/:id/refresh` | 202, then every Story whose answers changed is written again |
 | `POST /api/refinements/:id/stop` | Stops the model work and keeps what is there |
 | `POST /api/refinements/:id/seen` | Whoever started the last reading or writing sees how it ended (`followed` in `GET` until then), so no [notice](../operations/notifications.md#a-prototype-you-had-read) follows |
+| `PATCH /api/refinements/:id/essence` with `{purpose?, core?: [{id, what}]}` | Changes the summary, which the offer to the client opens with. `c-1` is the first line of what has to work first. One with an empty `what` is taken out, and the others keep their `id`. Refused with 409 while the model reads |
 | `POST`, `PATCH` on `/epics` and `/stories` | Adds or changes one by hand. A `version` that is not the latest is refused with 409 |
 | `POST /api/refinements/:id/decide` with `{stories, state}` | Approves Stories, drops them or takes that back |
 | `POST /api/refinements/:id/stories/:storyId/revise` with `{remark}`, and `clash` for the pair of Stories it settles | 202, then the model rewrites that Story and the pair leaves the list. The pair stays and says `tried` when both still do the same work or when the model gives the Story back as it was. Without a pair, `failure` says so then |

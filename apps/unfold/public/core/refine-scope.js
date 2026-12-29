@@ -64,9 +64,10 @@ export function pointsToDeliver(essence) {
 /** Whether something was added to a Story because the prototype shows it, and not because another Story counts on it. */
 export const shownByPrototype = ({ usedBy }) => usedBy.startsWith('p-');
 
-/** The things without which the product is worth nothing, by an id a Story can name.
+export const coreId = place => `c-${place + 1}`;
+/** The things without which the product is worth nothing, by an id a Story can name. One that a person took out has no words left and keeps its place, so that the others keep their id.
  * @returns {{ id: string, what: string }[]} */
-export const corePoints = essence => (essence?.core ?? []).map((what, index) => ({ id: `c-${index + 1}`, what }));
+export const corePoints = essence => (essence?.core ?? []).map((what, place) => ({ id: coreId(place), what })).filter(({ what }) => what);
 
 /** Whether a person or an answer left a Story out, and not the model because it is about something that was set aside. */
 export const leftOutOnPurpose = story => story.state === 'left_out' && Boolean(story.heldBy || story.leftOutBy);

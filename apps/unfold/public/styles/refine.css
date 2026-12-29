@@ -45,7 +45,8 @@
 .refine-main, .refine-side { display: grid; gap: var(--space-4); align-content: start; min-width: 0; }
 .refine-columns { display: grid; gap: var(--space-6); }
 @media (min-width: 64rem) { .refine-columns { grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem); align-items: start; } }
-.refine-details fieldset { display: grid; gap: var(--space-3); margin: 0; padding: 0; border: 0; min-width: 0; }
+.refine-details fieldset, .refine-lines { display: grid; gap: var(--space-3); margin: 0; padding: 0; border: 0; min-width: 0; }
+[data-form="refine-summary"] textarea { min-height: 4.25rem; field-sizing: content; }
 .refine-note { display: grid; gap: var(--space-3); justify-items: start; }
 .refine-note .field { width: 100%; }
 .refine-knowledge { width: 100%; }

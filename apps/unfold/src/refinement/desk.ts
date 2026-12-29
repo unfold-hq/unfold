@@ -1,4 +1,4 @@
-import { askedByAnswer, corePoints, gaps, inAmount, standingClashes, unplaced, withoutCircles } from '../../public/core/refine-scope.js';
+import { askedByAnswer, coreId, corePoints, gaps, inAmount, standingClashes, unplaced, withoutCircles } from '../../public/core/refine-scope.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { cleanText } from '../ask/service.ts';
@@ -84,6 +84,16 @@ function withWhatItHeld(story: Story, bodies: StoryBody[]): StoryBody[] {
     return all || !first[of].length ? [...first[of], ...story[of].filter(id => !named.has(id))] : first[of];
   };
   return bodies.map((body, place) => ({ ...body, ...(place ? {} : { covers: kept('covers', split), assumes: kept('assumes', split || story.outdated) }), evidence: body.evidence.length ? body.evidence : story.evidence }));
+}
+
+/** What has to work first, with other words for the lines that `value` names. A line that gets no words is taken out. */
+function reworded(essence: Essence, value: unknown): string[] {
+  if (value === undefined) return essence.core;
+  if (!Array.isArray(value)) return invalid('What has to work first must be a list.');
+  const said = new Map(value.map((entry: { id?: unknown; what?: unknown } | null) => [entry?.id, typeof entry?.what === 'string' ? line(entry.what, 'What has to work first', 600) : invalid('Say what each line becomes.')]));
+  const known = new Set<unknown>(corePoints(essence).map(({ id }) => id));
+  if ([...said.keys()].some(id => !known.has(id))) throw new TaskError(404, 'refinement_entry_not_found', 'This is gone from the list.');
+  return essence.core.map((what, place) => said.get(coreId(place)) ?? what);
 }
 
 /** Whether what a model wrote for a Story says what `before` said. The places in the material it rests on do not count. */
@@ -813,6 +823,15 @@ export class RefinementDesk {
   boarded(user: User, id: string, change: (board: Board | undefined) => Board | undefined): Refinement {
     const refinement = this.editable(user, id);
     return this.saved({ ...refinement, board: change(refinement.board) }, user.name);
+  }
+
+  /** Changes the words for what the product is and what has to work first. The offer to the client opens with them, and the model goes by them. */
+  changeEssence(user: User, id: string, input: Record<string, unknown>): Refinement {
+    const refinement = this.editable(user, id), { essence } = refinement;
+    if (!essence) return conflict('refinement_unread', 'Have the material read first.');
+    if (refinement.work?.kind === 'read') conflict('refinement_working', 'The model is reading everything again. Wait until it is done, or stop it.');
+    const purpose = input.purpose === undefined ? essence.purpose : line(input.purpose, 'What it is for', 1500) || invalid('Say in a sentence or two what it is for.');
+    return this.saved({ ...refinement, essence: { ...essence, purpose, core: reworded(essence, input.core) } }, user.name);
   }
 
   addEpic(user: User, id: string, input: Record<string, unknown>): Refinement {
