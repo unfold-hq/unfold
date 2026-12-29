@@ -526,6 +526,13 @@
           "mcp": "already_prepared"
         },
         {
+          "value": "another_version_merged",
+          "ploegSource": "pkg/store/versions.go",
+          "label": "Another version of this task was merged",
+          "chip": null,
+          "mcp": "another_version_merged"
+        },
+        {
           "value": "operator_adopted",
           "ploegSource": "pkg/store/operator_source.go",
           "label": "An Unfold session took it over",
@@ -1218,6 +1225,11 @@
         {
           "value": "work_item.prepare_cancelled",
           "label": "Preparing the repository was cancelled",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "work_item.version_superseded",
+          "label": "Its pull request was closed",
           "mcp": "not exposed"
         },
         {
