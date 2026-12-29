@@ -65,10 +65,9 @@ const fields: { [Key in keyof StoryBody]?: (value: unknown, story: Story, refine
   dependsOn: (value, story, refinement) => lines(value, 'Stories that come first', 20).filter(id => id !== story.id && refinement.stories.some(other => other.id === id)),
 };
 
-const asOne = (remark: string) => `${remark} Keep it one Story.`;
 /** Whether a Story still does the work that another one does too, after a change that should have taken it out. */
 const stillDoes = ({ kind, stories }: Clash, { id, want, acceptance }: Story) => kind === 'same_work' && stories.some(said => said.id === id && [want, ...acceptance].includes(said.words));
-const answersChanged = (story: Story) => asOne(`The answers to ${story.assumes.join(', ')} changed since this was written. Bring the Story in line with the answers as they are now.`);
+const answersChanged = (story: Story) => `The answers to ${story.assumes.join(', ')} changed since this was written. Bring the Story in line with the answers as they are now.`;
 
 /**
  * The text a model wrote for a Story, or for the parts it split it into, with what the Story held and no text names. Parts do the work of the Story together, so such a point or answer stays with the first.
@@ -820,11 +819,11 @@ export class RefinementDesk {
   revise(user: User, id: string, storyId: string, input: Record<string, unknown>): Refinement {
     const refinement = this.editable(user, id, { idle: true });
     const story = this.storyOf(refinement, storyId);
-    const remark = line(input.remark, 'The remark', remarkLimit) || (story.outdated ? answersChanged(story) : !story.written ? 'This Story only has a title. Write it out.' : invalid('Say what should be different.'));
-    const settles = line(input.clash, 'The pair', 20), project = this.projectText(user, refinement);
+    const typed = line(input.remark, 'The remark', remarkLimit), settles = line(input.clash, 'The pair', 20);
+    const remark = typed || (story.outdated ? answersChanged(story) : !story.written ? 'This Story only has a title. Write it out.' : invalid('Say what should be different.'));
+    const one = Boolean(settles) || (!typed && story.outdated), project = this.projectText(user, refinement);
     return this.start(this.readerOf(refinement), refinement, user.name, { kind: 'revise', of: 1, step: 'revise', storyId, typed: remark }, async (refiner, progress, signal, current) => {
-      const bodies = await refiner.revise(current, story, settles ? asOne(remark) : remark, this.store.files(current), project, progress, signal);
-      this.rewrite(id, story, settles ? bodies.slice(0, 1) : bodies, user.name, settles);
+      this.rewrite(id, story, await refiner.revise(current, story, remark, this.store.files(current), project, progress, signal, { one }), user.name, settles);
     });
   }
 
@@ -844,7 +843,7 @@ export class RefinementDesk {
       let done = gone.size;
       const results = await together(old.filter(story => !gone.has(story.id)), this.readerOf(refinement).parallel, async story => {
         signal.throwIfAborted();
-        this.rewrite(id, story, (await refiner.revise(current, story, answersChanged(story), files, project, progress, signal)).slice(0, 1), user.name);
+        this.rewrite(id, story, await refiner.revise(current, story, answersChanged(story), files, project, progress, signal, { one: true }), user.name);
         progress({ done: done += 1 });
       });
       const failed = results.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
