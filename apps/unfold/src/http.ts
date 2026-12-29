@@ -81,6 +81,7 @@ import { Coordinator, coordinatorLimits } from './coordination/service.ts';
 import { CoordinationStore } from './coordination/store.ts';
 import { Corrections } from './corrections/service.ts';
 import { LookFirstService } from './review/service.ts';
+import { ChangeProofService } from './review/change-proof-service.ts';
 import { WordingService } from './review/wording-service.ts';
 import { RunHealthService } from './run-health/service.ts';
 import { RunJudge, defaultJudgeModels } from './run-health/judge.ts';
@@ -273,9 +274,12 @@ function sendPicture(res: ServerResponse, png: Uint8Array): void {
   res.end(png);
 }
 
-function sendAsset(req: IncomingMessage, res: ServerResponse, asset: { mediaType: string; content: Buffer }): void {
+const forever = 'private, max-age=31536000, immutable';
+const aWhile = 'private, max-age=600';
+
+function sendAsset(req: IncomingMessage, res: ServerResponse, asset: { mediaType: string; content: Buffer }, cacheControl = forever): void {
   const type = asset.mediaType === 'text/x-glsl' ? 'text/plain; charset=utf-8' : asset.mediaType;
-  const headers: Record<string, string | number> = { 'Content-Type': type, 'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Content-Disposition': 'inline', 'Accept-Ranges': 'bytes', 'Cross-Origin-Resource-Policy': 'same-origin' };
+  const headers: Record<string, string | number> = { 'Content-Type': type, 'Cache-Control': cacheControl, 'Content-Security-Policy': "default-src 'none'; sandbox", 'Content-Disposition': 'inline', 'Accept-Ranges': 'bytes', 'Cross-Origin-Resource-Policy': 'same-origin' };
   const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''));
   const total = asset.content.length;
   if (range && (range[1] || range[2])) {
@@ -555,6 +559,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   };
   const waitingOf = async (user: User) => (await ploeg.waitingOnPeople(user)).map(({ id, title, state, updatedAt }) => ({ id, title, state: state as WaitingWork['state'], since: updatedAt }));
   const lookFirst = new LookFirstService({ detail: (user, id) => ploeg.detail(user, id), personNotes: detail => ploeg.personNotes(detail), workItemFacts: id => ploeg.workItemFacts(id), factsSince: async (team, since) => (await ploeg.factsPage({ team, since, limit: 25 })).facts, waitingBeside: (user, detail) => ploeg.waitingBeside(user, detail), course: async (user, id) => courseAlerts.on(await runCourses.course(user, id)) }, { demo: askDemo, repositories: config.cards?.rules?.repositories });
+  const changeProofs = new ChangeProofService(ploeg);
   const wording = new WordingService({ detail: (user, id) => ploeg.detail(user, id), personNotes: detail => ploeg.personNotes(detail), workItemFacts: id => ploeg.workItemFacts(id) }, links, { demo: askDemo, repositories: config.cards?.rules?.repositories });
   const tripwireHits = new TripwireService(store, ploeg, { demo: askDemo, connected: tripwireConnected, decider: decider?.identity ?? null, enabled: async team => await tripwireEnabled(team) || await progressEnabled(team), record: recordWork });
   const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm), audit: audit.changesFor(user), notices: notifications.standing(), backup: backups.news() }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), teams: async user => (await ploeg.teams(user)).map(({ id }) => ({ team: id, reads: person => ploeg.allows(person, id) })), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, priority: async (user, id) => (await ploeg.detail(user, id)).item.priority, ...(config.productEvents === false ? {} : { arrived: noticeArrived }), ...(config.ploeg && !ploeg.isDemo ? { week: weekOf, waiting: waitingOf } : {}), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, preparedStarts, readings: refinements, ...(config.ploeg && !ploeg.isDemo ? { ploeg, projects: projectSetup, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
@@ -1445,6 +1450,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const course = /^\/api\/ploeg\/work-items\/([^/]+)\/course$/.exec(path);
           const correctionOf = /^\/api\/ploeg\/work-items\/([^/]+)\/correction$/.exec(path);
           const lookFirstOf = /^\/api\/ploeg\/work-items\/([^/]+)\/look-first$/.exec(path);
+          const changeProofOf = /^\/api\/ploeg\/work-items\/([^/]+)\/change-proof(?:\/([^/]+)\/([^/]+))?$/.exec(path);
           const wordingOf = /^\/api\/ploeg\/work-items\/([^/]+)\/wording$/.exec(path);
           const courseVerdict = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/course\/verdict$/.exec(path);
           const wrong = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/health\/judgements\/([A-Za-z0-9-]{1,64})\/wrong$/.exec(path);
@@ -1494,6 +1500,17 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             try {
               if (method !== 'GET') fault(405, 'method', 'Read where to look first with GET.');
               return json(res, 200, sanitize(await lookFirst.read(user, lookFirstOf[1])));
+            } catch (error) {
+              if (error instanceof PloegError) return json(res, error.status, { error: { code: error.code, message: error.message } });
+              throw error;
+            }
+          }
+          if (changeProofOf) {
+            try {
+              if (method !== 'GET') fault(405, 'method', 'Read what shows a change with GET.');
+              const [, id, commit, name] = changeProofOf;
+              if (!commit) return json(res, 200, sanitize(await changeProofs.read(user, id)));
+              return sendAsset(req, res, await changeProofs.file(user, id, commit, name), aWhile);
             } catch (error) {
               if (error instanceof PloegError) return json(res, error.status, { error: { code: error.code, message: error.message } });
               throw error;

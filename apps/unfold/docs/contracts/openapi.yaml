@@ -9079,6 +9079,94 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/work-items/{workItemId}/change-proof:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    get:
+      tags: [Ploeg]
+      operationId: getWorkItemChangeProof
+      summary: 'The film, the pictures and the result per acceptance criterion that show the change'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: '`{workItemId, proof, current}`; `proof` is null while Ploeg has none'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  workItemId: { type: string }
+                  current: { type: boolean }
+                  proof:
+                    type: [object, 'null']
+                    properties:
+                      state: { enum: [described, making, made, missing] }
+                      reason: { type: string }
+                      commit: { type: string }
+                      pullRequest: { type: integer }
+                      criteria:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            doneWhen: { type: string }
+                            proof: { type: string }
+                            where: { type: string }
+                            result: { enum: [shown, not_shown, not_tried] }
+                            seconds: { type: number }
+                            note: { type: string }
+                            picture: { type: string }
+                      notChanged: { type: string }
+                      madeUp: { type: string }
+                      note: { type: string }
+                      film: { type: string }
+                      before: { type: string }
+                      after: { type: string }
+                      jobUrl: { type: string }
+                      since: { type: string }
+                      settledAt: { type: [string, 'null'] }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/work-items/{workItemId}/change-proof/{commit}/{file}:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+      - name: commit
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[0-9a-f]{7,64}$' }
+        example: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b
+      - name: file
+        in: path
+        required: true
+        schema: { type: string, pattern: '^(film|before|after|criterion-[1-9][0-9]{0,2})$' }
+        example: film
+    get:
+      tags: [Ploeg]
+      operationId: getWorkItemChangeProofFile
+      summary: 'One film or picture that shows the change'
+      description: 'Honours a single `Range`.'
+      x-unfold-role: viewer
+      parameters:
+        - { name: Range, in: header, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: 'The film or picture.'
+          content:
+            video/webm: { schema: { type: string, contentEncoding: binary } }
+            video/mp4: { schema: { type: string, contentEncoding: binary } }
+            image/png: { schema: { type: string, contentEncoding: binary } }
+            image/jpeg: { schema: { type: string, contentEncoding: binary } }
+            image/webp: { schema: { type: string, contentEncoding: binary } }
+        '206': { description: The requested range. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '416': { description: The range lies outside the file. }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/ploeg/work-items/{workItemId}/wording:
     parameters:
       - $ref: '#/components/parameters/WorkItemId'
@@ -12351,7 +12439,7 @@ components:
             failed: { type: array, items: { type: object, required: [name, message], properties: { name: { type: string }, message: { type: string } } } }
     Agent:
       type: object
-      description: 'An agent people made (ADR 0094): a harness that does the work and a model that does the thinking, with what a person gives them. It does one step of a task.'
+      description: 'An agent people made (ADR 0095): a harness that does the work and a model that does the thinking, with what a person gives them. It does one step of a task.'
       required: [id, tenant, name, version, harness, model, instructions, skills, tools, maxBudgetUsd, maxMinutes, createdAt, createdBy, updatedAt, updatedBy]
       properties:
         id: { type: string, example: ag-0123456789ab }

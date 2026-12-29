@@ -272,6 +272,8 @@ button.wp-step-box:hover .wp-step-bar { border-color: var(--border-control-stron
 .wp-proof-answer { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); overflow-wrap: anywhere; }
 .wp-proof-answer > span { color: var(--text-muted); }
 
+.wp-shown { margin-block-start: var(--space-4); padding: var(--space-5); background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.wp-shown .work-decision-part { min-width: 0; margin: 0; padding: 0; border: 0; }
 .wp-look { display: grid; gap: var(--space-5) var(--space-8); align-items: start; margin-block-start: var(--space-4); padding: var(--space-5); background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
 .wp-look .work-decision-part { min-width: 0; margin: 0; padding: 0; border: 0; }
 .wp .overline { font-size: var(--text-sm); font-weight: var(--weight-semibold); letter-spacing: normal; text-transform: none; color: var(--text-subtle); }

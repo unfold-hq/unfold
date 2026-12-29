@@ -6,7 +6,8 @@ import { legacyServed, type PloegCompatibility, type PloegContractGate, type Plo
 import type { AppConfig, User } from './types.ts';
 import { ploegDemo } from './ploeg-demo.ts';
 import { DemoPloegPort } from './ploeg-demo-port.ts';
-import type { PloegContextUpload, PloegPort } from './ploeg-port.ts';
+import type { PloegContextUpload, PloegPort, PloegProofFile } from './ploeg-port.ts';
+import { readPloegFile } from './ploeg-file.ts';
 import { connectKinds } from './connect-kinds.ts';
 import { knownModels } from './known-models.ts';
 import { teamsGiven } from './ploeg-teams.ts';
@@ -1321,14 +1322,17 @@ export function validatePloeg(raw: unknown, mode: AppConfig['mode']): AppConfig[
 
 type PloegRequestOptions = { added?: boolean; actor?: string; body?: unknown; raw?: Uint8Array; versions?: unknown[]; context?: boolean; comment?: boolean; ask?: boolean; chat?: boolean; requeue?: boolean; takeOver?: boolean; actingUser?: string; admission?: boolean; claim?: boolean; note?: string; questionAnswer?: string; cancel?: string; method?: 'GET' | 'PUT' | 'DELETE'; answer?: { status: number; code?: string }; contractProbe?: boolean; operator?: boolean; slow?: boolean; proven?: boolean; ifMatch?: string };
 type PloegRequest = (path: string, fresh: boolean, options?: PloegRequestOptions) => Promise<unknown>;
+type PloegFileRequest = (path: string) => Promise<PloegProofFile>;
 
 /** Ploeg's operator API as a Ploeg adapter (Unfold ADR 0063): each operation is one request, read against the contract. */
 class HttpPloegPort implements PloegPort {
   readonly kind = 'live';
   private readonly request: PloegRequest;
+  private readonly requestFile: PloegFileRequest;
   private readonly configured: boolean;
   private factsProbe: { until: number; supported: boolean } | null = null;
-  constructor(request: PloegRequest, configured: boolean) { this.request = request; this.configured = configured; }
+  constructor(request: PloegRequest, requestFile: PloegFileRequest, configured: boolean) { this.request = request; this.requestFile = requestFile; this.configured = configured; }
+  changeProofFile(id: string, commit: string, name: string): Promise<PloegProofFile> { return this.requestFile(`work-items/${id}/change-proof/${commit}/${name}`); }
   async factsSupported(fresh = false): Promise<boolean> {
     if (!this.configured) return false;
     if (!fresh && this.factsProbe && this.factsProbe.until > Date.now()) return this.factsProbe.supported;
@@ -1430,6 +1434,11 @@ export class PloegClient {
     if (!/^[1-9][0-9]{0,18}$/.test(id)) throw new PloegError(400, 'ploeg_id', 'A Work Item id is a whole number, such as 42.');
     return this.port.workItemFacts(id, fresh);
   }
+  /** Reads one film or picture of a change, by the name the delivery facts give it (Ploeg ADR-0217). */
+  changeProofFile(id: string, commit: string, name: string): Promise<PloegProofFile> {
+    if (!/^[1-9][0-9]{0,18}$/.test(id)) throw new PloegError(400, 'ploeg_id', 'A Work Item id is a whole number, such as 42.');
+    return this.port.changeProofFile(id, commit, name);
+  }
   /** Reads one page of Ploeg's facts list, newest activity first. */
   factsPage(query: FactsQuery, fresh = false): Promise<FactsPage> { return this.port.factsPage(query, fresh); }
   /** Writes Unfold's keyed comment on one of the Work Item's pull requests through Ploeg (Ploeg ADR-0079), as the `unfold-cards` actor. */
@@ -1437,7 +1446,7 @@ export class PloegClient {
     if (!/^[1-9][0-9]{0,18}$/.test(id) || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(key)) throw new PloegError(400, 'comment_invalid', 'Name a Work Item and a comment key.');
     return this.port.putPullRequestComment(id, key, body);
   }
-  constructor(config: AppConfig, contract?: PloegContractGate) { this.contract = contract; this.config = config.ploeg; this.pathSettings = config.cards?.rules?.repositories; this.taskSources = config.taskSources ?? []; this.tenancy = new TenantScope(config); this.observability = config.observability; this.demo = config.mode === 'demo' && (!config.ploeg || config.ploeg.demo === true); this.port = this.demo ? new DemoPloegPort() : new HttpPloegPort((path, fresh, options) => this.request(path, fresh, options), Boolean(this.config)); }
+  constructor(config: AppConfig, contract?: PloegContractGate) { this.contract = contract; this.config = config.ploeg; this.pathSettings = config.cards?.rules?.repositories; this.taskSources = config.taskSources ?? []; this.tenancy = new TenantScope(config); this.observability = config.observability; this.demo = config.mode === 'demo' && (!config.ploeg || config.ploeg.demo === true); this.port = this.demo ? new DemoPloegPort() : new HttpPloegPort((path, fresh, options) => this.request(path, fresh, options), path => this.requestFile(path), Boolean(this.config)); }
   private allowed(user: User, team: string): boolean { return (!this.config?.teams || this.config.teams.includes(team)) && (user.role === 'admin' || teamsGiven(this.config, user).includes(team)); }
   /**
    * Sends each operator change made for a person with that person's token when one can be had (RFC-0011, Unfold ADR
@@ -1448,10 +1457,18 @@ export class PloegClient {
   get isDemo(): boolean { return this.demo; }
   private connected(user: User): void { if (!this.config && !this.demo) throw new PloegError(503, 'ploeg_unconfigured', 'Connect the authenticated Ploeg operator API in the server configuration.'); this.authorize(user); }
   private authorize(user: User): void { if (this.readsNoTeam(user)) throw new PloegError(403, 'ploeg_scope', 'Your account has access to no Team in Ploeg. Ask an administrator to give you access to one.'); }
-  private async request(path: string, fresh = false, options: PloegRequestOptions = {}): Promise<unknown> {
-    if (!options.contractProbe) this.refuseWhenIncompatible();
+  private operatorToken(): string {
     const token = this.config?.tokenEnv ? process.env[this.config.tokenEnv] : undefined;
     if (!token || token.length > 4096 || /[^\x21-\x7e]/.test(token)) throw new PloegError(503, 'ploeg_credential', 'The Ploeg operator credential is unavailable. An administrator must check the connection.');
+    return token;
+  }
+  private async requestFile(path: string): Promise<PloegProofFile> {
+    this.refuseWhenIncompatible();
+    return readPloegFile(`${this.config!.url}/api/v1/operator/${path}`, this.operatorToken());
+  }
+  private async request(path: string, fresh = false, options: PloegRequestOptions = {}): Promise<unknown> {
+    if (!options.contractProbe) this.refuseWhenIncompatible();
+    const token = this.operatorToken();
     if (token !== this.cachedToken) { this.cache.clear(); this.cachedToken = token; }
     const post = options.actor !== undefined;
     const cached = this.cache.get(path);

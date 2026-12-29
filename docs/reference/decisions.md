@@ -378,7 +378,8 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Unfold | [0091](../../apps/unfold/docs/adrs/0091-feature-flags-are-on-or-off-for-everyone-or-per-team.md) | Feature flags are on or off, for everyone or per Team | 2026-12-26 | unknown | — |
 | Unfold | [0092](../../apps/unfold/docs/adrs/0092-refine-reads-a-knowledge-source-as-the-person-and-only-what-they-choose.md) | Refine reads a knowledge source as the person, and only what they choose | 2026-12-27 | unknown | — |
 | Unfold | [0093](../../apps/unfold/docs/adrs/0093-a-project-lets-several-agents-build-one-task-and-compares-them.md) | A project lets several agents build one task and compares them | 2026-12-29 | unknown | — |
-| Unfold | [0094](../../apps/unfold/docs/adrs/0094-people-make-agents-from-a-harness-and-a-model-and-put-them-on-the-steps-of-the-work.md) | People make agents from a harness and a model, and put them on the steps of the work | 2026-12-29 | unknown | — |
+| Unfold | [0094](../../apps/unfold/docs/adrs/0094-a-reviewer-sees-the-change-working-before-reading-code.md) | A reviewer sees the change working before reading code | 2026-12-29 | unknown | — |
+| Unfold | [0095](../../apps/unfold/docs/adrs/0095-people-make-agents-from-a-harness-and-a-model-and-put-them-on-the-steps-of-the-work.md) | People make agents from a harness and a model, and put them on the steps of the work | 2026-12-29 | unknown | — |
 
 ## Other statuses
 
