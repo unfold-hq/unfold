@@ -11,6 +11,7 @@ import { readPloegFile } from './ploeg-file.ts';
 import { connectKinds } from './connect-kinds.ts';
 import { knownModels } from './known-models.ts';
 import { teamsGiven } from './ploeg-teams.ts';
+import { roleFacts, type RoleChoice, type RoleFacts } from './ploeg-role-choices.ts';
 import { takeOverRefusal } from '../public/core/take-over.js';
 import { descriptionMarkdown } from './rich-text.ts';
 import { cardKpis, playKpis } from './card-kpis.ts';
@@ -39,7 +40,7 @@ import type { RunCardFlow, RunCardPipeline, RunCardShape, PloegPlayCITiming, Plo
 export type PloegState = 'ingested' | 'queued' | 'leased' | 'done' | 'needs_human' | 'awaiting_review' | 'stale' | 'withdrawn' | 'proposed';
 /** An agent a Role may work with (Ploeg ADR-0098): the `key` an admission names it by, and whether the Role uses it when nobody chooses. */
 export type PloegRoleAgent = { key: string; standard: boolean; qualified: boolean };
-export type PloegTeam = { id: string; paused: boolean | null; queueDepth: number; roles: { id: string; queueDepth: number; harness?: string | null; agents?: PloegRoleAgent[] }[]; assignees: string[]; pinnedScopes: string[]; spendCap?: TeamSpendCap | null; prepareCapUsd?: number; /** How many versions of one task Ploeg takes, the first included; absent from a Ploeg that knows no versions. */ maxVersions?: number };
+export type PloegTeam = { id: string; paused: boolean | null; queueDepth: number; roles: ({ id: string; queueDepth: number; harness?: string | null; agents?: PloegRoleAgent[] } & RoleFacts)[]; assignees: string[]; pinnedScopes: string[]; spendCap?: TeamSpendCap | null; prepareCapUsd?: number; /** How many versions of one task Ploeg takes, the first included; absent from a Ploeg that knows no versions. */ maxVersions?: number; /** That Ploeg takes a choice per Role for work of this Team (Ploeg ADR-0216). */ roleChoices?: true };
 export type PloegTrackerItems = { items: PloegItem[]; supported: boolean; message?: string };
 export type PloegShift = { id: string; workItemId: string; team: string; branch: string; round: number; budgetUsd: number; spentUsd: number; reservedUsd: number; openedAt: string; closedAt: string | null; closeReason: string };
 /** The Runs of one Team and Role that work while another Work Item's Run of that Role waits, the longest working first. */
@@ -51,8 +52,8 @@ export type PloegPremiseCheck = { verdict: string | null; question: string; reas
 export type PloegBlocker = { provider: string; externalId: string; title: string; workItemId: string | null };
 /** A client-carried Run that waits for the person it acts for to start it from their own Claude Code (Ploeg ADR-0112). */
 export type PloegClientWait = { reason: 'start_from_claude_code'; message: string; actsFor: string | null; handedBy: string | null; runId: string; role: string; round: number; writes: boolean };
-/** A manual-origin Work Item to admit (Ploeg ADR-0102): the Team, the registered target key, and what it asks for. `budgetUsd` caps one attempt; it only ever lowers what Ploeg allows. `harness` names the agent the Roles that may use it work with (Ploeg ADR-0098); the others keep their own. `versionOf` makes it another version of that Work Item's task (Ploeg ADR-0215). */
-export type PloegAdmission = { requestId: string; team: string; target: string; title: string; description: string; budgetUsd?: number; harness?: string; versionOf?: string };
+/** A manual-origin Work Item to admit (Ploeg ADR-0102): the Team, the registered target key, and what it asks for. `budgetUsd` caps one attempt; it only ever lowers what Ploeg allows. `harness` names the agent the Roles that may use it work with (Ploeg ADR-0098); the others keep their own. `versionOf` makes it another version of that Work Item's task (Ploeg ADR-0215). `roles` holds what a person chose for single Roles, which wins from `harness` (Ploeg ADR-0216). */
+export type PloegAdmission = { requestId: string; team: string; target: string; title: string; description: string; budgetUsd?: number; harness?: string; roles?: RoleChoice[]; versionOf?: string };
 /** A `prepare_repository` Work Item to admit (Ploeg ADR-0194): no title or brief, which Ploeg owns, and the cap a person confirmed as `budgetUsd`. */
 export type PloegPrepareAdmission = { requestId: string; team: string; target: string; budgetUsd: number };
 export type PloegAdmitted = { id: string; team: string; state: string; shiftId: string | null; budgetUsd: number; poolUsd: number | null; created: boolean; replayed: boolean };
@@ -393,7 +394,7 @@ function connectionBoard(value: unknown): Omit<PloegConnectionBoard, 'sources'> 
 const targetText = (target: { owner: string; repo: string; baseBranch: string }) => `${target.owner}/${target.repo}${target.baseBranch ? `@${target.baseBranch}` : ''}`;
 function team(value: unknown): PloegTeam {
   const data = record(value);
-  return { id: field(data.id, 100), paused: nullable(data.paused, boolean), queueDepth: numeric(data.queueDepth, true), roles: array(data.roles, value => { const role = record(value); return { id: field(role.id, 100), queueDepth: numeric(role.queueDepth, true), ...roleHarness(role.harness), ...roleAgents(role.harnesses) }; }, 100), assignees: data.assignees === undefined || data.assignees === null ? [] : array(data.assignees, value => field(value, 256), 100).filter(Boolean), pinnedScopes: data.pinnedScopes === undefined || data.pinnedScopes === null ? [] : array(data.pinnedScopes, value => field(value, 256), 500).filter(Boolean), ...spendCapOf(data.spendCap), ...prepareCapOf(data.prepareRepository), ...maxVersionsOf(data.maxVersions) };
+  return { id: field(data.id, 100), paused: nullable(data.paused, boolean), queueDepth: numeric(data.queueDepth, true), roles: array(data.roles, value => { const role = record(value); return { id: field(role.id, 100), queueDepth: numeric(role.queueDepth, true), ...roleHarness(role.harness), ...roleAgents(role.harnesses), ...roleFacts(role) }; }, 100), assignees: data.assignees === undefined || data.assignees === null ? [] : array(data.assignees, value => field(value, 256), 100).filter(Boolean), pinnedScopes: data.pinnedScopes === undefined || data.pinnedScopes === null ? [] : array(data.pinnedScopes, value => field(value, 256), 500).filter(Boolean), ...spendCapOf(data.spendCap), ...prepareCapOf(data.prepareRepository), ...maxVersionsOf(data.maxVersions), ...(data.roleChoices === true ? { roleChoices: true as const } : {}) };
 }
 const harnessKey = /^[a-z0-9][a-z0-9._-]{0,63}(\/[a-z0-9][a-z0-9._-]{0,63})?$/;
 function roleHarness(value: unknown): { harness?: string | null } {

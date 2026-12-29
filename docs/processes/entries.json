@@ -55,6 +55,7 @@
       {"entries": "GET /api/onboarding/clickup/connections/{connectionId}/lists", "step": "connect.board.bind"},
       {"entries": "* /api/onboarding/clickup*", "step": "connect.board.member"},
       {"entries": "POST /api/onboarding/spend-cap", "step": "connect.team.cap"},
+      {"entries": "* /api/agents*", "step": "connect.team.agents"},
       {"entries": "POST /api/onboarding/prepare*", "step": "connect.repository.ask-prepare"},
       {"entries": "* /api/onboarding/git*/targets", "step": "connect.repository.register"},
       {"entries": "* /api/onboarding/github*", "step": "connect.code.github-app"},

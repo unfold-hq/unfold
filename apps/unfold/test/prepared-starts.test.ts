@@ -21,6 +21,7 @@ const options: StartOptions = {
   teams: [{ id: 'delivery', roles: ['implementer'], agents: { own: ['OpenHands'], choices: [{ key: 'claude-code', name: 'Claude Code', keeps: [] }, { key: 'acp/opencode', name: 'OpenCode', keeps: [] }], most: 2 } }],
   targets: [{ key: 'order-service', repository: 'example/order-service', baseBranch: 'main' }, { key: 'shop', repository: 'example/shop', baseBranch: 'main' }],
   projects: [{ id: checkout, name: 'Checkout', gives: '', team: 'delivery', agent: '', versions: [], targets: ['order-service'], budgetUsd: 3, files: [], revision: 'r1' }],
+  agents: [],
 };
 const code = (expected: string) => (error: unknown) => { assert.equal((error as TaskError).code, expected, String(error)); return true; };
 const minute = 60_000;

@@ -471,6 +471,18 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `estimate_invalid` | 400 | A field of the estimate, or of how the Tenant estimates, is missing, holds a value Unfold does not accept, or goes over a limit. | Correct the value the message names and send it again. |
 | `estimate_rules_not_found` | 404 | There is no such Tenant, or it is outside what your account may see. | Check the Tenant, or ask an administrator to add you to it. |
 
+## Agents
+
+| Code | HTTP | What happened | What to do next |
+| --- | --- | --- | --- |
+| `agent_invalid` | 400 | A field of the agent, or of the agents on the steps, is missing, holds a value Unfold does not accept, or goes over a limit. | Correct the value the message names and send it again. |
+| `agent_not_found` | 404 | There is no such agent, or it is outside what your account may see, or it may not work in the chosen repository. | Reload Agents to see the agents there are. |
+| `agent_name_taken` | 409 | There is already an agent with this name. | Choose another name, or use the agent that is there. |
+| `agent_changed` | 409 | A colleague changed the agent after you opened it, so Unfold did not go ahead with what you no longer saw. | Reload the agent, read what changed, then do it again. |
+| `agents_full` | 409 | There are as many agents as one Tenant may have. | Remove an agent nobody uses first. |
+| `agent_unfit` | 409 | The Team does not offer the harness or the model of the agent for that step. | Choose an agent the step can work with, or leave the step to the Team. |
+| `step_shared` | 409 | Several agents build the task, so the step that changes code cannot have one agent of its own. | Let one agent build it, or leave that step to the Team. |
+
 ## Projects
 
 | Code | HTTP | What happened | What to do next |

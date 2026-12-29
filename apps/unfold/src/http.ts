@@ -109,6 +109,8 @@ import { StartWork, isStartWorkRoute, startWorkRoute } from './start-work.ts';
 import { StartPermissionDesk, StartPermissions, startPermissionRoute } from './start-permissions.ts';
 import { PreparedStartDesk, PreparedStarts, preparedStartRoute } from './prepared-starts.ts';
 import { ListWork } from './list-work.ts';
+import { AgentStore } from './agent-store.ts';
+import { AgentDesk, agentsRoute, isAgentRoute } from './agents.ts';
 import { ProjectDesk, clientProjectRoute, isClientProjectRoute, projectText } from './client-projects.ts';
 import { BoardDesk, boardRoute, isBoardRoute } from './refinement/board.ts';
 import { EstimateDesk } from './estimate/desk.ts';
@@ -378,7 +380,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const jobs = new JobWorker(new JobQueue(store));
   const trackerConnections = connections ?? new TrackerConnections(store, config, { enforced: config.tenancy?.enforce === true });
   if (!connections) trackerConnections.sync();
-  const audit = new AuditTrail({ store, jobs, settings: config.audit, config, owner: path => trackerConnections.ownerOf(path), schedule: true });
+  const audit = new AuditTrail({ store, jobs, settings: config.audit, config, owner: path => trackerConnections.ownerOf(path) ?? agentDesk.ownerOf(path), schedule: true });
   const auth = new Auth(store, config);
   auth.onFamilyRevoked = signIns => { for (const signIn of signIns) agentHost?.revokeSignIn(signIn); };
   const ploeg = new PloegClient(withReaderTeams(config), ploegCompatibility);
@@ -423,16 +425,17 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const boards = new BoardDesk({ config, links, refinements, estimates });
   const knowledge = new KnowledgeDesk({ settings: config.knowledge, tokens: config.knowledge && config.auth.oidc ? new PersonTokens(config.knowledge.personTokens, store, { refresh: renewSignIn, sameSubject: false, event: 'knowledge_sign_in.degraded' }) : undefined, refinements });
   const startPermissions = new StartPermissions(store.db);
-  /** An Action Record with the name of the person or project it was about: today's name where `user` may know it, otherwise the name recorded with the action. */
+  /** An Action Record with the name of the person, project or agent it was about: today's name where `user` may know it, otherwise the name recorded with the action. */
   const withTargetName = (user: User, record: ActionRecord): ActionRecord & { target: (ActionTarget & { name?: string }) | null } => {
     const { target } = record;
-    if (target?.kind !== 'person' && target?.kind !== 'project') return record;
-    const today = target.kind === 'person' ? user.role === 'admin' || user.id === target.id ? store.getUser(target.id)?.name : undefined : projectDesk.nameFor(user, target.id);
-    const name = today ?? (target.kind === 'project' && typeof record.inputs.name === 'string' ? record.inputs.name : undefined);
+    if (target?.kind !== 'person' && target?.kind !== 'project' && target?.kind !== 'agent') return record;
+    const today = target.kind === 'person' ? user.role === 'admin' || user.id === target.id ? store.getUser(target.id)?.name : undefined : target.kind === 'agent' ? agentDesk.nameFor(user, target.id) : projectDesk.nameFor(user, target.id);
+    const name = today ?? (target.kind !== 'person' && typeof record.inputs.name === 'string' ? record.inputs.name : undefined);
     return name ? { ...record, target: { ...target, name } } : record;
   };
   const preparedStarts = new PreparedStarts(store.db);
-  const startWork = new StartWork({ ploeg, tenants, projects: projectDesk, registered: targets, permissions: startPermissions, prepared: preparedStarts });
+  const agentDesk = new AgentDesk({ store: new AgentStore(store.db), reach: { enforced: config.tenancy?.enforce === true, reachedTenants: user => trackerConnections.reachedTenants(user), mayEdit: (user, tenant) => projectDesk.mayEdit(user, tenant) }, tenants, ploeg });
+  const startWork = new StartWork({ ploeg, tenants, projects: projectDesk, agents: agentDesk, registered: targets, permissions: startPermissions, prepared: preparedStarts });
   const preparedStartDesk = new PreparedStartDesk({ starts: preparedStarts, options: user => startWork.options(user) });
   const startPermissionDesk = new StartPermissionDesk({ permissions: startPermissions, projects: projectDesk, options: user => startWork.options(user) });
   const chatStore = new ChatStore(store.db);
@@ -1198,6 +1201,11 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         }
         if (isRefinementRoute(path)) {
           const answer = await refinementRoute(refinements, { method, path, query: url.searchParams, user, body: () => body(req), upload: limit => upload(req, limit, 'refinement_file_too_large') });
+          if (answer.location) res.setHeader('Location', answer.location);
+          return json(res, answer.status, sanitize(answer.body));
+        }
+        if (isAgentRoute(path)) {
+          const answer = await agentsRoute(agentDesk, { method, path, user, body: () => body(req) });
           if (answer.location) res.setHeader('Location', answer.location);
           return json(res, answer.status, sanitize(answer.body));
         }

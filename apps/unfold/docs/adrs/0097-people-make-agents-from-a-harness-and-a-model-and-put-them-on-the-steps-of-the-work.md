@@ -1,0 +1,72 @@
+---
+status: proposed
+date: 2026-12-29
+decision-makers: Ryan Grippeling
+review-by: 2027-03-29
+---
+
+# People make agents from a harness and a model, and put them on the steps of the work
+
+## Context and Problem Statement
+
+A Team works in steps: one agent builds, another tests, another reviews. Which program and which model do a step is a setting of the installation. A person can choose another harness for a whole task ([ADR 0093](0093-a-project-lets-several-agents-build-one-task-and-compares-them.md)), but not for one step, and the model is nowhere to be seen. People also mix up the two: they read "Claude Code" and think that a Claude model does the thinking, while it may run on any model the gateway offers.
+
+How does a person decide who does which step, and see what that agent is made of?
+
+## Decision Drivers
+
+* Every step can have another agent, and the agents are interchangeable.
+* The harness and the model are two choices, and the screen always shows both.
+* An agent has more than those two: instructions, skills, tools and limits.
+* Results belong to the agent as it was when it did the work.
+* A Team keeps deciding what a step may reach and spend.
+
+## Considered Options
+
+* An agent is something people make and keep in Unfold, and put on steps
+* A harness and a model as two loose fields for each step
+* Agents live in Ploeg, and Unfold shows them
+
+## Decision Outcome
+
+Chosen option: **an agent is something people make and keep in Unfold, and put on steps**, because then it has a name to talk about, it can be used again, and its results can be counted.
+
+* **What an agent is.** A harness that does the work and a model that does the thinking, with instructions, the skills and tools it keeps, the most a step may cost and the longest it may take. It does one step of one task. An empty model leaves the model to the step. An agent belongs to a Tenant.
+* **Versions.** Every change to the settings makes a new version, and Unfold keeps the old ones. Another name does not make one. Removing an agent takes it out of the lists and keeps its versions.
+* **Putting it on a step.** A step is a Role in the plan of a Team. Whether a step may change code is a fact of the step and not of the agent. A step only takes a harness and a model its Team offers it; Unfold says which of the two is missing. What the agent keeps of skills and tools never adds to what the step has, and its limits only lower those of the step.
+* **What Ploeg gets.** Unfold sends everything the agent brings along with the Work Item, with `<id>@<version>` as its reference ([Ploeg ADR-0218](https://github.com/ploeg-hq/ploeg/blob/development/docs/adrs/0218-a-choice-for-a-role-also-carries-the-instructions-skills-tools-and-limits-of-the-consumers-agent.md)). A later change therefore never alters work that was started.
+* **Who.** Whoever may change projects may make agents, and only in the browser, because agents do what the settings say. While tenancy is enforced an agent works only in the repositories of its own Tenant.
+* **Several agents on one task.** Each version of a task has its own builder, so a step that changes code cannot have one agent of its own then. The steps that only read can.
+* **An older Ploeg.** Without `skills` on the Roles of the Teams read Unfold offers no steps and says that Ploeg needs an update. Agents can be made all the same.
+
+### Consequences
+
+* Good, because people talk about "Careful builder" and not about a harness key and an alias.
+* Good, because every result names the version of the agent it is about.
+* Bad, because an agent that changes does not change work that waits in the queue. The person sees which version works on it.
+* Bad, because the word agent now has two uses on the screens until the harness choice of ADR 0093 is called what it is.
+* Neutral, because a Team still decides what can be chosen. Adding a harness, a model, a skill or a tool to a step stays with whoever runs the installation.
+
+### Confirmation
+
+* `test/agents.test.ts` covers making, changing and removing agents, versions, who may do it, the steps of a Team, and what Ploeg gets when work starts with agents on its steps.
+* `test/openapi.test.ts` checks the routes against their description.
+
+## Pros and Cons of the Options
+
+### A harness and a model as two loose fields for each step
+
+* Good, because there is nothing to make first.
+* Bad, because every start and every project repeats the same choices, and instructions, skills, tools and limits have no place.
+* Bad, because a result is about a combination nobody gave a name.
+
+### Agents live in Ploeg
+
+* Good, because every consumer of Ploeg would see the same agents.
+* Bad, because Ploeg would get a second thing that decides what a Run reaches, beside the Team, with rights and screens of its own.
+
+## More Information
+
+* 2026-12-29: the owner approved the concept with agents, steps and results, and asked to build it. This record waits for the owner's acceptance.
+* To follow, each with its own change: the screens to make an agent and to choose one for each step of a start, agents that stay on the steps of a project or of every project, and results for each agent and for each pair of harness and model.
+* Re-evaluate when an agent has to hand over to another when it gets stuck, or when people want an agent to use something its step does not have.

@@ -3165,6 +3165,114 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/agents:
+    get:
+      tags: [Tasks]
+      operationId: listAgents
+      summary: 'The agents people made, and the steps they can work on'
+      description: 'Per Tenant the person reaches, its agents and whether the person may make and change them (`mayEdit`). `steps` are the Roles in the plan of each of the person''s Teams, in order, with what each can work with. It is empty, and `message` says why, when Ploeg does not answer, takes no agents on steps (Ploeg ADR-0218) or gives the person no Team.'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: '`{demo, tenants, steps, message}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [demo, tenants, steps, message]
+                properties:
+                  demo: { type: boolean }
+                  tenants:
+                    type: array
+                    items:
+                      type: object
+                      required: [tenant, mayEdit, agents]
+                      properties:
+                        tenant: { type: string }
+                        mayEdit: { type: boolean }
+                        agents: { type: array, items: { $ref: '#/components/schemas/Agent' } }
+                  steps: { type: array, items: { $ref: '#/components/schemas/AgentStep' } }
+                  message: { type: string, description: 'Why there is no step to put an agent on, or empty.' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Tasks]
+      operationId: createAgent
+      summary: 'Make an agent'
+      description: 'A browser session only (403 `browser_only`), because agents do what their settings say. Viewers get 403, and while `tenancy.enforce` is on so does anyone who is not a Developer or Admin of the Tenant. 409 `agent_name_taken` when the Tenant has an agent with that name, 409 `agents_full` at 100 agents.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/AgentInput' }
+                - { type: object, required: [name, harness], properties: { tenant: { type: string, description: 'The default Tenant when left out.' } } }
+      responses:
+        '201':
+          description: '`{agent}`, with its address in `Location`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentAnswer' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/agents/{agentId}:
+    parameters:
+      - $ref: '#/components/parameters/AgentId'
+    patch:
+      tags: [Tasks]
+      operationId: changeAgent
+      summary: 'Change an agent'
+      description: 'Changes the fields it names. Other settings make a new `version`; another name does not. Send the `updatedAt` you read: 409 `agent_changed` when a colleague saved in between. Work that was started keeps the agent as it was. A browser session only.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/AgentInput' }
+                - { type: object, properties: { updatedAt: { type: string, description: 'The `updatedAt` of the agent as the person saw it.' } } }
+      responses:
+        '200':
+          description: '`{agent}`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentAnswer' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    delete:
+      tags: [Tasks]
+      operationId: removeAgent
+      summary: 'Remove an agent'
+      description: 'Takes it out of the lists. Unfold keeps its versions, so results of earlier work keep its name, and work that was started keeps running. A browser session only.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: '`{removed}`, the id of the agent'
+          content:
+            application/json:
+              schema: { type: object, required: [removed], properties: { removed: { type: string } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/client-projects:
     get:
       tags: [Tasks]
@@ -7691,12 +7799,12 @@ paths:
         - mcpDelegated: []
       responses:
         '200':
-          description: '`{demo, teams, targets, message, projects}`'
+          description: '`{demo, teams, targets, message, projects, agents}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [demo, teams, targets, message, projects]
+                required: [demo, teams, targets, message, projects, agents]
                 properties:
                   demo: { type: boolean }
                   teams:
@@ -7724,6 +7832,20 @@ paths:
                                   key: { type: string, description: 'Send it as `agent`.' }
                                   name: { type: string }
                                   keeps: { type: array, items: { type: object, required: [role, name], properties: { role: { type: string }, name: { type: string } } }, description: 'The Roles that may not use this agent, each with the one it keeps.' }
+                        steps:
+                          type: array
+                          description: 'The steps of the Team an agent people made can do, in order; left out with a Ploeg that takes no agents on steps.'
+                          items:
+                            type: object
+                            required: [role, name, writes, harness, model, harnesses, models]
+                            properties:
+                              role: { type: string }
+                              name: { type: string }
+                              writes: { type: boolean }
+                              harness: { type: string }
+                              model: { type: string }
+                              harnesses: { type: array, items: { type: object, required: [key, name], properties: { key: { type: string }, name: { type: string } } } }
+                              models: { type: array, items: { type: string } }
                   targets:
                     type: array
                     items:
@@ -7747,6 +7869,19 @@ paths:
                         budgetUsd: { type: [number, 'null'], description: 'The most one attempt may spend, or null.' }
                         files: { type: array, items: { type: object, required: [name, bytes], properties: { name: { type: string }, bytes: { type: integer } } } }
                         revision: { type: string, description: 'Changes with anything an agent would get; send it back as `projectRevision`.' }
+                  agents:
+                    type: array
+                    description: 'The agents people made that the person can put on a step.'
+                    items:
+                      type: object
+                      required: [id, version, name, harness, model, targets]
+                      properties:
+                        id: { type: string }
+                        version: { type: integer }
+                        name: { type: string }
+                        harness: { type: string }
+                        model: { type: string }
+                        targets: { type: array, items: { type: string }, description: 'The keys of the ready Work Targets it may work in.' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '502': { $ref: '#/components/responses/BadGateway' }
@@ -7801,6 +7936,17 @@ paths:
                 brief: { type: string, minLength: 1, maxLength: 20000 }
                 agent: { type: string, maxLength: 129, description: 'A `key` of the Team''s `agents.choices`; left out, each Role uses its own agent.' }
                 versions: { type: array, items: { type: string, maxLength: 129 }, description: 'More agents that build the same task, each a Work Item, branch, budget and pull request of its own. With `agent` at most the Team''s `agents.most`: else 409 `too_many_versions`.' }
+                steps:
+                  type: array
+                  maxItems: 50
+                  description: 'The agents people made that do single steps, one for each step at most; the other steps stay with the Team. A browser session only (else 403 `browser_only`). 404 `agent_not_found`, 409 `agent_changed` when `version` is not the current one, 409 `agent_unfit` for a step the agent cannot do, and 409 `step_shared` for a step that changes code while `versions` names more agents.'
+                  items:
+                    type: object
+                    required: [role, agent, version]
+                    properties:
+                      role: { type: string }
+                      agent: { type: string, pattern: '^ag-[0-9a-f]{12}$' }
+                      version: { type: integer, minimum: 1 }
                 requestId: { type: string, minLength: 1, maxLength: 128 }
                 project: { type: string, description: 'The id of a project of `GET /api/ploeg/start-options`.' }
                 projectRevision: { type: string, description: 'The `revision` the person saw; required with `project`.' }
@@ -11888,6 +12034,12 @@ components:
       required: true
       schema: { type: string }
       example: default
+    AgentId:
+      name: agentId
+      in: path
+      required: true
+      schema: { type: string, pattern: '^ag-[0-9a-f]{12}$' }
+      example: ag-0123456789ab
     ClientProjectId:
       name: clientProjectId
       in: path
@@ -12328,6 +12480,66 @@ components:
           properties:
             stored: { type: array, items: { type: object, required: [name, addedAt], properties: { name: { type: string }, addedAt: { type: string, format: date-time } } } }
             failed: { type: array, items: { type: object, required: [name, message], properties: { name: { type: string }, message: { type: string } } } }
+    Agent:
+      type: object
+      description: 'An agent people made (ADR 0097): a harness that does the work and a model that does the thinking, with what a person gives them. It does one step of a task.'
+      required: [id, tenant, name, version, harness, model, instructions, skills, tools, maxBudgetUsd, maxMinutes, createdAt, createdBy, updatedAt, updatedBy]
+      properties:
+        id: { type: string, example: ag-0123456789ab }
+        tenant: { type: string }
+        name: { type: string, example: Careful builder }
+        version: { type: integer, minimum: 1, description: 'Goes up with every change to the settings, not with the name.' }
+        harness: { type: string, example: acp/opencode, description: 'The program that does the work, by the key Ploeg knows it by.' }
+        model: { type: string, example: qwen3-coder, description: 'The model that does the thinking, or empty for the one of the step.' }
+        instructions: { type: string, description: 'What it must watch for, in the words of a person.' }
+        skills: { type: [array, 'null'], items: { type: string }, description: 'The ids of the skills it keeps of those a step has; null keeps all.' }
+        tools: { type: [array, 'null'], items: { type: string }, description: 'The ids of the tools it keeps of those a step has; null keeps all.' }
+        maxBudgetUsd: { type: [number, 'null'], description: 'The most one step may cost, or null for what the step allows.' }
+        maxMinutes: { type: [integer, 'null'], description: 'The longest one step may take, or null for what the step allows.' }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string }
+    AgentInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        harness: { type: string, maxLength: 129 }
+        model: { type: [string, 'null'], maxLength: 128 }
+        instructions: { type: [string, 'null'], maxLength: 4000 }
+        skills: { type: [array, 'null'], maxItems: 50, items: { type: string, maxLength: 128 } }
+        tools: { type: [array, 'null'], maxItems: 50, items: { type: string, maxLength: 128 } }
+        maxBudgetUsd: { type: [number, 'null'], minimum: 0.1, maximum: 10000 }
+        maxMinutes: { type: [integer, 'null'], minimum: 5, maximum: 1440 }
+    AgentAnswer:
+      type: object
+      required: [agent]
+      properties: { agent: { $ref: '#/components/schemas/Agent' } }
+    AgentOffer:
+      type: object
+      required: [id, key, name, contents]
+      properties:
+        id: { type: string }
+        key: { type: string }
+        name: { type: string }
+        contents: { type: array, items: { type: string }, description: 'The skills of a source, or the tools of a server.' }
+    AgentStep:
+      type: object
+      description: 'One Role in the plan of a Team, as a step an agent can do.'
+      required: [team, role, name, round, writes, maxBudgetUsd, harness, model, harnesses, models, skills, tools]
+      properties:
+        team: { type: string }
+        role: { type: string, example: builder }
+        name: { type: string, example: Build }
+        round: { type: integer, minimum: 1, description: 'Steps with the same number happen at the same time.' }
+        writes: { type: boolean, description: 'Whether the step may change code. An agent does not change that.' }
+        maxBudgetUsd: { type: [number, 'null'], description: 'The most one Run of the step may cost, or null when it has no limit of its own.' }
+        harness: { type: string, description: 'The harness the step works with when nobody puts an agent on it, or empty when Ploeg does not say.' }
+        model: { type: string, description: 'The model of the step, or empty when Ploeg does not say.' }
+        harnesses: { type: array, items: { type: object, required: [key, name], properties: { key: { type: string }, name: { type: string } } } }
+        models: { type: array, items: { type: string } }
+        skills: { type: [array, 'null'], items: { $ref: '#/components/schemas/AgentOffer' }, description: 'Null where the installation has none.' }
+        tools: { type: [array, 'null'], items: { $ref: '#/components/schemas/AgentOffer' }, description: 'Null where the installation has none.' }
     ClientProject:
       type: object
       description: 'A grouping inside one Client, or inside the Tenant''s own work when it has no Client (system ADR-0048), with what the work started from it gets.'
