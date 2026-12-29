@@ -988,8 +988,12 @@ test('two Stories that do not go together are shown to a person, who changes one
   const left = await call('DELETE', `/${id}/clashes/x-2`);
   assert.deepEqual([left.status, left.body.refinement.clashes.length], [200, 2]);
   assert.equal((await call('DELETE', `/${id}/clashes/x-2`)).status, 404);
-  assert.equal((await call('POST', `/${id}/stories/st-2/revise`, { remark: clashes![0].proposal })).status, 202);
-  assert.doesNotMatch(storiesPage({ refinement: await rested(id), mayEdit: true, filter: 'all', reads: true, open: new Set() }), /go together/, 'gone once one of the two changed');
+  assert.equal((await call('POST', `/${id}/stories/st-2/revise`, { remark: clashes![0].proposal, clash: 'x-1' })).status, 202);
+  const settled = await rested(id);
+  assert.deepEqual([settled.stories[1].version, settled.clashes!.map(({ id }) => id)], [2, ['x-3']]);
+  assert.match(page(settled), /1 pair of stories does not go together[^]*Nobody makes the planning/, 'the other pair stands, because the Story that changed still says what it said');
+  const { stories } = (await call('PATCH', `/${id}/stories/st-2`, { acceptance: ['Without a visit the day says so'] })).body.refinement as Refinement;
+  assert.doesNotMatch(page({ stories, clashes: settled.clashes }), /go together/, 'gone once its words are');
 
   checker.answers.comparing = () => 'no answer at all';
   await call('POST', `/${id}/write`, { again: true });

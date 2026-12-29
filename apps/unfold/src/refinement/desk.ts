@@ -813,14 +813,14 @@ export class RefinementDesk {
     return this.saved({ ...refinement, epics: refinement.epics.map(entry => entry.id === epicId ? next : entry) }, user.name);
   }
 
-  /** Has the model rewrite a Story after a remark, or split it. Without a remark it brings a Story up to date with the answers. */
+  /** Has the model rewrite a Story after a remark, or split it. Without a remark it brings a Story up to date with the answers. A change that was proposed for a pair of Stories settles that pair. */
   revise(user: User, id: string, storyId: string, input: Record<string, unknown>): Refinement {
     const refinement = this.editable(user, id, { idle: true });
     const story = this.storyOf(refinement, storyId);
     const remark = line(input.remark, 'The remark', remarkLimit) || (story.outdated ? answersChanged(story) : !story.written ? 'This Story only has a title. Write it out.' : invalid('Say what should be different.'));
-    const project = this.projectText(user, refinement);
+    const settles = line(input.clash, 'The pair', 20), project = this.projectText(user, refinement);
     return this.start(this.readerOf(refinement), refinement, user.name, { kind: 'revise', of: 1, step: 'revise', storyId, typed: remark }, async (refiner, progress, signal, current) => {
-      this.rewrite(id, story, await refiner.revise(current, story, remark, this.store.files(current), project, progress, signal), user.name);
+      this.rewrite(id, story, await refiner.revise(current, story, remark, this.store.files(current), project, progress, signal), user.name, settles);
     });
   }
 
@@ -848,7 +848,7 @@ export class RefinementDesk {
     });
   }
 
-  private rewrite(id: string, story: Story, bodies: StoryBody[], by: string): void {
+  private rewrite(id: string, story: Story, bodies: StoryBody[], by: string, settles = ''): void {
     const [body, ...others] = withWhatItHeld(story, bodies);
     this.update(id, now => {
       const place = now.stories.findIndex(entry => entry.id === story.id);
@@ -857,7 +857,7 @@ export class RefinementDesk {
       const changed: Story = { ...before, ...body, version: story.version + 1, written: true, outdated: false, state: story.state === 'left_out' ? 'left_out' : 'proposed', approvedBy: '', changedBy: by, ...approvedBefore(now.stories[place]) };
       const added: Story[] = [];
       for (const other of others) added.push({ ...blankStory(nextId('st', [...storyIds(now), ...added]), story.epicId), written: true, ...other, changedBy: by, ...(inAmount(story) ? { lastApproved: null } : {}) });
-      return { ...now, stories: withoutCircles(now.stories.toSpliced(place, 1, changed, ...added)) };
+      return { ...now, stories: withoutCircles(now.stories.toSpliced(place, 1, changed, ...added)), ...(settles && now.clashes ? { clashes: now.clashes.filter(clash => clash.id !== settles) } : {}) };
     });
   }
 

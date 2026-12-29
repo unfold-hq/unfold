@@ -2866,7 +2866,7 @@ paths:
       tags: [Tasks]
       operationId: reviseRefinementStory
       summary: 'Have the model rewrite or split a Story'
-      description: 'Answers at once. Without a remark it writes the Story out or brings it up to date with the answers.'
+      description: 'Answers at once. Without a remark it writes the Story out or brings it up to date with the answers. clash is the pair of Stories that the remark settles, which leaves the list once the Story is rewritten.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -2875,7 +2875,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, properties: { remark: { type: string, maxLength: 2000 } } }
+            schema: { type: object, properties: { remark: { type: string, maxLength: 2000 }, clash: { type: string, maxLength: 20 } } }
       responses:
         '202':
           description: 'Have the model rewrite or split a Story'

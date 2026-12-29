@@ -957,7 +957,7 @@ A prototype and what was said about it, read down to its essence and written as 
 | `POST /api/refinements/:id/seen` | Whoever started the last reading or writing sees how it ended (`followed` in `GET` until then), so no [notice](../operations/notifications.md#a-prototype-you-had-read) follows |
 | `POST`, `PATCH` on `/epics` and `/stories` | Adds or changes one by hand. A `version` that is not the latest is refused with 409 |
 | `POST /api/refinements/:id/decide` with `{stories, state}` | Approves Stories, drops them or takes that back |
-| `POST /api/refinements/:id/stories/:storyId/revise` with `{remark}` | 202, then the model rewrites that Story |
+| `POST /api/refinements/:id/stories/:storyId/revise` with `{remark}`, and `clash` for the pair of Stories it settles | 202, then the model rewrites that Story and the pair leaves the list |
 | `POST /api/refinements/:id/stories/:storyId/work` with `{workItemId}` | Keeps which Work Item an approved Story became |
 | `GET /api/refinements/:id/sheet` | The approved Stories with their versions and the questions they wait for, the Stories that a person or an answer left out (`leftOut`), what of the prototype is in no Story (`missing`), and the questions that no Story names (`unplaced`) |
 
