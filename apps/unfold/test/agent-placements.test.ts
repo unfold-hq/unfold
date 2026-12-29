@@ -82,6 +82,19 @@ test('only an agent that can do the step stands on it, and only from the browser
   assert.deepEqual(standing(''), [], 'an agent that can no longer do its step leaves the step to the Team');
 });
 
+test('several steps change as one: all of them or none, and the Lists get it once', async t => {
+  const { make, desk, standing, list, sent } = world(t);
+  const house = make('House builder'), careful = make('Careful reviewer'), other = make('Codex builder', { harness: 'codex' });
+  const change = (places: unknown) => desk.place(kim, { project: '', team: 'delivery', places });
+  await assert.rejects(change([{ role: 'builder', agent: house.id }, { role: 'reviewer', agent: other.id }]), code('agent_unfit'));
+  for (const wrong of [[], [{ role: 'builder', agent: house.id }, { role: 'builder', agent: null }], [null], [{ role: 'tester', agent: '' }]]) await assert.rejects(change(wrong), code('agent_invalid'));
+  assert.deepEqual(standing(''), []);
+  list('src-shop', 'cp-shop');
+  await change([{ role: 'builder', agent: house.id }, { role: 'reviewer', agent: careful.id }]);
+  assert.deepEqual(standing(''), [`builder ${house.id}@1`, `reviewer ${careful.id}@1`]);
+  assert.deepEqual(sent.map(entry => entry.roles.map(({ role }) => role)), [['builder', 'reviewer']]);
+});
+
 test('the tasks of a List get the agents that stand there, and a later version of them too', async t => {
   const { make, place, list, sent, agents, desk } = world(t);
   const house = make('House builder', { instructions: 'Watch the cents.' }), careful = make('Careful reviewer');

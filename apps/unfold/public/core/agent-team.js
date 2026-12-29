@@ -3,6 +3,7 @@ import { button, callout, demoNote, emptyState, segmented, skeleton } from './ui
 import { listed } from './format.js';
 import { stepName, unfitFor } from './agent-steps.js';
 import { standingScore } from './agent-scores.js';
+import { goals } from './agent-fill.js';
 import { agentPair } from './harnesses.js';
 import { sameModel } from './start-steps.js';
 
@@ -96,6 +97,13 @@ export function placeBar({ tenants, tenant, project, teams, team }, page) {
     field('project', 'Project', project ? projects.map(entry => [entry.id, entry.name, entry === project]) : [])}${field('team', 'Team', teams.length > 1 ? teams.map(id => [id, id, id === team]) : [])}</div>`;
 }
 
+/** The list that lets Unfold put agents on the steps by what matters to the person. It waits for the results. */
+function fillField({ agents, seats, results, mayEdit, busy }) {
+  if (!mayEdit || !agents.length || !seats.some(seat => !seat.shared)) return '';
+  const options = Object.entries(goals).map(([id, { name }]) => `<option value="${id}">${name}</option>`).join('');
+  return `<label class="team-place-field team-fill" for="team-fill"><span>Fill it in for me</span><select id="team-fill" data-team-fill${busy || !results ? ' disabled' : ''}><option value="">Choose what matters</option>${options}</select></label>`;
+}
+
 /** The place a list of `placeBar` leads to: the address of a project, or what `place` becomes. */
 export function placeAfter(place, name, value, page) {
   if (name === 'project') return { address: `agents/${page}/${value}`, place };
@@ -136,7 +144,7 @@ export function teamPage({ answer, placed, results, error, place, picked: picked
   if (answer.message || !at.team) return callout({ tone: 'attention', title: 'No step can take an agent yet', body: `<p>${escape(answer.message || 'You are in no Team with steps.')}</p>` });
   const agents = answer.tenants.find(entry => entry.tenant === tenant.tenant)?.agents ?? [], picked = agents.find(agent => agent.id === pickedId) ?? null;
   const seats = seatsOf(answer, at), context = { agents, picked, project, mayEdit: tenant.mayEdit, busy, results }, warning = modelNote(seats, at);
-  return `<div class="team">${answer.demo ? demoNote('Example agents, steps and numbers · no agent runs and no model is called') : ''}${placeBar({ tenants: placed.tenants, ...at }, 'team')}${bank(context)}
+  return `<div class="team">${answer.demo ? demoNote('Example agents, steps and numbers · no agent runs and no model is called') : ''}<div class="results-bars">${placeBar({ tenants: placed.tenants, ...at }, 'team')}${fillField({ ...context, seats })}</div>${bank(context)}
     <ol class="team-seats" aria-label="Steps of ${escape(at.team)}">${seats.map(seat => seatCard(seat, context)).join('')}</ol>
     <div class="team-said" role="status">${said ? `<p>${escape(said)}</p>${undo ? button({ label: 'Undo', size: 'sm', variant: 'ghost', action: 'team-undo', disabled: busy }) : ''}` : ''}</div>
     ${warning ? `<p class="team-warning">${escape(warning)}</p>` : ''}${listsNote(placed.lists, { project, busy })}

@@ -143,29 +143,41 @@ export class PlacementDesk {
   /** Where agents stand in every Tenant the person reaches, and which Lists follow. */
   async list(user: User): Promise<PlacementsAnswer> { return { tenants: this.tenants(user), lists: await this.following(user) }; }
 
-  /** Puts an agent on a step, leaves the step to its Team (`agent` is ''), or lets it follow what holds for every project (`agent` is null). Then brings the Lists along. */
+  /**
+   * Puts agents on the steps of a Team, all of `places` or none of them: an agent, the Team itself (`agent` is ''), or
+   * what holds for every project (`agent` is null). Then brings the Lists along.
+   */
   async place(user: User, input: Record<string, unknown>): Promise<PlacementsAnswer> {
-    const { tenant, project, step, agent } = await this.placement(user, input);
-    const where = { project, team: step.team, role: step.role };
-    if (agent === null || !project && !agent) this.store.clear(tenant, where);
-    else this.store.place(tenant, { ...where, agent }, user.name, this.now());
+    const { tenant, project, places } = await this.placement(user, input);
+    for (const { step, agent } of places) {
+      const where = { project, team: step.team, role: step.role };
+      if (agent === null || !project && !agent) this.store.clear(tenant, where);
+      else this.store.place(tenant, { ...where, agent }, user.name, this.now());
+    }
     return { tenants: this.tenants(user), lists: await this.bringLists(user) };
   }
 
-  private async placement(user: User, input: Record<string, unknown>): Promise<{ tenant: string; project: string; step: AgentStep; agent: string | null }> {
+  private async placement(user: User, input: Record<string, unknown>): Promise<{ tenant: string; project: string; places: { step: AgentStep; agent: string | null }[] }> {
     const project = typeof input.project === 'string' ? input.project : '';
     const tenant = typeof input.tenant === 'string' && input.tenant ? input.tenant : defaultTenant;
     if (!this.reach.reachedTenants(user).includes(tenant) || project && this.tenantOf(project) !== tenant) return invalid('Choose a project from the list, or every project.');
     if (!this.reach.mayEdit(user, tenant)) throw new TaskError(403, 'forbidden', 'Viewers cannot put agents on the steps.');
     const scope = actionContext.getStore()?.scope;
     if (scope && scope !== 'browser') throw new TaskError(403, 'browser_only', 'Put agents on the steps from Unfold in your browser: every next task gets them.');
-    const step = (await this.ploeg.teams(user)).flatMap(agentSteps).find(entry => entry.team === input.team && entry.role === input.role) ?? invalid('Choose a step of one of your Teams.');
-    if (input.agent === null || input.agent === '') return { tenant, project, step, agent: input.agent };
-    const agent = this.agents.agent(typeof input.agent === 'string' ? input.agent : '');
+    const steps = (await this.ploeg.teams(user)).flatMap(agentSteps).filter(entry => entry.team === input.team);
+    const asked = Array.isArray(input.places) ? input.places.map(entry => (entry ?? {}) as Record<string, unknown>) : [input];
+    if (!asked.length || asked.length > steps.length || new Set(asked.map(({ role }) => role)).size < asked.length) return invalid('Choose steps of one of your Teams, each of them once.');
+    return { tenant, project, places: asked.map(({ role, agent }) => this.placeable(tenant, steps, role, agent)) };
+  }
+
+  private placeable(tenant: string, steps: AgentStep[], role: unknown, id: unknown): { step: AgentStep; agent: string | null } {
+    const step = steps.find(entry => entry.role === role) ?? invalid('Choose a step of one of your Teams.');
+    if (id === null || id === '') return { step, agent: id };
+    const agent = this.agents.agent(typeof id === 'string' ? id : '');
     if (!agent || agent.tenant !== tenant) throw new TaskError(404, 'agent_not_found', 'There is no such agent, or it is outside what your account may see.');
     const reason = unfitFor(agent, step);
     if (reason) throw new TaskError(409, 'agent_unfit', `${agent.name} cannot do the step ${step.name}. ${reason}`);
-    return { tenant, project, step, agent: agent.id };
+    return { step, agent: agent.id };
   }
 }
 
