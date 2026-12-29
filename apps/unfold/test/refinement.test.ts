@@ -1943,6 +1943,37 @@ test('a division that stops too early is asked for once more, and a point no epi
   assert.match(outlines[1].text, /only these Stories:\n- Project: setup\n- Rights: roles\nThese points were in no Story:\n- c-1/);
 });
 
+test('a division with everything under one epic is asked for once more, and stays when nothing better comes', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  const hidden = ['Hours to the ledger', 'Certificate as a file', 'Work without a connection', 'Surcharge at night', 'Mail to the client', 'Stock per bus', 'Prices per client', 'Rights per role'];
+  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, hidden: hidden.map(what => ({ what, why: 'It was said', evidence: [] })) });
+  const part = (title: string, covers: string[]) => ({ title, kind: 'crud', worth: 'must', covers, files: [] });
+  const parts = [part('Visits: list of today', ['c-1', 's-1']), ...hidden.map((what, index) => part(`${what}: first version`, [`h-${index + 1}`]))];
+  const under = (...epics: [string, typeof parts][]) => ({ epics: epics.map(([title, stories]) => ({ title, outcome: `${title} works`, stories })) });
+  const heap = under(['Everything', parts]);
+  const epicsAfter = async (first: ReturnType<typeof under>, second: ReturnType<typeof under>) => {
+    model.asked.length = 0;
+    model.answers.outline = ({ text }) => text.includes('under one Epic') ? second : first;
+    const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+    await drop(id, 'planner.zip', zipOf(planner));
+    await call('POST', `/${id}/read`);
+    await rested(id);
+    await call('POST', `/${id}/write`, {});
+    const { failure, epics, stories } = await rested(id);
+    assert.equal(failure, null);
+    return { asked: model.asked.filter(({ name }) => name === 'outline'), epics: epics.map(({ title }) => title), stories: stories.length };
+  };
+  const better = await epicsAfter(heap, under(['Planning', parts.slice(0, 4)], ['The office', parts.slice(4)]));
+  assert.deepEqual([better.asked.length, better.epics, better.stories], [2, ['Planning', 'The office'], 9]);
+  assert.match(better.asked[1].text, /It had these Stories:\n- Visits: list of today\n- Hours to the ledger: first version\n/);
+  const same = await epicsAfter(heap, heap);
+  assert.deepEqual([same.asked.length, same.epics, same.stories], [2, ['Everything'], 9]);
+  const shorter = await epicsAfter(heap, under(['Planning', parts.slice(0, 1)], ['The office', parts.slice(1, 3)]));
+  assert.deepEqual([shorter.asked.length, shorter.epics, shorter.stories], [2, ['Everything'], 9]);
+  const small = await epicsAfter(under(['Everything', [...parts.slice(0, 5), part('The office: all of it', ['h-5', 'h-6', 'h-7', 'h-8'])]]), heap);
+  assert.deepEqual([small.asked.length, small.epics, small.stories], [1, ['Everything'], 6]);
+});
+
 const talkAsks = (model: { asked: { name: string; text: string }[] }) => model.asked.filter(({ name }) => name === 'lines');
 
 test('every sentence of a conversation gets an answer, and one that was passed over is asked for once more', async t => {
