@@ -173,7 +173,7 @@ Then the model goes through all Stories together and looks up which Story makes 
 
 No Story waits on hosting, except other work on the environment. An open choice about where it runs then holds up only the Story it is about.
 
-With a `checker` set, it then looks for two Stories that build the same thing or contradict each other. Such a pair stands above the Epics with the words of both, what goes wrong and a proposal. **Change it like this** has the model rewrite one Story by that proposal, without adding another. The pair stays when both still do the same work after that. **Leave both as they are** takes the pair off the list. Unfold never decides this by itself. A pair also goes away once one of the two Stories no longer says what is quoted from it.
+With a `checker` set, it then looks for two Stories that build the same thing or contradict each other. Such a pair stands above the Epics with the words of both, what goes wrong and a proposal. **Change it like this** has the model rewrite one Story by that proposal, without adding another. The pair stays when both still do the same work after that. When the model leaves the Story as it was, Refine says so and nothing changes. **Leave both as they are** takes the pair off the list. Unfold never decides this by itself. A pair also goes away once one of the two Stories no longer says what is quoted from it.
 
 Stories never wait on each other in a circle. When the model writes one, Unfold lets the later Story wait on the earlier one.
 

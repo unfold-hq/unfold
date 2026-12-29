@@ -995,6 +995,10 @@ test('two Stories that do not go together are shown to a person, who changes one
   assert.deepEqual([settled.stories.map(({ version }) => version), settled.clashes!.map(({ id }) => id)], [[2, 2], ['x-3']]);
   assert.match(model.asked.at(-1)!.system, /- Answer with one Story\. What the remark does not name stays in it/, 'without room for a second one');
   assert.match(page(settled), /1 pair of stories does not go together[^]*Nobody makes the planning/, 'the other pair stands, because the Story that changed still says what it said');
+  assert.equal((await call('POST', `/${id}/stories/st-2/revise`, { remark: clashes![2].proposal, clash: 'x-3' })).status, 202);
+  const same = await rested(id);
+  assert.match(same.failure!.message, /^The model left “Visits: list with a filter” as it was\./);
+  assert.deepEqual([same.stories[1].version, same.clashes!.map(({ id }) => id)], [2, ['x-3']], 'nothing changed, so nothing is settled');
   const { stories } = (await call('PATCH', `/${id}/stories/st-2`, { acceptance: ['Without a visit the day says so'] })).body.refinement as Refinement;
   assert.doesNotMatch(page({ stories, clashes: settled.clashes }), /go together/, 'gone once its words are');
 

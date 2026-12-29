@@ -1,5 +1,6 @@
 import { askedByAnswer, corePoints, gaps, inAmount, unplaced, withoutCircles } from '../../public/core/refine-scope.js';
 import { createHash, randomBytes } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { cleanText } from '../ask/service.ts';
 import type { EndedReading } from '../notify/refinement-notices.ts';
 import { TaskError } from '../task-providers/shared.ts';
@@ -81,6 +82,9 @@ function withWhatItHeld(story: Story, bodies: StoryBody[]): StoryBody[] {
   };
   return bodies.map((body, place) => ({ ...body, ...(place ? {} : { covers: kept('covers', split), assumes: kept('assumes', split || story.outdated) }), evidence: body.evidence.length ? body.evidence : story.evidence }));
 }
+
+/** Whether what a model wrote for a Story is the Story as it was. */
+const sameAsBefore = (story: Story, body: StoryBody) => Object.entries(body).every(([part, value]) => isDeepStrictEqual(value, story[part as keyof StoryBody]));
 
 function runOf(refinement: Refinement): RefinementRun {
   const { id, reader = '', model, readAt, use, work, failure, essence, questions, epics, stories, unread } = refinement;
@@ -823,7 +827,7 @@ export class RefinementDesk {
     const remark = typed || (story.outdated ? answersChanged(story) : !story.written ? 'This Story only has a title. Write it out.' : invalid('Say what should be different.'));
     const one = Boolean(settles) || (!typed && story.outdated), project = this.projectText(user, refinement);
     return this.start(this.readerOf(refinement), refinement, user.name, { kind: 'revise', of: 1, step: 'revise', storyId, typed: remark }, async (refiner, progress, signal, current) => {
-      this.rewrite(id, story, await refiner.revise(current, story, remark, this.store.files(current), project, progress, signal, { one }), user.name, settles);
+      this.rewrite(id, story, await refiner.revise(current, story, remark, this.store.files(current), project, progress, signal, { one }), user.name, { settles, asked: Boolean(typed) });
     });
   }
 
@@ -851,8 +855,10 @@ export class RefinementDesk {
     });
   }
 
-  private rewrite(id: string, story: Story, bodies: StoryBody[], by: string, settles = ''): void {
+  /** Stores what the model wrote for a Story. `asked` says that a person wanted a change, and `settles` names the pair of Stories it was for. */
+  private rewrite(id: string, story: Story, bodies: StoryBody[], by: string, { settles = '', asked = false } = {}): void {
     const [body, ...others] = withWhatItHeld(story, bodies);
+    if (asked && !others.length && sameAsBefore(story, body)) throw new ModelError('bad_reply', `The model left “${story.title}” as it was. Say in your own words what should be different, or change the story yourself.`);
     this.update(id, now => {
       const place = now.stories.findIndex(entry => entry.id === story.id);
       if (place < 0 || now.stories[place].version !== story.version) throw new ModelError('story_changed', 'Somebody changed this Story while the model was at it, so its version was left out.');
