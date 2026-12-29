@@ -64,6 +64,14 @@ test('tries of one job are one step, and a shadow reviewer or a Run that never s
   assert.match(stepsMarkup(work, now(60)), /2 tries/);
 });
 
+test('a step that another agent took over is a step of each of them, and only the last one waits for a person', () => {
+  const stuck = extra => ({ round: 1, outcome: 'stuck', ...extra });
+  const row = runs => workSteps(detail('leased', runs), null, now(60)).steps.filter(step => step.kind === 'agent').map(step => [step.label, step.status, step.note, step.tries]);
+  assert.deepEqual(row([run(1, 'builder', 1, 10, stuck()), run(2, 'builder', 11, 40, { round: 1 })]), [['Builder', 'attention', 'Handed over', 1], ['Builder', 'done', '', 1]]);
+  assert.deepEqual(row([run(1, 'builder', 1, 10, stuck()), run(2, 'builder', 11, 40, stuck())]).map(([, , note]) => note), ['Handed over', 'Stuck']);
+  assert.deepEqual(row([run(1, 'builder', 1, 10, stuck()), run(2, 'builder', 11, 40, { round: 2 })])[0][2], 'Stuck', 'a later Round is no hand-over');
+});
+
 test('a failed agent, a reviewer that asks for changes and work that stopped each say so', () => {
   const work = workSteps(detail('needs_human', [run(1, 'builder', 1, 10), run(2, 'reviewer', 11, 20, { verdict: 'request_changes' }), run(3, 'builder', 21, 30, { outcome: null, failureReason: 'lease_expired' })], { shifts: [shift({ closedAt: at(30) })] }), null, now(90));
   assert.deepEqual(work.steps.map(step => step.status), ['done', 'done', 'attention', 'failed', 'stopped', 'ahead', 'ahead']);

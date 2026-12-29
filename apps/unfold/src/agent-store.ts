@@ -7,8 +7,12 @@ import type { DatabaseSync } from 'node:sqlite';
  * keeps everything. `maxBudgetUsd` and `maxMinutes` hold for one step of one task; null leaves them to the step.
  */
 export type AgentSettings = { harness: string; model: string; instructions: string; skills: string[] | null; tools: string[] | null; maxBudgetUsd: number | null; maxMinutes: number | null };
-/** An agent people of a Tenant made. `version` goes up with every change to its settings and not with its name, so results tell which agent they are about. */
-export type Agent = AgentSettings & { id: string; tenant: string; name: string; version: number; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string };
+/**
+ * An agent people of a Tenant made. `whenStuck` is the agent that goes on when this one gets stuck, or '' when a person is
+ * asked. `version` goes up with every change to its settings, and not with its name or who goes on, so results tell which
+ * agent they are about.
+ */
+export type Agent = AgentSettings & { whenStuck: string; id: string; tenant: string; name: string; version: number; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string };
 
 const tables = `
   CREATE TABLE IF NOT EXISTS agents (id TEXT PRIMARY KEY, tenant TEXT NOT NULL, created_at TEXT NOT NULL, removed_at TEXT, body TEXT NOT NULL);
@@ -16,7 +20,7 @@ const tables = `
   CREATE TABLE IF NOT EXISTS agent_versions (agent_id TEXT NOT NULL REFERENCES agents(id), version INTEGER NOT NULL, saved_at TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (agent_id, version));
 `;
 
-const agentOf = (row: { body: string }): Agent => JSON.parse(row.body);
+const agentOf = (row: { body: string }): Agent => ({ whenStuck: '', ...JSON.parse(row.body) });
 
 /** The agents of every Tenant in the workbench database, with each version they had. */
 export class AgentStore {
@@ -51,6 +55,11 @@ export class AgentStore {
 
   private keep(agent: Agent): void { this.db.prepare('INSERT INTO agent_versions(agent_id,version,saved_at,body) VALUES(?,?,?,?) ON CONFLICT(agent_id,version) DO UPDATE SET body=excluded.body').run(agent.id, agent.version, agent.updatedAt, JSON.stringify(agent)); }
 
-  /** Takes an agent out of the lists. Its versions stay, so work it did keeps its name. */
-  remove(id: string, at: string): void { this.db.prepare('UPDATE agents SET removed_at=? WHERE id=?').run(at, id); }
+  /** Takes an agent out of the lists. Its versions stay, so work it did keeps its name. An agent it would go on for asks a person from now on. */
+  remove(id: string, at: string): void {
+    this.db.prepare('UPDATE agents SET removed_at=? WHERE id=?').run(at, id);
+    for (const agent of this.list(this.tenantOf(id))) if (agent.whenStuck === id) this.save({ ...agent, whenStuck: '' });
+  }
+
+  private tenantOf(id: string): string { return (this.db.prepare('SELECT tenant FROM agents WHERE id=?').get(id) as { tenant: string } | undefined)?.tenant ?? ''; }
 }

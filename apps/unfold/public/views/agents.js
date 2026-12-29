@@ -4,6 +4,7 @@ import { $, renderHtml, notify } from '../core/dom.js';
 import { agentBody, agentDraft, agentFailure, agentProblems, agentsPage, copiedDraft, isChanged, withPart } from '../core/agent-bench.js';
 import { agentPages } from '../core/agent-team.js';
 import { dragCards } from '../core/dragging.js';
+import { listed } from '../core/format.js';
 import { shell } from '../shell.js';
 import { confirmAction, fieldError } from './dialogs.js';
 
@@ -71,9 +72,9 @@ function draftTo(change) {
 
 function write(field) {
   const before = view.drafts.has(opened().key);
-  draftTo(draft => ({ ...draft, [field.name]: field.value }));
+  draftTo(draft => ({ ...draft, [field.name]: field.value, ...(field.name === 'tenant' ? { whenStuck: '' } : {}) }));
   if (field.getAttribute('aria-invalid') === 'true') fieldError(field.form, field.id, agentProblems(drafted(opened()))[field.id]);
-  if (before !== view.drafts.has(opened().key)) renderAgents();
+  if (before !== view.drafts.has(opened().key) || ['tenant', 'whenStuck'].includes(field.name)) renderAgents();
 }
 
 function use({ dataset: { kind, key } }, options) {
@@ -120,8 +121,8 @@ async function save(_, form) {
 
 function savedWords(before, after, lists) {
   if (!before) return 'Made. Put it on a step under Team, or choose it when you start work.';
-  if (before.version === after.version) return 'Saved.';
-  const behind = (lists ?? []).some(list => !list.follows) ? ' Some Lists do not have the new version yet: see Team.' : '';
+  const behind = (lists ?? []).some(list => !list.follows) ? ' Some Lists do not have this change yet: see Team.' : '';
+  if (before.version === after.version) return `Saved.${behind}`;
   return `Saved as version ${after.version}. Work that started with version ${before.version} keeps it.${behind}`;
 }
 
@@ -137,8 +138,9 @@ function copy() {
 }
 
 function remove() {
-  const { agent } = opened();
-  confirmAction(`Remove ${agent.name}?`, 'It leaves every step it stands on, and nobody can choose it any more. Work that started with it keeps running.', 'Remove agent', async () => {
+  const { agent } = opened(), helped = everyAgent().filter(({ whenStuck }) => whenStuck === agent.id).map(({ name }) => name);
+  const asks = helped.length ? ` ${listed(helped)} then ${helped.length === 1 ? 'waits' : 'wait'} for you when stuck.` : '';
+  confirmAction(`Remove ${agent.name}?`, `It leaves every step it stands on, and nobody can choose it any more.${asks} Work that started with it keeps running.`, 'Remove agent', async () => {
     await api(address(agent.id), { method: 'DELETE' });
     view.drafts.delete(agent.id);
     notify(`Removed ${agent.name}.`);

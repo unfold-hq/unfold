@@ -2,7 +2,7 @@ import { escape } from './dom.js';
 import { button, callout, demoNote, disclosure, emptyState, iconButton, section, segmented, skeleton, budgetInput } from './ui.js';
 import { amountText, listed, parseAmount, plural, relativeWords } from './format.js';
 import { icon } from './icons.js';
-import { unfitFor } from './agent-steps.js';
+import { goesOnAfter, unfitFor } from './agent-steps.js';
 import { agentPair, agentTruth, harnessFacts, harnessMark, harnessesNotOffered, modelFacts, modelMark } from './harnesses.js';
 
 /** What a person can give an agent, in the order they choose it. */
@@ -36,10 +36,10 @@ export function offeredParts(steps) {
 export function agentDraft(agent, steps, tenant = '') {
   if (!agent) {
     const step = steps.find(entry => entry.writes) ?? steps[0];
-    return { id: '', tenant, name: '', harness: step?.harness ?? '', model: '', skills: null, tools: null, instructions: '', maxBudgetUsd: '', maxMinutes: '' };
+    return { id: '', tenant, name: '', harness: step?.harness ?? '', model: '', skills: null, tools: null, instructions: '', maxBudgetUsd: '', maxMinutes: '', whenStuck: '' };
   }
-  const { id, name, harness, model, skills, tools, instructions, maxBudgetUsd, maxMinutes } = agent;
-  return { id, tenant: agent.tenant, name, harness, model, skills, tools, instructions, maxBudgetUsd: maxBudgetUsd === null ? '' : amountText(maxBudgetUsd), maxMinutes: maxMinutes === null ? '' : String(maxMinutes) };
+  const { id, name, harness, model, skills, tools, instructions, maxBudgetUsd, maxMinutes, whenStuck = '' } = agent;
+  return { id, tenant: agent.tenant, name, harness, model, skills, tools, instructions, maxBudgetUsd: maxBudgetUsd === null ? '' : amountText(maxBudgetUsd), maxMinutes: maxMinutes === null ? '' : String(maxMinutes), whenStuck };
 }
 
 /** A new draft with everything of another one, under a name of its own. */
@@ -50,11 +50,11 @@ export const isChanged = (draft, saved) => JSON.stringify(draft) !== JSON.string
 
 /** What a draft is sent as. */
 export function agentBody(draft, agent) {
-  const { name, harness, model, skills, tools, instructions } = draft;
+  const { name, harness, model, skills, tools, instructions, whenStuck } = draft;
   const number = (text, read) => String(text).trim() ? read(text) : null;
   return {
     ...(agent ? { updatedAt: agent.updatedAt } : draft.tenant ? { tenant: draft.tenant } : {}), name: name.trim(), harness, model, skills, tools, instructions: instructions.trim(),
-    maxBudgetUsd: number(draft.maxBudgetUsd, parseAmount), maxMinutes: number(draft.maxMinutes, Number),
+    maxBudgetUsd: number(draft.maxBudgetUsd, parseAmount), maxMinutes: number(draft.maxMinutes, Number), whenStuck,
   };
 }
 
@@ -136,20 +136,34 @@ function offerCards(kind, draft, offers) {
   return `${choice}${cards(offers.map(offer => partCard(kind, { key: offer.id, name: offer.name, by: '', text: holds(offer, unit) }, some && draft[kind].includes(offer.id))))}`;
 }
 
-function rules(draft) {
+/** What happens when an agent gets stuck, in full sentences: who goes on, and on which of its steps a person is asked all the same. */
+export function stuckWords(draft, steps, agents) {
+  const next = agents.find(agent => agent.id === draft.whenStuck);
+  if (!next) return 'The task stops and waits for you.';
+  const alone = [...new Set(steps.filter(step => !unfitFor(draft, step) && !goesOnAfter(draft, step, agents)).map(step => step.name))];
+  return `${next.name} goes on once, on the same branch, and that costs another step. When that one gets stuck too, the task waits for you.${alone.length ? ` ${next.name} cannot do ${listed(alone)}, so there the task waits for you at once.` : ''}`;
+}
+
+function stuckField(draft, steps, agents) {
+  if (!steps.some(step => step.handOver) || !agents.length) return '';
+  const options = [['', 'Ask me'], ...agents.map(({ id, name }) => [id, `Hand over to ${name}`])].map(([id, text]) => `<option value="${escape(id)}"${id === draft.whenStuck ? ' selected' : ''}>${escape(text)}</option>`).join('');
+  return `<div class="field agent-rules-wide"><label class="field-label" for="agent-stuck">When it gets stuck</label><select id="agent-stuck" name="whenStuck" aria-describedby="agent-stuck-hint" data-agent-field>${options}</select><p class="field-hint" id="agent-stuck-hint" aria-live="polite">${escape(stuckWords(draft, steps, agents))}</p></div>`;
+}
+
+function rules(draft, steps, agents) {
   const field = (id, label, control, hint) => `<div class="field"><label class="field-label" for="${id}">${label}</label>${control}<p class="field-hint" id="${id}-hint">${hint}</p><p class="field-error" data-error-for="${id}" id="${id}-error" hidden></p></div>`;
   return `<div class="agent-rules"><div class="field agent-rules-wide"><label class="field-label" for="agent-instructions">What it must watch for</label><textarea id="agent-instructions" name="instructions" rows="4" maxlength="${limits.instructions}" aria-describedby="agent-instructions-hint" data-agent-field>${escape(draft.instructions)}</textarea><p class="field-hint" id="agent-instructions-hint">It reads this at every step it does, next to the task. Never put a password or key here.</p></div>${
     field('agent-usd', 'Cost of one step, at most', budgetInput({ id: 'agent-usd', name: 'maxBudgetUsd', value: draft.maxBudgetUsd, required: false, attrs: 'aria-describedby="agent-usd-hint agent-usd-error" data-agent-field' }), 'Empty: what the Team lets the step cost. An agent never gets more than that.')}${
-    field('agent-minutes', 'Minutes for one step, at most', `<input id="agent-minutes" name="maxMinutes" type="text" inputmode="numeric" autocomplete="off" value="${escape(draft.maxMinutes)}" aria-describedby="agent-minutes-hint agent-minutes-error" data-agent-field>`, 'Empty: the time the Team has. Ploeg stops the step when the time is up.')}</div>`;
+    field('agent-minutes', 'Minutes for one step, at most', `<input id="agent-minutes" name="maxMinutes" type="text" inputmode="numeric" autocomplete="off" value="${escape(draft.maxMinutes)}" aria-describedby="agent-minutes-hint agent-minutes-error" data-agent-field>`, 'Empty: the time the Team has. Ploeg stops the step when the time is up.')}${stuckField(draft, steps, agents)}</div>`;
 }
 
 /** The cards of one kind of part, or the rules. */
-export function benchPart({ part, draft, steps }) {
+export function benchPart({ part, draft, steps, others = [] }) {
   const offered = offeredParts(steps);
   const kept = kind => draft[kind] && !offered[kind].includes(draft[kind]) ? [draft[kind], ...offered[kind]] : offered[kind];
   if (part === 'harness') return harnessCards(draft, kept('harness'));
   if (part === 'model') return cards(kept('model').map(key => partCard('model', modelFacts(key), draft.model === key, modelMark(key))));
-  return part === 'rules' ? rules(draft) : offerCards(part, draft, offered[part]);
+  return part === 'rules' ? rules(draft, steps, others) : offerCards(part, draft, offered[part]);
 }
 
 function benchFoot({ agent, changed, said, busy }) {
@@ -158,6 +172,8 @@ function benchFoot({ agent, changed, said, busy }) {
   const more = agent ? `<span class="agent-foot-more">${button({ label: 'Make a copy', icon: 'copy', variant: 'ghost', action: 'agent-copy' })}${button({ label: 'Remove', icon: 'trash', variant: 'danger-ghost', action: 'agent-remove' })}</span>` : '';
   return `<div id="agent-failure" role="alert"></div><div class="agent-foot">${save}${undo}<span class="agent-said" role="status">${escape(said || (changed && agent ? 'Not saved yet.' : ''))}</span>${more}</div>${agent ? `<p class="meta">Version ${agent.version} · changed by ${escape(agent.updatedBy)} ${escape(relativeWords(agent.updatedAt))}</p>` : '<p class="meta">Then put it on a step under Team, or choose it when you start work.</p>'}`;
 }
+
+const othersOf = (draft, tenants) => (tenants.find(({ tenant }) => tenant === draft.tenant)?.agents ?? []).filter(({ id }) => id !== draft.id);
 
 const tenantField = (draft, tenants) => tenants.length < 2 ? '' : `<div class="field"><label class="field-label" for="agent-tenant">Tenant</label><select id="agent-tenant" name="tenant" data-agent-field>${tenants.map(tenant => `<option value="${escape(tenant)}"${tenant === draft.tenant ? ' selected' : ''}>${escape(tenant)}</option>`).join('')}</select></div>`;
 
@@ -170,17 +186,17 @@ const heart = (draft, steps, locked) => {
 
 /** The form that makes or changes one agent. */
 export function agentBench(model) {
-  const { draft, agent, steps, part, editableTenants } = model;
+  const { draft, agent, steps, part, tenants, editableTenants } = model;
   return `<form class="agent-bench" data-form="agent" novalidate aria-label="${escape(agent ? agent.name : 'New agent')}">
     <div class="agent-names"><div class="field"><label class="field-label" for="agent-name">Name</label><input id="agent-name" name="name" maxlength="80" autocomplete="off" required value="${escape(draft.name)}" aria-describedby="agent-name-error" data-agent-field placeholder="House builder"><p class="field-error" data-error-for="agent-name" id="agent-name-error" hidden></p></div>${agent ? '' : tenantField(draft, editableTenants)}</div>
     ${heart(draft, steps, false)}
-    <div class="agent-parts"><div class="agent-parts-head">${segmented({ label: 'Parts', action: 'agent-part', items: parts.map(([id, label]) => ({ id, label, selected: id === part })) })}<span class="meta">${escape(hints[part])}</span></div>${benchPart({ part, draft, steps })}</div>
+    <div class="agent-parts"><div class="agent-parts-head">${segmented({ label: 'Parts', action: 'agent-part', items: parts.map(([id, label]) => ({ id, label, selected: id === part })) })}<span class="meta">${escape(hints[part])}</span></div>${benchPart({ part, draft, steps, others: othersOf(draft, tenants) })}</div>
     ${benchFoot(model)}</form>`;
 }
 
-function agentReading({ agent, steps }) {
-  const draft = agentDraft(agent, steps);
-  const facts = [agent.instructions ? ['What it must watch for', agent.instructions] : null, draft.maxBudgetUsd ? ['Cost of one step, at most', `US$ ${draft.maxBudgetUsd}`] : null, draft.maxMinutes ? ['Minutes for one step, at most', draft.maxMinutes] : null].filter(Boolean);
+function agentReading({ agent, steps, tenants }) {
+  const draft = agentDraft(agent, steps), next = othersOf(draft, tenants).find(({ id }) => id === draft.whenStuck);
+  const facts = [agent.instructions ? ['What it must watch for', agent.instructions] : null, draft.maxBudgetUsd ? ['Cost of one step, at most', `US$ ${draft.maxBudgetUsd}`] : null, draft.maxMinutes ? ['Minutes for one step, at most', draft.maxMinutes] : null, next ? ['When it gets stuck', `${next.name} goes on`] : null].filter(Boolean);
   return `<section class="agent-bench" aria-labelledby="agent-reading"><h2 class="agent-reading-name" id="agent-reading">${escape(agent.name)}</h2>${heart(draft, steps, true)}${facts.length ? `<dl class="agent-facts">${facts.map(([term, value]) => `<dt>${term}</dt><dd>${escape(value)}</dd>`).join('')}</dl>` : ''}<p class="meta">Version ${agent.version}. Your account can look and not change.</p></section>`;
 }
 
@@ -201,6 +217,6 @@ export function agentsPage(model) {
   const mayEdit = agent ? editableTenants.includes(agent.tenant) : editableTenants.length > 0;
   const missing = message ? callout({ tone: 'attention', title: 'No step can take an agent yet', body: `<p>${escape(message)}</p>` }) : '';
   const gone = model.chosen && model.chosen !== 'new' && !agent;
-  const open = gone ? emptyState({ icon: 'bot', title: 'This agent is gone', body: '<p>Somebody removed it. Work it did stays as it is.</p>' }) : mayEdit && draft ? agentBench(full) : agent ? agentReading({ agent, steps }) : emptyState({ icon: 'bot', title: 'No agents yet', body: '<p>An operator or administrator makes one here.</p>' });
+  const open = gone ? emptyState({ icon: 'bot', title: 'This agent is gone', body: '<p>Somebody removed it. Work it did stays as it is.</p>' }) : mayEdit && draft ? agentBench(full) : agent ? agentReading({ agent, steps, tenants }) : emptyState({ icon: 'bot', title: 'No agents yet', body: '<p>An operator or administrator makes one here.</p>' });
   return `<div class="agents" data-open="${Boolean(model.chosen)}">${answer.demo ? demoNote('Example agents, models and skills · no agent runs and no model is called') : ''}${introduction()}${missing}<div class="agents-make">${agentsNav(full)}${open}</div></div>`;
 }

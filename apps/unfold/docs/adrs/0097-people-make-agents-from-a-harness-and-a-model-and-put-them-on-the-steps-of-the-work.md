@@ -37,6 +37,7 @@ Chosen option: **an agent is something people make and keep in Unfold, and put o
 * **Standing on a step.** An agent stands on a step of a Team's work, in every project or in one, and a person can choose another for one task. The nearest choice counts: the task, then the project, then every project, then the Team. A project can also leave a step to its Team.
 * **Work without a person in front of it.** Tasks of a List and work an AI client starts get the agents that stand on the steps. Ploeg keeps them on the binding of the List, so Unfold changes the bindings when an agent or a placement changes, as the person who made the change. A List they may not change keeps the agents it had, and Unfold says so until somebody who may sends the Lists along.
 * **An agent that no longer fits** its step, because the Team stopped offering its harness or model, is left out. The step stays with the Team instead of stopping the work.
+* **When it gets stuck.** An agent names who goes on: a person, or one other agent of its Tenant. That agent goes on once, on the same branch, and when it gets stuck too a person is asked; its own choice for that does not count then. Where it cannot do the step, a person is asked at once. The choice says nothing about how the agent itself works, so it makes no new version and its results keep counting. Ploeg hands the step over ([Ploeg ADR-0222](https://github.com/ploeg-hq/ploeg/blob/development/docs/adrs/0222-a-role-whose-run-ends-stuck-goes-on-once-with-the-agent-a-person-chose-for-that.md)).
 * **What Ploeg gets.** Unfold sends everything the agent brings along with the Work Item, with `<id>@<version>` as its reference ([Ploeg ADR-0218](https://github.com/ploeg-hq/ploeg/blob/development/docs/adrs/0218-a-choice-for-a-role-also-carries-the-instructions-skills-tools-and-limits-of-the-consumers-agent.md)). A later change therefore never alters work that was started.
 * **Who.** Whoever may change projects may make agents, and only in the browser, because agents do what the settings say. While tenancy is enforced an agent works only in the repositories of its own Tenant.
 * **Several agents on one task.** Each version of a task has its own builder, so a step that changes code cannot have one agent of its own then. The steps that only read can. A harness somebody chooses for the whole task goes before the agent that stands on a step that changes code.
@@ -54,6 +55,7 @@ Chosen option: **an agent is something people make and keep in Unfold, and put o
 
 * `test/agents.test.ts` covers making, changing and removing agents, versions, who may do it, the steps of a Team, and what Ploeg gets when work starts with agents on its steps.
 * `test/agents-view.test.mjs` covers the screen that makes an agent, the explanation of each harness, and the choice for each step of a start.
+* `test/hand-over.test.mjs` covers which Run went on where an agent got stuck.
 * `test/agent-team-view.test.mjs` covers the screen that puts agents on the steps, and what it says when an agent or a List does not follow.
 * `test/agent-placements.test.ts` covers which agent stands where, who may change it, and the Lists that follow; `test/project-setup.test.ts` follows a List from the placement to its binding in Ploeg.
 * `test/openapi.test.ts` checks the routes against their description.
@@ -75,4 +77,5 @@ Chosen option: **an agent is something people make and keep in Unfold, and put o
 
 * 2026-12-29: the owner approved the concept with agents, steps and results, and asked to build it. This record waits for the owner's acceptance.
 * Built: agents with their versions, the screen that makes them, the choice for each step of a start, the names of the chosen agents on the page of a task, and agents that stand on the steps of a project or of every project, with their screen. [ADR 0098](0098-results-say-how-often-an-agent-was-right-the-first-time.md) says how the results of each agent, and of each harness with a model, are measured.
-* Re-evaluate when an agent has to hand over to another when it gets stuck, or when people want an agent to use something its step does not have.
+* 2026-12-29: the choice who goes on when an agent gets stuck is built, as the approved concept has it.
+* Re-evaluate when people want more than one agent in line after a stuck one, or when people want an agent to use something its step does not have.

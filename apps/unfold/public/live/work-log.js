@@ -3,6 +3,7 @@ import { opening } from '../core/agent-text.js';
 import { button } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { dayKey, dayLabel, plural, time } from '../core/format.js';
+import { handOverNote } from '../core/hand-over.js';
 import { failureNote, runFailure, runFailureText } from '../core/states.js';
 import { testResult } from '../core/test-result.js';
 import { foldTranscript, toolHeading } from '../run-transcript.js';
@@ -110,20 +111,20 @@ function lineMarkup(row, base) {
   return textLine(row, id);
 }
 
-function failureLine(run, live) {
+function failureLine(run, { live, runs }) {
   const failure = runFailure(run);
   if (!failure && run.outcome !== 'stuck') return '';
   const { reason, output } = runFailureText(run);
   const title = failure ? failure.label : 'The agent got stuck';
-  const note = failure ? failureNote(failure, { live }) : '';
+  const note = handOverNote(run, runs.values()) || (failure ? failureNote(failure, { live }) : '');
   const id = `wp-end-${run.id}`;
   return `<li class="wp-line is-trouble is-end" data-trouble><div class="wp-line-row">${lineRow({ at: toMs(run.finishedAt), glyph: 'x', main: `<strong>${escape(title)}</strong>${reason ? `<span class="wp-line-text" data-private>${escape(reason)}</span>` : ''}${note ? `<span class="wp-line-text">${escape(note)}</span>` : ''}` })}</div>${output ? outputMarkup(output, id) : ''}</li>`;
 }
 
 const status = text => `<p class="wp-log-status">${escape(text)}</p>`;
 
-function runLines(run, entry, { now, live, filter }) {
-  const failure = failureLine(run, live);
+function runLines(run, entry, { now, live, filter, runs }) {
+  const failure = failureLine(run, { live, runs });
   const end = failure ? `<ol class="wp-lines">${failure}</ol>` : '';
   if (run.state === 'pending') return status('This agent has not started yet.');
   if (!entry?.data) return `${entry?.error ? `<p class="wp-log-status">${escape(`The log could not be read. ${entry.error.message}`)} ${button({ label: 'Try again', icon: 'refresh', size: 'xs', action: 'work-run-transcript-retry', data: { id: run.id } })}</p>` : '<p class="wp-log-status" aria-busy="true">Loading the log…</p>'}${end}`;
@@ -253,7 +254,7 @@ export function logText(detail, transcripts) {
       if (row.output) parts.push(indent(row.output));
     }
     const failure = runFailure(run);
-    if (failure || run.outcome === 'stuck') parts.push(`${stamp(toMs(run.finishedAt))} FAILED ${failure?.label ?? 'The agent got stuck'}`, ...(run.stuckReason ? [indent(run.stuckReason)] : []));
+    if (failure || run.outcome === 'stuck') parts.push(`${stamp(toMs(run.finishedAt))} FAILED ${failure?.label ?? 'The agent got stuck'}`, ...[run.stuckReason, handOverNote(run, detail.runs)].filter(Boolean).map(indent));
   }
   return `${parts.join('\n')}\n`;
 }

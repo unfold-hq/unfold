@@ -16,7 +16,7 @@ const kim: User = { id: 'kim', name: 'Kim', role: 'operator' };
 const viewer: User = { id: 'vera', name: 'Vera', role: 'viewer' };
 const harnesses = [{ key: 'openhands', qualification: 'qualified', standard: true, qualified: true }, { key: 'claude-code', qualification: 'qualified', standard: false, qualified: true }];
 const role = (id: string, round: number, writes: boolean) => ({ id, queueDepth: 0, round, writes, maxBudgetUsd: 3, model: 'glm', models: ['glm', 'kimi'], agents: harnesses, skills: null, tools: null });
-const team = { id: 'delivery', paused: false, queueDepth: 0, assignees: [], pinnedScopes: [], roleChoices: true, roles: [role('builder', 1, true), role('reviewer', 2, false)] } as unknown as PloegTeam;
+const team = { id: 'delivery', paused: false, queueDepth: 0, assignees: [], pinnedScopes: [], roleChoices: true, handOver: true, roles: [role('builder', 1, true), role('reviewer', 2, false)] } as unknown as PloegTeam;
 const steps = agentSteps(team);
 const project = (id: string, fields: Partial<ClientProject> = {}): ClientProject => ({ id, tenant: 'default', slug: id, name: id, isDefault: false, createdAt: at, createdBy: 'Kim', team: 'delivery', ...fields });
 
@@ -24,7 +24,7 @@ function world(t: TestContext, { demo = false, teams = [team] }: { demo?: boolea
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   const agents = new AgentStore(db), store = new PlacementStore(db);
-  const make = (name: string, fields: Partial<Agent> = {}) => agents.create({ tenant: 'default', name, harness: 'claude-code', model: 'kimi', instructions: '', skills: null, tools: null, maxBudgetUsd: null, maxMinutes: null, createdAt: at, createdBy: 'Kim', updatedAt: at, updatedBy: 'Kim', ...fields });
+  const make = (name: string, fields: Partial<Agent> = {}) => agents.create({ tenant: 'default', name, harness: 'claude-code', model: 'kimi', instructions: '', skills: null, tools: null, maxBudgetUsd: null, maxMinutes: null, whenStuck: '', createdAt: at, createdBy: 'Kim', updatedAt: at, updatedBy: 'Kim', ...fields });
   const projects = new Map([project('cp-shop'), project('cp-many', { versions: ['claude-code'] }), project('cp-other', { tenant: 'other' })].map(entry => [entry.id, entry]));
   const lists: BoundList[] = [];
   const sent: { list: string; roles: RoleChoice[] }[] = [];
@@ -111,6 +111,23 @@ test('the tasks of a List get the agents that stand there, and a later version o
   const before = sent.length;
   await desk.bringLists(kim);
   assert.equal(sent.length, before, 'a List that follows is left alone');
+});
+
+test('the tasks of a List get who goes on when an agent gets stuck, and a later choice or version of that one too', async t => {
+  const { make, place, list, sent, agents, desk } = world(t);
+  const strong = make('Strong builder'), house = make('House builder', { whenStuck: strong.id });
+  list('src-shop', 'cp-shop');
+  await place('', 'builder', house.id);
+  const next = () => sent.at(-1)?.roles[0].whenStuck?.agent?.ref;
+  assert.equal(next(), `${strong.id}@1`);
+  assert.deepEqual((await desk.following(kim))?.map(entry => entry.follows), [true]);
+  agents.save({ ...strong, instructions: 'Look again.', version: 2 });
+  assert.deepEqual((await desk.following(kim))?.map(entry => entry.follows), [false]);
+  await desk.bringLists(kim);
+  assert.equal(next(), `${strong.id}@2`);
+  agents.save({ ...house, whenStuck: '' });
+  await desk.bringLists(kim);
+  assert.deepEqual([sent.length, next()], [3, undefined]);
 });
 
 test('a List that cannot follow keeps its agents and says why', async t => {

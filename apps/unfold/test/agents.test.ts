@@ -23,15 +23,15 @@ const review = { id: 'skl_review', key: 'review', name: 'Code review', contents:
 const php = { id: 'skl_php', key: 'php', name: 'PHP', contents: ['drupal'] };
 const browser = { id: 'mcp_browser', key: 'browser', name: 'Browser', contents: ['open', 'click'] };
 const servedTeam = {
-  id: 'delivery', paused: null, queueDepth: 0, roleChoices: true, maxVersions: 6,
+  id: 'delivery', paused: null, queueDepth: 0, roleChoices: true, handOver: true, maxVersions: 6,
   roles: [
     { id: 'reviewer', queueDepth: 0, round: 2, writes: false, maxBudgetUsd: 1, defaultModel: 'claude-opus', models: ['claude-opus', 'qwen3-coder'], harnesses: [harness('claude-code', { default: true }), harness('acp/opencode')], skills: [review], tools: [] },
     { id: 'builder', queueDepth: 0, round: 1, writes: true, maxBudgetUsd: 3, defaultModel: 'qwen3-coder', models: ['qwen3-coder', 'devstral'], harnesses: [harness('openhands', { default: true }), harness('acp/opencode'), harness('acp/pi', { qualification: 'unqualified' })], skills: [php], tools: [browser] },
     { id: 'mover', queueDepth: 0, round: null, writes: null, maxBudgetUsd: null, defaultModel: null, models: null, harnesses: null, skills: [], tools: [] },
   ],
 };
-const step = (fields: Partial<AgentStep> = {}): AgentStep => ({ team: 'delivery', role: 'builder', name: 'Build', round: 1, writes: true, maxBudgetUsd: 3, harness: 'openhands', model: 'qwen3-coder', harnesses: [{ key: 'openhands', name: 'OpenHands' }, { key: 'acp/opencode', name: 'OpenCode' }], models: ['qwen3-coder', 'devstral'], skills: [php], tools: [browser], ...fields });
-const agent = (fields: Partial<Agent> = {}): Agent => ({ id: 'ag-0123456789ab', tenant: 'default', name: 'Careful builder', version: 3, harness: 'acp/opencode', model: 'devstral', instructions: '', skills: null, tools: null, maxBudgetUsd: null, maxMinutes: null, createdAt: '', createdBy: '', updatedAt: '', updatedBy: '', ...fields });
+const step = (fields: Partial<AgentStep> = {}): AgentStep => ({ team: 'delivery', role: 'builder', name: 'Build', round: 1, writes: true, maxBudgetUsd: 3, harness: 'openhands', model: 'qwen3-coder', harnesses: [{ key: 'openhands', name: 'OpenHands' }, { key: 'acp/opencode', name: 'OpenCode' }], models: ['qwen3-coder', 'devstral'], skills: [php], tools: [browser], handOver: true, ...fields });
+const agent = (fields: Partial<Agent> = {}): Agent => ({ id: 'ag-0123456789ab', tenant: 'default', name: 'Careful builder', version: 3, whenStuck: '', harness: 'acp/opencode', model: 'devstral', instructions: '', skills: null, tools: null, maxBudgetUsd: null, maxMinutes: null, createdAt: '', createdBy: '', updatedAt: '', updatedBy: '', ...fields });
 const builder = { name: 'Careful builder', harness: 'acp/opencode', model: 'devstral', instructions: 'Write the test first.', skills: [php.id], tools: [], maxBudgetUsd: 1.5, maxMinutes: 45 };
 const repository = (key: string) => ({ key, label: key, forge: 'forgejo', owner: 'example', repo: key, baseBranch: 'main', readiness: 'ready', reason: '', lastForgeEventAt: null, boards: [] });
 
@@ -79,13 +79,22 @@ test('a step has the name of what it does, and says why an agent cannot do it', 
 });
 
 test('Ploeg gets what an agent brings to a step, never more than the step has', () => {
-  assert.deepEqual(roleChoice(agent(), step()), { role: 'builder', harness: 'acp/opencode', model: 'devstral', agent: { ref: 'ag-0123456789ab@3', name: 'Careful builder' } }, 'what the agent leaves open stays with the step');
-  assert.deepEqual(roleChoice(agent({ model: '', instructions: 'Read the diff twice.', skills: [review.id, php.id], tools: [], maxBudgetUsd: 1.5, maxMinutes: 45 }), step()), {
+  assert.deepEqual(roleChoice(agent(), step(), []), { role: 'builder', harness: 'acp/opencode', model: 'devstral', agent: { ref: 'ag-0123456789ab@3', name: 'Careful builder' } }, 'what the agent leaves open stays with the step');
+  assert.deepEqual(roleChoice(agent({ model: '', instructions: 'Read the diff twice.', skills: [review.id, php.id], tools: [], maxBudgetUsd: 1.5, maxMinutes: 45 }), step(), []), {
     role: 'builder', harness: 'acp/opencode', agent: { ref: 'ag-0123456789ab@3', name: 'Careful builder' }, instructions: 'Read the diff twice.', skills: [php.id], tools: [], maxBudgetUsd: 1.5, maxMinutes: 45,
   });
-  assert.equal(roleChoice(agent({ maxBudgetUsd: 8 }), step()).maxBudgetUsd, undefined, 'the cap of the step holds when it is lower');
-  assert.equal(roleChoice(agent({ maxBudgetUsd: 8 }), step({ maxBudgetUsd: null })).maxBudgetUsd, 8);
-  assert.equal(roleChoice(agent({ skills: [php.id] }), step({ skills: null })).skills, undefined, 'an installation without skills is not asked about them');
+  assert.equal(roleChoice(agent({ maxBudgetUsd: 8 }), step(), []).maxBudgetUsd, undefined, 'the cap of the step holds when it is lower');
+  assert.equal(roleChoice(agent({ maxBudgetUsd: 8 }), step({ maxBudgetUsd: null }), []).maxBudgetUsd, 8);
+  assert.equal(roleChoice(agent({ skills: [php.id] }), step({ skills: null }), []).skills, undefined, 'an installation without skills is not asked about them');
+});
+
+test('an agent hands a stuck step over to the one a person chose, where that one can do it and Ploeg takes it', () => {
+  const strong = agent({ id: 'ag-00000000000b', name: 'Strong builder', version: 7, model: 'qwen3-coder', instructions: 'Read what stopped the other one.', whenStuck: 'ag-0123456789ab' });
+  const first = agent({ whenStuck: strong.id }), all = [first, strong];
+  const { whenStuck, ...own } = roleChoice(first, step(), all);
+  assert.deepEqual(own, roleChoice(agent(), step(), all));
+  assert.deepEqual(whenStuck, { harness: 'acp/opencode', model: 'qwen3-coder', agent: { ref: 'ag-00000000000b@7', name: 'Strong builder' }, instructions: 'Read what stopped the other one.' }, 'who goes on has nobody after it');
+  for (const [why, choice] of [['cannot do the step', roleChoice(first, step({ models: ['devstral'] }), all)], ['is gone', roleChoice(first, step(), [first])], ['is not taken by an older Ploeg', roleChoice(first, step({ handOver: false }), all)]] as const) assert.equal('whenStuck' in choice, false, why);
 });
 
 test('the steps of a Team are the Roles of its plan in order, with what each can work with', async t => {
@@ -126,7 +135,7 @@ test('a person makes, changes and removes an agent; other settings are a new ver
   const { id, createdAt, updatedAt, ...rest } = made.body.agent;
   assert.match(id, /^ag-[0-9a-f]{12}$/);
   assert.equal(createdAt, updatedAt);
-  assert.deepEqual(rest, { ...builder, tenant: 'default', version: 1, createdBy: 'op', updatedBy: 'op' });
+  assert.deepEqual(rest, { ...builder, whenStuck: '', tenant: 'default', version: 1, createdBy: 'op', updatedBy: 'op' });
   const path = `/api/agents/${id}`;
   assert.deepEqual([(await op('PATCH', path, { name: 'Test first' })).body.agent.version, (await op('PATCH', path, { instructions: '' })).body.agent.version, (await op('PATCH', path, { instructions: '' })).body.agent.version], [1, 2, 2]);
   const { agent: now } = (await op('PATCH', path, { skills: null, maxBudgetUsd: null })).body;
@@ -138,6 +147,20 @@ test('a person makes, changes and removes an agent; other settings are a new ver
   assert.equal((await op('POST', '/api/agents', { ...builder, name: 'Test first' })).status, 201, 'the name of a removed agent is free');
   const versions = app.app.store.db.prepare('SELECT version FROM agent_versions WHERE agent_id=? ORDER BY version').all(id).map(row => row.version);
   assert.deepEqual(versions, [1, 2, 3], 'every version stays, so results keep saying which agent they are about');
+});
+
+test('who goes on when an agent gets stuck is another agent of the same Tenant, and no new version', async t => {
+  const app = await application('live');
+  t.after(() => app.close());
+  const op = call(app, await person(app, 'op', 'operator'));
+  const strong = (await op('POST', '/api/agents', { ...builder, name: 'Strong builder' })).body.agent;
+  const { agent: first } = (await op('POST', '/api/agents', { ...builder, whenStuck: strong.id })).body, path = `/api/agents/${first.id}`;
+  const set = async (whenStuck: unknown) => { const { status, body } = await op('PATCH', path, { whenStuck }); return status === 200 ? [body.agent.whenStuck, body.agent.version] : [status, body.error.code]; };
+  assert.equal(first.whenStuck, strong.id);
+  assert.deepEqual([await set(''), await set(strong.id), await set(null), await set(first.id), await set('ag-ffffffffffff')], [['', 1], [strong.id, 1], ['', 1], [400, 'agent_invalid'], [400, 'agent_invalid']]);
+  await set(strong.id);
+  await op('DELETE', `/api/agents/${strong.id}`);
+  assert.deepEqual((await op('GET', '/api/agents')).body.tenants[0].agents.map((entry: Agent) => [entry.name, entry.whenStuck, entry.version]), [['Careful builder', '', 1]], 'a person is asked again once that agent is gone');
 });
 
 test('an agent needs a name and a harness, and every other value stays within what Ploeg takes', async t => {

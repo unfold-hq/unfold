@@ -2,21 +2,21 @@ import { actionContext } from './action-records.ts';
 import type { Agent, AgentSettings, AgentStore } from './agent-store.ts';
 import { agentPattern, type ProjectReach } from './client-projects.ts';
 import { PloegError, type PloegClient, type PloegConnectionRepository, type PloegTeam } from './ploeg.ts';
-import { modelPattern, offerPattern, type RoleChoice, type RoleOffer } from './ploeg-role-choices.ts';
+import { modelPattern, offerPattern, type Brought, type RoleChoice, type RoleOffer } from './ploeg-role-choices.ts';
 import { agentName } from './start-agents.ts';
 import { TaskError } from './task-providers/shared.ts';
 import type { TenantScope } from './tenant-scope.ts';
 import { defaultTenant, validTenancyId } from './tenancy.ts';
 import type { User } from './types.ts';
 
-const rules = await import(new URL('../public/core/agent-steps.js', import.meta.url).href) as { stepName(role: string): string; unfitFor(agent: Pick<Agent, 'harness' | 'model'>, step: Pick<AgentStep, 'harnesses' | 'models'>): string };
-export const { stepName, unfitFor } = rules;
+const rules = await import(new URL('../public/core/agent-steps.js', import.meta.url).href) as { stepName(role: string): string; unfitFor(agent: Pick<Agent, 'harness' | 'model'>, step: Pick<AgentStep, 'harnesses' | 'models'>): string; goesOnAfter(agent: Agent, step: AgentStep, agents: Agent[]): Agent | null };
+export const { stepName, unfitFor, goesOnAfter } = rules;
 
 /** The most a person can give an agent. Ploeg takes no more than this for one Role (Ploeg ADR-0218). */
 export const agentLimits = { perTenant: 100, name: 80, instructions: 4000, offers: 50, leastUsd: 0.1, mostUsd: 10_000, leastMinutes: 5, mostMinutes: 1440 } as const;
 
-/** One step of a Team's work and what an agent can be there. `harness` and `model` are what the step works with when nobody puts an agent on it. `skills` and `tools` are null where the installation has none. */
-export type AgentStep = { team: string; role: string; name: string; round: number; writes: boolean; maxBudgetUsd: number | null; harness: string; model: string; harnesses: { key: string; name: string }[]; models: string[]; skills: RoleOffer[] | null; tools: RoleOffer[] | null };
+/** One step of a Team's work and what an agent can be there. `harness` and `model` are what the step works with when nobody puts an agent on it. `skills` and `tools` are null where the installation has none. `handOver` says whether another agent can go on when one gets stuck there. */
+export type AgentStep = { team: string; role: string; name: string; round: number; writes: boolean; maxBudgetUsd: number | null; harness: string; model: string; harnesses: { key: string; name: string }[]; models: string[]; skills: RoleOffer[] | null; tools: RoleOffer[] | null; handOver: boolean };
 /** The agents of one Tenant. `mayEdit` says whether the person may make and change agents there. */
 export type TenantAgents = { tenant: string; mayEdit: boolean; agents: Agent[] };
 /** What the Agents screen shows. `message` says in plain words why there is no step to put an agent on, or is empty. */
@@ -83,26 +83,34 @@ const sameSettings = (one: AgentSettings, other: AgentSettings) => settingNames.
 function agentTitle(value: unknown): string { return written(value, 'Name', agentLimits.name).replace(/\s+/g, ' ') || invalid('Give the agent a name.'); }
 
 /** The steps of a Team in the order they happen, or none for a Ploeg that takes no agent on a step (Ploeg ADR-0218). A harness Ploeg calls unqualified is left out, except where the step already works with it. */
-export function agentSteps(team: Pick<PloegTeam, 'id' | 'roles' | 'roleChoices'>): AgentStep[] {
+export function agentSteps(team: Pick<PloegTeam, 'id' | 'roles' | 'roleChoices' | 'handOver'>): AgentStep[] {
   if (!team.roleChoices) return [];
   return team.roles.flatMap(role => role.round && role.skills !== undefined ? [{
     team: team.id, role: role.id, name: stepName(role.id), round: role.round, writes: role.writes ?? false, maxBudgetUsd: role.maxBudgetUsd ?? null,
     harness: role.agents?.find(agent => agent.standard)?.key ?? '', model: role.model ?? '',
     harnesses: (role.agents ?? []).filter(agent => agent.standard || agent.qualified).map(({ key }) => ({ key, name: agentName(key) })),
-    models: role.models ?? [], skills: role.skills, tools: role.tools ?? null,
+    models: role.models ?? [], skills: role.skills, tools: role.tools ?? null, handOver: team.handOver ?? false,
   }] : []).sort((a, b) => a.round - b.round);
 }
 
-/** What Ploeg gets for an agent on a step: only what the Team gives that step, and never a higher limit than it has. */
-export function roleChoice(agent: Agent, step: AgentStep): RoleChoice {
+function brought(agent: Agent, step: AgentStep): Brought {
   const offered = (ids: string[] | null, offers: RoleOffer[] | null) => ids && offers ? ids.filter(id => offers.some(offer => offer.id === id)) : undefined;
   const skills = offered(agent.skills, step.skills), tools = offered(agent.tools, step.tools);
   return {
-    role: step.role, harness: agent.harness, ...(agent.model ? { model: agent.model } : {}), agent: { ref: `${agent.id}@${agent.version}`, name: agent.name },
+    harness: agent.harness, ...(agent.model ? { model: agent.model } : {}), agent: { ref: `${agent.id}@${agent.version}`, name: agent.name },
     ...(agent.instructions ? { instructions: agent.instructions } : {}), ...(skills ? { skills } : {}), ...(tools ? { tools } : {}),
     ...(agent.maxBudgetUsd !== null && agent.maxBudgetUsd < (step.maxBudgetUsd ?? Infinity) ? { maxBudgetUsd: agent.maxBudgetUsd } : {}),
     ...(agent.maxMinutes === null ? {} : { maxMinutes: agent.maxMinutes }),
   };
+}
+
+/**
+ * What Ploeg gets for an agent on a step, and for the one of `agents` that goes on when it gets stuck: only what the
+ * Team gives that step, and never a higher limit than it has.
+ */
+export function roleChoice(agent: Agent, step: AgentStep, agents: Agent[]): RoleChoice {
+  const next = goesOnAfter(agent, step, agents);
+  return { role: step.role, ...brought(agent, step), ...(next ? { whenStuck: brought(next, step) } : {}) };
 }
 
 function placed(value: unknown): PlacedAgent[] {
@@ -149,6 +157,12 @@ export class AgentDesk {
     if (this.store.list(tenant).some(agent => agent.id !== except && agent.name.toLowerCase() === name.toLowerCase())) throw new TaskError(409, 'agent_name_taken', `There is already an agent called ${name}.`);
   }
 
+  private next(tenant: string, value: unknown, self = ''): string {
+    if (value === undefined || value === null || value === '') return '';
+    if (value === self) return invalid('An agent cannot take over from itself. Choose another one, or let it ask you.');
+    return this.store.list(tenant).some(({ id }) => id === value) ? String(value) : invalid('Choose from the list which agent goes on when this one gets stuck.');
+  }
+
   /** The name of an agent, or undefined when it is gone or the person may not read it. */
   nameFor(user: User, id: string): string | undefined {
     const agent = this.store.agent(id);
@@ -176,21 +190,21 @@ export class AgentDesk {
     const tenant = input.tenant === undefined || input.tenant === null || input.tenant === '' ? defaultTenant : String(input.tenant);
     if (!validTenancyId(tenant) || !this.reach.reachedTenants(user).includes(tenant)) return invalid('Choose a Tenant from the list.');
     this.confirmEditor(user, tenant);
-    const name = agentTitle(input.name), chosen = settings(input), at = this.now();
+    const name = agentTitle(input.name), chosen = settings(input), whenStuck = this.next(tenant, input.whenStuck), at = this.now();
     this.freeName(tenant, name);
     if (this.store.list(tenant).length >= agentLimits.perTenant) throw new TaskError(409, 'agents_full', `There are at most ${agentLimits.perTenant} agents. Remove one first.`);
-    return this.store.create({ ...chosen, tenant, name, createdAt: at, createdBy: user.name, updatedAt: at, updatedBy: user.name });
+    return this.store.create({ ...chosen, whenStuck, tenant, name, createdAt: at, createdBy: user.name, updatedAt: at, updatedBy: user.name });
   }
 
-  /** Changes what the input names. Other settings make a new version; another name does not. `updatedAt`, when sent, must be the one the person read, so nobody overwrites a colleague unseen. */
+  /** Changes what the input names. Other settings make a new version; another name, or another agent that goes on, does not. `updatedAt`, when sent, must be the one the person read, so nobody overwrites a colleague unseen. */
   change(user: User, id: string, input: Record<string, unknown>): Agent {
     const agent = this.editable(user, id);
     if (input.updatedAt !== undefined && input.updatedAt !== agent.updatedAt) throw new TaskError(409, 'agent_changed', `${agent.updatedBy} changed this agent while you were editing. Reload it, then make your change again.`);
     const name = input.name === undefined ? agent.name : agentTitle(input.name);
     if (name !== agent.name) this.freeName(agent.tenant, name, id);
-    const chosen = settings(input, agent), same = sameSettings(chosen, agent);
-    if (same && name === agent.name) return agent;
-    const changed: Agent = { ...agent, ...chosen, name, version: same ? agent.version : agent.version + 1, updatedAt: this.now(), updatedBy: user.name };
+    const chosen = settings(input, agent), same = sameSettings(chosen, agent), whenStuck = input.whenStuck === undefined ? agent.whenStuck : this.next(agent.tenant, input.whenStuck, id);
+    if (same && name === agent.name && whenStuck === agent.whenStuck) return agent;
+    const changed: Agent = { ...agent, ...chosen, whenStuck, name, version: same ? agent.version : agent.version + 1, updatedAt: this.now(), updatedBy: user.name };
     this.store.save(changed);
     return changed;
   }
@@ -223,7 +237,7 @@ export class AgentDesk {
       if (agent.version !== version) throw new TaskError(409, 'agent_changed', `${agent.name} changed since you opened this. Check the agents on the steps, then start again.`);
       const reason = unfitFor(agent, step);
       if (reason) throw new TaskError(409, 'agent_unfit', `${agent.name} cannot do the step ${step.name}. ${reason}`);
-      return roleChoice(agent, step);
+      return roleChoice(agent, step, this.store.list(agent.tenant));
     });
   }
 }
