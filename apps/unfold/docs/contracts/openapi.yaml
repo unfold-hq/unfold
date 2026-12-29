@@ -3411,6 +3411,42 @@ paths:
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/agent-placements/lines:
+    put:
+      tags: [Tasks]
+      operationId: chooseAgentsByLabel
+      summary: 'Choose other agents for the tickets with a label'
+      description: 'Replaces the lines of a Team, for every project of the Tenant without `project`, or for one. The first line whose label a ticket carries decides who does the steps it names; the other steps keep who stands on them. The lines of a project go before those of every project. Then brings the Lists along, which are the only work with labels. A browser session only.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [team, lines]
+              properties:
+                tenant: { type: string, description: 'The Tenant it holds for, and the one of the project; the default Tenant when left out.' }
+                project: { type: string, description: 'The id of a Client Project, or empty for every project.' }
+                team: { type: string }
+                lines: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/AgentLabelLine' }, description: 'In the order they are tried, each label once.' }
+      responses:
+        '200':
+          description: '`{tenants, lists}` after the change'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentPlacements' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/agent-placements/lists:
     post:
       tags: [Tasks]
@@ -12753,6 +12789,12 @@ components:
         unjudged: { type: integer, description: 'How many it did on a step that reads the task before anything is built. Nobody judges that step, so tasks is 0 there, and seconds and costUsd are about these.' }
         seconds: { type: [integer, 'null'], description: 'What a judged task typically took on this step, repairs included.' }
         costUsd: { type: [number, 'null'], description: 'What a judged task typically cost on this step, repairs included; null while no cost is settled.' }
+    AgentLabelLine:
+      type: object
+      required: [label, agents]
+      properties:
+        label: { type: string, minLength: 1, maxLength: 200, description: 'As it is in the tracker. Capitals do not matter. A label that starts with `repo/` chooses the repository and cannot be used here.' }
+        agents: { type: object, minProperties: 1, additionalProperties: { type: string }, description: 'The id of the agent by step. A step that is not named keeps who stands on it.' }
     AgentPlacements:
       type: object
       required: [tenants, lists]
@@ -12761,7 +12803,7 @@ components:
           type: array
           items:
             type: object
-            required: [tenant, mayEdit, placements, projects]
+            required: [tenant, mayEdit, placements, lines, projects]
             properties:
               tenant: { type: string }
               mayEdit: { type: boolean }
@@ -12775,6 +12817,16 @@ components:
                     team: { type: string }
                     role: { type: string }
                     agent: { type: string, description: 'Empty when the project leaves the step to its Team.' }
+              lines:
+                type: array
+                description: 'Other agents for the tickets with a label, by project and Team.'
+                items:
+                  type: object
+                  required: [project, team, lines]
+                  properties:
+                    project: { type: string, description: 'Empty for every project.' }
+                    team: { type: string }
+                    lines: { type: array, items: { $ref: '#/components/schemas/AgentLabelLine' }, description: 'In the order they are tried.' }
               projects:
                 type: array
                 items:
@@ -12806,7 +12858,7 @@ components:
     AgentStep:
       type: object
       description: 'One Role in the plan of a Team, as a step an agent can do.'
-      required: [team, role, name, round, writes, maxBudgetUsd, harness, model, harnesses, models, skills, tools, handOver]
+      required: [team, role, name, round, writes, maxBudgetUsd, harness, model, harnesses, models, skills, tools, handOver, byLabel]
       properties:
         team: { type: string }
         role: { type: string, example: builder }
@@ -12821,6 +12873,7 @@ components:
         skills: { type: [array, 'null'], items: { $ref: '#/components/schemas/AgentOffer' }, description: 'Null where the installation has none.' }
         tools: { type: [array, 'null'], items: { $ref: '#/components/schemas/AgentOffer' }, description: 'Null where the installation has none.' }
         handOver: { type: boolean, description: 'Whether another agent can go on when one gets stuck on the step. False for an older Ploeg.' }
+        byLabel: { type: boolean, description: 'Whether tickets with a label can get another agent on the step. False for an older Ploeg.' }
     ClientProject:
       type: object
       description: 'A grouping inside one Client, or inside the Tenant''s own work when it has no Client (system ADR-0048), with what the work started from it gets.'

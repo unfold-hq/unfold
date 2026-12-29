@@ -455,6 +455,7 @@ const rows: Record<ErrorArea, readonly Row[]> = {
   ],
   'Agents': [
     ['agent_invalid', [400], 'A field of the agent, or of the agents on the steps, is missing, holds a value Unfold does not accept, or goes over a limit.', fixInput],
+    ['line_invalid', [400], 'What other agents do for tickets with a label misses a label or an agent, names a label twice, or goes over a limit.', fixInput],
     ['agent_not_found', [404], 'There is no such agent, or it is outside what your account may see, or it may not work in the chosen repository.', 'Reload Agents to see the agents there are.'],
     ['agent_name_taken', [409], 'There is already an agent with this name.', 'Choose another name, or use the agent that is there.'],
     ['agent_changed', [409], 'A colleague changed the agent after you opened it, so Unfold did not go ahead with what you no longer saw.', 'Reload the agent, read what changed, then do it again.'],

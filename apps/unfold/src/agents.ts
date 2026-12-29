@@ -15,8 +15,8 @@ export const { stepName, unfitFor, goesOnAfter } = rules;
 /** The most a person can give an agent. Ploeg takes no more than this for one Role (Ploeg ADR-0218). */
 export const agentLimits = { perTenant: 100, name: 80, instructions: 4000, offers: 50, leastUsd: 0.1, mostUsd: 10_000, leastMinutes: 5, mostMinutes: 1440 } as const;
 
-/** One step of a Team's work and what an agent can be there. `harness` and `model` are what the step works with when nobody puts an agent on it. `skills` and `tools` are null where the installation has none. `handOver` says whether another agent can go on when one gets stuck there. */
-export type AgentStep = { team: string; role: string; name: string; round: number; writes: boolean; maxBudgetUsd: number | null; harness: string; model: string; harnesses: { key: string; name: string }[]; models: string[]; skills: RoleOffer[] | null; tools: RoleOffer[] | null; handOver: boolean };
+/** One step of a Team's work and what an agent can be there. `harness` and `model` are what the step works with when nobody puts an agent on it. `skills` and `tools` are null where the installation has none. `handOver` says whether another agent can go on when one gets stuck there, and `byLabel` whether tickets with a label can get another agent there. */
+export type AgentStep = { team: string; role: string; name: string; round: number; writes: boolean; maxBudgetUsd: number | null; harness: string; model: string; harnesses: { key: string; name: string }[]; models: string[]; skills: RoleOffer[] | null; tools: RoleOffer[] | null; handOver: boolean; byLabel: boolean };
 /** The agents of one Tenant. `mayEdit` says whether the person may make and change agents there. */
 export type TenantAgents = { tenant: string; mayEdit: boolean; agents: Agent[] };
 /** What the Agents screen shows. `message` says in plain words why there is no step to put an agent on, or is empty. */
@@ -83,13 +83,13 @@ const sameSettings = (one: AgentSettings, other: AgentSettings) => settingNames.
 function agentTitle(value: unknown): string { return written(value, 'Name', agentLimits.name).replace(/\s+/g, ' ') || invalid('Give the agent a name.'); }
 
 /** The steps of a Team in the order they happen, or none for a Ploeg that takes no agent on a step (Ploeg ADR-0218). A harness Ploeg calls unqualified is left out, except where the step already works with it. */
-export function agentSteps(team: Pick<PloegTeam, 'id' | 'roles' | 'roleChoices' | 'handOver'>): AgentStep[] {
+export function agentSteps(team: Pick<PloegTeam, 'id' | 'roles' | 'roleChoices' | 'handOver' | 'rolesByLabel'>): AgentStep[] {
   if (!team.roleChoices) return [];
   return team.roles.flatMap(role => role.round && role.skills !== undefined ? [{
     team: team.id, role: role.id, name: stepName(role.id), round: role.round, writes: role.writes ?? false, maxBudgetUsd: role.maxBudgetUsd ?? null,
     harness: role.agents?.find(agent => agent.standard)?.key ?? '', model: role.model ?? '',
     harnesses: (role.agents ?? []).filter(agent => agent.standard || agent.qualified).map(({ key }) => ({ key, name: agentName(key) })),
-    models: role.models ?? [], skills: role.skills, tools: role.tools ?? null, handOver: team.handOver ?? false,
+    models: role.models ?? [], skills: role.skills, tools: role.tools ?? null, handOver: team.handOver ?? false, byLabel: team.rolesByLabel ?? false,
   }] : []).sort((a, b) => a.round - b.round);
 }
 

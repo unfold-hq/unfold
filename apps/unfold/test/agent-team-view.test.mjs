@@ -96,6 +96,15 @@ test('the Lists say whether their tasks get these agents, and why not', () => {
   assert.match(listsNote(null), /Ploeg does not answer/);
 });
 
+test('a change is said below the part of the page it is about, with one way back', () => {
+  const steps = [step({ byLabel: true })], parts = about => page({ answer: answer({ steps }), said: 'Somebody does it.', undo: () => {}, about }).split('<section class="team-lines"');
+  const [before, after] = parts('steps');
+  assert.match(before, /<div class="team-said" role="status"><p>Somebody does it\.<\/p>.*data-action="team-undo"/);
+  assert.match(after, /<div class="team-said" role="status"><\/div>/);
+  assert.match(parts('lines')[1], /<p>Somebody does it\.<\/p>.*data-action="team-undo"/);
+  assert.doesNotMatch(parts('lines')[0], /team-undo/);
+});
+
 test('people who may only look see who does each step and no control', () => {
   const html = page({ placed: placed([on('reviewer', careful.id)], { mayEdit: false }) });
   assert.match(html, /<strong>Careful reviewer<\/strong>/);

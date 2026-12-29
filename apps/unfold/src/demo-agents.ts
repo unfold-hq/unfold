@@ -1,5 +1,6 @@
 import type { AgentResults } from './agent-results.ts';
 import type { Agent, AgentSettings, AgentStore } from './agent-store.ts';
+import type { LineStore } from './agent-lines.ts';
 import type { PlacementStore } from './agent-placements.ts';
 import type { RoleFacts } from './ploeg-role-choices.ts';
 import { defaultTenant } from './tenancy.ts';
@@ -54,8 +55,8 @@ export function demoResults(agents: Agent[]): Pick<AgentResults, 'agents' | 'pai
   return { agents: own, pairs };
 }
 
-/** Gives the demo example agents and puts the last one on the step that reviews, unless somebody made or removed one already. */
-export function seedDemoAgents(agents: AgentStore, placements: PlacementStore, at: string): void {
+/** Gives the demo example agents, puts the last one on the step that reviews and gives payments a stronger builder, unless somebody made or removed one already. */
+export function seedDemoAgents(agents: AgentStore, placements: PlacementStore, lines: LineStore, at: string): void {
   if (agents.used(defaultTenant)) return;
   const ids = new Map<string, string>();
   examples.toReversed().forEach(({ next, ...example }, before) => {
@@ -65,4 +66,5 @@ export function seedDemoAgents(agents: AgentStore, placements: PlacementStore, a
     ids.set(example.name, id);
     if (index === examples.length - 1) placements.place(defaultTenant, { project: '', team: 'delivery', role: 'reviewer', agent: id }, author, made);
   });
+  lines.save(defaultTenant, { project: '', team: 'delivery', lines: [{ label: 'payments', agents: { implementer: ids.get('Strong builder')! } }] }, author, at);
 }

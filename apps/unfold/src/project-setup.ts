@@ -7,7 +7,7 @@ import type { ClientProject, ClientProjects, WaitingList } from './integration-s
 import { connectedRepositories, type PloegWorkTarget, type RegisteredTargets } from './ploeg-connection-api.ts';
 import { PloegError, type PloegConnectionRepository, type PloegConnections, type PloegTeam } from './ploeg.ts';
 import type { ReadyProject } from './notify/project-notices.ts';
-import type { RoleChoice } from './ploeg-role-choices.ts';
+import type { ListChoices } from './ploeg-role-choices.ts';
 import type { PrepareRecord } from './readiness-prepare.ts';
 import { LinkError } from './links.ts';
 import { maintainersOnly } from './onboarding.ts';
@@ -53,11 +53,11 @@ export type SetupForge = Omit<MaintainedForge, 'usableConnections'> & {
 /** A tracker people connect from the screen, as far as a project needs it. */
 export type SetupTracker = {
   kind: string; tool(user: User): Promise<ScreenTool>; usableConnections(user: User): Promise<SetupAccount[]>;
-  bind(user: User, input: Record<string, unknown>, roles?: RoleChoice[]): Promise<{ checks: { status: string; text: string }[]; source?: { id: string } }>;
+  bind(user: User, input: Record<string, unknown>, choices?: ListChoices): Promise<{ checks: { status: string; text: string }[]; source?: { id: string } }>;
   unbind(user: User, sourceId: string): Promise<unknown>;
   listsNameAgents(user: User): Promise<boolean>;
   listsWithAgents(user: User): Promise<BoundList[]>;
-  assign(user: User, sourceId: string, roles: RoleChoice[]): Promise<void>;
+  assign(user: User, sourceId: string, choices: ListChoices): Promise<void>;
   projectLists(user: User, project: string): Promise<{ id: string; list: string; connection: string; name: string; member: string; repository: string; agent: string; versions: string[]; paused: boolean; line: ChecklistLine }[]>;
 };
 type Sources = {
@@ -73,7 +73,7 @@ export type UnfinishedProject = { project: PublicProject; mayEdit: boolean; star
 type Guide = { cap(team: PloegTeam | undefined): number | null; standing(user: User, target: string): Promise<PrepareRecord | undefined>; remembered(target: string): PrepareRecord | undefined; writes(workItemId: string): string | undefined; start(user: User, input: unknown, keys?: readonly string[]): Promise<{ prepare: PrepareRecord }> };
 type Steps = { manages(user: User): boolean; connects(user: User, keys: readonly string[]): boolean; confirmCap(user: User, input: unknown, keys?: readonly string[]): Promise<unknown> };
 type Maintainers = Pick<RepositoryMaintainers, 'standing' | 'on' | 'among' | 'withinReach'>;
-type Options = { desk: ProjectDesk; links: Sources; ploeg: Ploeg; targets: RegisteredTargets; steps: Steps; maintainers: Maintainers; guide: Guide; forges: SetupForge[]; trackers: SetupTracker[]; standing: (user: User, project: ClientProject, team: string, versions: string[]) => Promise<RoleChoice[]>; joinRepositories: () => void; now?: () => Date };
+type Options = { desk: ProjectDesk; links: Sources; ploeg: Ploeg; targets: RegisteredTargets; steps: Steps; maintainers: Maintainers; guide: Guide; forges: SetupForge[]; trackers: SetupTracker[]; standing: (user: User, project: ClientProject, team: string, versions: string[]) => Promise<ListChoices>; joinRepositories: () => void; now?: () => Date };
 
 type ChosenRepository = { key: string } | { forge: string; connection: string; repository: string };
 type ChosenGuide = { usd: number; period: string; guideUsd?: number };
@@ -519,10 +519,10 @@ export class ProjectSetup {
   async boundLists(user: User): Promise<BoundList[]> { return (await Promise.all(this.options.trackers.map(tracker => tracker.listsWithAgents(user)))).flat(); }
 
   /** Puts agents on the steps of the tasks of a List, as an administrator or a Maintainer of every repository of its project. */
-  async assignList(user: User, list: BoundList, roles: RoleChoice[]): Promise<void> {
+  async assignList(user: User, list: BoundList, choices: ListChoices): Promise<void> {
     const targets = list.project ? this.projects.project(list.project)?.targets ?? [] : [];
     const person = await this.maintaining(user, onlyThese(targets), 'Only an administrator, or a Maintainer of every repository its work goes to, changes the agents of this List.');
-    await this.options.trackers.find(tracker => tracker.kind === list.tracker)?.assign(person, list.id, roles);
+    await this.options.trackers.find(tracker => tracker.kind === list.tracker)?.assign(person, list.id, choices);
   }
 
   private async agentsReach(user: User, lists: { tracker: SetupTracker }[]): Promise<boolean> {
@@ -548,10 +548,10 @@ export class ProjectSetup {
     if (!ready(target)) return;
     await this.admitTeam(user, project.team);
     const versions = buildersOf(project).slice(1);
-    const roles = await this.options.standing(user, project, project.team, versions);
+    const choices = await this.options.standing(user, project, project.team, versions);
     for (const list of project.waiting) {
       const tracker = this.options.trackers.find(entry => entry.kind === list.tracker);
-      const answer = await tracker?.bind(user, { connection: list.connection, list: { id: list.id, name: list.name }, team: project.team, default: target, allow: others.filter(ready), agent: project.agent ?? '', versions, dryRun: false }, roles);
+      const answer = await tracker?.bind(user, { connection: list.connection, list: { id: list.id, name: list.name }, team: project.team, default: target, allow: others.filter(ready), agent: project.agent ?? '', versions, dryRun: false }, choices);
       if (!answer?.source) throw new TaskError(422, 'list_refused', answer?.checks.filter(check => check.status === 'problem').map(check => check.text).filter(Boolean).join(' ') || `${list.name} could not be linked.`);
       this.options.links.placeSource(user, answer.source.id, project);
       const current = this.projects.project(id)!;

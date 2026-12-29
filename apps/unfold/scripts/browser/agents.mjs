@@ -49,7 +49,7 @@ export async function run({ app, page, assert, screenshot }) {
   await page.waitForFunction(() => document.querySelector('#agent-name')?.value === 'Try builder copy');
 
   await page.getByRole('navigation', { name: 'Agents', exact: true }).getByRole('link', { name: 'Team' }).click();
-  const seat = role => page.locator(`[data-seat="${role}"]`), said = page.locator('.team-said');
+  const seat = role => page.locator(`[data-seat="${role}"]`), said = page.locator('.team-said').first();
   await seat('reviewer').getByText('In every project, unless a project has its own').waitFor();
   await page.locator('.team-agent', { hasText: 'Try builder' }).click();
   await seat('implementer').getByRole('button', { name: 'Put Try builder here' }).click();
@@ -78,6 +78,28 @@ export async function run({ app, page, assert, screenshot }) {
   await seat('implementer').getByText('Try builder', { exact: true }).first().waitFor({ state: 'attached' });
   await page.getByLabel('Fill it in for me').selectOption({ label: 'Cheapest' });
   await said.getByText('Build and Review stay as they are: no agent has 5 judged tasks with a known cost there yet.').waitFor();
+
+  const line = index => page.locator('.team-line').nth(index), saidOfLines = page.locator('.team-lines .team-said');
+  assert.deepEqual([await line(0).getByLabel('Label').inputValue(), await line(0).getByLabel('Build', { exact: true }).locator('option:checked').textContent()], ['payments', 'Strong builder']);
+  await page.getByRole('button', { name: 'Add a line' }).click();
+  assert.equal(await focused(), 'line-1-label', 'a new line does not take the keyboard');
+  await page.keyboard.type('text');
+  await page.keyboard.press('Tab');
+  assert.equal(await focused(), 'line-1-implementer', 'the keyboard does not go on to who builds');
+  await line(1).getByLabel('Build', { exact: true }).selectOption({ label: 'House builder' });
+  await saidOfLines.getByText('Tickets with the label text: House builder does Build, from the next one.').waitFor();
+  await page.waitForFunction(() => document.activeElement?.id === 'line-1-implementer');
+  await line(1).getByRole('button', { name: 'Try the line for text earlier' }).click();
+  await saidOfLines.getByText('The line for text is tried earlier, from the next ticket.').waitFor();
+  assert.equal(await line(0).getByLabel('Label').inputValue(), 'text');
+  await saidOfLines.getByRole('button', { name: 'Undo' }).click();
+  await saidOfLines.getByText('The lines are as they were, from the next ticket.').waitFor();
+  await line(1).getByLabel('Label').fill('Payments');
+  await page.keyboard.press('Tab');
+  await page.locator('#toast').getByText('There is a line for Payments already.').waitFor();
+  assert.equal(await line(1).getByLabel('Label').inputValue(), 'text', 'a refused label stays on the screen');
+  assert.ok(await noSidewaysScroll(), 'the lines widen the page at 1440px');
+  await screenshot('agents-lines');
 
   await page.goto(`${origin}/#agents/results`);
   const square = name => page.locator('button.result').filter({ hasText: name });
@@ -129,6 +151,7 @@ export async function run({ app, page, assert, screenshot }) {
   await page.goto(`${origin}/#agents/team`);
   await seat('implementer').getByText('In every project, unless a project has its own').waitFor();
   assert.ok(await noSidewaysScroll(), 'the Team page widens at 390px');
+  await line(1).getByRole('button', { name: 'Remove the line for text' }).scrollIntoViewIfNeeded();
   await screenshot('agents-team-phone');
   await page.goto(`${origin}/#agents/results`);
   await page.getByRole('button', { name: 'Your agents' }).click();
@@ -154,5 +177,6 @@ export async function run({ app, page, assert, screenshot }) {
   await agents.getByRole('link', { name: /Try builder/ }).waitFor({ state: 'detached' });
   await page.goto(`${origin}/#agents/team`);
   await seat('implementer').getByText('Nobody chose an agent for this step').waitFor();
+  assert.equal(await page.locator('.team-line').count(), 2, 'removing one agent takes the lines of another away');
   await page.setViewportSize({ width: 1440, height: 1040 });
 }
