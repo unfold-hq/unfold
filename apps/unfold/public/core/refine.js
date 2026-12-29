@@ -2,7 +2,7 @@ import { answerChoices, goesBy } from './refine-question.js';
 import { readerChoice, readerFor, readerMissing, tookText } from './refine-compare.js';
 import { ticketButton, ticketFlag } from './refine-tickets.js';
 import { ownIdea, spoken, storyMarkdown, wordsOf } from './refine-text.js';
-import { askedByAnswer, asideOf, corePoints, gaps, putBack, quotePlace, shownByPrototype, standingClashes, titled, unplaced, withoutWork } from './refine-scope.js';
+import { askedByAnswer, asideOf, calledShort, corePoints, gaps, putBack, quotePlace, shortName, shownByPrototype, standingClashes, titled, unplaced, withoutWork } from './refine-scope.js';
 import { escape } from './dom.js';
 import { icon } from './icons.js';
 import { count as number, dateTime, listed, plural } from './format.js';
@@ -259,8 +259,9 @@ function clashNote({ refinement, mayEdit, reads }) {
   const clashes = standingClashes(refinement);
   if (!clashes.length) return '';
   const lang = `lang="${escape(refinement.language)}"`;
-  const titleOf = id => refinement.stories.find(story => story.id === id).title;
-  const shown = clash => `<li><h4>${clashTitles[clash.kind]}</h4><dl ${lang} data-private>${clash.stories.map(({ id, words }) => `<div><dt>${escape(titleOf(id))}</dt>${words === titleOf(id) ? '' : `<dd>${escape(words)}</dd>`}</div>`).join('')}</dl><p ${lang} data-private>${escape(clash.because)}</p><p><strong>Proposal for <span ${lang} data-private>“${escape(titleOf(clash.change))}”</span></strong> <span ${lang} data-private>${escape(clash.proposal)}</span></p>${mayEdit ? `<div class="refine-story-actions">${reads ? button({ label: 'Change it like this', size: 'sm', icon: 'spark', action: 'refine-clash-change', data: { id: clash.id } }) : ''}${button({ label: 'Leave both as they are', size: 'sm', variant: 'ghost', action: 'refine-clash-leave', data: { id: clash.id } })}</div>` : ''}</li>`;
+  const { stories } = refinement;
+  const titleOf = id => stories.find(story => story.id === id).title;
+  const shown = clash => `<li><h4>${clashTitles[clash.kind]}</h4><dl ${lang} data-private>${clash.stories.map(({ id, words }) => `<div><dt>${escape(titleOf(id))}</dt>${words === titleOf(id) ? '' : `<dd>${escape(words)}</dd>`}</div>`).join('')}</dl><p ${lang} data-private>${escape(calledShort(clash.because, stories))}</p><p><strong>Proposal for <span ${lang} data-private>“${escape(shortName(titleOf(clash.change), stories))}”</span></strong> <span ${lang} data-private>${escape(calledShort(clash.proposal, stories))}</span></p>${mayEdit ? `<div class="refine-story-actions">${reads ? button({ label: 'Change it like this', size: 'sm', icon: 'spark', action: 'refine-clash-change', data: { id: clash.id } }) : ''}${button({ label: 'Leave both as they are', size: 'sm', variant: 'ghost', action: 'refine-clash-leave', data: { id: clash.id } })}</div>` : ''}</li>`;
   return callout({ tone: 'attention', title: `${plural(clashes.length, 'pair')} of stories ${clashes.length === 1 ? 'does' : 'do'} not go together`, body: `<ul class="refine-clashes">${clashes.map(shown).join('')}</ul>` });
 }
 
