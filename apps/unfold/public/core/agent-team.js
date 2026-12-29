@@ -2,6 +2,7 @@ import { escape } from './dom.js';
 import { button, callout, demoNote, emptyState, segmented, skeleton } from './ui.js';
 import { listed } from './format.js';
 import { stepName, unfitFor } from './agent-steps.js';
+import { standingScore } from './agent-scores.js';
 import { agentPair } from './harnesses.js';
 import { sameModel } from './start-steps.js';
 
@@ -10,7 +11,7 @@ import { sameModel } from './start-steps.js';
  * @typedef {{ tenant: string, project: string, team: string }} Place Where the person looks: `project` is '' for every project.
  */
 
-const pages = [['agents', '#agents', 'Agents'], ['agent-team', '#agents/team', 'Team']];
+const pages = [['agents', '#agents', 'Agents'], ['agent-team', '#agents/team', 'Team'], ['agent-results', '#agents/results', 'Results']];
 
 /** The pages of Agents, above each of them. */
 export const agentPages = current => `<nav class="app-subnav" aria-label="Agents"><ul class="app-subnav-sections">${pages.map(([id, href, label]) => `<li><a href="${href}"${id === current ? ' aria-current="page"' : ''}>${label}</a></li>`).join('')}</ul></nav>`;
@@ -37,7 +38,8 @@ export function seatsOf(answer, { tenant, project, team }) {
   });
 }
 
-const works = ({ step, agent, why }) => ({ harness: agent && !why ? agent.harness : step.harness, model: agent && !why && agent.model || step.model });
+/** The harness and the model a step works with. */
+export const works = ({ step, agent, why }) => ({ harness: agent && !why ? agent.harness : step.harness, model: agent && !why && agent.model || step.model });
 const seatId = role => `seat-${role.replaceAll(/[^A-Za-z0-9-]/g, '-')}`;
 const teamsOwn = 'As the Team has it';
 
@@ -64,13 +66,13 @@ function put({ step, agent }, picked, busy) {
   return why ? `<p class="meta">${escape(`${picked.name} cannot do this. ${why}`)}</p>` : button({ label: `Put ${picked.name} here`, size: 'sm', action: 'team-put', data: { role: step.role }, disabled: busy });
 }
 
-function seatCard(seat, { agents, picked, project, mayEdit, busy }) {
+function seatCard(seat, { agents, picked, project, mayEdit, busy, results }) {
   const { step, agent, shared, why, own, above } = seat, id = seatId(step.role);
   const head = `<h2 class="team-seat-name">${escape(step.name)}</h2><p class="meta">${step.writes ? 'Changes code' : 'Only reads'}</p>`;
   if (shared) return `<li class="team-seat">${head}<p class="team-seat-shared">Every harness of ${escape(project.name)} builds each task, and you choose the best one. So nobody else stands on this step.</p><a href="#projects/${escape(project.id)}">See the project</a></li>`;
   const who = mayEdit ? `<label class="sr-only" for="${id}">Who does ${escape(step.name)}</label><select id="${id}" data-team-seat="${escape(step.role)}"${busy ? ' disabled' : ''}>${choices(seat, agents, project)}</select>` : `<strong>${escape(agent?.name ?? teamsOwn)}</strong>`;
   const reset = mayEdit && project && own !== undefined ? button({ label: above ? 'Use what every project has' : 'Use no agent of its own', size: 'sm', variant: 'ghost', action: 'team-reset', data: { role: step.role }, disabled: busy }) : '';
-  return `<li class="team-seat"${mayEdit ? ` data-seat="${escape(step.role)}"` : ''}>${head}<div class="team-seat-who">${who}${agentPair(works(seat))}</div>${
+  return `<li class="team-seat"${mayEdit ? ` data-seat="${escape(step.role)}"` : ''}>${head}<div class="team-seat-who">${who}${agentPair(works(seat))}</div>${standingScore(results, why ? null : agent, works(seat), step.role)}${
     why ? `<p class="team-seat-why" role="note">${escape(`${why} Until you choose another agent, the step works as the Team has it.`)}</p>` : ''}${put(seat, mayEdit ? picked : null, busy)}<div class="team-seat-from"><p class="meta">${escape(origin(seat, project))}</p>${reset}</div></li>`;
 }
 
@@ -82,13 +84,22 @@ function bank({ agents, picked, mayEdit }) {
   return `<section class="team-agents" aria-labelledby="team-bank"><h2 class="team-bank-name" id="team-bank">Your agents</h2><p class="meta">Drag one to a step, or press it and choose the step.</p><ul class="team-bank">${agents.map(agent => bankCard(agent, picked)).join('')}</ul></section>`;
 }
 
-const field = (id, label, options) => `<label class="team-place-field" for="${id}"><span>${label}</span><select id="${id}" data-team-place="${id}">${options.map(([value, text, selected]) => `<option value="${escape(value)}"${selected ? ' selected' : ''}>${escape(text)}</option>`).join('')}</select></label>`;
-
-function placeBar({ tenants, tenant, project, teams, team }) {
+/**
+ * Where a page looks: every project or one, and the Tenant and the Team when there is more than one. `page` is its
+ * address after `agents/`, and starts the ids and the `data-<page>-place` of its lists.
+ */
+export function placeBar({ tenants, tenant, project, teams, team }, page) {
   const { projects } = tenant;
-  const levels = projects.length ? segmented({ label: 'Settings for', items: [{ id: 'every', label: 'Every project', href: '#agents/team', selected: !project }, { id: 'one', label: 'One project', href: `#agents/team/${(project ?? projects[0]).id}`, selected: Boolean(project) }] }) : '';
-  return `<div class="team-place">${levels}${tenants.length > 1 ? field('team-tenant', 'Tenant', tenants.map(entry => [entry.tenant, entry.tenant, entry === tenant])) : ''}${
-    project ? field('team-project', 'Project', projects.map(entry => [entry.id, entry.name, entry === project])) : ''}${teams.length > 1 ? field('team-team', 'Team', teams.map(id => [id, id, id === team])) : ''}</div>`;
+  const field = (name, label, options) => options.length ? `<label class="team-place-field" for="${page}-${name}"><span>${label}</span><select id="${page}-${name}" data-${page}-place="${name}">${options.map(([value, text, selected]) => `<option value="${escape(value)}"${selected ? ' selected' : ''}>${escape(text)}</option>`).join('')}</select></label>` : '';
+  const levels = projects.length ? segmented({ label: 'Where', items: [{ id: 'every', label: 'Every project', href: `#agents/${page}`, selected: !project }, { id: 'one', label: 'One project', href: `#agents/${page}/${(project ?? projects[0]).id}`, selected: Boolean(project) }] }) : '';
+  return `<div class="team-place">${levels}${field('tenant', 'Tenant', tenants.length > 1 ? tenants.map(entry => [entry.tenant, entry.tenant, entry === tenant]) : [])}${
+    field('project', 'Project', project ? projects.map(entry => [entry.id, entry.name, entry === project]) : [])}${field('team', 'Team', teams.length > 1 ? teams.map(id => [id, id, id === team]) : [])}</div>`;
+}
+
+/** The place a list of `placeBar` leads to: the address of a project, or what `place` becomes. */
+export function placeAfter(place, name, value, page) {
+  if (name === 'project') return { address: `agents/${page}/${value}`, place };
+  return { address: name === 'tenant' && place.project ? `agents/${page}` : '', place: { ...place, [name]: value } };
 }
 
 /** Whether the tasks of the Lists get the agents that stand here, with a way on for the ones that do not. */
@@ -114,18 +125,18 @@ export const teamTitle = project => project ? `Team for ${project.name}` : 'Team
 
 /**
  * The Team screen: who does each step of the work when nobody chooses for one task. `model` is `{ answer, placed,
- * error, place, picked, said, undo, busy }`, with `answer` as `GET /api/agents` gives it and `placed` as
- * `GET /api/agent-placements` does.
+ * results, error, place, picked, said, undo, busy }`, with `answer` as `GET /api/agents` gives it, `placed` as
+ * `GET /api/agent-placements` does and `results` as `GET /api/agent-results` does, or null while they are not read.
  */
-export function teamPage({ answer, placed, error, place, picked: pickedId, said, undo, busy }) {
+export function teamPage({ answer, placed, results, error, place, picked: pickedId, said, undo, busy }) {
   if (error) return emptyState({ icon: 'alert', tone: 'danger', title: 'Could not read who does each step', body: `<p>${escape(error)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', action: 'team-reload' }) });
   if (!answer || !placed) return skeleton({ rows: 4 });
   const at = placeOf(answer, placed, place), { tenant, project } = at;
   if (place.project && !project) return emptyState({ icon: 'folder', title: 'This project is gone', body: '<p>Its agents went with it.</p>', actions: button({ label: 'Every project', href: '#agents/team' }) });
   if (answer.message || !at.team) return callout({ tone: 'attention', title: 'No step can take an agent yet', body: `<p>${escape(answer.message || 'You are in no Team with steps.')}</p>` });
   const agents = answer.tenants.find(entry => entry.tenant === tenant.tenant)?.agents ?? [], picked = agents.find(agent => agent.id === pickedId) ?? null;
-  const seats = seatsOf(answer, at), context = { agents, picked, project, mayEdit: tenant.mayEdit, busy }, warning = modelNote(seats, at);
-  return `<div class="team">${answer.demo ? demoNote('Example agents and steps · no agent runs and no model is called') : ''}${placeBar({ tenants: placed.tenants, ...at })}${bank(context)}
+  const seats = seatsOf(answer, at), context = { agents, picked, project, mayEdit: tenant.mayEdit, busy, results }, warning = modelNote(seats, at);
+  return `<div class="team">${answer.demo ? demoNote('Example agents, steps and numbers · no agent runs and no model is called') : ''}${placeBar({ tenants: placed.tenants, ...at }, 'team')}${bank(context)}
     <ol class="team-seats" aria-label="Steps of ${escape(at.team)}">${seats.map(seat => seatCard(seat, context)).join('')}</ol>
     <div class="team-said" role="status">${said ? `<p>${escape(said)}</p>${undo ? button({ label: 'Undo', size: 'sm', variant: 'ghost', action: 'team-undo', disabled: busy }) : ''}` : ''}</div>
     ${warning ? `<p class="team-warning">${escape(warning)}</p>` : ''}${listsNote(placed.lists, { project, busy })}

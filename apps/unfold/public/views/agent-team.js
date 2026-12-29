@@ -1,11 +1,12 @@
 import { state, onForget, disconnect } from '../core/state.js';
 import { api } from '../core/api.js';
 import { renderHtml, notify } from '../core/dom.js';
-import { agentPages, fitsSeat, placedWords, placeOf, seatsOf, teamPage, teamTitle } from '../core/agent-team.js';
+import { agentPages, fitsSeat, placeAfter, placedWords, placeOf, seatsOf, teamPage, teamTitle } from '../core/agent-team.js';
+import { resultsPath } from '../core/agent-scores.js';
 import { dragCards } from '../core/dragging.js';
 import { shell } from '../shell.js';
 
-const empty = () => ({ answer: null, placed: null, error: '', place: { tenant: '', project: '', team: '' }, picked: '', said: '', undo: null, busy: false, read: 0 });
+const empty = () => ({ answer: null, placed: null, results: null, error: '', place: { tenant: '', project: '', team: '' }, picked: '', said: '', undo: null, busy: false, read: 0 });
 const view = empty();
 onForget(() => Object.assign(view, empty(), { read: view.read + 1 }));
 
@@ -31,12 +32,23 @@ async function loadTeam() {
   if (read === view.read && state.view === 'agent-team') renderTeam();
 }
 
+/** Adds how each step goes to what is on the screen. The page works without it, so a failure stays silent. */
+async function loadScores() {
+  const at = here();
+  if (!at?.team) return;
+  const path = resultsPath(at), results = await api(path).catch(() => null);
+  if (state.view !== 'agent-team' || resultsPath(here()) !== path) return;
+  view.results = results;
+  renderTeam();
+}
+
 async function enterTeam({ project = '' } = {}) {
   disconnect();
   Object.assign(state, { session: null, view: 'agent-team' });
-  if (project !== view.place.project) Object.assign(view, { said: '', undo: null, place: { ...view.place, project, team: '' } });
+  if (project !== view.place.project) Object.assign(view, { results: null, said: '', undo: null, place: { ...view.place, project, team: '' } });
   renderTeam();
   await loadTeam();
+  await loadScores();
 }
 
 async function change(send, done) {
@@ -61,9 +73,9 @@ const choose = field => void place(field.dataset.teamSeat, field.value in chosen
 const pick = ({ dataset }) => { view.picked = view.picked === dataset.id ? '' : dataset.id; renderTeam(); };
 
 function goTo(field) {
-  if (field.id === 'team-project') { location.hash = `agents/team/${field.value}`; return; }
-  Object.assign(view, { said: '', undo: null, picked: '', place: { ...view.place, [field.id === 'team-tenant' ? 'tenant' : 'team']: field.value } });
-  if (field.id === 'team-tenant' && view.place.project) location.hash = 'agents/team'; else renderTeam();
+  const { address, place } = placeAfter(view.place, field.dataset.teamPlace, field.value, 'team');
+  Object.assign(view, { results: null, said: '', undo: null, picked: '', place });
+  if (address) location.hash = address; else { renderTeam(); void loadScores(); }
 }
 
 dragCards({

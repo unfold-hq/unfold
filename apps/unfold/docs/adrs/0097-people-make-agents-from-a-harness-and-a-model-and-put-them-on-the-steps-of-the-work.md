@@ -74,5 +74,5 @@ Chosen option: **an agent is something people make and keep in Unfold, and put o
 ## More Information
 
 * 2026-12-29: the owner approved the concept with agents, steps and results, and asked to build it. This record waits for the owner's acceptance.
-* Built: agents with their versions, the screen that makes them, the choice for each step of a start, the names of the chosen agents on the page of a task, and agents that stand on the steps of a project or of every project, with their screen. To follow: results for each agent and for each pair of harness and model.
+* Built: agents with their versions, the screen that makes them, the choice for each step of a start, the names of the chosen agents on the page of a task, and agents that stand on the steps of a project or of every project, with their screen. [ADR 0098](0098-results-say-how-often-an-agent-was-right-the-first-time.md) says how the results of each agent, and of each harness with a model, are measured.
 * Re-evaluate when an agent has to hand over to another when it gets stuck, or when people want an agent to use something its step does not have.

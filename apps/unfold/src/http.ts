@@ -110,8 +110,9 @@ import { StartPermissionDesk, StartPermissions, startPermissionRoute } from './s
 import { PreparedStartDesk, PreparedStarts, preparedStartRoute } from './prepared-starts.ts';
 import { ListWork } from './list-work.ts';
 import { AgentStore } from './agent-store.ts';
-import { demoModels } from './demo-agents.ts';
+import { demoModels, demoResults } from './demo-agents.ts';
 import { AgentDesk, agentsRoute, isAgentRoute } from './agents.ts';
+import { isResultsRoute, readAgentResults } from './agent-results.ts';
 import { isPlacementRoute, PlacementDesk, placementsRoute, PlacementStore } from './agent-placements.ts';
 import { ProjectDesk, clientProjectRoute, isClientProjectRoute, projectText } from './client-projects.ts';
 import { BoardDesk, boardRoute, isBoardRoute } from './refinement/board.ts';
@@ -1210,6 +1211,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           if (answer.location) res.setHeader('Location', answer.location);
           return json(res, answer.status, sanitize(answer.body));
         }
+        if (method === 'GET' && isResultsRoute(path)) return json(res, 200, sanitize(await readAgentResults({ ploeg, reach: agentReach, projects: trackerConnections.projects, tenants, demo: () => demoResults(agentStore.list(defaultTenant)) }, user, url.searchParams)));
         if (isPlacementRoute(path)) {
           const answer = await placementsRoute(placementDesk, { method, path, user, body: () => body(req) });
           return json(res, answer.status, sanitize(answer.body));

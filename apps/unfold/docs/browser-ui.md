@@ -66,6 +66,7 @@ A hash is `#<path>?<query>`. [`route.js`](../public/core/route.js) splits it wit
 | `projects`, `projects/<id>` | [`projects`](../public/views/projects.js) | |
 | `agents`, `agents/new`, `agents/<id>` | [`agents`](../public/views/agents.js) | An agent that is not saved yet stays until the person saves it, undoes it or signs out |
 | `agents/team`, `agents/team/<project>` | [`agent-team`](../public/views/agent-team.js) | A choice is saved at once; **Undo** puts back who stood there |
+| `agents/results`, `agents/results/<project>` | [`agent-results`](../public/views/agent-results.js) | Which table, figure and square is shown stays while the page is open |
 | `projects/new`, `projects/<id>/code`, `projects/<id>/tasks` | [`new-project`](../public/views/new-project.js) | What is chosen so far stays in the browser tab, also while the person connects a forge or tracker |
 | `proposed` | [`proposed`](../public/views/proposed.js) | `id` scrolls to that proposal and focuses it |
 | `take-on` | [`take-on`](../public/views/take-on.js) | — |
@@ -256,7 +257,18 @@ Agents ([`core/agent-bench.js`](../public/core/agent-bench.js), [`views/agents.j
 * **Lists.** Tasks of the project's Lists get the same agents. When a List could not follow, the page names it, says why and offers **Give them these agents** to somebody who may.
 * **Warnings.** Build and Review on one model gets a sentence that another model can see what the builder misses. In a project that several harnesses build, nobody stands on the step that changes code.
 
-**Start work** opens with the agents that stand on the steps, and a person can put another on a step for that one task. The status panel of the Work Item then names the agent of each step under **Chosen for the steps**. In the demo the agents, models and skills are examples, and none of them runs.
+Under each step stands how it goes with who does it now, once enough tasks were judged: by the agent's own tasks, or by those of its harness and model while the agent has too few.
+
+**Results** ([`core/agent-results.js`](../public/core/agent-results.js), [`views/agent-results.js`](../public/views/agent-results.js)) says how the work went on each step, for every project or one ([ADR 0098](adrs/0098-results-say-how-often-an-agent-was-right-the-first-time.md)).
+
+* **Two tables.** **Your agents** has an agent on each row and a step in each column. **Harness and model** has, for one step, a harness on each row and a model in each column, whoever chose them, so people see both apart.
+* **Three figures.** **Right first time**, **Time** and **Cost** choose what the squares show. The best square has a mark (**Best**, **Fastest**, **Cheapest**) when there is something to compare it with, and **In use** marks who does the step now.
+* **No figure without enough work.** Under five judged tasks a square says **Too few**. **Not tried**, **Too early** and **Cannot do this** say why there is nothing. A changed agent starts again, and its square names how the version before it did. A cost nobody settled is not shown and never counts as cheap.
+* **Do something with it.** A square opens the figures in sentences, with **Use it in every project** or **Use it in …** for an agent, and **Make an agent of these two** or **Open …** for a harness with a model.
+* **On a phone** each agent or harness is a block with its steps or models below each other, and the opened square stays in view above the bottom bar.
+* **An older Ploeg** does not say which agent did a Run. The page says so, and the figures per harness and model count all the same.
+
+**Start work** opens with the agents that stand on the steps, and a person can put another on a step for that one task. The status panel of the Work Item then names the agent of each step under **Chosen for the steps**. In the demo the agents, models, skills and results are examples: none of them runs, and no result has a cost.
 
 ### Settings and sign-in
 

@@ -849,6 +849,15 @@ An agent stands on a step of a Team's work, in every project of a Tenant or in o
 
 Ploeg keeps the agents of a List on its binding, so Unfold changes the bindings whenever an agent, a placement or the harnesses of a project change. It does that as the person who made the change. A List they may not change, or that Ploeg refuses, keeps the agents it had, and `text` says why; `follows` is false until somebody who may change it sends the Lists along. A Ploeg whose Lists name no agents keeps working as before. An agent whose step stopped offering its harness or model is left out, and the step stays with the Team.
 
+#### How agents do on the steps
+
+`GET /api/agent-results?team=&tenant=&project=` answers `{demo, days, fewest, truncated, namesAgents, agents, pairs}` for the work of one Team in the last `days` (30) days that the person may see: of a whole Tenant, or of the project it was started in. 400 `agent_invalid` for a Team, Tenant or project that is not theirs.
+
+* `agents` holds one entry for each version of an agent on a step, `{agent, version, role, …}`, and `pairs` one for each harness with a model, `{harness, model, role, …}`, whoever chose them.
+* Each entry has `tasks` (judged), `right` (of those, the first time), `waiting` (done, not judged yet), and `seconds` and `costUsd`: the median of what one judged task took on that step, repairs included. `costUsd` is null while no task has a settled cost.
+* A task is right the first time when the next step that gives a verdict sent nothing back. Nobody comes after the last step, so there it means that nobody asked for changes, pushed or started the work again before the merge. An agent that got stuck or failed was not right. A machine or model gateway that failed, a cancelled or yielded Run and a shadow Run do not count.
+* Under `fewest` (5) tasks an entry says too little to compare. `truncated` says that older work was left out, `namesAgents` is false while Ploeg is too old to say which agent did a Run; `agents` is empty then.
+
 #### Agents on the steps of a start
 
 `GET /api/ploeg/start-options` lists the agents the person can use as `agents: [{id, version, name, harness, model, targets}]`, for each Team its `steps`, and in `standing` who [stands on them](#agents-that-stand-on-the-steps), by Team, for work outside a project and for each project. `POST /api/ploeg/work-items` takes `steps: [{role, agent, version}]`, from a browser session only. Without `steps` the standing agents do their steps, except on a step that changes code when the person named a harness or several build the task. An empty list leaves every step to the Team. Ploeg gets the agent's harness, model, name and instructions, the skills and tools it keeps of what the step has, and its limits where they are lower than those of the step. The other steps stay with the Team. Nothing starts when one of them fails:

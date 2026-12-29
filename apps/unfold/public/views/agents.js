@@ -7,7 +7,7 @@ import { dragCards } from '../core/dragging.js';
 import { shell } from '../shell.js';
 import { confirmAction, fieldError } from './dialogs.js';
 
-const empty = () => ({ chosen: '', answer: null, error: '', drafts: new Map(), part: 'harness', said: { of: '', text: '' }, busy: false, read: 0 });
+const empty = () => ({ chosen: '', answer: null, error: '', drafts: new Map(), part: 'harness', wanted: null, said: { of: '', text: '' }, busy: false, read: 0 });
 const view = empty();
 onForget(() => Object.assign(view, empty(), { read: view.read + 1 }));
 
@@ -37,18 +37,28 @@ function renderAgents() {
   if (again) document.querySelector(again)?.focus({ preventScroll: true });
 }
 
+/** Starts a new agent from the harness and the model of a result, and keeps what the person had filled in already. */
+function startWanted() {
+  if (!view.wanted || !view.answer) return;
+  const agent = { ...view.drafts.get('new') ?? saved(null), ...view.wanted };
+  Object.assign(view, { wanted: null, part: 'skills' });
+  view.drafts.set('new', agent);
+  history.replaceState(null, '', '#agents/new');
+}
+
 async function loadAgents() {
   const read = ++view.read;
   view.error = '';
-  try { const answer = await api(address()); if (read === view.read) view.answer = answer; }
+  try { const answer = await api(address()); if (read === view.read) view.answer = answer; startWanted(); }
   catch (error) { if (error.status !== 401 && read === view.read) view.error = error.message; }
   if (read === view.read && state.view === 'agents') renderAgents();
 }
 
-async function enterAgents({ id = '' } = {}) {
+async function enterAgents({ id = '', harness = '', model = '' } = {}) {
   disconnect();
   Object.assign(state, { session: null, view: 'agents' });
-  view.chosen = id;
+  Object.assign(view, { chosen: id, wanted: harness ? { harness, model } : null });
+  startWanted();
   renderAgents();
   if (!view.answer) await loadAgents(); else void loadAgents();
 }
@@ -143,12 +153,16 @@ dragCards({
 });
 
 /**
- * Agents (`#agents`, `#agents/new` and `#agents/<id>`): where people make an agent from a harness and a model, with
+ * Agents (`#agents`, `#agents/new`, `#agents/new/<harness>/<model>` and `#agents/<id>`): where people make an agent from a harness and a model, with
  * skills, tools, instructions and limits. A change that is not saved stays until the person saves it, undoes it or signs out.
  */
 export default {
   id: 'agents',
-  match: hash => { const match = /^agents(?:\/(new|ag-[0-9a-f]{12}))?$/.exec(hash); return match ? (match[1] ? { id: match[1] } : {}) : null; },
+  match: hash => {
+    const pair = /^agents\/new\/([^/]{1,200})\/([^/]{1,400})$/.exec(hash), match = /^agents(?:\/(new|ag-[0-9a-f]{12}))?$/.exec(hash);
+    if (pair) return { id: 'new', harness: decodeURIComponent(pair[1]), model: decodeURIComponent(pair[2]) };
+    return match ? (match[1] ? { id: match[1] } : {}) : null;
+  },
   enter: enterAgents,
   render: renderAgents,
   actions: { 'agent-part': openPart, 'agent-use': control => use(control), 'agent-skills': choose('skills'), 'agent-tools': choose('tools'), 'agent-undo': undo, 'agent-copy': copy, 'agent-remove': remove, 'agents-reload': loadAgents },
