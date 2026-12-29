@@ -3,6 +3,7 @@ import { plural } from './format.js';
 import { blockersOf } from './blockers.js';
 import { budgetWaitOf } from './budget-wait.js';
 import { waitsForForge } from './connection-words.js';
+import { takenOverBy } from './hand-over.js';
 import { readBeforeBuild, verdictOf } from './early-read.js';
 import { displayState, runFailure, outcomeOf, workItemState } from './states.js';
 
@@ -31,7 +32,7 @@ function attemptRuns(detail, shift) {
 
 function sameJob(group, run) {
   const last = group?.at(-1);
-  return Boolean(last) && last.role === run.role && last.round === run.round && last.state === 'finished';
+  return Boolean(last) && last.role === run.role && last.round === run.round && last.state === 'finished' && last.outcome !== 'stuck';
 }
 
 function groupByJob(runs) {
@@ -48,6 +49,7 @@ function ending(run, detail) {
     const meta = verdictOf(run, detail);
     return { status: run.verdict === 'approve' || readBeforeBuild(run, detail) ? 'done' : 'attention', note: meta.short || meta.label };
   }
+  if (takenOverBy(run, detail.runs)) return { status: 'attention', note: 'Handed over' };
   if (run.outcome === 'stuck' || run.askedPerson) return { status: 'attention', note: outcomeOf(run).short || outcomeOf(run).label };
   if (!run.writes && run.findings === '') return { status: 'attention', note: 'No report' };
   return { status: 'done', note: '' };

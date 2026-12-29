@@ -1,7 +1,7 @@
 import { escape } from './dom.js';
 import { button, callout, demoNote, emptyState, segmented, skeleton } from './ui.js';
 import { listed } from './format.js';
-import { stepName, unfitFor } from './agent-steps.js';
+import { goesOnAfter, stepName, unfitFor } from './agent-steps.js';
 import { standingScore } from './agent-scores.js';
 import { goals } from './agent-fill.js';
 import { agentPair } from './harnesses.js';
@@ -41,6 +41,12 @@ export function seatsOf(answer, { tenant, project, team }) {
 
 /** The harness and the model a step works with. */
 export const works = ({ step, agent, why }) => ({ harness: agent && !why ? agent.harness : step.harness, model: agent && !why && agent.model || step.model });
+function afterStuck({ step, agent, why }, agents) {
+  const next = agent && !why && step.handOver ? agents.find(({ id }) => id === agent.whenStuck) : null;
+  if (!next) return '';
+  return `<p class="meta">${escape(goesOnAfter(agent, step, agents) ? `When it gets stuck, ${next.name} goes on.` : `When it gets stuck, the task waits for you: ${next.name} cannot do this step.`)}</p>`;
+}
+
 const seatId = role => `seat-${role.replaceAll(/[^A-Za-z0-9-]/g, '-')}`;
 const teamsOwn = 'As the Team has it';
 
@@ -73,7 +79,7 @@ function seatCard(seat, { agents, picked, project, mayEdit, busy, results }) {
   if (shared) return `<li class="team-seat">${head}<p class="team-seat-shared">Every harness of ${escape(project.name)} builds each task, and you choose the best one. So nobody else stands on this step.</p><a href="#projects/${escape(project.id)}">See the project</a></li>`;
   const who = mayEdit ? `<label class="sr-only" for="${id}">Who does ${escape(step.name)}</label><select id="${id}" data-team-seat="${escape(step.role)}"${busy ? ' disabled' : ''}>${choices(seat, agents, project)}</select>` : `<strong>${escape(agent?.name ?? teamsOwn)}</strong>`;
   const reset = mayEdit && project && own !== undefined ? button({ label: above ? 'Use what every project has' : 'Use no agent of its own', size: 'sm', variant: 'ghost', action: 'team-reset', data: { role: step.role }, disabled: busy }) : '';
-  return `<li class="team-seat"${mayEdit ? ` data-seat="${escape(step.role)}"` : ''}>${head}<div class="team-seat-who">${who}${agentPair(works(seat))}</div>${standingScore(results, why ? null : agent, works(seat), step.role)}${
+  return `<li class="team-seat"${mayEdit ? ` data-seat="${escape(step.role)}"` : ''}>${head}<div class="team-seat-who">${who}${agentPair(works(seat))}</div>${afterStuck(seat, agents)}${standingScore(results, why ? null : agent, works(seat), step.role)}${
     why ? `<p class="team-seat-why" role="note">${escape(`${why} Until you choose another agent, the step works as the Team has it.`)}</p>` : ''}${put(seat, mayEdit ? picked : null, busy)}<div class="team-seat-from"><p class="meta">${escape(origin(seat, project))}</p>${reset}</div></li>`;
 }
 

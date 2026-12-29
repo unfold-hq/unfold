@@ -45,6 +45,14 @@ test('the page says which harness and model do each step, where that comes from,
   assert.deepEqual([teamTitle(null), teamTitle(shop)], ['Team for every project', 'Team for Shop']);
 });
 
+test('a step says who goes on when its agent gets stuck, and when nobody can', () => {
+  const strong = { ...careful, id: 'ag-000000000003', name: 'Strong builder' }, next = { ...house, whenStuck: strong.id };
+  const shown = (fields, agents = [next, strong]) => page({ answer: answer({ tenants: [{ tenant: 'default', mayEdit: true, agents }], steps: [step({ handOver: true, ...fields })] }), placed: placed([on('builder', house.id)]) });
+  assert.match(shown(), /When it gets stuck, Strong builder goes on\./);
+  assert.match(shown({ models: ['glm'] }), /When it gets stuck, the task waits for you: Strong builder cannot do this step\./);
+  for (const html of [shown({ handOver: false }), shown({}, [house, strong]), shown({ harnesses: [] })]) assert.doesNotMatch(html, /When it gets stuck/);
+});
+
 test('a step offers who can do it, what holds above it, and shows who cannot without letting anybody choose them', () => {
   assert.deepEqual(options(page(), 'reviewer'), [['follow', 'As the Team has it', true, false], [careful.id, 'Careful reviewer', false, false], [house.id, 'House builder', false, true]]);
   const above = page({ placed: placed([on('reviewer', careful.id)]), place: inShop });

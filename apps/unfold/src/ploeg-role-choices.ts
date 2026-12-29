@@ -6,13 +6,15 @@ export type RoleOffer = { id: string; key: string; name: string; contents: strin
  * that takes no agent on a Role.
  */
 export type RoleFacts = { models?: string[]; model?: string; round?: number | null; writes?: boolean; maxBudgetUsd?: number; skills?: RoleOffer[] | null; tools?: RoleOffer[] | null };
-/** What a person chose for one Role of a Work Item (Ploeg ADR-0216 and ADR-0218). What it leaves out stays as the Role has it. `agent` is Unfold's own agent; Ploeg gives `ref` back as it got it. */
-export type RoleChoice = { role: string; harness?: string; model?: string; agent?: { ref: string; name: string }; instructions?: string; skills?: string[]; tools?: string[]; maxBudgetUsd?: number; maxMinutes?: number };
+/** What an agent brings to a Role (Ploeg ADR-0216 and ADR-0218). What it leaves out stays as the Role has it. `agent` is Unfold's own agent; Ploeg gives `ref` back as it got it. */
+export type Brought = { harness?: string; model?: string; agent?: { ref: string; name: string }; instructions?: string; skills?: string[]; tools?: string[]; maxBudgetUsd?: number; maxMinutes?: number };
+/** What a person chose for one Role of a Work Item, and in `whenStuck` who goes on once when that one gets stuck (Ploeg ADR-0222). */
+export type RoleChoice = Brought & { role: string; whenStuck?: Brought };
 
 /** An agent people made in Unfold, with the version and the name it had when the work started. */
 export type MadeAgent = { id: string; version: number; name: string };
-/** What a person chose for one step of a Work Item, as Ploeg gives it back: null where the step kept what it had. */
-export type ChosenRole = { role: string; harness: string | null; model: string | null; agent: MadeAgent | null };
+/** What a person chose for one step of a Work Item, as Ploeg gives it back: null where the step kept what it had. `whenStuck` is the agent that goes on when this one gets stuck. */
+export type ChosenRole = { role: string; harness: string | null; model: string | null; agent: MadeAgent | null; whenStuck?: MadeAgent };
 
 /** The name of a model alias, as an admission may name it. */
 export const modelPattern = /^[A-Za-z0-9][A-Za-z0-9._:@+-]{0,127}$/;
@@ -57,9 +59,14 @@ export function runMadeAgent(value: unknown): { agent?: MadeAgent } {
   return agent ? { agent } : {};
 }
 
+function goesOn(value: unknown): Pick<ChosenRole, 'whenStuck'> {
+  const whenStuck = isRecord(value) ? chosenAgent(value.agent) : null;
+  return whenStuck ? { whenStuck } : {};
+}
+
 /** Reads what people chose per step from a Work Item. Nothing is there when nobody chose or when Ploeg is older. */
 export function chosenRoles(value: unknown): { roles?: ChosenRole[] } {
   if (!Array.isArray(value) || !value.length) return {};
-  const roles = value.slice(0, 50).flatMap(entry => isRecord(entry) && typeof entry.role === 'string' && entry.role ? [{ role: words(entry.role, 100), harness: words(entry.harness, 130) || null, model: words(entry.model, 256) || null, agent: chosenAgent(entry.agent) }] : []);
+  const roles = value.slice(0, 50).flatMap(entry => isRecord(entry) && typeof entry.role === 'string' && entry.role ? [{ role: words(entry.role, 100), harness: words(entry.harness, 130) || null, model: words(entry.model, 256) || null, agent: chosenAgent(entry.agent), ...goesOn(entry.whenStuck) }] : []);
   return roles.length ? { roles } : {};
 }

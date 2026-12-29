@@ -19,3 +19,12 @@ export function unfitFor(agent, step) {
   if (agent.model && !step.models.includes(agent.model)) return `The Team does not offer the model ${agent.model} for this step.`;
   return '';
 }
+
+/**
+ * The agent of `agents` that goes on when `agent` gets stuck on a step, or null when a person is asked: nobody was
+ * chosen, that agent cannot do the step, or Ploeg cannot hand a step over.
+ */
+export function goesOnAfter(agent, step, agents) {
+  const next = step.handOver && agent.whenStuck ? agents.find(entry => entry.id === agent.whenStuck) : null;
+  return next && !unfitFor(next, step) ? next : null;
+}

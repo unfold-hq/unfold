@@ -30,8 +30,8 @@ const tools = [
 /** What the demo's delivery Team leaves to choose on the step at `round`. */
 export function demoStep(round: number, writes: boolean): RoleFacts { return { round, writes, maxBudgetUsd: writes ? 3 : 1, model: 'glm-5.3-flash', models, skills, tools }; }
 
-const examples: ({ name: string } & Partial<AgentSettings>)[] = [
-  { name: 'House builder', harness: 'openhands', model: 'glm-5.3-flash', instructions: 'Keep changes small. Follow the style that is there.', skills: ['house-style', 'money'] },
+const examples: ({ name: string; next?: string } & Partial<AgentSettings>)[] = [
+  { name: 'House builder', harness: 'openhands', model: 'glm-5.3-flash', instructions: 'Keep changes small. Follow the style that is there.', skills: ['house-style', 'money'], next: 'Strong builder' },
   { name: 'Strong builder', harness: 'claude-code', model: 'claude-sonnet-5-6', maxMinutes: 100 },
   { name: 'Careful reviewer', harness: 'claude-code', model: 'kimi-k3', instructions: 'Look at amounts, rounding and currencies first.', skills: ['money'], maxBudgetUsd: 1 },
 ];
@@ -57,9 +57,12 @@ export function demoResults(agents: Agent[]): Pick<AgentResults, 'agents' | 'pai
 /** Gives the demo example agents and puts the last one on the step that reviews, unless somebody made or removed one already. */
 export function seedDemoAgents(agents: AgentStore, placements: PlacementStore, at: string): void {
   if (agents.used(defaultTenant)) return;
-  examples.forEach((example, index) => {
+  const ids = new Map<string, string>();
+  examples.toReversed().forEach(({ next, ...example }, before) => {
+    const index = examples.length - 1 - before;
     const made = new Date(Date.parse(at) + index).toISOString();
-    const { id } = agents.create({ harness: 'openhands', model: '', instructions: '', skills: null, tools: null, maxBudgetUsd: null, maxMinutes: null, ...example, tenant: defaultTenant, createdAt: made, createdBy: author, updatedAt: made, updatedBy: author });
+    const { id } = agents.create({ harness: 'openhands', model: '', instructions: '', skills: null, tools: null, maxBudgetUsd: null, maxMinutes: null, ...example, whenStuck: ids.get(next ?? '') ?? '', tenant: defaultTenant, createdAt: made, createdBy: author, updatedAt: made, updatedBy: author });
+    ids.set(example.name, id);
     if (index === examples.length - 1) placements.place(defaultTenant, { project: '', team: 'delivery', role: 'reviewer', agent: id }, author, made);
   });
 }

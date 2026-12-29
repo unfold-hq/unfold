@@ -5,7 +5,7 @@ import { agentSteps, roleChoice, unfitFor, type AgentPloeg, type AgentReach, typ
 import type { ClientProject, ClientProjects } from './integration-store.ts';
 import { LinkError } from './link-providers/shared.ts';
 import { PloegError } from './ploeg.ts';
-import type { ChosenRole, RoleChoice } from './ploeg-role-choices.ts';
+import type { ChosenRole, MadeAgent, RoleChoice } from './ploeg-role-choices.ts';
 import { buildersOf } from './start-agents.ts';
 import { TaskError } from './task-providers/shared.ts';
 import { defaultTenant } from './tenancy.ts';
@@ -63,8 +63,9 @@ export function standsOn(placements: Placement[], project: string, team: string)
 }
 
 const invalid = (message: string): never => { throw new TaskError(400, 'agent_invalid', message); };
-const marked = (roles: { role: string; agent?: { ref: string } }[]) => roles.flatMap(({ role, agent }) => agent ? [`${role} ${agent.ref}`] : []).sort().join('\n');
-const refOf = ({ role, agent }: ChosenRole) => ({ role, ...(agent ? { agent: { ref: `${agent.id}@${agent.version}` } } : {}) });
+const marked = (roles: RoleChoice[]) => roles.flatMap(({ role, agent, whenStuck }) => agent ? [`${role} ${agent.ref} ${whenStuck?.agent?.ref ?? ''}`] : []).sort().join('\n');
+const refOf = ({ id, version, name }: MadeAgent) => ({ agent: { ref: `${id}@${version}`, name } });
+const choiceOf = ({ role, agent, whenStuck }: ChosenRole): RoleChoice => ({ role, ...(agent ? refOf(agent) : {}), ...(whenStuck ? { whenStuck: refOf(whenStuck) } : {}) });
 const follow = 'Its tasks still get the agents they had.';
 
 /**
@@ -99,7 +100,7 @@ export class PlacementDesk {
   }
 
   private rolesOf({ tenant, project, team, versions }: Pick<BoundList, 'tenant' | 'project' | 'team' | 'versions'>, steps: AgentStep[]): RoleChoice[] {
-    return this.able(tenant, project, steps.filter(step => step.team === team), versions.length > 0).map(({ step, agent }) => roleChoice(agent, step));
+    return this.able(tenant, project, steps.filter(step => step.team === team), versions.length > 0).map(({ step, agent }) => roleChoice(agent, step, this.agents.list(tenant)));
   }
 
   /** What Ploeg gets for the tasks of a List of `project` that `team` does, besides the versions they get. */
@@ -111,7 +112,7 @@ export class PlacementDesk {
     const lists = (await this.lists().boundLists(user)).filter(({ tenant }) => this.reach.reachedTenants(user).includes(tenant));
     if (!lists.length) return [];
     const steps = (await this.ploeg.teams(user)).flatMap(agentSteps);
-    return lists.map(list => { const roles = this.rolesOf(list, steps); return { list, roles, follows: list.roles === null || marked(roles) === marked(list.roles.map(refOf)) }; });
+    return lists.map(list => { const roles = this.rolesOf(list, steps); return { list, roles, follows: list.roles === null || marked(roles) === marked(list.roles.map(choiceOf)) }; });
   }
 
   /** Which Lists get the agents that stand on the steps now, or null when Ploeg could not be read. */

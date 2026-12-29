@@ -63,6 +63,7 @@ import { retryTogetherButton } from './core/retry-together.js';
 import { versionsMarkup } from './core/work-versions.js';
 import { agentName } from './core/agents.js';
 import { stepName } from './core/agent-steps.js';
+import { byTurn, handOverNote } from './core/hand-over.js';
 
 /** The Work lanes in the order the lane control shows them: closest to shipping first. */
 export const ploegLanes = Object.freeze([
@@ -297,8 +298,9 @@ export function runGroups(runs, currentShiftId = null) {
 
 /**
  * Numbers the attempts at one job: Runs of the same Shift, Round, Role and access, oldest first. Only jobs Ploeg ran
- * more than once get an entry. `machineFailures` counts the earlier attempts that failed for an infrastructure reason,
- * and `next` is the attempt that followed this one, if any.
+ * more than once get an entry, and an agent that goes on where another one got stuck starts again at one.
+ * `machineFailures` counts the earlier attempts that failed for an infrastructure reason, and `next` is the attempt that
+ * followed this one, if any.
  * @returns {Map<string, { attempt: number, total: number, machineFailures: number, next: number | null }>}
  */
 export function runAttempts(runs) {
@@ -310,9 +312,8 @@ export function runAttempts(runs) {
     jobs.get(key).push(run);
   }
   const attempts = new Map();
-  for (const job of jobs.values()) {
-    if (job.length < 2) continue;
-    const ordered = [...job].sort(byId);
+  for (const ordered of [...jobs.values()].flatMap(job => byTurn([...job].sort(byId)))) {
+    if (ordered.length < 2) continue;
     let machineFailures = 0;
     ordered.forEach((run, index) => {
       attempts.set(String(run.id), { attempt: index + 1, total: ordered.length, machineFailures, next: index + 1 < ordered.length ? index + 2 : null });
@@ -1332,7 +1333,7 @@ export function runTripwireMarkup(run, entry) {
 
 function runBody(run, { demo, now, live, attempts, grafanaUrl, logs, transcripts, health, tripwire, detail: detailOf = null, transcript = true }) {
   const failure = runFailure(run);
-  const retriedAs = failure?.retries ? attempts?.get(String(run.id))?.next : null;
+  const retriedAs = failure?.retries ? attempts?.get(String(run.id))?.next : null, handedOver = handOverNote(run, detailOf?.runs);
   const parts = [];
   const repeated = run.stuckReason && overlaps(run.summary, run.stuckReason);
   if (run.summary && !repeated) parts.push(`<p class="work-run-summary">${escape(runAccount(run, detailOf?.events))}</p>`);
@@ -1340,12 +1341,12 @@ function runBody(run, { demo, now, live, attempts, grafanaUrl, logs, transcripts
   if (unpushed) parts.push(ui.disclosure({ summary: 'Why its last changes are not on the branch', body: `<p class="work-log" data-private>${escape(unpushed)}</p>`, plain: true }));
   if (run.stuckReason || failure) {
     const tone = run.outcome === 'stuck' ? 'attention' : failure?.tone || 'danger';
-    const title = run.outcome === 'stuck' ? 'Why it is stuck' : failure ? failure.label : 'Why it failed';
+    const title = run.outcome === 'stuck' ? handedOver ? 'Why it got stuck' : 'Why it is stuck' : failure ? failure.label : 'Why it failed';
     const { reason: stated, output, outputLabel } = runFailureText(run);
     const reasonText = stated ? `<p class="${logLike.test(stated) ? 'work-log' : 'work-run-reason'}">${escape(stated)}</p>` : '';
     const printed = output ? consoleMarkup(consoleSections(output), { label: `${outputLabel} in Run ${run.id}` }) : '';
     const outputText = !output ? '' : failure?.foldOutput ? ui.disclosure({ summary: outputLabel, body: printed, plain: true }) : `<h4 class="overline">${escape(outputLabel)}</h4>${printed}`;
-    const note = failure ? [failureNote(failure, { live: live && !retriedAs }), retriedAs ? `Ploeg ran it again as Run ${retriedAs}.` : ''].filter(Boolean).join(' ') : '';
+    const note = handedOver || (failure ? [failureNote(failure, { live: live && !retriedAs }), retriedAs ? `Ploeg ran it again as Run ${retriedAs}.` : ''].filter(Boolean).join(' ') : '');
     const body = `${reasonText}${outputText}${note ? `<p>${escape(note)}</p>` : ''}`;
     parts.push(ui.callout({ tone, title, body }));
   }

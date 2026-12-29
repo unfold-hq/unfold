@@ -12609,12 +12609,12 @@ components:
     Agent:
       type: object
       description: 'An agent people made (ADR 0097): a harness that does the work and a model that does the thinking, with what a person gives them. It does one step of a task.'
-      required: [id, tenant, name, version, harness, model, instructions, skills, tools, maxBudgetUsd, maxMinutes, createdAt, createdBy, updatedAt, updatedBy]
+      required: [id, tenant, name, version, harness, model, instructions, skills, tools, maxBudgetUsd, maxMinutes, whenStuck, createdAt, createdBy, updatedAt, updatedBy]
       properties:
         id: { type: string, example: ag-0123456789ab }
         tenant: { type: string }
         name: { type: string, example: Careful builder }
-        version: { type: integer, minimum: 1, description: 'Goes up with every change to the settings, not with the name.' }
+        version: { type: integer, minimum: 1, description: 'Goes up with every change to the settings, not with the name or with whenStuck.' }
         harness: { type: string, example: acp/opencode, description: 'The program that does the work, by the key Ploeg knows it by.' }
         model: { type: string, example: qwen3-coder, description: 'The model that does the thinking, or empty for the one of the step.' }
         instructions: { type: string, description: 'What it must watch for, in the words of a person.' }
@@ -12622,6 +12622,7 @@ components:
         tools: { type: [array, 'null'], items: { type: string }, description: 'The ids of the tools it keeps of those a step has; null keeps all.' }
         maxBudgetUsd: { type: [number, 'null'], description: 'The most one step may cost, or null for what the step allows.' }
         maxMinutes: { type: [integer, 'null'], description: 'The longest one step may take, or null for what the step allows.' }
+        whenStuck: { type: string, description: 'The id of the agent that goes on, once, when this one gets stuck, or empty when a person is asked.' }
         createdAt: { type: string, format: date-time }
         createdBy: { type: string }
         updatedAt: { type: string, format: date-time }
@@ -12637,6 +12638,7 @@ components:
         tools: { type: [array, 'null'], maxItems: 50, items: { type: string, maxLength: 128 } }
         maxBudgetUsd: { type: [number, 'null'], minimum: 0.1, maximum: 10000 }
         maxMinutes: { type: [integer, 'null'], minimum: 5, maximum: 1440 }
+        whenStuck: { type: [string, 'null'], maxLength: 15, description: 'The id of another agent of the Tenant, or empty.' }
     AgentAnswer:
       type: object
       required: [agent]
@@ -12750,7 +12752,7 @@ components:
     AgentStep:
       type: object
       description: 'One Role in the plan of a Team, as a step an agent can do.'
-      required: [team, role, name, round, writes, maxBudgetUsd, harness, model, harnesses, models, skills, tools]
+      required: [team, role, name, round, writes, maxBudgetUsd, harness, model, harnesses, models, skills, tools, handOver]
       properties:
         team: { type: string }
         role: { type: string, example: builder }
@@ -12764,6 +12766,7 @@ components:
         models: { type: array, items: { type: string } }
         skills: { type: [array, 'null'], items: { $ref: '#/components/schemas/AgentOffer' }, description: 'Null where the installation has none.' }
         tools: { type: [array, 'null'], items: { $ref: '#/components/schemas/AgentOffer' }, description: 'Null where the installation has none.' }
+        handOver: { type: boolean, description: 'Whether another agent can go on when one gets stuck on the step. False for an older Ploeg.' }
     ClientProject:
       type: object
       description: 'A grouping inside one Client, or inside the Tenant''s own work when it has no Client (system ADR-0048), with what the work started from it gets.'

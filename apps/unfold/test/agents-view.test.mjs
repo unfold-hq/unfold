@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { agentBody, agentDraft, agentFits, agentProblems, agentsPage, benchPart, copiedDraft, isChanged, offeredParts, withPart } from '../public/core/agent-bench.js';
+import { agentBody, agentDraft, agentFits, agentProblems, agentsPage, benchPart, copiedDraft, isChanged, offeredParts, stuckWords, withPart } from '../public/core/agent-bench.js';
 import { agentTruth, harnessFacts, harnessesNotOffered, modelFacts } from '../public/core/harnesses.js';
 import { setKnownModels } from '../public/core/run-profile.js';
 import { buildsAlone, chosenSteps, startSteps } from '../public/core/start-steps.js';
@@ -63,7 +63,7 @@ test('a part goes into a draft once, a skill can go out again, and a drop never 
 
 test('a draft is sent as Unfold reads it, and says what is wrong with it first', () => {
   const draft = agentDraft(agent(), [build]);
-  assert.deepEqual(agentBody(draft, agent()), { updatedAt: '2026-12-29T11:00:00Z', name: 'House builder', harness: 'openhands', model: 'glm-5.3-flash', skills: ['money'], tools: null, instructions: 'Keep it small.', maxBudgetUsd: 2.5, maxMinutes: 60 });
+  assert.deepEqual(agentBody(draft, agent()), { updatedAt: '2026-12-29T11:00:00Z', name: 'House builder', harness: 'openhands', model: 'glm-5.3-flash', skills: ['money'], tools: null, instructions: 'Keep it small.', maxBudgetUsd: 2.5, maxMinutes: 60, whenStuck: '' });
   const fresh = agentDraft(null, [review, build], 'default');
   assert.deepEqual([fresh.harness, fresh.model, agentBody(fresh, null).tenant, agentBody(fresh, null).maxBudgetUsd], ['openhands', '', 'default', null], 'a new agent starts from the step that changes code');
   assert.deepEqual(Object.values(agentProblems(draft)), ['', '', '']);
@@ -86,6 +86,22 @@ test('the screen names the harness and the model of every agent and marks what i
   assert.match(shown, /data-action="agent-undo"/);
   assert.match(shown, /Version 2 · changed by Robin/);
   assert.doesNotMatch(page({ answer: answer([agent({ name: hostile, updatedBy: hostile })]), agent: agent({ name: hostile, updatedBy: hostile }), draft: agentDraft(agent({ name: hostile }), []) }), /<img/);
+});
+
+test('a person chooses who goes on when an agent gets stuck, and reads what that costs and where it does not hold', () => {
+  const steps = [build, review].map(step => ({ ...step, handOver: true })), strong = agent({ id: 'ag-00000000000b', name: `Strong ${hostile}`, harness: 'claude-code' });
+  const chosen = { ...agentDraft(agent({ harness: 'claude-code' }), steps), whenStuck: strong.id }, form = (draft, others = [strong]) => benchPart({ part: 'rules', draft, steps, others });
+  assert.match(form(agentDraft(agent(), steps)), /<option value="" selected>Ask me<\/option><option value="ag-00000000000b">Hand over to Strong &quot;[\s\S]*The task stops and waits for you\./);
+  assert.match(form(chosen), /<option value="ag-00000000000b" selected>/);
+  assert.doesNotMatch(form(chosen), /<img/);
+  assert.equal(stuckWords(chosen, steps, [{ ...strong, name: 'Strong' }]), 'Strong goes on once, on the same branch, and that costs another step. When that one gets stuck too, the task waits for you.');
+  assert.match(stuckWords(chosen, steps, [{ ...strong, name: 'Strong', harness: 'openhands' }]), /Strong cannot do Review, so there the task waits for you at once\.$/);
+  assert.doesNotMatch(form(chosen, []), /When it gets stuck/, 'there is nobody else to choose');
+  assert.doesNotMatch(benchPart({ part: 'rules', draft: chosen, steps: [build, review], others: [strong] }), /When it gets stuck/, 'an older Ploeg cannot hand over');
+  const both = answer([agent({ whenStuck: strong.id }), strong], { steps });
+  assert.match(page({ answer: both, part: 'rules' }), /Hand over to Strong/);
+  assert.doesNotMatch(page({ answer: both, part: 'rules' }), /Hand over to House builder/);
+  assert.match(page({ answer: { ...both, tenants: [{ ...both.tenants[0], mayEdit: false }] }, agent: both.tenants[0].agents[0] }), /<dt>When it gets stuck<\/dt><dd>Strong [^<]* goes on<\/dd>/);
 });
 
 test('who may not change agents reads them, and an empty list says who makes one', () => {
