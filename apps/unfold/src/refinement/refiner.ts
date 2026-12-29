@@ -52,6 +52,7 @@ const mostUnfilled = 12;
 const mostWished = 4;
 const pagesAtOnce = 8;
 const fewestToAskAgain = 6;
+const fewestForEpics = 8;
 const givenUp = ['bad_reply', 'cut_off', 'filtered'];
 const fewestToMerge = 8;
 const fewestToSplit = 3;
@@ -975,10 +976,16 @@ export class Refiner {
     }), essence, refinement.questions);
     let division = await outline();
     const missing = gaps({ essence, stories: division.stories.length ? division.stories : [blankStory('st-0', 'e-0')], traced: true });
-    if (points.length >= fewestToAskAgain && missing.length * 2 > points.length) {
-      const before = `A first division stopped too early. It had only these Stories:\n${division.stories.map(story => `- ${story.title}`).join('\n') || '- none'}\nThese points were in no Story:\n${missing.map(({ id, what }) => `- ${id} ${what}`).join('\n')}\nDivide all of the work now, from the start, in as many Epics as it takes.`;
+    const tooEarly = (left: number) => points.length >= fewestToAskAgain && left * 2 > points.length;
+    const [stopped, oneHeap] = [tooEarly(missing.length), division.epics.length === 1 && division.stories.length >= fewestForEpics];
+    if (stopped || oneHeap) {
+      const named = division.stories.map(story => `- ${story.title}`).join('\n') || '- none';
+      const before = stopped
+        ? `A first division stopped too early. It had only these Stories:\n${named}\nThese points were in no Story:\n${missing.map(({ id, what }) => `- ${id} ${what}`).join('\n')}\nDivide all of the work now, from the start, in as many Epics as it takes.`
+        : `A first division put everything under one Epic, so nobody can see which results the client gets one after the other. It had these Stories:\n${named}\nDivide all of the work now, from the start, with an Epic for every result the client would recognise.`;
       const again = await outline(before).catch(error => { if (error instanceof ModelError && givenUp.includes(error.code)) return division; throw error; });
-      if (again.stories.length && gaps({ essence, stories: again.stories, traced: true }).length < missing.length) division = again;
+      const left = gaps({ essence, stories: again.stories, traced: true }).length;
+      if (again.stories.length && (stopped ? left < missing.length : again.epics.length > 1 && !tooEarly(left))) division = again;
     }
     const { epics, stories, toRead } = division;
     if (!stories.length) throw new ModelError('nothing_found', 'The model did not divide this into any work. Try again, or set a stronger model.');
