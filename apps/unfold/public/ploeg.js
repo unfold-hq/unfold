@@ -44,6 +44,7 @@ import { revertLink, undoOffer } from './core/undo.js';
 import { takeControlOffer, takeOverMarkup, takeOverOf } from './core/take-over.js';
 import { correctButton, correcting, correctionMarkup } from './core/correction.js';
 import { personNotesFolded, personNotesMarkup } from './core/person-notes.js';
+import { changeProofPart, filmBeingMade, notNamed } from './core/change-proof.js';
 import { lookFirstFiles, lookFirstPart } from './core/look-first.js';
 import { wordingPart } from './core/wording.js';
 import { answeredAlerts, offCourseBox, strayingRuns } from './core/off-course.js';
@@ -840,6 +841,8 @@ function sessionPlan(detail, model, reason) {
   return { entries: [entry], primary: anew || close };
 }
 
+const proofPart = (detail, model) => changeProofPart(model.changeProof, { id: detail.item.id, canSendBack: awaitsReviewer(detail) && canSendBack(detail, model) });
+
 function whyAsked(detail, question) {
   const reason = question.typed ? String(detail.runs.find(run => String(run.id) === question.runId)?.stuckReason || '').trim() : '';
   return reason && !overlaps(reason, question.text) ? reason : '';
@@ -862,7 +865,7 @@ function needsYouBox(detail, model, reason, plan) {
   if (shift && ['budget_exhausted', 'budget_exhausted_before_fix_round', 'budget_held'].includes(reason.code)) why.push(`<div class="work-decision-meter">${shiftMeter(shift, detail.demo)}</div>`);
   if (evidence.length) why.push(`<ul class="work-evidence-list" aria-label="Evidence">${evidence.map(run => evidenceLine(run, reason, detail)).join('')}</ul>`);
   if (warning) why.push(`<div class="work-warning" data-tone="${warning.tone}">${icon(warning.glyph)}<p><strong>${escape(warning.chip)}.</strong> ${escape(warning.sentence)}</p></div>`);
-  const body = `<div class="work-decision-part">${why.join('')}</div>${awaitsReviewer(detail) ? `${lookFirstPart(model.lookFirst, { id: item.id, canSendBack: canSendBack(detail, model), address: prLink(detail) })}${wordingPart(model.wording, { id: item.id, canSendBack: canSendBack(detail, model) })}` : ''}${question ? waysBesideAnswering(plan.entries) : whatYouCanDo(steps(plan.entries))}${sendBackPart(detail, model)}`;
+  const body = `<div class="work-decision-part">${why.join('')}</div>${awaitsReviewer(detail) ? `${proofPart(detail, model)}${lookFirstPart(model.lookFirst, { id: item.id, canSendBack: canSendBack(detail, model), address: prLink(detail) })}${wordingPart(model.wording, { id: item.id, canSendBack: canSendBack(detail, model) })}` : ''}${question ? waysBesideAnswering(plan.entries) : whatYouCanDo(steps(plan.entries))}${sendBackPart(detail, model)}`;
   return ui.card({ id: 'work-decision', region: true, title: question?.typed ? 'A question for you' : 'Why this needs you', icon: reason.glyph, tone: reason.tone, level: 3, body });
 }
 
@@ -980,7 +983,7 @@ function reviewBox(detail, model, plan) {
   ], { rows: true }) });
   const truncated = review.truncated ? '<p class="meta">Ploeg capped this history. Earlier records may be missing.</p>' : '';
   const actions = plan.findings ? `<div class="work-decision-actions">${plan.findings}</div>` : '';
-  const body = `${lookFirstPart(model.lookFirst, { id: item.id, canSendBack: canSendBack(detail, model), address: prLink(detail) })}${wordingPart(model.wording, { id: item.id, canSendBack: canSendBack(detail, model) })}<div class="work-decision-part"><h4 class="overline">Before you merge</h4><ul class="work-checklist">${visible.map(entry => entry.html).join('')}</ul>${mergeNote}${fold}${truncated}${actions}</div>${sendBackPart(detail, model)}<div class="work-decision-part">${forge}</div>`;
+  const body = `${proofPart(detail, model)}${lookFirstPart(model.lookFirst, { id: item.id, canSendBack: canSendBack(detail, model), address: prLink(detail) })}${wordingPart(model.wording, { id: item.id, canSendBack: canSendBack(detail, model) })}<div class="work-decision-part"><h4 class="overline">Before you merge</h4><ul class="work-checklist">${visible.map(entry => entry.html).join('')}</ul>${mergeNote}${fold}${truncated}${actions}</div>${sendBackPart(detail, model)}<div class="work-decision-part">${forge}</div>`;
   const blocked = hold?.code === 'ci_failed';
   return ui.card({ id: 'work-decision', region: true, title: blocked ? 'Not ready for review' : 'Ready for your review', icon: blocked ? 'x-circle' : 'pull-request', tone: blocked ? 'danger' : 'review', level: 3, body });
 }
@@ -1065,7 +1068,7 @@ function statusBox(detail, model) {
     const settled = !waiting && !between && !alarming;
     const straying = strayingRuns(model.course?.data?.runs, answeredAlerts).length > 0;
     const behind = waiting ? roleWaitOf(item) : null;
-    const state = waiting ? `Round ${running[0].round || shift?.round || 1} is waiting for a worker.` : between ? 'No Run works on this right now. Ploeg opens the next one by itself.' : `${workingAgents(detail)}${settled && !straying ? ' Nothing is needed from you now.' : ''}`;
+    const state = waiting ? `Round ${running[0].round || shift?.round || 1} is waiting for a worker.` : between && filmBeingMade(model.changeProof) ? 'The agents are done. The film of the change is being made, and then you are asked to review it.' : between ? 'No Run works on this right now. Ploeg opens the next one by itself.' : `${workingAgents(detail)}${settled && !straying ? ' Nothing is needed from you now.' : ''}`;
     const lease = item.lease?.renewedAt ? `<p class="meta">The worker last checked in ${ui.timeAgo(item.lease.renewedAt)}.</p>` : '';
     const steps = [slow || (alarming ? '' : 'Nothing is needed now.'), 'This page refreshes itself while live updates are on.', model.canCancel ? 'Cancel the Work Item to stop its Runs.' : ''].filter(Boolean);
     const advice = settled ? '' : whatYouCanDo(`<p>${escape(steps.join(' '))}</p>`);
@@ -1895,13 +1898,14 @@ function whatStopped(detail) {
   return failure ? escape(`${(last.role || 'agent').replace(/^./, letter => letter.toUpperCase())}: ${failure.label.charAt(0).toLowerCase()}${failure.label.slice(1)}. The log below shows where.`) : '';
 }
 
-function clearState(detail, { reason, plan, sendsBack, landed }) {
+function clearState(detail, { reason, plan, sendsBack, landed, changeProof }) {
   const { item } = detail;
   if (item.state === 'proposed') return { head: 'Waiting for your approval', sub: 'An agent proposed this work. Nothing runs until a person approves it.', tone: 'review' };
   const standing = displayState(item, detail.events);
   if (standing === 'rejected' || standing === 'reverted') return { head: standing === 'rejected' ? 'Rejected' : 'Reverted', sub: '', tone: 'neutral' };
   if (landed) return { head: 'Merged', sub: 'Nothing is needed from you.', tone: 'success' };
   if (reason) return { head: reason.code === 'approved_to_merge' ? 'Ready to merge' : `Stopped: ${reason.chip.charAt(0).toLowerCase()}${reason.chip.slice(1)}`, sub: reason.code === 'approved_to_merge' ? '' : whatStopped(detail), tone: reason.tone || 'attention' };
+  if (item.state === 'leased' && betweenRuns(detail) && filmBeingMade(changeProof)) return { head: 'Almost ready: the film of the change is being made', sub: 'The agents are done and the checks passed. You are asked to review when the film is ready.', tone: 'live' };
   if (item.state !== 'awaiting_review') return null;
   const failed = plan.hold?.code === 'ci_failed';
   return { head: failed ? 'Not ready: the checks did not pass' : plan.hold ? 'Almost ready: the checks are still running' : 'Ready for your review', sub: yourTurn(detail, plan, sendsBack), tone: failed ? 'danger' : 'review' };
@@ -1973,9 +1977,10 @@ export function clearPageMarkup(detail, model, { primary = '', reason = null, pl
   const actions = `${primary}${approve}${reviewing && !reason && sendsBack ? sendBackButton(detail) : ''}`;
   return clearPage(view, {
     detail, runs: detail.runs || [], card: model.card && String(model.card.workItemId) === item.id ? model.card : null,
-    state: clearState(detail, { reason, plan, sendsBack, landed }), explained: Boolean(box), actions, more: clearMore(detail, model, { claudeCode, viewer }), alert, decision: `${control}${box}`,
+    state: clearState(detail, { reason, plan, sendsBack, landed, changeProof: model.changeProof }), explained: Boolean(box), actions, more: clearMore(detail, model, { claudeCode, viewer }), alert, decision: `${control}${box}`,
     versions: versionsMarkup(model.versions, item.id), delivered: deliveredPart(detail),
     proof: judged ? reviewProof({ review: judged.review, hold: judged.hold, failing: judged.failing, ci: judged.play?.ci ?? null, merge: mergeStateView(item), runs: live.runs, merged: landed }) : [],
+    shown: judged ? proofPart(detail, model) : '', unnamed: judged ? notNamed(view.brief.conditions.map(({ text }) => text), model.changeProof) : null,
     look, findings: `${disagreementsMarkup(detail)}${findingsMarkup(detail)}`,
     change: changeSize(detail, model), own: ownSessionsCost(detail, model.linkedSessions), demo: detail.demo, claudeCode,
     session: model.session ?? null, transcripts: model.runTranscripts, runTone: run => runResult(run, detail), runFacts: id => { const run = runs.get(id); return run ? runBody(run, context) : ''; },
