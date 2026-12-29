@@ -74,7 +74,7 @@ You are Maintainer or Owner of the repository on GitLab, and an operator in Unfo
 
 **To hear about a merge request**, tick **A pull request is ready for review** in **Settings › Notifications**: GitLab mails nobody when an agent opens one ([Hear about it](../how-to/review-an-agent-pr.md#hear-about-it)).
 
-**To send work back**, press **Send back** on the Work Item in Unfold and say what is missing. When the Team sets `forgeFollowUps.reworkOnChangesRequested`, **Request changes** in your GitLab review does the same, and GitLab asks you to look again when the correction is finished. A comment alone starts nobody ([Send it back](../how-to/review-an-agent-pr.md#send-it-back)).
+**To send work back**, press **Send back** on the Work Item in Unfold and say what is missing. When the Team sets `forgeFollowUps.reworkOnChangesRequested`, a GitLab review does the same: write your comments with **Start a review**, choose **Your review** and submit it with **Comment** or **Request changes**. An agent starts by itself, and GitLab asks you to look again when it is finished. A comment outside a review starts nobody, unless it begins with `/ploeg` ([Send it back](../how-to/review-an-agent-pr.md#send-it-back)).
 
 **When it fails**, see the table below. **Unlink GitLab** on the card forgets your tokens and asks GitLab to revoke them; a pasted token stays valid at GitLab until you revoke it there.
 
