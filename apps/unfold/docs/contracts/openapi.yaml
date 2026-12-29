@@ -13408,6 +13408,7 @@ components:
         dependsOn: { type: array, items: { type: string } }
         check: { type: object }
         approvedBy: { type: string }
+        clash: { type: object, deprecated: true, description: 'The first of clashes. Read clashes instead.' }
         clashes: { type: array, items: { type: object } }
     RefinementWish:
       type: object

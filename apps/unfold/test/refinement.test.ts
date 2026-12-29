@@ -1008,7 +1008,7 @@ test('a person sees what the model changed in a Story and can put it back as it 
 test('every pair of Stories that does not go together can be changed with one press', async t => {
   const checker = await modelStandIn();
   t.after(() => checker.close());
-  const { operator: { call, drop, rested }, viewer, model } = await agency(t, { checker: { ...settings(checker.url), model: 'thinks' } });
+  const { app, operator: { call, drop, rested }, viewer, model } = await agency(t, { checker: { ...settings(checker.url), model: 'thinks' } });
   const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
   await drop(id, 'planner.zip', zipOf(planner));
   await call('POST', `/${id}/read`);
@@ -1037,9 +1037,15 @@ test('every pair of Stories that does not go together can be changed with one pr
   assert.deepEqual([after.failure, after.clashes!.map(({ id, tried }) => [id, tried])], [null, [['x-2', true]]]);
   assert.deepEqual(after.stories.map(({ title, version }) => [title, version]), [[list.title, 1], ['Ledger: hours and planning', 3]], 'the second change of a Story starts from the first');
   assert.match(model.asked.slice(askedBefore).find(({ text }) => text.includes('Name the planning'))!.text, /Ledger: hours[^]*The day names who fills it/);
-  assert.deepEqual([after.stories[1].previous!.title, after.stories[1].previous!.clashes!.map(({ id }) => id)], [ledger.title, ['x-1', 'x-3']]);
+  const { previous } = after.stories[1];
+  assert.deepEqual([previous!.title, previous!.clashes!.map(({ id }) => id), previous!.clash!.id], [ledger.title, ['x-1', 'x-3'], 'x-1']);
   assert.equal((await call('POST', `/${id}/clashes`)).body.error.code, 'refinement_paired', 'what the model tried is up to a person');
 
+  const store = new RefinementStore(app.app.store.db), { clashes: _, ...older } = previous!, kept = store.get(id)!;
+  store.save({ ...kept, stories: [kept.stories[0], { ...kept.stories[1], previous: older }] });
+  const one = (await call('DELETE', `/${id}/stories/st-2/change`)).body.refinement as Refinement;
+  assert.deepEqual([one.clashes!.map(({ id }) => id), 'clash' in one.stories[1]], [['x-2', 'x-1'], false], 'a change from before there could be more pairs gives its one pair back');
+  store.save(kept);
   const back = (await call('DELETE', `/${id}/stories/st-2/change`)).body.refinement as Refinement;
   assert.deepEqual([back.stories[1].title, back.clashes!.map(({ id }) => id)], [ledger.title, ['x-2', 'x-1', 'x-3']]);
   await call('DELETE', `/${id}/clashes/x-3`);

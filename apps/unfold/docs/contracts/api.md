@@ -969,7 +969,7 @@ A prototype and what was said about it, read down to its essence and written as 
 | `POST`, `PATCH` on `/epics` and `/stories` | Adds or changes one by hand. A `version` that is not the latest is refused with 409 |
 | `POST /api/refinements/:id/decide` with `{stories, state}` | Approves Stories, drops them or takes that back |
 | `POST /api/refinements/:id/stories/:storyId/revise` with `{remark}`, and `clash` for the pair of Stories it settles | 202, then the model rewrites that Story and the pair leaves the list. The pair stays and says `tried` when both still do the same work or when the model gives the Story back as it was. Without a pair, `failure` says so then |
-| `DELETE /api/refinements/:id/stories/:storyId/change` | Puts back what a Story said before the model changed it after a remark (`previous`), with the approval of that text and the pairs of Stories that were settled since |
+| `DELETE /api/refinements/:id/stories/:storyId/change` | Puts back what a Story said before the model changed it after a remark (`previous`), with the approval of that text and the pairs of Stories that were settled since (`previous.clashes`; the deprecated `previous.clash` holds the first of them) |
 | `POST /api/refinements/:id/stories/:storyId/work` with `{workItemId}` | Keeps which Work Item an approved Story became |
 | `GET /api/refinements/:id/sheet` | The approved Stories with their versions and the questions they wait for, the Stories that a person or an answer left out (`leftOut`), what of the prototype is in no Story (`missing`), and the questions that no Story names (`unplaced`) |
 

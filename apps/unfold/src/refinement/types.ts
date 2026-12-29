@@ -77,8 +77,8 @@ export type Story = {
 /** Two Stories that build the same or contradict each other, with the words of each as they stood in that `version`. `change` names the one that `proposal` is about. `tried` says that the model was asked for it and that the two still do not go together. */
 export type Clash = { id: string; kind: 'same_work' | 'contradiction'; stories: { id: string; version: number; words: string }[]; because: string; change: string; proposal: string; tried?: boolean };
 
-/** What a Story said before the model changed it, to look at and to put back, with who had approved that text and the pairs of Stories that were settled since. */
-export type StoryBefore = Pick<Story, 'title' | 'role' | 'want' | 'soThat' | 'value' | 'kind' | 'worth' | 'clarity' | 'size' | 'acceptance' | 'outOfScope' | 'systems' | 'covers' | 'evidence' | 'assumes' | 'dependsOn' | 'check'> & { approvedBy?: string; clashes?: Clash[] };
+/** What a Story said before the model changed it, to look at and to put back, with who had approved that text and the pairs of Stories that were settled since. `clash` is the first of them, for those who still read the older name. */
+export type StoryBefore = Pick<Story, 'title' | 'role' | 'want' | 'soThat' | 'value' | 'kind' | 'worth' | 'clarity' | 'size' | 'acceptance' | 'outOfScope' | 'systems' | 'covers' | 'evidence' | 'assumes' | 'dependsOn' | 'check'> & { approvedBy?: string; clash?: Clash; clashes?: Clash[] };
 
 /** Where a wish is: worked out and undecided, taken into the scope, or kept for later. */
 export type WishState = 'open' | 'taken' | 'later';
