@@ -26,6 +26,13 @@ test('a step of a project has who the project chose, else who stands there in ev
   assert.deepEqual(seats([on('builder', house.id)], inShop).map(seat => [seat.agent?.name, seat.own]), [['House builder', undefined], [undefined, undefined]]);
 });
 
+test('only a step after the change is called a check of it, and a model nobody named is not called the same', () => {
+  const tests = step({ role: 'tests', name: 'Tests', round: 0, writes: false });
+  assert.doesNotMatch(page({ answer: answer({ steps: [tests, step(), review] }), placed: placed([on('reviewer', careful.id)]) }), /use the same model/);
+  assert.match(page({ answer: answer({ steps: [tests, step(), review] }) }), /Build and Review use the same model/);
+  assert.doesNotMatch(page({ answer: answer({ steps: [step({ model: '' }), { ...review, model: '' }] }) }), /use the same model/);
+});
+
 test('the page says which harness and model do each step, where that comes from, and that two steps think with one model', () => {
   const html = page({ placed: placed([on('reviewer', careful.id)]) });
   assert.match(html, /Review<\/h2>[\s\S]*Claude Code[\s\S]*Kimi K3[\s\S]*In every project, unless a project has its own/);
@@ -55,6 +62,13 @@ test('an agent somebody pressed can be put where it fits, and dragging takes the
   assert.match(html, /House builder cannot do this\. The Team does not offer OpenHands for this step\./);
   const [build, reviews] = seats([on('builder', house.id)], everywhere);
   assert.deepEqual([fitsSeat(build, house), fitsSeat(build, careful), fitsSeat(reviews, house), fitsSeat(undefined, house)], [false, true, false, false]);
+});
+
+test('Unfold can fill the steps in for somebody who may change them, once the results are read', () => {
+  const results = { fewest: 5, agents: [], pairs: [] };
+  assert.match(page({ results }), /<select id="team-fill" data-team-fill><option value="">Choose what matters<\/option><option value="safe">Fewest mistakes/);
+  assert.match(page(), /data-team-fill disabled/);
+  assert.doesNotMatch(page({ results, placed: placed([], { mayEdit: false }) }) + page({ results, answer: answer({ tenants: [{ tenant: 'default', mayEdit: true, agents: [] }] }) }), /team-fill/);
 });
 
 test('a project that several harnesses build has nobody on the step that changes code', () => {
