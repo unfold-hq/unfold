@@ -112,7 +112,7 @@ teams:
 Ploeg only acts on a pull request branch that one of its Shifts worked, in the repository the Work Item targets ([`forge_followup.go`](../../apps/ploeg/pkg/httpapi/forge_followup.go), [`store/followup.go`](../../apps/ploeg/pkg/store/followup.go)).
 
 * **Failed check.** When the source Work Item is `awaiting_review`, Ploeg creates a queued Follow-Up with origin `follow_up`. The Follow-Up names the source Work Item, the pull request and the branch. It carries the source's Work Target and Team, and its Shift pushes to the same branch, so the open pull request is updated. The failure text from the forge is quoted in the task as evidence. At most one repair Follow-Up per pull request is open at a time. After `maxRepairs` repairs, later failures are recorded with reason `capped` and nothing runs. A failure while the source is queued or has a live Shift is skipped, because that Shift is already working the branch.
-* **Changes requested.** A review that requests changes, from someone who may push to the repository or a login in `reworkReviewers`, is stored against the Work Item. The review body reaches the next writer in its briefing, marked as evidence. If a Shift is still live, its plan continues and then runs a fix Round for the review, within the plan's `maxFixRounds` and budget. If the Work Item is `awaiting_review`, Ploeg queues it again and opens a new Shift on the same branch.
+* **A submitted review.** A review with comments, or one that requests changes, from someone who may push to the repository or a login in `reworkReviewers`, is stored against the Work Item. An approval and a review without new words send nothing back. What the person wrote reaches the next writer in its briefing, marked as evidence. If a Shift is still live, its plan continues and then runs a fix Round for the review, within the plan's `maxFixRounds` and budget. If the Work Item is `awaiting_review`, Ploeg queues it again and opens a new Shift on the same branch.
 
 ## Who holds authority
 
@@ -137,7 +137,7 @@ Unfold is the front end. It is where you watch Shifts, steer work, read evidence
 * Ploeg records the pull request but does not merge or publish anything. Candidate delivery stores approvals without a publisher.
 * An operator-owned Work Item ignores unassignment in the tracker. Cancel its execution instead.
 * Runs cannot create Work Items yet; see below.
-* Forge webhooks act on merged and closed pull requests. Failed checks, requested changes and merge conflicts act only for Teams that turned on `forgeFollowUps`. Other forge events, including plain review comments, start nothing.
+* Forge webhooks act on merged and closed pull requests. Failed checks, submitted reviews and merge conflicts act only for Teams that turned on `forgeFollowUps`. Other forge events start nothing. A comment outside a review starts an agent only when a line of it begins with `/ploeg` or it mentions the agent's account.
 * A requested change that arrives after a live Shift's fix-round cap or budget has run out stays stored. The Work Item goes to `needs_human`, and a later assignment gives the review to the next Shift.
 * Merge detection needs a Work Item whose target repository resolved. An item that ran on the worker's fallback repository stays `awaiting_review` after its merge.
 

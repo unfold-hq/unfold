@@ -44,7 +44,7 @@ sequenceDiagram
     P->>P: close Shift, Work Item awaiting_review
     P->>V: comment with the pull request link
     You->>F: review
-    alt you request changes (forgeFollowUps on)
+    alt your review has comments and does not approve (forgeFollowUps on)
         F->>P: review webhook
         P->>P: queue the same Work Item, new Shift on the same branch
     end
@@ -58,7 +58,7 @@ sequenceDiagram
 2. **Builder Run.** KEDA starts a pod for the pending Run, which claims it, clones, runs the harness and pushes. The harness opens the pull request. The worker confirms it on the forge and reports `pr_opened` ([Inside a Run](inside-a-run.md)).
 3. **Reviewer Run.** The next Round's reviewer checks out the branch with a read-only token and returns a verdict and findings. ploegd posts one comment per reviewer on the pull request ([`publish.go`](../../apps/ploeg/pkg/shiftengine/publish.go)). A `request_changes` verdict opens a fix Round, up to the Team's `maxFixRounds` (bronze 2, silver 1) and within the Shift's budget ([ADR-0017](../../apps/ploeg/docs/adrs/0017-the-review-loop-is-verdict-driven-and-capped.md)).
 4. **Ready for you.** When the plan is done, ploegd closes the Shift. A Work Item whose writer opened or updated a pull request becomes `awaiting_review`; otherwise it becomes `needs_human`. ploegd comments on the ticket.
-5. **Your review.** You review on Forgejo. If you request changes and the Team sets `forgeFollowUps.reworkOnChangesRequested` (bronze and silver do in production), ploegd stores the review, queues the same Work Item and opens a new Shift on the same branch. Your review text reaches the next builder as evidence ([`forge_followup.go`](../../apps/ploeg/pkg/httpapi/forge_followup.go)). A failed check can queue a repair Follow-Up the same way, but Forgejo does not deliver check events to Ploeg yet, so that path is configured and unproven.
+5. **Your review.** You review on Forgejo. If you submit a review with comments, with any end but approving, and the Team sets `forgeFollowUps.reworkOnChangesRequested` (bronze and silver do in production), ploegd stores the review, queues the same Work Item and opens a new Shift on the same branch. The ticket moves to its started status and back to its review status after it. What you wrote reaches the next builder as evidence ([`forge_followup.go`](../../apps/ploeg/pkg/httpapi/forge_followup.go)). A failed check can queue a repair Follow-Up the same way, but Forgejo does not deliver check events to Ploeg yet, so that path is configured and unproven.
 6. **Merge.** Ploeg never merges. When Forgejo reports the merge, the Work Item moves to `done` and the ticket gets a comment and the done status. A pull request closed without merging moves it to `needs_human`. A reconcile loop also asks Forgejo every 10 minutes in case a webhook was missed ([`review.go`](../../apps/ploeg/pkg/shiftengine/review.go)).
 
 [Assign work to an agent](../how-to/assign-work-to-an-agent.md) and [Review an agent pull request](../how-to/review-an-agent-pr.md) are the practical guides.

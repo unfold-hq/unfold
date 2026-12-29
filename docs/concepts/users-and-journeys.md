@@ -95,7 +95,7 @@ Ranked by how often they happen times how much they decide trust, adoption or re
 | Understand | Work Item page | partly: problem and solution and the agent verdict; no combined summary of review, fixes and learnings |
 | Judge | forge, Work Item page, preview | partly: a "Before you merge" checklist; no diff in Unfold; previews not built |
 | Decide | forge | partly: approve and request changes happen on the forge; take over via a checkout link |
-| Rework or merge | Ploeg | works: requested changes start a new Shift; a merge moves the item to done |
+| Rework or merge | Ploeg | works: a submitted review with comments starts a new Shift; a merge moves the item to done |
 
 ### 2. See what needs me
 

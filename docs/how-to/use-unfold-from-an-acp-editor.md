@@ -112,7 +112,7 @@ While you watch, a tool permission the Run's harness asks for appears as the edi
 
 When the work waits on a question for you, an editor that shows ACP forms asks it in a form. The form quotes the question (the agent's own words) and says what happens after your answer: whether Ploeg resumes the Round that asked or starts over, and the most that spends from the Team's budget. Submitting the form sends the answer and agrees to that; then the chat keeps following. Declining or closing the form answers nothing, and the question stays open in Unfold. In an editor without forms, the chat shows the question and you answer with `/answer`, which asks for your yes first.
 
-When the pull request is ready, the chat says so with its link and what the work spent. Review it in the forge, then merge it or request changes there; Unfold has no accept or request-changes action, so the chat offers none.
+When the pull request is ready, the chat says so with its link and what the work spent. Review it in the forge, then merge it or submit a review with your comments there; Unfold has no accept or request-changes action, so the chat offers none.
 
 ### What it spent
 
