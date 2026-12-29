@@ -13,7 +13,7 @@ import { blankStory, Refiner, alreadyAsks, together, withPutBack, withSentence, 
 import { sheetOf, unsettled } from './sheet.ts';
 import type { RefinementStore } from './store.ts';
 import { sizeOf, tookBefore, type TimedKind } from './times.ts';
-import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Epic, type Essence, type Evidence, type Fact, type Material, type MaterialOrigin, type MaterialSource, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type SetAside, type Story, type StoryCheck, type StorySheet, type TimedReader, type Wish } from './types.ts';
+import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Clash, type Epic, type Essence, type Evidence, type Fact, type Material, type MaterialOrigin, type MaterialSource, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type SetAside, type Story, type StoryCheck, type StorySheet, type TimedReader, type Wish } from './types.ts';
 
 /** Who reaches and edits which Tenant's Refinements, and what a Client Project says that every question to the model starts with. `projectText` gives that text for work that goes on after a restart, when nobody asks. */
 export type RefinementReach = { reachedTenants(user: User): string[]; mayEdit(user: User, tenant: string): boolean; project(user: User, id: string): { tenant: string; name: string; text: string }; projectText(id: string): string };
@@ -66,6 +66,8 @@ const fields: { [Key in keyof StoryBody]?: (value: unknown, story: Story, refine
 };
 
 const asOne = (remark: string) => `${remark} Keep it one Story.`;
+/** Whether a Story still does the work that another one does too, after a change that should have taken it out. */
+const stillDoes = ({ kind, stories }: Clash, { id, want, acceptance }: Story) => kind === 'same_work' && stories.some(said => said.id === id && [want, ...acceptance].includes(said.words));
 const answersChanged = (story: Story) => asOne(`The answers to ${story.assumes.join(', ')} changed since this was written. Bring the Story in line with the answers as they are now.`);
 
 /**
@@ -814,7 +816,7 @@ export class RefinementDesk {
     return this.saved({ ...refinement, epics: refinement.epics.map(entry => entry.id === epicId ? next : entry) }, user.name);
   }
 
-  /** Has the model rewrite a Story after a remark, or split it. Without a remark it brings a Story up to date with the answers. A change that was proposed for a pair of Stories settles that pair and never makes a third. */
+  /** Has the model rewrite a Story after a remark, or split it. Without a remark it brings a Story up to date with the answers. A change that was proposed for a pair of Stories never makes a third, and settles the pair unless both still do the same work. */
   revise(user: User, id: string, storyId: string, input: Record<string, unknown>): Refinement {
     const refinement = this.editable(user, id, { idle: true });
     const story = this.storyOf(refinement, storyId);
@@ -859,7 +861,7 @@ export class RefinementDesk {
       const changed: Story = { ...before, ...body, version: story.version + 1, written: true, outdated: false, state: story.state === 'left_out' ? 'left_out' : 'proposed', approvedBy: '', changedBy: by, ...approvedBefore(now.stories[place]) };
       const added: Story[] = [];
       for (const other of others) added.push({ ...blankStory(nextId('st', [...storyIds(now), ...added]), story.epicId), written: true, ...other, changedBy: by, ...(inAmount(story) ? { lastApproved: null } : {}) });
-      return { ...now, stories: withoutCircles(now.stories.toSpliced(place, 1, changed, ...added)), ...(settles && now.clashes ? { clashes: now.clashes.filter(clash => clash.id !== settles) } : {}) };
+      return { ...now, stories: withoutCircles(now.stories.toSpliced(place, 1, changed, ...added)), ...(settles && now.clashes ? { clashes: now.clashes.filter(clash => clash.id !== settles || stillDoes(clash, changed)) } : {}) };
     });
   }
 

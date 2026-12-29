@@ -985,13 +985,15 @@ test('two Stories that do not go together are shown to a person, who changes one
   assert.doesNotMatch(page({ clashes: undefined }), /go together|contradict/);
 
   assert.equal((await viewer.call('DELETE', `/${id}/clashes/x-2`)).status, 403);
+  assert.equal((await call('POST', `/${id}/stories/st-1/revise`, { remark: clashes![1].proposal, clash: 'x-2' })).status, 202);
+  assert.deepEqual((await rested(id)).clashes!.map(({ id }) => id), ['x-1', 'x-2', 'x-3'], 'both Stories still build the message, so that pair is not settled');
   const left = await call('DELETE', `/${id}/clashes/x-2`);
   assert.deepEqual([left.status, left.body.refinement.clashes.length], [200, 2]);
   assert.equal((await call('DELETE', `/${id}/clashes/x-2`)).status, 404);
   model.answers.revision = async asked => { const { stories: [story] } = await plannerAnswers.revision(asked) as { stories: object[] }; return { stories: [story, { ...story, title: 'Visits: list of today' }] }; };
   assert.equal((await call('POST', `/${id}/stories/st-2/revise`, { remark: clashes![0].proposal, clash: 'x-1' })).status, 202);
   const settled = await rested(id);
-  assert.deepEqual([settled.stories.map(({ version }) => version), settled.clashes!.map(({ id }) => id)], [[1, 2], ['x-3']], 'the other Story of the pair, which the model wrote again, does not come back as a new one');
+  assert.deepEqual([settled.stories.map(({ version }) => version), settled.clashes!.map(({ id }) => id)], [[2, 2], ['x-3']], 'the other Story of the pair, which the model wrote again, does not come back as a new one');
   assert.match(model.asked.at(-1)!.text, /<remark>\nKeep the visits of the day Keep it one Story\.\n<\/remark>/);
   assert.match(page(settled), /1 pair of stories does not go together[^]*Nobody makes the planning/, 'the other pair stands, because the Story that changed still says what it said');
   const { stories } = (await call('PATCH', `/${id}/stories/st-2`, { acceptance: ['Without a visit the day says so'] })).body.refinement as Refinement;
