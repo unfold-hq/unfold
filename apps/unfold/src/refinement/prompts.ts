@@ -19,10 +19,10 @@ export const linesSchema = shape({ sentences: listOf(shape({ number: { type: 'in
 export const quotesSchema = shape({ quotes: listOf(shape({ number: { type: 'integer' }, quote: text })) });
 /** What the model answers for one part of a prototype that is too long for one question. */
 export const prototypeSchema = shape({ found: listOf(shape({ what: text, kind: oneOf(['screen', 'action', 'rule', 'data', 'pretended']), quote: text })) });
-/** What the model answers after reading the whole prototype. */
+/** What the model answers after reading the whole prototype. The people come first, so that what follows can name them by their part in the work. */
 export const essenceSchema = shape({
-  purpose: text,
   people: listOf(shape({ name: text, who: listOf(text), needs: text })),
+  purpose: text,
   core: listOf(text),
   screens: listOf(shape({ name: text, does: text, evidence })),
   hidden: listOf(shape({ what: text, why: text, evidence })),
@@ -209,9 +209,9 @@ ${ground(language)}
 export const essencePrompt = (language: string) => `You are the most experienced product owner of a software agency. A client and the team made a prototype: a clickable front end with made-up data. You strip it down to what it is really for, before anyone estimates the work.
 ${ground(language)}
 Give:
-- purpose: in two or three sentences, whose problem this solves and what changes for them. Not a list of features.
 - people: everyone who uses it or depends on it, with what they need from it. name is their part in the work, such as planner or bookkeeper, never just client or user and never the name of a person. who holds the names of the people who have this part, as the material writes them; leave it empty when the material names nobody.
-- core: the 3 to 7 things without which the product is worth nothing, each as a result for a person. Take them from what people said they need, not from what happens to be on a screen. Together they form one journey that works from start to end.
+- purpose: in two or three sentences, whose problem this solves and what changes for them. Not a list of features. The offer to the client opens with it: speak of people by their part in the work, never by name, and say what falls short in the way of working, never in a person.
+- core: the 3 to 7 things without which the product is worth nothing, each as a result for a person, named by their part as well. Take them from what people said they need, not from what happens to be on a screen. Together they form one journey that works from start to end.
 - screens: every screen or large part of a screen that is really in the prototype, with what a person does there. Name the file it is in. Miss none. Leave out what every application has and nobody asked for, such as a page for an address that does not exist. A screen that only serves a later version or the showing of the prototype stands in setAside, not here.
 - hidden: what has to be built and no screen shows, or that the prototype only pretends. Go through all of these and name only those that apply here: signing in and rights per role, links to other systems and in which direction the data goes, bringing over existing data, mail and notices, documents such as PDFs, payments, files, calculations the prototype fakes with fixed values, what happens when something fails or two people do the same thing, history of changes, privacy and keeping periods, management of basic data, hosting and going live. Say in why how you know, from the material.
 - setAside: what the prototype shows but the first version can do without, because nobody asked for it, it was said to be for later, it is decoration, or it repeats something. Go through the screens once more for this: a part that nobody mentions in what was said, and that no core point needs, belongs here. Give in what only the name of the thing, such as "Customer portal". When a whole screen goes, give in screen the exact name of that screen, as the prototype shows it or as you wrote it in screens; when only a part of a screen goes, or no screen at all, leave screen empty. Be strict: this is the stripping. But when only a part goes, name only that part: a stock count can go while choosing an item from the list stays, because an invoice needs it. What stays then stands in screens or hidden. Never put a thing here that the client called necessary. A thing stands in hidden or in setAside, never in both: what was said to be for later stands here. Give in instead, in one short sentence a client can read, what the first version does do on this point, in the words of the screen or hidden work it rests on, such as "The planner enters the hours by hand". Only when a screen or hidden point of yours covers it, or it was said; otherwise leave instead empty.
