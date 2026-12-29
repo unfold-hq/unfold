@@ -134,6 +134,8 @@ async function recordViews() {
       const base = `/api/client-projects/${encodeURIComponent(project.id)}`;
       for (const path of [base, `${base}/links`]) await get(path);
     }
+    const steps = [...new Set<string>(((await get('/api/agents')).body as any)?.steps.map((step: { team: string }) => step.team) ?? [])];
+    for (const { tenant, projects } of ((await get('/api/agent-placements')).body as any)?.tenants ?? []) for (const project of ['', ...projects.map((entry: { id: string }) => entry.id)]) for (const team of steps) await get(`/api/agent-results?${new URLSearchParams({ tenant, project, team })}`);
     for (const { id } of ((await get('/api/refinements')).body as any)?.refinements ?? []) {
       const base = `/api/refinements/${encodeURIComponent(id)}`;
       const { refinement } = (await get(base)).body as any;

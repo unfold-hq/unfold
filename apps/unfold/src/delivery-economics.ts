@@ -40,7 +40,8 @@ export type FactsReach = (facts: WorkItemFacts) => boolean;
 /** Whether `value` names one of the Insights windows. */
 export const isEconomicsWindow = (value: unknown): value is EconomicsWindow => typeof value === 'string' && Object.hasOwn(economicsWindows, value);
 
-const at = (value: string | null | undefined): number | null => { if (!value) return null; const ms = Date.parse(value); return Number.isFinite(ms) ? ms : null; };
+/** A stored time in milliseconds, or null when it is missing or no time. */
+export const at = (value: string | null | undefined): number | null => { if (!value) return null; const ms = Date.parse(value); return Number.isFinite(ms) ? ms : null; };
 const within = (value: string | null | undefined, since: number, until: number): boolean => { const ms = at(value); return ms !== null && ms >= since && ms <= until; };
 const amount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const rounded = (value: number): number => Math.round(value * 1e6) / 1e6;
@@ -72,16 +73,18 @@ export function handedOverAt(pr: FactsPullRequest, facts: WorkItemFacts, until: 
   return writers.length ? Math.max(...writers) : at(pr.openedAt) ?? at(pr.firstSeenAt);
 }
 
-function changedAfterHandOff(pr: FactsPullRequest, facts: WorkItemFacts, mergedAt: number): boolean {
+/** Whether a person asked for changes on a pull request, or pushed to it, after `from` and up to `until`. */
+export function changedByPeople(pr: FactsPullRequest, facts: WorkItemFacts, from: number, until: number): boolean {
   const bots = new Set(facts.botLogins.map(login => login.toLowerCase()));
   const author = pr.author?.toLowerCase() ?? null;
-  const from = handedOverAt(pr, facts, mergedAt) ?? Number.NEGATIVE_INFINITY;
-  const inside = (value: string) => { const ms = at(value); return ms !== null && ms > from && ms <= mergedAt; };
+  const inside = (value: string) => { const ms = at(value); return ms !== null && ms > from && ms <= until; };
   const person = (login: string) => !bots.has(login.toLowerCase());
   if (pr.reviews.some(review => changeRequested(review.state) && person(review.reviewer) && inside(review.receivedAt))) return true;
   if (pr.events.some(event => event.kind === 'review' && changeRequested(event.state) && person(event.actor) && inside(event.at))) return true;
   return author !== null && pr.events.some(event => (event.kind === 'push' || event.kind === 'force_push') && event.actor.toLowerCase() !== author && person(event.actor) && inside(event.at));
 }
+
+const changedAfterHandOff = (pr: FactsPullRequest, facts: WorkItemFacts, mergedAt: number): boolean => changedByPeople(pr, facts, handedOverAt(pr, facts, mergedAt) ?? Number.NEGATIVE_INFINITY, mergedAt);
 
 type Interval = [number, number];
 
@@ -105,11 +108,13 @@ function paceOf(item: WorkItemFacts, since: number, until: number): { agent: num
   };
 }
 
-function medianSeconds(durations: number[]): number | null {
-  if (!durations.length) return null;
-  const sorted = [...durations].sort((a, b) => a - b), middle = sorted.length >> 1;
-  return Math.round((sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2) / 1000);
+/** The middle one of `values`, or null without any. */
+export function median(values: number[]): number | null {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b), middle = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
+const medianSeconds = (durations: number[]): number | null => { const typical = median(durations); return typical === null ? null : Math.round(typical / 1000); };
 
 /** When a later merged pull request took one of the Work Item's merged pull requests out again, or null while all of them are still in. Only Ploeg's pull requests count; without a merge time the moment Ploeg saw the revert stands in. */
 export function undoneAt(facts: WorkItemFacts, until: number): number | null {

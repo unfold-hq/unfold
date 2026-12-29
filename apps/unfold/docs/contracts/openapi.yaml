@@ -3342,6 +3342,28 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/agent-results:
+    get:
+      tags: [Tasks]
+      operationId: readAgentResults
+      summary: 'How agents did on the steps of a Team'
+      description: 'For work of the last `days` days the person may see: per version of an agent, and per harness with a model, how many tasks were judged on a step, how many of those were right the first time, and what a task typically took. A task is right the first time when the next step sent nothing back, and on the last step when nobody changed anything before the merge. Machine failures do not count.'
+      x-unfold-role: viewer
+      parameters:
+        - { name: team, in: query, required: true, description: 'One of the Teams of the person.', schema: { type: string } }
+        - { name: tenant, in: query, description: 'The Tenant of the work; the default Tenant when left out.', schema: { type: string } }
+        - { name: project, in: query, description: 'The id of a Client Project of that Tenant, for only the work that was started in it; empty for every project.', schema: { type: string } }
+      responses:
+        '200':
+          description: 'The results'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentResults' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/client-projects:
     get:
       tags: [Tasks]
@@ -12602,6 +12624,45 @@ components:
           project: { type: string }
           follows: { type: boolean }
           text: { type: string, description: 'Why the tasks of the List still get the agents they had, or empty.' }
+    AgentResults:
+      type: object
+      required: [demo, days, fewest, truncated, namesAgents, agents, pairs]
+      properties:
+        demo: { type: boolean, description: 'Whether these are the examples of the demo, where no agent ran.' }
+        days: { type: integer, description: 'How many days back the results look.' }
+        fewest: { type: integer, description: 'Below this many judged tasks a result says too little.' }
+        truncated: { type: boolean, description: 'Whether there is more work than Unfold reads at once, so that the oldest was left out.' }
+        namesAgents: { type: boolean, description: 'False while Ploeg is too old to say which agent did a Run; then `agents` is empty.' }
+        agents:
+          type: array
+          items:
+            allOf:
+              - { $ref: '#/components/schemas/StepScore' }
+              - type: object
+                required: [agent, version]
+                properties:
+                  agent: { type: string, description: 'The id of the agent.' }
+                  version: { type: integer, description: 'The version of the agent that did the work.' }
+        pairs:
+          type: array
+          items:
+            allOf:
+              - { $ref: '#/components/schemas/StepScore' }
+              - type: object
+                required: [harness, model]
+                properties:
+                  harness: { type: string }
+                  model: { type: string, description: 'The name of the model at the gateway.' }
+    StepScore:
+      type: object
+      required: [role, tasks, right, waiting, seconds, costUsd]
+      properties:
+        role: { type: string, description: 'The step.' }
+        tasks: { type: integer, description: 'How many tasks were judged.' }
+        right: { type: integer, description: 'How many of them were right the first time.' }
+        waiting: { type: integer, description: 'How many are done and wait for the next step or the merge.' }
+        seconds: { type: [integer, 'null'], description: 'What a judged task typically took on this step, repairs included.' }
+        costUsd: { type: [number, 'null'], description: 'What a judged task typically cost on this step, repairs included; null while no cost is settled.' }
     AgentPlacements:
       type: object
       required: [tenants, lists]

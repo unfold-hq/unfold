@@ -93,6 +93,17 @@ model {
         }
       }
 
+      agents = step 'Compare the agents' {
+        description '''
+          Results says for each step how often an agent, or a harness with a model, was right the first time, with time and cost. The better one goes on the step from there.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/agent-results.ts#readAgentResults'
+          test 'unfold:apps/unfold/test/agent-results.test.ts#"a builder is right the first time when the next step sends nothing back, whatever a person does later"'
+        }
+      }
+
       pilot = step 'Judge a batch of ten tickets' {
         description '''
           One Team does ten real tickets. For each, write down the outcome, the cost, your review time and whether it was merged.
@@ -139,6 +150,8 @@ model {
   learn.review-notes.share-note -[uses]-> knowledge
   product-owner -[does]-> learn.look-back.insights
   learn.look-back.insights -[uses]-> product.unfold
+  developer -[does]-> learn.look-back.agents
+  learn.look-back.agents -[uses]-> product.unfold
   product-owner -[does]-> learn.look-back.pilot
   learn.look-back.pilot -[uses]-> product.unfold
   developer -[does]-> learn.look-back.run-card
@@ -184,6 +197,9 @@ views {
     variant sequence
     product-owner -> product.unfold 'Read the figures' {
       notes '[[learn.look-back.insights]]'
+    }
+    developer -> product.unfold 'Compare the agents' {
+      notes '[[learn.look-back.agents]]'
     }
     product-owner -> product.unfold 'Judge a batch of ten tickets' {
       notes '[[learn.look-back.pilot]]'

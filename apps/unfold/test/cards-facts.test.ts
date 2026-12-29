@@ -114,6 +114,19 @@ test('a list longer than the contract allows is refused with its path', () => {
   assert.doesNotThrow(() => parseWorkItemFacts({ ...document(), pullRequests: Array.from({ length: 50 }, (_, i) => ({ ...pr(), id: String(100 + i) })) }), 'exactly the limit is fine');
 });
 
+test('a Run says which harness, model and agent did it, and an older Ploeg that names no agent is told apart', () => {
+  const read = (fields: Record<string, unknown>) => {
+    const facts = document();
+    for (const key of ['harness', 'harnessProfile', 'configuredModel', 'agent', 'verdict', 'shadow', 'failureReason']) delete facts.runs[0][key];
+    Object.assign(facts.runs[0], fields);
+    const { harness, model, agent, verdict, shadow } = parseWorkItemFacts(facts).runs[0];
+    return { harness, model, agent, verdict, shadow };
+  };
+  assert.deepEqual(read({ harness: 'acp', harnessProfile: 'opencode', configuredModel: 'glm', verdict: 'approve', shadow: true, agent: { ref: 'ag-1@2', name: 'House builder' } }), { harness: 'acp/opencode', model: 'glm', agent: 'ag-1@2', verdict: 'approve', shadow: true });
+  assert.deepEqual(read({ harness: 'openhands', harnessProfile: '', agent: null }), { harness: 'openhands', model: undefined, agent: '', verdict: undefined, shadow: undefined });
+  assert.equal(read({}).agent, undefined);
+});
+
 test('the parser is additive: unknown fields anywhere are ignored', () => {
   const plain = parseWorkItemFacts(document());
   const extended = document();
@@ -121,7 +134,7 @@ test('the parser is additive: unknown fields anywhere are ignored', () => {
   extended.workItem.priorityScore = 42;
   extended.workItem.epics[0].colour = 'red';
   extended.shifts[0].model = 'x';
-  extended.runs[0].harness = 'opencode';
+  extended.runs[0].mood = 'fine';
   extended.runs[0].usage.reasoningTokens = 99;
   extended.liveUsage[0].source = 'gateway';
   extended.pullRequests[0].mergeQueue = { position: 1 };

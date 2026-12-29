@@ -69,6 +69,31 @@ export async function run({ app, page, assert, screenshot }) {
   await seat('reviewer').getByRole('button', { name: 'Use what every project has' }).click();
   await seat('reviewer').getByText('The same as in every project').waitFor();
 
+  await page.goto(`${origin}/#agents/results`);
+  const square = name => page.locator('button.result').filter({ hasText: name });
+  await square('Strong builder, Build').getByText('Best').waitFor();
+  await square('Careful reviewer, Review').getByText('In use').waitFor();
+  await page.getByRole('button', { name: 'Time', exact: true }).click();
+  await square('Strong builder, Build').getByText('Fastest').waitFor();
+  await square('Strong builder, Build').click();
+  await page.getByText(/^Right first time in 9 of 10 tasks\. A task typically takes 16 min here\./).waitFor();
+  const barWidths = await page.locator('.result-bar rect').evaluateAll(bars => bars.map(bar => Math.round(100 * bar.getBoundingClientRect().width / bar.ownerSVGElement.getBoundingClientRect().width)));
+  assert.ok(new Set(barWidths).size > 1, 'the bars of different results are equally long');
+  assert.ok(await noSidewaysScroll(), 'the Results page widens at 1440px');
+  await screenshot('agents-results');
+  await page.getByRole('button', { name: 'Use it in every project' }).click();
+  await square('Strong builder, Build').getByText('In use').waitFor();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await square('Strong builder, Build').getByText('In use').waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Harness and model' }).click();
+  await square('OpenCode with Claude Sonnet 5.6').click();
+  await page.getByText('Nobody tried this here yet.', { exact: true }).waitFor();
+  assert.ok(await noSidewaysScroll(), 'the table of harnesses and models widens the page at 1440px');
+  await screenshot('agents-results-pairs');
+  await page.getByRole('link', { name: 'Make an agent of these two' }).click();
+  await page.waitForURL(/#agents\/new/);
+  await page.getByText('OpenCode does the work and Claude Sonnet 5.6 does the thinking.').waitFor();
+
   await page.goto(`${origin}/#now`);
   await page.locator('[data-now-row]').first().waitFor();
   await page.locator('#main, main').getByRole('button', { name: 'Start work', exact: true }).click();
@@ -95,6 +120,14 @@ export async function run({ app, page, assert, screenshot }) {
   await seat('implementer').getByText('In every project, unless a project has its own').waitFor();
   assert.ok(await noSidewaysScroll(), 'the Team page widens at 390px');
   await screenshot('agents-team-phone');
+  await page.goto(`${origin}/#agents/results`);
+  await page.getByRole('button', { name: 'Your agents' }).click();
+  await square('Strong builder, Build').click();
+  await page.getByText(/^Right first time in 9 of 10 tasks\./).waitFor();
+  assert.ok(await noSidewaysScroll(), 'the Results page widens at 390px');
+  const [picked, more] = [await square('Strong builder, Build').boundingBox(), await page.locator('.result-more').boundingBox()];
+  assert.ok(picked.y + picked.height <= more.y, 'the panel covers the square it is about');
+  await screenshot('agents-results-phone');
   await page.goto(`${origin}/#agents`);
   await agents.getByRole('link', { name: /Try builder/ }).waitFor();
   assert.ok(await noSidewaysScroll(), 'the list widens at 390px');

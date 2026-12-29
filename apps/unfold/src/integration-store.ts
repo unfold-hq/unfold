@@ -301,6 +301,9 @@ export class ClientProjects {
     return { items, total: (this.db.prepare('SELECT count(*) AS n FROM client_project_work WHERE client_project_id=?').get(id) as { n: number }).n };
   }
 
+  /** The ids of every Work Item of a Client Project. */
+  workIds(id: string): Set<string> { return new Set(this.db.prepare('SELECT work_item_id AS workItemId FROM client_project_work WHERE client_project_id=?').all(id).map(row => String(row.workItemId))); }
+
   /** The Clients `tenant` has: those its configured repositories and task sources, its saved sources and its Client Projects name. */
   clients(tenant: string): string[] {
     const named = [...this.config.repositories, ...(this.config.taskSources ?? [])].filter(entry => (entry.tenant ?? defaultTenant) === tenant).map(entry => entry.client);

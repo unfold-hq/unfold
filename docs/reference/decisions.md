@@ -382,6 +382,7 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Unfold | [0095](../../apps/unfold/docs/adrs/0095-agents-reach-each-other-while-they-work-first-within-their-epic.md) | Agents reach each other while they work, first within their Epic | 2026-12-29 | unknown | — |
 | Unfold | [0096](../../apps/unfold/docs/adrs/0096-a-person-speaks-their-words-and-the-installations-own-model-writes-them-down.md) | A person speaks their words and the installation's own model writes them down | 2026-12-29 | unknown | — |
 | Unfold | [0097](../../apps/unfold/docs/adrs/0097-people-make-agents-from-a-harness-and-a-model-and-put-them-on-the-steps-of-the-work.md) | People make agents from a harness and a model, and put them on the steps of the work | 2026-12-29 | unknown | — |
+| Unfold | [0098](../../apps/unfold/docs/adrs/0098-results-say-how-often-an-agent-was-right-the-first-time.md) | Results say how often an agent was right the first time | 2026-12-29 | unknown | — |
 
 ## Other statuses
 
