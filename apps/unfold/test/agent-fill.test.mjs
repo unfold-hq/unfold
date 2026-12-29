@@ -20,9 +20,9 @@ test('what matters to the person decides who goes on each step', () => {
   assert.equal(who(filled('fair', { from: poor })).builder, 'Strong', 'without anybody who is right often enough the one with the fewest mistakes goes');
 });
 
-test('the step that only reads gets another model than the one that builds, when there is one', () => {
+test('the step that checks the change gets another model than the one that builds, when there is one', () => {
   assert.deepEqual(who(filled('safe')), { builder: 'Strong', reviewer: 'Careful' });
-  assert.deepEqual(who(filled('safe', { seats: [seat(review), seat(build)] })), { builder: 'Strong', reviewer: 'Careful' }, 'in whatever order the steps come');
+  assert.deepEqual(who(filled('safe', { seats: [seat(review), seat(build)] })), { builder: 'Strong', reviewer: 'Strong' }, 'a step before the change checks nothing');
   assert.deepEqual(who(filled('safe', { able: [strong] })), { builder: 'Strong', reviewer: 'Strong' });
 });
 
@@ -32,6 +32,15 @@ test('an agent with too few tasks goes by its harness and model, and a step nobo
   assert.deepEqual([who(filling), filling.kept.map(({ step }) => step.role)], [{ builder: 'House' }, ['reviewer']]);
   assert.deepEqual(who(filled('cheap', { from: few })), {}, 'an unknown cost is not a low one');
   assert.deepEqual(who(filled('safe', { seats: [seat(build, { shared: true })] })), {}, 'several harnesses build the tasks of this project');
+});
+
+test('an agent that never did a step is not put there for its harness and model, and of equals the one that stands there stays', () => {
+  const twin = agent('Another', 'openhands', 'glm'), pair = { harness: 'openhands', model: 'glm', role: 'builder', tasks: 18, right: 16, waiting: 0, seconds: 60, costUsd: 0.2 };
+  assert.deepEqual(who(filled('safe', { from: results([did(house, 'builder', 9, 8, 9, 0.2)], [pair]), able: [twin, house] })), { builder: 'House' });
+  const equal = results([did(twin, 'builder', 9, 8, 9, 0.2), did(house, 'builder', 9, 8, 9, 0.2)]);
+  assert.deepEqual(who(filled('safe', { from: equal, able: [twin, house], seats: [seat(build, { own: house.id, agent: house })] })), { builder: 'House' });
+  const edited = { ...house, version: 2 };
+  assert.deepEqual(who(filled('safe', { from: results([did(house, 'builder', 9, 8, 9, 0.2)], [pair]), able: [twin, edited] })), { builder: 'House' }, 'a new version goes by its harness and model until it did enough itself');
 });
 
 test('only what changes is saved, and a project follows what holds for every project', () => {

@@ -1,5 +1,5 @@
 import { unfitFor } from './agent-steps.js';
-import { known, resultFor } from './agent-scores.js';
+import { agentScore, known, resultFor } from './agent-scores.js';
 import { listed } from './format.js';
 
 /** Of the agents that are right this often the cheapest one is good for its price. */
@@ -16,19 +16,27 @@ export const goals = {
   cheap: { name: 'Cheapest', needs: ({ costUsd }) => known(costUsd), best: scores => scores.toSorted(byCost) },
 };
 
+/** Whether an agent worked on a step itself. What it was told may be about other work, so results of its harness and model alone do not put it there. */
+function didStep(results, agent, role) {
+  const { score, before } = agentScore(results, agent, role);
+  return score.tasks + score.waiting > 0 || before !== null;
+}
+
 /**
  * Who goes on each step for a goal, going by how the work went: `chosen` as `{ seat, agent }`, and the seats that stay as
- * they are because no agent has enough judged tasks there. A step that only reads gets an agent with another model than
- * the step that writes, when there is one.
+ * they are because no agent has enough judged tasks there. Of equally good agents the one that stands there stays. A step
+ * that checks the change gets an agent with another model than the step that made it, when there is one. The seats come
+ * in the order of the work.
  */
 export function fillIn({ seats, agents, results }, goal) {
-  const { needs, best } = goals[goal], open = seats.filter(seat => !seat.shared).sort((a, b) => Number(b.step.writes) - Number(a.step.writes));
+  const { needs, best } = goals[goal], open = seats.filter(seat => !seat.shared), change = open.findIndex(({ step }) => step.writes);
   const chosen = [], kept = [];
   let writer = '';
   for (const seat of open) {
-    const { step } = seat, modelOf = agent => agent.model || step.model;
-    const able = agents.filter(agent => !unfitFor(agent, step)).flatMap(agent => { const score = resultFor(results, agent, { harness: agent.harness, model: modelOf(agent) }, step.role); return score && needs(score) ? [{ ...score, agent }] : []; });
-    const order = best(able).map(({ agent }) => agent), agent = (step.writes ? undefined : order.find(each => modelOf(each) !== writer)) ?? order[0];
+    const { step } = seat, modelOf = agent => agent.model || step.model, checks = change >= 0 && open.indexOf(seat) > change && !step.writes;
+    const able = agents.filter(agent => !unfitFor(agent, step) && didStep(results, agent, step.role)).sort((a, b) => Number(b.id === seat.agent?.id) - Number(a.id === seat.agent?.id))
+      .flatMap(agent => { const score = resultFor(results, agent, { harness: agent.harness, model: modelOf(agent) }, step.role); return score && needs(score) ? [{ ...score, agent }] : []; });
+    const order = best(able).map(({ agent }) => agent), agent = (checks ? order.find(each => modelOf(each) !== writer) : undefined) ?? order[0];
     if (!agent) { kept.push(seat); continue; }
     if (step.writes) writer ||= modelOf(agent);
     chosen.push({ seat, agent });
