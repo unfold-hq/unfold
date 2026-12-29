@@ -47,9 +47,9 @@ const transcriptInterval = 4000;
 const healthInterval = 30_000;
 const transcriptPages = 10;
 const transcriptPanel = /^work-run-transcript-([1-9][0-9]{0,19})$/;
-const work = { writeBusy: false, chosen: null, team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), stickyObserver: null, savedTeam: false, pickLane: null, card: null, cardRequest: 0, stream: null, streamRequest: 0, streamZoom: 'all', trace: null, traceRequest: 0, traceBusy: false, traceResult: null, context: null, contextRequest: 0, contextBusy: false, contextResult: null, asks: null, askRequest: 0, linked: null, linkedRequest: 0, actions: null, actionsRequest: 0, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: 0, routineBusy: false, routineFire: null };
+const work = { writeBusy: false, chosen: null, team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), stickyObserver: null, savedTeam: false, pickLane: null, card: null, cardRequest: 0, versions: null, versionsRequest: 0, versionsAt: 0, stream: null, streamRequest: 0, streamZoom: 'all', trace: null, traceRequest: 0, traceBusy: false, traceResult: null, context: null, contextRequest: 0, contextBusy: false, contextResult: null, asks: null, askRequest: 0, linked: null, linkedRequest: 0, actions: null, actionsRequest: 0, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: 0, routineBusy: false, routineFire: null };
 
-onForget(() => { forgetChoice(); Object.assign(work, { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, stream: null, streamRequest: work.streamRequest + 1, streamZoom: 'all', trace: null, traceRequest: work.traceRequest + 1, traceBusy: false, traceResult: null, context: null, contextRequest: work.contextRequest + 1, contextBusy: false, contextResult: null, asks: null, askRequest: work.askRequest + 1, linked: null, linkedRequest: work.linkedRequest + 1, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: work.routinesRequest + 1, routineBusy: false, routineFire: null }); });
+onForget(() => { forgetChoice(); Object.assign(work, { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, versions: null, versionsRequest: work.versionsRequest + 1, versionsAt: 0, stream: null, streamRequest: work.streamRequest + 1, streamZoom: 'all', trace: null, traceRequest: work.traceRequest + 1, traceBusy: false, traceResult: null, context: null, contextRequest: work.contextRequest + 1, contextBusy: false, contextResult: null, asks: null, askRequest: work.askRequest + 1, linked: null, linkedRequest: work.linkedRequest + 1, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: work.routinesRequest + 1, routineBusy: false, routineFire: null }); });
 
 const laneOfState = { needs_human: 'needs_human', stale: 'stale', awaiting_review: 'awaiting_review', leased: 'leased', queued: 'queued', done: 'closed', withdrawn: 'closed' };
 const laneFor = item => laneOfState[item?.state] || 'open';
@@ -108,6 +108,7 @@ function model() {
     runNotice: work.runNotice,
     now: Date.now(),
     card: work.card?.id === work.detailId ? work.card.data : null,
+    versions: work.versions?.id === work.detailId ? work.versions.data : null,
     stream: work.stream?.id === work.detailId ? work.stream.data : null,
     flags: flagValues(),
     publisher: Boolean(state.bootstrap?.deliveryPublisher),
@@ -375,6 +376,19 @@ async function loadCard(id, { fresh = false } = {}) {
   const next = signature(card);
   if (work.card?.id === id && work.card.signature === next) return;
   work.card = { id, data: card, signature: next };
+  if (visible() && !state.ploegDetailLoading) renderWork();
+}
+
+async function loadVersions(id, { fresh = false } = {}) {
+  work.versionsAt = Date.now();
+  const request = ++work.versionsRequest;
+  let data;
+  try { data = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/versions${fresh ? '?refresh=1' : ''}`); }
+  catch { return; }
+  if (request !== work.versionsRequest || work.detailId !== id) return;
+  const next = signature(data);
+  if (work.versions?.id === id && work.versions.signature === next) return;
+  work.versions = { id, data, signature: next };
   if (visible() && !state.ploegDetailLoading) renderWork();
 }
 
@@ -658,6 +672,10 @@ function loadDetailParts(id, { fresh = false } = {}) {
 }
 
 const partsDue = () => Date.now() - work.partsAt >= restingPace;
+function versionsDue({ item, versions }) {
+  if (!versions) return false;
+  return work.versions?.id !== item.id || Date.now() - work.versionsAt >= (versions.some(version => moves(version)) ? spendPace : restingPace);
+}
 const spendDue = () => moves(state.ploegDetail?.item) && Date.now() - work.cardAt >= spendPace;
 
 async function loadDetail(id, { fresh = false, quiet = false } = {}) {
@@ -670,7 +688,9 @@ async function loadDetail(id, { fresh = false, quiet = false } = {}) {
   try {
     const detail = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}${fresh ? '?refresh=1' : ''}`);
     if (request !== work.detailRequest || !visible() || work.detailId !== id) return;
-    if (signature(detail) !== signature(state.ploegDetail)) { changed = true; if (!parts) loadDetailParts(id); }
+    const differs = signature(detail) !== signature(state.ploegDetail);
+    if (differs) { changed = true; if (!parts) loadDetailParts(id); }
+    if (detail.versions && (fresh || differs || versionsDue(detail))) void loadVersions(id, { fresh });
     state.ploegDetail = detail;
     state.ploegDetailError = '';
     live.touch('work');

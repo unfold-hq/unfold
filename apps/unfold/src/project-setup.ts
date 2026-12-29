@@ -12,6 +12,7 @@ import { maintainersOnly } from './onboarding.ts';
 import type { MaintainedForge, OwnStanding, RepositoryMaintainers } from './repository-maintainers.ts';
 import { TaskError } from './task-providers/shared.ts';
 import { defaultTenant, repositoryKey } from './tenancy.ts';
+import { buildersOf } from './start-agents.ts';
 import type { Repository, User } from './types.ts';
 
 /** An account a project can take repositories or Lists from: its id, the name it goes by, and the repository it was made for when it reaches only that one. */
@@ -36,7 +37,7 @@ export type SetupOptions = { demo: boolean; manage: boolean; tenants: string[]; 
  */
 export type RepositoryStanding = { key: string; name: string; forge: string; state: 'ready' | 'needs_guide' | 'preparing' | 'review' | 'stopped' | 'not_ready' | 'unread' | 'disconnected' | 'unknown'; reason: string; pullRequestUrl: string; workItemId: string; sessionLinks: boolean | null };
 /** One List of a project: `waiting` until its repository is ready and a person links it, else how its binding fares. */
-export type ListStanding = { id: string; list: string; connection: string; name: string; member: string; repository: string; agent?: string; state: 'waiting' | 'works' | 'attention' | 'stopped' | 'paused'; text: string; action: ChecklistLine['action'] | null };
+export type ListStanding = { id: string; list: string; connection: string; name: string; member: string; repository: string; agent?: string; versions?: string[]; state: 'waiting' | 'works' | 'attention' | 'stopped' | 'paused'; text: string; action: ChecklistLine['action'] | null };
 /** What a project is connected to, read from Ploeg now. `manage` says whether the reader may change that: an administrator, or a Maintainer of every repository of the project; `own` is how a reader who may not stands at the forge of those repositories, where its Maintainers may change it. `guideUsd` is the most an agent of the Team may spend on writing a repository's AGENTS.md. */
 export type ProjectLinks = { manage: boolean; own: OwnStanding | null; repositories: RepositoryStanding[]; lists: ListStanding[]; team: SetupTeam & { guideUsd?: number } | null; unread: boolean };
 /** A project after a step of its setup. `problem` says why a step after the project itself did not go through; the project keeps what did. */
@@ -53,7 +54,7 @@ export type SetupTracker = {
   bind(user: User, input: Record<string, unknown>): Promise<{ checks: { status: string; text: string }[]; source?: { id: string } }>;
   unbind(user: User, sourceId: string): Promise<unknown>;
   listsNameAgents(user: User): Promise<boolean>;
-  projectLists(user: User, project: string): Promise<{ id: string; list: string; connection: string; name: string; member: string; repository: string; agent: string; paused: boolean; line: ChecklistLine }[]>;
+  projectLists(user: User, project: string): Promise<{ id: string; list: string; connection: string; name: string; member: string; repository: string; agent: string; versions: string[]; paused: boolean; line: ChecklistLine }[]>;
 };
 type Sources = {
   projects: ClientProjects;
@@ -237,13 +238,14 @@ export class ProjectSetup {
     return this.outcome(user, project.id, () => this.linkWaiting(person, project.id));
   }
 
-  /** Changes what people wrote or chose on a project. A new Team or agent or other repositories reach the Lists that are linked already, so with Lists only an administrator, or a Maintainer of all of them, changes those. */
+  /** Changes what people wrote or chose on a project. A new Team, other agents or other repositories reach the Lists that are linked already, so with Lists only an administrator, or a Maintainer of all of them, changes those. */
   async change(user: User, id: string, input: Record<string, unknown>): Promise<Pick<SetupOutcome, 'project' | 'problem'>> {
     const before = this.options.desk.editableProject(user, id);
     const team = input.team === undefined ? before.team ?? '' : short(input.team);
     const targets = input.targets === undefined ? before.targets ?? [] : input.targets;
     const reroutes = team !== (before.team ?? '') || JSON.stringify(targets) !== JSON.stringify(before.targets ?? []);
-    const reassigns = input.agent !== undefined && short(input.agent) !== (before.agent ?? '');
+    const builders = { agent: input.agent === undefined ? before.agent : short(input.agent), versions: Array.isArray(input.versions) ? input.versions.map(short) : before.versions };
+    const reassigns = JSON.stringify(buildersOf(builders)) !== JSON.stringify(buildersOf(before));
     const linked = reroutes || reassigns ? await this.linkedLists(user, id) : [];
     const lists = reroutes || linked.length && await this.agentsReach(user, linked) ? linked : [];
     let person = user;
@@ -533,7 +535,7 @@ export class ProjectSetup {
     await this.admitTeam(user, project.team);
     for (const list of project.waiting) {
       const tracker = this.options.trackers.find(entry => entry.kind === list.tracker);
-      const answer = await tracker?.bind(user, { connection: list.connection, list: { id: list.id, name: list.name }, team: project.team, default: target, allow: others.filter(ready), agent: project.agent ?? '', dryRun: false });
+      const answer = await tracker?.bind(user, { connection: list.connection, list: { id: list.id, name: list.name }, team: project.team, default: target, allow: others.filter(ready), agent: project.agent ?? '', versions: buildersOf(project).slice(1), dryRun: false });
       if (!answer?.source) throw new TaskError(422, 'list_refused', answer?.checks.filter(check => check.status === 'problem').map(check => check.text).filter(Boolean).join(' ') || `${list.name} could not be linked.`);
       this.options.links.placeSource(user, answer.source.id, project);
       const current = this.projects.project(id)!;

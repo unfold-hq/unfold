@@ -3317,7 +3317,7 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, title, state, team, repository, pullRequestUrl, startedAt, startedBy, list]
+                      required: [id, title, state, team, repository, pullRequestUrl, agent, versionOf, startedAt, startedBy, list]
                       properties:
                         id: { type: string }
                         title: { type: string }
@@ -3325,6 +3325,8 @@ paths:
                         team: { type: string }
                         repository: { type: string, description: 'The repository it changes, as `owner/name`; empty when Ploeg names none.' }
                         pullRequestUrl: { type: string, description: 'Empty while there is no pull request.' }
+                        agent: { type: string, description: 'The agent somebody chose for it; empty for the Team''s own.' }
+                        versionOf: { type: string, description: 'The first version of its task when it is another one; else empty.' }
                         startedAt: { type: string, format: date-time }
                         startedBy: { type: string, description: 'Who started it from the project; empty for a task from a List.' }
                         list: { type: string, description: 'The List its task came from; empty for work a person started from the project.' }
@@ -7704,9 +7706,10 @@ paths:
                         agents:
                           type: object
                           description: 'The agents a person can choose between; left out when the Team leaves no choice.'
-                          required: [own, choices]
+                          required: [own, choices, most]
                           properties:
                             own: { type: array, items: { type: string }, description: 'What the Roles use when nobody chooses, by name.' }
+                            most: { type: integer, minimum: 1, description: 'How many agents can build one task, each its own version: 1 with a Ploeg that knows no versions.' }
                             choices:
                               type: array
                               items:
@@ -7727,12 +7730,14 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, name, gives, team, targets, budgetUsd, files, revision]
+                      required: [id, name, gives, team, agent, versions, targets, budgetUsd, files, revision]
                       properties:
                         id: { type: string }
                         name: { type: string }
                         gives: { type: string, description: 'The text the work gets after the person''s own, word for word.' }
                         team: { type: string, description: 'The project''s default Team, or empty.' }
+                        agent: { type: string, description: 'The agent that does the work of the project, or empty for the Team''s own.' }
+                        versions: { type: array, items: { type: string }, description: 'The agents that build the same task too, each its own version.' }
                         targets: { type: array, items: { type: string }, description: 'The keys of the ready Work Targets the project leaves to choose from.' }
                         budgetUsd: { type: [number, 'null'], description: 'The most one attempt may spend, or null.' }
                         files: { type: array, items: { type: object, required: [name, bytes], properties: { name: { type: string }, bytes: { type: integer } } } }
@@ -7772,7 +7777,7 @@ paths:
       tags: [Ploeg]
       operationId: startWorkItem
       summary: 'Admit a Work Item without a tracker task'
-      description: 'Admission only queues; the Work Item runs when Ploeg picks it, with the Team''s budget. An editor credential or an AI client needs `X-Unfold-Confirmation` naming what the person agreed to (else 403 `confirmation_required`), or for an AI client over HTTPS the `permission` that covers the start. The same `requestId` with the same body answers 200 with `replayed: true`; with another body 409 `request_conflict`. With `project` the Work Item also gets that Client Project''s text, budget and files: 409 `project_changed` when `projectRevision` is not the current one, 409 `project_target` for a Work Target the project does not name. A project file Ploeg refuses never undoes the start; `projectFiles` says why.'
+      description: 'Admission only queues; the Work Item runs when Ploeg picks it, with the Team''s budget. An editor credential or an AI client needs `X-Unfold-Confirmation` naming what the person agreed to (else 403 `confirmation_required`), or for an AI client over HTTPS the `permission` that covers the start. The same `requestId` with the same body answers 200 with `replayed: true`; with another body 409 `request_conflict`. With `project` the Work Item also gets that Client Project''s text, budget and files: 409 `project_changed` when `projectRevision` is not the current one, 409 `project_target` for a Work Target the project does not name. A project file Ploeg refuses never undoes the start; `projectFiles` says why. With `versions` Unfold admits the first agent''s Work Item and then one for every other agent; one Ploeg refuses says so in its `error` and leaves the others running. A permission counts every version as one job.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -7790,6 +7795,7 @@ paths:
                 title: { type: string, minLength: 1, maxLength: 200 }
                 brief: { type: string, minLength: 1, maxLength: 20000 }
                 agent: { type: string, maxLength: 129, description: 'A `key` of the Team''s `agents.choices`; left out, each Role uses its own agent.' }
+                versions: { type: array, items: { type: string, maxLength: 129 }, description: 'More agents that build the same task, each a Work Item, branch, budget and pull request of its own. With `agent` at most the Team''s `agents.most`: else 409 `too_many_versions`.' }
                 requestId: { type: string, minLength: 1, maxLength: 128 }
                 project: { type: string, description: 'The id of a project of `GET /api/ploeg/start-options`.' }
                 projectRevision: { type: string, description: 'The `revision` the person saw; required with `project`.' }
@@ -7858,6 +7864,7 @@ paths:
                 title: { type: string, minLength: 1, maxLength: 200 }
                 brief: { type: string, minLength: 1, maxLength: 20000 }
                 agent: { type: string, maxLength: 129, description: 'A `key` of the Team''s `agents.choices`.' }
+                versions: { type: array, items: { type: string, maxLength: 129 }, description: 'More agents that build the same task, as in `POST /api/ploeg/work-items`.' }
                 project: { type: string, description: 'The id of a project of `GET /api/ploeg/start-options`.' }
       responses:
         '201':
@@ -7974,6 +7981,35 @@ paths:
                         waiting: { type: boolean, description: 'True while no Run has read it.' }
                   demo: { type: boolean }
                   brokenConnection: { $ref: '#/components/schemas/BrokenConnection' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/work-items/{workItemId}/versions:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    get:
+      tags: [Ploeg]
+      operationId: listVersions
+      summary: 'Every version of one task, side by side'
+      description: 'For a task that several agents build (Ploeg ADR-0215): what came of each version, how long its agents worked and what it cost. `versions` is empty for a task one agent builds. Checks and size come from Ploeg''s delivery facts and are null without them.'
+      x-unfold-role: viewer
+      parameters:
+        - $ref: '#/components/parameters/Refresh'
+      responses:
+        '200':
+          description: '`{versions, unread, demo, fetchedAt}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [versions, unread, demo, fetchedAt]
+                properties:
+                  versions: { type: array, items: { $ref: '#/components/schemas/WorkVersion' } }
+                  unread: { type: integer, minimum: 0, description: 'How many versions the person cannot open, or Ploeg did not answer about.' }
+                  demo: { type: boolean }
+                  fetchedAt: { type: string, format: date-time }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -12104,9 +12140,36 @@ components:
         repository: { type: string }
         team: { type: string }
         agent: { type: [object, 'null'], properties: { key: { type: string }, name: { type: string } } }
+        versions: { type: array, items: { type: object, required: [key, name], properties: { key: { type: string }, name: { type: string } } }, description: 'The agents that build the same task too; left out when there are none.' }
         channel: { type: string, description: 'The client that asked, as an Action Record names it.' }
         preparedAt: { type: string, format: date-time }
         workItemId: { type: string, description: 'The Work Item it became, or empty while it waits.' }
+    WorkVersion:
+      type: object
+      required: [workItemId, agent, state, closeReason, kept, startedAt, workSeconds, rounds, runs, costUsd, settled, pullRequest]
+      properties:
+        workItemId: { type: string }
+        agent: { type: string, description: 'What people call the agent that built it, or empty before its first Run.' }
+        state: { type: string }
+        closeReason: { type: [string, 'null'], description: 'Why its latest attempt closed.' }
+        kept: { type: array, items: { type: object, required: [role, name], properties: { role: { type: string }, name: { type: string } } }, description: 'The Roles that worked with another agent.' }
+        startedAt: { type: [string, 'null'], format: date-time }
+        workSeconds: { type: integer, minimum: 0, description: 'How long its Runs worked together, up to now for one that still runs.' }
+        rounds: { type: integer, minimum: 0 }
+        runs: { type: integer, minimum: 0 }
+        costUsd: { type: [number, 'null'], description: 'Null until Ploeg reports a cost.' }
+        settled: { type: boolean, description: 'False while its cost can still grow.' }
+        pullRequest:
+          type: [object, 'null']
+          required: [url, number, state, checks, files, additions, deletions]
+          properties:
+            url: { type: string }
+            number: { type: [integer, 'null'] }
+            state: { type: [string, 'null'] }
+            checks: { type: [string, 'null'], description: 'The combined result of its checks: `success`, `failure`, `error` or `pending`.' }
+            files: { type: [integer, 'null'] }
+            additions: { type: [integer, 'null'] }
+            deletions: { type: [integer, 'null'] }
     StartedWorkItem:
       type: object
       required: [workItem]
@@ -12123,6 +12186,10 @@ components:
             poolUsd: { type: [number, 'null'] }
             created: { type: boolean }
             replayed: { type: boolean }
+        versions:
+          type: array
+          description: 'The other versions of the task, one for each further agent: `workItem` and `projectFiles` as above, or `error` with why Ploeg did not take it.'
+          items: { type: object, required: [agent, name], properties: { agent: { type: string }, name: { type: string }, workItem: { type: object }, projectFiles: { type: object }, error: { type: string } } }
         projectFiles:
           type: object
           description: 'For work started from a Client Project: which of its files Ploeg stored, and which it did not with the reason.'
@@ -12133,7 +12200,7 @@ components:
     ClientProject:
       type: object
       description: 'A grouping inside one Client, or inside the Tenant''s own work when it has no Client (system ADR-0048), with what the work started from it gets.'
-      required: [id, tenant, slug, name, isDefault, goal, brief, targets, team, budgetUsd, delivery, files, createdAt, createdBy, updatedAt, updatedBy]
+      required: [id, tenant, slug, name, isDefault, goal, brief, targets, team, agent, versions, budgetUsd, delivery, files, createdAt, createdBy, updatedAt, updatedBy]
       properties:
         id: { type: string }
         tenant: { type: string }
@@ -12145,6 +12212,8 @@ components:
         brief: { type: string }
         targets: { type: array, items: { type: string }, description: 'The keys of the Work Targets the project is meant for; empty means any. They grant nothing.' }
         team: { type: string, description: 'The Team the Start work form suggests, or empty.' }
+        agent: { type: string, description: 'The agent that does the work of the project, or empty for the Team''s own. It also holds for the tasks of its Lists.' }
+        versions: { type: array, items: { type: string }, description: 'The agents that build every task too, each its own version with the same budget again.' }
         budgetUsd: { type: [number, 'null'], description: 'The most one attempt may spend, or null. It only lowers what Ploeg allows.' }
         delivery:
           description: 'How its pull requests show their work, or null when the project leaves that to the agents.'
@@ -12175,6 +12244,8 @@ components:
         brief: { type: [string, 'null'], maxLength: 10000 }
         targets: { type: [array, 'null'], maxItems: 20, items: { type: string } }
         team: { type: [string, 'null'], maxLength: 128 }
+        agent: { type: [string, 'null'], maxLength: 129 }
+        versions: { type: [array, 'null'], maxItems: 5, items: { type: string, maxLength: 129 } }
         budgetUsd: { type: [number, 'null'], minimum: 0.01, maximum: 10000 }
         delivery:
           oneOf:
@@ -12334,6 +12405,8 @@ components:
               name: { type: string }
               member: { type: string, description: 'The tracker member people assign tasks to.' }
               repository: { type: string }
+              agent: { type: string, description: 'The agent that does its tasks, empty for the Team''s own; left out while Ploeg cannot give a List one.' }
+              versions: { type: array, items: { type: string }, description: 'The agents that build its tasks too.' }
               state: { type: string, enum: [waiting, works, attention, stopped, paused] }
               text: { type: string }
               action: { type: [object, 'null'], additionalProperties: true }

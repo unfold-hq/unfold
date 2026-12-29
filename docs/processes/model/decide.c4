@@ -25,10 +25,12 @@ model {
           One page shows where to look first, the texts, amounts and days that change next to the ones in the ticket, findings and answers, checks, cost and the account of the writer.
 
           It also names related changes that went in later or wait too, and shows the marked-up screenshot the ticket started from.
+
+          When several agents built the task, it shows their versions side by side.
         '''
         metadata {
           certainty 'implemented'
-          source ['unfold:apps/unfold/src/ploeg.ts#detail', 'unfold:apps/unfold/src/review/look-first.ts#lookFirst', 'unfold:apps/unfold/src/review/wording.ts#wordingOf']
+          source ['unfold:apps/unfold/src/ploeg.ts#detail', 'unfold:apps/unfold/src/review/look-first.ts#lookFirst', 'unfold:apps/unfold/src/review/wording.ts#wordingOf', 'unfold:apps/unfold/src/work-versions.ts#workVersions']
           test 'unfold:apps/unfold/test/look-first.test.ts#"the open pull request is read with the rules of its repository"'
           changes-with 'work.clear-page'
         }

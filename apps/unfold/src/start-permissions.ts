@@ -44,19 +44,20 @@ export class StartPermissions {
   /** Ends a permission. */
   end({ projectId, userId }: StartPermission): void { this.db.prepare('DELETE FROM start_permissions WHERE client_project_id=? AND user_id=?').run(projectId, userId); }
 
-  /** Takes one of today's starts for `requestId`; false when none is left. The same request again takes nothing. */
-  reserve(permission: StartPermission, requestId: string): boolean {
+  /** Takes one of today's starts for each of `requestIds`, or none and answers false when they are not all left. The same request again takes nothing. */
+  reserve(permission: StartPermission, requestIds: string[]): boolean {
     const requests = permission.used.day === this.today() ? permission.used.requests : [];
-    if (requests.includes(requestId)) return true;
-    if (requests.length >= permission.perDay) return false;
-    this.put({ ...permission, used: { day: this.today(), requests: [...requests, requestId] } });
+    const all = [...new Set([...requests, ...requestIds])];
+    if (all.length === requests.length) return true;
+    if (all.length > permission.perDay) return false;
+    this.put({ ...permission, used: { day: this.today(), requests: all } });
     return true;
   }
 
-  /** Gives a start back that Ploeg refused, unless the permission changed or ended meanwhile. */
-  release({ id, projectId, userId }: StartPermission, requestId: string): void {
+  /** Gives the starts back that Ploeg refused, unless the permission changed or ended meanwhile. */
+  release({ id, projectId, userId }: StartPermission, requestIds: string[]): void {
     const permission = this.held(projectId, userId);
-    if (permission?.id === id) this.put({ ...permission, used: { ...permission.used, requests: permission.used.requests.filter(entry => entry !== requestId) } });
+    if (permission?.id === id) this.put({ ...permission, used: { ...permission.used, requests: permission.used.requests.filter(entry => !requestIds.includes(entry)) } });
   }
 
   /** The caller's own permission in a project as an AI client reads it, or null. */

@@ -127,6 +127,9 @@ test('the page says whose tasks the agent of the project does', () => {
   assert.match(card([]), /Work here is done by OpenCode</);
   assert.match(card([list('works', { agent: 'acp/opencode' }), list('waiting')]), /Work here is done by OpenCode</);
   assert.match(card([list('works', { agent: '' })]), /Work you start here is done by OpenCode\. Tasks from a List go to the Team’s own agent\./);
+  const several = lists => linksCard(project({ agent: '', versions: ['acp/opencode'] }), links({ lists }), true);
+  assert.match(several([list('works', { agent: '', versions: ['acp/opencode'] })]), /Work here is built by the Team’s own agent and OpenCode, each in a pull request of its own</);
+  assert.match(several([list('works', { agent: '', versions: [] })]), /Tasks from a List go to the Team’s own agent\./);
   assert.doesNotMatch(linksCard(project(), links({}), true), /is done by/);
 });
 

@@ -18,9 +18,9 @@ const checkout = 'cp-00000000000a';
 const words = { team: 'delivery', target: 'order-service', title: 'Round half up', brief: 'Make totals round half up.', project: checkout, agent: 'claude-code' };
 const options: StartOptions = {
   demo: false, message: '',
-  teams: [{ id: 'delivery', roles: ['implementer'], agents: { own: ['OpenHands'], choices: [{ key: 'claude-code', name: 'Claude Code', keeps: [] }] } }],
+  teams: [{ id: 'delivery', roles: ['implementer'], agents: { own: ['OpenHands'], choices: [{ key: 'claude-code', name: 'Claude Code', keeps: [] }, { key: 'acp/opencode', name: 'OpenCode', keeps: [] }], most: 2 } }],
   targets: [{ key: 'order-service', repository: 'example/order-service', baseBranch: 'main' }, { key: 'shop', repository: 'example/shop', baseBranch: 'main' }],
-  projects: [{ id: checkout, name: 'Checkout', gives: '', team: 'delivery', agent: '', targets: ['order-service'], budgetUsd: 3, files: [], revision: 'r1' }],
+  projects: [{ id: checkout, name: 'Checkout', gives: '', team: 'delivery', agent: '', versions: [], targets: ['order-service'], budgetUsd: 3, files: [], revision: 'r1' }],
 };
 const code = (expected: string) => (error: unknown) => { assert.equal((error as TaskError).code, expected, String(error)); return true; };
 const minute = 60_000;
@@ -42,6 +42,17 @@ test('a start waits for its own person only, with everything they need to judge 
   assert.throws(() => service.one(kim, id), code('prepared_start_not_found'));
   assert.throws(() => service.putAway(kim, id), code('prepared_start_not_found'));
   assert.deepEqual(service.putAway(robin, id), []);
+});
+
+test('a start several agents build waits with all of them, and is another start than one agent builds', async () => {
+  const { prepare } = desk();
+  const { id } = await prepare();
+  const several = await prepare({ versions: ['acp/opencode', 'claude-code'] });
+  assert.deepEqual([several.agent, several.versions], [{ key: 'claude-code', name: 'Claude Code' }, [{ key: 'acp/opencode', name: 'OpenCode' }]]);
+  assert.notEqual(several.id, id);
+  await assert.rejects(prepare({ versions: ['acp/goose'] }), code('unknown_agent'));
+  await assert.rejects(prepare({ versions: 'claude-code' }), code('start_input'));
+  await assert.rejects(prepare({ agent: '', versions: ['acp/opencode', 'claude-code'] }), code('too_many_versions'));
 });
 
 test('asking again with the same words is the same start, and once started it answers with its Work Item for the rest of the day', async () => {

@@ -78,12 +78,44 @@ test('a person starts work with an agent the Team offers, under a permission too
   const roles = [{ id: 'implementer', queueDepth: 0, agents: [{ key: 'openhands', standard: true, qualified: true }, { key: 'claude-code', standard: false, qualified: true }, { key: 'acp/goose', standard: false, qualified: false }] }];
   const { client, admitted } = fakeClient({ teams: [team('delivery', { roles }), team('research')] });
   const service = starting(client);
-  assert.deepEqual((await service.options(operator)).teams.map(entry => entry.agents), [{ own: ['OpenHands'], choices: [{ key: 'claude-code', name: 'Claude Code', keeps: [] }] }, undefined]);
+  assert.deepEqual((await service.options(operator)).teams.map(entry => entry.agents), [{ own: ['OpenHands'], choices: [{ key: 'claude-code', name: 'Claude Code', keeps: [] }], most: 1 }, undefined]);
   await service.start(operator, { ...written, agent: 'claude-code' });
   await service.start(operator, { ...written, agent: '' });
   assert.deepEqual(admitted.map(entry => entry.harness), ['claude-code', undefined]);
   for (const fields of [{ agent: 'acp/goose' }, { agent: 'openhands' }, { agent: 7 }, { team: 'research', agent: 'claude-code' }]) await assert.rejects(service.start(operator, { ...written, ...fields }), refusal('unknown_agent', 404), JSON.stringify(fields));
   assert.equal(admitted.length, 2, 'a refused start reaches Ploeg');
+});
+
+const choosing = { id: 'implementer', queueDepth: 0, agents: ['openhands', 'claude-code', 'acp/opencode', 'acp/pi'].map(key => ({ key, standard: key === 'openhands', qualified: true })) };
+
+test('every agent a person chooses builds the same task in a Work Item of its own', async () => {
+  const { client, admitted } = fakeClient({ teams: [team('delivery', { roles: [choosing], maxVersions: 3 })] });
+  const started = await starting(client).start(operator, { ...written, agent: '', versions: ['claude-code', 'acp/opencode'] });
+  const [first, ...others] = admitted;
+  assert.deepEqual([first.harness, first.versionOf], [undefined, undefined]);
+  const { requestId, ...same } = first;
+  assert.deepEqual(others, [
+    { ...same, requestId: `${requestId}-claude-code`, harness: 'claude-code', versionOf: started.workItem.id },
+    { ...same, requestId: `${requestId}-acp-opencode`, harness: 'acp/opencode', versionOf: started.workItem.id },
+  ]);
+  assert.deepEqual(started.versions!.map(version => [version.agent, version.name, 'workItem' in version]), [['claude-code', 'Claude Code', true], ['acp/opencode', 'OpenCode', true]]);
+});
+
+test('an agent Ploeg refuses says so and leaves the others at work, and one that is not offered starts nothing', async () => {
+  const { client, admitted } = fakeClient({ teams: [team('delivery', { roles: [choosing], maxVersions: 3 }), team('research', { roles: [choosing] })] });
+  const admit = client.admitWorkItem;
+  client.admitWorkItem = async (user, admission) => {
+    if (admission.harness === 'claude-code') throw new PloegError(422, 'harness_not_allowed', 'Not any more.');
+    return admit(user, admission);
+  };
+  const started = await starting(client).start(operator, { ...written, versions: ['claude-code', 'acp/opencode'] });
+  assert.deepEqual(started.versions!.map(version => 'error' in version ? version.error : version.workItem.state), ['Not any more.', 'queued']);
+  admitted.length = 0;
+  for (const [fields, code, status] of [
+    [{ versions: 'claude-code' }, 'start_input', 400], [{ versions: ['acp/goose'] }, 'unknown_agent', 404], [{ versions: [''], agent: 'claude-code' }, 'unknown_agent', 404],
+    [{ versions: ['claude-code', 'acp/opencode', 'acp/pi'] }, 'too_many_versions', 409], [{ team: 'research', versions: ['claude-code'] }, 'too_many_versions', 409],
+  ] as const) await assert.rejects(starting(client).start(operator, { ...written, ...fields }), refusal(code, status), JSON.stringify(fields));
+  assert.deepEqual(admitted, [], 'a refused start reaches Ploeg');
 });
 
 test('listing Work Items stays with the Ploeg views', () => {
@@ -130,7 +162,7 @@ test('the agents Ploeg lists for a Team are offered, sent as Ploeg names them, a
   server.app.store.addUser({ id: 'op', name: 'op', role: 'operator', passwordHash: await hashPassword(password) });
   const { cookie } = await login(server.url, 'op', password);
   const keeps = [{ role: 'reviewer', name: 'OpenHands' }];
-  assert.deepEqual((await request(server.url, '/api/ploeg/start-options', { cookie })).body.teams[0].agents, { own: ['OpenHands'], choices: [{ key: 'claude-code', name: 'Claude Code', keeps }, { key: 'acp/qwen-code', name: 'Qwen Code', keeps }] });
+  assert.deepEqual((await request(server.url, '/api/ploeg/start-options', { cookie })).body.teams[0].agents, { own: ['OpenHands'], choices: [{ key: 'claude-code', name: 'Claude Code', keeps }, { key: 'acp/qwen-code', name: 'Qwen Code', keeps }], most: 1 });
   const start = (agent: string) => request(server.url, '/api/ploeg/work-items', { method: 'POST', cookie, body: { ...written, agent } });
   assert.equal((await start('claude-code')).status, 201);
   assert.equal(ploeg.admissions[0].body.harness, 'claude-code');

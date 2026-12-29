@@ -10,9 +10,10 @@ export type IntegrationRole = 'tracker' | 'forge';
 /**
  * What people wrote on a Client Project for the work started from it. `targets` are the Ploeg Work Targets it is meant
  * for, none meaning any; they are a choice offered to a person and grant nothing. `budgetUsd` is the most one attempt
- * may spend, which can only lower what Ploeg allows. `delivery` is how its pull requests show their work.
+ * may spend, which can only lower what Ploeg allows. `delivery` is how its pull requests show their work. `versions` are
+ * the agents that build every task too, beside `agent`, each as a version of its own.
  */
-export type ProjectSettings = { goal?: string; brief?: string; targets?: string[]; team?: string; agent?: string; budgetUsd?: number; delivery?: Delivery };
+export type ProjectSettings = { goal?: string; brief?: string; targets?: string[]; team?: string; agent?: string; versions?: string[]; budgetUsd?: number; delivery?: Delivery };
 /** A List a person chose for a Client Project whose repository was not ready yet, so Ploeg does not know it. It is linked when a person finishes the project. */
 export type WaitingList = { tracker: string; connection: string; id: string; name: string };
 /** A Client Project (system ADR-0048): a grouping inside one Client, or inside the Tenant's own work when it has no Client. */

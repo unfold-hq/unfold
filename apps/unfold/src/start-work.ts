@@ -7,7 +7,7 @@ import { LinkedSessionError } from './linked-sessions.ts';
 import { admissionTargets, startInput } from './linked-handoff.ts';
 import { connectedRepositories, type RegisteredTargets } from './ploeg-connection-api.ts';
 import { PloegError, type PloegAdmitted, type PloegClient, type PloegTeam } from './ploeg.ts';
-import { startAgents, type StartAgents } from './start-agents.ts';
+import { agentName, buildersOf, startAgents, type StartAgents } from './start-agents.ts';
 import type { PreparedStarts } from './prepared-starts.ts';
 import { permissionConfirmation, type StartPermission, type StartPermissions } from './start-permissions.ts';
 import { TaskError } from './task-providers/shared.ts';
@@ -21,11 +21,16 @@ export type StartTeam = { id: string; roles: string[]; spendCap?: TeamSpendCap |
 /** What the Start work form offers. `message` says in plain words why there is nothing to choose, or is empty; `projects` are the Client Projects the work can start from. */
 export type StartOptions = { demo: boolean; teams: StartTeam[]; targets: { key: string; repository: string; baseBranch: string }[]; message: string; projects: StartProject[] };
 /** The admitted Work Item, and for work started from a project which of its files went along. */
-export type StartedWorkItem = { workItem: PloegAdmitted; projectFiles?: SentFiles };
+type Started = { workItem: PloegAdmitted; projectFiles?: SentFiles };
+/** Another version of the started task: the agent that makes it with its Work Item, or in `error` why Ploeg did not take it. */
+export type StartedVersion = { agent: string; name: string } & (Started | { error: string });
+/** The admitted Work Item, with every other version of its task that another agent makes. */
+export type StartedWorkItem = Started & { versions?: StartedVersion[] };
 /** The Client Projects work can start from. */
 export type StartProjects = Pick<ProjectDesk, 'startable' | 'started'>;
 
 type Admission = Parameters<PloegClient['admitWorkItem']>[1];
+type Chosen = { harness: string };
 
 /** One request to the Start work routes, as `http.ts` hands it over. */
 export type StartWorkRequest = { method: string; path: string; user: User; body: () => Promise<Record<string, unknown>> };
@@ -69,7 +74,9 @@ export class StartWork {
    * confirmation of what it starts (system ADR-0037), or for an AI client the permission the person gave in the project
    * (system ADR-0070). Work started from a project carries the project's text after what the person wrote, its budget
    * and its files; `projectRevision` must still be the project the person saw. `prepared` names the start an AI client
-   * put ready for them, which is then no longer waiting.
+   * put ready for them, which is then no longer waiting. Each agent in `versions` makes another version of the task: a
+   * Work Item of its own with the same text and the same budget again (Ploeg ADR-0215). One that Ploeg refuses says so
+   * and leaves the others running.
    */
   async start(user: User, input: Record<string, unknown>): Promise<StartedWorkItem> {
     const started = await this.admit(user, input);
@@ -86,13 +93,39 @@ export class StartWork {
     const { brief, ...admission } = startInput(input, 'unfold-start');
     const { teams, targets, projects } = await this.options(user);
     if (!targets.some(target => target.key === admission.target)) throw new PloegError(404, 'unknown_target', 'Choose a repository from the list. This one is not ready in Ploeg, or you do not reach it.');
-    const agent = chosenAgent(teams.find(team => team.id === admission.team), input.agent);
-    if (input.project === undefined || input.project === null || input.project === '') return { workItem: await this.ploeg.admitWorkItem(user, { ...admission, ...agent, description: brief }) };
+    const [first, ...others] = chosenBuilders(teams.find(team => team.id === admission.team), input);
+    if (input.project === undefined || input.project === null || input.project === '') {
+      return this.everyVersion({ ...admission, ...first, description: brief }, others, async start => ({ workItem: await this.ploeg.admitWorkItem(user, start) }));
+    }
     const project = this.chosen(projects, input, admission.target);
     const description = [brief, project.gives].filter(Boolean).join('\n\n');
-    const start = { ...admission, ...agent, description, ...(project.budgetUsd === null ? {} : { budgetUsd: project.budgetUsd }) };
-    const workItem = await (permission ? this.startPermitted(user, start, permission) : this.ploeg.admitWorkItem(user, start)).catch(error => { throw overBudget(error, project); });
-    return { workItem, projectFiles: await this.projects.started(user, project.id, workItem.id) };
+    const start = { ...admission, ...first, description, ...(project.budgetUsd === null ? {} : { budgetUsd: project.budgetUsd }) };
+    const admitted = permission ? this.permittedStart(start, permission) : start;
+    const requests = [admitted.requestId, ...others.map(({ harness }) => versionRequest(admitted.requestId, harness))];
+    if (permission) this.reserve(permission, requests);
+    return this.everyVersion(admitted, others, async version => {
+      const workItem = await this.ploeg.admitWorkItem(user, version).catch(error => {
+        if (permission && refusedByPloeg(error)) this.permissions.release(permission, version.versionOf ? [version.requestId] : requests);
+        throw overBudget(error, project);
+      });
+      return { workItem, projectFiles: await this.projects.started(user, project.id, workItem.id) };
+    });
+  }
+
+  private async everyVersion(first: Admission, others: Chosen[], admit: (start: Admission) => Promise<Started>): Promise<StartedWorkItem> {
+    const { harness: _, ...asked } = first;
+    const started = await admit(first);
+    if (!others.length) return started;
+    const versions: StartedVersion[] = [];
+    for (const { harness } of others) {
+      const version = { agent: harness, name: agentName(harness) };
+      try { versions.push({ ...version, ...await admit({ ...asked, harness, requestId: versionRequest(first.requestId, harness), versionOf: started.workItem.id }) }); }
+      catch (error) {
+        if (!(error instanceof PloegError)) throw error;
+        versions.push({ ...version, error: error.message });
+      }
+    }
+    return { ...started, versions };
   }
 
   private permitted(user: User, input: Record<string, unknown>): StartPermission | undefined {
@@ -100,19 +133,21 @@ export class StartWork {
     return permission && permission.id === input.permission ? permission : undefined;
   }
 
-  /** Admits work under a permission: within its repositories, Team and limits, once per day for the same words, so a client that asks again gets the Work Item it started. */
-  private async startPermitted(user: User, start: Admission, permission: StartPermission): Promise<PloegAdmitted> {
+  /** The start as a permission allows it: within its repositories, Team and limits, and once per day for the same words, so a client that asks again gets the Work Item it started. */
+  private permittedStart(start: Admission, permission: StartPermission): Admission {
     if (start.team !== permission.team || !permission.targets.some(target => target.key === start.target)) throw new TaskError(409, 'start_permission_outside', `What you allowed in this project covers Team ${permission.team} in ${permission.targets.map(target => target.repository).join(', ')}, not this start.`);
     const budgetUsd = Math.min(start.budgetUsd ?? permission.budgetUsd, permission.budgetUsd);
     const { requestId: _, ...asked } = { ...start, budgetUsd };
     const requestId = startRequestId(asked.title, createHash('sha256').update(JSON.stringify([permission.userId, permission.projectId, this.permissions.today(), asked])).digest('hex'));
-    if (!this.permissions.reserve(permission, requestId)) throw new TaskError(409, 'start_permission_used_up', `AI clients already started the ${permission.perDay} jobs you allow in this project a day. The count starts again at 00:00 UTC.`);
+    return { ...asked, requestId };
+  }
+
+  /** Counts every version as one of the jobs a permission allows today, and refuses a start that is more than what is left. */
+  private reserve(permission: StartPermission, requests: string[]): void {
+    if (!this.permissions.reserve(permission, requests)) throw new TaskError(409, 'start_permission_used_up', requests.length > 1
+      ? `This start is ${requests.length} jobs, one for each agent, and that is more than is left of the ${permission.perDay} jobs you allow AI clients in this project a day. The count starts again at 00:00 UTC.`
+      : `AI clients already started the ${permission.perDay} jobs you allow in this project a day. The count starts again at 00:00 UTC.`);
     confirmedEarlier(permissionConfirmation(permission));
-    try { return await this.ploeg.admitWorkItem(user, { ...asked, requestId }); }
-    catch (error) {
-      if (error instanceof PloegError && error.status < 500) this.permissions.release(permission, requestId);
-      throw error;
-    }
   }
 
   private chosen(projects: StartProject[], input: Record<string, unknown>, target: string): StartProject {
@@ -129,12 +164,23 @@ function startTeam(team: PloegTeam): StartTeam {
   return { id: team.id, roles: team.roles.map(role => role.id), ...(team.spendCap === undefined ? {} : { spendCap: team.spendCap }), ...(agents ? { agents } : {}) };
 }
 
-function chosenAgent(team: StartTeam | undefined, agent: unknown): Pick<Admission, 'harness'> {
-  if (agent === undefined || agent === null || agent === '') return {};
+function chosenAgent(team: StartTeam | undefined, agent: unknown): Chosen {
   const choice = team?.agents?.choices.find(entry => entry.key === agent);
   if (!choice) throw new PloegError(404, 'unknown_agent', 'Choose an agent from the list, or leave the choice to the Team. This Team does not offer this one.');
   return { harness: choice.key };
 }
+
+/** The agents that build the task, the first one first: nothing for the Team's own, and only agents and as many as the Team offers. */
+function chosenBuilders(team: StartTeam | undefined, { agent, versions = [] }: Record<string, unknown>): [Partial<Chosen>, ...Chosen[]] {
+  if (!Array.isArray(versions)) throw new PloegError(400, 'start_input', 'Name the agents that make another version in a list.');
+  const first: Partial<Chosen> = agent === undefined || agent === null || agent === '' ? {} : chosenAgent(team, agent);
+  const others = buildersOf({ agent: first.harness, versions }).slice(1).map(key => chosenAgent(team, key));
+  if (others.length >= (team?.agents?.most ?? 1) && others.length) throw new PloegError(409, 'too_many_versions', team?.agents?.most === 1 ? 'This Ploeg lets one agent build a task. Choose one.' : `At most ${team!.agents!.most} agents can build one task. Choose fewer.`);
+  return [first, ...others];
+}
+
+const versionRequest = (requestId: string, harness: string) => `${requestId.slice(0, 127 - harness.length)}-${harness.replace('/', '-')}`;
+const refusedByPloeg = (error: unknown) => error instanceof PloegError && error.status < 500;
 
 function overBudget(error: unknown, project: StartProject): unknown {
   if (!(error instanceof PloegError) || error.code !== 'budget_above_limit') return error;

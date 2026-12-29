@@ -35,6 +35,12 @@ test('work from the Lists of a project becomes its work, and other work does not
   assert.deepEqual(asked.sort(), ['1', '2'], 'work of another tracker cannot come from the List');
 });
 
+test('every version of a task from a List is work of the project, without asking Ploeg about it', async () => {
+  const { work, recorded, asked } = desk([task('1'), { ...task('2', 'ploeg'), versionOf: '1' }, { ...task('3', 'ploeg'), versionOf: '9' }], { 1: '777' });
+  await work.record(user, project);
+  assert.deepEqual([recorded.map(([, id, from]) => [id, (from as { list: string }).list]), asked], [[['1', 'Sprint 12'], ['2', 'Sprint 12']], ['1']]);
+});
+
 test('Ploeg is asked once about each Work Item, and again only when it did not answer', async () => {
   const { work, asked, refused, recorded } = desk([task('1'), task('2')], { 1: '777', 2: '777' });
   refused.add('2');

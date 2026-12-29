@@ -1,4 +1,4 @@
-import { agentName } from './agents.js';
+import { builderNames, buildersOf } from './agents.js';
 import { escape } from './dom.js';
 import { waitNote } from './elapsed.js';
 import { badge, button, card, iconButton, skeleton } from './ui.js';
@@ -61,11 +61,17 @@ function taskLinks(project, { lists, manage, repositories, team }, mayEdit) {
   return `<h3 class="project-links-title">Tasks</h3>${rows ? `<ul class="project-links">${rows}</ul>` : '<p class="meta">You start work in Unfold.</p>'}${assignNote(lists)}${route}${add}`;
 }
 
+function listBuilders(lists) {
+  const [first, ...others] = [...new Set(lists.filter(list => list.state !== 'waiting').map(list => buildersOf(list).join()))];
+  return others.length ? 'other agents' : builderNames(first.split(','));
+}
+
 function agentNote(project, lists) {
-  if (!project.team || !project.agent) return '';
-  const reached = lists.every(list => list.state === 'waiting' || list.agent === project.agent);
-  const name = escape(agentName(project.agent));
-  return `<p class="meta">${reached ? `Work here is done by ${name}` : `Work you start here is done by ${name}. Tasks from a List go to the Team’s own agent.`}</p>`;
+  const builders = buildersOf(project);
+  if (!project.team || builders.join() === '') return '';
+  const reached = lists.every(list => list.state === 'waiting' || buildersOf(list).join() === builders.join());
+  const does = builders.length > 1 ? `built by ${builderNames(builders)}, each in a pull request of its own` : `done by ${builderNames(builders)}`;
+  return `<p class="meta">${escape(reached ? `Work here is ${does}` : `Work you start here is ${does}. Tasks from a List go to ${listBuilders(lists)}.`)}</p>`;
 }
 
 function teamLink(project, team, lists) {

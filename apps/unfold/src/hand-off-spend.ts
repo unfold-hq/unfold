@@ -24,7 +24,8 @@ export function teamSpendCap(value: unknown): TeamSpendCap | null | undefined {
   return { usd, period, periodEnd, remainingUsd, ...(settledUsd === undefined ? {} : { settledUsd }), ...(heldUsd === undefined ? {} : { heldUsd }) };
 }
 
-const dollars = (value: number) => `$${value.toFixed(2)}`;
+/** An amount of US dollars as the confirmations of AI clients write it. */
+export const dollars = (value: number) => `$${value.toFixed(2)}`;
 const capSpend = (team: string, cap: TeamSpendCap) => `Ploeg starts no Run for Team ${team} that would take its spend this ${cap.period} (UTC) over ${dollars(capAmount(cap.usd))}, and ${dollars(capLeft(cap.remainingUsd))} of that is left until ${capResets(cap.periodEnd)}.`;
 
 /**

@@ -323,6 +323,7 @@ test('a Shift close reason reads in a few plain words, never as a raw code', () 
   assert.equal(withdrawnReason('withdrawn_unassigned'), 'The task was unassigned from the Team.');
   assert.equal(withdrawnReason('withdrawn_by_operator'), 'An operator cancelled it.');
   assert.equal(withdrawnReason('withdrawn_session_ended'), 'An operator closed it after its Unfold session ended.');
+  assert.equal(withdrawnReason('another_version_merged'), 'Another version of this task was merged.');
   assert.equal(withdrawnReason('plan_exhausted'), null);
   assert.equal(withdrawnReason(undefined), null);
 });

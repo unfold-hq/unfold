@@ -12,6 +12,36 @@ const names = Object.freeze({
 export function agentName(key) { return names[key] ?? key.replace(/^acp\//, ''); }
 
 /**
+ * The agents that build a task, the first one first and each once. '' stands for the Team's own agent; every other one
+ * makes a version of the task of its own.
+ * @param {{ agent?: string, versions?: string[] }} chosen
+ * @returns {string[]}
+ */
+export function buildersOf({ agent = '', versions = [] }) { return [...new Set([agent, ...versions])]; }
+
+/**
+ * What people call the agents that build a task, in one phrase such as `OpenHands and Claude Code`.
+ * @param {string[]} builders
+ * @param {string[]} own The names of the Team's own agents.
+ * @returns {string}
+ */
+export function builderNames(builders, own = []) {
+  return new Intl.ListFormat('en').format(builders.map(key => key ? agentName(key) : own.join(' with ') || 'the Team’s own agent'));
+}
+
+/**
+ * What several agents on one task cost, in one sentence, with the amount where one attempt has a limit.
+ * @param {number} count
+ * @param {number | null} budgetUsd
+ * @param {(usd: number) => string} money
+ * @returns {string}
+ */
+export function versionsCost(count, budgetUsd, money) {
+  const cost = budgetUsd === null ? `about ${count} times as much as one agent` : `at most ${count} × ${money(budgetUsd)} = ${money(count * budgetUsd)} for one attempt`;
+  return `${count} agents build this, each in a pull request of its own. That costs ${cost}.`;
+}
+
+/**
  * The agent a Run worked with and its version, such as `Claude Code 2.1.296`, or '' when Ploeg did not say.
  * @param {{ harness?: string | null, harnessProfile?: string | null, harnessVersion?: string | null }} run
  * @returns {string}
@@ -19,5 +49,12 @@ export function agentName(key) { return names[key] ?? key.replace(/^acp\//, '');
 export function runAgent({ harness, harnessProfile, harnessVersion }) {
   if (!harness) return '';
   const version = /\d+(?:\.\d+)+[\w.+-]*/.exec(harnessVersion ?? '')?.[0];
-  return [agentName(harnessProfile ? `${harness}/${harnessProfile}` : harness), version].filter(Boolean).join(' ');
+  return [runAgentName({ harness, harnessProfile }), version].filter(Boolean).join(' ');
 }
+
+/**
+ * The agent a Run worked with, without its version, or '' when Ploeg did not say.
+ * @param {{ harness?: string | null, harnessProfile?: string | null }} run
+ * @returns {string}
+ */
+export function runAgentName({ harness, harnessProfile }) { return harness ? agentName(harnessProfile ? `${harness}/${harnessProfile}` : harness) : ''; }

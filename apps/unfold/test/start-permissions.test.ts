@@ -6,7 +6,7 @@ import { startPermissionText } from '../public/core/start-permission.js';
 import { actionContext, type ActionContext } from '../src/action-records.ts';
 import type { StartProject } from '../src/client-projects.ts';
 import type { ClientProject } from '../src/integration-store.ts';
-import { PloegError, type PloegAdmission } from '../src/ploeg.ts';
+import { PloegError, type PloegAdmission, type PloegTeam } from '../src/ploeg.ts';
 import { StartPermissionDesk, StartPermissions, permissionConfirmation, startPermissionRoute } from '../src/start-permissions.ts';
 import { StartWork } from '../src/start-work.ts';
 import { TaskError } from '../src/task-providers/shared.ts';
@@ -21,7 +21,7 @@ const agreed = (fields: object = {}) => ({ ...limits, statement: startPermission
 const words = { team: 'delivery', target: 'order-service', title: 'Round half up', brief: 'Make totals round half up.', project: checkout, projectRevision: 'r1' };
 const code = (expected: string) => (error: unknown) => { assert.equal((error as TaskError).code, expected, String(error)); return true; };
 
-function desk(settings: Partial<ClientProject> = {}, startable: Partial<StartProject> = {}) {
+function desk(settings: Partial<ClientProject> = {}, startable: Partial<StartProject> = {}, team: Partial<PloegTeam> = {}) {
   const db = new DatabaseSync(':memory:');
   db.exec('CREATE TABLE start_permissions (client_project_id TEXT NOT NULL, user_id TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (client_project_id, user_id))');
   const time = { now: Date.parse('2026-12-25T10:00:00Z') };
@@ -33,7 +33,7 @@ function desk(settings: Partial<ClientProject> = {}, startable: Partial<StartPro
   const start = new StartWork({
     ploeg: {
       isDemo: false,
-      teams: async () => [{ id: 'delivery', paused: false, queueDepth: 0, roles: [], assignees: [], pinnedScopes: [] }],
+      teams: async () => [{ id: 'delivery', paused: false, queueDepth: 0, roles: [], assignees: [], pinnedScopes: [], ...team }],
       connections: async () => ({ demo: false, supported: true, checkedAt: null, eventWindowDays: 30, repositories: ['order-service', 'other'].map(key => ({ key, label: key, forge: 'forgejo', owner: 'example', repo: key, baseBranch: 'main', readiness: 'ready' as const, reason: '', lastForgeEventAt: null, boards: [] })), boards: [], unrouted: [], fetchedAt: '' }) as never,
       admitWorkItem: async (_user, admission) => {
         admitted.push(admission);
@@ -42,7 +42,7 @@ function desk(settings: Partial<ClientProject> = {}, startable: Partial<StartPro
       },
     },
     tenants: { reachesWorkItem: () => true },
-    projects: { startable: () => [{ id: checkout, name: 'Checkout', gives: '', team: 'delivery', agent: '', targets: ['order-service'], budgetUsd: stored.budgetUsd ?? null, files: [], revision: 'r1', ...startable }], started: async () => ({ stored: [], failed: [] }) },
+    projects: { startable: () => [{ id: checkout, name: 'Checkout', gives: '', team: 'delivery', agent: '', versions: [], targets: ['order-service'], budgetUsd: stored.budgetUsd ?? null, files: [], revision: 'r1', ...startable }], started: async () => ({ stored: [], failed: [] }) },
     registered: async () => [],
     permissions,
     prepared: { started: () => undefined },
@@ -115,6 +115,22 @@ test('the same words start once a day, and a permission stops at its count until
   assert.equal(permissions.standing(checkout, 'robin')!.leftToday, 2);
   await asClient({ permission: id });
   assert.notEqual(admitted[4].requestId, admitted[0].requestId, 'the next day it is new work');
+});
+
+test('every version of a task counts as one job, and a start with more versions than are left starts none', async () => {
+  const roles = [{ id: 'implementer', queueDepth: 0, agents: ['openhands', 'claude-code', 'acp/opencode'].map(key => ({ key, standard: key === 'openhands', qualified: true })) }];
+  const { given, asClient, admitted, permissions, ploeg } = desk({}, {}, { roles, maxVersions: 6 });
+  const { id } = await given();
+  await assert.rejects(asClient({ permission: id, versions: ['claude-code', 'acp/opencode'] }), code('start_permission_used_up'));
+  assert.deepEqual([admitted.length, permissions.standing(checkout, 'robin')!.leftToday], [0, 2]);
+  await asClient({ permission: id, versions: ['claude-code'] });
+  await asClient({ permission: id, versions: ['claude-code'] });
+  assert.deepEqual([admitted.length, new Set(admitted.map(entry => entry.requestId)).size, permissions.standing(checkout, 'robin')!.leftToday], [4, 2, 0]);
+  const refused = desk({}, {}, { roles, maxVersions: 6 });
+  refused.ploeg.refuse = new PloegError(400, 'budget_above_limit', 'Too much.');
+  await assert.rejects(refused.asClient({ permission: (await refused.given()).id, versions: ['claude-code'] }), code('budget_above_limit'));
+  assert.equal(refused.permissions.standing(checkout, 'robin')!.leftToday, 2);
+  assert.equal(ploeg.refuse, undefined);
 });
 
 test('a start Ploeg refuses is given back, and one whose outcome is unknown is not', async () => {

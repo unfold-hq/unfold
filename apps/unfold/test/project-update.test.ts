@@ -5,9 +5,9 @@ import type { PloegDetail } from '../src/ploeg.ts';
 import { updateLanguage, updateSheet, updateText } from '../public/core/project-update.js';
 
 const now = '2026-12-25T12:00:00.000Z';
-type Told = { state: string; title?: string; mergedAt?: string; number?: number; revertedBy?: { number: number; mergedAt: string | null }; updatedAt?: string; runs?: object[]; questions?: object[]; premiseCheck?: object };
-const work = (id: string, { state, title = `Task ${id}`, mergedAt, number, revertedBy, updatedAt = now, runs = [], questions = [], premiseCheck }: Told) => ({
-  item: { id, title, state, updatedAt, team: 'bronze', target: { owner: 'acme', repo: 'shop' }, pullRequest: mergedAt ? { url: 'https://forge.example.org/1', mergedAt, number } : null, premiseCheck },
+type Told = { state: string; title?: string; mergedAt?: string; number?: number; revertedBy?: { number: number; mergedAt: string | null }; updatedAt?: string; runs?: object[]; questions?: object[]; premiseCheck?: object; versionOf?: string };
+const work = (id: string, { state, title = `Task ${id}`, mergedAt, number, revertedBy, updatedAt = now, runs = [], questions = [], premiseCheck, versionOf }: Told) => ({
+  item: { id, title, state, updatedAt, team: 'bronze', target: { owner: 'acme', repo: 'shop' }, pullRequest: mergedAt ? { url: 'https://forge.example.org/1', mergedAt, number } : null, premiseCheck, versionOf },
   runs: runs.map((run, at) => ({ id: String(at + 1), writes: true, solution: '', stuckReason: '', outcome: null, ...run })), questions, revertedBy,
 }) as unknown as PloegDetail;
 const update = (...details: PloegDetail[]) => projectUpdate('Bakery', details, { days: 7, now });
@@ -41,6 +41,12 @@ test('a change that was taken out again is told once, with what the work that to
   assert.deepEqual(update(discount('2026-11-01T10:00:00Z', '2026-12-24T10:00:00Z'), undo).undone.length, 1, 'the client heard of it in an earlier period');
   assert.deepEqual(update(discount('2026-11-01T10:00:00Z', '2026-11-02T10:00:00Z')).undone, [], 'what came and went before the period is no news');
   assert.deepEqual(update(discount('2026-12-22T10:00:00Z', null)).undone, [{ id: '1', title: 'A discount', note: '' }], 'a person took it out on the forge');
+});
+
+test('a task that several agents build is told once, as far as its furthest version is', () => {
+  const versions = [work('1', { state: 'leased' }), work('2', { state: 'awaiting_review', versionOf: '1', runs: [{ solution: 'The total is right.' }] }), work('3', { state: 'needs_human', versionOf: '1' })];
+  const told = update(...versions, work('4', { state: 'leased' }));
+  assert.deepEqual([told.review.map(entry => entry.id), told.working.map(entry => entry.id), told.stopped, told.asked], [['2'], ['4'], [], []]);
 });
 
 test('work that a machine stopped says so without its technical reason, and a question before the start counts as a question', () => {

@@ -3789,3 +3789,74 @@ button.step-box-body:focus-visible {
 .linked-conversation-gap {
   margin: var(--space-2) 0 0;
 }
+
+.versions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+  scroll-margin-block-start: calc(var(--topbar-height) + 8rem);
+}
+
+.versions h2 {
+  margin: 0;
+  font-size: var(--text-xl);
+  line-height: var(--leading-xl);
+}
+
+:is(.versions-advice, .versions-missing) {
+  max-width: 42rem;
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.versions-missing {
+  font-size: var(--text-sm);
+}
+
+.versions-table {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.versions-table .table :is(th, td) {
+  height: auto;
+  padding-block: var(--space-2);
+  vertical-align: top;
+  white-space: normal;
+}
+
+.versions-table .table :is(thead th, tbody td) {
+  min-width: 9.5rem;
+}
+
+.versions-table .table thead th {
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.versions-table .table :is(thead td, tbody th) {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: calc(var(--z-raised) + 1);
+  width: 8.5rem;
+  background: var(--bg-surface);
+  color: var(--text-subtle);
+}
+
+.versions-table .table thead td {
+  background: var(--bg-surface-subtle);
+}
+
+.versions-table small {
+  display: block;
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+}
+
+.versions-role {
+  display: block;
+}

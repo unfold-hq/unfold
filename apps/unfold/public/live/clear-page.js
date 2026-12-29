@@ -151,6 +151,7 @@ const fold = (id, title, body) => body ? `<details class="wp-fold" id="${escape(
  * @param {boolean} [extras.explained] Whether the decision box says why it stands still, so the sentence does not.
  * @param {string} [extras.alert] What calls a person to the page now.
  * @param {string} [extras.decision] The app's decision box.
+ * @param {string} [extras.versions] The versions of this task side by side, when several agents build it.
  * @param {{ label: string, body: string, caveat: string }|null} [extras.delivered] The writer's account.
  * @param {object[]} [extras.proof] `reviewProof` rows, for a change that waits for a person or went in.
  * @param {string} [extras.look] Where to look first and the words that change.
@@ -182,5 +183,5 @@ export function clearPage(view, extras, render = text => `<p>${escape(text)}</p>
     fold(`wp-session-side-${view.id}`, 'Budget and settings of the session', session?.side),
     extras.claudeCode ?? '',
   ].join('');
-  return `<div class="lv-page-frame"><article class="lv lv-page wp" data-live="clear-page" aria-labelledby="lv-page-title-${escape(view.id)}">${header(view)}${extras.alert ?? ''}${verdict(view, { state: extras.state, actions: `${extras.actions ?? ''}${session?.actions ?? ''}`, more: extras.more, alert: extras.alert, explained: extras.explained })}${stepRows(extras.detail, { card: extras.card ?? null, now: live.now })}${runLineup(live, { demo: extras.demo })}${warnings(live)}${decision ? `<div class="wp-decision">${decision}</div>` : ''}${parts.join('')}<section class="wp-talk" aria-label="Talk to the agents">${intentBar(view, { id: `wp-intent-${view.id}`, mode: extras.intent })}</section>${rest}</article></div>`;
+  return `<div class="lv-page-frame"><article class="lv lv-page wp" data-live="clear-page" aria-labelledby="lv-page-title-${escape(view.id)}">${header(view)}${extras.alert ?? ''}${verdict(view, { state: extras.state, actions: `${extras.actions ?? ''}${session?.actions ?? ''}`, more: extras.more, alert: extras.alert, explained: extras.explained })}${stepRows(extras.detail, { card: extras.card ?? null, now: live.now })}${runLineup(live, { demo: extras.demo })}${warnings(live)}${decision ? `<div class="wp-decision">${decision}</div>` : ''}${extras.versions ?? ''}${parts.join('')}<section class="wp-talk" aria-label="Talk to the agents">${intentBar(view, { id: `wp-intent-${view.id}`, mode: extras.intent })}</section>${rest}</article></div>`;
 }

@@ -242,6 +242,28 @@ test('the agent of a project does the tasks of its Lists, once Ploeg lets a List
   assert.deepEqual(await linked(), [['works', '']]);
 });
 
+test('several agents of a project build every task of its Lists, once Ploeg takes versions', async t => {
+  const { world, admin, op, list } = await workbench(t);
+  world.listAgents = ['acp/opencode', 'claude-code'];
+  const { id } = (await admin('POST', '/api/client-projects/setup', { name: 'Website', team: 'silver', repository: website, list: list() })).body.project;
+  const linked = async () => (await admin('GET', `/api/client-projects/${id}/links`)).body.lists.map(({ agent, versions }: any) => [agent, versions]);
+  await admin('PATCH', `/api/client-projects/${id}`, { agent: 'acp/opencode', versions: ['claude-code'] });
+  assert.deepEqual(await linked(), [['acp/opencode', []]], 'an older Ploeg takes one agent');
+
+  world.listVersions = true;
+  assert.equal((await op('PATCH', `/api/client-projects/${id}`, { agent: '', versions: ['claude-code'] })).status, 403);
+  const chosen = await admin('PATCH', `/api/client-projects/${id}`, { agent: '', versions: ['claude-code', 'acp/opencode'] });
+  assert.deepEqual([chosen.status, chosen.body.problem, chosen.body.project.versions], [200, null, ['claude-code', 'acp/opencode']]);
+  assert.deepEqual(world.bindings.map(({ harness, versions }) => [harness, versions]), [[null, ['claude-code', 'acp/opencode']]]);
+  assert.deepEqual(await linked(), [['', ['claude-code', 'acp/opencode']]]);
+
+  const writes = world.writes.length;
+  await admin('PATCH', `/api/client-projects/${id}`, { goal: 'Sell more', versions: ['claude-code', 'acp/opencode'] });
+  assert.equal(world.writes.length, writes);
+  await admin('PATCH', `/api/client-projects/${id}`, { versions: ['acp/goose'] });
+  assert.deepEqual(await linked(), [['', []]], 'a Team that refuses an agent keeps its own on the Lists');
+});
+
 test('a Ploeg whose Lists name no agent keeps them linked when a project chooses one', async t => {
   const { world, admin, op, list } = await workbench(t);
   const { id } = (await admin('POST', '/api/client-projects/setup', { name: 'Website', team: 'silver', repository: website, list: list() })).body.project;

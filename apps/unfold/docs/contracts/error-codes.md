@@ -259,6 +259,10 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `unknown_agent` | 404 | The Team does not offer the agent you chose. | Choose an agent from the list, or leave the choice to the Team. |
 | `harness_not_allowed` | 422 | The Team does not offer the agent you chose any more. | Choose another agent, or leave the choice to the Team. |
 | `harness_unqualified` | 422 | The Team allows only agents Ploeg has qualified, and this one is not. | Choose another agent, or leave the choice to the Team. |
+| `too_many_versions` | 409 | More agents were chosen than can build one task. | Choose fewer agents. |
+| `version_source_not_found` | 422 | The task another agent should build too is not in Ploeg. | Start the work again. |
+| `version_mismatch` | 422 | Another agent can only build the same task, for the same Team and repository. | Start the work again. |
+| `version_limit` | 409 | The task already has the most versions Ploeg allows. | Compare and merge or close the versions there are. |
 | `target_not_ready` | 409 | The repository is registered but not ready. | Open Connections to see why and fix it. |
 | `team_not_dispatched` | 409 | The Team has no Plan, so Ploeg cannot run work for it. | Ask an administrator to give the Team a Plan in Ploeg. |
 | `request_conflict` | 409 | Ploeg already admitted a different Work Item under this request. | Send the form again. |

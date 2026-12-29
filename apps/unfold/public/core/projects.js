@@ -4,6 +4,8 @@ import { markdown } from './markdown.js';
 import { amountText, money, parseAmount, plural } from './format.js';
 import { workItemState } from './states.js';
 import { badge, budgetInput, button, callout, card, demoNote, disclosure, dl, emptyState, iconButton, section, skeleton, stateBadge, timeAgo } from './ui.js';
+import { agentPicker, buildersBody } from './agent-picker.js';
+import { agentName, buildersOf } from './agents.js';
 import { deliveryBody, deliveryFields, deliveryShown, deliveryValues } from './project-delivery.js';
 import { linksCard, nextCard } from './project-links.js';
 import { workAudience } from './work-audience.js';
@@ -88,7 +90,7 @@ export function projectFileError(file) {
 function workRow(entry, namesRepository) {
   const url = safeUrl(entry.pullRequestUrl);
   const repository = namesRepository && entry.repository ? `<span class="meta">${escape(entry.repository)}</span>` : '';
-  return `<li class="project-work-row"><a class="project-work-title" href="#work/${escape(entry.id)}">${escape(entry.title)}</a><span class="project-work-facts">${stateBadge(workItemState(entry.state))}<span class="meta">${entry.list ? `From ${escape(entry.list)}, ${timeAgo(entry.startedAt)}` : `Started ${timeAgo(entry.startedAt)} by ${escape(entry.startedBy)}`}</span>${repository}${url ? `<a class="meta" href="${escape(url)}" target="_blank" rel="noopener noreferrer">Pull request</a>` : ''}</span></li>`;
+  return `<li class="project-work-row"><a class="project-work-title" href="#work/${escape(entry.id)}">${escape(entry.title)}</a><span class="project-work-facts">${stateBadge(workItemState(entry.state))}<span class="meta">${entry.list ? `From ${escape(entry.list)}, ${timeAgo(entry.startedAt)}` : `Started ${timeAgo(entry.startedAt)} by ${escape(entry.startedBy)}`}</span>${entry.agent ? `<span class="meta">${escape(agentName(entry.agent))}</span>` : ''}${repository}${url ? `<a class="meta" href="${escape(url)}" target="_blank" rel="noopener noreferrer">Pull request</a>` : ''}</span></li>`;
 }
 
 const waitsForAPerson = entry => ['needs_human', 'awaiting_review', 'stale'].includes(entry.state);
@@ -136,8 +138,8 @@ export function projectDetail({ detail, links = null, notices = null, coordinati
 }
 
 /** What the project form shows for a project: every field as the text a person edits. */
-export function projectValues({ name, goal, brief, team, agent = '', budgetUsd, delivery }) {
-  return { name, goal, brief, team, agent, budget: budgetUsd === null ? '' : amountText(budgetUsd), delivery: deliveryValues(delivery) };
+export function projectValues({ name, goal, brief, team, agent = '', versions = [], budgetUsd, delivery }) {
+  return { name, goal, brief, team, agents: buildersOf({ agent, versions }), budget: budgetUsd === null ? '' : amountText(budgetUsd), delivery: deliveryValues(delivery) };
 }
 
 /** The fields of the project form that cannot be saved, each with what is wrong. An empty budget means that the project sets none. */
@@ -154,25 +156,24 @@ export function projectProblems(values) {
 
 /** The body the project form is saved with. `updatedAt` is the version the person read, so a colleague's change is never overwritten unseen. */
 export function projectBody(values, { updatedAt }) {
-  return { name: values.name.trim(), goal: values.goal.trim(), brief: values.brief.trim(), team: values.team, agent: values.agent, budgetUsd: values.budget.trim() ? parseAmount(values.budget) : null, delivery: deliveryBody(values.delivery), updatedAt };
+  return { name: values.name.trim(), goal: values.goal.trim(), brief: values.brief.trim(), team: values.team, ...buildersBody(values.agents), budgetUsd: values.budget.trim() ? parseAmount(values.budget) : null, delivery: deliveryBody(values.delivery), updatedAt };
 }
 
 function projectAgent({ values, agents = null }) {
   const offered = agents?.[values.team];
-  if (!offered) return values.agent && !agents ? `<input type="hidden" name="agent" value="${escape(values.agent)}">` : '';
-  const own = offered.own.join(' and ');
-  const choices = [['', `The Team’s own: ${own}`], ...offered.choices.map(({ key, name }) => [key, name])];
-  return `<label class="field-label" for="project-agent">Agent</label><select id="project-agent" name="agent" aria-describedby="project-agent-hint">${choices.map(([key, name]) => `<option value="${escape(key)}"${key === values.agent ? ' selected' : ''}>${escape(name)}</option>`).join('')}</select><p class="field-hint" id="project-agent-hint">Does the work of this project. When you start work, you can still choose another.</p>`;
+  if (!offered) return agents ? '' : values.agents.map(key => `<input type="hidden" name="agent" value="${escape(key)}">`).join('');
+  const amount = parseAmount(values.budget);
+  return agentPicker({ id: 'project-agent', agents: offered, chosen: values.agents, budgetUsd: amount >= 0.01 ? amount : null, hint: 'Does the work of this project. When you start work, you can still choose another.', scope: 'That holds for every task of this project, also from its Lists.' });
 }
 
-/** The choice of Team on the project form, once Ploeg said which Teams the person has, and of an agent where that Team offers more than its own. */
+/** The choice of Team on the project form, once Ploeg said which Teams the person has, and of its agents where that Team offers more than its own. */
 export function projectTeams({ values, teams = null, agents = null }) {
   const known = teams ?? [];
   const names = values.team && !known.includes(values.team) ? [...known, values.team] : known;
   return `<label class="field-label" for="project-team">Team</label><select id="project-team" name="team"><option value="">Choose at each start</option>${names.map(team => `<option value="${escape(team)}"${team === values.team ? ' selected' : ''}>${escape(team)}</option>`).join('')}</select>${projectAgent({ values, agents })}`;
 }
 
-/** The sheet that changes what people wrote on a project, its Team, its agent and its budget. `model` is `{ values, project, teams, agents, restored, demo }`. */
+/** The sheet that changes what people wrote on a project, its Team, its agents and its budget. `model` is `{ values, project, teams, agents, restored, demo }`. */
 export function projectForm(model) {
   const { values, project, restored = false, demo = false } = model;
   const own = project.isDefault;

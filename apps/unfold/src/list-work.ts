@@ -26,16 +26,17 @@ export class ListWork {
     try { this.scopes.set(id, (await this.options.ploeg.workItemFacts(id)).workItem.externalScope ?? ''); } catch { return; }
   }
 
-  /** Records the work that arrived from the Lists of `project` since it was made, as far as `user` may see it: the newest first, a bounded number at a time. */
+  /** Records the work that arrived from the Lists of `project` since it was made, every version of a task included, as far as `user` may see it: the newest first, a bounded number at a time. */
   async record(user: User, project: ClientProject): Promise<void> {
     const lists = this.options.lists(project.id);
     if (!lists.length) return;
-    const tasks = (await this.options.ploeg.trackerTasks(user, project.createdAt)).filter(item => lists.some(list => list.provider === item.provider)).reverse();
+    const found = await this.options.ploeg.trackerTasks(user, project.createdAt);
+    const tasks = found.filter(item => lists.some(list => list.provider === item.provider)).reverse();
     const unknown = tasks.filter(item => !this.scopes.has(item.id)).slice(0, lookups);
     await Promise.all(unknown.map(item => this.learnScope(item.id)));
     for (const item of tasks) {
       const from = lists.find(list => list.provider === item.provider && list.list === this.scopes.get(item.id));
-      if (from) this.options.projects.recordWork(project.id, item.id, { by: '', list: from.name, at: item.createdAt });
+      if (from) for (const version of [item, ...found.filter(entry => entry.versionOf === item.id)]) this.options.projects.recordWork(project.id, version.id, { by: '', list: from.name, at: version.createdAt });
     }
   }
 }

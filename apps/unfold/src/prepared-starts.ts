@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { actionContext } from './action-records.ts';
 import { startInput } from './linked-handoff.ts';
 import { LinkedSessionError } from './linked-sessions.ts';
+import { buildersOf } from './start-agents.ts';
 import type { StartOptions } from './start-work.ts';
 import { TaskError } from './task-providers/shared.ts';
 import type { User } from './types.ts';
@@ -17,11 +18,12 @@ const sameStartMs = 86_400_000;
 /**
  * Work an AI client asked to start where nobody could confirm it, ready for the person to start in Unfold. Nothing of
  * it reached Ploeg yet. `channel` is the client that asked, and `workItemId` the Work Item it became, or empty while
- * it waits.
+ * it waits. `versions` are the agents that build the same task too, each in a pull request of its own.
  */
-export type PreparedStart = { id: string; userId: string; title: string; brief: string; project: { id: string; name: string } | null; target: string; repository: string; team: string; agent: { key: string; name: string } | null; channel: string; preparedAt: string; workItemId: string };
+export type PreparedStart = { id: string; userId: string; title: string; brief: string; project: { id: string; name: string } | null; target: string; repository: string; team: string; agent: PreparedAgent | null; versions?: PreparedAgent[]; channel: string; preparedAt: string; workItemId: string };
 /** A prepared start as its own person reads it. */
 export type ShownPreparedStart = Omit<PreparedStart, 'userId'>;
+type PreparedAgent = { key: string; name: string };
 
 const shown = ({ userId: _, ...start }: PreparedStart): ShownPreparedStart => start;
 
@@ -89,12 +91,16 @@ export class PreparedStartDesk {
     const repository = options.targets.find(entry => entry.key === target)?.repository;
     if (!repository) throw new TaskError(404, 'unknown_target', 'This repository is not ready in Ploeg, or you do not reach it.');
     const project = named(options.projects.find(entry => entry.id === input.project && entry.targets.includes(target)), input.project, 'project_not_found', 'This project is gone, does not name this repository, or you do not reach it.');
-    const agent = named(options.teams.find(entry => entry.id === team)?.agents?.choices.find(entry => entry.key === input.agent), input.agent, 'unknown_agent', `Team ${team} does not offer this agent.`);
-    const id = `ps-${createHash('sha256').update(JSON.stringify([user.id, title, brief, project?.id, target, team, agent?.key])).digest('hex').slice(0, 12)}`;
+    const agents = options.teams.find(entry => entry.id === team)?.agents;
+    const offered = (key: unknown) => named(agents?.choices.find(entry => entry.key === key), key, 'unknown_agent', `Team ${team} does not offer this agent.`);
+    const agent = offered(input.agent);
+    const versions = buildersOf({ agent: agent?.key, versions: listed(input.versions) }).slice(1).flatMap(key => offered(key) ?? []);
+    if (versions.length && versions.length >= (agents?.most ?? 1)) throw new TaskError(409, 'too_many_versions', `At most ${agents?.most ?? 1} agents can build one task. Name fewer.`);
+    const id = `ps-${createHash('sha256').update(JSON.stringify([user.id, title, brief, project?.id, target, team, agent?.key, ...versions.map(({ key }) => key)])).digest('hex').slice(0, 12)}`;
     const before = this.starts.held(user.id, id);
     if (before && (!before.workItemId || this.clock() - Date.parse(before.preparedAt) < sameStartMs)) return shown(before);
     const start: PreparedStart = {
-      id, userId: user.id, title, brief, project: project && { id: project.id, name: project.name }, target, repository, team, agent: agent && { key: agent.key, name: agent.name },
+      id, userId: user.id, title, brief, project: project && { id: project.id, name: project.name }, target, repository, team, agent: agent && { key: agent.key, name: agent.name }, ...(versions.length ? { versions: versions.map(({ key, name }) => ({ key, name })) } : {}),
       channel: actionContext.getStore()?.via ?? '', preparedAt: new Date(this.clock()).toISOString(), workItemId: '',
     };
     this.starts.put(start);
@@ -112,6 +118,11 @@ export class PreparedStartDesk {
 function readable(input: Record<string, unknown>): Pick<PreparedStart, 'team' | 'target' | 'title' | 'brief'> {
   try { return startInput(input, 'prepared'); }
   catch (error) { throw error instanceof LinkedSessionError ? new TaskError(error.status, error.code, error.message) : error; }
+}
+
+function listed(versions: unknown = []): string[] {
+  if (Array.isArray(versions) && versions.every(key => typeof key === 'string')) return versions;
+  throw new TaskError(400, 'start_input', 'Name the agents that make another version in a list.');
 }
 
 function named<Entry>(found: Entry | undefined, asked: unknown, code: string, message: string): Entry | null {

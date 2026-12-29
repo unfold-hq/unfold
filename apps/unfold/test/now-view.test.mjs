@@ -72,6 +72,7 @@ test('a review row keeps the agent verdict after its Run left the recent Runs', 
   const markup = waiting => nowMarkup(view({ data: { ...nowData(), waiting: [waiting], recent: [] } }), options, nowAt);
   assert.match(markup(row), /Agent approved/);
   assert.doesNotMatch(markup({ ...row, pullRequest: { url: '', number: null } }), /Agent approved/);
+  assert.match(markup({ ...row, harness: 'claude-code' }), /<span>Claude Code<\/span>/, 'versions of one task are told apart by their agent');
 });
 
 test('a waiting row says why it waits and what to do, in words every pointer can read', () => {

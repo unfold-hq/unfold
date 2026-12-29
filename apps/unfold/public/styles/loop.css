@@ -300,7 +300,7 @@
   min-width: 0;
 }
 
-.start-work :is(input:not([type="file"]), select, textarea) {
+.start-work :is(input:not([type="file"], [type="checkbox"]), select, textarea) {
   width: 100%;
 }
 

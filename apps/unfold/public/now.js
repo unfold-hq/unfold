@@ -8,6 +8,7 @@ import { outcomeOf, verdict as verdictMeta, runFailure, runFailureText, workItem
 import { listReason, reasonGlyph, routingWarning, needsYouBlocks, waitingGroup, sessionDriven, sessionReason, failedRunsFault, infraFault, retryCaution } from './core/reasons.js';
 import { changeRequest } from './core/change-request.js';
 import { workItemRef, reasonBand, mergeStateView } from './ploeg.js';
+import { agentName } from './core/agents.js';
 import { taskChip, trackerName } from './core/trackers.js';
 import { blockerNames } from './core/blockers.js';
 import { budgetSentence } from './core/budget-wait.js';
@@ -209,6 +210,8 @@ export function reference(entry) {
   return entry.externalId || entry.provider === 'ploeg' ? `<span class="now-ref">${escape(workItemRef(entry))}</span>` : '';
 }
 
+const chosenAgent = entry => entry.harness ? escape(agentName(entry.harness)) : null;
+
 function shiftSpend(entry, demo) {
   if (demo) return '';
   const shift = entry.latestShift;
@@ -303,7 +306,7 @@ function waitingMeta(entry, context, { reason, warning, grouped }) {
   const verdict = review ? badge({ tone: review.tone, glyph: review.glyph, label: review.short, title: `${review.label}. Agent review is evidence, not a human review.`, size: 'sm' }) : '';
   const round = entry.state !== 'proposed' && entry.latestShift?.round ? { class: 'now-round', html: `Round ${escape(entry.latestShift.round)}` } : null;
   const spend = entry.state === 'awaiting_review' ? shiftSpend(entry, context.demo) : '';
-  const facts = joinDots([escape(entry.team), reference(entry), entry.state === 'proposed' ? null : repository(entry.target), round, spend]);
+  const facts = joinDots([escape(entry.team), reference(entry), chosenAgent(entry), entry.state === 'proposed' ? null : repository(entry.target), round, spend]);
   return `${verdict}${chips.join('')}${facts}${whyLine(entry, reason, warning, grouped)}`;
 }
 
@@ -716,7 +719,7 @@ export function queuedWords(entry, context = {}) {
 function queuedRow(entry, context) {
   const leased = entry.state === 'leased';
   const { what, place, why } = queuedWords(entry, context);
-  const facts = `${joinDots([`<span class="now-flight-state"${place ? ` title="${escape(placeReason(entry))}"` : ''}>${escape(what)}</span>`, escape(entry.team), reference(entry), repository(entry.target)])}${why ? `<span class="now-why now-wrap">${escape(why)}</span>` : ''}`;
+  const facts = `${joinDots([`<span class="now-flight-state"${place ? ` title="${escape(placeReason(entry))}"` : ''}>${escape(what)}</span>`, escape(entry.team), reference(entry), chosenAgent(entry), repository(entry.target)])}${why ? `<span class="now-why now-wrap">${escape(why)}</span>` : ''}`;
   const since = leased ? null : moment(entry.updatedAt) ?? moment(entry.createdAt);
   const trail = since === null ? '' : `<span class="now-when"><span class="now-when-label">Queued </span>${format.timeHtml(since, { now: context.now })}</span>`;
   return `<li>${listRow({ href: `#work/${entry.id}`, id: `now-row-q-${entry.id}`, tone: leased ? 'live' : 'neutral', lead: icon(leased ? 'circle-half' : 'circle-dashed'), title: entry.title || `Work Item ${entry.id}`, meta: facts, trail, data: { nowRow: true, flight: entry.state } })}</li>`;

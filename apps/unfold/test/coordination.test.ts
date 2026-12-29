@@ -20,7 +20,7 @@ const ann: User = { id: 'ann', name: 'Ann', role: 'operator' };
 const project = { id: 'cp-000000000001', tenant: 'default', name: 'Exam planner', goal: 'Teachers plan exams.', brief: 'Dates are written as ISO 8601.' } as unknown as ClientProject;
 const noteLimit = 4096;
 
-type Task = { state: string; title: string; description: string; questions: PloegQuestion[]; pullRequest: object | null; solution: string; waitingFor: object[] };
+type Task = { state: string; title: string; description: string; questions: PloegQuestion[]; pullRequest: object | null; solution: string; waitingFor: object[]; versionOf?: string };
 
 function setup({ mode = 'answer' as CoordinationMode, find = undefined as undefined | ((question: string, sources: readonly Source[]) => Finding) } = {}) {
   const tasks: Record<string, Task> = {};
@@ -65,6 +65,22 @@ test('every agent hears once who else works on the project and how to reach them
   assert.match(f.to('10')[0], /#11 \(Exam form\): has not started/);
   assert.match(f.to('10')[0], /"To #11:"/);
   assert.ok(f.notes.every(note => fromCoordinator(note.text)));
+});
+
+test('the versions of one task never hear of each other', async () => {
+  const sources: string[] = [];
+  const f = setup({ find: (_question, given) => { sources.push(...given.map(source => source.name)); return { kind: 'none' }; } });
+  f.add('10', 'Exam list', { solution: 'A table with a filter.' });
+  f.add('11', 'Exam list', { versionOf: '10' });
+  f.add('12', 'Exam form', { solution: 'A form with dates.' });
+  await f.coordinator.tick();
+  assert.match(f.to('11')[0], /#12 \(Exam form\)/);
+  assert.doesNotMatch(f.to('11')[0], /#10/);
+  assert.match(f.to('12')[0], /#10[^]*#11/);
+  f.ask('11', 'person', 'To #10: which filter did you build?');
+  await f.coordinator.tick();
+  assert.equal(f.to('10').length, 1);
+  assert.deepEqual([sources.some(name => name.includes('#12')), sources.some(name => name.includes('#10'))], [true, false]);
 });
 
 test('one task tells another something without either of them stopping, and only once', async () => {
