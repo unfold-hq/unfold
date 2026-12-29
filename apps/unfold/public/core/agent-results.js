@@ -3,7 +3,7 @@ import { button, callout, demoNote, emptyState, segmented, skeleton } from './ui
 import { plural } from './format.js';
 import { unfitFor } from './agent-steps.js';
 import { placeBar, placeOf, seatsOf, works } from './agent-team.js';
-import { agentScore, known, looks, pairScore, scoreWords } from './agent-scores.js';
+import { agentScore, known, looks, pairScore, scoreWords, tally } from './agent-scores.js';
 import { agentPair, harnessFacts, harnessMark, modelFacts, modelMark } from './harnesses.js';
 
 /** The squares of a scale: how long each bar is, and which one is best when there is something to compare it with. */
@@ -13,13 +13,13 @@ function scaleOf(scores, look, fewest) {
   return { part: score => most ? Math.max(0.02, size(score) / most) : 0, best: score => judged.includes(score) && order(score) === best && judged.some(other => order(other) !== best) };
 }
 
-const took = (score, look) => ['right', 'time', 'cost'].filter(key => key !== look && (key !== 'cost' || known(score.costUsd))).map(key => key === 'right' ? `${looks.right.text(score)} right` : looks[key].text(score)).join(', ');
+const took = (score, look) => ['right', 'time', 'cost'].filter(key => key !== look && (key === 'time' || known(looks[key].size(score)))).map(key => key === 'right' ? tally(score) : looks[key].text(score)).join(', ');
 const bar = (part, look) => `<svg class="result-bar" data-look="${look}" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect width="${Math.round(part * 100)}" height="6"/></svg>`;
 
 function square({ score, before = null, why = '', used, picked, key, label }, { look, scale, fewest }) {
   if (why && !score.tasks && !before) return `<span class="result is-out"><span class="result-big">Cannot do this</span><span class="result-small">${escape(why)}</span></span>`;
   const enough = score.tasks >= fewest, tags = [scale.best(score) ? `<span class="result-tag is-best">${looks[look].best}</span>` : '', used ? '<span class="result-tag">In use</span>' : ''].join('');
-  const small = enough ? took(score, look) : score.tasks ? `${looks.right.text(score)} right` : before ? `Version ${before.version}: ${looks.right.text(before)} right` : score.waiting ? `${plural(score.waiting, 'task')} not judged yet` : 'No numbers yet';
+  const small = enough ? took(score, look) : score.tasks ? tally(score) : before ? `Version ${before.version}: ${tally(before)}` : score.waiting ? `${plural(score.waiting, 'task')} not judged yet` : 'No numbers yet';
   const big = enough ? looks[look].text(score) : score.tasks ? 'Too few' : score.waiting || before ? 'Too early' : 'Not tried';
   return `<button type="button" class="result${enough ? ' has-numbers' : ''}" id="result-${escape(key)}" data-action="result-pick" data-id="${escape(key)}" aria-pressed="${picked}"><span class="sr-only">${escape(label)}: </span>${tags ? `<span class="result-tags">${tags}</span>` : ''}<span class="result-big">${escape(big)}</span>${enough && known(looks[look].size(score)) ? bar(scale.part(score), look) : ''}<span class="result-small">${escape(small)}</span></button>`;
 }
@@ -102,5 +102,5 @@ export function resultsPage({ answer, placed, results, error, place, kind, look,
   const ofPairs = () => `${segmented({ label: 'Step', action: 'results-step', items: among(seats.map(({ step }) => [step.role, step.name]), seat.step.role) })}${pairTable(context)}${pairPanel(context)}`;
   const body = !results ? skeleton({ rows: 4 }) : kind === 'pairs' ? ofPairs() : ofAgents();
   return `<div class="team">${answer.demo ? demoNote('Example numbers · no agent ran, no model was called and nothing was spent') : ''}${placeBar({ tenants: placed.tenants, ...at }, 'results')}${bars}${body}${said({ ...rest, busy })}
-    <p class="meta">Right first time means that the next step sent nothing back. For the last step it means that nobody changed anything before the merge. Time and cost are what one task takes on the step, repairs included. Older than ${results?.days ?? 30} days does not count.${results?.truncated ? ' There is more work than Unfold reads at once, so the oldest is left out.' : ''}</p></div>`;
+    <p class="meta">Right first time means that the next step sent nothing back. For the last step it means that nobody changed anything before the merge. A step before the change is not judged. Time and cost are what one task takes on the step, repairs included. Older than ${results?.days ?? 30} days does not count.${results?.truncated ? ' There is more work than Unfold reads at once, so the oldest is left out.' : ''}</p></div>`;
 }

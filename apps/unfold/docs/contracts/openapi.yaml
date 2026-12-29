@@ -12668,8 +12668,8 @@ components:
       required: [role, tasks, right, waiting, seconds, costUsd]
       properties:
         role: { type: string, description: 'The step.' }
-        tasks: { type: integer, description: 'How many tasks were judged.' }
-        right: { type: integer, description: 'How many of them were right the first time.' }
+        tasks: { type: integer, description: 'How many tasks were judged, or done on a step nobody judges.' }
+        right: { type: [integer, 'null'], description: 'How many of them were right the first time; null on a step that reads the task before anything is built, because nobody judges it.' }
         waiting: { type: integer, description: 'How many are done and wait for the next step or the merge.' }
         seconds: { type: [integer, 'null'], description: 'What a judged task typically took on this step, repairs included.' }
         costUsd: { type: [number, 'null'], description: 'What a judged task typically cost on this step, repairs included; null while no cost is settled.' }

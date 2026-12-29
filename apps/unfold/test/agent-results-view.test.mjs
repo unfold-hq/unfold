@@ -31,6 +31,19 @@ test('each agent has a square for each step, with how often it was right and wha
   assert.doesNotMatch(html, /style=/);
 });
 
+test('a step before the change shows what it took and says that nothing judges it', () => {
+  const numbers = results([ofAgent(house, 'builder', 2, score(7, null)), ofAgent(careful, 'builder', 3, score(9, null, { seconds: 60 }))]), key = `${house.id}.builder`;
+  const html = page({ results: numbers, picked: key });
+  assert.match(squareOf(html, key), /Not judged[\s\S]*15 min, US\$\s0,40/);
+  assert.doesNotMatch(squareOf(html, key), /<rect|Best|null|NaN/);
+  assert.match(html, /Did 7 tasks\. This step comes before the change, so nothing after it shows whether its work was right\. A task typically takes 15 min/);
+  assert.match(squareOf(page({ results: numbers, look: 'time' }), `${careful.id}.builder`), /Fastest[\s\S]*1 min[\s\S]*US\$\s0,40/);
+  assert.match(page({ results: results([ofAgent(house, 'builder', 1, score(9, null))]), picked: key }), /Version 1: 9 tasks[\s\S]*Version 1 did 9 tasks\./);
+  const standing = standingScore(numbers, house, { harness: 'openhands', model: 'glm' }, 'builder');
+  assert.match(standing, /Time[\s\S]*Cost/);
+  assert.doesNotMatch(standing, /Right first time/);
+});
+
 test('time and cost put the lowest first, and an unknown cost is never a cheap one', () => {
   const both = results([ofAgent(house, 'builder', 2, score(10, 8, { seconds: 1800, costUsd: null })), ofAgent(careful, 'builder', 3, score(10, 6, { seconds: 600, costUsd: 1.2 }))]);
   assert.match(squareOf(page({ results: both, look: 'time' }), `${careful.id}.builder`), /Fastest[\s\S]*10 min[\s\S]*rect width="33"/);
