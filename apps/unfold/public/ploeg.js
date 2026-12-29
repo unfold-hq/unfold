@@ -637,6 +637,12 @@ export function canStop(detail) {
   return cancellable.has(detail.item.state) || (waitsOnAPerson.has(detail.item.state) && !heldByTracker(detail.item)) || Boolean(shift && !shift.closedAt) || (detail.runs || []).some(run => run.state !== 'finished');
 }
 
+/**
+ * Whether a cancel depends on the tracker task: the Work Item stopped, nothing of it is live, and a tracker holds its
+ * task. Ploeg then withdraws it only when it can no longer read that task.
+ */
+const settledByItsTask = detail => waitsOnAPerson.has(detail.item.state) && heldByTracker(detail.item) && !canStop(detail);
+
 function headerMarkup(detail, model, reason) {
   const item = detail.item;
   const meta = workItemState(displayState(item, detail.events));
@@ -656,7 +662,7 @@ function headerMarkup(detail, model, reason) {
   const checkout = checkoutTarget(detail, model.card);
   if (checkout) tools.push(`<button type="button" class="button ghost sm work-checkout" data-action="work-checkout" title="${escape(`Check out ${checkout.branch}`)}">${icon('branch')}<span class="button-label">Check out branch</span></button>`);
   if (model.agentsWindow && !detail.demo) tools.push(agentsWindowButton('work-items', item.id));
-  if (model.canCancel && canStop(detail)) tools.push(`<button type="button" class="button ghost sm work-cancel" data-action="work-cancel" data-id="${escape(item.id)}"${model.cancelBusy ? ' aria-disabled="true" aria-busy="true"' : ''}>${model.cancelBusy ? '<span class="spinner" aria-hidden="true"></span>' : icon('x-circle')}<span class="button-label">Cancel Work Item</span></button>`);
+  if (model.canCancel && (canStop(detail) || settledByItsTask(detail))) tools.push(`<button type="button" class="button ghost sm work-cancel" data-action="work-cancel" data-id="${escape(item.id)}"${model.cancelBusy ? ' aria-disabled="true" aria-busy="true"' : ''}>${model.cancelBusy ? '<span class="spinner" aria-hidden="true"></span>' : icon('x-circle')}<span class="button-label">Cancel Work Item</span></button>`);
   return `<header class="work-detail-header"><div class="work-detail-bar"><p class="work-detail-ref overline"><span class="work-detail-kind">Work Item · </span>Team ${escape(item.team)} · ${ref(item)}</p><div class="work-detail-actions"><div class="work-detail-tools">${tools.join('')}</div>${close}</div></div><h2 class="work-detail-title" id="ploeg-item-title" tabindex="-1">${escape(item.title || `Work Item ${item.id}`)}</h2><div class="work-detail-status">${ui.stateBadge(meta, reason ? { reason: reason.chip, reasonTone: reason.tone } : {})}${warning ? ui.chip({ label: warning.chip, tone: warning.tone, icon: warning.glyph, title: warning.sentence }) : ''}</div>${facts.length ? `<p class="work-detail-facts dots">${facts.join('')}</p>` : ''}</header>`;
 }
 
@@ -1922,7 +1928,7 @@ function clearMore(detail, model, { claudeCode, viewer }) {
   const control = boxControl(detail, model);
   if (correct && !correcting(detail)) parts.push(correct);
   if (control) parts.push(control);
-  if (model.canCancel && canStop(detail) && !(model.session?.actions ?? '').includes('data-action="cancel"')) parts.push(ui.button({ label: 'Cancel this work', icon: 'x-circle', variant: 'danger-ghost', size: 'sm', action: 'work-cancel', data: { id: detail.item.id }, busy: Boolean(model.cancelBusy) }));
+  if (model.canCancel && (canStop(detail) || settledByItsTask(detail)) && !(model.session?.actions ?? '').includes('data-action="cancel"')) parts.push(ui.button({ label: 'Cancel this work', icon: 'x-circle', variant: 'danger-ghost', size: 'sm', action: 'work-cancel', data: { id: detail.item.id }, busy: Boolean(model.cancelBusy) }));
   return parts.join('');
 }
 
@@ -2119,6 +2125,15 @@ export function checkoutDialogMarkup(detail, card, { origin = '' } = {}) {
   return `<form method="dialog" class="work-checkout-form"><header class="dialog-header"><h2 id="confirm-title">Check out this branch</h2><button type="submit" class="button ghost icon-only sm" value="close" aria-label="Close" title="Close">${icon('x')}</button></header><div class="dialog-body"><p><strong>${escape(detail.item.title || `Work Item ${detail.item.id}`)}</strong> <span class="subtle">${escape(workItemRef(detail.item))}</span></p>${facts}${editor}${terminal}</div><footer class="dialog-footer"><button type="submit" class="button secondary" value="close" autofocus>Close</button></footer></form>`;
 }
 
+function taskDecides(item, tracker) {
+  const instead = item.state === 'stale' ? '' : ` Close the task in ${tracker} instead; that closes the Work Item too.`;
+  return [
+    ['search', `Looks for the task in ${tracker} again.`],
+    ['x-circle', 'Withdraws the Work Item if the task was deleted, or if Ploeg may no longer read it.'],
+    ['info', `Changes nothing if the task is still there.${instead}`],
+  ];
+}
+
 export function cancelDialogMarkup(detail, { demo = false } = {}) {
   const item = detail.item;
   const shift = latestShift(detail);
@@ -2128,7 +2143,8 @@ export function cancelDialogMarkup(detail, { demo = false } = {}) {
   const tracker = trackerName(item.provider) || 'its tracker';
   const again = held ? `take the task off the Team in ${tracker} and assign it again` : 'start it as new work';
   const open = shift && !shift.closedAt;
-  const consequences = [['x-circle', open ? 'Withdraws the Work Item and closes its open attempt.' : 'Withdraws the Work Item.']];
+  const undecided = settledByItsTask(detail);
+  const consequences = undecided ? taskDecides(item, tracker) : [['x-circle', open ? 'Withdraws the Work Item and closes its open attempt.' : 'Withdraws the Work Item.']];
   if (running || pending) {
     consequences.push(['pause-circle', running ? `Stops ${plural(running, 'running Run')}${pending ? ` and cancels ${plural(pending, 'waiting Run')}` : ''}.` : `Cancels ${plural(pending, 'waiting Run')}.`]);
     consequences.push(['lock', 'Blocks the model keys of those Runs, so they cannot spend more.']);
@@ -2136,12 +2152,12 @@ export function cancelDialogMarkup(detail, { demo = false } = {}) {
   } else if (['ingested', 'queued', 'leased'].includes(item.state)) {
     consequences.push(['lock', 'Stops any Run that starts before Ploeg handles the cancel, blocks its model key and revokes its forge token.']);
   }
-  if (held) consequences.push(['send', `Comments on the task in ${tracker} that the work was cancelled.`]);
+  if (held && !undecided) consequences.push(['send', `Comments on the task in ${tracker} that the work was cancelled.`]);
   if (item.state === 'awaiting_review' || safeUrl(prLink(detail))) consequences.push(['pull-request', 'Leaves the pull request on the forge. Close it there if you do not want it.']);
   const list = `<ul class="work-consequences">${consequences.map(([glyph, text]) => `<li>${icon(glyph)}<span>${escape(text)}</span></li>`).join('')}</ul>`;
   const spend = shift ? ui.dl([['Spend so far', shiftMeter(shift, demo, '')]], { rows: true }) : '';
   const note = demo
     ? ui.callout({ tone: 'neutral', title: 'Not available in the demo', body: `<p>${escape('Nothing runs here, so there is nothing to cancel. In a live workbench this button asks Ploeg to do the above.')}</p>` })
-    : ui.callout({ tone: 'attention', title: 'This cannot be undone', body: `<p>${escape(`The Work Item becomes Withdrawn. To try again later, ${again}.`)}</p>` });
+    : ui.callout({ tone: 'attention', title: 'This cannot be undone', body: `<p>${escape(undecided ? 'A withdrawn Work Item does not come back. To try again later, start it as new work.' : `The Work Item becomes Withdrawn. To try again later, ${again}.`)}</p>` });
   return `<form method="dialog" class="work-cancel-form"><header class="dialog-header"><h2 id="confirm-title">Cancel this Work Item?</h2><button type="submit" class="button ghost icon-only sm" value="keep" aria-label="Close" title="Close">${icon('x')}</button></header><div class="dialog-body"><p><strong>${escape(item.title || `Work Item ${item.id}`)}</strong> <span class="subtle">${escape(workItemRef(item))}</span></p><p>${escape('Ploeg then:')}</p>${list}${spend}${note}</div><footer class="dialog-footer"><button type="submit" class="button secondary" value="keep" autofocus>Keep it</button><button type="submit" class="button danger" value="cancel"${demo ? ' disabled' : ''}>Cancel Work Item</button></footer></form>`;
 }
