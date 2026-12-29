@@ -2,6 +2,7 @@ import { state, onForget, disconnect } from '../core/state.js';
 import { api } from '../core/api.js';
 import { renderHtml, notify } from '../core/dom.js';
 import { agentPages, fitsSeat, placeAfter, placedWords, placeOf, seatsOf, teamPage, teamTitle } from '../core/agent-team.js';
+import { fillIn, filledWords, placesOf } from '../core/agent-fill.js';
 import { resultsPath } from '../core/agent-scores.js';
 import { dragCards } from '../core/dragging.js';
 import { shell } from '../shell.js';
@@ -61,11 +62,23 @@ async function change(send, done) {
   if (state.view === 'agent-team') renderTeam();
 }
 
-function place(role, agent, { undoable = true } = {}) {
-  const { tenant, project, team } = here(), before = seat(role).own ?? null;
-  const next = agent || project && agent === '' ? agentOf(agent) : project ? agentOf(seat(role).above) : null;
-  const done = { picked: '', said: placedWords({ role, agent: next, project }), undo: undoable ? { role, agent: before } : null };
-  return change(() => api('/api/agent-placements', { method: 'PUT', body: JSON.stringify({ tenant: tenant.tenant, project: project?.id ?? '', team, role, agent }) }), done);
+/** Saves who does which steps as one change, with who stood there kept for Undo. */
+function save(places, said, { undoable = true } = {}) {
+  const { tenant, project, team } = here(), undo = undoable ? places.map(({ role }) => ({ role, agent: seat(role).own ?? null })) : null;
+  return change(() => api('/api/agent-placements', { method: 'PUT', body: JSON.stringify({ tenant: tenant.tenant, project: project?.id ?? '', team, places }) }), { picked: '', said, undo });
+}
+
+const wordsFor = ({ role, agent }) => { const { project } = here(); return placedWords({ role, project, agent: agent || project && agent === '' ? agentOf(agent) : project ? agentOf(seat(role).above) : null }); };
+const place = (role, agent) => save([{ role, agent }], wordsFor({ role, agent }));
+const undo = () => save(view.undo, view.undo.length === 1 ? wordsFor(view.undo[0]) : 'The steps are as they were, from the next task.', { undoable: false });
+
+/** Puts agents on the steps by how the work went, for what the person says matters most. */
+function fill({ value: goal }) {
+  if (!goal || !view.results) return;
+  const at = here(), agents = view.answer.tenants.find(({ tenant }) => tenant === at.tenant.tenant).agents;
+  const filled = fillIn({ seats: seatsOf(view.answer, at), agents, results: view.results }, goal), places = placesOf(filled.chosen);
+  const said = filledWords(filled, { changed: places.length > 0, project: at.project, fewest: view.results.fewest, goal });
+  if (places.length) void save(places, said); else { Object.assign(view, { said, undo: null }); renderTeam(); }
 }
 
 const chosen = { follow: null, team: '' };
@@ -94,8 +107,8 @@ export default {
   render: renderTeam,
   actions: {
     'team-pick': pick, 'team-put': ({ dataset }) => place(dataset.role, view.picked), 'team-reset': ({ dataset }) => place(dataset.role, null),
-    'team-undo': () => place(view.undo.role, view.undo.agent, { undoable: false }), 'team-reload': loadTeam,
+    'team-undo': undo, 'team-reload': loadTeam,
     'team-lists': () => change(() => api('/api/agent-placements/lists', { method: 'POST' }), {}),
   },
-  changes: { '[data-team-seat]': choose, '[data-team-place]': goTo },
+  changes: { '[data-team-fill]': fill, '[data-team-seat]': choose, '[data-team-place]': goTo },
 };

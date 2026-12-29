@@ -3292,7 +3292,7 @@ paths:
       tags: [Tasks]
       operationId: placeAgent
       summary: 'Put an agent on a step'
-      description: 'For every project of the Tenant without `project`, or for one project, which goes before it. An empty `agent` leaves the step to its Team in that project, and null takes the choice away, so that the step follows every project. Work that starts from now on gets the agent, and Unfold gives it to the Lists as the person; a List that cannot follow keeps the agents it had and says why. A browser session only (403 `browser_only`). 404 `agent_not_found`, 409 `agent_unfit` for a step the agent cannot do.'
+      description: 'For every project of the Tenant without `project`, or for one project, which goes before it. One step with `role` and `agent`, or several with `places`, which change together or not at all. An empty `agent` leaves the step to its Team in that project, and null takes the choice away, so that the step follows every project. Work that starts from now on gets the agent, and Unfold gives it to the Lists as the person; a List that cannot follow keeps the agents it had and says why. A browser session only (403 `browser_only`). 404 `agent_not_found`, 409 `agent_unfit` for a step the agent cannot do.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -3302,13 +3302,23 @@ paths:
           application/json:
             schema:
               type: object
-              required: [team, role, agent]
+              required: [team]
               properties:
                 tenant: { type: string, description: 'The Tenant it holds for, and the one of the project; the default Tenant when left out.' }
                 project: { type: string, description: 'The id of a Client Project, or empty for every project.' }
                 team: { type: string }
                 role: { type: string }
                 agent: { type: [string, 'null'], description: 'The id of an agent, empty for the Team, or null to follow every project.' }
+                places:
+                  type: array
+                  minItems: 1
+                  description: 'Several steps of the Team at once, each of them once, instead of `role` and `agent`.'
+                  items:
+                    type: object
+                    required: [role, agent]
+                    properties:
+                      role: { type: string }
+                      agent: { type: [string, 'null'] }
       responses:
         '200':
           description: '`{tenants, lists}` after the change'

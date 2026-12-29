@@ -39,14 +39,16 @@ export function scoreWords(score, { before = null, fewest }) {
 }
 
 /**
- * How the work on a step goes with who does it now: an agent by its own tasks, and by those of its harness and model
- * while it has too few. '' while nothing can be said.
+ * How an agent does on a step by its own tasks, or by those of its harness and model, whoever used them, while it has
+ * too few. Undefined while nothing can be said.
  * @param {{ harness: string, model: string }} pair
  */
+export const resultFor = (results, agent, pair, role) => [agent ? agentScore(results, agent, role).score : none, pairScore(results, pair, role)].find(score => score.tasks >= results.fewest);
+
+/** How the work on a step goes with who does it now, or '' while nothing can be said. */
 export function standingScore(results, agent, pair, role) {
-  if (!results) return '';
-  const own = agent ? agentScore(results, agent, role).score : none, both = pairScore(results, pair, role), enough = [own, both].find(score => score.tasks >= results.fewest);
+  const enough = results && resultFor(results, agent, pair, role), borrowed = enough && enough === pairScore(results, pair, role);
   if (!enough) return '';
   const facts = Object.entries(looks).filter(([key]) => key === 'right' || known(looks[key].size(enough))).map(([, look]) => `<div><dt>${look.name}</dt><dd>${escape(look.text(enough))}</dd></div>`).join('');
-  return `<dl class="team-seat-score">${facts}</dl>${agent && enough === both ? `<p class="meta">${escape(`This is ${harnessFacts(pair.harness).name} with ${modelFacts(pair.model).name}, whoever used them: ${agent.name} has too few tasks yet.`)}</p>` : ''}`;
+  return `<dl class="team-seat-score">${facts}</dl>${agent && borrowed ? `<p class="meta">${escape(`This is ${harnessFacts(pair.harness).name} with ${modelFacts(pair.model).name}, whoever used them: ${agent.name} has too few tasks yet.`)}</p>` : ''}`;
 }

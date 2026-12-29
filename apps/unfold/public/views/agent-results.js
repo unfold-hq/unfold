@@ -74,7 +74,7 @@ async function put(role, agent, undoable = true) {
   view.busy = true;
   renderResults();
   try {
-    const placed = await api('/api/agent-placements', { method: 'PUT', body: JSON.stringify({ tenant: tenant.tenant, project: project?.id ?? '', team, role, agent }) });
+    const placed = await api('/api/agent-placements', { method: 'PUT', body: JSON.stringify({ tenant: tenant.tenant, project: project?.id ?? '', team, places: [{ role, agent }] }) });
     const standing = seatsOf(view.answer, placeOf(view.answer, placed, view.place)).find(({ step }) => step.role === role).agent;
     Object.assign(view, { placed, said: placedWords({ role, agent: standing, project }), undo: undoable ? { role, agent: before } : null });
   } catch (error) { notify(error.message, true); }

@@ -69,6 +69,16 @@ export async function run({ app, page, assert, screenshot }) {
   await seat('reviewer').getByRole('button', { name: 'Use what every project has' }).click();
   await seat('reviewer').getByText('The same as in every project').waitFor();
 
+  await page.goto(`${origin}/#agents/team`);
+  await page.getByLabel('Fill it in for me').selectOption({ label: 'Fewest mistakes' });
+  await said.getByText('Strong builder does Build and Careful reviewer does Review in every project, from the next task.').waitFor();
+  await seat('implementer').getByText('9 of 10').waitFor();
+  await screenshot('agents-team-filled');
+  await said.getByRole('button', { name: 'Undo' }).click();
+  await seat('implementer').getByText('Try builder', { exact: true }).first().waitFor({ state: 'attached' });
+  await page.getByLabel('Fill it in for me').selectOption({ label: 'Cheapest' });
+  await said.getByText('Build and Review stay as they are: no agent has 5 judged tasks with a known cost there yet.').waitFor();
+
   await page.goto(`${origin}/#agents/results`);
   const square = name => page.locator('button.result').filter({ hasText: name });
   await square('Strong builder, Build').getByText('Best').waitFor();
