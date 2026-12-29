@@ -65,7 +65,8 @@ const fields: { [Key in keyof StoryBody]?: (value: unknown, story: Story, refine
   dependsOn: (value, story, refinement) => lines(value, 'Stories that come first', 20).filter(id => id !== story.id && refinement.stories.some(other => other.id === id)),
 };
 
-const answersChanged = (story: Story) => `The answers to ${story.assumes.join(', ')} changed since this was written. Bring the Story in line with the answers as they are now. Keep it one Story.`;
+const asOne = (remark: string) => `${remark} Keep it one Story.`;
+const answersChanged = (story: Story) => asOne(`The answers to ${story.assumes.join(', ')} changed since this was written. Bring the Story in line with the answers as they are now.`);
 
 /**
  * The text a model wrote for a Story, or for the parts it split it into, with what the Story held and no text names. Parts do the work of the Story together, so such a point or answer stays with the first.
@@ -813,14 +814,14 @@ export class RefinementDesk {
     return this.saved({ ...refinement, epics: refinement.epics.map(entry => entry.id === epicId ? next : entry) }, user.name);
   }
 
-  /** Has the model rewrite a Story after a remark, or split it. Without a remark it brings a Story up to date with the answers. A change that was proposed for a pair of Stories settles that pair. */
+  /** Has the model rewrite a Story after a remark, or split it. Without a remark it brings a Story up to date with the answers. A change that was proposed for a pair of Stories settles that pair and never makes a third. */
   revise(user: User, id: string, storyId: string, input: Record<string, unknown>): Refinement {
     const refinement = this.editable(user, id, { idle: true });
     const story = this.storyOf(refinement, storyId);
     const remark = line(input.remark, 'The remark', remarkLimit) || (story.outdated ? answersChanged(story) : !story.written ? 'This Story only has a title. Write it out.' : invalid('Say what should be different.'));
     const settles = line(input.clash, 'The pair', 20), project = this.projectText(user, refinement);
     return this.start(this.readerOf(refinement), refinement, user.name, { kind: 'revise', of: 1, step: 'revise', storyId, typed: remark }, async (refiner, progress, signal, current) => {
-      this.rewrite(id, story, await refiner.revise(current, story, remark, this.store.files(current), project, progress, signal), user.name, settles);
+      this.rewrite(id, story, await refiner.revise(current, story, settles ? asOne(remark) : remark, this.store.files(current), project, progress, signal), user.name, settles);
     });
   }
 
