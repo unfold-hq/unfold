@@ -10,13 +10,13 @@ import type { OfferedProject, StartOptions } from '../src/start-work.ts';
 type Json = Record<string, any>;
 const base = 'https://unfold.example.test';
 const cap = { usd: 20, period: 'day' as const, periodEnd: '2026-12-26T00:00:00Z', remainingUsd: 12.5 };
-const project = (fields: Partial<OfferedProject> = {}): OfferedProject => ({ id: 'cp-00000000000a', name: 'Checkout', gives: '## Project: Checkout\n\nAmounts are cents.', team: 'delivery', agent: '', versions: [], targets: ['order-service'], budgetUsd: 3, files: [{ name: 'terms.md', bytes: 15 }], revision: 'r1', standing: {}, ...fields });
+const project = (fields: Partial<OfferedProject> = {}): OfferedProject => ({ id: 'cp-00000000000a', name: 'Checkout', gives: '## Project: Checkout\n\nAmounts are cents.', team: 'delivery', agent: '', versions: [], targets: ['order-service'], budgetUsd: 3, files: [{ name: 'terms.md', bytes: 15 }], revision: 'r1', standing: {}, trying: {}, ...fields });
 const offered = (fields: Partial<StartOptions> = {}): StartOptions => ({
   demo: false, message: '',
   teams: [{ id: 'delivery', roles: ['implementer'], spendCap: cap }, { id: 'research', roles: ['implementer'], spendCap: null }],
   targets: [{ key: 'order-service', repository: 'example/order-service', baseBranch: 'main' }, { key: 'checkout', repository: 'example/checkout', baseBranch: 'main' }],
   projects: [project(), project({ id: 'cp-00000000000b', name: 'Shop', team: '', targets: ['order-service', 'checkout'], budgetUsd: null, gives: '', files: [] })],
-  agents: [], standing: {},
+  agents: [], standing: {}, trying: {},
   ...fields,
 });
 const asks = (fields: Partial<StartRequest> = {}): StartRequest => ({ project: '', repository: '', team: '', agents: [], ...fields });

@@ -238,7 +238,8 @@ export class ProjectDesk {
     const waiting = await this.waitingForAPerson(user);
     const { items, total } = this.projects.work(id, workShown, waiting.ids);
     const read = await Promise.allSettled(items.map(async entry => {
-      const { item } = await this.ploeg.detail(user, entry.workItemId);
+      const { item, versions = [] } = await this.ploeg.detail(user, entry.workItemId);
+      for (const version of versions) if (version.trial) this.projects.recordWork(id, version.workItemId, { by: entry.startedBy, list: entry.list, at: entry.startedAt });
       return { id: item.id, title: item.title, state: item.state, team: item.team, repository: item.target ? `${item.target.owner}/${item.target.repo}` : '', pullRequestUrl: item.pullRequest?.url ?? '', agent: item.harness ?? '', versionOf: item.versionOf ?? '', startedAt: entry.startedAt, startedBy: entry.startedBy, list: entry.list };
     }));
     const unread = read.some(entry => entry.status === 'rejected' && !(entry.reason instanceof PloegError && entry.reason.status === 404));

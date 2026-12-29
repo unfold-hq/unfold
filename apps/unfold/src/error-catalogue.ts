@@ -459,6 +459,7 @@ const rows: Record<ErrorArea, readonly Row[]> = {
     ['agent_not_found', [404], 'There is no such agent, or it is outside what your account may see, or it may not work in the chosen repository.', 'Reload Agents to see the agents there are.'],
     ['agent_name_taken', [409], 'There is already an agent with this name.', 'Choose another name, or use the agent that is there.'],
     ['agent_changed', [409], 'A colleague changed the agent after you opened it, so Unfold did not go ahead with what you no longer saw.', 'Reload the agent, read what changed, then do it again.'],
+    ['trial_gone', [409], 'The trial of this agent is gone, or another agent is on trial on that step.', 'Start a new trial from the Team page.'],
     ['agents_full', [409], 'There are as many agents as one Tenant may have.', 'Remove an agent nobody uses first.'],
     ['agent_unfit', [409], 'The Team does not offer the harness or the model of the agent for that step.', 'Choose an agent the step can work with, or leave the step to the Team.'],
     ['step_shared', [409], 'Several agents build the task, so the step that changes code cannot have one agent of its own.', 'Let one agent build it, or leave that step to the Team.'],

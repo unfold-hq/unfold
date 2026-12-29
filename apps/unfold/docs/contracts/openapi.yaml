@@ -3369,7 +3369,7 @@ paths:
       tags: [Tasks]
       operationId: placeAgent
       summary: 'Put an agent on a step'
-      description: 'For every project of the Tenant without `project`, or for one project, which goes before it. One step with `role` and `agent`, or several with `places`, which change together or not at all. An empty `agent` leaves the step to its Team in that project, and null takes the choice away, so that the step follows every project. Work that starts from now on gets the agent, and Unfold gives it to the Lists as the person; a List that cannot follow keeps the agents it had and says why. A browser session only (403 `browser_only`). 404 `agent_not_found`, 409 `agent_unfit` for a step the agent cannot do.'
+      description: 'For every project of the Tenant without `project`, or for one project, which goes before it. One step with `role` and `agent`, or several with `places`, which change together or not at all. An empty `agent` leaves the step to its Team in that project, and null takes the choice away, so that the step follows every project. A trial of the same agent on that step ends. Work that starts from now on gets the agent, and Unfold gives it to the Lists as the person; a List that cannot follow keeps the agents it had and says why. A browser session only (403 `browser_only`). 404 `agent_not_found`, 409 `agent_unfit` for a step the agent cannot do.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -3396,6 +3396,7 @@ paths:
                     properties:
                       role: { type: string }
                       agent: { type: [string, 'null'] }
+                      trial: { type: string, description: 'The id of a trial of this step that ended, to go on with it: what Undo sends.' }
       responses:
         '200':
           description: '`{tenants, lists}` after the change'
@@ -3432,6 +3433,44 @@ paths:
                 project: { type: string, description: 'The id of a Client Project, or empty for every project.' }
                 team: { type: string }
                 lines: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/AgentLabelLine' }, description: 'In the order they are tried, each label once.' }
+      responses:
+        '200':
+          description: '`{tenants, lists}` after the change'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentPlacements' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/agent-placements/trials:
+    put:
+      tags: [Tasks]
+      operationId: tryAgent
+      summary: 'Try an agent on a step next to who does it'
+      description: 'For every project of the Tenant without `project`, or for one. The agent works on the next 5 tasks too: on a step that only reads its verdict is kept and does not count, on a step that changes code it makes another version of the task. Ploeg counts the tasks and stops by itself. A null `agent` ends the trial of the step, and `trial` goes on with one that ended, with the tasks it had (409 `trial_gone` when it cannot). Then brings the Lists along. 404 `agent_not_found`, 409 `agent_unfit` for a step the agent cannot do, for a step that only reads and has no limit on what it may cost, and for an older Ploeg. A browser session only (403 `browser_only`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [team, role]
+              properties:
+                tenant: { type: string, description: 'The Tenant it holds for, and the one of the project; the default Tenant when left out.' }
+                project: { type: string, description: 'The id of a Client Project, or empty for every project.' }
+                team: { type: string }
+                role: { type: string }
+                agent: { type: [string, 'null'], description: 'The id of an agent, or null to end the trial of the step.' }
+                trial: { type: string, description: 'The id of a trial of this step to go on with, instead of `agent`.' }
       responses:
         '200':
           description: '`{tenants, lists}` after the change'
@@ -8013,12 +8052,12 @@ paths:
         - mcpDelegated: []
       responses:
         '200':
-          description: '`{demo, teams, targets, message, projects, agents, standing}`'
+          description: '`{demo, teams, targets, message, projects, agents, standing, trying}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [demo, teams, targets, message, projects, agents, standing]
+                required: [demo, teams, targets, message, projects, agents, standing, trying]
                 properties:
                   demo: { type: boolean }
                   teams:
@@ -8071,12 +8110,13 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, name, gives, team, agent, versions, targets, budgetUsd, files, standing, revision]
+                      required: [id, name, gives, team, agent, versions, targets, budgetUsd, files, standing, trying, revision]
                       properties:
                         id: { type: string }
                         name: { type: string }
                         gives: { type: string, description: 'The text the work gets after the person''s own, word for word.' }
                         standing: { $ref: '#/components/schemas/StandingAgents' }
+                        trying: { $ref: '#/components/schemas/TriedAgents' }
                         team: { type: string, description: 'The project''s default Team, or empty.' }
                         agent: { type: string, description: 'The agent that does the work of the project, or empty for the Team''s own.' }
                         versions: { type: array, items: { type: string }, description: 'The agents that build the same task too, each its own version.' }
@@ -8098,6 +8138,7 @@ paths:
                         model: { type: string }
                         targets: { type: array, items: { type: string }, description: 'The keys of the ready Work Targets it may work in.' }
                   standing: { $ref: '#/components/schemas/StandingAgents' }
+                  trying: { $ref: '#/components/schemas/TriedAgents' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '502': { $ref: '#/components/responses/BadGateway' }
@@ -12645,10 +12686,11 @@ components:
         workItemId: { type: string, description: 'The Work Item it became, or empty while it waits.' }
     WorkVersion:
       type: object
-      required: [workItemId, agent, state, closeReason, kept, startedAt, workSeconds, rounds, runs, costUsd, settled, pullRequest]
+      required: [workItemId, agent, onTrial, state, closeReason, kept, startedAt, workSeconds, rounds, runs, costUsd, settled, pullRequest]
       properties:
         workItemId: { type: string }
-        agent: { type: string, description: 'What people call the agent that built it, or empty before its first Run.' }
+        agent: { type: string, description: 'What people call the agent that built it, with its harness when somebody made it, or empty before its first Run.' }
+        onTrial: { type: boolean, description: 'Whether the trial of an agent made this version, and not a person who asked for it.' }
         state: { type: string }
         closeReason: { type: [string, 'null'], description: 'Why its latest attempt closed.' }
         kept: { type: array, items: { type: object, required: [role, name], properties: { role: { type: string }, name: { type: string } } }, description: 'The Roles that worked with another agent.' }
@@ -12751,7 +12793,7 @@ components:
           text: { type: string, description: 'Why the tasks of the List still get the agents they had, or empty.' }
     AgentResults:
       type: object
-      required: [demo, days, fewest, truncated, namesAgents, agents, pairs]
+      required: [demo, days, fewest, truncated, namesAgents, agents, pairs, trials]
       properties:
         demo: { type: boolean, description: 'Whether these are the examples of the demo, where no agent ran.' }
         days: { type: integer, description: 'How many days back the results look.' }
@@ -12778,6 +12820,18 @@ components:
                 properties:
                   harness: { type: string }
                   model: { type: string, description: 'The name of the model at the gateway.' }
+        trials:
+          type: array
+          description: 'What came of each trial with work in these days, of the whole Tenant, also for the results of one project.'
+          items:
+            type: object
+            required: [trial, tasks, compared, same, merged]
+            properties:
+              trial: { type: string, description: 'The id of the trial.' }
+              tasks: { type: integer, minimum: 0, description: 'How many tasks the agent on trial worked on.' }
+              compared: { type: integer, minimum: 0, description: 'How often it gave a verdict next to the one that counts.' }
+              same: { type: integer, minimum: 0, description: 'How often those two were the same.' }
+              merged: { type: integer, minimum: 0, description: 'How many of the versions it built were merged.' }
     StepScore:
       type: object
       required: [role, tasks, right, waiting, unjudged, seconds, costUsd]
@@ -12803,7 +12857,7 @@ components:
           type: array
           items:
             type: object
-            required: [tenant, mayEdit, placements, lines, projects]
+            required: [tenant, mayEdit, placements, lines, trials, projects]
             properties:
               tenant: { type: string }
               mayEdit: { type: boolean }
@@ -12827,6 +12881,20 @@ components:
                     project: { type: string, description: 'Empty for every project.' }
                     team: { type: string }
                     lines: { type: array, items: { $ref: '#/components/schemas/AgentLabelLine' }, description: 'In the order they are tried.' }
+              trials:
+                type: array
+                description: 'The agents that are tried on a step next to who does it. One of a project goes before one of every project, which does not hold where the project chose somebody itself.'
+                items:
+                  type: object
+                  required: [id, project, team, role, agent, tasks, startedAt]
+                  properties:
+                    id: { type: string, example: tr-3f9c1a0b7d24 }
+                    project: { type: string, description: 'Empty for every project.' }
+                    team: { type: string }
+                    role: { type: string }
+                    agent: { type: string }
+                    tasks: { type: integer, minimum: 1, description: 'How many tasks it takes. Ploeg counts them and stops by itself.' }
+                    startedAt: { type: string, format: date-time }
               projects:
                 type: array
                 items:
@@ -12847,6 +12915,15 @@ components:
           type: object
           required: [role, agent, version]
           properties: { role: { type: string }, agent: { type: string }, version: { type: integer } }
+    TriedAgents:
+      type: object
+      description: 'The agents that are tried next to them, by Team, for `tasks` tasks. Work a person starts from the browser takes them along on the steps the usual agent does.'
+      additionalProperties:
+        type: array
+        items:
+          type: object
+          required: [role, agent, tasks]
+          properties: { role: { type: string }, agent: { type: string }, tasks: { type: integer } }
     AgentOffer:
       type: object
       required: [id, key, name, contents]
@@ -12858,7 +12935,7 @@ components:
     AgentStep:
       type: object
       description: 'One Role in the plan of a Team, as a step an agent can do.'
-      required: [team, role, name, round, writes, maxBudgetUsd, harness, model, harnesses, models, skills, tools, handOver, byLabel]
+      required: [team, role, name, round, writes, maxBudgetUsd, harness, model, harnesses, models, skills, tools, handOver, byLabel, trials]
       properties:
         team: { type: string }
         role: { type: string, example: builder }
@@ -12874,6 +12951,7 @@ components:
         tools: { type: [array, 'null'], items: { $ref: '#/components/schemas/AgentOffer' }, description: 'Null where the installation has none.' }
         handOver: { type: boolean, description: 'Whether another agent can go on when one gets stuck on the step. False for an older Ploeg.' }
         byLabel: { type: boolean, description: 'Whether tickets with a label can get another agent on the step. False for an older Ploeg.' }
+        trials: { type: boolean, description: 'Whether an agent can be tried on the step next to who does it. False for an older Ploeg.' }
     ClientProject:
       type: object
       description: 'A grouping inside one Client, or inside the Tenant''s own work when it has no Client (system ADR-0048), with what the work started from it gets.'

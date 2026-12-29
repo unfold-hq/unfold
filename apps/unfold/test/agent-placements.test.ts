@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { actionContext, type ActionContext } from '../src/action-records.ts';
 import { LineStore, type LabelLine } from '../src/agent-lines.ts';
+import { TrialStore } from '../src/agent-trials.ts';
 import { PlacementDesk, PlacementStore, placementsRoute, standsOn, type BoundList } from '../src/agent-placements.ts';
 import { AgentStore, type Agent } from '../src/agent-store.ts';
 import { agentSteps } from '../src/agents.ts';
@@ -17,21 +18,21 @@ const kim: User = { id: 'kim', name: 'Kim', role: 'operator' };
 const viewer: User = { id: 'vera', name: 'Vera', role: 'viewer' };
 const harnesses = [{ key: 'openhands', qualification: 'qualified', standard: true, qualified: true }, { key: 'claude-code', qualification: 'qualified', standard: false, qualified: true }];
 const role = (id: string, round: number, writes: boolean) => ({ id, queueDepth: 0, round, writes, maxBudgetUsd: 3, model: 'glm', models: ['glm', 'kimi'], agents: harnesses, skills: null, tools: null });
-const team = { id: 'delivery', paused: false, queueDepth: 0, assignees: [], pinnedScopes: [], roleChoices: true, handOver: true, rolesByLabel: true, roles: [role('builder', 1, true), role('reviewer', 2, false)] } as unknown as PloegTeam;
+const team = { id: 'delivery', paused: false, queueDepth: 0, assignees: [], pinnedScopes: [], roleChoices: true, handOver: true, rolesByLabel: true, trials: true, roles: [role('builder', 1, true), role('reviewer', 2, false)] } as unknown as PloegTeam;
 const steps = agentSteps(team);
 const project = (id: string, fields: Partial<ClientProject> = {}): ClientProject => ({ id, tenant: 'default', slug: id, name: id, isDefault: false, createdAt: at, createdBy: 'Kim', team: 'delivery', ...fields });
 
 function world(t: TestContext, { demo = false, teams = [team] }: { demo?: boolean; teams?: PloegTeam[] } = {}) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
-  const agents = new AgentStore(db), store = new PlacementStore(db), lines = new LineStore(db);
+  const agents = new AgentStore(db), store = new PlacementStore(db), lines = new LineStore(db), trials = new TrialStore(db);
   const make = (name: string, fields: Partial<Agent> = {}) => agents.create({ tenant: 'default', name, harness: 'claude-code', model: 'kimi', instructions: '', skills: null, tools: null, maxBudgetUsd: null, maxMinutes: null, whenStuck: '', createdAt: at, createdBy: 'Kim', updatedAt: at, updatedBy: 'Kim', ...fields });
   const projects = new Map([project('cp-shop'), project('cp-many', { versions: ['claude-code'] }), project('cp-other', { tenant: 'other' })].map(entry => [entry.id, entry]));
   const lists: BoundList[] = [];
   const sent: { list: string; roles: RoleChoice[]; byLabel?: LabelChoice[] }[] = [];
   const refuse = { error: undefined as PloegError | undefined };
   const desk = new PlacementDesk({
-    store, lines, agents, now: () => at, ploeg: { isDemo: demo, teams: async () => teams },
+    store, lines, trials, agents, now: () => at, ploeg: { isDemo: demo, teams: async () => teams },
     reach: { enforced: false, reachedTenants: () => ['default'], mayEdit: user => user.role !== 'viewer' },
     projects: { project: id => projects.get(id), list: tenant => [...projects.values()].filter(entry => entry.tenant === tenant) },
     lists: () => ({
@@ -48,7 +49,8 @@ function world(t: TestContext, { demo = false, teams = [team] }: { demo?: boolea
   const list = (id: string, project: string, versions: string[] = []) => { const bound: BoundList = { id, tracker: 'clickup', name: id, tenant: 'default', project, team: 'delivery', versions, roles: [], byLabel: [] }; lists.push(bound); return bound; };
   const standing = (project: string) => (desk.standing(project, steps).delivery ?? []).map(entry => `${entry.role} ${entry.agent}@${entry.version}`);
   const write = (project: string, written: unknown, user = kim) => desk.writeLines(user, { project, team: 'delivery', lines: written });
-  return { desk, agents, store, lines, write, make, place, list, sent, refuse, standing };
+  const tryOut = (project: string, step: string, asked: Record<string, unknown>, user = kim) => desk.tryOut(user, { project, team: 'delivery', role: step, ...asked });
+  return { desk, agents, store, lines, trials, tryOut, write, make, place, list, sent, refuse, standing };
 }
 
 const code = (expected: string) => (error: unknown) => { assert.equal((error as { code?: string }).code, expected, String(error)); return true; };
@@ -236,4 +238,66 @@ test('a Ploeg that cannot tell tickets with a label apart gets no lines', async 
   list('src-shop', 'cp-shop');
   await write('', [{ label: 'payments', agents: { builder: strong.id } }]);
   assert.deepEqual(sent, []);
+});
+
+test('an agent is tried next to who does a step: work of every project gets it, until somebody stops it or puts it there', async t => {
+  const { desk, make, place, tryOut, list, sent, agents, trials } = world(t);
+  const house = make('House builder'), strong = make('Strong builder', { instructions: 'Think first.' }), careful = make('Careful reviewer');
+  list('src-shop', 'cp-shop'); list('src-many', 'cp-many', ['claude-code']);
+  await place('', 'builder', house.id);
+  sent.length = 0;
+  const { tenants, lists } = await tryOut('', 'builder', { agent: strong.id });
+  const [trial] = tenants[0].trials;
+  assert.deepEqual([trial.agent, trial.tasks, trial.role, lists?.every(({ follows }) => follows)], [strong.id, 5, 'builder', true]);
+  assert.deepEqual(sent, [{ list: 'src-shop', roles: [{ role: 'builder', harness: 'claude-code', model: 'kimi', agent: { ref: `${house.id}@1`, name: 'House builder' }, trial: { ref: trial.id, tasks: 5, harness: 'claude-code', model: 'kimi', agent: { ref: `${strong.id}@1`, name: 'Strong builder' }, instructions: 'Think first.' } }] }], 'where several harnesses build each task nobody is tried');
+  await tryOut('', 'reviewer', { agent: careful.id });
+  assert.deepEqual(sent.slice(1).map(entry => [entry.list, entry.roles.map(({ role: step, agent, trial: tried }) => [step, agent?.name, tried?.agent?.name])]), [
+    ['src-shop', [['builder', 'House builder', 'Strong builder'], ['reviewer', undefined, 'Careful reviewer']]], ['src-many', [['reviewer', undefined, 'Careful reviewer']]],
+  ], 'next to who the Team has too');
+  const before = sent.length;
+  assert.deepEqual((await desk.following(kim))?.map(({ follows }) => follows), [true, true]);
+  agents.save({ ...strong, version: 2 });
+  assert.deepEqual((await desk.following(kim))?.map(({ follows }) => follows), [false, true], 'a later version of the agent on trial');
+  await desk.bringLists(kim);
+  assert.deepEqual([sent.length, sent.at(-1)?.roles[0].trial?.agent?.ref, sent.at(-1)?.roles[0].trial?.ref], [before + 1, `${strong.id}@2`, trial.id]);
+  await place('', 'builder', careful.id);
+  assert.equal(trials.list('default').length, 2, 'the trial goes on next to somebody else');
+  await place('', 'builder', strong.id);
+  assert.deepEqual(trials.list('default').map(entry => entry.role), ['reviewer'], 'an agent that does the step is no longer tried there');
+  await desk.place(kim, { project: '', team: 'delivery', places: [{ role: 'builder', agent: house.id, trial: trial.id }] });
+  assert.equal(sent.at(-1)?.roles[0].trial?.ref, trial.id, 'Undo brings the trial back with the tasks it had');
+  assert.deepEqual((await tryOut('', 'builder', { agent: null })).tenants[0].trials.map(entry => entry.role), ['reviewer']);
+  assert.equal(sent.at(-1)?.roles[0].trial, undefined);
+  assert.equal((await tryOut('', 'builder', { trial: trial.id })).tenants[0].trials[0].id, trial.id);
+});
+
+test('a project that chose somebody itself has no trial of every project, and may have its own', async t => {
+  const { desk, make, place, tryOut } = world(t);
+  const house = make('House builder'), strong = make('Strong builder');
+  const tried = (project: string) => desk.trying(project, steps).map(({ step, agent }) => `${step.role} ${agent.name}`);
+  await tryOut('', 'builder', { agent: strong.id });
+  assert.deepEqual([tried(''), tried('cp-shop')], [['builder Strong builder'], ['builder Strong builder']]);
+  await place('cp-shop', 'builder', '');
+  assert.deepEqual([tried(''), tried('cp-shop')], [['builder Strong builder'], []], 'also when it left the step to the Team');
+  await tryOut('cp-shop', 'builder', { agent: house.id });
+  assert.deepEqual(tried('cp-shop'), ['builder House builder']);
+});
+
+test('only an agent that can do the step next to another is tried, by somebody who may, with a Ploeg that can', async t => {
+  const { make, place, tryOut } = world(t);
+  const house = make('House builder'), other = make('Codex builder', { harness: 'codex' });
+  await place('', 'builder', house.id);
+  await assert.rejects(tryOut('', 'builder', { agent: house.id }), code('agent_invalid'));
+  await assert.rejects(tryOut('', 'builder', { agent: other.id }), code('agent_unfit'));
+  await assert.rejects(tryOut('', 'builder', { trial: 'tr-000000000000' }), code('trial_gone'));
+  await assert.rejects(tryOut('', 'reviewer', { agent: house.id }, viewer), code('forbidden'));
+  await actionContext.run({ scope: 'mcp' } as ActionContext, () => assert.rejects(tryOut('', 'reviewer', { agent: house.id }), code('browser_only')));
+  const uncapped = world(t, { teams: [{ ...team, roles: [{ ...role('builder', 1, true), maxBudgetUsd: undefined }, { ...role('reviewer', 2, false), maxBudgetUsd: undefined }] } as unknown as PloegTeam] }), one = uncapped.make('One');
+  await assert.rejects(uncapped.tryOut('', 'reviewer', { agent: one.id }), code('agent_unfit'), 'a step that only reads needs a limit');
+  assert.equal((await uncapped.tryOut('', 'builder', { agent: one.id })).tenants[0].trials.length, 1);
+  const older = world(t, { teams: [{ ...team, trials: undefined }] }), two = older.make('Two');
+  await assert.rejects(older.tryOut('', 'builder', { agent: two.id }), code('agent_unfit'));
+  const route = (method: string) => placementsRoute(uncapped.desk, { method, path: '/api/agent-placements/trials', user: kim, body: async () => ({ project: '', team: 'delivery', role: 'builder', agent: null }) });
+  assert.deepEqual(((await route('PUT')).body as { tenants: { trials: unknown[] }[] }).tenants[0].trials, []);
+  await assert.rejects(route('POST'), code('method'));
 });

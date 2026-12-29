@@ -1,6 +1,7 @@
 import type { FactsRun, WorkItemFacts } from './cards/facts.ts';
 import type { AgentReach } from './agents.ts';
 import { at, changedByPeople, economicsWindows, median, neverStarted, readInsightsFacts, runSpend, type FactsSource } from './delivery-economics.ts';
+import { trialCounts, type TrialCount } from './agent-trials.ts';
 import type { ClientProjects } from './integration-store.ts';
 import type { PloegClient } from './ploeg.ts';
 import { TaskError } from './task-providers/shared.ts';
@@ -28,9 +29,10 @@ export type AgentScore = Score & { agent: string; version: number; role: string 
 export type PairScore = Score & { harness: string; model: string; role: string };
 /**
  * The results of one Team, in every project of a Tenant or in one. `truncated` says that older work was left out, and
- * `namesAgents` is false while Ploeg is too old to say which agent did a Run.
+ * `namesAgents` is false while Ploeg is too old to say which agent did a Run. `trials` counts the whole Tenant, also for
+ * one project, because a trial takes its tasks from every project it holds for.
  */
-export type AgentResults = { demo: boolean; days: number; fewest: number; truncated: boolean; namesAgents: boolean; agents: AgentScore[]; pairs: PairScore[] };
+export type AgentResults = { demo: boolean; days: number; fewest: number; truncated: boolean; namesAgents: boolean; agents: AgentScore[]; pairs: PairScore[]; trials: TrialCount[] };
 
 const machineFailures = new Set(['infra_node', 'infra_llm', 'lease_lost', 'shared_budget_spent']);
 const gaveUp = new Set(['stuck', 'failed']);
@@ -120,14 +122,15 @@ export async function readAgentResults({ ploeg, reach, projects, tenants, demo, 
   if (!reach.reachedTenants(user).includes(tenant) || project && projects.project(project)?.tenant !== tenant) throw new TaskError(400, 'agent_invalid', 'Choose a project from the list, or every project.');
   if (!(await ploeg.teams(user)).some(entry => entry.id === team)) throw new TaskError(400, 'agent_invalid', 'Choose one of your Teams.');
   const answer = { demo: ploeg.isDemo, days: resultDays, fewest: fewestTasks, truncated: false, namesAgents: true };
-  if (ploeg.isDemo) return { ...answer, ...demo() };
+  if (ploeg.isDemo) return { ...answer, trials: [], ...demo() };
   const at = now(), started = project ? projects.workIds(project) : null;
-  const { facts, truncated } = await readInsightsFacts(ploeg, {
+  const { facts: all, truncated } = await readInsightsFacts(ploeg, {
     window: '30d', teams: [team], now: at,
-    reaches: ({ workItem }) => (!started || started.has(workItem.id)) && tenants.workItemOwner(workItem.target)?.tenant === tenant && tenants.reachesWorkItem(user, workItem.target),
+    reaches: ({ workItem }) => tenants.workItemOwner(workItem.target)?.tenant === tenant && tenants.reachesWorkItem(user, workItem.target),
   });
+  const facts = started ? all.filter(({ workItem }) => started.has(workItem.id)) : all;
   const runs = facts.flatMap(entry => entry.runs);
-  return { ...answer, truncated: truncated || facts.some(entry => entry.truncated.runs), namesAgents: !runs.length || runs.some(({ agent }) => agent !== undefined), ...agentResults(facts, at) };
+  return { ...answer, truncated: truncated || facts.some(entry => entry.truncated.runs), namesAgents: !runs.length || runs.some(({ agent }) => agent !== undefined), ...agentResults(facts, at), trials: trialCounts(all) };
 }
 
 /** Whether a request asks for the results of the agents. */

@@ -78,7 +78,8 @@ export function versionsMarkup(found, id) {
   const head = versions.map(version => {
     const here = version.workItemId === String(id);
     const name = escape(version.agent || 'Not started');
-    return `<th scope="col"${here ? ' aria-current="page"' : ''}>${here ? `${name}<small>This page</small>` : `<a href="#work/${encodeURIComponent(version.workItemId)}">${name}</a><small>#${escape(version.workItemId)}</small>`}</th>`;
+    const tried = version.onTrial ? '<small>On trial</small>' : '';
+    return `<th scope="col"${here ? ' aria-current="page"' : ''}>${here ? `${name}${tried}<small>This page</small>` : `<a href="#work/${encodeURIComponent(version.workItemId)}">${name}</a>${tried}<small>#${escape(version.workItemId)}</small>`}</th>`;
   }).join('');
   const rows = compared.filter(([, , asked]) => !asked || asked(versions)).map(([label, cell]) => `<tr><th scope="row">${escape(label)}</th>${versions.map(version => `<td${version.workItemId === String(id) ? ' data-here' : ''}>${cell(version, found)}</td>`).join('')}</tr>`).join('');
   const title = `${plural(versions.length + found.unread, 'version')} of this task`;

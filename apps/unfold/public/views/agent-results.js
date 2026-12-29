@@ -3,6 +3,7 @@ import { api } from '../core/api.js';
 import { renderHtml, notify } from '../core/dom.js';
 import { agentPages, placeAfter, placedWords, placeOf, seatsOf } from '../core/agent-team.js';
 import { resultsPage, resultsTitle } from '../core/agent-results.js';
+import { triedWords } from '../core/agent-trials.js';
 import { readResults, resultsPath } from '../core/agent-scores.js';
 import { shell } from '../shell.js';
 
@@ -68,23 +69,40 @@ async function goTo(field) {
   await load({ everything: false });
 }
 
-async function put(role, agent, undoable = true) {
+const seat = role => seatsOf(view.answer, here()).find(({ step }) => step.role === role);
+const shownPlace = () => { const { tenant, project, team } = here(); return { tenant: tenant.tenant, project: project?.id ?? '', team }; };
+
+/** Sends a change and shows what `done` says about it. The keyboard goes to Undo when the control that made it is gone. */
+async function change(send, done) {
   if (view.busy) return;
-  const { tenant, project, team } = here(), before = seatsOf(view.answer, here()).find(({ step }) => step.role === role).own ?? null;
   view.busy = true;
   renderResults();
   try {
-    const placed = await api('/api/agent-placements', { method: 'PUT', body: JSON.stringify({ tenant: tenant.tenant, project: project?.id ?? '', team, places: [{ role, agent }] }) });
-    const standing = seatsOf(view.answer, placeOf(view.answer, placed, view.place)).find(({ step }) => step.role === role).agent;
-    Object.assign(view, { placed, said: placedWords({ role, agent: standing, project }), undo: undoable ? { role, agent: before } : null });
+    view.placed = await send();
+    Object.assign(view, done());
   } catch (error) { notify(error.message, true); }
   view.busy = false;
-  if (shown()) renderResults();
+  if (!shown()) return;
+  renderResults();
+  if (document.activeElement === document.body) document.querySelector('.team [data-action="result-undo"]')?.focus({ preventScroll: true });
+}
+
+function put(role, agent, { trial: again, undoable = true } = {}) {
+  const { own = null, trial } = seat(role), { project } = here(), place = shownPlace();
+  const undo = undoable ? () => put(role, own, { trial: trial?.here ? trial.id : '', undoable: false }) : null;
+  return change(() => api('/api/agent-placements', { method: 'PUT', body: JSON.stringify({ ...place, places: [{ role, agent, ...(again ? { trial: again } : {}) }] }) }), () => ({ said: placedWords({ role, agent: seat(role).agent, project }), undo }));
+}
+
+const tryOut = (role, agent, done) => { const place = shownPlace(); return change(() => api('/api/agent-placements/trials', { method: 'PUT', body: JSON.stringify({ ...place, role, agent }) }), done); };
+
+function startTrial({ dataset: { role, agent: id } }) {
+  const { step } = seat(role), { project, tenant } = here(), agent = view.answer.tenants.find(entry => entry.tenant === tenant.tenant).agents.find(entry => entry.id === id);
+  return tryOut(role, id, () => ({ said: triedWords.start(agent, step, project), undo: () => tryOut(role, null, () => ({ said: triedWords.stop(agent), undo: null })) }));
 }
 
 /**
  * Results (`#agents/results` for every project, `#agents/results/<project id>` for one): how each agent did on each step
- * of a Team, or each harness with each model on one step, with a way to put the better one on the step.
+ * of a Team, or each harness with each model on one step, with a way to put the better one on the step or to try it there.
  */
 export default {
   id: 'agent-results',
@@ -94,7 +112,7 @@ export default {
   actions: {
     'results-kind': ({ dataset }) => show({ kind: dataset.id }), 'results-look': ({ dataset }) => { view.look = dataset.id; renderResults(); }, 'results-step': ({ dataset }) => show({ step: dataset.id }),
     'result-pick': ({ dataset }) => pick(dataset.id), 'result-put': ({ dataset }) => put(dataset.role, dataset.agent),
-    'result-undo': () => put(view.undo.role, view.undo.agent, false), 'results-reload': loadAll,
+    'result-try': startTrial, 'result-undo': () => view.undo(), 'results-reload': loadAll,
   },
   changes: { '[data-results-place]': goTo },
 };

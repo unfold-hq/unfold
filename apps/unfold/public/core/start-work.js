@@ -164,7 +164,8 @@ export function startWorkFacts({ options, error = '', draft, remembered = {} }) 
   const asks = asksRepository(options, draft, remembered);
   if (!team || (!target && !asks)) return callout({ tone: 'neutral', title: 'Nothing to start work in', body: `<p>${escape(options.message)} <a href="#projects/new">Make a project</a></p>` });
   const { builders, steps } = chosenWorkers(options, draft, chosen, project);
-  const where = `<div class="field">${whereMarkup(options, chosen, team, project)}</div>${startSteps({ team, agents: options.agents, chosen: steps, target: chosen.target, builders })}${buildsAlone(team, steps) ? '' : agentMarkup(team, builders, project)}`;
+  const usual = project ?? options;
+  const where = `<div class="field">${whereMarkup(options, chosen, team, project)}</div>${startSteps({ team, agents: options.agents, chosen: steps, target: chosen.target, builders, standing: usual?.standing?.[team?.id], trying: usual?.trying?.[team?.id] })}${buildsAlone(team, steps) ? '' : agentMarkup(team, builders, project)}`;
   if (asks) return where;
   return `${where}<section class="sheet-section" aria-labelledby="start-work-gets"><h3 class="sheet-label" id="start-work-gets">What the agents get</h3>${given(draft.brief, target, draft.files, project)}</section><section class="sheet-section" aria-labelledby="start-work-next"><h3 class="sheet-label" id="start-work-next">What happens</h3>${terms(draft.files, project, builders.length)}</section>`;
 }

@@ -34,7 +34,7 @@ const everything = { reachesWorkItem: () => true };
 const noProjects = { startable: () => [], started: async () => ({ stored: [], failed: [] }) };
 const noAgents = { startable: () => [], choices: () => [] };
 const noneRegistered = async () => [];
-const starting = (ploeg: StartPloeg, tenants: ConstructorParameters<typeof StartWork>[0]['tenants'] = everything, registered: ConstructorParameters<typeof StartWork>[0]['registered'] = noneRegistered) => new StartWork({ ploeg, tenants, projects: noProjects, agents: noAgents, placements: { standing: () => ({}) }, registered, permissions: new StartPermissions(new DatabaseSync(':memory:')), prepared: { started: () => undefined } });
+const starting = (ploeg: StartPloeg, tenants: ConstructorParameters<typeof StartWork>[0]['tenants'] = everything, registered: ConstructorParameters<typeof StartWork>[0]['registered'] = noneRegistered) => new StartWork({ ploeg, tenants, projects: noProjects, agents: noAgents, placements: { standing: () => ({}), trying: () => [] }, registered, permissions: new StartPermissions(new DatabaseSync(':memory:')), prepared: { started: () => undefined } });
 const refusal = (code: string, status: number) => (error: unknown) => { assert.equal((error as PloegError).code, code); assert.equal((error as PloegError).status, status); return true; };
 
 test('the options name each Team with its Roles and spend cap, and only ready repositories the person reaches', async () => {

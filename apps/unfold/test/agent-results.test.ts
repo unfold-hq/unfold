@@ -124,6 +124,14 @@ test('results hold one Team, one Tenant and only work the person may see', async
   for (const query of ['team=nobody', 'team=delivery&project=cp-2', 'team=delivery&tenant=other']) await assert.rejects(ask(source(facts), query), { status: 400, code: 'agent_invalid' });
 });
 
+test('a trial counts in every project it holds for, also in the results of one', async () => {
+  const tried = [builds(0), reviews(1, 'approve'), reviews(1, 'approve', { shadow: true, trial: 'tr-000000000001' })];
+  const facts = [task(tried), task(tried), task(tried, { repo: 'hidden' }), task(tried, { repo: 'elsewhere' })];
+  const trials = async (query: string) => (await ask(source(facts), query)).trials;
+  assert.deepEqual(await trials('team=delivery'), [{ trial: 'tr-000000000001', tasks: 2, compared: 2, same: 2, merged: 0 }]);
+  assert.deepEqual(await trials('team=delivery&project=cp-1'), await trials('team=delivery'));
+});
+
 test('results say when Ploeg is too old to name the agent of a Run', async () => {
   const names = async (facts: WorkItemFacts[]) => (await ask(source(facts), 'team=delivery')).namesAgents;
   assert.deepEqual([await names([task([builds(0)])]), await names([task([builds(0, { agent: '' })])]), await names([])], [false, true, true]);
@@ -132,5 +140,5 @@ test('results say when Ploeg is too old to name the agent of a Run', async () =>
 test('the demo gives its examples and reads no facts', async () => {
   const examples = { agents: [], pairs: [{ harness: 'openhands', model: 'glm-5.3-flash', role: 'reviewer', tasks: 8, right: 6, waiting: 0, unjudged: 0, seconds: 300, costUsd: null }] };
   const demo = source([], { demo: () => examples, ploeg: { isDemo: true, teams: async () => [{ id: 'delivery' }] as PloegTeam[], factsPage: async () => assert.fail('no facts in the demo') } });
-  assert.deepEqual(await ask(demo, 'team=delivery'), { demo: true, days: 30, fewest: 5, truncated: false, namesAgents: true, ...examples });
+  assert.deepEqual(await ask(demo, 'team=delivery'), { demo: true, days: 30, fewest: 5, truncated: false, namesAgents: true, trials: [], ...examples });
 });

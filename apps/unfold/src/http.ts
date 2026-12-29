@@ -114,6 +114,7 @@ import { demoModels, demoResults } from './demo-agents.ts';
 import { AgentDesk, agentsRoute, isAgentRoute } from './agents.ts';
 import { isResultsRoute, readAgentResults } from './agent-results.ts';
 import { LineStore } from './agent-lines.ts';
+import { TrialStore } from './agent-trials.ts';
 import { isPlacementRoute, PlacementDesk, placementsRoute, PlacementStore } from './agent-placements.ts';
 import { ProjectDesk, clientProjectRoute, isClientProjectRoute, projectText } from './client-projects.ts';
 import { BoardDesk, boardRoute, isBoardRoute } from './refinement/board.ts';
@@ -419,7 +420,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const linked = new LinkedSessions(store.db, config, ploeg, { resolveTasks: references.resolve, usage: linkedUsage });
   const linkedHandoff = new LinkedHandoff(linked, ploeg, store, config, { registered: targets });
   const listWork = new ListWork({ ploeg, projects: trackerConnections.projects, lists: project => trackerConnections.sources().filter(source => source.clientProject === project && source.executionOwner === 'ploeg').map(source => ({ provider: trackerConnections.connection(source.connection)?.provider ?? '', list: source.project, name: source.name })) });
-  const projectDesk = new ProjectDesk({ projects: trackerConnections.projects, reach: { enforced: config.tenancy?.enforce === true, reachedTenants: user => trackerConnections.reachedTenants(user) }, tenants, ploeg, release: (user, project) => { trackerConnections.repositories.revoke(user, project); placementStore.forgetProject(project.id); }, arrivals: (user, project) => listWork.record(user, project), permissions: (user, project) => config.mcp && config.auth.oidc ? startPermissionDesk.shown(user, project) : null, audience: (user, tenant, teams) => notifications.workAudience(user, teams.map(team => person => ploeg.allows(person, team) && trackerConnections.reachedTenants(person).includes(tenant))) });
+  const projectDesk = new ProjectDesk({ projects: trackerConnections.projects, reach: { enforced: config.tenancy?.enforce === true, reachedTenants: user => trackerConnections.reachedTenants(user) }, tenants, ploeg, release: (user, project) => { trackerConnections.repositories.revoke(user, project); placementStore.forgetProject(project.id); trialStore.forgetProject(project.id); }, arrivals: (user, project) => listWork.record(user, project), permissions: (user, project) => config.mcp && config.auth.oidc ? startPermissionDesk.shown(user, project) : null, audience: (user, tenant, teams) => notifications.workAudience(user, teams.map(team => person => ploeg.allows(person, team) && trackerConnections.reachedTenants(person).includes(tenant))) });
   const refinementStore = new RefinementStore(store.db);
   const refinements = new RefinementDesk({
     store: refinementStore, secrets: knownSecrets(config), readers: (config.refiner ? [config.refiner, ...config.refiner.others ?? []] : []).map(settings => ({ name: settings.name ?? settings.model, goesTo: settings.goesTo ?? '', knowledge: config.knowledge?.readers.includes(settings.name ?? settings.model) ?? false, readChars: settings.readChars, parallel: settings.parallel, model: new StructuredModel(settings), ...(settings.checker ? { checker: new StructuredModel(settings.checker) } : {}) })),
@@ -439,10 +440,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   };
   const preparedStarts = new PreparedStarts(store.db);
   const agentStore = new AgentStore(store.db);
-  const placementStore = new PlacementStore(store.db), lineStore = new LineStore(store.db);
+  const placementStore = new PlacementStore(store.db), lineStore = new LineStore(store.db), trialStore = new TrialStore(store.db);
   const agentReach = { enforced: config.tenancy?.enforce === true, reachedTenants: (user: User) => trackerConnections.reachedTenants(user), mayEdit: (user: User, tenant: string) => projectDesk.mayEdit(user, tenant) };
-  const agentDesk = new AgentDesk({ store: agentStore, reach: agentReach, tenants, ploeg, removed: id => { placementStore.forgetAgent(id); lineStore.forgetAgent(id); } });
-  const placementDesk: PlacementDesk = new PlacementDesk({ store: placementStore, lines: lineStore, agents: agentStore, reach: agentReach, projects: trackerConnections.projects, ploeg, lists: () => projectSetup });
+  const agentDesk = new AgentDesk({ store: agentStore, reach: agentReach, tenants, ploeg, removed: id => { placementStore.forgetAgent(id); lineStore.forgetAgent(id); trialStore.forgetAgent(id); } });
+  const placementDesk: PlacementDesk = new PlacementDesk({ store: placementStore, lines: lineStore, trials: trialStore, agents: agentStore, reach: agentReach, projects: trackerConnections.projects, ploeg, lists: () => projectSetup });
   const startWork = new StartWork({ ploeg, tenants, projects: projectDesk, agents: agentDesk, placements: placementDesk, registered: targets, permissions: startPermissions, prepared: preparedStarts });
   const preparedStartDesk = new PreparedStartDesk({ starts: preparedStarts, options: user => startWork.options(user) });
   const startPermissionDesk = new StartPermissionDesk({ permissions: startPermissions, projects: projectDesk, options: user => startWork.options(user) });

@@ -8,7 +8,7 @@ import { admissionTargets, startInput } from './linked-handoff.ts';
 import { connectedRepositories, type RegisteredTargets } from './ploeg-connection-api.ts';
 import { PloegError, type PloegAdmitted, type PloegClient, type PloegTeam } from './ploeg.ts';
 import type { PlacementDesk, StandingAgents } from './agent-placements.ts';
-import { agentSteps, stepName, type AgentDesk, type AgentStep, type PlacedAgent, type StartableAgent } from './agents.ts';
+import { agentSteps, stepName, withTrials, type AgentDesk, type AgentStep, type PlacedAgent, type StartableAgent, type TriedAgent } from './agents.ts';
 import { agentName, buildersOf, startAgents, type StartAgents } from './start-agents.ts';
 import type { PreparedStarts } from './prepared-starts.ts';
 import { permissionConfirmation, type StartPermission, type StartPermissions } from './start-permissions.ts';
@@ -23,9 +23,11 @@ export type StartTeam = { id: string; roles: string[]; spendCap?: TeamSpendCap |
 /** A step of the work of a Team, with what it works with when nobody puts an agent on it. */
 export type StartStep = Pick<AgentStep, 'role' | 'name' | 'writes' | 'harness' | 'model' | 'harnesses' | 'models'>;
 /** A project work can start from, with the agents that stand on the steps there. */
-export type OfferedProject = StartProject & { standing: StandingAgents };
-/** What the Start work form offers. `message` says in plain words why there is nothing to choose, or is empty; `projects` are the Client Projects the work can start from and `agents` the ones people made, to put on steps. `standing` names the agents that stand on the steps of work outside any project. */
-export type StartOptions = { demo: boolean; teams: StartTeam[]; targets: { key: string; repository: string; baseBranch: string }[]; message: string; projects: OfferedProject[]; agents: StartableAgent[]; standing: StandingAgents };
+export type OfferedProject = StartProject & { standing: StandingAgents; trying: TriedAgents };
+/** The agents that are tried next to who stands on the steps, by Team: they work on what a person starts too, while their trial takes tasks. */
+export type TriedAgents = Record<string, TriedAgent[]>;
+/** What the Start work form offers. `message` says in plain words why there is nothing to choose, or is empty; `projects` are the Client Projects the work can start from and `agents` the ones people made, to put on steps. `standing` names the agents that stand on the steps of work outside any project, and `trying` the ones that are tried next to them. */
+export type StartOptions = { demo: boolean; teams: StartTeam[]; targets: { key: string; repository: string; baseBranch: string }[]; message: string; projects: OfferedProject[]; agents: StartableAgent[]; standing: StandingAgents; trying: TriedAgents };
 /** The admitted Work Item, and for work started from a project which of its files went along. */
 type Started = { workItem: PloegAdmitted; projectFiles?: SentFiles };
 /** Another version of the started task: the agent that makes it with its Work Item, or in `error` why Ploeg did not take it. */
@@ -37,7 +39,7 @@ export type StartProjects = Pick<ProjectDesk, 'startable' | 'started'>;
 /** The agents people made, for the steps of the work. */
 export type StepAgents = Pick<AgentDesk, 'startable' | 'choices'>;
 /** Who stands on the steps when nobody chooses for one task. */
-export type StepStanding = Pick<PlacementDesk, 'standing'>;
+export type StepStanding = Pick<PlacementDesk, 'standing' | 'trying'>;
 
 type Admission = Parameters<PloegClient['admitWorkItem']>[1];
 type Chosen = { harness: string };
@@ -76,13 +78,19 @@ export class StartWork {
     const message = !teams.length ? 'You have no Team to start work with. An administrator gives you one.'
       : !connections.supported ? 'This Ploeg cannot list its repositories, so none can be offered.'
       : !targets.length ? 'Ploeg has no ready repository to start work in. Connections shows what each one still needs.' : '';
-    return { demo: this.ploeg.isDemo, teams: teams.map(startTeam), targets, message, projects: this.offered(user, this.projects.startable(user, ready), steps), agents: this.agents.startable(user, ready), standing: this.placements.standing('', steps) };
+    return { demo: this.ploeg.isDemo, teams: teams.map(startTeam), targets, message, projects: this.offered(user, this.projects.startable(user, ready), steps), agents: this.agents.startable(user, ready), standing: this.placements.standing('', steps), trying: this.tried('', steps) };
+  }
+
+  private tried(project: string, steps: AgentStep[]): TriedAgents {
+    const tried: TriedAgents = {};
+    for (const { step, agent, trial } of this.placements.trying(project, steps)) (tried[step.team] ??= []).push({ role: step.role, agent: agent.id, tasks: trial.tasks });
+    return tried;
   }
 
   private offered(user: User, projects: StartProject[], steps: AgentStep[]): OfferedProject[] {
     return projects.map(project => {
       const standing = this.placements.standing(project.id, steps);
-      return { ...project, standing, revision: revisionWith(project.revision, standing), permission: this.permissions.standing(project.id, user.id) };
+      return { ...project, standing, trying: this.tried(project.id, steps), revision: revisionWith(project.revision, standing), permission: this.permissions.standing(project.id, user.id) };
     });
   }
 
@@ -114,7 +122,7 @@ export class StartWork {
     const [first, ...others] = chosenBuilders(teams.find(team => team.id === admission.team), input);
     const project = input.project === undefined || input.project === null || input.project === '' ? null : this.chosen(projects, input, admission.target);
     const buildersNamed = others.length > 0 || input.agent !== undefined && input.agent !== null;
-    Object.assign(first, await this.onSteps(user, agents, admission, { asked: input.steps ?? null, standing: (project ?? options).standing[admission.team] ?? [], buildersNamed, shared: others.length > 0 }));
+    Object.assign(first, await this.onSteps(user, agents, admission, { asked: input.steps ?? null, project: project?.id ?? '', standing: (project ?? options).standing[admission.team] ?? [], buildersNamed, shared: others.length > 0 }));
     if (!project) {
       return this.everyVersion({ ...admission, ...first, description: brief }, others, async start => ({ workItem: await this.ploeg.admitWorkItem(user, start) }));
     }
@@ -132,17 +140,21 @@ export class StartWork {
     });
   }
 
-  /** What Ploeg gets for the steps: the agents a person chose for this start in `asked`, or else the ones that stand there. A builder somebody named goes before the agent that stands on a step that changes code. */
-  private async onSteps(user: User, agents: StartableAgent[], { team, target }: Pick<Admission, 'team' | 'target'>, { asked, standing, buildersNamed, shared }: { asked: unknown; standing: PlacedAgent[]; buildersNamed: boolean; shared: boolean }): Promise<Pick<Admission, 'roles'>> {
-    if (asked === null ? !standing.length : Array.isArray(asked) && !asked.length) return {};
-    if (asked !== null && (actionContext.getStore()?.scope ?? 'browser') !== 'browser') throw new PloegError(403, 'browser_only', 'Put agents on the steps from Unfold in your browser.');
+  /** What Ploeg gets for the steps: the agents a person chose for this start in `asked`, or else the ones that stand there. A builder somebody named goes before the agent that stands on a step that changes code. From the browser, whose form says so, an agent on trial comes along where the usual agent does its step. */
+  private async onSteps(user: User, agents: StartableAgent[], { team, target }: Pick<Admission, 'team' | 'target'>, { asked, project, standing, buildersNamed, shared }: { asked: unknown; project: string; standing: PlacedAgent[]; buildersNamed: boolean; shared: boolean }): Promise<Pick<Admission, 'roles'>> {
+    const nobody = Array.isArray(asked) ? !asked.length : asked === null && !standing.length, browser = (actionContext.getStore()?.scope ?? 'browser') === 'browser';
+    if (nobody && !browser) return {};
+    if (asked !== null && !browser) throw new PloegError(403, 'browser_only', 'Put agents on the steps from Unfold in your browser.');
     const steps = (await this.ploeg.teams(user)).filter(entry => entry.id === team).flatMap(agentSteps);
     const writes = (role: string) => steps.some(step => step.role === role && step.writes);
-    const here = ({ role, agent }: PlacedAgent) => !(buildersNamed && writes(role)) && agents.some(entry => entry.id === agent && entry.targets.includes(target));
-    const roles = this.agents.choices(agents, steps, target, asked ?? standing.filter(here));
+    const here = ({ role, agent }: Pick<PlacedAgent, 'role' | 'agent'>) => !(buildersNamed && writes(role)) && agents.some(entry => entry.id === agent && entry.targets.includes(target));
+    const roles = nobody ? [] : this.agents.choices(agents, steps, target, asked ?? standing.filter(here));
     const taken = shared ? roles.find(({ role }) => writes(role)) : undefined;
     if (taken) throw new PloegError(409, 'step_shared', `Several agents build this, so the step ${stepName(taken.role)} cannot have one agent of its own. Choose one or the other.`);
-    return roles.length ? { roles } : {};
+    const usual = (role: string) => standing.find(entry => entry.role === role)?.agent, chosen = (role: string) => roles.find(entry => entry.role === role)?.agent?.ref.split('@')[0];
+    const trials = browser ? this.placements.trying(project, steps).filter(({ step: { role }, agent }) => usual(role) === chosen(role) && here({ role, agent: agent.id })) : [];
+    const all = withTrials(roles, trials);
+    return all.length ? { roles: all } : {};
   }
 
   private async everyVersion(first: Admission, others: Chosen[], admit: (start: Admission) => Promise<Started>): Promise<StartedWorkItem> {
