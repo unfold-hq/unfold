@@ -102,8 +102,11 @@ export const wishSchema = (points: string[], questions: string[], epics: string[
 /** The written-out Stories of one Epic, by the ids the outline gave them. */
 export const joiningSchema = (stories: string[], epics: string[]) => shape({ missing: listOf(shape({ data: text, takes: oneOf(['field', 'screen']), usedBy: oneOf(stories), words: text, story: text, epic: oneOf(epics), title: text, kind: oneOf(storyKinds), check: text })) });
 export const storiesSchema = (stories: string[], questions: string[], language: string) => shape({ stories: listOf(shape({ id: oneOf(stories), unsettled: shape({ ask: text, why: text, proposal: text, options: listOf(text) }), ...storyBody(questions, language) })) });
-/** One Story rewritten after a person's remark, or the Stories it is split into, the first of which keeps its place. */
-export const revisionSchema = (points: string[], questions: string[], language: string) => shape({ stories: listOf(shape({ ...storyBody(questions, language), covers: idsOf(points) })) });
+/** One Story rewritten after a person's remark, or the Stories it is split into, the first of which keeps its place. `one` has no room for a second. */
+export function revisionSchema(points: string[], questions: string[], language: string, one = false) {
+  const story = shape({ ...storyBody(questions, language), covers: idsOf(points) });
+  return shape(one ? { story } : { stories: listOf(story) });
+}
 
 /** What can show that a sentence is wrong: the words of the client or a settled answer, a sum, another sentence, or the language itself. */
 export const wrongBy = ['client', 'sum', 'sentence', 'language'] as const;
@@ -434,10 +437,10 @@ export const choosingPrompt = (language: string) => `Every numbered entry below 
 - number: the number of the entry. because: the rule or the word that decides it, in a few words.
 - right: a when only a is correct, b when only b is correct, both when both can be said or they do not mean the same, neither when both are wrong.`;
 
-/** The system text for changing one Story after a remark. */
-export const revisionPrompt = (language: string) => `You are the product owner of a software agency. Somebody made a remark about one Story. Rewrite the Story so that the remark is honoured, and change nothing it does not touch.
+/** The system text for changing one Story after a remark. `one` asks for one Story, also where the model would split it. */
+export const revisionPrompt = (language: string, one = false) => `You are the product owner of a software agency. Somebody made a remark about one Story. Rewrite the Story so that the remark is honoured, and change nothing it does not touch.
 ${ground(language)}
-- Answer with one Story. Only when the remark asks for a split, or the Story would take more than two days, answer with 2 to 4 Stories that together do the same work; the first keeps the place of the old one.
+- ${one ? 'Answer with one Story. What the remark does not name stays in it as it is.' : 'Answer with one Story. Only when the remark asks for a split, or the Story would take more than two days, answer with 2 to 4 Stories that together do the same work; the first keeps the place of the old one.'}
 - Keep the same form: title as "the part: what changes", acceptance as checks a tester can carry out.
 ${sentenceLine(language)}
 - When the remark contradicts an answer or another Story, follow the remark. The person who made it decides.`;

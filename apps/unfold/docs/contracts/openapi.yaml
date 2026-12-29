@@ -2866,7 +2866,7 @@ paths:
       tags: [Tasks]
       operationId: reviseRefinementStory
       summary: 'Have the model rewrite or split a Story'
-      description: 'Answers at once. Without a remark it writes the Story out or brings it up to date with the answers.'
+      description: 'Answers at once. Without a remark it writes the Story out or brings it up to date with the answers. clash is the pair of Stories that the remark settles. It leaves the list once the Story is rewritten, unless both Stories still do the same work.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -2875,7 +2875,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, properties: { remark: { type: string, maxLength: 2000 } } }
+            schema: { type: object, properties: { remark: { type: string, maxLength: 2000 }, clash: { type: string, maxLength: 20 } } }
       responses:
         '202':
           description: 'Have the model rewrite or split a Story'
@@ -13300,7 +13300,7 @@ components:
         compared: { type: boolean, description: 'False until the written Stories were read together for their size, the order they can be built in and what clashes. It is absent for Stories from before that was done.' }
         clashes:
           type: [array, 'null']
-          description: 'Pairs of Stories that build the same or contradict each other. A pair counts while both Stories are in the scope at the version given. Null when that check did not work, absent when no checker is set.'
+          description: 'Pairs of Stories that build the same or contradict each other. A pair counts while both Stories are in the scope and each still has the line quoted from it. Null when that check did not work, absent when no checker is set.'
           items:
             type: object
             required: [id, kind, stories, because, change, proposal]

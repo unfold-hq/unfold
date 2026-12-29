@@ -506,7 +506,7 @@ const bringUpToDate = ({ dataset: { id } }) => change(post(address(view.id, `/st
 
 function changeClash({ dataset: { id } }) {
   const clash = view.refinement.clashes.find(entry => entry.id === id);
-  return change(post(address(view.id, `/stories/${clash.change}/revise`), { remark: clash.proposal }));
+  return change(post(address(view.id, `/stories/${clash.change}/revise`), { remark: clash.proposal, clash: id }));
 }
 
 function startStory({ dataset: { id } }) {

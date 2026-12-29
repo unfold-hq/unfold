@@ -103,8 +103,9 @@ export function quotePlace(text, quote) {
   return found ? [found.index, found.index + found[0].length] : null;
 }
 
-/** The pairs of Stories that still do not go together: both count and neither changed since they were compared. */
-export const standingClashes = ({ clashes, stories }) => (clashes ?? []).filter(clash => clash.stories.every(({ id, version }) => stories.some(story => story.id === id && story.version === version && story.state !== 'left_out')));
+const linesOf = ({ title, want, acceptance, outOfScope }) => [title, want, ...acceptance, ...outOfScope];
+/** The pairs of Stories that still do not go together: both count, and each still has the line that does not go with the other. A Story can change for another reason and keep that line. */
+export const standingClashes = ({ clashes, stories }) => (clashes ?? []).filter(clash => clash.stories.every(({ id, words }) => stories.some(story => story.id === id && story.state !== 'left_out' && linesOf(story).includes(words))));
 
 const partOf = title => title.split(': ')[0];
 /** What people call a Story when they speak about it: the part in front of its colon, or its whole title when another Story begins the same way. */

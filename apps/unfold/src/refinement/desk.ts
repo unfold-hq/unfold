@@ -1,5 +1,6 @@
 import { askedByAnswer, corePoints, gaps, inAmount, unplaced, withoutCircles } from '../../public/core/refine-scope.js';
 import { createHash, randomBytes } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { cleanText } from '../ask/service.ts';
 import type { EndedReading } from '../notify/refinement-notices.ts';
 import { TaskError } from '../task-providers/shared.ts';
@@ -13,7 +14,7 @@ import { blankStory, Refiner, alreadyAsks, together, withPutBack, withSentence, 
 import { sheetOf, unsettled } from './sheet.ts';
 import type { RefinementStore } from './store.ts';
 import { sizeOf, tookBefore, type TimedKind } from './times.ts';
-import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Epic, type Essence, type Evidence, type Fact, type Material, type MaterialOrigin, type MaterialSource, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type SetAside, type Story, type StoryCheck, type StorySheet, type TimedReader, type Wish } from './types.ts';
+import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Clash, type Epic, type Essence, type Evidence, type Fact, type Material, type MaterialOrigin, type MaterialSource, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type SetAside, type Story, type StoryCheck, type StorySheet, type TimedReader, type Wish } from './types.ts';
 
 /** Who reaches and edits which Tenant's Refinements, and what a Client Project says that every question to the model starts with. `projectText` gives that text for work that goes on after a restart, when nobody asks. */
 export type RefinementReach = { reachedTenants(user: User): string[]; mayEdit(user: User, tenant: string): boolean; project(user: User, id: string): { tenant: string; name: string; text: string }; projectText(id: string): string };
@@ -65,7 +66,9 @@ const fields: { [Key in keyof StoryBody]?: (value: unknown, story: Story, refine
   dependsOn: (value, story, refinement) => lines(value, 'Stories that come first', 20).filter(id => id !== story.id && refinement.stories.some(other => other.id === id)),
 };
 
-const answersChanged = (story: Story) => `The answers to ${story.assumes.join(', ')} changed since this was written. Bring the Story in line with the answers as they are now. Keep it one Story.`;
+/** Whether a Story still does the work that another one does too, after a change that should have taken it out. */
+const stillDoes = ({ kind, stories }: Clash, { id, want, acceptance }: Story) => kind === 'same_work' && stories.some(said => said.id === id && [want, ...acceptance].includes(said.words));
+const answersChanged = (story: Story) => `The answers to ${story.assumes.join(', ')} changed since this was written. Bring the Story in line with the answers as they are now.`;
 
 /**
  * The text a model wrote for a Story, or for the parts it split it into, with what the Story held and no text names. Parts do the work of the Story together, so such a point or answer stays with the first.
@@ -79,6 +82,9 @@ function withWhatItHeld(story: Story, bodies: StoryBody[]): StoryBody[] {
   };
   return bodies.map((body, place) => ({ ...body, ...(place ? {} : { covers: kept('covers', split), assumes: kept('assumes', split || story.outdated) }), evidence: body.evidence.length ? body.evidence : story.evidence }));
 }
+
+/** Whether what a model wrote for a Story is the Story as it was. */
+const sameAsBefore = (story: Story, body: StoryBody) => Object.entries(body).every(([part, value]) => isDeepStrictEqual(value, story[part as keyof StoryBody]));
 
 function runOf(refinement: Refinement): RefinementRun {
   const { id, reader = '', model, readAt, use, work, failure, essence, questions, epics, stories, unread } = refinement;
@@ -813,14 +819,15 @@ export class RefinementDesk {
     return this.saved({ ...refinement, epics: refinement.epics.map(entry => entry.id === epicId ? next : entry) }, user.name);
   }
 
-  /** Has the model rewrite a Story after a remark, or split it. Without a remark it brings a Story up to date with the answers. */
+  /** Has the model rewrite a Story after a remark, or split it. Without a remark it brings a Story up to date with the answers. A change that was proposed for a pair of Stories never makes a third, and settles the pair unless both still do the same work. */
   revise(user: User, id: string, storyId: string, input: Record<string, unknown>): Refinement {
     const refinement = this.editable(user, id, { idle: true });
     const story = this.storyOf(refinement, storyId);
-    const remark = line(input.remark, 'The remark', remarkLimit) || (story.outdated ? answersChanged(story) : !story.written ? 'This Story only has a title. Write it out.' : invalid('Say what should be different.'));
-    const project = this.projectText(user, refinement);
+    const typed = line(input.remark, 'The remark', remarkLimit), settles = line(input.clash, 'The pair', 20);
+    const remark = typed || (story.outdated ? answersChanged(story) : !story.written ? 'This Story only has a title. Write it out.' : invalid('Say what should be different.'));
+    const one = Boolean(settles) || (!typed && story.outdated), project = this.projectText(user, refinement);
     return this.start(this.readerOf(refinement), refinement, user.name, { kind: 'revise', of: 1, step: 'revise', storyId, typed: remark }, async (refiner, progress, signal, current) => {
-      this.rewrite(id, story, await refiner.revise(current, story, remark, this.store.files(current), project, progress, signal), user.name);
+      this.rewrite(id, story, await refiner.revise(current, story, remark, this.store.files(current), project, progress, signal, { one }), user.name, { settles, asked: Boolean(typed) });
     });
   }
 
@@ -840,7 +847,7 @@ export class RefinementDesk {
       let done = gone.size;
       const results = await together(old.filter(story => !gone.has(story.id)), this.readerOf(refinement).parallel, async story => {
         signal.throwIfAborted();
-        this.rewrite(id, story, (await refiner.revise(current, story, answersChanged(story), files, project, progress, signal)).slice(0, 1), user.name);
+        this.rewrite(id, story, await refiner.revise(current, story, answersChanged(story), files, project, progress, signal, { one: true }), user.name);
         progress({ done: done += 1 });
       });
       const failed = results.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
@@ -848,8 +855,10 @@ export class RefinementDesk {
     });
   }
 
-  private rewrite(id: string, story: Story, bodies: StoryBody[], by: string): void {
+  /** Stores what the model wrote for a Story. `asked` says that a person wanted a change, and `settles` names the pair of Stories it was for. */
+  private rewrite(id: string, story: Story, bodies: StoryBody[], by: string, { settles = '', asked = false } = {}): void {
     const [body, ...others] = withWhatItHeld(story, bodies);
+    if (asked && !others.length && sameAsBefore(story, body)) throw new ModelError('bad_reply', `The model left “${story.title}” as it was. Say in your own words what should be different, or change the story yourself.`);
     this.update(id, now => {
       const place = now.stories.findIndex(entry => entry.id === story.id);
       if (place < 0 || now.stories[place].version !== story.version) throw new ModelError('story_changed', 'Somebody changed this Story while the model was at it, so its version was left out.');
@@ -857,7 +866,7 @@ export class RefinementDesk {
       const changed: Story = { ...before, ...body, version: story.version + 1, written: true, outdated: false, state: story.state === 'left_out' ? 'left_out' : 'proposed', approvedBy: '', changedBy: by, ...approvedBefore(now.stories[place]) };
       const added: Story[] = [];
       for (const other of others) added.push({ ...blankStory(nextId('st', [...storyIds(now), ...added]), story.epicId), written: true, ...other, changedBy: by, ...(inAmount(story) ? { lastApproved: null } : {}) });
-      return { ...now, stories: withoutCircles(now.stories.toSpliced(place, 1, changed, ...added)) };
+      return { ...now, stories: withoutCircles(now.stories.toSpliced(place, 1, changed, ...added)), ...(settles && now.clashes ? { clashes: now.clashes.filter(clash => clash.id !== settles || stillDoes(clash, changed)) } : {}) };
     });
   }
 
