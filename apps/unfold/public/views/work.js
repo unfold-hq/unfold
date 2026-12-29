@@ -35,6 +35,7 @@ import { laterChanges, laterChangesNote } from '../core/look-first.js';
 import { undoStart } from '../core/undo.js';
 import { linkOwnAccount } from '../core/own-account.js';
 import { unlikeTheTask, unlikeTheTaskNote } from '../core/wording.js';
+import { filmFillsScreen, holdFilm, notSeenWorking, notSeenWorkingNote, playFilmAt } from '../core/change-proof.js';
 import { returnedToProject } from '../core/project-draft.js';
 
 const lanes = ploegLanes.map(lane => lane.id);
@@ -48,9 +49,9 @@ const transcriptInterval = 4000;
 const healthInterval = 30_000;
 const transcriptPages = 10;
 const transcriptPanel = /^work-run-transcript-([1-9][0-9]{0,19})$/;
-const work = { writeBusy: false, chosen: null, team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), stickyObserver: null, savedTeam: false, pickLane: null, card: null, cardRequest: 0, versions: null, versionsRequest: 0, versionsAt: 0, stream: null, streamRequest: 0, streamZoom: 'all', trace: null, traceRequest: 0, traceBusy: false, traceResult: null, context: null, contextRequest: 0, contextBusy: false, contextResult: null, asks: null, askRequest: 0, linked: null, linkedRequest: 0, actions: null, actionsRequest: 0, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: 0, routineBusy: false, routineFire: null };
+const work = { writeBusy: false, chosen: null, team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), stickyObserver: null, savedTeam: false, pickLane: null, card: null, cardRequest: 0, versions: null, versionsRequest: 0, versionsAt: 0, stream: null, streamRequest: 0, streamZoom: 'all', trace: null, traceRequest: 0, traceBusy: false, traceResult: null, context: null, contextRequest: 0, contextBusy: false, contextResult: null, asks: null, askRequest: 0, linked: null, linkedRequest: 0, actions: null, actionsRequest: 0, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, changeProof: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: 0, routineBusy: false, routineFire: null };
 
-onForget(() => { forgetChoice(); Object.assign(work, { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, versions: null, versionsRequest: work.versionsRequest + 1, versionsAt: 0, stream: null, streamRequest: work.streamRequest + 1, streamZoom: 'all', trace: null, traceRequest: work.traceRequest + 1, traceBusy: false, traceResult: null, context: null, contextRequest: work.contextRequest + 1, contextBusy: false, contextResult: null, asks: null, askRequest: work.askRequest + 1, linked: null, linkedRequest: work.linkedRequest + 1, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: work.routinesRequest + 1, routineBusy: false, routineFire: null }); });
+onForget(() => { forgetChoice(); Object.assign(work, { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, versions: null, versionsRequest: work.versionsRequest + 1, versionsAt: 0, stream: null, streamRequest: work.streamRequest + 1, streamZoom: 'all', trace: null, traceRequest: work.traceRequest + 1, traceBusy: false, traceResult: null, context: null, contextRequest: work.contextRequest + 1, contextBusy: false, contextResult: null, asks: null, askRequest: work.askRequest + 1, linked: null, linkedRequest: work.linkedRequest + 1, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, changeProof: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: work.routinesRequest + 1, routineBusy: false, routineFire: null }); });
 
 const laneOfState = { needs_human: 'needs_human', stale: 'stale', awaiting_review: 'awaiting_review', leased: 'leased', queued: 'queued', done: 'closed', withdrawn: 'closed' };
 const laneFor = item => laneOfState[item?.state] || 'open';
@@ -133,6 +134,7 @@ function model() {
     course: work.course?.id === work.detailId ? work.course : null,
     lookFirst: work.lookFirst?.id === work.detailId ? work.lookFirst : null,
     wording: work.wording?.id === work.detailId ? work.wording : null,
+    changeProof: work.changeProof?.id === work.detailId ? work.changeProof : null,
     tripwire: work.tripwire?.id === work.detailId ? work.tripwire : null,
     actions: work.actions?.id === work.detailId ? work.actions.data : null,
     userRole: state.bootstrap?.user?.role,
@@ -170,7 +172,8 @@ function focusTarget() {
 }
 
 function renderWork() {
-  if (!visible()) return;
+  if (!visible() || filmFillsScreen()) return;
+  const showFilmAgain = holdFilm();
   const open = new Map([...document.querySelectorAll('#app details[id]')].map(element => [element.id, element.open]));
   const scroller = $('.work-list-pane .work-list');
   const listTop = scroller ? scroller.scrollTop : 0;
@@ -179,6 +182,7 @@ function renderWork() {
   const logScroll = new Map([...document.querySelectorAll('#app [data-run-log]')].map(element => [element.dataset.runLog, { top: element.scrollTop, pinned: element.scrollHeight - element.scrollTop - element.clientHeight < 24 }]));
   const transcriptScroll = new Map([...document.querySelectorAll('#app [data-run-transcript]')].map(element => [element.dataset.runTranscript, { top: element.scrollTop, pinned: element.scrollHeight - element.scrollTop - element.clientHeight < 24 }]));
   renderHtml(shell(workMarkup(current), shellOptions(current)), { keepTyped: true });
+  showFilmAgain();
   for (const element of document.querySelectorAll('#app details[id]')) if (open.has(element.id)) element.open = open.get(element.id);
   for (const element of document.querySelectorAll('#app [data-run-log]')) { const kept = logScroll.get(element.dataset.runLog); element.scrollTop = !kept || kept.pinned ? element.scrollHeight : kept.top; }
   for (const element of document.querySelectorAll('#app [data-run-transcript]')) { const kept = transcriptScroll.get(element.dataset.runTranscript); element.scrollTop = !kept || kept.pinned ? element.scrollHeight : kept.top; }
@@ -187,6 +191,7 @@ function renderWork() {
   loadUnreadCourse();
   loadUnreadLookFirst();
   loadUnreadWording();
+  loadUnreadChangeProof();
   loadUnreadTripwire();
   const list = $('.work-list-pane .work-list');
   if (list && listTop) list.scrollTop = listTop;
@@ -1051,6 +1056,29 @@ async function loadUnreadWording() {
   if (work.wording === entry && visible()) renderWork();
 }
 
+const filmPollMs = 20_000;
+const proofRetryMs = 60_000;
+
+/** Whether the change of the open Work Item can have a proof: it waits for a review, went in, or its agents are done and nothing runs. */
+function mayShowChange(detail) {
+  if (awaitsReviewer(detail) || detail.item.state === 'done') return true;
+  return detail.item.state === 'leased' && detail.runs.length > 0 && detail.runs.every(run => run.state === 'finished');
+}
+
+async function loadUnreadChangeProof() {
+  const id = work.detailId;
+  if (!visible() || !id || String(state.ploegDetail?.item?.id) !== String(id) || !mayShowChange(state.ploegDetail)) return;
+  const stamp = lookFirstStamp();
+  const known = work.changeProof?.id === id ? work.changeProof : null;
+  const comes = known?.data && (known.data.proof ? known.data.proof.state === 'making' : state.ploegDetail.item.state === 'leased');
+  const wait = comes ? filmPollMs : known?.error ? proofRetryMs : Infinity;
+  if (known?.stamp === stamp && Date.now() - known.at <= wait) return;
+  const entry = work.changeProof = { id, stamp, at: Date.now(), data: known?.data ?? null, error: null };
+  try { entry.data = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/change-proof`); }
+  catch (error) { entry.error = { message: error.message, code: error.code || '' }; }
+  if (work.changeProof === entry && visible()) renderWork();
+}
+
 function linkForWording(control) {
   work.wording = null;
   return linkOwnAccount(control.dataset);
@@ -1164,6 +1192,7 @@ function registerLive() {
   live.register('work-tripwire', { interval: healthInterval, refresh: pollTripwire, scope: 'global' });
   document.addEventListener('toggle', loadOpenedTranscripts, true);
   document.addEventListener('click', closeMoreMenu);
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) renderWork(); });
 }
 
 function teamFromQuery(query) {
@@ -1586,6 +1615,11 @@ function openSendBackUnlike(control) {
   if (changes.length) openSendBack(control, unlikeTheTaskNote(changes));
 }
 
+function openSendBackUnseen(control) {
+  const criteria = notSeenWorking(work.changeProof?.id === work.detailId ? work.changeProof : null);
+  if (criteria.length) openSendBack(control, notSeenWorkingNote(criteria));
+}
+
 function submitSendBack(data, form) {
   const detail = currentDetail();
   if (detail && data.id === detail.item.id && !String(data.note || '').trim()) {
@@ -1923,7 +1957,7 @@ export default {
     'work-choose': chooseAnswer,
     'work-choose-undo': undoChoice,
     'work-resume': control => openResume(control),
-    'work-retry': openRetry, 'work-send-back': control => openSendBack(control), 'work-send-back-later': openSendBackLater, 'work-undo': openUndo, 'work-send-back-unlike': openSendBackUnlike, 'work-own-account': linkForWording,
+    'work-retry': openRetry, 'work-send-back': control => openSendBack(control), 'work-send-back-later': openSendBackLater, 'work-undo': openUndo, 'work-send-back-unlike': openSendBackUnlike, 'work-send-back-unseen': openSendBackUnseen, 'work-film-at': control => playFilmAt(Number(control.dataset.id)), 'work-own-account': linkForWording,
     'work-note-open': () => openNote(),
     'work-correct-open': () => openCorrect(),
     dictate,

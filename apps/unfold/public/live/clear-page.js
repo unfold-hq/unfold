@@ -59,20 +59,22 @@ function verdict(view, { state, actions, more, alert, explained }) {
   return `<section class="${cx('wp-verdict', `is-${said.tone}`)}" aria-label="Where it stands"><div class="wp-verdict-text"><p class="wp-verdict-head">${said.tone === 'live' ? '<span class="wp-step-live" aria-hidden="true"></span>' : ''}<strong>${escape(said.head)}</strong></p>${said.sub ? `<p class="wp-verdict-sub">${said.sub}</p>` : ''}</div>${actions || extra ? `<div class="wp-verdict-actions">${actions}${extra}</div>` : ''}</section>`;
 }
 
-function conditions(view) {
-  const { conditions: list, proofsReported } = view.brief;
+function conditions(view, unnamed) {
+  const { proofsReported } = view.brief;
+  const list = view.brief.conditions.filter(({ text }) => !unnamed || unnamed.includes(text));
   if (!list.length) return '';
+  const partly = list.length < view.brief.conditions.length;
   const rows = list.map(condition => `<li class="is-${condition.state}">${icon(conditionGlyphs[condition.state])}<span data-private>${escape(condition.text)}${proofsReported ? `<small>${escape([conditionWords[condition.state], ...condition.proofs, condition.note].filter(Boolean).join(' · '))}</small>` : ''}</span></li>`).join('');
-  return `<h3 class="wp-label">Done when</h3><ul class="wp-conditions">${rows}</ul>${proofsReported ? '' : '<p class="wp-hint">No agent proved these one by one. Check them while you look.</p>'}`;
+  return `<h3 class="wp-label">Done when</h3><ul class="wp-conditions">${rows}</ul>${proofsReported ? '' : `<p class="wp-hint">${partly ? 'The pull request does not name these in the same words.' : 'No agent proved these one by one.'} Check them while you look.</p>`}`;
 }
 
-function asked(view, { reader }, render) {
+function asked(view, { reader, unnamed = null }, render) {
   const { text, conditions: list } = view.brief;
   const words = text ? render(text) : `<p class="wp-hint">${list.length ? 'The task says only when it is done.' : 'The task has no description. The agents had only its title.'}</p>`;
   const body = `<div class="prose wp-prose" data-private>${words}</div>`;
   const shown = text.length > longTask ? `<details class="wp-long" id="wp-task-${escape(view.id)}"><summary><span class="wp-long-closed">Read the whole task</span><span class="wp-long-open">Show less</span></summary>${body}</details>` : body;
   const notes = personNotesMarkup(view.task.notes ?? [], { viewer: reader, open: true, id: `wp-asked-${view.id}`, now: view.live.now });
-  return `<div class="wp-asked"><h3 class="wp-label">Asked</h3>${shown}${conditions(view)}${notes}${askedPicture(view.id, view.task.files)}</div>`;
+  return `<div class="wp-asked"><h3 class="wp-label">Asked</h3>${shown}${conditions(view, unnamed)}${notes}${askedPicture(view.id, view.task.files)}</div>`;
 }
 
 function proofRow(row) {
@@ -81,12 +83,12 @@ function proofRow(row) {
 }
 
 function judged(view, extras, render) {
-  const { delivered, proof = [], look = '', findings = '' } = extras;
+  const { delivered, proof = [], shown = '', look = '', findings = '' } = extras;
   const both = Boolean(delivered);
   const title = !proof.length ? 'The task' : view.live.landed ? 'What went in' : 'Is it good?';
   const done = both ? `<div class="wp-delivered"><h3 class="wp-label">${escape(delivered.label)}</h3>${delivered.body}<p class="wp-hint">${escape(delivered.caveat)}</p></div>` : '';
   const rows = proof.length ? `<ul class="wp-proof" aria-label="What speaks for and against it">${proof.map(proofRow).join('')}</ul>` : '';
-  return `<section class="wp-judge" id="work-proof" aria-labelledby="work-proof-title"><header class="wp-section-head"><h2 id="work-proof-title">${title}</h2></header><div class="${cx('wp-compare', both ? 'is-split' : '')}">${asked(view, extras, render)}${done}</div>${rows}${look ? `<div class="wp-look">${look}</div>` : ''}${findings}</section>`;
+  return `<section class="wp-judge" id="work-proof" aria-labelledby="work-proof-title"><header class="wp-section-head"><h2 id="work-proof-title">${title}</h2></header><div class="${cx('wp-compare', both ? 'is-split' : '')}">${asked(view, extras, render)}${done}</div>${shown ? `<div class="wp-shown">${shown}</div>` : ''}${rows}${look ? `<div class="wp-look">${look}</div>` : ''}${findings}</section>`;
 }
 
 /**
@@ -154,6 +156,8 @@ const fold = (id, title, body) => body ? `<details class="wp-fold" id="${escape(
  * @param {string} [extras.versions] The versions of this task side by side, when several agents build it.
  * @param {{ label: string, body: string, caveat: string }|null} [extras.delivered] The writer's account.
  * @param {object[]} [extras.proof] `reviewProof` rows, for a change that waits for a person or went in.
+ * @param {string} [extras.shown] The film, the pictures and the result per criterion that show the change.
+ * @param {string[]|null} [extras.unnamed] The conditions of the task the shown criteria do not name; null lists them all.
  * @param {string} [extras.look] Where to look first and the words that change.
  * @param {string} [extras.findings] What agent reviewers found.
  * @param {{ value: string, means: string }|null} [extras.change] The size of the change.

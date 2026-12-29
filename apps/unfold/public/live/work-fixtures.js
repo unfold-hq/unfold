@@ -68,7 +68,7 @@ function proofsFor(state) {
 /**
  * The `workView` inputs for one live fixture scenario, with illustrative work around it: a brief with acceptance
  * conditions, one Ask answered from the record, one context file, steering and a linked session where the scenario
- * started in Unfold, and proof for the acceptance conditions. Proof is proposed: Ploeg does not report it yet.
+ * started in Unfold, and made-up proof for the acceptance conditions.
  * @param {string} name A scenario name from `fixtures.js`.
  * @param {{ origin?: 'unfold'|'tracker' }} [options] Overrides where the Work Item came from.
  * @returns {object}
