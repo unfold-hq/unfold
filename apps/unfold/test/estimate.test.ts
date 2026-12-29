@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { measure, measurePace, readCalibration, type Calibration, type FinishedWork } from '../src/estimate/calibration.ts';
 import { estimate, type Terms } from '../src/estimate/estimate.ts';
-import { daysNamed } from '../src/estimate/dates.ts';
+import { daysNamed } from '../src/refinement/days.ts';
 import { contractTerms } from '../src/estimate/contract.ts';
 import { offer, paybackMonths } from '../src/estimate/offer.ts';
 import { storyKinds, type LeftOut, type Question, type SheetStory, type StoryKind, type StorySheet } from '../src/refinement/types.ts';
