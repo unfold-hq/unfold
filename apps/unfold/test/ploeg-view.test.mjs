@@ -875,7 +875,7 @@ test('every demo Work Item renders its title as the focus target, with no inline
   }
 });
 
-test('Cancel is offered to operators on live work only, and its dialog lists what Ploeg does', () => {
+test('Cancel is offered to operators only, and its dialog lists what Ploeg does', () => {
   const live = detail();
   live.item.state = 'needs_human';
   live.runs[0].state = 'running';
@@ -892,7 +892,7 @@ test('Cancel is offered to operators on live work only, and its dialog lists wha
   assert.match(dialog, /take the task off the Team in [^.]+ and assign it again/);
   assert.match(dialog, /<button type="submit" class="button secondary" value="keep" autofocus>Keep it<\/button><button type="submit" class="button danger" value="cancel">Cancel Work Item<\/button>/);
   const stopped = cancelDialogMarkup(demoDetail('109'));
-  assert.match(stopped, /<ul class="work-consequences"><li><svg[^]*?<\/svg><span>Withdraws the Work Item\.<\/span><\/li><li><svg[^]*?<\/svg><span>Comments on the task in Vikunja/, 'nothing runs, so the dialog promises no stopped Runs');
+  assert.match(stopped, /<ul class="work-consequences"><li><svg[^]*?<\/svg><span>Looks for the task in Vikunja again\./, 'nothing runs, so the dialog promises no stopped Runs');
   assert.doesNotMatch(stopped, /Stops any Run/);
   assert.match(cancelDialogMarkup(demoDetail('102')), /Withdraws the Work Item and closes its open attempt\./);
   const demo = cancelDialogMarkup(demoDetail('109'), { demo: true });
@@ -1007,7 +1007,8 @@ test('Cancel shows only when Ploeg would stop something', () => {
   stoppedItem.shifts[0].closedAt = '2026-09-28T10:10:00Z';
   stoppedItem.runs.forEach(run => { run.state = 'finished'; });
   assert.equal(canStop(stoppedItem), false);
-  assert.doesNotMatch(detailMarkup(stoppedItem, model({ detailId: '50' })), /work-cancel/, 'a stopped item with a closed Shift offers no no-op Cancel');
+  assert.match(detailMarkup(stoppedItem, model({ detailId: '50' })), /data-action="work-cancel" data-id="50"/, 'a stopped item can be cancelled in case its task is gone');
+  assert.doesNotMatch(detailMarkup(stoppedItem, model({ detailId: '50', canCancel: false })), /work-cancel/);
   const open = structuredClone(stoppedItem);
   open.shifts[0].closedAt = null;
   assert.equal(canStop(open), true, 'an open Shift can be closed');
@@ -1015,7 +1016,7 @@ test('Cancel shows only when Ploeg would stop something', () => {
   queued.item.state = 'queued';
   assert.equal(canStop(queued), true);
   const clear = extra => model({ detailId: '50', flags: { 'work.clear-page': true }, ...extra });
-  assert.doesNotMatch(detailMarkup(stoppedItem, clear()), /work-cancel/, 'the clear page offers no no-op Cancel on a stopped item either');
+  assert.match(detailMarkup(stoppedItem, clear()), /data-action="work-cancel"/, 'the clear page offers it too');
   assert.match(detailMarkup(open, clear()), /data-action="work-cancel" data-id="50"/);
   assert.doesNotMatch(detailMarkup(open, clear({ canCancel: false })), /work-cancel/, 'viewers get no Cancel button on the clear page');
 });
@@ -1068,6 +1069,22 @@ test('an agent that goes off course stands above the task, with what fits its pr
   assert.doesNotMatch(box(page('already_done', { canCancel: false })), /data-action="work-cancel"/);
   assert.match(box(called), /data-action="work-take-control"/);
   assert.match(page('already_done', { takeOverResult: { error: 'Ploeg is away.' } }), /Ploeg is away\./, 'a refused Take control still says why');
+});
+
+test('cancelling stopped work of a tracker says that only a missing task closes it', () => {
+  const stopped = detail();
+  stopped.runs.forEach(run => { run.state = 'finished'; });
+  stopped.shifts[0].closedAt = '2026-09-28T10:10:00Z';
+  Object.assign(stopped.item, { provider: 'clickup', state: 'needs_human' });
+  const dialog = cancelDialogMarkup(stopped);
+  assert.match(dialog, /Looks for the task in ClickUp again\./);
+  assert.match(dialog, /Withdraws the Work Item if the task was deleted, or if Ploeg may no longer read it\./);
+  assert.match(dialog, /Changes nothing if the task is still there\. Close the task in ClickUp instead; that closes the Work Item too\./);
+  assert.doesNotMatch(dialog, /Comments on the task/);
+  stopped.item.state = 'stale';
+  assert.doesNotMatch(cancelDialogMarkup(stopped), /that closes the Work Item too/, 'closing the task does not settle a stale item');
+  stopped.item.state = 'done';
+  assert.doesNotMatch(detailMarkup(stopped, model({ detailId: '50' })), /work-cancel/);
 });
 
 test('work no tracker holds can be cancelled while it waits on a person', () => {
