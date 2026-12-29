@@ -4,7 +4,7 @@ import { $, clearTyped, download, escape, inPlace, notify, renderHtml, updateHtm
 import { button, callout, skeleton } from '../core/ui.js';
 import { live } from '../core/live.js';
 import { plural } from '../core/format.js';
-import { apartFromProgress, clientQuestions, epicForm, epicsOpen, exportForm, failureNote, fileSheet, isWasteFolder, materialPage, openedStory, packFiles, pairNews, questionsPage, readyStories, refineList, stepLinks, steps, storiesCsv, storiesMarkdown, storiesPage, storyBrief, storyForm, storyInput, tabName, updatedText, workNote, worksBeside } from '../core/refine.js';
+import { apartFromProgress, clientQuestions, epicForm, epicsOpen, exportForm, failureNote, fileSheet, isWasteFolder, materialPage, openedStory, packFiles, pairNews, questionsPage, readyStories, refineList, stepLinks, steps, storiesCsv, storiesMarkdown, storiesPage, storyBrief, storyForm, storyInput, summaryForm, tabName, updatedText, workNote, worksBeside } from '../core/refine.js';
 import { wishNow } from '../core/refine-wishes.js';
 import { comparePage } from '../core/refine-compare.js';
 import { contractSheet, opensWithoutText } from '../core/refine-contract.js';
@@ -467,10 +467,15 @@ function approveAll() {
 }
 const approveEpic = ({ dataset: { id } }) => decide(readyStories(view.refinement).filter(story => story.epicId === id).map(story => story.id), 'approved');
 
+/** A form or a file beside the page. A page that was drawn again meanwhile gives the focus back to the button that opened it, or to its title when that button is gone. */
 function sheet(markup) {
+  const { action, id } = document.activeElement?.dataset ?? {};
   const dialog = openPloegDialog(markup);
   dialog.classList.add('sheet-dialog');
-  dialog.addEventListener('close', () => { view.editing = null; }, { once: true });
+  dialog.addEventListener('close', () => {
+    view.editing = null;
+    if (document.activeElement === document.body) (action && document.querySelector(`[data-action="${action}"]${id ? `[data-id="${id}"]` : ''}`) || $('#page-title'))?.focus({ preventScroll: true });
+  }, { once: true });
   return dialog;
 }
 function editStory({ dataset: { id } }) {
@@ -484,6 +489,7 @@ function editEpic({ dataset: { id } }) {
   sheet(epicForm(epic));
   view.editing = epic ?? null;
 }
+const editSummary = () => sheet(summaryForm(view.refinement));
 
 async function saveSheet(form, request) {
   try { await changeWithAmount(request); form.closest('dialog')?.close(); }
@@ -496,6 +502,7 @@ async function saveStory(_, form) {
   await saveSheet(form, story ? patch(address(view.id, `/stories/${story.id}`), { ...input, version: story.version }) : post(address(view.id, '/stories'), input));
 }
 const saveEpic = (data, form) => saveSheet(form, view.editing ? patch(address(view.id, `/epics/${view.editing.id}`), data) : post(address(view.id, '/epics'), data));
+const saveSummary = ({ purpose, ...core }, form) => saveSheet(form, patch(address(view.id, '/essence'), { purpose, core: Object.entries(core).map(([id, what]) => ({ id, what })) }));
 
 async function remark(data, form) {
   const text = String(data.remark).trim();
@@ -717,6 +724,7 @@ export default {
     'refine-edit': editStory,
     'refine-add': addStory,
     'refine-epic': editEpic,
+    'refine-summary': editSummary,
     'refine-update': bringUpToDate,
     'refine-clash-change': changeClash,
     'refine-clashes-change': changeClashes,
@@ -749,5 +757,5 @@ export default {
     ...tickets.actions,
   },
   changes: { ...tickets.changes, ...knowledge.changes, '#refine-files': picked, '#refine-folder': picked, '[name="refine-reader"]': input => { view.reader = input.value; renderDetail(); }, '[data-form="refine-details"] :is(input, select, textarea)': keepDetail, '[data-form="estimate-terms"] :is(input, textarea)': keepTerm, '#estimate-rules': setRules, '#contract-start': input => keepDate('startOn', input) },
-  forms: { ...knowledge.forms, 'contract-place': ({ name, address: opens }) => setPlace({ name, address: opens }), 'estimate-terms': () => {}, 'estimate-hours': giveHours, 'estimate-start': tryStart, 'estimate-settle-story': settleStory, 'refine-details': () => {}, 'refine-note': addNote, 'refine-answer': ownAnswer, 'refine-wish': askWish, 'refine-wish-answer': answerWish, 'refine-remark': remark, 'refine-story': saveStory, 'refine-epic': saveEpic },
+  forms: { ...knowledge.forms, 'contract-place': ({ name, address: opens }) => setPlace({ name, address: opens }), 'estimate-terms': () => {}, 'estimate-hours': giveHours, 'estimate-start': tryStart, 'estimate-settle-story': settleStory, 'refine-details': () => {}, 'refine-note': addNote, 'refine-answer': ownAnswer, 'refine-wish': askWish, 'refine-wish-answer': answerWish, 'refine-remark': remark, 'refine-story': saveStory, 'refine-epic': saveEpic, 'refine-summary': saveSummary },
 };

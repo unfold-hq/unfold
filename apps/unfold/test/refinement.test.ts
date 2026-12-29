@@ -15,14 +15,14 @@ import { RefinementStore } from '../src/refinement/store.ts';
 import { sheetOf } from '../src/refinement/sheet.ts';
 import type { Refinement, Story, StorySheet } from '../src/refinement/types.ts';
 import type { AppConfig, User } from '../src/types.ts';
-import { changedLines, corrected, differences, materialPage, packFiles, pairNews, questionsPage, readyStories, storiesMarkdown, storiesPage, storyForm, workNote } from '../public/core/refine.js';
+import { changedLines, corrected, differences, materialPage, packFiles, pairNews, questionsPage, readyStories, storiesMarkdown, storiesPage, storyForm, summaryForm, workNote } from '../public/core/refine.js';
 import { comparePage, onlyIn } from '../public/core/refine-compare.js';
 import { refinerSettings } from '../src/config.ts';
 import { knownSecrets } from '../src/redaction.ts';
 import { wrongDutch } from '../src/refinement/dutch.ts';
 import { partsOfSentence, partsText, placesIn, storiesText, storySentence } from '../src/refinement/prompts.ts';
 import { wrongWords } from '../src/refinement/words.ts';
-import { alike, asideTogether, calledShort, gaps, pointsToDeliver, titled, withoutCircles } from '../public/core/refine-scope.js';
+import { alike, asideTogether, calledShort, corePoints, gaps, pointsToDeliver, titled, withoutCircles } from '../public/core/refine-scope.js';
 import { application, login, request } from './api-support.ts';
 import { modelStandIn, plannerAnswers, sentencesSaying, versionsIn, writtenAgain } from './refiner-stand-in.ts';
 
@@ -132,6 +132,43 @@ test('viewers read and change nothing, and a refinement of another Tenant does n
   assert.deepEqual((await viewer.call('GET', '')).body.refinements.map((entry: { id: string }) => entry.id), [id]);
   assert.equal((await operator.call('DELETE', `/${id}`)).status, 200);
   assert.equal(store.content(id, 'conversation.txt'), undefined);
+});
+
+test('a person changes the summary that the offer opens with, and a line that goes leaves the others their number', async t => {
+  const { operator: { call, drop, rested }, viewer, model } = await agency(t);
+  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, core: ['The planner sees every visit', 'Nobody types hours twice', 'A technician works without signal'] });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  const change = (body: object) => call('PATCH', `/${id}/essence`, body);
+  await drop(id, 'planner.zip', zipOf(planner));
+  assert.equal((await change({ purpose: 'Too early' })).body.error.code, 'refinement_unread');
+  await call('POST', `/${id}/read`);
+  const read = await rested(id);
+
+  const { status, body } = await change({ purpose: ' The planner runs the day from one list. ', core: [{ id: 'c-2', what: ' ' }, { id: 'c-3', what: 'A technician works in a cellar' }] });
+  const { essence } = body.refinement as Refinement;
+  assert.deepEqual([status, essence], [200, { ...read.essence, purpose: 'The planner runs the day from one list.', core: ['The planner sees every visit', '', 'A technician works in a cellar'] }]);
+  assert.deepEqual(corePoints(essence), [{ id: 'c-1', what: 'The planner sees every visit' }, { id: 'c-3', what: 'A technician works in a cellar' }]);
+  assert.deepEqual((await change({ core: [{ id: 'c-1', what: 'The planner sees today' }] })).body.refinement.essence, { ...essence, core: ['The planner sees today', '', 'A technician works in a cellar'] }, 'what is not sent stays');
+  for (const [wrong, code] of [[{ purpose: ' ' }, 'refinement_invalid'], [{ core: 'c-1' }, 'refinement_invalid'], [{ core: [{ id: 'c-1' }] }, 'refinement_invalid'], [{ core: [{ id: 'c-2', what: 'Back again' }] }, 'refinement_entry_not_found'], [{ core: [null] }, 'refinement_invalid']] as const) assert.equal((await change(wrong)).body.error.code, code);
+  assert.equal((await viewer.call('PATCH', `/${id}/essence`, { purpose: 'Mine' })).status, 403);
+
+  const page = (refinement: Refinement, mayEdit = true) => questionsPage({ refinement, mayEdit, mayStart: true, reads: true, open: new Set() });
+  const now = (await call('GET', `/${id}`)).body.refinement as Refinement;
+  assert.match(page(now), /<li>The planner sees today<\/li><li>A technician works in a cellar<\/li><\/ol>[^]*data-action="refine-summary"/);
+  assert.doesNotMatch(page(now, false), /refine-summary/);
+  assert.deepEqual([...summaryForm(now).matchAll(/<textarea [^>]*name="([^"]+)"/g)].map(([, name]) => name), ['purpose', 'c-1', 'c-3']);
+
+  await call('POST', `/${id}/write`, {});
+  await rested(id);
+  assert.match(model.asked.find(({ name }) => name === 'outline')!.text, /The planner runs the day from one list\.[^]*- c-1 The planner sees today\n- c-3 A technician works in a cellar\n/);
+
+  let go = () => {};
+  const held = new Promise<void>(resolve => { go = resolve; });
+  model.answers.essence = async asked => { await held; return plannerAnswers.essence(asked); };
+  await call('POST', `/${id}/read`);
+  assert.equal((await change({ purpose: 'Lost' })).body.error.code, 'refinement_working', 'a new summary is on its way');
+  go();
+  await rested(id);
 });
 
 test('an Epic that fails keeps the others, and going on writes only what is missing', async t => {

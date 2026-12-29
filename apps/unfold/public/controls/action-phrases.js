@@ -32,6 +32,7 @@ const phrases = [
   ['POST', `refinements/${id}/wishes/${id}`, 'decided on a wish'],
   ['POST', `refinements/${id}/wishes/${id}/answer`, 'had a wish worked out again'],
   ['DELETE', `refinements/${id}/wishes/${id}`, 'removed a wish'],
+  ['PATCH', `refinements/${id}/essence`, 'changed the summary for the client'],
   ['POST', `refinements/${id}/epics`, 'added an epic'],
   ['PATCH', `refinements/${id}/epics/${id}`, 'changed an epic'],
   ['POST', `refinements/${id}/stories`, 'added a story'],

@@ -69,7 +69,11 @@ test('a start that still makes the deadline is taken over right there', () => {
   assert.match(estimatePage(model({ timeline })), new RegExp(`Start by [^<]*\\. <button[^>]*data-field="startOn"[^>]*data-value="${startBy}"[^>]*><span class="button-label">Start on `));
 });
 
-test('days the client reads that come before the promise are named once per day', () => assert.match(estimatePage(model({ attention: [{ code: 'earlier_date', endsOn: '2027-08-30', named: [{ on: '2027-05-01', where: '' }, { on: '2027-05-01', where: 'Billing' }] }] })), /names [^<]*2027, in the summary and “Billing”, but you promise/));
+test('days the client reads that come before the promise are named once per day, and one in the summary can be changed there', () => {
+  const page = (...where) => estimatePage(model({ attention: [{ code: 'earlier_date', endsOn: '2027-08-30', named: where.map(where => ({ on: '2027-05-01', where })) }] }));
+  assert.match(page('', 'Billing'), /names [^<]*2027, in the summary and “Billing”, but you promise[^]*data-action="refine-summary"/);
+  assert.doesNotMatch(page('Billing'), /refine-summary/);
+});
 
 test('with nothing left to settle the estimate gives no advice', () => assert.doesNotMatch(estimatePage(model()), /What to do first|What makes it safer/));
 
@@ -87,6 +91,7 @@ test('the client reads everything in their own language, on the page and in the 
     for (const part of ['Bakker', 'Van Bureau Noord, ', 'Bonnen raken niet meer kwijt.', 'exclusief btw', 'inclusief overleg en testen', '1 maart 2027', 'binnen 6 weken, met een start op 18 januari 2027', 'Wat je krijgt: 1 scherm', 'Alle facturen', 'waar het meeste werk zit', 'Koppeling met de boekhouding', 'Wat we bewust later doen', 'Fase twee', 'Wat je nu wel krijgt', 'De bon gaat per mail', '3 sprints van 2 weken', 'Beheer', '125,50', 'Toegang tot het boekhoudpakket', 'dan kan de datum opschuiven', 'Wat we van jullie nodig hebben']) assert.ok(said.includes(part), part);
     assert.doesNotMatch(said, /Goes by|Not included|What you|\bto\b/);
   }
+  assert.match(estimatePage({ ...shown, refinement: { ...shown.refinement, essence: { purpose: offer.purpose, core: offer.core } } }), /data-action="refine-summary"[^]*<article/);
 });
 
 test('a risk says what it costs and what to do, and invents no measure', () => {

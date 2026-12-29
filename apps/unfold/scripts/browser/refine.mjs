@@ -15,7 +15,7 @@ async function standIn(page) {
   return { held, remove: async () => { await page.unroute(detail); await page.unroute(seen); await page.unroute(notices); } };
 }
 
-/** Refine while a model reads: what it finds comes in without drawing the page again, so a button keeps its place, the keyboard and a press; the page says how the person hears that it is done, and opens the questions when it is, at 1440 and 390 pixels. */
+/** Refine while a model reads: what it finds comes in without drawing the page again, so a button keeps its place, the keyboard and a press; the page says how the person hears that it is done, and opens the questions when it is, at 1440 and 390 pixels. There a person changes the summary and is back on the button they pressed. */
 export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   const noSidewaysScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
@@ -51,4 +51,14 @@ export async function run({ app, page, assert, screenshot }) {
   assert.equal(held.seen, 1, 'the person saw the end, so Unfold need not tell them');
   assert.ok(await noSidewaysScroll(), 'the questions widen at 390px');
   await remove();
+
+  const opener = page.getByRole('button', { name: 'Edit the summary' }), form = page.locator('[data-form="refine-summary"]');
+  await opener.focus();
+  await page.keyboard.press('Enter');
+  await form.getByLabel('What it is for').fill('A planner runs the whole day from one list.');
+  assert.ok(await noSidewaysScroll(), 'the form for the summary widens at 390px');
+  await screenshot('refine-summary-phone');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await page.locator('.refine-purpose').getByText('A planner runs the whole day from one list.').waitFor();
+  await page.waitForFunction(() => !document.querySelector('dialog[open]') && document.activeElement?.dataset.action === 'refine-summary');
 }

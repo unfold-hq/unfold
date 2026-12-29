@@ -2756,6 +2756,37 @@ paths:
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/essence:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    patch:
+      tags: [Tasks]
+      operationId: changeRefinementEssence
+      summary: 'Change the summary'
+      description: 'Only what is sent changes. The offer to the client opens with it. Refused while the model reads.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefinementEssenceInput' }
+      responses:
+        '200':
+          description: 'Change the summary'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/refinements/{refinementId}/epics:
     parameters:
       - $ref: '#/components/parameters/RefinementId'
@@ -13173,6 +13204,12 @@ components:
       properties:
         path: { type: string }
         quote: { type: string }
+    RefinementEssenceInput:
+      type: object
+      description: 'What the product is for, and other words for lines of what has to work first. `c-1` is the first line. A line with an empty `what` is taken out, and the others keep their `id`.'
+      properties:
+        purpose: { type: string, maxLength: 1500 }
+        core: { type: array, items: { type: object, required: [id, what], properties: { id: { type: string }, what: { type: string, maxLength: 600 } } } }
     RefinementEpicInput:
       type: object
       properties:
