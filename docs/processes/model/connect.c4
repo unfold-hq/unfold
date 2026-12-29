@@ -238,7 +238,7 @@ model {
         description '''
           An agent stands on a step for every project or for one, and a person can choose another for one task.
 
-          Tasks of a List get the agents too. Unfold changes the binding of the List in Ploeg as the person who made the change.
+          Tasks of a List get the agents too, and the ones with a label can get others. Unfold changes the binding of the List in Ploeg as the person who made the change.
         '''
         metadata {
           certainty 'observed'

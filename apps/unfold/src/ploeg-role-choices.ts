@@ -10,11 +10,18 @@ export type RoleFacts = { models?: string[]; model?: string; round?: number | nu
 export type Brought = { harness?: string; model?: string; agent?: { ref: string; name: string }; instructions?: string; skills?: string[]; tools?: string[]; maxBudgetUsd?: number; maxMinutes?: number };
 /** What a person chose for one Role of a Work Item, and in `whenStuck` who goes on once when that one gets stuck (Ploeg ADR-0222). */
 export type RoleChoice = Brought & { role: string; whenStuck?: Brought };
+/** What the tasks with one label get instead, for the Roles it names (Ploeg ADR-0223). */
+export type LabelChoice = { label: string; roles: RoleChoice[] };
+/** What the tasks of a List get: `roles` for all of them, and before those the first of `byLabel` whose label a task carries. */
+export type ListChoices = { roles: RoleChoice[]; byLabel: LabelChoice[] };
 
 /** An agent people made in Unfold, with the version and the name it had when the work started. */
 export type MadeAgent = { id: string; version: number; name: string };
 /** What a person chose for one step of a Work Item, as Ploeg gives it back: null where the step kept what it had. `whenStuck` is the agent that goes on when this one gets stuck. */
 export type ChosenRole = { role: string; harness: string | null; model: string | null; agent: MadeAgent | null; whenStuck?: MadeAgent };
+
+/** What Ploeg gives back for the tasks with one label. */
+export type ChosenLabel = { label: string; roles: ChosenRole[] };
 
 /** The name of a model alias, as an admission may name it. */
 export const modelPattern = /^[A-Za-z0-9][A-Za-z0-9._:@+-]{0,127}$/;
@@ -69,4 +76,9 @@ export function chosenRoles(value: unknown): { roles?: ChosenRole[] } {
   if (!Array.isArray(value) || !value.length) return {};
   const roles = value.slice(0, 50).flatMap(entry => isRecord(entry) && typeof entry.role === 'string' && entry.role ? [{ role: words(entry.role, 100), harness: words(entry.harness, 130) || null, model: words(entry.model, 256) || null, agent: chosenAgent(entry.agent), ...goesOn(entry.whenStuck) }] : []);
   return roles.length ? { roles } : {};
+}
+
+/** Reads what the tasks with a label get from a binding. */
+export function chosenLabels(value: unknown): ChosenLabel[] {
+  return Array.isArray(value) ? value.slice(0, 50).flatMap(entry => isRecord(entry) && words(entry.label, 200) ? [{ label: words(entry.label, 200), roles: chosenRoles(entry.roles).roles ?? [] }] : []) : [];
 }

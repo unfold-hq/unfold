@@ -4,6 +4,7 @@ import { listed } from './format.js';
 import { goesOnAfter, stepName, unfitFor } from './agent-steps.js';
 import { standingScore } from './agent-scores.js';
 import { goals } from './agent-fill.js';
+import { linesSection } from './agent-lines.js';
 import { agentPair } from './harnesses.js';
 import { sameModel } from './start-steps.js';
 
@@ -137,12 +138,15 @@ export function placedWords({ role, agent, project }) {
 /** What the page is called: every project, or the one that is shown. */
 export const teamTitle = project => project ? `Team for ${project.name}` : 'Team for every project';
 
+const told = (said, { undo, busy }) => `<div class="team-said" role="status">${said ? `<p>${escape(said)}</p>${undo ? button({ label: 'Undo', size: 'sm', variant: 'ghost', action: 'team-undo', disabled: busy }) : ''}` : ''}</div>`;
+
 /**
  * The Team screen: who does each step of the work when nobody chooses for one task. `model` is `{ answer, placed,
- * results, error, place, picked, said, undo, busy }`, with `answer` as `GET /api/agents` gives it, `placed` as
+ * results, error, place, picked, draft, said, undo, busy }`, with `answer` as `GET /api/agents` gives it, `placed` as
  * `GET /api/agent-placements` does and `results` as `GET /api/agent-results` does, or null while they are not read.
+ * `draft` is a line for a label that nobody finished yet. `said` stands below the part it is `about`: 'steps' or 'lines'.
  */
-export function teamPage({ answer, placed, results, error, place, picked: pickedId, said, undo, busy }) {
+export function teamPage({ answer, placed, results, error, place, picked: pickedId, draft, said, about = 'steps', undo, busy }) {
   if (error) return emptyState({ icon: 'alert', tone: 'danger', title: 'Could not read who does each step', body: `<p>${escape(error)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', action: 'team-reload' }) });
   if (!answer || !placed) return skeleton({ rows: 4 });
   const at = placeOf(answer, placed, place), { tenant, project } = at;
@@ -150,11 +154,12 @@ export function teamPage({ answer, placed, results, error, place, picked: picked
   if (answer.message || !at.team) return callout({ tone: 'attention', title: 'No step can take an agent yet', body: `<p>${escape(answer.message || 'You are in no Team with steps.')}</p>` });
   const agents = answer.tenants.find(entry => entry.tenant === tenant.tenant)?.agents ?? [], picked = agents.find(agent => agent.id === pickedId) ?? null;
   const seats = seatsOf(answer, at), context = { agents, picked, project, mayEdit: tenant.mayEdit, busy, results }, warning = modelNote(seats, at);
+  const toldAt = part => told(about === part ? said : '', { undo, busy });
   return `<div class="team">${answer.demo ? demoNote('Example agents, steps and numbers · no agent runs and no model is called') : ''}<div class="results-bars">${placeBar({ tenants: placed.tenants, ...at }, 'team')}${fillField({ ...context, seats })}</div>${bank(context)}
     <ol class="team-seats" aria-label="Steps of ${escape(at.team)}">${seats.map(seat => seatCard(seat, context)).join('')}</ol>
-    <div class="team-said" role="status">${said ? `<p>${escape(said)}</p>${undo ? button({ label: 'Undo', size: 'sm', variant: 'ghost', action: 'team-undo', disabled: busy }) : ''}` : ''}</div>
-    ${warning ? `<p class="team-warning">${escape(warning)}</p>` : ''}${listsNote(placed.lists, { project, busy })}
-    <p class="meta">For one task you choose the agents when you start it.</p></div>`;
+    ${toldAt('steps')}
+    ${warning ? `<p class="team-warning">${escape(warning)}</p>` : ''}<p class="meta">For one task you choose the agents when you start it.</p>
+    ${linesSection({ at, steps: answer.steps, agents, lists: placed.lists, draft, told: toldAt('lines'), mayEdit: tenant.mayEdit, busy, demo: answer.demo })}${listsNote(placed.lists, { project, busy })}</div>`;
 }
 
 /** Whether an agent changes anything on a step: it can do it and does not stand there by the choice of this place already. */

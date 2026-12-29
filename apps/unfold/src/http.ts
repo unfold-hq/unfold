@@ -113,6 +113,7 @@ import { AgentStore } from './agent-store.ts';
 import { demoModels, demoResults } from './demo-agents.ts';
 import { AgentDesk, agentsRoute, isAgentRoute } from './agents.ts';
 import { isResultsRoute, readAgentResults } from './agent-results.ts';
+import { LineStore } from './agent-lines.ts';
 import { isPlacementRoute, PlacementDesk, placementsRoute, PlacementStore } from './agent-placements.ts';
 import { ProjectDesk, clientProjectRoute, isClientProjectRoute, projectText } from './client-projects.ts';
 import { BoardDesk, boardRoute, isBoardRoute } from './refinement/board.ts';
@@ -438,10 +439,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   };
   const preparedStarts = new PreparedStarts(store.db);
   const agentStore = new AgentStore(store.db);
-  const placementStore = new PlacementStore(store.db);
+  const placementStore = new PlacementStore(store.db), lineStore = new LineStore(store.db);
   const agentReach = { enforced: config.tenancy?.enforce === true, reachedTenants: (user: User) => trackerConnections.reachedTenants(user), mayEdit: (user: User, tenant: string) => projectDesk.mayEdit(user, tenant) };
-  const agentDesk = new AgentDesk({ store: agentStore, reach: agentReach, tenants, ploeg, removed: id => placementStore.forgetAgent(id) });
-  const placementDesk: PlacementDesk = new PlacementDesk({ store: placementStore, agents: agentStore, reach: agentReach, projects: trackerConnections.projects, ploeg, lists: () => projectSetup });
+  const agentDesk = new AgentDesk({ store: agentStore, reach: agentReach, tenants, ploeg, removed: id => { placementStore.forgetAgent(id); lineStore.forgetAgent(id); } });
+  const placementDesk: PlacementDesk = new PlacementDesk({ store: placementStore, lines: lineStore, agents: agentStore, reach: agentReach, projects: trackerConnections.projects, ploeg, lists: () => projectSetup });
   const startWork = new StartWork({ ploeg, tenants, projects: projectDesk, agents: agentDesk, placements: placementDesk, registered: targets, permissions: startPermissions, prepared: preparedStarts });
   const preparedStartDesk = new PreparedStartDesk({ starts: preparedStarts, options: user => startWork.options(user) });
   const startPermissionDesk = new StartPermissionDesk({ permissions: startPermissions, projects: projectDesk, options: user => startWork.options(user) });
@@ -523,7 +524,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     gitlabUrl: config.links?.gitlab?.baseUrl ?? 'https://gitlab.com', application: connectionApplication(config), pinned: pinnedRelease(), plan: ploegSteps,
   });
   const maintainers = new RepositoryMaintainers({ links, forges: [github, gitlab] });
-  const projectSetup = new ProjectSetup({ desk: projectDesk, links: trackerConnections, ploeg, targets, steps: onboarding, maintainers, guide: readinessPrepare, forges: [github, gitlab], trackers: [clickup], standing: (user, project, team, versions) => placementDesk.rolesFor(user, project, team, versions), joinRepositories: () => trackerConnections.sync() });
+  const projectSetup = new ProjectSetup({ desk: projectDesk, links: trackerConnections, ploeg, targets, steps: onboarding, maintainers, guide: readinessPrepare, forges: [github, gitlab], trackers: [clickup], standing: (user, project, team, versions) => placementDesk.choicesFor(user, project, team, versions), joinRepositories: () => trackerConnections.sync() });
   const claudeRoutines = new ClaudeRoutines({ ploeg, steps: onboarding, store });
   const screenTools = (user: User) => Promise.all([github.tool(user), gitlab.tool(user), clickup.tool(user)]);
   onboarding.useTools(screenTools);

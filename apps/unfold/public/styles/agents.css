@@ -603,11 +603,75 @@
   color: var(--attention-fg);
 }
 
+.team-lines {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.team-lines :is(h2, p) {
+  margin: 0;
+}
+
+.team-lines-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-5);
+}
+
+.team-line-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.team-line {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  align-items: end;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  overflow-wrap: anywhere;
+}
+
+.team-line > p {
+  grid-column: 1 / -1;
+}
+
+.team-line-field {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.team-line-field > :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+
+.team-line-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
 .team-said {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+.team > .team-said:empty {
+  margin-bottom: calc(-1 * var(--space-5));
 }
 
 .results-bars {

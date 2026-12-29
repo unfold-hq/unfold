@@ -8,6 +8,7 @@ import { AgentStore, type Agent } from '../src/agent-store.ts';
 import { AgentDesk, agentLimits, agentSteps, roleChoice, stepName, unfitFor, type AgentStep } from '../src/agents.ts';
 import { Auth, hashPassword } from '../src/auth.ts';
 import { PlacementStore } from '../src/agent-placements.ts';
+import { LineStore } from '../src/agent-lines.ts';
 import { demoModels, seedDemoAgents } from '../src/demo-agents.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import { chosenRoles, runMadeAgent } from '../src/ploeg-role-choices.ts';
@@ -30,7 +31,7 @@ const servedTeam = {
     { id: 'mover', queueDepth: 0, round: null, writes: null, maxBudgetUsd: null, defaultModel: null, models: null, harnesses: null, skills: [], tools: [] },
   ],
 };
-const step = (fields: Partial<AgentStep> = {}): AgentStep => ({ team: 'delivery', role: 'builder', name: 'Build', round: 1, writes: true, maxBudgetUsd: 3, harness: 'openhands', model: 'qwen3-coder', harnesses: [{ key: 'openhands', name: 'OpenHands' }, { key: 'acp/opencode', name: 'OpenCode' }], models: ['qwen3-coder', 'devstral'], skills: [php], tools: [browser], handOver: true, ...fields });
+const step = (fields: Partial<AgentStep> = {}): AgentStep => ({ team: 'delivery', role: 'builder', name: 'Build', round: 1, writes: true, maxBudgetUsd: 3, harness: 'openhands', model: 'qwen3-coder', harnesses: [{ key: 'openhands', name: 'OpenHands' }, { key: 'acp/opencode', name: 'OpenCode' }], models: ['qwen3-coder', 'devstral'], skills: [php], tools: [browser], handOver: true, byLabel: false, ...fields });
 const agent = (fields: Partial<Agent> = {}): Agent => ({ id: 'ag-0123456789ab', tenant: 'default', name: 'Careful builder', version: 3, whenStuck: '', harness: 'acp/opencode', model: 'devstral', instructions: '', skills: null, tools: null, maxBudgetUsd: null, maxMinutes: null, createdAt: '', createdBy: '', updatedAt: '', updatedBy: '', ...fields });
 const builder = { name: 'Careful builder', harness: 'acp/opencode', model: 'devstral', instructions: 'Write the test first.', skills: [php.id], tools: [], maxBudgetUsd: 1.5, maxMinutes: 45 };
 const repository = (key: string) => ({ key, label: key, forge: 'forgejo', owner: 'example', repo: key, baseBranch: 'main', readiness: 'ready', reason: '', lastForgeEventAt: null, boards: [] });
@@ -293,8 +294,8 @@ test('the demo shows example agents that its steps can take, and seeds none agai
   const at = '2026-12-29T10:00:00.000Z';
   const database = new DatabaseSync(':memory:');
   try {
-    const agents = new AgentStore(database), placements = new PlacementStore(database);
-    seedDemoAgents(agents, placements, at);
+    const agents = new AgentStore(database), placements = new PlacementStore(database), lines = new LineStore(database);
+    seedDemoAgents(agents, placements, lines, at);
     const made = agents.list('default');
     assert.deepEqual(made.map(({ name }) => name), ['House builder', 'Strong builder', 'Careful reviewer']);
     const steps = ploegDemo.teams.flatMap(agentSteps);
@@ -303,8 +304,9 @@ test('the demo shows example agents that its steps can take, and seeds none agai
     const names = demoModels.flatMap(({ names }) => names);
     for (const step of steps) assert.ok(step.models.every(model => names.includes(model)));
     assert.deepEqual(placements.list('default').map(({ project, role, agent }) => [project, role, made.find(({ id }) => id === agent)?.name]), [['', 'reviewer', 'Careful reviewer']]);
+    assert.deepEqual(lines.list('default').flatMap(place => place.lines.map(line => [place.project, line.label, Object.entries(line.agents).map(([role, id]) => [steps.some(step => step.role === role && step.byLabel), made.find(agent => agent.id === id)?.name])])), [['', 'payments', [[true, 'Strong builder']]]]);
     for (const agent of made) agents.remove(agent.id, at);
-    seedDemoAgents(agents, placements, at);
+    seedDemoAgents(agents, placements, lines, at);
     assert.deepEqual(agents.list('default'), []);
   } finally { database.close(); }
 });

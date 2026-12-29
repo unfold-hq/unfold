@@ -85,7 +85,7 @@ try {
   const errors = [];
   let flow = '';
   page.on('pageerror', error => errors.push(`[${flow}] ${error.message}`));
-  const refusedOnPurpose = message => /\b400\b/.test(message.text()) && String(message.location()?.url ?? '').includes('/api/card-assets?purpose=symbol');
+  const refusedOnPurpose = message => /\b400\b/.test(message.text()) && ['/api/card-assets?purpose=symbol', '/api/agent-placements/lines'].some(path => String(message.location()?.url ?? '').includes(path));
   page.on('console', message => { if (message.type() === 'error' && !/\b(401|409|503)\b/.test(message.text()) && !refusedOnPurpose(message)) errors.push(`[${flow}] ${message.text()} ${message.location()?.url ?? ''}`.trim()); });
   const screenshot = async name => { if (screenshots) { await mkdir(screenshots, { recursive: true }); await page.screenshot({ path: join(screenshots, `${name}.png`), fullPage: true }); } };
   for (const [name] of selected) {

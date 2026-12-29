@@ -1,5 +1,5 @@
 import { PloegError, type PloegConnectionRepository } from './ploeg.ts';
-import { chosenRoles, type ChosenRole, type RoleChoice } from './ploeg-role-choices.ts';
+import { chosenLabels, chosenRoles, type ChosenLabel, type ChosenRole, type LabelChoice, type ListChoices, type RoleChoice } from './ploeg-role-choices.ts';
 import type { User } from './types.ts';
 
 /** A tracker connection as Ploeg reports it (Ploeg ADR-0195 sections 1 and 6): references and the account, never a secret. */
@@ -38,13 +38,15 @@ export type PloegBinding = {
   versions: string[] | null;
   /** What single Roles use for its tasks, or null from a Ploeg whose bindings name nothing for a Role (Ploeg ADR-0216). */
   roles?: ChosenRole[] | null;
+  /** What its tasks with a label use before those, or null from a Ploeg that knows no such choice (Ploeg ADR-0223). */
+  byLabel?: ChosenLabel[] | null;
 };
 /** One check of a binding probe (Ploeg ADR-0186 section 3), in the order Ploeg ran it. */
 export type PloegBindingCheck = { id: string; status: 'ok' | 'problem' | 'unknown'; text: string };
 /** A binding create or dry run: the binding Ploeg would store or stored, whether this call made it, and each check. */
 export type PloegBindResult = { binding: PloegBinding | null; created: boolean; checks: PloegBindingCheck[] };
 /** The binding body Unfold sends: the connection, the List by id, and registered Work Target keys only (rule R11). */
-export type PloegBindInput = { connection: string; scope: { id: string }; default: string; allow: string[]; label?: string; statuses?: Record<string, string>; harness?: string; versions?: string[]; roles?: RoleChoice[] };
+export type PloegBindInput = { connection: string; scope: { id: string }; default: string; allow: string[]; label?: string; statuses?: Record<string, string>; harness?: string; versions?: string[]; roles?: RoleChoice[]; rolesByLabel?: LabelChoice[] };
 
 /** A Work Target as Ploeg's targets read reports it (Ploeg ADR-0193): from the configuration, or registered at runtime, which Ploeg's connections read leaves out. */
 export type PloegWorkTarget = { key: string; source: 'runtime' | 'static'; state: string; invalidReason?: string | null; forge: string; repository: string; branch: string; readiness: 'ready' | 'not_ready' | 'unknown'; reason: string; prepareAvailable: boolean };
@@ -86,7 +88,7 @@ export interface PloegConnectionApi {
   item(user: User, connection: string, id: string): Promise<PloegTrackerItem>;
   bindings(user: User): Promise<PloegBinding[]>;
   bind(user: User, team: string, input: PloegBindInput, dryRun: boolean): Promise<PloegBindResult>;
-  assign(user: User, team: string, id: string, roles: RoleChoice[]): Promise<void>;
+  assign(user: User, team: string, id: string, choices: ListChoices): Promise<void>;
   unbind(user: User, team: string, id: string): Promise<void>;
   targets(user: User): Promise<PloegWorkTarget[]>;
 }
@@ -127,6 +129,7 @@ export function binding(value: unknown): PloegBinding {
     agent: 'harness' in data ? optional(data.harness, 129) ?? '' : null,
     versions: 'versions' in data ? list(data.versions, entry => text(entry, 129), 10) : null,
     roles: 'roles' in data ? chosenRoles(data.roles).roles ?? [] : null,
+    byLabel: 'rolesByLabel' in data ? chosenLabels(data.rolesByLabel) : null,
   };
 }
 
@@ -204,13 +207,13 @@ export class HttpPloegConnectionApi implements PloegConnectionApi {
     return { binding: found ? binding({ team, ...object(found) }) : null, created: data.created !== false && !dryRun, checks: list(data.checks, bindingCheck, 50) };
   }
 
-  /** Changes what single Roles use for the tasks of a binding, and sends everything else back as Ploeg has it now. */
-  async assign(user: User, team: string, id: string, roles: RoleChoice[]): Promise<void> {
+  /** Changes what single Roles use for the tasks of a binding, those with a label included where Ploeg takes that, and sends everything else back as Ploeg has it now. */
+  async assign(user: User, team: string, id: string, { roles, byLabel }: ListChoices): Promise<void> {
     const path = `teams/${segment(team)}/tracker-bindings`;
     const found = list(object(await this.call(user, path)).bindings, object, 1000).find(entry => entry.id === id);
     if (!found) throw new PloegError(404, 'binding_not_found', 'Ploeg no longer has this List. Add it to the project again.');
     const kept = Object.fromEntries(['default', 'allow', 'statuses', 'label', 'harness', 'versions'].flatMap(field => found[field] === null || found[field] === undefined ? [] : [[field, found[field]]]));
-    await this.call(user, `${path}/${segment(id)}`, { method: 'PUT', ifMatch: `"${String(found.revision)}"`, slow: true, body: { ...kept, roles } });
+    await this.call(user, `${path}/${segment(id)}`, { method: 'PUT', ifMatch: `"${String(found.revision)}"`, slow: true, body: { ...kept, roles, ...('rolesByLabel' in found ? { rolesByLabel: byLabel } : {}) } });
   }
 
   async unbind(user: User, team: string, id: string): Promise<void> { await this.call(user, `teams/${segment(team)}/tracker-bindings/${segment(id)}`, { method: 'DELETE' }); }

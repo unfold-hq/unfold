@@ -11,7 +11,7 @@ import { findTaskProvider, type ServiceAccountGuide } from './task-providers/ind
 import { apiRoot, type TaskTarget } from './tasks.ts';
 import { defaultTenant, repositoryKey } from './tenancy.ts';
 import type { BoundList } from './agent-placements.ts';
-import type { RoleChoice } from './ploeg-role-choices.ts';
+import type { ListChoices } from './ploeg-role-choices.ts';
 import type { ConnectionSource, SourceBinding, TrackerConnection, TrackerConnections } from './tracker-connections.ts';
 import type { AppConfig, User } from './types.ts';
 
@@ -50,6 +50,7 @@ const connectClickupHref = '#settings/connect-clickup';
 const methodId = 'onboarding:clickup-method';
 const pendingId = (state: string) => `clickup-flow:${createHash('sha256').update(state).digest('hex')}`;
 const pendingMinutes = 10;
+const namesOf = (roles: ListChoices['roles']) => roles.map(({ role, agent }) => `${role}: ${agent?.name ?? ''}`).join(', ');
 const agentRefusals = new Set(['harness_not_allowed', 'harness_unqualified', 'model_not_allowed', 'model_requires_managed_inference', 'role_not_in_plan', 'role_budget_above_cap', 'skill_not_offered', 'tool_not_offered']);
 const listId = /^[A-Za-z0-9_-]{1,64}$/;
 const scopeRef = /^[a-z][a-z_]{0,31}:[\x21-\x7e]{1,256}$/;
@@ -362,9 +363,9 @@ export class ClickUpOnboarding {
    * `statuses` are the List's statuses its tasks move to while agents work (design D18), found by name.
    * `agent` does the tasks of the List; a Team that does not allow it, or a Ploeg that cannot take it, leaves them to the Team's own.
    * Each agent in `versions` builds those tasks too, in a pull request of its own, where this Ploeg takes them.
-   * `roles` is what single steps of those tasks use, from the agents that stand on them.
+   * `choices` are what single steps of those tasks use, from the agents that stand on them, and what those with a label use instead.
    */
-  async bind(user: User, input: Record<string, unknown>, roles: RoleChoice[] = []): Promise<{ dryRun: boolean; checks: ShownCheck[]; binding: PloegBinding | null; source?: ConnectionSource; created: boolean; statuses: ListStatuses }> {
+  async bind(user: User, input: Record<string, unknown>, { roles, byLabel }: ListChoices = { roles: [], byLabel: [] }): Promise<{ dryRun: boolean; checks: ShownCheck[]; binding: PloegBinding | null; source?: ConnectionSource; created: boolean; statuses: ListStatuses }> {
     const own = [...user.maintains ?? []];
     this.admitLists(user, own);
     const connection = this.connection(typeof input.connection === 'string' ? input.connection : '');
@@ -389,8 +390,8 @@ export class ClickUpOnboarding {
     this.options.steps.optedIn('bind-lists');
     if (input.dryRun === true || dry.checks.some(check => check.status === 'problem')) return { dryRun: true, checks: dry.checks, binding: dry.binding, created: false, statuses };
     let made: Awaited<ReturnType<PloegConnectionApi['bind']>>;
-    const store = (agents: { harness?: string; versions?: string[]; roles?: RoleChoice[] }) => this.ploeg(user, 'bind-lists', () => this.options.api.bind(user, team, { ...withStatuses(statuses), ...agents }, false));
-    const agents = { ...(agent && dry.binding?.agent != null ? { harness: agent } : {}), ...(versions.length && dry.binding?.versions != null ? { versions } : {}), ...(roles.length && dry.binding?.roles != null ? { roles } : {}) };
+    const store = (agents: { harness?: string; versions?: string[]; roles?: ListChoices['roles']; rolesByLabel?: ListChoices['byLabel'] }) => this.ploeg(user, 'bind-lists', () => this.options.api.bind(user, team, { ...withStatuses(statuses), ...agents }, false));
+    const agents = { ...(agent && dry.binding?.agent != null ? { harness: agent } : {}), ...(versions.length && dry.binding?.versions != null ? { versions } : {}), ...(roles.length && dry.binding?.roles != null ? { roles } : {}), ...(byLabel.length && dry.binding?.byLabel != null ? { rolesByLabel: byLabel } : {}) };
     try {
       made = await store(agents).catch(error => {
         if (error instanceof PloegOperatorRefusal && agentRefusals.has(error.code)) return store({});
@@ -446,18 +447,18 @@ export class ClickUpOnboarding {
     const bindings = await this.options.api.bindings(user);
     return sources.flatMap(({ id, name, tenant, clientProject: project = '', binding }) => {
       const found = bindings.find(entry => entry.id === binding!.id);
-      return found ? [{ id, tracker: provider, name, tenant, project, team: found.team, versions: found.versions ?? [], roles: found.roles ?? null }] : [];
+      return found ? [{ id, tracker: provider, name, tenant, project, team: found.team, versions: found.versions ?? [], roles: found.roles ?? null, byLabel: found.byLabel ?? null }] : [];
     });
   }
 
   /** Puts agents on the steps of the tasks of a List from now on. The rest of its binding stays as it is. */
-  async assign(user: User, sourceId: string, roles: RoleChoice[]): Promise<void> {
+  async assign(user: User, sourceId: string, choices: ListChoices): Promise<void> {
     const source = this.boundSource(sourceId);
     if (!this.options.steps.manages(user)) this.admitLists(user, await this.routedKeys(user, source));
     const { id, team } = source.binding!;
     await this.serving(user, 'bind-lists');
-    await this.ploeg(user, 'bind-lists', () => this.options.api.assign(user, team, id, roles));
-    this.options.audit?.({ user, tenant: source.tenant, entity: 'Tracker binding', action: 'update', uid: id, name: source.name, data: { team, list: source.project, agents: roles.map(({ role, agent }) => `${role}: ${agent?.name ?? ''}`).join(', ') } });
+    await this.ploeg(user, 'bind-lists', () => this.options.api.assign(user, team, id, choices));
+    this.options.audit?.({ user, tenant: source.tenant, entity: 'Tracker binding', action: 'update', uid: id, name: source.name, data: { team, list: source.project, agents: namesOf(choices.roles), ...(choices.byLabel.length ? { labels: choices.byLabel.map(({ label, roles }) => `${label} (${namesOf(roles)})`).join('; ') } : {}) } });
   }
 
   /** **Check again** for one bound List. */
