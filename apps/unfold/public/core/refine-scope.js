@@ -28,6 +28,15 @@ export const asideOf = (essence, story, epic) => asideNamed(essence, story.title
 /** The set aside point a title says almost word for word: enough to leave out a Story that delivers something, where a few shared words are not. */
 export const asideExactly = (essence, title) => essence?.setAside.find(entry => !entry.keep && alike(entry.what, title) >= 0.6);
 
+/** The set aside point that the words of a wish and the titles of its Stories name together. A point of one word has to open one of them: further on it may say where something happens, not what is asked. */
+export function asideTogether(essence, texts) {
+  const said = new Set(texts.flatMap(wordsOf)), opens = new Set(texts.map(text => wordsOf(text)[0]));
+  return essence?.setAside.find(entry => {
+    const telling = wordsOf(entry.what).filter(word => word.length >= 4);
+    return !entry.keep && telling.length > 0 && telling.every(word => (telling.length > 1 ? said : opens).has(word));
+  });
+}
+
 const screenWord = /^(?:(?:the|a|het|de|een|das|der|die|la|le|el|un|une)\s+)?(?:screen|page|scherm|pagina|bildschirm|seite|écran|pantalla|página)\s+/i;
 const namesScreen = (aside, name) => screenWord.test(aside) && ` ${wordsOf(aside.replace(screenWord, '')).join(' ')} `.startsWith(` ${wordsOf(name).join(' ')} `);
 /** Whether what was set aside is this very screen, also when it says more about it. A part of a screen is not. */
