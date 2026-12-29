@@ -143,6 +143,8 @@ const rows: Record<ErrorArea, readonly Row[]> = {
     ['ploeg_credential', [503], 'Unfold\'s credential for Ploeg is missing.', admin],
     ['ploeg_credential_refused', [503], 'Ploeg answered, but refuses Unfold\'s operator credential, so nothing was changed.', 'An administrator must give Unfold and Ploeg the same token, then restart both.'],
     ['ploeg_credential_changed', [503], 'Unfold\'s credential for Ploeg changed while it read the data.', 'Reload to read it with the current credential.'],
+    ['change_proof_gone', [404], 'There is no such film or picture of the change, or the forge removed it: it keeps what a CI job made for a while.', 'Open the change on the forge, or let the agents work on it again to get a new film.'],
+    ['change_proof_too_large', [502], 'The film or picture of the change is larger than the 50 MiB Unfold shows.', 'Open the CI job that made it, and make the film shorter.'],
     ['ploeg_scope', [403], 'Your account has access to no Team in Ploeg.', 'Ask an administrator to give you access to a Team.'],
     ['ploeg_actor', [400, 403], 'Ploeg cannot record your account as the person who did this.', 'Ask an administrator to check your account\'s identity in Ploeg.'],
     ['ploeg_id', [400], 'The Work Item, Run or Shift id is not one Ploeg uses.', 'Use the id as Unfold shows it, such as 42.'],

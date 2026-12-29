@@ -78,7 +78,7 @@ export async function run({ page, app, assert, screenshot }) {
     assert.equal(await page.locator('#work-decision').getByRole('link', { name: /Open pull request #7/ }).isVisible(), true, 'the decision box carries the action to take');
     await page.locator('#work-decision [data-action="work-run"][data-id="44"]').first().click();
     assert.equal(await page.locator('#work-run-44').evaluate(element => element.open), true, 'the evidence link opens its Run');
-    assert.equal(await page.getByRole('button', { name: 'Cancel Work Item' }).count(), 0, 'a stopped Work Item with a closed Shift offers no Cancel that would do nothing');
+    assert.equal(await page.getByRole('button', { name: 'Cancel Work Item' }).count(), 1, 'a stopped Work Item offers Cancel, because its task in the tracker may be gone');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => location.hash === '#work?lane=needs_human');
     await page.locator('#ploeg-item-title').waitFor({ state: 'detached' });
