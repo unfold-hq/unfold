@@ -37,10 +37,16 @@ const doing: Record<string, string> = { ingested: 'has not started', queued: 'ha
 const byPeople: ReadonlySet<string> = new Set(['person', 'tracker']);
 const passing = (error: unknown) => !(error instanceof PloegError) || error.status >= 500 || error.status === 429;
 
-/** The Work Item an agent names: by the id it was shown, or by the id or title it has in the tracker. */
+const everybody: ReadonlySet<string> = new Set(['all', 'anyone', 'anybody', 'everyone', 'everybody', 'project']);
+const spelled = (words: string) => words.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/** The Work Item an agent names: by the id it was shown here, by the reference Ploeg showed it (VIK-40, clickup-86abc), or by the id or title it has in the tracker. */
 function namedTask(tasks: Round['tasks'], words: string): PloegDetail | undefined {
-  const name = words.replace(/^#/, '').trim().toLowerCase();
-  return tasks.get(name) ?? [...tasks.values()].find(({ item }) => [item.externalId, item.title].some(known => known?.toLowerCase() === name));
+  const name = spelled(words);
+  const known = [...tasks.values()];
+  return tasks.get(name) ?? tasks.get(/^#(\d+)\b/.exec(words.trim())?.[1] ?? '')
+    ?? known.find(({ item }) => [item.externalId, item.title].some(entry => entry && spelled(entry) === name))
+    ?? known.find(({ item }) => item.externalId && name.endsWith(` ${spelled(item.externalId)}`) && !/\s/.test(words.trim()));
 }
 
 type Round = { project: ClientProject; coordination: Coordination; user: User; tasks: Map<string, PloegDetail> };
@@ -147,9 +153,10 @@ export class Coordinator {
       const key = `live:${item.id}:${said.id}`;
       if (this.store.has(project.id, key)) continue;
       const base = { key, projectId: project.id, from: item.id, fromTitle: item.title, fromTask: taskOf(item), text: said.text, createdAt: this.at() };
-      const named = said.to ? namedTask(tasks, said.to) : undefined;
+      const addressee = everybody.has(spelled(said.to)) ? '' : said.to;
+      const named = addressee ? namedTask(tasks, addressee) : undefined;
       const target = named ? { to: named.item.id, toTitle: named.item.title } : {};
-      const missed = this.keptBack(round, item.id, said.to, named);
+      const missed = this.keptBack(round, item.id, addressee, named);
       if (missed) this.store.add({ ...base, ...target, kind: 'tell', toTitle: named?.item.title ?? said.to, state: 'missed', reason: missed, settledAt: this.at() });
       else if (named) this.store.add({ ...base, ...target, kind: 'tell', state: 'waiting' });
       else { const epic = await this.epicOf(round.user, item.id); this.store.add({ ...base, kind: 'said', circle: epic?.id ?? '', toTitle: epic?.title ?? '', state: 'shared', settledAt: this.at() }); }
