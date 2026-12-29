@@ -161,6 +161,24 @@ test('merged work tells the other tasks what it delivered', async () => {
   assert.equal(f.to('11').filter(text => /#10 \(Exam list\) is merged\. Its agent wrote: "Added the table exam_slots\."/.test(text)).length, 1);
 });
 
+test('an agent may name a task the way it was shown it, and everybody in words', async () => {
+  const f = setup();
+  f.state.live = true;
+  f.add('10', 'Exam list', { externalId: '7' });
+  f.add('11', 'Exam form', { externalId: '41' });
+  f.add('41', 'Exam export', { externalId: '86abc' });
+  const shown = ['#11', '#11 (Exam form)', 'VIK-41', 'vik-41', 'Exam form'];
+  shown.forEach((name, at) => f.say('10', name, `Fact ${at}.`));
+  f.say('10', '#41', 'For the export.');
+  f.say('10', 'clickup-86abc', 'For the export too.');
+  f.say('10', 'everyone', 'For all.');
+  await f.coordinator.tick();
+  assert.deepEqual(shown.map((_, at) => f.to('11').some(text => text.includes(`> Fact ${at}.`))), shown.map(() => true));
+  assert.deepEqual(['For the export.', 'For the export too.', 'For all.'].map(words => f.to('41').some(text => text.includes(`> ${words}`))), [true, true, true]);
+  assert.equal(f.to('11').some(text => text.includes('> For all.')), true);
+  assert.equal(f.store.newest(project.id, 20).some(({ state }) => state === 'missed'), false);
+});
+
 test('what an agent says to one task while it works reaches that task while both go on, and is answered the same way', async () => {
   const f = setup();
   f.state.live = true;
