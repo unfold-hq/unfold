@@ -86,8 +86,8 @@ function withWhatItHeld(story: Story, bodies: StoryBody[]): StoryBody[] {
   return bodies.map((body, place) => ({ ...body, ...(place ? {} : { covers: kept('covers', split), assumes: kept('assumes', split || story.outdated) }), evidence: body.evidence.length ? body.evidence : story.evidence }));
 }
 
-/** Whether what a model wrote for a Story is the Story as it was. */
-const sameAsBefore = (story: Story, body: StoryBody) => Object.entries(body).every(([part, value]) => isDeepStrictEqual(value, story[part as keyof StoryBody]));
+/** Whether what a model wrote for a Story says what `before` said. The places in the material it rests on do not count. */
+const sameAsBefore = (before: StoryBefore, { evidence: _, ...body }: StoryBody) => Object.entries(body).every(([part, value]) => isDeepStrictEqual(value, before[part as keyof StoryBody]));
 
 function runOf(refinement: Refinement): RefinementRun {
   const { id, reader = '', model, readAt, use, work, failure, essence, questions, epics, stories, unread } = refinement;
@@ -858,26 +858,27 @@ export class RefinementDesk {
     });
   }
 
-  /** Puts back what a Story said before the model changed it, with the approval of that text and the pair of Stories which the change had settled. */
+  /** Puts back what a Story said before the model changed it, with the approval of that text and the pairs of Stories which were settled since. */
   putBack(user: User, id: string, storyId: string): Refinement {
     const refinement = this.editable(user, id);
     const { previous, lastApproved, ...story } = this.storyOf(refinement, storyId);
     if (!previous) throw new TaskError(404, 'refinement_entry_not_found', 'There is nothing to put back.');
-    const { clash, approvedBy, ...text } = previous;
+    const { clashes = [], approvedBy, ...text } = previous;
     const before: Story = { ...story, ...text, ...(approvedBy ? { state: 'approved', approvedBy } : lastApproved === undefined ? {} : { lastApproved }), version: story.version + 1, changedBy: user.name };
-    return this.saved({ ...refinement, stories: withoutCircles(refinement.stories.map(entry => entry.id === storyId ? before : entry)), ...(clash ? { clashes: [...refinement.clashes ?? [], clash] } : {}) }, user.name);
+    return this.saved({ ...refinement, stories: withoutCircles(refinement.stories.map(entry => entry.id === storyId ? before : entry)), ...(clashes.length ? { clashes: [...refinement.clashes ?? [], ...clashes] } : {}) }, user.name);
   }
 
-  /** Stores what the model wrote for a Story. `asked` says that a person wanted a change: what the Story said is kept then, unless it became more than one or went by old answers. `settles` names the pair of Stories it was for. */
+  /** Stores what the model wrote for a Story. `asked` says that a person wanted a change: what the Story said before the first one is kept then, unless it became more than one or went by old answers. `settles` names the pair of Stories it was for. */
   private rewrite(id: string, story: Story, bodies: StoryBody[], by: string, { settles = '', asked = false } = {}): void {
     const [body, ...others] = withWhatItHeld(story, bodies), kept = asked && story.written && !story.outdated && !others.length;
     if (asked && !others.length && sameAsBefore(story, body)) throw new ModelError('bad_reply', `The model left “${story.title}” as it was. Say in your own words what should be different, or change the story yourself.`);
     this.update(id, now => {
       const place = now.stories.findIndex(entry => entry.id === story.id);
       if (place < 0 || now.stories[place].version !== story.version) throw new ModelError('story_changed', 'Somebody changed this Story while the model was at it, so its version was left out.');
-      const { check: _, previous: __, ...before } = now.stories[place];
+      const { check: _, previous, ...before } = now.stories[place];
       const settled = now.clashes?.find(clash => clash.id === settles && !stillDoes(clash, { ...before, ...body }));
-      const changed: Story = { ...before, ...body, ...(kept ? { previous: { ...textOf(now.stories[place]), ...(story.state === 'approved' ? { approvedBy: story.approvedBy } : {}), ...(settled ? { clash: settled } : {}) } } : {}), version: story.version + 1, written: true, outdated: false, state: story.state === 'left_out' ? 'left_out' : 'proposed', approvedBy: '', changedBy: by, ...approvedBefore(now.stories[place]) };
+      const first = previous ?? { ...textOf(now.stories[place]), ...(story.state === 'approved' ? { approvedBy: story.approvedBy } : {}) };
+      const changed: Story = { ...before, ...body, ...(kept && !sameAsBefore(first, body) ? { previous: { ...first, ...(settled ? { clashes: [...first.clashes ?? [], settled] } : {}) } } : {}), version: story.version + 1, written: true, outdated: false, state: story.state === 'left_out' ? 'left_out' : 'proposed', approvedBy: '', changedBy: by, ...approvedBefore(now.stories[place]) };
       const added: Story[] = [];
       for (const other of others) added.push({ ...blankStory(nextId('st', [...storyIds(now), ...added]), story.epicId), written: true, ...other, changedBy: by, ...(inAmount(story) ? { lastApproved: null } : {}) });
       return { ...now, stories: withoutCircles(now.stories.toSpliced(place, 1, changed, ...added)), ...(settled ? { clashes: now.clashes!.filter(clash => clash !== settled) } : {}) };

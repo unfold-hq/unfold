@@ -969,7 +969,7 @@ test('a person sees what the model changed in a Story and can put it back as it 
   const page = (refinement: Refinement, mayEdit = true) => storiesPage({ refinement, mayEdit, filter: 'all', reads: true, open: new Set(['st-1']) });
 
   const after = await changed(text('Visits: list with a filter')), [story] = after.stories;
-  assert.deepEqual([story.title, story.previous?.title, story.previous?.acceptance, story.previous?.clash], ['Visits: list with a filter', was.title, was.acceptance, undefined]);
+  assert.deepEqual([story.title, story.previous?.title, story.previous?.acceptance, story.previous?.clashes], ['Visits: list with a filter', was.title, was.acceptance, undefined]);
   assert.deepEqual(changedLines({ ...story, previous: story.previous! }).map(({ part, was, now }) => [part, was, now]), [
     ['Title', was.title, 'Visits: list with a filter'],
     ['Done when', 'A visit without a technician stands at the top', 'A visit without a technician stands at the top of the list'], ['Done when', 'An empty day says so', ''], ['Done when', '', 'The list has a <filter>'],
@@ -978,9 +978,13 @@ test('a person sees what the model changed in a Story and can put it back as it 
   assert.match(page(after), /1 story changed after a remark[^]*at the top <ins>of the list<\/ins>[^]*Done when<[^]*<del>An empty day says so<\/del>[^]*Done when, gone<[^]*<ins>The list has a &lt;filter&gt;<\/ins>[^]*Done when, new<[^]*Put it back as it was[^]*Changed after a remark · 6/);
   assert.doesNotMatch(page(after, false), /Put it back as it was/);
 
+  const [twice] = (await changed(text('Visits: list with a filter', { worth: 'could', dependsOn: ['st-2'], systems: ['Calendar'] }))).stories;
+  assert.deepEqual(twice.previous, story.previous, 'nobody decided yet, so the text from before the first change is the way back');
+  assert.match(page({ ...after, stories: [twice, after.stories[1]] }), /<ins>Calendar<[^]*Touches, new<[^]*Ledger: hours every night<[^]*After, new<[^]*Worth</);
+
   assert.equal((await viewer.call('DELETE', `/${id}/stories/st-1/change`)).status, 403);
   const back = (await call('DELETE', `/${id}/stories/st-1/change`)).body.refinement.stories[0] as Refinement['stories'][number];
-  assert.deepEqual(back, { ...was, version: 3, changedBy: back.changedBy });
+  assert.deepEqual(back, { ...was, version: 4, changedBy: back.changedBy });
   assert.equal((await call('DELETE', `/${id}/stories/st-1/change`)).status, 404, 'it is as it was');
 
   const { stories: [approved] } = (await call('POST', `/${id}/decide`, { stories: ['st-1'], state: 'approved' })).body.refinement as Refinement;
@@ -989,6 +993,8 @@ test('a person sees what the model changed in a Story and can put it back as it 
   assert.deepEqual((await call('DELETE', `/${id}/stories/st-1/change`)).body.refinement.stories[0], { ...approved, version: approved.version + 2 }, 'somebody had approved this very text');
 
   const none = async (change: Promise<{ body: { refinement: Refinement } }>) => assert.equal('previous' in (await change).body.refinement.stories[0], false);
+  await changed(text('Visits: list with a filter'));
+  assert.equal('previous' in (await changed({ ...was })).stories[0], false, 'a change that undid the one before left nothing to put back');
   await changed(text('Visits: list with a filter'));
   await none(call('PATCH', `/${id}/stories/st-1`, { size: 'small' }));
   await changed(text('Visits: list with two filters'));

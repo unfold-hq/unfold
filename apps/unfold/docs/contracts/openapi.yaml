@@ -2898,7 +2898,7 @@ paths:
       tags: [Tasks]
       operationId: takeBackRefinementChange
       summary: 'Put a Story back as it was'
-      description: 'Puts back what the Story said before the model changed it after a remark. A text that somebody had approved is approved again, and a pair of Stories that the change had settled stands on the list again.'
+      description: 'Puts back what the Story said before the model changed it after a remark. A text that somebody had approved is approved again, and the pairs of Stories that were settled since stand on the list again.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -13363,7 +13363,7 @@ components:
         updatedBy: { type: string }
     RefinementStoryBefore:
       type: object
-      description: 'What a Story said before the model changed it after a remark, with who had approved that text, and the pair of Stories that change settled as `clash`. It is gone once somebody decides on the Story or changes it by hand.'
+      description: 'What a Story said before the model changed it after one remark or more, with who had approved that text, and in `clashes` the pairs of Stories that were settled since. It is gone once somebody decides on the Story or changes it by hand.'
       required: [title, role, want, soThat, value, kind, worth, clarity, size, acceptance, outOfScope, systems, covers, evidence, assumes, dependsOn]
       properties:
         title: { type: string }
@@ -13384,7 +13384,7 @@ components:
         dependsOn: { type: array, items: { type: string } }
         check: { type: object }
         approvedBy: { type: string }
-        clash: { type: object }
+        clashes: { type: array, items: { type: object } }
     RefinementWish:
       type: object
       description: 'Something the client asked for on top of the scope. Its Stories count for nothing until somebody takes it in.'

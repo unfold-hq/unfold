@@ -169,7 +169,7 @@ A Story with more than ten checks is more than one change that a colleague can r
 
 You can also ask for a split yourself, by saying so in a remark. The parts do the same work together, so a point of the prototype or an answer that the model names with none of them stays with the first. A remark can also take something out of a Story that stays whole. A point that no Story covers any more is then back in the list above the Epics.
 
-Above the Epics and in the Story you see which lines went out and which came in. **Put it back as it was** undoes the change. The Story is approved again when it was before, and a pair of Stories that the change had settled is back on the list. This works until you approve the Story or change it by hand. A Story that was split has no way back.
+Above the Epics and in the Story you see which lines went out and which came in. After a second remark you see both changes together. **Put it back as it was** undoes them. The Story is approved again when it was before, and the pairs of Stories that were settled since are back on the list. This works until you approve the Story or change it by hand. A Story that was split has no way back.
 
 Then the model goes through all Stories together and looks up which Story makes what another one shows or uses, also in another Epic. The Story that uses it then waits on the one that makes it. You see that under **After** in the Story, and the order goes along to the estimate and the tickets.
 
