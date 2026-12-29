@@ -10,7 +10,7 @@ export const wordLimits = Object.freeze({ note: 4000, entry: 500, tasks: 15, mes
 export type Colleague = { id: string; title: string; doing: string; near?: boolean };
 /** Something more than one task has to know: what a person decided, what a task delivered, or what an agent said to the tasks around it. */
 export type Shared = { kind: 'decision' | 'delivered' | 'said'; from: string; title: string; text: string; by: string };
-/** How agents reach each other: whether they can while they work (Ploeg ADR-0219), and the title of the Epic they share, or ''. */
+/** How agents reach each other: whether they can while they work (Ploeg ADR-0220), and the title of the Epic they share, or ''. */
 export type Reach = { live: boolean; epic: string };
 
 const clip = (text: string, most: number) => text.length > most ? `${text.slice(0, most - 1)}…` : text;

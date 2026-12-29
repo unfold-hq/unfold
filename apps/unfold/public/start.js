@@ -5,6 +5,7 @@ import { badge, button, callout, count, demoNote, emptyState, errorCodeNote, kbd
 import { openTaskLabel, trackerOf, trackerOr } from './core/trackers.js';
 import { spendCapLine, spendCapShort } from './core/spend-cap.js';
 import { anAdministrator } from './core/administrators.js';
+import { dictationMarkup } from './core/dictation.js';
 
 /** How many agent pull requests may wait for your review before the Start lane says to decide first. */
 export const reviewRoom = 4;
@@ -408,16 +409,16 @@ const rowsFor = note => Math.min(14, Math.max(4, note.split('\n').reduce((rows, 
  * The Send back dialog of a Work Item whose pull request waits for review: the person says what is not right yet, and
  * the agents continue on that pull request as a new attempt.
  * @param {object} entry A Work Item detail's item with its latest Shift.
- * @param {{ demo?: boolean, busy?: boolean, error?: string, missing?: string, pullRequest?: string, note?: string }} [options]
+ * @param {{ demo?: boolean, busy?: boolean, error?: string, missing?: string, pullRequest?: string, note?: string, dictation?: { maxSeconds: number, goesTo: string | null } | null }} [options]
  *   `missing` is the refusal of an empty text, `pullRequest` names the pull request, such as `#12`, and `note` is the text
- *   the dialog opens with.
+ *   the dialog opens with. `dictation` is that of the bootstrap: with it the person can say the text.
  * @returns {string}
  */
-export function sendBackMarkup(entry, { demo = false, busy = false, error = '', missing = '', pullRequest = '', note = '' } = {}) {
+export function sendBackMarkup(entry, { demo = false, busy = false, error = '', missing = '', pullRequest = '', note = '', dictation = null } = {}) {
   const title = entry.title || `Work Item ${entry.id}`;
   const failure = error ? `<div role="alert">${callout({ tone: 'danger', title: 'Ploeg did not take it back', body: `<p>${escape(error)}</p>` })}</div>` : '';
   const effect = `The agents of Team ${entry.team} read what you write here and continue on pull request${pullRequest ? ` ${pullRequest}` : ''}. ${attemptCost(entry, demo)}`;
-  return `${retryForms['work-send-back']} novalidate aria-labelledby="confirm-title"><input type="hidden" name="id" value="${escape(entry.id)}"><header class="dialog-header"><h2 id="confirm-title">Send “${escape(title)}” back?</h2><button type="button" class="button ghost icon-only" data-action="close-dialog" aria-label="Close" title="Close">${icon('x')}</button></header><div class="dialog-body"><p>${escape(effect)}</p><div class="field"><label class="field-label" for="work-send-back-note">What is not right yet?</label><textarea id="work-send-back-note" name="note" maxlength="4096" rows="${rowsFor(note)}" required${missing ? ' aria-invalid="true" aria-describedby="work-send-back-missing"' : ''} placeholder="For example: also show the amount in the e-mail">${escape(note)}</textarea>${missing ? `<p class="field-error" id="work-send-back-missing" role="alert">${escape(missing)}</p>` : ''}</div>${failure}</div><footer class="dialog-footer">${button({ label: 'Cancel', action: 'close-dialog', variant: 'ghost' })}${button({ type: 'submit', variant: 'primary', icon: 'undo', label: busy ? 'Sending…' : 'Send back', busy, disabled: busy, id: 'work-send-back-submit' })}</footer></form>`;
+  return `${retryForms['work-send-back']} novalidate aria-labelledby="confirm-title"><input type="hidden" name="id" value="${escape(entry.id)}"><header class="dialog-header"><h2 id="confirm-title">Send “${escape(title)}” back?</h2><button type="button" class="button ghost icon-only" data-action="close-dialog" aria-label="Close" title="Close">${icon('x')}</button></header><div class="dialog-body"><p>${escape(effect)}</p><div class="field"><label class="field-label" for="work-send-back-note">What is not right yet?</label><textarea id="work-send-back-note" name="note" maxlength="4096" rows="${rowsFor(note)}" required${missing ? ' aria-invalid="true" aria-describedby="work-send-back-missing"' : ''} placeholder="For example: also show the amount in the e-mail">${escape(note)}</textarea>${missing ? `<p class="field-error" id="work-send-back-missing" role="alert">${escape(missing)}</p>` : ''}${busy ? '' : dictationMarkup('work-send-back-note', dictation)}</div>${failure}</div><footer class="dialog-footer">${button({ label: 'Cancel', action: 'close-dialog', variant: 'ghost' })}${button({ type: 'submit', variant: 'primary', icon: 'undo', label: busy ? 'Sending…' : 'Send back', busy, disabled: busy, id: 'work-send-back-submit' })}</footer></form>`;
 }
 
 /**

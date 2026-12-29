@@ -9,7 +9,7 @@ review-by: 2027-03-31
 
 ## Context and Problem Statement
 
-[ADR 0086](0086-a-coordinator-lets-the-agents-of-a-project-work-together.md) gives a project a coordinator. An agent speaks only at the end of a Run there, so what it decides in its first ten minutes reaches the others after an hour. Ploeg's ADR-0219 changes that: a working agent says something at once, and is told something between two of its steps. Ploeg passes no message on by itself. It lists what agents say in the Work Item's detail and leaves it to a consumer who gets it.
+[ADR 0086](0086-a-coordinator-lets-the-agents-of-a-project-work-together.md) gives a project a coordinator. An agent speaks only at the end of a Run there, so what it decides in its first ten minutes reaches the others after an hour. Ploeg's ADR-0220 changes that: a working agent says something at once, and is told something between two of its steps. Ploeg passes no message on by itself. It lists what agents say in the Work Item's detail and leaves it to a consumer who gets it.
 
 Who gets what an agent says while it works?
 
