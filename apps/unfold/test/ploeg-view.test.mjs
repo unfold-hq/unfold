@@ -269,7 +269,7 @@ test('a ready-for-review item leads with a status panel: the headline, the prima
   const titles = [...box.matchAll(/<li class="work-check" data-tone="(\w+)">[^]*?<p class="work-check-title">([^<]*)/g)].map(match => [match[1], match[2]]);
   assert.equal(titles[0][1], 'Findings name instruction files', 'what needs attention comes first');
   assert.match(box, /<details class="disclosure" id="work-forge-50"><summary><span class="disclosure-summary">What happens when you merge, ask for changes or close it<\/span>/);
-  assert.match(box, /<dt>Merge<\/dt><dd>Ploeg marks the Work Item Done\.<\/dd>[^]*<dt>Request changes<\/dt>[^]*<dt>Close without merging<\/dt><dd>The Work Item comes back to you as Needs you\.<\/dd>/);
+  assert.match(box, /<dt>Merge<\/dt><dd>Ploeg marks the Work Item Done\.<\/dd>[^]*<dt>Submit a review with comments<\/dt><dd>If this Team acts on reviews, an agent starts on the same branch and reads your comments\. An approval starts nobody\.<\/dd>[^]*<dt>Close without merging<\/dt><dd>The Work Item comes back to you as Needs you\.<\/dd>/);
   assert.doesNotMatch(html, /<form|style=/);
 });
 
