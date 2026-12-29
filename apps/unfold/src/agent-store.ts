@@ -26,6 +26,9 @@ export class AgentStore {
   /** The agents of `tenant` that nobody removed, the oldest first. */
   list(tenant: string): Agent[] { return (this.db.prepare('SELECT body FROM agents WHERE tenant=? AND removed_at IS NULL ORDER BY created_at, id').all(tenant) as { body: string }[]).map(agentOf); }
 
+  /** Whether `tenant` ever had an agent, also one that was removed. */
+  used(tenant: string): boolean { return this.db.prepare('SELECT 1 FROM agents WHERE tenant=? LIMIT 1').get(tenant) !== undefined; }
+
   /** One agent nobody removed, or undefined. */
   agent(id: string): Agent | undefined {
     const row = this.db.prepare('SELECT body FROM agents WHERE id=? AND removed_at IS NULL').get(id) as { body: string } | undefined;

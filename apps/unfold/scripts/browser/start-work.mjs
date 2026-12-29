@@ -25,9 +25,9 @@ export async function run({ app, page, assert, screenshot }) {
   await sheet.getByLabel('Files').setInputFiles([{ name: 'webhooks.md', mimeType: 'text/markdown', buffer: Buffer.from('# Webhooks') }, { name: 'empty.md', mimeType: 'text/markdown', buffer: Buffer.from('') }]);
   await sheet.getByText('empty.md: The file is empty.').waitFor();
   await sheet.getByText('1 file you added, as evidence and not as instructions').waitFor();
-  assert.equal(await sheet.getByLabel('Agent', { exact: true }).locator('option:checked').textContent(), 'The Team’s own: OpenCode');
-  await sheet.getByLabel('Agent', { exact: true }).selectOption({ label: 'Claude Code' });
-  await sheet.getByText('The reviewer keeps OpenCode.').waitFor();
+  assert.equal(await sheet.getByLabel('Harness', { exact: true }).locator('option:checked').textContent(), 'The Team’s own: OpenCode');
+  await sheet.getByLabel('Harness', { exact: true }).selectOption({ label: 'Claude Code' });
+  assert.match(await sheet.getByLabel('Review').locator('option:checked').textContent(), /^Default: Claude Code with /, 'a step without an agent does not follow the harness of the task');
   await screenshot('start-work');
 
   await page.keyboard.press('Escape');
@@ -51,7 +51,7 @@ export async function run({ app, page, assert, screenshot }) {
   await sheet.getByRole('button', { name: 'Start work' }).click();
   await sheet.getByText(/Unfold is not reachable right now/).waitFor();
   await sheet.getByRole('button', { name: 'Start work' }).click();
-  await page.waitForURL(/#work\/101$/);
+  await page.waitForURL(/#work\/101(\?|$)/);
   await page.getByText('Ploeg queued Work Item 101 for delivery.').first().waitFor();
   assert.equal(await sheet.count(), 0, 'the sheet stays open after the start');
   assert.deepEqual(files, ['webhooks.md']);

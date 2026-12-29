@@ -155,7 +155,7 @@ test('a project ticks every agent that builds its tasks, and says what that cost
   const both = project({ team: 'delivery', agent: '', versions: ['claude-code'], budgetUsd: 4 });
   const shown = projectTeams({ values: projectValues(both), teams: ['delivery'], agents });
   assert.equal(shown.match(/type="checkbox"[^>]* checked/g).length, 2);
-  assert.match(shown, /2 agents build this[^<]*at most 2 × US\$\s4,00 = US\$\s8,00[^<]*every task of this project, also from its Lists\./);
+  assert.match(shown, /2 harnesses build this[^<]*at most 2 × US\$\s4,00 = US\$\s8,00[^<]*every task of this project, also from its Lists\./);
   assert.deepEqual([...projectTeams({ values: projectValues(both) }).matchAll(/type="hidden" name="agent" value="([^"]*)"/g)].map(match => match[1]), ['', 'claude-code'], 'nothing is lost while the Teams are read');
   const body = projectBody(projectValues(both), both);
   assert.deepEqual([body.agent, body.versions], ['', ['claude-code']]);

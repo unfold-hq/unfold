@@ -29,7 +29,7 @@ function keeps(agents, builders) {
 }
 
 function hintOf({ agents, builders, budgetUsd, hint, scope }) {
-  const full = several(agents) && builders.length === agents.most && agents.most <= agents.choices.length ? `At most ${agents.most} agents can build one task.` : '';
+  const full = several(agents) && builders.length === agents.most && agents.most <= agents.choices.length ? `At most ${agents.most} harnesses can build one task.` : '';
   if (builders.length > 1) return [versionsCost(builders.length, budgetUsd, money), scope, 'You merge the one you want, and Ploeg closes the others.', keeps(agents, builders), full].filter(Boolean).join(' ');
   return [keeps(agents, builders) || hint, several(agents) ? 'Tick more than one to compare them: each builds the whole task.' : ''].filter(Boolean).join(' ');
 }
@@ -44,10 +44,10 @@ export function agentPicker({ id, agents, chosen, budgetUsd, hint, scope = '' })
   const builders = offeredBuilders(agents, chosen);
   const choices = [['', `The Team’s own: ${agents.own.join(' and ')}`], ...agents.choices.map(({ key, name }) => [key, name])];
   const said = `<p class="field-hint" id="${id}-hint">${escape(hintOf({ agents, builders, budgetUsd, hint, scope }))}</p>`;
-  if (!several(agents)) return `<label class="field-label" for="${id}">Agent</label><select id="${id}" name="agent" data-agents="${id}" aria-describedby="${id}-hint">${choices.map(([key, name]) => `<option value="${escape(key)}"${builders.includes(key) ? ' selected' : ''}>${escape(name)}</option>`).join('')}</select>${said}`;
+  if (!several(agents)) return `<label class="field-label" for="${id}">Harness</label><select id="${id}" name="agent" data-agents="${id}" aria-describedby="${id}-hint">${choices.map(([key, name]) => `<option value="${escape(key)}"${builders.includes(key) ? ' selected' : ''}>${escape(name)}</option>`).join('')}</select>${said}`;
   const closed = builders.length >= agents.most;
   const boxes = choices.map(([key, name], at) => `<label class="project-check"><input type="checkbox" id="${id}-${at}" name="agent" value="${escape(key)}" data-agents="${id}"${builders.includes(key) ? ' checked' : closed ? ' disabled' : ''}><span>${escape(name)}</span></label>`).join('');
-  return `<fieldset class="agent-choice" id="${id}" aria-describedby="${id}-hint"><legend class="field-label">Agents</legend>${boxes}${said}</fieldset>`;
+  return `<fieldset class="agent-choice" id="${id}" aria-describedby="${id}-hint"><legend class="field-label">Harnesses</legend>${boxes}${said}</fieldset>`;
 }
 
 /** The agents a form has chosen now, or `''` for the Team's own when every box is empty. */

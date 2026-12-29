@@ -225,7 +225,7 @@ model {
 
       agents = step 'Make agents for the steps' {
         description '''
-          An agent is a harness and a model, with instructions, skills, tools and limits. Changing one of those makes a new version. Unfold keeps agents, and no screen shows them yet.
+          An agent is a harness and a model, with instructions, skills, tools and limits. Changing one of those makes a new version. The page says what each harness is and which model does the thinking.
         '''
         metadata {
           certainty 'observed'

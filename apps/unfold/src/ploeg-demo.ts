@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { demoStep } from './demo-agents.ts';
 import { addDemoKpis } from './ploeg-demo-kpis.ts';
 import type { DemoKpiSpec } from './ploeg-demo-kpis.ts';
 import type { PloegActivityEvent, RunCard, RunCardCondition, RunCardGates, PloegCrack, PloegCrackCandidates, PloegConnections, PloegGate, RunCardDeployment, RunCardGrade, RunCardPlay, PloegBlackboard, PloegCheckpoint, PloegDetail, PloegEvent, PloegItem, PloegRefusal, PloegRun, PloegRunRow, PloegShift, PloegTeam, PloegTeamSummary, PloegWindow } from './ploeg.ts';
@@ -10,7 +11,7 @@ const ago = (minutes: number) => new Date(anchor - minutes * 60_000).toISOString
 const at = ago(0);
 
 const teams: PloegTeam[] = [
-  { id: 'delivery', paused: null, queueDepth: 0, roles: [{ id: 'implementer', queueDepth: 0, agents: [{ key: 'acp/opencode', standard: true, qualified: true }, { key: 'claude-code', standard: false, qualified: true }] }, { id: 'reviewer', queueDepth: 0, agents: [{ key: 'acp/opencode', standard: true, qualified: true }] }], assignees: [], pinnedScopes: [] },
+  { id: 'delivery', paused: null, queueDepth: 0, roleChoices: true, roles: [{ id: 'implementer', queueDepth: 0, agents: [{ key: 'acp/opencode', standard: true, qualified: true }, { key: 'claude-code', standard: false, qualified: true }, { key: 'openhands', standard: false, qualified: true }], ...demoStep(1, true) }, { id: 'reviewer', queueDepth: 0, agents: [{ key: 'acp/opencode', standard: true, qualified: true }, { key: 'claude-code', standard: false, qualified: true }], ...demoStep(2, false) }], assignees: [], pinnedScopes: [] },
   { id: 'research', paused: null, queueDepth: 1, roles: [{ id: 'analyst', queueDepth: 1 }, { id: 'builder', queueDepth: 0 }], assignees: [], pinnedScopes: [] },
 ];
 const orders = { forge: 'demo', owner: 'example', repo: 'order-service', baseBranch: 'main' };

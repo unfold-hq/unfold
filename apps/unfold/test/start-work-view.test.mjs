@@ -118,12 +118,12 @@ test('several agents can build the same work where Ploeg takes versions, with wh
   const shown = fields => startWorkFacts({ options: offered, draft: draft({ project: 'cp-1', agents: null, ...fields }) });
   const ticked = html => [...html.matchAll(/<input type="checkbox"[^>]* value="([^"]*)"[^>]*>/g)].filter(([box]) => box.includes(' checked')).map(([, key]) => key);
   assert.deepEqual(ticked(shown()), ['', 'claude-code'], 'the agents of the project');
-  assert.match(shown(), /2 agents build this, each in a pull request of its own\. That costs at most 2 × US\$\s2,50 = US\$\s5,00 for one attempt\./);
+  assert.match(shown(), /2 harnesses build this, each in a pull request of its own\. That costs at most 2 × US\$\s2,50 = US\$\s5,00 for one attempt\./);
   assert.equal(shown().match(/The reviewer keeps OpenHands\./g).length, 1);
-  assert.match(shown(), /for one attempt of each agent, as Shop sets it/);
+  assert.match(shown(), /for one attempt of each harness, as Shop sets it/);
   assert.match(shown({ project: '' }), /about 2 times as much|Tick more than one/);
   const full = shown({ agents: ['', 'claude-code', 'acp/opencode'] });
-  assert.match(full, /value="acp\/pi"[^>]* disabled[\s\S]*At most 3 agents can build one task\./);
+  assert.match(full, /value="acp\/pi"[^>]* disabled[\s\S]*At most 3 harnesses can build one task\./);
   assert.deepEqual(ticked(shown({ agents: ['acp/pi'] })), ['acp/pi']);
   assert.match(shown({ agents: ['acp/pi'] }), /Tick more than one to compare them/);
   const body = startBody(draft({ agents: ['claude-code', ''] }), { team: 'delivery', target: 'webshop' }, null, chosenBuilders(offered.teams[0], { agents: ['claude-code', ''] }));

@@ -44,12 +44,13 @@ Chosen option: **an agent is something people make and keep in Unfold, and put o
 * Good, because people talk about "Careful builder" and not about a harness key and an alias.
 * Good, because every result names the version of the agent it is about.
 * Bad, because an agent that changes does not change work that waits in the queue. The person sees which version works on it.
-* Bad, because the word agent now has two uses on the screens until the harness choice of ADR 0093 is called what it is.
+* Neutral, because what ADR 0093 called agents on the screens is now called harnesses. The word agent means what a person made.
 * Neutral, because a Team still decides what can be chosen. Adding a harness, a model, a skill or a tool to a step stays with whoever runs the installation.
 
 ### Confirmation
 
 * `test/agents.test.ts` covers making, changing and removing agents, versions, who may do it, the steps of a Team, and what Ploeg gets when work starts with agents on its steps.
+* `test/agents-view.test.mjs` covers the screen that makes an agent, the explanation of each harness, and the choice for each step of a start.
 * `test/openapi.test.ts` checks the routes against their description.
 
 ## Pros and Cons of the Options
@@ -68,5 +69,5 @@ Chosen option: **an agent is something people make and keep in Unfold, and put o
 ## More Information
 
 * 2026-12-29: the owner approved the concept with agents, steps and results, and asked to build it. This record waits for the owner's acceptance.
-* To follow, each with its own change: the screens to make an agent and to choose one for each step of a start, agents that stay on the steps of a project or of every project, and results for each agent and for each pair of harness and model.
+* Built: agents with their versions, the screen that makes them, the choice for each step of a start, and the names of the chosen agents on the page of a task. To follow, each with its own change: agents that stay on the steps of a project or of every project, and results for each agent and for each pair of harness and model.
 * Re-evaluate when an agent has to hand over to another when it gets stuck, or when people want an agent to use something its step does not have.

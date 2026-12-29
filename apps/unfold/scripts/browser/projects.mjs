@@ -1,4 +1,4 @@
-/** Projects: the demo's labelled example shows what agents get, a new project asks one question at a time and refuses a taken name, editing keeps its text when the sheet closes, a file is added, a Team that leaves a choice asks for the agent, and work started from the project carries it all, which against a stubbed admission sends the project and names a file Ploeg refused; removing asks first, at desktop and phone widths. */
+/** Projects: the demo's labelled example shows what agents get, a new project asks one question at a time and refuses a taken name, editing keeps its text when the sheet closes, a file is added, a Team that leaves a choice asks for the harness, and work started from the project carries it all, which against a stubbed admission sends the project and names a file Ploeg refused; removing asks first, at desktop and phone widths. */
 export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   const noSidewaysScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
@@ -96,9 +96,9 @@ export async function run({ app, page, assert, screenshot }) {
   await screenshot('project-phone');
   await page.getByRole('button', { name: 'Edit' }).click();
   await sheet.getByLabel('Goal').fill('Nobody pays twice');
-  assert.equal(await sheet.getByLabel('Agent', { exact: true }).count(), 0, 'a Team with one agent asks which');
+  assert.equal(await sheet.getByLabel('Harness', { exact: true }).count(), 0, 'a Team with one harness asks which');
   await sheet.getByLabel('Team', { exact: true }).selectOption('delivery');
-  await sheet.getByLabel('Agent', { exact: true }).selectOption({ label: 'Claude Code' });
+  await sheet.getByLabel('Harness', { exact: true }).selectOption({ label: 'Claude Code' });
   await screenshot('project-agent-phone');
   assert.ok(await noSidewaysScroll(), 'the project form widens at 390px');
   await sheet.getByRole('button', { name: 'Save' }).click();
@@ -106,7 +106,7 @@ export async function run({ app, page, assert, screenshot }) {
   await page.getByText('Nobody pays twice').first().waitFor();
   await page.getByText('is done by Claude Code').waitFor();
   await page.locator('#main, main').getByRole('button', { name: 'Start work', exact: true }).first().click();
-  assert.equal(await sheet.getByLabel('Agent', { exact: true }).inputValue(), 'claude-code', 'the project does not set its agent');
+  assert.equal(await sheet.getByLabel('Harness', { exact: true }).inputValue(), 'claude-code', 'the project does not set its harness');
   await sheet.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('button', { name: 'Remove terms.md' }).click();
   await page.getByRole('button', { name: 'Remove file' }).click();

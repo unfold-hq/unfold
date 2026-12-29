@@ -57,7 +57,7 @@ test('several agents build the same task: those the person names, or else those 
   assert.equal(picked(['Claude Code', 'OpenCode'], older), 'This Ploeg lets one agent build a task. Name one.');
   assert.match(picked(['Claude Code', 'Codex']) as string, /^Team delivery does not offer the agent Codex\./);
   const choice = startChoice(choosing(), asks({ project: 'Checkout', agents: ['openhands', 'Claude Code'] }));
-  assert.deepEqual(typeof choice === 'string' ? choice : buildersSay(choice), { by: ', built by OpenHands and Claude Code', kept: ' The reviewer keeps OpenHands.', cost: ' 2 agents build this, each in a pull request of its own. That costs at most 2 × $3.00 = $6.00 for one attempt.' });
+  assert.deepEqual(typeof choice === 'string' ? choice : buildersSay(choice), { by: ', built by OpenHands and Claude Code', kept: ' The reviewer keeps OpenHands.', cost: ' 2 harnesses build this, each in a pull request of its own. That costs at most 2 × $3.00 = $6.00 for one attempt.' });
 });
 
 test('the confirmation says what the agents get besides the brief, and what bounds the money', () => {
