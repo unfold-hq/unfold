@@ -26,7 +26,7 @@ export const plannerAnswers: StandIn['answers'] = {
   facts: ({ text }) => ({ facts: text.includes('ledger') ? [{ point: 'Hours go to the ledger every night', kind: 'decided', quote: quoteOf(text, 'hours go to the ledger every night') }] : [] }),
   essence: () => ({
     purpose: 'Planners see at once which visit has no technician.',
-    people: [{ name: 'Planner', needs: 'one list of today' }],
+    people: [{ part: 'Planner', needs: 'one list of today' }],
     core: ['A planner gives every visit a technician'],
     screens: [{ name: 'Visits', does: 'Shows the visits of today', evidence: [{ path: 'src/pages/Visits.tsx', quote: 'All visits of today' }] }],
     hidden: [{ what: 'Hours to the ledger', why: 'It was said and no screen shows it', evidence: [] }],

@@ -21,7 +21,7 @@ export const quotesSchema = shape({ quotes: listOf(shape({ number: { type: 'inte
 export const prototypeSchema = shape({ found: listOf(shape({ what: text, kind: oneOf(['screen', 'action', 'rule', 'data', 'pretended']), quote: text })) });
 /** What the model answers after reading the whole prototype. The people come first, so that what follows can name them by their part in the work. */
 export const essenceSchema = shape({
-  people: listOf(shape({ name: text, who: listOf(text), needs: text })),
+  people: listOf(shape({ part: text, who: listOf(text), needs: text })),
   purpose: text,
   core: listOf(text),
   screens: listOf(shape({ name: text, does: text, evidence })),
@@ -209,7 +209,7 @@ ${ground(language)}
 export const essencePrompt = (language: string) => `You are the most experienced product owner of a software agency. A client and the team made a prototype: a clickable front end with made-up data. You strip it down to what it is really for, before anyone estimates the work.
 ${ground(language)}
 Give:
-- people: everyone who uses it or depends on it, with what they need from it. name is their part in the work, such as planner or bookkeeper, never just client or user and never the name of a person. who holds the names of the people who have this part, as the material writes them; leave it empty when the material names nobody.
+- people: everyone who uses it or depends on it, with what they need from it. part is what they are in the work, such as owner, planner or bookkeeper, never just client or user and never the name of a person, also when the material only calls them by name. who holds the names of the people who have this part, as the material writes them; leave it empty when the material names nobody.
 - purpose: in two or three sentences, whose problem this solves and what changes for them. Not a list of features. The offer to the client opens with it: speak of people by their part in the work, never by name, and say what falls short in the way of working, never in a person.
 - core: the 3 to 7 things without which the product is worth nothing, each as a result for a person, named by their part as well. Take them from what people said they need, not from what happens to be on a screen. Together they form one journey that works from start to end.
 - screens: every screen or large part of a screen that is really in the prototype, with what a person does there. Name the file it is in. Miss none. Leave out what every application has and nobody asked for, such as a page for an address that does not exist. A screen that only serves a later version or the showing of the prototype stands in setAside, not here.
