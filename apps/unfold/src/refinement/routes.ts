@@ -43,6 +43,7 @@ const routes: [RegExp, Partial<Record<string, Handler>>][] = [
   [/^\/api\/refinements\/([^/]+)\/decide$/, { POST: async (desk, { user, body }, [id]) => changed(desk.decide(user, id, await body())) }],
   [/^\/api\/refinements\/([^/]+)\/questions\/([^/]+)$/, { POST: async (desk, { user, body }, [id, question]) => changed(desk.answer(user, id, question, await body())) }],
   [/^\/api\/refinements\/([^/]+)\/aside\/([^/]+)$/, { POST: async (desk, { user, body }, [id, entry]) => changed(desk.keep(user, id, entry, await body())) }],
+  [/^\/api\/refinements\/([^/]+)\/clashes$/, { POST: (desk, { user }, [id]) => changed(desk.changeClashes(user, id), 202) }],
   [/^\/api\/refinements\/([^/]+)\/clashes\/([^/]+)$/, { DELETE: (desk, { user }, [id, clash]) => changed(desk.leaveClash(user, id, clash)) }],
   [/^\/api\/refinements\/([^/]+)\/wishes$/, { POST: async (desk, { user, body }, [id]) => changed(desk.wish(user, id, await body()), 202) }],
   [/^\/api\/refinements\/([^/]+)\/wishes\/([^/]+)$/, {

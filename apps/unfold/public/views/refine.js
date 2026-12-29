@@ -1,10 +1,10 @@
 import { state, onForget, disconnect } from '../core/state.js';
 import { api, unauthorized, uploadRefusal } from '../core/api.js';
-import { $, clearTyped, download, escape, notify, renderHtml, updateHtml } from '../core/dom.js';
+import { $, clearTyped, download, escape, inPlace, notify, renderHtml, updateHtml } from '../core/dom.js';
 import { button, callout, skeleton } from '../core/ui.js';
 import { live } from '../core/live.js';
 import { plural } from '../core/format.js';
-import { apartFromProgress, clientQuestions, epicForm, epicsOpen, exportForm, failureNote, fileSheet, isWasteFolder, materialPage, openedStory, packFiles, questionsPage, readyStories, refineList, stepLinks, steps, storiesCsv, storiesMarkdown, storiesPage, storyBrief, storyForm, storyInput, tabName, updatedText, workNote } from '../core/refine.js';
+import { apartFromProgress, clientQuestions, epicForm, epicsOpen, exportForm, failureNote, fileSheet, isWasteFolder, materialPage, openedStory, packFiles, pairNews, questionsPage, readyStories, refineList, stepLinks, steps, storiesCsv, storiesMarkdown, storiesPage, storyBrief, storyForm, storyInput, tabName, updatedText, workNote, worksBeside } from '../core/refine.js';
 import { wishNow } from '../core/refine-wishes.js';
 import { comparePage } from '../core/refine-compare.js';
 import { contractSheet, opensWithoutText } from '../core/refine-contract.js';
@@ -72,7 +72,7 @@ function show(refinement) {
   view.refinement = refinement;
   const note = $('#refine-work');
   if (note && before && apartFromProgress(before) === apartFromProgress(refinement)) { if (refinement.work) drawWork(); return; }
-  renderDetail();
+  if (worksBeside(before?.work) || worksBeside(refinement.work)) inPlace('.refine :is(li, details)[id]', renderDetail); else renderDetail();
 }
 
 async function load() {
@@ -155,6 +155,7 @@ async function refresh() {
     if (moved && !answer.refinement.work && showsAmount()) await loadAmount();
     if (others && currentStep() === 'compare') { renderDetail(); await loadAmounts(); }
     if (ended && !failure) arrive(work);
+    else if (ended && work.kind === 'revise' && failure.code !== 'stopped' && !away()) notify(failure.message, true);
     return;
   }
   const changed = JSON.stringify(answer.refinements) !== JSON.stringify(view.refinements);
@@ -164,10 +165,10 @@ async function refresh() {
 
 const arrivals = { read: ['questions', 'Everything is read.'], write: ['stories', 'The stories are written.'], revise: ['', 'The stories are up to date.'], wish: ['', ''] };
 const wishNews = wish => wish.question ? 'There is one question first.' : wish.already.length ? 'The first version does this already.' : 'The wish is worked out.';
-function arrive({ kind, storyId }) {
+function arrive({ kind, storyId, step: did }) {
   const [step, message] = arrivals[kind];
   const wish = kind === 'wish' && view.refinement.wishes.find(({ id }) => id === storyId);
-  const news = wish ? wishNews(wish) : message;
+  const news = wish ? wishNews(wish) : ['pair', 'pairs'].includes(did) ? pairNews(view.refinement) : message;
   if (away()) view.news = news; else notify(news);
   if (wish && view.asked === wish.id && ['stories', 'estimate'].includes(currentStep())) $(`#${wish.id}`)?.scrollIntoView({ block: 'start' });
   view.asked = '';
@@ -510,6 +511,11 @@ function changeClash({ dataset: { id } }) {
   return change(post(address(view.id, `/stories/${clash.change}/revise`), { remark: clash.proposal, clash: id }));
 }
 
+function changeClashes() {
+  view.open.add('refine-changed');
+  return change(post(address(view.id, '/clashes')));
+}
+
 function startStory({ dataset: { id } }) {
   const { refinement } = view;
   const story = refinement.stories.find(entry => entry.id === id);
@@ -713,6 +719,7 @@ export default {
     'refine-epic': editEpic,
     'refine-update': bringUpToDate,
     'refine-clash-change': changeClash,
+    'refine-clashes-change': changeClashes,
     'refine-take-back': ({ dataset: { id } }) => change(api(address(view.id, `/stories/${id}/change`), { method: 'DELETE' })),
     'refine-clash-leave': ({ dataset: { id } }) => change(api(address(view.id, `/clashes/${id}`), { method: 'DELETE' })),
     'refine-refresh': () => change(post(address(view.id, '/refresh'))),
