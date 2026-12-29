@@ -421,7 +421,7 @@ const sameWords = (one: Proven, other: Proven) => {
 
 /** A part in the work with the names of those who have it, also when the model wrote a name in front of the part or behind it. Only names the material holds count. */
 function personOf(entry: Json, sources: Sources): Essence['people'][number] {
-  const name = words(entry.name, 100), needs = words(entry.needs), who = texts(entry.who, 8, 60).filter(one => sources.names(one));
+  const name = words(entry.part, 100), needs = words(entry.needs), who = texts(entry.who, 8, 60).filter(one => sources.names(one));
   const part = who.reduce((left, one) => left.replace(one, ''), name).replace(/\(\s*\)/g, '').replace(/^[\s,:;–-]+|[\s,:;–-]+$/g, '');
   return who.length && bare(part) ? { name: part, who, needs } : { name, needs };
 }

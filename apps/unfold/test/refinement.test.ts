@@ -1711,7 +1711,7 @@ test('what is set aside says what comes instead only when that rests on what sta
 
 test('the name of a person stands apart from their part in the work, and only when the material holds it', async t => {
   const { operator: { call, drop, rested }, model } = await agency(t);
-  const people = [{ name: 'Planner (Anna)', who: ['Anna', 'Zoë'], needs: 'one list of today' }, { name: 'Bookkeeper', who: ['Ann'], needs: 'hours that are right' }, { name: 'Anna', who: ['Anna'], needs: 'less to type' }, { name: 'Technician', who: [], needs: 'a route' }];
+  const people = [{ part: 'Planner (Anna)', who: ['Anna', 'Zoë'], needs: 'one list of today' }, { part: 'Bookkeeper', who: ['Ann'], needs: 'hours that are right' }, { part: 'Anna', who: ['Anna'], needs: 'less to type' }, { part: 'Technician', who: [], needs: 'a route' }];
   model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, people });
   const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
   await drop(id, 'planner.zip', zipOf(planner));
