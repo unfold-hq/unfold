@@ -68,7 +68,7 @@ const call = (app: App, cookie: string) => async (method: string, path: string, 
 const start = { team: 'delivery', target: 'order-service', title: 'Round half up', brief: 'Make totals round half up.', requestId: 'unfold-start-agents-1' };
 
 test('a step has the name of what it does, and says why an agent cannot do it', () => {
-  assert.deepEqual(['builder', 'tester', 'reviewer', 'planner', 'code-mover'].map(stepName), ['Build', 'Test', 'Review', 'Plan', 'Code mover']);
+  assert.deepEqual(['builder', 'implementer', 'tester', 'reviewer', 'planner', 'code-mover'].map(stepName), ['Build', 'Build', 'Test', 'Review', 'Plan', 'Code mover']);
   assert.equal(unfitFor(agent(), step()), '');
   assert.equal(unfitFor(agent({ model: '' }), step({ models: [] })), '', 'an agent without a model of its own works with the one of the step');
   assert.equal(unfitFor(agent({ harness: 'claude-code' }), step()), 'The Team does not offer Claude Code for this step.');

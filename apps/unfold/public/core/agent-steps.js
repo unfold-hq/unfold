@@ -1,6 +1,6 @@
 import { agentName } from './agents.js';
 
-const stepNames = { planner: 'Plan', builder: 'Build', tester: 'Test', reviewer: 'Review' };
+const stepNames = { planner: 'Plan', builder: 'Build', implementer: 'Build', tester: 'Test', reviewer: 'Review' };
 
 /** What a step of the work is called on the screen: a known Role by what it does, any other by its own name. */
 export function stepName(role) {
