@@ -104,6 +104,7 @@
       {"entries": "POST /api/refinements/{refinementId}/stories", "step": "refine.stories.approve"},
       {"entries": "PATCH /api/refinements/{refinementId}/stories/{storyId}", "step": "refine.stories.approve"},
       {"entries": "POST /api/refinements/{refinementId}/stories/{storyId}/revise", "step": "refine.stories.approve"},
+      {"entries": "DELETE /api/refinements/{refinementId}/stories/{storyId}/change", "step": "refine.stories.approve"},
       {"entries": "GET /api/refinements/{refinementId}/sheet", "step": "refine.stories.approve"},
       {"entries": "GET /api/estimate-rules/{tenant}", "step": "refine.amount.rules"},
       {"entries": "PUT /api/estimate-rules/{tenant}", "step": "refine.amount.rules"},
