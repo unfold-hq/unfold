@@ -16,16 +16,19 @@ VERSION = '0.4.0-rc.900'
 CHART = 'unfold-hq/charts/unfold'
 TAG_NOT_FOUND = 'helm push failed: Error: failed to perform "Tag" on destination: sha256:' + 'f' * 64 + ': not found'
 MANIFEST_UNKNOWN = 'GET ghcr.io returned HTTP 404: {"errors":[{"code":"MANIFEST_UNKNOWN","message":"manifest unknown"}]}'
+BLOB_UNKNOWN = 'GET ghcr.io returned HTTP 404: {"errors":[{"code":"BLOB_UNKNOWN","message":"blob unknown to registry"}]}'
 NO_SIGNATURES = 'cosign verify failed: Error: no signatures found'
 
 
 class LateRegistry:
     host = 'ghcr.io'
 
-    def __init__(self, late_chart_reads):
+    def __init__(self, late_chart_reads, late_blobs):
         self.late_chart_reads = late_chart_reads
+        self.late_blobs = late_blobs
         self.manifests = {}
         self.blobs = {}
+        self.refused = {}
 
     def manifest(self, repository, reference, missing=False):
         stored = self.manifests.get((repository, reference))
@@ -37,6 +40,9 @@ class LateRegistry:
         return stored
 
     def blob(self, repository, reference):
+        if self.refused.get(reference, 0) < self.late_blobs:
+            self.refused[reference] = self.refused.get(reference, 0) + 1
+            raise RuntimeError(BLOB_UNKNOWN)
         return self.blobs[reference]
 
 
@@ -113,8 +119,8 @@ class LateRegistryTests(unittest.TestCase):
         stderr.start()
         self.addCleanup(stderr.stop)
 
-    def publish_chart(self, late_pushes=0, late_chart_reads=0, late_signatures=0):
-        registry = LateRegistry(late_chart_reads)
+    def publish_chart(self, late_pushes=0, late_chart_reads=0, late_blobs=0, late_signatures=0):
+        registry = LateRegistry(late_chart_reads, late_blobs)
         environment = {'GITHUB_ACTOR': 'actor', 'GITHUB_TOKEN': 'token'}
         for name, variable in publish_chart.IMAGE_DIGESTS.items():
             registry.manifests[f'unfold-hq/{name}', VERSION] = name.encode()
@@ -126,11 +132,11 @@ class LateRegistryTests(unittest.TestCase):
             publish_chart.publish('unfold', VERSION)
         return tools.calls
 
-    def test_a_chart_is_published_although_the_registry_shows_the_push_the_tag_and_the_signature_late(self):
-        calls = self.publish_chart(late_pushes=2, late_chart_reads=2, late_signatures=2)
+    def test_a_chart_is_published_although_the_registry_shows_the_push_the_tag_the_contents_and_the_signature_late(self):
+        calls = self.publish_chart(late_pushes=2, late_chart_reads=2, late_blobs=1, late_signatures=2)
         self.assertEqual(calls.count(('helm', 'push')), 3)
         self.assertEqual(calls.count(('cosign', 'sign')), 1, 'waiting for a signature never signs again')
-        self.assertEqual(self.sleep.call_args_list, [((release_registry.SHOWN_INTERVAL,),)] * 6)
+        self.assertEqual(self.sleep.call_args_list, [((release_registry.SHOWN_INTERVAL,),)] * 8)
 
     def test_a_registry_that_shows_every_write_at_once_is_pushed_to_once_without_waiting(self):
         calls = self.publish_chart()

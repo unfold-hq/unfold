@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 from publish_release import HOME_NAMESPACE, HOME_REGISTRY, publishable_tag
-from release_registry import PUSHED_MANIFEST_NOT_SHOWN, Registry, await_shown, command, digest, published_manifest, require_same, sign_keyless_once
+from release_registry import PUSHED_MANIFEST_NOT_SHOWN, Registry, await_shown, command, digest, published_blob, published_manifest, require_same, sign_keyless_once
 
 IMAGES = f'{HOME_REGISTRY}/{HOME_NAMESPACE}'
 IMAGE_DIGESTS = {'unfold': 'UNFOLD_IMAGE_DIGEST', 'unfold-agent': 'UNFOLD_AGENT_IMAGE_DIGEST'}
@@ -107,11 +107,11 @@ def publish(application, version):
             push_chart(packaged, f'oci://{registry.host}/{HOME_NAMESPACE}/charts')
     pushed = published_manifest(registry, repository, version)
     manifest = json.loads(pushed)
-    config = json.loads(registry.blob(repository, manifest['config']['digest']))
+    config = json.loads(published_blob(registry, repository, manifest['config']['digest']))
     require_same(config['version'], version, 'published chart version')
     require_same(config['appVersion'], version, 'published chart appVersion')
     layer = next(layer for layer in manifest['layers'] if layer['mediaType'] == 'application/vnd.cncf.helm.chart.content.v1.tar+gzip')
-    published = registry.blob(repository, layer['digest'])
+    published = published_blob(registry, repository, layer['digest'])
     require_same(chart_files(published), chart_files(archive), 'published chart contents')
     reference = f'{registry.host}/{repository}@{digest(pushed)}'
     signed = sign_keyless_once(reference)
