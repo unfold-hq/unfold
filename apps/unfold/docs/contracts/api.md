@@ -960,6 +960,7 @@ A prototype and what was said about it, read down to its essence and written as 
 | `POST /api/refinements/:id/read` | 202, then the model reads. `{reader?}` names one of the `readers`. Refused once a Story is approved |
 | `POST /api/refinements/:id/again` | 202 with a new refinement of the same files, read by the model `{reader}` names. `GET` lists both under `runs` |
 | `POST /api/refinements/:id/questions/:questionId`, `/assume`, `/aside/:entryId` | Answers a question or keeps it for the client, or records that no Story is missing for its answer (`checked`), accepts every open proposal, puts something back into the first version or leaves it out. `entryId` is what was set aside, or a screen or hidden work that is in no Story |
+| `POST /api/refinements/:id/clashes` | 202, then the model changes a Story for every pair that does not go together, as was proposed. A pair it tried before (`tried`) is left to a person |
 | `DELETE /api/refinements/:id/clashes/:entryId` | Leaves two Stories that do not go together as they are |
 | `POST /api/refinements/:id/write` | 202, then the model divides and writes. After a failure it writes only what is missing |
 | `POST /api/refinements/:id/refresh` | 202, then every Story whose answers changed is written again |
@@ -967,8 +968,8 @@ A prototype and what was said about it, read down to its essence and written as 
 | `POST /api/refinements/:id/seen` | Whoever started the last reading or writing sees how it ended (`followed` in `GET` until then), so no [notice](../operations/notifications.md#a-prototype-you-had-read) follows |
 | `POST`, `PATCH` on `/epics` and `/stories` | Adds or changes one by hand. A `version` that is not the latest is refused with 409 |
 | `POST /api/refinements/:id/decide` with `{stories, state}` | Approves Stories, drops them or takes that back |
-| `POST /api/refinements/:id/stories/:storyId/revise` with `{remark}`, and `clash` for the pair of Stories it settles | 202, then the model rewrites that Story and the pair leaves the list, unless both still do the same work. When the model gives the Story back as it was, `failure` says so and nothing changes |
-| `DELETE /api/refinements/:id/stories/:storyId/change` | Puts back what a Story said before the model changed it after a remark (`previous`), with the approval of that text and the pair of Stories that change had settled |
+| `POST /api/refinements/:id/stories/:storyId/revise` with `{remark}`, and `clash` for the pair of Stories it settles | 202, then the model rewrites that Story and the pair leaves the list. The pair stays and says `tried` when both still do the same work or when the model gives the Story back as it was. Without a pair, `failure` says so then |
+| `DELETE /api/refinements/:id/stories/:storyId/change` | Puts back what a Story said before the model changed it after a remark (`previous`), with the approval of that text and the pairs of Stories that were settled since (`previous.clashes`; the deprecated `previous.clash` holds the first of them) |
 | `POST /api/refinements/:id/stories/:storyId/work` with `{workItemId}` | Keeps which Work Item an approved Story became |
 | `GET /api/refinements/:id/sheet` | The approved Stories with their versions and the questions they wait for, the Stories that a person or an answer left out (`leftOut`), what of the prototype is in no Story (`missing`), and the questions that no Story names (`unplaced`) |
 
