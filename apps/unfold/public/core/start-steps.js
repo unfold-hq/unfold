@@ -30,7 +30,8 @@ export function chosenSteps(team, agents, draft, target, shared = false) {
 /** Whether a step that changes code has an agent of its own, so that no other harness can build the task next to it. */
 export const buildsAlone = (team, steps) => (team?.steps ?? []).some(step => step.writes && steps.some(({ role }) => role === step.role));
 
-function sameModel(steps, pairs) {
+/** A sentence for when the agent that changes the code and one that only reads it think with the same model, or ''. `pairs` has the harness and the model of each step by its Role. */
+export function sameModel(steps, pairs) {
   const writes = steps.find(step => step.writes), reads = steps.find(step => !step.writes && pairs.get(step.role).model === pairs.get(writes?.role)?.model);
   return writes && reads ? `${writes.name} and ${reads.name} use the same model, ${modelFacts(pairs.get(writes.role).model).name}. A reviewer with another model can see what the builder misses.` : '';
 }

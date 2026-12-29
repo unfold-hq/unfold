@@ -46,6 +46,7 @@ import linkedPermissions from './linked-permissions.js';
 import startWork from './start-work.js';
 import projects from './projects.js';
 import agents from './agents.js';
+import agentTeam from './agent-team.js';
 import refine from './refine.js';
 import newProject from './new-project.js';
 import whatsNew from './whats-new.js';
@@ -57,4 +58,4 @@ import retryTogether from './retry-together.js';
 import { chrome } from '../shell.js';
 
 /** Every view descriptor. The order is the dispatch order for key bindings and page loaders. */
-export const views = [login, walk, help, guides, practice, session, now, sessions, tasks, work, startWork, projects, agents, refine, newProject, proposed, reports, takeOn, runs, activity, actions, insights, ploegFeeds, retryTogether, account, system, webhooks, people, scim, connections, connectForge, taskSetup, connectClickUp, billing, admin, status, preferences, cardIdentity, editors, claudeCode, labs, notifications, linkedSessions, usage, linkedPermissions, editorSignIn, binder, card, packs, season, palette, chrome, whatsNew, dialogs, report, design, designer];
+export const views = [login, walk, help, guides, practice, session, now, sessions, tasks, work, startWork, projects, agents, agentTeam, refine, newProject, proposed, reports, takeOn, runs, activity, actions, insights, ploegFeeds, retryTogether, account, system, webhooks, people, scim, connections, connectForge, taskSetup, connectClickUp, billing, admin, status, preferences, cardIdentity, editors, claudeCode, labs, notifications, linkedSessions, usage, linkedPermissions, editorSignIn, binder, card, packs, season, palette, chrome, whatsNew, dialogs, report, design, designer];

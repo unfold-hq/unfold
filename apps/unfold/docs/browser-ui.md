@@ -23,6 +23,7 @@ The groups carry no part names: the first group is the work itself, the second f
 | (top) | Now | `#now` | Home: what waits on you, what runs, what finished | Items waiting on you |
 | Work | Projects | `#projects`, `#projects/new`, `#projects/<id>`, `#projects/<id>/code`, `#projects/<id>/tasks` | Where work is set up and run: each project's repositories, Lists and Team, its next step, what agents should know, and its work | — |
 | Work | Agents | `#agents`, `#agents/new`, `#agents/<id>` | Where people make agents from a harness and a model, to put on a step of the work | — |
+| Work | Agents: Team | `#agents/team`, `#agents/team/<project id>` | Which agent stands on each step, for every project or for one | — |
 | Work | Work | `#work`, `#work/<id>` | Work Items by lane, for one Team or all, and one Work Item's page | — |
 | Work | Proposed | `#proposed` | Work Items agents proposed, across Teams, with Approve and Reject | Proposed items |
 | Work | Take on | `#take-on` | Proposed, taken-over and running or queued work as one list for a phone, with Approve, Hand back and Stop | — |
@@ -64,6 +65,7 @@ A hash is `#<path>?<query>`. [`route.js`](../public/core/route.js) splits it wit
 | `practice` | [`practice`](../public/views/practice.js) | — |
 | `projects`, `projects/<id>` | [`projects`](../public/views/projects.js) | |
 | `agents`, `agents/new`, `agents/<id>` | [`agents`](../public/views/agents.js) | An agent that is not saved yet stays until the person saves it, undoes it or signs out |
+| `agents/team`, `agents/team/<project>` | [`agent-team`](../public/views/agent-team.js) | A choice is saved at once; **Undo** puts back who stood there |
 | `projects/new`, `projects/<id>/code`, `projects/<id>/tasks` | [`new-project`](../public/views/new-project.js) | What is chosen so far stays in the browser tab, also while the person connects a forge or tracker |
 | `proposed` | [`proposed`](../public/views/proposed.js) | `id` scrolls to that proposal and focuses it |
 | `take-on` | [`take-on`](../public/views/take-on.js) | — |
@@ -246,7 +248,15 @@ Agents ([`core/agent-bench.js`](../public/core/agent-bench.js), [`views/agents.j
 * **It can do** names the steps that take the agent, or says why none does. An agent no step takes is marked in the list.
 * **Saving** a change to anything but the name makes a new version, and work that started with an older version keeps it. A change is kept while the person looks elsewhere, and the list marks the agent **Not saved yet**. When a colleague saved it meanwhile, the save is refused with the text kept.
 
-People put an agent on a step in **Start work**. The status panel of the Work Item then names the agent of each step under **Chosen for the steps**. In the demo the agents, models and skills are examples, and none of them runs.
+**Team** ([`core/agent-team.js`](../public/core/agent-team.js), [`views/agent-team.js`](../public/views/agent-team.js)) says who does each step of a Team's work when nobody chooses for one task.
+
+* **Every project, or one.** A project follows what holds for every project until somebody chooses there, and can leave a step to its Team. Each step says where its agent comes from, and always shows the harness and the model that do it.
+* **Putting an agent on a step.** Drag its card to the step, press the card and then **Put … here**, or choose it in the list of the step. The phone has only the list. An agent a step cannot take stands apart in that list, with the reason when its card was pressed. An agent that stopped fitting its step stays there with the reason, and the step works as the Team has it.
+* **From the next task.** A choice is saved at once and says from when it holds, with **Undo**. Work that started keeps its agents.
+* **Lists.** Tasks of the project's Lists get the same agents. When a List could not follow, the page names it, says why and offers **Give them these agents** to somebody who may.
+* **Warnings.** Build and Review on one model gets a sentence that another model can see what the builder misses. In a project that several harnesses build, nobody stands on the step that changes code.
+
+**Start work** opens with the agents that stand on the steps, and a person can put another on a step for that one task. The status panel of the Work Item then names the agent of each step under **Chosen for the steps**. In the demo the agents, models and skills are examples, and none of them runs.
 
 ### Settings and sign-in
 

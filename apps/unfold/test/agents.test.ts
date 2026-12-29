@@ -7,6 +7,7 @@ import { actionContext, type ActionContext } from '../src/action-records.ts';
 import { AgentStore, type Agent } from '../src/agent-store.ts';
 import { AgentDesk, agentLimits, agentSteps, roleChoice, stepName, unfitFor, type AgentStep } from '../src/agents.ts';
 import { Auth, hashPassword } from '../src/auth.ts';
+import { PlacementStore } from '../src/agent-placements.ts';
 import { demoModels, seedDemoAgents } from '../src/demo-agents.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import { chosenRoles } from '../src/ploeg-role-choices.ts';
@@ -269,8 +270,8 @@ test('the demo shows example agents that its steps can take, and seeds none agai
   const at = '2026-12-29T10:00:00.000Z';
   const database = new DatabaseSync(':memory:');
   try {
-    const agents = new AgentStore(database);
-    seedDemoAgents(agents, at);
+    const agents = new AgentStore(database), placements = new PlacementStore(database);
+    seedDemoAgents(agents, placements, at);
     const made = agents.list('default');
     assert.deepEqual(made.map(({ name }) => name), ['House builder', 'Strong builder', 'Careful reviewer']);
     const steps = ploegDemo.teams.flatMap(agentSteps);
@@ -278,8 +279,9 @@ test('the demo shows example agents that its steps can take, and seeds none agai
     for (const agent of made) assert.ok(steps.some(step => !unfitFor(agent, step)), agent.name);
     const names = demoModels.flatMap(({ names }) => names);
     for (const step of steps) assert.ok(step.models.every(model => names.includes(model)));
+    assert.deepEqual(placements.list('default').map(({ project, role, agent }) => [project, role, made.find(({ id }) => id === agent)?.name]), [['', 'reviewer', 'Careful reviewer']]);
     for (const agent of made) agents.remove(agent.id, at);
-    seedDemoAgents(agents, at);
+    seedDemoAgents(agents, placements, at);
     assert.deepEqual(agents.list('default'), []);
   } finally { database.close(); }
 });

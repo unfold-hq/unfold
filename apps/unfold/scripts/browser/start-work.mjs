@@ -27,7 +27,8 @@ export async function run({ app, page, assert, screenshot }) {
   await sheet.getByText('1 file you added, as evidence and not as instructions').waitFor();
   assert.equal(await sheet.getByLabel('Harness', { exact: true }).locator('option:checked').textContent(), 'The Team’s own: OpenCode');
   await sheet.getByLabel('Harness', { exact: true }).selectOption({ label: 'Claude Code' });
-  assert.match(await sheet.getByLabel('Review').locator('option:checked').textContent(), /^Default: Claude Code with /, 'a step without an agent does not follow the harness of the task');
+  assert.match(await sheet.getByLabel('Review').locator('option').first().textContent(), /^Default: Claude Code with /, 'a step without an agent does not follow the harness of the task');
+  assert.match(await sheet.getByLabel('Review').locator('option:checked').textContent(), /^Careful reviewer: /, 'the agent that stands on a step is not chosen');
   await screenshot('start-work');
 
   await page.keyboard.press('Escape');
@@ -58,7 +59,7 @@ export async function run({ app, page, assert, screenshot }) {
   assert.equal(requests.length, 2);
   assert.equal(requests[0].requestId, requests[1].requestId, 'a retry after a lost answer could start the work twice');
   const { requestId: _request, brief: _brief, projectRevision: _revision, project, ...where } = requests[1];
-  assert.deepEqual(where, { team: 'delivery', target: 'order-service', agent: 'claude-code', title: 'Webhook retries' });
+  assert.deepEqual({ ...where, steps: where.steps.map(({ role, version }) => [role, version]) }, { team: 'delivery', target: 'order-service', agent: 'claude-code', title: 'Webhook retries', steps: [['reviewer', 1]] });
   assert.match(project, /^cp-[0-9a-f]{12}$/, 'the only project there is was not filled in');
   await page.unroute('**/api/ploeg/work-items');
   await page.unroute('**/api/ploeg/work-items/101/context?name=*');

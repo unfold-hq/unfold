@@ -256,6 +256,7 @@
       {"entries": "new-project", "step": "connect.project.choose"},
       {"entries": "projects", "step": "start.without-ticket.project"},
       {"entries": "agents", "step": "connect.team.agents"},
+      {"entries": "agent-team", "step": "connect.team.standing"},
       {"entries": "proposed", "step": "follow-up.proposed.see-proposal"},
       {"entries": "take-on", "step": "follow-up.proposed.see-proposal"},
       {"entries": "runs", "step": "follow.now.needs-you"},
