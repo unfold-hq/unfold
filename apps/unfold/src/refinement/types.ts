@@ -59,6 +59,7 @@ export type StoryCheck = { failed: boolean; changed: { was: string; now: string;
  * screens and the hidden work it delivers, `outdated` that one of those questions got another answer since, `fills` what it does because `usedBy`, a Story that counts on it, a question whose answer asks for it or a step of the prototype, found it in no other, and `workItemId` the Work Item it became.
  * `heldBy` names the question whose answer leaves a Story out of the first version, for as long as nobody decided otherwise, and `leftOutBy` the person who left it out.
  * `lastApproved` is the text a person approved before it was written again, or null for a Story that came out of splitting one, until somebody decides on it.
+ * `previous` is what it said before the model changed it after a remark, until somebody decides on it or changes it by hand.
  */
 export type Story = {
   id: string; epicId: string; title: string; role: string; want: string; soThat: string; value: StoryValue;
@@ -69,11 +70,15 @@ export type Story = {
   heldBy?: string;
   leftOutBy?: string;
   check?: StoryCheck;
+  previous?: StoryBefore;
   state: StoryState; version: number; outdated: boolean; written: boolean; changedBy: string; approvedBy: string; workItemId: string;
 };
 
 /** Two Stories that build the same or contradict each other, with the words of each as they stood in that `version`. `change` names the one that `proposal` is about. */
 export type Clash = { id: string; kind: 'same_work' | 'contradiction'; stories: { id: string; version: number; words: string }[]; because: string; change: string; proposal: string };
+
+/** What a Story said before the model changed it, to look at and to put back, with who had approved that text and the pair of Stories that change settled. */
+export type StoryBefore = Pick<Story, 'title' | 'role' | 'want' | 'soThat' | 'value' | 'kind' | 'worth' | 'clarity' | 'size' | 'acceptance' | 'outOfScope' | 'systems' | 'covers' | 'evidence' | 'assumes' | 'dependsOn' | 'check'> & { approvedBy?: string; clash?: Clash };
 
 /** Where a wish is: worked out and undecided, taken into the scope, or kept for later. */
 export type WishState = 'open' | 'taken' | 'later';

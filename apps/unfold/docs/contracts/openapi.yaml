@@ -2890,6 +2890,29 @@ paths:
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/stories/{storyId}/change:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+      - $ref: '#/components/parameters/RefinementStoryId'
+    delete:
+      tags: [Tasks]
+      operationId: takeBackRefinementChange
+      summary: 'Put a Story back as it was'
+      description: 'Puts back what the Story said before the model changed it after a remark. A text that somebody had approved is approved again, and a pair of Stories that the change had settled stands on the list again.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: 'Put a Story back as it was'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/refinements/{refinementId}/stories/{storyId}/work:
     parameters:
       - $ref: '#/components/parameters/RefinementId'
@@ -13235,6 +13258,7 @@ components:
         fills: { type: array, description: 'What this Story does because no other did: data another Story counts on, work an answer asks for, or a step of the prototype. `usedBy` names that Story, that question or that step.', items: { type: object, required: [what, usedBy], properties: { what: { type: string }, usedBy: { type: string } } } }
         state: { type: string, enum: [proposed, approved, left_out] }
         lastApproved: { type: [object, 'null'], description: 'What a person approved before this Story was written again, or null for one that came out of splitting it. It is gone once somebody decides on the Story, and until then the Story counts in the amount.', required: [title, kind, size, acceptance], properties: { title: { type: string }, kind: { type: string }, size: { type: string }, acceptance: { type: array, items: { type: string } } } }
+        previous: { $ref: '#/components/schemas/RefinementStoryBefore' }
         version: { type: integer }
         outdated: { type: boolean }
         written: { type: boolean }
@@ -13336,6 +13360,30 @@ components:
         createdBy: { type: string }
         updatedAt: { type: string }
         updatedBy: { type: string }
+    RefinementStoryBefore:
+      type: object
+      description: 'What a Story said before the model changed it after a remark, with who had approved that text, and the pair of Stories that change settled as `clash`. It is gone once somebody decides on the Story or changes it by hand.'
+      required: [title, role, want, soThat, value, kind, worth, clarity, size, acceptance, outOfScope, systems, covers, evidence, assumes, dependsOn]
+      properties:
+        title: { type: string }
+        role: { type: string }
+        want: { type: string }
+        soThat: { type: string }
+        value: { type: object }
+        kind: { type: string }
+        worth: { type: string }
+        clarity: { type: string }
+        size: { type: string }
+        acceptance: { type: array, items: { type: string } }
+        outOfScope: { type: array, items: { type: string } }
+        systems: { type: array, items: { type: string } }
+        covers: { type: array, items: { type: string } }
+        evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }
+        assumes: { type: array, items: { type: string } }
+        dependsOn: { type: array, items: { type: string } }
+        check: { type: object }
+        approvedBy: { type: string }
+        clash: { type: object }
     RefinementWish:
       type: object
       description: 'Something the client asked for on top of the scope. Its Stories count for nothing until somebody takes it in.'

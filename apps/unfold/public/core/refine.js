@@ -2,7 +2,7 @@ import { answerChoices, goesBy } from './refine-question.js';
 import { readerChoice, readerFor, readerMissing, tookText } from './refine-compare.js';
 import { ticketButton, ticketFlag } from './refine-tickets.js';
 import { ownIdea, spoken, storyMarkdown, wordsOf } from './refine-text.js';
-import { askedByAnswer, asideOf, calledShort, corePoints, gaps, putBack, quotePlace, shortName, shownByPrototype, standingClashes, titled, unplaced, withoutWork } from './refine-scope.js';
+import { alike, askedByAnswer, asideOf, calledShort, corePoints, gaps, putBack, quotePlace, shortName, shownByPrototype, standingClashes, titled, unplaced, withoutWork } from './refine-scope.js';
 import { escape } from './dom.js';
 import { icon } from './icons.js';
 import { count as number, dateTime, listed, plural } from './format.js';
@@ -219,6 +219,7 @@ const bullets = (title, entries, className = '') => entries.length ? `<div class
 
 /** A sentence as it was and as it is, with only the words that differ struck out and put in. One or two words between two changes go along with them, so that a person reads whole phrases. */
 export function corrected({ was, now }) {
+  if (!was || !now) return was ? `<del>${escape(was)}</del>` : `<ins>${escape(now)}</ins>`;
   const [before, after] = [was, now].map(text => text.split(' '));
   const alike = (a, b) => before[a].replace(/[.,;:!?]+$/, '') === after[b].replace(/[.,;:!?]+$/, '');
   const shared = Array.from({ length: before.length + 1 }, () => Array(after.length + 1).fill(0));
@@ -251,6 +252,30 @@ function checkNote(scope, { open, refinement }) {
   return `${count ? disclosure({ id: 'refine-checked', open: open.has('refine-checked'), summary: `${plural(count, 'sentence')} put right after a check against what was said`, body: `<div ${lang} data-private>${mended.map(story => `<h4>${escape(story.title)}</h4>${correctionList(story.check.changed)}`).join('')}</div>` }) : ''}${failed.length ? callout({ tone: 'attention', title: `${plural(failed.length, 'story was', 'stories were')} not checked against what was said`, body: `<p>The check did not work, so read ${failed.length === 1 ? 'it' : 'them'} next to what the client said yourself.</p><ul class="refine-gaps" ${lang}>${failed.map(story => `<li>${escape(story.title)}</li>`).join('')}</ul>` }) : ''}`;
 }
 
+/** What a change took out of a Story and put in, with the part it stands in. A line that says the same in other words stands there once. `ours` marks a part in our words, not those of the material. */
+export function changedLines({ previous, ...story }) {
+  const of = ({ title, role, want, soThat, acceptance, outOfScope, kind, size }) => [['Title', [title]], ['As', [role]], ['I want', [want]], ['So that', [soThat]], ['Done when', acceptance], ['Not included', outOfScope], ['Kind of work', [kindNames[kind]], true], ['Size beside the others', [sizeNames[size]], true]];
+  const now = of(story);
+  return of(previous).flatMap(([part, before, ours = false], at) => {
+    const after = now[at][1], come = after.filter(text => text && !before.includes(text));
+    const gone = before.filter(text => text && !after.includes(text)).map(was => {
+      const place = come.findIndex(text => after.length === 1 && before.length === 1 || alike(was, text) >= 1 / 3);
+      return { part, ours, was, now: place < 0 ? '' : come.splice(place, 1)[0] };
+    });
+    return [...gone, ...come.map(text => ({ part, ours, was: '', now: text }))];
+  });
+}
+const changeList = (story, language) => `<ul class="refine-corrections" data-private>${changedLines(story).map(line => `<li><p${line.ours ? '' : ` lang="${escape(language)}"`}>${corrected(line)}</p><p class="meta">${line.part}${line.was && line.now ? '' : line.was ? ', gone' : ', new'}</p></li>`).join('')}</ul>`;
+const takeBack = story => button({ label: 'Put it back as it was', size: 'sm', action: 'refine-take-back', data: { id: story.id } });
+
+/** What the model changed after a remark, until a person decides on the Story. */
+function changeNote(scope, { open, refinement, mayEdit }) {
+  const changed = scope.filter(story => story.previous);
+  if (refinement.work || !changed.length) return '';
+  const { language } = refinement;
+  return disclosure({ id: 'refine-changed', open: open.has('refine-changed'), summary: `${plural(changed.length, 'story', 'stories')} changed after a remark`, body: changed.map(story => `<h4 lang="${escape(language)}" data-private>${escape(story.title)}</h4>${changeList(story, language)}${mayEdit ? takeBack(story) : ''}`).join('') });
+}
+
 const clashTitles = { same_work: 'The same work twice', contradiction: 'They contradict each other' };
 /** The pairs of Stories that do not go together, with a way to change one of them or to leave it. */
 function clashNote({ refinement, mayEdit, reads }) {
@@ -278,7 +303,7 @@ function storyBody(story, { refinement, mayEdit, mayStart, open }) {
   const decide = state => ({ id: story.id, state });
   const actions = mayEdit ? `<div class="refine-story-actions">${story.state === 'approved' ? button({ label: 'Take approval off', size: 'sm', action: 'refine-decide', data: decide('proposed') }) : story.state === 'left_out' ? button({ label: 'Bring back', size: 'sm', action: 'refine-decide', data: decide('proposed') }) : button({ label: 'Approve', size: 'sm', variant: 'primary', icon: 'check', action: 'refine-decide', data: decide('approved'), disabled: !ready(story) })}${story.state === 'approved' && mayStart && !story.workItemId ? button({ label: 'Start work', size: 'sm', icon: 'play', action: 'refine-start', data: { id: story.id } }) : ''}${story.workItemId ? button({ label: 'Open the work', size: 'sm', href: `#work/${story.workItemId}` }) : ''}${ticketButton(refinement, story)}${button({ label: 'Edit', size: 'sm', action: 'refine-edit', data: { id: story.id } })}${story.state !== 'left_out' ? button({ label: 'Leave out', size: 'sm', variant: 'ghost', action: 'refine-decide', data: decide('left_out') }) : ''}${idle && (story.outdated || !story.written) ? button({ label: story.outdated ? 'Bring up to date' : 'Write it out', size: 'sm', icon: 'spark', action: 'refine-update', data: { id: story.id } }) : ''}</div>` : '';
   const remark = idle && story.written ? `<form data-form="refine-remark" class="refine-own"><input type="hidden" name="id" value="${story.id}"><label class="sr-only" for="remark-${story.id}">What should be different?</label><textarea id="remark-${story.id}" name="remark" rows="1" maxlength="2000" placeholder="Say what should be different, or ask to split it"></textarea>${button({ label: 'Change it', size: 'sm', type: 'submit', icon: 'spark' })}</form>` : '';
-  return `${sentence(story) ? `<dl class="refine-sentence">${sentence(story)}</dl>` : ''}${ownIdea(story) ? '<p class="meta">Nothing in the material says this. The model added it.</p>' : ''}${story.value.outcome ? `<p class="refine-value">${escape(story.value.outcome)} <span class="meta">${story.value.basis === 'client' ? 'The client said so' : 'Our assumption'}</span></p>` : ''}${bullets('Done when', story.acceptance, 'refine-checks')}${bullets('Not included', story.outOfScope)}${assumes.length ? `<div class="refine-part"><h4>Goes by</h4>${assumes.map(question => disclosure({ id: `goes-${story.id}-${question.id}`, open: open.has(`goes-${story.id}-${question.id}`), plain: true, summary: goesBy(question), body: `<p>${escape(question.ask)}</p>${settledQuestion(question) ? '' : `<p class="meta">Still open, so this goes by our proposal. <a href="#refine/${refinement.id}/questions">Go to the questions</a></p>`}` })).join('')}</div>` : ''}<p class="refine-facts">${[kindNames[story.kind], `${sizeNames[story.size]} beside the others`, clarityNames[story.clarity], story.systems.length ? `Touches ${escape(listed(story.systems))}` : '', story.covers.length ? `From ${escape(listed(story.covers.map(id => names.get(id)).filter(Boolean)))}` : '', before.length ? `After ${escape(listed(before.map(other => other.title)))}` : ''].filter(Boolean).map(fact => `<span>${fact}</span>`).join('')}</p>${story.check?.changed.length ? disclosure({ id: `checked-${story.id}`, open: open.has(`checked-${story.id}`), plain: true, summary: `Put right by the check · ${story.check.changed.length}`, body: `<div data-private>${correctionList(story.check.changed)}</div>` }) : ''}${sources(`source-${story.id}`, story.evidence, open)}${actions}${remark}${story.changedBy ? `<p class="meta">Last changed by ${escape(story.changedBy)}${story.approvedBy ? `, approved by ${escape(story.approvedBy)}` : ''}</p>` : story.approvedBy ? `<p class="meta">Approved by ${escape(story.approvedBy)}</p>` : ''}`;
+  return `${sentence(story) ? `<dl class="refine-sentence">${sentence(story)}</dl>` : ''}${ownIdea(story) ? '<p class="meta">Nothing in the material says this. The model added it.</p>' : ''}${story.value.outcome ? `<p class="refine-value">${escape(story.value.outcome)} <span class="meta">${story.value.basis === 'client' ? 'The client said so' : 'Our assumption'}</span></p>` : ''}${bullets('Done when', story.acceptance, 'refine-checks')}${bullets('Not included', story.outOfScope)}${assumes.length ? `<div class="refine-part"><h4>Goes by</h4>${assumes.map(question => disclosure({ id: `goes-${story.id}-${question.id}`, open: open.has(`goes-${story.id}-${question.id}`), plain: true, summary: goesBy(question), body: `<p>${escape(question.ask)}</p>${settledQuestion(question) ? '' : `<p class="meta">Still open, so this goes by our proposal. <a href="#refine/${refinement.id}/questions">Go to the questions</a></p>`}` })).join('')}</div>` : ''}<p class="refine-facts">${[kindNames[story.kind], `${sizeNames[story.size]} beside the others`, clarityNames[story.clarity], story.systems.length ? `Touches ${escape(listed(story.systems))}` : '', story.covers.length ? `From ${escape(listed(story.covers.map(id => names.get(id)).filter(Boolean)))}` : '', before.length ? `After ${escape(listed(before.map(other => other.title)))}` : ''].filter(Boolean).map(fact => `<span>${fact}</span>`).join('')}</p>${story.previous ? disclosure({ id: `changed-${story.id}`, open: open.has(`changed-${story.id}`), plain: true, summary: `Changed after a remark · ${changedLines(story).length}`, body: `${changeList(story, refinement.language)}${idle ? takeBack(story) : ''}` }) : ''}${story.check?.changed.length ? disclosure({ id: `checked-${story.id}`, open: open.has(`checked-${story.id}`), plain: true, summary: `Put right by the check · ${story.check.changed.length}`, body: `<div data-private>${correctionList(story.check.changed)}</div>` }) : ''}${sources(`source-${story.id}`, story.evidence, open)}${actions}${remark}${story.changedBy ? `<p class="meta">Last changed by ${escape(story.changedBy)}${story.approvedBy ? `, approved by ${escape(story.approvedBy)}` : ''}</p>` : story.approvedBy ? `<p class="meta">Approved by ${escape(story.approvedBy)}</p>` : ''}`;
 }
 
 
@@ -354,7 +379,7 @@ export function storiesPage(shown) {
     const id = `epic-${epic.id}`;
     return `<details class="refine-epic" id="${id}"${epicOpen(model, id) ? ' open' : ''}><summary><span class="refine-epic-name"><h2 id="${id}-title">${escape(epic.title)}</h2>${epic.outcome ? `<span>${escape(epic.outcome)}</span>` : ''}</span><span class="refine-story-flags">${epicFlags(mine, refinement)}</span>${icon('chevron-down')}</summary>${actions ? `<div class="refine-epic-actions">${actions}</div>` : ''}${mine.length ? `<ul class="refine-stories">${mine.map(story => storyItem(story, model)).join('')}</ul>` : '<p class="meta">No stories here yet.</p>'}</details>`;
   }).join('');
-  return `${bar}${tools}${oldNote}${gapNote}${answerNote}${heldNotes}${bareNote}${againNote}${clashNote(model)}${joinNote}${askedNote}${stepNote}${idleNote}${checkNote(scope, model)}<div lang="${escape(refinement.language)}">${bodies}</div>${scope.length && scope.every(story => story.written) ? wishSection(model, story => storyItem(story, toRead(model))) : ''}${mayEdit && !refinement.work ? `<div class="refine-end">${button({ label: 'Add an epic', size: 'sm', icon: 'plus', action: 'refine-epic' })}${approved.length ? '' : button({ label: 'Divide the work again', size: 'sm', variant: 'ghost', action: 'refine-again' })}</div>` : ''}`;
+  return `${bar}${tools}${oldNote}${gapNote}${answerNote}${heldNotes}${bareNote}${againNote}${clashNote(model)}${changeNote(scope, model)}${joinNote}${askedNote}${stepNote}${idleNote}${checkNote(scope, model)}<div lang="${escape(refinement.language)}">${bodies}</div>${scope.length && scope.every(story => story.written) ? wishSection(model, story => storyItem(story, toRead(model))) : ''}${mayEdit && !refinement.work ? `<div class="refine-end">${button({ label: 'Add an epic', size: 'sm', icon: 'plus', action: 'refine-epic' })}${approved.length ? '' : button({ label: 'Divide the work again', size: 'sm', variant: 'ghost', action: 'refine-again' })}</div>` : ''}`;
 }
 
 const formField = (id, label, control) => `<div class="field"><label class="field-label" for="${id}">${label}</label>${control}</div>`;

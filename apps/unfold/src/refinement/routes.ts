@@ -55,6 +55,7 @@ const routes: [RegExp, Partial<Record<string, Handler>>][] = [
   [/^\/api\/refinements\/([^/]+)\/stories$/, { POST: async (desk, { user, body }, [id]) => changed(desk.addStory(user, id, await body()), 201) }],
   [/^\/api\/refinements\/([^/]+)\/stories\/([^/]+)$/, { PATCH: async (desk, { user, body }, [id, story]) => changed(desk.changeStory(user, id, story, await body())) }],
   [/^\/api\/refinements\/([^/]+)\/stories\/([^/]+)\/revise$/, { POST: async (desk, { user, body }, [id, story]) => changed(desk.revise(user, id, story, await body()), 202) }],
+  [/^\/api\/refinements\/([^/]+)\/stories\/([^/]+)\/change$/, { DELETE: (desk, { user }, [id, story]) => changed(desk.putBack(user, id, story)) }],
   [/^\/api\/refinements\/([^/]+)\/stories\/([^/]+)\/work$/, { POST: async (desk, { user, body }, [id, story]) => changed(desk.started(user, id, story, await body())) }],
 ];
 

@@ -506,6 +506,7 @@ const bringUpToDate = ({ dataset: { id } }) => change(post(address(view.id, `/st
 
 function changeClash({ dataset: { id } }) {
   const clash = view.refinement.clashes.find(entry => entry.id === id);
+  view.open.add('refine-changed');
   return change(post(address(view.id, `/stories/${clash.change}/revise`), { remark: clash.proposal, clash: id }));
 }
 
@@ -712,6 +713,7 @@ export default {
     'refine-epic': editEpic,
     'refine-update': bringUpToDate,
     'refine-clash-change': changeClash,
+    'refine-take-back': ({ dataset: { id } }) => change(api(address(view.id, `/stories/${id}/change`), { method: 'DELETE' })),
     'refine-clash-leave': ({ dataset: { id } }) => change(api(address(view.id, `/clashes/${id}`), { method: 'DELETE' })),
     'refine-refresh': () => change(post(address(view.id, '/refresh'))),
     'refine-start': startStory,

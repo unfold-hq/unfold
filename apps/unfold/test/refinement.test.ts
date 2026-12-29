@@ -15,7 +15,7 @@ import { RefinementStore } from '../src/refinement/store.ts';
 import { sheetOf } from '../src/refinement/sheet.ts';
 import type { Refinement, Story, StorySheet } from '../src/refinement/types.ts';
 import type { AppConfig, User } from '../src/types.ts';
-import { corrected, differences, materialPage, packFiles, questionsPage, storiesMarkdown, storiesPage, storyForm, workNote } from '../public/core/refine.js';
+import { changedLines, corrected, differences, materialPage, packFiles, questionsPage, storiesMarkdown, storiesPage, storyForm, workNote } from '../public/core/refine.js';
 import { comparePage, onlyIn } from '../public/core/refine-compare.js';
 import { refinerSettings } from '../src/config.ts';
 import { knownSecrets } from '../src/redaction.ts';
@@ -952,6 +952,51 @@ test('a rewritten Story keeps the points and answers it held, unless a remark to
   assert.deepEqual(holds(await rewritten('stories/st-2/revise', [text('Ledger: hours at night', ['h-1'], ['q-1'])], { remark: 'Everybody may do this' })).at(-1), ['st-2', ['h-1'], ['q-1']], 'a remark can take an answer out');
 });
 
+test('a person sees what the model changed in a Story and can put it back as it was', async t => {
+  const { model, viewer, operator: { call, drop, rested } } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  await call('POST', `/${id}/write`, {});
+  const [was] = (await rested(id)).stories;
+  const text = (title: string, more: object = {}) => ({ title, role: was.role, want: was.want, soThat: was.soThat, value: was.value, kind: 'crud', worth: 'must', clarity: 'clear', size: 'large', acceptance: ['A visit without a technician stands at the top of the list', 'The list has a <filter>'], outOfScope: [], systems: [], evidence: [], covers: [], assumes: [], dependsOn: [], ...more });
+  const changed = async (...stories: object[]) => {
+    model.answers.revision = () => ({ stories });
+    assert.equal((await call('POST', `/${id}/stories/st-1/revise`, { remark: 'Add a filter' })).status, 202);
+    return rested(id);
+  };
+  const page = (refinement: Refinement, mayEdit = true) => storiesPage({ refinement, mayEdit, filter: 'all', reads: true, open: new Set(['st-1']) });
+
+  const after = await changed(text('Visits: list with a filter')), [story] = after.stories;
+  assert.deepEqual([story.title, story.previous?.title, story.previous?.acceptance, story.previous?.clash], ['Visits: list with a filter', was.title, was.acceptance, undefined]);
+  assert.deepEqual(changedLines({ ...story, previous: story.previous! }).map(({ part, was, now }) => [part, was, now]), [
+    ['Title', was.title, 'Visits: list with a filter'],
+    ['Done when', 'A visit without a technician stands at the top', 'A visit without a technician stands at the top of the list'], ['Done when', 'An empty day says so', ''], ['Done when', '', 'The list has a <filter>'],
+    ['Not included', 'Planning by itself', ''], ['Size beside the others', 'Normal', 'Large'],
+  ]);
+  assert.match(page(after), /1 story changed after a remark[^]*at the top <ins>of the list<\/ins>[^]*Done when<[^]*<del>An empty day says so<\/del>[^]*Done when, gone<[^]*<ins>The list has a &lt;filter&gt;<\/ins>[^]*Done when, new<[^]*Put it back as it was[^]*Changed after a remark · 6/);
+  assert.doesNotMatch(page(after, false), /Put it back as it was/);
+
+  assert.equal((await viewer.call('DELETE', `/${id}/stories/st-1/change`)).status, 403);
+  const back = (await call('DELETE', `/${id}/stories/st-1/change`)).body.refinement.stories[0] as Refinement['stories'][number];
+  assert.deepEqual(back, { ...was, version: 3, changedBy: back.changedBy });
+  assert.equal((await call('DELETE', `/${id}/stories/st-1/change`)).status, 404, 'it is as it was');
+
+  const { stories: [approved] } = (await call('POST', `/${id}/decide`, { stories: ['st-1'], state: 'approved' })).body.refinement as Refinement;
+  const [again] = (await changed(text('Visits: list with a filter'))).stories;
+  assert.deepEqual([again.state, again.lastApproved?.title], ['proposed', was.title]);
+  assert.deepEqual((await call('DELETE', `/${id}/stories/st-1/change`)).body.refinement.stories[0], { ...approved, version: approved.version + 2 }, 'somebody had approved this very text');
+
+  const none = async (change: Promise<{ body: { refinement: Refinement } }>) => assert.equal('previous' in (await change).body.refinement.stories[0], false);
+  await changed(text('Visits: list with a filter'));
+  await none(call('PATCH', `/${id}/stories/st-1`, { size: 'small' }));
+  await changed(text('Visits: list with two filters'));
+  await none(call('POST', `/${id}/decide`, { stories: ['st-1'], state: 'approved' }));
+  const split = await changed(text('Visits: list'), text('Visits: filter'));
+  assert.equal(split.stories.some(({ previous }) => previous), false, 'one Story became two, so there is no way back');
+});
+
 test('two Stories that do not go together are shown to a person, who changes one or leaves both', async t => {
   const checker = await modelStandIn();
   t.after(() => checker.close());
@@ -999,6 +1044,8 @@ test('two Stories that do not go together are shown to a person, who changes one
   const same = await rested(id);
   assert.match(same.failure!.message, /^The model left “Visits: list with a filter” as it was\./);
   assert.deepEqual([same.stories[1].version, same.clashes!.map(({ id }) => id)], [2, ['x-3']], 'nothing changed, so nothing is settled');
+  const back = (await call('DELETE', `/${id}/stories/st-2/change`)).body.refinement as Refinement;
+  assert.deepEqual([back.stories[1].title, back.clashes!.map(({ id }) => id)], [refinement.stories[1].title, ['x-3', 'x-1']], 'the pair that the change had settled is back too');
   const { stories } = (await call('PATCH', `/${id}/stories/st-2`, { acceptance: ['Without a visit the day says so'] })).body.refinement as Refinement;
   assert.doesNotMatch(page({ stories, clashes: settled.clashes }), /go together/, 'gone once its words are');
 

@@ -14,7 +14,7 @@ import { blankStory, Refiner, alreadyAsks, together, withPutBack, withSentence, 
 import { sheetOf, unsettled } from './sheet.ts';
 import type { RefinementStore } from './store.ts';
 import { sizeOf, tookBefore, type TimedKind } from './times.ts';
-import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Clash, type Epic, type Essence, type Evidence, type Fact, type Material, type MaterialOrigin, type MaterialSource, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type SetAside, type Story, type StoryCheck, type StorySheet, type TimedReader, type Wish } from './types.ts';
+import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Clash, type Epic, type Essence, type Evidence, type Fact, type Material, type MaterialOrigin, type MaterialSource, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type SetAside, type Story, type StoryBefore, type StoryCheck, type StorySheet, type TimedReader, type Wish } from './types.ts';
 
 /** Who reaches and edits which Tenant's Refinements, and what a Client Project says that every question to the model starts with. `projectText` gives that text for work that goes on after a restart, when nobody asks. */
 export type RefinementReach = { reachedTenants(user: User): string[]; mayEdit(user: User, tenant: string): boolean; project(user: User, id: string): { tenant: string; name: string; text: string }; projectText(id: string): string };
@@ -66,6 +66,9 @@ const fields: { [Key in keyof StoryBody]?: (value: unknown, story: Story, refine
   dependsOn: (value, story, refinement) => lines(value, 'Stories that come first', 20).filter(id => id !== story.id && refinement.stories.some(other => other.id === id)),
 };
 
+/** What a Story says, to put back later. */
+const textOf = ({ title, role, want, soThat, value, kind, worth, clarity, size, acceptance, outOfScope, systems, covers, evidence, assumes, dependsOn, check }: Story): StoryBefore => ({ title, role, want, soThat, value, kind, worth, clarity, size, acceptance, outOfScope, systems, covers, evidence, assumes, dependsOn, ...(check ? { check } : {}) });
+const withoutPrevious = ({ previous: _, ...story }: Story): Story => story;
 /** Whether a Story still does the work that another one does too, after a change that should have taken it out. */
 const stillDoes = ({ kind, stories }: Clash, { id, want, acceptance }: Story) => kind === 'same_work' && stories.some(said => said.id === id && [want, ...acceptance].includes(said.words));
 const answersChanged = (story: Story) => `The answers to ${story.assumes.join(', ')} changed since this was written. Bring the Story in line with the answers as they are now.`;
@@ -225,8 +228,8 @@ function withQuestions(refinement: Refinement, asked: ReadonlyMap<string, Omit<Q
   return { ...refinement, questions, stories };
 }
 
-const withCheck = (story: Story, check: string): Story => story.acceptance.includes(check) ? story : { ...story, acceptance: [...story.acceptance, check], version: story.version + 1 };
-const withoutCheck = (story: Story, check: string): Story => story.acceptance.includes(check) ? { ...story, acceptance: story.acceptance.filter(entry => entry !== check), version: story.version + 1 } : story;
+const withCheck = (story: Story, check: string): Story => story.acceptance.includes(check) ? story : { ...withoutPrevious(story), acceptance: [...story.acceptance, check], version: story.version + 1 };
+const withoutCheck = (story: Story, check: string): Story => story.acceptance.includes(check) ? { ...withoutPrevious(story), acceptance: story.acceptance.filter(entry => entry !== check), version: story.version + 1 } : story;
 const changedBy = (stories: Story[], changes: Wish['changes'], change: (story: Story, check: string) => Story): Story[] => stories.map(story => changes.filter(entry => entry.storyId === story.id).reduce((next, { check }) => change(next, check), story));
 /** The essence without what the answer to a question put back in the first version, or any answer. */
 const withoutPutBack = (essence: Refinement['essence'], questionId = ''): Refinement['essence'] => essence && { ...essence, setAside: essence.setAside.map((entry): SetAside => { const { keptBy, ...rest } = entry; return keptBy && (!questionId || keptBy === questionId) ? { ...rest, keep: false } : entry; }) };
@@ -242,7 +245,7 @@ function approvedBefore(story: Story): Pick<Story, 'lastApproved'> {
   const { title, kind, size, acceptance } = story;
   return story.state === 'approved' ? { lastApproved: { title, kind, size, acceptance } } : {};
 }
-const undecided = ({ lastApproved: _, heldBy: __, leftOutBy: ___, ...story }: Story): Story => ({ ...story, outdated: story.outdated && story.written });
+const undecided = ({ lastApproved: _, heldBy: __, leftOutBy: ___, previous: ____, ...story }: Story): Story => ({ ...story, outdated: story.outdated && story.written });
 
 /** The Refinement with every place found in these files as `change` makes it, wherever it stands. */
 function withEvidence(refinement: Refinement, paths: ReadonlySet<string>, change: (place: Evidence) => Evidence): Refinement {
@@ -756,7 +759,7 @@ export class RefinementDesk {
     const epicId = input.epicId === undefined ? story.epicId : this.epicOf(refinement, input.epicId).id;
     const next = { ...story, ...changes, epicId };
     if (JSON.stringify(next) === JSON.stringify(story)) return story;
-    return { ...next, version: story.version + 1, written: true, outdated: false, changedBy: by, state: story.state === 'approved' ? 'proposed' : story.state, approvedBy: '', ...approvedBefore(story) };
+    return { ...withoutPrevious(next), version: story.version + 1, written: true, outdated: false, changedBy: by, state: story.state === 'approved' ? 'proposed' : story.state, approvedBy: '', ...approvedBefore(story) };
   }
 
   /** Changes what a Story says. An approved Story has to be approved again. `version` is the one the person read, so nobody overwrites a colleague unseen. */
@@ -855,18 +858,29 @@ export class RefinementDesk {
     });
   }
 
-  /** Stores what the model wrote for a Story. `asked` says that a person wanted a change, and `settles` names the pair of Stories it was for. */
+  /** Puts back what a Story said before the model changed it, with the approval of that text and the pair of Stories which the change had settled. */
+  putBack(user: User, id: string, storyId: string): Refinement {
+    const refinement = this.editable(user, id);
+    const { previous, lastApproved, ...story } = this.storyOf(refinement, storyId);
+    if (!previous) throw new TaskError(404, 'refinement_entry_not_found', 'There is nothing to put back.');
+    const { clash, approvedBy, ...text } = previous;
+    const before: Story = { ...story, ...text, ...(approvedBy ? { state: 'approved', approvedBy } : lastApproved === undefined ? {} : { lastApproved }), version: story.version + 1, changedBy: user.name };
+    return this.saved({ ...refinement, stories: withoutCircles(refinement.stories.map(entry => entry.id === storyId ? before : entry)), ...(clash ? { clashes: [...refinement.clashes ?? [], clash] } : {}) }, user.name);
+  }
+
+  /** Stores what the model wrote for a Story. `asked` says that a person wanted a change: what the Story said is kept then, unless it became more than one or went by old answers. `settles` names the pair of Stories it was for. */
   private rewrite(id: string, story: Story, bodies: StoryBody[], by: string, { settles = '', asked = false } = {}): void {
-    const [body, ...others] = withWhatItHeld(story, bodies);
+    const [body, ...others] = withWhatItHeld(story, bodies), kept = asked && story.written && !story.outdated && !others.length;
     if (asked && !others.length && sameAsBefore(story, body)) throw new ModelError('bad_reply', `The model left “${story.title}” as it was. Say in your own words what should be different, or change the story yourself.`);
     this.update(id, now => {
       const place = now.stories.findIndex(entry => entry.id === story.id);
       if (place < 0 || now.stories[place].version !== story.version) throw new ModelError('story_changed', 'Somebody changed this Story while the model was at it, so its version was left out.');
-      const { check: _, ...before } = now.stories[place];
-      const changed: Story = { ...before, ...body, version: story.version + 1, written: true, outdated: false, state: story.state === 'left_out' ? 'left_out' : 'proposed', approvedBy: '', changedBy: by, ...approvedBefore(now.stories[place]) };
+      const { check: _, previous: __, ...before } = now.stories[place];
+      const settled = now.clashes?.find(clash => clash.id === settles && !stillDoes(clash, { ...before, ...body }));
+      const changed: Story = { ...before, ...body, ...(kept ? { previous: { ...textOf(now.stories[place]), ...(story.state === 'approved' ? { approvedBy: story.approvedBy } : {}), ...(settled ? { clash: settled } : {}) } } : {}), version: story.version + 1, written: true, outdated: false, state: story.state === 'left_out' ? 'left_out' : 'proposed', approvedBy: '', changedBy: by, ...approvedBefore(now.stories[place]) };
       const added: Story[] = [];
       for (const other of others) added.push({ ...blankStory(nextId('st', [...storyIds(now), ...added]), story.epicId), written: true, ...other, changedBy: by, ...(inAmount(story) ? { lastApproved: null } : {}) });
-      return { ...now, stories: withoutCircles(now.stories.toSpliced(place, 1, changed, ...added)), ...(settles && now.clashes ? { clashes: now.clashes.filter(clash => clash.id !== settles || stillDoes(clash, changed)) } : {}) };
+      return { ...now, stories: withoutCircles(now.stories.toSpliced(place, 1, changed, ...added)), ...(settled ? { clashes: now.clashes!.filter(clash => clash !== settled) } : {}) };
     });
   }
 
