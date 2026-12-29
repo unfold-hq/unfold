@@ -43,6 +43,11 @@ test('an agent that never did a step is not put there for its harness and model,
   assert.deepEqual(who(filled('safe', { from: results([did(house, 'builder', 9, 8, 9, 0.2)], [pair]), able: [twin, edited] })), { builder: 'House' }, 'a new version goes by its harness and model until it did enough itself');
 });
 
+test('a step nothing judges is not filled for the fewest mistakes, and is for the fastest', () => {
+  const from = results([did(house, 'builder', 9, null, 9, 0.2), did(strong, 'builder', 9, null, 4, 0.9)]);
+  assert.deepEqual(['safe', 'fair', 'fast', 'cheap'].map(goal => who(filled(goal, { from })).builder), [undefined, undefined, 'Strong', 'House']);
+});
+
 test('only what changes is saved, and a project follows what holds for every project', () => {
   const seats = [seat(build, { own: strong.id, agent: strong }), seat(review)];
   assert.deepEqual(placesOf(filled('safe', { seats }).chosen), [{ role: 'reviewer', agent: careful.id }]);

@@ -531,10 +531,11 @@ test('a model name drops its gateway path and provider prefix, so one model read
   assert.match(html, /<span class="runs-models"><span class="runs-model-name" title="fireworks_ai\/accounts\/fireworks\/models\/glm-5p3-flash, fireworks-glm-5p3-flash">glm-5p3-flash<\/span><span class="runs-model-name" title="anthropic\/claude-haiku-5-5">Claude Haiku 5\.5<\/span><\/span>/, 'two spellings of one model show once, every full name in the title');
 });
 
-test('a Run says its agent and its machine on lines of their own, and a person’s own Claude Code goes by that name', () => {
+test('a Run says its agent, its harness and its machine on lines of their own, and a person’s own Claude Code goes by that name', () => {
   const row = extra => runsMarkup({ runs: [run(extra)], filter: {}, demo: false }, [], helpers, now);
   assert.match(row({ harness: 'claude-environment', configuredModel: 'local' }), /runs-model-name">Claude<\/span><\/span><span class="meta">Claude Code<\/span><span class="meta">Anthropic<\/span>/);
   assert.match(row({ harness: 'acp', harnessProfile: 'opencode', harnessVersion: '1.19.6' }), /<span class="meta">OpenCode 1\.19\.6<\/span>/);
+  assert.match(row({ harness: 'acp', harnessProfile: 'opencode', agent: { id: 'ag-000000000001', version: 3, name: 'House <b>builder' } }), /<span class="meta">House &#60;b&#62;builder<\/span><span class="meta">OpenCode<\/span>/);
 });
 
 test('token counts read short with a decimal comma and the exact count in the title', () => {

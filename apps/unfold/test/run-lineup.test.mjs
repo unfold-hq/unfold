@@ -50,7 +50,7 @@ test('a refused call without tokens names no model that answered', () => {
 test('Runs with the same agent, model and machine share a card and the working one comes first', () => {
   setKnownModels(fixtureModels);
   const found = lineups(live('mixedAgents').runs);
-  assert.deepEqual(found.map(each => [each.agent.name, each.model.name, each.working]), [['OpenHands', 'Qwen4 35B', true], ['OpenCode', 'Claude Sonnet 5.6', false]]);
+  assert.deepEqual(found.map(each => [each.harness.name, each.model.name, each.working]), [['OpenHands', 'Qwen4 35B', true], ['OpenCode', 'Claude Sonnet 5.6', false]]);
   assert.equal(found[0].roles[0].runs, 2);
 });
 
@@ -62,6 +62,17 @@ test('two combinations also say what each used, so they compare', () => {
   assert.match(shown, /Claude Sonnet 5\.6 .*Anthropic Outside your organisation Reviewer/);
   assert.match(shown, /2 runs in total/);
   assert.equal(shown.match(/tokens/g).length, 2);
+});
+
+test('the agent people made is named above its harness, and two agents with the same harness and model stay apart', () => {
+  setKnownModels(fixtureModels);
+  const made = (id, name) => ({ ...openhands, agent: { id: `ag-00000000000${id}`, version: 2, name } }), input = scenarios.mixedAgents.input();
+  const shown = runLineup(liveModel({ ...input, detail: { ...input.detail, runs: input.detail.runs.map(run => ({ ...run, ...(run.role === 'reviewer' ? made(1, 'Careful <b>reviewer') : made(2, 'House builder')) })) } }));
+  assert.equal(shown.match(/class="rl-card/g).length, 2);
+  assert.match(shown, /<h3 class="rl-made"><a href="#agents\/ag-000000000001">Careful &lt;b&gt;reviewer<\/a><\/h3>/);
+  assert.match(text(shown), /House builder .*Harness OpenHands Version 1\.36\.0 .*Model Qwen4 35B/);
+  assert.equal(profileWords(made(2, 'House builder')), 'House builder · OpenHands · Qwen4 35B · DGX Spark');
+  assert.doesNotMatch(runLineup(live('review', openhands)), /rl-made/);
 });
 
 test('one combination leaves the cost to the page and a finished task looks back', () => {

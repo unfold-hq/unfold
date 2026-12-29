@@ -15,9 +15,11 @@ function stop(kind, { mark, about, name, note }) {
   return `<li class="${cx('rl-stop', `is-${kind}`)}"><span class="rl-mark" aria-hidden="true">${mark}</span><span class="rl-words"><span class="rl-about">${escape(about)}</span><strong class="rl-name">${escape(name)}</strong>${note ? `<span class="rl-note">${escape(note)}</span>` : ''}</span></li>`;
 }
 
-function agentStop(agent) {
-  if (!agent) return stop('unknown', { mark: icon('bot'), about: 'Agent', name: 'Not reported', note: '' });
-  return stop('agent', { mark: escape(initials(agent.name)), about: 'Agent', name: agent.name, note: agent.version ? `Version ${agent.version}` : '' });
+const madeName = made => made ? `<h3 class="rl-made"><a href="#agents/${escape(made.id)}">${escape(made.name)}</a></h3>` : '';
+
+function harnessStop(harness) {
+  if (!harness) return stop('unknown', { mark: icon('bot'), about: 'Harness', name: 'Not reported', note: '' });
+  return stop('harness', { mark: escape(initials(harness.name)), about: 'Harness', name: harness.name, note: harness.version ? `Version ${harness.version}` : '' });
 }
 
 function modelNote(model) {
@@ -51,13 +53,14 @@ function compared(lineup) {
 }
 
 function card(lineup, { now, several }) {
-  return `<li class="${cx('rl-card', lineup.working ? 'is-live' : '')}"><ol class="rl-chain" aria-label="Agent, model and machine">${agentStop(lineup.agent)}${modelStop(lineup.model)}${machineStop(lineup.model)}</ol><div class="rl-foot"><ul class="rl-roles" aria-label="What it did">${lineup.roles.map(role => roleItem(role, now)).join('')}</ul>${several ? compared(lineup) : ''}</div></li>`;
+  return `<li class="${cx('rl-card', lineup.working ? 'is-live' : '')}">${madeName(lineup.made)}<ol class="rl-chain" aria-label="Harness, model and machine">${harnessStop(lineup.harness)}${modelStop(lineup.model)}${machineStop(lineup.model)}</ol><div class="rl-foot"><ul class="rl-roles" aria-label="What it did">${lineup.roles.map(role => roleItem(role, now)).join('')}</ul>${several ? compared(lineup) : ''}</div></li>`;
 }
 
 /**
- * Who works on a Work Item: the agent, the model it thinks with and the machine that model runs on, as three stops on
- * one line, with the Roles that worked this way under it. Runs with the same three share a card; with more than one
- * card, each also says what it used, so they compare. '' while no Run started or Ploeg reported none of the three.
+ * Who works on a Work Item: the harness, the model it thinks with and the machine that model runs on, as three stops on
+ * one line, under the name of the agent when people made one, with the Roles that worked this way under it. Runs with
+ * the same agent and the same three share a card; with more than one
+ * card, each also says what it used, so they compare. '' while no Run started or Ploeg reported none of it.
  * @param {object} live A `liveModel` result.
  * @param {{ demo?: boolean }} [options]
  * @returns {string}

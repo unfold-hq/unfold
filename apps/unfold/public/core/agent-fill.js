@@ -10,8 +10,8 @@ const byCost = (a, b) => a.costUsd - b.costUsd || byRate(a, b);
 
 /** What can matter most when Unfold puts agents on the steps: what it needs to know of a result, and which result it takes. */
 export const goals = {
-  safe: { name: 'Fewest mistakes', needs: () => true, best: scores => scores.toSorted(byRate) },
-  fair: { name: 'Good for its price', needs: ({ costUsd }) => known(costUsd), best: scores => [...scores.filter(score => rate(score) >= goodEnough).sort(byCost), ...scores.toSorted(byRate)] },
+  safe: { name: 'Fewest mistakes', needs: ({ right }) => known(right), best: scores => scores.toSorted(byRate) },
+  fair: { name: 'Good for its price', needs: ({ right, costUsd }) => known(right) && known(costUsd), best: scores => [...scores.filter(score => rate(score) >= goodEnough).sort(byCost), ...scores.toSorted(byRate)] },
   fast: { name: 'Fastest', needs: ({ seconds }) => known(seconds), best: scores => scores.toSorted((a, b) => a.seconds - b.seconds || byRate(a, b)) },
   cheap: { name: 'Cheapest', needs: ({ costUsd }) => known(costUsd), best: scores => scores.toSorted(byCost) },
 };

@@ -46,7 +46,7 @@ const exampleResults: [role: string, harness: string, model: string, right: numb
 
 /** Example results for the demo's own agents and for the pairs they are made of. The demo calls no model, so no result has a cost. */
 export function demoResults(agents: Agent[]): Pick<AgentResults, 'agents' | 'pairs'> {
-  const pairs = exampleResults.map(([role, harness, model, right, tasks, minutes]) => ({ harness, model, role, tasks, right, waiting: 0, seconds: minutes * 60, costUsd: null }));
+  const pairs = exampleResults.map(([role, harness, model, right, tasks, minutes]) => ({ harness, model, role, tasks, right, waiting: 0, unjudged: 0, seconds: minutes * 60, costUsd: null }));
   const own = agents.filter(({ createdBy }) => createdBy === author).flatMap(({ id, name }) => {
     const example = examples.find(entry => entry.name === name);
     return pairs.filter(pair => pair.harness === example?.harness && pair.model === example.model).map(({ harness, model, ...score }) => ({ agent: id, version: 1, ...score }));

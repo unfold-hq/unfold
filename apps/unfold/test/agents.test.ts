@@ -10,7 +10,7 @@ import { Auth, hashPassword } from '../src/auth.ts';
 import { PlacementStore } from '../src/agent-placements.ts';
 import { demoModels, seedDemoAgents } from '../src/demo-agents.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
-import { chosenRoles } from '../src/ploeg-role-choices.ts';
+import { chosenRoles, runMadeAgent } from '../src/ploeg-role-choices.ts';
 import type { Membership } from '../src/tenancy.ts';
 import type { AppConfig, User } from '../src/types.ts';
 import { application, login, request } from './api-support.ts';
@@ -292,4 +292,6 @@ test('a Work Item says what people chose for its steps, and reads nothing it doe
     { role: 'reviewer', harness: null, model: null, agent: { ref: 'somebody-else', name: 'Other' } }, { harness: 'openhands' }, 'builder',
   ]), { roles: [{ role: 'builder', harness: 'claude-code', model: 'glm', agent: { id: 'ag-0123456789ab', version: 3, name: 'House builder' } }, { role: 'reviewer', harness: null, model: null, agent: null }] });
   assert.deepEqual([chosenRoles([]), chosenRoles(undefined), chosenRoles('builder')], [{}, {}, {}]);
+  assert.deepEqual(runMadeAgent({ ref: 'ag-000000000001@3', name: 'Careful reviewer' }), { agent: { id: 'ag-000000000001', version: 3, name: 'Careful reviewer' } });
+  assert.deepEqual([null, undefined, { ref: 'somebody-else', name: 'x' }, { ref: 'ag-000000000001@3', name: '' }].map(runMadeAgent), [{}, {}, {}, {}], 'a Run without an agent of Unfold names none');
 });

@@ -36,7 +36,7 @@ import { workActionsMarkup } from './action-log.js';
 import { defaultLogView, logViewerMarkup, podLabels } from './run-log-view.js';
 import { consoleMarkup, consoleSections } from './console-view.js';
 import { healthMeta } from './core/run-health.js';
-import { agentWords, modelLabel, runProfile } from './core/run-profile.js';
+import { harnessWords, modelLabel, runProfile } from './core/run-profile.js';
 import { tripwireScoreMeta } from './core/tripwire.js';
 import { checkLabel, isProgressCheck } from './core/checks.js';
 import { answeredNotResumed, earlierAnswers, resumeOffer, takesNotes, waitingQuestion, waitingQuestions } from './core/blackboard.js';
@@ -1360,10 +1360,11 @@ function runBody(run, { demo, now, live, attempts, grafanaUrl, logs, transcripts
   const links = runLinks(run);
   if (links) parts.push(links);
   const tokens = run.usage && (amount(run.usage.inputTokens) || amount(run.usage.outputTokens)) ? `${escape(formatCount(run.usage.inputTokens))} in · ${escape(formatCount(run.usage.outputTokens))} out` : null;
-  const agent = agentWords(run);
-  const used = runProfile(run).model;
+  const harness = harnessWords(run);
+  const { made, model: used } = runProfile(run);
   parts.push(ui.dl([
-    ...(agent ? [['Agent', escape(agent)]] : []),
+    ...(made ? [['Agent', `<a class="work-inline-link" href="#agents/${escape(made.id)}">${escape(made.name)}</a>`]] : []),
+    ...(harness ? [['Harness', escape(harness)]] : []),
     ...(!demo && used ? [['Model', escape([used.name, used.runsOn].filter(Boolean).join(' · '))]] : []),
     ['Started', run.startedAt ? ui.timeAt(run.startedAt) : '<span class="subtle">Not started</span>'],
     ['Finished', run.finishedAt ? ui.timeAt(run.finishedAt) : run.state === 'running' ? 'Still running' : null],

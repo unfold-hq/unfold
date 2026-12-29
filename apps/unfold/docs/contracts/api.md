@@ -854,8 +854,9 @@ Ploeg keeps the agents of a List on its binding, so Unfold changes the bindings 
 `GET /api/agent-results?team=&tenant=&project=` answers `{demo, days, fewest, truncated, namesAgents, agents, pairs}` for the work of one Team in the last `days` (30) days that the person may see: of a whole Tenant, or of the project it was started in. 400 `agent_invalid` for a Team, Tenant or project that is not theirs.
 
 * `agents` holds one entry for each version of an agent on a step, `{agent, version, role, …}`, and `pairs` one for each harness with a model, `{harness, model, role, …}`, whoever chose them.
-* Each entry has `tasks` (judged), `right` (of those, the first time), `waiting` (done, not judged yet), and `seconds` and `costUsd`: the median of what one judged task took on that step, repairs included. `costUsd` is null while no task has a settled cost.
+* Each entry has `tasks` (judged), `right` (of those, the first time), `waiting` (done, not judged yet), `unjudged` (done on a step nobody judges), and `seconds` and `costUsd`: the median of what one judged task took on that step, repairs included. `costUsd` is null while no task has a settled cost.
 * A task is right the first time when the next step that gives a verdict sent nothing back. Nobody comes after the last step, so there it means that nobody asked for changes, pushed or started the work again before the merge. An agent that got stuck or failed was not right. A machine or model gateway that failed, a cancelled or yielded Run and a shadow Run do not count.
+* A step that reads the task before anything is built is judged by nobody, because what follows is about the change. There `tasks` is 0, `unjudged` says how many it did, and `seconds` and `costUsd` are about those.
 * Under `fewest` (5) tasks an entry says too little to compare. `truncated` says that older work was left out, `namesAgents` is false while Ploeg is too old to say which agent did a Run; `agents` is empty then.
 
 #### Agents on the steps of a start

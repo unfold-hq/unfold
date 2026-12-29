@@ -87,7 +87,7 @@ test('the finished Runs of a period are read page by page until a Run started a 
   process.env[token] = 'fixture';
   const listed = Array.from({ length: 900 }, (_, index) => {
     const id = 900 - index;
-    return { ...row(id, index, ['local/qwen3']), configuredModel: 'coding', modelMismatch: id % 100 === 0 };
+    return { ...row(id, index, ['local/qwen3']), configuredModel: 'coding', modelMismatch: id % 100 === 0, agent: id === 900 ? { ref: 'ag-000000000001@3', name: 'House builder' } : null };
   });
   const asked: URLSearchParams[] = [];
   const server = createServer((req, res) => {
@@ -106,6 +106,7 @@ test('the finished Runs of a period are read page by page until a Run started a 
   assert.deepEqual([week.runs.length, week.runs[0]!.id, week.runs.at(-1)!.id, week.truncated], [169, '900', '732', false]);
   assert.deepEqual(week.runs.filter(run => run.insteadOf).map(run => [run.id, run.insteadOf]), [['900', 'coding'], ['800', 'coding']]);
   assert.equal(week.runs.at(-1)!.configuredModel, 'coding');
+  assert.deepEqual([week.runs[0]!.agent, 'agent' in week.runs[1]!], [{ id: 'ag-000000000001', version: 3, name: 'House builder' }, false]);
   assert.deepEqual(asked.map(query => [query.get('state'), query.get('limit')]).at(-1), ['finished', '200']);
   const reads = asked.length;
   const earlier = await ploeg.runsBetween(ada, now - 600 * hour, now - 500 * hour);

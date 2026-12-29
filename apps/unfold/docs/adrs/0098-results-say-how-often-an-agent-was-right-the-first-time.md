@@ -34,6 +34,7 @@ Chosen option: **right first time**, because the steps after an agent already ju
 
 * **What is judged.** For each task, step and agent the first Run counts. Later rounds on the same task are repairs of that Run, so they add to its time and cost and are not judged on their own.
 * **By whom.** By the next step that gives a verdict, whether that is a test or a review. Asking for changes means that the work was not right. Nobody comes after the last step, so there people judge: when somebody asked for changes, pushed or started the work again before the merge, it was not right.
+* **Not judged** is a step that reads the task before anything is built. What the later steps say is about the change, so its agent has time and cost and no figure for right first time.
 * **What cannot be judged yet** waits: work before the next verdict, and a pull request nobody merged. A pull request closed without a merge says nothing about the last step.
 * **What counts against an agent.** Getting stuck and failing. A node, model gateway or lease that failed does not, and neither do cancelled, yielded and shadow Runs.
 * **Time and cost** are what one task typically took on the step, repairs included: the median, so that one long task does not change the picture. A cost that is not settled is left out and is never shown as zero.

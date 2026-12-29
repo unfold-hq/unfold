@@ -61,6 +61,14 @@ test('a step between two others is judged by the step after it, not by an earlie
   assert.deepEqual(['builder', 'tester', 'reviewer'].map(role => counted(pair(facts, role)[0])), [{ tasks: 1, right: 1, waiting: 0 }, { tasks: 1, right: 0, waiting: 0 }, { tasks: 1, right: 1, waiting: 0 }]);
 });
 
+test('a step that reads the task before anything is built is not judged by what is said about the change', () => {
+  const plans = (extra: Partial<FactsRun> = {}) => run('tests', 0, { model: 'qwen', startedAt: minutesAgo(1050), finishedAt: minutesAgo(1045), ...extra });
+  const facts = [task([plans(), builds(1), reviews(2, 'request_changes'), builds(3), reviews(4, 'approve')]), task([plans({ outcome: 'stuck' }), builds(1), reviews(2, 'approve')])];
+  const [tests] = pair(facts, 'tests');
+  assert.deepEqual([counted(tests), tests.unjudged, tests.seconds], [{ tasks: 0, right: 0, waiting: 0 }, 2, 300]);
+  assert.deepEqual([counted(pair(facts, 'builder')[0]), pair(facts, 'builder')[0].unjudged], [{ tasks: 2, right: 1, waiting: 0 }, 0]);
+});
+
 test('an agent that gave up was not right, and a machine that failed says nothing about the agent', () => {
   const [builder] = pair([
     task([builds(0, { outcome: 'stuck' })], { pullRequests: [] }),
@@ -122,7 +130,7 @@ test('results say when Ploeg is too old to name the agent of a Run', async () =>
 });
 
 test('the demo gives its examples and reads no facts', async () => {
-  const examples = { agents: [], pairs: [{ harness: 'openhands', model: 'glm-5.3-flash', role: 'reviewer', tasks: 8, right: 6, waiting: 0, seconds: 300, costUsd: null }] };
+  const examples = { agents: [], pairs: [{ harness: 'openhands', model: 'glm-5.3-flash', role: 'reviewer', tasks: 8, right: 6, waiting: 0, unjudged: 0, seconds: 300, costUsd: null }] };
   const demo = source([], { demo: () => examples, ploeg: { isDemo: true, teams: async () => [{ id: 'delivery' }] as PloegTeam[], factsPage: async () => assert.fail('no facts in the demo') } });
   assert.deepEqual(await ask(demo, 'team=delivery'), { demo: true, days: 30, fewest: 5, truncated: false, namesAgents: true, ...examples });
 });

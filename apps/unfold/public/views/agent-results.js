@@ -3,7 +3,7 @@ import { api } from '../core/api.js';
 import { renderHtml, notify } from '../core/dom.js';
 import { agentPages, placeAfter, placedWords, placeOf, seatsOf } from '../core/agent-team.js';
 import { resultsPage, resultsTitle } from '../core/agent-results.js';
-import { resultsPath } from '../core/agent-scores.js';
+import { readResults, resultsPath } from '../core/agent-scores.js';
 import { shell } from '../shell.js';
 
 const empty = () => ({ answer: null, placed: null, results: null, error: '', place: { tenant: '', project: '', team: '' }, kind: 'agents', look: 'right', step: '', picked: '', said: '', undo: null, busy: false, read: 0 });
@@ -25,7 +25,7 @@ function renderResults() {
 async function loadResults(read) {
   const at = here();
   if (!at?.team) return;
-  const results = await api(resultsPath(at));
+  const results = readResults(await api(resultsPath(at)));
   if (read === view.read) view.results = results;
 }
 
