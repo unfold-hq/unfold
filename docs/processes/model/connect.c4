@@ -223,6 +223,17 @@ model {
         }
       }
 
+      agents = step 'Make agents for the steps' {
+        description '''
+          An agent is a harness and a model, with instructions, skills, tools and limits. Changing one of those makes a new version. Unfold keeps agents, and no screen shows them yet.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/agents.ts#AgentDesk'
+          test 'unfold:apps/unfold/test/agents.test.ts#"a person makes, changes and removes an agent; other settings are a new version and another name is not"'
+        }
+      }
+
       first-task = step 'Hand over the first ticket' {
         description 'The checklist follows the first ticket until it has a pull request, and keeps the time that took.'
         metadata {
@@ -274,6 +285,8 @@ model {
   connect.team.cap -[uses]-> product.unfold
   administrator -[does]-> connect.team.tools
   connect.team.tools -[uses]-> product.ploeg
+  developer -[does]-> connect.team.agents
+  connect.team.agents -[uses]-> product.unfold
   administrator -[does]-> connect.team.first-task
   connect.team.first-task -[uses]-> tracker
 }
@@ -361,6 +374,9 @@ views {
     }
     administrator -> product.ploeg 'Give the Team tools' {
       notes '[[connect.team.tools]]'
+    }
+    developer -> product.unfold 'Make agents for the steps' {
+      notes '[[connect.team.agents]]'
     }
     administrator -> tracker 'Hand over the first ticket' {
       notes '[[connect.team.first-task]]'

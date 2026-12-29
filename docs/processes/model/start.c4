@@ -129,7 +129,7 @@ model {
       }
 
       describe = step 'Describe the work' {
-        description 'Unfold offers only Teams this person may use and repositories that are ready. With several agents ticked, each builds the work in a pull request of its own, and Unfold says how many times that costs.'
+        description 'Unfold offers only Teams this person may use and repositories that are ready. An agent people made can do one step. Several agents can each build the work, and Unfold says how many times that costs.'
         metadata {
           certainty 'observed'
           source ['unfold:apps/unfold/src/start-work.ts#options', 'unfold:apps/unfold/src/start-agents.ts#startAgents']
