@@ -21,6 +21,16 @@ export function unfitFor(agent, step) {
 }
 
 /**
+ * Why an agent cannot be tried on a step next to who does it, as one sentence, or '' when it can. A step that only reads
+ * needs a limit on what it may cost: without one its own agent claims the whole budget, and nobody can work next to it.
+ */
+export function untriedFor(agent, step) {
+  if (!step.trials) return 'This Ploeg cannot try an agent next to another yet.';
+  if (!step.writes && step.maxBudgetUsd === null) return 'The Team has no limit on what this step may cost, so nobody can be tried on it.';
+  return unfitFor(agent, step);
+}
+
+/**
  * The agent of `agents` that goes on when `agent` gets stuck on a step, or null when a person is asked: nobody was
  * chosen, that agent cannot do the step, or Ploeg cannot hand a step over.
  */

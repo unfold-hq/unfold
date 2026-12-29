@@ -4,6 +4,7 @@ import { renderHtml, notify } from '../core/dom.js';
 import { agentPages, fitsSeat, placeAfter, placedWords, placeOf, seatsOf, teamPage, teamTitle } from '../core/agent-team.js';
 import { lineEarlier, lineEarlierWords, lineGoneWords, lineReady, linesOf, lineWith, lineWords } from '../core/agent-lines.js';
 import { fillIn, filledWords, placesOf } from '../core/agent-fill.js';
+import { triedWords } from '../core/agent-trials.js';
 import { readResults, resultsPath } from '../core/agent-scores.js';
 import { dragCards } from '../core/dragging.js';
 import { shell } from '../shell.js';
@@ -75,15 +76,31 @@ async function change(send, done) {
   if (held && document.activeElement === document.body) (document.querySelector('.team [data-action="team-undo"]') ?? document.querySelector('#page-title'))?.focus({ preventScroll: true });
 }
 
-/** Saves who does which steps as one change, with who stood there kept for Undo. */
+/** Saves who does which steps as one change, with who stood there and who was tried there kept for Undo. */
 function save(places, said, { undoable = true } = {}) {
-  const { tenant, project, team } = here(), before = places.map(({ role }) => ({ role, agent: seat(role).own ?? null }));
+  const { tenant, project, team } = here(), before = places.map(({ role }) => { const { own, trial } = seat(role); return { role, agent: own ?? null, ...(trial?.here ? { trial: trial.id } : {}) }; });
   const undo = undoable ? () => save(before, before.length === 1 ? wordsFor(before[0]) : 'The steps are as they were, from the next task.', { undoable: false }) : null;
   return change(() => api('/api/agent-placements', { method: 'PUT', body: JSON.stringify({ tenant: tenant.tenant, project: project?.id ?? '', team, places }) }), { picked: '', said, about: 'steps', undo });
 }
 
 const wordsFor = ({ role, agent }) => { const { project } = here(); return placedWords({ role, project, agent: agent || project && agent === '' ? agentOf(agent) : project ? agentOf(seat(role).above) : null }); };
 const place = (role, agent) => save([{ role, agent }], wordsFor({ role, agent }));
+
+/** Starts, stops or goes on with a trial, and offers the opposite as Undo. */
+function tryOut(role, asked, said, undo = null) {
+  const { tenant, project, team } = here();
+  return change(() => api('/api/agent-placements/trials', { method: 'PUT', body: JSON.stringify({ tenant: tenant.tenant, project: project?.id ?? '', team, role, ...asked }) }), { picked: '', said, about: 'steps', undo });
+}
+
+function startTrial({ dataset: { role } }) {
+  const agent = agentOf(view.picked), { step } = seat(role);
+  return tryOut(role, { agent: agent.id }, triedWords.start(agent, step, here().project), () => tryOut(role, { agent: null }, triedWords.stop(agent)));
+}
+
+function stopTrial({ dataset: { role } }) {
+  const { trial: { id, agent } } = seat(role);
+  return tryOut(role, { agent: null }, triedWords.stop(agent), () => tryOut(role, { trial: id }, triedWords.goOn(agent)));
+}
 
 /** Saves the lines for tickets with a label, with the ones that were there kept for Undo. */
 function saveLines(lines, said, { undoable = true } = {}) {
@@ -158,7 +175,7 @@ export default {
   enter: enterTeam,
   render: () => renderTeam(),
   actions: {
-    'team-pick': pick, 'team-put': ({ dataset }) => place(dataset.role, view.picked), 'team-reset': ({ dataset }) => place(dataset.role, null),
+    'team-pick': pick, 'team-put': ({ dataset }) => place(dataset.role, dataset.agent), 'team-try': startTrial, 'team-trial-stop': stopTrial, 'team-reset': ({ dataset }) => place(dataset.role, null),
     'team-undo': () => view.undo?.(), 'team-reload': loadTeam,
     'team-line-add': addLine, 'team-line-remove': removeLine, 'team-line-earlier': tryEarlier,
     'team-lists': () => change(() => api('/api/agent-placements/lists', { method: 'POST' }), {}),

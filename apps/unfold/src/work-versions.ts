@@ -1,4 +1,4 @@
-import { PloegError, type PloegClient, type PloegDetail, type PloegRun, type PloegState, type RunCardPlay } from './ploeg.ts';
+import { PloegError, type PloegClient, type PloegDetail, type PloegRun, type PloegState, type PloegVersion, type RunCardPlay } from './ploeg.ts';
 import { agentName, runAgentName } from './start-agents.ts';
 import type { User } from './types.ts';
 
@@ -6,10 +6,10 @@ import type { User } from './types.ts';
 export type VersionPullRequest = { url: string; number: number | null; state: string | null; checks: string | null; files: number | null; additions: number | null; deletions: number | null };
 /**
  * One version of a task as people compare it with the others. `agent` made it; `kept` are the Roles that worked with
- * another agent. `costUsd` is null until Ploeg reports a cost, and `settled` says whether time and cost can still grow.
+ * another agent. `onTrial` says that a trial made it, not a person who asked for it. `costUsd` is null until Ploeg reports a cost, and `settled` says whether time and cost can still grow.
  */
 export type WorkVersion = {
-  workItemId: string; agent: string; state: PloegState; closeReason: string | null; kept: { role: string; name: string }[];
+  workItemId: string; agent: string; onTrial: boolean; state: PloegState; closeReason: string | null; kept: { role: string; name: string }[];
   startedAt: string | null; workSeconds: number; rounds: number; runs: number; costUsd: number | null; settled: boolean; pullRequest: VersionPullRequest | null;
 };
 /** Every version of one task, the first one first; `versions` is empty for a task that one agent builds. */
@@ -18,6 +18,8 @@ export type WorkVersions = { versions: WorkVersion[]; unread: number; demo: bool
 type Reads = Pick<PloegClient, 'detail' | 'card'>;
 
 const secondsOf = ({ startedAt, finishedAt }: PloegRun, now: number) => startedAt ? Math.max(0, ((finishedAt ? Date.parse(finishedAt) : now) - Date.parse(startedAt)) / 1000) : 0;
+/** Who did a Run, as people know it: the agent somebody made with its harness, or the harness alone. */
+const madeBy = (run: PloegRun) => run.agent ? `${run.agent.name} (${runAgentName(run) || 'harness not reported'})` : runAgentName(run);
 const distinct = (names: string[]) => [...new Set(names.filter(Boolean))];
 
 function costOf({ shifts, runs }: PloegDetail): number | null {
@@ -33,13 +35,13 @@ function pullRequestOf({ item }: PloegDetail, plays: RunCardPlay[]): VersionPull
   return { url, number: item.pullRequest?.number ?? play?.number ?? null, state: play?.state || null, checks: play?.ci?.state || null, files: play?.changedFiles ?? null, additions: play?.additions ?? null, deletions: play?.deletions ?? null };
 }
 
-function versionOf(detail: PloegDetail, plays: RunCardPlay[], now: number): WorkVersion {
+function versionOf(detail: PloegDetail, plays: RunCardPlay[], onTrial: boolean, now: number): WorkVersion {
   const { item, shifts } = detail;
   const runs = detail.runs.filter(run => run.startedAt);
-  const chosen = item.harness ? agentName(item.harness) : distinct(runs.filter(run => run.writes).map(runAgentName)).join(' with ');
-  const kept = item.harness ? runs.map(run => ({ role: run.role, name: runAgentName(run) })).filter(({ name }) => name && name !== chosen) : [];
+  const chosen = item.harness ? agentName(item.harness) : distinct(runs.filter(run => run.writes).map(madeBy)).join(' with ');
+  const kept = item.harness ? runs.map(run => ({ role: run.role, name: madeBy(run) })).filter(({ name }) => name && name !== chosen) : [];
   return {
-    workItemId: item.id, agent: chosen, state: item.state, closeReason: shifts.toSorted((one, other) => one.openedAt.localeCompare(other.openedAt)).at(-1)?.closeReason || null,
+    workItemId: item.id, agent: chosen, onTrial, state: item.state, closeReason: shifts.toSorted((one, other) => one.openedAt.localeCompare(other.openedAt)).at(-1)?.closeReason || null,
     kept: [...new Map(kept.map(entry => [`${entry.role} ${entry.name}`, entry])).values()],
     startedAt: runs.map(run => run.startedAt!).toSorted()[0] ?? null, workSeconds: Math.round(runs.reduce((total, run) => total + secondsOf(run, now), 0)),
     rounds: new Set(runs.map(run => `${run.shiftId}:${run.round}`)).size, runs: runs.length, costUsd: costOf(detail),
@@ -54,13 +56,13 @@ function versionOf(detail: PloegDetail, plays: RunCardPlay[], now: number): Work
  */
 export async function workVersions(ploeg: Reads, user: User, id: string, fresh = false, now = Date.now()): Promise<WorkVersions> {
   const asked = await ploeg.detail(user, id, fresh);
-  const read = async (workItemId: string): Promise<WorkVersion | null> => {
+  const read = async ({ workItemId, trial }: PloegVersion): Promise<WorkVersion | null> => {
     const [detail, plays] = await Promise.all([
       workItemId === id ? asked : ploeg.detail(user, workItemId, fresh).catch(unless), ploeg.card(user, workItemId, fresh).then(({ card }) => card.plays, () => []),
     ]);
-    return detail && versionOf(detail, plays, now);
+    return detail && versionOf(detail, plays, trial, now);
   };
-  const found = await Promise.all((asked.versions ?? []).map(({ workItemId }) => read(workItemId)));
+  const found = await Promise.all((asked.versions ?? []).map(read));
   const versions = found.filter(version => version !== null);
   return { versions, unread: found.length - versions.length, demo: Boolean(asked.demo), fetchedAt: asked.fetchedAt ?? new Date(now).toISOString() };
 }

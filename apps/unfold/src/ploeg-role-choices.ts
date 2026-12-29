@@ -8,8 +8,10 @@ export type RoleOffer = { id: string; key: string; name: string; contents: strin
 export type RoleFacts = { models?: string[]; model?: string; round?: number | null; writes?: boolean; maxBudgetUsd?: number; skills?: RoleOffer[] | null; tools?: RoleOffer[] | null };
 /** What an agent brings to a Role (Ploeg ADR-0216 and ADR-0218). What it leaves out stays as the Role has it. `agent` is Unfold's own agent; Ploeg gives `ref` back as it got it. */
 export type Brought = { harness?: string; model?: string; agent?: { ref: string; name: string }; instructions?: string; skills?: string[]; tools?: string[]; maxBudgetUsd?: number; maxMinutes?: number };
-/** What a person chose for one Role of a Work Item, and in `whenStuck` who goes on once when that one gets stuck (Ploeg ADR-0222). */
-export type RoleChoice = Brought & { role: string; whenStuck?: Brought };
+/** An agent that does the work of a Role as well, for `tasks` tasks of the Team that Ploeg counts under `ref` (Ploeg ADR-0224). */
+export type TrialChoice = Brought & { ref: string; tasks: number };
+/** What a person chose for one Role of a Work Item, in `whenStuck` who goes on once when that one gets stuck (Ploeg ADR-0222), and in `trial` who is tried next to it. */
+export type RoleChoice = Brought & { role: string; whenStuck?: Brought; trial?: TrialChoice };
 /** What the tasks with one label get instead, for the Roles it names (Ploeg ADR-0223). */
 export type LabelChoice = { label: string; roles: RoleChoice[] };
 /** What the tasks of a List get: `roles` for all of them, and before those the first of `byLabel` whose label a task carries. */
@@ -17,8 +19,8 @@ export type ListChoices = { roles: RoleChoice[]; byLabel: LabelChoice[] };
 
 /** An agent people made in Unfold, with the version and the name it had when the work started. */
 export type MadeAgent = { id: string; version: number; name: string };
-/** What a person chose for one step of a Work Item, as Ploeg gives it back: null where the step kept what it had. `whenStuck` is the agent that goes on when this one gets stuck. */
-export type ChosenRole = { role: string; harness: string | null; model: string | null; agent: MadeAgent | null; whenStuck?: MadeAgent };
+/** What a person chose for one step of a Work Item, as Ploeg gives it back: null where the step kept what it had. `whenStuck` is the agent that goes on when this one gets stuck, `trial` the one that is tried next to it. */
+export type ChosenRole = { role: string; harness: string | null; model: string | null; agent: MadeAgent | null; whenStuck?: MadeAgent; trial?: MadeAgent & { ref: string } };
 
 /** What Ploeg gives back for the tasks with one label. */
 export type ChosenLabel = { label: string; roles: ChosenRole[] };
@@ -71,10 +73,15 @@ function goesOn(value: unknown): Pick<ChosenRole, 'whenStuck'> {
   return whenStuck ? { whenStuck } : {};
 }
 
+function triedAgent(value: unknown): Pick<ChosenRole, 'trial'> {
+  const agent = isRecord(value) ? chosenAgent(value.agent) : null;
+  return agent && isRecord(value) ? { trial: { ...agent, ref: words(value.ref, 64) } } : {};
+}
+
 /** Reads what people chose per step from a Work Item. Nothing is there when nobody chose or when Ploeg is older. */
 export function chosenRoles(value: unknown): { roles?: ChosenRole[] } {
   if (!Array.isArray(value) || !value.length) return {};
-  const roles = value.slice(0, 50).flatMap(entry => isRecord(entry) && typeof entry.role === 'string' && entry.role ? [{ role: words(entry.role, 100), harness: words(entry.harness, 130) || null, model: words(entry.model, 256) || null, agent: chosenAgent(entry.agent), ...goesOn(entry.whenStuck) }] : []);
+  const roles = value.slice(0, 50).flatMap(entry => isRecord(entry) && typeof entry.role === 'string' && entry.role ? [{ role: words(entry.role, 100), harness: words(entry.harness, 130) || null, model: words(entry.model, 256) || null, agent: chosenAgent(entry.agent), ...goesOn(entry.whenStuck), ...triedAgent(entry.trial) }] : []);
   return roles.length ? { roles } : {};
 }
 

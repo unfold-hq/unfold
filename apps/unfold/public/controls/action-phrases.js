@@ -51,6 +51,7 @@ const phrases = [
   ['DELETE', `agents/${id}`, 'removed an agent'],
   ['PUT', 'agent-placements', 'put an agent on a step'],
   ['PUT', 'agent-placements/lines', 'chose agents for work with a label'],
+  ['PUT', 'agent-placements/trials', 'changed which agent is on trial on a step'],
   ['POST', 'agent-placements/lists', 'gave Lists the agents of the steps'],
   ['POST', 'client-projects', 'made a project'],
   ['POST', 'client-projects/setup', 'made a project'],

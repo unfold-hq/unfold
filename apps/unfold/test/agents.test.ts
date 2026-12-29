@@ -24,14 +24,14 @@ const review = { id: 'skl_review', key: 'review', name: 'Code review', contents:
 const php = { id: 'skl_php', key: 'php', name: 'PHP', contents: ['drupal'] };
 const browser = { id: 'mcp_browser', key: 'browser', name: 'Browser', contents: ['open', 'click'] };
 const servedTeam = {
-  id: 'delivery', paused: null, queueDepth: 0, roleChoices: true, handOver: true, maxVersions: 6,
+  id: 'delivery', paused: null, queueDepth: 0, roleChoices: true, handOver: true, trials: true, maxVersions: 6,
   roles: [
     { id: 'reviewer', queueDepth: 0, round: 2, writes: false, maxBudgetUsd: 1, defaultModel: 'claude-opus', models: ['claude-opus', 'qwen3-coder'], harnesses: [harness('claude-code', { default: true }), harness('acp/opencode')], skills: [review], tools: [] },
     { id: 'builder', queueDepth: 0, round: 1, writes: true, maxBudgetUsd: 3, defaultModel: 'qwen3-coder', models: ['qwen3-coder', 'devstral'], harnesses: [harness('openhands', { default: true }), harness('acp/opencode'), harness('acp/pi', { qualification: 'unqualified' })], skills: [php], tools: [browser] },
     { id: 'mover', queueDepth: 0, round: null, writes: null, maxBudgetUsd: null, defaultModel: null, models: null, harnesses: null, skills: [], tools: [] },
   ],
 };
-const step = (fields: Partial<AgentStep> = {}): AgentStep => ({ team: 'delivery', role: 'builder', name: 'Build', round: 1, writes: true, maxBudgetUsd: 3, harness: 'openhands', model: 'qwen3-coder', harnesses: [{ key: 'openhands', name: 'OpenHands' }, { key: 'acp/opencode', name: 'OpenCode' }], models: ['qwen3-coder', 'devstral'], skills: [php], tools: [browser], handOver: true, byLabel: false, ...fields });
+const step = (fields: Partial<AgentStep> = {}): AgentStep => ({ team: 'delivery', role: 'builder', name: 'Build', round: 1, writes: true, maxBudgetUsd: 3, harness: 'openhands', model: 'qwen3-coder', harnesses: [{ key: 'openhands', name: 'OpenHands' }, { key: 'acp/opencode', name: 'OpenCode' }], models: ['qwen3-coder', 'devstral'], skills: [php], tools: [browser], handOver: true, byLabel: false, trials: true, ...fields });
 const agent = (fields: Partial<Agent> = {}): Agent => ({ id: 'ag-0123456789ab', tenant: 'default', name: 'Careful builder', version: 3, whenStuck: '', harness: 'acp/opencode', model: 'devstral', instructions: '', skills: null, tools: null, maxBudgetUsd: null, maxMinutes: null, createdAt: '', createdBy: '', updatedAt: '', updatedBy: '', ...fields });
 const builder = { name: 'Careful builder', harness: 'acp/opencode', model: 'devstral', instructions: 'Write the test first.', skills: [php.id], tools: [], maxBudgetUsd: 1.5, maxMinutes: 45 };
 const repository = (key: string) => ({ key, label: key, forge: 'forgejo', owner: 'example', repo: key, baseBranch: 'main', readiness: 'ready', reason: '', lastForgeEventAt: null, boards: [] });
@@ -257,6 +257,27 @@ test('work starts with the agents that stand on the steps, unless the person cho
   assert.notEqual(before.revision, after.revision, 'who asked before the change has to look again');
   assert.equal((await op('POST', '/api/ploeg/work-items', { ...start, project: project.id, projectRevision: before.revision })).body.error.code, 'project_changed');
   assert.equal((await sent({ project: project.id, projectRevision: after.revision })).roles, undefined);
+});
+
+test('work a person starts from the browser takes the agent on trial along, unless they choose somebody else for the step', async t => {
+  const ploeg = await fakePloeg(t);
+  const app = await application('live', config => ploeg.connect(config, { op: ['delivery'] }));
+  t.after(() => app.close());
+  const op = call(app, await person(app, 'op', 'operator'));
+  const { agent: usual } = (await op('POST', '/api/agents', builder)).body, { agent: fresh } = (await op('POST', '/api/agents', { ...builder, name: 'Fresh builder' })).body;
+  const tryIt = async (agent: string | null) => { assert.equal((await op('PUT', '/api/agent-placements/trials', { team: 'delivery', role: 'builder', agent })).status, 200); };
+  const sent = async (fields: object = {}) => { assert.equal((await op('POST', '/api/ploeg/work-items', { ...start, requestId: `unfold-start-trial-${ploeg.admissions.length}`, ...fields })).status, 201); return ploeg.admissions.at(-1)!.roles?.map((role: Json) => [role.agent?.name, role.trial?.agent.name]); };
+  await tryIt(fresh.id);
+  assert.deepEqual((await op('GET', '/api/ploeg/start-options')).body.trying, { delivery: [{ role: 'builder', agent: fresh.id, tasks: 5 }] });
+  assert.deepEqual(await sent(), [[undefined, 'Fresh builder']], 'next to what the Team has');
+  await op('PUT', '/api/agent-placements', { team: 'delivery', role: 'builder', agent: usual.id });
+  assert.deepEqual(await sent(), [['Careful builder', 'Fresh builder']]);
+  assert.deepEqual(await sent({ steps: [{ role: 'builder', agent: usual.id, version: 1 }] }), [['Careful builder', 'Fresh builder']], 'also when the form names the usual agent');
+  assert.deepEqual(await sent({ steps: [{ role: 'builder', agent: fresh.id, version: 1 }] }), [['Fresh builder', undefined]]);
+  assert.equal(await sent({ steps: [] }), undefined, 'the person leaves the step to the Team this time');
+  assert.equal(await sent({ agent: 'acp/opencode' }), undefined, 'the person names another harness');
+  await tryIt(null);
+  assert.deepEqual(await sent(), [['Careful builder', undefined]]);
 });
 
 test('starting work refuses an agent that is gone, changed, on an unknown step or on one it cannot do', async t => {

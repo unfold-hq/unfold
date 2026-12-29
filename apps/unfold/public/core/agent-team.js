@@ -5,6 +5,7 @@ import { goesOnAfter, stepName, unfitFor } from './agent-steps.js';
 import { standingScore } from './agent-scores.js';
 import { goals } from './agent-fill.js';
 import { linesSection } from './agent-lines.js';
+import { trialOf, trialPart, tryButton } from './agent-trials.js';
 import { agentPair } from './harnesses.js';
 import { sameModel } from './start-steps.js';
 
@@ -29,6 +30,7 @@ export function placeOf({ steps }, { tenants }, place) {
 /**
  * The steps of a Team with who does them in a place: `own` is what was chosen for this place, `above` what holds for
  * every project when this is one project, `agent` who stands there and `why` the reason that agent cannot do the step.
+ * `trial` is the trial next to them, or null.
  */
 export function seatsOf(answer, { tenant, project, team }) {
   const agents = answer.tenants.find(entry => entry.tenant === tenant.tenant)?.agents ?? [];
@@ -36,7 +38,7 @@ export function seatsOf(answer, { tenant, project, team }) {
     const at = scope => tenant.placements.find(entry => entry.project === scope && entry.team === team && entry.role === step.role)?.agent;
     const own = at(project?.id ?? ''), above = project ? at('') : undefined;
     const agent = agents.find(entry => entry.id === (own ?? above)) ?? null, shared = Boolean(project?.shared && step.writes);
-    return { step, own, above, agent, shared, why: agent && !shared ? unfitFor(agent, step) : '', named: id => agents.find(entry => entry.id === id)?.name ?? '' };
+    return { step, own, above, agent, shared, trial: shared ? null : trialOf(tenant, agents, { project, team, role: step.role, own, stands: own ?? above }), why: agent && !shared ? unfitFor(agent, step) : '', named: id => agents.find(entry => entry.id === id)?.name ?? '' };
   });
 }
 
@@ -68,10 +70,11 @@ function choices(seat, agents, project) {
   return `${follow}${team}${able.map(agent => option(agent.id, agent.name, agent.id === own)).join('')}${kept ? `<optgroup label="Cannot do this step">${kept}</optgroup>` : ''}`;
 }
 
-function put({ step, agent }, picked, busy) {
+function put(seat, picked, busy) {
+  const { step, agent } = seat;
   if (!picked || picked.id === agent?.id) return '';
   const why = unfitFor(picked, step);
-  return why ? `<p class="meta">${escape(`${picked.name} cannot do this. ${why}`)}</p>` : button({ label: `Put ${picked.name} here`, size: 'sm', action: 'team-put', data: { role: step.role }, disabled: busy });
+  return why ? `<p class="meta">${escape(`${picked.name} cannot do this. ${why}`)}</p>` : `<div class="team-trial-actions">${button({ label: `Put ${picked.name} here`, size: 'sm', action: 'team-put', data: { role: step.role, agent: picked.id }, disabled: busy })}${tryButton(seat, picked, { action: 'team-try', busy })}</div>`;
 }
 
 function seatCard(seat, { agents, picked, project, mayEdit, busy, results }) {
@@ -81,7 +84,7 @@ function seatCard(seat, { agents, picked, project, mayEdit, busy, results }) {
   const who = mayEdit ? `<label class="sr-only" for="${id}">Who does ${escape(step.name)}</label><select id="${id}" data-team-seat="${escape(step.role)}"${busy ? ' disabled' : ''}>${choices(seat, agents, project)}</select>` : `<strong>${escape(agent?.name ?? teamsOwn)}</strong>`;
   const reset = mayEdit && project && own !== undefined ? button({ label: above ? 'Use what every project has' : 'Use no agent of its own', size: 'sm', variant: 'ghost', action: 'team-reset', data: { role: step.role }, disabled: busy }) : '';
   return `<li class="team-seat"${mayEdit ? ` data-seat="${escape(step.role)}"` : ''}>${head}<div class="team-seat-who">${who}${agentPair(works(seat))}</div>${afterStuck(seat, agents)}${standingScore(results, why ? null : agent, works(seat), step.role)}${
-    why ? `<p class="team-seat-why" role="note">${escape(`${why} Until you choose another agent, the step works as the Team has it.`)}</p>` : ''}${put(seat, mayEdit ? picked : null, busy)}<div class="team-seat-from"><p class="meta">${escape(origin(seat, project))}</p>${reset}</div></li>`;
+    why ? `<p class="team-seat-why" role="note">${escape(`${why} Until you choose another agent, the step works as the Team has it.`)}</p>` : ''}${put(seat, mayEdit ? picked : null, busy)}<div class="team-seat-from"><p class="meta">${escape(origin(seat, project))}</p>${reset}</div>${trialPart(seat, { results, project, mayEdit, busy })}</li>`;
 }
 
 const bankCard = (agent, picked) => `<li><button type="button" class="team-agent" id="team-agent-${escape(agent.id)}" draggable="true" data-action="team-pick" data-id="${escape(agent.id)}" aria-pressed="${agent.id === picked?.id}"><strong class="agent-row-name">${escape(agent.name)}</strong>${agentPair(agent)}</button></li>`;

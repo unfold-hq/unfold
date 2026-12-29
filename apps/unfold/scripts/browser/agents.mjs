@@ -79,6 +79,21 @@ export async function run({ app, page, assert, screenshot }) {
   await page.getByLabel('Fill it in for me').selectOption({ label: 'Cheapest' });
   await said.getByText('Build and Review stay as they are: no agent has 5 judged tasks with a known cost there yet.').waitFor();
 
+  await page.locator('.team-agent', { hasText: 'Strong builder' }).click();
+  await screenshot('agents-team-picked');
+  await seat('implementer').getByRole('button', { name: 'Try it next to Try builder' }).click();
+  await said.getByText('Strong builder is on trial on Build in every project, from the next task.').waitFor();
+  const trial = seat('implementer').locator('.team-trial');
+  await trial.getByText('Strong builder also builds the next 5 tasks. You merge the best one.').waitFor();
+  assert.ok(await noSidewaysScroll(), 'a trial widens the Team page at 1440px');
+  await screenshot('agents-trial');
+  await trial.getByRole('button', { name: 'Stop the trial of Strong builder' }).click();
+  await said.getByText('Strong builder is no longer on trial. Work that started goes on.').waitFor();
+  await trial.waitFor({ state: 'detached' });
+  await said.getByRole('button', { name: 'Undo' }).click();
+  await said.getByText('Strong builder is on trial again, with the tasks it already had.').waitFor();
+  await trial.waitFor();
+
   const line = index => page.locator('.team-line').nth(index), saidOfLines = page.locator('.team-lines .team-said');
   assert.deepEqual([await line(0).getByLabel('Label').inputValue(), await line(0).getByLabel('Build', { exact: true }).locator('option:checked').textContent()], ['payments', 'Strong builder']);
   await page.getByRole('button', { name: 'Add a line' }).click();
@@ -105,6 +120,7 @@ export async function run({ app, page, assert, screenshot }) {
   const square = name => page.locator('button.result').filter({ hasText: name });
   await square('Strong builder, Build').getByText('Best').waitFor();
   await square('Careful reviewer, Review').getByText('In use').waitFor();
+  await square('Strong builder, Build').getByText('On trial').waitFor();
   await page.getByRole('button', { name: 'Time', exact: true }).click();
   await square('Strong builder, Build').getByText('Fastest').waitFor();
   await square('Strong builder, Build').click();
@@ -115,8 +131,10 @@ export async function run({ app, page, assert, screenshot }) {
   await screenshot('agents-results');
   await page.getByRole('button', { name: 'Use it in every project' }).click();
   await square('Strong builder, Build').getByText('In use').waitFor();
+  assert.equal(await square('Strong builder, Build').getByText('On trial').count(), 0, 'an agent that got the step is still on trial there');
   await page.getByRole('button', { name: 'Undo' }).click();
   await square('Strong builder, Build').getByText('In use').waitFor({ state: 'detached' });
+  await square('Strong builder, Build').getByText('On trial').waitFor();
   await page.getByRole('button', { name: 'Harness and model' }).click();
   await square('OpenCode with Claude Sonnet 5.6').click();
   await page.getByText('Nobody tried this here yet.', { exact: true }).waitFor();
@@ -134,6 +152,7 @@ export async function run({ app, page, assert, screenshot }) {
   assert.equal(await sheet.getByLabel('Build').locator('option:checked').textContent(), 'Try builder: OpenHands with Kimi K3', 'a start does not take the agent that stands on the step');
   assert.equal(await sheet.getByLabel('Harness', { exact: true }).count(), 0, 'a step with an agent still asks for a harness');
   await sheet.getByText(/Build and Review use the same model, Kimi K3\./).waitFor();
+  await sheet.getByText('Strong builder is on trial here. Until it had its 5 tasks, it does this step of yours too, as a second version with its own cost.').waitFor();
   await sheet.getByLabel('What should be done?').fill('Round every invoice once.');
   const requests = [];
   await page.route('**/api/ploeg/work-items', async route => {
@@ -151,6 +170,9 @@ export async function run({ app, page, assert, screenshot }) {
   await page.goto(`${origin}/#agents/team`);
   await seat('implementer').getByText('In every project, unless a project has its own').waitFor();
   assert.ok(await noSidewaysScroll(), 'the Team page widens at 390px');
+  await seat('implementer').getByText('7 of 9').waitFor();
+  await trial.scrollIntoViewIfNeeded();
+  await screenshot('agents-trial-phone');
   await line(1).getByRole('button', { name: 'Remove the line for text' }).scrollIntoViewIfNeeded();
   await screenshot('agents-team-phone');
   await page.goto(`${origin}/#agents/results`);
@@ -158,9 +180,18 @@ export async function run({ app, page, assert, screenshot }) {
   await square('Strong builder, Build').click();
   await page.getByText(/^Right first time in 9 of 10 tasks\./).waitFor();
   assert.ok(await noSidewaysScroll(), 'the Results page widens at 390px');
+  assert.equal(await page.getByRole('button', { name: /^Try it next to/ }).count(), 0, 'a second trial is offered on a step that has one');
   const [picked, more] = [await square('Strong builder, Build').boundingBox(), await page.locator('.result-more').boundingBox()];
   assert.ok(picked.y + picked.height <= more.y, 'the panel covers the square it is about');
   await screenshot('agents-results-phone');
+  await square('Strong builder, Review').click();
+  await page.getByRole('button', { name: 'Try it next to Careful reviewer' }).click();
+  await page.getByText('Strong builder is on trial on Review in every project, from the next task.').waitFor();
+  await square('Strong builder, Review').getByText('On trial').waitFor();
+  assert.ok(await noSidewaysScroll(), 'a trial widens the Results page at 390px');
+  await screenshot('agents-results-trial-phone');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByText('Strong builder is no longer on trial. Work that started goes on.').waitFor();
   await page.goto(`${origin}/#agents`);
   await agents.getByRole('link', { name: /Try builder/ }).waitFor();
   assert.ok(await noSidewaysScroll(), 'the list widens at 390px');

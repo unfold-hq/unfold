@@ -3,6 +3,7 @@ import { button, callout, demoNote, emptyState, segmented, skeleton } from './ui
 import { plural } from './format.js';
 import { unfitFor } from './agent-steps.js';
 import { placeBar, placeOf, seatsOf, works } from './agent-team.js';
+import { countOf, trialWords, tryButton } from './agent-trials.js';
 import { agentScore, known, looks, pairScore, scoreWords, tally } from './agent-scores.js';
 import { agentPair, harnessFacts, harnessMark, modelFacts, modelMark } from './harnesses.js';
 
@@ -16,11 +17,11 @@ function scaleOf(scores, look, fewest) {
 const took = (score, look) => ['right', 'time', 'cost'].filter(key => key !== look && (key === 'time' || known(looks[key].size(score)))).map(key => key === 'right' ? tally(score) : looks[key].text(score)).join(', ');
 const bar = (part, look) => `<svg class="result-bar" data-look="${look}" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect width="${Math.round(part * 100)}" height="6"/></svg>`;
 
-function square({ score, before = null, why = '', used, picked, key, label }, { look, scale, fewest }) {
+function square({ score, before = null, why = '', used, tried = null, picked, key, label }, { look, scale, fewest }) {
   if (why && !score.tasks && !before) return `<span class="result is-out"><span class="result-big">Cannot do this</span><span class="result-small">${escape(why)}</span></span>`;
-  const enough = score.tasks >= fewest, tags = [scale.best(score) ? `<span class="result-tag is-best">${looks[look].best}</span>` : '', used ? '<span class="result-tag">In use</span>' : ''].join('');
-  const small = enough ? took(score, look) : score.tasks ? tally(score) : before ? `Version ${before.version}: ${tally(before)}` : score.waiting ? `${plural(score.waiting, 'task')} not judged yet` : 'No numbers yet';
-  const big = enough ? looks[look].text(score) : score.tasks ? 'Too few' : score.waiting || before ? 'Too early' : 'Not tried';
+  const enough = score.tasks >= fewest, tags = [scale.best(score) ? `<span class="result-tag is-best">${looks[look].best}</span>` : '', used ? '<span class="result-tag">In use</span>' : '', tried ? '<span class="result-tag">On trial</span>' : ''].join('');
+  const small = enough ? took(score, look) : score.tasks ? tally(score) : before ? `Version ${before.version}: ${tally(before)}` : score.waiting ? `${plural(score.waiting, 'task')} not judged yet` : tried?.compared ? `${tried.same} of ${tried.compared}` : tried ? `Did ${tried.tasks} of ${tried.most} tasks` : 'No numbers yet';
+  const big = enough ? looks[look].text(score) : score.tasks ? 'Too few' : !score.waiting && !before && tried?.compared ? 'Same verdict' : score.waiting || before || tried ? 'Too early' : 'Not tried';
   return `<button type="button" class="result${enough ? ' has-numbers' : ''}" id="result-${escape(key)}" data-action="result-pick" data-id="${escape(key)}" aria-pressed="${picked}"><span class="sr-only">${escape(label)}: </span>${tags ? `<span class="result-tags">${tags}</span>` : ''}<span class="result-big">${escape(big)}</span>${enough && known(looks[look].size(score)) ? bar(scale.part(score), look) : ''}<span class="result-small">${escape(small)}</span></button>`;
 }
 
@@ -32,7 +33,7 @@ function agentTable({ agents, seats, results, look, picked }) {
   const scales = scored.map(column => scaleOf(column.map(({ score }) => score), look, fewest));
   const rows = agents.map((agent, row) => `<tr><th scope="row"><strong class="agent-row-name">${escape(agent.name)}</strong>${agentPair(agent)}</th>${seats.map((seat, column) => {
     const { step } = seat, key = `${agent.id}.${step.role}`;
-    return cell(step.name, square({ ...scored[column][row], why: unfitFor(agent, step), used: seat.agent?.id === agent.id && !seat.why && !seat.shared, picked: picked === key, key, label: `${agent.name}, ${step.name}` }, { look, scale: scales[column], fewest }));
+    return cell(step.name, square({ ...scored[column][row], why: unfitFor(agent, step), used: seat.agent?.id === agent.id && !seat.why && !seat.shared, tried: seat.trial?.agent.id === agent.id ? { ...countOf(results, seat.trial), most: seat.trial.tasks } : null, picked: picked === key, key, label: `${agent.name}, ${step.name}` }, { look, scale: scales[column], fewest }));
   }).join('')}</tr>`);
   return table('Agents against steps', ['<th scope="col">Agent</th>', ...seats.map(({ step }) => `<th scope="col">${escape(step.name)}</th>`)], rows);
 }
@@ -64,7 +65,9 @@ function agentPanel({ agents, seats, results, picked, project, mayEdit, busy }) 
   if (!seat || !agent) return '';
   const { score, before } = agentScore(results, agent, seat.step.role), used = seat.agent?.id === agent.id && !seat.why, free = mayEdit && !used && !seat.shared && !unfitFor(agent, seat.step);
   const place = project ? `in ${project.name}` : 'in every project';
-  return panel(`${agent.name}, ${seat.step.name}`, `${scoreWords(score, { before, fewest: results.fewest })}${used ? ` It does this step now ${place}.` : ''}`, free ? button({ label: `Use it ${place}`, action: 'result-put', data: { role: seat.step.role, agent: agent.id }, disabled: busy }) : '');
+  const count = seat.trial?.agent.id === agent.id ? countOf(results, seat.trial) : null, judged = score.tasks || score.waiting || before || !count?.tasks ? scoreWords(score, { before, fewest: results.fewest }) : '';
+  const words = [judged, used ? `It does this step now ${place}.` : '', count ? `On trial: ${trialWords(seat.trial, seat.step, count)}` : ''];
+  return panel(`${agent.name}, ${seat.step.name}`, words.filter(Boolean).join(' '), free ? `<div class="result-more-actions">${button({ label: `Use it ${place}`, size: 'sm', action: 'result-put', data: { role: seat.step.role, agent: agent.id }, disabled: busy })}${tryButton(seat, agent, { action: 'result-try', busy })}</div>` : '');
 }
 
 function pairPanel({ agents, seat, results, picked, mayEdit }) {

@@ -99,6 +99,7 @@ Fields are the stored columns in camelCase. A column that holds JSON is parsed i
 | `stored-repositories`, `repository-grants`, `client-projects` | Repositories people added from the screen, with ids that start with `r-`, which Client Project may route work to each, and the Tenant's Client Projects with their goal, brief, repositories, default Team and budget. No credential. |
 | `agents`, `agent-versions` | The agents people of the Tenant made, with every version: harness, model, instructions, skills, tools and limits, and who made and changed each. An agent somebody removed has a `removedAt`. |
 | `agent-placements` | Which agent stands on which step of a Team's work, for every project (an empty `project`) or for one, who put it there and when. |
+| `agent-trials` | Which agents were tried on which step next to who does it, for how many tasks, who started it and when, and when it ended. |
 | `agent-lines` | Which other agents do the tickets with a label, for every project (an empty `project`) or for one, in the order Unfold tries them, who wrote them and when. |
 | `start-permissions` | What each person lets their AI clients start in a Client Project without asking: the Team, repositories, jobs a day, amount for one attempt, last day, the exact text they agreed to and what was started on the last day it was used. |
 | `project-coordination`, `project-messages`, `project-told` | Who switched on the coordinator of a Client Project and until when, every message it passed on with its answer and the words that rests on, and which Work Item was told what. |
