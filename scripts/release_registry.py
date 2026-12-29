@@ -26,7 +26,7 @@ READ_ATTEMPTS = 3
 COMMAND_TIMEOUT = 600
 SHOWN_ATTEMPTS = 10
 SHOWN_INTERVAL = 15
-MANIFEST_NOT_SHOWN = r'^GET \S+ returned HTTP 404'
+READ_NOT_SHOWN = r'^GET \S+ returned HTTP 404'
 PUSHED_MANIFEST_NOT_SHOWN = r'failed to perform "Tag" on destination: sha256:[0-9a-f]{64}: not found'
 SIGNATURE_NOT_SHOWN = r'no signatures found'
 TRANSIENT_STATUS = {429, 500, 502, 503, 504}
@@ -101,7 +101,11 @@ def await_shown(attempt, refusal, label):
 
 
 def published_manifest(registry, repository, reference):
-    return await_shown(lambda: registry.manifest(repository, reference), MANIFEST_NOT_SHOWN, f'{registry.host}/{repository}:{reference}')
+    return await_shown(lambda: registry.manifest(repository, reference), READ_NOT_SHOWN, f'{registry.host}/{repository}:{reference}')
+
+
+def published_blob(registry, repository, reference):
+    return await_shown(lambda: registry.blob(repository, reference), READ_NOT_SHOWN, f'{reference} of {registry.host}/{repository}')
 
 
 class Registry:
