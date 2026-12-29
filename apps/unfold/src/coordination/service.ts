@@ -6,6 +6,8 @@ import type { Answerer, Source } from './answerer.ts';
 import type { Coordination, CoordinationStore, Message } from './store.ts';
 import { addressed, asked, fromCoordinator, introduction, news, replied, settledAnswer, told, type Colleague, type Shared } from './words.ts';
 
+/** The Epic a Work Item belongs to, by the id its tracker gave it. */
+export type Epic = { id: string; title: string };
 export type CoordinatorPloeg = Pick<PloegClient, 'detail' | 'note' | 'answerQuestion' | 'requeue'>;
 export type CoordinatorOptions = {
   demo: boolean;
@@ -16,6 +18,8 @@ export type CoordinatorOptions = {
   project: (user: User, id: string) => ClientProject | undefined;
   /** The Work Items of a project as far as the account sees them, newest first. */
   work: (user: User, project: ClientProject) => Promise<string[]>;
+  /** The Epic of a Work Item, or null when it has none or Ploeg does not say. */
+  epic?: (user: User, workItemId: string) => Promise<Epic | null>;
   /** What people approved for the project before work started. */
   approved: (project: ClientProject) => Source[];
   answerer?: Pick<Answerer, 'find'>;
@@ -25,13 +29,19 @@ export type CoordinatorOptions = {
 };
 
 /** How often projects are looked at, how much of one is read, and when the coordinator leaves it to a person. */
-export const coordinatorLimits = Object.freeze({ intervalMs: 20_000, tasks: 40, answersPerTask: 2, messagesPerTask: 6, tries: 3 });
+export const coordinatorLimits = Object.freeze({ intervalMs: 20_000, tasks: 40, answersPerTask: 2, messagesPerTask: 12, tries: 3, epicMs: 600_000 });
 
 const working: ReadonlySet<string> = new Set(['ingested', 'queued', 'leased', 'active']);
 const over: ReadonlySet<string> = new Set(['done', 'withdrawn']);
 const doing: Record<string, string> = { ingested: 'has not started', queued: 'has not started', leased: 'is being worked on', needs_human: 'waits for a person', awaiting_review: 'is ready and waits for review', stale: 'has stopped', done: 'is done' };
 const byPeople: ReadonlySet<string> = new Set(['person', 'tracker']);
 const passing = (error: unknown) => !(error instanceof PloegError) || error.status >= 500 || error.status === 429;
+
+/** The Work Item an agent names: by the id it was shown, or by the id or title it has in the tracker. */
+function namedTask(tasks: Round['tasks'], words: string): PloegDetail | undefined {
+  const name = words.replace(/^#/, '').trim().toLowerCase();
+  return tasks.get(name) ?? [...tasks.values()].find(({ item }) => [item.externalId, item.title].some(known => known?.toLowerCase() === name));
+}
 
 type Round = { project: ClientProject; coordination: Coordination; user: User; tasks: Map<string, PloegDetail> };
 
@@ -51,6 +61,8 @@ export class Coordinator {
   private readonly store: CoordinationStore;
   private readonly options: CoordinatorOptions;
   private readonly gone = new Set<string>();
+  private readonly epics = new Map<string, { epic: Epic | null; until: number }>();
+  private readonly live = new Map<string, boolean>();
   private timer: ReturnType<typeof setInterval> | undefined;
   private ticking: Promise<void> | null = null;
 
@@ -64,6 +76,9 @@ export class Coordinator {
   }
 
   stop(): void { if (this.timer) clearInterval(this.timer); this.timer = undefined; }
+
+  /** Whether the agents of a project talk while they work, or null before the coordinator looked at one of its tasks. */
+  talks(projectId: string): boolean | null { return this.live.get(projectId) ?? null; }
 
   /** One look at every project with a coordinator, never two at once. Throws nothing. */
   tick(): Promise<void> {
@@ -82,7 +97,11 @@ export class Coordinator {
     const project = user && user.role !== 'viewer' ? this.options.project(user, coordination.projectId) : undefined;
     if (!user || !project) return this.store.end(coordination.projectId);
     const round: Round = { project, coordination, user, tasks: await this.read(user, project) };
-    for (const detail of round.tasks.values()) this.observe(round, detail);
+    for (const detail of round.tasks.values()) {
+      this.live.set(project.id, detail.liveMessages === true);
+      this.observe(round, detail);
+      await this.hear(round, detail);
+    }
     for (const message of this.store.open(project.id)) await this.guarded(message.id, project.id, () => message.kind === 'tell' ? this.passOn(round, message) : this.settle(round, message));
     for (const detail of round.tasks.values()) await this.guarded(detail.item.id, project.id, () => this.inform(round, detail));
   }
@@ -121,6 +140,50 @@ export class Coordinator {
     if (merged(detail)) this.store.add({ ...base, key: `delivered:${item.id}`, kind: 'delivered', text: delivery(detail) || item.title, state: 'shared' });
   }
 
+  /** Writes down what an agent said while it worked: for the task it names, or for the tasks around it. */
+  private async hear(round: Round, { item, messages = [] }: PloegDetail): Promise<void> {
+    const { project, tasks } = round;
+    for (const said of messages) {
+      const key = `live:${item.id}:${said.id}`;
+      if (this.store.has(project.id, key)) continue;
+      const base = { key, projectId: project.id, from: item.id, fromTitle: item.title, fromTask: taskOf(item), text: said.text, createdAt: this.at() };
+      const named = said.to ? namedTask(tasks, said.to) : undefined;
+      const target = named ? { to: named.item.id, toTitle: named.item.title } : {};
+      const missed = this.keptBack(round, item.id, said.to, named);
+      if (missed) this.store.add({ ...base, ...target, kind: 'tell', toTitle: named?.item.title ?? said.to, state: 'missed', reason: missed, settledAt: this.at() });
+      else if (named) this.store.add({ ...base, ...target, kind: 'tell', state: 'waiting' });
+      else { const epic = await this.epicOf(round.user, item.id); this.store.add({ ...base, kind: 'said', circle: epic?.id ?? '', toTitle: epic?.title ?? '', state: 'shared', settledAt: this.at() }); }
+    }
+  }
+
+  private keptBack({ project, tasks }: Round, from: string, to: string, named: PloegDetail | undefined): string {
+    if (to && !named) return 'No task at work in this project has that name.';
+    if (named && !besides(from, tasks)(named)) return 'The agents that build one task do not hear each other.';
+    return this.store.toldBy(project.id, from) < coordinatorLimits.messagesPerTask ? '' : `This task already said ${coordinatorLimits.messagesPerTask} things to others.`;
+  }
+
+  private async epicOf(user: User, id: string): Promise<Epic | null> {
+    const known = this.epics.get(id), now = this.now().getTime();
+    if (known && known.until > now) return known.epic;
+    let epic: Epic | null = null;
+    try { epic = await this.options.epic?.(user, id) ?? null; } catch (error) { if (passing(error)) throw error; }
+    this.epics.set(id, { epic, until: now + coordinatorLimits.epicMs });
+    return epic;
+  }
+
+  /** Whether a shared message is for this Work Item: what is settled always, what an agent said only in its own Epic and never for another version of its task. */
+  private async concerns(user: User, message: Message, { item }: PloegDetail): Promise<boolean> {
+    if (message.from === item.id) return false;
+    if (message.kind !== 'said') return true;
+    return message.fromTask !== taskOf(item) && (!message.circle || message.circle === (await this.epicOf(user, item.id))?.id);
+  }
+
+  private async sharedWith(round: Round, detail: PloegDetail, after = 0): Promise<Message[]> {
+    const found: Message[] = [];
+    for (const message of this.store.shared(round.project.id, after)) if (await this.concerns(round.user, message, detail)) found.push(message);
+    return found;
+  }
+
   private decidedByAPerson(projectId: string, from: string, question: PloegQuestion): boolean {
     if (question.to !== 'person' || !question.answer || !byPeople.has(question.answeredBy ?? '') || fromCoordinator(question.answer)) return false;
     const message = this.store.question(projectId, from, question.id);
@@ -136,7 +199,7 @@ export class Coordinator {
       return this.finish(message, 'sent');
     }
     const from = round.tasks.get(message.from);
-    if (await this.note(round, to, `unfold-coordinate-${message.id}`, told(from ? colleague(from) : { id: message.from, title: message.fromTitle, doing: '' }, message.text))) this.finish(message, 'sent');
+    if (await this.note(round, to, `unfold-coordinate-${message.id}`, told(from ? colleague(from) : { id: message.from, title: message.fromTitle, doing: '' }, message.text, to.liveMessages))) this.finish(message, 'sent');
   }
 
   private async settle(round: Round, message: Message): Promise<void> {
@@ -150,7 +213,7 @@ export class Coordinator {
     const busy = to && !over.has(to.item.state);
     if (message.state === 'asked' && busy) return message.reason ? this.ask(round, message, from, to) : undefined;
     if (this.store.answeredFor(round.project.id, message.from) >= coordinatorLimits.answersPerTask) return this.forAPerson(message, 'This task was already answered twice without a person, so it may not be clear enough.');
-    const found = await this.options.answerer?.find(round.user, message.from, message.text, this.sources(round, message.from)) ?? { kind: 'none' as const };
+    const found = await this.options.answerer?.find(round.user, message.from, message.text, await this.sources(round, from)) ?? { kind: 'none' as const };
     if (found.kind === 'answer') return this.store.change(message.id, { state: round.coordination.mode === 'answer' ? 'answering' : 'proposed', answer: found.answer, quotes: found.quotes, answeredBy: 'coordinator' });
     if (found.kind === 'failed' && message.tries + 1 < coordinatorLimits.tries) return this.store.change(message.id, { tries: message.tries + 1 });
     if (busy) return this.ask(round, message, from, to);
@@ -158,7 +221,7 @@ export class Coordinator {
   }
 
   private async ask(round: Round, message: Message, from: PloegDetail, to: PloegDetail): Promise<void> {
-    const reached = await this.note(round, to, `unfold-coordinate-${message.id}`, asked(colleague(from), message.text));
+    const reached = await this.note(round, to, `unfold-coordinate-${message.id}`, asked(colleague(from), message.text, to.liveMessages));
     this.store.change(message.id, { state: 'asked', reason: reached ? '' : `#${message.to} is not being worked on now, so its agent cannot answer yet.` });
   }
 
@@ -182,15 +245,18 @@ export class Coordinator {
     this.finish(message, 'answered');
   }
 
-  private sources({ project, tasks }: Round, asking: string): Source[] {
-    const settled = this.store.shared(project.id).toReversed().map(message => ({ name: message.kind === 'delivered' ? `What #${message.from} ${message.fromTitle} delivered` : message.from ? `What a person decided for #${message.from} ${message.fromTitle}` : `What ${this.nameOf(message.person) || 'a person'} decided for the project`, text: message.text }));
+  private async sources(round: Round, asking: PloegDetail): Promise<Source[]> {
+    const { project, tasks } = round;
+    const heard = (await this.sharedWith(round, asking)).filter(message => message.kind === 'said').toReversed();
+    const settled = this.store.shared(project.id).filter(message => message.kind !== 'said').toReversed().map(message => ({ name: message.kind === 'delivered' ? `What #${message.from} ${message.fromTitle} delivered` : message.from ? `What a person decided for #${message.from} ${message.fromTitle}` : `What ${this.nameOf(message.person) || 'a person'} decided for the project`, text: message.text }));
     const own = [project.goal, project.brief].filter(Boolean).join('\n\n');
-    const others = [...tasks.values()].filter(besides(asking, tasks));
+    const others = [...tasks.values()].filter(besides(asking.item.id, tasks));
     return [
       ...settled,
       ...(own ? [{ name: `The brief of ${project.name}`, text: own }] : []),
       ...this.options.approved(project),
       ...others.filter(detail => !merged(detail) && delivery(detail)).map(detail => ({ name: `What the agent of #${detail.item.id} ${detail.item.title} reports, not merged yet`, text: delivery(detail) })),
+      ...heard.map(message => ({ name: `What the agent of #${message.from} ${message.fromTitle} said while it worked, not checked`, text: message.text })),
       ...others.filter(({ item }) => item.state !== 'withdrawn' && item.state !== 'proposed').map(({ item }) => ({ name: `The task of #${item.id} ${item.title}`, text: item.description })),
     ];
   }
@@ -200,14 +266,21 @@ export class Coordinator {
     if (!working.has(item.state) || item.waitingFor?.length) return;
     const seen = this.store.told(round.project.id, item.id);
     const all = this.store.shared(round.project.id, seen ?? 0);
-    const fresh = all.filter(message => message.from !== item.id);
+    const fresh = await this.sharedWith(round, detail, seen ?? 0);
     const upto = all.at(-1)?.seq ?? seen ?? 0;
     const others = [...round.tasks.values()].filter(besides(item.id, round.tasks)).filter(other => !over.has(other.item.state) && other.item.state !== 'proposed').map(colleague);
     if (seen !== undefined && !fresh.length) return;
     if (seen === undefined && !others.length && !fresh.length) return;
-    const settled = fresh.map(message => this.sharedOf(message));
-    const text = seen === undefined ? introduction(others, settled) : news(settled);
+    const said = fresh.map(message => this.sharedOf(message));
+    const text = seen === undefined ? await this.introduce(round, detail, others, said) : news(said);
     if (await this.note(round, detail, `unfold-coordinate-${item.id}-${seen === undefined ? 'hello' : 'news'}-${upto}`, text)) this.store.tell(round.project.id, item.id, upto);
+  }
+
+  private async introduce({ user }: Round, { item, liveMessages = false }: PloegDetail, others: Colleague[], said: Shared[]): Promise<string> {
+    const epic = await this.epicOf(user, item.id);
+    const colleagues: Colleague[] = [];
+    for (const other of others) colleagues.push({ ...other, near: epic !== null && (await this.epicOf(user, other.id))?.id === epic.id });
+    return introduction(colleagues, said, { live: liveMessages, epic: epic?.title ?? '' });
   }
 
   private async note({ user }: Round, { item }: PloegDetail, commandId: string, text: string): Promise<boolean> {
@@ -218,7 +291,8 @@ export class Coordinator {
 
   private forAPerson(message: Message, reason: string): void { this.finish(message, 'person', { reason, answer: '', quotes: [], answeredBy: '' }); }
   private finish(message: Message, state: Message['state'], change: Parameters<CoordinationStore['change']>[1] = {}): void { this.store.change(message.id, { ...change, state, settledAt: this.at() }); }
-  private at(): string { return (this.options.now?.() ?? new Date()).toISOString(); }
+  private now(): Date { return this.options.now?.() ?? new Date(); }
+  private at(): string { return this.now().toISOString(); }
   private clean(error: unknown): string { return cleanText(String((error as Error)?.message ?? error), 300, this.options.secrets ?? []); }
   private log(event: string, about: string, error: unknown, step?: string): void { (this.options.log ?? (line => console.error(line)))(JSON.stringify({ level: 'warn', event, about, ...(step ? { step } : {}), message: this.clean(error) })); }
 }

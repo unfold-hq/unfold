@@ -80,8 +80,10 @@ export type PloegEarlierAnswer = { workItemId: string; questionId: string; text:
 /** A review Round whose shadow reviewer gave another verdict than the acting readers (Ploeg ADR-0121). */
 export type PloegReviewDisagreement = { shiftId: string; round: number; shadowRunId: string; shadowRole: string; primaryVerdict: PloegDisagreementVerdict; shadowVerdict: PloegDisagreementVerdict };
 export type PloegDisagreementVerdict = 'approve' | 'request_changes' | 'none';
-/** What a Work Item detail adds on the blackboard (Ploeg ADR-0121). Each list is absent from an older ploegd. */
-export type PloegBlackboard = { findings?: PloegFinding[]; questions?: PloegQuestion[]; earlierAnswers?: PloegEarlierAnswer[]; reviewDisagreements?: PloegReviewDisagreement[]; resume?: PloegResumeOffer | null; takeOver?: PloegTakeOver | null };
+/** What a Run's agent said to the agents of other Work Items while it worked (Ploeg ADR-0219). `to` is the Work Item in the agent's own words, such as #41, or empty for whoever it concerns. */
+export type PloegSaid = { id: string; runId: string; role: string; round: number; to: string; text: string; saidAt: string };
+/** What a Work Item detail adds on the blackboard (Ploeg ADR-0121). Each list is absent from an older ploegd. `liveMessages` says whether agents talk while they work there. */
+export type PloegBlackboard = { liveMessages?: boolean; messages?: PloegSaid[]; findings?: PloegFinding[]; questions?: PloegQuestion[]; earlierAnswers?: PloegEarlierAnswer[]; reviewDisagreements?: PloegReviewDisagreement[]; resume?: PloegResumeOffer | null; takeOver?: PloegTakeOver | null };
 /** What resuming a Work Item parked on a question would do (Ploeg ADR-0121): the Round it reopens and what it may spend. */
 export type PloegResumeOffer = { shiftId: string; askedRound: number; fromRound: number; roundCapUsd: number; poolUsd: number; ready: boolean; waitingQuestionIds: string[]; reason?: 'question_for_person' | 'taken_over' };
 /** A person's take-over of a Work Item's running Runs (Ploeg ADR-0142): `yielding` until they stop at a safe point, `taken_over` while the person holds it, `handed_back` after their resume, `ended` when the Shift closed another way first. */
@@ -503,6 +505,10 @@ function finding(data: Record<string, unknown>): PloegFinding | null {
   const line = wholeNumber(data.line);
   return { id, shiftId: ref(data.shiftId) || null, runId: run, role: shortText(data.role, 100), round, lastRaisedRound: wholeNumber(data.lastRaisedRound) ?? round, shadow: data.shadow === true, ...(severity ? { severity } : {}), title, ...(shortText(data.body, 16000) ? { body: shortText(data.body, 16000) } : {}), ...(shortText(data.path, 1024) ? { path: shortText(data.path, 1024) } : {}), ...(line ? { line } : {}), answer, unanswered: !answer && data.unanswered === true };
 }
+function saidMessage(data: Record<string, unknown>): PloegSaid | null {
+  const id = ref(data.id), runId = ref(data.runId), text = shortText(data.text, 2000), saidAt = moment(data.saidAt);
+  return id && runId && text && saidAt ? { id, runId, role: shortText(data.role, 100), round: wholeNumber(data.round) ?? 0, to: shortText(data.to, 64), text, saidAt } : null;
+}
 function questionOptions(value: unknown): PloegQuestionOption[] {
   const options = entries(value, 4).map(entry => ({ answer: shortText(entry.answer, 1000), consequence: shortText(entry.consequence, 2000), advised: entry.advised === true })).filter(option => option.answer);
   return options.length > 1 ? options : [];
@@ -566,6 +572,8 @@ function blackboardDetail(data: Record<string, unknown>): PloegBlackboard {
   if (Array.isArray(data.findings)) out.findings = entries(data.findings, 500).map(finding).filter((entry): entry is PloegFinding => entry !== null);
   if (Array.isArray(data.questions)) out.questions = entries(data.questions, 200).map(question).filter((entry): entry is PloegQuestion => entry !== null);
   if (Array.isArray(data.earlierAnswers)) out.earlierAnswers = entries(data.earlierAnswers, 10).map(earlierAnswer).filter((entry): entry is PloegEarlierAnswer => entry !== null);
+  if (typeof data.liveMessages === 'boolean') out.liveMessages = data.liveMessages;
+  if (Array.isArray(data.messages)) out.messages = entries(data.messages, 500).map(saidMessage).filter((entry): entry is PloegSaid => entry !== null);
   if (data.resume !== undefined) out.resume = resumeOffer(data.resume);
   if (data.takeOver !== undefined) out.takeOver = takeOverOf(data.takeOver);
   if (Array.isArray(data.reviewDisagreements)) out.reviewDisagreements = entries(data.reviewDisagreements, 200).map(disagreement).filter((entry): entry is PloegReviewDisagreement => entry !== null);

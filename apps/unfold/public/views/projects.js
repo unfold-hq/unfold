@@ -311,6 +311,7 @@ const editPermission = () => { const { project, permissions } = view.detail; ret
 const endPermission = ({ dataset }) => { const { project } = view.detail; endStartPermission(project, dataset, left => showPermissions(project.id, left)); };
 
 const coordinated = () => { const { project } = view.detail; return [project, answer => showCoordination(project.id, answer)]; };
+const tellAgents = () => { const [project, done] = coordinated(); openTell(project, view.coordination, done); };
 const editCoordination = () => { const [project, done] = coordinated(); openCoordination(project, view.coordination, done); };
 const decide = (message, send) => { const [project, done] = coordinated(); return decideAnswer(project, message, send, done); };
 const leaveQuestion = async ({ dataset }) => { await decide(dataset.message, false); location.hash = `work/${dataset.item}`; };
@@ -342,7 +343,7 @@ export default {
     'project-list-remove': removeList,
     'projects-reload': loadList,
     'coordination-edit': editCoordination,
-    'coordination-tell': () => openTell(...coordinated()),
+    'coordination-tell': tellAgents,
     'coordination-stop': () => stopCoordination(...coordinated()),
     'coordination-send': ({ dataset }) => decide(dataset.message, true),
     'coordination-leave': leaveQuestion,

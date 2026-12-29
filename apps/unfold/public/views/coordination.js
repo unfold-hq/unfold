@@ -22,7 +22,7 @@ function openSheet(model, markup) {
 /** Opens the sheet that switches the coordinator on. `done` gets how the agents work together after it. */
 export const openCoordination = (project, coordination, done) => openSheet({ project, done }, coordinationForm(coordination));
 /** Opens the sheet in which a person tells every agent something. */
-export const openTell = (project, done) => openSheet({ project, done }, tellForm());
+export const openTell = (project, coordination, done) => openSheet({ project, done }, tellForm(coordination?.others));
 
 async function save(form, rest, method, body, said) {
   const { project, done } = editing;
@@ -39,10 +39,11 @@ export const saveCoordination = (_, form) => save(form, '', 'PUT', { mode: new F
 
 /** Tells every agent of the project what the person wrote. */
 export function saveTell(_, form) {
-  const text = String(new FormData(form).get('text') ?? '').trim();
+  const given = new FormData(form), client = given.has('client');
+  const text = String(given.get('text') ?? '').trim();
   const field = fieldError(form, 'coordination-text', text ? '' : 'Write what every agent has to know.');
   if (!text) { field?.focus(); return undefined; }
-  return save(form, '/messages', 'POST', { text }, 'Every agent gets it.');
+  return save(form, '/messages', 'POST', client ? { text, client } : { text }, 'Every agent gets it.');
 }
 
 /** Asks first, then stops the coordinator. */

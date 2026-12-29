@@ -601,10 +601,11 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     demo: askDemo, ploeg, secrets, user: mcpPerson,
     project: (user, id) => { const project = trackerConnections.projects.project(id); return project && trackerConnections.reachedTenants(user).includes(project.tenant) && projectDesk.mayEdit(user, project.tenant) ? project : undefined; },
     work: async (user, project) => { await listWork.record(user, project); return trackerConnections.projects.work(project.id, coordinatorLimits.tasks).items.map(entry => entry.workItemId); },
+    epic: async (_user, id) => { const epic = (await ploeg.workItemFacts(id)).workItem.epics.find(entry => !entry.removedAt); return epic ? { id: `${epic.provider}:${epic.externalId}`, title: epic.title } : null; },
     approved: project => approvedSources(refinementStore.list([project.tenant]).filter(refinement => refinement.projectId === project.id)),
     ...(askAuthority && config.litellm?.baseUrl ? { answerer: new Answerer(askAuthority, { gatewayUrl: config.litellm.baseUrl, secrets }) } : {}),
   });
-  const coordinationDesk = new CoordinationDesk({ store: coordination, demo: askDemo, answers: answersFound, projects: projectDesk, reads: (user, id) => mayRead(() => ploeg.detail(user, id)), name: id => store.getUser(id)?.name ?? id });
+  const coordinationDesk = new CoordinationDesk({ store: coordination, demo: askDemo, answers: answersFound, talks: id => coordinator.talks(id), projects: projectDesk, reads: (user, id) => mayRead(() => ploeg.detail(user, id)), name: id => store.getUser(id)?.name ?? id });
   const outbound = new OutboundEvents(store, { jobs, settings: config.outboundEvents, tenancy: tenants, ...(config.ploeg && !ploeg.isDemo ? { ploeg, ploegTeams: config.ploeg.teams } : {}), baseUrl: config.baseUrl, calendar: config.acceptanceCalendar, demo: config.mode === 'demo' });
   outbound.start();
   const tenantExports = new TenantExports({
