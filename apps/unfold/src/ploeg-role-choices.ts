@@ -9,8 +9,10 @@ export type RoleFacts = { models?: string[]; model?: string; round?: number | nu
 /** What a person chose for one Role of a Work Item (Ploeg ADR-0216 and ADR-0218). What it leaves out stays as the Role has it. `agent` is Unfold's own agent; Ploeg gives `ref` back as it got it. */
 export type RoleChoice = { role: string; harness?: string; model?: string; agent?: { ref: string; name: string }; instructions?: string; skills?: string[]; tools?: string[]; maxBudgetUsd?: number; maxMinutes?: number };
 
-/** What a person chose for one step of a Work Item, as Ploeg gives it back: null where the step kept what it had. `agent` is Unfold's own agent and the version it had then. */
-export type ChosenRole = { role: string; harness: string | null; model: string | null; agent: { id: string; version: number; name: string } | null };
+/** An agent people made in Unfold, with the version and the name it had when the work started. */
+export type MadeAgent = { id: string; version: number; name: string };
+/** What a person chose for one step of a Work Item, as Ploeg gives it back: null where the step kept what it had. */
+export type ChosenRole = { role: string; harness: string | null; model: string | null; agent: MadeAgent | null };
 
 /** The name of a model alias, as an admission may name it. */
 export const modelPattern = /^[A-Za-z0-9][A-Za-z0-9._:@+-]{0,127}$/;
@@ -44,9 +46,15 @@ export function roleFacts(role: Record<string, unknown>): RoleFacts {
 
 const agentRef = /^(ag-[0-9a-f]{12})@([1-9]\d{0,8})$/;
 
-function chosenAgent(value: unknown): ChosenRole['agent'] {
+function chosenAgent(value: unknown): MadeAgent | null {
   const [, id, version] = isRecord(value) && typeof value.ref === 'string' ? agentRef.exec(value.ref) ?? [] : [];
   return id && isRecord(value) && words(value.name, 80) ? { id, version: Number(version), name: words(value.name, 80) } : null;
+}
+
+/** Reads which agent a Run was started with. Nothing is there when it was none, or when Ploeg is older than its record of it. */
+export function runMadeAgent(value: unknown): { agent?: MadeAgent } {
+  const agent = chosenAgent(value);
+  return agent ? { agent } : {};
 }
 
 /** Reads what people chose per step from a Work Item. Nothing is there when nobody chose or when Ploeg is older. */
