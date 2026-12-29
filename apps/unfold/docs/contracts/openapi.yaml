@@ -3708,7 +3708,7 @@ paths:
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{on, mayEdit, answers, demo, introduced, messages, hidden}`'
+          description: '`{on, live, others, mayEdit, answers, demo, introduced, messages, hidden}`'
           content:
             application/json:
               schema: { type: object }
@@ -3785,6 +3785,7 @@ paths:
               required: [text]
               properties:
                 text: { type: string, minLength: 1, maxLength: 1000 }
+                client: { type: boolean, description: 'Also tell the agents of the other projects of the same client that have a coordinator, named in `others`.' }
       responses:
         '201':
           description: 'The same as reading it'

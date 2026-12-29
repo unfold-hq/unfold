@@ -71,4 +71,4 @@ Chosen option: **record in the browser and write it down with a model the instal
 ## More Information
 
 * [Speaking instead of typing](../operations/live.md#speaking-instead-of-typing) says how an installation turns it on.
-* A comment on the pull request itself is another way to say what is not right. That belongs to Ploeg, which records it in its own ADR-0218.
+* A comment on the pull request itself is another way to say what is not right. That belongs to Ploeg, which records it in its own ADR-0219.

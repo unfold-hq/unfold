@@ -313,7 +313,7 @@ The server looks at the running Runs of every Team once a minute and calls a per
 
 ### Speaking instead of typing
 
-With `dictation` set, **Send back** and **Correct it** have a microphone ([ADR 0095](../adrs/0095-a-person-speaks-their-words-and-the-installations-own-model-writes-them-down.md)). A person says what is not right, reads the text and sends it.
+With `dictation` set, **Send back** and **Correct it** have a microphone ([ADR 0096](../adrs/0096-a-person-speaks-their-words-and-the-installations-own-model-writes-them-down.md)). A person says what is not right, reads the text and sends it.
 
 ```json
 "dictation": { "baseUrl": "https://litellm.example/v1", "model": "whisper-large-v3", "keyEnv": "UNFOLD_DICTATION_KEY", "goesTo": "Our own server, nothing leaves the building." }

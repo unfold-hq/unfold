@@ -523,7 +523,7 @@ The decider the tripwire asks (RFC-0008, ADR-0042). Absent, or in demo mode, the
 
 ### `dictation`
 
-The model that writes down what a person says (ADR 0095). With it, a person can speak their words when they correct an agent or send work back. Absent, or in demo mode, there is no microphone.
+The model that writes down what a person says (ADR 0096). With it, a person can speak their words when they correct an agent or send work back. Absent, or in demo mode, there is no microphone.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |

@@ -1,7 +1,7 @@
 import { gatewayFailure, cleanText } from './ask/service.ts';
 
 /**
- * The model that writes down what a person says (ADR 0095): an OpenAI-compatible address with `/audio/transcriptions`,
+ * The model that writes down what a person says (ADR 0096): an OpenAI-compatible address with `/audio/transcriptions`,
  * the model there, Unfold's own key named by `keyEnv` when the address wants one, and what the person reads about where
  * their voice goes.
  */

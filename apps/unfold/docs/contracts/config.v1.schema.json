@@ -622,7 +622,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["baseUrl", "model"],
-      "description": "The model that writes down what a person says (ADR 0095). With it, a person can speak their words when they correct an agent or send work back. Absent, or in demo mode, there is no microphone.",
+      "description": "The model that writes down what a person says (ADR 0096). With it, a person can speak their words when they correct an agent or send work back. Absent, or in demo mode, there is no microphone.",
       "properties": {
         "baseUrl": { "$ref": "#/$defs/httpUrl", "description": "OpenAI-compatible base URL that serves /audio/transcriptions, such as https://litellm.example/v1." },
         "model": { "$ref": "#/$defs/modelName", "description": "Model the endpoint serves, such as a Whisper of your own." },

@@ -306,7 +306,7 @@ export function knowledgeSettings(raw: unknown, mode: AppConfig['mode'], refiner
 }
 
 /**
- * Checks the `dictation` block (ADR 0095): the OpenAI-compatible base URL and model that write down what a person says,
+ * Checks the `dictation` block (ADR 0096): the OpenAI-compatible base URL and model that write down what a person says,
  * the `UNFOLD_` environment variable with Unfold's own key when the address wants one, where the voice goes in words
  * for that person, the language when the model should not guess it, and how long an answer may take (default 60
  * seconds). Absent, or in the demo, nobody is offered a microphone.

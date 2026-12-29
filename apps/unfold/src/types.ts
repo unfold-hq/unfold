@@ -89,7 +89,7 @@ export type AppConfig = {
   knowledge?: KnowledgeSettings;
   /** The decider the tripwire asks (RFC-0008): an OpenAI-compatible gateway, Unfold's own key named by `keyEnv`, and a cap on requests per minute. Absent, the tripwire is off. */
   decider?: { baseUrl: string; keyEnv: string; model: string; name: string; requestsPerMinute: number };
-  /** The model that writes down what a person says (ADR 0095). Absent, nobody is offered a microphone. */
+  /** The model that writes down what a person says (ADR 0096). Absent, nobody is offered a microphone. */
   dictation?: DictationSettings;
   cardThemes?: { directory?: string; assetQuotaMb: number; ai?: { baseUrl: string; model: string; keyEnv: string; maxTokens: number; timeoutMs: number; requestsPerHour: number } };
   observability?: { grafanaUrl?: string; dashboards?: Record<string, string>; tracesDatasource?: string; logsDatasource?: string; logsUrl?: string; logsFields?: { namespace?: string; pod?: string; container?: string }; metricsUrl?: string; traceQuery?: string; logsQuery?: string };

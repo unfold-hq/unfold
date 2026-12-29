@@ -379,7 +379,8 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Unfold | [0092](../../apps/unfold/docs/adrs/0092-refine-reads-a-knowledge-source-as-the-person-and-only-what-they-choose.md) | Refine reads a knowledge source as the person, and only what they choose | 2026-12-27 | unknown | — |
 | Unfold | [0093](../../apps/unfold/docs/adrs/0093-a-project-lets-several-agents-build-one-task-and-compares-them.md) | A project lets several agents build one task and compares them | 2026-12-29 | unknown | — |
 | Unfold | [0094](../../apps/unfold/docs/adrs/0094-a-reviewer-sees-the-change-working-before-reading-code.md) | A reviewer sees the change working before reading code | 2026-12-29 | unknown | — |
-| Unfold | [0095](../../apps/unfold/docs/adrs/0095-a-person-speaks-their-words-and-the-installations-own-model-writes-them-down.md) | A person speaks their words and the installation's own model writes them down | 2026-12-29 | unknown | — |
+| Unfold | [0095](../../apps/unfold/docs/adrs/0095-agents-reach-each-other-while-they-work-first-within-their-epic.md) | Agents reach each other while they work, first within their Epic | 2026-12-29 | unknown | — |
+| Unfold | [0096](../../apps/unfold/docs/adrs/0096-a-person-speaks-their-words-and-the-installations-own-model-writes-them-down.md) | A person speaks their words and the installation's own model writes them down | 2026-12-29 | unknown | — |
 
 ## Other statuses
 
