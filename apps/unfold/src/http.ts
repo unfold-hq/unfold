@@ -102,6 +102,7 @@ import { LinkedUsage, linkedWorkCharges, ploegRunUsage } from './linked-usage.ts
 import { ploegTrackerReference } from './task-providers/index.ts';
 import { LinkedHandoff, handoffRoute as serveLinkedHandoff, isHandoffRoute } from './linked-handoff.ts';
 import { teamChoices } from './start-agents.ts';
+import { workVersions } from './work-versions.ts';
 import { StartWork, isStartWorkRoute, startWorkRoute } from './start-work.ts';
 import { StartPermissionDesk, StartPermissions, startPermissionRoute } from './start-permissions.ts';
 import { PreparedStartDesk, PreparedStarts, preparedStartRoute } from './prepared-starts.ts';
@@ -1627,6 +1628,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             if (path === '/api/ploeg/work-items') return json(res, 200, sanitize(await ploeg.lane(user, text(url.searchParams.get('team'), 'Team', 100), url.searchParams.get('state') ?? 'all', url.searchParams.get('cursor') ?? '0', fresh)));
             const card = /^\/api\/ploeg\/work-items\/([^/]+)\/card$/.exec(path);
             if (card) return json(res, 200, sanitize(await ploeg.card(user, card[1], fresh)));
+            const versions = /^\/api\/ploeg\/work-items\/([^/]+)\/versions$/.exec(path);
+            if (versions) return json(res, 200, sanitize(await workVersions(ploeg, user, versions[1], fresh)));
             const stream = /^\/api\/ploeg\/work-items\/([^/]+)\/value-stream$/.exec(path);
             if (stream) return json(res, 200, sanitize(await ploeg.valueStream(user, stream[1], fresh)));
             const runLogs = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/logs$/.exec(path);

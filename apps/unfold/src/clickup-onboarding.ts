@@ -113,7 +113,7 @@ export class ClickUpOnboarding {
   }
 
   /** The Lists of one Client Project with how each fares in Ploeg now, and the member people assign their tasks to. */
-  async projectLists(user: User, project: string): Promise<{ id: string; list: string; connection: string; name: string; member: string; repository: string; agent: string; paused: boolean; line: ChecklistLine }[]> {
+  async projectLists(user: User, project: string): Promise<{ id: string; list: string; connection: string; name: string; member: string; repository: string; agent: string; versions: string[]; paused: boolean; line: ChecklistLine }[]> {
     const held = new Map(this.held().map(connection => [connection.id, connection]));
     const own = () => this.connections.sources().filter(source => source.clientProject === project && held.has(source.connection));
     if (!own().length) return [];
@@ -122,7 +122,7 @@ export class ClickUpOnboarding {
     return own().map(source => {
       const connection = held.get(source.connection)!;
       const state = read?.find(entry => entry.id === connection.ploeg.connection)?.state ?? (read ? 'removed' : 'active');
-      return { id: source.id, list: source.project, connection: source.connection, name: source.name, member: connection.account ?? '', repository: source.binding ? `${source.binding.target.owner}/${source.binding.target.repo}` : '', agent: source.binding?.agent ?? '', paused: state !== 'active', line: sourceLine(source, manage) };
+      return { id: source.id, list: source.project, connection: source.connection, name: source.name, member: connection.account ?? '', repository: source.binding ? `${source.binding.target.owner}/${source.binding.target.repo}` : '', agent: source.binding?.agent ?? '', versions: source.binding?.versions ?? [], paused: state !== 'active', line: sourceLine(source, manage) };
     });
   }
 
@@ -359,6 +359,7 @@ export class ClickUpOnboarding {
    * `409 conflicts_with_static` means the installation's configuration routes the List; nothing is stored then.
    * `statuses` are the List's statuses its tasks move to while agents work (design D18), found by name.
    * `agent` does the tasks of the List; a Team that does not allow it, or a Ploeg that cannot take it, leaves them to the Team's own.
+   * Each agent in `versions` builds those tasks too, in a pull request of its own, where this Ploeg takes them.
    */
   async bind(user: User, input: Record<string, unknown>): Promise<{ dryRun: boolean; checks: ShownCheck[]; binding: PloegBinding | null; source?: ConnectionSource; created: boolean; statuses: ListStatuses }> {
     const own = [...user.maintains ?? []];
@@ -371,6 +372,7 @@ export class ClickUpOnboarding {
     const allow = Array.isArray(input.allow) ? [...new Set(input.allow.filter((key): key is string => typeof key === 'string'))] : [];
     if (!listId.test(scope) || !team || team.length > 128 || !targetKey.test(defaultKey) || allow.length > 20 || allow.some(key => !targetKey.test(key))) throw fail(400, 'invalid_input', 'Send the connection, the List id, the Team, the default repository key and at most 20 further repository keys.');
     const agent = typeof input.agent === 'string' && agentPattern.test(input.agent) ? input.agent : '';
+    const versions = Array.isArray(input.versions) ? input.versions.filter((key): key is string => typeof key === 'string' && agentPattern.test(key)) : [];
     await this.options.steps.admit(user, 'bind-lists', team, own);
     const [connections, registered] = await Promise.all([this.options.reads.connections(user, true), this.registeredTargets(user)]);
     const { ready, waiting } = this.bindable(connections, registered);
@@ -384,10 +386,11 @@ export class ClickUpOnboarding {
     this.options.steps.optedIn('bind-lists');
     if (input.dryRun === true || dry.checks.some(check => check.status === 'problem')) return { dryRun: true, checks: dry.checks, binding: dry.binding, created: false, statuses };
     let made: Awaited<ReturnType<PloegConnectionApi['bind']>>;
-    const store = (harness: string) => this.ploeg(user, 'bind-lists', () => this.options.api.bind(user, team, { ...withStatuses(statuses), ...(harness ? { harness } : {}) }, false));
+    const store = (agents: { harness?: string; versions?: string[] }) => this.ploeg(user, 'bind-lists', () => this.options.api.bind(user, team, { ...withStatuses(statuses), ...agents }, false));
+    const agents = { ...(agent && dry.binding?.agent != null ? { harness: agent } : {}), ...(versions.length && dry.binding?.versions != null ? { versions } : {}) };
     try {
-      made = await store(dry.binding && dry.binding.agent !== null ? agent : '').catch(error => {
-        if (error instanceof PloegOperatorRefusal && agentRefusals.has(error.code)) return store('');
+      made = await store(agents).catch(error => {
+        if (error instanceof PloegOperatorRefusal && agentRefusals.has(error.code)) return store({});
         throw error;
       });
     }
@@ -408,7 +411,7 @@ export class ClickUpOnboarding {
     const source = existing && existing.repositoryId === repository.repositoryId ? existing
       : existing ? this.connections.updateSource(user, connection.id, existing.id, { repositoryId: repository.repositoryId, executionOwner: 'ploeg' })
         : this.connections.addSource(user, connection.id, { project: scope, name, repositoryId: repository.repositoryId, executionOwner: 'ploeg' });
-    const held: SourceBinding = { id: binding.id, team, state: binding.state === 'unknown' ? 'unknown' : binding.state, reason: binding.reason ?? binding.invalidReason, default: binding.default || repository.key, allow: binding.allow, target: repository.target, checkedAt: this.now().toISOString(), ...(binding.agent ? { agent: binding.agent } : {}) };
+    const held: SourceBinding = { id: binding.id, team, state: binding.state === 'unknown' ? 'unknown' : binding.state, reason: binding.reason ?? binding.invalidReason, default: binding.default || repository.key, allow: binding.allow, target: repository.target, checkedAt: this.now().toISOString(), ...(binding.agent ? { agent: binding.agent } : {}), ...(binding.versions?.length ? { versions: binding.versions } : {}) };
     return this.connections.setBinding(source.id, held);
   }
 

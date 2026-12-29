@@ -8,9 +8,9 @@ import { strictBase64url } from './mcp-auth.ts';
 import { appOnlyTool, cardRevision, cardRevisionDefinition, mcpAppResources, mcpAppToolMeta, mcpAppsExtension, readMcpAppResource, supportsMcpApps, withRevision } from './mcp-apps.ts';
 import { mcpTasksExtension, openStartedId, openTaskId, sealStartedId, sealTaskId, supportsTasks, taskCacheMs, taskPollIntervalMs, type HandOffRef, type McpTasks, type StartedRef } from './mcp-tasks.ts';
 import { myWork, myWorkEntry, myWorkLimit, preparedEntry, withoutPreparedStarts } from './mcp-my-work.ts';
-import { coveringPermission, listedProjects, startChoice, startExtras, type StartChoice } from './mcp-start-work.ts';
-import { keptAgents } from './start-agents.ts';
+import { buildersSay, coveringPermission, listedProjects, startChoice, startExtras, type StartChoice } from './mcp-start-work.ts';
 import { handOffSpend, startSpend, teamSpendCap } from './hand-off-spend.ts';
+import type { StartAgent } from './start-agents.ts';
 import type { McpIcon } from './mcp-icons.ts';
 import { catalogueMessage, errorCatalogue } from './error-catalogue.ts';
 import { completion, completionTarget, contextTask, promptList, promptMessages, PromptRefusal, teamChoices, workItemChoices, type McpPromptOptions } from './mcp-prompts.ts';
@@ -477,7 +477,7 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
       name: 'unfold_projects', title: 'Projects I can start work in',
       description: 'The projects a person can start work in with unfold_start_work: each with its ready repositories, its Team, the budget of one attempt and what every agent there gets, and whether the person lets you start work there without asking; plus the Teams and ready repositories the person may use outside a project. It only reads.',
       inputSchema: object({}),
-      outputSchema: object({ summary: { type: 'string' }, demo: { type: 'boolean' }, projects: { type: 'array', items: object({ id: { type: 'string' }, name: { type: 'string' }, repositories: { type: 'array', items: { type: 'string' } }, team: { type: 'string', description: 'The Team its work goes to; empty when a start must name one' }, agents: { type: 'array', items: { type: 'string' }, description: 'The agents a start here can name in place of the Team\'s own; empty when there is no choice' }, budgetUsd: { type: ['number', 'null'], description: 'The most one attempt may spend; null when the Team decides' }, files: { type: 'array', items: { type: 'string' } }, gives: { type: 'string', description: 'The text every agent of the project gets after the brief' }, withoutAsking: { type: ['object', 'null'], description: 'What the person lets this client start here without confirming: perDay, leftToday, budgetUsd for one attempt and until, the last UTC day; null when each start is confirmed' } }) }, repositories: { type: 'array', items: { type: 'string' } }, teams: { type: 'array', items: { type: 'object' } } }, ['summary', 'demo', 'projects', 'repositories', 'teams']),
+      outputSchema: object({ summary: { type: 'string' }, demo: { type: 'boolean' }, projects: { type: 'array', items: object({ id: { type: 'string' }, name: { type: 'string' }, repositories: { type: 'array', items: { type: 'string' } }, team: { type: 'string', description: 'The Team its work goes to; empty when a start must name one' }, agents: { type: 'array', items: { type: 'string' }, description: 'The agents a start here can name in place of the Team\'s own; empty when there is no choice' }, buildWith: { type: 'array', items: { type: 'string' }, description: 'The agents the project itself chose, each building every task in a pull request of its own; empty for the Team\'s own' }, mostAgents: { type: 'number', description: 'How many agents can build one task; 1 when Ploeg takes only one' }, budgetUsd: { type: ['number', 'null'], description: 'The most one attempt may spend; null when the Team decides' }, files: { type: 'array', items: { type: 'string' } }, gives: { type: 'string', description: 'The text every agent of the project gets after the brief' }, withoutAsking: { type: ['object', 'null'], description: 'What the person lets this client start here without confirming: perDay, leftToday, budgetUsd for one attempt and until, the last UTC day; null when each start is confirmed' } }) }, repositories: { type: 'array', items: { type: 'string' } }, teams: { type: 'array', items: { type: 'object' } } }, ['summary', 'demo', 'projects', 'repositories', 'teams']),
       async run() {
         const options = await get('/api/ploeg/start-options');
         const projects = listedProjects(options);
@@ -556,7 +556,7 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
       {
         name: 'unfold_start_work', title: 'Start work', readOnly: false, confirms: true,
         description: 'Start a Work Item from a title and a brief, with no tracker task: Ploeg queues it for a Team, whose agents open a pull request. Name the project, as unfold_projects lists it, so the agents get its goal, brief and files and its budget applies; repository and team only when the project leaves a choice. The person confirms the exact start and its cost first, unless they allowed work in that project without asking (withoutAsking in unfold_projects). Where your client cannot ask, Unfold keeps the start ready and answers with a link: give the person that link, they press Start work there, and unfold_my_work shows what became of it. The same title and brief start once a day that way. Use it when the person asks for work Ploeg should do. In a Claude project, its own conversation starts the work and follows it; a thread asks that conversation. For a task already in a tracker, use unfold_hand_off.',
-        inputSchema: object({ title: string('What should change, in one line of at most 200 characters'), brief: string('What the agents should do, know and leave alone, and how to tell that it is done; at most 20,000 characters'), project: string('Project id or name, as unfold_projects lists it; leave out for work that belongs to no project'), repository: string('Repository, such as acme/web; leave out when the project has one'), team: string('Ploeg Team id; leave out for the project\'s own Team'), agent: string('Which coding agent does the work, such as Claude Code, when the person names one; unfold_projects lists what a project offers. Leave out for the Team\'s own') }, ['title', 'brief']),
+        inputSchema: object({ title: string('What should change, in one line of at most 200 characters'), brief: string('What the agents should do, know and leave alone, and how to tell that it is done; at most 20,000 characters'), project: string('Project id or name, as unfold_projects lists it; leave out for work that belongs to no project'), repository: string('Repository, such as acme/web; leave out when the project has one'), team: string('Ploeg Team id; leave out for the project\'s own Team'), agent: string('Which coding agent does the work, such as Claude Code, when the person names one; unfold_projects lists what a project offers. Leave out for the agents of the project, or else the Team\'s own'), agents: { type: 'array', items: { type: 'string' }, description: 'Several coding agents that each build the same task in a pull request of their own, when the person wants to compare them; each costs one attempt. unfold_projects lists them and how many can (mostAgents)' } }, ['title', 'brief']),
         outputSchema: actionOutput,
         async run(args, call) {
           const words = (key: string, max: number, required = false) => {
@@ -566,25 +566,27 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
           };
           const title = words('title', 200, true);
           const brief = words('brief', 20_000, true);
-          const request = { project: words('project', 128), repository: words('repository', 256), team: words('team', 128), agent: words('agent', 128) };
+          const request = { project: words('project', 128), repository: words('repository', 256), team: words('team', 128), agents: [...new Set([...namedAgents(args.agents), words('agent', 128)].filter(Boolean))] };
           const choose = async () => {
             const choice = startChoice(await get('/api/ploeg/start-options'), request);
             if (typeof choice === 'string') throw new UnfoldAnswer(409, 'mcp_start_refused', `${choice} Nothing was started.`);
             return choice;
           };
-          const admit = async ({ project, target, team, agent }: StartChoice, demo: boolean, sent: Json, confirmation?: string) => {
-            const { workItem, projectFiles } = await get('/api/ploeg/work-items', { ...sent, team: team.id, target: target.key, title, brief, ...(agent ? { agent: agent.key } : {}), ...(project ? { project: project.id, projectRevision: project.revision } : {}) }, confirmation);
+          const admit = async (choice: StartChoice, demo: boolean, sent: Json, confirmation?: string) => {
+            const { project, target, team, agent, versions } = choice;
+            const { workItem, projectFiles, versions: others = [] } = await get('/api/ploeg/work-items', { ...sent, team: team.id, target: target.key, title, brief, ...chosenAgents(agent, versions), ...(project ? { project: project.id, projectRevision: project.revision } : {}) }, confirmation);
             const failed = ((projectFiles?.failed ?? []) as Json[]).map(file => ` ${clip(file.name, 200)} did not go along: ${clip(file.message, 200)}`).join('');
             const did = workItem.replayed ? `Work Item ${workItem.id} "${title}" was already started today from the same words` : `Started Work Item ${workItem.id} "${title}"`;
-            return settle(String(workItem.id), demo, `${did} in ${target.repository} with Team ${team.id}${agent ? ` and ${agent.name}` : ''}; it is ${plain(workItem.state)}.${failed}`, { workItemId: String(workItem.id), state: String(workItem.state ?? ''), team: team.id, ...(agent ? { agent: agent.name } : {}), repository: target.repository, project: project ? { id: project.id, name: project.name } : null });
+            return settle(String(workItem.id), demo, `${did} in ${target.repository} with Team ${team.id}${agent && !versions.length ? ` and ${agent.name}` : ''}; it is ${plain(workItem.state)}.${versionsStarted(others)}${failed}`, { workItemId: String(workItem.id), state: String(workItem.state ?? ''), team: team.id, ...(agent ? { agent: agent.name } : {}), ...(versions.length ? { versions: others.map((version: Json) => version.workItem ? { agent: version.name, workItemId: String(version.workItem.id) } : { agent: version.name, refused: clip(version.error, 300) }) } : {}), repository: target.repository, project: project ? { id: project.id, name: project.name } : null });
           };
           const asked = await choose();
           const permission = call.inputResponses === undefined ? coveringPermission(asked) : null;
           const page = asked.project ? `${base}/#projects/${asked.project.id}` : `${base}/#projects`;
-          const started = permission ? await admit(asked, await mayAct(), { permission: permission.id }) : await confirmThen('unfold_start_work', page, ['unfold_start_work', title, brief, request.project, request.repository, request.team, request.agent], call, async demo => {
+          const started = permission ? await admit(asked, await mayAct(), { permission: permission.id }) : await confirmThen('unfold_start_work', page, ['unfold_start_work', title, brief, request.project, request.repository, request.team, request.agents], call, async demo => {
             const choice = await choose();
-            const { project, target, team, agent } = choice;
-            const message = `${demoSays(demo)}Start "${title}" in ${target.repository} with Team ${team.id}${agent ? ` and ${agent.name}` : ''}${project ? `, for the project ${project.name}` : ''}? Ploeg queues it and the Team's agents work on it.${agent ? keptAgents(agent) : ''} ${startSpend(team.id, teamSpendCap(team.spendCap), project?.budgetUsd ?? null, demo)}${startExtras(project)} Brief: ${clip(brief, 1000)}`;
+            const { project, target, team } = choice;
+            const { by, kept, cost } = buildersSay(choice);
+            const message = `${demoSays(demo)}Start "${title}" in ${target.repository} with Team ${team.id}${by}${project ? `, for the project ${project.name}` : ''}? Ploeg queues it and the Team's agents work on it.${kept} ${startSpend(team.id, teamSpendCap(team.spendCap), project?.budgetUsd ?? null, demo)}${demo ? '' : cost}${startExtras(project)} Brief: ${clip(brief, 1000)}`;
             return { message, perform: (confirmation, nonce) => admit(choice, demo, { requestId: startRequestId(title, createHash('sha256').update(nonce).digest('hex')) }, confirmation) };
           }, () => leaveReady(asked, title, brief));
           if (started instanceof InputRequired || started.done !== true) return started;
@@ -797,10 +799,10 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
     return boot?.mode === 'demo';
   }
 
-  async function leaveReady({ project, target, team, agent }: StartChoice, title: string, brief: string): Promise<Json> {
+  async function leaveReady({ project, target, team, agent, versions }: StartChoice, title: string, brief: string): Promise<Json> {
     const demo = await mayAct();
-    const { start } = await get('/api/prepared-starts', { title, brief, team: team.id, target: target.key, ...(agent ? { agent: agent.key } : {}), ...(project ? { project: project.id } : {}) });
-    const result = { workItemId: start.workItemId || null, team: team.id, ...(agent ? { agent: agent.name } : {}), repository: target.repository, project: project ? { id: project.id, name: project.name } : null };
+    const { start } = await get('/api/prepared-starts', { title, brief, team: team.id, target: target.key, ...chosenAgents(agent, versions), ...(project ? { project: project.id } : {}) });
+    const result = { workItemId: start.workItemId || null, team: team.id, ...(agent ? { agent: agent.name } : {}), ...(versions.length ? { versions: versions.map(({ name }) => ({ agent: name })) } : {}), repository: target.repository, project: project ? { id: project.id, name: project.name } : null };
     if (start.workItemId) return { summary: `"${title}" was already started today from the same words: Work Item ${start.workItemId}.`, done: true, demo, link: link(start.workItemId), result };
     const page = `${base}/#start/${start.id}`;
     const next = project ? ` To let AI clients start work in ${project.name} without this step, choose Start without asking on ${base}/#projects/${project.id}` : '';
@@ -1225,6 +1227,19 @@ function answerLink(page: string, text: string, question: string): { link: strin
   const open = `${page}?answer=open`;
   const full = `${page}?say=${inChatLink(text)}${question ? `&question=${inChatLink(question)}` : ''}&answer=open`;
   return full.length <= answerLinkLimit ? { link: full, filled: true } : { link: open, filled: false };
+}
+
+function namedAgents(agents: unknown = []): string[] {
+  if (Array.isArray(agents) && agents.length <= 16 && agents.every(name => typeof name === 'string' && name.length <= 128)) return agents.map(name => name.trim());
+  throw new UnfoldAnswer(400, 'mcp_argument', 'agents must be a list of agent names. Nothing was started.');
+}
+
+function chosenAgents(agent: StartAgent | null, versions: StartAgent[]): Json {
+  return { ...(agent ? { agent: agent.key } : {}), ...(versions.length ? { versions: versions.map(({ key }) => key) } : {}) };
+}
+
+function versionsStarted(versions: Json[]): string {
+  return versions.map(({ name, workItem, error }) => workItem ? ` ${name} builds its own version as Work Item ${workItem.id}.` : ` ${name} did not start: ${clip(error, 300)}`).join('');
 }
 
 function workItemId(value: unknown): string {

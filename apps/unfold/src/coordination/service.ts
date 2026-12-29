@@ -1,6 +1,6 @@
 import { cleanText } from '../ask/service.ts';
 import type { ClientProject } from '../integration-store.ts';
-import { PloegError, type PloegClient, type PloegDetail, type PloegQuestion } from '../ploeg.ts';
+import { PloegError, taskOf, type PloegClient, type PloegDetail, type PloegQuestion } from '../ploeg.ts';
 import type { User } from '../types.ts';
 import type { Answerer, Source } from './answerer.ts';
 import type { Coordination, CoordinationStore, Message } from './store.ts';
@@ -35,6 +35,8 @@ const passing = (error: unknown) => !(error instanceof PloegError) || error.stat
 
 type Round = { project: ClientProject; coordination: Coordination; user: User; tasks: Map<string, PloegDetail> };
 
+/** Whether a Work Item is about another task. The versions of one task never hear of each other, so that each stays its own agent's work. */
+const besides = (id: string, tasks: Round['tasks']) => { const task = taskOf(tasks.get(id)?.item ?? { id }); return ({ item }: PloegDetail) => taskOf(item) !== task; };
 const merged = (detail: PloegDetail) => detail.item.state === 'done' && Boolean(detail.item.pullRequest);
 const delivery = (detail: PloegDetail) => detail.runs.filter(run => run.writes && run.state === 'finished' && run.solution.trim()).sort((one, other) => (one.finishedAt ?? '').localeCompare(other.finishedAt ?? '')).at(-1)?.solution.trim() ?? '';
 const colleague = ({ item }: PloegDetail): Colleague => ({ id: item.id, title: item.title, doing: doing[item.state] ?? item.state });
@@ -105,10 +107,12 @@ export class Coordinator {
 
   private observe({ project, tasks }: Round, detail: PloegDetail): void {
     const { item, questions = [] } = detail;
+    const another = besides(item.id, tasks);
     const base = { projectId: project.id, from: item.id, fromTitle: item.title, createdAt: this.at() };
     for (const question of questions) {
       const said = addressed(question.text);
-      const to = said && said.to !== item.id ? tasks.get(said.to) : undefined;
+      const named = said ? tasks.get(said.to) : undefined;
+      const to = named && another(named) ? named : undefined;
       const target = to ? { to: to.item.id, toTitle: to.item.title } : {};
       if (question.waitingForPerson) this.store.add({ ...base, ...target, key: `question:${item.id}:${question.id}`, kind: 'question', questionId: question.id, text: to ? said!.text : question.text, state: 'waiting' });
       else if (question.to !== 'person' && to && this.store.toldBy(project.id, item.id) < coordinatorLimits.messagesPerTask) this.store.add({ ...base, ...target, key: `tell:${item.id}:${question.id}`, kind: 'tell', questionId: question.id, text: said!.text, state: 'waiting' });
@@ -181,12 +185,13 @@ export class Coordinator {
   private sources({ project, tasks }: Round, asking: string): Source[] {
     const settled = this.store.shared(project.id).toReversed().map(message => ({ name: message.kind === 'delivered' ? `What #${message.from} ${message.fromTitle} delivered` : message.from ? `What a person decided for #${message.from} ${message.fromTitle}` : `What ${this.nameOf(message.person) || 'a person'} decided for the project`, text: message.text }));
     const own = [project.goal, project.brief].filter(Boolean).join('\n\n');
+    const others = [...tasks.values()].filter(besides(asking, tasks));
     return [
       ...settled,
       ...(own ? [{ name: `The brief of ${project.name}`, text: own }] : []),
       ...this.options.approved(project),
-      ...[...tasks.values()].filter(detail => detail.item.id !== asking && !merged(detail) && delivery(detail)).map(detail => ({ name: `What the agent of #${detail.item.id} ${detail.item.title} reports, not merged yet`, text: delivery(detail) })),
-      ...[...tasks.values()].filter(({ item }) => item.id !== asking && item.state !== 'withdrawn' && item.state !== 'proposed').map(({ item }) => ({ name: `The task of #${item.id} ${item.title}`, text: item.description })),
+      ...others.filter(detail => !merged(detail) && delivery(detail)).map(detail => ({ name: `What the agent of #${detail.item.id} ${detail.item.title} reports, not merged yet`, text: delivery(detail) })),
+      ...others.filter(({ item }) => item.state !== 'withdrawn' && item.state !== 'proposed').map(({ item }) => ({ name: `The task of #${item.id} ${item.title}`, text: item.description })),
     ];
   }
 
@@ -197,7 +202,7 @@ export class Coordinator {
     const all = this.store.shared(round.project.id, seen ?? 0);
     const fresh = all.filter(message => message.from !== item.id);
     const upto = all.at(-1)?.seq ?? seen ?? 0;
-    const others = [...round.tasks.values()].filter(other => other.item.id !== item.id && !over.has(other.item.state) && other.item.state !== 'proposed').map(colleague);
+    const others = [...round.tasks.values()].filter(besides(item.id, round.tasks)).filter(other => !over.has(other.item.state) && other.item.state !== 'proposed').map(colleague);
     if (seen !== undefined && !fresh.length) return;
     if (seen === undefined && !others.length && !fresh.length) return;
     const settled = fresh.map(message => this.sharedOf(message));

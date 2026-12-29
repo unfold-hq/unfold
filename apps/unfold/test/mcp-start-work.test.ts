@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import type { StartProject } from '../src/client-projects.ts';
 import { startSpend } from '../src/hand-off-spend.ts';
-import { listedProjects, startChoice, startExtras, type StartRequest } from '../src/mcp-start-work.ts';
+import { buildersSay, listedProjects, startChoice, startExtras, type StartRequest } from '../src/mcp-start-work.ts';
 import { openStartedId, openTaskId, sealStartedId, sealTaskId, taskKeyRing } from '../src/mcp-tasks.ts';
 import { createMcpServer } from '../src/mcp.ts';
 import type { StartOptions } from '../src/start-work.ts';
@@ -11,7 +11,7 @@ import type { StartOptions } from '../src/start-work.ts';
 type Json = Record<string, any>;
 const base = 'https://unfold.example.test';
 const cap = { usd: 20, period: 'day' as const, periodEnd: '2026-12-26T00:00:00Z', remainingUsd: 12.5 };
-const project = (fields: Partial<StartProject> = {}): StartProject => ({ id: 'cp-00000000000a', name: 'Checkout', gives: '## Project: Checkout\n\nAmounts are cents.', team: 'delivery', agent: '', targets: ['order-service'], budgetUsd: 3, files: [{ name: 'terms.md', bytes: 15 }], revision: 'r1', ...fields });
+const project = (fields: Partial<StartProject> = {}): StartProject => ({ id: 'cp-00000000000a', name: 'Checkout', gives: '## Project: Checkout\n\nAmounts are cents.', team: 'delivery', agent: '', versions: [], targets: ['order-service'], budgetUsd: 3, files: [{ name: 'terms.md', bytes: 15 }], revision: 'r1', ...fields });
 const offered = (fields: Partial<StartOptions> = {}): StartOptions => ({
   demo: false, message: '',
   teams: [{ id: 'delivery', roles: ['implementer'], spendCap: cap }, { id: 'research', roles: ['implementer'], spendCap: null }],
@@ -19,8 +19,8 @@ const offered = (fields: Partial<StartOptions> = {}): StartOptions => ({
   projects: [project(), project({ id: 'cp-00000000000b', name: 'Shop', team: '', targets: ['order-service', 'checkout'], budgetUsd: null, gives: '', files: [] })],
   ...fields,
 });
-const asks = (fields: Partial<StartRequest> = {}): StartRequest => ({ project: '', repository: '', team: '', agent: '', ...fields });
-const agents = { own: ['OpenHands'], choices: [{ key: 'claude-code', name: 'Claude Code', keeps: [{ role: 'reviewer', name: 'OpenHands' }] }, { key: 'acp/opencode', name: 'OpenCode', keeps: [] }] };
+const asks = (fields: Partial<StartRequest> = {}): StartRequest => ({ project: '', repository: '', team: '', agents: [], ...fields });
+const agents = { own: ['OpenHands'], choices: [{ key: 'claude-code', name: 'Claude Code', keeps: [{ role: 'reviewer', name: 'OpenHands' }] }, { key: 'acp/opencode', name: 'OpenCode', keeps: [] }], most: 3 };
 const choosing = (fields: Partial<StartOptions> = {}): StartOptions => { const options = offered(fields); return { ...options, teams: [{ ...options.teams[0], agents }, options.teams[1]] }; };
 
 test('a start fills in what a project leaves no choice about, and names the choices where it does', () => {
@@ -39,12 +39,24 @@ test('a start fills in what a project leaves no choice about, and names the choi
 });
 
 test('a start names an agent the way people do, and leaves it to the Team when it is the Team\'s own', () => {
-  const picked = (agent: string, options = choosing(), project = 'Checkout') => { const choice = startChoice(options, asks({ project, repository: 'order-service', agent })); return typeof choice === 'string' ? choice : choice.agent?.key ?? null; };
+  const picked = (agent: string, options = choosing(), project = 'Checkout') => { const choice = startChoice(options, asks({ project, repository: 'order-service', agents: agent ? [agent] : [] })); return typeof choice === 'string' ? choice : choice.agent?.key ?? null; };
   assert.deepEqual(['claude code', 'claude-code', 'acp/opencode', 'openhands', ''].map(agent => picked(agent)), ['claude-code', 'claude-code', 'acp/opencode', null, null]);
   const preset = choosing({ projects: [project({ agent: 'claude-code' })] });
   assert.deepEqual([picked('', preset), picked('openhands', preset)], ['claude-code', null], 'a project names the agent unless the person does');
   assert.equal(picked('Codex'), "Team delivery does not offer the agent Codex. Name one of: Claude Code, OpenCode, or leave it out for the Team's own (OpenHands).");
-  assert.equal(picked('Claude Code', offered()), "Team delivery leaves no choice of agent, so leave agent out to start with the Team's own.");
+  assert.equal(picked('Claude Code', offered()), "Team delivery leaves no choice of agent, so leave agents out to start with the Team's own.");
+});
+
+test('several agents build the same task: those the person names, or else those of the project', () => {
+  const picked = (names: string[], options = choosing()) => { const choice = startChoice(options, asks({ project: 'Checkout', agents: names })); return typeof choice === 'string' ? choice : [choice.agent?.key ?? '', ...choice.versions.map(({ key }) => key)]; };
+  assert.deepEqual(picked(['Claude Code', 'openhands', 'claude-code', 'OpenCode']), ['', 'claude-code', 'acp/opencode'], 'the Team\'s own goes first, because only the first version can be its');
+  const preset = choosing({ projects: [project({ agent: 'claude-code', versions: ['acp/opencode', 'acp/gone'] })] });
+  assert.deepEqual([picked([], preset), picked(['openhands'], preset)], [['claude-code', 'acp/opencode'], ['']]);
+  const older = choosing(); older.teams[0] = { ...older.teams[0], agents: { ...agents, most: 1 } };
+  assert.equal(picked(['Claude Code', 'OpenCode'], older), 'This Ploeg lets one agent build a task. Name one.');
+  assert.match(picked(['Claude Code', 'Codex']) as string, /^Team delivery does not offer the agent Codex\./);
+  const choice = startChoice(choosing(), asks({ project: 'Checkout', agents: ['openhands', 'Claude Code'] }));
+  assert.deepEqual(typeof choice === 'string' ? choice : buildersSay(choice), { by: ', built by OpenHands and Claude Code', kept: ' The reviewer keeps OpenHands.', cost: ' 2 agents build this, each in a pull request of its own. That costs at most 2 × $3.00 = $6.00 for one attempt.' });
 });
 
 test('the confirmation says what the agents get besides the brief, and what bounds the money', () => {
@@ -59,7 +71,7 @@ test('the confirmation says what the agents get besides the brief, and what boun
 
 test('projects are listed with their repositories by name, and a long brief is cut', () => {
   const [first, second] = listedProjects(offered({ projects: [project({ gives: 'x'.repeat(2001) }), project({ targets: ['gone'] })] }));
-  assert.deepEqual({ ...first, gives: first.gives.length }, { id: 'cp-00000000000a', name: 'Checkout', repositories: ['example/order-service'], team: 'delivery', agents: [], budgetUsd: 3, files: ['terms.md'], gives: 2001, withoutAsking: null });
+  assert.deepEqual({ ...first, gives: first.gives.length }, { id: 'cp-00000000000a', name: 'Checkout', repositories: ['example/order-service'], team: 'delivery', agents: [], buildWith: [], mostAgents: 1, budgetUsd: 3, files: ['terms.md'], gives: 2001, withoutAsking: null });
   assert.deepEqual(listedProjects(choosing()).map(entry => entry.agents), [['Claude Code', 'OpenCode'], []], 'a project without a Team leaves the Team open, and so the agents');
   assert.deepEqual(second.repositories, ['gone']);
 });

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { actionContext } from './action-records.ts';
 import type { ClientProject, ClientProjects, ProjectFile, ProjectSettings } from './integration-store.ts';
 import type { WorkAudience } from './notify/service.ts';
+import { buildersOf } from './start-agents.ts';
 import type { ShownPermission, StandingPermission } from './start-permissions.ts';
 import { PloegError, contextInput, type PloegClient, type PloegConnectionRepository } from './ploeg.ts';
 import { deliveryText, readDelivery, type Delivery } from './project-delivery.ts';
@@ -16,6 +17,7 @@ const goalLimit = 500;
 const briefLimit = 10_000;
 const targetLimit = 20;
 const budgetLimit = 10_000;
+const versionLimit = 5;
 export const agentPattern = /^[a-z0-9][a-z0-9._-]{0,63}(?:\/[a-z0-9][a-z0-9._-]{0,63})?$/;
 /** The most files a Client Project holds, the largest one, and how much they may be together, in bytes. */
 export const projectFileLimits = { files: 10, bytes: 5 * 1024 * 1024, total: 20 * 1024 * 1024 } as const;
@@ -24,15 +26,15 @@ const waitingStates: ReadonlySet<string> = new Set(['needs_human', 'awaiting_rev
 const targetPattern = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 
 /** A Client Project as people see it: every setting present, with its files. */
-export type PublicProject = { id: string; tenant: string; client?: string; slug: string; name: string; isDefault: boolean; goal: string; brief: string; targets: string[]; team: string; agent: string; budgetUsd: number | null; delivery: Delivery | null; files: ProjectFile[]; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string };
+export type PublicProject = { id: string; tenant: string; client?: string; slug: string; name: string; isDefault: boolean; goal: string; brief: string; targets: string[]; team: string; agent: string; versions: string[]; budgetUsd: number | null; delivery: Delivery | null; files: ProjectFile[]; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string };
 /** The Client Projects of one Tenant. `visible` says whether the Tenant has a Client; `mayEdit` whether the person may add and change projects there. */
 export type TenantProjects = { tenant: string; visible: boolean; mayEdit: boolean; projects: PublicProject[] };
-/** A Work Item of a project, as the person's Teams let them see it: started there by `startedBy`, or from a task in `list`. */
-export type StartedWork = { id: string; title: string; state: string; team: string; repository: string; pullRequestUrl: string; startedAt: string; startedBy: string; list: string };
+/** A Work Item of a project, as the person's Teams let them see it: started there by `startedBy`, or from a task in `list`. `agent` is the key of the agent somebody chose for it, or empty; `versionOf` names the first version of its task when it is another one. */
+export type StartedWork = { agent: string; versionOf: string; id: string; title: string; state: string; team: string; repository: string; pullRequestUrl: string; startedAt: string; startedBy: string; list: string };
 /** One project with what its page shows. `gives` is the text its work starts with, word for word; `work` holds the newest started Work Items the person may see out of `started`; `permissions` holds what people let the AI clients they connected start here without asking, or null where Unfold serves none over HTTPS; `audience` says who hears that its work waits, or null for a person who may not edit it, before any work and where Unfold tells nobody anything. */
 export type ProjectDetail = { project: PublicProject; mayEdit: boolean; gives: string; work: StartedWork[]; waitingShown: boolean; started: number; workError: string; permissions: ShownPermission[] | null; audience: WorkAudience | null };
 /** A project a person can start work from. `targets` are the ready repositories it leaves them; `revision` changes with anything an agent would get, and an AI client reads in `permission` what its person allows it to start here without asking. */
-export type StartProject = { id: string; name: string; gives: string; team: string; agent: string; targets: string[]; budgetUsd: number | null; files: { name: string; bytes: number }[]; revision: string; permission?: StandingPermission | null };
+export type StartProject = { id: string; name: string; gives: string; team: string; agent: string; versions: string[]; targets: string[]; budgetUsd: number | null; files: { name: string; bytes: number }[]; revision: string; permission?: StandingPermission | null };
 /** What became of each project file after the work started: when Ploeg stored it, or why it did not. */
 export type SentFiles = { stored: { name: string; addedAt: string }[]; failed: { name: string; message: string }[] };
 
@@ -82,6 +84,13 @@ function projectAgent(value: unknown): string {
   return typeof value === 'string' && agentPattern.test(value) ? value : invalid('Choose an agent from the list.');
 }
 
+function projectVersions(value: unknown): string[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.some(entry => typeof entry !== 'string' || !agentPattern.test(entry))) return invalid('Choose agents from the list.');
+  const versions = [...new Set(value as string[])];
+  return versions.length > versionLimit ? invalid(`At most ${versionLimit + 1} agents can build one task.`) : versions;
+}
+
 function projectBudget(value: unknown): number | undefined {
   if (value === undefined || value === null || value === '') return undefined;
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0.01 || value > budgetLimit) return invalid(`The budget must be between $0.01 and $${budgetLimit.toLocaleString('en-US')}.`);
@@ -99,6 +108,7 @@ const readers: { [Key in keyof ProjectSettings]-?: (value: unknown) => ProjectSe
   targets: value => { const targets = projectTargets(value); return targets.length ? targets : undefined; },
   team: value => projectTeam(value) || undefined,
   agent: value => projectAgent(value) || undefined,
+  versions: value => { const versions = projectVersions(value); return versions.length ? versions : undefined; },
   budgetUsd: projectBudget,
   delivery: projectDelivery,
 };
@@ -119,7 +129,7 @@ export function projectText(project: Pick<ClientProject, 'name' | 'goal' | 'brie
 function presented(project: ClientProject, files: ProjectFile[]): PublicProject {
   return {
     id: project.id, tenant: project.tenant, ...(project.client ? { client: project.client } : {}), slug: project.slug, name: project.name, isDefault: project.isDefault,
-    goal: project.goal ?? '', brief: project.brief ?? '', targets: project.targets ?? [], team: project.team ?? '', agent: project.agent ?? '', budgetUsd: project.budgetUsd ?? null, delivery: project.delivery ?? null, files,
+    goal: project.goal ?? '', brief: project.brief ?? '', targets: project.targets ?? [], team: project.team ?? '', agent: project.agent ?? '', versions: buildersOf(project).slice(1), budgetUsd: project.budgetUsd ?? null, delivery: project.delivery ?? null, files,
     createdAt: project.createdAt, createdBy: project.createdBy, updatedAt: project.updatedAt ?? project.createdAt, updatedBy: project.updatedBy ?? project.createdBy,
   };
 }
@@ -132,8 +142,8 @@ function starter(user: User): string {
   return `${user.name}, through ${client && client !== 'unnamed client' ? client : 'an AI client'}`;
 }
 
-const revisionOf = (project: PublicProject) => createHash('sha256').update(JSON.stringify([project.name, project.goal, project.brief, project.targets, project.team, project.agent, project.budgetUsd, project.files.map(file => [file.name, file.sha256]), ...(project.delivery ? [project.delivery] : [])])).digest('hex').slice(0, 16);
-const givesNothing = (project: PublicProject) => !project.goal && !project.brief && !project.targets.length && !project.team && project.budgetUsd === null && !project.delivery && !project.files.length;
+const revisionOf = (project: PublicProject) => createHash('sha256').update(JSON.stringify([project.name, project.goal, project.brief, project.targets, project.team, project.agent, project.budgetUsd, project.files.map(file => [file.name, file.sha256]), ...(project.delivery ? [project.delivery] : []), ...(project.versions.length ? [{ versions: project.versions }] : [])])).digest('hex').slice(0, 16);
+const givesNothing = (project: PublicProject) => !project.goal && !project.brief && !project.targets.length && !project.team && !project.agent && !project.versions.length && project.budgetUsd === null && !project.delivery && !project.files.length;
 
 /**
  * Client Projects as the place work starts from: what people write once, a goal, a brief, files, repositories, a default
@@ -226,7 +236,7 @@ export class ProjectDesk {
     const { items, total } = this.projects.work(id, workShown, waiting.ids);
     const read = await Promise.allSettled(items.map(async entry => {
       const { item } = await this.ploeg.detail(user, entry.workItemId);
-      return { id: item.id, title: item.title, state: item.state, team: item.team, repository: item.target ? `${item.target.owner}/${item.target.repo}` : '', pullRequestUrl: item.pullRequest?.url ?? '', startedAt: entry.startedAt, startedBy: entry.startedBy, list: entry.list };
+      return { id: item.id, title: item.title, state: item.state, team: item.team, repository: item.target ? `${item.target.owner}/${item.target.repo}` : '', pullRequestUrl: item.pullRequest?.url ?? '', agent: item.harness ?? '', versionOf: item.versionOf ?? '', startedAt: entry.startedAt, startedBy: entry.startedBy, list: entry.list };
     }));
     const unread = read.some(entry => entry.status === 'rejected' && !(entry.reason instanceof PloegError && entry.reason.status === 404));
     const work = read.flatMap(entry => entry.status === 'fulfilled' ? [entry.value] : []);
@@ -330,7 +340,7 @@ export class ProjectDesk {
     return this.list(user).filter(tenant => tenant.mayEdit).flatMap(({ tenant, projects }) => {
       const own = this.reach.enforced ? ready.filter(({ repository }) => this.tenants.workItemOwner(repository)?.tenant === tenant) : ready;
       return projects.filter(project => !(project.isDefault && givesNothing(project))).map(project => ({
-        id: project.id, name: project.name, gives: projectText(project), team: project.team, agent: project.agent, budgetUsd: project.budgetUsd,
+        id: project.id, name: project.name, gives: projectText(project), team: project.team, agent: project.agent, versions: project.versions, budgetUsd: project.budgetUsd,
         targets: own.map(({ key }) => key).filter(key => !project.targets.length || project.targets.includes(key)),
         files: project.files.map(file => ({ name: file.name, bytes: file.bytes })), revision: revisionOf(project),
       }));
