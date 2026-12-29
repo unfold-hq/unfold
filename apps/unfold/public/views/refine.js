@@ -467,10 +467,15 @@ function approveAll() {
 }
 const approveEpic = ({ dataset: { id } }) => decide(readyStories(view.refinement).filter(story => story.epicId === id).map(story => story.id), 'approved');
 
+/** A form or a file beside the page. A page that was drawn again meanwhile gives the focus back to the button that opened it, or to its title when that button is gone. */
 function sheet(markup) {
+  const { action, id } = document.activeElement?.dataset ?? {};
   const dialog = openPloegDialog(markup);
   dialog.classList.add('sheet-dialog');
-  dialog.addEventListener('close', () => { view.editing = null; }, { once: true });
+  dialog.addEventListener('close', () => {
+    view.editing = null;
+    if (document.activeElement === document.body) (action && document.querySelector(`[data-action="${action}"]${id ? `[data-id="${id}"]` : ''}`) || $('#page-title'))?.focus({ preventScroll: true });
+  }, { once: true });
   return dialog;
 }
 function editStory({ dataset: { id } }) {
