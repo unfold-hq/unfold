@@ -59,6 +59,8 @@ import { prioritySource, priorityWord, urgentChip, urgentFirst } from './core/ur
 import { administrator } from './core/administrators.js';
 import { changeRequest } from './core/change-request.js';
 import { retryTogetherButton } from './core/retry-together.js';
+import { versionsMarkup } from './core/work-versions.js';
+import { agentName } from './core/agents.js';
 
 /** The Work lanes in the order the lane control shows them: closest to shipping first. */
 export const ploegLanes = Object.freeze([
@@ -471,6 +473,7 @@ function rowMeta(item, context) {
   if (warning) chips.push(ui.chip({ label: warning.chip, tone: warning.tone, icon: warning.glyph, title: warning.sentence }));
   if (amount(item.infraFailures) && item.infraFailures > 0 && item.state !== 'needs_human') chips.push(ui.chip({ label: plural(item.infraFailures, 'infrastructure failure'), tone: 'severe', icon: 'zap' }));
   const facts = [`<span class="work-row-ref">${allTeams ? `${escape(item.team)} · ` : ''}${escape(workItemRef(item))}</span>`];
+  if (item.harness) facts.push(`<span>${escape(agentName(item.harness))}</span>`);
   if (item.target) facts.push(`<span class="work-row-repo">${icon('branch')}${escape(repoName(item.target))}</span>`);
   if (item.latestShift) facts.push(`<span title="${escape(termTitle('round'))}">Round ${escape(item.latestShift.round)}</span>`);
   return `${chips.length ? `<span class="work-row-chips">${chips.join('')}</span>` : ''}<span class="work-row-facts dots">${facts.join('')}</span>`;
@@ -1965,7 +1968,7 @@ export function clearPageMarkup(detail, model, { primary = '', reason = null, pl
   return clearPage(view, {
     detail, runs: detail.runs || [], card: model.card && String(model.card.workItemId) === item.id ? model.card : null,
     state: clearState(detail, { reason, plan, sendsBack, landed }), explained: Boolean(box), actions, more: clearMore(detail, model, { claudeCode, viewer }), alert, decision: `${control}${box}`,
-    delivered: deliveredPart(detail),
+    versions: versionsMarkup(model.versions, item.id), delivered: deliveredPart(detail),
     proof: judged ? reviewProof({ review: judged.review, hold: judged.hold, failing: judged.failing, ci: judged.play?.ci ?? null, merge: mergeStateView(item), runs: live.runs, merged: landed }) : [],
     look, findings: `${disagreementsMarkup(detail)}${findingsMarkup(detail)}`,
     change: changeSize(detail, model), own: ownSessionsCost(detail, model.linkedSessions), demo: detail.demo, claudeCode,
@@ -2035,6 +2038,7 @@ export function detailMarkup(recordedDetail, model) {
     runLineup(liveOf(detail, model), { demo: detail.demo }),
     accountMarkup(detail),
     decision,
+    versionsMarkup(model.versions, item.id),
     disagreementsMarkup(detail),
     findingsMarkup(detail),
     deliveryMarkup(detail, model),

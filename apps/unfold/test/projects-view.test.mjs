@@ -47,6 +47,13 @@ test('the list explains itself while it is empty, and offers a new project only 
   assert.match(own, /Payments[\s\S]*Own work[\s\S]*Work that belongs to no other project\./, 'the projects people made come first');
 });
 
+test('versions of one task name their agent in the work of the project', () => {
+  const html = projectDetail({ detail: detail({}, { started: 2, work: [{ ...work, agent: '', versionOf: '' }, { ...work, id: '110', agent: 'claude-code', versionOf: '109' }] }) });
+  const [own, version] = html.split('class="project-work-row"').slice(1);
+  assert.doesNotMatch(own, /Claude Code/);
+  assert.match(version, /href="#work\/110"[\s\S]*Claude Code/);
+});
+
 test('the page shows the exact text agents read, and asks for a brief while there is none', () => {
   const written = projectDetail({ detail: detail({ brief: 'Amounts are **whole cents**.' }, { gives: '## Project: Payments\n\nAmounts are **whole cents**.' }) });
   assert.match(written, /<strong>whole cents<\/strong>/);
@@ -124,7 +131,7 @@ test('the form refuses a missing name and a budget it cannot read, and an empty 
 test('an edit is saved with the version that was read, and leaves the repositories alone', () => {
   const read = project({ goal: 'Pay once', targets: ['orders'], team: 'delivery', budgetUsd: 5 });
   const body = projectBody(projectValues(read), read);
-  assert.deepEqual(body, { name: 'Payments', goal: 'Pay once', brief: '', team: 'delivery', agent: '', budgetUsd: 5, delivery: null, updatedAt: read.updatedAt });
+  assert.deepEqual(body, { name: 'Payments', goal: 'Pay once', brief: '', team: 'delivery', agent: '', versions: [], budgetUsd: 5, delivery: null, updatedAt: read.updatedAt });
   assert.match(projectFailure({ code: 'project_changed', message: 'Alex changed it.' }), /Load their version/);
   assert.doesNotMatch(projectFailure({ code: 'project_name_taken', message: 'Taken.' }), /Load their version/);
 });
@@ -141,6 +148,17 @@ test('the form offers an agent only where the Team does, and keeps the one the p
   assert.doesNotMatch(shown({ team: 'research', agent: 'acp/opencode' }), /name="agent"/);
   assert.match(shown({ team: 'delivery', agent: 'acp/opencode' }, {}), /type="hidden" name="agent" value="acp\/opencode"/);
   assert.equal(projectBody(projectValues(project({ agent: 'acp/opencode' })), project()).agent, 'acp/opencode');
+});
+
+test('a project ticks every agent that builds its tasks, and says what that costs', () => {
+  const agents = { delivery: { own: ['OpenHands'], choices: [{ key: 'acp/opencode', name: 'OpenCode', keeps: [] }, { key: 'claude-code', name: 'Claude Code', keeps: [] }], most: 3 } };
+  const both = project({ team: 'delivery', agent: '', versions: ['claude-code'], budgetUsd: 4 });
+  const shown = projectTeams({ values: projectValues(both), teams: ['delivery'], agents });
+  assert.equal(shown.match(/type="checkbox"[^>]* checked/g).length, 2);
+  assert.match(shown, /2 agents build this[^<]*at most 2 × US\$\s4,00 = US\$\s8,00[^<]*every task of this project, also from its Lists\./);
+  assert.deepEqual([...projectTeams({ values: projectValues(both) }).matchAll(/type="hidden" name="agent" value="([^"]*)"/g)].map(match => match[1]), ['', 'claude-code'], 'nothing is lost while the Teams are read');
+  const body = projectBody(projectValues(both), both);
+  assert.deepEqual([body.agent, body.versions], ['', ['claude-code']]);
 });
 
 test('an empty or too large file is refused before it is sent', () => {

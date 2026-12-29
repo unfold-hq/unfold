@@ -13,6 +13,7 @@ import { canStartWork } from './start-work.js';
 import { decideAnswer, openCoordination, openTell, readCoordination, saveCoordination, saveTell, stopCoordination } from './coordination.js';
 import { endStartPermission, openStartPermission, readStartPermission, saveStartPermission } from './start-permission.js';
 import { confirmAction, fieldError } from './dialogs.js';
+import { pickedAgents } from '../core/agent-picker.js';
 
 const linksPace = 20000;
 const empty = () => ({ id: '', tenants: null, detail: null, links: null, notices: null, coordination: null, error: '', repositories: null, teams: null, agents: null, uploading: false, busy: '', busySince: 0, editing: null, telling: null, drafts: new Map(), read: 0 });
@@ -171,6 +172,13 @@ function changeTeam(select) {
   focus('project-team');
 }
 
+function showCost(element) {
+  keepDraft(element);
+  const { id } = document.activeElement ?? {};
+  showTeams();
+  if (id) focus(id);
+}
+
 function openForm(project) {
   const kept = view.drafts.get(project.id);
   view.editing = { project, values: kept ?? projectValues(project), restored: Boolean(kept) };
@@ -185,7 +193,7 @@ function keepDraft(element) {
   if (!view.editing) return;
   const data = new FormData(element.form);
   const text = name => String(data.get(name) ?? '');
-  view.editing.values = { name: text('name'), goal: text('goal'), brief: text('brief'), team: text('team'), agent: text('agent'), budget: text('budget'), delivery: readDeliveryForm(data) };
+  view.editing.values = { name: text('name'), goal: text('goal'), brief: text('brief'), team: text('team'), agents: pickedAgents(element.form), budget: text('budget'), delivery: readDeliveryForm(data) };
   view.drafts.set(view.editing.project.id, view.editing.values);
 }
 
@@ -342,6 +350,6 @@ export default {
     'start-permission-end': endPermission,
   },
   inputs: { [fields]: keepDraft, [limits]: readStartPermission },
-  changes: { [fields]: keepDraft, [limits]: readStartPermission, '#project-team': changeTeam, '[name="session-links"]': linkSessions, '#project-file': addFiles, '#update-days': chooseUpdateDays, '#update-language': chooseUpdateLanguage },
+  changes: { [fields]: keepDraft, [limits]: readStartPermission, '#project-team': changeTeam, '[data-agents="project-agent"]': showCost, '#project-budget': showCost, '[name="session-links"]': linkSessions, '#project-file': addFiles, '#update-days': chooseUpdateDays, '#update-language': chooseUpdateLanguage },
   forms: { project: saveProject, 'start-permission': saveStartPermission, coordination: saveCoordination, 'coordination-tell': saveTell },
 };

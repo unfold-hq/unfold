@@ -472,6 +472,7 @@ const closeLabels = {
   withdrawn_by_operator: ['An operator cancelled it', 'neutral'],
   withdrawn_session_ended: ['An operator closed it after its Unfold session ended', 'neutral'],
   already_prepared: ['The repository was already prepared before any Run started', 'neutral'],
+  another_version_merged: ['Another version of this task was merged', 'neutral'],
   operator_adopted: ['An Unfold session took it over', 'neutral'],
   operator_completed: ['The Unfold session completed it', 'neutral'],
   operator_cancelled: ['The Unfold session was cancelled', 'neutral'],
@@ -516,7 +517,7 @@ export function closeReasonMeta(closeReason) {
  */
 export function withdrawnReason(code) {
   const text = String(code ?? '').trim();
-  return (text.startsWith('withdrawn_') || text === 'already_prepared') && Object.hasOwn(closeLabels, text) ? `${closeLabels[text][0]}.` : null;
+  return (text.startsWith('withdrawn_') || ['already_prepared', 'another_version_merged'].includes(text)) && Object.hasOwn(closeLabels, text) ? `${closeLabels[text][0]}.` : null;
 }
 
 /**
@@ -575,6 +576,7 @@ export function auditEvent(entry) {
     case 'work_item.approved': return event('Approved', 'success', 'check', said);
     case 'work_item.rejected': return event('Rejected', 'neutral', 'circle-slash', said);
     case 'work_item.withdrawn': return event('Withdrawn', 'neutral', 'circle-slash', withdrawnReason(reason) || said);
+    case 'work_item.version_superseded': return event(detail.closed === false ? 'Its pull request could not be closed' : 'Its pull request was closed', detail.closed === false ? 'attention' : 'neutral', 'pull-request', 'Another version of this task was merged');
     case 'work_item.leased':
     case 'work_item.active': return event('Running', 'live', 'runs', said);
     case 'work_item.needs_human': return event('Needs you', 'attention', 'alert', /^premise check: /i.test(reason) ? 'Waits for your answer before it starts' : said);

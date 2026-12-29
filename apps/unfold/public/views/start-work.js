@@ -2,15 +2,17 @@ import { state, onForget } from '../core/state.js';
 import { api, unauthorized, uploadRefusal } from '../core/api.js';
 import { $, notify } from '../core/dom.js';
 import { button } from '../core/ui.js';
-import { asksRepository, chosenAgent, chosenProject, chosenWhere, lateFiles, requestFor, startBody, startWorkCheck, startWorkFacts, startWorkFailure, startWorkFiles, startWorkMarkup, startWorkProject, startedNotice, titleFrom } from '../core/start-work.js';
+import { asksRepository, chosenBuilders, chosenProject, chosenWhere, lateFiles, requestFor, startBody, startWorkCheck, startWorkFacts, startWorkFailure, startWorkFiles, startWorkMarkup, startWorkProject, startedNotice, titleFrom } from '../core/start-work.js';
 import { startRequestId } from '../core/start-request.js';
+import { pickedAgents } from '../core/agent-picker.js';
+import { buildersOf } from '../core/agents.js';
 import { contextErrors } from '../ploeg.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { fieldError } from './dialogs.js';
 
 const whereKey = () => view.draft.ofUnfold ? 'unfold.startWork.unfold' : 'unfold.startWork';
 const pictureWidth = 960;
-const emptyDraft = () => ({ brief: '', title: '', titled: false, project: null, team: '', target: '', agent: null, files: [], request: null, started: null, prepared: null });
+const emptyDraft = () => ({ brief: '', title: '', titled: false, project: null, team: '', target: '', agents: null, files: [], request: null, started: null, prepared: null });
 const view = { draft: emptyDraft(), kept: [], prepared: new Map(), options: null, error: '', opened: 0, sending: false };
 onForget(() => Object.assign(view, { draft: emptyDraft(), kept: [], prepared: new Map(), options: null, error: '', opened: view.opened + 1 }));
 
@@ -105,7 +107,7 @@ const preparedPath = id => `/api/prepared-starts/${encodeURIComponent(id)}`;
 function preparedDraft(start) {
   const kept = view.prepared.get(start.id);
   if (kept) return kept;
-  const draft = { ...emptyDraft(), title: start.title, titled: true, brief: start.brief, project: start.project?.id ?? '', team: start.team, target: start.target, agent: start.agent?.key ?? '', prepared: start };
+  const draft = { ...emptyDraft(), title: start.title, titled: true, brief: start.brief, project: start.project?.id ?? '', team: start.team, target: start.target, agents: buildersOf({ agent: start.agent?.key, versions: start.versions?.map(({ key }) => key) }), prepared: start };
   view.prepared.set(start.id, draft);
   return draft;
 }
@@ -213,6 +215,12 @@ async function sendFiles(id, files, projectFiles = { stored: [], failed: [] }) {
   return { failed, late: lateFiles(stored, detail?.runs) };
 }
 
+async function sendToEach(started, files) {
+  const sent = await Promise.all(started.map(({ workItem, projectFiles }) => sendFiles(workItem.id, files, projectFiles)));
+  const failed = new Map(sent.flatMap(entry => entry.failed).map(file => [file.name, file]));
+  return { failed: [...failed.values()], late: [...new Set(sent.flatMap(entry => entry.late))] };
+}
+
 async function submit(data, form) {
   if (view.sending) return;
   view.sending = true;
@@ -223,7 +231,8 @@ async function start(form) {
   const draft = view.draft;
   const where = chosenWhere(view.options, draft, remembered());
   const team = view.options?.teams.find(entry => entry.id === where.team);
-  const body = startBody(draft, where, chosenProject(view.options, draft), chosenAgent(team, draft, chosenProject(view.options, draft)));
+  const project = chosenProject(view.options, draft);
+  const body = startBody(draft, where, project, chosenBuilders(team, draft, project));
   const invalid = [
     fieldError(form, 'start-work-brief', body.brief ? '' : 'Say what should be done.'),
     fieldError(form, 'start-work-title', body.title || !body.brief ? '' : 'Give the work a title.'),
@@ -234,19 +243,24 @@ async function start(form) {
   draft.request = requestFor(draft.request, body, () => startRequestId(body.title, crypto.randomUUID()));
   $('#start-work-failure').innerHTML = '';
   renderSubmit();
-  let workItem, projectFiles;
-  try { ({ workItem, projectFiles } = await api('/api/ploeg/work-items', { method: 'POST', body: JSON.stringify({ ...body, requestId: draft.request.id }) })); }
+  let workItem, projectFiles, versions;
+  try { ({ workItem, projectFiles, versions = [] } = await api('/api/ploeg/work-items', { method: 'POST', body: JSON.stringify({ ...body, requestId: draft.request.id }) })); }
   catch (error) { const failure = $('#start-work-failure'); if (failure) failure.innerHTML = startWorkFailure(error.message); else notify(error.message, true); if (error.code === 'project_changed') void loadOptions(); return; }
   remember(where);
-  const files = await sendFiles(workItem.id, draft.files, projectFiles);
+  const files = await sendToEach([{ workItem, projectFiles }, ...versions.filter(version => version.workItem)], draft.files);
   const unlinked = await draft.started?.(String(workItem.id)).then(() => '', error => ` It is not linked to the report: ${error.message}`) ?? '';
   if (draft.prepared) view.prepared.delete(draft.prepared.id);
   nextDraft();
   form.closest('dialog')?.close();
   if (draft.prepared) globalThis.dispatchEvent?.(new Event(preparedStartsChanged));
-  const notice = startedNotice({ id: workItem.id, team: workItem.team, ...files });
+  const notice = startedNotice({ id: workItem.id, team: workItem.team, versions, ...files });
   location.hash = `work/${workItem.id}`;
   notify(`${notice.text}${unlinked}`, notice.problem || Boolean(unlinked));
+}
+
+function pickAgents(element) {
+  view.draft.agents = pickedAgents(element.form);
+  renderFacts();
 }
 
 const keepWhere = key => element => { view.draft[key] = element.value; renderFacts(); };
@@ -261,6 +275,6 @@ export default {
   enter: openPrepared,
   actions: { 'start-work': openStartWork, 'start-work-put-away': putAway, 'start-work-retry': () => void loadOptions(), 'start-work-done-when': addDoneWhen, 'start-work-file-remove': removeFile },
   inputs: { '#start-work-brief': writeBrief, '#start-work-title': writeTitle },
-  changes: { '#start-work-project-choice': element => { pickProject(element.value); renderFacts(); }, '#start-work-team': keepWhere('team'), '#start-work-target': keepWhere('target'), '#start-work-agent': keepWhere('agent'), '#start-work-file': addFiles },
+  changes: { '#start-work-project-choice': element => { pickProject(element.value); renderFacts(); }, '#start-work-team': keepWhere('team'), '#start-work-target': keepWhere('target'), '[data-agents="start-work-agent"]': pickAgents, '#start-work-file': addFiles },
   forms: { 'start-work': submit },
 };

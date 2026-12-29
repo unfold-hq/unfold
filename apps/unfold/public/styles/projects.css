@@ -189,6 +189,23 @@
   font-size: var(--text-md);
 }
 
+select + .agent-choice {
+  margin-block-start: var(--space-4);
+}
+
+.agent-choice {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.project-check:has(input:disabled) {
+  color: var(--text-muted);
+}
+
 .project-proofs {
   margin-bottom: var(--space-3);
 }

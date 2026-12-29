@@ -5,6 +5,8 @@ import { icon } from './icons.js';
 import { spendCapLine } from './spend-cap.js';
 import { preparedStartNote } from './prepared-start.js';
 import { briefCheck } from './linked-handoff.js';
+import { agentPicker, buildersBody, offeredBuilders } from './agent-picker.js';
+import { buildersOf } from './agents.js';
 import { contextAccept, contextSize } from '../ploeg.js';
 
 const titleMax = 100;
@@ -55,22 +57,22 @@ export function chosenWhere(options, draft = {}, remembered = {}) {
 }
 
 /**
- * The agent the work starts with: the one the person chose, or while `draft.agent` is null the one the project names for
- * its own Team. Undefined when each Role uses its own: nobody chose one, or the Team does not offer it.
+ * The agents that build the work, by key: the ones the person chose, or while `draft.agents` is null the ones the project
+ * names for its own Team. `''` stands for the Team's own, and is what is left when the Team does not offer the chosen one.
  */
-export function chosenAgent(team, draft = {}, project = null) {
-  const key = draft.agent ?? (team?.id === project?.team ? project?.agent : '');
-  return team?.agents?.choices.find(choice => choice.key === key);
+export function chosenBuilders(team, draft = {}, project = null) {
+  return offeredBuilders(team?.agents, draft.agents ?? (project && team?.id === project.team ? buildersOf(project) : ['']));
 }
 
 /** What a draft is sent as. Work without a project says nothing about one, and neither does work that leaves the agent to the Team. Work an AI client prepared names what it was prepared as. */
-export function startBody(draft, where, project, agent) {
-  return { team: where.team, target: where.target, ...(agent ? { agent: agent.key } : {}), title: draft.title.trim(), brief: draft.brief.trim(), ...(project ? { project: project.id, projectRevision: project.revision } : {}), ...(draft.prepared ? { prepared: draft.prepared.id } : {}) };
+export function startBody(draft, where, project, builders = ['']) {
+  const { agent, versions } = buildersBody(builders);
+  return { team: where.team, target: where.target, ...(agent ? { agent } : {}), ...(versions.length ? { versions } : {}), title: draft.title.trim(), brief: draft.brief.trim(), ...(project ? { project: project.id, projectRevision: project.revision } : {}), ...(draft.prepared ? { prepared: draft.prepared.id } : {}) };
 }
 
 /** The request a draft is sent as: the same id while nothing in it changed, so a retry never starts the work twice, and a new one after an edit. */
 export function requestFor(previous, body, make) {
-  const signature = JSON.stringify([body.team, body.target, body.title, body.brief, body.project, body.projectRevision, body.agent]);
+  const signature = JSON.stringify([body.team, body.target, body.title, body.brief, body.project, body.projectRevision, body.agent, body.versions]);
   return previous?.signature === signature ? previous : { signature, id: make() };
 }
 
@@ -82,12 +84,15 @@ export function lateFiles(stored, runs) {
   return stored.filter(file => Date.parse(file.addedAt) > first).map(file => file.name);
 }
 
-/** What a person reads after starting work: that Ploeg queued it, and each file the first Run does not have, with why. */
-export function startedNotice({ id, team, failed = [], late = [] }) {
+/** What a person reads after starting work: that Ploeg queued it, each other agent that builds it too or could not start, and each file the first Run does not have, with why. */
+export function startedNotice({ id, team, versions = [], failed = [], late = [] }) {
+  const begun = versions.filter(version => version.workItem), refused = versions.filter(version => !version.workItem);
   const parts = [`Ploeg queued Work Item ${id} for ${team}.`];
+  if (begun.length) parts.push(`${begun.map(version => `${version.name} builds it too, as Work Item ${version.workItem.id}`).join('. ')}.`);
+  parts.push(...refused.map(version => `${version.name} did not start: ${version.error}`));
   if (failed.length) parts.push(`${failed.map(file => `${file.name} was not added: ${file.message}`).join(' ')} Add it again under Context.`);
   if (late.length) parts.push(`A Run had already started before ${late.join(', ')} arrived. The next Run gets ${late.length === 1 ? 'it' : 'them'}.`);
-  return { text: parts.join(' '), problem: failed.length > 0 };
+  return { text: parts.join(' '), problem: failed.length > 0 || refused.length > 0 };
 }
 
 function whereMarkup(options, chosen, team, project) {
@@ -98,11 +103,9 @@ function whereMarkup(options, chosen, team, project) {
   return `<div class="linked-start-where"><div class="field"><label class="field-label" for="start-work-team">Team</label><select id="start-work-team" name="team" required aria-describedby="start-work-team-facts">${teams}</select></div><div class="field"><label class="field-label" for="start-work-target">Repository</label><select id="start-work-target" name="target" required${hint && ' aria-describedby="start-work-target-hint"'}>${none}${targets}</select>${hint}</div></div><p class="field-hint" id="start-work-team-facts">${escape(`${team.roles.length ? `${team.id}: ${team.roles.join(', ')}. ` : ''}${spendCapLine(team.spendCap, { demo: options.demo })}.`)}</p>`;
 }
 
-function agentMarkup({ agents }, chosen) {
-  if (!agents) return '';
-  const choices = [['', `The Team’s own: ${agents.own.join(' and ')}`], ...agents.choices.map(choice => [choice.key, choice.name])];
-  const hint = chosen?.keeps.length ? chosen.keeps.map(({ role, name }) => `The ${role} keeps ${name}.`).join(' ') : 'Which coding agent does the work. The budget and the rules stay the same.';
-  return `<div class="field"><label class="field-label" for="start-work-agent">Agent</label><select id="start-work-agent" name="agent" aria-describedby="start-work-agent-hint">${choices.map(([key, name]) => `<option value="${escape(key)}"${key === (chosen?.key ?? '') ? ' selected' : ''}>${escape(name)}</option>`).join('')}</select><p class="field-hint" id="start-work-agent-hint">${escape(hint)}</p></div>`;
+function agentMarkup({ agents }, builders, project) {
+  const picker = agentPicker({ id: 'start-work-agent', agents, chosen: builders, budgetUsd: project?.budgetUsd ?? null, hint: 'Which coding agent does the work. The budget and the rules stay the same.' });
+  return picker && `<div class="field">${picker}</div>`;
 }
 
 function given(brief, target, files, project) {
@@ -116,10 +119,10 @@ function given(brief, target, files, project) {
   return `<ul class="sheet-facts">${facts.map(fact => `<li data-ok="${fact.ok === null ? 'unknown' : fact.ok}"><span class="sheet-fact-mark" aria-hidden="true">${icon(fact.ok ? 'check' : 'help-circle')}</span><span>${escape(fact.text)}</span></li>`).join('')}</ul>${project?.gives ? disclosure({ summary: `What ${project.name} adds, word for word`, body: `<pre data-private class="project-exact">${escape(project.gives)}</pre>`, plain: true }) : ''}<p class="field-hint">${escape('Nothing else: not your other work, and not what you discussed elsewhere.')}</p>`;
 }
 
-function terms(files, project) {
+function terms(files, project, count) {
   const rows = [
-    ...(project && project.budgetUsd !== null ? [['Budget', `At most ${money(project.budgetUsd)} for one attempt, as ${project.name} sets it.`]] : []),
-    ['Next', 'Ploeg queues it and starts a Run when a worker is free. It ends in a pull request for your review. Nothing merges without you.'],
+    ...(project && project.budgetUsd !== null ? [['Budget', `At most ${money(project.budgetUsd)} for one attempt${count > 1 ? ' of each agent' : ''}, as ${project.name} sets it.`]] : []),
+    ['Next', count > 1 ? 'Ploeg queues it for every agent and starts each when a worker is free. Each ends in a pull request of its own for your review, and one page shows them side by side. Nothing merges without you.' : 'Ploeg queues it and starts a Run when a worker is free. It ends in a pull request for your review. Nothing merges without you.'],
     ...(files.length || project?.files.length ? [['Files', 'Unfold sends them right after Ploeg queues the work. A Run that starts sooner works without them, and Unfold tells you.']] : []),
   ];
   return `<dl class="sheet-terms">${rows.map(([term, value]) => `<dt>${escape(term)}</dt><dd>${escape(value)}</dd>`).join('')}</dl>`;
@@ -141,9 +144,10 @@ export function startWorkFacts({ options, error = '', draft, remembered = {} }) 
   const target = options.targets.find(entry => entry.key === chosen.target);
   const asks = asksRepository(options, draft, remembered);
   if (!team || (!target && !asks)) return callout({ tone: 'neutral', title: 'Nothing to start work in', body: `<p>${escape(options.message)} <a href="#projects/new">Make a project</a></p>` });
-  const where = `<div class="field">${whereMarkup(options, chosen, team, project)}</div>${agentMarkup(team, chosenAgent(team, draft, project))}`;
+  const builders = chosenBuilders(team, draft, project);
+  const where = `<div class="field">${whereMarkup(options, chosen, team, project)}</div>${agentMarkup(team, builders, project)}`;
   if (asks) return where;
-  return `${where}<section class="sheet-section" aria-labelledby="start-work-gets"><h3 class="sheet-label" id="start-work-gets">What the agents get</h3>${given(draft.brief, target, draft.files, project)}</section><section class="sheet-section" aria-labelledby="start-work-next"><h3 class="sheet-label" id="start-work-next">What happens</h3>${terms(draft.files, project)}</section>`;
+  return `${where}<section class="sheet-section" aria-labelledby="start-work-gets"><h3 class="sheet-label" id="start-work-gets">What the agents get</h3>${given(draft.brief, target, draft.files, project)}</section><section class="sheet-section" aria-labelledby="start-work-next"><h3 class="sheet-label" id="start-work-next">What happens</h3>${terms(draft.files, project, builders.length)}</section>`;
 }
 
 /** The choice of a project the work starts from. Until the projects are read it shows only that it reads them. */

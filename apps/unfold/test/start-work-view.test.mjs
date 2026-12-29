@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { asksRepository, chosenAgent, chosenWhere, lateFiles, requestFor, startBody, startWorkFacts, startWorkFiles, startWorkMarkup, startedNotice, titleFrom } from '../public/core/start-work.js';
+import { asksRepository, chosenBuilders, chosenWhere, lateFiles, requestFor, startBody, startWorkFacts, startWorkFiles, startWorkMarkup, startedNotice, titleFrom } from '../public/core/start-work.js';
 import { startRequestId } from '../public/core/start-request.js';
 import { actionPhrase } from '../public/controls/action-phrases.js';
 
@@ -96,18 +96,45 @@ test('the sheet offers another agent only where the Team does, says which Role k
   const shown = fields => startWorkFacts({ options: choosing, draft: draft(fields) });
   assert.doesNotMatch(startWorkFacts({ options, draft: draft() }), /start-work-agent/);
   assert.match(shown(), /<option value="" selected>The Team’s own: OpenHands<\/option><option value="claude-code">Claude Code<\/option>/);
-  assert.match(shown({ agent: 'claude-code' }), /<option value="claude-code" selected>.*The reviewer keeps OpenHands\./s);
-  assert.doesNotMatch(shown({ agent: 'claude-code', team: 'research' }), /start-work-agent/);
-  const body = fields => startBody(draft(fields), { team: 'delivery', target: 'webshop' }, null, chosenAgent(choosing.teams[0], draft(fields)));
-  assert.equal(body({ agent: 'claude-code' }).agent, 'claude-code');
+  assert.match(shown({ agents: ['claude-code'] }), /<option value="claude-code" selected>.*The reviewer keeps OpenHands\./s);
+  assert.doesNotMatch(shown({ agents: ['claude-code'], team: 'research' }), /start-work-agent/);
+  const body = fields => startBody(draft(fields), { team: 'delivery', target: 'webshop' }, null, chosenBuilders(choosing.teams[0], draft(fields)));
+  assert.equal(body({ agents: ['claude-code'] }).agent, 'claude-code');
   assert.equal('agent' in body(), false);
-  assert.equal('agent' in body({ agent: 'gone' }), false);
+  assert.equal('agent' in body({ agents: ['gone'] }), false);
+  assert.deepEqual(chosenBuilders(choosing.teams[0], { agents: ['', 'claude-code'] }), [''], 'a Ploeg without versions lets one agent build a task');
   const preset = { team: 'delivery', agent: 'claude-code' };
-  assert.equal(chosenAgent(choosing.teams[0], { agent: null }, preset)?.key, 'claude-code', 'the project names the agent');
-  assert.equal(chosenAgent(choosing.teams[0], { agent: '' }, preset), undefined, 'the person chose the Team’s own');
-  assert.equal(chosenAgent(choosing.teams[0], { agent: null }, { ...preset, team: 'research' }), undefined, 'the agent of a project belongs to its own Team');
+  assert.deepEqual(chosenBuilders(choosing.teams[0], { agents: null }, preset), ['claude-code'], 'the project names the agent');
+  assert.deepEqual(chosenBuilders(choosing.teams[0], { agents: [''] }, preset), [''], 'the person chose the Team’s own');
+  assert.deepEqual(chosenBuilders(choosing.teams[0], { agents: null }, { ...preset, team: 'research' }), [''], 'the agent of a project belongs to its own Team');
   const first = requestFor(null, body(), () => 'one');
-  assert.equal(requestFor(first, body({ agent: 'claude-code' }), () => 'two').id, 'two', 'another agent is another start');
+  assert.equal(requestFor(first, body({ agents: ['claude-code'] }), () => 'two').id, 'two', 'another agent is another start');
+});
+
+test('several agents can build the same work where Ploeg takes versions, with what that costs before it starts', () => {
+  const agents = { own: ['OpenHands'], choices: [{ key: 'claude-code', name: 'Claude Code', keeps: [{ role: 'reviewer', name: 'OpenHands' }] }, { key: 'acp/opencode', name: 'OpenCode', keeps: [{ role: 'reviewer', name: 'OpenHands' }] }, { key: 'acp/pi', name: 'pi', keeps: [] }], most: 3 };
+  const project = { id: 'cp-1', name: 'Shop', gives: '', files: [], team: 'delivery', agent: '', versions: ['claude-code'], targets: ['webshop'], budgetUsd: 2.5 };
+  const offered = { ...options, teams: [{ ...options.teams[0], agents }], projects: [project] };
+  const shown = fields => startWorkFacts({ options: offered, draft: draft({ project: 'cp-1', agents: null, ...fields }) });
+  const ticked = html => [...html.matchAll(/<input type="checkbox"[^>]* value="([^"]*)"[^>]*>/g)].filter(([box]) => box.includes(' checked')).map(([, key]) => key);
+  assert.deepEqual(ticked(shown()), ['', 'claude-code'], 'the agents of the project');
+  assert.match(shown(), /2 agents build this, each in a pull request of its own\. That costs at most 2 × US\$\s2,50 = US\$\s5,00 for one attempt\./);
+  assert.equal(shown().match(/The reviewer keeps OpenHands\./g).length, 1);
+  assert.match(shown(), /for one attempt of each agent, as Shop sets it/);
+  assert.match(shown({ project: '' }), /about 2 times as much|Tick more than one/);
+  const full = shown({ agents: ['', 'claude-code', 'acp/opencode'] });
+  assert.match(full, /value="acp\/pi"[^>]* disabled[\s\S]*At most 3 agents can build one task\./);
+  assert.deepEqual(ticked(shown({ agents: ['acp/pi'] })), ['acp/pi']);
+  assert.match(shown({ agents: ['acp/pi'] }), /Tick more than one to compare them/);
+  const body = startBody(draft({ agents: ['claude-code', ''] }), { team: 'delivery', target: 'webshop' }, null, chosenBuilders(offered.teams[0], { agents: ['claude-code', ''] }));
+  assert.deepEqual([body.agent, body.versions], [undefined, ['claude-code']], 'the first version is the Team’s own');
+  const first = requestFor(null, body, () => 'one');
+  assert.equal(requestFor(first, { ...body, versions: ['acp/pi'] }, () => 'two').id, 'two');
+});
+
+test('after the start the person reads which agents build it, and which one did not start and why', () => {
+  const versions = [{ agent: 'claude-code', name: 'Claude Code', workItem: { id: '110' } }, { agent: 'acp/opencode', name: 'OpenCode', error: 'That Team does not offer this agent any more.' }];
+  assert.deepEqual(startedNotice({ id: '109', team: 'delivery', versions }), { text: 'Ploeg queued Work Item 109 for delivery. Claude Code builds it too, as Work Item 110. OpenCode did not start: That Team does not offer this agent any more.', problem: true });
 });
 
 test('the sheet says why it offers nothing, and that Ploeg could not be asked', () => {
