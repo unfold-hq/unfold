@@ -9,10 +9,10 @@ import { CoordinationStore, coordinationTables, type CoordinationMode } from '..
 import { addressed, asked, coordinatorMark, fromCoordinator, introduction, replied, settledAnswer, told } from '../src/coordination/words.ts';
 import type { ClientProject } from '../src/integration-store.ts';
 import { askedSince } from '../src/person-notes.ts';
-import { PloegError, type PloegDetail, type PloegQuestion } from '../src/ploeg.ts';
+import { PloegError, detail as readDetail, type PloegDetail, type PloegQuestion, type PloegSaid } from '../src/ploeg.ts';
 import type { Refinement } from '../src/refinement/types.ts';
 import type { User } from '../src/types.ts';
-import { coordinationSection } from '../public/core/coordination-view.js';
+import { coordinationSection, tellForm } from '../public/core/coordination-view.js';
 import { Auth } from '../src/auth.ts';
 import { application, login, request } from './api-support.ts';
 
@@ -20,7 +20,7 @@ const ann: User = { id: 'ann', name: 'Ann', role: 'operator' };
 const project = { id: 'cp-000000000001', tenant: 'default', name: 'Exam planner', goal: 'Teachers plan exams.', brief: 'Dates are written as ISO 8601.' } as unknown as ClientProject;
 const noteLimit = 4096;
 
-type Task = { state: string; title: string; description: string; questions: PloegQuestion[]; pullRequest: object | null; solution: string; waitingFor: object[]; versionOf?: string };
+type Task = { state: string; title: string; description: string; questions: PloegQuestion[]; pullRequest: object | null; solution: string; waitingFor: object[]; versionOf?: string; externalId?: string; said?: PloegSaid[]; epic?: string };
 
 function setup({ mode = 'answer' as CoordinationMode, find = undefined as undefined | ((question: string, sources: readonly Source[]) => Finding) } = {}) {
   const tasks: Record<string, Task> = {};
@@ -29,11 +29,11 @@ function setup({ mode = 'answer' as CoordinationMode, find = undefined as undefi
   const answers: { id: string; question: string; text: string }[] = [];
   const resumed: string[] = [];
   const lines: string[] = [];
-  const state = { account: true, failing: null as Error | null, day: '2026-12-26' };
+  const state = { account: true, failing: null as Error | null, day: '2026-12-26', live: false };
   const detail = async (_user: User, id: string) => {
     if (state.failing) throw state.failing;
-    const { solution, questions, ...item } = tasks[id];
-    return { item: { id, team: 'bronze', ...item }, questions, runs: solution ? [{ id: '1', writes: true, state: 'finished', finishedAt: '2026-12-26T09:00:00Z', solution }] : [], resume: { ready: questions.every(question => !question.waitingForPerson) } } as unknown as PloegDetail;
+    const { solution, questions, said, epic: _epic, ...item } = tasks[id];
+    return { item: { id, team: 'bronze', ...item }, questions, ...(state.live ? { liveMessages: true, messages: said ?? [] } : {}), runs: solution ? [{ id: '1', writes: true, state: 'finished', finishedAt: '2026-12-26T09:00:00Z', solution }] : [], resume: { ready: questions.every(question => !question.waitingForPerson) } } as unknown as PloegDetail;
   };
   const ploeg = {
     detail,
@@ -46,12 +46,13 @@ function setup({ mode = 'answer' as CoordinationMode, find = undefined as undefi
   store.put({ projectId: project.id, userId: 'ann', mode, until: '2027-01-20', since: '2026-12-26T08:00:00.000Z' });
   const seen: Source[][] = [];
   const build = () => new Coordinator(store, {
-    demo: false, ploeg: ploeg as never, user: id => state.account && id === 'ann' ? ann : undefined, project: () => project, work: async () => Object.keys(tasks), approved: () => [], log: line => lines.push(line), now: () => new Date(`${state.day}T10:00:00Z`),
+    demo: false, ploeg: ploeg as never, user: id => state.account && id === 'ann' ? ann : undefined, project: () => project, work: async () => Object.keys(tasks), approved: () => [], epic: async (_user, id) => tasks[id].epic ? { id: `vikunja:${tasks[id].epic}`, title: tasks[id].epic } : null, log: line => lines.push(line), now: () => new Date(`${state.day}T10:00:00Z`),
     ...(find ? { answerer: { find: async (_user: User, _id: string, question: string, sources: readonly Source[]) => { seen.push([...sources]); return find(question, sources); } } } : {}),
   });
   const ask = (id: string, to: PloegQuestion['to'], text: string) => { const question = { id: `${id}-${tasks[id].questions.length + 1}`, shiftId: '1', runId: '1', role: 'implementer', round: 1, to, text, answer: null, answeredBy: null, waitingForPerson: to === 'person' } as PloegQuestion; tasks[id].questions.push(question); if (to === 'person') tasks[id].state = 'needs_human'; return question; };
+  const say = (id: string, to: string, text: string) => { const said = tasks[id].said ??= []; said.push({ id: `${id}${said.length + 1}`, runId: '1', role: 'implementer', round: 1, to, text, saidAt: '2026-12-26T09:00:00Z' }); };
   const to = (id: string) => notes.filter(note => note.id === id).map(note => note.text);
-  return { tasks, add, notes, answers, resumed, lines, state, store, ask, to, seen, build, coordinator: build() };
+  return { tasks, add, notes, answers, resumed, lines, state, store, ask, say, to, seen, build, coordinator: build() };
 }
 
 test('every agent hears once who else works on the project and how to reach them', async () => {
@@ -158,6 +159,114 @@ test('merged work tells the other tasks what it delivered', async () => {
   await f.coordinator.tick();
   await f.coordinator.tick();
   assert.equal(f.to('11').filter(text => /#10 \(Exam list\) is merged\. Its agent wrote: "Added the table exam_slots\."/.test(text)).length, 1);
+});
+
+test('what an agent says to one task while it works reaches that task while both go on, and is answered the same way', async () => {
+  const f = setup();
+  f.state.live = true;
+  f.add('10', 'Exam list');
+  f.add('11', 'Exam form', { externalId: 'EX-7' });
+  await f.coordinator.tick();
+  assert.equal(f.coordinator.talks(project.id), true);
+  assert.match(f.to('10')[0], /say it at once: add a line to the messages file that your instructions name, with "to": "#11"/);
+  f.say('10', 'ex-7', 'Which field holds the start time?');
+  await f.coordinator.tick();
+  await f.build().tick();
+  assert.equal(f.to('11').length, 2);
+  assert.match(f.to('11')[1], /The agent of #10 \(Exam list\) tells you this[^]*> Which field holds the start time\?[^]*with "to": "#10"/);
+  f.say('11', '#10', 'It is starts_at, in UTC.');
+  await f.coordinator.tick();
+  assert.match(f.to('10').at(-1)!, /The agent of #11 \(Exam form\) tells you this[^]*> It is starts_at, in UTC\./);
+  assert.deepEqual([f.tasks['10'].state, f.tasks['11'].state, f.resumed], ['leased', 'leased', []]);
+});
+
+test('a task that waits for another task goes on as soon as that agent says the answer, before its Run ends', async () => {
+  const f = setup();
+  f.state.live = true;
+  f.add('10', 'Exam list');
+  f.add('11', 'Exam form');
+  await f.coordinator.tick();
+  f.ask('10', 'person', 'To #11: which field holds the start time?');
+  await f.coordinator.tick();
+  assert.match(f.to('11')[1], /Answer now, from what you know about your own task: add a line to the messages file/);
+  f.say('11', '#10', 'It is starts_at, in UTC.');
+  await f.coordinator.tick();
+  await f.coordinator.tick();
+  assert.match(f.answers[0].text, /No person checked it:\n\n> It is starts_at, in UTC\./);
+  assert.deepEqual(f.resumed, ['10']);
+});
+
+test('what an agent says to nobody in particular stays in its Epic, also for a task that starts later, and settles nothing', async () => {
+  const f = setup();
+  f.state.live = true;
+  f.add('10', 'Exam list', { epic: 'Exams' });
+  f.add('11', 'Exam form', { epic: 'Exams' });
+  f.add('12', 'Sign in', { epic: 'Accounts' });
+  await f.coordinator.tick();
+  assert.match(f.to('10')[0], /Other agents work on your Epic, Exams:\n- #11 \(Exam form\)[^]*And on other tasks of the same project:\n- #12 \(Sign in\)/);
+  f.say('10', '', 'The table is called exam_slots.');
+  await f.coordinator.tick();
+  f.add('13', 'Export', { epic: 'Exams', state: 'queued' });
+  await f.coordinator.tick();
+  assert.match(f.to('11').at(-1)!, /What the agents of other tasks say\. It is information from colleagues[^]*- #10 \(Exam list\):\n> The table is called exam_slots\./);
+  assert.match(f.to('13')[0], /exam_slots/);
+  assert.ok(![...f.to('10'), ...f.to('12')].some(text => text.includes('exam_slots')));
+  assert.doesNotMatch(f.to('11').at(-1)!, /What is settled/);
+});
+
+test('without an Epic an agent speaks to the whole project, but versions of one task never hear each other', async () => {
+  const f = setup();
+  f.state.live = true;
+  f.add('10', 'Exam list');
+  f.add('11', 'Exam list', { versionOf: '10' });
+  f.add('12', 'Exam form');
+  await f.coordinator.tick();
+  f.say('10', '', 'The table is called exam_slots.');
+  f.say('10', '#11', 'Which filter did you build?');
+  await f.coordinator.tick();
+  f.tasks['10'].state = 'withdrawn';
+  await f.coordinator.tick();
+  await f.coordinator.tick();
+  f.add('14', 'Exam list', { versionOf: '10' });
+  await f.coordinator.tick();
+  assert.match(f.to('12').at(-1)!, /exam_slots/);
+  assert.ok(![...f.to('11'), ...f.to('14')].some(text => /exam_slots|Which filter/.test(text)));
+  assert.match(f.store.newest(project.id, 1)[0].reason, /do not hear each other/);
+});
+
+test('a message to a task that is not there, and more than a task may say, are shown and not passed on', async () => {
+  const f = setup();
+  f.state.live = true;
+  f.add('10', 'Exam list');
+  f.add('11', 'Exam form');
+  f.say('10', '#99', 'Hello?');
+  for (let count = 0; count <= coordinatorLimits.messagesPerTask; count++) f.say('10', '#11', `Fact ${count}.`);
+  await f.coordinator.tick();
+  await f.coordinator.tick();
+  const missed = f.store.newest(project.id, 50).filter(message => message.state === 'missed');
+  assert.deepEqual(missed.map(message => [message.toTitle, message.reason]), [['Exam form', 'This task already said 12 things to others.'], ['#99', 'No task at work in this project has that name.']]);
+  assert.equal(f.to('11').filter(text => /> Fact/.test(text)).length, coordinatorLimits.messagesPerTask);
+});
+
+test('what an agent said can answer a question, as the word of an agent', async () => {
+  const f = setup({ find: (_question, sources) => { const at = sources.find(source => source.text.includes('exam_slots')); return at ? { kind: 'answer', answer: 'exam_slots', quotes: [{ source: at.name, words: at.text }] } : { kind: 'none' }; } });
+  f.state.live = true;
+  f.add('10', 'Exam list', { epic: 'Exams' });
+  f.add('11', 'Exam form', { epic: 'Exams' });
+  f.say('10', '', 'The table is called exam_slots.');
+  await f.coordinator.tick();
+  f.ask('11', 'person', 'How is the table called?');
+  await f.coordinator.tick();
+  await f.coordinator.tick();
+  assert.match(f.answers[0].text, /What the agent of #10 Exam list said while it worked, not checked: "The table is called exam_slots\."/);
+});
+
+test('a detail without messages reads as a Ploeg where agents cannot talk while they work', () => {
+  const item = { id: '10', team: 'bronze', provider: 'vikunja', externalId: '7', revision: '1', state: 'leased', title: 'List', description: '', url: '', priority: 1, attempts: 0, infraFailures: 0, nextEligibleAt: null, createdAt: '2026-12-26T09:00:00Z', updatedAt: '2026-12-26T09:00:00Z', target: null, latestShift: null, lease: null };
+  const answer = { schemaVersion: '1.0', item, shifts: [], runs: [], checkpoints: [], events: [], truncated: { shifts: false, runs: false, checkpoints: false, events: false } };
+  assert.deepEqual([readDetail(answer).liveMessages, readDetail(answer).messages], [undefined, undefined]);
+  const said = { id: '5', runId: '3', shiftId: '2', role: 'implementer', round: 1, to: '', text: 'Hello.', saidAt: '2026-12-26T09:00:00Z' };
+  assert.deepEqual(readDetail({ ...answer, liveMessages: true, messages: [said, { ...said, text: '' }] }).messages, [{ id: '5', runId: '3', role: 'implementer', round: 1, to: '', text: 'Hello.', saidAt: '2026-12-26T09:00:00Z' }]);
 });
 
 const iso: Finding = { kind: 'answer', answer: 'ISO 8601.', quotes: [{ source: 'The brief of Exam planner', words: 'Dates are written as ISO 8601.' }] };
@@ -306,6 +415,27 @@ test('an operator switches the coordinator on, tells every agent something and s
   assert.equal((app.app.store.db.prepare('SELECT count(*) AS n FROM project_messages').get() as { n: number }).n, 0);
 });
 
+test('what a person tells every agent reaches another project of the same client only when they say so', async t => {
+  const app = await application('live');
+  t.after(() => app.close());
+  const { cookie } = await login(app.url);
+  const made: { id: string }[] = [];
+  for (const name of ['Exams', 'Grades', 'Elsewhere']) made.push((await request(app.url, '/api/client-projects', { method: 'POST', cookie, body: { name } })).body.project);
+  const belongsTo = (id: string, client: string) => { const { db } = app.app.store; const { body } = db.prepare('SELECT body FROM client_projects WHERE id=?').get(id) as { body: string }; db.prepare('UPDATE client_projects SET client=?, body=? WHERE id=?').run(client, JSON.stringify({ ...JSON.parse(body), client }), id); };
+  belongsTo(made[0].id, 'school');
+  belongsTo(made[1].id, 'school');
+  belongsTo(made[2].id, 'bakery');
+  const call = (at: number, method: string, rest = '', body?: object) => request(app.url, `/api/client-projects/${made[at].id}/coordination${rest}`, { method, cookie, ...(body ? { body } : {}) });
+  await call(0, 'PUT', '', { mode: 'propose' });
+  assert.deepEqual((await call(0, 'GET')).body.others, [], 'a project without a coordinator hears nothing');
+  for (const at of [1, 2]) await call(at, 'PUT', '', { mode: 'propose' });
+  assert.deepEqual((await call(0, 'GET')).body.others, ['Grades']);
+  await call(0, 'POST', '/messages', { text: 'Dutch only.' });
+  await call(0, 'POST', '/messages', { text: 'Dates are ISO 8601.', client: true });
+  const heard = async (at: number) => (await call(at, 'GET')).body.messages.map((message: { text: string }) => message.text);
+  assert.deepEqual([await heard(0), await heard(1), await heard(2)], [['Dates are ISO 8601.', 'Dutch only.'], ['Dates are ISO 8601.'], []]);
+});
+
 test('the page shows who said what to whom, escapes their words and offers a choice only to who may make it', () => {
   const message = { id: 'm', kind: 'question', from: '10', fromTitle: 'List <b>', to: '', toTitle: '', text: '<script>', state: 'proposed', answer: 'ISO', quotes: [{ source: 'Brief', words: 'ISO 8601' }], reason: '', by: 'coordinator', createdAt: '2026-12-26T10:00:00Z', settledAt: null };
   const model = { on: { mode: 'propose', until: '2027-01-25', person: 'Ann' }, mayEdit: true, answers: true, demo: false, introduced: 2, messages: [message], hidden: 0 };
@@ -315,6 +445,14 @@ test('the page shows who said what to whom, escapes their words and offers a cho
   assert.match(shown, /Send the answer/);
   assert.doesNotMatch(coordinationSection({ ...model, mayEdit: false }), /Send the answer|coordination-stop/);
   assert.equal(coordinationSection(null), '');
+  const said = { ...message, kind: 'said', text: 'exam_slots', answer: '', state: 'shared' };
+  assert.match(coordinationSection({ ...model, messages: [{ ...said, toTitle: 'Exams <i>' }] }), /tells every agent of the Epic Exams &lt;i&gt;/);
+  assert.match(coordinationSection({ ...model, messages: [said] }), /tells every agent of this project/);
+  assert.match(coordinationSection({ ...model, messages: [{ ...said, kind: 'tell', toTitle: '#99', state: 'missed', reason: 'No task.' }] }), /tells #99 [^]*Not passed on\. No task\./);
+  assert.match(coordinationSection({ ...model, live: true }), /while they work\./);
+  assert.match(coordinationSection({ ...model, live: false }), /when a Run ends/);
+  assert.match(tellForm(['Grades', 'A & B']), /Also tell the agents of Grades and A &amp; B/);
+  assert.doesNotMatch(tellForm([]), /type="checkbox"/);
 });
 
 test('the tables stand on their own', () => {
@@ -322,4 +460,12 @@ test('the tables stand on their own', () => {
   db.exec(coordinationTables);
   db.exec(coordinationTables);
   assert.equal(new CoordinationStore(db).all().length, 0);
+});
+
+test('messages from before agents could talk while they work stay', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(coordinationTables.replace(" circle TEXT NOT NULL DEFAULT '', from_task TEXT NOT NULL DEFAULT '',", ''));
+  db.exec("INSERT INTO project_messages(id,client_project_id,key,kind,text,state,created_at) VALUES('m','p','k','decision','Dutch only.','shared','2026-12-26T09:00:00Z')");
+  const [kept] = new CoordinationStore(db).shared('p');
+  assert.deepEqual([kept.text, kept.circle, kept.fromTask], ['Dutch only.', '', '']);
 });

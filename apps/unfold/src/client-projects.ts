@@ -204,6 +204,9 @@ export class ProjectDesk {
   /** A project the person may change, as Unfold stores it. */
   editableProject(user: User, id: string): ClientProject { return this.editable(user, id); }
 
+  /** The other projects of the Client a project belongs to, all of the same Tenant; none when it names no Client. */
+  ofSameClient({ id, tenant, client }: ClientProject): ClientProject[] { return client ? this.projects.list(tenant).filter(other => other.id !== id && other.client === client) : []; }
+
   /** A project the person may read, as the screens show it. */
   shown(user: User, id: string): PublicProject { return this.present(this.found(user, id)); }
 

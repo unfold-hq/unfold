@@ -42,6 +42,7 @@ A backup from before still holds everything. After you restore one, remove the p
 | --- | --- | --- |
 | Ploeg | The account id, such as `oidc-4f87…`, with what they started or approved. No name or address | Nothing. Without Unfold's record the id leads to nobody. What Ploeg keeps is in its [data retention](https://github.com/ploeg-hq/ploeg/blob/development/docs/ops/data-retention.md) page |
 | Your forge and your task tracker | What the person wrote there, and comments Unfold and Ploeg placed that may name them | Follow the tool's own way to remove a person |
+| The model that writes down speech, when [`dictation`](live.md#speaking-instead-of-typing) is set | The recording of a voice, while it writes the words down. Unfold keeps none | Choose a model that keeps none either, and name the place in `dictation.goesTo` |
 | Logs, metrics and traces | Account ids, and names in a few messages | They go when your log store's retention ends |
 | Your log collector or bucket, when [the audit leaves Unfold](audit-siem.md) | The audit records | Set the retention there |
 | Backups | A copy of everything on the day they were made | [Unfold's own](storage.md#backups) go after 30 days, or what `backup.keepDays` says; others when your backup retention ends |

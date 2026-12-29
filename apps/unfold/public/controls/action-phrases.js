@@ -79,6 +79,7 @@ const phrases = [
   ['POST', `ploeg/work-items/${id}/questions/${id}/answer`, 'answered an agent’s question'],
   ['POST', `ploeg/work-items/${id}/context`, 'added a context file'],
   ['POST', `ploeg/work-items/${id}/asks`, 'asked a question'],
+  ['POST', 'dictation', 'had spoken words written down'],
   ['POST', `ploeg/work-items/${id}/runs/${id}/health/judgements/${id}/wrong`, 'marked a warning about a Run as wrong'],
   ['POST', `ploeg/work-items/${id}/runs/${id}/course/verdict`, 'judged a warning about a Run'],
   ['POST', `ploeg/work-items/${id}/tripwire/${id}/verdict`, 'judged a tripwire warning'],

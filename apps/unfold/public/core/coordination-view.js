@@ -5,13 +5,14 @@ import { button, callout, demoNote, disclosure, iconButton, section, timeAgo } f
 /** How much a person can tell every agent at once. */
 export const coordinationWords = 1000;
 
-const link = (id, title) => `<a href="#work/${escape(id)}">${escape(title || `Work Item ${id}`)}</a>`;
+const link = (id, title) => id ? `<a href="#work/${escape(id)}">${escape(title || `Work Item ${id}`)}</a>` : escape(title);
 const words = text => `<p data-private class="project-message-text">${escape(text)}</p>`;
 const answerer = message => ({ coordinator: 'The coordinator', agent: `The agent of ${message.toTitle || 'the other task'}`, person: 'A person' })[message.by] ?? message.by;
 
 const heading = {
   question: message => message.to ? `${link(message.from, message.fromTitle)} asks ${link(message.to, message.toTitle)}` : `${link(message.from, message.fromTitle)} asks`,
   tell: message => `${link(message.from, message.fromTitle)} tells ${link(message.to, message.toTitle)}`,
+  said: message => `${link(message.from, message.fromTitle)} tells every agent of ${message.toTitle ? `the Epic ${escape(message.toTitle)}` : 'this project'}`,
   decision: message => message.from ? `Decided for ${link(message.from, message.fromTitle)}, shared with every agent` : `${escape(message.by)} tells every agent`,
   delivered: message => `${link(message.from, message.fromTitle)} is merged, shared with every agent`,
 };
@@ -35,11 +36,12 @@ function row(message, mayEdit) {
   return `<li class="project-message"><p class="project-message-head">${heading[message.kind](message)} <span class="meta">${timeAgo(message.createdAt)}</span></p>${words(message.text)}${answer}${standing ? `<p class="meta">${escape(standing)}</p>` : ''}${choices}</li>`;
 }
 
+const whenTheyTalk = live => live === null ? '' : live ? ' They reach each other while they work.' : ' They reach each other when a Run ends: this Ploeg does not let agents talk while they work.';
 const standsFor = { answer: 'It sends an answer that is settled already.', propose: 'It shows you an answer before it is sent.' };
 
-function switched({ on, mayEdit, introduced }) {
+function switched({ on, mayEdit, introduced, live = null }) {
   if (!on) return `<p class="meta">Agents on this project do not know about each other. A coordinator tells them who works on what, passes on their messages and shares what is decided.</p>${mayEdit ? button({ label: 'Let agents work together', size: 'sm', action: 'coordination-edit' }) : ''}`;
-  const state = `On until ${namedDate(`${on.until}T12:00:00`)}, switched on by ${on.person}. ${standsFor[on.mode]} ${introduced ? `${plural(introduced, 'task knows', 'tasks know')} about the others.` : 'No task needed to know about the others yet.'}`;
+  const state = `On until ${namedDate(`${on.until}T12:00:00`)}, switched on by ${on.person}. ${standsFor[on.mode]} ${introduced ? `${plural(introduced, 'task knows', 'tasks know')} about the others.` : 'No task needed to know about the others yet.'}${whenTheyTalk(live)}`;
   return `<p class="meta">${escape(state)}</p>${mayEdit ? `<div class="project-actions">${button({ label: 'Tell every agent', size: 'sm', action: 'coordination-tell' })}${button({ label: 'Change', size: 'sm', action: 'coordination-edit' })}${button({ label: 'Stop', size: 'sm', variant: 'danger-ghost', action: 'coordination-stop', ariaLabel: 'Stop the coordinator of this project' })}</div>` : ''}`;
 }
 
@@ -65,7 +67,10 @@ export function coordinationForm({ on, answers }) {
   return `<form data-form="coordination" class="sheet project-form" novalidate>${sheet({ title: 'Let agents work together', submit: on ? 'Save' : 'Switch on', body: `<p>The coordinator acts for you. It tells each agent who works on what, passes on what they ask and tell each other, and shares every decision and merged task.</p>${finds}<fieldset class="project-choices"><legend class="field-label">When an agent asks something that is settled already</legend>${choice({ value: 'propose', label: 'Show me the answer first', hint: 'The task waits until you send it.', chosen: mode === 'propose' })}${choice({ value: 'answer', label: 'Send the answer', hint: 'At most twice for one task. The answer always comes with the words it rests on.', chosen: mode === 'answer' })}</fieldset><p class="meta">It never merges, changes a task or raises a budget. A task that goes on after an answer uses its own budget. It stops by itself after 30 days.</p>` })}</form>`;
 }
 
-/** The sheet in which a person tells every agent of the project something. */
-export function tellForm() {
-  return `<form data-form="coordination-tell" class="sheet project-form" novalidate>${sheet({ title: 'Tell every agent', submit: 'Tell them', body: `<div class="field"><label class="field-label" for="coordination-text">What did you decide?</label><textarea id="coordination-text" name="text" rows="5" maxlength="${coordinationWords}" required aria-describedby="coordination-text-hint coordination-text-error"></textarea><p class="field-hint" id="coordination-text-hint">Agents at work read it within minutes. Tasks that start later get it too.</p><p class="field-error" id="coordination-text-error" data-error-for="coordination-text" role="alert" hidden></p></div>` })}</form>`;
+const named = names => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+const alsoOthers = others => others.length ? `<label class="project-choice"><input type="checkbox" name="client"><span>Also tell the agents of ${escape(named(others))}<span class="field-hint">For the same client. Agents never pass anything between projects by themselves.</span></span></label>` : '';
+
+/** The sheet in which a person tells every agent of the project something, and when they say so the agents of the `others`: the projects of the same client. */
+export function tellForm(others = []) {
+  return `<form data-form="coordination-tell" class="sheet project-form" novalidate>${sheet({ title: 'Tell every agent', submit: 'Tell them', body: `<div class="field"><label class="field-label" for="coordination-text">What did you decide?</label><textarea id="coordination-text" name="text" rows="5" maxlength="${coordinationWords}" required aria-describedby="coordination-text-hint coordination-text-error"></textarea><p class="field-hint" id="coordination-text-hint">Agents at work read it within minutes. Tasks that start later get it too.</p><p class="field-error" id="coordination-text-error" data-error-for="coordination-text" role="alert" hidden></p></div>${alsoOthers(others)}` })}</form>`;
 }

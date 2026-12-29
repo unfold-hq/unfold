@@ -2644,6 +2644,24 @@ a.round-cell:hover {
   line-height: var(--leading-xs);
 }
 
+.dictation {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.dictation-button {
+  flex: none;
+}
+
+.dictation .live-dot {
+  background: var(--danger-solid);
+}
+
+.dictation-clock {
+  font-variant-numeric: tabular-nums;
+}
+
 .field.inline {
   display: flex;
   align-items: center;

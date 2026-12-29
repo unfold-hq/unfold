@@ -8,6 +8,7 @@ export const icons = {
   minus: '<path d="M5 12h14"/>',
   play: '<path d="m8 5 11 7-11 7V5Z"/>',
   pause: '<path d="M8 5v14M16 5v14"/>',
+  microphone: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   x: '<path d="m6 6 12 12M6 18 18 6"/>',

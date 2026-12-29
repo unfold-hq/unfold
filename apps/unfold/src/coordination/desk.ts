@@ -8,10 +8,12 @@ import type { CoordinationMode, CoordinationStore, Message } from './store.ts';
 /** A message as the project page shows it. `by` is the name of whoever decided or answered. */
 export type ShownMessage = Pick<Message, 'id' | 'kind' | 'from' | 'fromTitle' | 'to' | 'toTitle' | 'text' | 'state' | 'answer' | 'quotes' | 'reason' | 'createdAt' | 'settledAt'> & { by: string };
 /** The coordinator of one project as a person reads it. `answers` says whether a model can look for answers here. */
-export type ShownCoordination = { on: { mode: CoordinationMode; until: string; person: string } | null; mayEdit: boolean; answers: boolean; demo: boolean; introduced: number; messages: ShownMessage[]; hidden: number };
+export type ShownCoordination = { /** Whether agents talk while they work here, null when nothing was looked at yet. */ live: boolean | null; /** The other projects of the same Client whose agents work together. */ others: string[]; on: { mode: CoordinationMode; until: string; person: string } | null; mayEdit: boolean; answers: boolean; demo: boolean; introduced: number; messages: ShownMessage[]; hidden: number };
 export type CoordinationDeskOptions = {
   store: CoordinationStore; demo: boolean; answers: boolean;
-  projects: { held(user: User, id: string): ClientProject; editableProject(user: User, id: string): ClientProject; mayEdit(user: User, tenant: string): boolean };
+  projects: { held(user: User, id: string): ClientProject; editableProject(user: User, id: string): ClientProject; mayEdit(user: User, tenant: string): boolean; ofSameClient(project: ClientProject): ClientProject[] };
+  /** Whether the agents of a project talk while they work, as the coordinator last saw it. */
+  talks: (projectId: string) => boolean | null;
   /** Whether the person may read this Work Item now. */
   reads: (user: User, workItemId: string) => Promise<boolean>;
   name: (userId: string) => string;
@@ -35,7 +37,7 @@ export class CoordinationDesk {
     const readable = new Set((await Promise.all(items.map(async id => await this.options.reads(user, id) ? id : ''))).filter(Boolean));
     const messages = newest.filter(message => [message.from, message.to].every(id => !id || readable.has(id)));
     return {
-      on: on ? { mode: on.mode, until: on.until, person: name(on.userId) } : null, mayEdit: projects.mayEdit(user, project.tenant), answers, demo, introduced: store.introduced(projectId),
+      live: on ? this.options.talks(projectId) : null, others: this.others(project).map(other => other.name), on: on ? { mode: on.mode, until: on.until, person: name(on.userId) } : null, mayEdit: projects.mayEdit(user, project.tenant), answers, demo, introduced: store.introduced(projectId),
       messages: messages.map(message => this.view(message)), hidden: newest.length - messages.length,
     };
   }
@@ -55,13 +57,16 @@ export class CoordinationDesk {
     return this.shown(user, projectId);
   }
 
-  /** Something a person decides for the whole project, which every task gets. */
+  private others(project: ClientProject): ClientProject[] { return this.options.projects.ofSameClient(project).filter(other => this.options.store.of(other.id)); }
+
+  /** Something a person decides for the whole project, which every task gets, and with `client` also the tasks of the other projects of the same Client. */
   async say(user: User, projectId: string, input: Record<string, unknown>): Promise<ShownCoordination> {
-    this.options.projects.editableProject(user, projectId);
+    const project = this.options.projects.editableProject(user, projectId);
     const text = typeof input.text === 'string' ? input.text.trim() : '';
     if (!text || text.length > coordinationLimits.words) throw new TaskError(400, 'coordination_words', `Write what every agent has to know, in at most ${coordinationLimits.words} characters.`);
     if (!this.options.store.of(projectId)) throw new TaskError(409, 'coordination_off', 'Switch the coordinator on first: it brings your words to the agents.');
-    this.options.store.add({ projectId, key: `said:${randomUUID()}`, kind: 'decision', text, person: user.id, state: 'shared', createdAt: this.at() });
+    const key = `said:${randomUUID()}`;
+    for (const { id } of [project, ...(input.client === true ? this.others(project) : [])]) this.options.store.add({ projectId: id, key, kind: 'decision', text, person: user.id, state: 'shared', createdAt: this.at() });
     return this.shown(user, projectId);
   }
 
