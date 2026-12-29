@@ -1,4 +1,4 @@
-import { askedByAnswer, corePoints, gaps, inAmount, unplaced, withoutCircles } from '../../public/core/refine-scope.js';
+import { askedByAnswer, corePoints, gaps, inAmount, standingClashes, unplaced, withoutCircles } from '../../public/core/refine-scope.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { cleanText } from '../ask/service.ts';
@@ -86,8 +86,15 @@ function withWhatItHeld(story: Story, bodies: StoryBody[]): StoryBody[] {
   return bodies.map((body, place) => ({ ...body, ...(place ? {} : { covers: kept('covers', split), assumes: kept('assumes', split || story.outdated) }), evidence: body.evidence.length ? body.evidence : story.evidence }));
 }
 
-/** Whether what a model wrote for a Story is the Story as it was. */
-const sameAsBefore = (story: Story, body: StoryBody) => Object.entries(body).every(([part, value]) => isDeepStrictEqual(value, story[part as keyof StoryBody]));
+/** Whether what a model wrote for a Story says what `before` said. The places in the material it rests on do not count. */
+const sameAsBefore = (before: StoryBefore, { evidence: _, ...body }: StoryBody) => Object.entries(body).every(([part, value]) => isDeepStrictEqual(value, before[part as keyof StoryBody]));
+/** The pairs that were settled since a Story said this. A Story that changed before there could be more of them has one. */
+const settledSince = ({ clash, clashes = clash ? [clash] : [] }: StoryBefore): Clash[] => clashes;
+/** The first thing that went wrong in work on several Stories, once the rest is done. */
+function throwFirst(results: PromiseSettledResult<unknown>[]): void {
+  const failed = results.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
+  if (failed.length) throw failed.find(error => error instanceof ModelError) ?? failed[0];
+}
 
 function runOf(refinement: Refinement): RefinementRun {
   const { id, reader = '', model, readAt, use, work, failure, essence, questions, epics, stories, unread } = refinement;
@@ -827,9 +834,10 @@ export class RefinementDesk {
     const refinement = this.editable(user, id, { idle: true });
     const story = this.storyOf(refinement, storyId);
     const typed = line(input.remark, 'The remark', remarkLimit), settles = line(input.clash, 'The pair', 20);
+    if (settles && !refinement.clashes?.some(clash => clash.id === settles)) throw new TaskError(404, 'refinement_entry_not_found', 'This is gone from the list.');
     const remark = typed || (story.outdated ? answersChanged(story) : !story.written ? 'This Story only has a title. Write it out.' : invalid('Say what should be different.'));
     const one = Boolean(settles) || (!typed && story.outdated), project = this.projectText(user, refinement);
-    return this.start(this.readerOf(refinement), refinement, user.name, { kind: 'revise', of: 1, step: 'revise', storyId, typed: remark }, async (refiner, progress, signal, current) => {
+    return this.start(this.readerOf(refinement), refinement, user.name, { kind: 'revise', of: 1, step: settles ? 'pair' : 'revise', storyId, typed: remark }, async (refiner, progress, signal, current) => {
       this.rewrite(id, story, await refiner.revise(current, story, remark, this.store.files(current), project, progress, signal, { one }), user.name, { settles, asked: Boolean(typed) });
     });
   }
@@ -853,34 +861,62 @@ export class RefinementDesk {
         this.rewrite(id, story, await refiner.revise(current, story, answersChanged(story), files, project, progress, signal, { one: true }), user.name);
         progress({ done: done += 1 });
       });
-      const failed = results.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
-      if (failed.length) throw failed.find(error => error instanceof ModelError) ?? failed[0];
+      throwFirst(results);
     });
   }
 
-  /** Puts back what a Story said before the model changed it, with the approval of that text and the pair of Stories which the change had settled. */
+  /** Has the model change a Story for every pair that does not go together and was not tried yet, as was proposed for it, several at a time. Two changes of one Story come one after the other. */
+  changeClashes(user: User, id: string): Refinement {
+    const refinement = this.editable(user, id, { idle: true });
+    const pairs = standingClashes(refinement).filter(({ tried }) => !tried);
+    if (!pairs.length) conflict('refinement_paired', 'No pair of Stories waits for a change.');
+    const project = this.projectText(user, refinement), reader = this.readerOf(refinement);
+    return this.start(reader, refinement, user.name, { kind: 'revise', of: pairs.length, step: 'pairs', typed: pairs.map(({ proposal }) => proposal).join('\n') }, async (refiner, progress, signal, started) => {
+      const files = this.store.files(started);
+      let done = 0;
+      throwFirst(await together([...new Set(pairs.map(({ change }) => change))], reader.parallel, async storyId => {
+        for (const { id: settles, proposal } of pairs.filter(({ change }) => change === storyId)) {
+          signal.throwIfAborted();
+          const current = this.store.get(id)!, story = this.storyOf(current, storyId);
+          if (standingClashes(current).some(clash => clash.id === settles)) this.rewrite(id, story, await refiner.revise(current, story, proposal, files, project, progress, signal, { one: true }), user.name, { settles, asked: true });
+          progress({ done: done += 1 });
+        }
+      }));
+    });
+  }
+
+  /** Puts back what a Story said before the model changed it, with the approval of that text and the pairs of Stories which were settled since. */
   putBack(user: User, id: string, storyId: string): Refinement {
     const refinement = this.editable(user, id);
     const { previous, lastApproved, ...story } = this.storyOf(refinement, storyId);
     if (!previous) throw new TaskError(404, 'refinement_entry_not_found', 'There is nothing to put back.');
-    const { clash, approvedBy, ...text } = previous;
+    const { clash: _, clashes: __, approvedBy, ...text } = previous, clashes = settledSince(previous);
     const before: Story = { ...story, ...text, ...(approvedBy ? { state: 'approved', approvedBy } : lastApproved === undefined ? {} : { lastApproved }), version: story.version + 1, changedBy: user.name };
-    return this.saved({ ...refinement, stories: withoutCircles(refinement.stories.map(entry => entry.id === storyId ? before : entry)), ...(clash ? { clashes: [...refinement.clashes ?? [], clash] } : {}) }, user.name);
+    return this.saved({ ...refinement, stories: withoutCircles(refinement.stories.map(entry => entry.id === storyId ? before : entry)), ...(clashes.length ? { clashes: [...refinement.clashes ?? [], ...clashes] } : {}) }, user.name);
   }
 
-  /** Stores what the model wrote for a Story. `asked` says that a person wanted a change: what the Story said is kept then, unless it became more than one or went by old answers. `settles` names the pair of Stories it was for. */
+  /**
+   * Stores what the model wrote for a Story. `asked` says that a person wanted a change: what the Story said before the first one is kept then, unless it became more than one or went by old answers.
+   * `settles` names the pair of Stories it was for. That pair says so when it still stands after this, and nothing is stored when somebody took it off the list meanwhile.
+   */
   private rewrite(id: string, story: Story, bodies: StoryBody[], by: string, { settles = '', asked = false } = {}): void {
     const [body, ...others] = withWhatItHeld(story, bodies), kept = asked && story.written && !story.outdated && !others.length;
-    if (asked && !others.length && sameAsBefore(story, body)) throw new ModelError('bad_reply', `The model left “${story.title}” as it was. Say in your own words what should be different, or change the story yourself.`);
+    const unchanged = asked && !others.length && sameAsBefore(story, body);
+    if (unchanged && !settles) throw new ModelError('bad_reply', `The model left “${story.title}” as it was. Say in your own words what should be different, or change the story yourself.`);
     this.update(id, now => {
-      const place = now.stories.findIndex(entry => entry.id === story.id);
+      const place = now.stories.findIndex(entry => entry.id === story.id), pair = now.clashes?.find(clash => clash.id === settles);
+      if (settles && !pair) return now;
       if (place < 0 || now.stories[place].version !== story.version) throw new ModelError('story_changed', 'Somebody changed this Story while the model was at it, so its version was left out.');
-      const { check: _, previous: __, ...before } = now.stories[place];
-      const settled = now.clashes?.find(clash => clash.id === settles && !stillDoes(clash, { ...before, ...body }));
-      const changed: Story = { ...before, ...body, ...(kept ? { previous: { ...textOf(now.stories[place]), ...(story.state === 'approved' ? { approvedBy: story.approvedBy } : {}), ...(settled ? { clash: settled } : {}) } } : {}), version: story.version + 1, written: true, outdated: false, state: story.state === 'left_out' ? 'left_out' : 'proposed', approvedBy: '', changedBy: by, ...approvedBefore(now.stories[place]) };
+      const { check: _, previous, ...before } = now.stories[place];
+      const settled = pair && !unchanged && !stillDoes(pair, { ...before, ...body });
+      const clashes = pair ? { clashes: now.clashes!.flatMap(clash => clash !== pair ? [clash] : settled ? [] : [{ ...clash, tried: true }]) } : {};
+      if (unchanged) return { ...now, ...clashes };
+      const first: StoryBefore = previous ?? { ...textOf(now.stories[place]), ...(story.state === 'approved' ? { approvedBy: story.approvedBy } : {}) };
+      const pairs = [...settledSince(first), ...(settled ? [pair] : [])];
+      const changed: Story = { ...before, ...body, ...(kept && !sameAsBefore(first, body) ? { previous: { ...first, ...(settled ? { clash: pairs[0], clashes: pairs } : {}) } } : {}), version: story.version + 1, written: true, outdated: false, state: story.state === 'left_out' ? 'left_out' : 'proposed', approvedBy: '', changedBy: by, ...approvedBefore(now.stories[place]) };
       const added: Story[] = [];
       for (const other of others) added.push({ ...blankStory(nextId('st', [...storyIds(now), ...added]), story.epicId), written: true, ...other, changedBy: by, ...(inAmount(story) ? { lastApproved: null } : {}) });
-      return { ...now, stories: withoutCircles(now.stories.toSpliced(place, 1, changed, ...added)), ...(settled ? { clashes: now.clashes!.filter(clash => clash !== settled) } : {}) };
+      return { ...now, stories: withoutCircles(now.stories.toSpliced(place, 1, changed, ...added)), ...clashes };
     });
   }
 

@@ -15,7 +15,7 @@ import { RefinementStore } from '../src/refinement/store.ts';
 import { sheetOf } from '../src/refinement/sheet.ts';
 import type { Refinement, Story, StorySheet } from '../src/refinement/types.ts';
 import type { AppConfig, User } from '../src/types.ts';
-import { changedLines, corrected, differences, materialPage, packFiles, questionsPage, storiesMarkdown, storiesPage, storyForm, workNote } from '../public/core/refine.js';
+import { changedLines, corrected, differences, materialPage, packFiles, pairNews, questionsPage, readyStories, storiesMarkdown, storiesPage, storyForm, workNote } from '../public/core/refine.js';
 import { comparePage, onlyIn } from '../public/core/refine-compare.js';
 import { refinerSettings } from '../src/config.ts';
 import { knownSecrets } from '../src/redaction.ts';
@@ -90,7 +90,9 @@ test('a dropped prototype becomes an essence, questions, and Epics with Stories 
   await call('POST', `/${id}/questions/q-1`, { state: 'answered', answer: 'A new one' });
   const after = await rested(id);
   assert(after.stories.every(story => story.outdated));
-  assert.equal((await call('POST', `/${id}/refresh`)).status, 202);
+  const busy = await call('POST', `/${id}/refresh`);
+  assert.equal(busy.status, 202);
+  assert.match(storiesPage({ refinement: busy.body.refinement, mayEdit: true, filter: 'all', reads: true, open: new Set() }), /2 stories rest on an answer that changed[^]*The model is bringing them up to date · 0 of 2 done[^]*Changing now/);
   const fresh = await rested(id);
   assert.deepEqual(fresh.stories.map(story => [story.outdated, story.state, story.version]), [[false, 'proposed', 2], [false, 'proposed', 2]]);
   assert.deepEqual(fresh.stories.map(story => story.lastApproved?.title), after.stories.map(story => story.title));
@@ -969,7 +971,7 @@ test('a person sees what the model changed in a Story and can put it back as it 
   const page = (refinement: Refinement, mayEdit = true) => storiesPage({ refinement, mayEdit, filter: 'all', reads: true, open: new Set(['st-1']) });
 
   const after = await changed(text('Visits: list with a filter')), [story] = after.stories;
-  assert.deepEqual([story.title, story.previous?.title, story.previous?.acceptance, story.previous?.clash], ['Visits: list with a filter', was.title, was.acceptance, undefined]);
+  assert.deepEqual([story.title, story.previous?.title, story.previous?.acceptance, story.previous?.clashes], ['Visits: list with a filter', was.title, was.acceptance, undefined]);
   assert.deepEqual(changedLines({ ...story, previous: story.previous! }).map(({ part, was, now }) => [part, was, now]), [
     ['Title', was.title, 'Visits: list with a filter'],
     ['Done when', 'A visit without a technician stands at the top', 'A visit without a technician stands at the top of the list'], ['Done when', 'An empty day says so', ''], ['Done when', '', 'The list has a <filter>'],
@@ -978,9 +980,13 @@ test('a person sees what the model changed in a Story and can put it back as it 
   assert.match(page(after), /1 story changed after a remark[^]*at the top <ins>of the list<\/ins>[^]*Done when<[^]*<del>An empty day says so<\/del>[^]*Done when, gone<[^]*<ins>The list has a &lt;filter&gt;<\/ins>[^]*Done when, new<[^]*Put it back as it was[^]*Changed after a remark · 6/);
   assert.doesNotMatch(page(after, false), /Put it back as it was/);
 
+  const [twice] = (await changed(text('Visits: list with a filter', { worth: 'could', dependsOn: ['st-2'], systems: ['Calendar'] }))).stories;
+  assert.deepEqual(twice.previous, story.previous, 'nobody decided yet, so the text from before the first change is the way back');
+  assert.match(page({ ...after, stories: [twice, after.stories[1]] }), /<ins>Calendar<[^]*Touches, new<[^]*Ledger: hours every night<[^]*After, new<[^]*Worth</);
+
   assert.equal((await viewer.call('DELETE', `/${id}/stories/st-1/change`)).status, 403);
   const back = (await call('DELETE', `/${id}/stories/st-1/change`)).body.refinement.stories[0] as Refinement['stories'][number];
-  assert.deepEqual(back, { ...was, version: 3, changedBy: back.changedBy });
+  assert.deepEqual(back, { ...was, version: 4, changedBy: back.changedBy });
   assert.equal((await call('DELETE', `/${id}/stories/st-1/change`)).status, 404, 'it is as it was');
 
   const { stories: [approved] } = (await call('POST', `/${id}/decide`, { stories: ['st-1'], state: 'approved' })).body.refinement as Refinement;
@@ -990,11 +996,66 @@ test('a person sees what the model changed in a Story and can put it back as it 
 
   const none = async (change: Promise<{ body: { refinement: Refinement } }>) => assert.equal('previous' in (await change).body.refinement.stories[0], false);
   await changed(text('Visits: list with a filter'));
+  assert.equal('previous' in (await changed({ ...was })).stories[0], false, 'a change that undid the one before left nothing to put back');
+  await changed(text('Visits: list with a filter'));
   await none(call('PATCH', `/${id}/stories/st-1`, { size: 'small' }));
   await changed(text('Visits: list with two filters'));
   await none(call('POST', `/${id}/decide`, { stories: ['st-1'], state: 'approved' }));
   const split = await changed(text('Visits: list'), text('Visits: filter'));
   assert.equal(split.stories.some(({ previous }) => previous), false, 'one Story became two, so there is no way back');
+});
+
+test('every pair of Stories that does not go together can be changed with one press', async t => {
+  const checker = await modelStandIn();
+  t.after(() => checker.close());
+  const { app, operator: { call, drop, rested }, viewer, model } = await agency(t, { checker: { ...settings(checker.url), model: 'thinks' } });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  const pair = (words: string, because: string, change: string, proposal: string) => ({ kind: 'contradiction', stories: [{ id: 'st-1', words }, { id: 'st-2', words: 'An empty day says so' }], because, change, proposal });
+  checker.answers.comparing = () => ({ clashes: [pair('stands at the top', 'Nobody fills the day', 'st-2', 'Say who fills the day'), pair('An empty day says so', 'Both build the message', 'st-1', 'Leave the empty day out'), pair('Planning by itself', 'One plans and the other does not', 'st-2', 'Name the planning')] });
+  await call('POST', `/${id}/write`, {});
+  const before = await rested(id), [list, ledger] = before.stories, askedBefore = model.asked.length;
+  const bodyOf = ({ title, role, want, soThat, value, kind, worth, clarity, size, acceptance, outOfScope, systems, covers, evidence, assumes, dependsOn }: Refinement['stories'][number]) => ({ title, role, want, soThat, value, kind, worth, clarity, size, acceptance, outOfScope, systems, covers, evidence, assumes, dependsOn });
+  const waits: { go?: () => void } = {}, started = new Promise<void>(resolve => { waits.go = resolve; });
+  model.answers.revision = async ({ text }) => {
+    await started;
+    return { stories: [text.includes('Leave the empty day out') ? bodyOf(list) : text.includes('Name the planning') ? { ...bodyOf(ledger), title: 'Ledger: hours and planning', acceptance: ['The planning is named'] } : { ...bodyOf(ledger), title: 'Ledger: hours', acceptance: [...ledger.acceptance, 'The day names who fills it'] }] };
+  };
+  const page = (refinement: Refinement, mayEdit = true) => storiesPage({ refinement, mayEdit, filter: 'all', reads: true, open: new Set() });
+  assert.match(page(before), /3 pairs of stories do not go together[^]*Change all 3 as proposed[^]*href="#refine\/rf-[^"]*\/stories\/st-1"/);
+
+  assert.equal((await viewer.call('POST', `/${id}/clashes`)).status, 403);
+  const busy = await call('POST', `/${id}/clashes`), working = busy.body.refinement as Refinement;
+  assert.deepEqual([busy.status, working.work!.kind, working.work!.step, working.work!.of], [202, 'revise', 'pairs', 3]);
+  assert.match(page(working), /3 pairs of stories do not go together[^]*The model is changing these stories · 0 of 3 done/, 'the pairs stay where they are while the model works');
+  assert.deepEqual([readyStories(before).length, readyStories(working).length], [2, 0], 'nobody approves a text that is about to change');
+  assert.equal((await call('POST', `/${id}/clashes`)).body.error.code, 'refinement_working');
+  waits.go!();
+  const after = await rested(id);
+  assert.deepEqual([after.failure, after.clashes!.map(({ id, tried }) => [id, tried])], [null, [['x-2', true]]]);
+  assert.deepEqual(after.stories.map(({ title, version }) => [title, version]), [[list.title, 1], ['Ledger: hours and planning', 3]], 'the second change of a Story starts from the first');
+  assert.match(model.asked.slice(askedBefore).find(({ text }) => text.includes('Name the planning'))!.text, /Ledger: hours[^]*The day names who fills it/);
+  const { previous } = after.stories[1];
+  assert.deepEqual([previous!.title, previous!.clashes!.map(({ id }) => id), previous!.clash!.id], [ledger.title, ['x-1', 'x-3'], 'x-1']);
+  assert.equal((await call('POST', `/${id}/clashes`)).body.error.code, 'refinement_paired', 'what the model tried is up to a person');
+
+  const store = new RefinementStore(app.app.store.db), { clashes: _, ...older } = previous!, kept = store.get(id)!;
+  store.save({ ...kept, stories: [kept.stories[0], { ...kept.stories[1], previous: older }] });
+  const one = (await call('DELETE', `/${id}/stories/st-2/change`)).body.refinement as Refinement;
+  assert.deepEqual([one.clashes!.map(({ id }) => id), 'clash' in one.stories[1]], [['x-2', 'x-1'], false], 'a change from before there could be more pairs gives its one pair back');
+  store.save(kept);
+  const back = (await call('DELETE', `/${id}/stories/st-2/change`)).body.refinement as Refinement;
+  assert.deepEqual([back.stories[1].title, back.clashes!.map(({ id }) => id)], [ledger.title, ['x-2', 'x-1', 'x-3']]);
+  await call('DELETE', `/${id}/clashes/x-3`);
+  const leaves: { go?: () => void } = {}, later = new Promise<void>(resolve => { leaves.go = resolve; });
+  model.answers.revision = async () => { await later; return { stories: [{ ...bodyOf(ledger), title: 'Too late' }] }; };
+  await call('POST', `/${id}/clashes`);
+  await call('DELETE', `/${id}/clashes/x-1`);
+  leaves.go!();
+  const left = await rested(id);
+  assert.deepEqual([left.stories[1].title, left.clashes!.map(({ id }) => id)], [ledger.title, ['x-2']], 'somebody left both as they are meanwhile');
 });
 
 test('two Stories that do not go together are shown to a person, who changes one or leaves both', async t => {
@@ -1031,7 +1092,10 @@ test('two Stories that do not go together are shown to a person, who changes one
 
   assert.equal((await viewer.call('DELETE', `/${id}/clashes/x-2`)).status, 403);
   assert.equal((await call('POST', `/${id}/stories/st-1/revise`, { remark: clashes![1].proposal, clash: 'x-2' })).status, 202);
-  assert.deepEqual((await rested(id)).clashes!.map(({ id }) => id), ['x-1', 'x-2', 'x-3'], 'both Stories still build the message, so that pair is not settled');
+  const kept = await rested(id);
+  assert.deepEqual(kept.clashes!.map(({ id, tried }) => [id, tried]), [['x-1', undefined], ['x-2', true], ['x-3', undefined]], 'both Stories still build the message, so that pair is not settled');
+  assert.match(page(kept), /Change the other 2 as proposed[^]*Both build the message[^]*The model tried this,<\/strong> and the two still do not go together/);
+  assert.equal((await call('POST', `/${id}/stories/st-1/revise`, { remark: 'Do it', clash: 'x-9' })).status, 404);
   const left = await call('DELETE', `/${id}/clashes/x-2`);
   assert.deepEqual([left.status, left.body.refinement.clashes.length], [200, 2]);
   assert.equal((await call('DELETE', `/${id}/clashes/x-2`)).status, 404);
@@ -1042,8 +1106,8 @@ test('two Stories that do not go together are shown to a person, who changes one
   assert.match(page(settled), /1 pair of stories does not go together[^]*Nobody makes the planning/, 'the other pair stands, because the Story that changed still says what it said');
   assert.equal((await call('POST', `/${id}/stories/st-2/revise`, { remark: clashes![2].proposal, clash: 'x-3' })).status, 202);
   const same = await rested(id);
-  assert.match(same.failure!.message, /^The model left “Visits: list with a filter” as it was\./);
-  assert.deepEqual([same.stories[1].version, same.clashes!.map(({ id }) => id)], [2, ['x-3']], 'nothing changed, so nothing is settled');
+  assert.deepEqual([same.failure, same.stories[1].version, same.clashes!.map(({ id, tried }) => [id, tried])], [null, 2, [['x-3', true]]], 'nothing changed, so nothing is settled');
+  assert.equal(pairNews(same), '1 pair of stories still does not go together.');
   const back = (await call('DELETE', `/${id}/stories/st-2/change`)).body.refinement as Refinement;
   assert.deepEqual([back.stories[1].title, back.clashes!.map(({ id }) => id)], [refinement.stories[1].title, ['x-3', 'x-1']], 'the pair that the change had settled is back too');
   const { stories } = (await call('PATCH', `/${id}/stories/st-2`, { acceptance: ['Without a visit the day says so'] })).body.refinement as Refinement;

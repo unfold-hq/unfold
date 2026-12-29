@@ -137,6 +137,8 @@
 .refine-clashes h4, .refine-clashes p, .refine-clashes dl, .refine-clashes dd { margin: 0; overflow-wrap: anywhere; }
 .refine-clashes dl { display: grid; gap: var(--space-2); }
 .refine-clashes dt { font-weight: 600; }
+.refine-clashes dt a { color: inherit; }
+.refine-now { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; }
 .refine-corrections ins { color: var(--success-fg); font-weight: 600; text-decoration: none; }
 .refine [lang] > .section + .section { margin-top: var(--space-8); }
 

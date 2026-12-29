@@ -82,6 +82,15 @@ export function updateHtml(node, markup) {
   align(node, next.content);
 }
 
+/** Draws with `draw` and leaves the first of `places` that a person sees where it was, whatever came or went above it. At the top of a page nothing is held, so what comes there is seen. */
+export function inPlace(places, draw) {
+  const tops = () => new Map([...document.querySelectorAll(places)].filter(place => place.checkVisibility()).map(place => [place.id, place.getBoundingClientRect().top]));
+  const seen = scrollY ? [...tops()].filter(([, top]) => top >= 0 && top < innerHeight) : [];
+  draw();
+  const now = tops(), held = seen.find(([id]) => now.has(id));
+  if (held) scrollBy({ top: now.get(held[0]) - held[1], behavior: 'instant' });
+}
+
 /** Saves `content` as a file named `filename`. */
 export function download(filename, content, type = 'text/plain') {
   const link = document.createElement('a'); const url = URL.createObjectURL(new Blob([content], { type }));

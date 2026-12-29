@@ -442,6 +442,7 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `refinement_undivided` | 409 | There are no Epics yet. | Have the Stories made first. |
 | `refinement_written` | 409 | Every Story is written already. | Change a Story, or divide the work again. |
 | `refinement_fresh` | 409 | Every Story goes by the answers as they are now. | Reload the page to see where it stands now, then decide again. |
+| `refinement_paired` | 409 | No two Stories wait for a change: they go together, or the model tried the change already. | Reload the page. Change a Story yourself, or leave both as they are. |
 | `refinement_approved` | 409 | Some Stories are approved, and this would replace them. | Take their approval off first. |
 | `refinement_story_changed` | 409 | A colleague changed this Story after you opened it. | Reload the page, read what changed, then make your change. |
 | `refinement_story_unfinished` | 409 | The Story is not written, has no checks, or rests on an answer that changed, so it cannot be approved. | Write it out or bring it up to date first. |

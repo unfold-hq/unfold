@@ -104,7 +104,8 @@ export function quotePlace(text, quote) {
 }
 
 const linesOf = ({ title, want, acceptance, outOfScope }) => [title, want, ...acceptance, ...outOfScope];
-/** The pairs of Stories that still do not go together: both count, and each still has the line that does not go with the other. A Story can change for another reason and keep that line. */
+/** The pairs of Stories that still do not go together: both count, and each still has the line that does not go with the other. A Story can change for another reason and keep that line.
+ * @type {(refinement: { clashes?: any[] | null, stories: any[] }) => { id: string, change: string, proposal: string, tried?: boolean }[]} */
 export const standingClashes = ({ clashes, stories }) => (clashes ?? []).filter(clash => clash.stories.every(({ id, words }) => stories.some(story => story.id === id && story.state !== 'left_out' && linesOf(story).includes(words))));
 
 const partOf = title => title.split(': ')[0];
