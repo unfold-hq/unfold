@@ -22,7 +22,7 @@ import { knownSecrets } from '../src/redaction.ts';
 import { wrongDutch } from '../src/refinement/dutch.ts';
 import { partsOfSentence, partsText, placesIn, storiesText, storySentence } from '../src/refinement/prompts.ts';
 import { wrongWords } from '../src/refinement/words.ts';
-import { alike, asideTogether, gaps, pointsToDeliver, titled, withoutCircles } from '../public/core/refine-scope.js';
+import { alike, asideTogether, calledShort, gaps, pointsToDeliver, titled, withoutCircles } from '../public/core/refine-scope.js';
 import { application, login, request } from './api-support.ts';
 import { modelStandIn, plannerAnswers, sentencesSaying, versionsIn, writtenAgain } from './refiner-stand-in.ts';
 
@@ -979,6 +979,7 @@ test('two Stories that do not go together are shown to a person, who changes one
   assert.match(clashes![0].because, /^“Ledger: hours every night” empties the day that “.*Visits: list of today” shows$/);
   const page = (more: object = {}, mayEdit = true) => storiesPage({ refinement: { ...refinement, clashes, ...more } as Refinement, mayEdit, filter: 'all', reads: true, open: new Set() });
   assert.match(page(), /3 pairs of stories do not go together[^]*They contradict each other[^]*Keep the visits of the day[^]*Change it like this[^]*Leave both as they are/);
+  assert.match(page(), /“Ledger” empties the day that “[^”:]+” shows[^]*Proposal for <span[^>]*>“Ledger”/);
   assert.doesNotMatch(page({}, false), /Change it like this|Leave both/);
   assert.match(page({ clashes: null }), /Nobody checked whether the stories contradict each other/);
   assert.doesNotMatch(page({ clashes: undefined }), /go together|contradict/);
@@ -995,6 +996,16 @@ test('two Stories that do not go together are shown to a person, who changes one
   const unchecked = await rested(id);
   assert.deepEqual([unchecked.failure, unchecked.clashes], [null, null]);
   assert.equal(model.asked.some(({ name }) => name === 'comparing'), false);
+});
+
+test('a sentence about Stories calls each one by its short name, and by its whole title when that name could mean another', () => {
+  const stories = ['Loans: lend and take back', 'Shelves: list', 'Shelves: move a book', 'Catalogue', 'Sign in: codes (4 digits)'].map(title => ({ title }));
+  const said = (text: string) => calledShort(text, stories);
+  assert.equal(said('Loans: lend and take back and Shelves: move a book change the same place'), '“Loans” and “Shelves: move a book” change the same place');
+  assert.equal(said('Take it out of “Loans: lend and take back”, "Sign in: codes (4 digits)" keeps it'), 'Take it out of “Loans”, “Sign in” keeps it');
+  assert.equal(said('the list in St Sign in: codes (4 digits)'), 'the list in “Sign in”');
+  assert.equal(said('Catalogue shows it, and so do Shelves: listed ones'), 'Catalogue shows it, and so do Shelves: listed ones');
+  assert.equal(calledShort('Catalogue shows it', [{ title: 'Catalogue' }]), 'Catalogue shows it');
 });
 
 test('the order and the contradictions are looked for at the same time, and both are kept', async t => {

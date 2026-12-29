@@ -106,6 +106,17 @@ export function quotePlace(text, quote) {
 /** The pairs of Stories that still do not go together: both count and neither changed since they were compared. */
 export const standingClashes = ({ clashes, stories }) => (clashes ?? []).filter(clash => clash.stories.every(({ id, version }) => stories.some(story => story.id === id && story.version === version && story.state !== 'left_out')));
 
+const partOf = title => title.split(': ')[0];
+/** What people call a Story when they speak about it: the part in front of its colon, or its whole title when another Story begins the same way. */
+export const shortName = (title, stories) => stories.some(other => other.title !== title && partOf(other.title) === partOf(title)) ? title : partOf(title);
+/** A sentence that names Stories by their whole titles, with the short name of each between quotation marks instead. A title without a colon could be an ordinary word, so that stays as it is. */
+export function calledShort(text, stories) {
+  const titles = [...new Set(stories.map(({ title }) => title).filter(title => title.includes(': ')))].sort((one, other) => other.length - one.length);
+  if (!titles.length) return text;
+  const written = titles.map(title => title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  return text.replace(new RegExp(`(?:\\bSt )?(?:“(${written})”|"(${written})"|(?<![\\p{L}\\d])(${written})(?![\\p{L}\\d]))`, 'gu'), (_, curly, straight, bare) => `“${shortName(curly ?? straight ?? bare, stories)}”`);
+}
+
 /** The Refinement with titles and words where a text names something by its number, which a reader does not know. A number between brackets that is only a source is left out. */
 export function titled(refinement) {
   const titles = new Map([...refinement.epics, ...refinement.stories, ...(refinement.wishes ?? []).flatMap(wish => wish.stories)].map(entry => [entry.id, entry.title]));
