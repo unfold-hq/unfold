@@ -1,4 +1,4 @@
-/** Agents people make: the demo's examples, a new one that says what is missing, a harness dragged and a model pressed, skills, a limit refused beside its field, a second version, a copy, one on each step of a start, and removing, at 1440 and 390 pixels. */
+/** Agents people make: the demo's examples, a new one that says what is missing, a harness dragged and a model pressed, skills, a limit refused beside its field, a second version, a copy, one on a step of every project and of one by pressing, dragging and undoing, a start that takes them, and removing, at 1440 and 390 pixels. */
 export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   const noSidewaysScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
@@ -37,7 +37,7 @@ export async function run({ app, page, assert, screenshot }) {
   await bench.locator('#agent-usd').fill('2,50');
   await bench.getByRole('button', { name: 'Make the agent' }).click();
   await page.waitForURL(/#agents\/ag-[0-9a-f]{12}$/);
-  await bench.getByText('Made. Choose it at a step when you start work.').waitFor();
+  await bench.getByText('Made. Put it on a step under Team, or choose it when you start work.').waitFor();
   assert.equal(await bench.getByLabel('What it must watch for').inputValue(), 'Watch the cents. <img src=x onerror=alert(1)>');
 
   await parts.getByRole('button', { name: 'Harness' }).click();
@@ -48,14 +48,34 @@ export async function run({ app, page, assert, screenshot }) {
   await bench.getByRole('button', { name: 'Make a copy' }).click();
   await page.waitForFunction(() => document.querySelector('#agent-name')?.value === 'Try builder copy');
 
+  await page.getByRole('navigation', { name: 'Agents', exact: true }).getByRole('link', { name: 'Team' }).click();
+  const seat = role => page.locator(`[data-seat="${role}"]`), said = page.locator('.team-said');
+  await seat('reviewer').getByText('In every project, unless a project has its own').waitFor();
+  await page.locator('.team-agent', { hasText: 'Try builder' }).click();
+  await seat('implementer').getByRole('button', { name: 'Put Try builder here' }).click();
+  await said.getByText('Try builder does Build in every project, from the next task.').waitFor();
+  await page.locator('.team-warning').getByText('Build and Review use the same model, Kimi K3.').waitFor();
+  assert.ok(await noSidewaysScroll(), 'the Team page widens at 1440px');
+  await screenshot('agents-team');
+  await page.getByRole('link', { name: 'One project' }).click();
+  await page.waitForURL(/#agents\/team\/cp-[0-9a-f]{12}$/);
+  await seat('implementer').getByText('The same as in every project').waitFor();
+  await page.dragAndDrop('.team-agent:has-text("Strong builder")', '[data-seat="implementer"]');
+  await seat('implementer').getByText(/^Only in /).waitFor();
+  await said.getByRole('button', { name: 'Undo' }).click();
+  await seat('implementer').getByText('The same as in every project').waitFor();
+  await page.getByLabel('Who does Review').selectOption({ label: 'As the Team has it' });
+  await seat('reviewer').getByText(/leaves this step to the Team$/).waitFor();
+  await seat('reviewer').getByRole('button', { name: 'Use what every project has' }).click();
+  await seat('reviewer').getByText('The same as in every project').waitFor();
+
   await page.goto(`${origin}/#now`);
   await page.locator('[data-now-row]').first().waitFor();
   await page.locator('#main, main').getByRole('button', { name: 'Start work', exact: true }).click();
   const sheet = page.locator('dialog.sheet-dialog[open]');
-  await sheet.getByLabel('Build').selectOption({ label: 'Try builder: OpenHands with Kimi K3' });
-  await sheet.getByText('Try builder does Build.').waitFor();
+  await sheet.getByText('Try builder does Build and Careful reviewer does Review.').waitFor();
+  assert.equal(await sheet.getByLabel('Build').locator('option:checked').textContent(), 'Try builder: OpenHands with Kimi K3', 'a start does not take the agent that stands on the step');
   assert.equal(await sheet.getByLabel('Harness', { exact: true }).count(), 0, 'a step with an agent still asks for a harness');
-  await sheet.getByLabel('Review').selectOption({ label: 'Careful reviewer: Claude Code with Kimi K3' });
   await sheet.getByText(/Build and Review use the same model, Kimi K3\./).waitFor();
   await sheet.getByLabel('What should be done?').fill('Round every invoice once.');
   const requests = [];
@@ -71,6 +91,10 @@ export async function run({ app, page, assert, screenshot }) {
   await page.unroute('**/api/ploeg/work-items');
 
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${origin}/#agents/team`);
+  await seat('implementer').getByText('In every project, unless a project has its own').waitFor();
+  assert.ok(await noSidewaysScroll(), 'the Team page widens at 390px');
+  await screenshot('agents-team-phone');
   await page.goto(`${origin}/#agents`);
   await agents.getByRole('link', { name: /Try builder/ }).waitFor();
   assert.ok(await noSidewaysScroll(), 'the list widens at 390px');
@@ -85,5 +109,7 @@ export async function run({ app, page, assert, screenshot }) {
   await page.locator('#confirm-dialog').getByRole('button', { name: 'Remove agent' }).click();
   await page.waitForURL(/#agents$/);
   await agents.getByRole('link', { name: /Try builder/ }).waitFor({ state: 'detached' });
+  await page.goto(`${origin}/#agents/team`);
+  await seat('implementer').getByText('Nobody chose an agent for this step').waitFor();
   await page.setViewportSize({ width: 1440, height: 1040 });
 }

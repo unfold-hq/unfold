@@ -6,6 +6,7 @@ import { copyBeforeUpgrade, restoreAtStart } from './backup/restore.ts';
 import { Engine } from './engine.ts';
 import { DemoRuntime } from './runtime/demo.ts';
 import { AgentStore } from './agent-store.ts';
+import { PlacementStore } from './agent-placements.ts';
 import { seedDemoAgents } from './demo-agents.ts';
 import { seedDemoProject } from './demo-project.ts';
 import { seedDemoRefinement } from './demo-refinement.ts';
@@ -39,7 +40,7 @@ export async function createApplication(config: AppConfig, options: { runtimes?:
     const at = new Date().toISOString();
     seedDemoProject(connections.projects, at);
     seedDemoRefinement(new RefinementStore(store.db), at);
-    seedDemoAgents(new AgentStore(store.db), at);
+    seedDemoAgents(new AgentStore(store.db), new PlacementStore(store.db), at);
   }
   const errors = new ErrorReporter(config.errorReports, knownSecrets(config));
   const relay = new WorkerRelay(storedCredentials(store));

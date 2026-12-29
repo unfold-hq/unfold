@@ -1,4 +1,5 @@
 import type { AgentSettings, AgentStore } from './agent-store.ts';
+import type { PlacementStore } from './agent-placements.ts';
 import type { RoleFacts } from './ploeg-role-choices.ts';
 import { defaultTenant } from './tenancy.ts';
 import type { KnownModel } from './types.ts';
@@ -34,11 +35,12 @@ const examples: ({ name: string } & Partial<AgentSettings>)[] = [
   { name: 'Careful reviewer', harness: 'claude-code', model: 'kimi-k3', instructions: 'Look at amounts, rounding and currencies first.', skills: ['money'], maxBudgetUsd: 1 },
 ];
 
-/** Gives the demo example agents, unless somebody made or removed one already. */
-export function seedDemoAgents(agents: AgentStore, at: string): void {
+/** Gives the demo example agents and puts the last one on the step that reviews, unless somebody made or removed one already. */
+export function seedDemoAgents(agents: AgentStore, placements: PlacementStore, at: string): void {
   if (agents.used(defaultTenant)) return;
   examples.forEach((example, index) => {
     const made = new Date(Date.parse(at) + index).toISOString();
-    agents.create({ harness: 'openhands', model: '', instructions: '', skills: null, tools: null, maxBudgetUsd: null, maxMinutes: null, ...example, tenant: defaultTenant, createdAt: made, createdBy: author, updatedAt: made, updatedBy: author });
+    const { id } = agents.create({ harness: 'openhands', model: '', instructions: '', skills: null, tools: null, maxBudgetUsd: null, maxMinutes: null, ...example, tenant: defaultTenant, createdAt: made, createdBy: author, updatedAt: made, updatedBy: author });
+    if (index === examples.length - 1) placements.place(defaultTenant, { project: '', team: 'delivery', role: 'reviewer', agent: id }, author, made);
   });
 }

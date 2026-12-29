@@ -2,6 +2,8 @@ import { state, onForget, disconnect } from '../core/state.js';
 import { api } from '../core/api.js';
 import { $, renderHtml, notify } from '../core/dom.js';
 import { agentBody, agentDraft, agentFailure, agentProblems, agentsPage, copiedDraft, isChanged, withPart } from '../core/agent-bench.js';
+import { agentPages } from '../core/agent-team.js';
+import { dragCards } from '../core/dragging.js';
 import { shell } from '../shell.js';
 import { confirmAction, fieldError } from './dialogs.js';
 
@@ -31,7 +33,7 @@ function model() {
 function renderAgents() {
   const { id, dataset } = document.activeElement ?? {};
   const again = !id && dataset?.action ? `.agents [data-action="${CSS.escape(dataset.action)}"]${dataset.id ? `[data-id="${CSS.escape(dataset.id)}"]` : ''}` : '';
-  renderHtml(shell(agentsPage(model()), { title: 'Agents', subtitle: 'An agent is a harness and a model, with what you give them. It does one step of a task.', ...(view.chosen ? { back: { label: 'Agents', href: '#agents' } } : {}) }));
+  renderHtml(shell(agentPages('agents') + agentsPage(model()), { title: 'Agents', subtitle: 'An agent is a harness and a model, with what you give them. It does one step of a task.', ...(view.chosen ? { back: { label: 'Agents', href: '#agents' } } : {}) }));
   if (again) document.querySelector(again)?.focus({ preventScroll: true });
 }
 
@@ -91,8 +93,8 @@ async function save(_, form) {
   }
   view.busy = true;
   renderAgents();
-  let agent;
-  try { ({ agent } = await api(address(open.agent?.id), { method: open.agent ? 'PATCH' : 'POST', body: JSON.stringify(agentBody(draft, open.agent)) })); }
+  let agent, lists;
+  try { ({ agent, lists } = await api(address(open.agent?.id), { method: open.agent ? 'PATCH' : 'POST', body: JSON.stringify(agentBody(draft, open.agent)) })); }
   catch (error) {
     view.busy = false;
     if (state.view !== 'agents') { notify(error.message, true); return; }
@@ -100,15 +102,17 @@ async function save(_, form) {
     $('#agent-failure').innerHTML = agentFailure(error);
     return;
   }
-  Object.assign(view, { busy: false, said: { of: agent.id, text: savedWords(open.agent, agent) } });
+  Object.assign(view, { busy: false, said: { of: agent.id, text: savedWords(open.agent, agent, lists) } });
   view.drafts.delete(open.key);
   await loadAgents();
   if (!open.agent && state.view === 'agents') location.hash = `agents/${agent.id}`;
 }
 
-function savedWords(before, after) {
-  if (!before) return 'Made. Choose it at a step when you start work.';
-  return before.version === after.version ? 'Saved.' : `Saved as version ${after.version}. Work that started with version ${before.version} keeps it.`;
+function savedWords(before, after, lists) {
+  if (!before) return 'Made. Put it on a step under Team, or choose it when you start work.';
+  if (before.version === after.version) return 'Saved.';
+  const behind = (lists ?? []).some(list => !list.follows) ? ' Some Lists do not have the new version yet: see Team.' : '';
+  return `Saved as version ${after.version}. Work that started with version ${before.version} keeps it.${behind}`;
 }
 
 async function undo({ dataset }) {
@@ -124,7 +128,7 @@ function copy() {
 
 function remove() {
   const { agent } = opened();
-  confirmAction(`Remove ${agent.name}?`, 'Nobody can put it on a step any more. Work that started with it keeps running.', 'Remove agent', async () => {
+  confirmAction(`Remove ${agent.name}?`, 'It leaves every step it stands on, and nobody can choose it any more. Work that started with it keeps running.', 'Remove agent', async () => {
     await api(address(agent.id), { method: 'DELETE' });
     view.drafts.delete(agent.id);
     notify(`Removed ${agent.name}.`);
@@ -133,34 +137,9 @@ function remove() {
   }, { tone: 'danger' });
 }
 
-let held = null;
-const slotUnder = event => held && state.view === 'agents' ? event.target.closest?.(`[data-slot="${CSS.escape(held.kind)}"]`) : null;
-const mark = slot => { for (const each of document.querySelectorAll('[data-slot][data-over]')) if (each !== slot) each.removeAttribute('data-over'); slot?.setAttribute('data-over', ''); };
-
-globalThis.document?.addEventListener('dragstart', event => {
-  const card = event.target.closest?.('.part-card');
-  if (!card) return;
-  held = { ...card.dataset };
-  event.dataTransfer.setData('text/plain', card.querySelector('strong').textContent);
-  event.dataTransfer.effectAllowed = 'copy';
-  document.querySelector(`[data-slot="${CSS.escape(held.kind)}"]`)?.setAttribute('data-wanted', '');
-});
-globalThis.document?.addEventListener('dragover', event => {
-  const slot = slotUnder(event);
-  if (held) mark(slot);
-  if (!slot) return;
-  event.preventDefault();
-  event.dataTransfer.dropEffect = 'copy';
-});
-globalThis.document?.addEventListener('drop', event => {
-  if (!slotUnder(event)) return;
-  event.preventDefault();
-  use({ dataset: held }, { keep: true });
-});
-globalThis.document?.addEventListener('dragend', () => {
-  held = null;
-  mark(null);
-  document.querySelector('[data-slot][data-wanted]')?.removeAttribute('data-wanted');
+dragCards({
+  card: '.part-card', slot: '[data-slot]', when: () => state.view === 'agents',
+  fits: (held, slot) => held.kind === slot.dataset.slot, drop: held => use({ dataset: held }, { keep: true }),
 });
 
 /**
