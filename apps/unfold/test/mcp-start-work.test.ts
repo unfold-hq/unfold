@@ -17,6 +17,7 @@ const offered = (fields: Partial<StartOptions> = {}): StartOptions => ({
   teams: [{ id: 'delivery', roles: ['implementer'], spendCap: cap }, { id: 'research', roles: ['implementer'], spendCap: null }],
   targets: [{ key: 'order-service', repository: 'example/order-service', baseBranch: 'main' }, { key: 'checkout', repository: 'example/checkout', baseBranch: 'main' }],
   projects: [project(), project({ id: 'cp-00000000000b', name: 'Shop', team: '', targets: ['order-service', 'checkout'], budgetUsd: null, gives: '', files: [] })],
+  agents: [],
   ...fields,
 });
 const asks = (fields: Partial<StartRequest> = {}): StartRequest => ({ project: '', repository: '', team: '', agents: [], ...fields });

@@ -52,7 +52,7 @@ export function startedWorkItem(id: string): void {
 }
 
 const untracked = [/^\/api\/login$/, /^\/api\/auth\//, /^\/api\/insight\//, /^\/api\/linked-sessions\/events$/, /^\/api\/linked-sessions\/[^/]+\/traces$/, /^\/api\/linked-sessions\/[^/]+\/inbox$/, /^\/api\/linked-sessions\/[^/]+\/conversation(?:\/.*)?$/, /^\/api\/linked-sessions\/conversation\/wants$/, /^\/api\/linked-sessions\/[^/]+\/permissions$/, /^\/api\/linked-sessions\/[^/]+\/permissions\/[^/]+\/(?:collect|withdraw)$/, /^\/api\/linked-sessions\/[^/]+\/handoff\/confirmations$/];
-const identifier = /^(?:\d{1,19}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:cp|pf|ps)-[0-9a-f]{12}|[0-9a-f]{12,128}|[A-Za-z0-9_-]{20,128})$/;
+const identifier = /^(?:\d{1,19}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:cp|pf|ps|ag)-[0-9a-f]{12}|[0-9a-f]{12,128}|[A-Za-z0-9_-]{20,128})$/;
 const secretKey = /token|secret|password|passphrase|credential|authorization|api[-_]?key|cookie/i;
 const confirmationPattern = /^[A-Za-z0-9_.-]{1,100}:[0-9a-f]{64}$/;
 
@@ -64,6 +64,7 @@ export function isAction(method: string, path: string): boolean {
 const changeable = [
   [/^\/api\/admin\/people\/([^/]+)/, 'person'],
   [/^\/api\/client-projects\/(?!setup$)([^/]+)/, 'project'],
+  [/^\/api\/agents\/([^/]+)/, 'agent'],
   [/^\/api\/refinements\/([^/]+)/, 'refinement'],
   [/^\/api\/estimate-rules\/([^/]+)/, 'tenant'],
   [/^\/api\/repositories\/([^/]+)/, 'repository'],
