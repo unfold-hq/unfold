@@ -821,7 +821,8 @@ export class RefinementDesk {
     const remark = line(input.remark, 'The remark', remarkLimit) || (story.outdated ? answersChanged(story) : !story.written ? 'This Story only has a title. Write it out.' : invalid('Say what should be different.'));
     const settles = line(input.clash, 'The pair', 20), project = this.projectText(user, refinement);
     return this.start(this.readerOf(refinement), refinement, user.name, { kind: 'revise', of: 1, step: 'revise', storyId, typed: remark }, async (refiner, progress, signal, current) => {
-      this.rewrite(id, story, await refiner.revise(current, story, settles ? asOne(remark) : remark, this.store.files(current), project, progress, signal), user.name, settles);
+      const bodies = await refiner.revise(current, story, settles ? asOne(remark) : remark, this.store.files(current), project, progress, signal);
+      this.rewrite(id, story, settles ? bodies.slice(0, 1) : bodies, user.name, settles);
     });
   }
 
