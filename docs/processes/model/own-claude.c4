@@ -197,7 +197,7 @@ model {
         }
       }
 
-      own-computer = step 'Or let the agent run on their computer' {
+      own-computer = step 'Or run it on their computer' {
         description '''
           The same agent as on the cluster works there in closed containers. It reaches Ploeg and nothing of the computer.
 
@@ -359,7 +359,7 @@ views {
     developer -> product.unfold 'Start it from Claude Code' {
       notes '[[own-claude.carry.start-mine]]'
     }
-    developer -> product.unfold 'Or let the agent run on their computer' {
+    developer -> product.unfold 'Or run it on their computer' {
       notes '[[own-claude.carry.own-computer]]'
     }
     developer -> product.unfold 'Or start their Claude routine' {

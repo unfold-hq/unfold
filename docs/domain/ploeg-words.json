@@ -1298,6 +1298,11 @@
           "mcp": "not exposed"
         },
         {
+          "value": "pull_request.fit_tried",
+          "label": "Merged on trial with the other open pull requests",
+          "mcp": "not exposed"
+        },
+        {
           "value": "pull_request.reverted",
           "ploegTerm": "Forge Event",
           "label": "The merged pull request was reverted",
