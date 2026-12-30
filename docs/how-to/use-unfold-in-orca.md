@@ -3,7 +3,7 @@ type: how-to
 audience: [developer]
 owner: unfold
 last_verified: 2026-12-30
-verified_by: "Ran the plugin in the Orca 1.4.327 desktop app on Linux against the deterministic demo, directly and behind a stand-in sign-in: connecting, the board, answering, leaving a note, stopping, the start form, opening an agent's branch as a workspace, showing it again after a push, opening it again with commits of its own after its worktree was removed, starting Claude Code there, the external link, and Open in Orca sent to the routes the button uses. Ran apps/unfold/test/orca-plugin.test.ts, orca-connection.test.ts and orca-workspaces.test.ts (single sign-on and password sign-in against the real server, real Git) and the panel's own tests with orca plugin test. Not run: macOS and Windows, a remote Orca host, and a notification on a screen."
+verified_by: "Ran the plugin in the Orca 1.4.327 desktop app on Linux against the deterministic demo, directly and behind a stand-in sign-in: connecting, the board, answering, leaving a note, stopping, the start form, opening an agent's branch as a workspace, showing it again after a push, opening it again with commits of its own after its worktree was removed, starting Claude Code there, the external link, and Open in Orca sent to the routes the button uses. Took a step of one's own there with a stand-in for Ploeg's answers and a stand-in agent: the task, the start, and the hand-in the plugin does by itself. Ran apps/unfold/test/orca-plugin.test.ts, orca-connection.test.ts, orca-workspaces.test.ts and orca-own-steps.test.ts (single sign-on and password sign-in against the real server, real Git) and the panel's own tests with orca plugin test. Not run: macOS and Windows, a remote Orca host, and a notification on a screen."
 ---
 
 # Use Unfold in Orca
@@ -63,7 +63,18 @@ When the agents push more, **Show workspace** brings your copy along, but never 
 
 An agent you start in that workspace knows its Work Item. With Unfold's plugin for [Claude Code](link-claude-code-sessions.md) or [OpenCode and Codex](link-opencode-and-codex-sessions.md), its session shows on that Work Item.
 
-## 6. Ask Unfold in a chat
+## 6. Do a step yourself
+
+In **Start work**, choose **You, on your own computer** as the agent and the step that changes code waits for you, with **Your turn** beside it. You choose it only when [your Ploeg offers it to your Team](do-a-task-on-your-own-computer.md).
+
+**Take it** claims the step and shows the task for your agent. **Start claude** opens a worktree on the right branch and starts your agent there with that task. When your agent pushed the branch and wrote its report, the plugin hands the step in and Orca tells you. Ploeg then opens or updates the pull request and the Team goes on.
+
+* **Open as workspace** opens that worktree without an agent, once you took the step, to make the change by hand.
+* **Hand in** hands the step in yourself. Push the branch first.
+* **Start my agent** starts it again in the same worktree, also when the work comes back after a review.
+* **Give it to the agent** passes the step to the Team. What you pushed stays on the branch.
+
+## 7. Ask Unfold in a chat
 
 Claude Code in Orca uses the MCP servers you added to Claude Code itself, so [connect Unfold there](serve-unfold-mcp-over-https.md):
 
@@ -83,6 +94,8 @@ In a version of Orca newer than 1.4.327 you can also [chat with Unfold itself](u
 | "Unfold is unreachable" | Check the address, and whether this computer can open it in a browser. The panel keeps the last list and tries again by itself. |
 | "It expired or was signed out" | Choose **Connect** again. |
 | "Add owner/repository to Orca as a project" | Add your clone of that repository to Orca. The plugin compares its remote with the pull request. |
+| "Not handed in" | Your agent is done but the step could not be handed in; the notification says why. Fix that, and the plugin tries again by itself. |
+| "This Unfold is too old to say which branch to open" | Ask whoever runs your Unfold for version 0.4.0-rc.392 or newer. The rest of the panel works. |
 | "It holds commits of your own" or "edits you did not commit" | The agents pushed more than your copy has. Push or put away your own work, then choose **Show workspace**. |
 | "Orca gave it a branch name of its own" | The branch is checked out in a folder Orca does not list. Close it there, or add that folder to Orca. |
 | **Open in…** in Unfold has no button for Orca | Open Orca on that computer and look whether the panel is signed in. The button is there while Orca is open, and for a minute after. |

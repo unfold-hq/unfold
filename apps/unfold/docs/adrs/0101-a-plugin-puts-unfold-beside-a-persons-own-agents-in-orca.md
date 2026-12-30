@@ -34,7 +34,8 @@ Chosen option: "**an Orca plugin with a worker and a panel**", because it is the
 4. **Sign-in.** The editor sign-in as `Orca on <host>`, kept in Orca's encrypted store, or in a file only the person can read where the computer has no key store. An Unfold without single sign-on takes a name and password and keeps only the session.
 5. **Branches.** Unfold says what to open, as for every app ([ADR 0099](0099-a-work-item-opens-in-the-app-a-person-works-in.md)): the panel asks for one Work Item, and **Open in Orca** in Unfold hands the same to the worker's poll. The worker fetches the branch, makes a worktree through Orca's own command line and names it after the work. A branch that is already open moves along with the agents, and never over the person's own commits or edits. Agents started there get `UNFOLD_WORK_ITEM`, so their sessions land on that Work Item.
 6. **No agent starts unread.** The first message for the person's own agent holds tracker and agent text, and Orca starts agents with permission prompts off by default. So the panel shows that message and waits for a yes, also when the work came from Unfold's button.
-7. **Distribution.** `orca-catalog.json` at the root of this repository lists each release of the plugin with its commit and hash.
+7. **A step of the person's own.** When a step waits for a person's own computer ([ADR 0102](0102-a-person-can-be-the-agent-of-the-step-that-changes-code.md)), **Take it** in the panel claims it, because only then does Ploeg give the task, and shows that task before the person's agent starts on it. The same yes covers handing the step in. The worker does that by itself when the agent wrote its report and the branch on the forge holds every commit of the worktree, and tells the person. Without that yes nothing is handed in but by **Hand in**.
+8. **Distribution.** `orca-catalog.json` at the root of this repository lists each release of the plugin with its commit and hash.
 
 ### Consequences
 
@@ -46,7 +47,7 @@ Chosen option: "**an Orca plugin with a worker and a panel**", because it is the
 
 ### Confirmation
 
-`apps/unfold/test/orca-plugin.test.ts`, `orca-connection.test.ts` and `orca-workspaces.test.ts` run the worker with a stand-in Orca against the real server and real Git. `extensions/orca/src/panel.test.tsx` runs the panel on Orca's own test runner, which needs an installed Orca and so does not run in CI.
+`apps/unfold/test/orca-plugin.test.ts`, `orca-connection.test.ts`, `orca-workspaces.test.ts` and `orca-own-steps.test.ts` run the worker with a stand-in Orca against the real server and real Git. `extensions/orca/src/panel.test.tsx` runs the panel on Orca's own test runner, which needs an installed Orca and so does not run in CI.
 
 ## Pros and Cons of the Options
 
@@ -65,3 +66,4 @@ Chosen option: "**an Orca plugin with a worker and a panel**", because it is the
 The how-to is [Use Unfold in Orca](../../../../docs/how-to/use-unfold-in-orca.md).
 
 * 2026-12-30: Proposed with its implementation.
+* 2026-12-30: Point 7 added, with version 0.2.0 of the plugin.

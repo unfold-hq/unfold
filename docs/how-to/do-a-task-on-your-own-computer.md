@@ -26,7 +26,11 @@ Your own subscription pays for what your agent does. Ploeg cannot see or limit t
 
 Choose **Give it to the agent** when you do not want to do it after all. What you pushed stays on the branch, and the agent goes on from there.
 
-## Let the plugin do it
+## Do it in Orca
+
+With [Unfold's plugin for Orca](use-unfold-in-orca.md#6-do-a-step-yourself) you do all of it in one panel: **Take it**, read the task, start your agent. The plugin hands the step in when your agent is done.
+
+## Let Claude Code do it
 
 With the [Unfold plugin for Claude Code](install-the-unfold-plugin.md) you type one command, in Claude Code, in a clone of the repository:
 

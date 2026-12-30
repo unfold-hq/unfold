@@ -1,17 +1,10 @@
 import { escape } from './dom.js';
 import { dateTime } from './format.js';
-import { ownComputer, runOnOwnComputer, waitsForOwnComputer } from './own-computer-rules.js';
+import { ownStepOf } from './own-computer-rules.js';
 import { button, callout } from './ui.js';
 
 export * from './own-computer-rules.js';
 
-/** Who took a Run to their own computer, from Ploeg's audit log, or '' when the page does not hold that entry. */
-function holderOf(detail, run) {
-  const taken = (detail.events ?? []).filter(({ action, detail: said }) => action === 'run.claimed' && said?.harness === ownComputer && said.role === run.role && String(said.round) === String(run.round));
-  return taken.sort((one, other) => Date.parse(other.at) - Date.parse(one.at))[0]?.detail.actsFor ?? '';
-}
-
-const same = (one, other) => Boolean(one) && String(one) === String(other);
 const step = role => `the ${role || 'building'} step`;
 const giveToAgent = (id, busy) => button({ label: 'Give it to the agent', icon: 'bot', size: 'sm', variant: 'ghost', action: 'work-own-give', data: { id }, disabled: busy });
 
@@ -31,25 +24,24 @@ const command = id => `<p class="field-label">Or let the Unfold plugin do it</p>
  * @param {{ userId?: string, userRole?: string, own?: { busy?: boolean, task?: object|null, error?: string }|null }} model
  */
 export function ownComputerMarkup(detail, { userId, userRole, own = null } = {}) {
-  const { item } = detail, wait = waitsForOwnComputer(item) ? item.waitingForClient : null, run = runOnOwnComputer(detail);
-  if (!wait && !run) return '';
+  const { item } = detail, acts = Boolean(userId) && userRole !== 'viewer', held = ownStepOf(detail, acts ? userId : '');
+  if (!held) return '';
+  const { mine, person } = held, busy = Boolean(own?.busy), task = own?.task ? taskMarkup(own.task) : '';
   const failed = own?.error ? `<p class="take-over-error" role="alert">${escape(own.error)}</p>` : '';
-  const acts = userId && userRole !== 'viewer', busy = Boolean(own?.busy), task = own?.task ? taskMarkup(own.task) : '';
-  if (wait && !(acts && same(wait.actsFor, userId))) {
-    const give = acts && !wait.actsFor ? `<p>${giveToAgent(item.id, busy)}</p>` : '';
-    return `<div class="own-computer" data-state="others"><p>${escape(wait.message || `${wait.actsFor || 'A person'} does ${step(wait.role)} on their own computer.`)}</p>${give}${failed}</div>`;
+  if (held.state === 'waiting' && !mine) {
+    const give = acts && !person ? `<p>${giveToAgent(item.id, busy)}</p>` : '';
+    return `<div class="own-computer" data-state="others"><p>${escape(held.message || `${person || 'A person'} does ${step(held.role)} on their own computer.`)}</p>${give}${failed}</div>`;
   }
-  if (wait) {
+  if (held.state === 'waiting') {
     const take = button({ label: 'Take it', icon: 'play', variant: 'primary', action: 'work-own-take', data: { id: item.id }, busy });
-    return `<div class="own-computer" data-state="waiting"><p>${escape(`You chose to do ${step(wait.role)} on your own computer, with your own agent and subscription. Take it, and Unfold gives you the task and the branch.`)}</p><p class="own-computer-actions">${take}${giveToAgent(item.id, busy)}</p>${command(item.id)}${failed}</div>`;
+    return `<div class="own-computer" data-state="waiting"><p>${escape(`You chose to do ${step(held.role)} on your own computer, with your own agent and subscription. Take it, and Unfold gives you the task and the branch.`)}</p><p class="own-computer-actions">${take}${giveToAgent(item.id, busy)}</p>${command(item.id)}${failed}</div>`;
   }
-  const holder = holderOf(detail, run), mine = acts && (!holder || same(holder, userId));
   const show = task || !mine ? '' : button({ label: 'Show the task', icon: 'file', size: 'sm', action: 'work-own-take', data: { id: item.id }, busy });
-  const handIn = button({ label: 'Hand in', icon: 'send', variant: 'primary', action: 'work-own-hand-in', data: { id: item.id, run: run.id }, busy });
-  const since = run.startedAt ? ` since ${dateTime(run.startedAt)}` : '';
+  const handIn = button({ label: 'Hand in', icon: 'send', variant: 'primary', action: 'work-own-hand-in', data: { id: item.id, run: held.runId }, busy });
+  const since = held.startedAt ? ` since ${dateTime(held.startedAt)}` : '';
   const body = mine
-    ? `<p>${escape(`You have ${step(run.role)}${since}. When the branch is pushed, hand it in: Ploeg opens the pull request and the next step starts.`)}</p><p class="own-computer-actions">${handIn}${show}${giveToAgent(item.id, busy)}</p>${task}${failed}`
-    : `<p>${escape(`${holder || 'A person'} has ${step(run.role)}${since}. It goes on when they hand it in.`)}</p>`;
+    ? `<p>${escape(`You have ${step(held.role)}${since}. When the branch is pushed, hand it in: Ploeg opens the pull request and the next step starts.`)}</p><p class="own-computer-actions">${handIn}${show}${giveToAgent(item.id, busy)}</p>${task}${failed}`
+    : `<p>${escape(`${person || 'A person'} has ${step(held.role)}${since}. It goes on when they hand it in.`)}</p>`;
   const title = mine ? 'On your own computer' : 'On a person’s own computer';
   return `<section class="own-computer" data-state="taken" aria-label="${title}">${callout({ tone: 'live', icon: 'terminal', title, body })}</section>`;
 }

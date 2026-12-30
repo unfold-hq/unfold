@@ -14,6 +14,8 @@ type Project = { path: string; remotes: { name: string; url: string }[] };
 type Workspace = { id: string; launchId: string; path: string; branch: string };
 type Place = { project?: Project; remote?: string; workspace?: Workspace };
 type Branch = { branch: string; remote: string; path: string };
+/** A checkout of a Work Item's branch on this computer, with the remote its forge is. */
+export type Checkout = { path: string; remote: string };
 /** A workspace that shows a Work Item's branch: what to tell the person, and the name Orca lists it by. */
 export type Opened = { said: string; workspace: string };
 
@@ -78,6 +80,20 @@ export class Workspaces {
     return { state: 'can-open', note: branchExists ? `Opens ${branch} in a worktree of its own.` : `No agent pushed a branch yet. Starts a new one for you, ${branch}${baseBranch ? `, from ${baseBranch}` : ''}.` };
   }
 
+  /** Where the branch is checked out in Orca, or null when no workspace has it. */
+  async checkoutOf(change: Omit<Change, 'prompt'>): Promise<Checkout | null> {
+    const { workspace, remote } = await this.#placeOf(change);
+    return workspace && remote ? { path: workspace.path, remote } : null;
+  }
+
+  /** Shows the workspace that has the branch, as it is, or answers null when none has it. */
+  async show(change: Change): Promise<Opened | null> {
+    const { workspace } = await this.#placeOf(change);
+    if (!workspace) return null;
+    await this.#orca.host.call('workspace.open', { workspaceId: workspace.id });
+    return { said: `Showing ${change.branch}.`, workspace: change.workItem.title };
+  }
+
   /** Shows the workspace of a Work Item's branch, and makes it first when there is none. With `agent`, that agent starts there with the prompt of the work. */
   async open(change: Change | null, agent = ''): Promise<Opened> {
     if (!change) throw new WorkRefused('no_branch', 'No agent pushed a branch for this Work Item yet.');
@@ -132,7 +148,7 @@ export class Workspaces {
     await this.#run(this.#command, args, { timeoutMs: createTimeoutMs }).catch(error => { throw new WorkRefused('open_failed', `Orca could not open ${branch}: ${failureOf(error)}`); });
   }
 
-  async #placeOf({ branch, repository, pullRequest }: Change): Promise<Place> {
+  async #placeOf({ branch, repository, pullRequest }: Omit<Change, 'prompt'>): Promise<Place> {
     const [, owner = '', repo = ''] = /^(.+)\/([^/]+)$/.exec(repository.slug) ?? [];
     const expected = expectedRepository(pullRequest?.url ?? '', owner, repo);
     const remoteOf = (remotes: Project['remotes']) => remotes.filter(remote => remoteMatches(remote.url, expected)).sort((a, b) => Number(b.name === 'origin') - Number(a.name === 'origin'))[0]?.name;
