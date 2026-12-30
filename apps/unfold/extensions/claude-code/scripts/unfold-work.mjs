@@ -1,25 +1,26 @@
 #!/usr/bin/env node
-import { execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { cockpitOf } from './cockpit.mjs';
+import { dockerRun, removeSandbox, runHere, sandboxes, stopSandbox, sweepSandboxes } from './computer-sandbox.mjs';
 import { dataDir, redacted, resolveCredential, unfoldAddress } from './credentials.mjs';
 import { renewSilently } from './sign-in.mjs';
 import { triedRuns } from './unfold-pickup.mjs';
 import { workItemArgument } from './unfold-start.mjs';
-import { taskLimit, workApps } from './work-apps.mjs';
 
 const script = fileURLToPath(import.meta.url);
-const reportName = 'ploeg-outcome.json';
-const reportLimit = 256 * 1024;
-const usage = `Do a step of an Unfold Work Item on this computer.
+const usage = `Run a step of an Unfold Work Item on this computer. The cluster's own agent does it,
+in closed containers in Docker: it reaches Ploeg, and nothing of this computer.
 
-  unfold-work.mjs <work item> [--app orca|t3-code|here]   take it and start your agent on it
-  unfold-work.mjs hand-in <work item> [--report <file>]   hand in what your agent pushed
-  unfold-work.mjs give-back <work item> [--to-agent]      stop doing it, or give it to the agent
-  unfold-work.mjs watch [--app orca] [--once]             start every step that waits for you, and hand in what is done`;
+  unfold-work.mjs <work item>           start the step that waits for this computer
+  unfold-work.mjs stop <work item>      stop its agent here
+  unfold-work.mjs cluster <work item>   give the step to the cluster
+  unfold-work.mjs list                  say what runs here
+  unfold-work.mjs watch [--once]        start every step that waits for you, one after the other`;
+const steps = { stop: true, cluster: true, list: false, watch: false };
+const passes = new Set(['docker_off', 'runs_here', 'team_full']);
 
 /** A refusal in words for the person, with Unfold's code when it gave one. */
 export class WorkError extends Error {
@@ -27,63 +28,15 @@ export class WorkError extends Error {
 }
 
 const say = text => process.stdout.write(`${redacted(text)}\n`);
-const quoted = text => `'${String(text).replaceAll("'", "'\\''")}'`;
 
 /** What was typed, as a step, the Work Item and the options; an unknown option is refused rather than ignored. */
 export function parsed(argv) {
-  const steps = ['hand-in', 'give-back', 'watch'];
-  const [step, rest] = steps.includes(argv[0]) ? [argv[0], argv.slice(1)] : ['take', argv];
-  const options = { app: '', report: '', toAgent: false, once: false }, words = [];
-  for (let index = 0; index < rest.length; index += 1) {
-    const word = rest[index];
-    if (word === '--app' || word === '--report') {
-      const value = rest[index += 1];
-      if (!value || value.startsWith('--')) throw new WorkError(`${word} needs a value.`, 'usage', 2);
-      options[word.slice(2)] = value;
-    } else if (word === '--to-agent') options.toAgent = true;
-    else if (word === '--once') options.once = true;
-    else if (word.startsWith('--')) throw new WorkError(`${word} is no option of this command.\n\n${usage}`, 'usage', 2);
-    else words.push(word);
-  }
-  if (options.app && !Object.hasOwn(workApps, options.app)) throw new WorkError(`--app is one of ${Object.keys(workApps).join(', ')}.`, 'usage', 2);
-  const id = workItemArgument(words[0]);
-  if (step !== 'watch' && !id) throw new WorkError(`Name the Work Item: its number, or its Unfold link.\n\n${usage}`, 'usage', 2);
-  return { step, id, ...options };
-}
-
-/** Which app a task starts in when the person names none: `UNFOLD_WORK_APP`, else the app this runs in, else Orca. */
-export function chosenApp(named, env = process.env) {
-  const wanted = named || env.UNFOLD_WORK_APP || cockpitOf(env)?.app || 'orca';
-  if (!Object.hasOwn(workApps, wanted)) throw new WorkError(`UNFOLD_WORK_APP is one of ${Object.keys(workApps).join(', ')}.`, 'usage', 2);
-  return wanted;
-}
-
-/** Where this machine keeps what it took from one Unfold: another Unfold has a Work Item with the same number. */
-const keptFor = url => join(dataDir(), 'own-work', createHash('sha256').update(url).digest('hex').slice(0, 16));
-
-/** The steps this machine took, one file each, so that a later command finds the checkout again. No token is in them. */
-export function takenWork(dir) {
-  const file = id => join(dir, `${id}.json`);
-  const read = id => { try { return JSON.parse(readFileSync(file(id), 'utf8')); } catch { return null; } };
-  return {
-    read,
-    all: () => existsSync(dir) ? readdirSync(dir).filter(name => /^[1-9][0-9]*\.json$/.test(name)).map(name => read(name.slice(0, -5))).filter(Boolean) : [],
-    keep(work) {
-      mkdirSync(dir, { recursive: true, mode: 0o700 });
-      writeFileSync(`${file(work.id)}.tmp`, JSON.stringify(work), { mode: 0o600 });
-      renameSync(`${file(work.id)}.tmp`, file(work.id));
-    },
-    forget: id => rmSync(file(id), { force: true }),
-  };
-}
-
-/**
- * The task as the agent gets it: Ploeg's words, the Work Item's address, by which the plugin links the agent's session to
- * it, and the command that hands in what it delivered. The command holds no token.
- */
-export function agentTask(prompt, { id, url, env = process.env, node = process.execPath }) {
-  const where = env.CLAUDE_PLUGIN_DATA ? `CLAUDE_PLUGIN_DATA=${quoted(env.CLAUDE_PLUGIN_DATA)} ` : '';
-  return `${prompt.trimEnd()}\n\n## Hand it in\n\nThis is Work Item ${id} in Unfold: ${url}/#work/${id}\n\nWhen the branch is pushed and the report file is written, run this once. It tells\nPloeg that the work is done, and Ploeg opens or updates the pull request:\n\n    ${where}UNFOLD_URL=${quoted(url)} ${quoted(node)} ${quoted(script)} hand-in ${id}\n\nTell the person what it printed. When it is refused, say why and stop: the person\ncan also hand it in on the Work Item's page in Unfold.\n`;
+  const [step, rest] = Object.hasOwn(steps, argv[0] ?? '') ? [argv[0], argv.slice(1)] : ['run', argv];
+  const unknown = rest.find(word => word.startsWith('--') && !(word === '--once' && step === 'watch'));
+  if (unknown) throw new WorkError(`${unknown} is no option of this command.\n\n${usage}`, 'usage', 2);
+  const id = workItemArgument(rest[0]);
+  if (steps[step] !== false && !id) throw new WorkError(`Name the Work Item: its number, or its Unfold link.\n\n${usage}`, 'usage', 2);
+  return { step, id, once: rest.includes('--once') };
 }
 
 async function signedIn(url) {
@@ -109,59 +62,24 @@ export function unfoldApi(url, token) {
   };
 }
 
-const git = (path, ...args) => execFileSync('git', ['-C', path, ...args], { encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-const quiet = read => { try { return read(); } catch { return ''; } };
-
-function reportFile(path) {
-  const named = quiet(() => git(path, 'rev-parse', '--git-path', reportName));
-  return named && (isAbsolute(named) ? named : join(path, named));
+/** Waits in the background until the agent of a sandbox is done and takes the sandbox away, because nothing else does when this command has ended. */
+function tend({ session, worker }) {
+  spawn(process.execPath, [script, 'tend', session, worker], { detached: true, stdio: 'ignore' }).unref();
 }
 
-/** Takes the step that waits for the person and starts their agent on it. Nothing is taken before the app has the repository. */
-export async function takeWork({ id, app, api, url, kept, apps = workApps }) {
-  const { item } = await api(`/api/ploeg/work-items/${id}`);
-  const repository = item?.target ? `${item.target.owner}/${item.target.repo}` : '';
-  if (!repository) throw new WorkError(`Work Item ${id} has no repository yet, so nobody can work on it.`);
-  const driver = apps[app](), clone = await driver.clone(repository);
-  if (!clone) throw new WorkError(app === 'orca' ? `Orca does not have ${repository} yet. Add it in Orca as a project, then run this again. Nothing was taken.` : `This directory is not a clone of ${repository}. Run this in one. Nothing was taken.`);
-  const { run, work, alreadyTaken } = await api(`/api/ploeg/work-items/${id}/take`, {});
-  const prompt = agentTask(work.prompt, { id, url });
-  if (Buffer.byteLength(prompt) > taskLimit && app !== 'here') throw new WorkError(`The task is too long to pass to ${driver.name}. It is yours now: run this again with --app here in a clone of ${repository}.`);
-  const place = await driver.start(clone, { id, title: work.title, branch: work.branch, ref: work.ref, branchExists: work.branchExists, prompt, tidy: path => { if (!alreadyTaken) quiet(() => rmSync(reportFile(path), { force: true })); } }).catch(error => {
-    throw new WorkError(`${error?.message ?? error} The step is yours, but no agent works on it. Run this again, or give it back: unfold-work.mjs give-back ${id}.`);
-  });
-  kept.keep({ id, runId: run.id, app, repository, branch: work.branch, path: place.path });
-  return { run, work, prompt, driver, place, alreadyTaken };
+/** Starts the step of a Work Item that waits for this computer, and answers what the person should know. */
+export async function runStep({ id, url, api, docker, said, tended = tend }) {
+  const started = await runHere({ workItemId: id, server: url, docker, said, order: () => api(`/api/ploeg/work-items/${id}/computer-run`, {}) });
+  tended(started);
+  return `The agent of the ${started.run.role || 'building'} step works on this computer, in closed containers. Follow it and leave it notes on its page: ${url}/#work/${id}`;
 }
 
-/** Hands in what the agent pushed, with the report it wrote. Commits that are not on the forge are named before Ploeg is asked, because Ploeg only sees what was pushed. */
-export async function handIn({ id, report, api, kept, cwd = process.cwd() }) {
-  const work = kept.read(id);
-  const path = work?.path && existsSync(work.path) ? work.path : cwd;
-  const branch = quiet(() => git(path, 'branch', '--show-current'));
-  if (work && branch === work.branch) {
-    const head = git(path, 'rev-parse', 'HEAD'), pushed = quiet(() => git(path, 'ls-remote', 'origin', `refs/heads/${branch}`)).split(/\s/)[0];
-    if (pushed && head !== pushed) quiet(() => git(path, 'fetch', '-q', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`));
-    if (pushed && head !== pushed && !quiet(() => git(path, 'merge-base', '--is-ancestor', head, pushed) || 'yes')) throw new WorkError(`The newest commits of ${branch} are not pushed. Run git push -u origin ${branch} in ${path}, then hand it in again.`, 'not_pushed');
-  }
-  const file = report ? resolve(cwd, report) : reportFile(path);
-  const text = file && existsSync(file) ? readFileSync(file, 'utf8') : '';
-  if (report && !text) throw new WorkError(`${file} holds no report.`);
-  if (Buffer.byteLength(text) > reportLimit) throw new WorkError('The report is larger than 256 KiB.');
-  let result;
-  try { result = await api(`/api/ploeg/work-items/${id}/hand-in`, { ...(work?.runId ? { runId: work.runId } : {}), ...(text ? { report: text } : {}) }); }
-  catch (error) {
-    if (error.code !== 'already_handed_in') throw error;
-    result = { outcome: 'already_handed_in', pullRequest: null };
-  }
-  if (file && !report) rmSync(file, { force: true });
-  kept.forget(id);
-  return result;
+async function stopStep({ id, url, docker }) {
+  const box = (await sandboxes(docker)).find(({ workItemId, server, running }) => running && workItemId === id && server === url);
+  if (!box) throw new WorkError(`No agent works on Work Item ${id} on this computer.`, 'not_here');
+  await stopSandbox(box, docker);
+  return `The agent of Work Item ${id} is stopped and its containers are gone. What it pushed stays on its branch, and the step waits for you again.`;
 }
-
-const handedIn = (id, { outcome, summary, stuckReason, pullRequest }) => outcome === 'already_handed_in' ? `Work Item ${id} was handed in already.`
-  : outcome === 'stuck' ? `Handed in: Work Item ${id} is stuck. ${stuckReason || summary || ''}`.trim()
-    : `Handed in: Work Item ${id}${pullRequest ? `, pull request ${pullRequest}` : ''}. Ploeg goes on with the next step.`;
 
 async function waiting(api) {
   const [{ user }, { teams = [] }] = await Promise.all([api('/api/bootstrap'), api('/api/ploeg')]);
@@ -177,61 +95,69 @@ async function waiting(api) {
   return { userId: user?.id, items };
 }
 
-/** The Work Items whose waiting step `userId` chose to do on their own computer and this machine did not try yet, the oldest Run first. One that somebody else handed over in a tracker is left for the person to take themselves. */
+/** The Work Items whose waiting step `userId` chose to run on their own computer and this machine did not try yet, the oldest Run first. One that somebody else handed over in a tracker is left for the person to start themselves. */
 export function toStart(items, userId, tried) {
-  return items.filter(({ waitingForClient: wait }) => userId && wait?.harness === 'own-computer' && wait.actsFor === userId && (!wait.handedBy || wait.handedBy === userId) && !tried.includes(wait.runId))
+  return items.filter(({ waitingForClient: wait }) => userId && wait?.runsOn === 'own-computer' && wait.actsFor === userId && (!wait.handedBy || wait.handedBy === userId) && !tried.includes(wait.runId))
     .toSorted((a, b) => Number(a.waitingForClient.runId) - Number(b.waitingForClient.runId));
 }
 
-/** One pass of `watch`: hands in every step whose agent wrote its report, then starts the oldest that waits. Answers what happened, in sentences. */
-export async function watchOnce({ api, app, url, kept, tried, apps = workApps }) {
-  const said = [];
-  for (const work of kept.all()) {
-    const file = existsSync(work.path) ? reportFile(work.path) : '';
-    if (!file || !existsSync(file)) continue;
-    said.push(await handIn({ id: work.id, api, kept }).then(result => handedIn(work.id, result), error => `Work Item ${work.id} is not handed in: ${error.message}`));
-  }
+/** One pass of `watch`: takes away what finished, then starts the oldest step that waits. What can pass by itself, such as a Docker that is off, is tried again the next time. Answers what happened, in sentences. */
+export async function watchOnce({ api, url, tried, docker, tended }) {
+  await sweepSandboxes(docker);
   const { userId, items } = await waiting(api);
   const [item] = toStart(items, userId, tried.read());
-  if (!item) return said;
-  tried.add(item.waitingForClient.runId);
-  said.push(await takeWork({ id: item.id, app, api, url, kept, apps }).then(({ driver, place }) => `Started Work Item ${item.id} in ${driver.name}, on ${place.branch}.`, error => `Work Item ${item.id} did not start: ${error.message}`));
-  return said;
+  if (!item) return [];
+  try {
+    const started = await runStep({ id: item.id, url, api, docker, tended });
+    tried.add(item.waitingForClient.runId);
+    return [`Work Item ${item.id}: ${started}`];
+  } catch (error) {
+    if (!passes.has(error?.code)) tried.add(item.waitingForClient.runId);
+    return [`Work Item ${item.id} did not start: ${error?.message ?? error}`];
+  }
 }
 
-async function watch({ url, app, once, kept, tried }) {
+async function watch({ url, once, tried, docker }) {
   const seconds = Math.max(15, Number(process.env.UNFOLD_WORK_SECONDS) || 60);
   const told = new Map();
-  if (!once) say(`Waiting for steps you chose to do on your own computer. They start in ${workApps[app]().name}. Stop with Ctrl+C.`);
+  if (!once) say('Waiting for steps you chose to run on this computer. Stop with Ctrl+C; an agent that works goes on.');
   for (;;) {
-    const lines = await signedIn(url).then(token => watchOnce({ api: unfoldApi(url, token), app, url, kept, tried })).catch(error => [String(error?.message ?? error)]);
+    const lines = await signedIn(url).then(token => watchOnce({ api: unfoldApi(url, token), url, tried, docker })).catch(error => [String(error?.message ?? error)]);
     for (const line of lines) if (Date.now() - (told.get(line) ?? 0) > 3600_000) { told.set(line, Date.now()); say(`${new Date().toISOString()} ${line.slice(0, 1000)}`); }
     if (once) return 0;
     await new Promise(done => setTimeout(done, seconds * 1000));
   }
 }
 
+async function list(docker) {
+  const running = (await sandboxes(docker)).filter(box => box.running);
+  return running.length ? running.map(({ workItemId, server }) => `Work Item ${workItemId}: ${server}/#work/${workItemId}`).join('\n') : 'No agent works on this computer.';
+}
+
+/** Where this machine keeps which Runs of one Unfold it tried: another Unfold has a Run with the same number. */
+const keptFor = url => join(dataDir(), 'own-work', createHash('sha256').update(url).digest('hex').slice(0, 16));
+
 async function main() {
-  if (['--help', '-h'].includes(process.argv[2])) { say(usage); return 0; }
-  const { step, id, app: named, report, toAgent, once } = parsed(process.argv.slice(2));
-  const url = unfoldAddress(process.env.UNFOLD_URL);
-  if (!url) throw new WorkError('Set UNFOLD_URL first: your organisation sets it in Claude Code’s managed settings, or add it to the env block of ~/.claude/settings.json.', 'usage', 2);
-  const kept = takenWork(join(keptFor(url), 'steps'));
-  if (step === 'watch') return watch({ url, app: chosenApp(named), once, kept, tried: triedRuns(join(keptFor(url), 'runs.json')) });
-  const api = unfoldApi(url, await signedIn(url));
-  if (step === 'hand-in') { say(handedIn(id, await handIn({ id, report, api, kept }))); return 0; }
-  if (step === 'give-back') {
-    const work = kept.read(id);
-    await api(`/api/ploeg/work-items/${id}/give-back`, { ...(work?.runId ? { runId: work.runId } : {}), ...(toAgent ? { toAgent: true } : {}) });
-    kept.forget(id);
-    say(toAgent ? `The agent does this step of Work Item ${id} now.` : `Work Item ${id} waits for you again. What was pushed stays on its branch.`);
+  const [first, session, worker] = process.argv.slice(2), docker = dockerRun();
+  if (['--help', '-h'].includes(first)) { say(usage); return 0; }
+  if (first === 'tend') {
+    await docker(['wait', worker], { timeoutMs: 0 }).catch(() => '');
+    await removeSandbox(session, docker);
     return 0;
   }
-  const app = chosenApp(named);
-  const { work, prompt, driver, place } = await takeWork({ id, app, api, url, kept });
-  if (app === 'here') { say(`Work Item ${id} is yours, on branch ${work.branch} in ${place.path}. Carry out the task below now, in this checkout.\n\n${prompt}`); return 0; }
-  say(`Started: your agent works on Work Item ${id} in ${driver.name}, on branch ${place.branch} in ${place.path}. It hands the work in when it is done. Unfold: ${url}/#work/${id}`);
-  if (place.branch !== work.branch) say(`${driver.name} named the branch ${place.branch}, because ${work.branch} was taken. Tell your agent to push to ${work.branch}: Ploeg reads only that one.`);
+  const { step, id, once } = parsed(process.argv.slice(2));
+  if (step === 'list') { say(await list(docker)); return 0; }
+  const url = unfoldAddress(process.env.UNFOLD_URL);
+  if (!url) throw new WorkError('Set UNFOLD_URL first: your organisation sets it in Claude Code’s managed settings, or add it to the env block of ~/.claude/settings.json.', 'usage', 2);
+  if (step === 'stop') { say(await stopStep({ id, url, docker })); return 0; }
+  if (step === 'watch') return watch({ url, once, docker, tried: triedRuns(join(keptFor(url), 'runs.json')) });
+  const api = unfoldApi(url, await signedIn(url));
+  if (step === 'cluster') {
+    await api(`/api/ploeg/work-items/${id}/computer-run/to-cluster`, {});
+    say(`The cluster runs this step of Work Item ${id}.`);
+    return 0;
+  }
+  say(await runStep({ id, url, api, docker, said: say }));
   return 0;
 }
 

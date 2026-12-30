@@ -1,7 +1,7 @@
 import { agentName, runAgent } from './agents.js';
 import { modelName } from './format.js';
 
-const ownClaude = 'claude-environment', ownComputer = 'own-computer';
+const ownClaude = 'claude-environment';
 const claudeModel = /^claude-(opus|sonnet|haiku|fable)-(\d+)(?:-(\d{1,2}))?(?:$|-(?!\d)|-\d{8}$)/;
 const capital = text => `${text[0].toUpperCase()}${text.slice(1)}`;
 
@@ -50,7 +50,6 @@ function answeredBy({ usage }) {
 }
 
 function modelOf(run) {
-  if (run.harness === ownComputer) return null;
   if (run.harness === ownClaude) return { name: 'Claude', gatewayName: '', insteadOf: '', runsOn: 'Anthropic', ownHardware: false, ownPlan: true };
   const answered = answeredBy(run);
   const set = run.insteadOf ?? run.configuredModel ?? run.reservedModels?.[0] ?? '';

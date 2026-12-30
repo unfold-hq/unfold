@@ -4,6 +4,8 @@ import { startRequestId } from '../public/core/start-request.js';
 import type { ProjectDesk, SentFiles, StartProject } from './client-projects.ts';
 import type { TeamSpendCap } from './hand-off-spend.ts';
 import { LinkedSessionError } from './linked-sessions.ts';
+import { ownComputer, ownComputerRefusals } from './own-computer.ts';
+import { ownComputerStep } from '../public/core/own-computer-rules.js';
 import { admissionTargets, startInput } from './linked-handoff.ts';
 import { connectedRepositories, type RegisteredTargets } from './ploeg-connection-api.ts';
 import { PloegError, type PloegAdmitted, type PloegClient, type PloegTeam } from './ploeg.ts';
@@ -61,7 +63,8 @@ export class StartWork {
   private readonly registered: RegisteredTargets;
   private readonly permissions: StartPermissions;
   private readonly prepared: Pick<PreparedStarts, 'started'>;
-  constructor({ ploeg, tenants, projects, agents, placements, registered, permissions, prepared }: { ploeg: StartPloeg; tenants: Pick<TenantScope, 'reachesWorkItem'>; projects: StartProjects; agents: StepAgents; placements: StepStanding; registered: RegisteredTargets; permissions: StartPermissions; prepared: Pick<PreparedStarts, 'started'> }) { this.ploeg = ploeg; this.tenants = tenants; this.projects = projects; this.agents = agents; this.placements = placements; this.registered = registered; this.permissions = permissions; this.prepared = prepared; }
+  private readonly computers: boolean;
+  constructor({ ploeg, tenants, projects, agents, placements, registered, permissions, prepared, computers = false }: { ploeg: StartPloeg; tenants: Pick<TenantScope, 'reachesWorkItem'>; projects: StartProjects; agents: StepAgents; placements: StepStanding; registered: RegisteredTargets; permissions: StartPermissions; prepared: Pick<PreparedStarts, 'started'>; computers?: boolean }) { this.ploeg = ploeg; this.tenants = tenants; this.projects = projects; this.agents = agents; this.placements = placements; this.registered = registered; this.permissions = permissions; this.prepared = prepared; this.computers = computers; }
 
   private refuseViewer(user: User): void {
     if (user.role === 'viewer') throw new PloegError(403, 'forbidden', 'Viewers cannot start work.');
@@ -78,7 +81,7 @@ export class StartWork {
     const message = !teams.length ? 'You have no Team to start work with. An administrator gives you one.'
       : !connections.supported ? 'This Ploeg cannot list its repositories, so none can be offered.'
       : !targets.length ? 'Ploeg has no ready repository to start work in. Connections shows what each one still needs.' : '';
-    return { demo: this.ploeg.isDemo, teams: teams.map(startTeam), targets, message, projects: this.offered(user, this.projects.startable(user, ready), steps), agents: this.agents.startable(user, ready), standing: this.placements.standing('', steps), trying: this.tried('', steps) };
+    return { demo: this.ploeg.isDemo, teams: teams.map(team => startTeam(team, this.computers)), targets, message, projects: this.offered(user, this.projects.startable(user, ready), steps), agents: this.agents.startable(user, ready), standing: this.placements.standing('', steps), trying: this.tried('', steps) };
   }
 
   private tried(project: string, steps: AgentStep[]): TriedAgents {
@@ -101,7 +104,8 @@ export class StartWork {
    * and its files; `projectRevision` must still be the project the person saw. `prepared` names the start an AI client
    * put ready for them, which is then no longer waiting. Each agent in `versions` makes another version of the task: a
    * Work Item of its own with the same text and the same budget again (Ploeg ADR-0215). One that Ploeg refuses says so
-   * and leaves the others running. `steps` puts agents people made on single steps, for every version alike.
+   * and leaves the others running. `steps` puts agents people made on single steps, for every version alike. With
+   * `runsOn` the step that changes code runs on the computer of the person who starts the work.
    */
   async start(user: User, input: Record<string, unknown>): Promise<StartedWorkItem> {
     const started = await this.admit(user, input);
@@ -123,6 +127,7 @@ export class StartWork {
     const project = input.project === undefined || input.project === null || input.project === '' ? null : this.chosen(projects, input, admission.target);
     const buildersNamed = others.length > 0 || input.agent !== undefined && input.agent !== null;
     Object.assign(first, await this.onSteps(user, agents, admission, { asked: input.steps ?? null, project: project?.id ?? '', standing: (project ?? options).standing[admission.team] ?? [], buildersNamed, shared: others.length > 0 }));
+    if (input.runsOn !== undefined && input.runsOn !== null) first.roles = this.onComputer(teams.find(team => team.id === admission.team), first, agents, input.runsOn, others.length > 0);
     if (!project) {
       return this.everyVersion({ ...admission, ...first, description: brief }, others, async start => ({ workItem: await this.ploeg.admitWorkItem(user, start) }));
     }
@@ -155,6 +160,16 @@ export class StartWork {
     const trials = browser ? this.placements.trying(project, steps).filter(({ step: { role }, agent }) => usual(role) === chosen(role) && here({ role, agent: agent.id })) : [];
     const all = withTrials(roles, trials);
     return all.length ? { roles: all } : {};
+  }
+
+  /** The choices for the steps with the one that changes code on the computer of the person who starts the work (Ploeg ADR-0232). */
+  private onComputer(team: StartTeam | undefined, { harness, roles = [] }: First, agents: StartableAgent[], runsOn: unknown, shared: boolean): NonNullable<First['roles']> {
+    if (runsOn !== ownComputer) throw new PloegError(400, 'start_input', `runsOn is ${ownComputer}, or left out for the cluster.`);
+    if (shared) throw new PloegError(409, 'own_computer_versions', 'Several agents build this, and your own computer runs one. Choose one agent, or leave the work to the cluster.');
+    const steps = roles.flatMap(({ role, agent }) => agent ? [{ role, agent: agent.ref.split('@')[0] }] : []);
+    const step = this.computers ? ownComputerStep(team, { builders: [harness ?? ''], steps, agents }) : null;
+    if (!step) throw new PloegError(409, 'own_computer_not_offered', ownComputerRefusals.own_computer_not_offered);
+    return roles.some(({ role }) => role === step.role) ? roles.map(choice => choice.role === step.role ? { ...choice, runsOn: ownComputer } : choice) : [...roles, { role: step.role, runsOn: ownComputer }];
   }
 
   private async everyVersion(first: Admission, others: Chosen[], admit: (start: Admission) => Promise<Started>): Promise<StartedWorkItem> {
@@ -204,9 +219,9 @@ export class StartWork {
   }
 }
 
-function startTeam(team: PloegTeam): StartTeam {
+function startTeam(team: PloegTeam, computers: boolean): StartTeam {
   const agents = startAgents(team);
-  const steps = agentSteps(team).map(({ role, name, writes, harness, model, harnesses, models }) => ({ role, name, writes, harness, model, harnesses, models }));
+  const steps = agentSteps(team).map(({ role, name, writes, harness, model, harnesses, models }) => ({ role, name, writes, harness, model, harnesses: computers ? harnesses : harnesses.map(({ key, name }) => ({ key, name })), models }));
   return { id: team.id, roles: team.roles.map(role => role.id), ...(team.spendCap === undefined ? {} : { spendCap: team.spendCap }), ...(agents ? { agents } : {}), ...(steps.length ? { steps } : {}) };
 }
 

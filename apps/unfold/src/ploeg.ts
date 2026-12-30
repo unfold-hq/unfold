@@ -43,7 +43,7 @@ import type { RunCardFlow, RunCardPipeline, RunCardShape, PloegPlayCITiming, Plo
 
 export type PloegState = 'ingested' | 'queued' | 'leased' | 'done' | 'needs_human' | 'awaiting_review' | 'stale' | 'withdrawn' | 'proposed';
 /** An agent a Role may work with (Ploeg ADR-0098): the `key` an admission names it by, and whether the Role uses it when nobody chooses. */
-export type PloegRoleAgent = { key: string; standard: boolean; qualified: boolean };
+export type PloegRoleAgent = { key: string; standard: boolean; qualified: boolean; /** That the Role may run on a person's own computer with it (Ploeg ADR-0232). */ ownComputer?: true };
 export type PloegTeam = { id: string; paused: boolean | null; queueDepth: number; roles: ({ id: string; queueDepth: number; harness?: string | null; agents?: PloegRoleAgent[] } & RoleFacts)[]; assignees: string[]; pinnedScopes: string[]; spendCap?: TeamSpendCap | null; prepareCapUsd?: number; /** How many versions of one task Ploeg takes, the first included; absent from a Ploeg that knows no versions. */ maxVersions?: number; /** That Ploeg takes a choice per Role for work of this Team (Ploeg ADR-0216). */ roleChoices?: true; /** That a choice can name who goes on with a stuck Role (Ploeg ADR-0222). */ handOver?: true; /** That a List can name other agents for tasks with a label (Ploeg ADR-0223). */ rolesByLabel?: true; /** That a choice can name an agent to try next to the one it is for (Ploeg ADR-0224). */ trials?: true };
 export type PloegTrackerItems = { items: PloegItem[]; supported: boolean; message?: string };
 export type PloegShift = { id: string; workItemId: string; team: string; branch: string; round: number; budgetUsd: number; spentUsd: number; reservedUsd: number; openedAt: string; closedAt: string | null; closeReason: string };
@@ -54,8 +54,8 @@ export type PloegItem = { id: string; provider: string; externalId: string; revi
 export type PloegPremiseCheck = { verdict: string | null; question: string; reason: string; checkedAt: string | null };
 /** A tracker task a Work Item waits for that is not done (Ploeg ADR-0123). `workItemId` is Ploeg's own Work Item for it, or null. `title` is tracker text. */
 export type PloegBlocker = { provider: string; externalId: string; title: string; workItemId: string | null };
-/** A client-carried Run that waits for the person it acts for: to start it from their own Claude Code (Ploeg ADR-0112), or with `harness` `own-computer` to do it on their own computer (Ploeg ADR-0230). */
-export type PloegClientWait = { reason: 'start_from_claude_code'; harness?: string; message: string; actsFor: string | null; handedBy: string | null; runId: string; role: string; round: number; writes: boolean };
+/** A client-carried Run that waits for the person it acts for: to start it from their own Claude Code (Ploeg ADR-0112), or with `runsOn` to start it on their own computer (Ploeg ADR-0232). */
+export type PloegClientWait = { reason: 'start_from_claude_code'; harness?: string; runsOn?: 'own-computer'; message: string; actsFor: string | null; handedBy: string | null; runId: string; role: string; round: number; writes: boolean };
 /** A manual-origin Work Item to admit (Ploeg ADR-0102): the Team, the registered target key, and what it asks for. `budgetUsd` caps one attempt; it only ever lowers what Ploeg allows. `harness` names the agent the Roles that may use it work with (Ploeg ADR-0098); the others keep their own. `versionOf` makes it another version of that Work Item's task (Ploeg ADR-0215). `roles` holds what a person chose for single Roles, which wins from `harness` (Ploeg ADR-0216). */
 export type PloegAdmission = { requestId: string; team: string; target: string; title: string; description: string; budgetUsd?: number; harness?: string; roles?: RoleChoice[]; versionOf?: string };
 /** A `prepare_repository` Work Item to admit (Ploeg ADR-0194): no title or brief, which Ploeg owns, and the cap a person confirmed as `budgetUsd`. */
@@ -412,11 +412,13 @@ function roleHarness(value: unknown): { harness?: string | null } {
   const { name } = record(value);
   return { harness: typeof name === 'string' && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(name) ? name : null };
 }
+/** The key under which a Ploeg before 0.2.0-rc.298 offered a person's own agent without a sandbox (Ploeg ADR-0230). Unfold never offers that. */
+const personAsHarness = 'own-computer';
 function roleAgents(value: unknown): { agents?: PloegRoleAgent[] } {
   if (!Array.isArray(value)) return {};
   return { agents: value.slice(0, 50).flatMap(entry => {
-    const { key, qualification, default: standard } = record(entry);
-    return typeof key === 'string' && harnessKey.test(key) ? [{ key, standard: standard === true, qualified: qualification === 'qualified' }] : [];
+    const { key, qualification, default: standard, ownComputer } = record(entry);
+    return typeof key === 'string' && harnessKey.test(key) && key !== personAsHarness ? [{ key, standard: standard === true, qualified: qualification === 'qualified', ...(ownComputer === true ? { ownComputer } : {}) }] : [];
   }) };
 }
 function maxVersionsOf(value: unknown): { maxVersions?: number } { return Number.isSafeInteger(value) && (value as number) > 1 ? { maxVersions: value as number } : {}; }
@@ -445,7 +447,7 @@ function premiseCheck(value: unknown): PloegPremiseCheck {
 function clientWait(value: unknown): PloegClientWait {
   const data = record(value);
   if (data.reason !== 'start_from_claude_code') throw invalid();
-  return { reason: 'start_from_claude_code', ...(typeof data.harness === 'string' && data.harness ? { harness: field(data.harness, 128) } : {}), message: field(data.message, 4096), actsFor: nullable(data.actsFor, entry => field(entry, 256)), handedBy: nullable(data.handedBy, entry => field(entry, 256)), runId: identifier(typeof data.runId === 'number' ? String(data.runId) : data.runId), role: field(data.role, 100), round: numeric(data.round, true), writes: boolean(data.writes) };
+  return { reason: 'start_from_claude_code', ...(typeof data.harness === 'string' && data.harness ? { harness: field(data.harness, 128) } : {}), ...(data.runsOn === 'own-computer' ? { runsOn: data.runsOn } : {}), message: field(data.message, 4096), actsFor: nullable(data.actsFor, entry => field(entry, 256)), handedBy: nullable(data.handedBy, entry => field(entry, 256)), runId: identifier(typeof data.runId === 'number' ? String(data.runId) : data.runId), role: field(data.role, 100), round: numeric(data.round, true), writes: boolean(data.writes) };
 }
 const mergeStates: PloegMergeState[] = ['clean', 'conflicted', 'unknown'];
 const agentVerdicts = ['approve', 'request_changes', 'inconclusive'] as const;
@@ -1324,10 +1326,17 @@ function parseConnects(value: unknown): string[] {
   return known.filter(kind => value.includes(kind));
 }
 
+function gatewayOrigin(value: unknown): string {
+  let url: URL;
+  try { url = new URL(field(value, 2048)); } catch { throw new Error('ploeg.computerGateway must be the HTTP(S) origin of the credential gateway’s computer listener'); }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error('ploeg.computerGateway must be an HTTP(S) origin without a path, credentials, query or fragment');
+  return url.origin;
+}
+
 export function validatePloeg(raw: unknown, mode: AppConfig['mode']): AppConfig['ploeg'] {
   if (raw === undefined) return undefined;
   const data = record(raw);
-  if (Object.keys(data).some(key => !['url', 'tokenEnv', 'teams', 'userTeams', 'sharedTeams', 'connects', 'forgeLogins', 'trackerUrl', 'demo', 'personTokens', 'models'].includes(key))) throw new Error('Unknown ploeg field; credentials must use tokenEnv');
+  if (Object.keys(data).some(key => !['url', 'computerGateway', 'tokenEnv', 'teams', 'userTeams', 'sharedTeams', 'connects', 'forgeLogins', 'trackerUrl', 'demo', 'personTokens', 'models'].includes(key))) throw new Error('Unknown ploeg field; credentials must use tokenEnv');
   if (data.demo !== undefined && (data.demo !== true || mode !== 'demo')) throw new Error('ploeg.demo requires explicit application demo mode');
   if (mode === 'demo' && data.demo !== true) throw new Error(demoRefusesRealPloeg);
   if (mode === 'demo' && data.tokenEnv !== undefined) throw new Error('Demo mode gives every visitor admin; it cannot hold ploeg.tokenEnv, and the demo Ploeg needs no credential. Remove ploeg.tokenEnv, or set mode: live');
@@ -1336,6 +1345,8 @@ export function validatePloeg(raw: unknown, mode: AppConfig['mode']): AppConfig[
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash || /[%\\]/.test(url.pathname)) throw new Error('ploeg.url must use HTTP(S) without credentials, query or fragment');
   if (data.tokenEnv !== undefined && (typeof data.tokenEnv !== 'string' || !/^[A-Z][A-Z0-9_]{0,127}$/.test(data.tokenEnv))) throw new Error('ploeg.tokenEnv must name an environment variable');
   if (!data.demo && !data.tokenEnv) throw new Error('ploeg.tokenEnv is required for the authenticated operator API');
+  const computerGateway = data.computerGateway === undefined ? undefined : gatewayOrigin(data.computerGateway);
+  if (computerGateway && data.demo) throw new Error('ploeg.computerGateway needs a real Ploeg; the demo runs no work');
   const parseTeams = (value: unknown) => { if (!Array.isArray(value) || value.length > 50 || value.some(team => typeof team !== 'string' || !team.trim() || team.length > 100 || /[\u0000-\u001f\u007f]/.test(team))) throw new Error('ploeg.teams, userTeams and sharedTeams must list at most 50 team names'); return [...new Set(value as string[])]; };
   const userTeams = data.userTeams === undefined ? undefined : record(data.userTeams);
   if (userTeams && (Object.keys(userTeams).length > 1000 || Object.keys(userTeams).some(id => !/^[A-Za-z0-9_-]{1,128}$/.test(id)))) throw new Error('ploeg.userTeams must map user IDs to team names');
@@ -1352,7 +1363,7 @@ export function validatePloeg(raw: unknown, mode: AppConfig['mode']): AppConfig[
   if (data.personTokens !== undefined && data.demo) throw new Error('ploeg.personTokens needs a real Ploeg; the demo proves nobody');
   const personTokens = data.personTokens === undefined ? undefined : personTokenSettings(data.personTokens, 'ploeg.personTokens');
   const models = data.models === undefined ? undefined : knownModels(data.models);
-  return { url: url.href.replace(/\/+$/, ''), ...(models ? { models } : {}), ...(data.tokenEnv ? { tokenEnv: data.tokenEnv as string } : {}), ...(personTokens ? { personTokens } : {}), ...(teams ? { teams } : {}), ...(sharedTeams ? { sharedTeams } : {}), ...(connects ? { connects } : {}), ...(userTeams ? { userTeams: Object.fromEntries(Object.entries(userTeams).map(([id, value]) => [id, parseTeams(value)])) } : {}), ...(forgeLogins ? { forgeLogins: { ...forgeLogins } as Record<string, string> } : {}), ...(trackerUrl ? { trackerUrl } : {}), ...(data.demo ? { demo: true } : {}) };
+  return { url: url.href.replace(/\/+$/, ''), ...(computerGateway ? { computerGateway } : {}), ...(models ? { models } : {}), ...(data.tokenEnv ? { tokenEnv: data.tokenEnv as string } : {}), ...(personTokens ? { personTokens } : {}), ...(teams ? { teams } : {}), ...(sharedTeams ? { sharedTeams } : {}), ...(connects ? { connects } : {}), ...(userTeams ? { userTeams: Object.fromEntries(Object.entries(userTeams).map(([id, value]) => [id, parseTeams(value)])) } : {}), ...(forgeLogins ? { forgeLogins: { ...forgeLogins } as Record<string, string> } : {}), ...(trackerUrl ? { trackerUrl } : {}), ...(data.demo ? { demo: true } : {}) };
 }
 
 type PloegRequestOptions = { added?: boolean; actor?: string; body?: unknown; raw?: Uint8Array; versions?: unknown[]; context?: boolean; comment?: boolean; ask?: boolean; chat?: boolean; requeue?: boolean; takeOver?: boolean; ownWork?: boolean; actingUser?: string; admission?: boolean; claim?: boolean; note?: string; questionAnswer?: string; cancel?: string; method?: 'GET' | 'PUT' | 'DELETE'; answer?: { status: number; code?: string }; contractProbe?: boolean; operator?: boolean; slow?: boolean; proven?: boolean; ifMatch?: string };

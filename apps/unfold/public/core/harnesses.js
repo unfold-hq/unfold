@@ -9,7 +9,6 @@ const facts = Object.freeze({
   'acp/opencode': { short: 'OC', by: 'Anomaly, open source', text: 'A coding agent for the terminal that belongs to no model maker. Made to switch between models.' },
   'claude-code': { short: 'CC', by: 'Anthropic', text: 'Uses Claude when you install it yourself. Here it uses the model you choose, which can be another one.' },
   'claude-environment': { short: 'CE', by: 'Anthropic', text: 'Claude Code in an environment of your own Claude plan. It uses the Claude model you set there, not one you choose here.' },
-  'own-computer': { short: 'ME', by: 'The person who starts the work', text: 'A person does the step on their own computer, with the agent and the subscription they have there.' },
   'acp/codex': { short: 'CX', by: 'OpenAI, open source', text: 'Uses a GPT model when you install it yourself. Here it uses the model you choose, which can be another one.' },
   'acp/qwen-code': { short: 'QC', by: 'Qwen team at Alibaba, open source', text: 'Made for the Qwen models. Here it uses the model you choose, which can be another one.' },
   'acp/pi': { short: 'PI', by: 'Earendil Works, open source', text: 'Kept small on purpose: it can read, edit, write and run commands, and leaves the rest to skills.' },

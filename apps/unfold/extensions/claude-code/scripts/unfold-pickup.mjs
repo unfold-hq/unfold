@@ -12,10 +12,10 @@ const run = promisify(execFile);
 const startScript = fileURLToPath(new URL('./unfold-start.mjs', import.meta.url));
 const rememberedRuns = 500;
 
-/** The Work Items among `items` whose waiting Run acts for `userId` and was not tried before, the oldest Run first. A Run they do on their own computer is not one: `unfold-work.mjs` starts that. */
+/** The Work Items among `items` whose waiting Run acts for `userId` and was not tried before, the oldest Run first. A Run for their own computer is not one: `unfold-work.mjs` starts that. */
 export function mine(items, userId, tried) {
   return items
-    .filter(item => userId && item?.waitingForClient?.actsFor === userId && item.waitingForClient.harness !== 'own-computer' && item.target && !tried.includes(item.waitingForClient.runId))
+    .filter(item => userId && item?.waitingForClient?.actsFor === userId && item.waitingForClient.runsOn !== 'own-computer' && item.target && !tried.includes(item.waitingForClient.runId))
     .toSorted((a, b) => Number(a.waitingForClient.runId) - Number(b.waitingForClient.runId));
 }
 

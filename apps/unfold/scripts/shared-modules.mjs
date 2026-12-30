@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
  * compiles a plugin's TypeScript itself. Node.js reads none from an installed package, so `compiled` ships JavaScript.
  */
 export const programs = {
-  orca: { compiled: false, entries: ['src/work-plans.ts', 'src/start-plan.ts', 'src/start-place.ts', 'src/mcp-start-work.ts', 'public/core/states.js', 'public/core/project-work.js', 'public/core/reasons.js', 'public/core/start-request.js', 'public/core/take-over-rules.js', 'public/core/checkout.js', 'extensions/acp-agent/lib/unfold.mjs', 'extensions/vscode/src/git-remotes.ts'] },
+  orca: { compiled: false, entries: ['src/work-plans.ts', 'src/start-plan.ts', 'src/start-place.ts', 'src/mcp-start-work.ts', 'public/core/states.js', 'public/core/project-work.js', 'public/core/reasons.js', 'public/core/start-request.js', 'public/core/take-over-rules.js', 'public/core/checkout.js', 'public/core/agent-text.js', 'extensions/acp-agent/lib/unfold.mjs', 'extensions/vscode/src/git-remotes.ts', 'extensions/claude-code/scripts/computer-sandbox.mjs'] },
   'acp-agent': { compiled: true, entries: ['src/work-plans.ts', 'src/start-plan.ts', 'src/start-place.ts', 'src/mcp-start-work.ts', 'extensions/vscode/src/git-remotes.ts', 'public/core/start-request.js', 'public/core/checkout.js'] },
 };
 

@@ -43,7 +43,7 @@ import { checkLabel, isProgressCheck } from './core/checks.js';
 import { answeredNotResumed, earlierAnswers, resumeOffer, takesNotes, waitingQuestion, waitingQuestions } from './core/blackboard.js';
 import { revertLink, undoOffer } from './core/undo.js';
 import { takeControlOffer, takeOverMarkup, takeOverOf } from './core/take-over.js';
-import { ownComputerMarkup, runOnOwnComputer, waitsForOwnComputer } from './core/own-computer.js';
+import { ownComputerMarkup, runsOnComputerOf, waitsForOwnComputer } from './core/own-computer.js';
 import { correctButton, correcting, correctionMarkup } from './core/correction.js';
 import { asksItsPerson, finishedByItsPerson, offersOwnWork, ownWorkOf, ownWorkStage, ownWorkWords, readSinceStart, turnSentence, whoDoesIt } from './core/own-work.js';
 import { ownWorkButton, ownWorkHistory, ownWorkMarkup } from './core/own-work-view.js';
@@ -866,7 +866,7 @@ function whyAsked(detail, question) {
 
 function needsYouBox(detail, model, reason, plan) {
   const item = detail.item;
-  if (waitsForOwnComputer(item)) return ui.card({ id: 'work-decision', region: true, title: String(item.waitingForClient.actsFor) === String(model.userId) ? 'Your turn, on your own computer' : 'Waits for its person', icon: reason.glyph, tone: reason.tone, level: 3, body: ownComputerMarkup(detail, model) });
+  if (waitsForOwnComputer(item)) return ui.card({ id: 'work-decision', region: true, title: String(item.waitingForClient.actsFor) === String(model.userId) ? 'Start it on your computer' : 'Waits for a computer', icon: reason.glyph, tone: reason.tone, level: 3, body: ownComputerMarkup(detail, model) });
   const warning = routingWarning(item);
   const event = (detail.events || []).find(entry => entry.action === `work_item.${item.state}` && entry.detail?.reason);
   const question = waitingQuestion(detail, reason);
@@ -1939,7 +1939,7 @@ function clearState(detail, { reason, plan, sendsBack, landed, changeProof }) {
   const standing = displayState(item, detail.events);
   if (standing === 'rejected' || standing === 'reverted') return { head: standing === 'rejected' ? 'Rejected' : 'Reverted', sub: '', tone: 'neutral' };
   if (landed) return { head: 'Merged', sub: 'Nothing is needed from you.', tone: 'success' };
-  if (waitsForOwnComputer(item)) return { head: 'Waits for the person who does this step', sub: '', tone: 'attention' };
+  if (waitsForOwnComputer(item)) return { head: 'Waits for a person’s computer', sub: '', tone: 'attention' };
   const own = ownWorkWords(item);
   if (own && item.state !== 'awaiting_review') return { head: statusHeadline(detail, null, null), sub: '', tone: own.tone };
   if (reason) return { head: reason.code === 'approved_to_merge' ? 'Ready to merge' : `Stopped: ${reason.chip.charAt(0).toLowerCase()}${reason.chip.slice(1)}`, sub: reason.code === 'approved_to_merge' ? '' : whatStopped(detail), tone: reason.tone || 'attention' };
@@ -2030,8 +2030,8 @@ const viewerOf = model => model.userId ? { id: model.userId, role: model.userRol
 
 const takenOverMarkup = (detail, model) => takeOverMarkup(detail, { viewer: viewerOf(model), busy: Boolean(model.takeOverBusy), result: model.takeOverResult ?? null });
 
-/** Who has the work: the person who does a step on their own computer, or who took the Work Item over, with the way to hand it back. '' while nobody does. */
-const heldByPersonMarkup = (detail, model) => runOnOwnComputer(detail) ? ownComputerMarkup(detail, model) : takeOverOf(detail)?.state && !correcting(detail) && !ownWorkOf(detail.item) ? takenOverMarkup(detail, model) : '';
+/** Who took the Work Item over, with the way to hand it back, or on whose computer its agent works. '' for work on the cluster. */
+const heldByPersonMarkup = (detail, model) => runsOnComputerOf(detail) && !takeOverOf(detail)?.state ? ownComputerMarkup(detail, model) : takeOverOf(detail)?.state && !correcting(detail) && !ownWorkOf(detail.item) ? takenOverMarkup(detail, model) : '';
 
 const thinksItIsDone = model => strayingRuns(model.course?.data?.runs, answeredAlerts)[0]?.problems[0].problem === 'already_done';
 
