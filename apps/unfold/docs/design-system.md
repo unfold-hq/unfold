@@ -25,6 +25,7 @@ All of them are pure functions in [`public/components/`](../public/components/) 
 | What happens at this moment | `statusLine` | `callout` |
 | A list of things that open | `rows` with `row`, or `openRow` when the screen need not know what is open | a grid of cards |
 | What an agent did | `actionList` | a table |
+| Pages that belong together, such as those of Settings | `sideNav` with `withSideNav`; `pageTabs` for two to four | a second menu bar |
 | Settings | `card({ flush: true })` with `rows` of `switchRow` and `controlRow` | a form with one Save button for loose switches |
 | A question to a person | `field`, `fieldset`, `toggle`, `choices` in a `form` | a hand-written `label` and `input` |
 | Things to do one after the other | `guidedSteps` | a row of numbered cards |
@@ -63,7 +64,8 @@ The tone colours a glyph, or one short word. It colours a surface only in a `cal
 
 ## Type, space and shape
 
-- **Three sizes on a screen:** the page title (`--text-3xl`), a section title (`--text-lg`), and text (`--text-sm`, or `--text-md` for reading). A number in `figures` is the fourth.
+- **Three sizes on a screen:** the page title (`--text-2xl`), a section title (`--text-lg`), and text (`--text-sm`, or `--text-md` for reading). A number in `figures` is the fourth.
+- **Two widths of Archivo:** titles are a little wider than text, as on the website. Text at its normal width is easier to read and takes no more room at 14 px than the wide letters took at 13 px.
 - **Two weights:** regular, and medium or semibold for a title. No capitals for emphasis, no overlines above a title.
 - **Space** comes from the component: `--space-8` between sections, `--space-4` between parts of one, `--density-pad-y` in a row. A screen passes a `gap`, never a margin.
 - **Corners** are `--radius-md`; `--radius-lg` for a dialog and the message field. A shadow is only for what floats: a menu, a dialog, a toast.

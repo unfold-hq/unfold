@@ -50,6 +50,12 @@ h6 {
   text-wrap: balance;
 }
 
+h1,
+h2,
+h3 {
+  font-stretch: var(--font-stretch-title);
+}
+
 h1 {
   font-size: var(--text-2xl);
   line-height: var(--leading-2xl);

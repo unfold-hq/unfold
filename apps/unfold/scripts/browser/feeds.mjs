@@ -33,9 +33,7 @@ export async function run({ page, assert, screenshot }) {
     await page.locator('.insights-stats-outcomes a.stat[href="#work?lane=closed"]', { hasText: 'Merge rate' }).waitFor();
     await page.locator('.insights-stats-outcomes .stat', { hasText: 'Cost per merged Work Item' }).getByText('No model calls', { exact: true }).waitFor();
     assert.equal(await page.locator('.insights a.stat[href="#work?lane=needs_human"]').count(), 1, 'The Needs you tile links to its lane');
-    const note = page.locator('.demo-note', { hasText: 'Illustrative records · no model calls, no spend' });
-    await note.waitFor({ state: 'attached' });
-    assert.equal(await note.isVisible(), !phone, 'the in-page demo note gives way to the top bar’s DEMO badge on phones');
+    await page.locator('.app-topbar').getByText('Demo', { exact: true }).waitFor();
     assert.equal(await page.locator('.insights-table').first().locator('tbody tr').count(), 2);
     assert.equal(await page.locator('.insights-table[tabindex], .insights-table[role="region"]').count(), 0, 'Tables that never scroll are no tab stop');
     assert.equal(await visible('.insights-team'), phone ? 2 : 0, 'Per-Team cards replace the tables on phones');

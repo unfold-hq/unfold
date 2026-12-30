@@ -1,4 +1,4 @@
-.app-page-header:has(~ .work[data-detail]) {
+.page-header:has(~ .work[data-detail]) {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -34,10 +34,6 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-}
-
-.work-lanes {
-  flex-wrap: nowrap;
 }
 
 .work-lanes > .segment {
@@ -1010,7 +1006,6 @@
   font-weight: var(--weight-semibold);
   line-height: var(--leading-xs);
   letter-spacing: 0.14em;
-  text-transform: uppercase;
 }
 
 .work-account-index {
@@ -1145,7 +1140,6 @@
 
 .work-account-source-label {
   color: var(--text-subtle);
-  text-transform: uppercase;
   letter-spacing: 0.1em;
 }
 
@@ -3056,8 +3050,6 @@ button.step-box-body {
   color: var(--text);
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
 }
 
 .work-delivery-detail {
@@ -3626,7 +3618,6 @@ button.step-box-body {
   color: var(--console-muted);
   font-size: var(--text-xs);
   line-height: var(--leading-xs);
-  text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 

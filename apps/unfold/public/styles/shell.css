@@ -151,8 +151,6 @@
 
 .app-sidebar,
 .app-topbar,
-.app-page-header,
-.app-subnav,
 .app-tabbar,
 .nav-drawer {
   color: var(--shell-text);
@@ -259,7 +257,7 @@
   padding: 0 8px 0 10px;
   border-radius: 6px;
   color: var(--shell-muted);
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 500;
   line-height: 20px;
   text-decoration: none;
@@ -339,7 +337,7 @@
   height: 18px;
   padding: 0 6px;
   border-radius: 9999px;
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 650;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -391,7 +389,7 @@
   background: none;
   color: var(--shell-subtle);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
@@ -473,8 +471,6 @@
   margin: var(--space-1) 0 0;
   color: var(--text-muted);
   font-size: var(--text-xs);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .whats-new-list {
@@ -528,9 +524,29 @@
   align-items: center;
   gap: 12px;
   height: var(--shell-topbar);
-  padding: 0 16px 0 24px;
-  background: var(--shell-surface);
+  padding: 0 20px 0 32px;
+  background: var(--shell-canvas);
   border-bottom: 1px solid var(--shell-border);
+}
+
+@supports (animation-timeline: scroll()) {
+  .app-topbar {
+    border-bottom-color: transparent;
+    animation: app-topbar-line linear both;
+    animation-timeline: scroll(root block);
+    animation-range: 0 1rem;
+  }
+
+  .app-breadcrumbs li:last-child {
+    opacity: 0;
+    animation: app-title-in linear both;
+    animation-timeline: scroll(root block);
+    animation-range: 2.5rem 4.5rem;
+  }
+}
+
+@keyframes app-topbar-line {
+  to { border-bottom-color: var(--shell-border); }
 }
 
 .app-icon-button {
@@ -580,7 +596,7 @@
   padding: 0;
   list-style: none;
   color: var(--shell-subtle);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .app-breadcrumbs li {
@@ -645,7 +661,7 @@
   background: var(--shell-canvas);
   color: var(--shell-subtle);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-sm);
   text-align: left;
   cursor: pointer;
 }
@@ -687,7 +703,7 @@
   border-radius: 4px;
   background: var(--shell-surface);
   color: var(--shell-muted);
-  font: 500 11px/16px var(--shell-mono);
+  font: 500 var(--text-2xs)/16px var(--shell-mono);
   justify-content: center;
   text-align: center;
 }
@@ -697,7 +713,7 @@
   align-items: center;
   gap: 10px;
   color: var(--shell-muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 16px;
   white-space: nowrap;
 }
@@ -728,25 +744,27 @@
   background: var(--danger-solid);
 }
 
-.app-status-ploeg {
-  cursor: default;
+.app-status-ploeg[data-quiet="true"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .app-live {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  min-width: 26px;
-  height: 26px;
-  padding: 0 5px;
-  border: 1px solid var(--shell-border);
-  border-radius: 6px;
+  gap: var(--space-1-5);
+  min-width: var(--control-md);
+  height: var(--control-md);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--shell-muted);
   font: inherit;
-  font-size: 12px;
-  font-weight: 500;
   cursor: pointer;
 }
 
@@ -755,53 +773,63 @@
   color: var(--shell-text);
 }
 
-.app-shell .app-live svg.icon {
-  width: 14px;
-  height: 14px;
-}
-
 .app-live[data-state="paused"] {
-  border-color: var(--attention-border);
-  background: var(--attention-bg);
-  color: var(--attention-fg);
+  background: var(--shell-active);
+  color: var(--shell-text);
 }
 
-.app-mode {
+.app-demo {
+  position: relative;
+}
+
+.app-demo > summary {
   display: inline-flex;
   align-items: center;
-  height: 20px;
-  padding: 0 6px;
-  border: 1px solid;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 16px;
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
+  height: 1.5rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-full);
+  color: var(--shell-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  list-style: none;
+  cursor: pointer;
 }
 
-.app-mode[data-mode="demo"] {
-  border-color: var(--attention-border);
-  background: var(--attention-bg);
-  color: var(--attention-fg);
+.app-demo > summary::-webkit-details-marker {
+  display: none;
 }
 
-.app-mode[data-mode="live"] {
-  border-color: var(--success-border);
-  background: var(--success-bg);
-  color: var(--success-fg);
+.app-demo > summary:hover {
+  background: var(--shell-hover);
+}
+
+.app-demo-note {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: var(--z-popover);
+  display: grid;
+  gap: var(--space-2);
+  width: min(20rem, calc(100vw - 2rem));
+  padding: var(--space-4);
+  border: 1px solid var(--shell-border);
+  border-radius: var(--radius-md);
+  background: var(--shell-overlay);
+  box-shadow: var(--shell-shadow);
+  color: var(--shell-text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  white-space: normal;
+}
+
+.app-demo-note p {
+  margin: 0;
 }
 
 .app-user {
   position: relative;
   min-width: 0;
-}
-
-.app-user-name {
-  min-width: 0;
-  max-width: 16ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .app-user-trigger {
@@ -818,7 +846,7 @@
   background: transparent;
   color: var(--shell-text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 500;
   cursor: pointer;
 }
@@ -826,12 +854,6 @@
 .app-user-trigger:hover,
 .app-user-trigger[aria-expanded="true"] {
   background: var(--shell-hover);
-}
-
-.app-user-trigger svg.icon {
-  width: 14px;
-  height: 14px;
-  color: var(--shell-subtle);
 }
 
 .app-avatar {
@@ -874,13 +896,13 @@
 
 .app-identity strong {
   color: var(--shell-text);
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
 .app-identity small {
   color: var(--shell-subtle);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .app-theme-switch {
@@ -906,7 +928,7 @@
   background: transparent;
   color: var(--shell-muted);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 500;
   cursor: pointer;
 }
@@ -932,8 +954,6 @@
   color: var(--shell-text-muted, var(--text-muted));
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
 }
 
 .app-menu-rule {
@@ -954,7 +974,7 @@
   background: transparent;
   color: var(--shell-text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-sm);
   text-align: left;
   text-decoration: none;
   cursor: pointer;
@@ -979,132 +999,23 @@
   outline: none;
 }
 
+.app-shell .app-main .page-header {
+  margin-bottom: var(--space-6);
+}
+
+@media (max-width: 40rem) {
+  .app-shell .app-main .page-header:has(> .page-actions > .button.icon-only:only-child) {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
+}
+
 .app-contract-banner {
   padding: 16px 32px 0;
 }
 
 .app-contract-banner[hidden] {
   display: none;
-}
-
-.app-page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px 16px;
-  margin-bottom: 20px;
-}
-
-.app-page-heading {
-  min-width: 0;
-}
-
-.app-overline {
-  margin: 0 0 4px;
-  color: var(--shell-subtle);
-  font-size: var(--text-2xs);
-  font-weight: 600;
-  line-height: 16px;
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
-}
-
-.app-page-title {
-  margin: 0;
-  color: var(--shell-text);
-  font-size: var(--text-2xl);
-  font-weight: var(--weight-title);
-  line-height: var(--leading-2xl);
-  letter-spacing: var(--tracking-tight);
-  overflow-wrap: anywhere;
-}
-
-.app-page-title:focus {
-  outline: none;
-}
-
-.app-page-subtitle {
-  max-width: 72ch;
-  margin: 4px 0 0;
-  color: var(--shell-muted);
-  font-size: var(--text-md);
-  line-height: var(--leading-md);
-}
-
-.app-page-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-@media (max-width: 40rem) {
-  .app-page-header:has(> .app-page-actions > .button.icon-only:only-child) {
-    flex-wrap: nowrap;
-    align-items: flex-start;
-  }
-}
-
-.app-subnav {
-  display: grid;
-  margin: -8px 0 20px;
-}
-
-.app-subnav ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 4px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.app-subnav-sections {
-  border-bottom: 1px solid var(--shell-border);
-}
-
-.app-subnav-pages {
-  padding-top: 8px;
-}
-
-.app-subnav a {
-  display: inline-flex;
-  align-items: center;
-  height: 36px;
-  margin-bottom: -1px;
-  padding: 0 10px;
-  border-bottom: 2px solid transparent;
-  color: var(--shell-muted);
-  font-size: 13px;
-  font-weight: 500;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.app-subnav a:hover {
-  color: var(--shell-text);
-}
-
-.app-subnav a:focus-visible {
-  outline: 2px solid var(--shell-focus);
-  outline-offset: -2px;
-}
-
-.app-subnav a[aria-current] {
-  border-bottom-color: var(--shell-accent-graphic);
-  color: var(--shell-text);
-}
-
-.app-subnav-pages a {
-  height: 28px;
-  margin-bottom: 0;
-  border-bottom: 0;
-  border-radius: 6px;
-}
-
-.app-subnav-pages a[aria-current] {
-  background: var(--shell-hover);
 }
 
 .app-tabbar {
@@ -1208,7 +1119,7 @@
   border: 1px solid var(--shell-border-subtle);
   border-radius: 8px;
   color: var(--shell-text);
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 400;
   line-height: 20px;
   cursor: pointer;
@@ -1232,7 +1143,7 @@
 .shortcuts-toggle small {
   margin-top: 2px;
   color: var(--shell-muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 18px;
 }
 
@@ -1245,8 +1156,6 @@
   color: var(--shell-subtle);
   font-size: var(--text-2xs);
   font-weight: 600;
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
 }
 
 .shortcut-group dl {
@@ -1274,13 +1183,13 @@
 .shortcut-row dd {
   margin: 0;
   color: var(--shell-text);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .shortcut-then,
 .shortcut-where {
   color: var(--shell-subtle);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .shortcut-row.is-proposed dd {
@@ -1294,7 +1203,7 @@
   border: 1px dashed var(--shell-border);
   border-radius: 6px;
   color: var(--shell-subtle);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .palette {
@@ -1303,25 +1212,9 @@
   background: var(--shell-overlay);
 }
 
-@media (max-width: 1279.98px) {
-  .app-user-name {
-    display: none;
-  }
-}
-
 @media (max-width: 1099.98px) {
-  .app-user-name,
   .app-search-text {
     display: none;
-  }
-
-  .app-topbar [data-ploeg-text] {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 
   .app-search {
@@ -1412,7 +1305,7 @@
     border-radius: 6px;
     background: var(--bg-inverse);
     color: var(--vel);
-    font-size: 12px;
+    font-size: var(--text-xs);
     white-space: nowrap;
     content: attr(data-tip);
     opacity: 0;
@@ -1464,15 +1357,6 @@
   .app-breadcrumbs {
     min-width: 0;
     margin-left: 4px;
-    opacity: 0;
-  }
-
-  @supports (animation-timeline: scroll()) {
-    .app-breadcrumbs {
-      animation: app-title-in linear both;
-      animation-timeline: scroll(root block);
-      animation-range: 2.5rem 4.5rem;
-    }
   }
 
   .app-back {
@@ -1508,7 +1392,7 @@
     flex: none;
   }
 
-  .app-page-actions .kbd-group {
+  .page-actions .kbd-group {
     display: none;
   }
 
@@ -1559,10 +1443,6 @@
     padding: 0 4px;
   }
 
-  .app-user-trigger svg.icon {
-    display: none;
-  }
-
   .app-user-menu {
     position: fixed;
     top: calc(var(--shell-topbar) + 4px);
@@ -1578,16 +1458,16 @@
     padding: 16px 16px 0;
   }
 
-  .app-page-header {
-    margin-bottom: 16px;
+  .app-shell .app-main .page-header {
+    margin-bottom: var(--space-4);
   }
 
-  .app-page-title {
+  .app-shell .app-main .page-title {
     font-size: var(--text-xl);
-    line-height: 1.625rem;
+    line-height: var(--leading-xl);
   }
 
-  .app-page-subtitle {
+  .app-shell .app-main .page-subtitle {
     display: none;
   }
 
@@ -1619,7 +1499,7 @@
     background: transparent;
     color: var(--shell-muted);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--text-xs);
     font-weight: 500;
     line-height: 16px;
     text-align: center;
@@ -1701,8 +1581,9 @@
   .app-sidebar,
   .app-topbar,
   .app-tabbar,
-  .app-subnav,
-  .app-page-actions,
+  .side-nav,
+  .page-tabs,
+  .page-actions,
   .app-user-menu,
   .nav-drawer,
   #toast,

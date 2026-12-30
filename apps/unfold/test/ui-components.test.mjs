@@ -28,7 +28,7 @@ test('every builder escapes hostile text in content and attributes', () => {
     count: ui.count(hostile, { label: attack }),
     card: ui.card({ id: attack, title: hostile, subtitle: hostile, tone: attack }),
     section: ui.section({ id: attack, title: hostile, description: hostile, count: hostile }),
-    pageHeader: ui.pageHeader({ overline: hostile, title: hostile, subtitle: hostile }),
+    pageHeader: ui.pageHeader({ title: hostile, subtitle: hostile }),
     emptyState: ui.emptyState({ title: hostile, icon: attack, tone: attack }),
     skeleton: ui.skeleton({ rows: attack, variant: attack }),
     connectionsRefused: ui.connectionsRefused({ refused: { code: attack, message: hostile, install: hostile }, name: hostile, action: attack }),
@@ -228,12 +228,11 @@ test('small builders keep unknown values honest and structure predictable', () =
   assert.match(empty, /<th scope="col" class="num">Spend<\/th>/);
   const filled = ui.table({ caption: 'Runs', columns: [{ key: 'a', label: 'A' }, { key: 'b', label: 'Spend', numeric: true }], rows: [{ a: '<b>1</b>', b: '2' }] });
   assert.match(filled, /<tr><td><b>1<\/b><\/td><td class="num">2<\/td><\/tr>/);
-  assert.match(ui.avatar({ name: 'Ryan Grippeling' }), /^<span class="avatar" data-tone="[a-z]+" role="img" aria-label="Ryan Grippeling" title="Ryan Grippeling">RG<\/span>$/);
+  assert.match(ui.avatar({ name: 'Ryan Grippeling' }), /^<span class="avatar" role="img" aria-label="Ryan Grippeling" title="Ryan Grippeling">RG<\/span>$/);
   assert.match(ui.avatar({ name: 'reviewer', kind: 'agent' }), /data-kind="agent"[^>]*aria-label="reviewer \(agent\)"[^>]*><svg class="icon"/);
-  assert.equal(ui.avatar({ name: 'Marit Vos' }), ui.avatar({ name: 'Marit Vos' }), 'the tone is stable per name');
   assert.match(ui.kbd('g n'), /^<span class="kbd-group"><kbd class="kbd">g<\/kbd><kbd class="kbd">n<\/kbd><\/span>$/);
   assert.match(ui.pageHeader({ title: 'Work' }), /<h1 class="page-title" tabindex="-1">Work<\/h1>/);
-  assert.equal(count(ui.pageHeader({ title: 'Work', subtitle: 'x', overline: 'y', actions: 'a', meta: 'm' }), /<h1/g), 1);
+  assert.equal(count(ui.pageHeader({ title: 'Work', subtitle: 'x', actions: 'a', meta: 'm' }), /<h1/g), 1);
   assert.match(ui.section({ id: 'waiting', title: 'Waiting', count: 3 }), /aria-labelledby="waiting-title"><header class="section-header"><div class="section-heading"><h2 class="section-title" id="waiting-title">Waiting<span class="count">3<\/span><\/h2>/);
   assert.match(ui.card({ title: 'Shift', level: 3, flush: true }), /^<section class="card flush"><header class="card-header"><div class="card-heading"><h3 class="card-title">Shift<\/h3>/);
   assert.match(ui.card({ body: 'x' }), /^<div class="card"><div class="card-body">x<\/div><\/div>$/);

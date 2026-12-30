@@ -7,7 +7,7 @@
   gap: var(--space-1-5);
   min-height: var(--button-h);
   min-width: 0;
-  padding: 0 var(--button-px);
+  padding: var(--space-0-5) var(--button-px);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
@@ -17,6 +17,7 @@
   font-size: var(--text-sm);
   line-height: 1;
   font-weight: var(--weight-medium);
+  text-align: center;
   white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
@@ -34,8 +35,10 @@
 }
 
 .button > .button-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
+  line-height: var(--leading-xs);
+  text-wrap: balance;
+  white-space: normal;
 }
 
 .button.secondary:hover,

@@ -1,3 +1,5 @@
+import { settingsPage } from './navigate.mjs';
+
 const line = (id, status, extra = {}) => ({ id, stage: 1, title: id, status, text: `${id} text.`, ...extra });
 const cap = { usd: 20, period: 'day' };
 
@@ -77,7 +79,7 @@ export async function run({ app, page, assert, screenshot }) {
       await page.getByRole('button', { name: 'Unlink GitLab', exact: true }).waitFor();
       await fits('A linked account');
       await screenshot(`connections-own-account-${width}`);
-      await page.locator('#main, main').getByRole('link', { name: 'Connections', exact: true }).first().click();
+      await settingsPage(page, 'Connections');
       await heading('For agents').waitFor();
 
       unfold.held.broken = true;

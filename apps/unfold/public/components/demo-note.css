@@ -14,25 +14,17 @@
   padding-top: 0.0625rem;
 }
 
-@media (max-width: 719.98px) {
-  .app-main .demo-note {
-    display: none;
-  }
+.app-main .demo-note {
+  display: none;
 }
 
 .demo-note-tag {
   display: inline-flex;
   flex: none;
   align-items: center;
-  height: 1.125rem;
   padding: 0 var(--space-1-5);
-  border: 1px solid var(--attention-border);
-  border-radius: var(--radius-xs);
-  background: repeating-linear-gradient(135deg, var(--attention-bg-hover) 0 4px, var(--attention-bg) 4px 8px);
-  color: var(--attention-fg);
-  font-size: var(--text-2xs);
-  line-height: 1;
-  font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-full);
+  color: var(--text);
+  font-weight: var(--weight-medium);
 }

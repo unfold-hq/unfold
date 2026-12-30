@@ -850,13 +850,13 @@ function renderSessionPage() {
   if (!session) {
     if (!load.id) return;
     const { content, title } = pendingMarkup();
-    renderHtml(shell(content, { title, overline: load.error?.status === 404 ? undefined : 'Session', back: { label: 'Sessions', href: '#sessions' } }));
+    renderHtml(shell(content, { title, back: { label: 'Sessions', href: '#sessions' } }));
     restoreFocus(target);
     return;
   }
   const open = renderedId === session.id ? [...document.querySelectorAll('#main details[id]')].map(element => [element.id, element.open]) : [];
   const content = `<div class="session-page">${contextMarkup(session)}${decisionMarkup(session)}<div class="session-layout"><div class="session-primary">${briefMarkup(session)}${teamMarkup(session)}${evidenceMarkup(session)}</div><aside class="session-secondary" aria-label="Session details">${budgetMarkup(session)}${candidateMarkup(session)}${executionMarkup(session)}${approvalMarkup(session)}${detailsMarkup(session)}</aside></div>${reviewBarMarkup(session)}</div>`;
-  renderHtml(shell(content, { title: session.title, overline: 'Session', actions: headerActions(session), back: { label: 'Sessions', href: '#sessions' } }));
+  renderHtml(shell(content, { title: session.title, actions: headerActions(session), back: { label: 'Sessions', href: '#sessions' } }));
   for (const [id, expanded] of open) { const element = document.getElementById(id); if (element) element.open = expanded; }
   renderedId = session.id;
   restoreFocus(target);

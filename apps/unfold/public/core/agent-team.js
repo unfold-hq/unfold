@@ -1,5 +1,5 @@
 import { escape } from './dom.js';
-import { button, callout, demoNote, emptyState, segmented, skeleton } from './ui.js';
+import { button, callout, demoNote, emptyState, pageTabs, segmented, skeleton } from './ui.js';
 import { listed } from './format.js';
 import { goesOnAfter, stepName, unfitFor } from './agent-steps.js';
 import { standingScore } from './agent-scores.js';
@@ -17,7 +17,7 @@ import { sameModel } from './start-steps.js';
 const pages = [['agents', '#agents', 'Agents'], ['agent-team', '#agents/team', 'Team'], ['agent-results', '#agents/results', 'Results']];
 
 /** The pages of Agents, above each of them. */
-export const agentPages = current => `<nav class="app-subnav" aria-label="Agents"><ul class="app-subnav-sections">${pages.map(([id, href, label]) => `<li><a href="${href}"${id === current ? ' aria-current="page"' : ''}>${label}</a></li>`).join('')}</ul></nav>`;
+export const agentPages = current => pageTabs({ label: 'Agents', pages: pages.map(([id, href, label]) => ({ href, label, current: id === current })) });
 
 /** What the screen shows for a place: its Tenant, its project or null, the Teams to choose from and the one that is shown. */
 export function placeOf({ steps }, { tenants }, place) {
