@@ -33,8 +33,6 @@ const normalized = text => String(text ?? '').toLowerCase().replace(/^\s*illustr
 
 export const overlaps = (a, b) => { const x = normalized(a); const y = normalized(b); if (x.length < 12 || y.length < 12) return false; return x.includes(y.slice(0, 40)) || y.includes(x.slice(0, 40)); };
 
-export const newTab = '<span class="sr-only"> (opens in a new tab)</span>';
-
 /**
  * How a Work Item is referred to: the tracker key (`Vikunja #624`, `DEMO-8`), `From Run 53` for work an agent
  * created, or `#<id>` when nothing else is known, including a machine identifier no tracker shows a person.
@@ -59,8 +57,6 @@ export function prLink(detail) {
   const link = runs.flatMap(run => [...(run.links || [])].reverse()).find(entry => pullRequestPath.test(entry) && safeUrl(entry));
   return checkpoint?.prUrl || link || own || '';
 }
-
-export const failed = run => run.outcome === 'failed' || run.outcome === 'stuck' || Boolean(run.failureReason);
 
 /**
  * Numbers the attempts at one job: Runs of the same Shift, Round, Role and access, oldest first. Only jobs Ploeg ran

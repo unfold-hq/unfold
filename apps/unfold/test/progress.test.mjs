@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { changedFiles, checksOf, elapsedClock, reportFindings, reportPreview, roleCosts, timelineOf, outcomeMarkdown, patchCounts, ploegRunActive, progressGroup, progressTitle, sessionForWorkItem, sessionProgress, spendOf, transcriptVerdict } from '../public/core/progress.js';
+import { changedFiles, checksOf, elapsedClock, reportFindings, reportPreview, roleCosts, timelineOf, outcomeMarkdown, patchCounts, ploegRunActive, progressGroup, sessionForWorkItem, sessionProgress, spendOf, transcriptVerdict } from '../public/core/progress.js';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/session-059675b9.json', import.meta.url), 'utf8'));
 const at = Date.parse(fixture.now);
@@ -83,7 +83,6 @@ test('a completed session with a captured candidate is ready for review, and its
   assert.equal(progress.phase, 'review');
   assert.equal(progress.meta.label, 'Ready for your review');
   assert.equal(progress.headline, 'Reviewer approved · 1 file +57 −45');
-  assert.equal(progressTitle(progress), 'Ready for your review · Reviewer approved · 1 file +57 −45', 'a surface without a status pill still names the state once');
   assert.deepEqual(ids(progress), ['view-change', 'download', 'accept', 'reject']);
   assert.equal(progress.spend.status, 'settled');
   assert.equal(progressGroup(progress), 'review');

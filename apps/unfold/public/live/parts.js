@@ -6,12 +6,6 @@ import { slowStartAdvice, slowStartSeconds } from '../core/slow-start.js';
 
 export { escape };
 
-/** Rounds an SVG coordinate to one decimal, so markup stays stable across runs. */
-export const r = value => Math.round(value * 10) / 10;
-
-/** Joins class names, dropping empty ones. */
-export const cx = (...names) => names.filter(Boolean).join(' ');
-
 /** Money for a live figure: `Not reported` when Ploeg did not report it, never zero. */
 export const usd = value => value === null || value === undefined ? notReported : money(value);
 
@@ -95,5 +89,3 @@ export function healthWarning(health) {
 /** The tone of the live sentence for a running Run's health: live while nothing is known either way. */
 export const healthTone = health => !health || health.tone === 'neutral' ? 'live' : health.tone;
 
-/** A label in the middle of a sentence: its first letter small, a name such as "AI" untouched. */
-export const inSentence = label => label.charAt(0).toLowerCase() + label.slice(1);

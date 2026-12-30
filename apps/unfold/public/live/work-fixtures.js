@@ -1,6 +1,5 @@
 import { scenarios } from './fixtures.js';
 import { liveModel } from './model.js';
-import { workView } from './work-view.js';
 
 const startedInUnfold = new Set(['running', 'firstTry', 'needsYou', 'hijacked', 'stress', 'stalled', 'driftRecovered', 'contextUnblocks']);
 
@@ -99,6 +98,3 @@ function workDefaults({ name, live, item, unfold, firstRun, after, sessions }) {
     proofs: proofsFor(live.state),
   };
 }
-
-/** The `workView` of one live fixture scenario; see `workInputOf`. */
-export const workViewOf = (name, options) => workView(workInputOf(name, options));

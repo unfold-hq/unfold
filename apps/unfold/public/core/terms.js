@@ -1,3 +1,4 @@
+import { plural } from './format.js';
 
 /** One-sentence glossary definitions (docs/reference/glossary.md) for the Ploeg terms a surface shows as a tooltip. */
 export const glossary = Object.freeze({
@@ -8,6 +9,14 @@ export const glossary = Object.freeze({
 /** The glossary definitions of `terms`, as one tooltip. */
 export function termTitle(...terms) {
   return terms.map(term => glossary[term]).filter(Boolean).join(' ');
+}
+
+/** How much agent work an item took, in plain words: "2 agent runs in 1 attempt", "2 agent runs", or '' when nothing is known. */
+export function effortText({ runs = null, attempts = null } = {}) {
+  const known = value => typeof value === 'number' && Number.isFinite(value) && value > 0;
+  const work = known(runs) ? plural(runs, 'agent run') : '';
+  const tries = known(attempts) ? plural(attempts, 'attempt') : '';
+  return work && tries ? `${work} in ${tries}` : work || tries;
 }
 
 const internalProviders = new Set(['manual', 'ploeg']);

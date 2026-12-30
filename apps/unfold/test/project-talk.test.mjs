@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { projectTalk, talkButtons, talkTabs, talkTurns } from '../public/screens/projects/talk.js';
 import { talkKnows, talkWork } from '../public/screens/projects/beside.js';
-import { waitsHere } from '../public/core/project-work.js';
+import { waitsHere } from '../public/core/project-waits.js';
 import { byId, words } from './markup-support.mjs';
 
 const project = fields => ({ id: 'cp-0123456789ab', name: 'Webshop', goal: '', brief: '', targets: ['shop'], files: [], notes: [], ...fields });

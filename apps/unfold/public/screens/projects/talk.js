@@ -1,7 +1,7 @@
 import { escape } from '../../core/dom.js';
 import { dictationMarkup } from '../../core/dictation.js';
 import { markdown } from '../../core/markdown.js';
-import { waitsHere } from '../../core/project-work.js';
+import { waitsHere } from '../../core/project-waits.js';
 import { workItemState } from '../../core/states.js';
 import { button, callout, composer, iconButton, message, messageList, note, row, rows, segmented, stack, standing, stateBadge, statusLine, withBeside } from '../../components/index.js';
 import { isOpen, offerRow } from './offers.js';
