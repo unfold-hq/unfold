@@ -264,7 +264,7 @@ function standalone(pinned: string, read: 'other-forge' | 'fails') {
     ploeg: { isDemo: false, connections: connections as never, operatorCall: async (_user, path) => { sent.push(path); return { flow: { id: 'flow-1', state: firstState }, next: { manifest: JSON.stringify({ name: 'Ploeg' }), postUrl: 'https://github.com/settings/apps/new' } }; } },
     steps: { manages: () => true, offers: () => true, connects: () => true, admit: async () => undefined, available: async () => ({ served: true }), notOptedIn: () => undefined, optedIn: () => undefined },
     repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, reachThrough: () => undefined, repositories: () => [] },
-    usedBy: () => [], audit: () => undefined, baseUrl: 'https://unfold.example', pinned, plan: ploegSteps,
+    usedBy: () => [], audit: () => undefined, baseUrl: 'https://unfold.example', release: () => pinned, plan: ploegSteps,
   });
   return { github, sent };
 }
@@ -452,7 +452,7 @@ test('a state tied to one person is refused for another person, even with the sa
     ploeg: { isDemo: false, connections: async () => ({ demo: false, supported: true, checkedAt: null, eventWindowDays: 30, repositories: [], boards: [], unrouted: [], fetchedAt: '' }), operatorCall: async (_user, path) => { if (path.includes('complete')) completes.push(path); return { flow: { id: 'flow-1', state: firstState }, next: { manifest: JSON.stringify({ name: 'Ploeg' }), postUrl: 'https://github.com/settings/apps/new' } }; } },
     steps: { manages: () => true, offers: () => true, connects: () => true, admit: async () => undefined, available: async () => ({ served: true }), notOptedIn: () => undefined, optedIn: () => undefined },
     repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, reachThrough: () => undefined, repositories: () => [] },
-    usedBy: () => [], audit: () => undefined, baseUrl: 'https://unfold.example', pinned: 'unknown', plan: ploegSteps,
+    usedBy: () => [], audit: () => undefined, baseUrl: 'https://unfold.example', release: () => 'unknown', plan: ploegSteps,
   });
   const owner = { id: 'admin-1', name: 'One', role: 'admin' as const };
   const intruder = { id: 'admin-2', name: 'Two', role: 'admin' as const };

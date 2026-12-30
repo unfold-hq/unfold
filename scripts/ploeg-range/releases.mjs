@@ -1,15 +1,8 @@
+import { compareReleases } from '../../apps/unfold/src/ploeg-features.ts';
+
+export { compareReleases };
+
 const release = /^v?(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/;
-
-function order(version) {
-  const [, major, minor, patch, candidate] = release.exec(version);
-  return [Number(major), Number(minor), Number(patch), candidate === undefined ? Infinity : Number(candidate)];
-}
-
-export function compareReleases(left, right) {
-  const [a, b] = [order(left), order(right)];
-  const index = a.findIndex((part, at) => part !== b[at]);
-  return index < 0 ? 0 : a[index] < b[index] ? -1 : 1;
-}
 
 export function releaseAt(goMod) {
   const version = /^\s*(?:require\s+)?github\.com\/ploeg-hq\/ploeg\s+v(\S+)/m.exec(goMod)?.[1];

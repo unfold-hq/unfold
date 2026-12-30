@@ -107,6 +107,15 @@
       "uses": [
         {"call": "POST /api/v1/operator/work-items/{id}/take-answer"}
       ]
+    },
+    {
+      "id": "agent-health",
+      "name": "What went wrong in a Run, and how each agent does",
+      "since": "0.2.0-rc.308",
+      "uses": [
+        {"call": "GET /api/v1/operator/runs/{id}/tool-calls"},
+        {"call": "GET /api/v1/operator/agents"}
+      ]
     }
   ]
 }

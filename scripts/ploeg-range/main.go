@@ -155,7 +155,7 @@ func summary(without []string) string {
 	if len(without) == 0 {
 		return ", with every feature."
 	}
-	return fmt.Sprintf(", without %d features that came later: %s.", len(without), strings.Join(without, ", "))
+	return fmt.Sprintf(", without what came later: %s.", strings.Join(without, ", "))
 }
 
 func linkedPloeg() string {

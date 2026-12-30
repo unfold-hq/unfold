@@ -233,6 +233,8 @@ The scoped read surface and shared-session mutations are described under [Ploeg 
 
 While the connected Ploeg does not serve a contract major this Unfold requires, every route that would call Ploeg (its reads, decisions, hand-offs, shared-execution commands, delivery, task binding and the linked session record) answers 503 `ploeg_contract_incompatible` with a message naming both versions, and sends nothing to Ploeg. Routes that read only Unfold's own data keep answering. `GET /api/status` and `/healthz` report the state as `ploegContract` ([system ADR-0044](../../../../docs/adr/adr-0044-unfold-refuses-a-ploeg-that-does-not-serve-the-contract-majors-it-requires.md)).
 
+A Ploeg that is older than what a request needs gets nothing either: the route answers 501 `ploeg_feature_missing`, and the message names the feature and the first Ploeg release that has it. A Work Item in a state only a newer Ploeg knows is left out of lists, and its own route answers 501 `ploeg_state_unknown` ([which Ploegs Unfold works with](../../../../docs/operations/compatibility.md#which-ploegs-unfold-works-with)).
+
 ## Linked accounts
 
 | Route | Behaviour |

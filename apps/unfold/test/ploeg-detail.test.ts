@@ -33,13 +33,24 @@ test('a Work Item detail parses when a finished Run from before Shifts existed r
   assert.throws(() => detail({ schemaVersion: '1.0', ...sample }), /unsupported operator response/, 'a Run of another team that is still running is refused');
 });
 
-test('a Work Item Ploeg calls active reads as leased, and an unknown state is still refused', () => {
+test('a Work Item Ploeg calls active reads as leased, and a state from a newer Ploeg is named', () => {
   const sample = structuredClone((ploegDemo.details as any)['102']) as any;
   assert.equal(detail({ schemaVersion: '1.0', ...sample }).item.state, 'leased');
   sample.item.state = 'active';
   assert.equal(detail({ schemaVersion: '1.0', ...sample }).item.state, 'leased');
   sample.item.state = 'borrowed';
+  assert.throws(() => detail({ schemaVersion: '1.0', ...sample }), (error: any) => error.code === 'ploeg_state_unknown' && error.status === 501 && /this Work Item is borrowed, which this Unfold does not know yet/.test(error.message));
+  sample.item.state = 7;
   assert.throws(() => detail({ schemaVersion: '1.0', ...sample }), /unsupported operator response/);
+});
+
+test('a Run in a state or with a cost status from a newer Ploeg still reads', () => {
+  const sample = structuredClone((ploegDemo.details as any)['104']) as any;
+  const read = (change: object) => { const run = Object.assign(sample.runs[0], { state: 'resting', costStatus: 'guessed' }, change); return detail({ schemaVersion: '1.0', ...sample }).runs.find(each => each.id === run.id)!; };
+  const times = { startedAt: '2026-12-30T10:00:00Z', finishedAt: '2026-12-30T10:05:00Z' };
+  assert.deepEqual([read(times).state, read(times).costStatus], ['finished', 'unknown']);
+  assert.equal(read({ ...times, finishedAt: null }).state, 'running');
+  assert.equal(read({ startedAt: null, finishedAt: null }).state, 'pending');
 });
 
 test('a Run reads every Cost Status Ploeg reports, and a Shift reads its Hold from heldUsd or the older reservedUsd', () => {
@@ -51,7 +62,7 @@ test('a Run reads every Cost Status Ploeg reports, and a Shift reads its Hold fr
     assert.equal(detail({ schemaVersion: '1.0', ...sample }).runs.find(run => run.id === costed.id)!.costStatus, status);
   }
   costed.costStatus = 'pending';
-  assert.throws(() => detail({ schemaVersion: '1.0', ...sample }), /unsupported operator response/);
+  assert.equal(detail({ schemaVersion: '1.0', ...sample }).runs.find(run => run.id === costed.id)!.costStatus, 'unknown', 'a status from a newer Ploeg claims nothing about the cost');
   costed.costStatus = 'settled';
   delete costed.usage.costUsd;
   assert.throws(() => detail({ schemaVersion: '1.0', ...sample }), /unsupported operator response/, 'a cost status other than unknown carries a figure');
