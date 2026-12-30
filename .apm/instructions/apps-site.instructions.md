@@ -23,6 +23,7 @@ The site uses pnpm through corepack. Run `mise exec -- corepack pnpm install --f
 - The demo is described as made-up work, with no model calls and no spend.
 - The site names no prices until ADR-0006's price list is published, and makes no list of features or standards: the film shows what Unfold does, and the documentation holds the rest.
 - The Worker entry `src/worker/index.ts` exports only its default handler. The form stores no IP address or request metadata; a change to what it stores changes the privacy pages and `PRIVACY_VERSION` in the same commit.
+- The site counts what happens and never who does it ([ADR-0073](https://github.com/unfold-hq/unfold/blob/development/docs/adr/adr-0073-the-public-site-counts-what-happens-and-never-who-does-it.md)): totals per day of names on our own lists. Never add a cookie, an identifier, an outside script or anything a visitor typed to it, and name each new thing it counts in both privacy statements.
 - The dark palette exists twice in `src/styles/tokens.css`; change both blocks or the tests fail.
 - The build validates the CSP. Never add an `is:inline` or `define:vars` script below the CSP meta; the pre-paint theme script is the only inline one.
 - Never set `workers_dev = false` in `wrangler.toml` without a route: that is a green deploy and a dead site. Hostnames, `UNFOLD_SITE_URL` and DNS are in [docs/deploy.md](https://github.com/unfold-hq/unfold/blob/development/apps/site/docs/deploy.md).

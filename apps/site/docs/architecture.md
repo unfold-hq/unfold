@@ -50,7 +50,7 @@ Stylesheets are inlined (`inlineStylesheets: 'always'`), and Vite never inlines 
 
 Astro writes a meta CSP with a hash for every inline script and style and no `unsafe-inline`. `pnpm build` ends with `scripts/validate-csp.ts`, which fails the build when an executable inline script or an inline style below the CSP meta is not hashed in that page's `script-src` or `style-src` respectively; `scripts/csp.test.ts` holds the rule. `public/_headers` adds the headers a meta CSP cannot carry, `frame-ancestors 'none'` among them. `lighthouserc.json` lists every indexable page and starts `scripts/serve-dist.ts`, which serves `dist/` with the production clean-URL and 404 rules and gzip, and `scripts/axe-scan.ts` scans those pages plus the 404, thanks and problem pages with axe, on a desktop in light and on a phone in dark. On a feature page it also does everything the drawing offers and scans what that leaves. The sitemap leaves out the 404, thanks and problem pages, which are `noindex`.
 
-Deployment, releases and indexing are in [deploy](deploy.md). Nothing on the site loads a third-party resource: fonts and the film are self-hosted, and there is no analytics, telemetry or embed. The form posts to the site's own Worker.
+Deployment, releases and indexing are in [deploy](deploy.md). Nothing on the site loads a third-party resource: fonts and the film are self-hosted, and there is no embed and no outside analytics. The form and the counter post to the site's own Worker.
 
 ## The sign-up Worker
 
@@ -59,6 +59,21 @@ Deployment, releases and indexing are in [deploy](deploy.md). Nothing on the sit
 `POST /api/signup` answers a plain form with a 303 to `/thanks` or `/signup-problem` in the form's locale, and a request with `Accept: application/json` with JSON. The handler creates the `signups` table if it is missing and upserts by lowercase email. The form asks for an email address. What somebody tapped on the home page goes along in the hidden `interest` field, and the form names it. Without taps the form asks one question once the address is saved, what somebody would give an agent first, and a tap sends the same address again with the answer. The handler stores the email, those words (at most `INTEREST_LIMIT` characters), the locale, `PRIVACY_VERSION` and the time, and nothing from the request itself; invocation logs are off in `wrangler.toml`. A filled `homepage` field (the honeypot) is answered as a success and stored nowhere. A cron trigger runs the retention job daily and deletes rows older than `SIGNUP_RETENTION_MONTHS`. `src/lib/signup-client.ts` sends the form in place. It switches the browser's own message off, because that one speaks the browser's language, and puts one sentence under the field instead; without scripting the browser's message stays. `src/worker/signup.test.ts` covers the handler with a fake D1; `wrangler dev` runs it against a local D1.
 
 The controller's details, the privacy version and the retention period are constants in `src/config/site.ts`. The privacy copy repeats them in both dictionaries, and `src/config/privacy.test.ts` fails when they drift.
+
+## The counter
+
+The site counts what happens on it, and not who does it ([ADR-0073](../../../docs/adr/adr-0073-the-public-site-counts-what-happens-and-never-who-does-it.md)). `src/lib/count-client.ts` runs on every page and tells `POST /api/count` that a page was opened and, once per page, that a step was taken: work given away on the home page (`give`), the film started (`film`) or the demo opened (`demo`). When somebody arrives from outside, the browser looks the referring site up in the list in `src/config/counts.ts` and sends its name, `other` or `direct`, never the address.
+
+`src/worker/count.ts` adds one to a total in the `counts` table of the sign-up database, which has four columns: the day (UTC), the kind (`page`, `from` or `step`), the name and the total. It takes only a step or a site on our lists, and a page only when the assets have it, so a visitor cannot make the site store anything of their own. Two totals of one day cannot be connected, because nothing says which visit they came from.
+
+| Not counted                                                 | Decided in                        |
+| ----------------------------------------------------------- | --------------------------------- |
+| A browser that sends Global Privacy Control or Do Not Track | The page, and again in the Worker |
+| A browser that a program drives, such as our own checks     | The page                          |
+| A page that is reloaded or reached with the back button     | The page                          |
+| A visit without JavaScript                                  | Nothing is sent                   |
+
+The totals are therefore on the low side, and a page opened twice counts twice. The daily job deletes totals older than `COUNT_RETENTION_MONTHS`. [Reading the totals](deploy.md#reading-the-totals) says how to look at them. Counting one thing more means adding it to `src/config/counts.ts` and to both privacy statements; `src/config/privacy.test.ts` fails when a step is missing there.
 
 ## What each page says, and where it comes from
 

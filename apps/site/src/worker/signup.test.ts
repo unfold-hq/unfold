@@ -3,6 +3,8 @@ import { beforeEach, describe, test } from 'node:test';
 
 import { PRIVACY_VERSION } from '../config/site.ts';
 import { route, type Env } from './app.ts';
+import { resetTableCache, type D1Like } from './database.ts';
+import { fakeDb } from './fake-database.ts';
 import worker from './index.ts';
 import {
   CREATE_TABLE,
@@ -12,37 +14,8 @@ import {
   MAX_BODY_BYTES,
   UPSERT,
   readBodyWithin,
-  resetTableCache,
   retentionCutoff,
-  type D1Like,
-  type D1Statement,
 } from './signup.ts';
-
-interface Call {
-  sql: string;
-  values: unknown[];
-}
-
-function fakeDb(options: { fail?: boolean } = {}): D1Like & { calls: Call[] } {
-  const calls: Call[] = [];
-  return {
-    calls,
-    prepare(sql: string): D1Statement {
-      const call: Call = { sql, values: [] };
-      const statement: D1Statement = {
-        bind(...values: unknown[]) {
-          call.values = values;
-          return statement;
-        },
-        run() {
-          calls.push(call);
-          return options.fail ? Promise.reject(new Error('D1 down')) : Promise.resolve({});
-        },
-      };
-      return statement;
-    },
-  };
-}
 
 function env(db: D1Like): Env {
   return {
@@ -324,7 +297,7 @@ describe('routing and retention', () => {
     const pending: Promise<unknown>[] = [];
     worker.scheduled(undefined, env(db), { waitUntil: (promise) => pending.push(promise) });
     await Promise.all(pending);
-    assert.equal(db.calls.at(-1)?.sql, DELETE_EXPIRED);
+    assert.ok(db.calls.some((call) => call.sql === DELETE_EXPIRED));
     assert.equal(
       retentionCutoff(new Date('2026-10-02T00:00:00Z')).toISOString(),
       '2024-10-02T00:00:00.000Z',

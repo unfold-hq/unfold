@@ -4,6 +4,7 @@ import { describe, test } from 'node:test';
 
 import { en } from '../i18n/en.ts';
 import { nl } from '../i18n/nl.ts';
+import { COUNT_RETENTION_MONTHS, SOURCES, STEPS } from './counts.ts';
 import { CONTROLLER, PRIVACY_VERSION, SIGNUP_RETENTION_MONTHS } from './site.ts';
 
 const wrangler = readFileSync(new URL('../../wrangler.toml', import.meta.url), 'utf8');
@@ -21,6 +22,29 @@ describe('the privacy statement', () => {
       ])
         assert.ok(text.includes(fact), `${name} privacy statement lacks ${fact}`);
     }
+  });
+
+  test('says what is counted, for how long, and how to be left out, in both locales', () => {
+    const steps: Record<(typeof STEPS)[number], [english: string, dutch: string]> = {
+      give: ['gave work away', 'werk weggaf'],
+      film: ['started the film', 'de film startte'],
+      demo: ['opened the demo', 'de demo opende'],
+    };
+    for (const [index, dict] of [en, nl].entries()) {
+      const text = dict.privacy.sections
+        .flatMap((section) => [...(section.items ?? []), section.text])
+        .join(' ');
+      for (const fact of [
+        ...STEPS.map((step) => steps[step][index] ?? ''),
+        'LinkedIn',
+        'Google',
+        'Global Privacy Control',
+        'Do Not Track',
+        String(COUNT_RETENTION_MONTHS),
+      ])
+        assert.ok(text.includes(fact), `privacy statement lacks ${fact}`);
+    }
+    assert.ok(SOURCES.includes('linkedin') && SOURCES.includes('google'));
   });
 
   test('shows the version that sign-ups record', () => {
@@ -46,7 +70,7 @@ describe('wrangler.toml', () => {
     assert.match(wrangler, /^database_id = "[^"]+"$/m);
   });
 
-  test('keeps request logging off so the form never stores an address in logs', () => {
+  test('keeps request logging off so neither the form nor the counter leaves an address in logs', () => {
     assert.match(wrangler, /\[observability\.logs\]\ninvocation_logs = false/);
   });
 
