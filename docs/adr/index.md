@@ -57,7 +57,7 @@ Use MADR 4.0 for new system decisions. Application decisions remain in their exi
 | [ADR-0041](adr-0041-a-ploeg-release-opens-unfolds-pin-pull-request-by-running-unfolds-recipe.md) | A Ploeg release opens Unfold's pin pull request by running Unfold's recipe | accepted | 2026-10-18 |
 | [ADR-0042](adr-0042-a-self-hosted-decider-reads-what-agents-do-and-starts-as-a-shadow-tripwire.md) | A self-hosted decider reads what agents do and starts as a shadow tripwire | proposed | 2026-10-18 |
 | [ADR-0043](adr-0043-an-unfold-release-is-one-chart-that-carries-the-ploeg-it-was-tested-with.md) | An Unfold release is one chart that carries the Ploeg it was tested with | accepted | 2026-10-19 |
-| [ADR-0044](adr-0044-unfold-refuses-a-ploeg-that-does-not-serve-the-contract-majors-it-requires.md) | Unfold refuses a Ploeg that does not serve the contract majors it requires, and records what it relies on for Ploeg's CI | proposed | 2026-10-24 |
+| [ADR-0044](adr-0044-unfold-refuses-a-ploeg-that-does-not-serve-the-contract-majors-it-requires.md) | Unfold refuses a Ploeg that does not serve the contract majors it requires, and records what it relies on for Ploeg's CI | accepted | 2026-12-30 |
 | [ADR-0045](adr-0045-agent-code-runs-under-kata-or-gvisor-chosen-by-what-the-node-and-the-work-need.md) | Agent code runs under Kata or gVisor, chosen by what the node and the work need | accepted | 2026-10-24 |
 | [ADR-0046](adr-0046-an-hourly-release-train-versions-unfold-from-a-checked-development-head.md) | An hourly release train versions Unfold from a checked development head, and a push only checks | proposed | 2026-10-24 |
 | [ADR-0047](adr-0047-unfold-describes-a-repository-with-the-ai-codebase-maturity-model-and-delivers-at-level-5.md) | Unfold describes a repository with the AI Codebase Maturity Model, and delivers at Level 5 | proposed | 2026-10-27 |
@@ -87,4 +87,4 @@ Use MADR 4.0 for new system decisions. Application decisions remain in their exi
 | [ADR-0071](adr-0071-whoever-maintains-a-repository-connects-it-to-a-project.md) | Whoever maintains a repository connects it to a project | accepted | 2026-12-25 |
 | [ADR-0072](adr-0072-the-public-site-rebuilds-itself-every-day-from-what-unfold-is-now.md) | The public site rebuilds itself every day from what Unfold is now | proposed | 2026-12-30 |
 | [ADR-0073](adr-0073-the-public-site-counts-what-happens-and-never-who-does-it.md) | The public site counts what happens and never who does it | proposed | 2026-12-30 |
-| [ADR-0074](adr-0074-unfold-and-ploeg-release-on-their-own-and-one-unfold-connects-to-any-number-of-ploegs.md) | Unfold and Ploeg release on their own, and one Unfold connects to any number of Ploegs | proposed | 2026-12-30 |
+| [ADR-0074](adr-0074-unfold-and-ploeg-release-on-their-own-and-one-unfold-connects-to-any-number-of-ploegs.md) | Unfold and Ploeg release on their own, and one Unfold connects to any number of Ploegs | accepted | 2026-12-30 |
