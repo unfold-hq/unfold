@@ -83,14 +83,14 @@ export const en = {
     all: 'Everything Unfold does for you',
   },
   examples: {
-    pick: 'Pick a task',
+    pick: 'Follow a task',
     actors: { you: 'You', agent: 'Agent', second: 'Second agent', unfold: 'Unfold' },
     tasks: {
       window: {
         name: 'Show the delivery window with the order',
         result: 'The mistake was fixed before you saw it.',
         steps: [
-          'Hand the task over. The limit is already set.',
+          'Give the task away. The budget is already set.',
           'Builds it and runs the tests.',
           'Finds a mistake: it ignores the time zone.',
           'Fixes it.',
@@ -102,7 +102,7 @@ export const en = {
         name: 'Round half cents the same way everywhere',
         result: 'You only look where it counts.',
         steps: [
-          'Hand the task over. The limit is already set.',
+          'Give the task away. The budget is already set.',
           'Makes one rule for rounding, with a test.',
           'Reviews it and leaves the decision to you.',
           'Shows you the risky part first: a test is gone.',
@@ -113,7 +113,7 @@ export const en = {
         name: 'Write the part about the size of the market',
         result: 'One question, one line from you, and it goes on.',
         steps: [
-          'Hand the task over. The limit is already set.',
+          'Give the task away. The budget is already set.',
           'Lists the sources.',
           'Stops and asks: the figures end in 2023. Is that all right?',
           'Answer in one line.',
@@ -125,7 +125,7 @@ export const en = {
         name: 'Refuse negative amounts in the cart',
         result: 'It stops by itself, instead of trying all day.',
         steps: [
-          'Hand the task over. The limit is already set.',
+          'Give the task away. The budget is already set.',
           'Builds it and runs the tests.',
           'Asks for changes.',
           'Makes them.',
@@ -159,11 +159,11 @@ export const en = {
         description:
           'Give bugs, tests and updates to agents on a model you choose, and keep the limit of your own AI subscription for architecture and design.',
         answer:
-          'It went to a broken test, an update and an export. Let agents do that, on a model you choose for it. Then at two o’clock you still have room for the design.',
+          'It went to a bug, an update and an export. Give that work to agents, on a model you choose for it. Then your own limit is left for the design.',
         points: [
           {
             title: 'Another model for the routine work',
-            text: 'You choose the model for each step. It can be an open model, or one you run yourself.',
+            text: 'You choose the model for each step. It can be an open model, or a model you run yourself.',
           },
           {
             title: 'Your best model for yourself',
@@ -175,7 +175,7 @@ export const en = {
           },
         ],
         limit:
-          'The agents do not run on your subscription. You need access to a model, or you run one yourself.',
+          'The agents do not run on your subscription: you need access to a model, or you run one yourself. How much it saves you depends on your work.',
         ask: 'Want your limit back?',
         still:
           'Choosing an agent and a model for building and for reviewing, with example numbers.',
@@ -185,7 +185,7 @@ export const en = {
         reader: 'For anyone with more tasks than hours',
         title: 'That task has been there since summer.',
         description:
-          'Hand a task from your tracker to a team of AI agents and get back a pull request that is ready to read.',
+          'Give a task from your tracker to a team of AI agents and get back a pull request that is ready to read.',
         answer:
           'Give it to a team of agents. One builds it and runs the tests. A second one reviews it and sends back what is wrong. You get a pull request that is ready to read.',
         points: [
@@ -225,7 +225,7 @@ export const en = {
           },
           {
             title: 'Back after a day?',
-            text: 'Unfold lists what got ready and what got stuck since your last visit.',
+            text: 'Unfold lists what is ready and what got stuck since your last visit.',
           },
         ],
         limit: 'Messages in Slack and on your phone exist too, but we have not tried them widely.',
@@ -254,7 +254,7 @@ export const en = {
             text: 'See live what an agent thinks, runs and changes.',
           },
         ],
-        limit: 'Unfold only warns. Whether an agent stops is up to you.',
+        limit: 'Unfold only warns. You stop an agent, or the budget you set does.',
         ask: 'Want a warning before the sixth time?',
         still: 'The warning in Unfold: the agent runs the same command again and again.',
       },
@@ -283,7 +283,7 @@ export const en = {
         limit: 'These are fixed rules, not a guarantee. The judgement stays yours.',
         ask: 'Want to know where to look?',
         still:
-          'A review in Unfold: a removed test, changed agent instructions and code about money first.',
+          'A review in Unfold: a removed test, changed agent instructions and code about money first, then the words and amounts that change.',
       },
       'in-your-editor': {
         name: 'Work from your own editor',
@@ -296,7 +296,7 @@ export const en = {
         points: [
           {
             title: 'VS Code',
-            text: 'See what waits on you and open the branch of an agent to look at it yourself.',
+            text: 'See what waits on you, and open an agent’s branch to look for yourself.',
           },
           {
             title: 'Claude Code',
@@ -475,10 +475,16 @@ export const en = {
   },
   scenes: {
     limit: {
-      label: 'A limit that is used up: broken test, update, export. No room left for the design.',
-      used: ['Broken test', 'Update', 'Export', 'Broken test, again'],
-      left: 'The design',
+      legend: 'Which work may an agent do?',
+      you: 'You',
+      agents: 'Agents',
+      jobs: ['Bug', 'Update', 'Export', 'Bug, again'],
+      hint: 'Tap a block. An agent does it.',
       message: 'You have reached your limit. Try again at 17:00.',
+      design: 'The design',
+      none: 'The design has to wait.',
+      some: 'There is room for the design.',
+      all: 'At two o’clock you start on the design.',
     },
     months: {
       label: 'Four months, and each month another model is called the best.',
@@ -492,21 +498,56 @@ export const en = {
       choice: 'Inside or outside: you choose.',
     },
     sprints: {
-      label: 'The same task moved from sprint to sprint, and then given to agents.',
-      task: 'Export the orders in the new format',
-      sprint: 'Sprint',
-      moved: 'moved on',
-      given: 'given to the agents',
+      label: 'One task that moved on every month since July, until agents got it.',
+      first: 'July',
+      moved: [
+        { month: 'August', why: 'After the holidays.' },
+        { month: 'September', why: 'After the release.' },
+        { month: 'October', why: 'Something came up.' },
+        { month: 'November', why: 'Next sprint. Really.' },
+      ],
+      last: 'December',
+      given: 'Given to the agents.',
     },
     terminals: {
-      label: 'Five terminals. Four are busy, one has been waiting for an answer.',
-      busy: 'busy',
-      waits: 'Go on? (y/n)',
+      legend: 'Five agents are running. Find the one that waits on you.',
+      names: ['Broken test', 'Update', 'Invoices', 'Export', 'Docs'],
+      question: 'Drop the old column?',
+      keys: '(y/n)',
+      busy: 'goes on',
+      ask: 'Tap the one that waits on you.',
+      right: 'Found it.',
+      wrong: 'No, that one is busy.',
+      first: 'In one list, it comes first.',
+      again: 'Put them back',
     },
-    loop: { label: 'A terminal where the same test fails six times in a row.' },
+    loop: {
+      busy: 'running',
+      warning: 'Unfold: the same command again and again.',
+      question: 'What do you do?',
+      correct: {
+        choice: 'Say what is wrong',
+        you: 'you: Use the clock of the test.',
+        fresh: 'fresh agent, same branch',
+      },
+      takeOver: {
+        choice: 'Take it over',
+        stops: 'agent stops at a safe point',
+        branch: 'agent/window',
+        yours: 'your turn',
+      },
+      leave: {
+        choice: 'Let it run',
+        stops: 'budget used up, the work stops',
+      },
+    },
     tabs: {
-      label: 'A browser with so many tabs open that none can be read.',
       note: 'and one more for the agents',
+      legend: 'Where do you work?',
+      apps: { editor: 'VS Code', terminal: 'Claude Code', chat: 'Claude or ChatGPT' },
+      ask: 'What waits on me in Unfold?',
+      question: 'Which time zone applies here?',
+      answer: 'The shop’s.',
     },
     night: {
       label:
@@ -560,11 +601,12 @@ export const en = {
     checked: 'Good call.',
     verdict: 'Shipping is now only free from {after}.',
     why: 'It was {before}. Nobody asked for this, and every test stayed green. Unfold would have shown you.',
-    seen: 'What Unfold picks out',
+    seen: 'The bottom row is what Unfold picks out of it.',
     shipping: 'Free shipping from',
     discount: 'Discount for returning customers',
     inTask: 'In the task',
-    again: 'Show the code again',
+    notInTask: 'Not in the task',
+    again: 'Ask me again',
   },
   film: {
     title: 'See it work',
