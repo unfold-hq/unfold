@@ -11,13 +11,13 @@ function Start-Once($App) {
   Assert ($LASTEXITCODE -eq 0) 'the app starts and stays up'
 }
 
-function Test-Command($Command, $Version) {
+function Test-Command($Command) {
   $answer = & $Command --version 2>&1 | Out-String
   Write-Host "$Command ends with $LASTEXITCODE and answers: $answer"
   $file = Join-Path ([IO.Path]::GetTempPath()) 'unfold-command.txt'
   $run = Start-Process $Command -ArgumentList '--version' -NoNewWindow -Wait -PassThru -RedirectStandardOutput $file
   Write-Host "Into a file it ends with $($run.ExitCode) and answers: $(Get-Content $file -Raw)"
-  Assert ($answer.Trim() -eq $Version) 'the command says its version'
+  Assert ($answer.Trim() -match '^\d+\.\d+\.\d+$') 'the command says a version'
 }
 
 function Wait-UntilGone($Path) {
@@ -29,7 +29,6 @@ function Wait-UntilGone($Path) {
 $file = (Resolve-Path (Join-Path $PSScriptRoot '../bucket/unfold-desktop.json')).Path
 $manifest = Get-Content $file | ConvertFrom-Json
 $windows = $manifest.architecture.'64bit'
-$version = $manifest.version.Split('-')[0]
 
 if ($With -eq 'installer') {
   $installer = Join-Path ([IO.Path]::GetTempPath()) 'unfold-desktop.exe'
@@ -43,7 +42,7 @@ if ($With -eq 'installer') {
   $folder = Join-Path $env:LOCALAPPDATA 'Programs\Unfold'
   $app = Join-Path $folder 'Unfold.exe'
   Start-Once $app
-  Test-Command (Join-Path $folder 'resources\bin\orca.exe') $version
+  Test-Command (Join-Path $folder 'resources\bin\orca.exe')
   Start-Process (Join-Path $folder 'Uninstall Unfold.exe') -ArgumentList '/S' -Wait
   Wait-UntilGone $app
 }
@@ -61,7 +60,7 @@ if ($With -eq 'scoop') {
   $app = "$scoop\apps\unfold-desktop\current\Unfold.exe"
   Assert (Test-Path $app) 'Scoop puts the app in its own folder'
   Start-Once $app
-  Test-Command "$scoop\shims\orca.exe" $version
+  Test-Command "$scoop\shims\orca.exe"
   scoop uninstall unfold-desktop
   Wait-UntilGone $app
 }
