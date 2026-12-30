@@ -114,7 +114,7 @@ function asSection({ id, head, sub, subHtml, actions, more, extra }) {
 export function standingPart(model) {
   const [first, ...rest] = standingsOf(model);
   const lifecycle = lifecycleButtons(model);
-  return stack([standing({ ...first, actions: `${first.actions ?? ''}${lifecycle}`, more: `${first.more ?? ''}${seldomButtons(model)}` }), ...rest.map(asSection)], { gap: 'lg' });
+  return stack([standing({ ...first, actions: `${first.actions ?? ''}${lifecycle}`, more: `${first.more ?? ''}${seldomButtons(model)}`, moreId: 'session-more' }), ...rest.map(asSection)], { gap: 'lg' });
 }
 
 /** What a session waits on a person for, for the page of the Work Item that shows it. '' while it waits for nobody. */

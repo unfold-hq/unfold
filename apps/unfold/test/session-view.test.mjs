@@ -7,6 +7,7 @@ import { askedForChanges, askedForChangesFate, askedForChangesTitle } from '../p
 import { remediationSteps, retryHold, stoppedPath } from '../public/core/session-recovery.js';
 import { parseDiff } from '../public/core/unified-diff.js';
 import { deliveryPart, deliveryStanding } from '../public/screens/session/delivery.js';
+import { standingPart } from '../public/screens/session/standing.js';
 import { words } from './markup-support.mjs';
 
 const demoDiff = `diff --git a/src/order.js b/src/order.js
@@ -302,4 +303,10 @@ test('a stopped session offers Resume only while the server says it can resume',
     assert.equal(stoppedPath({ status }, { settled: true, result: null }), 'resume', 'without an answer the server decides on the press');
   }
   for (const status of ['queued', 'running', 'waiting_input', 'failed', 'completed', 'cancelled']) assert.equal(stoppedPath({ status }, answer(false, true)), null);
+});
+
+test('the menu at the top of a session keeps its id while the session moves on, so a redraw leaves it open', () => {
+  const bootstrap = { user: { id: 'ada', role: 'operator' }, runtimes: [] };
+  const shown = status => standingPart({ session: { id: 's1', ownerId: 'ada', status, artifacts: [], runs: [], budgetUsd: 1, costStatus: 'demo' }, bootstrap, canOperate: true, events: [], now: 0, busy: null, path: null, permissions: [], drafts: {}, delivery: null });
+  for (const status of ['queued', 'running', 'paused']) assert.match(shown(status), /<details class="menu" data-menu[^>]* id="session-more"/, status);
 });
