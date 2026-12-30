@@ -160,9 +160,19 @@ const { workItem, actors } = TASK_EXAMPLES[0];
   @media (prefers-reduced-motion: no-preference) {
     @supports (animation-timeline: view()) {
       ol {
-        animation: unfold linear both;
+        animation-name: unfold;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
         animation-timeline: view();
         animation-range: entry 10% cover 45%;
+      }
+
+      @media (max-width: 56rem) {
+        ol {
+          transform-origin: center top;
+          animation-name: unfold-down;
+          animation-range: entry 0% entry 90%;
+        }
       }
     }
   }
@@ -171,6 +181,13 @@ const { workItem, actors } = TASK_EXAMPLES[0];
     from {
       --crease: 24deg;
       scale: 0.5 1;
+    }
+  }
+
+  @keyframes unfold-down {
+    from {
+      --crease: 14deg;
+      scale: 1 0.5;
     }
   }
 </style>

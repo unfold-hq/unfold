@@ -86,7 +86,7 @@ CSS does all of it. `.stage:has(… :checked)` sets `--g1` to `--g5`, one regist
 
 `src/data/limit-question.ts` names the work in the order of the pile. Its test fails when a sheet has no rule in the component, because the rules are written out by number. `src/lib/limit-client.ts` changes the line above the pile and puts what was given away in the sign-up form. The taps stay in the browser until somebody leaves an address; then they go along, and the form says which.
 
-`ComesBack.astro` tells the first task of `src/data/task-examples.ts` in six steps. Who does each step comes from that file, which is checked against the demo's own records.
+`ComesBack.astro` tells the first task of `src/data/task-examples.ts` in six steps. Who does each step comes from that file, which is checked against the demo's own records. The sheet unfolds with `animation-timeline: view()`. Write such an animation in separate properties: the build folds the `animation` shorthand and the timeline into one value that Chromium does not read, and the movement is gone without an error.
 
 ### A page for each feature
 
