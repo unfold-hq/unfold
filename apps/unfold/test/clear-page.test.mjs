@@ -134,6 +134,17 @@ test('the copied log names every agent that started, also one without a record',
   assert.ok(text.indexOf('Run 12') < text.indexOf('Run 13') && text.indexOf('Run 13') < text.indexOf('Run 14'));
 });
 
+test('the log as text says what each action was, with its whole command, its files and its output', () => {
+  const entries = [
+    { seq: 1, at: at('08:02'), kind: 'tool_call', toolCallId: 'a', title: 'bash', toolKind: 'execute', input: 'cd /w && npm test', status: 'failed' },
+    { seq: 2, at: at('08:03'), kind: 'tool_output', toolCallId: 'a', text: 'fail 1' },
+    { seq: 3, at: at('08:04'), kind: 'tool_call', toolCallId: 'b', title: 'Read', toolKind: 'read', paths: ['/w/src/cart/total.js'], status: 'completed' },
+  ];
+  const text = logText(work(), new Map([['12', { data: { available: true }, entries }]]));
+  assert.match(text, /08:02:00\.000Z FAILED Ran tests \$ cd \/w && npm test\n {4}fail 1\n/);
+  assert.match(text, /08:04:00\.000Z Read cart\/total\.js \/w\/src\/cart\/total\.js\n/);
+});
+
 test('a title or a role from outside is written as text', () => {
   const html = page(work({ item: { title: '<img src=x onerror=alert(1)>' }, last: { role: '<b>x</b>' } }));
   assert.doesNotMatch(html, /<img src=x|<b>x<\/b>/);

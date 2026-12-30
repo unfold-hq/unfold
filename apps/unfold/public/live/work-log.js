@@ -1,5 +1,6 @@
 import { actionList, actionPlan } from '../components/action-list.js';
 import { actionCounts, actionLines, everyLine, latestAction } from '../core/action-lines.js';
+import { spokenLine } from '../core/action-words.js';
 import { opening } from '../core/agent-text.js';
 import { button } from '../core/ui.js';
 import { icon } from '../core/icons.js';
@@ -141,6 +142,11 @@ export function workLog(view, { runs, transcripts = null, runTone, runFacts = nu
   return `<section class="wp-log" id="work-log" aria-labelledby="work-log-title"><header class="wp-section-head"><h2 id="work-log-title">Log</h2>${tools}</header><ol class="wp-log-list">${rows.join('')}</ol></section>`;
 }
 
+function callText({ trouble, words, command, paths }) {
+  const did = command && words.mono ? words.did : spokenLine(words);
+  return [trouble ? 'FAILED' : '', did, command ? `$ ${command}` : paths.join(' ')].filter(Boolean).join(' ');
+}
+
 /**
  * The same log as plain text, to copy or download: one line per thing an agent did with its date and time, output
  * indented under it, and why a Run failed.
@@ -158,7 +164,7 @@ export function logText(detail, transcripts) {
     const entry = transcripts?.get(String(run.id));
     if (!entry?.data?.available) parts.push('No log was recorded.');
     else for (const row of everyLine(actionLines(foldTranscript(entry.entries ?? [], { known: null }).items, null))) {
-      const text = row.type === 'call' ? [row.trouble ? 'FAILED' : '', row.label, row.command ? `$ ${row.command}` : '', row.paths.join(' ')].filter(Boolean).join(' ') : String(row.text ?? '').replace(/\s+/g, ' ').trim();
+      const text = row.type === 'call' ? callText(row) : String(row.text ?? '').replace(/\s+/g, ' ').trim();
       parts.push(`${stamp(row.at)} ${text}`);
       if (row.output) parts.push(indent(row.output));
     }

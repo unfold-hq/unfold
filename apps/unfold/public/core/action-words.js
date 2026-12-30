@@ -178,9 +178,9 @@ function executed(title, input) {
   const split = commandTitle.exec(title);
   const label = oneLine(split ? split[1] : title);
   const typed = split && !input ? split[2].trim() : input;
-  if (/^(?:c-c|ctrl[- ]?c|\^c)$/i.test(typed.trim())) return said(acts.interrupt);
   const repeats = !typed || typed.startsWith(title.replace(/…$/, '')) || title.includes(typed);
   if (label && !toolNames.has(label.toLowerCase()) && (split || !repeats)) return labelWords(label) ?? said(null, label);
+  if (/^(?:c-c|ctrl[- ]?c|\^c)$/i.test(typed.trim())) return said(acts.interrupt);
   const known = typed || (toolNames.has(label.toLowerCase()) ? '' : label);
   return known ? commandWords(known.replace(/^`([^]*)`$/, '$1')) : said(acts.run, 'a command');
 }
@@ -197,6 +197,8 @@ function filed(call, title, input, fields, printed) {
   const paths = call.paths?.length ? call.paths : [fields?.path, fields?.file_path, fields?.filePath].filter(path => typeof path === 'string');
   const typed = fields ? '' : input;
   if (act === acts.search) {
+    const label = searchers.has(title.split(' ')[0].toLowerCase()) || title === input ? null : labelWords(oneLine(title.replaceAll('`', '')));
+    if (label) return label;
     const pattern = fields?.pattern ?? fields?.query ?? (typed && !paths.includes(typed) && !typed.startsWith('/') ? typed : toolNames.has(title.toLowerCase()) ? '' : title);
     if (searchers.has(String(pattern).split(' ')[0])) return commandWords(pattern);
     return pattern ? said(act, pattern) : said(acts.lookIn, files(paths.length || !typed ? paths : [typed]) || 'the code');
@@ -222,6 +224,7 @@ function other(title, input, fields) {
   const tool = connected.exec(title);
   if (tool) return said(forms(`use ${appName(tool[1])}`, `Used ${appName(tool[1])}`, `Using ${appName(tool[1])}`), withField(sentenceCase(readable(tool[2])), fields));
   if (title && !toolNames.has(title.toLowerCase())) return labelWords(oneLine(title)) ?? said(null, title);
+  if (!title && input && !fields) return said(null, input);
   return said(acts.use, title ? withField(title, fields) : 'a tool');
 }
 

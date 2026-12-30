@@ -10,13 +10,21 @@ const namedInGroup = 2;
 const quietActivities = Object.freeze(['orient', 'explore']);
 const toMs = value => { const at = typeof value === 'number' ? value : Date.parse(value ?? ''); return Number.isFinite(at) ? at : null; };
 
+const fileKinds = new Set(['read', 'edit', 'delete', 'move']);
+
+function unsaidInput(item, words) {
+  const input = String(item.input ?? '').trim();
+  const known = fileKinds.has(item.toolKind) || /^(?:\{\s*\})?$/.test(input) || words.what.includes(input) || (item.paths ?? []).includes(input);
+  return known ? '' : input;
+}
+
 function callRow(item, working) {
   const output = item.outputs.join('\n').replace(/\s+$/, '');
   const { activity } = activityOf({ kind: item.toolKind || 'other', input: item.input ?? '', title: item.title ?? '', paths: item.paths ?? [] });
   const tests = activity === 'verify' ? testResult(output) : null;
   const words = actionWords({ ...item, output });
   return {
-    type: 'call', key: item.key, ...toolHeading(item), words, paths: item.paths ?? [], output, activity, tests, clipped: item.clipped === true,
+    type: 'call', key: item.key, words, command: toolHeading(item).command || unsaidInput(item, words), paths: item.paths ?? [], output, activity, tests, clipped: item.clipped === true,
     lines: activity === 'change' ? changedLines(output) : null,
     trouble: item.status === 'failed' || tests === 'failed', change: activity === 'change' || activity === 'ship',
     running: working && (item.status === 'in_progress' || item.status === 'pending' || (!item.status && !output)),

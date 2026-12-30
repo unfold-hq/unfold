@@ -37,6 +37,9 @@ test('a tool of a connected app names the app, the tool and what it was given', 
 
 test("the agent's own label leads, and one that claims a result stays its own words", () => {
   assert.equal(shell('php x.php', { title: 'Compare both totals' }), 'Compared | both totals');
+  assert.equal(says({ toolKind: 'search', title: 'List test classes', input: 'grep -nE "^class " app.py' }), 'Listed | test classes');
+  assert.equal(shell('C-c', { title: 'Interrupt stuck process' }), 'Interrupted | stuck process');
+  assert.equal(shell('C-c'), 'Interrupted a command');
   assert.equal(shell('php x.php', { title: 'Verify the fix works' }), 'Verify the fix works');
   assert.equal(actionWords({ toolKind: 'execute', title: 'Fix the rounding', input: 'php x.php' }).did, '');
 });
@@ -48,6 +51,7 @@ test('a failed call was tried, but a command that ran and failed did run', () =>
 
 test('a call without a name or input still says something true', () => {
   assert.equal(says({}), 'Used | a tool');
+  assert.equal(says({ input: 'go test ./...' }), 'go test ./...');
   assert.equal(says({ toolKind: 'execute' }), 'Ran | a command');
   assert.equal(says({ toolKind: 'read', title: 'read', input: '{}' }), 'Read | a file');
   assert.equal(says({ toolKind: 'fetch', title: 'webfetch', input: '{}' }), 'Opened | a web page');
