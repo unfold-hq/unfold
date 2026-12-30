@@ -50,11 +50,13 @@ export async function ploegWithOwnWork(t: TestContext, { older = false } = {}) {
   let started = 900;
   const nextId = () => String(started++);
   function start(by: string, body: Json) {
-    const id = body.workItemId ?? nextId(), source = body.task ? { provider: 'vikunja', externalId: body.task.externalId } : {};
-    if (!body.workItemId) details[id] = { ...structuredClone(details['108']), shifts: [], runs: [], checkpoints: [], events: [], item: { ...structuredClone(details['108'].item), ...source, latestShift: null, target, id, title: body.title ?? 'Round half up', team: body.team, state: 'needs_human' } };
+    const source = body.task ? { provider: 'vikunja', externalId: body.task.externalId } : {};
+    const known = body.workItemId ?? Object.keys(details).find(key => body.task && details[key].item.provider === 'vikunja' && details[key].item.externalId === body.task.externalId), id = known ?? nextId();
+    if (known && details[id].item.ownWork && !details[id].item.ownWork.handedOverAt && details[id].item.state !== 'withdrawn') return answer(id);
+    if (!known) details[id] = { ...structuredClone(details['108']), shifts: [], runs: [], checkpoints: [], events: [], item: { ...structuredClone(details['108'].item), ...source, latestShift: null, target, id, title: body.title ?? 'Round half up', team: body.team, state: 'needs_human' } };
     details[id].item.state = 'needs_human';
     keep(id, by, { ...(body.branch ? { branch: body.branch } : {}), reviewWhenOpened: body.reviewWhenOpened === true });
-    return answer(id, !body.workItemId);
+    return answer(id, !known);
   }
   function command(id: string, step: string, body: Json) {
     const { item } = details[id];
