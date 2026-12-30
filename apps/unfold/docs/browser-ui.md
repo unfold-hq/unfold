@@ -174,7 +174,7 @@ The Work Item page, `#work/<id>`, reads from top to bottom:
 14. **Activity.** The Work Item's audit events in plain words ("Opened pull request #7"), eight shown, and the raw events as JSON on demand.
 15. **Execution details**: Ploeg's own records: ids, tracker key, revision, priority, repository, branch, attempts, next eligible time, Lease, Shift (the attempt) and close reason, checkpoints and times.
 
-**Value stream**, **Who did what**, **Activity** and **Execution details** are folded: a row with the title and one line on what is inside (`foldCard` in [`core/ui.js`](../public/core/ui.js)). A link to a Run or to the history opens its row. What a person opens, **All figures** included, stays open on every Work Item in that browser until they close it (preference `openSections`).
+**Value stream**, **Who did what**, **Activity** and **Execution details** are folded: a row with the title and one line on what is inside (`foldCard` in [`components/card.js`](../public/components/card.js)). A link to a Run or to the history opens its row. What a person opens, **All figures** included, stays open on every Work Item in that browser until they close it (preference `openSections`).
 
 On phones the primary button also sits in a sticky bar above the bottom bar, hidden while the status panel's own button is on screen.
 
@@ -394,7 +394,7 @@ Navigation ([`navigation.js`](../public/core/navigation.js)) gives views `render
 | --- | --- | --- |
 | A screen | Create `views/<name>.js` with `id`, `match` and either `enter` or `render` (plus `load` when it is a page), and add it to `views/index.js`. Add a sidebar item in `shell.js` only for a top-level destination | `test/view-registry.test.mjs`: unique ids, one view per path |
 | A stylesheet for it | Each screen has its own file in `styles/`, imported into the `views` layer by `styles.css`; the Settings pages share `settings.css`, and Proposed, Runs, Activity and Insights also share `feeds.css`. A new file needs its own `@import … layer(views)` line | The browser check fails on a 404 or a CSP error |
-| An action or form | Put `data-action="x"` or `data-form="x"` in the view's markup, or pass `action: 'x'` to a `ui.js` builder, and add `actions.x` or `forms.x` to the same view | `test/view-registry.test.mjs`: every name has exactly one handler, and every handler has markup (a literal attribute, or `action: 'x'` in a builder call) |
+| An action or form | Put `data-action="x"` or `data-form="x"` in the view's markup, or pass `action: 'x'` to a component, and add `actions.x` or `forms.x` to the same view | `test/view-registry.test.mjs`: every name has exactly one handler, and every handler has markup (a literal attribute, or `action: 'x'` in a builder call) |
 | A field listener | Add a selector key to `inputs` or `changes` | `createRegistry` throws on a duplicate selector |
 | A shortcut | Add a row to `shortcuts` in [`keys.js`](../public/core/keys.js) so the `?` help lists it, mark a character-only key `single: true`, and gate its binding with `singleKeyAllowed(event)`. A row with `keys: ['g', '<letter>']` and a `route` becomes a `g` chord by itself. The other global keys (`?`, `/`, Ctrl or ⌘ K) live in `createGlobalKeys` | `test/keys.test.mjs` |
 | A live refresh | `live.register('<view id>', { interval, refresh })` with the view's own id. `refresh` throws on failure so the scheduler backs off, and resolves to `false` when it read nothing without failing (a superseded request, a page already left), which neither backs off nor claims an update. The view calls `live.touch('<view id>')` after every successful load | `test/live.test.mjs` |
@@ -436,7 +436,7 @@ Rules for handlers:
 | [`first-steps.js`](../public/core/first-steps.js) | What is still to connect before agents can work, and the message for whoever has to do it | Help and Practice share it; the step itself comes from [`project-links.js`](../public/core/project-links.js) |
 | [`help-offer.js`](../public/core/help-offer.js) | When Help may offer itself, and what this browser remembers about that | See [Help](#help) |
 | [`guides.js`](../public/core/guides.js) | The words and targets of every question Help answers, who sees which, and the markup of the panel that walks along | See [Help](#help). Text is plain with `**bold**` for the names of buttons and pages |
-| [`ui.js`](../public/core/ui.js) | Pure string builders: buttons, badges, chips, cards, sections, page header, empty states, skeletons, callouts, meters, stats, tabs, segmented controls, tables, list rows, `<time>` | Prefer a builder to hand-written markup. Text parameters are escaped; parameters named `body`, `actions`, `meta`, `lead`, `trail` and `empty`, table cells and `dl` values are HTML slots the caller escapes. `stateBadge(key)` reads `states.js`, so pass a kind prefix (`session:completed`) for anything but a Work Item state. `meter` draws unknown spend hatched with "Not reported" and demo spend as "Demo · no model calls" |
+| [`components/index.js`](../public/components/index.js) | The shared components: pure functions that return HTML. [Design system](design-system.md) says which to use for what. `core/ui.js` passes the same exports on for older imports | Never write by hand what a component draws. Text parameters are escaped; parameters that end in `Html` and those described as HTML, such as `body`, `actions`, `meta`, table cells and `dl` values, are slots the caller escapes. `stateBadge(key)` reads `states.js`, so pass a kind prefix (`session:completed`) for anything but a Work Item state. `meter`, `barList` and `shareBar` show an amount that is not known as "Not reported" and never as zero |
 | [`icons.js`](../public/core/icons.js) | The in-house 24-unit stroke icon set and `icon(name)` | Own path data only; no third-party icon set |
 | [`markdown.js`](../public/core/markdown.js) | The escape-first Markdown renderer for briefs, findings and task descriptions: paragraphs (consecutive lines join with a line break), headings, bullet, numbered and task lists, quotes, GFM pipe tables with column alignment, code, emphasis, strikethrough and links | Render `descriptionMarkdown` from the server with it and wrap the result in `.prose`. It escapes first, links only what `safeUrl` accepts, with `rel="noopener noreferrer"`, and draws no images |
 | [`dom.js`](../public/core/dom.js) | `escape`, `safeUrl`, `renderHtml`, `updateHtml`, the toast and the live region | Escape every string from a user, tracker, agent or server before it enters markup. Draw a part that changes every second or two with `updateHtml`: a button that stays the same keeps its place, the focus and a press |
@@ -454,7 +454,7 @@ Rules for handlers:
 | --- | --- | --- |
 | `tokens` | `styles/tokens.css` | Custom properties only |
 | `base` | `styles/base.css` | Element defaults, focus, forms, text utilities, reduced motion, forced colours and print |
-| `components` | `styles/components.css` | The classes `ui.js` emits; the [living style guide](#living-style-guide) lists them all |
+| `components` | `components/<name>.css` | One file for each shared component, in the order `styles.css` lists them, and `styles/controls.css` |
 | `shell` | `styles/shell.css` | Sidebar, top bar, status strip, drawer, bottom bar, page header, Settings sub-navigation, skip link, toast, boot screen, and the print layout that leaves the chrome out |
 | `views` | `styles/<view>.css` | One file per screen, and `feeds.css` for what Proposed, Runs, Activity and Insights share |
 
@@ -493,7 +493,7 @@ The tones mean: `live` running, `attention` needs you, `review` ready for review
 * **Live regions.** `#announcement` is polite. Announce a change once; never announce streamed tokens or every refresh.
 * **Labels are never cut off.** A label Unfold writes itself, such as a stage, a status, a figure, a failure reason or a time, wraps or is reworded shorter; it is never clipped with an ellipsis or `overflow: hidden`, because the clipped part is usually the fact the reader came for ("1 lost to in…"). A column too narrow for its label grows, or the layout stacks. Only unbounded text a person or tracker wrote, such as a title, a branch or a path, may be clipped, and then its full text stays in the element's `title` and its accessible name.
 * **Layout.** No horizontal scroll at 390 px, and at 360 px on Take on. Targets are at least 24 px, and larger on touch; Take on's row actions and the bottom bar are at least 44 px.
-* **Money.** Format amounts with `format.js` and draw them with the `ui.js` meters and stats: unknown spend then reads "Not reported" and demo spend "Demo · no model calls", and neither is drawn or written as zero.
+* **Money.** Format amounts with `format.js` and draw them with `meter` and `stat`: unknown spend then reads "Not reported" and demo spend "Demo · no model calls", and neither is drawn or written as zero.
 
 ## Content Security Policy
 
@@ -508,7 +508,7 @@ The browser check fails on any uncaught page error and on any console error, and
 
 ## Living style guide
 
-`#design` renders every token and component from `ui.js` in the current theme: colour, type, space and shape, icons, buttons, status, surfaces, feedback, meters and stats, navigation, data, lists, overlays, progress, forms, text and a class reference. Its own controls preview light, dark and compact density without changing your preferences; leaving the page restores the saved theme and density. Check a new component there in both themes before it ships.
+`#design` renders every token and the components in the current theme: colour, type, space and shape, icons, buttons, status, surfaces, feedback, meters and stats, navigation, data, lists, overlays, progress, forms, text and a class reference. Its own controls preview light, dark and compact density without changing your preferences; leaving the page restores the saved theme and density. Check a new component there in both themes before it ships.
 
 ### Collisions
 
