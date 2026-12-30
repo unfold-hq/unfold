@@ -1,4 +1,5 @@
-const LONGEST_KEPT = 26;
+/** The letters that fit a screen of 320 pixels beside the hang of `.code-line`. */
+const LONGEST_KEPT = 21;
 
 function visibleLength(word: string): number {
   return word.replace(/&[^;]+;/g, '.').length;
