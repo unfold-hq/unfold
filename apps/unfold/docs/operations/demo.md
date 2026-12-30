@@ -3,7 +3,7 @@ type: tutorial
 audience: [owner, operator, contributor]
 owner: unfold
 last_verified: 2026-12-30
-verified_by: "On 2026-12-30 the walkthrough was written again without the sessions Unfold ran itself (ADR 0118) and clicked through in Chromium on a checkout; read refuseDemoCredentials in src/config.ts, scripts/record-replay.ts and public/replay/routes.js. On 2026-12-27 the docker command was run with 0.4.0-rc.337."
+verified_by: "On 2026-12-30 the walkthrough was written again without the sessions Unfold ran itself (ADR 0118) and clicked through in Chromium on a checkout; read refuseDemoCredentials in src/config.ts, scripts/record-replay.ts and public/replay/routes.js. The docker command was run that day with 0.4.0-rc.436 and eleven screens opened in Chromium without an error."
 ---
 
 # A ten-minute coworker walkthrough
@@ -15,7 +15,7 @@ Purpose: show a coworker how people start, follow and review the work of agents 
 With Docker, start the released image, which needs no clone:
 
 ```sh
-docker run --rm -p 127.0.0.1:4080:4080 -e UNFOLD_MODE=demo ghcr.io/unfold-hq/unfold:0.4.0-rc.337
+docker run --rm -p 127.0.0.1:4080:4080 -e UNFOLD_MODE=demo ghcr.io/unfold-hq/unfold:0.4.0-rc.436
 ```
 
 Stopping that container discards what you did in it. From a clone, use Node 26. From the Unfold root, run `mise run demo`; from `apps/unfold`, run:

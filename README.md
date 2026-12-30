@@ -13,7 +13,7 @@ Unfold is experimental and has no 1.0 yet. You run it on your own Kubernetes clu
 [Watch the recorded demo](https://unfoldhq.dev/demo/) in your browser, or run it yourself. You need Docker and nothing else:
 
 ```sh
-docker run --rm -p 127.0.0.1:4080:4080 -e UNFOLD_MODE=demo ghcr.io/unfold-hq/unfold:0.4.0-rc.337
+docker run --rm -p 127.0.0.1:4080:4080 -e UNFOLD_MODE=demo ghcr.io/unfold-hq/unfold:0.4.0-rc.436
 ```
 
 1. Open <http://127.0.0.1:4080>. **Now** lists what waits for you.
