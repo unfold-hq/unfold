@@ -152,6 +152,7 @@ MCP: unfold_get_work passes `closeReason` through on each Shift; unfold_now and 
 | `withdrawn_session_ended` | An operator closed it after its Unfold session ended | — | same |  |
 | `already_prepared` | The repository was already prepared before any Run started | — | same |  |
 | `another_version_merged` | Another version of this task was merged | — | same |  |
+| `another_version_chosen` | Another version of this task was chosen | — | same |  |
 | `operator_adopted` | An Unfold session took it over | — | same |  |
 | `operator_admission_expired` | The Unfold session never started | — | same |  |
 | `operator_completed` | The Unfold session completed it | — | same |  |
@@ -322,6 +323,7 @@ MCP: not exposed; unfold_get_work quotes the reason of the latest `work_item.<st
 | `work_item.own_review_requested` | [Work Item](glossary.md#work-item) | Asked Ploeg to read their own pull request | not exposed |  |
 | `work_item.own_work_handed_over` | [Work Item](glossary.md#work-item) | Handed their own work to the agents | not exposed |  |
 | `work_item.version_superseded` | [Work Item](glossary.md#work-item) | Its pull request was closed | not exposed |  |
+| `work_item.version_chosen` | [Work Item](glossary.md#work-item) | Chosen to go on with | not exposed |  |
 | `pull_request.mergeable` | [Forge Event](glossary.md#forge-event) | The merge conflict is resolved | not exposed |  |
 | `pull_request.conflicted` | [Forge Event](glossary.md#forge-event) | The pull request has a merge conflict | not exposed |  |
 | `pull_request.fit_tried` | [Work Item](glossary.md#work-item) | Merged on trial with the other open pull requests | not exposed |  |
