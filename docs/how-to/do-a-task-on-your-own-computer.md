@@ -59,6 +59,7 @@ node <plugin>/scripts/unfold-work.mjs watch
 | Orca does not have the repository yet | Add it in Orca as a project, then run the command again. |
 | Orca: its command line is not on this machine | Set `UNFOLD_ORCA_BIN` to it. On macOS it is inside the app and found by itself. |
 | The newest commits are not pushed | Push the branch from the workspace, then hand it in again. |
+| Orca has 2 clones of the repository | You have the repository twice in Orca, such as a forge and its mirror. Run the command in the clone whose origin is the forge Ploeg works with. |
 | The branch holds no new commit | Commit and push the work first. When no change was needed, let the agent say so in its report. |
 | Ploeg does not know which person this step waits for | Whoever installed Ploeg maps your tracker account to you. |
 | This step is not with you now | Your time ran out (seven days unless your installation changed it) or the work was stopped. What you pushed stays. Take it again when it waits for you. |

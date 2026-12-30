@@ -31,14 +31,17 @@ export function builderNames(builders, own = []) {
 }
 
 /**
- * What several harnesses on one task cost, in one sentence, with the amount where one attempt has a limit.
+ * What several harnesses on one task cost, in one sentence, with the amount where one attempt has a limit. `free` of them
+ * a person does with their own subscription, which Ploeg neither pays nor counts.
  * @param {number} count
  * @param {number | null} budgetUsd
  * @param {(usd: number) => string} money
+ * @param {number} [free]
  * @returns {string}
  */
-export function versionsCost(count, budgetUsd, money) {
-  const cost = budgetUsd === null ? `about ${count} times as much as one` : `at most ${count} × ${money(budgetUsd)} = ${money(count * budgetUsd)} for one attempt`;
+export function versionsCost(count, budgetUsd, money, free = 0) {
+  const paid = count - free, limit = budgetUsd === null ? '' : `at most ${paid > 1 ? `${paid} × ${money(budgetUsd)} = ` : ''}${money(paid * budgetUsd)} for one attempt`;
+  const cost = limit || (paid > 1 ? `about ${paid} times as much as one` : 'as much as one');
   return `${count} harnesses build this, each in a pull request of its own. That costs ${cost}.`;
 }
 

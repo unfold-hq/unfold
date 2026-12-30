@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { mine } from '../extensions/claude-code/scripts/unfold-pickup.mjs';
 import { agentTask, chosenApp, parsed, toStart } from '../extensions/claude-code/scripts/unfold-work.mjs';
-import { orcaCommand } from '../extensions/claude-code/scripts/work-apps.mjs';
+import { orcaCommand, workspaceName } from '../extensions/claude-code/scripts/work-apps.mjs';
 
 const plugin = fileURLToPath(new URL('../extensions/claude-code/', import.meta.url));
 const script = join(plugin, 'scripts/unfold-work.mjs');
@@ -96,7 +96,7 @@ async function lab(t: TestContext) {
   const env = { ...process.env, UNFOLD_URL: `http://127.0.0.1:${address.port}`, UNFOLD_TOKEN: token, CLAUDE_PLUGIN_DATA: join(dir, 'data') };
   const work = (args: string[], more: Record<string, string> = {}, cwd = clone) => run(process.execPath, [script, ...args], { cwd, env: { ...env, ...more } }).catch(error => error as { stdout: string; code?: number });
   const asked = async (name: string): Promise<string[][]> => (await readFile(join(dir, `${name}.log`), 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
-  return { dir, origin, clone, state, program, work, asked };
+  return { dir, origin, clone, state, program, work, asked, url: env.UNFOLD_URL };
 }
 
 const flag = (args: string[], name: string) => args[args.indexOf(name) + 1];
@@ -118,6 +118,7 @@ if (args[1] === 'create') {
   assert.match(started.stdout, /Started: your agent works on Work Item 184 in Orca, on branch agent\/vik-184 in .*unfold-184/);
   const create = (await asked('orca')).find(args => args[1] === 'create')!;
   assert.deepEqual([flag(create, '--repo'), flag(create, '--branch'), flag(create, '--base-branch'), flag(create, '--agent')], ['id:r1', 'agent/vik-184', 'origin/main', 'claude']);
+  assert.equal(flag(create, '--name'), '184-fix-the-rounding');
   assert.match(flag(create, '--prompt'), /^Do the work; don't stop\.\n\n## Hand it in\n[\s\S]*unfold-work\.mjs' hand-in 184\n/);
   assert.ok(!JSON.stringify(await asked('orca')).includes(token), 'the app never gets the token');
 
@@ -145,6 +146,39 @@ if (args[1] === 'create') {
   await writeFile(report, '{"outcome":"completed"}');
   assert.match((await work(['watch', '--once'], { UNFOLD_ORCA_BIN }, dir)).stdout, /Handed in: Work Item 184/, 'what an agent finished without handing in is handed in for it');
   assert.equal((await work(['watch', '--once'], { UNFOLD_ORCA_BIN }, dir)).stdout, '');
+});
+
+test('a workspace is named after its task, so that Work Item 1 of two Unfolds are two workspaces', () => {
+  assert.equal(workspaceName({ id: '1', title: 'Say what an order costs, in € (net)' }), '1-say-what-an-order-costs-in-net');
+  assert.equal(workspaceName({ id: '184', title: '注文' }), '184');
+  assert.equal(workspaceName({ id: '184', title: 'a'.repeat(200) }).length, 48);
+  assert.equal(workspaceName({ id: '184', title: `${'a'.repeat(43)} next` }), `184-${'a'.repeat(43)}`);
+});
+
+test('of a forge and its mirror Orca gets the clone the person stands in, and elsewhere nothing is taken', async t => {
+  const { dir, origin, clone, state, program, work, asked } = await lab(t);
+  const mirror = join(dir, 'mirror');
+  execFileSync('git', ['clone', '-q', origin, mirror], { stdio: 'ignore' });
+  const repos = [['mirror', mirror], ['forge', clone]].map(([id, path]) => ({ id, path, gitRemoteIdentity: { remoteUrl: `https://${id}.example.org/example/order-service.git` } }));
+  const UNFOLD_ORCA_BIN = await program('orca', `if (args[0] === 'status') answer({ result: { runtime: { reachable: true } } });
+else if (args[0] === 'repo') answer({ result: { repos: ${JSON.stringify(repos)} } });
+else if (args[1] === 'list') answer({ result: { worktrees: [] } });
+else answer({ result: { worktree: { path: ${JSON.stringify(clone)}, branch: 'refs/heads/agent/vik-184' } } });`);
+  const elsewhere = await work(['184'], { UNFOLD_ORCA_BIN }, dir);
+  assert.match(elsewhere.stdout, /Orca has 2 clones of example\/order-service: .*mirror, .*clone\. Run this in the one Ploeg works with\. Nothing was taken\./);
+  assert.deepEqual(state.calls, []);
+  git(clone, 'worktree', 'add', '-q', '-b', 'mine', join(dir, 'mine'));
+  assert.match((await work(['184'], { UNFOLD_ORCA_BIN }, join(dir, 'mine'))).stdout, /Started: your agent works on Work Item 184 in Orca/);
+  assert.equal(flag((await asked('orca')).find(args => args[1] === 'create')!, '--repo'), 'id:forge');
+});
+
+test('a step taken from one Unfold is not handed in for the Work Item with that number of another', async t => {
+  const { state, work, url } = await lab(t);
+  await work(['184', '--app', 'here']);
+  await work(['hand-in', '184'], { UNFOLD_URL: url.replace('127.0.0.1', 'localhost') });
+  assert.deepEqual(state.calls.at(-1), { path: '/hand-in', body: {} });
+  await work(['hand-in', '184']);
+  assert.deepEqual(state.calls.at(-1), { path: '/hand-in', body: { runId: '9001' } });
 });
 
 test('nothing is taken when the app does not have the repository, and a step whose agent did not start says how to go on', async t => {

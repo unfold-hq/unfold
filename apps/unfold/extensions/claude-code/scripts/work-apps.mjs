@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { isCloneOf } from './unfold-start.mjs';
 
@@ -20,6 +20,9 @@ export const taskLimit = 120_000;
 
 const git = async (path, ...args) => (await run('git', ['-C', path, ...args], { ...output, timeout: 60_000 })).stdout.trim();
 const originOf = path => git(path, 'remote', 'get-url', 'origin').catch(() => '');
+const real = path => { try { return realpathSync(path); } catch { return path; } };
+/** The checkout that `cwd` stands in and the clone it is a worktree of; empty outside git. */
+const standingIn = cwd => Promise.all([git(cwd, 'rev-parse', '--show-toplevel'), git(cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir').then(dirname)]).catch(() => []);
 const branchName = ref => String(ref ?? '').replace(/^refs\/heads\//, '');
 const fetched = (path, name) => git(path, 'fetch', '-q', 'origin', `+refs/heads/${name}:refs/remotes/origin/${name}`);
 const startOf = ({ branch, ref, branchExists }) => branchExists ? branch : branchName(ref);
@@ -40,8 +43,16 @@ export function orcaCommand(env = process.env, platform = process.platform, exis
   return ['/Applications', join(homedir(), 'Applications')].map(folder => join(folder, inside)).find(exists) ?? 'orca';
 }
 
-/** Orca (https://orca.dev), over its command line: each task becomes a workspace with its own worktree. */
-export function orca(command = orcaCommand(), agent = process.env.UNFOLD_WORK_AGENT || 'claude') {
+/** The name of a task's workspace. Orca adds a number to the name and to the branch when another workspace has that name, so the title is in it. */
+export function workspaceName({ id, title }) {
+  return [id, ...String(title).toLowerCase().normalize('NFKD').replace(/[^a-z0-9\s-]/g, '').split(/[\s-]+/).filter(Boolean)].join('-').slice(0, 48).replace(/-+$/, '');
+}
+
+/**
+ * Orca (https://orca.dev), over its command line: each task becomes a workspace with its own worktree. Of several clones
+ * with the same owner and name, such as a forge and its mirror, it takes the one the person stands in and else asks.
+ */
+export function orca(command = orcaCommand(), agent = process.env.UNFOLD_WORK_AGENT || 'claude', cwd = process.cwd()) {
   const call = async (...args) => {
     try { return JSON.parse((await run(command, [...args, '--json'], { ...output, timeout: 180_000 })).stdout).result; }
     catch (error) { throw new Error(`Orca: ${error?.code === 'ENOENT' ? 'its command line is not on this machine' : refusalOf(error)}.`.replace(/\.\.$/, '.')); }
@@ -52,7 +63,10 @@ export function orca(command = orcaCommand(), agent = process.env.UNFOLD_WORK_AG
       const status = await call('status');
       if (!status?.runtime?.reachable) await call('open');
       const { repos = [] } = await call('repo', 'list');
-      const found = repos.find(repo => isCloneOf(repo.gitRemoteIdentity?.remoteUrl, repository));
+      const clones = repos.filter(repo => isCloneOf(repo.gitRemoteIdentity?.remoteUrl, repository));
+      const mine = clones.length > 1 ? (await standingIn(cwd)).map(real) : [];
+      const found = clones.length > 1 ? clones.find(({ path }) => mine.includes(real(path))) : clones[0];
+      if (!found && clones.length) throw new Error(`Orca has ${clones.length} clones of ${repository}: ${clones.map(({ path }) => path).join(', ')}. Run this in the one Ploeg works with. Nothing was taken.`);
       return found ? { path: found.path, id: found.id } : null;
     },
     async start({ path, id }, task) {
@@ -65,7 +79,7 @@ export function orca(command = orcaCommand(), agent = process.env.UNFOLD_WORK_AG
         await call('agent', 'launch', '--agent', agent, '--worktree', `path:${standing.path}`, '--prompt', task.prompt, '--focus');
         return { path: standing.path, branch: task.branch };
       }
-      const { worktree } = await call('worktree', 'create', '--repo', `id:${id}`, '--name', `unfold-${task.id}`, '--branch', task.branch, '--base-branch', `origin/${start}`, '--no-parent', '--activate', '--agent', agent, '--prompt', task.prompt);
+      const { worktree } = await call('worktree', 'create', '--repo', `id:${id}`, '--name', workspaceName(task), '--branch', task.branch, '--base-branch', `origin/${start}`, '--no-parent', '--activate', '--agent', agent, '--prompt', task.prompt);
       return { path: worktree.path, branch: branchName(worktree.branch) };
     },
   };

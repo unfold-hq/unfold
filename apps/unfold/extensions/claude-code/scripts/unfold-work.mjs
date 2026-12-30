@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -56,8 +57,11 @@ export function chosenApp(named, env = process.env) {
   return wanted;
 }
 
+/** Where this machine keeps what it took from one Unfold: another Unfold has a Work Item with the same number. */
+const keptFor = url => join(dataDir(), 'own-work', createHash('sha256').update(url).digest('hex').slice(0, 16));
+
 /** The steps this machine took, one file each, so that a later command finds the checkout again. No token is in them. */
-export function takenWork(dir = join(dataDir(), 'own-work')) {
+export function takenWork(dir) {
   const file = id => join(dir, `${id}.json`);
   const read = id => { try { return JSON.parse(readFileSync(file(id), 'utf8')); } catch { return null; } };
   return {
@@ -191,9 +195,8 @@ export async function watchOnce({ api, app, url, kept, tried, apps = workApps })
   return said;
 }
 
-async function watch({ url, app, once, kept }) {
+async function watch({ url, app, once, kept, tried }) {
   const seconds = Math.max(15, Number(process.env.UNFOLD_WORK_SECONDS) || 60);
-  const tried = triedRuns(join(dataDir(), 'own-work-runs.json'));
   const told = new Map();
   if (!once) say(`Waiting for steps you chose to do on your own computer. They start in ${workApps[app]().name}. Stop with Ctrl+C.`);
   for (;;) {
@@ -209,8 +212,8 @@ async function main() {
   const { step, id, app: named, report, toAgent, once } = parsed(process.argv.slice(2));
   const url = unfoldAddress(process.env.UNFOLD_URL);
   if (!url) throw new WorkError('Set UNFOLD_URL first: your organisation sets it in Claude Code’s managed settings, or add it to the env block of ~/.claude/settings.json.', 'usage', 2);
-  const kept = takenWork();
-  if (step === 'watch') return watch({ url, app: chosenApp(named), once, kept });
+  const kept = takenWork(join(keptFor(url), 'steps'));
+  if (step === 'watch') return watch({ url, app: chosenApp(named), once, kept, tried: triedRuns(join(keptFor(url), 'runs.json')) });
   const api = unfoldApi(url, await signedIn(url));
   if (step === 'hand-in') { say(handedIn(id, await handIn({ id, report, api, kept }))); return 0; }
   if (step === 'give-back') {

@@ -254,7 +254,7 @@ async function start(form) {
   nextDraft();
   form.closest('dialog')?.close();
   if (draft.prepared) globalThis.dispatchEvent?.(new Event(preparedStartsChanged));
-  const notice = startedNotice({ id: workItem.id, team: workItem.team, versions, ...files });
+  const notice = startedNotice({ id: workItem.id, team: workItem.team, yours: body.agent === ownComputer, versions, ...files });
   location.hash = `work/${workItem.id}`;
   notify(`${notice.text}${unlinked}`, notice.problem || Boolean(unlinked));
 }

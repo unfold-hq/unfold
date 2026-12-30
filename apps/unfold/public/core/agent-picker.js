@@ -36,7 +36,7 @@ const yourTurn = 'The step that changes code waits for you: you do it with your 
 
 function hintOf({ agents, builders, budgetUsd, hint, scope }) {
   const full = several(agents) && builders.length === agents.most && agents.most <= agents.choices.length ? `At most ${agents.most} harnesses can build one task.` : '';
-  if (builders.length > 1) return [builders.includes(ownComputer) ? oneIsYours : '', versionsCost(builders.length, budgetUsd, money), scope, 'You merge the one you want, and Ploeg closes the others.', keeps(agents, builders), full].filter(Boolean).join(' ');
+  if (builders.length > 1) return [builders.includes(ownComputer) ? oneIsYours : '', versionsCost(builders.length, budgetUsd, money, builders.includes(ownComputer) ? 1 : 0), scope, 'You merge the one you want, and Ploeg closes the others.', keeps(agents, builders), full].filter(Boolean).join(' ');
   const own = builders.includes(ownComputer);
   return [own ? yourTurn : '', keeps(agents, builders) || (own ? '' : hint), several(agents) ? 'Tick more than one to compare them: each builds the whole task.' : ''].filter(Boolean).join(' ');
 }
