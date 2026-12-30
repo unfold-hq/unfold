@@ -1643,6 +1643,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             const optional = (name: string) => url.searchParams.get(name) || undefined;
             if (path === '/api/ploeg') return json(res, 200, sanitize(await ploeg.overview(user, url.searchParams.get('team') ?? undefined, fresh)));
             if (path === '/api/ploeg/teams') return json(res, 200, sanitize(teamChoices(await ploeg.teams(user, fresh))));
+            if (path === '/api/ploeg/agents') return json(res, 200, sanitize(await ploeg.agents(user, url.searchParams.get('window') ?? '7d', optional('team'), fresh)));
             if (path === '/api/ploeg/summary') return json(res, 200, sanitize(await ploeg.summary(user, url.searchParams.get('window') ?? '24h', fresh)));
             if (path === '/api/ploeg/economics') {
               const window = url.searchParams.get('window') ?? '7d';
@@ -1714,6 +1715,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             if (runLogs) return json(res, 200, sanitize(await ploeg.runLogs(user, runLogs[1], runLogs[2], optional('after'), fresh)));
             const runTranscript = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/transcript$/.exec(path);
             if (runTranscript) return json(res, 200, sanitize(await ploeg.runTranscript(user, runTranscript[1], runTranscript[2], optional('after'), fresh)));
+            const runSteps = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/steps$/.exec(path);
+            if (runSteps) return json(res, 200, sanitize(await ploeg.runSteps(user, runSteps[1], runSteps[2], optional('show'), optional('limit'), fresh)));
             if (context) {
               const listed = await ploeg.listContext(user, context[1], fresh);
               return json(res, 200, sanitize({ ...listed, context: listed.context.map(item => ({ ...namedContext(item), ...(reports.attachedPicture(item) ? { picture: true } : {}) })) }));
