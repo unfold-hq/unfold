@@ -86,8 +86,8 @@ model {
         }
       }
 
-      store-link = step 'Keep the token encrypted' {
-        description 'It is stored with the key of the installation and never shown again.'
+      store-link = step 'Fetch a token and keep it encrypted' {
+        description 'Unfold gets the token from the forge or tracker, stores it with the key of the installation and never shows it again.'
         metadata {
           certainty 'implemented'
           source 'unfold:apps/unfold/src/links.ts#complete'
@@ -99,7 +99,7 @@ model {
         metadata {
           certainty 'observed'
           source 'unfold:apps/unfold/src/links.ts#revoke'
-          test 'unfold:apps/unfold/test/links.test.ts#"an expiring link is refreshed before the clone and revocation forgets and revokes both tokens"'
+          test 'unfold:apps/unfold/test/links.test.ts#"an expiring link is refreshed before it is used and revocation forgets and revokes both tokens"'
         }
       }
     }
@@ -165,6 +165,7 @@ model {
   developer -[does]-> access.accounts.link-account
   access.accounts.link-account -[uses]-> forge
   product.unfold -[does]-> access.accounts.store-link
+  access.accounts.store-link -[uses]-> forge
   developer -[does]-> access.accounts.unlink
   access.accounts.unlink -[uses]-> product.unfold
   administrator -[does]-> access.leave.turn-off
@@ -214,7 +215,7 @@ views {
     developer -> forge 'Link your forge or tracker' {
       notes '[[access.accounts.link-account]]'
     }
-    product.unfold -> product.unfold 'Keep the token encrypted' {
+    product.unfold -> forge 'Fetch a token and keep it encrypted' {
       notes '[[access.accounts.store-link]]'
     }
     developer -> product.unfold 'Unlink it' {

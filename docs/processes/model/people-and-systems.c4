@@ -57,10 +57,6 @@ model {
         description 'Every call to Ploeg goes through here.'
         metadata { source 'unfold:apps/unfold/src/ploeg.ts' }
       }
-      sessions = component 'Sessions' {
-        description 'Runs a workspace for one person.'
-        metadata { source 'unfold:apps/unfold/src/engine.ts' }
-      }
       jobs = component 'Background jobs' {
         description 'Sends notices, webhooks, billing lines and audit records.'
         metadata { source 'unfold:apps/unfold/src/jobs/worker.ts' }
@@ -69,10 +65,6 @@ model {
     unfold-store = database 'Unfold store' {
       description 'SQLite on a disk of its own.'
       metadata { source 'unfold:apps/unfold/src/store.ts#DatabaseSync' }
-    }
-    workspace = application 'Workspace' {
-      description 'A pod or container for one Session.'
-      metadata { source 'unfold:apps/unfold/ops/helm/unfold/templates/workspace-rbac.yaml#RoleBinding' }
     }
     editor = application 'VS Code extension' {
       description 'Shows work and opens branches in the editor.'

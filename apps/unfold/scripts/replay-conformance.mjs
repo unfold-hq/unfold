@@ -11,7 +11,7 @@ const unfold = fileURLToPath(new URL('../', import.meta.url));
 const builder = resolve(unfold, '../site/scripts/build-demo.mjs');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
 const screenshots = process.env.REPLAY_SCREENSHOTS ? resolve(process.env.REPLAY_SCREENSHOTS) : undefined;
-const views = ['now', 'sessions', 'tasks', 'projects', 'projects/new', 'work', 'work/105', 'work/124', 'work/119', 'proposed', 'runs', 'activity', 'insights', 'settings/preferences', 'settings/environment', 'settings/connections', 'settings/claude-code'];
+const views = ['now', 'tasks', 'projects', 'projects/new', 'work', 'work/105', 'work/124', 'work/119', 'proposed', 'runs', 'activity', 'insights', 'settings/preferences', 'settings/environment', 'settings/connections', 'settings/claude-code'];
 
 const root = await mkdtemp(join(tmpdir(), 'unfold-replay-site-'));
 const site = join(root, 'site');
@@ -63,25 +63,12 @@ try {
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(400);
   }
-  await page.goto(`${origin}/demo/#sessions`);
-  await page.getByRole('button', { name: 'Run the demonstration' }).first().click();
-  await page.waitForURL(/#session\//);
-  await page.getByText('DEMO: this deterministic runtime uses no model').first().waitFor();
-  if (screenshots) { await mkdir(screenshots, { recursive: true }); await page.screenshot({ path: join(screenshots, 'replay-light-running.png') }); }
-  await page.locator('[data-action="review"][data-decision="accepted"]:visible').first().waitFor({ timeout: 60000 });
-  if (screenshots) await page.screenshot({ path: join(screenshots, 'replay-light-completed.png'), fullPage: true });
-  await page.locator('[data-action="review"][data-decision="accepted"]:visible').first().click();
-  await page.locator('#confirm-dialog [type="submit"]').click();
-  await page.locator('#toast').getByText('Accepted. Your decision is recorded in the session.').waitFor();
-  await page.reload();
-  await page.getByText('Accepted', { exact: false }).first().waitFor();
-  await page.goto(`${origin}/demo/#sessions`);
-  await page.getByRole('button', { name: 'Run the demonstration' }).first().click();
+  await page.goto(`${origin}/demo/#proposed`);
+  await page.getByRole('button', { name: 'Approve' }).first().click();
+  await page.locator('#confirm-dialog [value="confirm"]').click();
   await page.locator('#toast').getByText('This hosted replay is recorded. Run mise run demo to try this.').waitFor();
   const desktop = await report(page);
-  await page.locator('[data-replay-restart]').click();
-  await page.waitForURL(/#sessions/);
-  await page.getByRole('button', { name: 'Run the demonstration' }).first().waitFor();
+  if (screenshots) { await mkdir(screenshots, { recursive: true }); await page.screenshot({ path: join(screenshots, 'replay-light-refused.png') }); }
 
   const dark = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: 'dark' });
   const darkPage = await dark.newPage();
@@ -98,11 +85,9 @@ try {
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const phonePage = await phone.newPage();
   watch(phonePage, 'phone');
-  await phonePage.goto(`${origin}/demo/#sessions`);
-  await phonePage.getByRole('button', { name: 'Run the demonstration' }).first().click();
-  await phonePage.waitForURL(/#session\//);
-  await phonePage.waitForTimeout(6000);
-  if (screenshots) await phonePage.screenshot({ path: join(screenshots, 'replay-phone-session.png') });
+  await phonePage.goto(`${origin}/demo/#work/119`);
+  await phonePage.waitForLoadState('networkidle');
+  if (screenshots) await phonePage.screenshot({ path: join(screenshots, 'replay-phone-work-item.png') });
   assert.equal(await phonePage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'the replay scrolls sideways at phone width');
   const phoneReport = await report(phonePage);
 
@@ -111,9 +96,10 @@ try {
     for (const violation of result.csp) failures.push(`[${label}] CSP violation ${violation}`);
   }
   for (const hit of apiHits) failures.push(`request reached the network: ${hit}`);
-  assert.deepEqual(desktop.refused, ['POST /api/sessions'], 'only the second demonstration is refused in the scripted flow');
+  const refusedChanges = desktop.refused.filter(key => !key.startsWith('GET '));
+  assert.deepEqual(refusedChanges, ['POST /api/ploeg/work-items/106/approve'], 'only the approval is refused in the scripted flow');
   assert.deepEqual(failures, [], 'the replay must answer every request without errors or CSP violations');
-  process.stdout.write(`PASS: Chromium ${browser.version()} replayed Unfold's recorded demo at /demo/ across ${views.length} views, the session timeline and its review; zero unmatched requests, page errors or CSP violations, and no /api/ request reached the network.\n`);
+  process.stdout.write(`PASS: Chromium ${browser.version()} replayed Unfold's recorded demo at /demo/ across ${views.length} views and refused the one change it was asked for; zero unmatched requests, page errors or CSP violations, and no /api/ request reached the network.\n`);
 } finally {
   await browser?.close();
   await new Promise(done => server.close(done));

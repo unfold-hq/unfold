@@ -23,13 +23,13 @@ model {
 
       run-demo = step 'Run the demo yourself' {
         description '''
-          One Docker command starts Unfold with a small example shop. Git and the tests are real, the agent is a script.
+          One Docker command starts Unfold with a small example shop. The work is made up, and no agent runs.
 
           **Watch out:** The demo refuses to start with a real key, because everyone who opens it is an administrator.
         '''
         metadata {
           certainty 'observed'
-          source 'unfold:apps/unfold/src/runtime/demo.ts#DemoRuntime'
+          source 'unfold:apps/unfold/src/ploeg-demo.ts#ploegDemo'
           test 'unfold:apps/unfold/test/demo-refuses-credentials.test.ts#"demo mode refuses the LiteLLM master key in the environment"'
         }
       }

@@ -95,11 +95,11 @@ model {
     see-costs = part 'See and export the costs' {
 
       my-usage = step 'See your own use' {
-        description "It adds up Sessions, questions, chats and the developer's own Claude Code."
+        description "It adds up questions, chats and the developer's own Claude Code."
         metadata {
           certainty 'observed'
           source 'unfold:apps/unfold/src/my-usage.ts#read'
-          test 'unfold:apps/unfold/test/my-usage.test.ts#"Your usage answers only the signed-in person’s own Asks, sessions and Linked Sessions, an administrator included"'
+          test 'unfold:apps/unfold/test/my-usage.test.ts#"Your usage answers only the signed-in person’s own Asks and Linked Sessions, an administrator included"'
         }
       }
 
