@@ -10,7 +10,7 @@ const t = dictionary(Astro.props.locale).scenes.boundary;
 ---
 
 <div class="boundary">
-  <div class="yours">
+  <div class="inside">
     <p>{t.yours}</p>
     <ul>
       {t.parts.map((part) => <li>{part}</li>)}
@@ -28,13 +28,13 @@ const t = dictionary(Astro.props.locale).scenes.boundary;
     padding-bottom: 3.25rem;
   }
 
-  .yours {
+  .inside {
     padding: clamp(1.25rem, 3vw, 2rem) clamp(1.25rem, 3vw, 2rem) 4.5rem;
     border: 3px solid var(--accent);
     border-radius: var(--radius-md);
   }
 
-  .yours p {
+  .inside p {
     font-size: var(--text-xl);
     font-weight: var(--weight-display);
     letter-spacing: -0.02em;

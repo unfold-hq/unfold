@@ -26,7 +26,7 @@ A shared link shows an image of 1200 × 630, one per language: `public/media/sha
 
 `src/lib/brand.test.ts` fails if any other source file names a colour, and checks that every font `brand.css` loads ships in `public/fonts` with its licence.
 
-On the light ground, accent text, links and filled buttons use Baken Diep, and Baken is for decoration. On the dark ground all of them use Baken Nacht, with Zwerk text on filled buttons. Both accents clear 4.5:1 only on their own ground, so raised surfaces in dark mode stay Zwerk rather than lightening.
+On the light ground, accent text, links and filled buttons use Baken Diep, and Baken is for decoration. On the dark ground all of them use Baken Nacht, with Zwerk text on filled buttons. Both accents clear 4.5:1 only on their own ground, so small text on a raised or sunken surface takes the text colour and red is decoration there.
 
 ## Light and dark
 
@@ -44,7 +44,7 @@ Copy is a typed dictionary per locale, except for the [articles](#articles). `nl
 
 Stylesheets are inlined (`inlineStylesheets: 'always'`), and Vite never inlines assets as `data:` URIs (`assetsInlineLimit: 0`), because `font-src 'self'` would block an inlined font. `compressHTML` stays off: the compressor can remove the space between a text node and a following element.
 
-Astro writes a meta CSP with a hash for every inline script and style and no `unsafe-inline`. `pnpm build` ends with `scripts/validate-csp.ts`, which fails the build when an executable inline script or an inline style below the CSP meta is not hashed in that page's `script-src` or `style-src` respectively; `scripts/csp.test.ts` holds the rule. `public/_headers` adds the headers a meta CSP cannot carry, `frame-ancestors 'none'` among them. `lighthouserc.json` lists every indexable page and starts `scripts/serve-dist.ts`, which serves `dist/` with the production clean-URL and 404 rules and gzip, and `scripts/axe-scan.ts` scans those pages plus the 404, thanks and problem pages with axe. The sitemap leaves out the 404, thanks and problem pages, which are `noindex`.
+Astro writes a meta CSP with a hash for every inline script and style and no `unsafe-inline`. `pnpm build` ends with `scripts/validate-csp.ts`, which fails the build when an executable inline script or an inline style below the CSP meta is not hashed in that page's `script-src` or `style-src` respectively; `scripts/csp.test.ts` holds the rule. `public/_headers` adds the headers a meta CSP cannot carry, `frame-ancestors 'none'` among them. `lighthouserc.json` lists every indexable page and starts `scripts/serve-dist.ts`, which serves `dist/` with the production clean-URL and 404 rules and gzip, and `scripts/axe-scan.ts` scans those pages plus the 404, thanks and problem pages with axe, on a desktop in light and on a phone in dark. The sitemap leaves out the 404, thanks and problem pages, which are `noindex`.
 
 Deployment, releases and indexing are in [deploy](deploy.md). Nothing on the site loads a third-party resource: fonts and the film are self-hosted, and there is no analytics, telemetry or embed. The form posts to the site's own Worker.
 
@@ -90,7 +90,7 @@ CSS does all of it. `.stage:has(… :checked)` sets `--g1` to `--g5`, one regist
 
 ### A page for each feature
 
-A feature page is one moment that its reader knows, drawn, with what Unfold does about it, and proof from Unfold itself. Every page has the same parts in the same order: the reader, the moment, the answer, the proof, three details, what it does not do, the form, and two other moments. `src/data/features.test.ts` checks that each page has its words, that the pages it points to exist and that Lighthouse visits it.
+A feature page is one moment that its reader knows, drawn, with what Unfold does about it, and proof from Unfold itself. Every page has the same parts in the same order: the reader, the moment, the answer, the proof, three details, what is good to know before you start, the form with the page's own question (`ask`), and two other moments. `src/data/features.test.ts` checks that each page has its words, that the pages it points to exist and that Lighthouse visits it.
 
 To add one, add its id to `src/data/features.ts`, its texts to both dictionaries under `features.pages` and `scenes`, its drawing to `src/components/scenes/`, its part of the demo to `scripts/stills-route.ts`, and both addresses to `lighthouserc.json`. Then run `mise run site-film`.
 
@@ -131,6 +131,6 @@ The blog is for what we learned while building Unfold: a problem we had and what
 
 ## Menu and layout
 
-The mobile menu uses a native disclosure. Without scripting it is in flow and the header is not sticky. With scripting it closes on section navigation or Escape. Both themes share the unchanged brand palette and geometry. `.on-dark` and `.on-accent` in `src/styles/global.css` set the tokens for a section with its own ground: the film and the footer are dark in both themes, and the sign-up form stands on Baken Diep.
+The mobile menu uses a native disclosure. Without scripting it is in flow and the header is not sticky. With scripting it closes on section navigation or Escape. Both themes share the unchanged brand palette and geometry. Type, space, columns, colour and the shared parts are in the [design system](design-system.md).
 
 The [December 2026 design record](design/home-2026-12.md) says for whom the site is, what it leaves out and why.

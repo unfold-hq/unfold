@@ -1,5 +1,5 @@
 ---
-import { CONTROLLER } from '../config/site.ts';
+import { CONTROLLER, DEMO_REPLAY_PATH } from '../config/site.ts';
 import type { Locale } from '../i18n/config.ts';
 import { dictionary } from '../i18n/index.ts';
 import { routePath } from '../i18n/routes.ts';
@@ -8,18 +8,21 @@ import { SIGNUP_PATH } from '../worker/app.ts';
 
 interface Props {
   locale: Locale;
+  title?: string;
+  lead?: string;
 }
 
 const { locale } = Astro.props;
 const t = dictionary(locale).signup;
+const { title = t.title, lead = t.lead } = Astro.props;
 const mail = `mailto:${CONTROLLER.email}`;
 ---
 
 <section id="signup" class="signup on-accent" aria-labelledby="signup-title">
-  <div class="container signup-grid">
+  <div class="container split signup-grid">
     <div>
-      <h2 id="signup-title" class="section-title">{t.title}</h2>
-      <p class="lede">{t.lead}</p>
+      <h2 id="signup-title">{title}</h2>
+      <p class="lede">{lead}</p>
     </div>
 
     <div>
@@ -70,7 +73,7 @@ const mail = `mailto:${CONTROLLER.email}`;
         <p class="signup-picked" data-signup-picked data-lead={t.picked} hidden></p>
         <p class="signup-error" role="alert" data-signup-error hidden></p>
 
-        <p class="signup-small">
+        <p class="type-small">
           {t.consent} <a href={routePath('privacy', locale)}>{t.consentLink}</a>
         </p>
       </form>
@@ -79,14 +82,23 @@ const mail = `mailto:${CONTROLLER.email}`;
         <p class="signup-done-title">{t.success}</p>
         <div role="group" aria-labelledby="signup-interest" data-interests>
           <p id="signup-interest">{t.interest}</p>
-          <div class="interests">
-            {t.interests.map((interest) => <button type="button" data-interest={interest}>
-              {interest}
+          <div class="choices">
+            {t.interests.map((interest) => <button
+              type="button"
+              class="choice"
+              aria-pressed="false"
+              data-interest={interest}
+            >
+              <span>{interest}</span>
             </button>)}
           </div>
         </div>
         <p class="interest-saved" role="status" data-interest-saved>{''}</p>
-        <p class="signup-small">{t.successText} <a href={mail}>{CONTROLLER.email}</a>.</p>
+        <div class="signup-next">
+          <p>{t.next}</p>
+          <a class="button button--primary" href={DEMO_REPLAY_PATH}>{t.nextAction}</a>
+        </div>
+        <p class="type-small">{t.successText} <a href={mail}>{CONTROLLER.email}</a>.</p>
       </div>
     </div>
   </div>
@@ -94,22 +106,16 @@ const mail = `mailto:${CONTROLLER.email}`;
 
 <style>
   .signup {
-    padding-block: clamp(2rem, 4.5vw, 3.75rem);
+    padding-block: var(--space-section-tight);
   }
 
-  .signup-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--space-5) clamp(2rem, 5vw, 5rem);
-    align-items: start;
+  .lede {
+    margin-top: var(--space-5);
+    max-width: 34ch;
   }
 
-  .signup .lede {
-    margin-top: var(--space-3);
-    max-width: 40ch;
-  }
-
-  .signup-form {
+  .signup-form,
+  .signup-done {
     display: grid;
     gap: var(--space-4);
   }
@@ -118,34 +124,9 @@ const mail = `mailto:${CONTROLLER.email}`;
   #signup-interest {
     display: block;
     margin-bottom: var(--space-2);
+    font-stretch: var(--stretch-label);
     font-weight: var(--weight-semibold);
-  }
-
-  .interests {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
-
-  .interests button {
-    min-height: 44px;
-    padding: 0.4rem 0.9rem;
-    border: 1px solid var(--brand-paper);
-    border-radius: var(--radius-sm);
-    background: none;
-    color: inherit;
-    font-size: 0.9375rem;
-    font-weight: var(--weight-semibold);
-  }
-
-  .interests button:hover,
-  .interests button[aria-pressed='true'] {
-    background: var(--brand-paper);
-    color: var(--brand-ink);
-  }
-
-  .interest-saved:empty {
-    display: none;
+    line-height: var(--leading-heading);
   }
 
   .email-row {
@@ -157,9 +138,9 @@ const mail = `mailto:${CONTROLLER.email}`;
   .email-row input {
     flex: 1 1 14rem;
     min-width: 0;
-    min-height: 52px;
-    padding: var(--space-3);
-    border: 1px solid var(--brand-paper);
+    min-height: 56px;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--bg);
     border-radius: var(--radius-sm);
     background: var(--bg);
     color: var(--brand-ink);
@@ -167,7 +148,7 @@ const mail = `mailto:${CONTROLLER.email}`;
 
   .email-row .button {
     flex: 0 1 auto;
-    min-height: 52px;
+    min-height: 56px;
   }
 
   .honeypot {
@@ -183,23 +164,13 @@ const mail = `mailto:${CONTROLLER.email}`;
   }
 
   .signup-error {
-    padding-left: var(--space-3);
-    border-left: 3px solid var(--accent-decor);
+    padding-inline-start: var(--space-3);
+    border-inline-start: 3px solid var(--accent-decor);
     font-weight: var(--weight-semibold);
   }
 
-  .signup-picked {
-    max-width: none;
-  }
-
-  .signup-small {
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-  }
-
-  .signup-done {
-    display: grid;
-    gap: var(--space-3);
+  .interest-saved:empty {
+    display: none;
   }
 
   .signup:has(.signup-done:not([hidden])) .lede {
@@ -212,25 +183,19 @@ const mail = `mailto:${CONTROLLER.email}`;
 
   .signup-done-title {
     font-size: var(--text-xl);
-    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-heading);
+    font-weight: var(--weight-heading);
+    line-height: var(--leading-heading);
   }
 
-  @media (max-width: 56rem) {
-    .signup-grid {
-      grid-template-columns: minmax(0, 1fr);
-      gap: var(--space-4);
-    }
-
-    .signup .section-title {
-      font-size: clamp(1.5rem, 6.4vw, 2.5rem);
-    }
-
-    .signup .lede {
-      margin-top: var(--space-2);
-    }
+  .signup-next {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-4);
   }
 
-  @media (max-width: 30rem) {
+  @media (max-width: 40rem) {
     .email-row .button {
       flex: 1 1 100%;
     }
