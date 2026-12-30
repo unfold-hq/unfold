@@ -54,10 +54,10 @@ function pointMarkup(point, sendBackId, address) {
   return `<li class="work-check" data-tone="${tone}"><span class="work-check-icon" aria-hidden="true">${icon(tone === 'neutral' ? 'eye' : 'alert')}</span><div class="work-check-main"><p class="work-check-title">${escape(point.title)}</p>${said ? `<p class="meta">${escape(said)}</p>` : ''}${changesMarkup(point.changes, address)}${paths}${where(point)}${sendBackId ? nameThem(point, sendBackId) : ''}</div></li>`;
 }
 
-function readNote({ points, files, truncated }) {
-  if (files === null) return points.length ? 'The changed files are not known yet, so this is only about how the agents worked.' : 'Which files changed is not known yet, so Unfold cannot say where to look first.';
+function readNote({ points, files, truncated }, byPerson) {
+  if (files === null) return points.length ? `The changed files are not known yet${byPerson ? '' : ', so this is only about how the agents worked'}.` : 'Which files changed is not known yet, so Unfold cannot say where to look first.';
   if (truncated) return `Unfold read the first ${plural(files, 'changed file')} of this change, not all of them.`;
-  return points.length ? '' : `Unfold looked at the ${plural(files, 'changed file')} and at how the agents worked. Nothing stands out.`;
+  return points.length ? '' : `Unfold looked at the ${plural(files, 'changed file')}${byPerson ? '' : ' and at how the agents worked'}. Nothing stands out.`;
 }
 
 /** What a reviewer reads before the merge when Ploeg found that the change fits beside every open change, or null. */
@@ -77,18 +77,18 @@ export const lookFirstFiles = entry => (entry?.data?.points ?? []).flatMap(point
  * Where a reviewer should look before the rest of a change, for the decision box of a Work Item that waits for a review
  * or a merge (Unfold ADR 0082). Empty while it loads.
  * @param {{ data: object|null, error: object|null }|null|undefined} entry What `GET …/look-first` answered.
- * @param {{ id: string, canSendBack?: boolean, address?: string }} options `id` is the Work Item's, for the fold's element id,
+ * @param {{ id: string, canSendBack?: boolean, address?: string, byPerson?: boolean }} options `id` is the Work Item's, for the fold's element id,
  *   `canSendBack` offers to send the work back with the names of the changes that went in later, and `address` is its
- *   own pull request, whose forge names the others.
+ *   own pull request, whose forge names the others. `byPerson` says that a person made the change, not agents.
  * @returns {string}
  */
-export function lookFirstPart(entry, { id, canSendBack = false, address = '' }) {
+export function lookFirstPart(entry, { id, canSendBack = false, address = '', byPerson = false }) {
   if (entry?.error) return `<div class="work-decision-part"><p class="meta">Unfold could not work out where to look first. ${escape(entry.error.message)}</p></div>`;
   if (!entry?.data) return '';
   const { points } = entry.data;
   const list = shown => `<ul class="work-checklist">${shown.map(point => pointMarkup(point, canSendBack ? id : '', address)).join('')}</ul>`;
   const rest = points.slice(shownPoints);
   const more = rest.length ? disclosure({ summary: `${plural(rest.length, 'more thing')} to look at`, id: `work-look-more-${id}`, body: list(rest) }) : '';
-  const note = readNote(entry.data);
+  const note = readNote(entry.data, byPerson);
   return `<div class="work-decision-part work-look-first" data-insight="work.look-first"><h4 class="overline">Look here first</h4>${points.length ? list(points.slice(0, shownPoints)) : ''}${more}${note ? `<p class="meta">${escape(note)}</p>` : ''}</div>`;
 }
