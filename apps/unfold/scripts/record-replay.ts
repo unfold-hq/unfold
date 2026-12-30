@@ -94,6 +94,12 @@ function collect(value: Json, ids: Set<string>) {
   if (typeof value.id === 'string' && typeof value.externalId === 'string') ids.add(value.id);
 }
 
+async function sayIn(call: Awaited<ReturnType<typeof startDemo>>['call'], conversation: string, text: string) {
+  const said = await call('POST', conversation, { text });
+  assert.equal(said.status, 202, JSON.stringify(said.body));
+  while (((await call('GET', conversation)).body as any).answering) await sleep(25);
+}
+
 async function recordViews() {
   const demo = await startDemo();
   const routes = new Map<string, Recorded>();
@@ -132,7 +138,8 @@ async function recordViews() {
     for (const path of ['/api/client-projects/options', '/api/client-projects/unfinished', '/api/ploeg/start-options', '/api/agents', '/api/agent-placements', '/api/prepared-starts', '/api/now/snoozes', '/api/reports', '/api/reports/inbox']) await get(path);
     for (const tenant of ((await get('/api/client-projects')).body as any)?.tenants ?? []) for (const project of tenant.projects) {
       const base = `/api/client-projects/${encodeURIComponent(project.id)}`;
-      for (const path of [base, `${base}/links`]) await get(path);
+      await sayIn(demo.call, `${base}/conversation`, 'Show the VAT of every line on the order confirmation.');
+      for (const path of [base, `${base}/links`, `${base}/conversation`]) await get(path);
     }
     const steps = [...new Set<string>(((await get('/api/agents')).body as any)?.steps.map((step: { team: string }) => step.team) ?? [])];
     for (const { tenant, projects } of ((await get('/api/agent-placements')).body as any)?.tenants ?? []) for (const project of ['', ...projects.map((entry: { id: string }) => entry.id)]) for (const team of steps) await get(`/api/agent-results?${new URLSearchParams({ tenant, project, team })}`);
@@ -169,7 +176,7 @@ async function recordViews() {
       for (const id of fresh) {
         visited.add(id);
         const base = `/api/ploeg/work-items/${encodeURIComponent(id)}`;
-        for (const path of [base, `${base}/card`, `${base}/cracks`, `${base}/crack-candidates`, `${base}/value-stream`, `${base}/context`, `${base}/asks`, `${base}/tripwire`, `${base}/course`, `${base}/look-first`, `${base}/wording`, `/api/actions?${query({ workItemId: id, limit: '100' })}`]) await get(path);
+        for (const path of [base, `${base}/card`, `${base}/cracks`, `${base}/crack-candidates`, `${base}/value-stream`, `${base}/context`, `${base}/asks`, `${base}/tripwire`, `${base}/course`, `${base}/look-first`, `${base}/wording`, `${base}/change-proof`, `/api/actions?${query({ workItemId: id, limit: '100' })}`]) await get(path);
         if (routes.get(replayKey('GET', `${base}/card`))!.status === 200) await get(`/api/cards/${encodeURIComponent(id)}/seen`);
         for (const run of ((routes.get(replayKey('GET', base))?.body as any)?.runs ?? []).filter((run: any) => run?.state === 'running')) await get(`${base}/runs/${encodeURIComponent(String(run.id))}/health`);
       }
@@ -361,6 +368,13 @@ export async function unroutedApiPaths(): Promise<string[]> {
   }
   assert(literals > 50, 'the API path lint found too few literals to be reading Unfold\'s browser code');
   return [...new Set(found)];
+}
+
+/** Every route the replay says it answers from the recording while the recording holds no answer for it. */
+export async function unrecordedRoutes(): Promise<string[]> {
+  const { routes } = await recordViews();
+  const recorded = Object.keys(routes).filter(key => key.startsWith('GET ')).map(key => new URL(key.slice(4), 'http://replay.invalid').pathname);
+  return recordedRoutes.filter(route => !recorded.some(path => findRoute([route], 'GET', path))).map(({ path }) => path.replaceAll('[^/]+', ':id'));
 }
 
 function gitCommit(): string {
