@@ -48,7 +48,7 @@ npm ci --prefix extensions/vscode
 npm run extension:package
 ```
 
-![The extension in VS Code 1.147, photographed by the integration suite against the deterministic demo: Now in the sidebar and a Work Item whose pull request waits for review, with no model calls or spend](docs/images/vscode-session.png)
+![The extension in VS Code 1.151, photographed by the integration suite against the deterministic demo: Now in the sidebar and a Work Item whose pull request waits for review, with no model calls or spend](docs/images/vscode-session.png)
 
 ## Develop and review
 
