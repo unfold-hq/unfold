@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { LinkedSessions, parseLinkedEvent, type LinkedPloeg } from '../src/linked-sessions.ts';
 import { foreignTool, parseAgentTrace, type AgentTraceRecord } from '../src/agent-trace.ts';
-import { aiHunksFirst, attributeHunks } from '../src/agent-trace-hunks.ts';
 import type { AppConfig, User } from '../src/types.ts';
 import { linkedSessionPage } from '../public/screens/linked-session/page.js';
 
@@ -46,45 +45,4 @@ test('records from any tool are stored, and a commit names the tool when it is n
   assert.match(html, /<span title="Agent Trace record written by cursor 1\.0\.0, not by Unfold's plugin">recorded by cursor 1\.0\.0<\/span>/);
   assert.doesNotMatch(html, /recorded by claude-code/, 'the plugin’s own records name no tool');
   assert.equal((await linked.tracesFor(owner, shaB))[0].record.tool?.name, 'cursor');
-});
-
-test('each hunk of a diff carries its AI-written line count, and AI hunks read first', () => {
-  const diff = [
-    'diff --git a/src/login.ts b/src/login.ts',
-    '--- a/src/login.ts',
-    '+++ b/src/login.ts',
-    '@@ -1,2 +1,4 @@',
-    ' const checked = true;',
-    '-export function login() {}',
-    '+export function login(user) {',
-    '+  return check(user);',
-    '+}',
-    '@@ -10,2 +11,3 @@ export function logout() {',
-    ' const a = 1;',
-    '+--- a line that looks like a header',
-    ' const b = 2;',
-    'diff --git a/README.md b/README.md',
-    '--- a/README.md',
-    '+++ b/README.md',
-    '@@ -5 +5,2 @@',
-    '-old',
-    '+new',
-    '+by a person',
-    '\\ No newline at end of file',
-    'diff --git a/gone.txt b/gone.txt',
-    '--- a/gone.txt',
-    '+++ /dev/null',
-    '@@ -1 +0,0 @@',
-    '-bye',
-  ].join('\n');
-  const records = [
-    record(shaA, { ranges: [{ start_line: 2, end_line: 3 }] }),
-    record(shaA, { tool: { name: 'cursor', version: '2' }, ranges: [{ start_line: 3, end_line: 4 }, { start_line: 12, end_line: 12 }] }),
-    parseAgentTrace({ version: '0.1', id: crypto.randomUUID(), timestamp: '2026-10-24T09:00:00Z', files: [{ path: 'README.md', conversations: [{ contributor: { type: 'human' }, ranges: [{ start_line: 5, end_line: 6 }] }] }] }),
-  ];
-  const hunks = attributeHunks(diff, records);
-  assert.deepEqual(hunks.map(hunk => [hunk.path, hunk.newStart, hunk.added, hunk.removed, hunk.aiLines]), [['src/login.ts', 1, 3, 1, 3], ['src/login.ts', 11, 1, 0, 1], ['README.md', 5, 2, 1, 0], ['gone.txt', 0, 0, 1, 0]], 'a line two tools claim counts once, a human range counts not at all, and an added line starting with --- stays in its hunk');
-  assert.deepEqual(aiHunksFirst(hunks).map(hunk => hunk.index), [0, 1, 2, 3]);
-  assert.deepEqual(aiHunksFirst([...hunks].reverse()).map(hunk => [hunk.path, hunk.newStart]), [['src/login.ts', 1], ['src/login.ts', 11], ['README.md', 5], ['gone.txt', 0]]);
-  assert.deepEqual(attributeHunks('', records), []);
 });

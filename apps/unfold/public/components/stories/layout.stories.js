@@ -1,9 +1,9 @@
-import { button, card, cluster, columns, figures, inView, note, page, pageHeader, row, rows, section, segmented, split, stack, stateBadge, withBeside } from '../index.js';
+import { button, card, cluster, columns, figures, note, page, pageHeader, row, rows, section, segmented, split, stack, stateBadge, withBeside } from '../index.js';
 import { meta, story, words } from './shared.js';
 
 export default meta('Page and sections', {
   about: 'A screen is a title and a few sections. Distance shows what belongs together; a card is only for something that stands apart.',
-  uses: ['pageHeader', 'page', 'section', 'stack', 'cluster', 'columns', 'split', 'withBeside', 'inView', 'card'],
+  uses: ['pageHeader', 'page', 'section', 'stack', 'cluster', 'columns', 'split', 'withBeside', 'card'],
   page: true,
 });
 
@@ -38,7 +38,6 @@ export const ListWithDetail = story(() => split({
   open: true,
 }));
 
-export const StaysInView = story(() => inView({ shown: [card({ title: 'What you change', body: '<p>It stays in view while you go through the settings beside it.</p>' }), note({ text: 'A sample.' })], body: [section({ title: 'All work', count: 6, body: rows(items(6)) })] }));
 export const ListWithoutDetail = story(() => split({ list: rows(items(3)), detail: note({ text: 'Choose a piece of work to see it here.' }) }));
 
 export const Cluster = story(() => stack([

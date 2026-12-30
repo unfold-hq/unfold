@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { actionList, actionNow, actionPlan } from '../public/components/action-list.js';
+import { actionList, actionPlan } from '../public/components/action-list.js';
 import { actionLines } from '../public/core/action-lines.js';
 
 const at = seconds => new Date(Date.UTC(2026, 11, 30, 9, 0, seconds)).toISOString();
@@ -26,7 +26,7 @@ test('what went wrong stands open and says so in words', () => {
 test('text of an agent is escaped everywhere it stands', () => {
   const html = draw([tool(1, 'execute', 'echo "<img src=x>"', { outputs: ['<script>1</script>'] }), { type: 'message', key: 'e2', at: at(2), text: '<b>bold</b>' }, { type: 'stage', key: 'e3', at: at(3), text: '<i>stage</i>' }]);
   assert.doesNotMatch(html, /<img|<script|<b>|<i>/);
-  assert.doesNotMatch(actionPlan([{ content: '<b>x</b>', status: 'pending' }], { id: 'p' }) + actionNow({ role: '<b>', doing: '<i>' }), /<b>|<i>/);
+  assert.doesNotMatch(actionPlan([{ content: '<b>x</b>', status: 'pending' }], { id: 'p' }), /<b>|<i>/);
 });
 
 test('an edit shows the lines it added and removed, and leaves out a side with none', () => {
@@ -46,11 +46,6 @@ test('a long output folds to its end, and says when Ploeg kept a part', () => {
   const html = text(draw([tool(1, 'execute', './long', { clipped: true, outputs: [Array.from({ length: 30 }, (_, index) => `line ${index + 1}`).join('\n')] })]));
   assert.match(html, /18 earlier lines/);
   assert.match(html, /Ploeg kept only a part of this\./);
-});
-
-test('the line of a working agent leaves out what nobody counted', () => {
-  assert.equal(text(actionNow({ role: 'Builder', doing: 'Reading src/a.js', actions: 1, since: at(480), now })), 'Builder Reading src/a.js (1 action) 2 min 00 s');
-  assert.equal(text(actionNow({ role: 'Builder', actions: 0, now })), 'Builder At work');
 });
 
 test('a plan is one line with the step it is at', () => {

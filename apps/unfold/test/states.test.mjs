@@ -1,7 +1,7 @@
 import './trackers-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { actorName, auditActor, auditEvent, displayState, tileDetail, unreportedOutcome, checkpointPhase, checkpointPhases, failureNote, failureReason, failureReasons, runFailure, runFailureText, runOutcome, runOutcomes, runState, runStates, stateMeta, tones, verdict, verdicts, workItemState, workItemStates } from '../public/core/states.js';
+import { actorName, auditActor, auditEvent, displayState, tileDetail, unreportedOutcome, checkpointPhases, failureNote, failureReason, failureReasons, runFailure, runFailureText, runOutcome, runOutcomes, runState, runStates, stateMeta, tones, verdict, verdicts, workItemState, workItemStates } from '../public/core/states.js';
 import { money } from '../public/core/format.js';
 import { stateBadge } from '../public/core/ui.js';
 import { icons } from '../public/core/icons.js';
@@ -196,10 +196,10 @@ test('a Run whose last model call ran into its budget or a removed model says so
 });
 
 test('checkpoint phases read as what the Run did', () => {
-  assert.equal(checkpointPhase('pr_opened').label, 'Opened a pull request');
-  assert.equal(checkpointPhase('branch_created').label, 'Created the branch');
-  assert.equal(checkpointPhase('review').label, checkpointPhase('reviewed').label, 'the demo phase reads like the real one');
-  assert.equal(checkpointPhase('mystery_phase').label, 'Mystery phase');
+  assert.equal(stateMeta('checkpoint:pr_opened').label, 'Opened a pull request');
+  assert.equal(stateMeta('checkpoint:branch_created').label, 'Created the branch');
+  assert.equal(stateMeta('checkpoint:review').label, stateMeta('checkpoint:reviewed').label, 'the demo phase reads like the real one');
+  assert.equal(stateMeta('checkpoint:mystery_phase').label, 'Mystery phase');
 });
 
 test('audit events read in plain words from their action and kept detail, and unknown actions are humanized', () => {

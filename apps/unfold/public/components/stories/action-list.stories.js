@@ -1,5 +1,5 @@
 import { actionLines } from '../../core/action-lines.js';
-import { actionList, actionNow, actionPlan } from '../action-list.js';
+import { actionList, actionPlan } from '../action-list.js';
 import { card } from '../card.js';
 
 const start = Date.parse('2026-12-30T09:12:04Z');
@@ -57,7 +57,7 @@ export default {
     layout: 'padded',
     frame: 'panel',
     about: 'What an agent did, one line for each action. The line says it in words; the command, the output and the change open under it.',
-    uses: ['actionList', 'actionPlan', 'actionNow'],
+    uses: ['actionList', 'actionPlan'],
   },
 };
 
@@ -67,4 +67,3 @@ export const Stopped = { args: { id: 'stopped', items: worked.slice(0, 9), end: 
 export const ExpectedFailureAndQuestions = { args: { id: 'asking', items: asking } };
 export const LongAndNarrow = { args: { items: long }, parameters: { guide: false } };
 export const Incomplete = { args: { id: 'incomplete', items: kept } };
-export const Now = { render: () => `${actionNow({ role: 'Builder', doing: 'Running tests npm test', actions: 14, since: start, now })}${actionNow({ role: 'Reviewer', since: start + 90_000, now })}${actionNow({ role: 'Builder', doing: 'Changing web/modules/custom/shop_invoice/src/Controller/InvoiceLineController.php and two more files', actions: 1, since: start, now })}` };

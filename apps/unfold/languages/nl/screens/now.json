@@ -19,6 +19,7 @@
   "Asks to clarify other work.": "Vraagt om ander werk te verduidelijken.",
   "Assigns the Team’s user in {tracker} and leaves a comment there.": "Wijst de gebruiker van het Team toe in {tracker} en laat daar een reactie achter.",
   "Assigns {assignee} to {ref} in {tracker} and leaves a comment there. Assigning that user in {tracker#2} yourself does the same.": "Wijst {assignee} toe aan {ref} in {tracker} en laat daar een reactie achter. Zelf die gebruiker toewijzen in {tracker#2} doet hetzelfde.",
+  "At work": "Aan het werk",
   "Board": "Bord",
   "Bring “{title}” back to Now": "“{title}” terughalen naar Nu",
   "Cancel “{title}”: withdraw it from Ploeg": "“{title}” annuleren: trek het terug uit Ploeg",

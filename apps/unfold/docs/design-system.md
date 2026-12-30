@@ -39,7 +39,6 @@ All of them are pure functions in [`public/components/`](../public/components/) 
 | Something a person can do without | `section({ fold: true, note })` with what they learn while it is closed | a tab |
 | A list beside what is open | `split` | two scrolling boxes |
 | Something to read or write in, with its facts beside it | `withBeside` | two columns that become one long page on a phone |
-| A card that stays in view beside what changes it | `inView` | a sticky column of your own |
 | One sentence of explanation | `note` | a neutral `callout` |
 | Something that went wrong, or that a person must know before they act | `callout` with its tone | a toast |
 | What just happened, once a person pressed something | `toast` | a `callout` |

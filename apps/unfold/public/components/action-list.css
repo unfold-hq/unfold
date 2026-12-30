@@ -66,13 +66,6 @@ details[open] > summary.action-list-row > .icon { rotate: 90deg; }
 .action-list-more > summary::-webkit-details-marker,
 .action-list-earlier > summary::-webkit-details-marker { display: none; }
 
-.action-list-now { display: flex; gap: var(--space-2); align-items: baseline; min-width: 0; margin: 0; font-size: var(--text-md); line-height: var(--leading-md); color: var(--text-muted); }
-.action-list-now strong { color: var(--text); font-weight: var(--weight-semibold); }
-.action-list-live { flex: none; align-self: flex-start; width: 0.5rem; height: 0.5rem; margin-block-start: calc((var(--leading-md) - 0.5rem) / 2); border-radius: 50%; background: var(--live-solid); }
-.action-list-doing { display: flex; flex: 1; flex-wrap: wrap; column-gap: var(--space-2); min-width: 0; }
-.action-list-doing > .action-list-line { flex: 1 1 18rem; max-width: max-content; }
-.action-list-doing > .action-list-count { flex: none; font-variant-numeric: tabular-nums; }
-
 @media (max-width: 40rem) {
   .action-list-text { flex-wrap: wrap; }
   .action-list-line { display: -webkit-box; overflow-wrap: anywhere; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }

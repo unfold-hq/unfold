@@ -1,9 +1,9 @@
-import { budgetInput, button, choices, copyButton, copyLine, dl, field, fieldset, form, stack, toggle, toggleInput } from '../index.js';
+import { button, choices, copyButton, copyLine, dl, field, fieldset, form, stack, toggle, toggleInput } from '../index.js';
 import { meta, story, words } from './shared.js';
 
 export default meta('Forms', {
   about: 'A field has a label above it, a hint below it and its own error. A form has one way on.',
-  uses: ['field', 'fieldset', 'toggle', 'toggleInput', 'choices', 'form', 'budgetInput', 'copyLine', 'copyButton'],
+  uses: ['field', 'fieldset', 'toggle', 'toggleInput', 'choices', 'form', 'copyLine', 'copyButton'],
 });
 
 const teams = [{ value: 'careful', label: 'Careful', hint: 'Builds, tests and reviews twice.' }, { value: 'quick', label: 'Quick', hint: 'Builds and tests. For small changes.' }, { value: 'own', label: 'My own', hint: 'Not available with this agent.', disabled: true }];
@@ -50,7 +50,6 @@ export const Toggles = story(() => stack([
 
 export const SwitchNamedElsewhere = story(() => dl([['Follow pre-releases', toggleInput({ id: 'g-4', kind: 'switch', attrs: { 'aria-label': 'Follow pre-releases' } })]], { rows: true }));
 
-export const AmountByItself = story(() => budgetInput({ id: 'f-amount', name: 'amount', value: 5, attrs: 'aria-label="Additional amount"' }));
 
 export const CopyText = story(() => stack([
   copyButton({ text: words.sentence, label: 'Copy the sentence' }),
