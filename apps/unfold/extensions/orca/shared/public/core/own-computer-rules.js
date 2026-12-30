@@ -1,37 +1,45 @@
-/** The key Ploeg gives the choice to do a step that changes code on one's own computer (Ploeg ADR-0230). */
+/** Where a step runs that a person's own computer runs, as Ploeg names it (Ploeg ADR-0232). */
 export const ownComputer = 'own-computer';
 
-/** What a choice of agent is called in a list a person picks from, where their own computer is theirs. */
-export const choiceName = ({ key, name }) => key === ownComputer ? 'You, on your own computer' : name;
-
-/** Whether a Work Item's next step waits for a person who does it on their own computer. */
+/** Whether a Work Item's next step waits for the computer of the person it acts for. */
 export function waitsForOwnComputer(item) {
-  return item?.state === 'needs_human' && item.waitingForClient?.harness === ownComputer;
-}
-
-/** The Run a person took to their own computer and has not handed in yet, or null. */
-export function runOnOwnComputer(detail) {
-  return (detail?.runs ?? []).find(run => run.state === 'running' && run.harness === ownComputer) ?? null;
-}
-
-/** Who took a Run to their own computer, from Ploeg's audit log, or '' when `detail` does not hold that entry. */
-function holderOf(detail, run) {
-  const taken = (detail.events ?? []).filter(({ action, detail: said }) => action === 'run.claimed' && said?.harness === ownComputer && said.role === run.role && String(said.round) === String(run.round));
-  return taken.sort((one, other) => Date.parse(other.at) - Date.parse(one.at))[0]?.detail.actsFor ?? '';
+  return item?.state === 'needs_human' && item.waitingForClient?.runsOn === ownComputer;
 }
 
 /**
- * The step of a Work Item that a person does on their own computer, or null. `state` is `waiting` or `taken`; `mine` says
- * whether it is that of `userId`, who is '' for somebody who may not act; `person` is whose it is, or '' when unknown.
- * @returns {{ state: 'waiting' | 'taken', mine: boolean, role: string, person: string, runId: string, startedAt: string, message: string } | null}
+ * The step of a Work Item that waits for a person's own computer, or null. `mine` says whether that person is `userId`,
+ * who is '' for somebody who may not act; `person` is whose computer it is, or '' when Ploeg does not know.
+ * @returns {{ mine: boolean, role: string, person: string, runId: string, message: string } | null}
  */
 export function ownStepOf(detail, userId = '') {
-  if (waitsForOwnComputer(detail?.item)) {
-    const { role, actsFor, runId, message } = detail.item.waitingForClient, person = String(actsFor ?? '');
-    return { state: 'waiting', mine: Boolean(userId) && person === String(userId), role: role ?? '', person, runId: String(runId ?? ''), startedAt: '', message: message ?? '' };
-  }
-  const run = runOnOwnComputer(detail);
-  if (!run) return null;
-  const person = String(holderOf(detail, run));
-  return { state: 'taken', mine: Boolean(userId) && (!person || person === String(userId)), role: run.role ?? '', person, runId: String(run.id), startedAt: run.startedAt ?? '', message: '' };
+  if (!waitsForOwnComputer(detail?.item)) return null;
+  const { role, actsFor, runId, message } = detail.item.waitingForClient, person = String(actsFor ?? '');
+  return { mine: Boolean(userId) && person === String(userId), role: role ?? '', person, runId: String(runId ?? ''), message: message ?? '' };
+}
+
+/**
+ * The person on whose computer a Run of the Work Item works now, or '' when none does. Ploeg's audit log says where each
+ * Run was started; one that went back to the cluster has a later entry.
+ */
+export function runsOnComputerOf(detail) {
+  const running = new Set((detail?.runs ?? []).filter(run => run.state === 'running').map(run => String(run.id)));
+  const last = (detail?.events ?? []).filter(({ action, detail: said }) => ['run.started_on_own_computer', 'run.moved_to_cluster'].includes(action) && running.has(String(said?.run)))
+    .toSorted((one, other) => Date.parse(other.at) - Date.parse(one.at))[0];
+  return last?.action === 'run.started_on_own_computer' ? String(last.detail.actsFor ?? '') : '';
+}
+
+/**
+ * The step that changes code when it may run on the person's own computer: only one harness builds the task, and the one
+ * that does the step may run there. null when the Team, the step or the harness does not allow it.
+ * @param {{ steps?: { role: string, name: string, writes: boolean, harness: string, harnesses: { key: string, ownComputer?: true }[] }[] } | undefined} team
+ * @param {{ builders?: string[], steps?: { role: string, agent: string }[], agents?: { id: string, harness: string }[] }} chosen
+ */
+export function ownComputerStep(team, { builders = [''], steps = [], agents = [] } = {}) {
+  if (builders.length !== 1) return null;
+  return (team?.steps ?? []).find(step => {
+    if (!step.writes) return false;
+    const agent = agents.find(({ id }) => id === steps.find(({ role }) => role === step.role)?.agent);
+    const offers = key => step.harnesses.find(harness => harness.key === key);
+    return Boolean(offers(agent?.harness ?? (offers(builders[0]) ? builders[0] : step.harness))?.ownComputer);
+  }) ?? null;
 }

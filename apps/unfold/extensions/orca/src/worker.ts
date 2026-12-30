@@ -2,16 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { confirmationFor, UnfoldError, type Unfold } from '../shared/extensions/acp-agent/lib/unfold.mjs';
-import { ownStepOf } from '../shared/public/core/own-computer-rules.js';
 import { boardOf, itemOn, itemsOf, newlyWaiting, problemsOf, projectsOf, statusOf, waitingKey, type Read } from './board.ts';
+import { Computer, type Docker, type News } from './computer.ts';
 import { Connection, serverOfClaudeCode, vaultOf, type Vault } from './connection.ts';
-import type { ActionKind, Asked, Board, Change, PanelState, Preview, ProjectView, Requests, Tone } from './contract.ts';
+import type { ActionKind, Asked, Board, Change, PanelState, Preview, ProjectView, Requests, StartInput, Tone } from './contract.ts';
 import { fitted, longest, type OrcaHost } from './host.ts';
 import { machineName, Openings } from './openings.ts';
-import { OwnSteps, type News } from './own-steps.ts';
 import { ownWorkIn, plannedOwnWork } from './own-work.ts';
 import { decideIn, readProject, sayIn, stopIn } from './projects.ts';
 import { plannedStart, startForm } from './start.ts';
+import { Steps } from './steps.ts';
 import type { WorkPlan } from '../shared/src/work-plans.ts';
 import { confirms, planned, workView, type Planned } from './work.ts';
 import { runProgram, workItemOf, Workspaces, type Opened, type Run } from './workspaces.ts';
@@ -20,12 +20,14 @@ type Json = Record<string, any>;
 type Handler<K extends keyof Requests> = (input: Requests[K] extends { input: infer I } ? I : undefined) => Promise<Requests[K]['output']> | Requests[K]['output'];
 type Pending = { plan: Planned; expires: number; commandId: string; confirmation: string; done?: Promise<{ said: string; id: string }> };
 /** What a test replaces: the network, the programs, the place of the credential and the time between looks. */
-export type PluginOptions = { fetch?: typeof fetch; run?: Run; vault?: Vault; wait?(ms: number): Promise<void>; lookEveryMs?: number; answerEveryMs?: number; claudeCodeServer?(): Promise<string> };
+export type PluginOptions = { fetch?: typeof fetch; run?: Run; docker?: Docker; vault?: Vault; wait?(ms: number): Promise<void>; lookEveryMs?: number; answerEveryMs?: number; stepsEveryMs?: number; claudeCodeServer?(): Promise<string> };
 
 const agreedForMs = 10 * 60_000;
 const noticesAtOnce = 3;
 const slowestLookMs = 5 * 60_000;
 const answerLookMs = 1500;
+const stepsLookMs = 4000;
+const watchedMs = 90_000;
 const knownKey = 'known-waiting';
 const tooOldToOpen = 'This Unfold is too old to say which branch to open. Ask whoever runs it for version 0.4.0-rc.392 or newer.';
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -37,11 +39,15 @@ export class UnfoldPlugin {
   #orca: OrcaHost;
   #run: Run;
   #workspaces: Workspaces;
-  #ownSteps: OwnSteps;
+  #computer: Computer;
+  #steps = new Steps();
   #connection!: Connection;
   #openings: Openings;
   #lookEveryMs: number;
   #answerEveryMs: number;
+  #stepsEveryMs: number;
+  #watched: { id: string; until: number } = { id: '', until: 0 };
+  #watching = false;
   #read: Read | null = null;
   #answering = new Set<string>();
   #viewer: { id: string; role: string } | null = null;
@@ -60,9 +66,10 @@ export class UnfoldPlugin {
     this.#orca = orca;
     this.#run = options.run ?? runProgram;
     this.#workspaces = new Workspaces(orca, this.#run);
-    this.#ownSteps = new OwnSteps({ orca, run: this.#run, workspaces: this.#workspaces });
+    this.#computer = new Computer({ orca, changed: () => this.#publish(), tell: news => this.#tell(news), ...(options.docker ? { docker: options.docker } : {}) });
     this.#lookEveryMs = options.lookEveryMs ?? 30_000;
     this.#answerEveryMs = options.answerEveryMs ?? answerLookMs;
+    this.#stepsEveryMs = options.stepsEveryMs ?? stepsLookMs;
     this.#openings = new Openings({ machine: machineName(hostname()), unfold: () => this.#connection.unfold, open: change => this.#openFromUnfold(change), log: message => orca.log(message), ...(options.wait ? { wait: options.wait } : {}) });
     this.#registerCommands();
     this.#registerPanel();
@@ -83,6 +90,7 @@ export class UnfoldPlugin {
     const chosen = String(await this.#orca.settings.get('server') ?? '');
     this.#suggested = chosen || await claudeCodeServer();
     this.#focused(await this.#orca.host.call('workspace.readContext').catch(() => null));
+    await this.#computer.begin();
     await this.#connection.restore(this.#suggested);
   }
 
@@ -108,10 +116,9 @@ export class UnfoldPlugin {
     handle('preview', async ({ id, kind, text, questionId }) => this.#propose(await this.#plan(id, kind, text, questionId), kind === 'stop' || kind === 'reject' ? 'danger' : 'neutral'));
     handle('confirm', ({ token }) => this.#confirm(token));
     handle('start-form', async () => startForm(await this.#options(), this.#focus.workspaceId ? await this.#workspaces.repositoriesOf(this.#focus.workspaceId) : [], await this.#ownWorkOptions()));
-    handle('start-preview', async input => this.#propose(input.mine ? this.#openingAfter(plannedOwnWork(await this.#ownWorkOptions(), input), true) : plannedStart(await this.#options(), input), 'neutral'));
+    handle('start-preview', async input => this.#propose(input.mine ? this.#openingAfter(plannedOwnWork(await this.#ownWorkOptions(), input), true) : await this.#startPlan(input), 'neutral'));
     handle('open-workspace', async ({ id }) => ({ said: (await this.#openWork(id)).said }));
     handle('agent-preview', async ({ id }) => this.#propose(await this.#agentPlan(id), 'neutral'));
-    handle('take', async ({ id }) => this.#propose(await this.#ownStepPlan(id), 'neutral'));
     handle('project', ({ id }) => this.#project(id));
     handle('project-say', async ({ id, text }) => { await sayIn(this.#unfold, id, text); return this.#project(id); });
     handle('project-stop', async ({ id }) => { await stopIn(this.#unfold, id); return this.#project(id); });
@@ -177,12 +184,12 @@ export class UnfoldPlugin {
     try {
       await this.#connection.renew().catch(error => { if (error instanceof UnfoldError && error.status === 401) throw error; });
       this.#viewer ??= (await unfold.get('/api/bootstrap')).user;
-      for (const news of await this.#ownSteps.handInFinished(unfold)) await this.#tell(news);
       const [now, handoffs] = await Promise.all([unfold.get('/api/ploeg/now'), unfold.get('/api/handoffs').then((answer: Json) => answer.handoffs as Json[], () => this.#read?.handoffs ?? [])]);
       this.#read = { now, handoffs, viewer: this.#actingAs };
       this.#problem = problemsOf(this.#read);
       this.#failures = 0;
       await this.#notify(boardOf(this.#read));
+      await this.#computer.follow(unfold, itemsOf(this.#read), this.#actingAs);
     } catch (error) {
       if (error instanceof UnfoldError && error.status === 401) return this.#connection.signOut(messageOf(error));
       this.#failures += 1;
@@ -225,10 +232,28 @@ export class UnfoldPlugin {
 
   async #work(id: string): Promise<Requests['work']['output']> {
     const detail = await this.#detail(id), listed = this.#listed(id);
-    const ownStep = await this.#ownSteps.view(this.#unfold, detail, this.#actingAs);
-    const change = ownStep?.mine ? this.#ownSteps.changeOf(this.#unfold, detail) : this.#changeOf(id);
-    const workspace = await change.then(found => this.#workspaces.standing(found, ownWorkIn(detail.item)?.mine)).catch(error => ({ state: 'no-project' as const, note: `Orca cannot open this work now. ${messageOf(error)}` }));
-    return workView(detail, listed, { viewer: this.#viewer, page: this.#unfold.workItemLink(id), workspace, ownStep });
+    const [ownStep, steps] = await Promise.all([this.#computer.view(this.#unfold, detail, this.#actingAs), this.#steps.read(this.#unfold, detail).catch(error => { this.#orca.log(`The agent's steps were not read: ${messageOf(error)}`); return []; })]);
+    this.#watch(id, (detail.runs ?? []).some((run: Json) => run.state === 'running'));
+    const workspace = await this.#changeOf(id).then(found => this.#workspaces.standing(found, ownWorkIn(detail.item)?.mine)).catch(error => ({ state: 'no-project' as const, note: `Orca cannot open this work now. ${messageOf(error)}` }));
+    return workView(detail, listed, { viewer: this.#viewer, page: this.#unfold.workItemLink(id), workspace, ownStep, steps });
+  }
+
+  /** Keeps telling an open panel what the agent of this Work Item does. A panel that shows it asks again at every look, so one that is gone is told for a short while only. */
+  #watch(id: string, works: boolean): void {
+    this.#watched = works ? { id, until: Date.now() + watchedMs } : { id: '', until: 0 };
+    if (works && !this.#watching) void this.#tellSteps();
+  }
+
+  async #tellSteps(): Promise<void> {
+    this.#watching = true;
+    try {
+      for (;;) {
+        await pause(this.#stepsEveryMs, undefined, { ref: false });
+        const { id, until } = this.#watched, unfold = this.#connection.unfold;
+        if (this.#stopped || !unfold || until < Date.now()) return;
+        this.#orca.panels.post('steps', { id, steps: await this.#steps.read(unfold, await this.#detail(id)) });
+      }
+    } catch (error) { this.#orca.log(`The agent's steps were not followed: ${messageOf(error)}`); } finally { this.#watching = false; }
   }
 
   async #project(id: string): Promise<ProjectView> {
@@ -256,11 +281,21 @@ export class UnfoldPlugin {
 
   async #plan(id: string, kind: ActionKind, text: string, questionId: string): Promise<Planned> {
     const detail = await this.#detail(id);
-    if (kind === 'hand-in') return { ...await this.#ownSteps.handIn(this.#unfold, detail), confirm: confirms[kind] };
+    if (kind === 'run-here') return { ...this.#computer.runPlan(this.#unfold, detail, this.#actingAs), confirm: confirms[kind] };
+    if (kind === 'stop-here') return { ...this.#computer.stopPlan(this.#unfold, detail), confirm: confirms[kind] };
+    if (kind === 'to-cluster') return { ...this.#computer.clusterPlan(this.#unfold, detail), confirm: confirms[kind] };
     const plan = planned(detail, kind, text, questionId);
-    if (kind === 'do-myself') return this.#openingAfter(plan);
-    if (kind !== 'give-to-agent') return plan;
-    return { ...plan, perform: async (...agreed) => { const done = await plan.perform(...agreed); await this.#ownSteps.forget(this.#unfold, id); return done; } };
+    return kind === 'do-myself' ? this.#openingAfter(plan) : plan;
+  }
+
+  /** A start for agents. With \`here\` the building step starts on this computer as soon as Ploeg has it ready. */
+  async #startPlan(input: StartInput): Promise<Planned> {
+    const plan = plannedStart(await this.#options(), input);
+    return !input.here ? plan : { ...plan, perform: async (...agreed) => {
+      const done = await plan.perform(...agreed);
+      await this.#computer.expect(this.#unfold, String(done.result.workItem.id), input.title.trim());
+      return done;
+    } };
   }
 
   /** Work the person takes on themselves, with its branch opened here right after. The work is theirs also when Orca cannot open it. Orca starts the panel again in a new workspace, so that hears here what to show. */
@@ -311,12 +346,7 @@ export class UnfoldPlugin {
     return workspace;
   }
 
-  async #openWork(id: string): Promise<Opened> {
-    const detail = await this.#detail(id);
-    if (!ownStepOf(detail, this.#actingAs)?.mine) return this.#open(await this.#changeOf(id));
-    const change = await this.#ownSteps.changeOf(this.#unfold, detail);
-    return await this.#workspaces.show(change) ?? this.#open(change);
-  }
+  async #openWork(id: string): Promise<Opened> { return this.#open(await this.#changeOf(id)); }
 
   async #agentPlan(id: string): Promise<Planned> {
     const change = await this.#changeOf(id);
@@ -324,15 +354,9 @@ export class UnfoldPlugin {
     return this.#agentStart(change);
   }
 
-  async #ownStepPlan(id: string): Promise<Planned> {
-    const unfold = this.#unfold;
-    const start = await this.#agentStart(await this.#ownSteps.take(unfold, await this.#detail(id)), ' When it pushed the branch and wrote its report, this step is handed in for you, and Ploeg opens or updates the pull request.');
-    return { ...start, perform: async (send, confirmation, commandId) => { const done = await start.perform(send, confirmation, commandId); await this.#ownSteps.agree(unfold, id, confirmation); return done; } };
-  }
-
-  async #agentStart(change: Change, then = ''): Promise<Planned> {
+  async #agentStart(change: Change): Promise<Planned> {
     const agent = String(await this.#orca.settings.get('agent') || 'claude');
-    return { message: `Start ${agent} on ${change.branch}, on this computer and your own account, with the text below as its first message?${then}`, firstMessage: change.prompt, confirm: `Start ${agent}`, perform: async () => ({ said: (await this.#open(change, agent)).said, result: {} }) };
+    return { message: `Start ${agent} on ${change.branch}, on this computer and your own account, with the text below as its first message?`, firstMessage: change.prompt, confirm: `Start ${agent}`, perform: async () => ({ said: (await this.#open(change, agent)).said, result: {} }) };
   }
 
   async #nameWorkItem(event: Json, next: (event?: Json) => unknown): Promise<unknown> {

@@ -1,7 +1,7 @@
 import { assert, mockHost, mount, test } from 'orca/testing'
 import type { PanelState, Preview, ProjectOffer, ProjectView, Requests } from './contract.ts'
 import * as panel from './panel.tsx'
-import { approving, asking, board, myTurn, onIt, ownDraft, reviewable, shop, signedIn, signedOut, startForm } from './samples.ts'
+import { approving, asking, board, myTurn, onIt, ownDraft, reviewable, runningHere, shop, signedIn, signedOut, startForm, startingHere } from './samples.ts'
 
 type Sent = { name: string; input: unknown }
 
@@ -72,7 +72,7 @@ test('work starts with the project of this workspace filled in, and then shows t
   await view.type({ label: 'What must be done' }, 'Round half cents')
   await view.type({ label: 'Brief' }, 'Done when the rounding test passes.')
   await view.press({ role: 'button', text: 'Review and start' })
-  assert.deepEqual(sent('start-preview'), [{ project: 'cp-1', repository: 'example/order-service', team: '', agent: '', title: 'Round half cents', brief: 'Done when the rounding test passes.', mine: false, target: 'orders', read: false }])
+  assert.deepEqual(sent('start-preview'), [{ project: 'cp-1', repository: 'example/order-service', team: '', agent: '', title: 'Round half cents', brief: 'Done when the rounding test passes.', here: false, mine: false, target: 'orders', read: false }])
   await view.press({ role: 'button', text: 'Start' })
   assert.deepEqual(sent('work'), [{ id: '105' }])
   assert.ok(view.find({ text: 'Round half-cent totals consistently' }))
@@ -80,14 +80,14 @@ test('work starts with the project of this workspace filled in, and then shows t
 })
 
 test('work opened from Unfold shows here, and the person\'s own agent starts only after its first message was read', async () => {
-  const { view, sent, close } = await open(signedIn, { work: asking, 'open-workspace': { said: 'Showing agent/cart-quantities.' }, 'agent-preview': { ...agreement, message: 'Start claude on agent/cart-quantities with this as its first message?', confirm: 'Start claude' }, confirm: { said: 'Started claude on agent/cart-quantities.', id: '' } })
+  const { view, sent, close } = await open(signedIn, { work: asking, 'open-workspace': { said: 'Showing agent/cart-quantities.' }, 'agent-preview': { ...agreement, message: 'Start claude on agent/cart-quantities with this as its first message?', firstMessage: 'Refuse a quantity below 1.\n\nPush the branch.', confirm: 'Start claude' }, confirm: { said: 'Started claude on agent/cart-quantities.', id: '' } })
   await view.post('state', { ...signedIn, asked: { view: 'work', id: '109', started: false, at: 1 } })
   assert.ok(view.find({ text: asking.title }))
   await view.press({ role: 'button', text: 'Open as workspace' })
   assert.deepEqual(sent('open-workspace'), [{ id: '109' }])
   await view.press({ role: 'button', text: 'Open with my agent' })
   assert.deepEqual([sent('agent-preview'), sent('confirm')], [[{ id: '109' }], []])
-  assert.ok(view.find({ text: /as its first message/ }))
+  assert.ok(view.find({ text: /as its first message/ }) && view.find({ text: 'Refuse a quantity below 1.' }) && view.find({ text: 'Push the branch.' }))
   await view.press({ role: 'button', text: 'Start claude' })
   assert.deepEqual(sent('confirm'), [{ token: 't-1' }])
   await close()
@@ -102,14 +102,40 @@ test('a command shows the form, and what Unfold says shows at once', async () =>
   await close()
 })
 
-test('a step of the person starts their agent only after they could read its task', async () => {
-  const { view, sent, close } = await open(signedIn, { work: myTurn, take: { ...agreement, message: 'Start claude on agent/vat-per-line?', firstMessage: 'Show VAT per line.\n\nPush the branch.', confirm: 'Start claude' }, confirm: { said: 'Opened agent/vat-per-line and started claude.', id: '' } }, { view: { name: 'work', id: '112' } })
-  assert.equal(view.find({ role: 'button', text: 'Open with my agent' }), null)
-  await view.press({ role: 'button', text: 'Take it' })
-  assert.deepEqual([sent('take'), sent('confirm')], [[{ id: '112' }], []])
-  assert.ok(view.find({ text: 'Show VAT per line.' }) && view.find({ text: 'Push the branch.' }))
-  await view.press({ role: 'button', text: 'Start claude' })
-  assert.deepEqual(sent('confirm'), [{ token: 't-1' }])
+test('the building step runs on this computer only where the Team offers that for the chosen agent', async () => {
+  const { view, sent, close } = await open(signedIn, { 'start-form': startForm, 'start-preview': { ...agreement, confirm: 'Start' } }, { view: { name: 'start' } })
+  const here = { label: 'Run the building step on this computer' }
+  await view.type({ label: 'What must be done' }, 'Round half cents')
+  await view.type({ label: 'Brief' }, 'Done when the rounding test passes.')
+  await view.toggle(here)
+  await view.press({ role: 'button', text: 'Review and start' })
+  await view.press({ role: 'button', text: 'Go back' })
+  await view.select({ label: 'Agent' }, 'OpenCode')
+  assert.equal(view.find(here), null)
+  await view.press({ role: 'button', text: 'Review and start' })
+  assert.deepEqual(sent('start-preview').map(input => { const { agent, here } = input as { agent: string; here: boolean }; return [agent, here] }), [['', true], ['OpenCode', false]])
+  await close()
+})
+
+test('a step that waits for this computer starts here after a yes, says how it comes along and why it did not work', async () => {
+  let now = myTurn
+  const { view, sent, close } = await open(signedIn, { work: () => now, preview: { ...agreement, message: 'Run the implementer step here?', confirm: 'Run it here' }, confirm: () => { now = startingHere; return { said: 'The agent starts on this computer.', id: '' } } }, { view: { name: 'work', id: '112' } })
+  await view.press({ role: 'button', text: 'Run it here' })
+  assert.deepEqual([sent('preview'), sent('confirm')], [[{ id: '112', kind: 'run-here', text: '', questionId: '' }], []])
+  await view.press({ role: 'button', text: 'Run it here' })
+  assert.ok(view.find({ label: 'Getting what the agent needs, 1 of 2.' }))
+  now = { ...myTurn, ownStep: { ...myTurn.ownStep!, problem: 'Docker is not running. Start Docker, then try again.' } }
+  await view.post('state', signedIn)
+  assert.ok(view.find({ type: 'Callout', text: /Docker is not running/ }))
+  await close()
+})
+
+test('the panel shows what the agent does as it does it, and ignores the steps of other work', async () => {
+  const { view, close } = await open(signedIn, { work: runningHere }, { view: { name: 'work', id: '112' } })
+  assert.ok(view.find({ text: 'npm test -- confirmation' }) && view.find({ role: 'button', text: 'Stop it on this computer' }))
+  await view.post('steps', { id: '112', steps: [{ id: 'c3', at: 0, text: 'git push', tone: 'neutral' }] })
+  await view.post('steps', { id: '109', steps: [{ id: 'c4', at: 0, text: 'something else', tone: 'neutral' }] })
+  assert.ok(view.find({ text: 'git push' }) && !view.find({ text: 'something else' }))
   await close()
 })
 

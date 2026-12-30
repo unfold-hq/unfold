@@ -204,7 +204,7 @@ test('one yes makes one change, however often it is pressed, and an old yes make
 test('work starts from the workspace the person looks at, after a yes to what it may cost', async t => {
   const options = {
     demo: false, message: '', agents: [], standing: {}, trying: {},
-    teams: [{ id: 'delivery', roles: ['implementer'], agents: { own: ['OpenHands'], choices: [{ key: 'own-computer', name: 'Own computer', keeps: [] }], most: 1 }, spendCap: { usd: 20, period: 'day', periodEnd: '2026-12-31T00:00:00Z', remainingUsd: 12.5 } }],
+    teams: [{ id: 'delivery', roles: ['implementer'], agents: { own: ['OpenHands'], choices: [{ key: 'opencode', name: 'OpenCode', keeps: [] }], most: 1 }, spendCap: { usd: 20, period: 'day', periodEnd: '2026-12-31T00:00:00Z', remainingUsd: 12.5 } }],
     targets: [{ key: 'order-service', repository: 'example/order-service', baseBranch: 'main' }, { key: 'checkout', repository: 'example/checkout', baseBranch: 'main' }],
     projects: [{ id: 'cp-00000000000a', name: 'Checkout', gives: '', team: 'delivery', agent: '', versions: [], targets: ['order-service'], budgetUsd: 3, files: [], standing: {} }],
   };
@@ -220,9 +220,9 @@ test('work starts from the workspace the person looks at, after a yes to what it
   const run = scripted([['config --get-regexp', 'remote.origin.url git@github.com:example/order-service.git\n']]);
   const { ask } = await atTheDemo(t, orca, { fetch: fetcher, run });
   const form = await ask('start-form');
-  assert.deepEqual(form.teams, [{ id: 'delivery', agents: [{ name: 'Own computer', label: 'You, on your own computer' }] }]);
+  assert.deepEqual(form.teams, [{ id: 'delivery', agents: [{ name: 'OpenCode', label: 'OpenCode' }], computer: [] }]);
   assert.deepEqual(form.suggested, { repository: 'example/order-service', project: 'cp-00000000000a' });
-  const input: StartInput = { project: 'cp-00000000000a', repository: 'example/order-service', team: '', agent: '', title: 'Round half cents', brief: 'Totals round half cents to even. Done when the rounding test passes.', mine: false, target: '', read: false };
+  const input: StartInput = { project: 'cp-00000000000a', repository: 'example/order-service', team: '', agent: '', title: 'Round half cents', brief: 'Totals round half cents to even. Done when the rounding test passes.', here: false, mine: false, target: '', read: false };
   await assert.rejects(ask('start-preview', { ...input, title: ' ' }), /Give the work a title/);
   await assert.rejects(ask('start-preview', { ...input, brief: '' }), /Say what must change/);
   await assert.rejects(ask('start-preview', { ...input, project: '', repository: '' }), /Name/);
