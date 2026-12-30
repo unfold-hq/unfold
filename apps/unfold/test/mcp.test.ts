@@ -283,7 +283,7 @@ test('unfold_ask answers standing questions free and never spends without a pers
 test('unfold_ask asks a model only after the person accepts the confirmation over stdio', async t => {
   const unfold = askingUnfold(t);
   const url = await unfold.ready;
-  for (const [decision, expectAsked] of [[{ action: 'accept', content: { confirm: true } }, true], [{ action: 'decline' }, false], [{ action: 'accept', content: { confirm: false } }, false], [{ action: 'cancel' }, false]] as const) {
+  for (const [decision, expectAsked] of [[{ action: 'accept', content: { confirm: 'Approve' } }, true], [{ action: 'decline' }, false], [{ action: 'accept', content: { confirm: 'Decline' } }, false], [{ action: 'cancel' }, false]] as const) {
     unfold.posted.length = 0;
     const input = new PassThrough();
     const output = new PassThrough();
@@ -365,7 +365,7 @@ test('unfold_ask over 2026-07-28 spends only after the person confirms through a
   assert.equal(typeof pending.requestState, 'string');
   assert.equal(unfold.posted.length, 0, 'asking for confirmation posts nothing');
 
-  const accept = { confirm_spend: { action: 'accept', content: { confirm: true } } };
+  const accept = { confirm_spend: { action: 'accept', content: { confirm: 'Approve' } } };
   const [sealed, mac] = pending.requestState.split('.');
   const tampered = `${sealed}.${mac.startsWith('A') ? 'B' : 'A'}${mac.slice(1)}`;
   assert.match((await ask(4, { inputResponses: accept, requestState: tampered }))?.result.content[0].text, /not one this server issued\. Nothing was asked or spent/);
@@ -400,7 +400,7 @@ test('an unfold_ask confirmation expires after 10 minutes and is refused after t
   let clock = Date.parse('2026-10-16T12:00:00Z');
   const server = createMcpServer({ url, token: `vle_${'g'.repeat(43)}`, principal: 'user-a', now: () => new Date(clock) });
   const ask = (id: number, extra: Record<string, unknown> = {}) => server.handle({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'unfold_ask', arguments: { id: '184', question: 'Is Firefox affected?', use_model: true }, _meta: modernMeta({ elicitation: {} }), ...extra } });
-  const accept = { confirm_spend: { action: 'accept', content: { confirm: true } } };
+  const accept = { confirm_spend: { action: 'accept', content: { confirm: 'Approve' } } };
   const late = (await ask(1))?.result.requestState;
   clock += 600_001;
   assert.match((await ask(2, { inputResponses: accept, requestState: late }))?.result.content[0].text, /The confirmation expired\. Nothing was asked or spent/);
@@ -486,7 +486,7 @@ test('one stdio process serves a 2025-11-25 client and a 2026-07-28 client side 
   output.on('data', chunk => {
     for (const line of String(chunk).split('\n').filter(Boolean)) {
       const message = JSON.parse(line);
-      if (message.method) { outbound.push(message); input.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { action: 'accept', content: { confirm: true } } })}\n`); }
+      if (message.method) { outbound.push(message); input.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { action: 'accept', content: { confirm: 'Approve' } } })}\n`); }
       else replies.set(message.id, message);
     }
   });
@@ -516,7 +516,7 @@ test('one stdio process serves a 2025-11-25 client and a 2026-07-28 client side 
   const unanswered = (await ask('ask-2', { requestState: first.requestState })).result;
   assert.equal(unanswered.resultType, 'input_required', 'a retry that lacks the answer is asked again');
   assert.equal(unfold.posted.length, 0);
-  const done = (await ask('ask-3', { requestState: first.requestState, inputResponses: { confirm_spend: { action: 'accept', content: { confirm: true } } } })).result;
+  const done = (await ask('ask-3', { requestState: first.requestState, inputResponses: { confirm_spend: { action: 'accept', content: { confirm: 'Approve' } } } })).result;
   assert.equal(done.structuredContent.asked, true, JSON.stringify(done));
   assert.deepEqual(unfold.posted.map(body => body.askModel), [true]);
   const closing = (await ask('ask-4')).result;

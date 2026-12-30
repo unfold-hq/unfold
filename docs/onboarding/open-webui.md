@@ -35,7 +35,7 @@ Full detail: [Serve Unfold's MCP tools over HTTPS, Open WebUI](../how-to/serve-u
 1. Sign in to Unfold in the browser once, so your account exists.
 2. In an Open WebUI chat, choose **+ → Tools** and turn on **Unfold**. Open WebUI sends you to your identity provider; sign in. The grant is kept for your account only.
 3. Ask in plain words, for example "what waits for me in Unfold?", "why does Work Item 184 wait?", "what did my Team spend this week?" or "what changed since this morning?".
-4. To act, ask for it: "approve Work Item 184", "leave a note on 184 that the tests need a database", "stop 184". Open WebUI shows a form with exactly what will happen and what it may spend. Only ticking **Do it** and submitting acts.
+4. To act, ask for it: "approve Work Item 184", "leave a note on 184 that the tests need a database", "stop 184". Open WebUI shows a form with exactly what will happen and what it may spend. Only choosing **Approve** under **Do it?** and submitting acts.
 
 Read-only tools, which never change anything: `unfold_now`, `unfold_my_work`, `unfold_find_work`, `unfold_get_work`, `unfold_sessions`, `unfold_linked_sessions`, `unfold_spend`, `unfold_my_usage`, `unfold_digest`, `unfold_projects`, `unfold_get_report`, `unfold_permission_requests`.
 
@@ -54,7 +54,7 @@ Differences from Claude Code or VS Code:
 
 1. Sign in to Unfold in the browser once. Then, in an Open WebUI chat, choose **+ → Tools**, turn on **Unfold** and sign in.
 2. Ask what you need to know: "what waits for me in Unfold?", "which Work Items of Team web are in review?", "why is Work Item 184 stuck, and what did it cost so far?". These answers only read, and cost nothing.
-3. Act from the chat when you are ready: "approve the proposal 190", "reject 191 because the scope changed", "answer the question on 184: use the existing login page", or "hand task 86b2x on board to Team web". Read the form: it names the Work Item, what will happen and what it may spend. Tick **Do it** and submit, or close it to change nothing.
+3. Act from the chat when you are ready: "approve the proposal 190", "reject 191 because the scope changed", "answer the question on 184: use the existing login page", or "hand task 86b2x on board to Team web". Read the form: it names the Work Item, what will happen and what it may spend. Choose **Approve** under **Do it?** and submit, or close it to change nothing.
 4. Review and merge the pull request itself on your forge, as before. Unfold links to it from the card.
 
 If your Unfold role is viewer, every action is refused with "Your Unfold role is viewer, which cannot change work. Nothing was changed." Ask your admin for another role.

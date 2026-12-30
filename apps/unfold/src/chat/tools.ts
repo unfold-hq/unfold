@@ -1,6 +1,7 @@
 import type { DelegatedProof } from '../person-proof.ts';
 import type { User } from '../types.ts';
 import { confirmationLedger, createMcpServer, mcpModernProtocolVersions } from '../mcp.ts';
+import { approvedConfirmation } from '../mcp-confirmation.ts';
 import type { ChatTool, ChatToolbox, ToolAnswer, ToolPlan } from './service.ts';
 
 type Json = Record<string, any>;
@@ -55,7 +56,7 @@ export function mcpToolbox(options: McpToolboxOptions): ChatToolbox {
       return { kind: 'confirm', message: String(request?.params?.message ?? `Run ${name}?`), requestState: String(result.requestState) };
     },
     async perform(user, name, args, requestState) {
-      const result = await call(user, name, args, { _meta: meta, requestState, inputResponses: { confirm_action: { action: 'accept', content: { confirm: true } } } });
+      const result = await call(user, name, args, { _meta: meta, requestState, inputResponses: { confirm_action: approvedConfirmation } });
       return answerOf(result);
     },
   };
