@@ -10,10 +10,6 @@ HISTORY_PARTS = {'research', 'evidence', 'adr', 'adrs', 'design', 'openspec'}
 PARKED_PARTS = {'brand'}
 CURRENT_POLICY_PAGES = {'TRADEMARK'}
 HISTORY_PREFIXES = (
-    'landscape/bottlenecks',
-    'landscape/c4',
-    'landscape/components',
-    'landscape/index',
     'migration-proposal',
     'unfold/PRODUCT-DESIGN',
     'unfold/contracts/implementation',

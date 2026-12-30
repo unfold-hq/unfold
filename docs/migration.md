@@ -17,11 +17,11 @@ Unfold brought its front end and Ploeg into one repository on `development`. Sin
 | The front end's former repository | [apps/unfold](../apps/unfold/) |
 | `ploeg/` | [apps/ploeg](../apps/ploeg/) |
 | The front end's shared product model and generated views | [docs/domain](domain/overview.md) |
-| System explanation and diagrams | [docs/landscape](landscape/index.md) |
+| System explanation and diagrams | [Architecture](concepts/architecture.md) and [every process](processes/index.md) |
 | Cross-application demo and managed setup | [docs/workflows](workflows/local-demo.md) |
 | Documentation maintenance | [One shared policy](documentation.md) |
 
-Service API schemas, application architecture, operating details and existing ADRs stay with the producing application. The published site redirects each old shared-document path to the one structured source, and the repository keeps a symbolic link for the landscape explorer. The [complete path mapping](research/2026-09-12-glide-document-paths.json) records these moves.
+Service API schemas, application architecture, operating details and existing ADRs stay with the producing application. The published site redirects each old shared-document path to the one structured source. The [complete path mapping](research/2026-09-12-glide-document-paths.json) records these moves.
 
 The import preserves 396 front-end files and 392 Ploeg files, including the audited working trees. Original commit objects are retained. Separate snapshot and directory-move commits make file history traceable with `git log --follow`. Tags gain an application prefix, such as `ploeg-v…`; non-version tags keep the same prefix. Release-channel notes use the same namespace. The [import manifest](research/2026-09-12-glide-import.json) records source revisions, tag objects, file modes and SHA-256 digests. Run `mise exec -- python3 scripts/verify-import.py` to verify the immutable import against that manifest.
 

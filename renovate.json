@@ -151,18 +151,6 @@
     },
     {
       "customType": "regex",
-      "description": "The landscape build loads Mermaid and Marked from jsDelivr inside Playwright.",
-      "managerFilePatterns": [
-        "/^apps/unfold/scripts/build-landscape\\.mjs$/"
-      ],
-      "matchStrings": [
-        "cdn\\.jsdelivr\\.net/npm/(?<depName>[a-z@][^@/]*)@(?<currentValue>\\d+\\.\\d+\\.\\d+)/"
-      ],
-      "datasourceTemplate": "npm",
-      "versioningTemplate": "semver"
-    },
-    {
-      "customType": "regex",
       "description": "Unfold depends on a released Ploeg (system ADR-0039). apps/unfold/ploeg-release.json pins Ploeg's contract bundle, an OCI artifact on GHCR, by version and digest; scripts/ploeg-contract.py unpacks it into apps/ploeg after checking both digests.",
       "managerFilePatterns": [
         "/^apps/unfold/ploeg-release\\.json$/"
@@ -557,20 +545,6 @@
         "custom.regex"
       ],
       "pinDigests": false
-    },
-    {
-      "description": "Moving Mermaid or Marked in the landscape build makes docs/landscape/explorer.html stale, and the docs gate stays red until someone rebuilds it with Playwright's Chromium, which Renovate's runner lacks. In the all non-major branch that red held every other update back (#839), so these pins get a branch of their own.",
-      "matchManagers": [
-        "custom.regex"
-      ],
-      "matchFileNames": [
-        "apps/unfold/scripts/build-landscape.mjs"
-      ],
-      "groupName": "landscape renderer",
-      "groupSlug": "landscape-renderer",
-      "prBodyNotes": [
-        "This update stays red until the landscape explorer is rebuilt: run `mise run landscape` on this branch and push the two changed files under `docs/landscape/`. It then merges on a green gate."
-      ]
     },
     {
       "description": "engines ranges are compatibility floors, not dependencies. Pinning or bumping engines.vscode narrows which VS Code builds the extension installs on, and engines.node is the deliberate Node 24 line. Both move by hand.",

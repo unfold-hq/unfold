@@ -86,7 +86,7 @@ jobs:
           UNFOLD_PLOEG_CONTRACT_UNPINNED: 'true'
         run: |
           mise exec uv -- sh scripts/renovate-ploeg-docs.sh
-          mise exec uv -- uv run --frozen python scripts/docs.py --domain-check --without-landscape
+          mise exec uv -- uv run --frozen python scripts/docs.py --domain-check
           mise exec uv -- uv run --frozen python scripts/docs.py --stage-only
 
   process-map:
