@@ -1,7 +1,7 @@
 import { escape } from '../core/dom.js';
 import { icon } from '../core/icons.js';
 import { kbd } from './kbd.js';
-import { html, present, attr, idAttr, actionAttrs, linkTarget, externalAttrs, newTab, programTarget } from './markup.js';
+import { html, present, attr, idAttr, actionAttrs, desktopAppLink, linkTarget, externalAttrs, newTab } from './markup.js';
 
 const variants = new Set(['primary', 'secondary', 'ghost', 'danger', 'danger-ghost']);
 const sizes = new Set(['xs', 'sm', 'md', 'lg']);
@@ -17,8 +17,8 @@ const sizes = new Set(['xs', 'sm', 'md', 'lg']);
  * @param {string} [options.action] Value of `data-action`.
  * @param {Record<string, string|number|boolean>} [options.data] Extra `data-*` attributes; camelCase keys become kebab-case.
  * @param {string} [options.href] Renders an `<a>`.
- * @param {string} [options.program] An address that another program on this computer opens instead of the browser: VS Code or the ntfy app. Any other address renders disabled.
  * @param {boolean} [options.external] Opens `href` in a new tab with `rel="noopener noreferrer"`.
+ * @param {boolean} [options.opensApp] `href` opens VS Code, T3 Code or the ntfy app on the reader's device; without this such an address renders disabled.
  * @param {boolean|string} [options.download] Saves `href` as a file; a string names it.
  * @param {boolean} [options.disabled]
  * @param {boolean} [options.busy] Shows a spinner, sets `aria-busy` and disables the button.
@@ -33,7 +33,7 @@ const sizes = new Set(['xs', 'sm', 'md', 'lg']);
  * @param {boolean} [options.autofocus] Takes the focus when its dialog opens.
  * @returns {string}
  */
-export function button({ label = '', icon: glyph, variant = 'secondary', size = 'md', action, data = {}, href, program, external = false, download, disabled = false, busy = false, kbd: keys, trail, type = 'button', pressed, id, ariaLabel, title, value, autofocus = false } = {}) {
+export function button({ label = '', icon: glyph, variant = 'secondary', size = 'md', action, data = {}, href, external = false, opensApp = false, download, disabled = false, busy = false, kbd: keys, trail, type = 'button', pressed, id, ariaLabel, title, value, autofocus = false } = {}) {
   const labelled = present(label);
   const classes = ['button', variants.has(variant) ? variant : 'secondary', sizes.has(size) && size !== 'md' ? size : '', !labelled && glyph ? 'icon-only' : ''].filter(Boolean).join(' ');
   const lead = busy ? '<span class="spinner" aria-hidden="true"></span>' : glyph ? icon(glyph) : '';
@@ -41,8 +41,8 @@ export function button({ label = '', icon: glyph, variant = 'secondary', size = 
   const end = `${hint}${html(trail)}`;
   const opensTab = present(href) && external && !labelled && present(ariaLabel);
   const common = `${idAttr(id)}${attr('aria-label', opensTab ? `${ariaLabel} (opens in a new tab)` : ariaLabel)}${attr('title', title)}${actionAttrs(action, data)}`;
-  if (present(href) || present(program)) {
-    const target = present(program) ? programTarget(program) : linkTarget(href, external);
+  if (present(href)) {
+    const target = opensApp ? desktopAppLink(href) : linkTarget(href, external);
     const inner = `${lead}${labelled ? `<span class="button-label">${escape(label)}</span>` : ''}${end}${external && target && labelled ? `${icon('external', 'button-external')}${newTab}` : ''}`;
     if (!target || disabled) return `<a class="${classes}" role="link" aria-disabled="true"${common}>${inner}</a>`;
     return `<a class="${classes}" href="${escape(target)}"${externalAttrs(external)}${attr('download', download)}${common}>${inner}</a>`;

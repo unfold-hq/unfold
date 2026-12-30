@@ -74,7 +74,7 @@ function ntfySetup(channel) {
   return stack([
     columns([copyLine({ label: 'Server', text: channel.server }), copyLine({ label: 'Topic', text: channel.topic })], { min: 'sm' }),
     cluster([
-      app ? button({ label: 'Open in the ntfy app', size: 'sm', program: app }) : '',
+      app ? button({ label: 'Open in the ntfy app', size: 'sm', href: app, opensApp: true }) : '',
       button({ label: 'Open in the browser', size: 'sm', href: channel.subscribeUrl, external: true }),
       button({ label: 'Get a new topic', size: 'sm', variant: 'ghost', action: 'notify-ntfy-topic' }),
     ]),

@@ -26,15 +26,15 @@ function refusal(kind, error) {
 const connectFirst = origin => callout({
   tone: 'attention', title: 'No Agents window of yours is attached right now',
   body: '<p>The link only finds the session once VS Code’s Agents window has this workbench as a remote agent host. If you have not added it yet, connect VS Code first. Once added, the Agents window reconnects by itself when it opens.</p>',
-  actions: [button({ label: 'Connect VS Code', icon: 'code', size: 'sm', variant: 'primary', program: agentsWindowLink(origin) }), button({ label: 'Other ways to connect', size: 'sm', variant: 'ghost', href: '#settings/editors' })],
+  actions: [button({ label: 'Connect VS Code', icon: 'code', size: 'sm', variant: 'primary', href: agentsWindowLink(origin), opensApp: true }), button({ label: 'Other ways to connect', size: 'sm', variant: 'ghost', href: '#settings/editors' })],
 });
 
 function opening({ links, attached }, subject, origin) {
   return [
     attached ? '' : connectFirst(origin),
     cluster([
-      button({ label: 'Open in VS Code', icon: 'code', variant: attached ? 'primary' : 'secondary', program: links.stable }),
-      links.insiders ? button({ label: 'Open in VS Code Insiders', variant: 'ghost', program: links.insiders }) : '',
+      button({ label: 'Open in VS Code', icon: 'code', variant: attached ? 'primary' : 'secondary', href: links.stable, opensApp: true }),
+      links.insiders ? button({ label: 'Open in VS Code Insiders', variant: 'ghost', href: links.insiders, opensApp: true }) : '',
     ]),
     note({ text: `Opens this ${subject} in VS Code’s Agents window, through the Unfold host it is attached to. Needs VS Code 1.142 or later. If VS Code cannot find the ${subject}, the Agents window says so after about 15 seconds; this page stays as it is.` }),
   ];

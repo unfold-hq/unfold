@@ -25,7 +25,7 @@ const install = `Install it from <a href="${escape(extensionViewLink)}">the Exte
 function connectBody() {
   if (!view.agentHost) return stack([`<p>${install}</p>`, `<p>Then run <strong>Unfold: Connect to Workbench</strong> and enter <code>${escape(location.origin)}</code>.</p>`]);
   return stack([
-    cluster([button({ label: 'Connect VS Code', variant: 'primary', program: agentsWindowLink(location.origin) })]),
+    cluster([button({ label: 'Connect VS Code', variant: 'primary', href: agentsWindowLink(location.origin), opensApp: true })]),
     '<p>Opens VS Code, adds this workbench to its Agents window and offers to open it. You need the Unfold extension, signed in to this workbench. Then start a session with New → Workspace ▾ → Unfold · &lt;repository&gt;.</p>',
     disclosure({ id: 'vscode-by-hand', open: view.byHand, summary: 'No Unfold extension in VS Code?', body: `<p>${install} Then choose Connect VS Code again. Or add this workbench by hand:</p>${manualSteps()}` }),
   ]);

@@ -27,17 +27,18 @@ function inAppPath(text) {
   try { return new URL(text, `${inAppOrigin}/`).origin === inAppOrigin; } catch { return false; }
 }
 
+const desktopAppSchemes = new Set(['vscode:', 'vscode-insiders:', 't3code:', 'ntfy:']);
+
+/** The address when it opens VS Code, T3 Code or the ntfy app on the reader's device, otherwise null. */
+export function desktopAppLink(href) {
+  try { const url = new URL(href); return desktopAppSchemes.has(url.protocol) ? url.href : null; } catch { return null; }
+}
+
 export function linkTarget(href, external) {
   if (!present(href)) return null;
   const text = String(href);
   if (!external && inAppPath(text)) return text;
   return safeUrl(text);
-}
-
-const programs = new Set(['vscode:', 'vscode-insiders:', 'ntfy:']);
-
-export function programTarget(address) {
-  try { const url = new URL(String(address)); return programs.has(url.protocol) ? String(address) : null; } catch { return null; }
 }
 
 export function externalAttrs(external) {
