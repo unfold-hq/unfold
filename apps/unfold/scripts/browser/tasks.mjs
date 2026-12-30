@@ -54,7 +54,7 @@ export async function run({ page, app, assert, screenshot }) {
   await page.getByRole('link', { name: 'Open original task (opens in a new tab)', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Start team', exact: true }).click();
   await page.getByText('Your review is next', { exact: true }).waitFor({ timeout: 25000 });
-  await page.getByText('Repository snapshot saved', { exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Repository handoff', exact: true }).waitFor();
   for (const [name, format] of [['Git bundle', 'bundle'], ['Binary patch', 'patch'], ['Manifest', 'manifest']]) {
     const candidateDownload = page.waitForEvent('download');
     await page.getByRole('button', { name, exact: true }).click();

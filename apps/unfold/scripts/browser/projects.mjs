@@ -29,7 +29,7 @@ export async function run({ app, page, assert, screenshot }) {
   await page.getByRole('button', { name: 'example/order-service' }).click();
   await page.getByRole('button', { name: 'Without a List: I start work in Unfold' }).click();
   await page.getByLabel('Name', { exact: true }).fill('order service (EXAMPLE)');
-  await page.getByLabel('Team', { exact: true }).selectOption('research');
+  await page.locator('#main').getByLabel('Team', { exact: true }).selectOption('research');
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByText('There is already a project called order service (EXAMPLE).').waitFor();
   await page.getByLabel('Name', { exact: true }).fill('Payments');
