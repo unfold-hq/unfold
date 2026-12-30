@@ -127,7 +127,7 @@ export function versionsPart(found, id) {
   const title = `${plural(versions.length + found.unread, 'version')} of this task`;
   const lines = compared.filter(([, , wanted]) => !wanted || wanted(versions));
   const compare = table({
-    caption: `${title}, one column for each agent`, rowHeader: true,
+    caption: `${title}, one column for each agent`, rowHeader: true, firstStays: true,
     columns: [{ key: 'what', label: '' }, ...versions.map(version => ({ key: version.workItemId, label: version.agent || 'Not started' }))],
     rows: lines.map(([what, cell]) => ({ what: escape(what), ...Object.fromEntries(versions.map(version => [version.workItemId, cell(version, { demo: found.demo, here: String(id) })])) })),
   });

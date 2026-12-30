@@ -1,4 +1,4 @@
-import { badge, dl, emptyState, laneChart, meter, stack, stat, stateBadge, table, timeAgo, timeAt } from '../index.js';
+import { badge, button, dl, emptyState, laneChart, meter, stack, stat, stateBadge, table, timeAgo, timeAt } from '../index.js';
 import { icon } from '../../core/icons.js';
 import { meta, story, words } from './shared.js';
 
@@ -22,6 +22,19 @@ export const FactsInRows = story(() => dl([['Branch', '<span class="mono">unfold
 export const Table = story(() => table({ caption: 'Runs', columns, rows: runs }));
 
 export const CompactTable = story(() => table({ caption: 'Runs, compact', columns, rows: runs, compact: true }));
+
+const compared = ['OpenHands', 'Claude Code', 'OpenCode', 'Codex'];
+const comparison = (what, cell) => ({ what, ...Object.fromEntries(compared.map((name, index) => [name, cell(index)])) });
+
+export const Comparison = story(() => table({
+  caption: 'Four versions, one column for each agent', rowHeader: true, firstStays: true,
+  columns: [{ key: 'what', label: '' }, ...compared.map(name => ({ key: name, label: name }))],
+  rows: [
+    comparison('Outcome', () => `${stateBadge('awaiting_review')}<br><small>An agent reviewer approved</small>`),
+    comparison('Size of the change', index => `${index + 3} files<br><small>+${120 * (index + 1)} −${8 * index} lines</small>`),
+    comparison('Go on with', () => button({ label: 'Go on with this one', size: 'sm' })),
+  ],
+}));
 
 export const TableWithNothing = story(() => table({ caption: 'Runs, none', columns, rows: [], empty: emptyState({ icon: 'runs', title: 'No Runs in these 7 days', compact: true }) }));
 

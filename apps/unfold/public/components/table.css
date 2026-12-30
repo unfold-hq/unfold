@@ -66,6 +66,30 @@
   white-space: normal;
 }
 
+.table :is(th, td):has(> br) {
+  padding-block: var(--space-1-5);
+}
+
+.table.first-stays tr > th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: var(--z-raised);
+  min-width: 6.5rem;
+  white-space: normal;
+}
+
+.table.first-stays tbody th {
+  background: linear-gradient(var(--row-tint, transparent) 0 0), var(--bg-canvas);
+}
+
+.table.first-stays thead th:first-child {
+  z-index: calc(var(--z-raised) + 1);
+}
+
+.table.first-stays tbody tr:hover {
+  --row-tint: var(--bg-hover);
+}
+
 .table td.truncate {
   max-width: 0;
   width: 40%;
