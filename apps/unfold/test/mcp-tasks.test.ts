@@ -303,7 +303,7 @@ test('the key ring rotates every 30 days and keeps the previous key, so a live t
 const coreTasks = { list: {}, cancel: {}, requests: { elicitation: { create: {} } } };
 
 async function legacyClient(server: ReturnType<typeof createMcpServer>, capabilities: Json = { elicitation: { form: {} }, tasks: coreTasks }): Promise<{ init: Json; call(method: string, params?: Json): Promise<Json> }> {
-  server.connect(async () => ({ action: 'accept', content: { confirm: 'Approve' } }));
+  server.connect(async () => ({ action: 'accept', content: { confirm: true } }));
   const init = (await server.handle({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities, clientInfo: { name: 'Visual Studio Code', version: '1.147.0' } } }))!;
   let sent = 0;
   return { init, call: (method, params) => server.handle({ jsonrpc: '2.0', id: ++sent, method, ...(params ? { params } : {}) }) as Promise<Json> };
