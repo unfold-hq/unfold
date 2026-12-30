@@ -156,7 +156,7 @@ export class Workspaces {
     if (!path) throw new WorkRefused('no_project', `Add ${change.repository.slug} to this app as a project to see the lines here.`);
     await this.#fetch({ branch, remote: remote!, path }, baseBranch);
     const git = (...args: string[]) => this.#run('git', ['--literal-pathspecs', '-C', path, '-c', 'core.quotePath=false', ...args], { timeoutMs: 60_000 }).catch(error => { throw new WorkRefused('diff_failed', `Git could not compare ${branch} with ${baseBranch}: ${failureOf(error)}`); });
-    const diff = (...args: string[]) => git('diff', '--no-color', '--no-ext-diff', '--no-textconv', '--find-renames', ...args);
+    const diff = (...args: string[]) => git('diff', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', '--find-renames', ...args);
     const range = `refs/remotes/${remote}/${baseBranch}...refs/remotes/${remote}/${branch}`;
     const [commit, named, counted] = await Promise.all([git('rev-parse', `refs/remotes/${remote}/${branch}`), diff('--name-status', '-z', range), diff('--numstat', '-z', range)]);
     return {

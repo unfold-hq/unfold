@@ -35,18 +35,18 @@ async function changed(forge: string) {
   await rename(join(forge, 'src/old name.ts'), join(forge, 'src/néw name.ts'));
   await rm(join(forge, 'src/gone.ts'));
   git(forge, 'add', '-A');
-  await commit(forge, { 'src/total.ts': 'export const total = (lines) =>\n  sum(lines.map((line) => Math.round(line * 1.21)))\n', 'test/total.test.ts': 'test(\'three lines\', () => {})\n', 'package-lock.json': '{ "lockfileVersion": 3 }\n', 'README.md': '# Totals\n', 'logo.png': '\0\u0001binary' }, 'fix: round per line');
+  await commit(forge, { 'src/total.ts': 'export const total = (lines) =>\n  sum(lines.map((line) => Math.round(line * 1.21)))\n', 'test/total.test.ts': 'test(\'three lines\', () => {})\n', 'package-lock.json': '{ "lockfileVersion": 3 }\n', 'read me.md': '# Totals\n', 'logo.png': '\0\u0001binary' }, 'fix: round per line');
   git(forge, 'switch', '-q', 'main');
   await commit(forge, { 'src/other.ts': 'export const other = 1\n' }, 'feat: something else');
 }
 
 test('a branch is read against where it left the branch it goes into, whatever its files are called', async t => {
-  const { workspaces, forge } = await forgeAndClone(t);
+  const { workspaces, forge, clone } = await forgeAndClone(t);
   await changed(forge);
   const read = await workspaces.change(change);
   assert.deepEqual([read.project, read.commit], ['p-1', git(forge, 'rev-parse', branch)]);
   assert.deepEqual(read.files.map(({ path, was, state, text }) => [path, was, state, text]).toSorted(), [
-    ['README.md', '', 'added', true], ['logo.png', '', 'added', false], ['package-lock.json', '', 'added', true], ['src/gone.ts', '', 'removed', true],
+    ['logo.png', '', 'added', false], ['package-lock.json', '', 'added', true], ['read me.md', '', 'added', true], ['src/gone.ts', '', 'removed', true],
     ['src/néw name.ts', 'src/old name.ts', 'moved', true], ['src/total.ts', '', 'changed', true], ['test/total.test.ts', '', 'added', true],
   ], 'what went into main meanwhile is not part of it');
   const [total] = placesOf(await read.patch(read.files.filter(({ path }) => path === 'src/total.ts')));
@@ -55,6 +55,9 @@ test('a branch is read against where it left the branch it goes into, whatever i
     { kind: 'was', text: '  Math.round(sum(lines) * 1.21)' },
     { kind: 'is', text: '  sum(lines.map((line) => Math.round(line * 1.21)))' },
   ] });
+  git(clone, 'config', 'diff.noprefix', 'true');
+  const notes = placesOf(await read.patch(read.files.filter(({ path }) => path === 'read me.md')));
+  assert.deepEqual(notes.map(({ path, lines }) => [path, lines]), [['read me.md', [{ kind: 'is', text: '# Totals' }]]], 'also with a space in the name, and whatever the person set for Git');
   await assert.rejects(workspaces.change({ ...change, baseBranch: '--output=x' }), /cannot be read safely/);
   await assert.rejects(workspaces.change({ ...change, baseBranch: '' }), /does not know which branch this goes into/);
 });
@@ -104,8 +107,8 @@ test('a change is read in the order people read one, and a big picture comes in 
   const changes = new Changes(workspaces, { entries: async () => [] }, message => logged.push(message));
   const detail = { item: { ...item, team: 'delivery', description: 'Done when the total equals the invoice.' }, runs: [], shifts: [], events: [], questions: [] };
   const read = await changes.read(unfold, detail, undefined, { id: 'me', role: 'maintainer' }, change);
-  assert.deepEqual(read.files.map(({ path, kind }) => [path, kind]), [['src/total.ts', 'code'], ['src/gone.ts', 'code'], ['src/néw name.ts', 'code'], ['test/total.test.ts', 'test'], ['README.md', 'text'], ['logo.png', 'made'], ['package-lock.json', 'made']]);
-  assert.deepEqual(read.places.map(({ path }) => path), ['src/total.ts', 'src/gone.ts', 'test/total.test.ts', 'README.md'], 'nobody walks what a tool wrote');
+  assert.deepEqual(read.files.map(({ path, kind }) => [path, kind]), [['src/total.ts', 'code'], ['src/gone.ts', 'code'], ['src/néw name.ts', 'code'], ['test/total.test.ts', 'test'], ['read me.md', 'text'], ['logo.png', 'made'], ['package-lock.json', 'made']]);
+  assert.deepEqual(read.places.map(({ path }) => path), ['src/total.ts', 'src/gone.ts', 'test/total.test.ts', 'read me.md'], 'nobody walks what a tool wrote');
   assert.deepEqual([read.into, read.project, read.problem, read.left, read.say, read.shown, read.asked.map(({ text }) => text)], ['main', 'p-1', '', 0, 'back', null, ['The total equals the invoice.']]);
   assert.deepEqual(logged, ['The pictures of the change were not read: Ploeg is away']);
 

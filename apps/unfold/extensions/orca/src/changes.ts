@@ -3,7 +3,6 @@ import { actionLines, everyLine } from '../shared/public/core/action-lines.js';
 import { opening } from '../shared/public/core/agent-text.js';
 import { briefOf } from '../shared/public/core/brief-conditions.js';
 import { foldTranscript } from '../shared/public/core/run-transcript.js';
-import { parseDiff } from '../shared/public/core/unified-diff.js';
 import { defaultDocPaths, defaultTestPaths, matcherOf } from '../shared/src/cards/file-rules.ts';
 import type { AskedCondition, Change, ChangedFile, ChangeLine, ChangePlace, ChangeReason, ChangeShown, LookHere, WorkChange } from './contract.ts';
 import { sayTo, toldIn, type Looks } from './look.ts';
@@ -39,22 +38,29 @@ function kindOf({ path, text, added, removed }: BranchFile): ChangedFile['kind']
   return isTest(path) ? 'test' : isText(path) ? 'text' : 'code';
 }
 
-const lineKinds: Record<string, ChangeLine['kind']> = { add: 'is', del: 'was', context: 'around' };
+const lineKinds: Record<string, ChangeLine['kind']> = { '+': 'is', '-': 'was', ' ': 'around' };
 const cutLine = (text: string): string => text.length > charactersOfLine ? `${text.slice(0, charactersOfLine - 1)}…` : text;
 
 /** The changed places of a patch, in the order Git gives them. */
 export function placesOf(patch: string): Place[] {
-  return parseDiff(patch).flatMap(({ path, lines }) => {
-    const places: (Place & { all: ChangeLine[] })[] = [];
-    for (const { kind, text, new: number } of lines) {
-      if (kind === 'hunk') places.push({ id: `${path}:${places.length}`, path, at: 0, lines: [], cut: 0, all: [] });
-      const place = places.at(-1), known = lineKinds[kind];
-      if (!place || !known) continue;
-      if (number && (!place.at || (known === 'is' && !place.all.some(line => line.kind === 'is')))) place.at = number;
-      place.all.push({ kind: known, text: cutLine(text.slice(1)) });
+  const places: (Place & { all: ChangeLine[] })[] = [];
+  let path = '', ofFile = 0, place: (typeof places)[number] | null = null, number = 0;
+  for (const line of patch.split('\n')) {
+    const starts = /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(line);
+    if (line.startsWith('diff --git ')) { path = ''; ofFile = 0; place = null; }
+    else if (starts) {
+      number = Number(starts[1]);
+      places.push(place = { id: `${path}:${ofFile++}`, path, at: 0, lines: [], cut: 0, all: [] });
+    } else if (!place) path = /^(?:---|\+\+\+) [ab]\/(.+?)\t?$/.exec(line)?.[1] ?? path;
+    else {
+      const kind = lineKinds[line[0] ?? ''];
+      if (!kind) continue;
+      if (kind !== 'was' && (!place.at || (kind === 'is' && !place.all.some(one => one.kind === 'is')))) place.at = number;
+      if (kind !== 'was') number++;
+      place.all.push({ kind, text: cutLine(line.slice(1)) });
     }
-    return places.map(({ all, ...place }) => ({ ...place, at: place.at || 1, lines: all.slice(0, linesOfPlace), cut: Math.max(0, all.length - linesOfPlace) }));
-  });
+  }
+  return places.map(({ all, ...one }) => ({ ...one, at: one.at || 1, lines: all.slice(0, linesOfPlace), cut: Math.max(0, all.length - linesOfPlace) }));
 }
 
 /** Every change the agents made to files, oldest first, with what the agent said before it and the words of a person that its Run went on with. */
