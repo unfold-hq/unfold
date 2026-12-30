@@ -58,6 +58,7 @@ New here? [Get started](get-started/index.md) has one path each for evaluating U
 | Start Work Items that wait for you with your own Claude routine, connected once per Team | [Connect your Claude routine](how-to/connect-your-claude-routine.md) |
 | Follow your hand-offs as MCP tasks in a terminal `claude`, including VS Code's integrated terminal | [Follow hand-offs as tasks in a terminal](how-to/follow-hand-offs-as-tasks-in-a-terminal.md) |
 | See your own OpenCode and Codex sessions on the Work Items they serve, with Agent Trace attribution | [Link your OpenCode and Codex sessions](how-to/link-opencode-and-codex-sessions.md) |
+| Use Unfold with the agents you run in T3 Code: your threads on the Work Item, Unfold's tools, a Work Item as a draft | [Use Unfold in T3 Code](how-to/use-unfold-in-t3-code.md) |
 | Give Codex, Copilot, VS Code, Cursor or Kiro Unfold's skills and MCP tools, or publish them for your installation | [Install the Unfold plugin in Codex, Cursor, Copilot and VS Code](how-to/install-the-unfold-plugin.md) |
 | Let people connect Claude Code, VS Code or Cursor to Unfold by URL, with a browser sign-in | [Serve Unfold's MCP tools over HTTPS](how-to/serve-unfold-mcp-over-https.md) |
 | Operate Ploeg or the Unfold application | [Ploeg](../apps/ploeg/docs/index.md) · [Unfold application](../apps/unfold/docs/index.md) |
