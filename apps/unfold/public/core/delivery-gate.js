@@ -1,3 +1,6 @@
+/** What the pull request step says when Ploeg refused to reserve publication. */
+export const refusedResult = 'Refused';
+
 /**
  * Whether the open session goes through the delivery gate instead of a plain review: it runs under a Ploeg
  * execution on a repository with a delivery policy, and its team finished.
@@ -45,7 +48,7 @@ export function publicationStage(view, busy) {
   if (pullRequest) return { state: 'done', result: `Pull request #${pullRequest.number}`, text: `Opened from ${publication.branch}. Merging it stays with you on the forge.`, pullRequest };
   if (busy || inFlight.includes(publication?.phase)) return { state: 'now', result: 'Publishing…', text: publication ? `Pushing this commit to ${publication.branch} and opening one pull request.` : 'Pushing this commit to its own branch and opening one pull request.' };
   if (stuckText[publication?.phase]) return { state: 'wrong', result: 'Needs recovery', text: stuckText[publication.phase] };
-  if (publication?.phase === 'refused') return { state: 'wrong', result: 'Refused', text: 'Ploeg refused to reserve publication for this commit, for example because its delivery policy does not allow publishing. Nothing was pushed.' };
+  if (publication?.phase === 'refused') return { state: 'wrong', result: refusedResult, text: 'Ploeg refused to reserve publication for this commit, for example because its delivery policy does not allow publishing. Nothing was pushed.' };
   return { state: 'todo', result: 'Opens after your decision', text: 'Accepting pushes this exact commit to its own branch and opens one pull request. Merging it stays with you.' };
 }
 

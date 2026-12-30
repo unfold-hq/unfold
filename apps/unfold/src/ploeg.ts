@@ -293,10 +293,10 @@ export function ploegState(value: unknown): PloegState | undefined {
   return states.includes(value as PloegState) ? value as PloegState : undefined;
 }
 const runStates: PloegRun['state'][] = ['pending', 'running', 'finished'];
-const costStatuses: PloegCostStatus[] = ['observed', 'provisional', 'settled', 'unknown'];
-const runCostStatuses = costStatuses;
+const costStatusWords: PloegCostStatus[] = ['observed', 'provisional', 'settled', 'unknown'];
+const runCostStatuses = costStatusWords;
 const askStates: PloegAskSpend['state'][] = ['open', 'finished', 'expired'];
-const askCostStatuses = costStatuses;
+const askCostStatuses = costStatusWords;
 const closedStates: PloegState[] = ['done', 'withdrawn'];
 const spanningFilters: Record<'open' | 'closed' | 'all', PloegState[]> = { open: states.filter(state => !closedStates.includes(state)), closed: closedStates, all: states };
 const newestFirstFilters = new Set<PloegItemFilter>(['open', 'closed']);

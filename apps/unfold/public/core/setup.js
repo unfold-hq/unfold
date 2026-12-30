@@ -44,12 +44,13 @@ function installGaps(data) {
 }
 
 const anyTool = data => toolsOf(data).some(isConnected);
-const connectLink = (label, href) => button({ label, ariaLabel: label === 'Another tracker' ? undefined : `Connect ${label}`, size: 'sm', href });
+const otherTracker = 'Another tracker';
+const connectLink = (label, href) => button({ label, ariaLabel: label === otherTracker ? undefined : `Connect ${label}`, size: 'sm', href });
 
 function connectMore(data, label) {
   if (!data.manage || data.demo) return '';
   const open = toolsOf(data).filter(tool => !isConnected(tool) && tool.href);
-  return controlRow({ label, control: cluster([...open.map(tool => connectLink(tool.name, tool.href)), connectLink('Another tracker', '#settings/task-setup')]) });
+  return controlRow({ label, control: cluster([...open.map(tool => connectLink(tool.name, tool.href)), connectLink(otherTracker, '#settings/task-setup')]) });
 }
 
 function startCard(data) {

@@ -22,7 +22,6 @@ const looks = {
 const current = () => (view.providers || []).find(entry => entry.provider === view.provider);
 const levelLabel = (provider, kind) => provider.levels.find(level => level.kind === kind)?.label || kind;
 const projectLabel = provider => provider.levels.at(-1)?.label || 'project';
-const article = word => (/^[aeiou]/i.test(word) ? 'an' : 'a');
 const connectionOf = provider => (view.connections || []).find(entry => entry.provider === provider.provider);
 
 /**
@@ -147,7 +146,7 @@ function stepField(provider, step, index) {
   if (!step.entries.length) return emptyState({ compact: true, icon: 'inbox', title: 'Nothing here your account can see', body: `Archived items are left out. Choose another one above, or ask for access in ${escape(provider.label)}.` });
   const entriesOf = kind => step.entries.filter(entry => entry.kind === kind).map(entry => ({ value: `${entry.kind}:${entry.id}`, label: entry.name }));
   const options = kinds.length > 1 ? kinds.map(kind => ({ group: levelLabel(provider, kind), options: entriesOf(kind) })) : entriesOf(kinds[0]);
-  return field({ id: `setup-step-${index}`, label, type: 'select', value: step.picked, options: [{ value: '', label: `Choose ${article(label)} ${label.toLowerCase()}` }, ...options], data: { setupStep: index } });
+  return field({ id: `setup-step-${index}`, label, type: 'select', value: step.picked, options: [{ value: '', label: /^[aeiou]/i.test(label) ? `Choose an ${label.toLowerCase()}` : `Choose a ${label.toLowerCase()}` }, ...options], data: { setupStep: index } });
 }
 
 const pickers = provider => provider.linked ? view.steps.map((step, index) => stepField(provider, step, index)) : [];

@@ -54,7 +54,7 @@ import { handedOffBy } from './notify/handed-off.ts';
 import { TenantScope } from './tenant-scope.ts';
 import { CostExportReaders, kubernetesTokenReviewer, readerReaches, withReaderTeams } from './cost-export-readers.ts';
 import { membershipsFromGroups, ownership } from './tenancy.ts';
-import { BuiltFiles, StaticFiles, acceptsCoding, builtAsset } from './static.ts';
+import { BuiltFiles, BuiltPage, StaticFiles, acceptsCoding, builtAsset } from './static.ts';
 import { publicError } from './error-catalogue.ts';
 import { Dictation, DictationError, dictationLimits, dictationTypes, recordingType } from './dictation.ts';
 import { StoreUpkeep } from './store-upkeep.ts';
@@ -486,7 +486,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   });
   const streams = new Set<ServerResponse>();
   const staticFiles = new StaticFiles(config.publicDir);
-  const built = config.browserDir ? { page: new StaticFiles(config.browserDir), files: new BuiltFiles(config.browserDir) } : undefined;
+  const built = config.browserDir ? { page: new BuiltPage(config.browserDir), files: new BuiltFiles(config.browserDir) } : undefined;
   const dictation = config.dictation ? new Dictation(config.dictation, { secrets: knownSecrets(config) }) : undefined;
   const upkeep = new StoreUpkeep(store, errors);
   const testedPloeg = pinnedRelease();
@@ -1826,7 +1826,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
       }
       const builtFile = built && method === 'GET' ? builtAsset.exec(path)?.[1] : undefined;
       if (built && builtFile) return await built.files.serve(req, res, builtFile);
-      if (built && method === 'GET' && path === '/') return await built.page.serve(req, res, 'index.html', true);
+      if (built && method === 'GET' && path === '/') return await built.page.serve(req, res);
       const assets: Record<string, string> = { '/': 'index.html', '/app.js': 'app.js', '/shell.js': 'shell.js', '/help.js': 'help.js', '/practice.js': 'practice.js', '/agents-window.js': 'agents-window.js', '/connections.js': 'connections.js', '/styles.css': 'styles.css', '/favicon.svg': 'favicon.svg', '/favicon.ico': 'favicon.ico', '/favicon-16x16.png': 'favicon-16x16.png', '/favicon-32x32.png': 'favicon-32x32.png', '/favicon-dark-32x32.png': 'favicon-dark-32x32.png','/apple-touch-icon.png': 'apple-touch-icon.png', '/android-chrome-192x192.png': 'android-chrome-192x192.png', '/android-chrome-512x512.png': 'android-chrome-512x512.png', '/site.webmanifest': 'site.webmanifest', '/og-image.png': 'og-image.png', '/fonts/archivo-latin-wght-wdth110.woff2': 'fonts/archivo-latin-wght-wdth110.woff2', '/fonts/archivo-latin-ext-wght-wdth110.woff2': 'fonts/archivo-latin-ext-wght-wdth110.woff2', '/fonts/OFL.txt': 'fonts/OFL.txt', '/action-log.js': 'action-log.js', '/sw.js': 'sw.js' };
       const file = assets[path] ?? (browserModule.test(path) ? path.slice(1) : undefined);
       if (method !== 'GET' || !file) return fault(404, 'not_found', 'Unfold has no page at this address. Open Unfold from its start page.');

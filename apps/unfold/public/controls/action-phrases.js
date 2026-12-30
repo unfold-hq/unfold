@@ -1,5 +1,6 @@
 const id = '[^/]+';
 const forge = '(?:github|gitlab)';
+const singleWords = { approved: 'approved', rejected: 'rejected', stopped: 'stopped', retried: 'retried', paused: 'paused', resumed: 'resumed' };
 const phrases = [
   ['POST', 'logout', 'signed out'],
   ['POST', `editor-requests/${id}/${id}`, 'decided on an editor sign-in'],
@@ -76,10 +77,10 @@ const phrases = [
   ['POST', `client-projects/${id}/coordination/messages/${id}`, 'decided on an answer the coordinator found'],
   ['POST', `client-projects/${id}/order`, 'compared the open tasks of a List'],
   ['POST', `client-projects/${id}/order/waits`, 'put tasks of a List after each other'],
-  ['POST', `ploeg/work-items/${id}/approve`, 'approved'],
-  ['POST', `ploeg/work-items/${id}/reject`, 'rejected'],
-  ['POST', `ploeg/work-items/${id}/cancel`, 'stopped'],
-  ['POST', `ploeg/work-items/${id}/retry`, 'retried'],
+  ['POST', `ploeg/work-items/${id}/approve`, singleWords.approved],
+  ['POST', `ploeg/work-items/${id}/reject`, singleWords.rejected],
+  ['POST', `ploeg/work-items/${id}/cancel`, singleWords.stopped],
+  ['POST', `ploeg/work-items/${id}/retry`, singleWords.retried],
   ['POST', `ploeg/work-items/${id}/requeue`, 'started it again'],
   ['POST', `ploeg/work-items/${id}/notes`, 'left a note for the next Run'],
   ['POST', `ploeg/work-items/${id}/correction`, 'corrected a running agent'],
@@ -112,10 +113,10 @@ const phrases = [
   ['POST', `sessions/${id}/start`, 'started the team'],
   ['POST', `sessions/${id}/messages`, 'sent a message'],
   ['POST', `sessions/${id}/permissions/${id}`, 'answered an agent’s request'],
-  ['POST', `sessions/${id}/pause`, 'paused'],
-  ['POST', `sessions/${id}/resume`, 'resumed'],
-  ['POST', `sessions/${id}/cancel`, 'stopped'],
-  ['POST', `sessions/${id}/retry`, 'retried'],
+  ['POST', `sessions/${id}/pause`, singleWords.paused],
+  ['POST', `sessions/${id}/resume`, singleWords.resumed],
+  ['POST', `sessions/${id}/cancel`, singleWords.stopped],
+  ['POST', `sessions/${id}/retry`, singleWords.retried],
   ['POST', `sessions/${id}/run-again`, 'ran it again'],
   ['POST', `sessions/${id}/review`, 'recorded a review'],
   ['POST', `sessions/${id}/deliver`, 'delivered the change'],

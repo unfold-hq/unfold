@@ -1,3 +1,4 @@
+import { language } from './language.js';
 const names = Object.freeze({
   openhands: 'OpenHands', 'claude-code': 'Claude Code', 'claude-environment': 'Claude environment', exec: 'Command',
   'openhands-agent-server': 'OpenHands Agent Server', 'acp/openhands': 'OpenHands', 'acp/opencode': 'OpenCode', 'acp/goose': 'goose', 'acp/qwen-code': 'Qwen Code',
@@ -27,7 +28,7 @@ export function buildersOf({ agent = '', versions = [] }) { return [...new Set([
  * @returns {string}
  */
 export function builderNames(builders, own = []) {
-  return new Intl.ListFormat('en').format(builders.map(key => key ? agentName(key) : own.join(' with ') || 'the Team’s own agent'));
+  return new Intl.ListFormat(language).format(builders.map(key => key ? agentName(key) : own.join(' with ') || 'the Team’s own agent'));
 }
 
 /**

@@ -1247,7 +1247,8 @@ function selectLane(button) {
   keepFiltersInHash();
   renderWork();
   const page = state.ploeg?.available ? state.ploeg.lanes?.[button.dataset.id] : null;
-  const total = page ? `, ${plural(page.items.length, 'Work Item')}${page.partial || state.ploeg.errors?.length ? ' loaded' : ''}` : '';
+  const found = page ? plural(page.items.length, 'Work Item') : '';
+  const total = page ? `, ${page.partial || state.ploeg.errors?.length ? `${found} loaded` : found}` : '';
   announce(`${ploegLanes.find(lane => lane.id === button.dataset.id).label}${total}`);
   void loadReviewFacts();
 }

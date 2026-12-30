@@ -191,7 +191,7 @@ test('the sheet states each Team\'s spend cap from Ploeg, and says when Ploeg re
   const html = sheetMarkup({ task: task(1), source, status: offered, team: teams[0].id }).replace(/ /g, ' ');
   assert.match(html, /US\$ 12,34 left/);
   assert.match(html, /no spend cap/);
-  assert.match(html, /<dt>Budget<\/dt><dd>US\$ 12,34 of US\$ 20,00 left this day \(UTC\), resets 2026-10-31 00:00 UTC\. What this task alone may spend/);
+  assert.match(html, /<dt>Budget<\/dt><dd>US\$ 12,34 of US\$ 20,00 left today \(UTC\), resets 2026-10-31 00:00 UTC\. What this task alone may spend/);
   assert.match(sheetMarkup({ task: task(1), source, status: offered, team: teams[1].id }), /<dd>No spend limit: Ploeg reports no cap for this Team\./);
   assert.match(sheetMarkup({ task: task(1), source, status: status() }), /<dd>Spend limit not known: Ploeg did not report one for this Team\./);
 });

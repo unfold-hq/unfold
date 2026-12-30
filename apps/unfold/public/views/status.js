@@ -12,8 +12,10 @@ import { brokenConnectionsMarkup } from '../core/broken-connection.js';
 import { silenceFrom, silentNoticesMarkup } from '../core/silent-notices.js';
 import { applyStatusReport } from '../core/status-signal.js';
 import { workspacePhaseLabel, workspacePhaseProblem } from '../core/states.js';
+import { language } from '../core/language.js';
 
 const ticketQuestion = 'Do agents pick up tickets?';
+const notNow = 'Not right now.';
 const sessionQuestion = 'Can a new session start?';
 const waitingShown = 5;
 const linksShown = 3;
@@ -76,9 +78,9 @@ export function answer(value) {
   if (down) {
     const wait = down.id === 'workspaces' && value.startLimitSeconds ? `A session you start now waits up to ${minutes(value.startLimitSeconds)} for a machine, then stops. The wait is not charged. ` : '';
     const told = open.length ? '' : ' No administrator has posted a note about it yet.';
-    return { tone: 'danger', verdict: 'Not right now.', reason: `New sessions stop at step ${down.number}. ${down.summary} This is a problem on the workbench; there is nothing to change in your session.`, next: `${wait}${retry(down.number)}${told}`, stop: down.number };
+    return { tone: 'danger', verdict: notNow, reason: `New sessions stop at step ${down.number}. ${down.summary} This is a problem on the workbench; there is nothing to change in your session.`, next: `${wait}${retry(down.number)}${told}`, stop: down.number };
   }
-  if (open.some(note => note.severity === 'outage')) return { tone: 'danger', verdict: 'Not right now.', reason: 'An administrator reported an outage. Their note is right below.', next: '', stop: null };
+  if (open.some(note => note.severity === 'outage')) return { tone: 'danger', verdict: notNow, reason: 'An administrator reported an outage. Their note is right below.', next: '', stop: null };
   const shaky = line.find(step => step.state === 'degraded');
   if (shaky) return { tone: 'attention', verdict: 'Yes, but not reliably.', reason: `Step ${shaky.number}: ${shaky.summary}`, next: 'If your session fails to start, try again in a few minutes.', stop: null };
   const workspace = line.find(step => step.id === 'workspaces');
@@ -104,8 +106,8 @@ export function ticketAnswer(value) {
   const known = Object.hasOwn(ticketVerdicts, tickets.state) ? tickets.state : 'idle';
   const noted = severity => value.notes.some(note => !note.resolvedAt && note.severity === severity);
   const gateway = value.checks.find(check => check.id === 'gateway');
-  if (gateway?.state === 'down') return { tone: 'danger', verdict: 'Not right now.', reason: `${gateway.summary} There is nothing to change in your tickets.` };
-  if (noted('outage')) return { tone: 'danger', verdict: 'Not right now.', reason: 'An administrator reported an outage. Their note is right below.' };
+  if (gateway?.state === 'down') return { tone: 'danger', verdict: notNow, reason: `${gateway.summary} There is nothing to change in your tickets.` };
+  if (noted('outage')) return { tone: 'danger', verdict: notNow, reason: 'An administrator reported an outage. Their note is right below.' };
   if (noted('degraded') && ['ok', 'idle'].includes(known)) return { tone: 'attention', verdict: `${ticketVerdicts[known].slice(0, -1)}, but expect problems.`, reason: 'An administrator reported a problem. Their note is right below.' };
   return { tone: { ok: 'success', degraded: 'attention', down: 'danger', budget: 'attention', idle: 'neutral' }[known], verdict: ticketVerdicts[known], reason: ticketReasons[known] };
 }
@@ -268,7 +270,7 @@ function modelsMarkup(used) {
   }) : '';
   const unnamed = used.unnamed && answers.length ? `<p class="muted">${escape(plural(used.unnamed, 'other Run'))} ${used.unnamed === 1 ? 'names' : 'name'} no model: the agent stopped before it called one, or it finished less than about 15 minutes ago and Ploeg has yet to read the gateway’s log.</p>` : '';
   const free = used.models.filter(model => model.free).map(model => `<code>${escape(model.name)}</code>`);
-  const costless = free.length ? `<p class="muted">${new Intl.ListFormat('en').format(free)} ${free.length === 1 ? 'costs' : 'cost'} nothing in the gateway, so no budget in dollars stops an agent there. That is right for a model you run yourself. If a provider sends you a bill for it, give the model its price in LiteLLM.</p>` : '';
+  const costless = free.length ? `<p class="muted">${new Intl.ListFormat(language).format(free)} ${free.length === 1 ? 'costs' : 'cost'} nothing in the gateway, so no budget in dollars stops an agent there. That is right for a model you run yourself. If a provider sends you a bill for it, give the model its price in LiteLLM.</p>` : '';
   const other = run => row({
     lead: icon('alert'), tone: 'attention', titleHtml: `${run.models.length ? `${run.models.map(escape).join(', ')} answered` : 'Another model answered'}, not ${escape(run.insteadOf)}`,
     textHtml: `<a href="#work/${encodeURIComponent(run.workItemId)}">${escape(run.title || `Work Item #${run.workItemId}`)}</a> · ${escape(run.role || run.team)} · ${timeAgo(run.at)}`,
@@ -408,7 +410,7 @@ function renderStatus() {
  */
 export function returnTo(session, result) {
   if (!session || session.status !== 'failed') return null;
-  if (result.verdict === 'Not right now.') return { ready: false, text: result.stop ? `When step ${result.stop} turns green, you can try “${session.title}” again.` : `When the outage is resolved, you can try “${session.title}” again.` };
+  if (result.verdict === notNow) return { ready: false, text: result.stop ? `When step ${result.stop} turns green, you can try “${session.title}” again.` : `When the outage is resolved, you can try “${session.title}” again.` };
   return { ready: true, text: `You can try “${session.title}” again now.` };
 }
 

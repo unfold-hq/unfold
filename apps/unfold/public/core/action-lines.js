@@ -1,4 +1,4 @@
-import { actionWords, changedLines, shortPath, spokenLine } from './action-words.js';
+import { actionWords, changedLines, saysRead, shortPath, spokenLine } from './action-words.js';
 import { activityOf } from './activity.js';
 import { plural } from './format.js';
 import { testResult } from './test-result.js';
@@ -55,7 +55,7 @@ function groupOf(rows, words) {
 }
 
 function quietWords(calls) {
-  const read = calls.filter(row => row.words.did === 'Read');
+  const read = calls.filter(row => saysRead(row.words));
   const verb = read.length === calls.length ? 'Read' : read.length ? 'Read and searched' : 'Searched';
   const names = [...new Set((read.length ? read : calls).flatMap(row => row.paths.length ? row.paths.map(shortPath) : row.words.what || []))];
   const rest = names.length - namedInGroup;
