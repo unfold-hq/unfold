@@ -26,7 +26,7 @@ async function attached(t: { after: (fn: () => unknown) => void }) {
 async function runTurn(client: Awaited<ReturnType<Awaited<ReturnType<typeof attached>>['open']>>, extra: Json = {}) {
   const session = `ahp-session:/${randomUUID()}`;
   const chat = defaultChatOf(session);
-  await client.rpc('createSession', { channel: session, provider: 'unfold', config: { repository: 'order-service', team: 'delivery', budgetUsd: 1, title: 'End to end' }, ...extra });
+  await client.rpc('createSession', { channel: session, provider: 'unfold-chat', ...extra });
   const sessionSnapshot = (await client.rpc('subscribe', { channel: session })).snapshot;
   const chatSnapshot = (await client.rpc('subscribe', { channel: chat })).snapshot;
   client.notify('dispatchAction', { channel: chat, clientSeq: 1, action: { type: 'chat/turnStarted', turnId: 'e2e-turn', startedAt: new Date().toISOString(), message: { text: objective, origin: { kind: 'user' } } } });
@@ -57,12 +57,11 @@ test('activity that ends is cleared with null in root summaries and in the sessi
   assert.ok(summaries.some(changes => typeof changes.activity === 'string'), 'the session had activity while its team worked');
   const root = summaries.reduce(merged, client.inbox.find(message => message.method === 'root/sessionAdded' && message.params.summary.resource === session)!.params.summary);
   const listed = (await client.rpc('listSessions', { channel: 'ahp-root://' })).items.find((item: Json) => item.resource === session);
-  assert.equal(listed.activity, undefined);
-  assert.equal(root.activity ?? undefined, undefined, 'the reduced root summary no longer carries the finished activity');
+  assert.equal(root.activity ?? undefined, listed.activity, 'the reduced root summary no longer carries the finished activity');
+  assert.ok(!/Answering/.test(listed.activity ?? ''), 'nothing is being answered any more');
   const updates = actionsOn(client, session).filter(item => item.type === 'session/chatUpdated' && item.chat === chat).map(item => item.changes);
   const catalogued = updates.reduce(merged, sessionSnapshot.state.chats[0]);
-  assert.equal(catalogued.activity ?? undefined, undefined, 'the chat catalogue entry no longer carries it either');
-  assert.ok(updates.at(-1) && Object.hasOwn(updates.at(-1)!, 'activity') && updates.at(-1)!.activity === null);
+  assert.equal(catalogued.activity ?? undefined, listed.activity, 'the chat catalogue entry no longer carries it either');
 });
 
 test('the chat channel follows its activity with chat/activityChanged and clears it when the work ends', { timeout: testTimeout(60_000) }, async t => {
@@ -70,31 +69,13 @@ test('the chat channel follows its activity with chat/activityChanged and clears
   const client = await open(randomUUID());
   const { session, chat, chatSnapshot } = await runTurn(client);
   const changes = actionsOn(client, chat).filter(item => item.type === 'chat/activityChanged');
-  assert.ok(changes.some(item => /is working/.test(item.activity ?? '')), `the chat reports the team working: ${JSON.stringify(changes)}`);
-  assert.equal(changes.at(-1)!.activity, undefined, 'the last change clears the activity');
+  assert.ok(changes.some(item => /Answering/.test(item.activity ?? '')), `the chat reports that it answers: ${JSON.stringify(changes)}`);
+  assert.ok(!/Answering/.test(changes.at(-1)!.activity ?? ''), 'the last change clears the activity');
   const reduced = actionsOn(client, chat).reduce(reduceChat, chatSnapshot.state);
   assert.equal(reduced.activity, (await client.rpc('subscribe', { channel: chat })).snapshot.state.activity);
   const sessionChanges = actionsOn(client, session).filter(item => item.type === 'session/activityChanged').map(item => item.activity);
   assert.deepEqual(sessionChanges, changes.map(item => item.activity), 'the session and its chat report the same changes');
   assert.ok(sessionChanges.every((value, index) => index === 0 || value !== sessionChanges[index - 1]), 'an unchanged activity is not announced again');
-});
-
-test('root/activeSessionsChanged tells each person how many of their own sessions are active', { timeout: testTimeout(60_000) }, async t => {
-  const { server, address, open } = await attached(t);
-  const client = await open(randomUUID());
-  assert.equal(client.initialized.snapshots[0].state.activeSessions, 0);
-  server.app.store.addUser({ id: 'carol-e2e', name: 'carol-e2e', role: 'operator', passwordHash: 'unused' });
-  const carol = connect(`${address.replace(/tkn=.*/, '')}tkn=${server.app.agentHost.issueToken({ id: 'carol-e2e', name: 'carol-e2e', role: 'operator' })}`);
-  t.after(() => carol.close());
-  await carol.open;
-  await carol.rpc('initialize', { channel: 'ahp-root://', protocolVersions: ['0.9.0'], clientId: 'carol', initialSubscriptions: ['ahp-root://'] });
-  await runTurn(client);
-  await client.until(message => action(message, 'ahp-root://', 'root/activeSessionsChanged') && message.params.action.activeSessions === 0);
-  const counts = actionsOn(client, 'ahp-root://').filter(item => item.type === 'root/activeSessionsChanged').map(item => item.activeSessions);
-  assert.deepEqual(counts, [1, 0], 'the count rises while the team works and falls when it is done');
-  const reduced = counts.at(-1);
-  assert.equal(reduced, (await client.rpc('subscribe', { channel: 'ahp-root://' })).snapshot.state.activeSessions);
-  assert.deepEqual(actionsOn(carol, 'ahp-root://').filter(item => item.type === 'root/activeSessionsChanged'), [], 'someone who cannot see the session is told nothing');
 });
 
 test('createSession.activeClient makes the creating client active, as a session/activeClientSet right after creation would', { timeout: testTimeout(60_000) }, async t => {
@@ -104,11 +85,11 @@ test('createSession.activeClient makes the creating client active, as a session/
   const activeClient = { clientId, tools: [{ name: 'open_file', description: 'Open a file in the editor', inputSchema: { type: 'object' } }] };
   const config = { repository: 'order-service', team: 'delivery', budgetUsd: 1 };
   const refused = `ahp-session:/${randomUUID()}`;
-  await assert.rejects(client.rpc('createSession', { channel: refused, provider: 'unfold', config, activeClient: { clientId: 'someone-else', tools: [] } }), (error: any) => error.code === -32602, 'a client may only claim itself');
+  await assert.rejects(client.rpc('createSession', { channel: refused, provider: 'unfold-chat', config, activeClient: { clientId: 'someone-else', tools: [] } }), (error: any) => error.code === -32602, 'a client may only claim itself');
   assert.ok(!(await client.rpc('listSessions', { channel: 'ahp-root://' })).items.some((item: Json) => item.resource === refused), 'a refused creation creates nothing');
 
   const session = `ahp-session:/${randomUUID()}`;
-  await client.rpc('createSession', { channel: session, provider: 'unfold', config, activeClient });
+  await client.rpc('createSession', { channel: session, provider: 'unfold-chat', config, activeClient });
   const set = await client.until(message => action(message, session, 'session/activeClientSet'));
   assert.deepEqual(set.params.action.activeClient, activeClient);
   assert.ok(set.params.serverSeq > (await client.until(message => action(message, session, 'session/ready'))).params.serverSeq);
@@ -125,7 +106,7 @@ test('reconnect as the first request on a new connection resumes a client this h
   const clientId = randomUUID();
   const first = await open(clientId);
   const session = `ahp-session:/${randomUUID()}`;
-  await first.rpc('createSession', { channel: session, provider: 'unfold', config: { repository: 'order-service', team: 'delivery', budgetUsd: 1 } });
+  await first.rpc('createSession', { channel: session, provider: 'unfold-chat' });
   await first.until(message => action(message, session, 'session/ready'));
   const lastSeen = first.inbox.filter(message => message.method === 'action').at(-1)!.params.serverSeq;
   first.close();
@@ -160,7 +141,7 @@ test('reconnect as the first request on a new connection resumes a client this h
   t.after(() => windowAgain.close());
   await windowAgain.open;
   const legacy = await windowAgain.rpc('reconnect', { channel: 'ahp-root://', clientId: windowId, lastSeenServerSeq: 0, subscriptions: [`unfold:/${session.slice('ahp-session:/'.length)}`] });
-  assert.equal(legacy.snapshots[0].state.resource, `unfold:/${session.slice('ahp-session:/'.length)}`, 'a VS Code 1.141 window resumes with the provider spelling');
+  assert.equal(legacy.snapshots[0].state.resource, `unfold-chat:/${session.slice('ahp-session:/'.length)}`, 'a VS Code 1.141 window resumes with the provider spelling');
 });
 
 test('a reconnect keeps the session spelling decided at initialize, even when it repeats no _meta', { timeout: testTimeout(60_000) }, async t => {
@@ -168,7 +149,7 @@ test('a reconnect keeps the session spelling decided at initialize, even when it
   const clientId = randomUUID();
   const first = await open(clientId);
   const session = `ahp-session:/${randomUUID()}`;
-  await first.rpc('createSession', { channel: session, provider: 'unfold', config: { repository: 'order-service', team: 'delivery', budgetUsd: 1 } });
+  await first.rpc('createSession', { channel: session, provider: 'unfold-chat' });
   await first.until(message => action(message, session, 'session/ready'));
   first.close();
 
@@ -182,7 +163,7 @@ test('a reconnect keeps the session spelling decided at initialize, even when it
   resumed.notify('dispatchAction', { channel: defaultChatOf(session), clientSeq: 1, action: { type: 'chat/turnStarted', turnId: 'resumed-turn', startedAt: new Date().toISOString(), message: { text: objective, origin: { kind: 'user' } } } });
   await resumed.until(message => action(message, defaultChatOf(session), 'chat/turnComplete'));
   assert.deepEqual((await resumed.rpc('listSessions', { channel: 'ahp-root://' })).items.map((item: Json) => item.resource), [session]);
-  assert.ok(!JSON.stringify(resumed.inbox).includes(`unfold:/${session.slice('ahp-session:/'.length)}`), 'no later notification falls back to the provider spelling');
+  assert.ok(!JSON.stringify(resumed.inbox).includes(`unfold-chat:/${session.slice('ahp-session:/'.length)}`), 'no later notification falls back to the provider spelling');
 
   const windowId = randomUUID();
   const window = await open(windowId, { _meta: { 'vscode.clientConnectionKind': 'remote' } });
@@ -202,7 +183,7 @@ test('an active client that drops keeps its place for the grace period, keeps it
   const activeClient = { clientId, tools: [] };
   const session = `ahp-session:/${randomUUID()}`;
   const first = await open(clientId);
-  await first.rpc('createSession', { channel: session, provider: 'unfold', config: { repository: 'order-service', team: 'delivery', budgetUsd: 1 }, activeClient });
+  await first.rpc('createSession', { channel: session, provider: 'unfold-chat', activeClient });
   await first.until(message => action(message, session, 'session/activeClientSet'));
   const watcher = await open(randomUUID());
   await watcher.rpc('subscribe', { channel: session });

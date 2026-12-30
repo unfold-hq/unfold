@@ -206,7 +206,6 @@ export async function fixture(t: TestContext) {
   server.app.store.addUser({ id: 'viewer-1', name: 'viewer-1', role: 'viewer', passwordHash: await hashPassword(password) });
   server.app.store.addUser({ id: 'viewer-2', name: 'viewer-2', role: 'viewer', passwordHash: await hashPassword(password) });
   state.pendingCommand = key => server.app.store.getSecret(key);
-  const unfoldSession = server.app.engine.create({ title: 'An Unfold session', objective: 'Fix the order rounding regression.', repositoryId: 'order-service', teamId: 'delivery', runtime: 'opencode', budgetUsd: 1 }, { id: 'op-1', name: 'op-1', role: 'operator' });
   const attach = async (name: 'op-1' | 'viewer-1' | 'viewer-2' | 'admin') => {
     const token = name === 'admin'
       ? (await request(server.url, '/api/agent-host/tokens', { method: 'POST', cookie: (await login(server.url)).cookie, body: { label: 'work items' } })).body.token
@@ -218,7 +217,7 @@ export async function fixture(t: TestContext) {
     return client;
   };
   const listed = async (client: Awaited<ReturnType<typeof attach>>) => (await client.rpc('listSessions', {})).items as Json[];
-  return { server, host, state, attach, listed, unfoldSession, userTeams };
+  return { server, host, state, attach, listed, userTeams };
 }
 
 export const picked = (option: string, reason?: string): Json => ({ '0': { state: 'submitted', value: { kind: 'selected', value: option } }, ...(reason !== undefined ? { '1': { state: 'submitted', value: { kind: 'text', value: reason } } } : {}) });

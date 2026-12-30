@@ -37,7 +37,7 @@ async function sideChatting(t: TestContext, publicId: string) {
   return { ...f, asked, session, chat, open, ask, done };
 }
 
-test('VS Code 1.147 may open a side chat on a Work Item session, which lists beside its chat, while Unfold\'s own sessions keep exactly one chat', { timeout: testTimeout(20_000) }, async t => {
+test('VS Code 1.147 may open a side chat on a Work Item session, which lists beside its chat, and no other kind of chat', { timeout: testTimeout(20_000) }, async t => {
   const f = await sideChatting(t, 'wi-205');
   const fresh = connect(`${f.server.url.replace(/^http/, 'ws')}/?tkn=${f.host.issueToken({ id: 'op-1', name: 'op-1', role: 'operator' })}`);
   t.after(() => fresh.close());
@@ -57,8 +57,6 @@ test('VS Code 1.147 may open a side chat on a Work Item session, which lists bes
   assert.deepEqual(chatState.turns, []);
 
   await assert.rejects(f.client.rpc('createChat', { channel: f.session, chat: f.chat.replace('side-1', 'side-2'), source: { kind: 'sideChat', chat: defaultChatOf(f.session), turnId: 't' }, _meta: { [sideChatWithoutContextMeta]: 'yes' } }), /side-chat context metadata/);
-  const own = `unfold:/${f.unfoldSession.id}`;
-  await assert.rejects(f.client.rpc('createChat', { channel: own, chat: `ahp-chat://side-3/${Buffer.from(own).toString('base64url')}`, source: { kind: 'sideChat', chat: defaultChatOf(own), turnId: 't' } }), /exactly one chat/);
   await assert.rejects(f.client.rpc('createChat', { channel: f.session, chat: f.chat.replace('side-1', 'side-4') }), /no such session/, 'a Work Item still opens no other chat');
 });
 

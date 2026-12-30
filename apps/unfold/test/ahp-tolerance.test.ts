@@ -2,14 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { application, request } from './api-support.ts';
-import { action, connect, defaultChatOf, vscodeAgentsWindow, type Json } from './ahp-support.ts';
+import { connect, defaultChatOf, vscodeAgentsWindow, type Json } from './ahp-support.ts';
 import { chatConfigRefusal, debugLogsRefusal, repositoriesDirectory, resourceWriteRefusal } from '../src/ahp/host.ts';
 import { refusalPlacement, refusalReply } from '../src/ahp/refusals.ts';
 import { isActionKnownToVersion } from '../src/ahp/versions.ts';
 import { testTimeout } from './timeframes.ts';
 
 const inheritedNames = ['constructor', 'toString', '__proto__'];
-const sessionConfig = { repository: 'order-service', team: 'delivery', budgetUsd: 1 };
 
 async function attached(t: { after: (fn: () => unknown) => void }, protocolVersions = ['1.0.0', '0.10.0', '0.9.0']) {
   const server = await application();
@@ -34,7 +33,7 @@ async function startedSession(t: { after: (fn: () => unknown) => void }, protoco
   const { client, dispatch } = attachedClient;
   const session = `ahp-session:/${randomUUID()}`;
   const chat = defaultChatOf(session);
-  await client.rpc('createSession', { channel: session, provider: 'unfold', config: { repository: 'order-service', team: 'delivery', budgetUsd: 1, title: 'Tolerance' } });
+  await client.rpc('createSession', { channel: session, provider: 'unfold-chat' });
   await client.rpc('subscribe', { channel: session });
   await client.rpc('subscribe', { channel: chat });
   const started = await dispatch(chat, { type: 'chat/turnStarted', turnId: randomUUID(), startedAt: new Date().toISOString(), message: { text: 'Reproduce the rounding regression and fix it with the tests intact.', origin: { kind: 'user' } } });
@@ -52,23 +51,8 @@ test('chat/configChanged is AHP 1.1.0: 1.0 and 0.9 clients never receive it, and
   const refused = await dispatch(chat, { type: 'chat/configChanged', config: { budgetUsd: '25' } });
   assert.equal(refused.params.rejectionReason, chatConfigRefusal, 'the 1.0 sender still gets its rejection, so dispatchConfirmed resolves');
   assert.equal(refused.params.action.type, 'chat/configChanged');
-  const state = (await client.rpc('subscribe', { channel: session })).snapshot.state;
-  for (const [name, property] of Object.entries<Json>(state.config.schema.properties)) assert.equal(property.chatMutable, undefined, `${name} is never chatMutable`);
-  assert.equal(state.config.values.budgetUsd, '1', 'nothing changed');
-});
-
-test('a pending message without kind is AHP 1.1\'s default, queued, and becomes an instruction like any queued or steering message', { timeout: testTimeout(60_000) }, async t => {
-  const { server, client, chat, dispatch } = await startedSession(t);
-  const id = randomUUID();
-  const echo = await dispatch(chat, { type: 'chat/pendingMessageSet', id, message: { text: 'Keep the public API unchanged.', origin: { kind: 'user' } } });
-  assert.equal(echo.params.rejectionReason, undefined, echo.params.rejectionReason);
-  assert.equal(echo.params.action.kind, 'queued');
-  const removed = await client.until(message => action(message, chat, 'chat/pendingMessageRemoved') && message.params.action.id === id);
-  assert.equal(removed.params.action.kind, 'queued');
-  const steering = await dispatch(chat, { type: 'chat/pendingMessageSet', kind: 'steering', id: randomUUID(), message: { text: 'And keep the tests.', origin: { kind: 'user' } } });
-  assert.equal(steering.params.rejectionReason, undefined, steering.params.rejectionReason);
-  const operator = server.app.store.events(server.app.store.listSessions()[0].id).filter(event => event.type === 'message' && (event.data as Json).role === 'operator').map(event => (event.data as Json).text);
-  assert.ok(operator.includes('Keep the public API unchanged.') && operator.includes('And keep the tests.'), 'both reach the Team as instructions');
+  const { schema } = (await client.rpc('subscribe', { channel: session })).snapshot.state.config;
+  for (const [name, property] of Object.entries<Json>(schema.properties)) assert.equal(property.chatMutable, undefined, `${name} is never chatMutable`);
 });
 
 test('AHP 1.1 subscribe and reconnect options are ignored: the host still answers with ordinary snapshots', { timeout: testTimeout(60_000) }, async t => {
@@ -104,15 +88,10 @@ test('resource writes, copies, moves, deletes and mkdir are refused with Permiss
   await assert.rejects(client.rpc('resourceUnknown', {}), (error: any) => error.code === -32601, 'an unknown method stays method-not-found');
 });
 
-test('an action type that is an inherited property name is refused on a session and on a chat channel exactly as any other unknown action type is, before and after the first message', { timeout: testTimeout(60_000) }, async t => {
+test('an action type that is an inherited property name is refused on a session and on a chat channel exactly as any other unknown action type is', { timeout: testTimeout(60_000) }, async t => {
   const { client, session, chat, dispatch } = await startedSession(t);
-  const waiting = `ahp-session:/${randomUUID()}`;
-  await client.rpc('createSession', { channel: waiting, provider: 'unfold', config: { ...sessionConfig, title: 'Waiting' } });
-  for (const channel of [waiting, defaultChatOf(waiting)]) await client.rpc('subscribe', { channel });
-  const unsupported = (type: string) => `Unsupported action ${type}`;
-  const tooEarly = (type: string) => `${type} waits until the first message starts the session`;
-  const refusals: Array<[string, (type: string) => string]> = [[session, unsupported], [chat, unsupported], [waiting, tooEarly], [defaultChatOf(waiting), tooEarly]];
-  for (const [channel, refusal] of refusals) for (const type of ['unfold/unknown', ...inheritedNames]) {
+  const refusal = (type: string) => `Unsupported action ${type}`;
+  for (const channel of [session, chat]) for (const type of ['unfold/unknown', ...inheritedNames]) {
     const mark = client.inbox.length;
     const refused = await dispatch(channel, { type });
     assert.equal(refused.params.rejectionReason, refusal(type), `${type} on ${channel}`);
@@ -128,21 +107,6 @@ test('a refused action whose type is an inherited property name gets no refusal 
   }
   assert.equal(refusalPlacement('chat/turnStarted'), 'ownTurn');
   assert.equal(refusalPlacement('chat/turnCancelled'), 'openTurn');
-});
-
-test('an approval mode that is an inherited property name, or only reads as a mode once turned into text, is refused like any mode Unfold does not offer', { timeout: testTimeout(60_000) }, async t => {
-  const { server, client, session, dispatch } = await startedSession(t);
-  const waiting = `ahp-session:/${randomUUID()}`;
-  await client.rpc('createSession', { channel: waiting, provider: 'unfold', config: sessionConfig });
-  await client.rpc('subscribe', { channel: waiting });
-  const refusal = 'Approvals are manual or allow-all';
-  for (const approvalMode of ['assisted', ...inheritedNames, ['allow-all']]) {
-    const sent = JSON.stringify(approvalMode);
-    await assert.rejects(client.rpc('createSession', { channel: `ahp-session:/${randomUUID()}`, provider: 'unfold', config: { ...sessionConfig, approvalMode } }), (error: any) => error.code === -32602 && error.message === refusal, `createSession with ${sent}`);
-    for (const channel of [waiting, session]) assert.equal((await dispatch(channel, { type: 'session/configChanged', config: { approvalMode } })).params.rejectionReason, refusal, `${sent} on ${channel}`);
-  }
-  for (const channel of [waiting, session]) assert.equal((await client.rpc('subscribe', { channel })).snapshot.state.config.values.approvalMode, 'manual', 'approval stays manual');
-  assert.deepEqual(server.app.store.listSessions().map(stored => stored.approval ?? 'manual'), ['manual'], 'one session, the started one, and it still asks');
 });
 
 test('setClientManagedSettingsPermissions, which VS Code 1.142 sends every host, is a notification the host ignores', async t => {

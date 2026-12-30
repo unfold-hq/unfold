@@ -75,7 +75,7 @@ test('the Agents window lists the Unfold chat first, before Unfold teams, for 0.
     assert.deepEqual(agents.map((agent: Json) => agent.provider), ['unfold-chat', 'unfold']);
     assert.deepEqual(agents.map((agent: Json) => agent.displayName), ['Unfold', 'Unfold teams']);
     assert.match(agents[0].description, /^Start here: pick any folder under Workspace ▾ › Folders \(Unfold\), which the chat does not use, /, 'the chat says it is where a person starts and that the window asks for a folder it ignores');
-    assert.match(agents[1].description, /First open Workspace ▾ › Folders \(Unfold\) and pick /, 'Unfold teams names the folder step it needs');
+    assert.match(agents[1].description, /New work starts through Ploeg\. Tell the agent Unfold in a chat what you want, or choose Start work in Unfold/, 'Unfold teams says where new work starts');
     assert.deepEqual(agents[1].models, [{ id: 'unfold-team', name: 'Demo team · no model calls', provider: 'unfold' }], 'Unfold teams keeps its model');
     assert.deepEqual(agents[0].protectedResources, [], 'no GitHub sign-in gate');
     const resolved = await client.rpc('resolveSessionConfig', { channel: 'ahp-root://', provider: 'unfold-chat' });
@@ -83,8 +83,7 @@ test('the Agents window lists the Unfold chat first, before Unfold teams, for 0.
     assert.match(resolved.schema.properties.team.enumDescriptions[0], /4,55 of .*5,00 left until 1 November \(US\\?\$\s0,05 held until settled, at most US\\?\$\s0,05 per message\)$/, 'the picker says what is only held and the most one message holds');
     assert.match(agents[0].description, /holds a fixed amount per message and later settles it to what the answer actually cost\.$/, 'the chat says each message is a hold settled to its actual cost');
     assert.equal(resolved.values.team, 'delivery');
-    const teams = await client.rpc('resolveSessionConfig', { channel: 'ahp-root://', provider: 'unfold' });
-    assert.ok(teams.schema.properties.repository, 'the Unfold teams schema is unchanged');
+    await assert.rejects(client.rpc('createSession', { channel: `ahp-session:/${randomUUID()}`, provider: 'unfold' }), (error: Json) => error.code === -32009 && /New work starts through Ploeg/.test(error.message), 'a client that still offers Unfold teams for new work is told where to go');
   }
 });
 

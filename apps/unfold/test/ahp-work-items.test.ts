@@ -80,12 +80,10 @@ test('a Work Item handed off from any channel joins the list on the next poll, a
   assert.equal(round.params.action.message.text, 'Round 1', 'the Round follows the brief live');
 });
 
-test('a viewer lists the open and recently finished Work Items of their teams, open first, beside their Unfold sessions', { timeout: testTimeout(20_000) }, async t => {
+test('a viewer lists the open and recently finished Work Items of their teams, open first', { timeout: testTimeout(20_000) }, async t => {
   const f = await fixture(t);
   const op = await f.attach('op-1');
-  const items = await f.listed(op);
-  assert.ok(items.some(item => item.title === 'An Unfold session'), 'Unfold sessions still list');
-  const work = workItemsOf(items);
+  const work = workItemsOf(await f.listed(op));
   assert.deepEqual(work.map(item => item.resource), ['unfold:/wi-202', 'unfold:/wi-205', 'unfold:/wi-206', 'unfold:/wi-204', 'unfold:/wi-203', 'unfold:/wi-201', 'unfold:/wi-207', 'unfold:/wi-208'],
     'open by last change, then finished in the last 14 days; no research item, no operator-owned item, nothing finished 20 days ago');
   const byId = new Map(work.map(item => [item.resource.slice('unfold:/'.length), item]));
@@ -105,7 +103,7 @@ test('a viewer lists the open and recently finished Work Items of their teams, o
   assert.deepEqual(workItemsOf(await f.listed(viewer)), [], 'a viewer without a Ploeg team sees no Work Item');
   await assert.rejects(op.rpc('subscribe', { channel: 'unfold:/wi-209' }), (error: Json) => error.code === -32001, 'another team\'s Work Item is not found');
   await assert.rejects(viewer.rpc('subscribe', { channel: 'unfold:/wi-205' }), (error: Json) => error.code === -32001);
-  await assert.rejects(op.rpc('subscribe', { channel: 'unfold:/wi-210' }), (error: Json) => error.code === -32001, 'an operator-owned Work Item is its Unfold session');
+  await assert.rejects(op.rpc('subscribe', { channel: 'unfold:/wi-210' }), (error: Json) => error.code === -32001, 'work the removed agent engine started has no session here');
 });
 
 test('a Work Item session names its pull request and tracker issue under VS Code\'s session artifacts key, with GitHub only for github.com, and offers no merge', { timeout: testTimeout(20_000) }, async t => {
@@ -141,12 +139,9 @@ test('a Work Item session names its pull request and tracker issue under VS Code
 test('a Work Item\'s session takes no review comments, so it names no annotations channel', { timeout: testTimeout(20_000) }, async t => {
   const f = await fixture(t);
   const op = await f.attach('op-1');
-  const items = await f.listed(op);
-  const work = workItemsOf(items);
+  const work = workItemsOf(await f.listed(op));
   assert.ok(work.length > 0);
   assert.ok(work.every(item => item.annotations === undefined), 'no Work Item names a channel');
-  const listedUnfoldSession = items.find(item => item.title === 'An Unfold session')!;
-  assert.equal(listedUnfoldSession.annotations.annotationCount, 0, 'an Unfold session beside them does');
   assert.equal((await op.rpc('subscribe', { channel: 'unfold:/wi-205' })).snapshot.state.annotations, undefined, 'nor in its state');
 });
 
@@ -413,7 +408,7 @@ test('Ploeg events page oldest first from an after cursor, scoped to the caller\
   assert.deepEqual((await ploeg.followEvents('1002')).events.map(event => event.id), ['1003', '1004'], 'the fleet follows every team in the consumer\'s scope');
 });
 
-test('a Ploeg outage marks Work Item sessions stale while Unfold sessions keep listing', { timeout: testTimeout(20_000) }, async t => {
+test('a Ploeg outage marks Work Item sessions stale and keeps them listed', { timeout: testTimeout(20_000) }, async t => {
   const f = await fixture(t);
   const op = await f.attach('op-1');
   assert.equal(workItemsOf(await f.listed(op)).length, 8);
@@ -425,11 +420,8 @@ test('a Ploeg outage marks Work Item sessions stale while Unfold sessions keep l
   assert.equal(stale.length, 8, 'each Work Item session is marked');
   assert.ok(stale.every(message => /^Ploeg is unreachable; last known state: /.test(message.params.changes.activity)));
   const items = await f.listed(op);
-  assert.ok(items.some(item => item.title === 'An Unfold session'), 'Unfold sessions list');
   assert.equal(workItemsOf(items).length, 8);
   assert.ok(workItemsOf(items).every(item => item._meta['unfold.workItem'].stale === true));
-  const subscribed = (await op.rpc('subscribe', { channel: 'ahp-session:/' + f.unfoldSession.id })).snapshot.state;
-  assert.equal(subscribed.title, 'An Unfold session', 'an Unfold session still opens');
 
   f.state.down = false;
   op.inbox.length = 0;
@@ -465,7 +457,7 @@ test('every change to a Work Item session is refused with what to do instead, an
   assert.equal((await answer(5)).params.rejectionReason, workItemRefusals.readOnly);
   assert.equal((await answer(6)).params.rejectionReason, workItemRefusals.history);
   await assert.rejects(op.rpc('disposeSession', { channel: session }), (error: Json) => error.code === -32009 && error.message === workItemRefusals.dispose);
-  await assert.rejects(op.rpc('createSession', { channel: 'unfold:/wi-999', provider: 'unfold' }), (error: Json) => error.code === -32003, 'no Unfold session takes a Work Item id');
+  await assert.rejects(op.rpc('createSession', { channel: 'unfold:/wi-999', provider: 'unfold' }), (error: Json) => error.code === -32009, 'a client creates no Work Item');
 
   dispatch(session, 7, { type: 'session/isArchivedChanged', isArchived: true });
   const archived = await answer(7);
@@ -1252,6 +1244,7 @@ test('a Work Item session\'s Agents window link goes to the people Ploeg lets op
   assert.equal(before.status, 200, before.text);
   assert.equal(before.body.session, 'ahp-session:/wi-205');
   assert.equal(before.body.attached, false);
+  assert.ok(!/tkn|connectionToken/.test(before.text), 'a link never carries a connection token');
   assert.equal(before.body.links.stable, `vscode://agents/agent-host-session/ahp-session/wi-205?connectionAuthority=${agentHostAuthority(before.body.address)}`);
   await f.attach('op-1');
   const after = await link('205');
@@ -1259,7 +1252,7 @@ test('a Work Item session\'s Agents window link goes to the people Ploeg lets op
   assert.equal(after.body.session, 'unfold:/wi-205', 'the session URI this person\'s 1.141-style Agents window lists');
   assert.ok(after.body.links.insiders.startsWith('vscode-insiders://agents/agent-host-session/unfold/wi-205?connectionAuthority='));
   assert.equal((await link('209')).status, 404, 'another team\'s Work Item has no link for this person');
-  assert.equal((await link('210')).status, 404, 'an operator-owned Work Item is its Unfold session, not a Work Item session');
+  assert.equal((await link('210')).status, 404, 'work the removed agent engine started has no session to open');
   assert.equal((await link('999')).status, 404);
   assert.equal((await link('wi-205')).status, 404, 'the id is Ploeg\'s Work Item id');
   const viewer = await login(f.server.url, 'viewer-2', password);
@@ -1367,7 +1360,6 @@ test('a Ploeg outage backs a Run\'s poller off and leaves the session list alone
   await f.host.runLive.tick('202', '301');
   assert.equal(f.host.runLive.polling('202', '301'), true, 'it keeps trying, later');
   assert.ok(workItemsOf(await f.listed(op)).length > 0, 'the Work Item sessions still list, stale');
-  assert.ok((await f.listed(op)).some(item => item.title === 'An Unfold session'));
 });
 
 test('a viewer outside the Run\'s team gets neither its chat, its terminal nor its live output', { timeout: testTimeout(20_000) }, async t => {
@@ -1545,10 +1537,9 @@ test('a reconnect while Ploeg cannot be read answers with the other snapshots, l
   t.after(() => client.close());
   await client.open;
   const session = 'unfold:/wi-202';
-  const own = `unfold:/${f.unfoldSession.id}`;
-  const reconnected = await client.rpc('reconnect', { channel: 'ahp-root://', clientId, lastSeenServerSeq: 0, subscriptions: ['ahp-root://', session, defaultChatOf(session), own] });
+  const reconnected = await client.rpc('reconnect', { channel: 'ahp-root://', clientId, lastSeenServerSeq: 0, subscriptions: ['ahp-root://', session, defaultChatOf(session)] });
   assert.equal(reconnected.type, 'snapshot');
-  assert.deepEqual(reconnected.snapshots.map((snapshot: Json) => snapshot.resource), ['ahp-root://', own], 'the root and the Unfold session, whose state Ploeg does not hold');
+  assert.deepEqual(reconnected.snapshots.map((snapshot: Json) => snapshot.resource), ['ahp-root://'], 'the root, whose state Ploeg does not hold');
   assert.ok(f.state.seen.includes('work-items/202'), 'the host asked Ploeg for the Work Item');
   await settled(client);
   assert.ok(!client.inbox.some(message => message.method === 'root/sessionRemoved'), 'a Work Item Ploeg cannot read now is not gone');

@@ -12,11 +12,8 @@ type Server = Awaited<ReturnType<typeof application>>;
 
 const vscode1149Offer = ['1.0.0', '0.10.0', '0.9.0'];
 const vscodeEditorWindow = { name: 'vscode-editor-window', title: 'VS Code' };
-const config = { repository: 'order-service', team: 'delivery', budgetUsd: 1 };
-const objective = 'Reproduce the rounding regression and fix it with the tests intact.';
 const unconfirmed = ['vscode.clientForwarding', 'vscode.devContainerEngines', 'vscode.devContainerFolderContainers', 'vscode.pluginManagement', 'vscode.sandboxRequirements'];
 const unadvertisedCapabilities = ['modelSourceRegistration', 'multipleWorkingDirectories'];
-const baseBranchOperations = ['list-base-branches', 'set-base-branch'];
 
 function vscode1149Meta(): Json {
   return {
@@ -76,24 +73,8 @@ const rootOf = (snapshots: Json[]): Json => snapshots.find(entry => entry.resour
 
 async function provisional(client: Awaited<ReturnType<typeof window>>['client'], title = 'VS Code 1.149'): Promise<string> {
   const session = `ahp-session:/${randomUUID()}`;
-  await client.rpc('createSession', { channel: session, provider: 'unfold', config: { ...config, title } });
+  await client.rpc('createSession', { channel: session, provider: 'unfold-chat' });
   return session;
-}
-
-async function reviewable(t: TestContext) {
-  const { server, token, client, dispatch } = await attached(t);
-  const id = randomUUID();
-  const session = `ahp-session:/${id}`;
-  const chat = defaultChatOf(session);
-  await client.rpc('createSession', { channel: session, provider: 'unfold', config: { ...config, title: 'Reviewable' } });
-  for (const channel of [session, chat]) await client.rpc('subscribe', { channel });
-  const turnId = randomUUID();
-  const started = await dispatch(chat, { type: 'chat/turnStarted', turnId, startedAt: new Date().toISOString(), message: { text: objective, origin: { kind: 'user' } } });
-  assert.equal(started.params.rejectionReason, undefined, started.params.rejectionReason);
-  await client.until(message => action(message, chat, 'chat/turnComplete') && message.params.action.turnId === turnId);
-  const stored = () => server.app.store.listSessions().find(item => item.id === id || server.app.store.getSecret(`ahp-alias:${id}`) === item.id)!;
-  await client.until(() => stored().status === 'completed' && stored().candidate?.status === 'ready');
-  return { server, token, client, session, chat, changeset: `ahp-changeset:/${id}`, stored };
 }
 
 test('the four settings VS Code 1.149 newly mirrors to every host in root/configChanged come back to the sending window only and are neither stored nor logged', { timeout: testTimeout(60_000) }, async t => {
@@ -170,39 +151,6 @@ test('no agent advertises model source registration or multiple working director
     for (const agent of root.agents) for (const capability of unadvertisedCapabilities) assert.equal(agent.capabilities?.[capability], undefined, `${agent.provider} does not advertise ${capability}`);
     assert.equal('modelSources' in root, false, 'the root state has no model sources');
   }
-});
-
-test('a window that declares deferred turns at initialize gets every turn with its response, as a window that declares nothing does', { timeout: testTimeout(60_000) }, async t => {
-  const { server, token, client, session, chat } = await reviewable(t);
-  const plain = (await client.rpc('subscribe', { channel: chat })).snapshot.state;
-  assert.ok(plain.turns.length > 0, 'the chat has a finished turn');
-  const declaring = await window(t, server, token, { capabilities: { deferredTurns: {} }, initialSubscriptions: ['ahp-root://', session, chat] });
-  const initial = declaring.initialized.snapshots.find((entry: Json) => entry.resource === chat).state;
-  const subscribed = (await declaring.client.rpc('subscribe', { channel: chat })).snapshot.state;
-  for (const state of [initial, subscribed]) {
-    for (const turn of state.turns) {
-      assert.equal(turn.isDeferred, undefined, `turn ${turn.id} is not deferred`);
-      assert.ok(turn.responseParts.length > 0, `turn ${turn.id} carries its response`);
-    }
-    assert.deepEqual(state.turns, plain.turns, 'the same turns as without the declaration');
-  }
-});
-
-test('a candidate\'s changeset offers no base-branch operation, and invoking list-base-branches or set-base-branch is refused and leaves the changeset as it was', { timeout: testTimeout(60_000) }, async t => {
-  const { server, client, session, changeset, stored } = await reviewable(t);
-  const read = async () => ({ changeset: (await client.rpc('subscribe', { channel: changeset })).snapshot.state, git: (await client.rpc('subscribe', { channel: session })).snapshot.state._meta.git });
-  const before = await read();
-  const offered = before.changeset.operations.map((operation: Json) => operation.id);
-  assert.ok(offered.includes('accept'), 'the candidate waits for review with its own operations');
-  for (const id of baseBranchOperations) assert.equal(offered.includes(id), false, `the changeset does not offer ${id}`);
-  assert.equal(before.git.baseBranchName, 'main');
-  assert.equal(JSON.stringify(before).includes('baseBranchRef'), false, 'no base branch ref is published');
-  const refused = (id: string) => (error: any) => error.code === -32602 && error.message === `This changeset offers no operation ${JSON.stringify(id)}`;
-  await assert.rejects(client.rpc('invokeChangesetOperation', { channel: changeset, operationId: 'list-base-branches' }), refused('list-base-branches'));
-  await assert.rejects(client.rpc('invokeChangesetOperation', { channel: changeset, operationId: 'set-base-branch', _meta: { 'vscode.baseBranchRef': 'refs/remotes/origin/release' } }), refused('set-base-branch'));
-  assert.deepEqual(await read(), before, 'the changeset and the session\'s branch facts are as they were');
-  assert.equal(stored().review, undefined, 'nothing was reviewed');
-  assert.deepEqual(server.app.store.events(stored().id).filter(event => event.type === 'choice.offered'), [], 'no review question opened');
 });
 
 test('root/modelSourceRegisterRequested is refused as an unsupported action, and its registration is neither stored nor logged nor listed in the root state', { timeout: testTimeout(60_000) }, async t => {
