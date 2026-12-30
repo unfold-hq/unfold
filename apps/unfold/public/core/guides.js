@@ -65,7 +65,7 @@ const needsYou = ['[data-group="needs"] a.list-row[href^="#work/"]', '.loop-unst
 
 const readsTasks = context => !context.hiddenTasks;
 const pickTask = {
-  page: 'tasks', target: ['.tasks-list-card'], when: readsTasks,
+  page: 'tasks', target: ['#task-list'], when: readsTasks,
   text: context => `**Tasks** lists the tasks from ${context.tracker} that you can give to agents. Open one.`,
   none: 'There is no task list yet. It is chosen when somebody makes a project.',
 };
@@ -76,7 +76,7 @@ const handOverText = {
   either: ({ tracker }) => `Open the task and choose **Hand to** with the name of a Team. Is that button not there? Then assign the task in ${tracker} to the account it names.`,
 };
 const handOver = {
-  page: 'tasks', target: ['[data-form="task-handoff"]', '.tasks-ploeg', '#task-brief'], when: readsTasks,
+  page: 'tasks', target: ['[data-form="task-handoff"]', '#task-agents', '#task-brief'], when: readsTasks,
   text: context => context.handOver === 'assign' ? `${assignTask(context)} You see here which account that is.` : handOverText[context.handOver](context),
   none: 'Open a task in the list first.',
   demo: 'The demo runs no agents, so it has no **Hand to** button.',

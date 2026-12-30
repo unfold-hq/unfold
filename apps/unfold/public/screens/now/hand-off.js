@@ -1,24 +1,10 @@
 import { escape } from '../../core/dom.js';
-import { count as formatCount, money, plural } from '../../core/format.js';
-import { button, callout, choices, demoNote, dialogFrame, dl, errorCodeNote, factChecks, kbd, note, section, skeleton, stack } from '../../components/index.js';
+import { plural } from '../../core/format.js';
+import { button, callout, demoNote, dialogFrame, dl, errorCodeNote, factChecks, kbd, note, section, skeleton, stack } from '../../components/index.js';
 import { openTaskLabel, trackerOf, trackerOr } from '../../core/trackers.js';
-import { spendCapLine, spendCapShort } from '../../core/spend-cap.js';
+import { spendCapLine } from '../../core/spend-cap.js';
 import { readiness, labelledTeam } from '../../core/start-queue.js';
-
-function teamFacts(team, summary, demo) {
-  const facts = [];
-  if (team.paused) facts.push('paused');
-  else facts.push(team.queueDepth > 0 ? `${formatCount(team.queueDepth)} queued` : 'nothing queued');
-  const cap = spendCapShort(team.spendCap, { demo });
-  if (cap) facts.push(cap);
-  if (summary) {
-    const runs = summary.runs || {};
-    const done = (runs.finished ?? 0) + (runs.failed ?? 0) + (runs.stuck ?? 0);
-    facts.push(done ? `${plural(done, 'Run')} in 7 d: ${formatCount(runs.failed ?? 0)} failed, ${formatCount(runs.stuck ?? 0)} stuck` : 'no Run in 7 d');
-    facts.push(`${money(summary.spend?.settledUsd ?? 0)} in 7 d`);
-  }
-  return facts;
-}
+import { teamChoices } from '../tasks/teams.js';
 
 /**
  * What Now says once a hand-off went through: the Team, the user it assigned in the tracker when known, and how to take it back.
@@ -46,13 +32,10 @@ function teamPart({ status, statusError, teams, chosen, summary, labelled, remem
   if (!status) return skeleton({ rows: 2 });
   if (!teams.length) return note({ text: status.handoff?.reason || 'No Team of yours can take this task.' });
   const perTeam = new Map((summary?.teams || []).map(entry => [entry.team, entry]));
-  return choices({
-    name: 'team', id: 'sheet-team', legend: 'Team', legendHidden: true, value: chosen?.id, disabled: busy,
-    options: teams.map((entry, index) => {
-      const why = chosenWhy(entry, { labelled, remembered });
-      const facts = [why, entry.roles.length ? entry.roles.join(', ') : 'No Roles reported', ...teamFacts(entry, perTeam.get(entry.id), Boolean(status.demo))].filter(Boolean);
-      return { value: entry.id, label: entry.id, hint: facts.join(' · '), detailHtml: singleKeys && index < 9 ? kbd(String(index + 1)) : '' };
-    }),
+  return teamChoices(teams, {
+    id: 'sheet-team', chosen: chosen?.id, demo: Boolean(status.demo), busy, summaries: perTeam,
+    why: entry => chosenWhy(entry, { labelled, remembered }),
+    detailHtml: (entry, index) => singleKeys && index < 9 ? kbd(String(index + 1)) : '',
   });
 }
 

@@ -25,7 +25,7 @@ import { repoName, taskSources } from '../core/lookup.js';
 import { answerAlerts, answeredAlerts, offCourseRuns } from '../core/off-course.js';
 import { onReportUpdates } from '../core/report-follow.js';
 import { permissionsChangedEvent } from '../core/linked-permissions.js';
-import { taskStandings } from '../handoff.js';
+import { taskStandings } from '../core/handoff.js';
 import { readStartTasks, startSources } from '../core/start-tasks.js';
 import { firstWork, nothingYet, readFirstStep } from '../core/first-steps.js';
 import { beginningMarkup, handsOver } from '../screens/now/beginning.js';

@@ -60,7 +60,22 @@
   min-width: 0;
 }
 
+@media (min-width: 720px) {
+  .split-list {
+    position: sticky;
+    top: calc(var(--topbar-height) + var(--space-4));
+    max-height: calc(100dvh - var(--topbar-height) - var(--space-8));
+    overflow-y: auto;
+  }
+}
+
 @media (max-width: 56rem) {
+  .split {
+    grid-template-columns: 15rem minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 719.98px) {
   .split {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -103,7 +103,7 @@
   gap: var(--space-1-5);
 }
 
-.fieldset > .field-label {
+.fieldset > .field-label:not(.sr-only) {
   float: left;
   width: 100%;
 }

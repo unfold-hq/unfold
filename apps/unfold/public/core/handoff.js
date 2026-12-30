@@ -1,8 +1,5 @@
-import { escape } from './core/dom.js';
-import { icon } from './core/icons.js';
-import { markSvg } from './core/brand.js';
-import { badge, button, stateBadge } from './core/ui.js';
-import { finishedByItsPerson, ownWorkOf, ownWorkWords } from './core/own-work.js';
+import { finishedByItsPerson, ownWorkOf, ownWorkWords, whoDoesIt } from './own-work.js';
+import { withdrawnReason, workItemState } from './states.js';
 
 const settled = ['done', 'withdrawn', 'stale'];
 const moving = ['ingested', 'queued', 'leased'];
@@ -29,7 +26,7 @@ export function stoppedWhileAssigned(status) {
  * the step the work has reached. Null when the task is not with Ploeg: never handed over, withdrawn, cancelled or
  * stopped retrying, or a person does it themselves.
  * @param {object} status A task's Ploeg status (`GET /api/task-sources/:source/tasks/:id/ploeg`).
- * @returns {{ at: number, tone: string, team: string, workItemId: string, steps: { id: string, label: string, detail: string, state: 'done'|'current'|'todo', tone: string }[] } | null}
+ * @returns {{ at: number, tone: string, team: string, workItemId: string, steps: { id: string, label: string, detail: string, state: 'done'|'current'|'ahead', tone: string }[] } | null}
  */
 export function handoffTrack(status) {
   if (!status?.available) return null;
@@ -52,7 +49,7 @@ export function handoffTrack(status) {
   const last = done ? 'Done' : live?.state === 'needs_human' ? 'Needs you' : 'Ready for review';
   const labels = [['handed', 'Handed over'], ['queued', 'Queued'], ['running', 'Running'], ['ready', last]];
   const steps = labels.map(([id, label], index) => {
-    const state = index < plan.at ? 'done' : index === plan.at ? 'current' : 'todo';
+    const state = index < plan.at ? 'done' : index === plan.at ? 'current' : 'ahead';
     return { id, label, detail: state === 'current' ? plan.detail : index === 0 ? `To ${team}` : '', state, tone: state === 'current' ? plan.tone : state === 'done' ? 'success' : 'neutral' };
   });
   return { at: plan.at, tone: plan.tone, team, workItemId: (live || done)?.id || '', steps };
@@ -60,25 +57,6 @@ export function handoffTrack(status) {
 
 /** A key that changes whenever the track moves on, so the page can tell a new step from a repeated read. */
 export function trackKey(track) { return track ? `${track.workItemId}:${track.at}:${track.tone}` : ''; }
-
-/**
- * The hand-off track as an ordered list. The current step carries the Unfold mark, which the page pops when the work
- * reaches that step (`arrived`). `id` prefixes element ids.
- * @param {ReturnType<typeof handoffTrack>} track
- * @param {{ arrived?: boolean, id?: string }} [options]
- * @returns {string}
- */
-export function trackMarkup(track, { arrived = false, id = 'handoff-track' } = {}) {
-  if (!track) return '';
-  const spoken = { done: 'done', current: 'now', todo: 'next' };
-  const items = track.steps.map(step => {
-    const current = step.state === 'current';
-    const dot = current ? markSvg({ className: 'handoff-mark' }) : step.state === 'done' ? icon('check') : '';
-    const detail = step.detail ? `<span class="handoff-detail">${escape(step.detail)}</span>` : '';
-    return `<li class="handoff-step" data-step="${step.state}" data-tone="${escape(step.tone)}"${current ? ' aria-current="step"' : ''}${current && arrived ? ' data-arrived' : ''}><span class="handoff-dot" aria-hidden="true">${dot}</span><span class="handoff-text"><span class="handoff-label">${escape(step.label)}<span class="sr-only">, ${spoken[step.state]}</span></span>${detail}</span></li>`;
-  }).join('');
-  return `<ol class="handoff-track" id="${escape(id)}" data-tone="${escape(track.tone)}" data-reached="${track.at}" aria-label="Where this task is with Ploeg">${items}</ol>`;
-}
 
 /**
  * The one link that takes you to the work after a hand-off: the pull request when it waits for review, otherwise the
@@ -146,16 +124,17 @@ export function standingFromStatus(status) {
 }
 
 /**
- * The badge a task row shows for its standing: who does it themselves, the shared state badge, or "Handed to <team>"
- * before Ploeg lists it.
+ * What a task's standing reads as in a list: the words, the Team, and the mark in front of them. Words name who does it
+ * themselves, or the state, also before Ploeg lists the work.
  * @param {{ state: string, team: string, own?: ReturnType<typeof ownWorkWords> } | null | undefined} standing
- * @returns {string}
+ * @returns {{ words: string, team: string, icon?: string, live?: boolean, tone?: string } | null}
  */
-export function standingBadge(standing) {
-  if (!standing) return '';
-  if (standing.own) return badge({ label: standing.own.chip, glyph: standing.own.glyph, tone: standing.own.tone, size: 'sm' });
-  if (standing.state === 'handed') return badge({ label: `Handed to ${standing.team}`, glyph: 'arrow', tone: 'neutral', size: 'sm', title: 'Assigned to a Ploeg Team; Ploeg has not listed it yet' });
-  return `<span class="tasks-standing" title="${escape(`Team ${standing.team}`)}">${stateBadge(standing.state)}</span>`;
+export function standingWords(standing) {
+  if (!standing) return null;
+  if (standing.own) return { words: standing.own.chip, team: '', icon: standing.own.glyph, tone: standing.own.tone };
+  if (standing.state === 'handed') return { words: 'Handed over', team: standing.team, icon: 'arrow' };
+  const { label, glyph, live, tone } = workItemState(standing.state);
+  return { words: label, team: standing.team, icon: glyph, live: Boolean(live), tone };
 }
 
 /** The filters of the task list: every task, those not with Ploeg, and those with Ploeg. */
@@ -181,9 +160,65 @@ export function offersNotify(status, notifications, dismissed) {
   return Boolean(track) && track.at < 3 && notifications === 'off' && !dismissed;
 }
 
-/** The "Tell me when it is ready" row of the Ploeg card. `busy` while the browser asks for permission. */
-export function notifyOffer({ busy = false } = {}) {
-  const yes = button({ label: busy ? 'Asking your browser…' : 'Notify me', icon: 'bell', size: 'sm', variant: 'secondary', busy, disabled: busy, id: 'task-notify-on' }).replace('<button ', '<button data-action="task-notify-on" ');
-  const no = button({ label: 'Not now', size: 'sm', variant: 'ghost', disabled: busy, id: 'task-notify-later' }).replace('<button ', '<button data-action="task-notify-later" ');
-  return `<div class="handoff-notify" role="group" aria-labelledby="handoff-notify-text"><span class="handoff-notify-icon" aria-hidden="true">${icon('bell')}</span><p class="handoff-notify-text" id="handoff-notify-text">Get a desktop notification when it is ready for review or needs you, so you do not have to watch this page.</p><div class="handoff-notify-actions">${yes}${no}</div></div>`;
+/** Whether the Ploeg card offers a hand-off: Ploeg answered and allows it, the task is open, no team holds it, and a team is on offer. */
+export function canHandOff(status, task) {
+  const item = currentWorkItem(status);
+  return status.available && status.handoff.allowed && task.status === 'open' && !status.assignedTeams.length && (!item || settled.includes(item.state)) && status.teams.length > 0;
+}
+
+/** Whether the Ploeg card offers taking the task back: a team's tracker user is on it and Ploeg has not started. */
+export function canTakeBack(status) {
+  const item = currentWorkItem(status);
+  return status.available && status.handoff.allowed && status.assignedTeams.length > 0 && (!item || item.state === 'queued' || settled.includes(item.state));
+}
+
+/** How a refused hand-off or take-back reads: a tracker token without write access is named as the cause, with its fix, and nothing claims the change was made. */
+export function ploegChangeFailure(error) {
+  if (error.code === 'task_write_forbidden') return { title: 'The Unfold token cannot change this task’s assignees', body: `Nothing changed on the task. ${error.message}` };
+  return { title: 'Ploeg did not take that change', body: error.message };
+}
+
+/** Where a task stands with Ploeg: a headline, the next step and the tone of the state it reports. */
+export function ploegSituation(status, task) {
+  if (!status.available) return { tone: 'neutral', headline: status.message || 'Ploeg status is unavailable.', next: '' };
+  const item = currentWorkItem(status);
+  const own = ownWorkWords(item);
+  if (own) return { tone: own.tone, headline: `${own.chip}`, next: item.ownWork.mine ? 'The Work Item has your branch and your pull request. There you can also let agents finish it.' : 'They do it themselves, without agents.' };
+  if (item && !settled.includes(item.state)) {
+    const team = item.team;
+    switch (item.state) {
+      case 'queued': return { tone: 'neutral', headline: `Queued for team ${team}`, next: `Ploeg starts it when a ${team} worker is free. You can take it back until then.` };
+      case 'ingested': return { tone: 'neutral', headline: `Received by team ${team}`, next: 'Ploeg is preparing it for the queue.' };
+      case 'leased': return { tone: 'live', headline: `Running in team ${team}`, next: 'Follow its Runs on the Work Item page.' };
+      case 'awaiting_review': return { tone: 'review', headline: 'Ready for your review', next: 'Review and merge it on the forge, or request changes there.' };
+      case 'needs_human': return { tone: 'attention', headline: `Needs you: team ${team} stopped`, next: 'Open the Work Item to read why, then decide how to continue.' };
+      case 'proposed': return { tone: 'neutral', headline: 'An agent proposed this as follow-up work', next: 'Approve or reject it under Proposed.' };
+      default: return { tone: workItemState(item.state).tone, headline: `${workItemState(item.state).label} in team ${team}`, next: '' };
+    }
+  }
+  const held = stoppedWhileAssigned(status) ? `The task is still assigned to ${status.assignedTeams.join(', ')}, so take it back first and then hand it over again.` : '';
+  if (status.assignedTeams.length && !held) return { tone: 'neutral', headline: `Assigned to ${status.assignedTeams.join(', ')}`, next: 'Ploeg normally queues it within seconds. If this stays, check the board’s webhook and routing in Ploeg.' };
+  const again = canHandOff(status, task);
+  if (finishedByItsPerson(item)) return { tone: 'success', headline: `${item.ownWork.mine ? 'You' : whoDoesIt(item.ownWork)} finished this`, next: '' };
+  if (item?.state === 'done') return { tone: 'success', headline: `Done by team ${item.team}`, next: task.status === 'open' && again ? 'The task is still open in the tracker. Hand it over again if more work is needed.' : '' };
+  if (item?.state === 'withdrawn') return { tone: 'neutral', headline: `Withdrawn from team ${item.team}`, next: held ? `${withdrawnReason(item.closeReason) ?? 'Ploeg stopped the work.'} ${held}` : again ? 'Hand it over again when it is ready.' : '' };
+  if (item?.state === 'stale') return { tone: 'severe', headline: `Stopped retrying in team ${item.team}`, next: held ? `Open the Work Item to read why. ${held}` : 'Open the Work Item to read why. Hand it over again once the cause is fixed.' };
+  if (task.status !== 'open') return { tone: 'neutral', headline: 'This task is closed in the tracker', next: 'Reopen it there before you hand it to Ploeg.' };
+  return { tone: 'neutral', headline: 'Not with Ploeg yet', next: '' };
+}
+
+const undecided = ['needs_human', ...settled];
+
+/** Whether the Ploeg card offers doing the task yourself: it is open, no agent has it or is about to, nobody else does it and no pull request waits for a review. */
+export function canDoItYourself(status, task, role) {
+  const item = currentWorkItem(status);
+  return status.available && !status.demo && Boolean(role) && role !== 'viewer' && task.status === 'open' && !ownWorkOf(item) && (item ? undecided.includes(item.state) : !status.assignedTeams.length);
+}
+
+/** The sentence a screen reader hears when the hand-off track moves: where the task is now and what happens next. */
+export function trackSentence(task, track) {
+  const current = track.steps.find(step => step.state === 'current');
+  const title = task?.title ? `“${task.title}”` : 'This task';
+  if (!current) return `${title} is done.`;
+  return `${title}: ${current.label}${current.detail ? `. ${current.detail}` : ''}.`;
 }

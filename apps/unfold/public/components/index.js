@@ -32,6 +32,7 @@ export * from './segmented.js';
 export * from './skeleton.js';
 export * from './standing.js';
 export * from './stat.js';
+export * from './steps.js';
 export * from './table.js';
 export * from './tabs.js';
 export * from './time.js';

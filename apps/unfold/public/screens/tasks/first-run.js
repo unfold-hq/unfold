@@ -1,6 +1,6 @@
-import { escape } from './dom.js';
-import { administratorSourcesText } from './lookup.js';
-import { button, emptyState } from './ui.js';
+import { escape } from '../../core/dom.js';
+import { administratorSourcesText } from '../../core/lookup.js';
+import { button, emptyState } from '../../components/index.js';
 
 const names = list => new Intl.ListFormat('en').format(list.map(name => `<strong data-private>${escape(name)}</strong>`));
 const listsOf = (accounts, member) => [...new Set(accounts.filter(entry => entry.member === member).map(({ list }) => list))];

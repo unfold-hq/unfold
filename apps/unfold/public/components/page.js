@@ -52,7 +52,8 @@ export function columns(items, { min = 'md' } = {}) {
 }
 
 /**
- * A list beside the item that is open. On a narrow screen only one of the two shows: the detail while `open`, else the list.
+ * A list beside the item that is open. The list stays in view and scrolls by itself. On a phone only one of the two
+ * shows: the detail while `open`, else the list; give the page a `back` for the way to the list.
  * @param {object} options
  * @param {string|string[]} options.list HTML.
  * @param {string|string[]} options.detail HTML.

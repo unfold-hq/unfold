@@ -41,7 +41,7 @@
   min-width: 0;
 }
 
-.choices > .field-label {
+.choices > .field-label:not(.sr-only) {
   float: left;
   width: 100%;
 }

@@ -7,7 +7,7 @@ import { nothingYet } from './core/first-steps.js';
 import { listReason, waitingGroup } from './core/reasons.js';
 import { sortOut } from './core/snoozes.js';
 import { trackerOr } from './core/tracker-registry.js';
-import { taskStandings } from './handoff.js';
+import { taskStandings } from './core/handoff.js';
 import { refusalSentence, refusedTasks } from './screens/now/refused.js';
 import { firstTaskWhy, firstTasks, startQueue } from './core/start-queue.js';
 import { anAdministrator } from './core/administrators.js';
