@@ -6,38 +6,109 @@ interface Props {
   locale: Locale;
 }
 
-const t = dictionary(Astro.props.locale).scenes.tabs;
+const { scenes, examples } = dictionary(Astro.props.locale);
+const t = scenes.tabs;
+const task = examples.tasks.window.name;
+const TABS = 19;
+const APPS = ['editor', 'terminal', 'chat'] as const;
 ---
 
-<div class="browser" role="img" aria-label={t.label}>
-  <div class="strip">
-    {Array.from({ length: 19 }, () => (
-      <i></i>
-    ))}
-    <b>{t.note}</b>
+<form class="desk" autocomplete="off">
+  <div class="screen" aria-live="polite">
+    <div class="app browser panel">
+      <p class="strip">
+        {Array.from({ length: TABS }, () => (
+          <i></i>
+        ))}
+        <b>{t.note}</b>
+      </p>
+      <div class="page" aria-hidden="true">
+        <s></s>
+        <s></s>
+        <s></s>
+        <s></s>
+      </div>
+    </div>
+
+    <div class="app panel--ink" data-app="editor">
+      <div class="side">
+        <p>Unfold</p>
+        <p class="count">Needs you <b>1</b></p>
+        <p class="item">{task}</p>
+      </div>
+      <div class="main">
+        <p>{t.question}</p>
+        <p class="yours">{t.answer}</p>
+      </div>
+    </div>
+
+    <div class="app panel--ink" data-app="terminal">
+      <p><kbd>&gt;</kbd> {t.ask}</p>
+      <p class="quiet">{task}</p>
+      <p>{t.question}</p>
+      <p><kbd>&gt;</kbd> <span class="yours">{t.answer}</span></p>
+    </div>
+
+    <div class="app panel" data-app="chat">
+      <p class="bubble">{t.ask}</p>
+      <p><span class="quiet">{task}</span><br />{t.question}</p>
+      <p class="bubble yours">{t.answer}</p>
+    </div>
   </div>
-  <div class="page">
-    <s></s>
-    <s></s>
-    <s></s>
-    <s></s>
-  </div>
-</div>
+  <fieldset>
+    <legend>{t.legend}</legend>
+    <div class="choices">
+      {APPS.map((app) => <label class="choice">
+        <input type="radio" name="app" value={app} />
+        <span>{t.apps[app]}</span>
+      </label>)}
+    </div>
+  </fieldset>
+</form>
+
+<style is:global>
+  .desk:has([value='editor']:checked) [data-app='editor'],
+  .desk:has([value='terminal']:checked) [data-app='terminal'],
+  .desk:has([value='chat']:checked) [data-app='chat'] {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+  }
+</style>
 
 <style>
-  .browser {
+  .screen {
+    display: grid;
+  }
+
+  .app {
+    grid-area: 1 / 1;
+    min-height: 17.5rem;
     overflow: hidden;
-    border: 1px solid var(--border-strong);
     border-radius: var(--radius-md);
-    background: var(--bg-raised);
+    transition:
+      opacity 320ms var(--ease-out),
+      transform 320ms var(--ease-out);
+  }
+
+  [data-app] {
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+
+  .desk:has(:checked) .browser {
+    visibility: hidden;
+    opacity: 0;
   }
 
   .strip {
     display: flex;
     align-items: end;
     gap: 2px;
+    max-width: none;
     padding: var(--space-3) var(--space-3) 0;
-    background: var(--brand-ink);
+    background: var(--fg);
   }
 
   i {
@@ -45,19 +116,15 @@ const t = dictionary(Astro.props.locale).scenes.tabs;
     min-width: 0;
     height: 2.4rem;
     border-radius: 5px 5px 0 0;
-    background: color-mix(in oklab, var(--brand-paper) 24%, var(--brand-ink));
+    background: color-mix(in oklab, var(--bg) 24%, var(--fg));
   }
 
-  i:nth-child(n + 13) {
-    display: none;
-  }
-
-  b {
+  .strip b {
     flex: none;
     padding: 0.7rem 0.9rem;
     border-radius: 5px 5px 0 0;
-    background: var(--brand-accent-deep);
-    color: var(--brand-on-accent);
+    background: var(--you);
+    color: var(--on-you);
     font-size: var(--text-sm);
     font-weight: var(--weight-semibold);
     line-height: 1;
@@ -88,9 +155,109 @@ const t = dictionary(Astro.props.locale).scenes.tabs;
     width: 64%;
   }
 
-  @media (min-width: 60rem) {
-    i:nth-child(n + 13) {
-      display: block;
+  .yours {
+    width: fit-content;
+    padding: 0.35rem 0.65rem;
+    border-radius: var(--radius-sm);
+  }
+
+  .quiet {
+    color: var(--fg-muted);
+  }
+
+  [data-app='editor'] {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    line-height: 1.4;
+  }
+
+  .side {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+    padding: var(--space-4) 0 var(--space-4) var(--space-4);
+    border-inline-end: 1px solid var(--border);
+    font-size: var(--text-sm);
+  }
+
+  .side p:first-child {
+    font-weight: var(--weight-semibold);
+  }
+
+  .count {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    color: var(--fg-muted);
+  }
+
+  .count b {
+    min-width: 1.5em;
+    border-radius: 1em;
+    background: var(--you);
+    color: var(--on-you);
+    text-align: center;
+  }
+
+  .item {
+    padding: var(--space-2);
+    border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+    background: color-mix(in oklab, var(--fg) 12%, var(--bg));
+  }
+
+  .main {
+    display: grid;
+    align-content: center;
+    gap: var(--space-4);
+    padding: var(--space-5);
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+  }
+
+  [data-app='terminal'] {
+    display: grid;
+    align-content: center;
+    gap: var(--space-3);
+    padding: var(--space-5);
+    font-family: var(--font-mono);
+    font-size: var(--text-code);
+    line-height: var(--leading-small);
+  }
+
+  [data-app='chat'] {
+    display: grid;
+    align-content: center;
+    gap: var(--space-4);
+    padding: var(--space-5);
+    line-height: 1.45;
+  }
+
+  .bubble {
+    justify-self: end;
+    padding: 0.6rem 0.9rem;
+    border-radius: var(--radius-lg);
+  }
+
+  .bubble:not(.yours) {
+    background: var(--border);
+  }
+
+  fieldset {
+    min-width: 0;
+    margin: var(--space-4) 0 0;
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    margin-bottom: var(--space-2);
+    padding: 0;
+    font-weight: var(--weight-semibold);
+  }
+
+  @media (max-width: 40rem) {
+    i:nth-child(n + 11) {
+      display: none;
     }
   }
 </style>

@@ -18,7 +18,7 @@ export function passMonths(months: HTMLElement): void {
   if (!month || !shape || !results || !says) return;
   month.textContent = monthName(today, passed, language);
 
-  months.querySelector('[data-next]')?.addEventListener('click', () => {
+  months.querySelector('[data-choice]')?.addEventListener('click', () => {
     const result = results.lastElementChild?.cloneNode(true) as Element | undefined;
     if (result) {
       result.querySelector('path')?.setAttribute('d', shapeOf(EARLIER_MODELS + passed));

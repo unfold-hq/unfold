@@ -6,6 +6,8 @@ interface Part {
   part: string;
   /** Where the picture ends, when the whole part is too long to read on a page. */
   until?: string;
+  /** Set when nothing goes on below the end, so that it gets the same air there as at the top. */
+  closed?: true;
 }
 
 interface Stop extends Part {
@@ -35,7 +37,7 @@ export const STILLS_ROUTE: Readonly<Record<DemoStillId, Stop>> = {
     },
   },
   steer: { screen: 'work/102', part: 'section.work-off-course' },
-  review: { screen: 'work/105', part: '.work-look-first' },
+  review: { screen: 'work/105', part: '.work-look-first', until: '.work-words', closed: true },
   budget: {
     screen: 'projects',
     arrange: async (page) => {
@@ -63,7 +65,6 @@ export const STILLS_ROUTE: Readonly<Record<DemoStillId, Stop>> = {
       await page.locator('#source-st-1 > summary').click();
     },
     part: '#st-1',
-    until: '#source-st-1',
   },
   'your-own-servers': {
     screen: 'agents',

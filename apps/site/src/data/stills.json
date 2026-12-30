@@ -1,5 +1,5 @@
 {
-  "unfoldVersion": "0.4.0-rc.393",
+  "unfoldVersion": "0.4.0-rc.405",
   "stills": {
     "save-your-limit": {
       "wide": {
@@ -34,11 +34,11 @@
     "review": {
       "wide": {
         "width": 866,
-        "height": 276
+        "height": 449
       },
       "narrow": {
         "width": 352,
-        "height": 308
+        "height": 529
       }
     },
     "budget": {
@@ -93,8 +93,12 @@
     },
     "in-your-editor": {
       "wide": {
-        "width": 1600,
-        "height": 1000
+        "width": 1110,
+        "height": 650
+      },
+      "narrow": {
+        "width": 336,
+        "height": 264
       }
     },
     "your-own-servers": {
