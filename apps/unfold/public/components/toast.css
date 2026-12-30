@@ -63,10 +63,6 @@
   color: var(--success-fg);
 }
 
-.toast[data-tone="info"] > svg.icon {
-  color: var(--accent-fg);
-}
-
 .toast:is([data-tone="danger"], .error) {
   border-color: transparent;
   background: var(--danger-emphasis);

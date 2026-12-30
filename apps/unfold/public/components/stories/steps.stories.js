@@ -1,11 +1,14 @@
 import { button, copyLine, field, guidedSteps, note } from '../index.js';
 import { meta, story } from './shared.js';
 
-export default meta('Guided steps');
+export default meta('Things to do in order', {
+  about: 'What a person does one after the other. One step is open; what is done folds away.',
+  uses: ['guidedSteps'],
+});
 
 const connect = state => [
   { title: 'Say where your code lives', state: 'done', result: 'gitlab.example.org' },
-  { title: 'Give Unfold access', state, result: state === 'wrong' ? 'GitLab did not accept the token. It may miss the scope “api”.' : undefined, body: [note({ text: 'Make a token in GitLab with the scope “api” and paste it here.' }), field({ id: 'gs-token', label: 'Access token', type: 'password', autocomplete: 'off', width: 'md' })], actions: [button({ label: 'Check it', variant: 'primary' }), button({ label: 'Open GitLab', icon: 'external', variant: 'ghost' })] },
+  { title: 'Give Unfold access', state, result: state === 'wrong' ? 'GitLab did not accept the token. It may miss the scope “api”.' : undefined, body: [note({ text: 'Make a token in GitLab with the scope “api” and paste it here.' }), field({ id: `gs-token-${state}`, label: 'Access token', type: 'password', autocomplete: 'off', width: 'md' })], actions: [button({ label: 'Check it', variant: 'primary' }), button({ label: 'Open GitLab', icon: 'external', variant: 'ghost' })] },
   { title: 'Choose repositories' },
   { title: 'Try it with one task' },
 ];

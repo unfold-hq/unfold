@@ -8,7 +8,7 @@ import { prefs, applyAppearance } from './core/prefs.js';
 import { keyLabel, openShortcuts, singleKeysEnabled } from './core/keys.js';
 import { projectsWaiting, sessionsNeedingYou } from './core/counts.js';
 import { lockupSvg, markSvg } from './core/brand.js';
-import { avatar, pageHeader, sideNav, withSideNav } from './core/ui.js';
+import { avatar, badge, button, kbd, menu, menuGroups, pageHeader, row, rows, segmented, sideNav, withSideNav } from './core/ui.js';
 import { readsReports } from './core/report-follow.js';
 import { contractBanner } from './core/status-signal.js';
 import { unreadReleases } from './views/whats-new.js';
@@ -202,7 +202,7 @@ function liveButton() {
   return `<button class="app-live" type="button" data-action="live-toggle" data-live-toggle data-state="${live.paused ? 'paused' : 'live'}" aria-label="${liveLabel()}" title="${escape(liveTip())}">${liveMarkup()}</button>`;
 }
 
-const demoMark = () => state.bootstrap.mode === 'demo' ? '<details class="app-demo" data-menu id="app-demo"><summary>Demo</summary><div class="app-demo-note"><p>The work, the Runs and the amounts here are examples. No model is called and nothing is spent.</p><p>A session you start runs real Git changes and checks. What you change stays in this demo.</p></div></details>' : '';
+const demoMark = () => state.bootstrap.mode === 'demo' ? menu({ id: 'app-demo', label: 'Demo', face: badge({ label: 'Demo', style: 'outline' }), groups: [{ items: '<p>The work, the Runs and the amounts here are examples. No model is called and nothing is spent.</p><p>A session you start runs real Git changes and checks. What you change stays in this demo.</p>' }] }) : '';
 
 function reportLabel() {
   const updates = state.reportUpdates || 0;
@@ -214,29 +214,32 @@ function statusMarkup() {
   return `<div class="app-status" role="group" aria-label="Status"><span class="app-status-ploeg" data-ploeg-status data-tone="${facts.tone}" data-quiet="${facts.quiet}" title="${escape(facts.tip)}"><span class="app-dot" aria-hidden="true"></span><span data-ploeg-text>${escape(facts.text)}</span><span class="app-visually-hidden" data-live-updated ${facts.updated ? '' : 'hidden'}>${escape(facts.updated)}</span></span>${liveButton()}${demoMark()}</div>`;
 }
 
-function themeSwitch() {
-  const current = prefs.get('theme');
-  return `<div class="app-theme-switch" role="group" aria-label="Theme">${themes.map(([value, glyph, label]) => `<button type="button" data-action="theme-set" data-value="${value}" aria-pressed="${current === value}">${icon(glyph)}<span>${label}</span></button>`).join('')}</div>`;
-}
+const themeSwitch = () => segmented({ label: 'Theme', action: 'theme-set', items: themes.map(([value, glyph, label]) => ({ id: value, label, icon: glyph, selected: prefs.get('theme') === value, data: { value } })) });
 
-function accountItems() {
-  const demo = state.bootstrap.mode === 'demo';
-  return `${themeSwitch()}<p class="app-menu-heading">Your cards</p>${cardPages.map(([, href, glyph, label]) => `<a class="app-menu-item" href="${href}">${icon(glyph)}<span>${label}</span></a>`).join('')}<hr class="app-menu-rule"><a class="app-menu-item" href="#settings/preferences">${icon('settings')}<span>Preferences</span></a><a class="app-menu-item" href="#settings/connections">${icon('link')}<span>Connections</span></a><button class="app-menu-item" type="button" data-action="whats-new-open">${icon('spark')}<span>What’s new</span><span class="app-version-dot" data-whats-new aria-hidden="true"${unreadReleases() ? '' : ' hidden'}></span></button><button class="app-menu-item" type="button" data-action="shortcuts-open">${icon('keyboard')}<span>Keyboard shortcuts</span>${singleKeysEnabled() ? '<kbd class="app-kbd">?</kbd>' : ''}</button>${demo ? '' : `<button class="app-menu-item" type="button" data-action="logout">${icon('logout')}<span>Sign out</span></button>`}`;
-}
-
-function userAvatar(size) {
-  return `<span class="app-avatar" aria-hidden="true">${avatar({ name: state.bootstrap.user.name, size })}</span>`;
-}
+const choice = options => button({ variant: 'ghost', ...options });
 
 function identity() {
   const user = state.bootstrap.user;
-  return `<div class="app-identity">${userAvatar()}<span><strong>${escape(user.name)}</strong><small>${escape(user.role)}${state.bootstrap.mode === 'demo' ? ' · local demo' : ''}</small></span></div>`;
+  return rows([row({ title: user.name, text: `${user.role}${state.bootstrap.mode === 'demo' ? ' · local demo' : ''}`, lead: avatar({ name: user.name }) })]);
 }
 
-function userMenuMarkup() {
-  const user = state.bootstrap.user;
-  return `<div class="app-user"><button class="app-user-trigger" type="button" data-action="user-menu" aria-expanded="false" aria-controls="app-user-menu" aria-label="Account and theme, ${escape(user.name)}">${userAvatar()}</button><div class="app-user-menu" id="app-user-menu" hidden>${identity()}${accountItems()}</div></div>`;
+function accountGroups() {
+  const news = `<span class="app-version-dot" data-whats-new aria-hidden="true"${unreadReleases() ? '' : ' hidden'}></span>`;
+  return [
+    { items: identity() },
+    { items: themeSwitch() },
+    { label: 'Your cards', items: cardPages.map(([, href, glyph, label]) => choice({ href, icon: glyph, label })) },
+    { items: [
+      choice({ href: '#settings/preferences', icon: 'settings', label: 'Preferences' }),
+      choice({ href: '#settings/connections', icon: 'link', label: 'Connections' }),
+      choice({ action: 'whats-new-open', icon: 'spark', label: 'What’s new', trail: news }),
+      choice({ action: 'shortcuts-open', icon: 'keyboard', label: 'Keyboard shortcuts', kbd: singleKeysEnabled() ? '?' : undefined }),
+      ...(state.bootstrap.mode === 'demo' ? [] : [choice({ action: 'logout', icon: 'logout', label: 'Sign out' })]),
+    ] },
+  ];
 }
+
+const accountMenu = () => menu({ id: 'account-menu', label: `Account and theme, ${state.bootstrap.user.name}`, face: avatar({ name: state.bootstrap.user.name }), groups: accountGroups() });
 
 function breadcrumbs(page) {
   const trail = page.breadcrumbs?.length ? page.breadcrumbs : [...(groupOf[area()] ? [{ label: groupOf[area()] }] : []), ...(state.view === 'session' ? [{ label: 'Sessions', href: '#sessions' }] : []), { label: page.title }];
@@ -252,7 +255,7 @@ function backMarkup(page) {
 }
 
 function topbarMarkup(page) {
-  return `<header class="app-topbar" aria-label="Top bar"><button class="app-icon-button app-menu-button" type="button" data-action="nav-open" aria-label="Open navigation" aria-haspopup="dialog" aria-controls="nav-drawer">${icon('menu')}</button><a class="app-home" href="#now" aria-label="Unfold home">${mark}</a>${backMarkup(page)}${breadcrumbs(page)}<div class="app-topbar-end"><button class="app-search" type="button" data-action="palette-open" aria-label="Search and commands" aria-keyshortcuts="Control+K Meta+K">${icon('search')}<span class="app-search-text" aria-hidden="true">Search or jump to…</span><kbd class="app-kbd" aria-hidden="true">${escape(keyLabel('Mod'))} K</kbd></button>${statusMarkup()}<button class="app-icon-button app-help" type="button" data-action="help-open" data-help-button aria-expanded="${Boolean(state.helpOpen)}" aria-controls="help" aria-label="Help" title="Help">${icon('help-circle')}<span class="app-help-text" aria-hidden="true">Help</span></button><button class="app-icon-button app-report" type="button" data-action="report-open" data-report-flag aria-label="${escape(reportLabel())}" title="${escape(reportLabel())}">${icon('flag')}<span class="app-report-text">Report</span><span class="app-signal app-report-signal" data-report-signal aria-hidden="true" ${state.reportUpdates ? '' : 'hidden'}></span></button>${userMenuMarkup()}</div></header>`;
+  return `<header class="app-topbar" aria-label="Top bar"><button class="app-icon-button app-menu-button" type="button" data-action="nav-open" aria-label="Open navigation" aria-haspopup="dialog" aria-controls="nav-drawer">${icon('menu')}</button><a class="app-home" href="#now" aria-label="Unfold home">${mark}</a>${backMarkup(page)}${breadcrumbs(page)}<div class="app-topbar-end"><button class="app-search" type="button" data-action="palette-open" aria-label="Search and commands" aria-keyshortcuts="Control+K Meta+K">${icon('search')}<span class="app-search-text" aria-hidden="true">Search or jump to…</span>${kbd([keyLabel('Mod'), 'K'])}</button>${statusMarkup()}<button class="app-icon-button app-help" type="button" data-action="help-open" data-help-button aria-expanded="${Boolean(state.helpOpen)}" aria-controls="help" aria-label="Help" title="Help">${icon('help-circle')}<span class="app-help-text" aria-hidden="true">Help</span></button><button class="app-icon-button app-report" type="button" data-action="report-open" data-report-flag aria-label="${escape(reportLabel())}" title="${escape(reportLabel())}">${icon('flag')}<span class="app-report-text">Report</span><span class="app-signal app-report-signal" data-report-signal aria-hidden="true" ${state.reportUpdates ? '' : 'hidden'}></span></button>${accountMenu()}</div></header>`;
 }
 
 function headerMarkup(page) {
@@ -279,7 +282,8 @@ export const underConnections = title => ({ title, back: { label: 'Back', href: 
 
 function pageMarkup(page, content) {
   const body = `${headerMarkup(page)}${content}`;
-  return area() === 'settings' ? withSideNav(settingsNavMarkup(state.view, { admin: state.bootstrap?.user?.role === 'admin' }), body) : body;
+  const side = page.side ?? (area() === 'settings' ? settingsNavMarkup(state.view, { admin: state.bootstrap?.user?.role === 'admin' }) : '');
+  return side ? withSideNav(side, body) : body;
 }
 
 function tabbarMarkup() {
@@ -296,12 +300,13 @@ function options(titleOrOptions, subtitle) {
  * Wraps a view's `content` in the workbench: the dark sidebar with grouped navigation and counts, the top bar
  * with breadcrumbs, search, the status strip and the account menu, the page header with the page's only `<h1>`
  * (`#page-title`), and on phones a bottom bar. Sets `document.title`.
- * Called as `shell(content, { title, documentTitle, subtitle, actions, breadcrumbs: [{ label, href }], back, wide })`,
+ * Called as `shell(content, { title, documentTitle, subtitle, actions, breadcrumbs: [{ label, href }], back, wide, side })`,
  * where `actions` is markup the view built and escaped, `documentTitle` names the browser tab when it should say more
- * than the `<h1>` (a detail page), and `back: { label, href }` puts a back link in place of the title crumb on phones;
+ * than the `<h1>` (a detail page), `back: { label, href }` puts a back link in place of the title crumb on phones,
+ * and `side` is a `sideNav` that stands beside the page (the pages of Settings get theirs by themselves);
  * or as the older `shell(content, title, subtitle)`.
  * @param {string} content
- * @param {string | { title: string, documentTitle?: string, subtitle?: string, actions?: string, breadcrumbs?: { label: string, href?: string }[], back?: { label: string, href: string }, wide?: boolean }} [titleOrOptions]
+ * @param {string | { title: string, documentTitle?: string, subtitle?: string, actions?: string, breadcrumbs?: { label: string, href?: string }[], back?: { label: string, href: string }, wide?: boolean, side?: string }} [titleOrOptions]
  * @param {string} [subtitle]
  * @returns {string}
  */
@@ -386,49 +391,39 @@ export function updateLiveState() {
   }
 }
 
-function setUserMenu(open, { focusTrigger = false } = {}) {
-  for (const trigger of document.querySelectorAll('.app-user-trigger')) {
-    trigger.setAttribute('aria-expanded', String(open));
-    const menu = document.getElementById(trigger.getAttribute('aria-controls'));
-    if (menu) menu.hidden = !open;
-    if (!open && focusTrigger) trigger.focus();
-  }
-}
+const openMenus = () => [...document.querySelectorAll('details[data-menu][open]')];
+
+function closeMenus({ except } = {}) { for (const open of openMenus()) if (open !== except) open.open = false; }
 
 function openNavDrawer(trigger) {
   const dialog = $('#nav-drawer');
   if (!dialog || dialog.open) return;
-  setUserMenu(false);
-  dialog.innerHTML = `<div class="app-drawer"><div class="app-drawer-head"><a class="app-brand" href="#now" aria-label="Unfold home">${lockup}</a><form method="dialog"><button class="app-icon-button" value="close" aria-label="Close navigation">${icon('x')}</button></form></div>${navMarkup('drawer')}<div class="app-drawer-section">${statusMarkup()}</div><div class="app-drawer-section">${identity()}${accountItems()}</div></div>`;
+  closeMenus();
+  dialog.innerHTML = `<div class="app-drawer"><div class="app-drawer-head"><a class="app-brand" href="#now" aria-label="Unfold home">${lockup}</a><form method="dialog"><button class="app-icon-button" value="close" aria-label="Close navigation">${icon('x')}</button></form></div>${navMarkup('drawer')}<div class="app-drawer-section">${statusMarkup()}</div><div class="app-drawer-section">${menuGroups(accountGroups())}</div></div>`;
   dialog.addEventListener('close', () => { for (const button of document.querySelectorAll('[data-action="nav-open"]')) button.setAttribute('aria-expanded', 'false'); trigger?.isConnected && trigger.focus(); }, { once: true });
   for (const button of document.querySelectorAll('[data-action="nav-open"]')) button.setAttribute('aria-expanded', 'true');
   dialog.showModal();
 }
 
-/** Closes the navigation drawer and the account menu, for example after a route change. */
+/** Closes the navigation drawer and every open menu, for example after a route change. */
 export function closeTransientChrome() {
   const drawer = $('#nav-drawer');
   if (drawer?.open) drawer.close();
-  setUserMenu(false);
+  closeMenus();
 }
 
-function closeMenusAround(target) {
-  for (const menu of document.querySelectorAll('details[data-menu][open]')) if (!menu.contains(target) || target.closest('.menu-items :is(button, a)')) menu.open = false;
-}
-
-/** Handles clicks the chrome cares about before actions run: outside a menu, or on something in it, closes the menu; the drawer's backdrop closes the drawer. */
+/** Handles clicks the chrome cares about before actions run: outside a menu, or on something in it that is done with one press, closes the menu; the drawer's backdrop closes the drawer. */
 export function handleChromeClick(event) {
-  if (!event.target.closest('.app-user')) setUserMenu(false);
-  closeMenusAround(event.target);
-  if (event.target.id === 'nav-drawer') event.target.close();
+  const { target } = event;
+  closeMenus({ except: target.closest('.menu-items :is(button:not([aria-pressed]), a)') ? null : target.closest('details[data-menu]') });
+  if (target.id === 'nav-drawer') target.close();
 }
 
-/** Closes the account menu once keyboard focus moves to something outside it, so the open menu never covers the focused control. */
+/** Closes a menu once keyboard focus moves to something outside it, so the open menu never covers the focused control. */
 export function handleChromeFocusOut(event) {
-  const menu = event.target?.closest?.('.app-user');
+  const left = event.target?.closest?.('details[data-menu][open]');
   const next = event.relatedTarget;
-  if (!menu || !next || menu.contains(next)) return;
-  setUserMenu(false);
+  if (left && next && !left.contains(next)) left.open = false;
 }
 
 /** Escape hides the tooltip of the hovered or focused rail item until the pointer or focus leaves it (WCAG 1.4.13). */
@@ -443,12 +438,11 @@ export function dismissRailTip(event) {
 }
 
 function closeMenuOnEscape(event) {
-  if (event.key !== 'Escape') return false;
-  const menu = document.querySelector('details[data-menu][open]');
-  if (menu) { event.preventDefault(); menu.open = false; menu.querySelector('summary').focus(); return true; }
-  if (!document.querySelector('.app-user-menu:not([hidden])')) return false;
+  const [open] = event.key === 'Escape' ? openMenus() : [];
+  if (!open) return false;
   event.preventDefault();
-  setUserMenu(false, { focusTrigger: true });
+  open.open = false;
+  open.querySelector('summary').focus();
   return true;
 }
 
@@ -470,15 +464,12 @@ async function copyText({ dataset }) {
   catch { notify('The browser did not allow copying. Select the text and copy it yourself.', true); }
 }
 
-function toggleUserMenu(button) { setUserMenu(button.getAttribute('aria-expanded') !== 'true'); }
-
 /** The workbench chrome's own actions and keys: navigation drawer, account menu, theme, live updates and the shortcut help. */
 export const chrome = {
   id: 'chrome',
   actions: {
     'nav-open': button => openNavDrawer(button),
     'nav-more': toggleMenu,
-    'user-menu': toggleUserMenu,
     'side-nav': button => button.setAttribute('aria-expanded', String(button.getAttribute('aria-expanded') !== 'true')),
     'theme-set': setTheme,
     'copy-text': button => void copyText(button),

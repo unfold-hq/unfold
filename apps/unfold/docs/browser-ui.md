@@ -44,7 +44,7 @@ The groups are drawn without headings, separated by a gap. **Your cards** (Binde
 * Sessions shows only in demo mode, when shared execution is configured, when sessions exist, or while a session page is open ([`showsSessions`](../public/shell.js)).
 * A count is hidden when it is zero or unknown. Unknown is `null`, never `0`.
 * From 720 px to 1100 px of viewport the sidebar is a 4 rem icon rail. Below 720 px it is hidden: the top bar's menu button opens it as a `<dialog>` drawer, and a bottom bar holds Now, Projects, Tasks, Take on and More, which opens the same drawer.
-* `#design`, the [living style guide](#living-style-guide), is not in the navigation. Preferences and the command palette link to it.
+* `#design` and the pages under it, the [living style guide](#living-style-guide), are not in the navigation. Preferences and the command palette link to it.
 
 Every page also has:
 
@@ -86,7 +86,7 @@ A hash is `#<path>?<query>`. [`route.js`](../public/core/route.js) splits it wit
 | `card/<id>` | [`card`](../public/views/card.js) | — |
 | `packs`, `packs/odds`, `packs/<id>` | [`packs`](../public/views/packs.js) | — |
 | `season` | [`season`](../public/views/season.js) | `team`, `quarter` (`2026-Q3`) |
-| `design` | [`design`](../public/views/design.js) | — |
+| `design`, `design/<page>` | [`design`](../public/views/design.js) | — |
 
 A Work Item id is 1 to 20 digits and does not start with 0. An unknown path opens Now.
 
@@ -508,7 +508,11 @@ The browser check fails on any uncaught page error and on any console error, and
 
 ## Living style guide
 
-`#design` renders every token and the components in the current theme: colour, type, space and shape, icons, buttons, status, surfaces, feedback, meters and stats, navigation, data, lists, overlays, progress, forms, text and a class reference. Its own controls preview light, dark and compact density without changing your preferences; leaving the page restores the saved theme and density. Check a new component there in both themes before it ships.
+`#design` opens the philosophy of the [design system](design-system.md) with an example of each rule. Beside it stand the other foundations (`#design/colour`, `#design/type`, `#design/space`, `#design/icons`) and one page for each group of components, such as `#design/rows` and `#design/forms`.
+
+A page of components shows every state its [stories](workbench.md) have, so the style guide and the workbench can never show something else, and a component cannot be missing: `test/style-guide.test.mjs` fails when `components/index.js` exports one that no group names in `uses`. A story with `parameters: { guide: false }` stays in the workbench only, for a state that is only there to be measured. A link in a sample leads nowhere.
+
+The controls above a page preview light, dark and compact density without changing your preferences; leaving the guide restores the saved theme and density. The rest of the page follows them, so you see the component beside the menu it will stand beside.
 
 ### Collisions
 

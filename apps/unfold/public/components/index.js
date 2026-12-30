@@ -22,6 +22,7 @@ export * from './guide-panel.js';
 export * from './guided-steps.js';
 export * from './kbd.js';
 export * from './list.js';
+export * from './menu.js';
 export * from './message.js';
 export * from './meter.js';
 export * from './money-input.js';

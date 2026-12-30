@@ -1982,7 +1982,7 @@ function moveRow(step) {
 function workKeys(event) {
   if (state.view !== 'work' || event.defaultPrevented) return false;
   if (event.key === 'Escape') {
-    if (!work.detailId || document.querySelector('dialog[open]') || document.querySelector('.app-user-menu:not([hidden])') || isTyping(event.target)) return false;
+    if (!work.detailId || document.querySelector('dialog[open]') || document.querySelector('details[data-menu][open]') || isTyping(event.target)) return false;
     event.preventDefault();
     closeDetail();
     return true;

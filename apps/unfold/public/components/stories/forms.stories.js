@@ -1,7 +1,10 @@
-import { button, choices, copyLine, field, fieldset, form, stack, toggle } from '../index.js';
-import { meta, story } from './shared.js';
+import { budgetInput, button, choices, copyButton, copyLine, dl, field, fieldset, form, stack, toggle, toggleInput } from '../index.js';
+import { meta, story, words } from './shared.js';
 
-export default meta('Forms');
+export default meta('Forms', {
+  about: 'A field has a label above it, a hint below it and its own error. A form has one way on.',
+  uses: ['field', 'fieldset', 'toggle', 'toggleInput', 'choices', 'form', 'budgetInput', 'copyLine', 'copyButton'],
+});
 
 const teams = [{ value: 'careful', label: 'Careful', hint: 'Builds, tests and reviews twice.' }, { value: 'quick', label: 'Quick', hint: 'Builds and tests. For small changes.' }, { value: 'own', label: 'My own', hint: 'Not available with this agent.', disabled: true }];
 
@@ -43,7 +46,12 @@ export const Toggles = story(() => stack([
   toggle({ id: 'g-3', label: 'Send usage figures', disabled: true, hint: 'An administrator decides this.' }),
 ]));
 
+export const SwitchNamedElsewhere = story(() => dl([['Follow pre-releases', toggleInput({ id: 'g-4', kind: 'switch', attrs: { 'aria-label': 'Follow pre-releases' } })]], { rows: true }));
+
+export const AmountByItself = story(() => budgetInput({ id: 'f-amount', name: 'amount', value: 5, attrs: 'aria-label="Additional amount"' }));
+
 export const CopyText = story(() => stack([
+  copyButton({ text: words.sentence, label: 'Copy the sentence' }),
   copyLine({ label: 'Command', text: 'npx unfold connect --address https://unfold.example.org' }),
   copyLine({ text: 'Fix the failing test in checkout.test.ts.\nIt expects the old date format.\n\nLeave the other tests alone.', multiline: true }),
 ]));

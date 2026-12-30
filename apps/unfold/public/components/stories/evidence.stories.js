@@ -1,7 +1,10 @@
 import { barList, button, checks, figures, shareBar, stack, trend } from '../index.js';
 import { meta, story } from './shared.js';
 
-export default meta('Evidence');
+export default meta('Evidence', {
+  about: 'What speaks for and against a change, and the few numbers that matter, each with what it means.',
+  uses: ['figures', 'checks', 'barList', 'shareBar', 'trend'],
+});
 
 const days = ['12 Oct', '13 Oct', '14 Oct', '15 Oct', '16 Oct', '17 Oct', '18 Oct'];
 

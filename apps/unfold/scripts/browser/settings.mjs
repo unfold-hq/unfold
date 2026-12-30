@@ -44,10 +44,10 @@ export async function run({ page, assert, screenshot }) {
   assert.equal(await page.getByRole('switch', { name: 'Refresh automatically', exact: true }).isChecked(), false, 'the pause button in the top bar left the Preferences switch on');
   await page.locator('.app-topbar [data-live-toggle]').click();
   assert.equal(await page.getByRole('switch', { name: 'Refresh automatically', exact: true }).isChecked(), true);
-  await page.getByRole('button', { name: /^Account and theme/ }).click();
-  await page.locator('.app-user-menu [data-action="theme-set"][data-value="light"]').click();
+  await page.locator('#account-menu > summary').click();
+  await page.locator('#account-menu > .menu-items [data-action="theme-set"][data-value="light"]').click();
   assert.equal(await page.getByRole('radio', { name: /^Light/ }).isChecked(), true, 'the account menu theme left the Preferences tiles on the old theme');
-  assert.equal(await page.locator('.app-user-menu').isVisible(), true, 'changing the theme from the account menu closed it');
+  assert.equal(await page.locator('#account-menu > .menu-items').isVisible(), true, 'changing the theme from the account menu closed it');
   await page.keyboard.press('Escape');
   await page.setViewportSize(viewport);
   await page.getByRole('radio', { name: /^System/ }).check();
@@ -55,16 +55,21 @@ export async function run({ page, assert, screenshot }) {
   assert.equal(await root('data-theme'), null);
   assert.equal(await root('data-density'), null);
   await page.getByRole('link', { name: 'living style guide' }).click();
-  await page.getByRole('heading', { level: 1, name: 'Design system', exact: true }).waitFor();
+  await page.getByRole('heading', { level: 1, name: 'Quiet until it is your turn', exact: true }).waitFor();
   await page.getByRole('group', { name: 'Preview theme' }).getByRole('button', { name: 'Dark', exact: true }).click();
   await page.getByRole('group', { name: 'Preview density' }).getByRole('button', { name: 'Compact', exact: true }).click();
   assert.deepEqual([await root('data-theme'), await root('data-density')], ['dark', 'compact'], 'the style guide preview did not apply');
+  await page.getByRole('navigation', { name: 'Style guide' }).getByRole('link', { name: 'Lists', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'Lists', exact: true }).waitFor();
+  await page.locator('.design-sample a[href]').first().click();
+  assert.equal(new URL(page.url()).hash, '#design/rows', 'a link in a sample left the style guide');
+  assert.deepEqual([await root('data-theme'), await root('data-density')], ['dark', 'compact'], 'the preview did not last from one page of the guide to the next');
   await page.evaluate(() => { location.hash = 'settings/preferences'; });
   await page.getByRole('heading', { level: 1, name: 'Preferences', exact: true }).waitFor();
   assert.deepEqual([await root('data-theme'), await root('data-density')], [null, null], 'leaving the style guide kept its preview instead of the saved preference');
 
-  await page.getByRole('button', { name: /^Account and theme/ }).click();
-  await page.locator('.app-user-menu').getByRole('link', { name: 'Connections', exact: true }).click();
+  await page.locator('#account-menu > summary').click();
+  await page.locator('#account-menu > .menu-items').getByRole('link', { name: 'Connections', exact: true }).click();
   await page.getByText('None is signed in as you', { exact: true }).waitFor();
   await page.locator('#settings-page:not(:has([aria-busy]))').waitFor();
   const connectionsWidth = await pageWidth();

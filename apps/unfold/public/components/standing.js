@@ -1,20 +1,7 @@
 import { escape } from '../core/dom.js';
 import { icon } from '../core/icons.js';
 import { html, idAttr, present, toneAttr } from './markup.js';
-
-/**
- * Actions a person seldom needs, behind one button. The page closes it on Escape and on a press outside it.
- * @param {object} options
- * @param {string|string[]} options.items HTML, buttons below each other.
- * @param {string} [options.label] Escaped; defaults to "More".
- * @param {boolean} [options.iconOnly] Shows three dots and keeps the label for screen readers.
- * @param {'start'|'end'} [options.align]
- * @param {string} [options.id]
- * @returns {string}
- */
-export function menu({ items, label = 'More', iconOnly = false, align = 'end', id } = {}) {
-  return `<details class="menu" data-menu data-align="${align === 'start' ? 'start' : 'end'}"${idAttr(id)}><summary class="button ghost${iconOnly ? ' icon-only' : ''}"${iconOnly ? ` aria-label="${escape(label)}" title="${escape(label)}"` : ''}>${iconOnly ? icon('more') : `<span class="button-label">${escape(label)}</span>${icon('chevron-down')}`}</summary><div class="menu-items">${html(items)}</div></details>`;
-}
+import { menu } from './menu.js';
 
 /**
  * Where something stands: one sentence, what it means, and the one thing a person can do about it. It opens a page and

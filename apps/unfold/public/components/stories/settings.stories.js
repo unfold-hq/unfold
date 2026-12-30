@@ -1,7 +1,10 @@
 import { button, card, controlRow, copyLine, field, rows, segmented, stateBadge, switchRow } from '../index.js';
 import { meta, story } from './shared.js';
 
-export default meta('Settings');
+export default meta('Settings', {
+  about: 'A setting is its name, what it does, and its control. A switch works at once and needs no Save button.',
+  uses: ['controlRow', 'switchRow'],
+});
 
 const choose = (id, options) => `<select id="${id}">${options.map(option => `<option>${option}</option>`).join('')}</select>`;
 

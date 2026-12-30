@@ -1,7 +1,10 @@
 import { button, changeCount, codeChange, progressSteps, stack } from '../index.js';
 import { meta, story, words } from './shared.js';
 
-export default meta('Change and progress');
+export default meta('Change and progress', {
+  about: 'The lines a change adds and takes away, how large it is, and how far something with a fixed number of parts has come.',
+  uses: ['codeChange', 'changeCount', 'progressSteps'],
+});
 
 const lines = [
   { kind: 'hunk', text: '@@ -12,6 +12,8 @@ export function shipping(products)' },

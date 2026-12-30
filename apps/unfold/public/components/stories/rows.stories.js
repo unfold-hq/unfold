@@ -1,7 +1,11 @@
-import { avatar, badge, button, card, note, openRow, row, rows, stateBadge, statusLine } from '../index.js';
+import { icon } from '../../core/icons.js';
+import { avatar, badge, button, card, chip, listRow, note, openRow, row, rows, stateBadge, statusLine } from '../index.js';
 import { meta, story, words } from './shared.js';
 
-export default meta('Rows');
+export default meta('Lists', {
+  about: 'One line for each thing: what it is, one sentence about it, and when. It opens in place, so nobody loses their place.',
+  uses: ['rows', 'row', 'openRow', 'listRow'],
+});
 
 const facts = [words.repository, 'Codex', 'US$ 0,84'];
 const tick = '<time datetime="2026-10-18T07:30:00Z">12 min ago</time>';
@@ -38,6 +42,11 @@ export const People = story(() => rows([
   row({ title: 'Sam de Vries', lead: avatar({ name: 'Sam de Vries' }), text: 'Administrator', time: tick, controls: button({ label: 'Change', size: 'sm' }) }),
   row({ title: 'Reviewer', lead: avatar({ name: 'Reviewer', kind: 'agent' }), text: 'Reads every change before a person does.', badge: stateBadge('working') }),
 ]));
+
+export const WholeLineOpens = story(() => [
+  listRow({ href: '#work/1', title: words.usual, lead: icon('pull-request'), tone: 'review', meta: chip({ label: words.repository, icon: 'branch' }), trail: tick, selected: true }),
+  listRow({ href: '#work/2', title: words.short, lead: icon('alert'), tone: 'attention', meta: 'The agent asks which address it has to use.', trail: tick, data: { unread: true } }),
+].join(''));
 
 export const Empty = story(() => rows([], { empty: 'Nothing waits for you.' }));
 export const EmptyFramed = story(() => rows([], { empty: 'Nothing waits for you.', framed: true }));

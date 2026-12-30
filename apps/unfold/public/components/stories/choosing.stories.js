@@ -1,7 +1,10 @@
 import { button, choices, densityPicture, pickList, pickTrail, stack, themePicture } from '../index.js';
 import { meta, story, words } from './shared.js';
 
-export default meta('Choosing');
+export default meta('Choosing', {
+  about: 'A long list to choose from, one level at a time. For two to five answers use choices, with a picture where words fall short.',
+  uses: ['pickList', 'pickTrail', 'themePicture', 'densityPicture'],
+});
 
 const repositories = [
   { icon: 'branch', title: 'acme/storefront', action: 'story', note: 'Also in Storefront' },

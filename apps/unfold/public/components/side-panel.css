@@ -68,6 +68,10 @@
   border-block-start: var(--border-width) solid var(--border-subtle);
 }
 
+.side-panel-foot:empty {
+  display: none;
+}
+
 @media (max-width: 719.98px) {
   .side-panel {
     width: 100vw;
