@@ -64,11 +64,22 @@ test('looking over the shoulder of an agent reads on from the last look, and you
   await ask('work-say', { id: '102', text: ' Round per line. ', questionId: '' });
   assert.equal(passed(ploeg, 'take-over').length, 1);
   const stopping = await ask('work-look', { id: '102' });
-  assert.deepEqual([told(stopping), stopping.say], [[{ by: '', text: 'Round per line.' }], ''], 'one correction at a time');
+  assert.deepEqual([told(stopping), stopping.say, stopping.state], [[{ by: '', text: 'Round per line.' }], '', 'Takes in what you said'], 'one correction at a time');
   ploeg.parks('102');
   ploeg.works('102');
   const after = await until(() => ask('work-look', { id: '102' }), ({ role, now }) => role === 'implementer' && !now);
   assert.deepEqual([after.working, after.lines.map(({ kind }) => kind), after.plan], [true, ['said', 'did', 'did', 'did', 'told'], null], 'what the first agent did stays above the words the fresh one goes on with');
+});
+
+test('words are the answer while the agent waits for one, and only for the question that was on screen', async t => {
+  const { ask, ploeg } = await atWork(t);
+  ploeg.details['109'].questions = [{ id: 'q43-1', shiftId: '15', runId: '43', role: 'implementer', round: 3, to: 'person', text: 'Must it be 422?', answer: null, answeredBy: null, waitingForPerson: true }];
+  const { say, question } = await ask('work-look', { id: '109' });
+  assert.deepEqual([say, question?.text], ['answer', 'Must it be 422?']);
+  await assert.rejects(ask('work-say', { id: '109', text: 'Yes, 422.', questionId: 'q42-1' }));
+  assert.equal(passed(ploeg, 'answer').length, 0);
+  await ask('work-say', { id: '109', text: 'Yes, 422.', questionId: 'q43-1' });
+  assert.deepEqual(passed(ploeg, 'answer').map(({ path, body }) => [path, body.answer]), [['work-items/109/questions/q43-1/answer', 'Yes, 422.']]);
 });
 
 test('one message reaches every agent at work, and the project keeps it for the ones that start later', async t => {

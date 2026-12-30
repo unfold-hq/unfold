@@ -72,11 +72,15 @@ function sceneOf(rows: Json[]): LookScene | null {
   return null;
 }
 
-/** What people told these agents, with a correction that is still on its way. */
+/** Whether the agent stops now to go on with what a person said. */
+const correcting = (detail: Json): boolean => ['asking', 'stopping'].includes(detail.correction?.state);
+
+/** What people told these agents, with a correction that is still on its way or did not arrive. */
 function toldIn(detail: Json, viewer: Viewer): LookLine[] {
   const { correction } = detail, notes = (detail.personNotes ?? []) as Json[];
   const underway = correction && !notes.some(note => note.text === correction.note) ? [{ at: correction.requestedAt, by: correction.by, name: correction.name, text: correction.note }] : [];
-  return [...notes, ...underway].map(({ at, by, name, text }: Json) => line({ id: `t${at}${by}`, at: when(at), kind: 'told', by: by && by === viewer?.id ? '' : String(name || 'Someone'), text: String(text) }));
+  const lost = correction?.state === 'failed' ? [line({ id: `f${correction.settledAt}`, at: when(correction.settledAt), kind: 'note', tone: 'danger', text: oneLine(`This did not reach the agent. ${correction.reason}`) })] : [];
+  return [...lost, ...[...notes, ...underway].map(({ at, by, name, text }: Json) => line({ id: `t${at}${by}`, at: when(at), kind: 'told', by: by && by === viewer?.id ? '' : String(name || 'Someone'), text: String(text) }))];
 }
 
 /** What Runs did, from their transcripts: their lines, what the last one is at with the step of its plan while it works, and what they changed. */
@@ -98,8 +102,8 @@ function sayTo(detail: Json, { question, viewer }: { question: WorkView['questio
   const { state, ownWork } = detail.item;
   if (!viewer || viewer.role === 'viewer' || (ownWork && !ownWork.handedOverAt)) return '';
   if (question) return 'answer';
+  if (correcting(detail)) return '';
   if (['needs_human', 'stale'].includes(state)) return detail.takeOver?.state === 'taken_over' ? '' : 'retry';
-  if (['asking', 'stopping'].includes(detail.correction?.state)) return '';
   if (takeControlOffer(detail, viewer)?.enabled) return 'correct';
   return ['queued', 'leased', 'active'].includes(state) ? 'note' : '';
 }
@@ -130,8 +134,9 @@ export class Looks {
     const { title, page, state, tone, team, sentence, next, change, pullRequest, checks, reviewable, question, spent } = workView(detail, listed, { viewer, page: `${unfold.base}/#ploeg-work-items/${id}`, workspace: { state: 'no-branch', note: '' }, ownStep: null, steps: [] });
     const read = await Promise.all(runs.map(async one => ({ id: String(one.id), ended: one.state === 'running' ? null : when(one.finishedAt), entries: await this.#entries(unfold, id, one).catch(error => { if (error instanceof UnfoldError && error.status === 404) return []; throw error; }) })));
     const { lines, ...done } = doneIn(read);
+    const stands = correcting(detail) ? { state: 'Takes in what you said', tone: 'accent' as const, sentence: 'The agent stops at a safe point and goes on with what you said.', next: '' } : { state, tone, sentence, next };
     return {
-      id, title, page, state, tone, team, sentence, next, change, pullRequest, checks, reviewable, question, spent,
+      id, title, page, ...stands, team, change, pullRequest, checks, reviewable, question, spent,
       working, role: String(run?.role ?? ''), since: working ? when(run.startedAt) : 0, ...done,
       lines: [...lines, ...toldIn(detail, viewer)].toSorted((a, b) => a.at - b.at).slice(-linesShown), say: sayTo(detail, { question, viewer }),
     };
