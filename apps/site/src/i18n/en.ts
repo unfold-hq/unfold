@@ -17,15 +17,19 @@ export const en = {
     ogImageAlt: 'Unfold: give the routine work away',
     featuresTitle: 'What Unfold does for you',
     featuresDescription:
-      'Twelve moments you may know from working with AI agents, and what Unfold does about each of them.',
-    articlesTitle: 'Blog',
+      'Twelve moments from a working day with AI agents, and what Unfold does about each of them.',
+    tryTitle: 'See Unfold work, and try it yourself',
+    tryDescription:
+      'Watch how an idea becomes a change that you approve. Then try Unfold in your browser or on your own computer, with made-up work and at no cost.',
+    articlesTitle: 'What our agents taught us',
     articlesDescription:
-      'What we learned while building Unfold with AI agents: problems we solved, numbers we measured and what we think comes next.',
+      'The blog of Unfold: what we counted while building with AI agents, what went wrong and what we think comes next.',
     changesTitle: 'What is new in Unfold',
     changesDescription: 'Everything added to Unfold lately, taken from its release notes.',
   },
   nav: {
     features: 'What it does',
+    try: 'See it work',
     changes: 'What is new',
     blog: 'Blog',
     docs: 'Documentation',
@@ -139,13 +143,11 @@ export const en = {
     demo: 'Open it there',
   },
   features: {
-    title: 'What Unfold does for you',
-    lede: 'Twelve moments you may know, and what changes. Pick yours.',
-    groups: {
-      building: 'You build software',
-      leading: 'You lead a team or an agency',
-      answering: 'You answer for security',
-    },
+    title: 'Do you know this day?',
+    lede: 'Twelve moments from a working day with AI agents. Pick one, and see what Unfold does about it.',
+    limit: 'Your limit',
+    film: 'Rather see it first? The film takes {seconds} seconds.',
+    ask: 'Want a different day?',
     proof: 'This is Unfold, with made-up work.',
     openDemo: 'Open it in the demo',
     guide: 'Read how it works',
@@ -671,6 +673,9 @@ export const en = {
   },
   film: {
     title: 'See it work',
+    lede: 'An idea becomes tasks, agents do the work, and you decide.',
+    play: 'Play the film',
+    length: '{seconds} seconds, without sound',
     label: 'Film of Unfold at work, without sound',
     note: 'Recorded on {date} in Unfold {version}, with example data. No model was called for it.',
     chaptersLabel: 'Parts of the film',
@@ -707,11 +712,12 @@ export const en = {
     },
   },
   try: {
-    title: 'Try it yourself',
+    title: 'Now you',
+    ask: 'Want this for your own work?',
     browser: {
       title: 'In your browser',
-      text: 'Hand over a made-up task, answer one question and decide on the result. It takes about a minute.',
-      action: 'Start',
+      text: 'Give a made-up task away, answer one question and decide on the result. It takes about a minute.',
+      action: 'Start in your browser',
       more: 'Or look around in the whole demo',
     },
     docker: {
@@ -738,7 +744,7 @@ export const en = {
       editors: 'Also from',
     },
     labels: {
-      anyProgram: 'your own agent',
+      anyProgram: 'Your own agent',
       agentPlugin: 'Copilot, Cursor and Kiro',
       mcpApps: 'Claude and ChatGPT',
       acpEditors: 'JetBrains, Zed and Neovim',
@@ -746,20 +752,25 @@ export const en = {
   },
   changes: {
     title: 'What is new',
-    intro: 'Straight from the release notes of Unfold.',
-    all: 'See everything that is new',
-    release: 'Release',
+    intro: '{count} additions since {date}, straight from the release notes of Unfold.',
+    rest: 'And {count} more',
     older: 'Older releases are on GitHub',
-  },
-  blog: {
-    all: 'All posts',
+    ask: 'Want to follow along?',
   },
   articles: {
-    kicker: 'Blog',
-    title: 'Blog',
+    title: 'What our agents taught us',
     intro:
-      'What we learned while building Unfold with AI agents. Problems that took us a while, numbers we measured ourselves, and what we think comes next.',
+      'We build Unfold with AI agents and count what happens. This is what we measured, what went wrong, and what we think comes next.',
+    blocks: 'Each block is one thing we counted.',
+    opinion: 'An opinion. We have not counted this yet.',
     updated: 'updated on',
+    contents: 'In this post',
+    about: 'What Unfold does about it',
+    next: 'Read next',
+    wrote: 'We wrote about this',
+    feed: 'Or follow the blog with RSS',
+    ask: 'Want to read the next one?',
+    lead: 'Leave your email address, and you hear from us when there is something new.',
   },
   signup: {
     title: 'Want to give that work away?',
@@ -787,9 +798,7 @@ export const en = {
   },
   thanks: {
     title: 'You are on the list',
-    text: 'Thanks for signing up. We will write when there is something for you to try.',
     withdraw: 'Changed your mind? Send an email to',
-    home: 'Back to the home page',
   },
   problem: {
     title: 'Your sign-up was not saved',
@@ -801,7 +810,7 @@ export const en = {
     title: 'Privacy statement',
     version: 'Version of 30 December 2026',
     intro:
-      'This statement covers the sign-up form on this site. The site sets no cookies and has no analytics or trackers.',
+      'We keep your email address and what you told us about your work, use them only to write to you about Unfold, and delete them when you say so. This site sets no cookies and has no analytics or trackers.',
     sections: [
       {
         title: 'Who is responsible',
@@ -809,7 +818,14 @@ export const en = {
       },
       {
         title: 'What we store',
-        text: 'Your email address, what you told us about your work on this site: what you tapped on the home page, or your answer to the question after you signed up, the language of the page you used, the version of this statement you agreed to, and when you signed up. We do not store your IP address or anything about your browser or device.',
+        items: [
+          'Your email address',
+          'What you told us about your work: what you tapped on the home page, or your answer to the question after you signed up',
+          'The language of the page you used',
+          'The version of this statement you agreed to',
+          'When you signed up',
+        ],
+        text: 'We do not store your IP address, or anything about your browser or device.',
       },
       {
         title: 'Why',
@@ -842,19 +858,20 @@ export const en = {
     ],
   },
   footer: {
-    summary: 'Unfold takes work from task to pull request.',
-    source: 'GitHub',
-    docs: 'Documentation',
+    site: 'Unfold',
+    code: 'The code',
+    small: 'Small print',
     license: 'Apache-2.0 licence',
-    fontLicense: 'Archivo font licence',
+    fontLicense: 'Licence of the Archivo typeface',
     privacy: 'Privacy',
     origin: 'Made in the Netherlands.',
-    current: 'Shows Unfold {version} of {date}.',
+    current: 'This site shows Unfold {version}, released on {date}.',
   },
   notFound: {
-    title: 'This page does not exist',
-    text: 'The link may be old, or the address may contain a typo.',
-    home: 'Go to the home page',
+    title: 'There is no page here',
+    text: 'This site has {count} pages, and this address is none of them. The link may be old, or there is a typo in it.',
+    figure: 'A field of blocks, one for each page, and an empty place where this one would be.',
+    links: 'What were you looking for?',
   },
 };
 

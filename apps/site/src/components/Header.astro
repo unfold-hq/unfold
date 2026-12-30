@@ -2,7 +2,7 @@
 import { SOURCE_URL } from '../config/site.ts';
 import type { Locale } from '../i18n/config.ts';
 import { dictionary } from '../i18n/index.ts';
-import { routePath, type PageKey, type RouteKey } from '../i18n/routes.ts';
+import { routePath, sectionOf, type PageKey, type RouteKey } from '../i18n/routes.ts';
 import LocaleSwitcher from './LocaleSwitcher.astro';
 import Lockup from './Lockup.astro';
 import ThemeToggle from './ThemeToggle.astro';
@@ -15,17 +15,22 @@ interface Props {
 const { locale, routeKey } = Astro.props;
 const { a11y, nav: t } = dictionary(locale);
 const home = routePath('home', locale);
-const hasForm = routeKey === 'home' || routeKey === 'features' || routeKey.includes(':');
-const signup = hasForm ? '#signup' : `${home}#signup`;
+const WITHOUT_FORM: readonly RouteKey[] = ['privacy', 'thanks', 'signupProblem', 'notFound'];
+const signup = WITHOUT_FORM.includes(sectionOf(routeKey)) ? `${home}#signup` : '#signup';
+const currentFor = (key: RouteKey): 'page' | 'true' | undefined => {
+  if (routeKey === key) return 'page';
+  return sectionOf(routeKey) === key ? 'true' : undefined;
+};
 const page = (key: RouteKey, label: string) => ({
   href: routePath(key, locale),
   label,
-  current: routeKey === key,
+  current: currentFor(key),
 });
 const nav = [
   page('features', t.features),
+  page('try', t.try),
   page('articles', t.blog),
-  { href: SOURCE_URL, label: t.source, current: false },
+  { href: SOURCE_URL, label: t.source, current: undefined },
 ];
 ---
 
@@ -38,7 +43,7 @@ const nav = [
     <nav aria-label={a11y.mainNav} class="site-nav">
       <ul>
         {nav.map((item) => <li>
-          <a href={item.href} aria-current={item.current ? 'page' : undefined}>{item.label}</a>
+          <a href={item.href} aria-current={item.current}>{item.label}</a>
         </li>)}
       </ul>
     </nav>
@@ -48,10 +53,10 @@ const nav = [
       <nav aria-label={a11y.mainNav}>
         <ul>
           {nav.map((item) => <li>
-            <a href={item.href} aria-current={item.current ? 'page' : undefined}>{item.label}</a>
+            <a href={item.href} aria-current={item.current}>{item.label}</a>
           </li>)}
-          <li><a href={signup}>{t.cta}</a></li>
         </ul>
+        <a class="button button--primary" href={signup}>{t.cta}</a>
       </nav>
     </details>
     <div class="header-actions">
@@ -65,41 +70,12 @@ const nav = [
 </header>
 
 <style>
-  .mobile-menu {
-    display: none;
-  }
-  .mobile-menu summary {
-    min-height: 44px;
-    padding: 0.65rem 0.5rem;
-    font-size: 0.875rem;
-  }
-  .mobile-menu nav {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    background: var(--bg);
-    border-bottom: 1px solid var(--border);
-    padding: 1rem 1.25rem;
-  }
-  .mobile-menu ul {
-    list-style: none;
-    padding: 0;
-    display: grid;
-  }
-  .mobile-menu a {
-    display: block;
-    padding: 0.8rem 0;
-    color: var(--fg);
-    text-decoration: none;
-  }
   .site-header {
-    container-type: inline-size;
     position: sticky;
     top: 0;
     z-index: 50;
-    background: var(--bg);
     border-bottom: var(--border-width) solid var(--border);
+    background: var(--bg);
   }
 
   .header-inner {
@@ -107,12 +83,12 @@ const nav = [
     align-items: center;
     gap: var(--space-5);
     min-height: var(--header-height);
-    padding-block: 0.75rem;
   }
 
   .brand {
     display: inline-flex;
     align-items: center;
+    min-height: 2.75rem;
     text-decoration: none;
   }
 
@@ -122,117 +98,138 @@ const nav = [
 
   .site-nav ul {
     display: flex;
-    gap: 1.5rem;
-    font-size: 0.875rem;
-    list-style: none;
+    gap: var(--space-5);
     padding: 0;
+    list-style: none;
   }
 
   .site-nav a {
-    color: var(--fg-muted);
-    text-decoration: none;
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    color: var(--fg);
+    font-size: var(--text-sm);
     font-weight: var(--weight-medium);
+    text-decoration: none;
   }
 
   .site-nav a:hover,
-  .site-nav a[aria-current='page'] {
-    color: var(--fg);
-  }
-  .site-nav a[aria-current='page'] {
+  .site-nav a[aria-current] {
     text-decoration: underline;
     text-decoration-color: var(--accent-decor);
     text-decoration-thickness: 2px;
     text-underline-offset: 0.45em;
   }
-  .mobile-menu a[aria-current='page'] {
-    font-weight: 700;
-  }
 
   .header-actions {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
   }
 
   .header-cta {
+    min-height: 2.75rem;
+    margin-left: var(--space-3);
     padding: var(--space-2) var(--space-4);
     font-size: var(--text-sm);
   }
 
-  @container (max-width: 64rem) {
-    .mobile-menu {
-      display: block;
-      margin-left: auto;
-    }
-    .header-inner {
-      gap: 0.65rem;
-    }
-    .site-nav {
-      display: none;
-    }
-    .header-actions {
-      margin-left: 0;
-    }
+  .mobile-menu {
+    display: none;
   }
-  @media (max-width: 64rem) {
-    .mobile-menu {
-      display: block;
-      margin-left: auto;
-    }
+
+  .mobile-menu summary {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding-inline: var(--space-3);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    list-style: none;
+  }
+
+  .mobile-menu summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .mobile-menu[open] summary {
+    text-decoration: underline;
+    text-decoration-color: var(--accent-decor);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.45em;
+  }
+
+  .mobile-menu nav {
+    position: absolute;
+    inset: 100% 0 auto;
+    padding: var(--space-3) clamp(1.25rem, 4vw, 4rem) var(--space-6);
+    border-bottom: var(--border-width) solid var(--border-strong);
+    background: var(--bg);
+  }
+
+  .mobile-menu ul {
+    margin-bottom: var(--space-5);
+    padding: 0;
+    list-style: none;
+  }
+
+  .mobile-menu li {
+    border-bottom: var(--border-width) solid var(--border);
+  }
+
+  .mobile-menu li a {
+    display: block;
+    padding-block: var(--space-4);
+    color: var(--fg);
+    font-size: var(--text-xl);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    text-decoration: none;
+  }
+
+  .mobile-menu a[aria-current] {
+    text-decoration: underline;
+    text-decoration-color: var(--accent-decor);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.25em;
+  }
+
+  @media (max-width: 56rem) {
     .header-inner {
-      gap: 0.65rem;
+      gap: var(--space-2);
     }
+
     .site-nav {
       display: none;
     }
 
     .header-actions {
-      margin-left: 0;
+      margin-left: auto;
+    }
+
+    .mobile-menu {
+      display: block;
+      order: 1;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .site-header {
+      position: relative;
+    }
+
+    .header-cta {
+      display: none;
+    }
+
+    .mobile-menu summary {
+      padding-right: 0;
     }
   }
 
   @media (scripting: none) {
     .site-header {
-      position: static;
-    }
-    .mobile-menu nav {
-      position: static;
-    }
-    .header-inner {
-      height: auto;
-      min-height: var(--header-height);
-      flex-wrap: wrap;
-      padding-block: 1rem;
-    }
-    .mobile-menu[open] {
-      flex-basis: 100%;
-      order: 3;
-    }
-  }
-  @media (max-width: 26rem) {
-    .site-header {
       position: relative;
-    }
-    .header-inner {
-      flex-wrap: wrap;
-    }
-    .brand {
-      width: clamp(100px, 30vw, 124px);
-      flex: none;
-    }
-    .header-inner {
-      gap: 4px;
-    }
-    .header-actions {
-      gap: 4px;
-    }
-    .mobile-menu summary {
-      padding-inline: 4px;
-      white-space: nowrap;
-    }
-
-    .header-cta {
-      display: none;
     }
   }
 </style>
@@ -251,6 +248,9 @@ const nav = [
         menu.open = false;
       }),
     );
+    document.addEventListener('click', ({ target }) => {
+      if (target instanceof Node && !menu.contains(target)) menu.open = false;
+    });
     menu.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') {
         menu.open = false;

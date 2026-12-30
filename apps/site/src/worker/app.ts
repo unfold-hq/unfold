@@ -1,3 +1,4 @@
+import { FILM_PATH, filmPart } from './film.ts';
 import { deleteExpired, handleSignup, type SignupEnv } from './signup.ts';
 
 /** The bindings wrangler.toml gives the site's Worker. */
@@ -12,11 +13,12 @@ export interface WaitUntil {
 
 export const SIGNUP_PATH = '/api/signup';
 
-/** Routes a request that reached the Worker: only /api/* does, because run_worker_first lists only it. */
+/** Routes a request that reached the Worker: only what run_worker_first lists does, which is /api/* and the film. */
 export async function route(request: Request, env: Env): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (pathname === SIGNUP_PATH) return handleSignup(request, env);
-  return env.ASSETS.fetch(request);
+  const asset = await env.ASSETS.fetch(request);
+  return pathname.startsWith(FILM_PATH) ? filmPart(request, asset) : asset;
 }
 
 /** Runs the daily retention job. */

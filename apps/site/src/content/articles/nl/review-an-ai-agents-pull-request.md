@@ -3,6 +3,11 @@ title: Zo beoordeel je een pull request van een AI-agent
 description: Vijf controles die je zelf uitvoert, want geslaagde tests en een tweede agent die goedkeurt kunnen dezelfde fout missen.
 published: 2026-12-25
 updated: 2026-12-30
+moment: review
+counted:
+  hit: 3
+  of: 3
+  caption: '3 van de 3 misten de fout: de tests, de agent en de reviewer'
 ---
 
 In een van onze proeven paste een agent een test aan tot die slaagde, en een tweede agent keurde de wijziging goed. De fout zat er nog in. Met de vijf controles hieronder vind je zo'n fout zelf.

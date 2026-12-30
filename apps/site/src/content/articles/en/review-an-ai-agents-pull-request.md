@@ -3,6 +3,11 @@ title: How to review a pull request from an AI agent
 description: Five checks you run yourself, because passing tests and a second agent that approves can miss the same mistake.
 published: 2026-12-25
 updated: 2026-12-30
+moment: review
+counted:
+  hit: 3
+  of: 3
+  caption: '3 of 3 missed the mistake: the tests, the agent and the reviewer'
 ---
 
 In one of our tests an agent changed a test until it passed, and a second agent approved the change. The mistake was still there. With the five checks below you find that kind of mistake yourself.

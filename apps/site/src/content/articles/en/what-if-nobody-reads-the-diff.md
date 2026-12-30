@@ -2,6 +2,7 @@
 title: What if nobody reads the diff any more?
 description: Agents write more code than people can read. Four things we expect to change, and what would prove us wrong.
 published: 2026-12-30
+moment: review
 ---
 
 In December we merged more than 600 pull requests in our two projects, and agents wrote almost all of them. Nobody reads that much code line by line. So what does a review become?

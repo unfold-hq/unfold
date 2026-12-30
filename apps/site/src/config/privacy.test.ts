@@ -38,10 +38,10 @@ describe('the privacy statement', () => {
 });
 
 describe('wrangler.toml', () => {
-  test('runs the Worker first only for /api/* and binds the assets and the sign-up database', () => {
+  test('runs the Worker first only for /api/* and the film, and binds the assets and the sign-up database', () => {
     assert.match(wrangler, /^main = "src\/worker\/index\.ts"$/m);
     assert.match(wrangler, /^binding = "ASSETS"$/m);
-    assert.match(wrangler, /^run_worker_first = \["\/api\/\*"\]$/m);
+    assert.match(wrangler, /^run_worker_first = \["\/api\/\*", "\/media\/unfold-film\*"\]$/m);
     assert.match(wrangler, /^binding = "SIGNUPS"$/m);
     assert.match(wrangler, /^database_id = "[^"]+"$/m);
   });

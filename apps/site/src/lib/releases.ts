@@ -1,3 +1,5 @@
+import { curly } from './typography.ts';
+
 export interface ReleasedChanges {
   version: string;
   date: string | null;
@@ -9,12 +11,15 @@ export interface FragmentLike {
   type: string;
   highlight: boolean;
   summary: string;
+  details: string;
 }
 
 export interface News {
   id: string;
   summary: string;
   highlight: boolean;
+  /** The first paragraph under a highlight; the others stay one sentence. */
+  detail?: string;
 }
 
 export interface Release {
@@ -24,6 +29,17 @@ export interface Release {
 }
 
 const NEWS_LIMIT = 60;
+const LEAD_WITHOUT_HIGHLIGHT = 3;
+
+const isProse = (paragraph: string) => !/^(#|[-*+] |\d+\. |\||```)/.test(paragraph);
+
+function newsOf({ id, summary, highlight, details }: FragmentLike): News {
+  const [first = ''] = details.split(/\n\s*\n/);
+  const detail = first.replace(/\s*\n\s*/g, ' ').trim();
+  return highlight && detail && isProse(detail)
+    ? { id, summary, highlight, detail }
+    : { id, summary, highlight };
+}
 
 /** The newest release, whatever it held, and after it the releases that added something, until there is enough news to read. */
 export function recentReleases(
@@ -41,7 +57,7 @@ export function recentReleases(
       .filter((fragment) => fragment?.type === 'added')
       .map((fragment) => fragment as FragmentLike)
       .sort((a, b) => Number(b.highlight) - Number(a.highlight) || a.id.localeCompare(b.id))
-      .map(({ id, summary, highlight }) => ({ id, summary, highlight }));
+      .map(newsOf);
     if (news.length === 0 && releases.length > 0) continue;
     releases.push({ version, date, news });
     told += news.length;
@@ -77,16 +93,11 @@ export function newsPerDay(releases: readonly Release[]): NewsDay[] {
   }));
 }
 
-/** The news to show in a few lines: highlights first, each with the day it came out. */
-export function headlines(releases: readonly Release[], count: number): (News & { day: string })[] {
-  const dated = newsPerDay(releases).flatMap(({ day, news }) =>
-    news.map((item) => ({ ...item, day })),
-  );
-  const chosen = [
-    ...dated.filter(({ highlight }) => highlight),
-    ...dated.filter(({ highlight }) => !highlight),
-  ].slice(0, count);
-  return chosen.sort((a, b) => b.day.localeCompare(a.day));
+/** What a day opens with, its highlights or else its first few additions, and what a reader can unfold. */
+export function leadAndRest(news: readonly News[]): { lead: News[]; rest: News[] } {
+  const highlights = news.filter(({ highlight }) => highlight);
+  const lead = highlights.length > 0 ? highlights : news.slice(0, LEAD_WITHOUT_HIGHLIGHT);
+  return { lead, rest: news.filter((item) => !lead.includes(item)) };
 }
 
 export interface TextPart {
@@ -94,14 +105,15 @@ export interface TextPart {
   style: 'plain' | 'strong' | 'code';
 }
 
-/** A release note's one line, with the parts it marks in bold or as code apart. */
-export function noteParts(summary: string): TextPart[] {
-  return summary
+/** A release note's text with the parts it marks in bold or as code apart, curly quotes in the rest, and the words of a link without its address. */
+export function noteParts(note: string): TextPart[] {
+  return note
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .split(/(\*\*[^*]+\*\*|`[^`]+`)/)
     .filter(Boolean)
     .map((piece) => {
-      if (piece.startsWith('**')) return { text: piece.slice(2, -2), style: 'strong' };
+      if (piece.startsWith('**')) return { text: curly(piece.slice(2, -2)), style: 'strong' };
       if (piece.startsWith('`')) return { text: piece.slice(1, -1), style: 'code' };
-      return { text: piece, style: 'plain' };
+      return { text: curly(piece), style: 'plain' };
     });
 }

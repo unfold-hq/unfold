@@ -4,11 +4,7 @@ interface Chapter {
   end: number;
 }
 
-const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const sparing = () =>
-  (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
-
-/** Keeps the chapters beside the film in step with it, lets each one start its part, and starts the film once it is in view. */
+/** Keeps the chapters beside the film in step with it, and lets the button on the film and each chapter start it; it never starts by itself. */
 export function directFilm(film: HTMLElement): void {
   const video = film.querySelector<HTMLVideoElement>('[data-film-video]');
   if (!video) return;
@@ -37,6 +33,25 @@ export function directFilm(film: HTMLElement): void {
   video.addEventListener('timeupdate', follow);
   video.addEventListener('seeked', follow);
 
+  const button = film.querySelector<HTMLButtonElement>('[data-film-play]');
+  if (button) {
+    button.hidden = false;
+    video.controls = false;
+    button.addEventListener('click', () => {
+      video.controls = true;
+      video.focus();
+      void video.play().catch(() => undefined);
+    });
+    video.addEventListener(
+      'play',
+      () => {
+        button.hidden = true;
+        video.controls = true;
+      },
+      { once: true },
+    );
+  }
+
   for (const chapter of chapters)
     chapter.element.querySelector('[data-chapter-play]')?.addEventListener('click', () => {
       const start = () => {
@@ -47,15 +62,4 @@ export function directFilm(film: HTMLElement): void {
       else start();
       void video.play().catch(() => undefined);
     });
-
-  if (calm() || sparing()) return;
-  const inView = new IntersectionObserver(
-    ([entry]) => {
-      if (!entry?.isIntersecting) return;
-      inView.disconnect();
-      if (video.currentTime === 0) void video.play().catch(() => undefined);
-    },
-    { threshold: 0.5 },
-  );
-  inView.observe(video);
 }

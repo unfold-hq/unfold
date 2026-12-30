@@ -6,7 +6,10 @@ export const getStaticPaths = () => articlePaths('nl');
 
 interface Props {
   article: Article;
+  next: Article | undefined;
 }
+
+const { article, next } = Astro.props;
 ---
 
-<ArticlePage locale="nl" article={Astro.props.article} />
+<ArticlePage locale="nl" article={article} next={next} />

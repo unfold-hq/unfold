@@ -2,6 +2,11 @@
 title: Twee agents wijzigden hetzelfde bestand, en een waarschuwing hielp niet
 description: Onze agent wist dat een ander hetzelfde bestand wijzigde en ging 4 van de 4 keer door. Met de patch van die ander paste hij zich 4 van de 4 keer aan.
 published: 2026-12-30
+moment: hand-off
+counted:
+  hit: 4
+  of: 12
+  caption: '4 van de 12 antwoorden pasten zich aan: de vier die de patch zagen'
 ---
 
 Twee agents werkten tegelijk aan een kleine winkel. De ene bouwde het commando `order`, dat een bestelling bewaart. De andere bouwde `total`, dat zegt wat een bestelling kost. Allebei hadden ze een bestand nodig dat bestellingen opslaat, en allebei begonnen ze aan `shop/orders.py`.
