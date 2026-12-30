@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { openInApps, orcaCommand, ownBranch, pullRequestAt, startBranchCommand, terminalCommands, workToOpen } from '../public/core/open-in.js';
+import { openInApps, orcaCommand, ownBranch, pullRequestAt, startBranchCommand, t3CodeLink, terminalCommands, workToOpen } from '../public/core/open-in.js';
 import { openInChoicesMarkup, openInDialogMarkup, openingNews } from '../public/core/open-in-view.js';
 
 const item = (extra = {}) => ({ id: '42', title: 'Show the delivery date', description: 'Customers ask when it arrives.', state: 'awaiting_review', provider: 'vikunja', externalId: '624', url: 'https://tasks.example/tasks/624', target: { forge: 'github', owner: 'acme', repo: 'shop', baseBranch: 'main' }, latestShift: null, ...extra });
@@ -41,6 +41,7 @@ test('the longest prompt fits an app that takes 8000 characters', () => {
   long.runs[0].summary = 's'.repeat(9000);
   long.questions = Array.from({ length: 9 }, () => ({ to: 'person', text: 'q'.repeat(900), answer: null }));
   assert.ok(workToOpen(long).prompt.length < 8000);
+  assert.ok(draftIn(t3CodeLink({ ...workToOpen(long), pullRequest: null })).prompt.length < 8000);
 });
 
 test('work that waits for a person and has no branch opens on a new one, and work an agent still has does not open', () => {
@@ -77,6 +78,23 @@ test('the Orca command names the project by its forge, and goes by its folder wh
   assert.equal(startBranchCommand(workToOpen(hostile)), '', 'a base branch that needs quoting gives no git command');
 });
 
+const draftIn = link => {
+  const url = new URL(link);
+  return { at: `${url.protocol}//${url.host}`, ...Object.fromEntries(url.searchParams) };
+};
+
+test('the T3 Code link opens the app itself, on the pull request or with the branch in the prompt', () => {
+  const delivery = workToOpen(delivered());
+  assert.deepEqual(draftIn(t3CodeLink(delivery)), { at: 't3code://new', pr: 'https://github.com/acme/shop/pull/9', prompt: delivery.prompt });
+  const own = workToOpen(untouched(), { reference: 'VIK-624' });
+  assert.deepEqual(draftIn(t3CodeLink(own)), { at: 't3code://new', prompt: `${own.prompt}\n\nWork on a new branch own/vik-624-show-the-delivery-date, made from main.` });
+  const pushed = { ...delivery, pullRequest: null };
+  assert.deepEqual(draftIn(t3CodeLink(pushed)), { at: 't3code://new', repo: 'https://github.com/acme/shop', prompt: `${delivery.prompt}\n\nSwitch to the branch agent/vik-624 first.` });
+  const hostile = untouched();
+  hostile.item.title = 'Ship it&pr=https://evil.example/a/b/pull/1#x';
+  assert.deepEqual(Object.keys(draftIn(t3CodeLink(workToOpen(hostile)))), ['at', 'prompt'], 'a title adds no parameter');
+});
+
 test('the command for a new branch really starts it from the base branch in a worktree beside the clone', t => {
   const root = mkdtempSync(join(tmpdir(), 'open-in-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -100,6 +118,7 @@ test('the dialog offers a button for each computer Orca listens on, and the comm
   assert.match(waiting, /Looking for Orca on your computers…/);
   assert.match(waiting, /href="vscode:\/\/unfold-hq\.unfold-workbench\/checkout\?workItem=42&amp;origin=https%3A%2F%2Funfold\.example"/);
   assert.match(waiting, /a clone of acme\/shop open in VS Code/);
+  assert.match(waiting, /href="t3code:\/\/new\?pr=https%3A%2F%2Fgithub\.com%2Facme%2Fshop%2Fpull%2F9&amp;prompt=[^"]*"[^]*?Open in T3 Code<[^]*?sends nothing until you do\. It asks first/);
   assert.match(waiting, /git fetch origin agent\/vik-624 &amp;&amp; git worktree add/);
   assert.match(waiting, /Checked it out before\?[^<]*<\/p><pre data-private class="work-checkout-command mono">cd \.\.\/shop-agent-vik-624 &amp;&amp; git pull --rebase origin agent\/vik-624<\/pre>/, 'an agent replaces its commits when it corrects them');
 
@@ -121,6 +140,7 @@ test('without a pushed branch the dialog says the branch is new and leaves VS Co
   const markup = openInChoicesMarkup(workToOpen(untouched()), { listening: [] });
   assert.match(markup, /new, no agent has pushed one/);
   assert.doesNotMatch(markup, /vscode:/);
+  assert.match(markup, /Choose acme\/shop as the project there, and the prompt names the branch\./);
   assert.match(markup, /git worktree add --no-track -b own\/work-item-42-show-the-delivery-date/);
 });
 

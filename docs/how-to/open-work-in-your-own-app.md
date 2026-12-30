@@ -3,7 +3,7 @@ type: how-to
 audience: [developer, operator]
 owner: unfold
 last_verified: 2026-12-30
-verified_by: "Written with the implementation: apps/unfold/src/cockpits.ts, public/core/open-in.js and public/core/open-in-view.js. test/cockpits.test.ts and test/open-in.test.mjs cover the button, the answer of the app and the commands. The Orca command was run against Orca's headless server, commit 6c2ccd60. The button with a plugin in the Orca desktop app was not used here."
+verified_by: "Written with the implementation: apps/unfold/src/cockpits.ts, public/core/open-in.js and public/core/open-in-view.js. test/cockpits.test.ts and test/open-in.test.mjs cover the button, the answer of the app, the links and the commands. The Orca command was run against Orca's headless server, commit 6c2ccd60. The T3 Code link was opened in the web app of T3 Code 0.1.18, not in its desktop app. The button with a plugin in the Orca desktop app was not used here."
 ---
 
 # Open work in your own app
@@ -19,6 +19,7 @@ Use this when you want to look at what an agent made, or go on with it yourself,
 | --- | --- | --- |
 | Orca | The Unfold plugin in Orca, connected to your account, and the repository as a project in Orca | **Open in Orca** makes a workspace on the branch. Unfold says in the dialog that it opened, or why not. |
 | Orca without the plugin | Orca's command line tool | Copy the command and run it in a terminal on that computer. |
+| T3 Code | The T3 Code app on this computer, with the repository as a project | It shows a draft in T3 Code that you send yourself. With a pull request it asks first, then adds a worktree on that branch. Without one, the draft names the branch and the agent makes it. |
 | VS Code | The [Unfold extension](../onboarding/vscode.md) and a clone of the repository open in VS Code | It asks first, then opens the branch in a worktree beside your clone. |
 | Another app or an editor | A clone of the repository | Copy the command under **Terminal**. It adds a worktree beside your clone. |
 
@@ -40,4 +41,5 @@ Opening costs nothing and changes nothing in Ploeg. To have the agent stop while
 | --- | --- |
 | Orca is not connected to Unfold now | Open Orca on that computer and check that the Unfold plugin is signed in, then open the dialog again. |
 | Orca on … did not answer | Look at Orca on that computer; it may wait for you there. The command does the same. |
+| T3 Code does not open | The app is not installed on this computer. The browser asks once whether it may open T3 Code; allow it. |
 | Orca on … could not open it | The reason is behind it. Most often the repository is not a project in Orca yet. |
