@@ -75,9 +75,9 @@ Archivo by Héctor Gatti and Omnibus-Type, [SIL OFL 1.1](https://openfontlicense
 | --- | --- |
 | Wordmark | Archivo 800, wdth 110, tracking −1.4 %, outlined |
 | Display | Archivo 800, wdth 110 |
-| Heading | Archivo 700, wdth 106 on the site |
+| Heading | Archivo 700, wdth 106 on the site; Archivo 600 or 650, wdth 108 in the application |
 | Label | Archivo 600, wdth 104 on the site |
-| Body | Archivo 400, wdth 100 on the site |
+| Body | Archivo 400, wdth 100 |
 
 Fallback stack: `"Archivo", "Helvetica Neue", Arial, sans-serif`.
 

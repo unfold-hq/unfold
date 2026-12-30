@@ -103,6 +103,7 @@
   color: var(--text);
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
+  font-stretch: var(--font-stretch);
   font-weight: var(--weight-medium);
   letter-spacing: var(--tracking-normal);
   overflow-wrap: anywhere;
