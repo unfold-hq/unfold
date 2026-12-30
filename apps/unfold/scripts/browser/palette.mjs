@@ -7,9 +7,9 @@ export async function run({ page, app, live, password, assert, screenshot }) {
   const notice = palette.locator('#palette-notice');
   const hash = () => page.evaluate(() => location.hash);
   const route = async target => { await page.evaluate(next => { location.hash = next; }, target); await page.waitForFunction(next => location.hash === `#${next}` && document.getElementById('page-title'), target); };
-  const active = () => page.evaluate(() => { const id = document.getElementById('palette-input')?.getAttribute('aria-activedescendant'); const option = id && document.getElementById(id); return option ? { id, selected: option.getAttribute('aria-selected'), role: option.getAttribute('role'), text: option.querySelector('.palette-option-label')?.textContent } : null; });
+  const active = () => page.evaluate(() => { const id = document.getElementById('palette-input')?.getAttribute('aria-activedescendant'); const option = id && document.getElementById(id); return option ? { id, selected: option.getAttribute('aria-selected'), role: option.getAttribute('role'), text: option.querySelector('.search-result-name')?.textContent } : null; });
   const favicon = () => page.evaluate(() => document.querySelector('link[rel~="icon"]')?.getAttribute('href'));
-  const first = label => page.waitForFunction(text => document.querySelector('#palette-option-0 .palette-option-label')?.textContent === text, label);
+  const first = label => page.waitForFunction(text => document.querySelector('#palette-option-0 .search-result-name')?.textContent === text, label);
   const search = async (text, label) => {
     await page.keyboard.press('Control+k');
     await input.waitFor();
@@ -86,11 +86,11 @@ export async function run({ page, app, live, password, assert, screenshot }) {
   await palette.getByText('No matches for “zzqxv”').waitFor();
   assert.equal(await results.locator('.empty-state').count(), 0, 'the empty state sits outside the listbox');
   assert.deepEqual(await active(), { id: 'palette-option-0', selected: 'true', role: 'option', text: 'Open Work' }, 'without a match the one next step is active');
-  assert.equal(await palette.locator('.palette-hints').isVisible(), false, 'no Move or Open hints without results');
+  assert.equal(await palette.locator('.search-keys').isVisible(), false, 'no Move or Open hints without results');
   await page.waitForFunction(() => document.getElementById('palette-status')?.textContent === 'No matches. Enter opens Work.');
   await screenshot('palette-no-results');
   await input.fill('');
-  await page.waitForFunction(() => ['Show VAT per line on the order confirmation', 'Round half-cent totals consistently'].includes(document.querySelector('#palette-option-0 .palette-option-label')?.textContent));
+  await page.waitForFunction(() => ['Show VAT per line on the order confirmation', 'Round half-cent totals consistently'].includes(document.querySelector('#palette-option-0 .search-result-name')?.textContent));
   await close();
 
   await route('settings/preferences');

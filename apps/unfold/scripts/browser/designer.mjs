@@ -25,7 +25,7 @@ export async function run({ page, app, live, password, artModel, assert, screens
   assert.equal(new URL(page.url()).hash, '#settings/card-designer');
   await drawn({ frame: 'classic' }, 'the sample card draws in the forge');
   assert.equal(await host().getAttribute('data-skin'), 'forge');
-  assert.match(await page.locator('.designer-preview').innerText(), /illustrative, no model calls/, 'the sample says it is one');
+  await page.getByText('A sample card: illustrative, no model calls.').waitFor();
   assert.match(await host().locator('[data-slot="cost"]').getAttribute('aria-label'), /Demo · no model calls/, 'the sample card invents no spend');
   await screenshot('designer-new');
 
@@ -45,26 +45,28 @@ export async function run({ page, app, live, password, artModel, assert, screens
   assert.equal(await page.evaluate(() => document.querySelector('unfold-card.designer-card').hasAttribute('style') && !/[;:]\s*(?:url|expression)/.test(document.querySelector('unfold-card.designer-card').getAttribute('style'))), true, 'tokens reach the card only through the CSSOM, as plain values');
 
   await page.locator('#designer-file-symbol').setInputFiles({ name: 'hostile.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(hostileSymbol) });
-  await page.locator('.designer-message', { hasText: 'event handler' }).waitFor();
+  await page.locator('#designer-message', { hasText: 'event handler' }).waitFor();
   await page.locator('#designer-file-symbol').setInputFiles({ name: 'acme.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(symbol) });
-  await page.locator('.designer-message', { hasText: 'acme.svg uploaded' }).waitFor();
-  assert.match(await page.locator('.designer-file img.designer-thumb').getAttribute('src'), /^\/api\/card-assets\/[a-f0-9]{64}$/);
+  await page.locator('#designer-message', { hasText: 'acme.svg uploaded' }).waitFor();
+  assert.match(await page.locator('.field', { hasText: 'Set symbol' }).locator('img.thumbnail').getAttribute('src'), /^\/api\/card-assets\/[a-f0-9]{64}$/);
 
+  await page.getByText('Shader art', { exact: true }).click();
   await page.getByLabel('Shader code').fill(brokenShader);
   await page.getByRole('button', { name: 'Compile and use' }).click();
-  await page.locator('.designer-message', { hasText: 'did not compile' }).waitFor();
-  assert.match(await page.locator('.designer-log').innerText(), /Attempt 1\s+did not compile[\s\S]*ERROR: 0:2:/, 'the compiler log is shown');
+  await page.locator('#designer-message', { hasText: 'did not compile' }).waitFor();
+  assert.match(await page.getByRole('list', { name: 'Attempts' }).innerText(), /Attempt 1\s+did not compile[\s\S]*ERROR: 0:2:/, 'the compiler log is shown');
   await drawn({ art: 'warp' }, 'a shader that does not compile leaves the art as it was');
   await page.getByLabel('Shader code').fill(workingShader);
   await page.getByRole('button', { name: 'Compile and use' }).click();
-  await page.locator('.designer-message', { hasText: 'paints the art window' }).waitFor();
+  await page.locator('#designer-message', { hasText: 'paints the art window' }).waitFor();
   await drawn({ art: 'custom', artFallback: null }, 'the compiled shader paints the art window');
   await screenshot('designer-themed');
 
   await page.getByRole('button', { name: 'Save theme' }).click();
-  await page.locator('.designer-message', { hasText: 'Saved version 1 of Acme 2026' }).waitFor();
+  await page.locator('#designer-message', { hasText: 'Saved version 1 of Acme 2026' }).waitFor();
   await page.getByText('Version 1 · saved by Demo operator', { exact: false }).first().waitFor();
-  assert.match(await page.locator('.designer-code').first().innerText(), /"style": \{ "skin": "forge", "theme": "acme" \}/, 'the Unfold config snippet names the theme');
+  await page.getByText('Use it for a project', { exact: true }).click();
+  assert.match(await page.locator('.copy-line-text', { hasText: '"style"' }).innerText(), /"style": \{ "skin": "forge", "theme": "acme" \}/, 'the Unfold config snippet names the theme');
 
   await page.reload();
   await page.getByRole('heading', { level: 1, name: 'Card designer' }).waitFor();
@@ -75,12 +77,12 @@ export async function run({ page, app, live, password, artModel, assert, screens
   await drawn({ art: 'custom', frame: 'fullart', pattern: 'gold', theme: 'acme' }, 'the saved theme draws again after a reload');
   await page.getByLabel('Name', { exact: true }).fill('Acme 2027');
   await page.getByRole('button', { name: 'Save new version' }).click();
-  await page.locator('.designer-message', { hasText: 'Saved version 2 of Acme 2027' }).waitFor();
-  assert.equal(await page.locator('.designer-versions li').count(), 2, 'both versions are kept');
+  await page.locator('#designer-message', { hasText: 'Saved version 2 of Acme 2027' }).waitFor();
+  assert.equal(await page.getByRole('button', { name: /^Open version/ }).count(), 2, 'both versions are kept');
 
   await page.getByLabel('Preview a Work Item’s card').fill('117');
   await page.getByRole('button', { name: 'Show', exact: true }).click();
-  await page.locator('.designer-preview', { hasText: 'Work Item #117' }).waitFor();
+  await page.getByText('The card of Work Item #117, with this theme.').waitFor();
   await page.waitForFunction(() => document.querySelector('unfold-card.designer-card')?.shadowRoot?.querySelector('[data-slot="title"]')?.textContent === 'Show the order number in the confirmation email subject');
   await drawn({ theme: 'acme', frame: 'fullart' }, 'a real Work Item’s card previews with the theme');
   await screenshot('designer-real-card');
@@ -97,10 +99,11 @@ export async function run({ page, app, live, password, artModel, assert, screens
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByRole('heading', { level: 1, name: 'Card designer' }).waitFor();
   await drawn({ frame: 'classic' }, 'the live designer draws its sample');
+  await page.getByText('Shader art', { exact: true }).click();
   await page.getByLabel('Describe the picture').fill('A molten gold river at night');
   await page.getByRole('button', { name: 'Generate art' }).click();
-  await page.locator('.designer-message', { hasText: 'New art in 2 attempts' }).waitFor({ timeout: 30000 });
-  assert.match(await page.locator('.designer-log').innerText(), /Attempt 1\s+did not compile[\s\S]*Attempt 2\s+compiled/);
+  await page.locator('#designer-message', { hasText: 'New art in 2 attempts' }).waitFor({ timeout: 30000 });
+  assert.match(await page.getByRole('list', { name: 'Attempts' }).innerText(), /Attempt 1\s+did not compile[\s\S]*Attempt 2\s+compiled/);
   await drawn({ art: 'custom', artFallback: null }, 'generated art paints the art window');
   assert.equal(artModel.requests.length, 2, 'one retry, no more');
   assert.equal(artModel.requests[0].authorization, `Bearer ${process.env.UNFOLD_BROWSER_ART_KEY}`, 'Unfold sends its own key');

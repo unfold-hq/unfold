@@ -1,0 +1,15 @@
+.card-page-wrap {
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+}
+
+.card-page {
+  width: min(100%, 64rem);
+  min-width: 0;
+}
+
+.card-page-card {
+  width: 100%;
+  min-height: 0;
+}

@@ -25,8 +25,7 @@ async function allow(element) {
 function deny(element) {
   const { session, request, line } = element.dataset;
   const dialog = $('#confirm-dialog');
-  dialog.className = 'dialog session-dialog sm';
-  dialog.addEventListener('close', () => dialog.classList.remove('session-dialog'), { once: true });
+  dialog.className = 'dialog sm';
   dialog.innerHTML = dialogFrame({
     title: 'Deny this tool?', titleId: 'confirm-title', closeAction: 'close-dialog', form: 'linked-permission-deny', data: { session, request },
     body: [`<p>${escape(`Your session asks: ${line}. The agent is told no and carries on.`)}</p>`, field({ id: 'linked-permission-reason', name: 'reason', label: 'What should it do instead?', type: 'textarea', rows: 3, maxlength: reasonLimit, optional: true, hint: 'The agent reads it as your instruction.' })],
