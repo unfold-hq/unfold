@@ -14,12 +14,7 @@ for (const name of coreModules) {
 }
 await writeFile(new URL('package.json', target), '{ "type": "module" }\n');
 
-const agentFiles = [
-  { from: '../../../skills/operate-agent-session/', to: '../media/agent/skills/operate-agent-session/' },
-  { from: '../../claude-code/', to: '../media/agent/plugin/' }
-];
+const plugin = { from: new URL('../../claude-code/', import.meta.url), to: new URL('../media/agent/plugin/', import.meta.url) };
 
 await rm(new URL('../media/agent/', import.meta.url), { recursive: true, force: true });
-for (const { from, to } of agentFiles) {
-  await cp(new URL(from, import.meta.url), new URL(to, import.meta.url), { recursive: true });
-}
+await cp(plugin.from, plugin.to, { recursive: true });

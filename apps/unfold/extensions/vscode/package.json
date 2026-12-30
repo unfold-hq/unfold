@@ -311,12 +311,6 @@
         }
       }
     },
-    "chatSkills": [
-      {
-        "path": "./media/agent/skills/operate-agent-session/SKILL.md",
-        "when": "unfold.connected"
-      }
-    ],
     "chatInstructions": [
       {
         "path": "./media/unfold.instructions.md",

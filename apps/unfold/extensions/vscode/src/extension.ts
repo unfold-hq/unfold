@@ -1076,8 +1076,7 @@ export async function adoptRenamedSettings(keys: readonly string[]): Promise<voi
 
 /**
  * Moves a former `unfold.notifications` level, or the same key under a renamed section, to `unfold.notifications.workItems`.
- * `none` also turns `unfold.notifications.needsYou` off, because it meant no notifications at all. The old key is
- * removed first, since VS Code cannot hold a value at `unfold.notifications` beside the settings under it.
+ * The old key is removed first, since VS Code cannot hold a value at `unfold.notifications` beside the settings under it.
  */
 export async function adoptNotificationSettings(): Promise<void> {
   const current = vscode.workspace.getConfiguration('unfold');
@@ -1089,7 +1088,6 @@ export async function adoptNotificationSettings(): Promise<void> {
       if (level !== 'all' && level !== 'decisions-and-failures' && level !== 'none') continue;
       if (section === 'unfold') await current.update('notifications', undefined, target);
       if (current.inspect('notifications.workItems')?.[scope] === undefined) await current.update('notifications.workItems', level, target);
-      if (level === 'none' && current.inspect('notifications.needsYou')?.[scope] === undefined) await current.update('notifications.needsYou', false, target);
     }
   }
 }
@@ -1099,7 +1097,7 @@ export type UnfoldExtensionApi = { proposals(): ProposalReport };
 
 export async function activate(context: vscode.ExtensionContext): Promise<UnfoldExtensionApi | undefined> {
   try {
-    await adoptRenamedSettings(['serverUrl', 'refreshIntervalSeconds', 'liveUpdates', 'remoteHostAliases']);
+    await adoptRenamedSettings(['serverUrl', 'refreshIntervalSeconds', 'remoteHostAliases']);
     await adoptNotificationSettings().then(undefined, () => undefined);
     const core = await loadCore(pathToFileURL(vscode.Uri.joinPath(context.extensionUri, 'media', 'core').fsPath + '/').href);
     const workbench = new Workbench(context, core);

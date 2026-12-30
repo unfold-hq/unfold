@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Unfold no longer runs agents itself, so what drove those sessions left the extension: the **Sessions** view, the session panel with **Changes**, **Checks**, **Activity** and **Gateway**, **Start a supervised session**, **Start a Session in the Agents Window**, **Send Selection to Remote Session…**, **Send Current File to Remote Session…**, **Download Review Candidate**, and the settings `unfold.liveUpdates` and `unfold.notifications.needsYou`. **Unfold: Start Work** opens Unfold in your browser to start work with Ploeg. Everything about Work Items stays: Now, Tasks, Work, answering, checking out a branch, the chat tools and the Agents window. The `operate-agent-session` skill, which explained those sessions to an agent, is gone too.
 - **Handed off by you** also lists the guide (`AGENTS.md`) you let an agent write for a repository of a project.
 - **Check Out Branch** shows the agent's latest version when you look a second time. An agent rebases and replaces its commits when it corrects them, so the fast-forward failed and the window opened on the old code with only a warning. A copy without commits of your own now moves along; your own commits and uncommitted edits stay, with the command that puts them on top.
 - The README says what VS Code 1.150 released: `workspace.isAgentManaged`, by which the extension recognises the Agents window, is stable API from 1.150, and the mode in which an editor window follows a session is the preview setting `workbench.agentFirst.enabled`. Its links for both point at the 1.150.0 source.

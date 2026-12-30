@@ -28,7 +28,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:795d9f568a4e4d23620b6c67089defb07257ca6ced282ee4d6a2b965b30bc451
+  content_hash: sha256:abfd9dd791bc381ec6a230dbc82cd88064a3df809615899dec1e4feb59170f95
 - kind: project-relative
   target: claude
   value: .claude/rules/conventions.md
@@ -530,7 +530,7 @@ local_deployed_file_hashes:
   .agents/skills/openspec-update-change/SKILL.md: sha256:e261f65954eca0fb3bfdc2ba192f1d471b349ddb6bbd516fcbc938cc5bf62614
   .claude/commands/unfold-review.md: sha256:ceda8bf0253792d6be1d8d5022f6c437e3c7c91cf0930592254738bdb33cb700
   .claude/rules/apps-site.md: sha256:f1efc553769d912a437f413a75d605979d548b067c0e91101fbcab3fe5a91de7
-  .claude/rules/apps-unfold.md: sha256:795d9f568a4e4d23620b6c67089defb07257ca6ced282ee4d6a2b965b30bc451
+  .claude/rules/apps-unfold.md: sha256:abfd9dd791bc381ec6a230dbc82cd88064a3df809615899dec1e4feb59170f95
   .claude/rules/conventions.md: sha256:1d39328a50aa4f885fa78c2ff4ae024a9eee75b9f865f6c9ab86030483aed8a3
   .claude/rules/github.md: sha256:aaf0f2678164831e62aa434285596f3ecb9aa8f308287f2b21676e0eb471edef
   .claude/rules/repo.md: sha256:15ae26dd1bb93a161f80ba7433e2ef4bfaa1ab64ea07bf4d291dc0f3a1b0da8d
