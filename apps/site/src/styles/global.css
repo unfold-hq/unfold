@@ -21,7 +21,7 @@ html {
   text-size-adjust: none;
 }
 
-@media (max-width: 26rem) {
+@media (max-width: 40rem) {
   html {
     scroll-padding-top: 0;
   }
