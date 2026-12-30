@@ -87,3 +87,4 @@ Use MADR 4.0 for new system decisions. Application decisions remain in their exi
 | [ADR-0071](adr-0071-whoever-maintains-a-repository-connects-it-to-a-project.md) | Whoever maintains a repository connects it to a project | accepted | 2026-12-25 |
 | [ADR-0072](adr-0072-the-public-site-rebuilds-itself-every-day-from-what-unfold-is-now.md) | The public site rebuilds itself every day from what Unfold is now | proposed | 2026-12-30 |
 | [ADR-0073](adr-0073-the-public-site-counts-what-happens-and-never-who-does-it.md) | The public site counts what happens and never who does it | proposed | 2026-12-30 |
+| [ADR-0074](adr-0074-unfold-and-ploeg-release-on-their-own-and-one-unfold-connects-to-any-number-of-ploegs.md) | Unfold and Ploeg release on their own, and one Unfold connects to any number of Ploegs | proposed | 2026-12-30 |
