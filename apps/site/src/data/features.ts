@@ -93,14 +93,6 @@ export type FeatureId = Feature['id'];
 /** The moment at which the limit of the reader's subscription is gone. */
 export const LIMIT_GONE: FeatureId = 'save-your-limit';
 
-/** The four moments the home page shows under the sign-up form. */
-export const RECOGNISED: readonly FeatureId[] = [
-  'steer',
-  'budget',
-  'switch-models',
-  'your-own-servers',
-];
-
 export const featureOf = (id: FeatureId): Feature => {
   const found = FEATURES.find((feature) => feature.id === id);
   if (!found) throw new Error(`There is no page about "${id}".`);

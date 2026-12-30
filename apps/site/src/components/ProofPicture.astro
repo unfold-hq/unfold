@@ -1,0 +1,30 @@
+---
+import { featureOf, proofOf } from '../data/features.ts';
+import type { StillId } from '../data/stills.ts';
+import type { Locale } from '../i18n/config.ts';
+import { dictionary } from '../i18n/index.ts';
+import Still from './Still.astro';
+
+interface Props {
+  locale: Locale;
+  id: StillId;
+}
+
+const { locale, id } = Astro.props;
+const t = dictionary(locale).features;
+const proof = proofOf(featureOf(id));
+---
+
+<figure>
+  <Still id={id} alt={t.pages[id].still} />
+  <figcaption class="caption">
+    {t.proof}{' '}
+    <a href={proof.href}>{proof.kind === 'demo' ? t.openDemo : t.guide}</a>
+  </figcaption>
+</figure>
+
+<style>
+  figcaption a {
+    white-space: nowrap;
+  }
+</style>

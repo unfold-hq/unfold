@@ -23,7 +23,7 @@ function countPage(): void {
   send({ page: location.pathname, ...(from ? { from } : {}) });
 }
 
-/** Tells the site's own Worker that a page was opened and which steps were taken on it, each once, and never who did. */
+/** Tells the site's own Worker that a page was opened and which steps were taken on that page, each once, and never who did. */
 export function countVisit(): void {
   if (!mayCount(navigator as Navigator & Wishes)) return;
 
@@ -31,7 +31,7 @@ export function countVisit(): void {
   const step = (name: Step) => {
     if (taken.has(name)) return;
     taken.add(name);
-    send({ step: name });
+    send({ step: name, page: location.pathname });
   };
   const on = (type: string, selector: string, name: Step) =>
     document.addEventListener(
@@ -46,6 +46,8 @@ export function countVisit(): void {
     document.addEventListener('prerenderingchange', countPage, { once: true });
   else countPage();
   on('change', '[data-give]', 'give');
+  on('change', '[data-drawing]', 'drawing');
+  on('click', '[data-drawing] button', 'drawing');
   on('play', '[data-film-video]', 'film');
   on('click', 'a[href^="/demo/"]', 'demo');
 }
