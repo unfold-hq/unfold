@@ -677,7 +677,8 @@ export const en = {
     nextAction: 'Open the demo',
     successText: 'To be removed later, send an email to',
     errors: {
-      invalid_email: 'Check the email address; it looks incomplete.',
+      missing_email: 'Fill in your email address first.',
+      invalid_email: 'That address is not complete. It should look like name@example.com.',
       unavailable: 'Saving failed on our side. Try again later, or send an email to',
       network: 'The server could not be reached. Check your connection and try again.',
     },

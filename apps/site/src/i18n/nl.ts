@@ -686,7 +686,8 @@ export const nl: Dictionary = {
     nextAction: 'Open de demo',
     successText: 'Wil je later weer van de lijst af, mail dan naar',
     errors: {
-      invalid_email: 'Controleer het e-mailadres; het lijkt niet compleet.',
+      missing_email: 'Vul eerst je e-mailadres in.',
+      invalid_email: 'Dat adres is niet compleet. Het hoort te lijken op naam@voorbeeld.nl.',
       unavailable: 'Opslaan lukte niet aan onze kant. Probeer het later opnieuw, of mail naar',
       network: 'De server is niet bereikbaar. Controleer je verbinding en probeer het opnieuw.',
     },

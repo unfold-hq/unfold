@@ -33,6 +33,7 @@ const mail = `mailto:${CONTROLLER.email}`;
         action={SIGNUP_PATH}
         data-signup
         data-sending={t.sending}
+        data-error-missing_email={t.errors.missing_email}
         data-error-invalid_email={t.errors.invalid_email}
         data-error-unavailable={`${t.errors.unavailable} ${CONTROLLER.email}.`}
         data-error-network={t.errors.network}
@@ -53,10 +54,12 @@ const mail = `mailto:${CONTROLLER.email}`;
               required
               maxlength="254"
               spellcheck="false"
+              aria-describedby="signup-error"
             />
             <button type="submit" class="button button--primary">
               <span data-signup-label>{t.submit}</span>
             </button>
+            <p id="signup-error" class="signup-error" role="alert" data-signup-error hidden></p>
           </div>
         </div>
 
@@ -72,8 +75,6 @@ const mail = `mailto:${CONTROLLER.email}`;
         </div>
 
         <p class="signup-picked" data-signup-picked data-lead={t.picked} hidden></p>
-        <p class="signup-error" role="alert" data-signup-error hidden></p>
-
         <p class="type-small">
           {t.consent} <a href={routePath('privacy', locale)}>{t.consentLink}</a>
         </p>
@@ -150,6 +151,10 @@ const mail = `mailto:${CONTROLLER.email}`;
     color: var(--brand-ink);
   }
 
+  .email-row input[aria-invalid='true'] {
+    box-shadow: 0 0 0 3px var(--accent-fill);
+  }
+
   .email-row .button {
     flex: 0 1 auto;
     min-height: 56px;
@@ -168,8 +173,8 @@ const mail = `mailto:${CONTROLLER.email}`;
   }
 
   .signup-error {
-    padding-inline-start: var(--space-3);
-    border-inline-start: 3px solid var(--accent-decor);
+    flex: 1 0 100%;
+    margin-block: var(--space-1);
     font-weight: var(--weight-semibold);
   }
 
@@ -264,6 +269,7 @@ const mail = `mailto:${CONTROLLER.email}`;
 
   @media (max-width: 40rem) {
     .email-row .button {
+      order: 1;
       flex: 1 1 100%;
     }
   }
