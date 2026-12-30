@@ -1,4 +1,4 @@
-import type { Board, PanelState, StartForm, StartInput, WorkView } from './contract.ts'
+import type { Board, PanelState, ProjectOffer, ProjectView, StartForm, StartInput, WorkView } from './contract.ts'
 
 const server = 'https://unfold.example.com'
 const hour = 3600_000
@@ -12,7 +12,7 @@ export const board: Board = {
   needs: 1, review: 1, running: 0, here: null,
 }
 
-const base: PanelState = { connection: { phase: 'signed-out', server: '', error: '' }, suggestedServer: '', board: null, problem: '', asked: null }
+const base: PanelState = { connection: { phase: 'signed-out', server: '', error: '' }, suggestedServer: '', board: null, projects: [], problem: '', asked: null }
 
 export const signedOut: PanelState = { ...base, suggestedServer: server }
 export const approving: PanelState = { ...base, connection: { phase: 'approving', server, url: `${server}/api/auth/oidc?editor=1`, userCode: 'BCDF-GHJK' } }
@@ -67,3 +67,17 @@ export const startForm: StartForm = {
 }
 
 export const ownDraft: StartInput = { project: '', repository: '', team: '', agent: '', title: 'Round half cents', brief: '', mine: true, target: '', read: false }
+
+const offered: ProjectOffer = { kind: 'offer', id: 'of-1', label: 'Start', title: 'Wrap a gift', brief: 'A person can have an order wrapped.', facts: 'example/order-service · at most $3.00', text: 'Start "Wrap a gift" with Team delivery?', state: 'open', said: '', workItemId: '' }
+
+export const shop: ProjectView = {
+  id: 'cp-1', name: 'Web shop', page: `${server}/#projects/cp-1`, goal: 'Customers see the right total.', notes: ['Prices show VAT.'], problem: '', older: false, answering: false, mayTalk: true,
+  groups: [
+    { key: 'waiting', title: 'Waiting on you', tone: 'warning', rows: [{ id: '109', title: 'Reject negative quantities in the cart API', waitsFor: 'Which status should a negative quantity get?', where: 'ada', at: at - hour }] },
+    { key: 'working', title: 'Working', tone: 'accent', rows: [{ id: '110', title: 'Show VAT per line', waitsFor: '', where: 'From Sprint 12', at: at - hour }] },
+  ],
+  turns: [
+    { id: 't-1', text: 'People can wrap a gift and add a message.', stopped: false, doing: '', parts: [offered, { ...offered, id: 'of-2', title: 'Add a gift message', brief: 'A person can add a message to a gift.', text: 'Start "Add a gift message" with Team delivery?' }, { kind: 'said', text: 'Both are ready.' }] },
+    { id: 't-2', text: '', stopped: false, doing: '', parts: [{ kind: 'news', id: '109', title: 'Reject negative quantities in the cart API', chip: 'Needs you', tone: 'warning', waitsFor: 'Which status should a negative quantity get?' }] },
+  ],
+}

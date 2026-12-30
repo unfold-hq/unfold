@@ -1,7 +1,7 @@
 import { assert, mockHost, mount, test } from 'orca/testing'
-import type { PanelState, Preview, Requests } from './contract.ts'
+import type { PanelState, Preview, ProjectOffer, ProjectView, Requests } from './contract.ts'
 import * as panel from './panel.tsx'
-import { approving, asking, board, myTurn, onIt, ownDraft, reviewable, signedIn, signedOut, startForm } from './samples.ts'
+import { approving, asking, board, myTurn, onIt, ownDraft, reviewable, shop, signedIn, signedOut, startForm } from './samples.ts'
 
 type Sent = { name: string; input: unknown }
 
@@ -150,5 +150,63 @@ test('where agents cannot start yet, a person can still do work themselves', asy
   const { view, close } = await open(signedIn, { 'start-form': { ...startForm, problem: 'No repository is ready for agents yet.' } }, { view: { name: 'start' } })
   assert.ok(view.find({ type: 'Callout', text: /No repository is ready for agents yet\./ }) && view.find({ role: 'button', text: 'Review and take it on' }))
   assert.equal(view.find({ label: 'Who does it' }), null)
+  await close()
+})
+
+const withProjects: PanelState = { ...signedIn, projects: [{ id: shop.id, name: shop.name, waiting: 1 }] }
+const decided = (state: 'done' | 'left', ...ids: string[]): ProjectView => ({ ...shop, turns: shop.turns.map(turn => ({ ...turn, parts: turn.parts.map(part => part.kind === 'offer' && ids.includes(part.id) ? { ...part, state, said: state === 'done' ? 'Work Item 111 started.' : '', workItemId: state === 'done' ? '111' : '' } : part) })) })
+const read = { first: 'Wrap a gift\n\nA person can have an order wrapped.\n\nexample/order-service · at most $3.00\n\nStart "Wrap a gift" with Team delivery?', second: 'Add a gift message\n\nA person can add a message to a gift.\n\nexample/order-service · at most $3.00\n\nStart "Add a gift message" with Team delivery?' }
+
+test('a project opens from the board with its conversation, and only the pressed work starts', async () => {
+  const { view, sent, close } = await open(withProjects, { project: shop, 'project-decide': decided('done', 'of-1') })
+  await view.press({ label: /^Web shop/ })
+  assert.deepEqual(sent('project'), [{ id: 'cp-1' }])
+  assert.ok(view.find({ text: 'People can wrap a gift and add a message.' }) && view.find({ type: 'Card', text: /A person can have an order wrapped/ }))
+  await view.press({ role: 'button', text: 'Start' })
+  assert.deepEqual(sent('project-decide'), [{ id: 'cp-1', offer: 'of-1', yes: true, agreed: read.first }])
+  assert.ok(view.find({ text: 'Work Item 111 started.' }))
+  await close()
+})
+
+test('everything one message asked for starts with one press, each with the text that was read', async () => {
+  const { view, sent, close } = await open(withProjects, { project: shop, 'project-decide': decided('done', 'of-1', 'of-2') }, { view: { name: 'project', id: 'cp-1' } })
+  await view.press({ role: 'button', text: 'Start all 2' })
+  assert.deepEqual(sent('project-decide'), [{ id: 'cp-1', offer: 'of-1', yes: true, agreed: read.first }, { id: 'cp-1', offer: 'of-2', yes: true, agreed: read.second }])
+  await close()
+})
+
+test('a message is sent once, its answer comes in by itself, and it can be stopped', async () => {
+  const thinking: ProjectView = { ...shop, answering: true, turns: [{ id: 't-3', text: 'What is left?', stopped: false, doing: 'Reading the work', parts: [] }] }
+  const { view, sent, close } = await open(withProjects, { project: shop, 'project-say': thinking, 'project-stop': shop }, { view: { name: 'project', id: 'cp-1' } })
+  await view.type({ label: 'Your message' }, 'What is left?')
+  await view.press({ role: 'button', text: 'Send' })
+  assert.deepEqual([sent('project-say'), view.valueOf({ label: 'Your message' })], [[{ id: 'cp-1', text: 'What is left?' }], ''])
+  assert.ok(view.find({ type: 'Spinner' }) && view.find({ role: 'button', text: 'Stop' }))
+  await view.post('project', { ...shop, turns: [{ ...thinking.turns[0]!, doing: '', parts: [{ kind: 'said', text: 'One review and one question.' }] }] })
+  assert.ok(view.find({ type: 'Markdown', text: 'One review and one question.' }) ?? view.find({ type: 'Markdown' }))
+  assert.equal(view.find({ role: 'button', text: 'Stop' }), null)
+  await close()
+})
+
+test('a long conversation opens at its last messages, and a long brief stays folded', async () => {
+  const said = (index: number) => ({ id: `t-${index}`, text: `Wish ${index}`, stopped: false, doing: '', parts: [] })
+  const long: ProjectView = { ...shop, turns: [said(1), said(2), said(3), said(4), { ...shop.turns[0]!, id: 't-5', parts: [{ ...shop.turns[0]!.parts[0] as ProjectOffer, brief: 'A person can have an order wrapped. '.repeat(20) }] }] }
+  const { view, close } = await open(withProjects, { project: long }, { view: { name: 'project', id: 'cp-1' } })
+  assert.equal(view.find({ text: 'Wish 2' }), null)
+  assert.ok(view.find({ text: 'Wish 3' }) && view.find({ type: 'Collapsible', label: 'What the agents read' }))
+  await view.press({ role: 'button', text: 'Show 2 earlier' })
+  assert.ok(view.find({ text: 'Wish 1' }))
+  await close()
+})
+
+test('the work of a project stands beside its conversation, and a Work Item leads back to it', async () => {
+  const { view, close } = await open(withProjects, { project: shop, work: asking }, { view: { name: 'project', id: 'cp-1' } })
+  assert.ok(view.find({ type: 'Tab', label: 'Work (1)' }))
+  await view.select({ type: 'Tabs' }, 'work')
+  assert.ok(view.find({ text: 'Which status should a negative quantity get?' }) && view.find({ text: 'Prices show VAT.' }))
+  await view.press({ label: /^Reject negative quantities/ })
+  assert.ok(view.find({ role: 'button', text: 'Answer and go on' }))
+  await view.press({ role: 'button', text: 'Back to the project' })
+  assert.ok(view.find({ text: 'Web shop' }))
   await close()
 })

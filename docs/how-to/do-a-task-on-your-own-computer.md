@@ -28,7 +28,7 @@ Choose **Give it to the agent** when you do not want to do it after all. What yo
 
 ## Do it in Orca
 
-With [Unfold's plugin for Orca](use-unfold-in-orca.md#6-do-a-step-yourself) you do all of it in one panel: **Take it**, read the task, start your agent. The plugin hands the step in when your agent is done.
+With [Unfold's plugin for Orca](use-unfold-in-orca.md#7-do-a-step-yourself) you do all of it in one panel: **Take it**, read the task, start your agent. The plugin hands the step in when your agent is done.
 
 ## Let Claude Code do it
 

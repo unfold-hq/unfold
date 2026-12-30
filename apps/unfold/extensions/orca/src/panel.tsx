@@ -1,7 +1,7 @@
-import { atom, Badge, Button, Callout, Card, Checkbox, Collapsible, EmptyState, Heading, IconButton, Input, Link, List, ListItem, Markdown, plugin, RadioGroup, read, RelativeTime, Row, Select, Separator, set, shell, Skeleton, Spinner, Stack, Text, Textarea, update, type OrcaNode, type PanelContext } from 'orca'
-import type { ActionKind, BoardGroup, BoardRow, ConnectionView, OwnStep, PanelState, Preview, StartForm, StartInput, WorkAction, WorkQuestion, WorkRun, WorkView } from './contract.ts'
+import { atom, Badge, Button, Callout, Card, Checkbox, Collapsible, EmptyState, Heading, IconButton, Input, Link, List, ListItem, Markdown, plugin, RadioGroup, read, RelativeTime, Row, Select, Separator, set, shell, Skeleton, Spinner, Stack, Tab, Tabs, Text, Textarea, update, type OrcaNode, type PanelContext } from 'orca'
+import type { ActionKind, BoardGroup, BoardRow, ConnectionView, OwnStep, PanelState, Preview, ProjectOffer, ProjectPart, ProjectTurn, ProjectView, ProjectWorkGroup, StartForm, StartInput, WorkAction, WorkQuestion, WorkRun, WorkView } from './contract.ts'
 
-type View = { name: 'board' } | { name: 'work'; id: string } | { name: 'start' }
+type View = { name: 'board' } | { name: 'work'; id: string } | { name: 'start' } | { name: 'project'; id: string }
 type Notice = { tone: 'success' | 'danger'; text: string }
 
 const noProject = 'none'
@@ -9,12 +9,20 @@ const ownWords = 'own-words'
 const teamsChoice = 'team'
 const agents = 'agents'
 const myself = 'myself'
+const longestMessage = 4000
+const recentTurns = 3
+const briefInFull = 360
 const emptyStart: StartInput = { project: '', repository: '', team: '', agent: '', title: '', brief: '', mine: false, target: '', read: false }
 
 const state = atom<PanelState | null>(null)
 const view = atom<View>('view', { name: 'board' }, { persist: 'plugin' })
 const asked = atom('asked', 0, { persist: 'plugin' })
 const work = atom<WorkView | null>(null)
+const project = atom<ProjectView | null>(null)
+const projectTab = atom('talk')
+const messages = atom<Record<string, string>>('messages', {}, { persist: 'plugin' })
+const wholeTalk = atom('')
+const cameFrom = atom<string>('from-project', '', { persist: 'plugin' })
 const form = atom<StartForm | null>(null)
 const draft = atom<StartInput>('draft', emptyStart, { persist: 'plugin' })
 const texts = atom<Partial<Record<ActionKind, string>>>({})
@@ -45,6 +53,9 @@ function receive(next: PanelState): void {
 }
 
 function show(next: View): void {
+  const before = read(view)
+  if (next.name === 'work' && before.name === 'project') set(cameFrom, before.id)
+  else if (next.name !== 'work') set(cameFrom, '')
   set(view, next)
   set(preview, null)
   set(notice, null)
@@ -60,6 +71,10 @@ async function load(next: View): Promise<void> {
     await fetchWork(next.id)
   }
   if (next.name === 'start') await fetchForm()
+  if (next.name === 'project') {
+    if (read(project)?.id !== next.id) set(project, null)
+    await fetchProject(next.id)
+  }
 }
 
 async function fetchWork(id: string): Promise<void> {
@@ -68,6 +83,14 @@ async function fetchWork(id: string): Promise<void> {
     const current = read(view)
     if (current.name === 'work' && current.id === id) set(work, answer)
   } catch (error) { set(notice, { tone: 'danger', text: messageOf(error) }) }
+}
+
+const showsProject = (id: string): boolean => { const current = read(view); return current.name === 'project' && current.id === id }
+
+function receiveProject(next: ProjectView): void { if (showsProject(next.id)) set(project, next) }
+
+async function fetchProject(id: string): Promise<void> {
+  try { receiveProject(await plugin.request('project', { id })) } catch (error) { if (showsProject(id)) set(notice, { tone: 'danger', text: messageOf(error) }) }
 }
 
 async function fetchForm(): Promise<void> {
@@ -83,12 +106,12 @@ function changed(next: PanelState): void {
   receive(next)
   const current = read(view)
   if (next.connection.phase !== 'ready' || read(preview) || read(busy)) return
-  if (current.name === 'work' || before !== 'ready') void load(current)
+  if (current.name === 'work' || current.name === 'project' || before !== 'ready') void load(current)
 }
 
 /** Runs once before the first render: the panel hears every change and starts from what the worker knows. */
 export function setup(ctx: PanelContext): void {
-  ctx.subscriptions.push(plugin.on('state', changed))
+  ctx.subscriptions.push(plugin.on('state', changed), plugin.on('project', receiveProject))
   void plugin.request('state').then(answer => { receive(answer); if (answer.connection.phase === 'ready') void load(read(view)) }, error => set(notice, { tone: 'danger', text: messageOf(error) }))
 }
 
@@ -140,6 +163,21 @@ const openWorkspace = (id: string) => during('Opening the branch', async () => {
   const { said } = await plugin.request('open-workspace', { id }, { timeoutMs: 120_000 })
   await fetchWork(id)
   set(notice, { tone: 'success', text: said })
+})
+
+const say = (id: string) => during('Sending', async () => {
+  const text = (read(messages)[id] ?? '').trim()
+  if (!text) return
+  receiveProject(await plugin.request('project-say', { id, text }, { timeoutMs: 60_000 }))
+  update(messages, now => ({ ...now, [id]: '' }))
+})
+
+const stopAnswer = (id: string) => during('Stopping', async () => receiveProject(await plugin.request('project-stop', { id })))
+
+const agreedText = ({ title, brief, facts, text }: ProjectOffer): string => [title, brief, facts, text].filter(Boolean).join('\n\n')
+
+const decide = (id: string, offers: ProjectOffer[], yes: boolean) => during(yes ? 'Starting' : 'Putting it away', async () => {
+  for (const offer of offers) receiveProject(await plugin.request('project-decide', { id, offer: offer.id, yes, agreed: agreedText(offer) }, { timeoutMs: 120_000 }))
 })
 
 function NoticeLine() {
@@ -220,6 +258,10 @@ function Group({ group }: { group: BoardGroup }) {
   )
 }
 
+function ProjectList({ projects }: { projects: PanelState['projects'] }) {
+  return projects.length ? <Stack gap="xs"><Heading level={3}>Projects</Heading><List label="Projects">{projects.map(entry => <ListItem key={entry.id} title={entry.name} {...(entry.waiting ? { description: `${entry.waiting} waiting on you` } : {})} icon="folder" onPress={() => show({ name: 'project', id: entry.id })} />)}</List></Stack> : null
+}
+
 function BoardView({ now }: { now: PanelState }) {
   const { board } = now
   const connection = now.connection.phase === 'ready' ? now.connection : null
@@ -237,6 +279,7 @@ function BoardView({ now }: { now: PanelState }) {
       {!board && !now.problem ? <Skeleton lines={6} label="Reading Unfold" /> : null}
       {board?.here ? <Stack gap="xs"><Heading level={3}>This workspace</Heading><List label="This workspace"><BoardLine row={board.here} current /></List></Stack> : null}
       {board && !board.groups.length ? <EmptyState icon="check" title="Nothing waits for you" description="Start work, and follow it here." /> : null}
+      <ProjectList projects={now.projects} />
       {board?.groups.map(group => <Group key={group.key} group={group} />)}
       <Separator />
       <Row justify="between">
@@ -402,10 +445,137 @@ function WorkBody({ item }: { item: WorkView }) {
   )
 }
 
-function Page({ children }: { children?: OrcaNode }) {
+function Brief({ text }: { text: string }) {
+  return text.length > briefInFull ? <Collapsible title="What the agents read"><Markdown content={text} /></Collapsible> : <Markdown content={text} />
+}
+
+function OfferCard({ id, offer, asked: words }: { id: string; offer: ProjectOffer; asked: string }) {
+  const { title, brief, facts, text, state: standing, said, workItemId } = offer
+  const closed = standing === 'left' || (standing === 'done' && Boolean(title))
+  return (
+    <Card {...(title ? { title } : {})}>
+      <Stack gap="sm">
+        {!closed && title && brief && ![title, words].includes(brief) ? <Brief text={brief} /> : null}
+        {!closed && title && facts ? <Text muted size="xs">{facts}</Text> : null}
+        {!closed && title && standing === 'open' ? <Collapsible title="Exactly what happens"><Text size="sm">{text}</Text></Collapsible> : null}
+        {title ? null : <Text>{text}</Text>}
+        {standing === 'open' && said ? <Text muted>{said}</Text> : null}
+        {standing === 'open' ? (
+          <Row gap="sm" wrap>
+            <Button size="sm" variant="solid" tone="accent" disabled={Boolean(read(busy))} onPress={() => decide(id, [offer], true)}>{offer.label}</Button>
+            <Button size="sm" variant="ghost" disabled={Boolean(read(busy))} onPress={() => decide(id, [offer], false)}>No</Button>
+          </Row>
+        ) : null}
+        {standing === 'doing' ? <Spinner label={offer.label} /> : null}
+        {standing === 'done' ? <Text size="sm" tone="success">{said}</Text> : null}
+        {standing === 'done' && workItemId ? <Row><Button size="xs" variant="outline" onPress={() => show({ name: 'work', id: workItemId })}>Open it</Button></Row> : null}
+        {standing === 'left' ? <Text muted size="sm">{said || 'You said no.'}</Text> : null}
+        {standing === 'failed' ? <Text size="sm" tone="danger">{said || 'This did not happen.'}</Text> : null}
+      </Stack>
+    </Card>
+  )
+}
+
+function Part({ id, part, asked: words }: { id: string; part: ProjectPart; asked: string }) {
+  if (part.kind === 'said') return <Markdown content={part.text} />
+  if (part.kind === 'problem') return <Callout tone="warning" icon="warning">{part.text}</Callout>
+  if (part.kind === 'offer') return <OfferCard id={id} offer={part} asked={words} />
+  return (
+    <List label={part.chip}>
+      <ListItem title={part.title} {...(part.waitsFor ? { description: part.waitsFor } : {})} onPress={() => show({ name: 'work', id: part.id })}><Badge tone={part.tone}>{part.chip}</Badge></ListItem>
+    </List>
+  )
+}
+
+const startable = (turn: ProjectTurn): ProjectOffer[] => turn.parts.filter((part): part is ProjectOffer => part.kind === 'offer' && part.state === 'open' && Boolean(part.title))
+
+function Turn({ id, turn }: { id: string; turn: ProjectTurn }) {
+  const open = startable(turn)
+  return (
+    <Stack gap="sm">
+      {turn.text ? <Callout title="You"><Paragraphs text={turn.text} /></Callout> : null}
+      {turn.parts.map((part, index) => <Part key={part.kind === 'offer' ? part.id : index} id={id} part={part} asked={turn.text} />)}
+      {open.length > 1 ? <Row><Button size="sm" disabled={Boolean(read(busy))} onPress={() => decide(id, open, true)}>{`Start all ${open.length}`}</Button></Row> : null}
+      {turn.doing ? <Spinner label={turn.doing} /> : null}
+      {turn.stopped ? <Text muted size="xs">You stopped this answer.</Text> : null}
+    </Stack>
+  )
+}
+
+function Talk({ item }: { item: ProjectView }) {
+  const typed = read(messages)[item.id] ?? ''
+  const nothing = !item.turns.length
+  const earlier = read(wholeTalk) === item.id ? 0 : Math.max(0, item.turns.length - recentTurns)
   return (
     <Stack gap="md">
-      <Row><Button size="sm" variant="ghost" onPress={() => show({ name: 'board' })}>Back to all work</Button></Row>
+      {nothing ? <EmptyState title="What should change?" description={item.mayTalk ? 'Say it in your own words. Unfold turns it into pieces of work, and each one becomes a pull request.' : 'Operators start work here. You see how it stands under Work.'} /> : null}
+      {item.older && !earlier ? <Text muted size="xs">Older messages are left out.</Text> : null}
+      {earlier ? <Row justify="center"><Button size="xs" variant="ghost" onPress={() => set(wholeTalk, item.id)}>{`Show ${earlier} earlier`}</Button></Row> : null}
+      {item.turns.slice(earlier).map(turn => <Turn key={turn.id} id={item.id} turn={turn} />)}
+      {item.mayTalk ? (
+        <Stack gap="xs">
+          <Textarea label="Your message" labelHidden placeholder="What should change, or what do you want to know?" rows={3} maxLength={longestMessage} value={typed} onChange={text => update(messages, now => ({ ...now, [item.id]: text }))} onSubmit={() => say(item.id)} />
+          <Row justify="end" gap="sm">
+            <Busy />
+            {item.answering ? <Button size="sm" icon="stop" onPress={() => stopAnswer(item.id)}>Stop</Button> : <Button size="sm" variant="solid" tone="accent" disabled={Boolean(read(busy)) || !typed.trim()} onPress={() => say(item.id)}>Send</Button>}
+          </Row>
+        </Stack>
+      ) : null}
+    </Stack>
+  )
+}
+
+function ProjectGroup({ group }: { group: ProjectWorkGroup }) {
+  return (
+    <Stack gap="xs">
+      <Row justify="between"><Heading level={3}>{group.title}</Heading><Text muted size="xs">{group.rows.length}</Text></Row>
+      <List label={group.title}>
+        {group.rows.map(row => (
+          <ListItem key={row.id} title={row.title} onPress={() => show({ name: 'work', id: row.id })}>
+            <Stack gap="xs">
+              {row.waitsFor ? <Text size="sm">{row.waitsFor}</Text> : null}
+              <Row gap="xs" wrap><Text muted size="xs">{row.where}</Text>{row.at ? <Text muted size="xs"><RelativeTime at={row.at} format="short" /></Text> : null}</Row>
+            </Stack>
+          </ListItem>
+        ))}
+      </List>
+    </Stack>
+  )
+}
+
+function ProjectSide({ item }: { item: ProjectView }) {
+  return (
+    <Stack gap="md">
+      {item.problem ? <Callout tone="warning" icon="warning">{item.problem}</Callout> : null}
+      {item.groups.length ? item.groups.map(group => <ProjectGroup key={group.key} group={group} />) : <Text muted>Nothing yet.</Text>}
+      {item.goal || item.notes.length ? <Stack gap="xs"><Heading level={3}>What every agent knows</Heading>{item.goal ? <Text>{item.goal}</Text> : null}{item.notes.map((note, index) => <Text key={index} size="sm">{note}</Text>)}</Stack> : null}
+    </Stack>
+  )
+}
+
+const waitingIn = (item: ProjectView): number => item.groups.filter(group => group.key === 'waiting' || group.key === 'review').reduce((count, group) => count + group.rows.length, 0)
+
+function ProjectPage() {
+  const item = read(project)
+  if (!item) return <Page>{read(notice) ? <NoticeLine /> : <Skeleton lines={8} label="Reading the project" />}</Page>
+  const waiting = waitingIn(item)
+  return (
+    <Page>
+      <Row justify="between"><Heading>{item.name}</Heading><Link href={item.page}>Open in Unfold</Link></Row>
+      <NoticeLine />
+      <Tabs label="Show" value={read(projectTab)} onChange={value => set(projectTab, value)}>
+        <Tab value="talk" label="Conversation"><Talk item={item} /></Tab>
+        <Tab value="work" label={waiting ? `Work (${waiting})` : 'Work'}><ProjectSide item={item} /></Tab>
+      </Tabs>
+    </Page>
+  )
+}
+
+function Page({ children }: { children?: OrcaNode }) {
+  const from = read(cameFrom)
+  return (
+    <Stack gap="md">
+      <Row><Button size="sm" variant="ghost" onPress={() => show(from ? { name: 'project', id: from } : { name: 'board' })}>{from ? 'Back to the project' : 'Back to all work'}</Button></Row>
       {children}
     </Stack>
   )
@@ -491,5 +661,6 @@ export default function Panel() {
   if (now.connection.phase !== 'ready') return <SignInPage connection={now.connection} />
   const current = read(view)
   if (current.name === 'work') return <WorkPage />
+  if (current.name === 'project') return <ProjectPage />
   return current.name === 'start' ? <StartPage /> : <BoardView now={now} />
 }
