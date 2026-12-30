@@ -185,7 +185,7 @@ export function workView({ live, detail, asks = null, context = null, linked = n
     canSteer: Boolean(session) && !closed && canOperate,
     canNote: !session && canOperate && takesNotes(detail.item),
     canAddContext: !closed && canOperate,
-    steerReason: closed ? 'This Work Item is closed.' : !canOperate ? 'Your role reads this Work Item; a developer steers it.' : session ? '' : 'No agent works on this now. Leave a note once it runs again, or say what is missing in the box at the top.',
+    steerReason: closed ? 'This Work Item is closed.' : !canOperate ? 'Your role reads this Work Item; a developer steers it.' : session ? '' : 'No agent works on this now. What the next one should know goes with Send back, Try again or your answer, at the top of the page.',
     canAsk: Boolean(asks) && !asks.error,
     closed,
   };

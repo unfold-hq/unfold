@@ -60,7 +60,7 @@ function lastReaderRun(detail) {
 }
 
 /**
- * The actions of a Needs-you decision box, as numbered steps. Each link-out appears once, on the first step that
+ * What a person can do about a Work Item that needs them, as numbered steps. Each link-out appears once, on the first step that
  * needs it, and exactly one control is primary: the pull request or tracker task that step points at. For a person who
  * may restart work (`model.canWrite`), the last step offers Try again (`work-retry`) on a reason that names a restart
  * and waits on no question, and names the tracker as the other way. Try again is primary when no link-out is and its

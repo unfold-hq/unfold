@@ -83,7 +83,7 @@ const link = (baseUrl: string | undefined, hash: string) => baseUrl ? `${baseUrl
 /** Where a click on a notice goes: a workbench route, and its address when Unfold knows its own. */
 export const routed = (baseUrl: string | undefined, route: string) => ({ url: link(baseUrl, route), route });
 
-/** The workbench route of a Work Item's page, whose decision box holds its question, its review checklist or why it needs a person. */
+/** The workbench route of a Work Item's page, which says at the top whether it waits for a person and holds its question. */
 export const workItemRoute = (id: string) => `work/${encodeURIComponent(id)}`;
 /** The workbench route of a Linked Session's page, which lists its tool prompts with Approve and Deny. */
 export const linkedSessionRoute = (sessionId: string) => `linked-session/${encodeURIComponent(sessionId)}`;

@@ -626,7 +626,7 @@ onPloegReload('now', () => loadNow('manual'));
 
 live.register('now', { interval: () => nowPace(view.data), refresh: () => loadNow('live') });
 
-/** The Now page: the "Since you were away" digest, what waits on you, what runs now and what finished recently, across every Team you can read. `j`/`k` move between rows, Enter opens one and `o` opens its pull request or task. Refreshes every 30 seconds and holds new rows behind an "N new" button. */
+/** The Now page: what waits for the person, what agents have in hand and, folded, what could start next and what ended, across every Team they can read. `j` and `k` move between rows, Enter opens one, `o` opens its pull request or task and `h` hands over a task of Up next. New rows wait behind a button. */
 export default {
   id: 'now',
   match: hash => hash === 'now' ? {} : null,

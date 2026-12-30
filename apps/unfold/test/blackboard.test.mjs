@@ -52,7 +52,7 @@ test('the page points at tracker comments only where Ploeg reads them as the ans
   setTrackers([]);
 });
 
-test('the decision box offers Answer once, and says why the agent stopped when that adds something', () => {
+test('the page offers Answer once, and says why the agent stopped when that adds something', () => {
   const box = (detail, canWrite = true) => { const page = detailMarkup(detail, model({ detailId: '109', canWrite })); return page.slice(page.indexOf('id="work-decision"'), page.indexOf('</section>', page.indexOf('id="work-decision"'))); };
   const stopped = asking();
   stopped.runs = stopped.runs.map(run => run.id === '43' ? { ...run, stuckReason: 'The task names no status for an invalid quantity.' } : run);
