@@ -253,7 +253,7 @@ Accounts people link to act on other forges and trackers as themselves.
 | `links.gitlab` | object |  | Linking a GitLab account through OAuth. |
 | `links.gitlab.baseUrl` | string | `https://gitlab.com` | Your GitLab. Connect GitLab sends people there, and people link their account of it. |
 | `links.gitlab.clientId` | string |  | Id of the application people approve in your GitLab. On gitlab.com connecting needs none. UNFOLD_GITLAB_CLIENT_ID overrides it. |
-| `links.gitlab.scopes` | list of string (1–10 entries) | `["read_api","read_repository","write_repository"]` | OAuth scopes requested. |
+| `links.gitlab.scopes` | list of string (1–10 entries) | `["read_api"]` | OAuth scopes requested. Unfold only reads: who maintains a repository, and what a merge request changes. |
 | `links.clickup` | object |  | Linking a ClickUp account through OAuth. |
 | `links.clickup.clientId` | string |  | OAuth application id. UNFOLD_CLICKUP_CLIENT_ID overrides it. |
 | `links.clickup.clientSecretEnv` | string |  | Environment variable holding the OAuth client secret. |

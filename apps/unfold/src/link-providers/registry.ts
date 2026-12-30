@@ -41,7 +41,7 @@ export interface LinkProviderAdapter {
   host(config: AppConfig): string;
   /** The tracker API root a linked token reads, for setting a task source up by name. Absent when the link reads no tracker. */
   trackerApiRoot?(config: AppConfig): string;
-  /** The origin of the provider's repositories, when a link also clones them. */
+  /** The origin of the provider's repositories, when a link says who maintains them or what a merge request changes. */
   repositoryOrigin?(config: AppConfig): string | undefined;
   authorizeUrl(context: LinkContext, state: string, challenge: string): string;
   exchange(context: LinkContext, code: string, verifier: string): Promise<LinkRecord>;

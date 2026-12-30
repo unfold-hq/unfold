@@ -575,8 +575,8 @@
                   "minItems": 1,
                   "maxItems": 10,
                   "items": { "type": "string", "pattern": "^[a-z_]{1,40}$" },
-                  "default": ["read_api", "read_repository", "write_repository"],
-                  "description": "OAuth scopes requested."
+                  "default": ["read_api"],
+                  "description": "OAuth scopes requested. Unfold only reads: who maintains a repository, and what a merge request changes."
                 }
               }
             },

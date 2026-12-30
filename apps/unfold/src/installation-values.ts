@@ -156,7 +156,6 @@ export function installationValues(settings: Installation): Record<string, unkno
         litellm: { baseUrl: inference, adminUrl: gateway },
         spendCap: { usd: team.dailyCapUsd, period: 'day' },
         teams: teams.map(({ name, taskBudgetUsd, dailyCapUsd }) => ({ name, model: `litellm_proxy/${models.names[0]}`, budget: String(taskBudgetUsd), ...(name === team.name ? {} : { spendCap: { usd: dailyCapUsd, period: 'day' } }) })),
-        workerAuth: { additionalLLMPolicies: teams.map(({ name, taskBudgetUsd }) => ({ team: name, role: 'operator', budgetUsd: taskBudgetUsd, models: models.names, ttl: '4h' })) },
       },
       security: { workerAdmission: { runtimeClassNames: sandbox ? [sandbox] : [] } },
       networkPolicy: {

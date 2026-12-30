@@ -63,11 +63,6 @@ export class Links {
     return linkAdapters().find(entry => { try { return entry.repositoryOrigin?.(this.config) === origin; } catch { return false; } });
   }
 
-  describeFor(userId: string, repositoryUrl: string): PublicLink | undefined {
-    const links = this.servingRepository(repositoryUrl);
-    return links ? this.describe(userId, links.name) : undefined;
-  }
-
   /** The link that can show whether a person maintains repositories on `origin`, or undefined when no provider here can. */
   maintainerLink(userId: string, origin: string): PublicLink | undefined {
     const links = this.servingRepository(origin);

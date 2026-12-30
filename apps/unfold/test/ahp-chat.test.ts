@@ -311,7 +311,7 @@ test('the default demo workbench wires the demo chat', { timeout: testTimeout(30
 test('a turn takes at most eight tool-call rounds before the model must answer', { timeout: testTimeout(45_000) }, async t => {
   const server = await application(); t.after(() => server.close());
   const fake = fakes(server);
-  for (let round = 0; round < chatMaxRounds; round++) fake.replies.push({ calls: [{ name: 'unfold_sessions' }] });
+  for (let round = 0; round < chatMaxRounds; round++) fake.replies.push({ calls: [{ name: 'unfold_now' }] });
   fake.replies.push({ content: 'Done looking.' });
   const client = await attach(t, server, '1.0');
   const { chat } = await newChat(client, '1.0');

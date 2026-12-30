@@ -22,9 +22,9 @@ const wordsInData = {
   'ploeg-features.json': ({ features }) => features.map(({ name }) => name),
 };
 const toOthers = [
-  /^(?:ahp|audit|chat|decider|jobs|runtime|tripwire)\//,
+  /^(?:ahp|audit|chat|decider|jobs|tripwire)\//,
   /^(?:mcp|config|preflight|installation|tenant-export|cost-export|billing-export|focus-export|demo-|ploeg-demo)/,
-  /^(?:main|changelog|known-models|broker|execution-authority|agent-trace|linked-telemetry|attestations|error-catalogue|computer-relay|trusted-candidate|candidates|store-upkeep|ai-marking|linked-handoff|linked-inbox|project-delivery|security-headers|start-plan|work-plans)\.ts$/,
+  /^(?:main|changelog|known-models|agent-trace|linked-telemetry|error-catalogue|computer-relay|store-upkeep|ai-marking|linked-handoff|linked-inbox|project-delivery|security-headers|start-plan|work-plans)\.ts$/,
   /^(?:cards\/(?:calendar|facts|file-rules|statuses)|coordination\/(?:answerer|words)|identity\/scim|notify\/(?:slack|platform|web-push)|outbound\/(?:address|contracts)|refinement\/prompts|run-health\/(?:judge|demo-course)|task-order\/order|task-providers\/demo)\.ts$/,
   /(?:config|instructions|prompts|settings|store)\.ts$/,
 ];

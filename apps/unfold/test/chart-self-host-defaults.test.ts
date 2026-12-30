@@ -64,6 +64,14 @@ function installNotes(args: string[]): string {
   }
 }
 
+test('a live installation asks for no rights on the cluster, because Ploeg starts the agents', { skip }, () => {
+  const unfold = helm(['--set', 'ploeg.enabled=false', ...live]);
+  assert.equal(unfold.status, 0, unfold.stderr);
+  const kinds = [...unfold.stdout.matchAll(/^kind: (\S+)$/gm)].map(match => match[1]);
+  assert(kinds.includes('Deployment'));
+  assert.deepEqual(kinds.filter(kind => /Role|^Namespace$/.test(kind!)), []);
+});
+
 test('values of the agent engine Unfold no longer has change nothing it installs, and the notes name them', { skip }, () => {
   const old = [
     '--set', 'workspaceNamespace=agents', '--set', 'createWorkspaceNamespace=false', '--set', 'workspaceProvisioner=pod', '--set', 'workspacePodRuntimeClassName=', '--set', 'workspaceStorageClass=fast',

@@ -206,7 +206,6 @@ test('every Team gets workers, a cap, a token and the same rights as the first',
   const names = ['delivery', 'marketing', 'support'];
   assert.deepEqual([config.ploeg.teams, ploeg.operator.consumers[0].teams, Object.keys(ploeg.config.teams)], [names, names, names]);
   assert.deepEqual(ploeg.executor.teams.map(({ name, budget, spendCap }: any) => [name, budget, (spendCap ?? ploeg.executor.spendCap).usd]), [['delivery', '5', 20], ['marketing', '8', 30], ['support', '5', 20]]);
-  assert.deepEqual(ploeg.executor.workerAuth.additionalLLMPolicies.map(({ team, budgetUsd }: any) => [team, budgetUsd]), [['delivery', 5], ['marketing', 8], ['support', 5]]);
   assert.deepEqual([config.maxBudgetUsd, ploeg.operator.consumers[0].maxBudgetUsd], [8, 8]);
   const { stderr } = run(changed(...threeTeams));
   assert.match(stderr, /marketing--default: a random token, the worker token of marketing\n/);
