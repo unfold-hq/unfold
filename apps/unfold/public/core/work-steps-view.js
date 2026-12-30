@@ -3,6 +3,7 @@ import { icon } from './icons.js';
 import { compactDuration, dateTime, dayKey, duration, plural, time as clockTime } from './format.js';
 import { elapsedTag } from './elapsed.js';
 import { starting } from './latest-output.js';
+import { harnessMark, modelMark } from './harnesses.js';
 import { capital, stepWidths } from './work-steps.js';
 
 const marks = { done: 'check', attention: 'alert', failed: 'x-circle', stopped: 'alert' };
@@ -26,19 +27,50 @@ function startTime(step, previous, { now, brief }) {
   return `<time class="step-box-at num" datetime="${new Date(at).toISOString()}" title="${escape(dateTime(at))}">${escape(text)}</time>`;
 }
 
-function stepMarkup(step, previous, width, { now, brief }) {
-  const mark = step.status === 'current' ? '<span class="live-dot" aria-hidden="true"></span>' : marks[step.status] ? icon(marks[step.status]) : '';
-  const note = [step.note, step.tries > 1 ? plural(step.tries, 'try', 'tries') : ''].filter(Boolean).join(' · ');
-  const inner = `<span class="step-box-label">${escape(step.label)}<span class="sr-only">, ${words[step.status]}</span></span><span class="step-box-time">${mark}${took(step, now)}</span>${note ? `<span class="step-box-note">${escape(note)}</span>` : ''}${startTime(step, previous, { now, brief })}`;
-  const body = step.runId ? `<button type="button" class="step-box-body" id="work-step-${escape(step.runId)}" data-action="work-run" data-id="${escape(step.runId)}" title="Show this Run">${inner}</button>` : `<div class="step-box-body">${inner}</div>`;
-  return `<li class="step-box" data-status="${step.status}" data-width="${width}"${step.status === 'current' || step.status === 'stopped' ? ' aria-current="step"' : ''}>${body}</li>`;
+const builtFrom = ({ harness, model }) => {
+  const line = (mark, name) => `<span class="step-box-part">${mark}<span>${escape(name)}</span></span>`;
+  const parts = [harness ? line(harnessMark(harness.key), harness.name) : '', model ? line(modelMark(model.gatewayName || model.name), model.name) : ''].join('');
+  return parts ? `<span class="step-box-parts">${parts}</span>` : '';
+};
+
+const opensRun = runId => ` id="work-step-${escape(runId)}" data-action="work-run" data-id="${escape(runId)}" title="Show this Run"`;
+const opensAgent = (runId, open) => ` id="work-step-${escape(runId)}" data-action="work-agent" data-id="${escape(runId)}" title="Show what this agent is built from" aria-expanded="${open === runId}"${open === runId ? ' aria-controls="work-agent"' : ''}`;
+const opens = (step, agent, open) => agent ? opensAgent(step.runId, open) : opensRun(step.runId);
+
+function foldedAgent(step, { now, agentOf, open }) {
+  const agent = agentOf(step);
+  const words = agent?.did ?? step.note;
+  return `<li><button type="button" class="step-folded"${opens(step, agent, open)}>${agent?.harness ? harnessMark(agent.harness.key) : ''}<span class="step-folded-name">${escape(agent?.made?.name ?? step.label)}</span><span class="step-folded-note">${escape(words)}</span>${took(step, now)}</button></li>`;
 }
 
-/** The row of steps at the top of a Work Item page: each box as wide as its step took, with its time and result. An agent's box opens its Run. */
-export function stepsMarkup({ steps, agents }, now) {
+function earlierMarkup(step, previous, width, context) {
+  const agents = step.folded.map(each => foldedAgent(each, context)).join('');
+  return `<li class="step-box" data-kind="earlier" data-status="${step.status}" data-width="${width}"><div class="step-box-body"><span class="step-box-label">${escape(step.label)}<span class="sr-only">, ${words[step.status]}</span></span><span class="step-box-time">${icon(marks.done)}${took(step, context.now)}</span><ul class="step-folded-list">${agents}</ul>${startTime(step, previous, context)}</div></li>`;
+}
+
+function stepMarkup(step, previous, width, context) {
+  if (step.folded?.length) return earlierMarkup(step, previous, width, context);
+  const { now, agentOf, open } = context;
+  const agent = step.runId ? agentOf(step) : null;
+  const mark = step.status === 'current' ? '<span class="live-dot" aria-hidden="true"></span>' : marks[step.status] ? icon(marks[step.status]) : '';
+  const note = [agent?.did ?? step.note, step.tries > 1 ? plural(step.tries, 'try', 'tries') : ''].filter(Boolean).join(' · ');
+  const made = agent?.made ? `<span class="step-box-made">${escape(agent.made.name)}</span>` : '';
+  const inner = `<span class="step-box-label">${escape(step.label)}<span class="sr-only">, ${words[step.status]}</span></span>${made}<span class="step-box-time">${mark}${took(step, now)}</span>${agent ? builtFrom(agent) : ''}${note ? `<span class="step-box-note">${escape(note)}</span>` : ''}${startTime(step, previous, context)}`;
+  const body = step.runId ? `<button type="button" class="step-box-body"${opens(step, agent, open)}>${inner}</button>` : `<div class="step-box-body">${inner}</div>`;
+  return `<li class="step-box" data-kind="${escape(step.kind)}" data-status="${step.status}" data-width="${width}"${step.status === 'current' || step.status === 'stopped' ? ' aria-current="step"' : ''}>${body}</li>`;
+}
+
+/**
+ * The row of steps that opens a Work Item page: each box as wide as its step took, with its time and result. An agent's
+ * box also says what the agent is built from and what it did, and opens its build under the row.
+ * @param {ReturnType<typeof import('./work-steps.js').workSteps>} work
+ * @param {number} now
+ * @param {{ agents?: ReturnType<typeof import('./work-agents.js').workAgents>, open?: string|null }} [options] `agents` are those Ploeg says something about; `open` is the Run whose build shows.
+ */
+export function stepsMarkup({ steps, agents: total }, now, { agents = [], open = null } = {}) {
   const widths = stepWidths(steps);
-  const brief = agents.seconds !== null && agents.seconds < 3600;
-  return `<ol class="step-row" aria-label="The steps of this Work Item">${steps.map((step, index) => stepMarkup(step, steps[index - 1], widths[index], { now, brief })).join('')}</ol>`;
+  const context = { now, brief: total.seconds !== null && total.seconds < 3600, open, agentOf: step => agents.find(agent => agent.runId === step.runId) ?? null };
+  return `<ol class="step-row" aria-label="The steps of this Work Item">${steps.map((step, index) => stepMarkup(step, steps[index - 1], widths[index], context)).join('')}</ol>`;
 }
 
 function doingLine(run, doing, several, now) {
@@ -56,14 +88,18 @@ function doingLine(run, doing, several, now) {
  * @param {object[]} runs The Runs of the Work Item.
  * @param {Map<string, { data: object|null, error: object|null }>|null|undefined} health
  * @param {number} now
+ * @param {string|null} [open] The Run whose build shows, which has its own line there.
  * @returns {string}
  */
-export function doingMarkup(runs, health, now) {
+export function doingMarkup(runs, health, now, open = null) {
   const working = runs.filter(run => run.state === 'running' && !run.shadow);
-  return working.map(run => {
-    const entry = health?.get(String(run.id));
-    return entry?.data?.doing && !entry.error ? doingLine(run, entry.data.doing, working.length > 1, now) : '';
-  }).join('');
+  return working.filter(run => String(run.id) !== open).map(run => doingOf(run, health, now, working.length > 1)).join('');
+}
+
+/** What one working agent is at, as `doingMarkup` says it, or '' when it does not work or Unfold cannot read it. */
+export function doingOf(run, health, now, several = false) {
+  const entry = run?.state === 'running' ? health?.get(String(run.id)) : null;
+  return entry?.data?.doing && !entry.error ? doingLine(run, entry.data.doing, several, now) : '';
 }
 
 /** How long the agents took from the hand-over to their last result, or have taken so far. Empty before the first one is asked. */

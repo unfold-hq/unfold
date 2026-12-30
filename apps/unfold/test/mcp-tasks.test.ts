@@ -74,7 +74,7 @@ const handOffArgs = { source: 'board', task: '1505', team: 'silver' };
 async function handOff(server: ReturnType<typeof createMcpServer>, tasks = true): Promise<Json> {
   const asked = await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'unfold_hand_off', arguments: handOffArgs, _meta: modern(tasks) } });
   assert.equal(asked?.result.resultType, 'input_required', JSON.stringify(asked));
-  const done = await server.handle({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'unfold_hand_off', arguments: handOffArgs, inputResponses: { confirm_action: { action: 'accept', content: { confirm: true } } }, requestState: asked!.result.requestState, _meta: modern(tasks) } });
+  const done = await server.handle({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'unfold_hand_off', arguments: handOffArgs, inputResponses: { confirm_action: { action: 'accept', content: { confirm: 'Approve' } } }, requestState: asked!.result.requestState, _meta: modern(tasks) } });
   return done!.result;
 }
 

@@ -62,8 +62,8 @@ function promptText(blocks) {
 /**
  * The `unfold` ACP agent. An ACP session follows one Work Item: a message asks about it (Unfold Ask) or steers its
  * session, its Runs or its workbench session stream back as a plan, agent messages and tool calls, its spend as
- * `usage_update`, and a tool permission the Run's harness asks for reaches the person as an ACP permission prompt with
- * allow and deny only. A question the work waits on arrives as an ACP form elicitation when the client offers one.
+ * `usage_update`, and a tool permission the Run's harness asks for reaches the person as a question with allow and deny
+ * only. Every question is an ACP form elicitation when the client offers forms, else a permission request.
  * `session/list` offers the Work Items the person handed off or that wait for them; `session/resume` follows one.
  * Anything that spends or changes work asks the person first; a delegation from the editor never starts a Run.
  */
@@ -422,12 +422,23 @@ export class UnfoldAgent {
   }
 
   /**
-   * Asks the person through ACP before an action that spends or changes work, shown as a pending tool call. Resolves
-   * `allow` or `deny` for the option they chose, or `none` when the prompt was cancelled or never answered.
+   * Asks the person through ACP before an action that spends or changes work, shown as a pending tool call. A client
+   * that offers forms gets a form, because T3 Code and Orca allow a permission request by themselves in full access.
+   * Resolves `allow` or `deny` for the option they chose, or `none` when the question was closed or never answered.
    */
   async choose(state, { toolCallId, title, message, allow, deny, kind = 'other' }) {
     const call = { toolCallId, title, kind, status: 'pending', content: [{ type: 'content', content: { type: 'text', text: message } }] };
     this.update(state, { sessionUpdate: 'tool_call', ...call });
+    return this.elicitsForms ? this.chooseInForm(state, { title, message, allow, deny }) : this.chooseByPermission(state, call, { allow, deny });
+  }
+
+  async chooseInForm(state, { title, message, allow, deny }) {
+    const reply = await this.elicit(state, message, { type: 'object', properties: { choice: { type: 'string', title, enum: [allow, deny] } }, required: ['choice'] });
+    if (reply?.action !== 'accept') return 'none';
+    return reply.content?.choice === allow ? 'allow' : reply.content?.choice === deny ? 'deny' : 'none';
+  }
+
+  async chooseByPermission(state, call, { allow, deny }) {
     let answer;
     try { answer = await this.connection.request('session/request_permission', { sessionId: state.id, toolCall: call, options: [{ optionId: 'allow', name: allow, kind: 'allow_once' }, { optionId: 'deny', name: deny, kind: 'reject_once' }] }); }
     catch { answer = null; }

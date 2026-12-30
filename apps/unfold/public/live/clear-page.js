@@ -5,7 +5,6 @@ import { button } from '../core/ui.js';
 import { tripwireCheckLabel } from '../core/tripwire.js';
 import { containmentHeadline, needsContainment } from './containment.js';
 import { clock, currentMove, cx, escape, healthTone, healthWarning, liveSentence, moveWords, span, tokens, usd } from './parts.js';
-import { runLineup } from './run-lineup.js';
 import { stepRows } from './step-row.js';
 import { workLog } from './work-log.js';
 import { intentBar } from './work-parts.js';
@@ -169,6 +168,8 @@ const fold = (id, title, body) => body ? `<details class="wp-fold" id="${escape(
  * @param {(runId: string) => string} [extras.runFacts]
  * @param {'all'|'trouble'|'change'} [extras.filter]
  * @param {'steer'|'ask'|'context'} [extras.intent]
+ * @param {string|null} [extras.openAgent] The Run whose agent a person opened under the steps, or `none`.
+ * @param {object[]} [extras.teamRoles] The Roles of the Team, for an agent that waits.
  * @param {{ id?: string }|null} [extras.reader]
  * @param {(text: string) => string} [render] The task's Markdown renderer.
  * @returns {string}
@@ -187,5 +188,5 @@ export function clearPage(view, extras, render = text => `<p>${escape(text)}</p>
     fold(`wp-session-side-${view.id}`, 'Budget and settings of the session', session?.side),
     extras.claudeCode ?? '',
   ].join('');
-  return `<div class="lv-page-frame"><article class="lv lv-page wp" data-live="clear-page" aria-labelledby="lv-page-title-${escape(view.id)}">${header(view)}${extras.alert ?? ''}${verdict(view, { state: extras.state, actions: `${extras.actions ?? ''}${session?.actions ?? ''}`, more: extras.more, alert: extras.alert, explained: extras.explained })}${stepRows(extras.detail, { card: extras.card ?? null, now: live.now })}${runLineup(live, { demo: extras.demo })}${warnings(live)}${decision ? `<div class="wp-decision">${decision}</div>` : ''}${extras.versions ?? ''}${parts.join('')}<section class="wp-talk" aria-label="Talk to the agents">${intentBar(view, { id: `wp-intent-${view.id}`, mode: extras.intent })}</section>${rest}</article></div>`;
+  return `<div class="lv-page-frame"><article class="lv lv-page wp" data-live="clear-page" aria-labelledby="lv-page-title-${escape(view.id)}">${header(view)}${extras.alert ?? ''}${verdict(view, { state: extras.state, actions: `${extras.actions ?? ''}${session?.actions ?? ''}`, more: extras.more, alert: extras.alert, explained: extras.explained })}${stepRows(extras.detail, { card: extras.card ?? null, now: live.now, openAgent: extras.openAgent, roles: extras.teamRoles })}${warnings(live)}${decision ? `<div class="wp-decision">${decision}</div>` : ''}${extras.versions ?? ''}${parts.join('')}<section class="wp-talk" aria-label="Talk to the agents">${intentBar(view, { id: `wp-intent-${view.id}`, mode: extras.intent })}</section>${rest}</article></div>`;
 }

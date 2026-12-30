@@ -322,6 +322,9 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Ploeg | [0219](../../apps/ploeg/docs/adrs/0219-a-comment-that-calls-an-agent-sends-the-work-back-as-a-request-for-changes-does.md) | A comment that calls an agent sends the work back as a request for changes does | 2026-12-29 | unknown | — |
 | Ploeg | [0220](../../apps/ploeg/docs/adrs/0220-an-agent-is-told-things-at-its-next-step-and-says-things-while-it-works-and-ploeg-passes-nothing-on-by-itself.md) | An agent is told things at its next step and says things while it works, and Ploeg passes nothing on by itself | 2026-12-29 | unknown | — |
 | Ploeg | [0221](../../apps/ploeg/docs/adrs/0221-a-submitted-review-with-comments-sends-the-work-back-by-itself.md) | A submitted review with comments sends the work back by itself | 2026-12-29 | unknown | — |
+| Ploeg | [0222](../../apps/ploeg/docs/adrs/0222-a-role-whose-run-ends-stuck-goes-on-once-with-the-agent-a-person-chose-for-that.md) | A Role whose Run ends stuck goes on once with the agent a person chose for that | 2026-12-29 | unknown | — |
+| Ploeg | [0223](../../apps/ploeg/docs/adrs/0223-a-tracker-binding-may-choose-other-agents-for-the-items-that-carry-a-label.md) | A tracker binding may choose other agents for the items that carry a label | 2026-12-29 | unknown | — |
+| Ploeg | [0224](../../apps/ploeg/docs/adrs/0224-an-agent-is-tried-next-to-the-one-that-stands-on-a-role-for-a-number-of-tasks.md) | An agent is tried next to the one that stands on a Role, for a number of tasks | 2026-12-29 | unknown | — |
 | Unfold | [0005](../../apps/unfold/docs/adrs/0005-one-work-authority.md) | One work authority across unattended and interactive delivery | 2026-09-09 | partial | Guarded commands to Ploeg exist; work orders and fenced takeover do not ([source](../../apps/unfold/src/execution-authority.ts)) |
 | Unfold | [0006](../../apps/unfold/docs/adrs/0006-trusted-verifier-and-publisher.md) | Verify and publish outside the agent workspace | 2026-09-09 | partial | Independent verifier exists; the trusted publisher does not ([source](../../apps/unfold/src/delivery-verifier.ts)) |
 | Unfold | [0008](../../apps/unfold/docs/adrs/0008-task-connections-and-candidate-handoff.md) | Shared task connections and portable candidate handoff | 2026-09-09 | yes | Implemented in the 0.2.0 prototype; team adoption is what remains proposed ([source](../../apps/unfold/src/candidates.ts)) |
@@ -389,6 +392,8 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Unfold | [0096](../../apps/unfold/docs/adrs/0096-a-person-speaks-their-words-and-the-installations-own-model-writes-them-down.md) | A person speaks their words and the installation's own model writes them down | 2026-12-29 | unknown | — |
 | Unfold | [0097](../../apps/unfold/docs/adrs/0097-people-make-agents-from-a-harness-and-a-model-and-put-them-on-the-steps-of-the-work.md) | People make agents from a harness and a model, and put them on the steps of the work | 2026-12-29 | unknown | — |
 | Unfold | [0098](../../apps/unfold/docs/adrs/0098-results-say-how-often-an-agent-was-right-the-first-time.md) | Results say how often an agent was right the first time | 2026-12-29 | unknown | — |
+| Unfold | [0099](../../apps/unfold/docs/adrs/0099-a-work-item-opens-in-the-app-a-person-works-in.md) | A Work Item opens in the app a person works in | 2026-12-30 | unknown | — |
+| Unfold | [0100](../../apps/unfold/docs/adrs/0100-the-steps-of-a-work-item-show-their-agents-and-what-each-was-given.md) | The steps of a Work Item show their agents and what each was given | 2026-12-30 | unknown | — |
 
 ## Other statuses
 

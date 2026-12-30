@@ -19,6 +19,15 @@ model {
         }
       }
 
+      open-app = step 'Open the work in their own app' {
+        description 'The developer presses **Open in…** on a Work Item. An app that listens on their computer, such as Orca, opens the branch and answers. Without one there is a command.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/cockpits.ts#cockpitRoute'
+          test 'unfold:apps/unfold/test/cockpits.test.ts#"the button opens the branch of delivered work in the app that listens, for anyone who may read it"'
+        }
+      }
+
       report-session = step 'Report what happens' {
         description '''
           The plugin reports start, waiting, commits and stop. It leaves out the text of the prompt. OpenCode and Codex can report as well.
@@ -180,6 +189,8 @@ model {
 
   developer -[does]-> own-claude.join.sign-in-plugin
   own-claude.join.sign-in-plugin -[uses]-> product.unfold
+  developer -[does]-> own-claude.join.open-app
+  own-claude.join.open-app -[uses]-> product.unfold
   product.plugin -[does]-> own-claude.join.report-session
   own-claude.join.report-session -[uses]-> product.unfold
   product.unfold -[does]-> own-claude.join.connect-item
@@ -218,6 +229,9 @@ views {
     variant sequence
     developer -> product.unfold 'Sign in the plugin' {
       notes '[[own-claude.join.sign-in-plugin]]'
+    }
+    developer -> product.unfold 'Open the work in their own app' {
+      notes '[[own-claude.join.open-app]]'
     }
     product.plugin -> product.unfold 'Report what happens' {
       notes '[[own-claude.join.report-session]]'

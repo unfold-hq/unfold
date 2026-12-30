@@ -16,6 +16,9 @@ test('a waiting session says in plain words what it waits for, and an unknown as
   assert.equal(linkedWaitReason({ harness: 'claude-code', waitingFor: 'idle_prompt' }).sentence, 'Your Claude Code session waits for your next prompt.');
   assert.equal(linkedWaitReason({ harness: 'claude-code', waitingFor: 'elicitation_dialog' }).sentence, 'Your Claude Code session asks you a question.');
   assert.equal(linkedWaitReason({ harness: 'claude-code', waitingFor: 'something_new' }).code, 'waiting');
+  const cockpit = { app: 't3-code', name: 'T3 Code', url: '' };
+  assert.equal(linkedWaitReason({ harness: 'codex', waitingFor: 'permission_prompt', cockpit }).fix, 'Approve or deny the tool in T3 Code.');
+  assert.equal(linkedWaitReason({ harness: 'codex', waitingFor: 'agent_needs_input', cockpit }).fix, 'Answer it in T3 Code.');
   assert.equal(waitedSeconds({ lastSeenAt: ago(12) }, now), 720);
   assert.equal(waitedSeconds({ lastSeenAt: 'never' }, now), null);
 });
@@ -44,6 +47,8 @@ test('the Now card names why each session waits, how long, and offers its page, 
   assert.match(html, /href="#linked-session\/bbbbbbbb1"/);
   assert.match(html, /data-action="linked-session-copy"[^>]*data-text="claude --resume bbbbbbbb1"/);
   assert.match(html, /href="https:\/\/claude\.ai\/code\/session_0123456789"[^>]*>[\s\S]*Open in Claude/);
+  const inCockpit = linkedWaitingCard([session('bbbbbbbb3', { state: 'waiting', waitingFor: 'permission_prompt', cockpit: { app: 't3-code', name: 'T3 Code', url: 'https://app.t3.codes/threads/env-1/thread-1' } })], { now });
+  assert.match(inCockpit, /href="https:\/\/app\.t3\.codes\/threads\/env-1\/thread-1"[^>]*>[\s\S]*Open in T3 Code/);
   assert.match(html, /Fix the login/, 'a display title wins over the raw title');
   assert.match(html, /Work Item 184/);
   assert.doesNotMatch(html, /<b>x<\/b>/);

@@ -124,6 +124,11 @@ test('unfold_now lists your own waiting agent sessions apart from Ploeg work, wi
   assert.equal(waiting.resume, 'claude --resume mcp-waiting-1');
   assert.equal(waiting.untrusted.title, 'Fix the login');
   assert.match(now.summary, /1 of your own agent sessions wait for you/);
+  const thread = 'https://app.t3.codes/threads/env-1/thread-1';
+  assert.equal((await report('mcp-waiting-1', 'waiting', { waitingFor: 'permission_prompt', cockpit: { app: 't3-code', url: thread } })).status, 200);
+  const [inCockpit] = (await call(server, 'unfold_now')).structuredContent.yourSessions;
+  assert.match(inCockpit.reason, /Answer it in T3 Code; Unfold does not run it\.$/);
+  assert.equal(inCockpit.remoteUrl, thread);
   assert.equal(now.waiting.some((item: { id: string }) => item.id === 'mcp-waiting-1'), false, 'sessions stay out of the Work Item list');
 });
 
@@ -283,7 +288,7 @@ test('unfold_ask answers standing questions free and never spends without a pers
 test('unfold_ask asks a model only after the person accepts the confirmation over stdio', async t => {
   const unfold = askingUnfold(t);
   const url = await unfold.ready;
-  for (const [decision, expectAsked] of [[{ action: 'accept', content: { confirm: true } }, true], [{ action: 'decline' }, false], [{ action: 'accept', content: { confirm: false } }, false], [{ action: 'cancel' }, false]] as const) {
+  for (const [decision, expectAsked] of [[{ action: 'accept', content: { confirm: 'Approve' } }, true], [{ action: 'decline' }, false], [{ action: 'accept', content: { confirm: 'Decline' } }, false], [{ action: 'cancel' }, false]] as const) {
     unfold.posted.length = 0;
     const input = new PassThrough();
     const output = new PassThrough();
