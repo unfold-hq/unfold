@@ -14,6 +14,7 @@ export * from './dialog.js';
 export * from './disclosure.js';
 export * from './empty-state.js';
 export * from './facts.js';
+export * from './fact-checks.js';
 export * from './field.js';
 export * from './figures.js';
 export * from './form.js';

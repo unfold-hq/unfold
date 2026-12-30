@@ -1,15 +1,7 @@
-import { escape } from './dom.js';
-import { button, callout, demoNote, disclosure, iconButton, skeleton } from './ui.js';
-import { money, plural } from './format.js';
-import { icon } from './icons.js';
-import { spendCapLine } from './spend-cap.js';
-import { preparedStartNote } from './prepared-start.js';
-import { briefCheck } from './linked-handoff.js';
-import { agentPicker, buildersBody, offeredBuilders } from './agent-picker.js';
+import { offeredBuilders, buildersBody } from './agent-picker.js';
 import { buildersOf } from './agents.js';
 import { ownComputer } from './own-computer-rules.js';
-import { buildsAlone, chosenSteps, startSteps } from './start-steps.js';
-import { contextAccept, contextSize } from '../screens/work/dialogs.js';
+import { buildsAlone, chosenSteps } from './start-steps.js';
 
 const titleMax = 100;
 
@@ -30,7 +22,8 @@ export function chosenProject(options, draft = {}) {
   return projects.find(project => project.id === draft.project) ?? null;
 }
 
-const offeredTargets = (options, project) => (options?.targets ?? []).filter(target => !project || project.targets.includes(target.key));
+/** The repositories a start can choose from: with a project only its own. */
+export const offeredTargets = (options, project) => (options?.targets ?? []).filter(target => !project || project.targets.includes(target.key));
 
 const aboutRepository = (targets, { repository, baseBranch }) => {
   const same = targets.filter(target => target.repository === repository);
@@ -117,104 +110,7 @@ export function startedNotice({ id, team, yours = false, versions = [], failed =
   return { text: parts.join(' '), problem: failed.length > 0 || refused.length > 0 };
 }
 
-function whereMarkup(options, chosen, team, project) {
-  const teams = options.teams.map(team => `<option value="${escape(team.id)}"${team.id === chosen.team ? ' selected' : ''}>${escape(team.id)}</option>`).join('');
-  const none = chosen.target ? '' : '<option value="" selected disabled>Choose a repository</option>';
-  const hint = chosen.target ? '' : '<p class="field-hint" id="start-work-target-hint">You marked a page of Unfold itself. Choose the repository that holds its code.</p><p class="field-error" data-error-for="start-work-target" hidden></p>';
-  const targets = offeredTargets(options, project).map(target => `<option value="${escape(target.key)}"${target.key === chosen.target ? ' selected' : ''}>${escape(target.repository)}</option>`).join('');
-  return `<div class="linked-start-where"><div class="field"><label class="field-label" for="start-work-team">Team</label><select id="start-work-team" name="team" required aria-describedby="start-work-team-facts">${teams}</select></div><div class="field"><label class="field-label" for="start-work-target">Repository</label><select id="start-work-target" name="target" required${hint && ' aria-describedby="start-work-target-hint"'}>${none}${targets}</select>${hint}</div></div><p class="field-hint" id="start-work-team-facts">${escape(`${team.roles.length ? `${team.id}: ${team.roles.join(', ')}. ` : ''}${spendCapLine(team.spendCap, { demo: options.demo })}.`)}</p>`;
-}
-
-function agentMarkup({ agents }, builders, project) {
-  const picker = agentPicker({ id: 'start-work-agent', agents, chosen: builders, budgetUsd: project?.budgetUsd ?? null, hint: 'The program that does the work. The model, the budget and the rules stay the same.' });
-  return picker && `<div class="field">${picker}</div>`;
-}
-
-function given(brief, target, files, project) {
-  const facts = [
-    String(brief).trim() ? { ok: true, text: 'Your text and its title' } : { ok: null, text: 'Your text, once you write it' },
-    ...(project?.gives ? [{ ok: true, text: `What ${project.name} says, after your text` }] : []),
-    ...(project?.files.length ? [{ ok: true, text: `From ${project.name}: ${project.files.map(file => file.name).join(', ')}` }] : []),
-    { ok: true, text: `${target.repository}${target.baseBranch ? ` at ${target.baseBranch}` : ''}, with its own AGENTS.md` },
-    files.length ? { ok: true, text: `${plural(files.length, 'file')} you added, as evidence and not as instructions` } : { ok: null, text: project?.files.length ? 'No files of your own' : 'No files' },
-  ];
-  return `<ul class="sheet-facts">${facts.map(fact => `<li data-ok="${fact.ok === null ? 'unknown' : fact.ok}"><span class="sheet-fact-mark" aria-hidden="true">${icon(fact.ok ? 'check' : 'help-circle')}</span><span>${escape(fact.text)}</span></li>`).join('')}</ul>${project?.gives ? disclosure({ summary: `What ${project.name} adds, word for word`, body: `<pre data-private class="project-exact">${escape(project.gives)}</pre>`, plain: true }) : ''}<p class="field-hint">${escape('Nothing else: not your other work, and not what you discussed elsewhere.')}</p>`;
-}
-
-const next = {
-  one: 'Ploeg queues it and starts a Run when a worker is free. It ends in a pull request for your review. Nothing merges without you.',
-  several: 'Ploeg queues it for every harness and starts each when a worker is free. Each ends in a pull request of its own for your review, and one page shows them side by side. Nothing merges without you.',
-  yours: 'It waits for you on its page. Take it there, or with /unfold:work in Claude Code. When you hand it in, Ploeg opens the pull request and the other steps go as usual. Nothing merges without you.',
-};
-
-function terms(files, project, builders) {
-  const count = builders.length;
-  const rows = [
-    ...(project && project.budgetUsd !== null ? [['Budget', `At most ${money(project.budgetUsd)} for one attempt${count > 1 ? ' of each harness' : ''}, as ${project.name} sets it.`]] : []),
-    ['Next', next[count > 1 ? 'several' : builders[0] === ownComputer ? 'yours' : 'one']],
-    ...(files.length || project?.files.length ? [['Files', 'Unfold sends them right after Ploeg queues the work. A Run that starts sooner works without them, and Unfold tells you.']] : []),
-  ];
-  return `<dl class="sheet-terms">${rows.map(([term, value]) => `<dt>${escape(term)}</dt><dd>${escape(value)}</dd>`).join('')}</dl>`;
-}
-
 /** Whether the person still has to say in which repository the work starts: only work about a page of Unfold or about one repository asks, and only when there is one to choose. */
 export function asksRepository(options, draft, remembered = {}) {
   return Boolean(options && (draft.ofUnfold || draft.repository) && !chosenWhere(options, draft, remembered).target && offeredTargets(options, chosenProject(options, draft)).length);
 }
-
-/** The part of the form that depends on the Teams, the repositories and the draft: where it runs, what the agents get and what happens next. */
-export function startWorkFacts({ options, error = '', draft, remembered = {} }) {
-  if (error) return callout({ tone: 'danger', title: 'Could not ask Ploeg', body: `<p>${escape(error)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'start-work-retry' }) });
-  if (!options) return skeleton({ rows: 3 });
-  const project = chosenProject(options, draft);
-  if (project && options.targets.length && !project.targets.length) return callout({ tone: 'neutral', title: 'No ready repository', body: `<p>${escape(`No repository of ${project.name} is ready for agents yet.`)} <a href="#projects/${escape(project.id)}">See what is missing</a></p>` });
-  const chosen = chosenWhere(options, draft, remembered);
-  const team = options.teams.find(entry => entry.id === chosen.team);
-  const target = options.targets.find(entry => entry.key === chosen.target);
-  const asks = asksRepository(options, draft, remembered);
-  if (!team || (!target && !asks)) return callout({ tone: 'neutral', title: 'Nothing to start work in', body: `<p>${escape(options.message)} <a href="#projects/new">Make a project</a></p>` });
-  const { builders, steps } = chosenWorkers(options, draft, chosen, project);
-  const usual = project ?? options;
-  const where = `<div class="field">${whereMarkup(options, chosen, team, project)}</div>${startSteps({ team, agents: options.agents, chosen: steps, target: chosen.target, builders, standing: usual?.standing?.[team?.id], trying: usual?.trying?.[team?.id], offersOwn: Boolean(team.agents?.choices.some(({ key }) => key === ownComputer)) })}${buildsAlone(team, steps) ? '' : agentMarkup(team, builders, project)}`;
-  if (asks) return where;
-  return `${where}<section class="sheet-section" aria-labelledby="start-work-gets"><h3 class="sheet-label" id="start-work-gets">What the agents get</h3>${given(draft.brief, target, draft.files, project)}</section><section class="sheet-section" aria-labelledby="start-work-next"><h3 class="sheet-label" id="start-work-next">What happens</h3>${terms(draft.files, project, builders)}</section>`;
-}
-
-/** The choice of a project the work starts from. Until the projects are read it shows only that it reads them. */
-export function startWorkProject({ options, draft }) {
-  const projects = options?.projects ?? [];
-  const choices = options ? [['', 'No project'], ...projects.map(project => [project.id, project.name])] : [['', 'Reading projects…']];
-  const chosen = chosenProject(options, draft)?.id ?? '';
-  const hint = options && !projects.length ? 'You have no project yet. <a href="#projects/new">Make one</a>' : 'Its brief, files and budget go along with your text.';
-  return `<div class="field"><label class="field-label" for="start-work-project-choice">Project</label><select id="start-work-project-choice" name="project" aria-describedby="start-work-project-hint"${options ? '' : ' disabled'}>${choices.map(([id, name]) => `<option value="${escape(id)}"${id === chosen ? ' selected' : ''}>${escape(name)}</option>`).join('')}</select><p class="field-hint" id="start-work-project-hint">${hint}</p></div>`;
-}
-
-/** Whether a file is a picture the sheet can show, so the person sees which one goes along. */
-export const isPicture = file => /^image\/(png|jpeg|webp|gif)$/.test(file.type ?? '');
-
-/** The files added to the draft, each with a button that takes it out again. A picture has a canvas that names its place in the list, for the view to draw. */
-export function startWorkFiles(files) {
-  if (!files.length) return '';
-  return `<ul class="start-work-files">${files.map((file, index) => `<li>${isPicture(file) ? `<div class="start-work-picture"><canvas role="img" aria-label="${escape(file.name)}" data-picture="${index}" hidden></canvas></div>` : ''}${icon('file')}<span class="start-work-file-name">${escape(file.name)}</span><span class="meta">${escape(contextSize(file.size))}</span>${iconButton({ icon: 'x', label: `Remove ${file.name}`, size: 'xs', action: 'start-work-file-remove', data: { index: String(index) } })}</li>`).join('')}</ul>`;
-}
-
-/** The live check under the text: its length and whether it says when the work is done. */
-export function startWorkCheck(brief) { return briefCheck(brief, { action: 'start-work-done-when' }); }
-
-/**
- * The Start work sheet: one text field, a title taken from it, files, then the Team, the repository, what the agents
- * get and what happens. `model` is `{ options, error, draft, remembered, demo }`.
- */
-export function startWorkMarkup(model) {
-  const { draft, demo = false } = model;
-  return `<form data-form="start-work" class="sheet start-work" novalidate><header class="dialog-header sheet-header"><div class="sheet-heading"><h2 id="confirm-title">Start work</h2></div>${iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body sheet-body">${demo ? demoNote('No agents run in the demo, so nothing starts and nothing is spent') : ''}${draft.prepared ? preparedStartNote(draft.prepared) : ''}<div id="start-work-project">${startWorkProject(model)}</div>
-    <div class="field"><label class="field-label" for="start-work-brief">What should be done?</label><textarea id="start-work-brief" name="brief" rows="7" maxlength="20000" required aria-describedby="start-work-brief-check start-work-brief-error" placeholder="${escape('Show customers when their order arrives.\n\nDone when:\n- the order page names the day and the time')}">${escape(draft.brief)}</textarea><div class="linked-start-check" id="start-work-brief-check" aria-live="polite">${startWorkCheck(draft.brief)}</div><p class="field-error" id="start-work-brief-error" data-error-for="start-work-brief" hidden></p></div>
-    <div class="field"><label class="field-label" for="start-work-title">Title</label><input id="start-work-title" name="title" maxlength="200" required autocomplete="off" value="${escape(draft.title)}" aria-describedby="start-work-title-hint start-work-title-error"><p class="field-hint" id="start-work-title-hint">Follows your first line until you change it.</p><p class="field-error" id="start-work-title-error" data-error-for="start-work-title" hidden></p></div>
-    <div class="field"><label class="field-label" for="start-work-file">Files</label><input id="start-work-file" type="file" multiple accept="${escape(contextAccept)}" aria-describedby="start-work-file-hint start-work-file-error"><p class="field-hint" id="start-work-file-hint">Optional: a specification, a log, a screenshot. At most 20 MiB each.</p><p class="field-error" id="start-work-file-error" data-error-for="start-work-file" hidden></p><div id="start-work-files">${startWorkFiles(draft.files)}</div></div>
-    <div class="start-work-facts" id="start-work-facts">${startWorkFacts(model)}</div></div>
-    <div id="start-work-failure" role="alert"></div>
-    <footer class="dialog-footer">${demo || draft.prepared ? '' : button({ label: 'I’ll do this myself', icon: 'user', variant: 'ghost', action: 'start-work-own', id: 'start-work-own' })}${button({ label: 'Cancel', action: 'close-dialog' })}${button({ label: 'Start work', icon: 'send', type: 'submit', variant: 'primary', id: 'start-work-submit' })}</footer></form>`;
-}
-
-/** Why Ploeg did not take the work, above the buttons. */
-export function startWorkFailure(message) { return callout({ tone: 'danger', title: 'Ploeg did not take the work', body: `<p>${escape(message)} Your text is still here.</p>` }); }

@@ -1,8 +1,7 @@
 import { escape } from './dom.js';
-import { relative } from './format.js';
 import { icon } from './icons.js';
 import { finishedByItsPerson, ownWorkOf, ownWorkStage, ownWorkWords, turnSentence, whoDoesIt } from './own-work.js';
-import { button, card, count, listRow, timeAgo } from './ui.js';
+import { button, card, timeAgo } from './ui.js';
 
 /** The button that opens the "I do this myself" dialog for a Work Item. */
 export const ownWorkButton = (item, options = {}) => button({ label: 'I’ll do this myself', icon: 'user', size: 'sm', action: 'own-work-open', data: { id: item.id }, ...options });
@@ -64,20 +63,4 @@ export function ownWorkHistory(item) {
   if (!own || ownWorkOf(item)) return '';
   if (own.handedOverAt) return `<p class="meta own-work-history">${escape(`${whoDoesIt(own)} worked on this ${own.mine ? 'yourself' : 'themselves'} first. Agents took over`)} ${timeAgo(own.handedOverAt)}.</p>`;
   return finishedByItsPerson(item) ? `<p class="meta own-work-history">${escape(`${whoDoesIt(own)} did this ${own.mine ? 'yourself' : 'themselves'}.`)}</p>` : '';
-}
-
-function ownRow(item, now) {
-  const { chip, tone, glyph } = ownWorkWords(item);
-  const own = item.ownWork;
-  const pull = own.pullRequest;
-  const facts = [chip, item.target ? `${item.target.owner}/${item.target.repo}` : '', `started ${relative(Date.parse(own.startedAt), now)}`].filter(Boolean).map(text => `<span>${escape(text)}</span>`).join('<span class="dot" aria-hidden="true">·</span>');
-  const link = pull ? button({ label: 'Pull request', icon: 'pull-request', size: 'sm', variant: 'ghost', href: pull.url, external: true, ariaLabel: `Open the pull request for “${item.title}” (opens in a new tab)` }) : '';
-  return `<li class="now-item">${listRow({ href: `#work/${encodeURIComponent(item.id)}`, title: item.title || `Work Item ${item.id}`, meta: facts, lead: icon(glyph), tone })}${link ? `<div class="now-item-actions">${link}</div>` : ''}</li>`;
-}
-
-/** The card on Now with the work the reader does themselves, the latest started first; '' when there is none. */
-export function ownWorkCard(items, now = Date.now()) {
-  const mine = (Array.isArray(items) ? items : []).filter(item => ownWorkOf(item)?.mine).sort((a, b) => b.ownWork.startedAt.localeCompare(a.ownWork.startedAt));
-  if (!mine.length) return '';
-  return `<section class="card flush now-card now-own-work" aria-labelledby="now-own-work-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="now-own-work-title">You’re on it${count(mine.length)}</h2></div></header><div class="card-body"><p class="now-group-hint">Work you do yourself. No agent is on it.</p><ul class="list now-list" aria-labelledby="now-own-work-title">${mine.map(item => ownRow(item, now)).join('')}</ul></div></section>`;
 }

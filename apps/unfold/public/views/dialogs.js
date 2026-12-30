@@ -56,11 +56,21 @@ function select(name, items, selected, extra = '') {
  * @returns {HTMLElement|null}
  */
 export function fieldError(form, id, message = '') {
-  const control = form.querySelector(`#${id}`);
-  const error = form.querySelector(`[data-error-for="${id}"]`);
+  const control = form.querySelector(`#${CSS.escape(id)}`);
+  const error = form.querySelector(`[data-error-for="${id}"]`) ?? form.querySelector(`#${CSS.escape(id)}-error`) ?? errorLine(control, id, message);
   if (control) { if (message) control.setAttribute('aria-invalid', 'true'); else control.removeAttribute('aria-invalid'); }
   if (error) { error.textContent = message; error.hidden = !message; }
   return control;
+}
+
+function errorLine(control, id, message) {
+  const holder = control?.closest('.field');
+  if (!holder || !message) return null;
+  const line = Object.assign(document.createElement('p'), { id: `${id}-error`, className: 'field-error' });
+  line.setAttribute('role', 'alert');
+  holder.append(line);
+  control.setAttribute('aria-describedby', [control.getAttribute('aria-describedby'), line.id].filter(Boolean).join(' '));
+  return line;
 }
 
 /** Opens the new-session dialog, prefilled with the demonstration brief in demo mode. */

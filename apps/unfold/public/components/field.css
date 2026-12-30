@@ -117,3 +117,21 @@
   gap: var(--space-3);
   min-width: 0;
 }
+
+.field input[type="file"] {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.field input[type="file"]::file-selector-button {
+  min-height: var(--control-md);
+  margin-inline-end: var(--space-3);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}

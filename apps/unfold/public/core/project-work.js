@@ -3,10 +3,10 @@ const working = new Set(['ingested', 'queued', 'leased', 'active', 'own_work']);
 const doneShown = 5;
 
 const groups = [
-  { key: 'waiting', title: 'Waiting on you', tone: 'attention', holds: state => waiting.has(state) },
-  { key: 'review', title: 'Ready for review', tone: 'review', holds: state => state === 'awaiting_review' },
-  { key: 'working', title: 'Working', tone: 'live', holds: state => working.has(state) },
-  { key: 'done', title: 'Done', tone: 'neutral', holds: state => !waiting.has(state) && !working.has(state) && state !== 'awaiting_review' },
+  { key: 'waiting', title: 'Waiting on you', holds: state => waiting.has(state) },
+  { key: 'review', title: 'Ready for review', holds: state => state === 'awaiting_review' },
+  { key: 'working', title: 'Working', holds: state => working.has(state) },
+  { key: 'done', title: 'Done', holds: state => !waiting.has(state) && !working.has(state) && state !== 'awaiting_review' },
 ];
 
 /** Whether a state waits for a person: work that stopped, asks, is proposed or is ready for review. */
@@ -19,3 +19,9 @@ export function projectWork(work) {
     return { ...group, items: group.key === 'done' ? items.slice(0, doneShown) : items };
   });
 }
+
+/** How many answers between agents wait for a person's yes. */
+export const proposedAnswers = coordination => coordination?.messages.filter(message => message.state === 'proposed').length ?? 0;
+
+/** How many things in a project wait for a person: work that stopped, asks or is ready for review, and answers between agents. */
+export const waitsHere = (work, coordination = null) => work.filter(({ state }) => waitsForPerson(state)).length + proposedAnswers(coordination);

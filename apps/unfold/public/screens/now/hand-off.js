@@ -1,6 +1,6 @@
 import { escape } from '../../core/dom.js';
 import { count as formatCount, money, plural } from '../../core/format.js';
-import { button, callout, choices, demoNote, dialogFrame, dl, errorCodeNote, kbd, note, section, skeleton, stack } from '../../components/index.js';
+import { button, callout, choices, demoNote, dialogFrame, dl, errorCodeNote, factChecks, kbd, note, section, skeleton, stack } from '../../components/index.js';
 import { openTaskLabel, trackerOf, trackerOr } from '../../core/trackers.js';
 import { spendCapLine, spendCapShort } from '../../core/spend-cap.js';
 import { readiness, labelledTeam } from '../../core/start-queue.js';
@@ -33,12 +33,10 @@ export function handedNotice(team, assignee = '', provider = '') {
   return `Handed to ${team}.${assigned} Take it back from Now until a worker starts it.`;
 }
 
-const factGlyph = ok => ok === true ? 'check' : ok === false ? 'x-circle' : 'help-circle';
-
 function readyPart(task, source) {
   const state = readiness(task);
   const open = task.url ? `<p><a href="${escape(task.url)}" target="_blank" rel="noopener noreferrer" data-link-out="tracker">${escape(`${openTaskLabel(source.provider)} to edit the brief`)}<span class="sr-only"> (opens in a new tab)</span></a></p>` : '';
-  return section({ id: 'sheet-ready', title: state.label, level: 3, body: [stack(state.facts.map(({ ok, text }) => note({ icon: factGlyph(ok), text })), { gap: 'xs' }), open] });
+  return section({ id: 'sheet-ready', title: state.label, level: 3, body: stack([factChecks(state.facts), open], { gap: 'sm' }) });
 }
 
 const chosenWhy = (entry, { labelled, remembered }) => entry.id === labelled ? `labelled team/${entry.id}` : entry.id === remembered ? 'last used here' : '';

@@ -423,8 +423,8 @@ function openSheet(element) {
   const dialog = sheetDialog();
   if (!dialog || dialog.open) return;
   start.sheet = sheet;
-  dialog.className = 'dialog session-dialog sheet-dialog';
-  dialog.addEventListener('close', () => { dialog.classList.remove('session-dialog', 'sheet-dialog'); const opener = start.sheet?.opener; start.sheet = null; if (opener) document.getElementById(opener)?.focus({ preventScroll: true }); }, { once: true });
+  dialog.className = 'dialog sheet-dialog';
+  dialog.addEventListener('close', () => { dialog.classList.remove('sheet-dialog'); const opener = start.sheet?.opener; start.sheet = null; if (opener) document.getElementById(opener)?.focus({ preventScroll: true }); }, { once: true });
   dialog.showModal();
   renderSheet();
   loadSheet();
@@ -486,9 +486,9 @@ function openRetry(element) {
   const entry = (view.data?.waiting || []).find(item => String(item.id) === element.dataset.id);
   const dialog = sheetDialog();
   if (!entry || !dialog || dialog.open) return;
-  dialog.className = 'dialog session-dialog';
+  dialog.className = 'dialog';
   dialog.innerHTML = retryMarkup(entry, { demo: Boolean(view.data?.demo) });
-  dialog.addEventListener('close', () => { dialog.classList.remove('session-dialog'); document.getElementById(element.id)?.focus({ preventScroll: true }); }, { once: true });
+  dialog.addEventListener('close', () => { document.getElementById(element.id)?.focus({ preventScroll: true }); }, { once: true });
   dialog.showModal();
   dialog.querySelector('#loop-retry-note')?.focus();
 }

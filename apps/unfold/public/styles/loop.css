@@ -119,19 +119,6 @@
   .start-row-go { visibility: visible; }
 }
 
-.dialog.sheet-dialog {
-  width: min(32rem, 100vw);
-  height: 100dvh;
-  max-height: 100dvh;
-  margin: 0 0 0 auto;
-  border-width: 0 0 0 var(--border-width);
-  border-radius: 0;
-}
-
-.dialog.sheet-dialog > .sheet {
-  height: 100%;
-}
-
 .sheet-heading {
   display: grid;
   flex: 1;

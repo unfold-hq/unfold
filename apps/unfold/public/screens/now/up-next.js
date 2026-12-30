@@ -22,7 +22,7 @@ function startRow(entry, sourceName, saysReady) {
   const opens = { action: 'start-open', data: { source: sourceId, task: task.id } };
   return row({
     ...opens, titleId: `start-row-${sourceId}-${task.id}`, titleData: { nowRow: true }, title, icon: blocker ? 'alert' : 'tasks', tone: blocker ? 'attention' : undefined,
-    text: blocker || `${saysReady && entry.readiness.state === 'ready' ? `${entry.readiness.label}. ` : ''}${whyHere(entry)}`, meta: factsOf(entry, sourceName),
+    textHtml: [...factsOf(entry, sourceName), escape(blocker || `${saysReady && entry.readiness.state === 'ready' ? `${entry.readiness.label}. ` : ''}${whyHere(entry)}`)].join(' · '),
     controls: button({ ...opens, id: `start-hand-${sourceId}-${task.id}`, label: blocker ? 'Look' : 'Hand off', size: 'sm', ariaLabel: `${blocker ? 'Look at' : 'Hand off'} “${title}”` }),
   });
 }

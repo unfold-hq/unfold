@@ -1,100 +1,15 @@
-import { builderNames, buildersOf } from './agents.js';
-import { escape } from './dom.js';
-import { waitNote } from './elapsed.js';
-import { badge, button, card, iconButton, skeleton } from './ui.js';
-import { capWording } from '../connections.js';
+import { button } from './ui.js';
 import { linkOwnButton, nameOf } from './own-account.js';
 import { administrator, anAdministrator } from './administrators.js';
-
-const repositoryLooks = {
-  ready: { tone: 'success', label: 'Ready' },
-  needs_guide: { tone: 'attention', label: 'Needs a guide' },
-  preparing: { tone: 'accent', label: 'Being prepared' },
-  review: { tone: 'attention', label: 'Waits for review' },
-  stopped: { tone: 'danger', label: 'Stopped' },
-  not_ready: { tone: 'danger', label: 'Not ready' },
-  unread: { tone: 'neutral', label: 'Not checked' },
-  disconnected: { tone: 'danger', label: 'Disconnected' },
-  unknown: { tone: 'neutral', label: 'Unknown' },
-};
-const listLooks = {
-  waiting: { tone: 'neutral', label: 'Not started' },
-  works: { tone: 'success', label: 'Works' },
-  attention: { tone: 'attention', label: 'Needs attention' },
-  stopped: { tone: 'danger', label: 'Stopped' },
-  paused: { tone: 'neutral', label: 'Paused' },
-};
-
-const linkRow = ({ name, look, remove, more = '' }) => `<li class="project-link"><span class="project-link-name">${escape(name)}</span>${badge({ ...look, size: 'sm' })}${remove}${more}</li>`;
-const addLink = (label, href) => button({ label, icon: 'plus', size: 'sm', variant: 'ghost', href });
-
-/** Whether commits on a repository name the page of the session that made them, for whoever may change that; everybody who reads the repository then sees the address of this Unfold. */
-function sessionLinksChoice({ key, name, sessionLinks }, index) {
-  if (typeof sessionLinks !== 'boolean') return '';
-  const id = `project-session-links-${index}`;
-  return `<label class="project-check project-link-choice"><input type="checkbox" id="${id}" name="session-links" value="${escape(key)}" data-name="${escape(name)}"${sessionLinks ? ' checked' : ''} aria-describedby="${id}-hint"><span>Link commits to Unfold</span></label><p class="field-hint project-link-choice" id="${id}-hint">Commits and pull requests of sessions linked to Unfold name their page here. Everyone who can read the repository sees that address.</p>`;
-}
-
-function codeLinks(project, { repositories, lists, manage }, mayEditProject) {
-  const mayEdit = mayEditProject && (manage || !lists.length);
-  const rows = repositories.map((entry, index) => linkRow({ name: entry.name, look: repositoryLooks[entry.state], remove: mayEdit && (index || !lists.length) ? iconButton({ icon: 'x', label: `Take ${entry.name} off this project`, size: 'xs', action: 'project-repository-remove', data: { key: entry.key, name: entry.name } }) : '', more: mayEditProject && manage ? sessionLinksChoice(entry, index) : '' })).join('');
-  return `<h3 class="project-links-title">Code</h3>${rows ? `<ul class="project-links">${rows}</ul>` : '<p class="meta">Any ready repository.</p>'}${mayEdit ? addLink('Add a repository', `#projects/${project.id}/code`) : ''}`;
-}
-
-/** Where a task goes when the project has more repositories: the first one, unless a tag on the task names another. */
-function routeNote([first, ...others]) {
-  if (!others.length) return '';
-  const tags = others.map(entry => `<li><code>repo/${escape(entry.key)}</code> for ${escape(entry.name)}</li>`).join('');
-  return `<p class="meta">A task goes to ${escape(first.name)}. For another repository, give the task its tag before you assign it:</p><ul class="project-link-tags meta">${tags}</ul>`;
-}
-
-/** Whom to assign a task to, for as long as the Lists take tasks. */
-function assignNote(lists) {
-  const members = [...new Set(lists.filter(entry => entry.state === 'works' && entry.member).map(entry => entry.member))];
-  return members.length ? `<p class="meta">Assign a task to ${escape(new Intl.ListFormat('en', { type: 'disjunction' }).format(members))} to start an agent.</p>` : '';
-}
-
-function taskLinks(project, { lists, manage, repositories, team }, mayEdit) {
-  const rows = lists.map(entry => linkRow({ name: entry.name, look: listLooks[entry.state], remove: manage && mayEdit ? iconButton({ icon: 'x', label: `Take ${entry.name} off this project`, size: 'xs', action: 'project-list-remove', data: { list: entry.id, name: entry.name } }) : '' })).join('');
-  const route = lists.length ? routeNote(repositories) : '';
-  const add = manage && mayEdit && repositories.length && team ? addLink('Add a List', `#projects/${project.id}/tasks`) : '';
-  return `<h3 class="project-links-title">Tasks</h3>${rows ? `<ul class="project-links">${rows}</ul>` : '<p class="meta">You start work in Unfold.</p>'}${assignNote(lists)}${route}${add}`;
-}
-
-function listBuilders(lists) {
-  const [first, ...others] = [...new Set(lists.filter(list => list.state !== 'waiting').map(list => buildersOf(list).join()))];
-  return others.length ? 'other agents' : builderNames(first.split(','));
-}
-
-function agentNote(project, lists) {
-  const builders = buildersOf(project);
-  if (!project.team || builders.join() === '') return '';
-  const reached = lists.every(list => list.state === 'waiting' || buildersOf(list).join() === builders.join());
-  const does = builders.length > 1 ? `built by ${builderNames(builders)}, each in a pull request of its own` : `done by ${builderNames(builders)}`;
-  return `<p class="meta">${escape(reached ? `Work here is ${does}` : `Work you start here is ${does}. Tasks from a List go to ${listBuilders(lists)}.`)}</p>`;
-}
-
-function teamLink(project, team, lists) {
-  const cap = team?.spendCap ? `<p class="meta">At most ${escape(capWording(team.spendCap))}</p>` : team?.spendCap === null ? '<p class="meta">No spending limit yet</p>' : '';
-  return `<h3 class="project-links-title">Team</h3><p class="project-link-name">${escape(project.team || 'Chosen at each start')}</p>${cap}${agentNote(project, lists)}`;
-}
 
 const unlinked = own => Boolean(own) && (own.state === 'unlinked' || own.state === 'relink');
 const whoChanges = own => own ? `${anAdministrator()}, or a Maintainer of the code in ${nameOf(own.provider)},` : anAdministrator();
 const nextStepAsks = links => links.repositories.some(entry => entry.state === 'needs_guide') || links.lists.some(list => list.state === 'waiting');
 
-function whoElse(links, mayEdit) {
-  if (links.manage || !mayEdit || !links.lists.length) return '';
-  return `<p class="meta project-links-who">${escape(whoChanges(links.own))} changes this.</p>${unlinked(links.own) && !nextStepAsks(links) ? linkOwnButton(links.own) : ''}`;
-}
+/** Who can change the code and the Lists of a project, and whether the reader can become one of them by linking their own account where nothing else on the page asks for that. */
+export const administratorsChange = links => ({ who: whoChanges(links.own), link: unlinked(links.own) && !nextStepAsks(links) });
 
-/** The card beside a project with its code, its Lists and its Team, each with how it fares and, for whoever may, how to change it; somebody else reads who can. */
-export function linksCard(project, links, mayEdit) {
-  if (!links) return card({ id: 'project-links', title: 'Connected', body: skeleton({ rows: 3 }) });
-  return card({ id: 'project-links', title: 'Connected', body: `${codeLinks(project, links, mayEdit)}${taskLinks(project, links, mayEdit)}${teamLink(project, links.team, links.lists)}${whoElse(links, mayEdit)}` });
-}
-
-const checkAgain = button({ id: 'project-check', label: 'Check again', icon: 'refresh', size: 'sm', action: 'project-check' });
+const checkAgain = button({ id: 'project-check', label: 'Check again', action: 'project-check' });
 const follow = (workItemId, label) => workItemId ? button({ label, variant: 'primary', href: `#work/${workItemId}` }) : checkAgain;
 
 function someoneElse(own, text, mine, theirs) {
@@ -179,15 +94,4 @@ export function unfinishedSteps(data, { mayStart = false } = {}) {
     const step = stepToFinish({ detail, links, mayStart });
     return step ? [{ id: detail.project.id, name: detail.project.name, step: step.title }] : [];
   });
-}
-
-const waits = { guide: 'Unfold hands the guide to an agent.', lists: 'Unfold links the List to the Team.', removing: 'Unfold takes it off the project.' };
-
-/** The Next step card of a project page, or '' while there is nothing to do or nothing read yet. `busy` names the step that runs since `busySince`; with `setupOnly` the first task is no step, for a page that already asks for it. */
-export function nextCard(model, busy, busySince, { setupOnly = false } = {}) {
-  if (!model.links) return '';
-  const step = nextStep(model);
-  if (!step || (setupOnly && step.connected)) return '';
-  const wait = busy ? waitNote(waits[busy], busySince) : '';
-  return `<section class="card project-next" aria-labelledby="project-next-title"><div class="card-body"><p class="project-next-label">Next step</p><h2 class="project-next-title" id="project-next-title" tabindex="-1">${escape(step.title)}</h2><p>${escape(step.text)}</p>${step.actions && !busy ? `<div class="connect-actions">${step.actions}</div>` : ''}${wait}</div></section>`;
 }

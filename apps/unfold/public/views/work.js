@@ -1,6 +1,7 @@
 import { workMarkup } from '../screens/work/detail.js';
 import { ploegReview, awaitsReviewer, canSendBack, reviewFacts } from '../screens/work/review.js';
-import { askDialogMarkup, contextDialogMarkup, contextErrors, cancelDialogMarkup } from '../screens/work/dialogs.js';
+import { askDialogMarkup, contextDialogMarkup, cancelDialogMarkup } from '../screens/work/dialogs.js';
+import { contextErrors } from '../core/context-files.js';
 import { ploegLanes, activePloegLane, mergeOverviews, teamOverview, appendPage, refreshOverview, laneBackLabel } from '../screens/work/lanes.js';
 import { workItemRef } from '../screens/work/records.js';
 import { workRefreshButton } from '../screens/work/list.js';

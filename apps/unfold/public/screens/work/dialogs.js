@@ -1,24 +1,11 @@
 import { escape, safeUrl } from '../../core/dom.js';
 import { trackerName } from '../../core/trackers.js';
 import { icon } from '../../core/icons.js';
-import { plural, decimal } from '../../core/format.js';
+import { plural } from '../../core/format.js';
+import { contextAccept } from '../../core/context-files.js';
 import * as ui from '../../core/ui.js';
 import { heldByTracker } from '../../core/terms.js';
 import { workItemRef, latestShift, prLink, settledByItsTask, shiftMeter } from './records.js';
-
-/** The file types the Add context dialog offers: an archive or one document or image. Ploeg decides what it accepts. */
-export const contextAccept = '.zip,.tar.gz,.tgz,.md,.txt,.json,.yaml,.yml,.pdf,.png,.jpg';
-
-/** The largest file the Add context dialog sends, in bytes; Unfold's server refuses anything larger. */
-const contextLimit = 20 * 1024 * 1024;
-
-/** A byte count as people read it: `512 B`, `1,5 KiB`, `20 MiB`. */
-export function contextSize(bytes) {
-  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return '';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${decimal(bytes / 1024, 1)} KiB`;
-  return `${decimal(bytes / 1024 / 1024, 1)} MiB`;
-}
 
 /** What context reaches: the next Run while a Shift is open, every Run before the first Shift, later Runs otherwise. */
 export function contextReach(detail) {
@@ -43,17 +30,6 @@ export function contextDialogMarkup(detail) {
   const file = `<div class="field"><label class="field-label" for="work-context-file">File</label><input id="work-context-file" name="file" type="file" accept="${escape(contextAccept)}" required aria-describedby="work-context-file-hint"><p class="field-hint" id="work-context-file-hint">${escape('A zip or tar.gz archive, or one file such as Markdown, text, JSON, YAML, PDF or an image. At most 20 MiB.')}</p><p class="field-error" data-error-for="file" hidden></p></div>`;
   const note = `<div class="field"><label class="field-label" for="work-context-note">Note</label><textarea id="work-context-note" name="note" rows="3" maxlength="500" aria-describedby="work-context-note-hint"></textarea><p class="field-hint" id="work-context-note-hint">${escape('Optional. What the agents should take from these files. At most 500 characters.')}</p><p class="field-error" data-error-for="note" hidden></p></div>`;
   return `<form data-form="work-context" data-id="${escape(detail.item.id)}" class="work-context-dialog" novalidate><header class="dialog-header"><h2 id="confirm-title">${escape('Add context')}</h2>${ui.iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body"><p>${escape(`Ploeg stores the file with this Work Item. ${reach.text} The agents read it as evidence, not as instructions.`)}</p>${file}${note}</div><footer class="dialog-footer">${ui.button({ label: 'Cancel', action: 'close-dialog' })}${ui.button({ label: 'Add context', variant: 'primary', type: 'submit' })}</footer></form>`;
-}
-
-/** Checks the Add context form before upload: a non-empty file within {@link contextLimit} and a note of at most 500 characters. */
-export function contextErrors(file, note) {
-  const errors = {};
-  if (!file || typeof file.size !== 'number' || !file.name) errors.file = 'Choose a file.';
-  else if (file.size === 0) errors.file = 'The file is empty.';
-  else if (file.size > contextLimit) errors.file = 'The file is larger than the 20 MiB upload limit.';
-  else if (file.name.length > 200) errors.file = 'The file name is longer than 200 characters.';
-  if (String(note ?? '').trim().length > 500) errors.note = 'Keep the note to at most 500 characters.';
-  return errors;
 }
 
 /**

@@ -1,0 +1,49 @@
+.talk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+}
+
+.talk-main,
+.talk-beside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.talk-main > :empty,
+.talk-beside > :empty {
+  display: none;
+}
+
+.talk-main > [role="log"] {
+  flex: 1;
+}
+
+@media (max-width: 71.99rem) {
+  .talk[data-tab="talk"] > .talk-beside,
+  .talk[data-tab="work"] > .talk-main {
+    display: none;
+  }
+}
+
+@media (min-width: 72rem) {
+  .talk {
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
+    gap: var(--space-12);
+  }
+
+  .talk-tabs {
+    display: none;
+  }
+
+  .talk-main {
+    max-width: var(--page-reading);
+    min-height: calc(100dvh - 14rem);
+  }
+}
+
+.fieldset:not(:has([name="delivery"]:checked)) .project-proof {
+  display: none;
+}

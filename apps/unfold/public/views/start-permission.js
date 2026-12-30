@@ -2,7 +2,8 @@ import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { $, escape, notify } from '../core/dom.js';
 import { callout } from '../core/ui.js';
-import { permissionAgreement, permissionBody, permissionForm, permissionProblems, permissionValues } from '../core/start-permission-view.js';
+import { permissionBody, permissionProblems, permissionValues } from '../core/start-permission-form.js';
+import { permissionAgreement, permissionForm } from '../screens/projects/permissions.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { confirmAction, fieldError } from './dialogs.js';
 

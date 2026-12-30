@@ -4,12 +4,19 @@ import { $, clearTyped, renderHtml, notify, updateHtml } from '../core/dom.js';
 import { button } from '../core/ui.js';
 import { live } from '../core/live.js';
 import { readDeliveryForm } from '../core/project-delivery.js';
-import { projectBody, projectFailure, projectFileError, projectForm, projectList, projectProblems, projectSettings, projectTeams, projectValues } from '../core/projects.js';
-import { nextCard } from '../core/project-links.js';
-import { projectTalk, talkButtons, talkKnows, talkTabs, talkTurns, talkWork } from '../core/project-talk.js';
+import { projectBody, projectFileError, projectProblems, projectValues } from '../core/projects.js';
+import { projectsWaiting } from '../core/counts.js';
+import { projectFailure, projectForm, projectTeams } from '../screens/projects/form.js';
+import { projectList } from '../screens/projects/list.js';
+import { nextMarkup } from '../screens/projects/next.js';
+import { projectSettings } from '../screens/projects/settings.js';
+import { talkKnows, talkWork } from '../screens/projects/beside.js';
+import { projectTalk, talkButtons, talkTabs, talkTurns } from '../screens/projects/talk.js';
 import { titleFrom } from '../core/start-work.js';
 import { linkOwnAccount } from '../core/own-account.js';
-import { updateLanguage, updateSheet } from '../core/project-update.js';
+import { updateLanguage } from '../core/project-update.js';
+import { updateSheet } from '../screens/projects/update.js';
+import { page } from '../components/index.js';
 import { shell } from '../shell.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { canStartWork, startWorkFrom } from './start-work.js';
@@ -30,19 +37,24 @@ const address = (id, rest = '') => `/api/client-projects/${encodeURIComponent(id
 const visible = id => state.view === 'projects' && view.id === id;
 const focus = id => document.getElementById(id)?.focus({ preventScroll: true });
 
+function focusNextStep() {
+  const title = document.getElementById('project-next-title');
+  title?.setAttribute('tabindex', '-1');
+  title?.focus({ preventScroll: true });
+}
+
 function renderList() {
-  const actions = view.tenants?.some(tenant => tenant.mayEdit) ? button({ label: 'New project', icon: 'plus', variant: 'primary', href: '#projects/new' }) : '';
-  renderHtml(shell(`<div class="projects">${projectList(view)}</div>`, { title: 'Projects', subtitle: 'Your code, your tasks and what every agent should know, per project.', actions }));
+  const actions = view.tenants?.some(tenant => tenant.mayEdit) ? button({ label: 'New project', variant: 'primary', href: '#projects/new' }) : '';
+  renderHtml(shell(page(projectList({ ...view, waits: projectsWaiting(state.latestNow) })), { title: 'Projects', subtitle: 'Your code, your tasks and what every agent should know, per project.', actions }));
 }
 
 function renderSettings() {
-  const { project, mayEdit } = view.detail ?? {};
+  const { project } = view.detail ?? {};
   const name = project?.name ?? 'Project', home = `#projects/${view.id}`;
-  const edit = mayEdit ? button({ label: 'Edit', action: 'project-edit' }) : '';
-  renderHtml(shell(projectSettings({ ...view, mayStart: canStartWork() }), { title: 'Project settings', subtitle: project?.name, actions: edit, back: { label: name, href: home }, breadcrumbs: [{ label: 'Projects', href: '#projects' }, { label: name, href: home }, { label: 'Settings' }] }));
+  renderHtml(shell(projectSettings({ ...view, mayStart: canStartWork() }), { title: 'Project settings', subtitle: project?.name, back: { label: name, href: home }, breadcrumbs: [{ label: 'Projects', href: '#projects' }, { label: name, href: home }, { label: 'Settings' }] }));
 }
 
-const talkModel = () => ({ ...view, dictation: state.bootstrap?.dictation, draft: view.messages.get(view.id), next: nextCard({ detail: view.detail, links: view.links, mayStart: canStartWork() }, view.busy, view.busySince, { setupOnly: true }) });
+const talkModel = () => ({ ...view, me: state.bootstrap?.user?.name, dictation: state.bootstrap?.dictation, draft: view.messages.get(view.id), next: nextMarkup({ detail: view.detail, links: view.links, mayStart: canStartWork() }, view.busy, view.busySince, { setupOnly: true }) });
 const talkParts = { 'talk-next': model => model.next, 'talk-tabs': talkTabs, 'talk-turns': talkTurns, 'talk-buttons': talkButtons, 'talk-work': talkWork, 'talk-knows': talkKnows };
 const atTheEnd = () => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 80;
 const toTheEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
@@ -60,7 +72,7 @@ function renderTalk() {
 
 function renderSettled(body) {
   const name = view.detail?.project.name ?? 'Project';
-  renderHtml(shell(body, { title: name, actions: view.detail ? button({ label: 'Settings', icon: 'settings', href: `#projects/${view.id}/settings` }) : '', back: { label: 'Projects', href: '#projects' }, breadcrumbs: [{ label: 'Projects', href: '#projects' }, { label: name }] }));
+  renderHtml(shell(body, { title: name, actions: view.detail ? button({ label: 'Settings', href: `#projects/${view.id}/settings` }) : '', back: { label: 'Projects', href: '#projects' }, breadcrumbs: [{ label: 'Projects', href: '#projects' }, { label: name }] }));
 }
 
 const renderProjects = () => !view.id ? renderList() : view.settings ? renderSettings() : renderTalk();
@@ -130,7 +142,7 @@ function fillIn({ dataset }) {
   startWorkFrom({ title: titleFrom(brief), brief, project: view.id, started: () => refreshDetail().catch(() => undefined) });
 }
 
-function showTab({ dataset }) { view.tab = dataset.tab; renderProjects(); if (view.tab === 'talk') toTheEnd(); else window.scrollTo({ top: 0 }); }
+function showTab({ dataset }) { view.tab = dataset.id; renderProjects(); if (view.tab === 'talk') toTheEnd(); else window.scrollTo({ top: 0 }); }
 
 async function removeNote({ dataset }) {
   const { id } = view;
@@ -259,7 +271,7 @@ async function step(busy, rest, request, done) {
   if (failure || done) notify(failure || done, Boolean(failure));
   if (!visible(id)) return;
   renderProjects();
-  focus('project-next-title');
+  focusNextStep();
 }
 
 const writeGuide = control => step('guide', '/guide', { method: 'POST', body: JSON.stringify({ repository: control.dataset.repository, usd: Number(control.dataset.usd), period: control.dataset.period, guideUsd: Number(control.dataset.guideUsd) }) });
@@ -281,7 +293,7 @@ function removeList({ dataset: { list, name } }) {
 async function checkAgain(control) {
   control.disabled = true;
   await loadDetail(view.id);
-  focus('project-next-title');
+  focusNextStep();
 }
 
 const formModel = () => ({ ...view.editing, teams: view.teams, agents: view.agents, demo: state.bootstrap?.mode === 'demo' });
