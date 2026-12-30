@@ -16,3 +16,15 @@ export function handedStanding(row) {
   return 'running';
 }
 
+const order = Object.freeze({ needs: 0, review: 1, running: 2, waiting: 3, finished: 4 });
+
+/**
+ * What a person handed off in the order an AI client lists it: what needs the person, then pull requests ready for
+ * review, then what runs, what Ploeg has not picked up and what finished, each newest hand-off first.
+ * @param {object[]} rows
+ * @returns {object[]}
+ */
+export function orderHanded(rows) {
+  return [...(Array.isArray(rows) ? rows : [])].sort((a, b) => order[handedStanding(a)] - order[handedStanding(b)] || String(b.at).localeCompare(String(a.at)));
+}
+
