@@ -4165,6 +4165,7 @@ paths:
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
       requestBody:
         required: true
         content:
