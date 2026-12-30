@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import { setTrackers, taskChip, taskIdText, trackerName, trackerOr, openTaskLabel } from '../public/core/trackers.js';
 import { errorCodeNote } from '../public/core/ui.js';
 import { workItemRef } from '../public/screens/work/records.js';
-import { handedNotice, priorityOf, sheetMarkup, startBody } from '../public/screens/now/start.js';
+import { handedNotice, sheetMarkup } from '../public/screens/now/hand-off.js';
+import { priorityOf } from '../public/core/start-queue.js';
+import { startBody } from '../public/screens/now/up-next.js';
 import { taskIdText as serverTaskIdText, trackerDisplay } from '../src/tracker-display.ts';
 
 const registry = trackerDisplay();

@@ -29,7 +29,7 @@ import { linkedChangedEvent } from './linked-sessions.js';
 import { answerDialogMarkup, answerField, noteDialogMarkup, resumeDialogMarkup } from '../blackboard-view.js';
 import { answerLimit, answerNote, answeredNotResumed, optionAnswer, resumeOffer, waitingQuestion, waitingQuestions, writeError, noteLimit } from '../core/blackboard.js';
 import { detailReason, retryable } from '../core/reasons.js';
-import { retryMarkup, retryNotice, sendBackMarkup, sendBackNotice } from '../screens/now/start.js';
+import { retryMarkup, retryNotice, sendBackMarkup, sendBackNotice } from '../screens/now/again.js';
 import { attachSession, sessionParts } from './session.js';
 import { startWorkButton, startWorkFrom } from './start-work.js';
 import { ownWorkChanged, ownWorkProgress } from './own-work.js';

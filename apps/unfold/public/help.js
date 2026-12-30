@@ -9,7 +9,7 @@ import { sortOut } from './core/snoozes.js';
 import { trackerOr } from './core/tracker-registry.js';
 import { taskStandings } from './handoff.js';
 import { refusalSentence, refusedTasks } from './screens/now/refused.js';
-import { firstTaskWhy, firstTasks, startQueue } from './screens/now/start.js';
+import { firstTaskWhy, firstTasks, startQueue } from './core/start-queue.js';
 import { anAdministrator } from './core/administrators.js';
 
 const shownRows = 3;
