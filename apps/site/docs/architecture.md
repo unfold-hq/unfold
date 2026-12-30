@@ -77,12 +77,12 @@ The [October 2026 design record](design/redesign-2026-10.md) preserves the resea
 
 `/articles` lists the articles and `/articles/<name>` shows one, in both locales at the same path. An article is a Markdown file per locale in `src/content/articles/<locale>/<name>.md`; the file name is the address. `src/content.config.ts` checks the front matter:
 
-| Field         | Holds                                                               |
-| ------------- | ------------------------------------------------------------------- |
-| `title`       | The heading, the page title and the headline in search results      |
-| `description` | One sentence for the list and the search result, 200 characters max |
-| `published`   | The day it was written, as `YYYY-MM-DD`                             |
-| `updated`     | Optional: the day its facts were last checked and changed           |
+| Field         | Holds                                                                               |
+| ------------- | ----------------------------------------------------------------------------------- |
+| `title`       | The heading, the page title and the headline in search results                      |
+| `description` | One sentence for the list and the search result, 200 characters max                 |
+| `published`   | The day it was written or, for our own work, the day that was done, as `YYYY-MM-DD` |
+| `updated`     | Optional: the day its facts were last checked and changed                           |
 
 To add one, write both files, add both addresses to `lighthouserc.json` and run `mise exec -- corepack pnpm test`. `src/content/articles.test.ts` fails when a translation is missing, when the two differ in dates, links or commands, or when the accessibility scan doesn't cover the new page. `ArticlePage.astro` sets the page's JSON-LD to an `Article` and ends with the sign-up form. An article goes live with the next stable site release, like any other page.
 
