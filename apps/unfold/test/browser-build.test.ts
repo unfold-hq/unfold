@@ -10,7 +10,7 @@ import { build } from 'vite';
 import { application } from './api-support.ts';
 import { testTimeout } from './timeframes.ts';
 
-const firstPageScriptBudget = 520_000;
+const firstPageScriptBudget = 180_000;
 const firstPageStyleBudget = 32_000;
 const root = fileURLToPath(new URL('../', import.meta.url));
 
@@ -42,7 +42,8 @@ test('the image serves the browser app as a few files that browsers keep', { tim
     assert.equal(page.status, 200);
     assert.equal(page.headers['cache-control'], 'no-cache');
     assert.equal((await get(server.url, '/', { 'if-none-match': page.headers.etag! })).status, 304);
-    assert.match(scripts[0], /^assets\/theme-/, 'the theme is set before the first paint');
+    assert.match(scripts[0], /^assets\/ask-early-/, 'the first answers are asked for while the app still arrives');
+    assert.match(scripts[1], /^assets\/theme-/, 'the theme is set before the first paint');
     assert.equal(styles.length, 1);
     assert.match(html, /<link rel="manifest" href="site\.webmanifest"/, 'the manifest keeps its address, because its icons and start page are relative to it');
   });

@@ -16,28 +16,49 @@ function changed() { for (const listener of listeners) { try { listener(); } cat
 /** Calls `listener` whenever the unread state of What's new changes. */
 export function onWhatsNew(listener) { listeners.add(listener); return () => listeners.delete(listener); }
 
-/** How many releases with notes this person has not read on this browser. */
-export function unreadReleases() { return unseenReleases(changelog, prefs.get('seenVersion')).length; }
+const running = () => state.bootstrap?.version;
+const seen = () => prefs.get('seenVersion');
+
+/** How many releases with notes this person has not read on this browser, as counted when this version first ran here. */
+export function unreadReleases() {
+  const [version, count] = (prefs.get('unreadNotes') ?? '').split(' ');
+  return version === running() && seen() !== version ? Number(count) || 0 : 0;
+}
 
 function markSeen() {
-  if (!changelog?.version) return;
-  prefs.set('seenVersion', changelog.version);
+  if (!running()) return;
+  prefs.set('seenVersion', running());
   changed();
 }
 
-function openWhatsNew() {
+async function loadChangelog() {
+  if (changelog?.version !== running()) changelog = await api('/api/changelog');
+  return changelog;
+}
+
+async function openWhatsNew() {
   const dialog = document.getElementById('whats-new');
-  if (!dialog || dialog.open || !changelog) return;
-  dialog.innerHTML = whatsNewMarkup(changelog, prefs.get('seenVersion'));
+  if (!dialog || dialog.open) return;
+  const notes = await loadChangelog();
+  if (dialog.open) return;
+  dialog.innerHTML = whatsNewMarkup(notes, seen());
   dialog.addEventListener('close', markSeen, { once: true });
   dialog.showModal();
 }
 
-async function loadChangelog() {
-  try { changelog = await api('/api/changelog'); } catch { changelog = null; return; }
-  if (!prefs.get('seenVersion')) { markSeen(); return; }
+/** Reads the release notes, a quarter of a megabyte, only the first time this browser meets the running version; the count of unread releases is kept. */
+async function lookForNews() {
+  if (!seen()) { markSeen(); return; }
+  if (seen() === running() || unreadReleases()) return;
+  try { await loadChangelog(); } catch { return; }
+  const unread = unseenReleases(changelog, seen()).length;
+  if (!unread) { markSeen(); return; }
+  if (opensByItself(changelog, seen())) {
+    if (!document.querySelector('dialog[open]')) await openWhatsNew();
+    return;
+  }
+  prefs.set('unreadNotes', `${running()} ${unread}`);
   changed();
-  if (opensByItself(changelog, prefs.get('seenVersion')) && !document.querySelector('dialog[open]')) openWhatsNew();
 }
 
 function showUpdate(version) {
@@ -61,9 +82,9 @@ async function checkForUpdate() {
   showUpdate(deployed);
 }
 
-/** Loads the release notes after sign-in and starts watching for a newer deploy than the one this page runs. */
+/** Looks for unread release notes after sign-in and starts watching for a newer deploy than the one this page runs. */
 export function startWhatsNew() {
-  void loadChangelog();
+  void lookForNews();
   if (watching) return;
   watching = true;
   setInterval(() => { void checkForUpdate(); }, updateCheckMs);

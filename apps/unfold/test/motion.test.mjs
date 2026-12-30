@@ -63,8 +63,6 @@ test('the loading screen keeps flying until the application replaces it, and the
   assert.match(app, /popOnHover\(document, '\.app-brand, \.brand-panel'/);
 });
 
-test('landing a loop that reduced motion never started settles at once', async () => {
-  const loop = loopMark(null, null);
-  await loop.land();
-  await loop.stop();
+test('stopping a loop that reduced motion never started settles at once', async () => {
+  await loopMark(null, null).stop();
 });

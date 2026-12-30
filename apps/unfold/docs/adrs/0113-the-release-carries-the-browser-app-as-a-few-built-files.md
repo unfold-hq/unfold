@@ -36,12 +36,15 @@ How does the app reach the browser quickly, without giving up a checkout that st
 * Keep the source files and name them in the page beforehand with `modulepreload`
 * Bundle in the server when it starts
 * A build script of our own around a bundler
+* Within the build: a file for each part of the app instead of two
 
 ## Decision Outcome
 
 Chosen option: **build with Vite for the release**, because it takes away both the number of files and the asking again, and because it is a tool people already know, set up in one file.
 
 * **The build.** `npm run browser:build` reads `public/index.html` and writes `dist/`: the entry page, one script, one stylesheet, and separate files for what is loaded only on demand, such as three.js. Every file but the entry page has the hash of its content in its name. [`vite.config.mjs`](../../vite.config.mjs) also writes a Brotli and a gzip copy of each.
+* **The first page takes only its own script.** `public/views/start.js` lists the views it needs. All the others are one second file, fetched behind the first page or as soon as somebody goes there. Two files, not one for each page, because the whole second file is there within a second after the first page, and because a tab that has everything keeps working when the installation is upgraded under it.
+* **The first answers are asked for at once.** A script of a few lines in the entry page asks for what every page starts with, while the app itself is still on its way.
 * **Nothing is rewritten for older browsers.** The build leaves out what is not used and shortens, and that is all. Vite's own default rewrote `light-dark()` in the styles, which turned the sidebar's text dark on dark.
 * **Serving.** `UNFOLD_BROWSER_DIR` names the folder with the build, and the release image sets it. The entry page is asked again on every visit. Everything under `/assets/` is kept by the browser for a year without asking, because a changed file has another name.
 * **A checkout serves the source**, as before. Vite is a development dependency and stays out of the image.
@@ -49,7 +52,7 @@ Chosen option: **build with Vite for the release**, because it takes away both t
 
 ### Consequences
 
-* Good, because the first page takes 19 requests instead of 654, of which 15 are for data. Measured as above, Now showed its rows after 0.6 s on a first visit over HTTP/1.1 and over HTTP/2, and after 0.5 s on the next.
+* Good, because the first page takes 19 requests instead of 654, of which 15 are for data. Measured as above, Now showed its rows after 0.6 s on a first visit over HTTP/1.1 and over HTTP/2, and after 0.5 s on the next. With only its own script (171 kB instead of 510 kB) and the answers asked for at once this became 0.3 to 0.4 s and 0.2 to 0.3 s.
 * Good, because the server no longer answers 650 requests for each visit, nor compresses files while somebody waits.
 * Bad, because there are two ways to serve the app. The unit tests read the source and the browser flows read the build, so a difference between them shows in the flows only.
 * Bad, because an error in a browser console names a place in the built file. Someone who needs the source reads it by starting the same version from a checkout.
@@ -71,6 +74,11 @@ Chosen option: **build with Vite for the release**, because it takes away both t
 
 * Good, because there is one way to serve the app.
 * Bad, because the bundler, a native binary of tens of megabytes, would then run in production, and every start would wait for it.
+
+### A file for each part of the app
+
+* Good, because a page would fetch only what it shows.
+* Bad, because every part would have to be named twice, and because opening one after another would wait each time. Measured with the bundler, the first page was not smaller than it is with two files.
 
 ### A build script of our own
 

@@ -15,7 +15,6 @@ export async function run({ page, app, assert, screenshot }) {
   await page.getByRole('heading', { level: 1, name: 'Now', exact: true }).waitFor();
   assert.equal(new URL(page.url()).hash, '#now', 'Unfold does not open on the Now page');
   await rows.first().waitFor();
-  await page.locator('.boot-curtain').waitFor({ state: 'detached' });
   assert.equal(await page.getByText('Demo', { exact: true }).filter({ visible: true }).count(), 1, 'the page says once that it is a demo');
   assert.doesNotMatch(await main.innerText(), /\$\d/, 'the demo names a spend');
 

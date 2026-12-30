@@ -6,7 +6,7 @@ let unauthorizedHandler = () => {};
 export function onUnauthorized(handler) { unauthorizedHandler = handler; }
 
 /** Runs the registered 401 handler. */
-export function unauthorized() { unauthorizedHandler(); }
+export function unauthorized() { forgetEarlyAnswers(); unauthorizedHandler(); }
 
 /** What a failed answer without an Unfold error body means: a proxy answered in Unfold's place, or Unfold gave no reason. */
 function unexplained(status) {
@@ -20,6 +20,17 @@ export function uploadRefusal(status, body, fallback) {
   return body.error?.message || (status === 413 || (status >= 502 && status <= 504) ? unexplained(status) : fallback);
 }
 
+/** Takes the answer to a read that ask-early.js asked for before this app had loaded; each answer is used once. */
+function askedEarly(path, options) {
+  if (options.method) return undefined;
+  const answer = globalThis.askedEarly?.get(path);
+  globalThis.askedEarly?.delete(path);
+  return answer;
+}
+
+/** Drops the early answers nobody took, so no later read gets what the server said while the page was loading. */
+export function forgetEarlyAnswers() { globalThis.askedEarly?.clear(); }
+
 /**
  * Calls the Unfold JSON API with the same-origin request marker. A 401 outside login runs the registered handler.
  * Rejects with an Error that carries the server's `status` and `code`, also when a gateway answered with a body that is not JSON
@@ -29,7 +40,7 @@ export async function api(path, options = {}) {
   activity();
   const started = performance.now();
   let response;
-  try { response = await fetch(path, { ...options, headers: { 'Content-Type': 'application/json', 'X-Unfold-Request': '1', ...options.headers }, credentials: 'same-origin' }); }
+  try { response = await (askedEarly(path, options) ?? fetch(path, { ...options, headers: { 'Content-Type': 'application/json', 'X-Unfold-Request': '1', ...options.headers }, credentials: 'same-origin' })); }
   catch (error) {
     rememberRequest({ method: options.method, url: path, durationMs: performance.now() - started });
     if (error?.name === 'AbortError') throw error;

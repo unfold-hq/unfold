@@ -4,7 +4,7 @@ import { hasOtherWork, nowPage } from '../screens/now/page.js';
 import { firstRows } from '../screens/now/rows.js';
 import { openSections } from '../core/folds.js';
 import { cancelDialogMarkup } from '../screens/work/dialogs.js';
-import { cancelSummary } from '../screens/work/standing.js';
+import { cancelSummary } from '../screens/work/cancelled.js';
 import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { $, renderHtml, announce, notify } from '../core/dom.js';
@@ -30,7 +30,7 @@ import { readStartTasks, startSources } from '../core/start-tasks.js';
 import { firstWork, nothingYet, readFirstStep } from '../core/first-steps.js';
 import { beginningMarkup, handsOver } from '../screens/now/beginning.js';
 import { acceptedPreferences, offerMoment, offerWords, phoneSized, pushOffer, pushOfferMarkup } from '../core/push-offer.js';
-import { pushSupported, savedNotices, subscribeBrowser } from './notifications.js';
+import { noticesPath, ownNotices, pushSupported, subscribeBrowser } from '../core/own-notices.js';
 import { canStartWork, preparedStartsChanged, startWorkButton } from './start-work.js';
 import { guideContext } from './walk.js';
 import { onPloegReload } from './ploeg-common.js';
@@ -61,18 +61,17 @@ async function readBeginning(data) {
 
 const offer = { data: null, busy: false };
 onForget(() => Object.assign(offer, { data: null, busy: false }));
-const notificationsPath = '/api/me/notifications';
 
 const agentsWork = data => Boolean(splitRunning(data).working.length || waitingToRun(data)?.length);
 const momentNow = () => offerMoment({ phone: phoneSized(), working: Boolean(view.data) && agentsWork(view.data), waiting: Boolean(view.data?.waiting?.length) });
 
 function offerKind() {
-  return pushOffer({ due: Boolean(momentNow()), answered: prefs.get('pushOffer') !== null, data: savedNotices() ?? offer.data, pushReady: pushSupported(), permission: globalThis.Notification?.permission });
+  return pushOffer({ due: Boolean(momentNow()), answered: prefs.get('pushOffer') !== null, data: ownNotices.data ?? offer.data, pushReady: pushSupported(), permission: globalThis.Notification?.permission });
 }
 
 async function loadOffer() {
   if (state.bootstrap?.mode === 'demo' || !momentNow() || prefs.get('pushOffer') !== null || offer.data) return;
-  try { offer.data = await api(notificationsPath); } catch { offer.data = null; return; }
+  try { offer.data = await api(noticesPath); } catch { offer.data = null; return; }
   if (state.view === 'now' && offerKind()) renderNow();
 }
 
@@ -91,9 +90,9 @@ async function acceptOffer() {
   try {
     const subscribed = await subscribeBrowser(push.publicKey);
     if (!subscribed) { answerOffer('declined'); notify(words.refused, true); return; }
-    offer.data = await api(notificationsPath, { method: 'PUT', body: JSON.stringify(acceptedPreferences(subscribed.preferences, subscribed.triggers)) });
+    offer.data = await api(noticesPath, { method: 'PUT', body: JSON.stringify(acceptedPreferences(subscribed.preferences, subscribed.triggers)) });
     answerOffer('accepted');
-    await api(`${notificationsPath}/test`, { method: 'POST', body: '{}' });
+    await api(`${noticesPath}/test`, { method: 'POST', body: '{}' });
     notify(words.accepted);
   } catch (error) { notify(error.message, true); }
   finally { offer.busy = false; if (state.view === 'now') renderNow(); }
