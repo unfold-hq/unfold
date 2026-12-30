@@ -6,6 +6,7 @@ import { focusOn } from '../core/focus.js';
 import { date } from '../core/format.js';
 import { button, callout, card, cluster, copyLine, disclosure, emptyState, field, form, guidedSteps, note, row, rows, skeleton, stack, timeAgo } from '../components/index.js';
 import { confirmAction } from './dialogs.js';
+import { failureOf } from '../core/failure.js';
 import { notReadYet, renderSettings } from './settings-page.js';
 
 const fresh = () => ({ providers: null, error: '', provider: '', steps: [], picked: '', check: null, checking: false, checkError: '', repository: '', name: '', sources: null, connections: null, manageTenants: [], tenant: '', tests: {}, replacing: false, connectionBusy: false, connectionError: '', connectionTest: null, saving: false, saveError: '', saved: null });
@@ -357,7 +358,7 @@ async function load() {
     const [setup] = await Promise.all([api('/api/task-setup'), refreshLists()]);
     view.providers = setup.providers;
     if (!current()) view.provider = view.providers[0]?.provider || '';
-  } catch (error) { view.error = error.message; }
+  } catch (error) { view.error = failureOf(error); }
   render();
   if (current()?.linked && !view.steps.length) await loadStep(0, undefined);
 }
