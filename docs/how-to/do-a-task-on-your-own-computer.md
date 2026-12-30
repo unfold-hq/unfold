@@ -21,7 +21,7 @@ You need:
 
 ## Choose it
 
-In **Start work**, tick **Run Builder on my own computer** under the agents. The box is there when the step that changes code and its harness may run there, and when one harness builds the task. The other steps stay on the cluster.
+In **Start work**, tick **Run Build on my own computer** under the agents. The box is there when the step that changes code and its harness may run there, and when one harness builds the task. The other steps stay on the cluster.
 
 The step then waits for you. The page of the task says so, and it stands among the work that needs you.
 
