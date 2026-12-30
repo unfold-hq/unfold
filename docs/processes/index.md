@@ -2,8 +2,8 @@
 type: explanation
 audience: [owner, operator, developer, product-owner, contributor, agent]
 owner: unfold
-last_verified: 2026-12-24
-verified_by: "Built the map with mise run process-map, opened its pages at desktop and phone width in light and dark mode, and ran mise run process-map-check: 20 processes, 308 steps and 787 ways in"
+last_verified: 2026-12-30
+verified_by: "Built the map with mise run process-map against Ploeg 0.2.0-rc.296, opened the overview and the new process at desktop width, and ran mise run process-map-check: 22 processes, 352 steps and 945 ways in. Read the steps of six processes again: start, build, review, decide, steer and parallel work"
 ---
 
 # How Unfold works, step by step

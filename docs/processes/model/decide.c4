@@ -5,7 +5,7 @@ model {
       begins 'A pull request is ready for a person'
       ends 'The change is merged and the ticket is done, or the work goes back with a reason'
       flow 'in sequence'
-      checked '2026-12-24'
+      checked '2026-12-30'
       guide ['unfold:docs/how-to/review-an-agent-pr.md', 'unfold:docs/concepts/users-and-journeys.md', 'unfold:docs/concepts/journeys.md']
     }
 
@@ -78,7 +78,7 @@ model {
       }
 
       ci-red = step 'Take it back when checks turn red' {
-        description 'The Work Item needs a person then. Ploeg does not start a new attempt by itself.'
+        description 'A Team can let its agents repair it, a set number of times. Without that, or when it did not help, the Work Item needs a person.'
         metadata {
           certainty 'observed'
           source 'ploeg:pkg/shiftengine/review.go#gateOnForgeCI'
