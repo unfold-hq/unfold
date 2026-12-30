@@ -45,7 +45,7 @@ export const keepingSchema = (entries: string[], questions: string[]) => shape({
 /** The parts of Stories that hold too much, by the id of the Story. */
 export const splittingSchema = (stories: string[], points: string[]) => shape({ stories: listOf(shape({ id: oneOf(stories), parts: listOf(shape({ title: text, kind: oneOf(storyKinds), worth: oneOf(storyWorths), covers: idsOf(points) })) })) });
 /** Where the points go that no Story delivers yet: an existing Story by its id, or a new one with an empty id. */
-export const placingSchema = (points: string[], epics: string[]) => shape({ points: listOf(shape({ point: oneOf(points), story: text, epic: oneOf([...epics, 'new']), epicTitle: text, epicOutcome: text, title: text, kind: oneOf(storyKinds), worth: oneOf(storyWorths) })) });
+export const placingSchema = (points: string[], epics: string[], questions: string[]) => shape({ points: listOf(shape({ point: oneOf(points), leftOutBy: oneOf([...questions, 'none']), story: text, epic: oneOf([...epics, 'new']), epicTitle: text, epicOutcome: text, title: text, kind: oneOf(storyKinds), worth: oneOf(storyWorths) })) });
 const sentences = { en: 'As a <role> I want <want>, so that <soThat>', nl: 'Als <role> wil ik <want>, zodat <soThat>', de: 'Als <role> möchte ich <want>, damit <soThat>', fr: 'En tant que <role>, je veux <want>, afin que <soThat>', es: 'Como <role> quiero <want>, para que <soThat>' };
 const sentenceOf = (language: string) => sentences[language as keyof typeof sentences] ?? sentences.en;
 const inFront = (sentence: string) => sentence.split(/<\w+>/).slice(0, 3).map(words => words.normalize('NFD').replace(/[^a-z ]/gi, '').trim().replace(/ +/g, '_'));
@@ -283,6 +283,7 @@ ${kindsLine}
 export const placingPrompt = (language: string) => `You are the most experienced product owner of a software agency. The work behind a prototype is divided into Stories, and some points are in none of them. Without a place they are forgotten.
 ${ground(language)}
 - Answer once for every point in the list, with its id in point.
+- leftOutBy: none, unless a question decides that this point is not in the first version. When its answer, or what we assume for now, leaves the point out, name that question here by its id, and give the point a Story of its own, so that people see what stays out. Points of the same work that stays out get the same title.
 - story: the id of the Story that will deliver the point, only when that Story is about the same subject and the point fits there without making it more than two days of work. Otherwise leave it empty: then it becomes a Story of its own.
 - epic: the Epic whose result it is part of. When none of them is about it, new, with its title and outcome in epicTitle and epicOutcome; use the same epicTitle for points that belong together. Never put work under an Epic about something else.
 - title: for a Story of its own, the part, a colon, and what changes; for an existing Story, its title.
