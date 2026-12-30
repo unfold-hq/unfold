@@ -1,0 +1,278 @@
+{
+  "metadata": {
+    "labels": {
+      "app.kubernetes.io/name": "ploeg-worker",
+      "ploeg.webgrip.dev/role": "builder",
+      "ploeg.webgrip.dev/team": "silver"
+    }
+  },
+  "spec": {
+    "automountServiceAccountToken": false,
+    "containers": [
+      {
+        "command": [
+          "/usr/local/bin/ploeg-worker"
+        ],
+        "env": [
+          {
+            "name": "PLOEG_API_URL",
+            "value": "http://ploeg-credential-gateway.ploeg-workers.svc:8080"
+          },
+          {
+            "name": "PLOEG_CREDENTIAL_GATEWAY",
+            "value": "on"
+          },
+          {
+            "name": "PLOEG_CREDENTIAL_GATEWAY_FORGE_URL",
+            "value": "http://ploeg-credential-gateway.ploeg-workers.svc:8081"
+          },
+          {
+            "name": "PLOEG_CREDENTIAL_GATEWAY_MCP_URL",
+            "value": "http://ploeg-credential-gateway.ploeg-workers.svc:8083"
+          },
+          {
+            "name": "PLOEG_TEAM",
+            "value": "silver"
+          },
+          {
+            "name": "PLOEG_ROLE",
+            "value": "builder"
+          },
+          {
+            "name": "PLOEG_HARNESS",
+            "value": "openhands"
+          },
+          {
+            "name": "PLOEG_HARNESS_TIMEOUT",
+            "value": "100m"
+          },
+          {
+            "name": "PLOEG_HARNESS_IDLE_TIMEOUT",
+            "value": "15m"
+          },
+          {
+            "name": "LLM_MODEL",
+            "value": "litellm_proxy/deepseek-chat"
+          },
+          {
+            "name": "LITELLM_KEY_BUDGET",
+            "value": "3.00"
+          },
+          {
+            "name": "LITELLM_KEY_DURATION",
+            "value": "4h"
+          },
+          {
+            "name": "LLM_BASE_URL",
+            "value": "http://ploeg-credential-gateway.ploeg-workers.svc:8082/v1"
+          },
+          {
+            "name": "PLOEG_LLM_CREDENTIAL_MODE",
+            "value": "managed"
+          },
+          {
+            "name": "PLOEG_TARGET_FORGE",
+            "value": "forgejo"
+          },
+          {
+            "name": "PLOEG_FORGE_TOKEN_ACCESS",
+            "value": "read-write"
+          },
+          {
+            "name": "NODE_NAME",
+            "valueFrom": {
+              "fieldRef": {
+                "fieldPath": "spec.nodeName"
+              }
+            }
+          },
+          {
+            "name": "POD_UID",
+            "valueFrom": {
+              "fieldRef": {
+                "fieldPath": "metadata.uid"
+              }
+            }
+          },
+          {
+            "name": "WORK_DIR",
+            "value": "/mnt/ci-shared"
+          },
+          {
+            "name": "PLOEG_HARNESS_LAUNCHER",
+            "value": "/run/ploeg/launcher/launcher.json"
+          },
+          {
+            "name": "GOMEMLIMIT",
+            "value": "460MiB"
+          }
+        ],
+        "image": "ghcr.io/ploeg-hq/ploeg-worker:0.2.0-rc.298@sha256:cc5bedc5be0fe1c8546671c1ccbf76c62646c87e3bf52908de7c317852848e14",
+        "name": "worker",
+        "resources": {
+          "limits": {
+            "cpu": "250m",
+            "memory": "512Mi"
+          },
+          "requests": {
+            "cpu": "250m",
+            "memory": "512Mi"
+          }
+        },
+        "securityContext": {
+          "allowPrivilegeEscalation": false,
+          "capabilities": {
+            "drop": [
+              "ALL"
+            ]
+          },
+          "readOnlyRootFilesystem": true,
+          "runAsGroup": 1000,
+          "runAsNonRoot": true,
+          "runAsUser": 1000,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "volumeMounts": [
+          {
+            "mountPath": "/mnt/ci-shared",
+            "name": "ci-shared"
+          },
+          {
+            "mountPath": "/run/ploeg/launcher",
+            "name": "harness-launcher"
+          },
+          {
+            "mountPath": "/tmp",
+            "name": "worker-tmp"
+          }
+        ]
+      }
+    ],
+    "initContainers": [
+      {
+        "command": [
+          "/usr/local/bin/ploeg-worker",
+          "install",
+          "/mnt/bin/ploeg-worker"
+        ],
+        "image": "ghcr.io/ploeg-hq/ploeg-worker:0.2.0-rc.298@sha256:cc5bedc5be0fe1c8546671c1ccbf76c62646c87e3bf52908de7c317852848e14",
+        "name": "worker-bin",
+        "resources": {
+          "limits": {
+            "cpu": "50m",
+            "memory": "64Mi"
+          },
+          "requests": {
+            "cpu": "50m",
+            "memory": "64Mi"
+          }
+        },
+        "securityContext": {
+          "allowPrivilegeEscalation": false,
+          "capabilities": {
+            "drop": [
+              "ALL"
+            ]
+          },
+          "runAsNonRoot": true,
+          "runAsUser": 65532,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "volumeMounts": [
+          {
+            "mountPath": "/mnt/bin",
+            "name": "worker-bin"
+          }
+        ]
+      },
+      {
+        "command": [
+          "/mnt/bin/ploeg-worker",
+          "harness-serve",
+          "/run/ploeg/launcher/launcher.json"
+        ],
+        "image": "registry.example/agent-runner:1.3.0@sha256:db06af1d9c0969ed594a21ee2b3369a79d6e91abb36b94d29223918581963027",
+        "name": "harness",
+        "resources": {
+          "limits": {
+            "cpu": "1",
+            "memory": "1Gi"
+          },
+          "requests": {
+            "cpu": "1",
+            "memory": "1Gi"
+          }
+        },
+        "restartPolicy": "Always",
+        "securityContext": {
+          "allowPrivilegeEscalation": false,
+          "capabilities": {
+            "drop": [
+              "ALL"
+            ]
+          },
+          "runAsGroup": 1000,
+          "runAsNonRoot": true,
+          "runAsUser": 1000,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "volumeMounts": [
+          {
+            "mountPath": "/mnt/bin",
+            "name": "worker-bin",
+            "readOnly": true
+          },
+          {
+            "mountPath": "/run/ploeg/launcher",
+            "name": "harness-launcher",
+            "readOnly": true
+          },
+          {
+            "mountPath": "/mnt/ci-shared",
+            "name": "ci-shared"
+          }
+        ]
+      }
+    ],
+    "restartPolicy": "Never",
+    "securityContext": {
+      "fsGroup": 1000,
+      "seccompProfile": {
+        "type": "RuntimeDefault"
+      }
+    },
+    "serviceAccountName": "ploeg-worker",
+    "terminationGracePeriodSeconds": 90,
+    "volumes": [
+      {
+        "emptyDir": {},
+        "name": "worker-bin"
+      },
+      {
+        "emptyDir": {
+          "medium": "Memory",
+          "sizeLimit": "1Mi"
+        },
+        "name": "harness-launcher"
+      },
+      {
+        "emptyDir": {
+          "sizeLimit": "1Gi"
+        },
+        "name": "worker-tmp"
+      },
+      {
+        "emptyDir": {
+          "sizeLimit": "8Gi"
+        },
+        "name": "ci-shared"
+      }
+    ]
+  }
+}
