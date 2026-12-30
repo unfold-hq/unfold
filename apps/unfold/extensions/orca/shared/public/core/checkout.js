@@ -49,6 +49,15 @@ export function checkoutTarget(detail, card) {
   return { branch, owner: text(target.owner), repo: text(target.repo), baseBranch: text(target.baseBranch) };
 }
 
+/**
+ * The shell command that puts a clone on the `branch` a person works on themselves. The branch starts from `base` while
+ * nobody pushed it. Everything is fetched first, because an agent may have pushed it since the clone last looked.
+ */
+export function ownBranchCommand(branch, base) {
+  const name = shellQuote(branch);
+  return `git fetch origin && { git switch ${name} 2>/dev/null || git switch --no-track -c ${name} ${shellQuote(`origin/${base}`)}; }`;
+}
+
 /** The folder name of a worktree for `branch` beside a clone named `clone`: `shop` and `agent/vik-50` give `shop-agent-vik-50`. `''` when either is unusable. */
 export function worktreeFolder(clone, branch) {
   const base = text(clone);
