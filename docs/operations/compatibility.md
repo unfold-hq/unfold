@@ -2,13 +2,13 @@
 type: reference
 audience: [operator, integrator, contributor]
 owner: unfold
-last_verified: 2026-12-24
-verified_by: "Read scripts/compatibility.py and apps/unfold/src/config-schema.ts; ran the check against unfold-v0.4.0-rc.214 and ten older candidates; ran test_release_compatibility.py. No stable release exists yet, so no deprecation has run its course."
+last_verified: 2026-12-30
+verified_by: "Read scripts/compatibility.py and apps/unfold/src/config-schema.ts; ran the check against unfold-v0.4.0-rc.214 and ten older candidates; ran test_release_compatibility.py. No stable release exists yet, so no deprecation has run its course. The part about Ploeg was checked on 2026-12-30 by running scripts/ploeg-range.mjs --published."
 ---
 
 # Compatibility
 
-What keeps working when you upgrade Unfold, and how something you use may disappear. The rule is Ploeg's ([Ploeg's policy](../../apps/ploeg/docs/ops/compatibility.md)); the decision for Unfold is [ADR-0067](../adr/adr-0067-unfold-warns-in-a-stable-release-before-something-people-build-on-disappears.md).
+What keeps working when you upgrade Unfold, how something you use may disappear, and which Ploegs Unfold works with. The rule is Ploeg's ([Ploeg's policy](../../apps/ploeg/docs/ops/compatibility.md)); the decision for Unfold is [ADR-0067](../adr/adr-0067-unfold-warns-in-a-stable-release-before-something-people-build-on-disappears.md).
 
 ## The promise
 
@@ -44,6 +44,33 @@ Two more promises have no automatic check:
 A field added to an answer, a new event type and a new value in a list are not breaks: ignore what you do not know.
 
 **Not covered:** log lines other than the names above, metric names, the HTML and CSS of any page, feature flags, the TypeScript modules, the database tables themselves, and everything a schema or page calls proposed. What the bundled Ploeg offers follows [Ploeg's own policy](../../apps/ploeg/docs/ops/compatibility.md).
+
+## Which Ploegs Unfold works with
+
+Upgrade Unfold and Ploeg in any order, each when it suits you ([ADR-0074](../adr/adr-0074-unfold-and-ploeg-release-on-their-own-and-one-unfold-connects-to-any-number-of-ploegs.md)).
+
+| The Ploeg you connect | What happens |
+| --- | --- |
+| Older than 0.2.0-rc.134 (19 November 2026) | Not tested. Unfold still tries, as long as Ploeg serves the same contract version. |
+| From 0.2.0-rc.134 up to the one in Unfold's chart | Works. What that Ploeg cannot do yet is refused before anything is sent, and the message names the release that adds it. |
+| Newer than the one in Unfold's chart | Works. Every night a check runs against Ploeg's newest release. Unfold ignores what it does not know. |
+| Serves another major version of the contract | Unfold sends it nothing and says so on every page, with both versions. Your own sessions and data stay readable. |
+
+The chart of Unfold installs a Ploeg by default. To upgrade Ploeg on its own, set `ploeg.enabled: false`, install [Ploeg's own chart](../../apps/ploeg/docs/index.md) and point `config.ploeg.url` at it.
+
+### Use something only a newer Ploeg has
+
+Do this when a change in Unfold sends a field, or calls a route, that the oldest supported Ploeg does not know.
+
+1. Record the request in [ploeg-expectations.json](../../apps/unfold/src/ploeg-expectations.json), with what Unfold reads from the answer.
+2. Add the feature to [ploeg-features.json](../../apps/unfold/src/ploeg-features.json): what it is in a person's words, the first Ploeg release that has it, and the calls it needs. Give `sends` when an older Ploeg has the route but refuses the field.
+3. Run `node scripts/ploeg-range.mjs --published`. It fails when the release you named is too early or too late.
+
+`PloegClient` then refuses the request when the connected Ploeg is older, with `ploeg_feature_missing`. A screen can ask `featuresAfter` what to leave out.
+
+### Raise the oldest supported Ploeg
+
+Run `go get github.com/ploeg-hq/ploeg@v<release> && go mod tidy` in `scripts/ploeg-range`, remove the features every supported Ploeg now has, change the table above and add a [release note](../../apps/unfold/docs/operations/release-notes.md) of type `removed`.
 
 ## Deprecate something
 

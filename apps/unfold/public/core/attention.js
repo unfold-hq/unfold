@@ -1,3 +1,4 @@
+import { language } from './language.js';
 import { state } from './state.js';
 import { changeRequest } from './change-request.js';
 import { createPrefs } from './prefs.js';
@@ -111,7 +112,7 @@ export function createAttention(env) {
 
   function send(Api, message) {
     try {
-      const shown = new Api(message.title, { body: message.body, tag: message.tag, icon: notificationIcon, lang: 'en' });
+      const shown = new Api(message.title, { body: message.body, tag: message.tag, icon: notificationIcon, lang: language });
       shown.onclick = () => { env.open(message.hash); shown.close(); };
       return true;
     } catch { broken = true; return false; }

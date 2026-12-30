@@ -7,8 +7,6 @@ import { approvedInOrder, placeWord, ticketsOf, toMake } from '../../core/refine
 import { button, callout, columns, disclosure, emptyState, field, page, row, rows, section, shareBar, skeleton, stack, standing, toggle } from '../../core/ui.js';
 import { wordsOf } from './evidence.js';
 
-const article = word => (/^[aeiou]/i.test(word) ? 'an' : 'a');
-
 /** Where in the tracker the tickets go, one level at a time. */
 function placePicker({ provider, steps }) {
   const fields = steps.map((step, index) => {
@@ -17,7 +15,7 @@ function placePicker({ provider, steps }) {
     if (!step.entries) return `<div aria-busy="true">${skeleton({ rows: 1 })}</div>`;
     if (!step.entries.length) return '<p class="meta">There is nothing here that your account can see. Choose another one.</p>';
     const options = kinds.flatMap((kind, at) => step.entries.filter(entry => entry.kind === kind).map(entry => ({ value: `${entry.kind}:${entry.id}`, label: kinds.length > 1 ? `${labels[at]}: ${entry.name}` : entry.name })));
-    return field({ id: `tickets-step-${index}`, label, type: 'select', value: step.picked, data: { ticketsStep: index }, options: [{ value: '', label: `Choose ${article(label)} ${label}` }, ...options] });
+    return field({ id: `tickets-step-${index}`, label, type: 'select', value: step.picked, data: { ticketsStep: index }, options: [{ value: '', label: /^[aeiou]/i.test(label) ? `Choose an ${label}` : `Choose a ${label}` }, ...options] });
   });
   return section({ id: 'tickets-where', title: 'Where should they go?', description: `You see what your own ${provider.label} account sees${provider.login ? `, ${provider.login}` : ''}. The tickets are made in your name.`, body: columns(fields) });
 }
@@ -25,10 +23,12 @@ function placePicker({ provider, steps }) {
 const fieldId = id => `tickets-field-${id.replace(/[^a-zA-Z0-9-]/g, '-')}`;
 const fieldChoice = (entry, values) => field({ id: fieldId(entry.id), label: entry.name, type: 'select', required: entry.required, value: values[entry.id] ?? '', data: { ticketsField: entry.id }, options: [{ value: '', label: entry.required ? 'Choose a value' : 'Leave empty' }, ...(entry.kind === 'number' ? [{ value: 'order', label: 'Its place in the build order' }] : entry.options.map(({ id, name }) => ({ value: id, label: name })))] });
 
+const plainTask = /^task$/i;
+
 /** What every ticket starts with. */
 function sameForAll({ shape, type, values, epicInTitle, open, unfolded }) {
   const first = shape.fields.filter(entry => entry.required || unfolded.has(entry.id)), rest = shape.fields.filter(entry => !first.includes(entry));
-  const types = shape.types.length ? [field({ id: 'tickets-type', label: 'Type of ticket', type: 'select', value: type, data: { ticketsType: true }, options: [{ value: '', label: 'Task' }, ...shape.types.filter(({ name }) => name !== 'Task').map(({ id, name }) => ({ value: id, label: name }))] })] : [];
+  const types = shape.types.length ? [field({ id: 'tickets-type', label: 'Type of ticket', type: 'select', value: type, data: { ticketsType: true }, options: [{ value: '', label: 'Task' }, ...shape.types.filter(({ name }) => !plainTask.test(name)).map(({ id, name }) => ({ value: id, label: name }))] })] : [];
   const shown = [...types, ...first.map(entry => fieldChoice(entry, values))];
   return section({ id: 'tickets-same', title: 'The same on every ticket', description: `Each ticket starts ${shape.status ? `as “${shape.status}”` : 'in the first status'} and nobody is assigned.`, body: stack([
     shown.length ? columns(shown) : '',

@@ -3,6 +3,7 @@ import { clarityNames, goesBy, kindNames, sizeNames, worthNames } from '../../co
 import { corePoints, putBack, quotePlace, titled } from '../../core/refine-scope.js';
 import { button, callout, choices, columns, dialogFrame, disclosure, field, fieldset, filePicture, fileText, row, rows, skeleton, stack, toggle } from '../../core/ui.js';
 import { sourceLine } from './knowledge.js';
+import { language as pageLanguage } from '../../core/language.js';
 
 const failure = '<div id="refine-form-failure" role="alert"></div>';
 const saveOrCancel = [button({ label: 'Cancel', action: 'close-dialog' }), button({ label: 'Save', type: 'submit', variant: 'primary' })];
@@ -29,7 +30,7 @@ export function storyForm(refinement, numbered, epicId, covers = [], assumes = [
     columns([pick('story-kind', 'kind', 'Kind of work', kindNames, story?.kind ?? 'crud'), pick('story-worth', 'worth', 'Worth', worthNames, story?.worth ?? 'must'), pick('story-size', 'size', 'Size beside the others', sizeNames, story?.size ?? 'normal'), pick('story-clarity', 'clarity', 'How clear it is', clarityNames, story?.clarity ?? 'clear')]),
     points.length ? disclosure({ id: 'story-points', summary: 'What of the prototype it delivers', open: !story && has.length > 0, body: ticks('story-covers', 'covers', 'What of the prototype it delivers', points.map(entry => ({ value: entry.id, label: entry.name ?? entry.what })), has) }) : '',
     questions.length ? disclosure({ id: 'story-answers', summary: 'The answers it goes by', open: !story && by.length > 0, body: ticks('story-assumes', 'assumes', 'The answers it goes by', questions.toSorted((one, other) => by.includes(other.id) - by.includes(one.id)).map(question => ({ value: question.id, label: goesBy(question), hint: question.ask })), by) }) : '',
-    story?.state === 'approved' ? '<p class="meta" lang="en">A changed story has to be approved again.</p>' : '',
+    story?.state === 'approved' ? `<p class="meta" lang="${pageLanguage}">A changed story has to be approved again.</p>` : '',
   ] });
 }
 

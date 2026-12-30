@@ -2,9 +2,10 @@ import { escape, safeUrl } from '../../core/dom.js';
 import { plural } from '../../core/format.js';
 import { linkOwnButton, nameOf } from '../../core/own-account.js';
 import { badge, button, callout, note, row, rows, section, stack, statusLine, timeAgo } from '../../components/index.js';
+import { language } from '../../core/language.js';
 
 const quoted = task => task.words.toLowerCase() === task.title.toLowerCase() ? '' : `<q data-private>${escape(task.words)}</q>`;
-const named = titles => new Intl.ListFormat('en').format(titles.map(title => `“${title}”`));
+const named = titles => new Intl.ListFormat(language).format(titles.map(title => `“${title}”`));
 
 /** What each task of a group waits on, in words, or '' for the one that goes first. */
 export function waitingOn(group, task, tracker) {

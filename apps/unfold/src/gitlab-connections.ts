@@ -198,7 +198,7 @@ export class GitlabConnections extends ForgeConnections {
     return (['gitlab_service_account', 'token'] as const).map(method => {
       const step = this.options.plan.steps.find(entry => entry.id === steps[method])!;
       const at = held[`${instance}:${method}`];
-      return { method, served: served[method], text: served[method] === false ? unavailableText(step, this.options.pinned) : null, waitsFor: served[method] === false ? { record: step.record, release: step.release } : null, refused: at ? { code: 'method_not_allowed', instance, at } : null };
+      return { method, served: served[method], text: served[method] === false ? unavailableText(step, this.options.release()) : null, waitsFor: served[method] === false ? { record: step.record, release: step.release } : null, refused: at ? { code: 'method_not_allowed', instance, at } : null };
     });
   }
 

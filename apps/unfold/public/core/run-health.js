@@ -270,7 +270,8 @@ function checksSignal(hits, now, ownWorkFrom) {
   return { ...signal('checks', 'watch', `The decider says ${what} (${worst.score} of 3${ago})${more ? ` and ${more} more` : ''}`, faded(Math.min(...shown.map(age)), watchLevel)), check: worst.check, said: `The decider says ${what}` };
 }
 
-const activityWord = key => ({ change: 'changing files', verify: 'testing', ship: 'shipping', setup: 'setting up' })[key] ?? 'working';
+const activityWords = { change: 'changing files', verify: 'testing', ship: 'shipping', setup: 'setting up', other: 'working' };
+const activityWord = key => activityWords[key] ?? activityWords.other;
 
 function onTrackReason(signals) {
   const judged = key => signals.find(entry => entry.key === key && entry.judged);

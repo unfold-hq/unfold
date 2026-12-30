@@ -158,7 +158,7 @@ export class HttpPloegConnectionApi implements PloegConnectionApi {
     for (let page = 0; page < 10; page++) {
       const data = object(await this.call(user, `tracker-connections?${new URLSearchParams({ limit: '200', ...(after ? { after } : {}) })}`));
       connections.push(...list(data.connections ?? data.items, trackerConnection, 200));
-      after = optional(data.next ?? data.after, 512);
+      after = optional(data.nextCursor ?? data.next ?? data.after, 512);
       if (!after) break;
     }
     return connections;

@@ -1,12 +1,13 @@
 import { blockersOf } from './blockers.js';
 import { budgetWaitOf } from './budget-wait.js';
+import { language } from './language.js';
 import { busyWith, roleWaitOf } from './role-wait.js';
 import { heldByTracker } from './terms.js';
 import { trackerOr } from './trackers.js';
 
 const suffixes = { one: 'st', two: 'nd', few: 'rd', other: 'th' };
 const ordinalRules = new Intl.PluralRules('en', { type: 'ordinal' });
-const ordinal = count => `${count}${suffixes[ordinalRules.select(count)]}`;
+const ordinal = count => language === 'nl' ? `${count}e` : `${count}${suffixes[ordinalRules.select(count)]}`;
 const nameOf = task => `“${task.title || `Work Item ${task.workItemId}`}”`;
 
 /**

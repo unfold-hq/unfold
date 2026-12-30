@@ -39,8 +39,8 @@ const tenths = holds => holds < 0.05 ? 'fewer than 1 in 10' : holds > 0.95 ? 'mo
 /** How far the client's budget reaches. Few projects can be enough for both amounts, so it always says how much room the lower one gives up. */
 function budgetText({ amountCents, holds, past }, safe) {
   if (!past) return `If you agree to ${amount(amountCents)}, ${tenths(holds)} comparable projects would cost less.`;
-  const less = safe.amountCents - amountCents, on = past.within ? past.within === past.of ? `all ${past.of}` : past.within : 'none';
-  return `With ${amount(amountCents)} it would have been enough on ${on} of them${less > 0 && past.within === safe.past?.within ? ' too' : ''}${less > 0 ? `, with ${amount(less)} less room for what turns out differently` : ''}.`;
+  const less = safe.amountCents - amountCents, of = !past.within ? 'none of them' : past.within === past.of ? `all ${past.of} of them` : `${past.within} of them`;
+  return `With ${amount(amountCents)} it would have been enough on ${of}${less > 0 && past.within === safe.past?.within ? ' too' : ''}${less > 0 ? `, with ${amount(less)} less room for what turns out differently` : ''}.`;
 }
 
 const namesShown = 3;

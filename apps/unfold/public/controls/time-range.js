@@ -5,8 +5,8 @@ const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const fixed = { s: SECOND, m: MINUTE, h: HOUR };
-const unitWords = { s: 'second', m: 'minute', h: 'hour', d: 'day', w: 'week', M: 'month', y: 'year' };
-const spokenUnits = { s: 's', sec: 's', secs: 's', second: 's', seconds: 's', m: 'm', min: 'm', mins: 'm', minute: 'm', minutes: 'm', h: 'h', hr: 'h', hrs: 'h', hour: 'h', hours: 'h', d: 'd', day: 'd', days: 'd', w: 'w', wk: 'w', week: 'w', weeks: 'w', M: 'M', mo: 'M', month: 'M', months: 'M', y: 'y', yr: 'y', year: 'y', years: 'y' };
+const unitWords = { s: ['second', 'seconds'], m: ['minute', 'minutes'], h: ['hour', 'hours'], d: ['day', 'days'], w: ['week', 'weeks'], M: ['month', 'months'], y: ['year', 'years'] };
+const spokenUnits = { s: 's', sec: 's', secs: 's', second: 's', seconds: 's', m: 'm', min: 'm', mins: 'm', minute: 'm', minutes: 'm', h: 'h', hr: 'h', hrs: 'h', hour: 'h', hours: 'h', d: 'd', day: 'd', days: 'd', w: 'w', wk: 'w', week: 'w', weeks: 'w', M: 'M', mo: 'M', month: 'M', months: 'M', y: 'y', yr: 'y', year: 'y', years: 'y', uur: 'h', dag: 'd', dagen: 'd', weken: 'w', maand: 'M', maanden: 'M', jaar: 'y', jaren: 'y', minuut: 'm', minuten: 'm', seconde: 's', seconden: 's' };
 
 /** The quick ranges the time picker offers, as Grafana names them, each with its `from` and `to` expressions. */
 export const quickRanges = Object.freeze([
@@ -137,6 +137,8 @@ export const isLive = range => /^now(?:[+-]0[smhdwMy])?$/.test(String(range?.to 
 /** Whether both ends of a range are fixed moments rather than expressions of now. */
 export const isAbsolute = range => !/^now/.test(String(range?.from ?? '').trim()) && !/^now/.test(String(range?.to ?? '').trim());
 
+const counted = (amount, unit) => `${amount} ${unitWords[unit][amount === 1 ? 0 : 1]}`;
+
 /**
  * A span in milliseconds as the largest whole unit that fits it exactly: `6 hours`, `90 minutes`, `2 days`.
  * Spans that are no whole number of seconds read in seconds, rounded.
@@ -144,11 +146,11 @@ export const isAbsolute = range => !/^now/.test(String(range?.from ?? '').trim()
  */
 export function spanWords(ms) {
   const span = Math.max(0, Math.round(ms));
-  for (const [size, unit] of [[DAY, 'day'], [HOUR, 'hour'], [MINUTE, 'minute']]) {
-    if (span >= size && span % size === 0) return `${span / size} ${unit}${span === size ? '' : 's'}`;
+  for (const [size, unit] of [[DAY, 'd'], [HOUR, 'h'], [MINUTE, 'm']]) {
+    if (span >= size && span % size === 0) return counted(span / size, unit);
   }
   const seconds = Math.round(span / SECOND);
-  return `${seconds} second${seconds === 1 ? '' : 's'}`;
+  return counted(seconds, 's');
 }
 
 /** A span in milliseconds as a Grafana duration such as `6h`, `90m` or `2d`, or null when it is no whole number of seconds. */
@@ -160,8 +162,8 @@ export function spanExpression(ms) {
 }
 
 function lastWords(amount, unit) {
-  if (amount === 1) return `Last ${unitWords[unit]}`;
-  return `Last ${amount} ${unitWords[unit]}s`;
+  if (amount === 1) return `Last ${unitWords[unit][0]}`;
+  return `Last ${amount} ${unitWords[unit][1]}`;
 }
 
 /** A moment in milliseconds as the picker writes it in its fields: `18-10-2026 09:30`, with seconds only when it has them. */
@@ -249,7 +251,7 @@ export const atNow = (range, now) => { const resolved = resolveRange(range, now)
  * @returns {{ from: string, to: string, label: string }|null}
  */
 export function suggestRange(text) {
-  const match = /^(?:now\s*-\s*|last\s+)?(\d{1,4})\s*([a-zA-Z]+)$/i.exec(String(text ?? '').trim());
+  const match = /^(?:now\s*-\s*|last\s+|laatste\s+)?(\d{1,4})\s*([a-zA-Z]+)$/i.exec(String(text ?? '').trim());
   if (!match) return null;
   const word = match[2] === 'M' ? 'M' : match[2].toLowerCase();
   const unit = spokenUnits[word];

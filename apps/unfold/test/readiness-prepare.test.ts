@@ -95,7 +95,7 @@ async function setup(t: TestContext, initial: Partial<Fake> = {}, pinned = ploeg
   const api = new HttpPloegConnectionApi((user, path, options) => ploeg.operatorCall(user, path, options));
   const targets = (user: User) => api.targets(user);
   const build = () => {
-    const onboarding = new Onboarding({ store, ploeg, insight, targets, now: clock, pinned, config: { repositories: [], taskSources: [], ...config } });
+    const onboarding = new Onboarding({ store, ploeg, insight, targets, now: clock, release: () => pinned, config: { repositories: [], taskSources: [], ...config } });
     const prepare = new ReadinessPrepare({ store, ploeg, onboarding, targets, now: clock });
     onboarding.useReadiness(prepare);
     return { onboarding, prepare };
@@ -280,7 +280,7 @@ test('a repository registered at runtime, which Ploeg’s connections read leave
 
 test('when Ploeg’s registered repositories cannot be read, the Prepare line says so instead of saying none needs one', async () => {
   const targets = async () => { throw new PloegError(503, 'ploeg_unavailable', 'down'); };
-  const unread = new Onboarding({ store: { getSecret: () => undefined, setSecret: () => undefined }, targets, now: clock, pinned: ploegSteps.steps.find(step => step.id === 'prepare-repository')!.release!, config: { repositories: [], taskSources: [] }, ploeg: { connections: async () => ({ demo: false, supported: true, checkedAt: null, eventWindowDays: 30, repositories: [], boards: [], unrouted: [], fetchedAt: at }), routing: async () => ({ all: [] }), serves: async () => true } });
+  const unread = new Onboarding({ store: { getSecret: () => undefined, setSecret: () => undefined }, targets, now: clock, release: () => ploegSteps.steps.find(step => step.id === 'prepare-repository')!.release!, config: { repositories: [], taskSources: [] }, ploeg: { connections: async () => ({ demo: false, supported: true, checkedAt: null, eventWindowDays: 30, repositories: [], boards: [], unrouted: [], fetchedAt: at }), routing: async () => ({ all: [] }), serves: async () => true } });
   unread.useReadiness(new ReadinessPrepare({ store: { getSecret: () => undefined, setSecret: () => undefined }, ploeg: {} as PloegClient, onboarding: unread, targets }));
   const shown = line((await unread.checklist(admin, true)).stages, 'prepare-repository')!;
   assert.deepEqual([shown.status, shown.action?.kind], ['unknown', 'refresh']);

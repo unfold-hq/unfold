@@ -1,6 +1,7 @@
 import { button } from './ui.js';
 import { linkOwnButton, nameOf } from './own-account.js';
 import { administrator, anAdministrator } from './administrators.js';
+import { language } from './language.js';
 
 const unlinked = own => Boolean(own) && (own.state === 'unlinked' || own.state === 'relink');
 const whoChanges = own => own ? `${anAdministrator()}, or a Maintainer of the code in ${nameOf(own.provider)},` : anAdministrator();
@@ -43,7 +44,7 @@ function listStep(entry) {
   return { title: entry.state === 'stopped' ? `${entry.name} no longer sends work to agents` : `${entry.name} needs attention`, text: entry.text, actions: action };
 }
 
-const names = lists => new Intl.ListFormat('en').format(lists.map(list => list.name));
+const names = lists => new Intl.ListFormat(language).format(lists.map(list => list.name));
 
 function firstWork(project, links, mayStart) {
   const [list] = links.lists.filter(entry => entry.state === 'works');

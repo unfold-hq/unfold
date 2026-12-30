@@ -44,7 +44,7 @@ import { PloegAttribution } from './ploeg-attribution.ts';
 import { offeredKinds } from './connect-kinds.ts';
 import { teamsGiven } from './ploeg-teams.ts';
 import { PloegClient, PloegContractIncompatible, PloegError, contextInput, contextUploadLimit, demoNoteRefusal, type PloegContextItem, type PloegDecision, type PloegEvent, type PloegState } from './ploeg.ts';
-import type { PloegCompatibilityMonitor } from './ploeg-compatibility.ts';
+import { connectedRelease, type PloegCompatibilityMonitor } from './ploeg-compatibility.ts';
 import { DeliveryService } from './delivery.ts';
 import { isEconomicsWindow, readDeliveryEconomics, type EconomicsWindow } from './delivery-economics.ts';
 import { deliveriesCsv, readDeliveryLedger } from './delivery-ledger.ts';
@@ -54,7 +54,7 @@ import { handedOffBy } from './notify/handed-off.ts';
 import { TenantScope } from './tenant-scope.ts';
 import { CostExportReaders, kubernetesTokenReviewer, readerReaches, withReaderTeams } from './cost-export-readers.ts';
 import { membershipsFromGroups, ownership } from './tenancy.ts';
-import { BuiltFiles, StaticFiles, acceptsCoding, builtAsset } from './static.ts';
+import { BuiltFiles, BuiltPage, StaticFiles, acceptsCoding, builtAsset } from './static.ts';
 import { publicError } from './error-catalogue.ts';
 import { Dictation, DictationError, dictationLimits, dictationTypes, recordingType } from './dictation.ts';
 import { StoreUpkeep } from './store-upkeep.ts';
@@ -486,15 +486,16 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   });
   const streams = new Set<ServerResponse>();
   const staticFiles = new StaticFiles(config.publicDir);
-  const built = config.browserDir ? { page: new StaticFiles(config.browserDir), files: new BuiltFiles(config.browserDir) } : undefined;
+  const built = config.browserDir ? { page: new BuiltPage(config.browserDir), files: new BuiltFiles(config.browserDir) } : undefined;
   const dictation = config.dictation ? new Dictation(config.dictation, { secrets: knownSecrets(config) }) : undefined;
   const upkeep = new StoreUpkeep(store, errors);
   const testedPloeg = pinnedRelease();
+  const ploegRelease = () => connectedRelease(ploegCompatibility) ?? testedPloeg;
   const backups = new Backups({ store, settings: config.backup, dataDir: config.dataDir, version: applicationVersion, storeKey: storeKeyFromEnvironment() });
   const insight = new InsightService(store, config, applicationVersion, undefined, { upkeep: () => upkeep.run() });
-  const onboarding = new Onboarding({ store, ploeg, config, insight, targets, provesPeople: Boolean(proof), stored: { repositories: () => trackerConnections.repositories.repositories().map(repository => ({ id: repository.id, name: repository.name, url: repository.url, state: trackerConnections.repositories.state(repository) })), sources: () => trackerConnections.sources().length } });
+  const onboarding = new Onboarding({ store, ploeg, config, insight, targets, release: ploegRelease, provesPeople: Boolean(proof), stored: { repositories: () => trackerConnections.repositories.repositories().map(repository => ({ id: repository.id, name: repository.name, url: repository.url, state: trackerConnections.repositories.state(repository) })), sources: () => trackerConnections.sources().length } });
   const clickup = new ClickUpOnboarding({
-    steps: onboarding, api: connectionApi, reads: ploeg, connections: trackerConnections, config, store, demo: ploeg.isDemo,
+    steps: onboarding, api: connectionApi, reads: ploeg, connections: trackerConnections, config, store, demo: ploeg.isDemo, release: ploegRelease,
     personal: user => { try { const login = links?.describe(user.id, 'clickup').login; return { ids: [], names: login ? [user.name, login] : [user.name] }; } catch { return { ids: [], names: [user.name] }; } },
     audit: change => audit.record({ actor: auditActor(change.user), tenants: [change.tenant], fact: { kind: 'entity', action: change.action, entity: { type: change.entity, uid: change.uid, name: change.name, data: change.data }, outcome: 'success' } }),
   });
@@ -533,12 +534,12 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const github = new GithubConnections({
     db: store.db, store, ploeg, steps: onboarding, repositories: trackerConnections.repositories, usedBy: usesRepository,
     audit: (user, fact) => audit.record({ actor: auditActor(user), tenants: [defaultTenant], fact: { kind: 'entity', action: fact.action, entity: { type: fact.type, uid: fact.uid, name: fact.name, ...(fact.data ? { data: fact.data } : {}) }, outcome: 'success' } }),
-    baseUrl: config.baseUrl, pinned: pinnedRelease(), plan: ploegSteps,
+    baseUrl: config.baseUrl, release: ploegRelease, plan: ploegSteps,
   });
   const gitlab = new GitlabConnections({
     db: store.db, store, ploeg, steps: onboarding, repositories: trackerConnections.repositories, usedBy: usesRepository,
     audit: (user, fact) => audit.record({ actor: auditActor(user), tenants: [defaultTenant], fact: { kind: 'entity', action: fact.action, entity: { type: fact.type, uid: fact.uid, name: fact.name, ...(fact.data ? { data: fact.data } : {}) }, outcome: 'success' } }),
-    gitlabUrl: config.links?.gitlab?.baseUrl ?? 'https://gitlab.com', application: connectionApplication(config), pinned: pinnedRelease(), plan: ploegSteps,
+    gitlabUrl: config.links?.gitlab?.baseUrl ?? 'https://gitlab.com', application: connectionApplication(config), release: ploegRelease, plan: ploegSteps,
   });
   const maintainers = new RepositoryMaintainers({ links, forges: [github, gitlab] });
   const projectSetup = new ProjectSetup({ desk: projectDesk, links: trackerConnections, ploeg, targets, steps: onboarding, maintainers, guide: readinessPrepare, forges: [github, gitlab], trackers: [clickup], standing: (user, project, team, versions) => placementDesk.choicesFor(user, project, team, versions), joinRepositories: () => trackerConnections.sync() });
@@ -1643,6 +1644,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             const optional = (name: string) => url.searchParams.get(name) || undefined;
             if (path === '/api/ploeg') return json(res, 200, sanitize(await ploeg.overview(user, url.searchParams.get('team') ?? undefined, fresh)));
             if (path === '/api/ploeg/teams') return json(res, 200, sanitize(teamChoices(await ploeg.teams(user, fresh))));
+            if (path === '/api/ploeg/agents') return json(res, 200, sanitize(await ploeg.agents(user, url.searchParams.get('window') ?? '7d', optional('team'), fresh)));
             if (path === '/api/ploeg/summary') return json(res, 200, sanitize(await ploeg.summary(user, url.searchParams.get('window') ?? '24h', fresh)));
             if (path === '/api/ploeg/economics') {
               const window = url.searchParams.get('window') ?? '7d';
@@ -1714,6 +1716,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             if (runLogs) return json(res, 200, sanitize(await ploeg.runLogs(user, runLogs[1], runLogs[2], optional('after'), fresh)));
             const runTranscript = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/transcript$/.exec(path);
             if (runTranscript) return json(res, 200, sanitize(await ploeg.runTranscript(user, runTranscript[1], runTranscript[2], optional('after'), fresh)));
+            const runSteps = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/steps$/.exec(path);
+            if (runSteps) return json(res, 200, sanitize(await ploeg.runSteps(user, runSteps[1], runSteps[2], optional('show'), optional('limit'), fresh)));
             if (context) {
               const listed = await ploeg.listContext(user, context[1], fresh);
               return json(res, 200, sanitize({ ...listed, context: listed.context.map(item => ({ ...namedContext(item), ...(reports.attachedPicture(item) ? { picture: true } : {}) })) }));
@@ -1826,7 +1830,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
       }
       const builtFile = built && method === 'GET' ? builtAsset.exec(path)?.[1] : undefined;
       if (built && builtFile) return await built.files.serve(req, res, builtFile);
-      if (built && method === 'GET' && path === '/') return await built.page.serve(req, res, 'index.html', true);
+      if (built && method === 'GET' && path === '/') return await built.page.serve(req, res);
       const assets: Record<string, string> = { '/': 'index.html', '/app.js': 'app.js', '/shell.js': 'shell.js', '/help.js': 'help.js', '/practice.js': 'practice.js', '/agents-window.js': 'agents-window.js', '/connections.js': 'connections.js', '/styles.css': 'styles.css', '/favicon.svg': 'favicon.svg', '/favicon.ico': 'favicon.ico', '/favicon-16x16.png': 'favicon-16x16.png', '/favicon-32x32.png': 'favicon-32x32.png', '/favicon-dark-32x32.png': 'favicon-dark-32x32.png','/apple-touch-icon.png': 'apple-touch-icon.png', '/android-chrome-192x192.png': 'android-chrome-192x192.png', '/android-chrome-512x512.png': 'android-chrome-512x512.png', '/site.webmanifest': 'site.webmanifest', '/og-image.png': 'og-image.png', '/fonts/archivo-latin-wght-wdth110.woff2': 'fonts/archivo-latin-wght-wdth110.woff2', '/fonts/archivo-latin-ext-wght-wdth110.woff2': 'fonts/archivo-latin-ext-wght-wdth110.woff2', '/fonts/OFL.txt': 'fonts/OFL.txt', '/action-log.js': 'action-log.js', '/sw.js': 'sw.js' };
       const file = assets[path] ?? (browserModule.test(path) ? path.slice(1) : undefined);
       if (method !== 'GET' || !file) return fault(404, 'not_found', 'Unfold has no page at this address. Open Unfold from its start page.');

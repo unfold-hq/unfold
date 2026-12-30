@@ -11,7 +11,8 @@ import type { AppConfig, User } from '../src/types.ts';
 import { Store } from '../src/store.ts';
 import { InsightService } from '../src/insight.ts';
 import { PloegClient, PloegError, type PloegConnections, type PloegTeam } from '../src/ploeg.ts';
-import { Onboarding, compareReleases, pinnedRelease, ploegSteps, secondForgeOpen, type ChecklistLine, type StepId, type StoredEntries } from '../src/onboarding.ts';
+import { compareReleases } from '../src/ploeg-features.ts';
+import { Onboarding, pinnedRelease, ploegSteps, secondForgeOpen, type ChecklistLine, type StepId, type StoredEntries } from '../src/onboarding.ts';
 import { application, configuration, request } from './api-support.ts';
 import { testTimeout } from './timeframes.ts';
 
@@ -39,10 +40,10 @@ function fakePloeg(options: { teams?: PloegTeam[]; connections?: PloegConnection
   };
 }
 
-function setup(t: TestContext, store: Store, ploeg: ReturnType<typeof fakePloeg>, config: Partial<AppConfig> = {}, stored?: StoredEntries, steps?: typeof ploegSteps, pinned?: string) {
+function setup(t: TestContext, store: Store, ploeg: ReturnType<typeof fakePloeg>, config: Partial<AppConfig> = {}, stored?: StoredEntries, steps?: typeof ploegSteps, release?: string) {
   const insight = new InsightService(store, { mode: 'live' } as AppConfig, '9.9.9', clock, { schedule: false });
   t.after(() => insight.stop());
-  return new Onboarding({ store, ploeg, insight, now: clock, config: { repositories: [], taskSources: [], ...config }, ...(stored ? { stored } : {}), ...(steps ? { steps } : {}), ...(pinned ? { pinned } : {}) });
+  return new Onboarding({ store, ploeg, insight, now: clock, config: { repositories: [], taskSources: [], ...config }, ...(stored ? { stored } : {}), ...(steps ? { steps } : {}), ...(release ? { release: () => release } : {}) });
 }
 
 const events = (store: Store) => store.db.prepare('SELECT * FROM product_event ORDER BY id').all() as Record<string, string>[];
@@ -257,14 +258,6 @@ test('product events stay off when the installation turns them off', async t => 
   assert.equal(events(store).length, 0);
 });
 
-test('releases compare by version, a release after its candidates', () => {
-  assert(compareReleases('0.2.0-rc.108', '0.2.0-rc.109') < 0);
-  assert(compareReleases('0.2.0-rc.108', '0.2.0-rc.20') > 0);
-  assert(compareReleases('0.2.0', '0.2.0-rc.200') > 0);
-  assert(compareReleases('0.3.0-rc.1', '0.2.9') > 0);
-  assert.equal(compareReleases('0.2.0-rc.108', '0.2.0-rc.108'), 0);
-});
-
 test('the pinned Ploeg bundle comes from ploeg-release.json, and the step record names the ADR-0192 release for the second-forge gate', () => {
   const pinned = JSON.parse(readFileSync(new URL('../ploeg-release.json', import.meta.url), 'utf8')).contract as string;
   assert.equal(pinnedRelease(), /:([^@]+)@/.exec(pinned)![1]);
@@ -333,7 +326,7 @@ test('a step whose read route answers 404 is refused with ploeg_step_unavailable
   const store = await withStore(t);
   const upstream = await ploegServer(t, {});
   const ploeg = new PloegClient({ ...configuration('/unused', 'live'), ploeg: upstream.config });
-  const onboarding = new Onboarding({ store, ploeg, now: clock, pinned: '0.2.0-rc.112', config: { repositories: [], taskSources: [] } });
+  const onboarding = new Onboarding({ store, ploeg, now: clock, release: () => '0.2.0-rc.112', config: { repositories: [], taskSources: [] } });
   await assert.rejects(onboarding.admit(admin, 'bind-lists'), (error: unknown) => error instanceof PloegError && error.status === 503 && error.code === 'ploeg_step_unavailable' && /Ploeg 0\.2\.0-rc\.114 adds it\./.test(error.message));
   await assert.rejects(onboarding.admit(admin, 'prepare-repository'), (error: unknown) => error instanceof PloegError && error.code === 'ploeg_step_unavailable', 'a step without a read route is gated on the pinned bundle');
   await assert.rejects(onboarding.admit(developer, 'bind-lists'), (error: unknown) => error instanceof PloegError && error.status === 403);

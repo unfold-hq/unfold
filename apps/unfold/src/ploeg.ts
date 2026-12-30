@@ -2,7 +2,8 @@ import { ploegAttribution } from './action-records.ts';
 import type { PersonProof } from './person-proof.ts';
 import { personTokenSettings } from './person-tokens.ts';
 import { logPloegWarning, personUnprovenCode, unprovenAnswer, unprovenMessage, type PloegAttribution } from './ploeg-attribution.ts';
-import { legacyServed, type PloegCompatibility, type PloegContractGate, type PloegContractRequirement, type PloegServed, type PloegServedContract } from './ploeg-compatibility.ts';
+import { featureTooNew } from './ploeg-features.ts';
+import { connectedRelease, legacyServed, type PloegCompatibility, type PloegContractGate, type PloegContractRequirement, type PloegServed, type PloegServedContract } from './ploeg-compatibility.ts';
 import type { AppConfig, User } from './types.ts';
 import { ploegDemo } from './ploeg-demo.ts';
 import { DemoPloegPort } from './ploeg-demo-port.ts';
@@ -27,6 +28,7 @@ import { resolveCardRules, type CardRules } from './cards/settings.ts';
 import { valueStream, type ValueStream } from './value-stream.ts';
 import { readRunLogs, RunLogsError, type RunLogs } from './run-logs.ts';
 import { askedSince, PersonNotesReader, type PersonNote } from './person-notes.ts';
+import { AgentWorkError, parseAgentsWork, parseRunSteps, runStepFilters, runStepLimits, unavailableAgents, unavailableSteps, withStepText, type AgentsWork, type RunStepFilter, type RunSteps } from './agent-work.ts';
 import { parseTranscriptPage, transcriptCursor, transcriptLimits, TranscriptError, unavailableTranscript, type RunTranscript } from './run-transcript.ts';
 import { budgetWait, hasSpend, type BudgetWait } from './budget-wait.ts';
 import { queuePlaces, type QueuePlace } from './queue-place.ts';
@@ -293,10 +295,10 @@ export function ploegState(value: unknown): PloegState | undefined {
   return states.includes(value as PloegState) ? value as PloegState : undefined;
 }
 const runStates: PloegRun['state'][] = ['pending', 'running', 'finished'];
-const costStatuses: PloegCostStatus[] = ['observed', 'provisional', 'settled', 'unknown'];
-const runCostStatuses = costStatuses;
+const costStatusWords: PloegCostStatus[] = ['observed', 'provisional', 'settled', 'unknown'];
+const runCostStatuses = costStatusWords;
 const askStates: PloegAskSpend['state'][] = ['open', 'finished', 'expired'];
-const askCostStatuses = costStatuses;
+const askCostStatuses = costStatusWords;
 const closedStates: PloegState[] = ['done', 'withdrawn'];
 const spanningFilters: Record<'open' | 'closed' | 'all', PloegState[]> = { open: states.filter(state => !closedStates.includes(state)), closed: closedStates, all: states };
 const newestFirstFilters = new Set<PloegItemFilter>(['open', 'closed']);
@@ -386,6 +388,7 @@ function blocker(value: unknown): PloegBlocker {
 }
 function item(value: unknown): PloegItem {
   const data = record(value);
+  if (!inKnownState(data)) throw new PloegError(501, 'ploeg_state_unknown', `Ploeg says this Work Item is ${shortText(data.state, 64) || 'in a state'}, which this Unfold does not know yet. A newer Unfold does.`);
   const state = ploegState(data.state);
   if (!state || typeof data.priority !== 'number' || !Number.isSafeInteger(data.priority)) throw invalid();
   const result = { id: identifier(data.id), provider: field(data.provider, 100), externalId: field(data.externalId, 512), revision: field(data.revision, 512), team: field(data.team, 100), state, title: field(data.title, 4096), description: field(data.description, 16384), url: link(data.url), priority: data.priority, attempts: numeric(data.attempts, true), infraFailures: numeric(data.infraFailures, true), nextEligibleAt: nullable(data.nextEligibleAt, timestamp), createdAt: timestamp(data.createdAt), updatedAt: timestamp(data.updatedAt), target: nullable(data.target, value => { const target = record(value); return { forge: field(target.forge, 100), owner: field(target.owner), repo: field(target.repo), baseBranch: field(target.baseBranch) }; }), latestShift: nullable(data.latestShift, shift), lease: nullable(data.lease, value => { const lease = record(value); return { expiresAt: timestamp(lease.expiresAt), renewedAt: timestamp(lease.renewedAt) }; }), ...(data.pullRequest === undefined ? {} : { pullRequest: nullable(data.pullRequest, pullRequest) }) };
@@ -450,12 +453,13 @@ const reportedModels = (value: unknown) => {
   const models = value && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value).filter(model => model.trim() && model.length <= 256) : [];
   return models.length ? { models } : {};
 };
+function runStateOf(data: Record<string, unknown>): PloegRun['state'] { return known(data.state, runStates, data.finishedAt ? 'finished' : data.startedAt ? 'running' : 'pending'); }
 function run(value: unknown): PloegRun {
   const data = record(value);
-  if (!(runStates as string[]).includes(data.state as string) || !(runCostStatuses as string[]).includes(data.costStatus as string)) throw invalid();
+  const state = runStateOf(data), costStatus = known(data.costStatus, runCostStatuses, 'unknown');
   const usage = nullable(data.usage, (value): NonNullable<PloegRun['usage']> => { const usage = record(value); return { ...Object.fromEntries(['inputTokens', 'outputTokens', 'costUsd'].filter(key => usage[key] !== undefined).map(key => [key, numeric(usage[key], key !== 'costUsd')])), ...reportedCacheReads(usage.cacheReadInputTokens), ...reportedModels(usage.modelUsage) }; });
-  if (data.costStatus !== 'unknown' && usage?.costUsd === undefined) throw invalid();
-  return { id: identifier(data.id), workItemId: identifier(data.workItemId), shiftId: nullable(data.shiftId, identifier), team: field(data.team, 100), role: field(data.role, 100), round: numeric(data.round, true), writes: boolean(data.writes), state: data.state as PloegRun['state'], startedAt: nullable(data.startedAt, timestamp), finishedAt: nullable(data.finishedAt, timestamp), expiresAt: nullable(data.expiresAt, timestamp), outcome: nullable(data.outcome, value => field(value, 100)), summary: field(data.summary, 64000), stuckReason: field(data.stuckReason, 16000), links: array(data.links, link, 100).filter(Boolean), findings: field(data.findings, 64000), verdict: field(data.verdict, 100), problem: optionalText(data.problem, 16000), solution: optionalText(data.solution, 16000), failureReason: nullable(data.failureReason, value => field(value, 16000)), authorizedUsd: numeric(data.authorizedUsd), usage, costStatus: data.costStatus as PloegRun['costStatus'], keyAlias: nullable(data.keyAlias, value => field(value, 512)), ...limitsOf(data.limits), ...harnessOf(data.harness), ...harnessDetailOf(data), ...configuredModelOf(data), ...insteadOfModel(data), ...runMadeAgent(data.agent), ...runEquipment(data.equipment), ...blackboardOf(data) };
+  if (costStatus !== 'unknown' && usage?.costUsd === undefined) throw invalid();
+  return { id: identifier(data.id), workItemId: identifier(data.workItemId), shiftId: nullable(data.shiftId, identifier), team: field(data.team, 100), role: field(data.role, 100), round: numeric(data.round, true), writes: boolean(data.writes), state, startedAt: nullable(data.startedAt, timestamp), finishedAt: nullable(data.finishedAt, timestamp), expiresAt: nullable(data.expiresAt, timestamp), outcome: nullable(data.outcome, value => field(value, 100)), summary: field(data.summary, 64000), stuckReason: field(data.stuckReason, 16000), links: array(data.links, link, 100).filter(Boolean), findings: field(data.findings, 64000), verdict: field(data.verdict, 100), problem: optionalText(data.problem, 16000), solution: optionalText(data.solution, 16000), failureReason: nullable(data.failureReason, value => field(value, 16000)), authorizedUsd: numeric(data.authorizedUsd), usage, costStatus, keyAlias: nullable(data.keyAlias, value => field(value, 512)), ...limitsOf(data.limits), ...harnessOf(data.harness), ...harnessDetailOf(data), ...configuredModelOf(data), ...insteadOfModel(data), ...runMadeAgent(data.agent), ...runEquipment(data.equipment), ...blackboardOf(data) };
 }
 function markAsking<T extends { id: string }>(entry: T, askingRuns: ReadonlySet<string>): T & PloegAskingRun { return askingRuns.has(entry.id) ? { ...entry, askedPerson: true } : entry; }
 const questionRecipients = ['person', 'reviewer', 'next_run'] as const;
@@ -628,9 +632,7 @@ export function summaryTotals(teams: PloegTeamSummary[]): PloegSummary['totals']
 const unsettledStates = ['minting', 'issued', 'unknown', 'blocked'] as const;
 function unsettledAccount(value: unknown): PloegUnsettledAccount {
   const data = record(value);
-  const state = oneOf(data.accountState, unsettledStates);
-  if (!state) throw invalid();
-  return { runId: identifier(data.runId), workItemId: data.workItemId === null || data.workItemId === undefined ? null : identifier(data.workItemId), team: field(data.team, 100), accountState: state, heldUsd: numeric(data.heldUsd), since: timestamp(data.since) };
+  return { runId: identifier(data.runId), workItemId: data.workItemId === null || data.workItemId === undefined ? null : identifier(data.workItemId), team: field(data.team, 100), accountState: known(data.accountState, [...unsettledStates], 'unknown'), heldUsd: numeric(data.heldUsd), since: timestamp(data.since) };
 }
 /** Sums unsettled accounts into the count and held total a caller sees. */
 export function unsettledTotals(accounts: PloegUnsettledAccount[]): PloegUnsettled {
@@ -945,7 +947,9 @@ const decisionFailures: Record<number, [string, string]> = {
   409: ['ploeg_decision_conflict', 'Ploeg did not apply this: the Work Item changed state or is bound to an execution. Refresh to see where it stands.'],
 };
 
-function page(value: unknown): PloegPage { const data = envelope(value); return { items: array(data.items, item, 100), nextCursor: nullable(data.nextCursor, identifier) }; }
+/** Whether a Work Item is in a state this Unfold knows. A newer Ploeg may send another one, and a list goes on without it. */
+const inKnownState = (value: unknown): boolean => { const { state } = record(value); return typeof state !== 'string' || ploegState(state) !== undefined; };
+function page(value: unknown): PloegPage { const data = envelope(value); return { items: array(data.items, entry => entry, 100).filter(inKnownState).map(item), nextCursor: nullable(data.nextCursor, identifier) }; }
 /** Parses a Work Item detail from Ploeg's operator API. Every Shift, Run, checkpoint and event must belong to the Work Item and carry its team, except an earlier closed Shift and its finished Runs, which keep the team the item had then. */
 export function detail(value: unknown): PloegDetail {
   const data = envelope(value);
@@ -960,8 +964,6 @@ export function detail(value: unknown): PloegDetail {
   return result;
 }
 
-const absent = (value: unknown) => value === undefined || value === null;
-function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T | null { if (absent(value)) return null; if (!allowed.includes(value as T)) throw invalid(); return value as T; }
 const contextVersions = ['1.0', undefined];
 const contextFailures: Record<number, [string, string]> = {
   400: ['ploeg_context_refused', 'Ploeg refused the file.'],
@@ -1145,6 +1147,11 @@ export class PloegClient {
   private readonly contract: PloegContractGate | undefined;
   /** Throws `PloegContractIncompatible` while the connected Ploeg does not serve what this Unfold requires; for callers that reach Ploeg without this client. */
   refuseWhenIncompatible(): void { const refusal = contractRefusal(this.contract); if (refusal) throw refusal; }
+  private refuseWhenOlder(method: string, path: string, body: unknown): void {
+    const release = connectedRelease(this.contract);
+    const feature = release && body !== undefined ? featureTooNew(release, method, `/api/v1/operator/${path}`, body) : undefined;
+    if (feature) throw new PloegError(501, 'ploeg_feature_missing', `This Ploeg (${release}) cannot do this yet: ${feature.name}. It comes with Ploeg ${feature.since}, so Unfold sent nothing.`);
+  }
   /** Reads which contract majors the connected Ploeg serves (Ploeg ADR-0147); a Ploeg that predates the version route serves major 1 of each. */
   async served(): Promise<PloegServed> {
     let data: Record<string, unknown>;
@@ -1216,6 +1223,7 @@ export class PloegClient {
   }
   private async send(path: string, token: string, options: PloegRequestOptions): Promise<unknown> {
     const post = options.actor !== undefined;
+    this.refuseWhenOlder(options.method ?? (post ? 'POST' : 'GET'), path, options.body);
     const started = Date.now();
     try {
       const headers: Record<string, string> = { accept: 'application/json', authorization: `Bearer ${token}`, ...(post ? { 'X-Ploeg-Actor': options.actor!, 'X-Ploeg-Acting-User': options.actingUser ?? options.actor!, ...ploegAttribution() } : {}), ...(options.body !== undefined ? { 'content-type': 'application/json' } : {}), ...(options.raw !== undefined ? { 'content-type': 'application/octet-stream' } : {}), ...(options.ifMatch !== undefined ? { 'if-match': options.ifMatch } : {}) };
@@ -1413,15 +1421,64 @@ export class PloegClient {
     if (!/^[1-9][0-9]{0,18}$/.test(runId)) throw new PloegError(400, 'ploeg_id', 'A Run id is a whole number, as the Work Item page shows it.');
     const cursor = transcriptCursor(after);
     if (cursor === null) throw new PloegError(400, 'transcript_cursor', 'Use a cursor from an earlier read of this transcript.');
-    const view = await this.detail(user, id, fresh);
-    const found = view.runs.find(entry => entry.id === runId);
-    if (!found || found.workItemId !== id) throw new PloegError(404, 'ploeg_not_found', 'This Run is not part of the Work Item.');
+    await this.runOf(user, id, runId, fresh);
     if (this.demo) return unavailableTranscript(id, runId, 'demo', cursor, true);
+    return this.readTranscript(id, runId, cursor);
+  }
+  private async runOf(user: User, id: string, runId: string, fresh: boolean): Promise<PloegRun> {
+    const found = (await this.detail(user, id, fresh)).runs.find(entry => entry.id === runId);
+    if (!found || found.workItemId !== id) throw new PloegError(404, 'ploeg_not_found', 'This Run is not part of the Work Item.');
+    return found;
+  }
+  private async readTranscript(workItemId: string, runId: string, cursor: number): Promise<RunTranscript> {
     let data: unknown;
     try { data = await this.request(`runs/${runId}/transcript?${new URLSearchParams({ after: String(cursor), limit: String(transcriptLimits.page) })}`, true, { added: true }); }
-    catch (error) { if (error instanceof PloegError && error.code === 'ploeg_unsupported') return unavailableTranscript(id, runId, 'unsupported', cursor, false); throw error; }
-    try { return { workItemId: id, runId, available: true, ...parseTranscriptPage(data, runId, cursor), demo: false, fetchedAt: new Date().toISOString() }; }
+    catch (error) { if (error instanceof PloegError && error.code === 'ploeg_unsupported') return unavailableTranscript(workItemId, runId, 'unsupported', cursor, false); throw error; }
+    try { return { workItemId, runId, available: true, ...parseTranscriptPage(data, runId, cursor), demo: false, fetchedAt: new Date().toISOString() }; }
     catch (error) { if (error instanceof TranscriptError) throw new PloegError(502, 'ploeg_transcript_invalid', `Ploeg returned a Run transcript Unfold cannot read (${error.path}).`); throw error; }
+  }
+  /**
+   * Reads what the agent of one Run did, step by step, on a Work Item the caller may see (Ploeg ADR-0235): `failed` keeps
+   * the steps that failed or missed a program, with what was run and what came back; `skills` those that opened a skill.
+   * A Ploeg that does not keep steps answers `available: false` with reason `unsupported`, and the demo reason `demo`.
+   */
+  async runSteps(user: User, id: string, runId: string, show = 'failed', limit = '50', fresh = false): Promise<RunSteps> {
+    if (!(runStepFilters as readonly string[]).includes(show)) throw new PloegError(400, 'ploeg_filter', 'Show failed, skills or all.');
+    if (!/^[1-9][0-9]{0,2}$/.test(limit) || Number(limit) > runStepLimits.page) throw new PloegError(400, 'ploeg_filter', `Ask for 1 to ${runStepLimits.page} steps.`);
+    const filter = show as RunStepFilter;
+    if (!/^[1-9][0-9]{0,18}$/.test(runId)) throw new PloegError(400, 'ploeg_id', 'A Run id is a whole number, as the Work Item page shows it.');
+    await this.runOf(user, id, runId, fresh);
+    if (this.demo) return unavailableSteps(id, runId, filter, 'demo');
+    try {
+      const page = parseRunSteps(await this.request(`runs/${runId}/tool-calls?${new URLSearchParams({ show, limit })}`, true, { added: true }), runId);
+      const steps = filter === 'failed' ? await withStepText(page.steps, after => this.readTranscript(id, runId, after)).catch(error => { if (error instanceof PloegError) return page.steps; throw error; }) : page.steps;
+      return { workItemId: id, runId, show: filter, available: true, ...page, steps, demo: false, fetchedAt: new Date().toISOString() };
+    } catch (error) {
+      if (error instanceof PloegError && error.code === 'ploeg_unsupported') return unavailableSteps(id, runId, filter, 'unsupported');
+      if (error instanceof AgentWorkError) throw invalid();
+      throw error;
+    }
+  }
+  /**
+   * Reads how each agent did in a window (Ploeg ADR-0235): its Runs, what went wrong in its tool calls, programs its image
+   * lacks and the skills it opened. Without `team` it covers every Team, which only somebody who sees all of them may ask.
+   */
+  async agents(user: User, window: string, team: string | undefined, fresh = false): Promise<AgentsWork> {
+    this.connected(user);
+    if (!ploegWindows.includes(window as PloegWindow)) throw new PloegError(400, 'ploeg_filter', 'Choose a window of 24h, 7d or 30d.');
+    if (team !== undefined && !this.allowed(user, team)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no such Team, or it is not one of your Teams.');
+    if (this.demo) return unavailableAgents(window, team ?? null, 'demo');
+    const { teams, all } = await this.routing(user, fresh);
+    const only = team ?? (teams.length === 1 ? teams[0].id : undefined);
+    if (only === undefined && teams.length !== all.length) throw new PloegError(400, 'ploeg_filter', `Name one of your Teams: ${teams.map(entry => entry.id).join(', ')}.`);
+    try {
+      const agents = parseAgentsWork(await this.request(`agents?${new URLSearchParams({ window, ...(only ? { team: only } : {}) })}`, fresh, { added: true }), window);
+      return { window, team: only ?? null, available: true, agents, demo: false, fetchedAt: new Date().toISOString() };
+    } catch (error) {
+      if (error instanceof PloegError && error.code === 'ploeg_unsupported') return unavailableAgents(window, only ?? null, 'unsupported');
+      if (error instanceof AgentWorkError) throw invalid();
+      throw error;
+    }
   }
   /** Reads a Work Item's delivery facts, put together by Unfold. A Ploeg without those facts gets 503 `cards_facts_unavailable`. */
   async card(user: User, id: string, fresh = false): Promise<RunCardView> {
@@ -1599,11 +1656,7 @@ export class PloegClient {
     if (!/^[1-9][0-9]{0,18}$/.test(runId) || !/^[1-9][0-9]{0,19}$/.test(workItemId)) throw new PloegError(400, 'ploeg_id', 'A Run id is a whole number, as the Work Item page shows it.');
     const cursor = transcriptCursor(String(after));
     if (cursor === null) throw new PloegError(400, 'transcript_cursor', 'Use a cursor from an earlier read of this transcript.');
-    let data: unknown;
-    try { data = await this.request(`runs/${runId}/transcript?${new URLSearchParams({ after: String(cursor), limit: String(transcriptLimits.page) })}`, true, { added: true }); }
-    catch (error) { if (error instanceof PloegError && error.code === 'ploeg_unsupported') return unavailableTranscript(workItemId, runId, 'unsupported', cursor, false); throw error; }
-    try { return { workItemId, runId, available: true, ...parseTranscriptPage(data, runId, cursor), demo: false, fetchedAt: new Date().toISOString() }; }
-    catch (error) { if (error instanceof TranscriptError) throw new PloegError(502, 'ploeg_transcript_invalid', `Ploeg returned a Run transcript Unfold cannot read (${error.path}).`); throw error; }
+    return this.readTranscript(workItemId, runId, cursor);
   }
   /** Reads one Work Item with its Runs for the course watch, in the same scope as {@link PloegClient.followRunning} and for no viewer. */
   async followWorkItem(workItemId: string): Promise<PloegDetail> {

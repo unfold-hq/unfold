@@ -2,7 +2,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createHash, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { PloegError, PloegOperatorRefusal, type PloegConnections } from './ploeg.ts';
-import { compareReleases, optInRefusals, shownRefusal, type ChecklistLine, type OptInRefusal, type PloegSteps, type ShownRefusal, type StepId } from './onboarding.ts';
+import { optInRefusals, shownRefusal, type ChecklistLine, type OptInRefusal, type PloegSteps, type ShownRefusal, type StepId } from './onboarding.ts';
+import { compareReleases } from './ploeg-features.ts';
 import { asksRepair, lostAccounts, toolState, type ScreenTool } from './connected-tools.ts';
 import { forgeAddressRefusal } from './forge-address.ts';
 import type { PloegRegistration, PublicRepository } from './stored-repositories.ts';
@@ -73,7 +74,8 @@ type EntityFact = { action: 'create' | 'update' | 'delete'; type: string; uid: s
 export type ForgeOptions = {
   db: DatabaseSync; store: StateStore; ploeg: PloegCalls; steps: Steps; repositories: Repositories;
   usedBy: (repositoryId: string) => string[]; audit: (user: User, fact: EntityFact) => void;
-  pinned: string; plan: PloegSteps; now?: () => Date; pause?: (ms: number) => Promise<unknown>;
+  /** The release of the connected Ploeg. */
+  release: () => string; plan: PloegSteps; now?: () => Date; pause?: (ms: number) => Promise<unknown>;
 };
 type Options = ForgeOptions & { baseUrl: string | undefined };
 /**
@@ -270,11 +272,12 @@ export class ForgeConnections {
   protected items(value: unknown, max: number): Record<string, unknown>[] { return items(value, max); }
 
   protected gateOpen(): boolean {
-    const release = this.forge.gate.release;
-    return release !== null && this.options.pinned !== 'unknown' && compareReleases(this.options.pinned, release) >= 0;
+    const since = this.forge.gate.release;
+    const release = this.options.release();
+    return since !== null && release !== 'unknown' && compareReleases(release, since) >= 0;
   }
 
-  /** The other forges this installation pushes to, unless the pinned Ploeg lets this forge join them; `unread` when Ploeg's connections read failed. */
+  /** The other forges this installation pushes to, unless the connected Ploeg lets this forge join them; `unread` when Ploeg's connections read failed. */
   protected async secondForge(user: User): Promise<SecondForge> {
     const waitsFor = { record: this.forge.gate.record, release: this.forge.gate.release };
     if (this.gateOpen()) return null;

@@ -16,6 +16,9 @@ WORKDIR /app
 COPY package.json package-lock.json vite.config.mjs ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY public ./public
+COPY languages ./languages
+COPY scripts/build-browser.mjs ./scripts/build-browser.mjs
+COPY scripts/languages ./scripts/languages
 RUN npm run browser:build
 
 FROM node AS stage
