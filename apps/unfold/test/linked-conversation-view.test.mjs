@@ -33,7 +33,7 @@ test('the Conversation card shows prompts, Markdown replies and tool lines escap
   assert.equal((html.match(/data-private/g) ?? []).length, 3, 'every entry is blurred in bug reports');
   assert.match(html, /keeps none of it/);
   assert.equal(conversationCard({ ...session, mine: false }, conversation), '');
-  assert.match(conversationCard(session, null), /Asking the session’s machine/);
+  assert.match(conversationCard(session, null), /Loading…/);
   const asleep = conversationCard(session, mergedConversation(conversation, { reachable: false, reason: 'not_relaying' }));
   assert.match(asleep, /role="status"/);
   assert.ok(asleep.includes(conversationGaps.not_relaying));

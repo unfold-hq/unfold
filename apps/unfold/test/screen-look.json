@@ -14,11 +14,10 @@
   "styles/sessions.css": 38,
   "styles/session.css": 223,
   "styles/tasks.css": 131,
-  "styles/settings.css": 262,
-  "styles/login.css": 56,
+  "styles/login.css": 1,
   "styles/palette.css": 96,
   "styles/design.css": 33,
-  "styles/collection.css": 166,
+  "styles/collection.css": 162,
   "styles/effects.css": 22,
   "styles/designer.css": 31,
   "styles/live.css": 5,
@@ -28,11 +27,8 @@
   "styles/live-work.css": 41,
   "styles/clear-page.css": 159,
   "styles/agent-card.css": 55,
-  "styles/projects.css": 49,
+  "styles/projects.css": 47,
   "styles/project-talk.css": 51,
   "styles/agents.css": 158,
-  "styles/refine.css": 221,
-  "styles/guides.css": 11,
-  "styles/help.css": 28,
-  "styles/practice.css": 54
+  "styles/refine.css": 221
 }

@@ -44,7 +44,7 @@ export async function run({ page, app, assert, screenshot }) {
   assert.equal(await focused(), 'help-search', 'somebody who opens Help can type at once');
   assert.equal(await helpButton.getAttribute('aria-expanded'), 'true');
   await help.locator('#help-answer[open]').getByRole('link', { name: /^Answer: / }).first().waitFor();
-  assert.equal(await help.locator('.help-entry').count(), 3, 'three questions, not a manual');
+  assert.equal(await help.locator('.row-fold > details').count(), 3, 'three questions, not a manual');
   await screenshot('help-now');
 
   const search = help.locator('#help-search');
@@ -116,12 +116,12 @@ export async function run({ page, app, assert, screenshot }) {
   await goTo('guides');
   await page.getByRole('heading', { level: 1, name: 'Help', exact: true }).waitFor();
   const guides = guidesFor(demoOperator).flatMap(group => group.guides);
-  const entries = page.locator('#guides-body .help-entry');
+  const entries = page.locator('#guides-body .row-fold > details');
   assert.equal(await entries.count(), guides.length, 'the page shows every question a demo operator can have');
-  assert.equal(await page.locator('#guides-body .help-entry[open]').count(), 0);
+  assert.equal(await page.locator('#guides-body .row-fold > details[open]').count(), 0);
   await screenshot('guides');
   await page.locator('#guides-search').fill('kosten');
-  await page.waitForFunction(() => document.querySelectorAll('#guides-body .help-entry').length === 1);
+  await page.waitForFunction(() => document.querySelectorAll('#guides-body .row-fold > details').length === 1);
   await page.locator('#guides-body #how-costs').waitFor();
 
   for (const guide of guides) {

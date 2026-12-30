@@ -1,6 +1,5 @@
 import { escape } from './core/dom.js';
-import { icon } from './core/icons.js';
-import { button } from './core/ui.js';
+import { actionList, button, callout, card, cluster, codeChange, columns, page, progressSteps, row, rows, stack, table } from './components/index.js';
 import { formatLocale } from './core/format.js';
 import { richText } from './core/guides.js';
 import { firstStepOffer } from './core/first-steps.js';
@@ -78,9 +77,9 @@ function lineDiff(before, after) {
   let i = 0;
   let j = 0;
   while (i < before.length || j < after.length) {
-    if (i < before.length && j < after.length && before[i] === after[j]) { lines.push({ kind: 'same', text: before[i] }); i += 1; j += 1; }
-    else if (i < before.length && (j === after.length || longest[i + 1][j] >= longest[i][j + 1])) { lines.push({ kind: 'out', text: before[i] }); i += 1; }
-    else { lines.push({ kind: 'in', text: after[j] }); j += 1; }
+    if (i < before.length && j < after.length && before[i] === after[j]) { lines.push({ kind: 'context', text: before[i] }); i += 1; j += 1; }
+    else if (i < before.length && (j === after.length || longest[i + 1][j] >= longest[i][j + 1])) { lines.push({ kind: 'del', text: before[i] }); i += 1; }
+    else { lines.push({ kind: 'add', text: after[j] }); j += 1; }
   }
   return lines;
 }
@@ -96,7 +95,7 @@ export function practiceChange(answer, repaired) {
   const shop = { ...today, ...discounts[answer], ...(repaired ? {} : unasked) };
   const files = [['invoice', 'invoice.js'], ['shipping', 'shipping.js']]
     .map(([method, name]) => ({ name, lines: lineDiff(source(today[method]), source(shop[method])) }))
-    .filter(file => file.lines.some(line => line.kind !== 'same'));
+    .filter(file => file.lines.some(line => line.kind !== 'context'));
   return {
     files,
     checks: checksFor(answer, repaired).map(({ name, holds }) => ({ name, passed: holds(shop) })),
@@ -150,52 +149,75 @@ const euro = value => new Intl.NumberFormat(formatLocale() === 'nl' ? 'nl-NL' : 
 const decisions = { give: 1, read: 1, ask: 2, build: 2, decide: 3, repair: 3, done: 3 };
 
 function progress(moment) {
-  const at = decisions[moment];
-  const names = ['Give a task', 'Answer a question', 'Decide on the result'];
-  const mark = index => moment === 'done' || index + 1 < at ? 'done' : index + 1 === at ? 'now' : 'ahead';
-  return `<ol class="practice-progress" aria-label="Three decisions">${names.map((name, index) => `<li data-mark="${mark(index)}"${mark(index) === 'now' ? ' aria-current="step"' : ''}><span class="practice-dot" aria-hidden="true">${mark(index) === 'done' ? icon('check') : index + 1}</span><span>${name}</span></li>`).join('')}</ol>`;
+  const at = moment === 'done' ? 4 : decisions[moment];
+  const state = index => index + 1 < at ? 'done' : index + 1 === at ? 'now' : 'todo';
+  return progressSteps({ label: 'Three decisions', items: ['Give a task', 'Answer a question', 'Decide on the result'].map((title, index) => ({ title, state: state(index) })) });
 }
 
-const task = `<section class="practice-card" aria-label="The task"><p class="overline">Task</p><h3 class="practice-card-title">Give returning customers 10% off</h3><p>Somebody who ordered before pays 10% less. Show the discount on its own line of the invoice.</p></section>`;
+const quiet = markup => `<p class="muted">${markup}</p>`;
+
+const countKind = (file, kind) => file.lines.filter(line => line.kind === kind).length;
+const act = (did, what, extra = {}) => ({ type: 'call', key: what, words: { did, doing: did, what, mono: false, more: 0 }, paths: [], ...extra });
+const testing = act('Running', 'the tests', { running: true });
+
+function editOf(change, name) {
+  const file = change.files.find(each => each.name === name);
+  return act('Edited', name, { change: true, lines: file && { added: countKind(file, 'add'), removed: countKind(file, 'del') } });
+}
 
 const works = {
-  read: ['Reads the task', 'Reads the code of the shop', 'Finds something the task leaves open'],
-  build: ['Reads your answer', 'Writes the change', 'Runs the tests'],
-  repair: ['Reads what you said', 'Puts free shipping back and adds a test', 'Runs the tests'],
+  read: () => [act('Read', 'invoice.js'), act('Read', 'shipping.js'), act('Comparing', 'the task with the code', { running: true })],
+  build: ({ answer }) => [act('Read', 'your answer'), editOf(practiceChange(answer, false), 'invoice.js'), testing],
+  repair: () => [act('Read', 'what you said'), act('Put back', 'free shipping from €50', { change: true }), act('Added', 'a test for free shipping', { change: true }), testing],
 };
 
-function workMarkup(moment) {
-  return `<section class="practice-card practice-work" aria-busy="true"><ol class="practice-lines">${works[moment].map(line => `<li><span class="live-dot" aria-hidden="true"></span>${line}</li>`).join('')}</ol><p class="practice-real">With real work this takes longer, and you do something else. Unfold sends you a message when it needs you.</p></section>`;
+function workMarkup(round) {
+  return card({ body: `<div aria-busy="true">${actionList(works[round.moment](round), { id: 'practice-work', label: 'What the agent does' })}</div>` });
 }
 
 const amounts = [['products', 'Products'], ['discount', 'Discount'], ['shipping', 'Shipping'], ['total', 'Total']];
 
 function invoiceMarkup({ before, after }) {
-  const cell = (invoice, key) => invoice[key] === undefined ? '' : key === 'discount' && invoice[key] ? `−${euro(invoice[key])}` : key === 'shipping' && !invoice[key] ? 'Free' : euro(invoice[key]);
-  const rows = amounts.map(([key, label]) => `<tr${key === 'total' ? ' class="practice-total"' : ''}><th scope="row">${label}</th><td class="num">${cell(before, key) || '—'}</td><td class="num">${cell(after, key)}</td></tr>`).join('');
-  return `<section class="practice-card" aria-labelledby="practice-invoice"><h3 class="practice-card-title" id="practice-invoice">The invoice of a returning customer</h3><p class="practice-order">${exampleOrder.lines.map(line => `${escape(line.name)} ${euro(line.price)}`).join(' · ')}</p><table class="practice-invoice"><thead><tr><td></td><th scope="col">Today</th><th scope="col">With this change</th></tr></thead><tbody>${rows}</tbody></table></section>`;
+  const amount = (invoice, key) => invoice[key] === undefined ? '' : key === 'discount' && invoice[key] ? `−${euro(invoice[key])}` : key === 'shipping' && !invoice[key] ? 'Free' : euro(invoice[key]);
+  const strong = (key, text) => key === 'total' ? `<strong>${text}</strong>` : text;
+  return card({
+    id: 'practice-invoice', title: 'The invoice of a returning customer', subtitle: exampleOrder.lines.map(line => `${line.name} ${euro(line.price)}`).join(' · '), flush: true,
+    body: table({
+      caption: 'The invoice today and with this change', rowHeader: true, region: false,
+      columns: [{ key: 'line', label: 'Line' }, { key: 'before', label: 'Today', numeric: true }, { key: 'after', label: 'With this change', numeric: true }],
+      rows: amounts.map(([key, label]) => ({ line: strong(key, label), before: strong(key, amount(before, key) || '—'), after: strong(key, amount(after, key)) })),
+    }),
+  });
 }
 
 function checksMarkup(checks) {
   const passed = checks.filter(check => check.passed).length;
-  return `<section class="practice-card" aria-labelledby="practice-tests"><h3 class="practice-card-title" id="practice-tests">${passed} of ${checks.length} tests pass</h3><ul class="practice-checks">${checks.map(check => `<li data-passed="${check.passed}">${icon(check.passed ? 'check' : 'x')}${escape(check.name)}</li>`).join('')}</ul></section>`;
+  return card({
+    id: 'practice-tests', title: `${passed} of ${checks.length} tests pass`, flush: true,
+    body: rows(checks.map(check => row({ icon: check.passed ? 'check' : 'x', tone: check.passed ? 'success' : 'danger', title: check.name, meta: [check.passed ? 'Passed' : 'Failed'] }))),
+  });
 }
 
-const signs = { same: ' ', in: '+', out: '−' };
-const spoken = { same: '', in: '<span class="sr-only">Added: </span>', out: '<span class="sr-only">Removed: </span>' };
-
 function diffMarkup(files) {
-  return `<section class="practice-card practice-diff" aria-labelledby="practice-code"><h3 class="practice-card-title" id="practice-code">The change, in ${files.length === 1 ? 'one file' : `${files.length} files`}</h3>${files.map(file => `<figure class="practice-file"><figcaption class="mono">${escape(file.name)}</figcaption><pre tabindex="0" data-private aria-label="${escape(file.name)}">${file.lines.map(line => `<span class="practice-line" data-kind="${line.kind}"><span class="practice-sign" aria-hidden="true">${signs[line.kind]}</span>${spoken[line.kind]}${escape(line.text)}</span>`).join('')}</pre></figure>`).join('')}</section>`;
+  return card({ id: 'practice-code', title: `The change, in ${files.length === 1 ? 'one file' : `${files.length} files`}`, body: stack(files.map(file => codeChange(file)), { gap: 'sm' }) });
 }
 
 const press = (event, label, options = {}) => button({ label, action: 'practice', data: { event }, id: `practice-${event.replace(':', '-')}`, ...options });
 
+const sendBack = round => card({
+  id: 'practice-send', title: 'What should change?',
+  body: stack([
+    round.hint && `<div role="status">${callout({ tone: 'attention', body: `<p>${escape(round.hint)}</p>` })}</div>`,
+    cluster([press('change:discount', 'The discount is wrong'), press('change:shipping', 'Leave free shipping as it was'), press('keep', 'Nothing, I keep reading', { variant: 'ghost' })]),
+  ], { gap: 'sm' }),
+});
+
 function decideMarkup(round) {
   const change = practiceChange(round.answer, round.repaired);
-  const choice = round.sending
-    ? `<section class="practice-card practice-send" aria-labelledby="practice-send-title"><h3 class="practice-card-title" id="practice-send-title" tabindex="-1">What should change?</h3>${round.hint ? `<p class="practice-hint" role="status">${escape(round.hint)}</p>` : ''}<div class="practice-actions">${press('change:discount', 'The discount is wrong')}${press('change:shipping', 'Leave free shipping as it was')}${press('keep', 'Nothing, I keep reading', { variant: 'ghost' })}</div></section>`
-    : `<div class="practice-actions">${press('merge', 'Merge', { icon: 'pull-request', variant: 'primary' })}${round.repaired ? '' : press('send-back', 'Send back', { icon: 'undo' })}</div>`;
-  return `<div class="practice-result"><div class="practice-outcome">${invoiceMarkup(change)}${checksMarkup(change.checks)}</div>${diffMarkup(change.files)}</div>${choice}`;
+  return stack([
+    columns([stack([invoiceMarkup(change), checksMarkup(change.checks)], { gap: 'md' }), diffMarkup(change.files)], { min: 'md' }),
+    round.sending ? sendBack(round) : cluster([press('merge', 'Merge', { icon: 'pull-request', variant: 'primary' }), !round.repaired && press('send-back', 'Send back', { icon: 'undo' })]),
+  ], { gap: 'md' });
 }
 
 const heads = {
@@ -236,11 +258,30 @@ export function practiceFollowUp(facts, context) {
   return { text: 'See what the agents of your Teams are doing.', label: 'Open Now', href: '#now' };
 }
 
+function timeTaken(seconds) {
+  if (!seconds || seconds >= 10 * minute) return '';
+  if (seconds < minute) return ` It took you ${seconds} seconds.`;
+  const minutes = Math.round(seconds / minute);
+  return ` It took you ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`;
+}
+
 function doneMarkup(round, next, { messages, demo }) {
-  const took = round.seconds && round.seconds < 10 * minute ? ` It took you ${round.seconds < minute ? `${round.seconds} seconds` : `${Math.round(round.seconds / minute)} ${Math.round(round.seconds / minute) === 1 ? 'minute' : 'minutes'}`}.` : '';
-  const again = round.repaired ? '' : press('look-again', 'Look at the change again');
-  const tell = messages && !messages.on ? `<p class="practice-real">${richText('Unfold can send you a message when it needs you, so you never have to check.')} <a href="#settings/notifications">Choose your messages</a></p>` : '';
-  return `<section class="practice-card"><h3 class="practice-card-title">That is all there is to it</h3><p>You gave a task, answered one question and decided on the result.${took} The rest is up to the agents.</p>${tell}</section><section class="practice-card practice-next" aria-labelledby="practice-next-title"><h3 class="practice-card-title" id="practice-next-title">${demo ? 'Look around in this demo' : 'Now with your own work'}</h3><p data-private>${escape(next.text)}</p><div class="practice-actions">${button({ label: next.label, icon: 'arrow', variant: 'primary', href: next.href, action: next.action, id: 'practice-follow' })}${again}${press('again', 'Practice again', { variant: 'ghost' })}</div></section>`;
+  const silent = messages && !messages.on && quiet('Unfold can send you a message when it needs you, so you never have to check. <a href="#settings/notifications">Choose your messages</a>');
+  return stack([
+    `<p>You gave a task, answered one question and decided on the result.${timeTaken(round.seconds)} The rest is up to the agents.</p>`,
+    silent,
+    card({
+      id: 'practice-next', title: demo ? 'Look around in this demo' : 'Now with your own work',
+      body: stack([
+        `<p data-private>${escape(next.text)}</p>`,
+        cluster([
+          button({ label: next.label, icon: 'arrow', variant: 'primary', href: next.href, action: next.action, id: 'practice-follow' }),
+          !round.repaired && press('look-again', 'Look at the change again'),
+          press('again', 'Practice again', { variant: 'ghost' }),
+        ]),
+      ], { gap: 'sm' }),
+    }),
+  ], { gap: 'md' });
 }
 
 const realPlace = {
@@ -248,6 +289,21 @@ const realPlace = {
   ask: () => 'With real work the question is on **Now**, and in the message you get.',
   decide: () => 'With real work you read and merge the pull request where you always do.',
 };
+
+const task = card({
+  title: 'Give returning customers 10% off', level: 3,
+  body: stack([
+    '<p>Somebody who ordered before pays 10% less. Show the discount on its own line of the invoice.</p>',
+    cluster([press('give', 'Hand to an agent', { icon: 'send', variant: 'primary' })]),
+  ], { gap: 'md' }),
+});
+
+const question = card({
+  title: practiceQuestion.text, level: 3,
+  body: cluster(Object.entries(practiceQuestion.answers).map(([id, label]) => press(`answer:${id}`, label))),
+});
+
+const patience = 'With real work this takes longer, and you do something else. Unfold sends you a message when it needs you.';
 
 /**
  * The practice round on screen: one made-up task, three decisions.
@@ -258,12 +314,16 @@ export function practiceMarkup(round, { context, facts }) {
   const { moment } = round;
   const [title, lead] = moment === 'done' ? doneHead(round) : heads[moment === 'decide' && round.repaired ? 'repaired' : moment];
   const bodies = {
-    give: () => `${task}<div class="practice-actions">${press('give', 'Hand to an agent', { icon: 'send', variant: 'primary' })}</div>`,
-    ask: () => `<section class="practice-card practice-question"><p class="practice-ask">${escape(practiceQuestion.text)}</p><div class="practice-actions">${Object.entries(practiceQuestion.answers).map(([id, label]) => press(`answer:${id}`, label)).join('')}</div></section>`,
+    give: () => task,
+    ask: () => question,
     decide: () => decideMarkup(round),
     done: () => doneMarkup(round, practiceFollowUp(facts, context), { messages: facts.messages, demo: context.demo }),
   };
-  const body = agentWorks(round) ? workMarkup(moment) : bodies[moment]();
-  const real = realPlace[moment] ? `<p class="practice-real">${richText(realPlace[moment](context))}</p>` : '';
-  return `<div class="practice" data-moment="${moment}">${progress(moment)}<header class="practice-head"><h2 class="practice-title" id="practice-title" tabindex="-1">${escape(title)}</h2>${lead ? `<p class="practice-lead">${escape(lead)}</p>` : ''}</header>${body}${real}</div>`;
+  const aside = agentWorks(round) ? patience : realPlace[moment] ? richText(realPlace[moment](context)) : '';
+  return page([
+    progress(moment),
+    stack([`<h2 class="section-title" id="practice-title" tabindex="-1">${escape(title)}</h2>`, lead && quiet(escape(lead))], { gap: 'xs' }),
+    agentWorks(round) ? workMarkup(round) : bodies[moment](),
+    aside && quiet(aside),
+  ], { width: moment === 'decide' ? 'full' : 'reading', id: 'practice' });
 }

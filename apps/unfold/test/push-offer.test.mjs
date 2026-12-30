@@ -116,8 +116,7 @@ test('the Notifications page says that a task assigned in the tracker is not a h
 test('Recent shows each notice with its Work Item, a link to it and what became of it', () => {
   const notice = (extra = {}) => ({ id: 1, title: 'A pull request is ready for review', body: '#7 Show <b>VAT</b> · Team web', route: 'work/7', channel: 'ntfy', state: 'delivered', createdAt: '2026-10-30T12:00:00Z', nextAt: '2026-10-31T07:00:00Z', lastError: '', ...extra });
   const sent = recentNotices([notice()]);
-  assert.match(sent, /<th scope="col">Notice<\/th>/);
-  assert.match(sent, /A pull request is ready for review<br><a class="meta" href="#work\/7">#7 Show &lt;b&gt;VAT&lt;\/b&gt; · Team web<\/a>/);
+  assert.match(sent, /<a [^>]*href="#work\/7"[^>]*>#7 Show &lt;b&gt;VAT&lt;\/b&gt; · Team web<\/a>.*A pull request is ready for review/);
   assert.match(sent, /Sent/);
   assert.doesNotMatch(sent, /until/);
   assert.match(recentNotices([notice({ state: 'pending' })]), /Waiting.*until <time/);

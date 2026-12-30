@@ -136,7 +136,9 @@ test('the card asks for a day, warns where nobody is told and names who is, with
   const now = new Date(2026, 11, 24, 23);
   const cover = [{ team: 'web', others: ['Sam', 'Vera'], untold: [] }, { team: 'shop', others: ['Sam', 'Vera'], untold: [] }, { team: '<b>', others: [], untold: ['review'] }, { team: 'mail', others: ['Sam'], untold: ['review'] }];
   const html = awayCard({ cover }, now);
-  assert.match(html, /name="until" type="date" required min="2026-12-25" max="2027-12-24" value=""/);
+  const day = html.match(/<input[^>]*name="until"[^>]*>/)?.[0] ?? '';
+  for (const part of ['type="date"', 'required', 'min="2026-12-25"', 'max="2027-12-24"']) assert.ok(day.includes(part), part);
+  assert.doesNotMatch(day, /value="2/);
   assert.match(html, /Hold my notices/);
   assert.doesNotMatch(html, /I am back/);
   assert.match(html, /While you are away nobody is told when work of Team &lt;b&gt; waits/);

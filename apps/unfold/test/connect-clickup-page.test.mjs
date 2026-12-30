@@ -13,7 +13,7 @@ const buttons = markup => [...markup.matchAll(/<span class="button-label">([^<]+
 
 test('before ClickUp is connected the page asks for one thing: the member’s token, or signing in where the installation does that', () => {
   const token = show({});
-  assert.equal(token.match(/<li>/g).length, 3);
+  assert.equal(token.match(/<li class="guided-step"/g).length, 3);
   assert.deepEqual(buttons(token), ['Connect']);
   assert.match(token, /type="password"/);
   const signIn = show({ method: 'oauth' });

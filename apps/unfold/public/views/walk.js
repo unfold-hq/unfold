@@ -1,8 +1,9 @@
 import { state, onForget } from '../core/state.js';
 import { parseHash } from '../core/route.js';
 import { providerName, taskSources } from '../core/lookup.js';
-import { clearestPlace, findGuide, guidePanelMarkup, guideTitle, handOverFor, onPage, opensDirectly, richText, stepNote, stepText } from '../core/guides.js';
+import { clearestPlace, findGuide, guideTitle, handOverFor, onPage, opensDirectly, richText, stepNote, stepText } from '../core/guides.js';
 import { filing } from '../core/report-follow.js';
+import { guidePanel } from '../components/index.js';
 import { canStartWork } from './start-work.js';
 
 const savedKey = 'unfold.guide';
@@ -213,7 +214,7 @@ function openGuide(id) {
   if (!guide || !box) return false;
   closeGuide();
   view.guide = guide;
-  box.innerHTML = guidePanelMarkup();
+  box.innerHTML = guidePanel();
   box.hidden = false;
   watchPage();
   return true;

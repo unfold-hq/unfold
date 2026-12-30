@@ -11,7 +11,7 @@ test('the setup page explains why Unfold needs its own tracker user and asks an 
   assert.match(guide, /Invite &lt;b&gt;a member&lt;\/b&gt;\./, 'the adapter\'s steps are escaped');
   assert.doesNotMatch(guide, /href="javascript/);
   const add = connectionCard(clickup, undefined, { manageTenants: ['default'] });
-  assert.match(add, /<input id="setup-token" name="token" type="password" autocomplete="off"/);
+  assert.match(add, /<input[^>]*id="setup-token"[^>]*name="token"[^>]*autocomplete="off"/);
   assert.match(add, /stores it encrypted and never shows it again/);
   assert.match(add, /data-form="connection-token"/);
   assert.doesNotMatch(add, /id="setup-tenant"/, 'one Tenant needs no choice');
@@ -39,7 +39,7 @@ test('a stored connection shows whose token it is, never the token, and offers r
   assert.match(missing, /id="setup-token"/, 'a missing token asks for one at once');
   assert.match(connectionCard(clickup, connection, { replacing: true, error: 'ClickUp refused this token.' }), /role="alert">ClickUp refused this token\./);
   assert.match(sourceOrigin({ managedBy: 'unfold' }), /Added here/);
-  assert.match(sourceOrigin({ managedBy: 'configuration' }), /Server configuration/);
+  assert.match(sourceOrigin({ managedBy: 'configuration' }), /Set by the installation/);
 });
 
 test('the setup page escapes tracker text, shows the fix only under a finding that is not fine, and fills the repository into the entry', () => {
@@ -50,7 +50,7 @@ test('the setup page escapes tracker text, shows the fix only under a finding th
   assert.match(markup, /&lt;b&gt;Ada&lt;\/b&gt;/);
   assert.doesNotMatch(markup, /never shown/);
   assert.match(markup, /<code>task_rate_limited<\/code>/);
-  assert.match(markup, /data-status="problem"/);
+  assert.match(markup, /id="check-tasks" data-tone="danger"/);
   const preview = previewList({ more: true, tasks: [{ id: '86c', reference: 'SHOP-12', title: '<img src=x onerror=alert(1)>', url: 'javascript:alert(1)', excerpt: '', assignees: ['Ada', 'Grace'], labels: ['checkout'] }] });
   assert.match(preview, /SHOP-12/);
   assert.doesNotMatch(preview, /<img|href="javascript/);

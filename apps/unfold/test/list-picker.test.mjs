@@ -1,19 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { freshPicker, leadsNowhere, listIdFrom, listPicker, onlyWayDown } from '../public/core/list-picker.js';
+import { freshPicker, listIdFrom, listPicker, onlyWayDown } from '../public/core/list-picker.js';
 
 const level = scopes => ({ scopes, nextCursor: null });
 const scope = (kind, id, name) => ({ kind, id, ref: `${kind}:${id}`, bindable: kind === 'list', browsable: kind !== 'list', untrusted: { name } });
 const show = (picker, taken) => listPicker({ ...freshPicker('c1'), ...picker }, { top: 'ClickUp', taken });
 
-test('a List link from ClickUp gives its id, and anything else is called out only once typed', () => {
+test('a List link from ClickUp gives its id, and anything else is called out only once sent', () => {
   assert.equal(listIdFrom('901234567890'), '901234567890');
   assert.equal(listIdFrom(' https://app.clickup.com/9001/v/li/901234567890 '), '901234567890');
   assert.equal(listIdFrom('https://app.clickup.com/9001/v/li/901234567890?pr=1'), '901234567890');
   assert.equal(listIdFrom('https://app.clickup.com/9001/v/l/6-901234567890-1'), '901234567890');
   assert.equal(listIdFrom('https://app.clickup.com/t/86c0a1'), '');
-  assert.equal(leadsNowhere(''), false);
-  assert.equal(leadsNowhere('https://app.clickup.com/t/86c0a1'), true);
+  assert.doesNotMatch(show({ typing: true, typed: 'https://app.clickup.com/t/86c0a1' }), /does not lead to a List/);
+  const refused = show({ typing: true, typed: 'https://app.clickup.com/t/86c0a1', refused: true });
+  assert.match(refused, /That link does not lead to a List\./);
+  assert.match(refused, /value="https:\/\/app\.clickup\.com\/t\/86c0a1"/);
+  assert.match(refused, /aria-invalid="true"/);
 });
 
 test('the picker opens the only container itself and stops where there is something to choose', () => {

@@ -1,5 +1,4 @@
 import { escape } from './dom.js';
-import { button } from './ui.js';
 
 /**
  * What a guide's words depend on.
@@ -141,7 +140,7 @@ export const guideGroups = [
       answer: 'A task that agents cannot take is on **Now** under **Could not start**, with the reason. Correct the task, take it off the Team and assign it again.',
       steps: [
         { page: 'now', target: ['.now-refused'], text: 'A task that agents could not take is on **Now** under **Could not start**, with the reason. Correct the task, take it off the Team and assign it again.', none: 'Is it not there? Then no task was refused.' },
-        { page: 'status', target: ['#status-tickets', '.status-answer'], text: '**Status** tells you if agents pick up new work at all.' },
+        { page: 'status', target: ['#status-tickets', '#status-verdict'], text: '**Status** tells you if agents pick up new work at all.' },
       ] },
     { id: 'stop', title: 'stop work', keywords: 'cancel halt abort end running stoppen annuleren afbreken intrekken', when: acts,
       answer: 'Open the Work Item and choose **Cancel Work Item**. The agents stop and the pull request stays as it is.',
@@ -170,7 +169,7 @@ export const guideGroups = [
   { id: 'setup', label: 'Connect your tools', guides: [
     { id: 'connect', title: 'connect our code and tasks', keywords: 'get started setup install make project tracker repository list github gitlab clickup koppelen instellen project aanmaken', when: acts,
       answer: 'A project holds your code, your tasks and the Team that does the work. Unfold asks for them one at a time and connects them.',
-      steps: [{ page: 'projects/new', target: ['.setup-steps', '#page-title'], text: 'Unfold asks for your code, your tasks and a name, one at a time. After that, the page of the project says what the next step is.' }] },
+      steps: [{ page: 'projects/new', target: ['.guided-steps', '#page-title'], text: 'Unfold asks for your code, your tasks and a name, one at a time. After that, the page of the project says what the next step is.' }] },
     { id: 'editor', title: 'use Unfold from my editor', keywords: 'vs code claude code terminal connect ide editor koppelen', when: acts,
       answer: 'Connect VS Code or Claude Code once. After that you work with Unfold from your editor or terminal.',
       steps: [
@@ -254,9 +253,4 @@ const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.le
 export function clearestPlace(places, target) {
   if (!target) return places[0].name;
   return places.reduce((best, place) => overlap(place, target) < overlap(best, target) ? place : best).name;
-}
-
-/** The contents of the panel that walks along, filled in by the view for every step. */
-export function guidePanelMarkup() {
-  return `<header class="guide-head"><div><p class="overline" id="guide-count"></p><h2 class="guide-title" id="guide-title"></h2></div>${button({ icon: 'x', variant: 'ghost', size: 'sm', action: 'guide-close', id: 'guide-close', ariaLabel: 'Close this guide', title: 'Close this guide' })}</header><div class="guide-body" aria-live="polite"><p id="guide-text"></p><p class="guide-note" id="guide-note" hidden></p></div><footer class="guide-foot">${button({ label: 'Back', variant: 'ghost', size: 'sm', action: 'guide-back', id: 'guide-back' })}${button({ label: 'Next', variant: 'primary', size: 'sm', action: 'guide-next', id: 'guide-next' })}</footer>`;
 }

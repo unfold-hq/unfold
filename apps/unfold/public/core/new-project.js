@@ -1,9 +1,8 @@
 import { escape } from './dom.js';
 import { waitNote } from './elapsed.js';
-import { icon } from './icons.js';
 import { listPicker } from './list-picker.js';
 import { andList } from './setup.js';
-import { button, callout, demoNote, skeleton } from './ui.js';
+import { button, callout, card, cluster, field, form, guidedSteps, pickList, skeleton, stack } from '../components/index.js';
 import { capWording } from '../connections.js';
 import { linkOwnButton, nameOf, ownAccountProblem } from './own-account.js';
 import { administrator, anAdministrator } from './administrators.js';
@@ -88,19 +87,14 @@ function repair(tool, what) {
   return tool.state === 'broken' ? callout({ tone: 'attention', title: `Unfold can no longer reach ${tool.name}`, body: `<p>Repair the connection to choose ${what} from it.</p>`, actions: leave(tool, `Repair ${tool.name}`, 'primary') }) : '';
 }
 
-function repositoryRow({ id, name, usable, note }) {
-  const inside = `${icon('branch')}<span class="scope-name">${escape(name)}</span>${note ? `<span class="scope-note">${escape(note)}</span>` : ''}`;
-  return usable ? `<li><button type="button" class="scope-row" data-action="project-pick-repository" data-choice="${escape(id)}">${inside}</button></li>` : `<li><span class="scope-row" data-added>${inside}</span></li>`;
-}
-
 function repositoryList(choices, query, reading) {
   const wanted = query.trim().toLowerCase();
   const found = wanted ? choices.filter(choice => choice.name.toLowerCase().includes(wanted)) : choices;
-  const search = choices.length >= searchFrom || wanted ? `<div class="field"><label class="field-label" for="project-repository-query">Find a repository</label><input id="project-repository-query" type="search" data-project-query autocomplete="off" spellcheck="false" value="${escape(query)}"></div>` : '';
-  const rows = found.slice(0, shownAtOnce).map(repositoryRow).join('');
-  const nothing = reading ? '' : `<p class="scope-empty">${wanted ? `No repository has “${escape(query.trim())}” in its name.` : 'There is no repository here that Unfold may see.'}</p>`;
-  const more = found.length > shownAtOnce ? `<p class="field-hint">Showing ${shownAtOnce} of ${found.length}. Type part of a name to find the others.</p>` : '';
-  return `${search}<div class="scope-picker"${reading ? ' aria-busy="true"' : ''}>${rows ? `<ul class="scope-list" id="project-repositories">${rows}</ul>` : nothing}${reading ? skeleton({ rows: 2 }) : ''}</div>${more}`;
+  const search = choices.length >= searchFrom || wanted ? field({ id: 'project-repository-query', label: 'Find a repository', type: 'search', value: query, autocomplete: 'off', spellcheck: false, data: { projectQuery: '' } }) : '';
+  const items = found.slice(0, shownAtOnce).map(({ id, name, usable, note }) => ({ icon: 'branch', title: name, note, ...(usable ? { action: 'project-pick-repository', data: { choice: id } } : {}) }));
+  const empty = wanted ? `No repository has “${query.trim()}” in its name.` : 'There is no repository here that Unfold may see.';
+  const more = found.length > shownAtOnce ? `<p class="meta">Showing ${shownAtOnce} of ${found.length}. Type part of a name to find the others.</p>` : '';
+  return `${search}${pickList({ itemsId: 'project-repositories', label: 'Repositories', items, empty, reading: reading ? skeleton({ rows: 2 }) : '' })}${more}`;
 }
 
 const maintainsNothing = you => `You maintain no repository in ${nameOf(you.provider)}. A Maintainer of the code or ${administrator()} adds it.`;
@@ -109,12 +103,12 @@ const lookAgain = button({ id: 'project-look', label: 'Look again', icon: 'refre
 function connectCode(options) {
   const connectable = options.forges.filter(tool => tool.href && tool.state === 'absent');
   const unlinked = own(options).find(you => you.state === 'unlinked');
-  if (unlinked) return `<p>${agentsWork}</p><p>Link your own ${escape(nameOf(unlinked.provider))} account, and choose from the repositories you maintain there.</p><div class="connect-actions">${linkOwnButton(unlinked, 'primary')}</div>`;
+  if (unlinked) return `<p>${agentsWork}</p><p>Link your own ${escape(nameOf(unlinked.provider))} account, and choose from the repositories you maintain there.</p>${cluster([linkOwnButton(unlinked, 'primary')])}`;
   const without = own(options).find(you => you.state === 'nothing');
-  if (without) return `<p>${escape(maintainsNothing(without))}</p><div class="connect-actions">${lookAgain}</div>`;
+  if (without) return `<p>${escape(maintainsNothing(without))}</p>${cluster([lookAgain])}`;
   if (!options.manage) return `<p>There is no repository here yet. Ask ${escape(administrator())} to connect one.</p>`;
   if (!connectable.length) return '<p>This installation connects no code from the screen. The person who installed Unfold adds the repositories.</p>';
-  return `<p>${agentsWork}</p><div class="connect-actions">${connectable.map(tool => leave(tool, `Connect ${tool.name}`, connectable.length === 1 ? 'primary' : 'secondary')).join('')}</div>`;
+  return `<p>${agentsWork}</p>${cluster(connectable.map(tool => leave(tool, `Connect ${tool.name}`, connectable.length === 1 ? 'primary' : 'secondary')))}`;
 }
 
 function missingOwnRepository(options) {
@@ -127,7 +121,7 @@ function missingOwnRepository(options) {
   return missing(['Not in the list?', `It shows up once you are Maintainer of it in ${connectedName(linked)}. Are you already? Then ${administrator()} looks at what Unfold may reach there.`], [lookAgain]);
 }
 
-const missing = (sentences, actions) => `<div class="connect-missing"><p class="field-hint">${escape(sentences.join(' '))}</p>${actions.length ? `<div class="connect-actions">${actions.join('')}</div>` : ''}</div>`;
+const missing = (sentences, actions) => stack([`<p class="meta">${escape(sentences.join(' '))}</p>`, actions.length ? cluster(actions) : ''].filter(Boolean), { gap: 'sm' });
 
 const reachesMore = accounts => accounts.find(({ repository }) => !repository);
 
@@ -166,7 +160,7 @@ export function repositoryPicker({ options, reached, query, named = [] }) {
 
 function accountChoice(accounts, chosen) {
   if (accounts.length < 2) return '';
-  return `<div class="field"><label class="field-label" for="project-tracker-account">Account</label><select id="project-tracker-account" data-project-tracker>${accounts.map(({ id, account, tool }) => `<option value="${escape(id)}"${id === chosen ? ' selected' : ''}>${escape(`${tool.name}, ${account || id}`)}</option>`).join('')}</select></div>`;
+  return field({ id: 'project-tracker-account', label: 'Account', type: 'select', value: chosen, data: { projectTracker: '' }, options: accounts.map(({ id, account, tool }) => ({ value: id, label: `${tool.name}, ${account || id}` })) });
 }
 
 /**
@@ -183,54 +177,55 @@ export function taskPicker({ options, picker }) {
   }
   if (!options.manage) return repairs || `<p>No tracker is connected here yet. ${escape(anAdministrator())} connects it once; after that you choose the List here.</p>`;
   const connectable = options.trackers.filter(tool => tool.href && tool.state === 'absent');
-  return repairs || (connectable.length ? `<p>Assign a task to Unfold in your tracker, and an agent starts on it.</p><div class="connect-actions">${connectable.map(tool => leave(tool, `Connect ${tool.name}`, 'primary')).join('')}</div>` : '');
+  return repairs || (connectable.length ? `<p>Assign a task to Unfold in your tracker, and an agent starts on it.</p>${cluster(connectable.map(tool => leave(tool, `Connect ${tool.name}`, 'primary')))}` : '');
 }
 
-function taskStep(view) {
-  return `${taskPicker(view)}<div class="project-or">${button({ id: 'project-here', label: 'Without a List: I start work in Unfold', size: 'sm', variant: 'ghost', action: 'project-start-here' })}</div>`;
-}
+const taskStep = view => `${taskPicker(view)}${cluster([button({ id: 'project-here', label: 'Without a List: I start work in Unfold', variant: 'ghost', action: 'project-start-here' })])}`;
 
 const capLine = team => team.spendCap ? `At most ${capWording(team.spendCap)}.` : team.spendCap === null ? 'It has no spending limit yet.' : '';
 
 const sharedWith = team => team.projects?.length ? `It also works on ${andList(team.projects)}${team.spendCap ? ', within the same limit' : ''}.` : '';
 const aboutTeam = team => [capLine(team), sharedWith(team)].filter(Boolean).join(' ');
 
-function teamField(draft, options) {
-  const teams = teamsFor(draft, options);
+function teamField(draft, offered) {
+  const teams = teamsFor(draft, offered);
   if (!teams.length) {
-    const missing = options.teams.length ? { title: 'No Team has a spending limit yet', text: 'Tasks from a List only go to a Team that cannot overspend. The person who installed Unfold sets the limit.' } : { title: 'There is no Team of agents yet', text: 'The person who installed Unfold adds one.' };
+    const missing = offered.teams.length ? { title: 'No Team has a spending limit yet', text: 'Tasks from a List only go to a Team that cannot overspend. The person who installed Unfold sets the limit.' } : { title: 'There is no Team of agents yet', text: 'The person who installed Unfold adds one.' };
     return callout({ tone: 'attention', title: missing.title, body: `<p>${missing.text}</p>` });
   }
   const chosen = teams.find(team => team.id === draft.team);
-  if (teams.length === 1) return `<p class="project-team-fact">Team <strong>${escape(teams[0].id)}</strong> does the work. ${escape(aboutTeam(teams[0]))}</p>`;
-  return `<div class="field"><label class="field-label" for="project-team">Team</label><select id="project-team" data-project-field="team" aria-describedby="project-team-hint">${chosen ? '' : '<option value="">Choose a Team</option>'}${teams.map(team => `<option value="${escape(team.id)}"${team === chosen ? ' selected' : ''}>${escape(team.id)}</option>`).join('')}</select><p class="field-hint" id="project-team-hint">${escape(chosen && aboutTeam(chosen) || 'The agents that do the work.')}</p></div>`;
+  if (teams.length === 1) return `<p>Team <strong>${escape(teams[0].id)}</strong> does the work. ${escape(aboutTeam(teams[0]))}</p>`;
+  const options = [...(chosen ? [] : [{ value: '', label: 'Choose a Team' }]), ...teams.map(team => ({ value: team.id, label: team.id }))];
+  return field({ id: 'project-team', label: 'Team', type: 'select', value: chosen?.id ?? '', options, data: { projectField: 'team' }, hint: chosen && aboutTeam(chosen) || 'The agents that do the work.' });
 }
 
 function tenantField(draft, options) {
   const tenants = tenantsFor(draft, options);
   if (tenants.length < 2) return '';
-  return `<div class="field"><label class="field-label" for="project-tenant">Tenant</label><select id="project-tenant" data-project-field="tenant">${tenants.map(name => `<option value="${escape(name)}"${name === draft.tenant ? ' selected' : ''}>${escape(name)}</option>`).join('')}</select></div>`;
+  return field({ id: 'project-tenant', label: 'Tenant', type: 'select', value: draft.tenant, options: tenants.map(name => ({ value: name, label: name })), data: { projectField: 'tenant' } });
 }
 
 /** Whether the project can be made: it has a name, and a Team where there is one to choose. */
 export const canCreate = (draft, options) => Boolean(draft.name.trim() && draft.repository) && (Boolean(draft.team) || (!draft.list && !options.teams.length));
 
 function finishStep({ draft, options, busy, busySince, problem }) {
-  const failure = problem ? callout({ tone: 'danger', title: 'The project was not made', body: `<p role="alert">${escape(problem)}</p>` }) : '';
-  return `<form data-form="project-create" class="connect-form"><div class="field"><label class="field-label" for="project-name">Name</label><input id="project-name" name="name" data-project-name maxlength="80" required autocomplete="off" value="${escape(draft.name)}"></div>${teamField(draft, options)}${tenantField(draft, options)}${failure}${button({ id: 'project-create', type: 'submit', label: 'Create project', variant: 'primary', disabled: !canCreate(draft, options), busy: busy === 'create' })}${busy === 'create' ? waitNote(`Unfold connects ${draft.repository.name}${draft.list ? ` and ${draft.list.name}` : ''}.`, busySince) : ''}</form>`;
+  const name = field({ id: 'project-name', name: 'name', label: 'Name', value: draft.name, maxlength: 80, required: true, autocomplete: 'off', data: { projectName: '' } });
+  const create = button({ id: 'project-create', type: 'submit', label: 'Create project', variant: 'primary', disabled: !canCreate(draft, options), busy: busy === 'create' });
+  const waits = busy === 'create' ? waitNote(`Unfold connects ${draft.repository.name}${draft.list ? ` and ${draft.list.name}` : ''}.`, busySince) : '';
+  return form({ name: 'project-create', fields: [name, teamField(draft, options), tenantField(draft, options)].filter(Boolean), error: problem ? `The project was not made. ${problem}` : '', actions: [create], noteHtml: waits });
 }
 
 const titles = { code: 'Where is the code?', tasks: 'Where do the tasks come from?', finish: 'Name the project' };
 const answers = { code: draft => draft.repository.name, tasks: draft => draft.list?.name ?? 'You start work in Unfold' };
 const bodies = { code: repositoryPicker, tasks: taskStep, finish: finishStep };
 
-function stepRow(view, step, index) {
+const changeable = (step, answer) => `<span>${escape(answer)}</span> ${button({ label: 'Change', ariaLabel: `Change: ${titles[step]}`, variant: 'ghost', size: 'xs', action: 'project-step', data: { step } })}`;
+
+function projectStep(view, step) {
   const { draft, options } = view;
   const now = step === openStep(draft, options);
   const done = !now && answered[step](draft);
-  const mark = done ? `${icon('check')}<span class="sr-only">Done</span>` : String(index + 1);
-  const answer = done ? `<p class="project-answer"><strong>${escape(answers[step](draft))}</strong>${button({ label: 'Change', ariaLabel: `Change: ${titles[step]}`, size: 'sm', variant: 'ghost', action: 'project-step', data: { step } })}</p>` : '';
-  return `<li class="setup-step" data-state="${done ? 'done' : now ? 'now' : 'later'}"${now ? ' aria-current="step"' : ''}><span class="setup-mark">${mark}</span><div class="setup-main"><h2 class="setup-title"${now ? ' id="project-now" tabindex="-1"' : ''}>${titles[step]}</h2>${answer}${now ? bodies[step](view) : ''}</div></li>`;
+  return { id: `project-step-${step}`, title: titles[step], state: done ? 'done' : now ? 'now' : 'todo', resultHtml: done ? changeable(step, answers[step](draft)) : '', body: now ? bodies[step](view) : '' };
 }
 
 const cannotMake = text => callout({ tone: 'neutral', title: 'You cannot make a project', body: `<p>${escape(text)}</p>` });
@@ -245,7 +240,8 @@ export function newProjectMarkup(view) {
   if (denied) return cannotMake(denied);
   if (!options) return error ? unread(error) : skeleton({ rows: 4 });
   if (!options.tenants.length) return cannotMake('Ask an operator or administrator to make one.');
-  return `${options.demo ? demoNote('A project you make here stays in this demo') : ''}<section class="card settings-card" aria-label="New project"><ol class="setup-steps">${stepsOf(view.draft, options).map((step, index) => stepRow(view, step, index)).join('')}</ol></section>`;
+  const steps = guidedSteps(stepsOf(view.draft, options).map(step => projectStep(view, step)), { label: 'New project' });
+  return card({ body: steps });
 }
 
 /**
@@ -257,8 +253,8 @@ export function addToProjectMarkup(view, what) {
   const { options, error, problem, busy, busySince } = view;
   if (!options) return error ? unread(error) : skeleton({ rows: 4 });
   const failure = problem ? callout({ tone: 'danger', title: what === 'code' ? 'This repository was not added' : 'This List was not added', body: `<p role="alert">${escape(problem)}</p>` }) : '';
-  if (busy) return `<div class="card"><div class="card-body">${waitNote(what === 'code' ? 'Unfold adds the repository.' : 'Unfold adds the List.', busySince)}</div></div>`;
-  return `${failure}<div class="card"><div class="card-body connect-body">${what === 'code' ? repositoryPicker(view) : taskPicker(view)}</div></div>`;
+  if (busy) return card({ body: waitNote(what === 'code' ? 'Unfold adds the repository.' : 'Unfold adds the List.', busySince) });
+  return `${failure}${card({ body: stack([what === 'code' ? repositoryPicker(view) : taskPicker(view)]) })}`;
 }
 
 /** What a draft is sent as. */

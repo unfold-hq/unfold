@@ -309,32 +309,6 @@ select + .agent-choice {
   margin-inline-start: calc(var(--space-2) * -1);
 }
 
-.project-answer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
-  overflow-wrap: anywhere;
-}
-
-.project-team-fact {
-  color: var(--text-muted);
-}
-
-.project-or {
-  padding-top: var(--space-3);
-  border-top: var(--border-width) solid var(--border-subtle);
-}
-
-.setup-main > .button.ghost {
-  justify-self: start;
-}
-
-.setup-main > .button.ghost,
-.project-or > .button {
-  margin-inline-start: calc(var(--space-2) * -1);
-}
-
 .project-actions {
   display: flex;
   flex-wrap: wrap;

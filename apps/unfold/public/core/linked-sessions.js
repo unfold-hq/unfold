@@ -1,6 +1,5 @@
 import { escape } from './dom.js';
-import { icon } from './icons.js';
-import { button, card, chip, dl, emptyState, stat, stateBadge, callout } from './ui.js';
+import { button, callout, card, chip, cluster, columns, copyLine, dl, emptyState, field, figures, form, note, row, rows, stack, stateBadge, statusLine } from '../components/index.js';
 import { compactCount, duration, money, plural, relativeWords, dateTime } from './format.js';
 import { collisionCallout, collisions, collisionsOf, runningRunsOf } from './collisions.js';
 
@@ -59,16 +58,21 @@ const howWords = { branch: 'by its branch', commit: 'by a commit message', menti
 /** How a Work Item came to be linked, in words: `by its branch`, `named in a prompt`, or `by <person>`. */
 export function linkedHow(entry) { return howWords[entry?.how] ?? `by ${entry?.linkedBy ?? 'a person'}`; }
 
+const badgeOf = session => stateBadge(linkedStates[session.state] ?? linkedStates.idle);
+
+/**
+ * One Linked Session as a row that leads to its page.
+ * @param {object} session
+ * @param {{ now?: number, facts: string[], controls?: string }} options `facts` is what the page it stands on asks about.
+ */
+export function sessionRow(session, { now = Date.now(), facts, controls = '' }) {
+  return row({ id: `linked-${session.id}`, level: 3, title: sessionTitle(session), href: `#linked-session/${encodeURIComponent(session.id)}`, text: facts.filter(Boolean).join(' · '), badge: badgeOf(session), meta: escape(heardLine(session, now)), controls });
+}
+
 function linkedRow(session, { now, canChange, workItemId }) {
-  const state = linkedStates[session.state] ?? linkedStates.idle;
-  const facts = [
-    `${sessionPlace(session)}${session.model ? ` · ${session.model}` : ''} · ${session.mine ? 'you' : session.ownerName}`,
-    session.branch ? `branch ${session.branch}` : '',
-    attributionLine(session),
-  ].filter(Boolean).map(entry => `<li>${escape(entry)}</li>`).join('');
-  const how = session.workItems?.find(entry => entry.id === String(workItemId))?.how;
-  const unlink = canChange && session.mine ? button({ label: 'Unlink', icon: 'x', variant: 'ghost', size: 'sm', action: 'linked-session-unlink', data: { id: session.id, workItem: workItemId } }) : '';
-  return `<li class="linked-session-row"><div class="linked-session-text"><p class="linked-session-title"><a class="work-inline-link" href="#linked-session/${escape(encodeURIComponent(session.id))}">${escape(sessionTitle(session))}${icon('arrow')}</a> ${stateBadge(state)}</p><p class="meta">${escape(linkedStatusLine(session, now))}${how && howWords[how] ? ` · linked ${howWords[how]}` : ''}</p><ul class="linked-session-facts">${facts}</ul></div>${unlink}</li>`;
+  const how = howWords[session.workItems?.find(entry => entry.id === String(workItemId))?.how];
+  const unlink = canChange && session.mine ? button({ label: 'Unlink', variant: 'ghost', size: 'sm', action: 'linked-session-unlink', data: { id: session.id, workItem: workItemId } }) : '';
+  return sessionRow(session, { now, controls: unlink, facts: [`${sessionPlace(session)}${session.model ? ` · ${session.model}` : ''}`, session.mine ? 'you' : session.ownerName, session.branch ? `branch ${session.branch}` : '', attributionLine(session), how ? `linked ${how}` : ''] });
 }
 
 /**
@@ -78,31 +82,28 @@ function linkedRow(session, { now, canChange, workItemId }) {
  */
 export function linkedSessionsMarkup(detail, linked, { now = Date.now(), canChange = true } = {}) {
   if (!linked || linked.error || !linked.sessions?.length) return '';
-  const rows = linked.sessions.map(session => linkedRow(session, { now, canChange, workItemId: detail.item.id })).join('');
   const clash = collisionCallout(collisionsOf(collisions({ sessions: linked.sessions, runs: runningRunsOf(detail) }), { workItemId: detail.item.id }));
-  return card({ id: 'work-linked-sessions', title: 'Agent sessions', subtitle: 'Sessions people run on their own machines that report to Unfold and are linked here.', icon: 'bot', body: `${clash}<ul class="linked-session-list">${rows}</ul>`, region: true });
+  return card({ id: 'work-linked-sessions', title: 'Agent sessions', subtitle: 'Sessions people run on their own machines that report to Unfold and are linked here.', icon: 'bot', flush: true, body: `${clash}${rows(linked.sessions.map(session => linkedRow(session, { now, canChange, workItemId: detail.item.id })))}`, region: true });
 }
 
-function recordedTile(recorded) {
-  return stat({ label: 'Recorded estimate', value: money(recorded.costUsd), detail: `What Unfold kept of Claude Code’s API-price estimate, read ${recorded.observedAt.slice(0, 10)}. It stays when the metrics store drops the session.`, icon: 'coins' });
+function recordedFigure(recorded) {
+  return { label: 'Recorded estimate', value: money(recorded.costUsd), means: `What Unfold kept of Claude Code’s API-price estimate, read ${recorded.observedAt.slice(0, 10)}. It stays when the metrics store drops the session.` };
 }
 
-function telemetryTiles(telemetry, recorded) {
-  if (!telemetry) return recorded ? `<div class="stat-row linked-session-stats">${recordedTile(recorded)}</div>` : '';
+function telemetryFigures(telemetry, recorded) {
   const liveCost = typeof telemetry.costUsd === 'number' ? telemetry.costUsd : null;
-  const keep = recorded && (liveCost === null || recorded.costUsd > liveCost) ? recordedTile(recorded) : '';
-  if (!telemetry.available) return `${keep ? `<div class="stat-row linked-session-stats">${keep}</div>` : ''}${callout({ tone: 'neutral', icon: 'info', title: 'No telemetry for this session', body: `<p>${escape(telemetry.reason || 'Claude Code sent no telemetry for this session to the stores this workbench reads.')}</p>` })}`;
-  const tokens = telemetry.tokens;
-  const tiles = [
-    telemetry.costUsd !== null ? stat({ label: 'API-price estimate', value: money(telemetry.costUsd), detail: 'What Claude Code estimates at API prices. A Claude plan is not billed this.', icon: 'coins' }) : stat({ label: 'API-price estimate', value: 'Not known yet', detail: 'Claude Code has reported no cost for this session to the metrics store.', icon: 'coins', quiet: true }),
+  const keep = recorded && (liveCost === null || recorded.costUsd > liveCost) ? recordedFigure(recorded) : '';
+  if (!telemetry.available) return stack([keep && figures([keep]), callout({ tone: 'neutral', title: 'No telemetry for this session', body: `<p>${escape(telemetry.reason || 'Claude Code sent no telemetry for this session to the stores this workbench reads.')}</p>` })].filter(Boolean));
+  const { tokens } = telemetry;
+  const counted = [
+    telemetry.costUsd !== null ? { label: 'API-price estimate', value: money(telemetry.costUsd), means: 'What Claude Code estimates at API prices. A Claude plan is not billed this.' } : { label: 'API-price estimate', value: 'Not known yet', means: 'Claude Code has reported no cost for this session to the metrics store.', quiet: true },
     keep,
-    tokens ? stat({ label: 'Tokens', value: compactCount(tokens.input + tokens.output + tokens.cacheRead + tokens.cacheCreation), detail: `${compactCount(tokens.output)} out · ${compactCount(tokens.cacheRead)} from cache`, icon: 'layers' }) : '',
-    telemetry.activeSeconds !== null ? stat({ label: 'Active time', value: duration(telemetry.activeSeconds), icon: 'clock' }) : '',
-    telemetry.events ? stat({ label: 'Prompts', value: compactCount(telemetry.events.prompts), detail: `${compactCount(telemetry.events.toolResults)} tool calls${telemetry.events.apiErrors ? ` · ${plural(telemetry.events.apiErrors, 'API error')}` : ''}`, icon: 'send' }) : '',
-  ].filter(Boolean).join('');
-  const tools = telemetry.tools.length ? `<p class="meta">Most used tools: ${telemetry.tools.map(entry => `${escape(entry.name)} ${escape(compactCount(entry.count))}`).join(' · ')}</p>` : '';
-  const partial = telemetry.reason ? `<p class="meta">${escape(telemetry.reason)}</p>` : '';
-  return `<div class="stat-row linked-session-stats">${tiles}</div>${tools}${partial}`;
+    tokens ? { label: 'Tokens', value: compactCount(tokens.input + tokens.output + tokens.cacheRead + tokens.cacheCreation), means: `${compactCount(tokens.output)} out · ${compactCount(tokens.cacheRead)} from cache` } : '',
+    telemetry.activeSeconds !== null ? { label: 'Active time', value: duration(telemetry.activeSeconds) } : '',
+    telemetry.events ? { label: 'Prompts', value: compactCount(telemetry.events.prompts), means: `${compactCount(telemetry.events.toolResults)} tool calls${telemetry.events.apiErrors ? ` · ${plural(telemetry.events.apiErrors, 'API error')}` : ''}` } : '',
+  ].filter(Boolean);
+  const tools = telemetry.tools.length ? note({ text: `Most used tools: ${telemetry.tools.map(entry => `${entry.name} ${compactCount(entry.count)}`).join(' · ')}` }) : '';
+  return stack([figures(counted, { label: 'What this session used' }), tools, telemetry.reason ? note({ text: telemetry.reason }) : ''].filter(Boolean));
 }
 
 /** Who wrote a commit's AI lines: `main 12 · code-reviewer 40`, or a dash when the record names no agents. */
@@ -112,11 +113,17 @@ export function agentsText(agents) {
   return entries.map(([agent, lines]) => `${escape(agent === 'main' ? 'main agent' : agent)} ${escape(compactCount(lines))}`).join(' · ');
 }
 
-function commitsTable(session) {
-  const commits = [...(session.commits ?? [])].reverse();
-  if (!commits.length) return `<p class="meta">No commits reported yet.</p>`;
-  const rows = commits.slice(0, 50).map(entry => `<tr><td class="mono">${escape(entry.sha.slice(0, 10))}</td><td>${escape(entry.subject || '—')}</td><td class="num">${entry.aiLines === null || entry.aiLines === undefined ? '<span class="meta">no record</span>' : escape(compactCount(entry.aiLines))}</td><td>${entry.tool ? `<span class="mono" title="Agent Trace record written by ${escape(entry.tool)}, not by Unfold's plugin">${escape(entry.tool)}</span> · ` : ''}${agentsText(entry.agents)}</td><td>${entry.trailer ? icon('check') + '<span class="visually-hidden">has the Unfold-Session trailer</span>' : '<span class="meta">—</span>'}</td></tr>`).join('');
-  return `<div class="table-wrap" data-private><table class="table compact"><caption class="visually-hidden">Commits this session reported</caption><thead><tr><th scope="col">Commit</th><th scope="col">Subject</th><th scope="col" class="num">AI-written lines</th><th scope="col">By</th><th scope="col">Trailer</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+function commitRow(entry) {
+  const lines = entry.aiLines === null || entry.aiLines === undefined ? 'No Agent Trace record' : `${compactCount(entry.aiLines)} AI-written ${entry.aiLines === 1 ? 'line' : 'lines'}`;
+  const by = Object.values(entry.agents ?? {}).some(count => count > 0) ? ` · by ${agentsText(entry.agents)}` : '';
+  const tool = entry.tool ? ` · <span title="Agent Trace record written by ${escape(entry.tool)}, not by Unfold's plugin">recorded by ${escape(entry.tool)}</span>` : '';
+  return row({ title: entry.subject || entry.sha.slice(0, 10), textHtml: `<span class="mono">${escape(entry.sha.slice(0, 10))}</span> · ${escape(lines)}${by}${tool}${entry.trailer ? ' · has the Unfold-Session trailer' : ''}` });
+}
+
+function commitRows(session) {
+  const commits = [...(session.commits ?? [])].reverse().slice(0, 50);
+  if (!commits.length) return emptyState({ compact: true, icon: 'branch', title: 'No commits reported yet' });
+  return `<div data-private>${rows(commits.map(commitRow), { label: 'Commits this session reported' })}</div>`;
 }
 
 /** The facts of one Linked Session as `[term, html]` pairs for its page. */
@@ -136,29 +143,52 @@ export function linkedFacts(session, now = Date.now()) {
   ];
 }
 
-function suggestionList(session, suggestions) {
-  if (!session.mine || !suggestions?.length) return '';
-  const reason = { pull_request: 'its pull request is one this session opened', repository: 'open on this repository' };
-  const rows = suggestions.map(entry => `<li>${chip({ label: `${entry.id} · ${entry.title}`, href: `#work/${encodeURIComponent(entry.id)}`, icon: 'work' })} <span class="meta">${escape(reason[entry.reason] ?? '')}</span> ${button({ label: 'Link', icon: 'link', variant: 'ghost', size: 'sm', action: 'linked-session-suggest', data: { id: session.id, workItem: entry.id } })}</li>`).join('');
-  return `<div class="linked-session-suggestions"><p class="field-label">Maybe this session works on</p><ul class="linked-session-work">${rows}</ul></div>`;
+const workItemTitle = (id, titles) => titles[id] ? `${id} · ${titles[id]}` : `Work Item ${id}`;
+const workItemHref = id => `#work/${encodeURIComponent(id)}`;
+
+function suggestionRows(session, suggestions) {
+  if (!session.mine || !suggestions?.length) return [];
+  const reason = { pull_request: 'Maybe this one: its pull request is one this session opened', repository: 'Maybe this one: it is open on this repository' };
+  return suggestions.map(entry => row({ title: `${entry.id} · ${entry.title}`, href: workItemHref(entry.id), text: reason[entry.reason] ?? 'Maybe this one', controls: button({ label: 'Link', ariaLabel: `Link Work Item ${entry.id}`, size: 'sm', action: 'linked-session-suggest', data: { id: session.id, workItem: entry.id } }) }));
 }
 
 /** The head of a session's page: its state, where it works, its Work Items, its cost so far and how to resume it. */
 function sessionHeader(session, { now, workItems }) {
-  const state = linkedStates[session.state] ?? linkedStates.idle;
   const where = session.repository ? `${session.repository}${session.branch ? ` @ ${session.branch}` : ''}` : session.branch;
   const live = session.telemetry?.available && typeof session.telemetry.costUsd === 'number' ? session.telemetry.costUsd : null;
   const known = [live, session.recordedUsage?.costUsd].filter(value => typeof value === 'number');
   const cost = known.length ? `≈ ${money(Math.max(...known))} API-price estimate` : '';
-  const facts = [
-    `<li>${escape(`${sessionPlace(session)}${session.model ? ` · ${session.model}` : ''} · ${session.mine ? 'you' : session.ownerName}`)}</li>`,
-    where ? `<li class="mono">${escape(where)}</li>` : '',
-    cost ? `<li>${escape(cost)}</li>` : '',
-  ].filter(Boolean).join('');
-  const items = (session.workItems ?? []).map(entry => chip({ label: workItems[entry.id] ? `${entry.id} · ${workItems[entry.id]}` : `Work Item ${entry.id}`, href: `#work/${encodeURIComponent(entry.id)}`, icon: 'work' })).join(' ');
+  const items = (session.workItems ?? []).map(entry => chip({ label: workItemTitle(entry.id, workItems), href: workItemHref(entry.id), icon: 'work' }));
   const opens = sessionOpens(session);
-  const resume = session.mine && session.resume ? `<div class="linked-session-resume"><p class="field-label">Resume it on your machine</p><p><code class="mono">${escape(session.resume)}</code> ${button({ label: 'Copy', icon: 'copy', size: 'sm', action: 'linked-session-copy', data: { text: session.resume } })}${opens ? ` ${button({ label: `Open in ${opens.app}`, icon: 'external', href: opens.url, external: true, size: 'sm' })}` : ''}</p></div>` : '';
-  return card({ body: `<div class="linked-session-header"><div class="linked-session-header-main"><p class="linked-session-title">${stateBadge(state)} <span class="meta">${escape(heardLine(session, now))}</span></p><ul class="linked-session-facts">${facts}</ul>${items ? `<p class="linked-session-header-work">${items}</p>` : ''}</div>${resume}</div>` });
+  const state = linkedStates[session.state] ?? linkedStates.idle;
+  return card({ id: 'linked-session-head', body: stack([
+    statusLine({ tone: state.tone, live: state.live, text: state.label, detail: heardLine(session, now) }),
+    `<p>${escape([`${sessionPlace(session)}${session.model ? ` · ${session.model}` : ''}`, session.mine ? 'you' : session.ownerName, cost].filter(Boolean).join(' · '))}</p>${where ? `<p class="mono">${escape(where)}</p>` : ''}`,
+    items.length ? cluster(items) : '',
+    session.mine && session.resume ? copyLine({ label: 'Resume it on your machine', text: session.resume, multiline: true }) : '',
+    session.mine && opens ? cluster([button({ label: `Open in ${opens.app}`, href: opens.url, external: true })]) : '',
+  ].filter(Boolean)) });
+}
+
+function workItemsCard(session, { workItems, suggestions }) {
+  const linked = (session.workItems ?? []).map(entry => row({ title: workItemTitle(entry.id, workItems), href: workItemHref(entry.id), text: `Linked ${linkedHow(entry)}`, controls: session.mine ? button({ label: 'Unlink', ariaLabel: `Unlink Work Item ${entry.id}`, variant: 'ghost', size: 'sm', action: 'linked-session-unlink', data: { id: session.id, workItem: entry.id } }) : '' }));
+  const none = linked.length ? '' : emptyState({ icon: 'work', title: 'Not linked to a Work Item', body: 'Link it here, or name the Work Item or its task (VIK-123) in a prompt or a commit message. The Work Item’s own branch, a branch that names the task, such as feat/vik-123-login, and a pull request of the Work Item link it too.', compact: true });
+  const choices = [...linked, ...suggestionRows(session, suggestions)];
+  const link = session.mine ? form({ name: 'linked-session-link', data: { id: session.id }, compact: true, fields: [field({ id: 'linked-session-work-item', name: 'workItem', label: 'Link to Work Item', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'off', placeholder: '184', width: 'sm' })], actions: [button({ label: 'Link', type: 'submit' })] }) : '';
+  return card({ id: 'linked-session-work', title: 'Work Items', body: stack([none, choices.length ? rows(choices) : '', link].filter(Boolean)) });
+}
+
+function telemetryCard(session) {
+  if (!session.telemetry) return '';
+  const dashboard = session.telemetry.dashboardUrl ? button({ label: 'Open in Grafana', href: session.telemetry.dashboardUrl, external: true, size: 'sm', variant: 'ghost' }) : '';
+  return card({ id: 'linked-session-telemetry', title: 'Telemetry', subtitle: 'From Claude Code\'s OpenTelemetry export. Prompts and tool content are never read here.', actions: dashboard, body: telemetryFigures(session.telemetry, session.recordedUsage) });
+}
+
+function commitsCard(session) {
+  const traced = session.commits?.some(entry => entry.aiLines !== null && entry.aiLines !== undefined);
+  const records = traced ? button({ label: 'Agent Trace records', icon: 'download', href: `/api/linked-sessions/${encodeURIComponent(session.id)}/agent-trace`, size: 'sm', variant: 'ghost' }) : '';
+  const pullRequests = session.pullRequests?.length ? rows(session.pullRequests.map(url => row({ title: url.replace(/^https:\/\//, ''), href: url, external: true, text: 'Pull request' }))) : '';
+  return card({ id: 'linked-session-commits', title: 'Commits', subtitle: attributionLine(session), actions: records, flush: true, body: `${commitRows(session)}${pullRequests}` });
 }
 
 /**
@@ -167,14 +197,9 @@ function sessionHeader(session, { now, workItems }) {
  * reference cards. A head says its state, where it works and how to resume it. `clashes`, from `collisions`, leads it with a warning when other live work shares its Work Item or
  * branch.
  */
-export function linkedSessionPage(session, { now = Date.now(), workItems = {}, suggestions = [], clashes = [], act = '' } = {}) {
-  const items = (session.workItems ?? []).map(entry => `<li>${chip({ label: workItems[entry.id] ? `${entry.id} · ${workItems[entry.id]}` : `Work Item ${entry.id}`, href: `#work/${encodeURIComponent(entry.id)}`, icon: 'work' })} <span class="meta">${escape(linkedHow(entry))}</span>${session.mine ? ` ${button({ label: 'Unlink', icon: 'x', variant: 'ghost', size: 'sm', action: 'linked-session-unlink', data: { id: session.id, workItem: entry.id } })}` : ''}</li>`).join('');
-  const linkForm = session.mine ? `<form class="linked-session-link-form" data-form="linked-session-link" data-id="${escape(session.id)}"><label class="field-label" for="linked-session-work-item">Link to Work Item</label><div class="linked-session-link-row"><input id="linked-session-work-item" name="workItem" class="mono" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="184">${button({ label: 'Link', icon: 'link', type: 'submit', size: 'sm' })}</div></form>` : '';
-  const workCard = card({ id: 'linked-session-work', title: 'Work Items', body: `${items ? `<ul class="linked-session-work">${items}</ul>` : emptyState({ icon: 'work', title: 'Not linked to a Work Item', body: 'Link it here, or name the Work Item or its task (VIK-123) in a prompt or a commit message. The Work Item’s own branch, a branch that names the task, such as feat/vik-123-login, and a pull request of the Work Item link it too.', compact: true })}${suggestionList(session, suggestions)}${linkForm}` });
-  const telemetry = session.telemetry ? card({ id: 'linked-session-telemetry', title: 'Telemetry', subtitle: 'From Claude Code\'s OpenTelemetry export. Prompts and tool content are never read here.', actions: session.telemetry.dashboardUrl ? button({ label: 'Open in Grafana', icon: 'external', href: session.telemetry.dashboardUrl, external: true, size: 'sm', variant: 'ghost' }) : '', body: telemetryTiles(session.telemetry, session.recordedUsage) }) : '';
-  const commits = card({ id: 'linked-session-commits', title: 'Commits', subtitle: attributionLine(session), actions: session.commits?.some(entry => entry.aiLines !== null && entry.aiLines !== undefined) ? button({ label: 'Agent Trace records', icon: 'download', href: `/api/linked-sessions/${encodeURIComponent(session.id)}/agent-trace`, size: 'sm', variant: 'ghost' }) : '', body: `${commitsTable(session)}${session.pullRequests?.length ? `<p class="meta">Pull requests: ${session.pullRequests.map(url => `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${escape(url.replace(/^https:\/\//, ''))}</a>`).join(' · ')}</p>` : ''}` });
+export function linkedSessionPage(session, { now = Date.now(), workItems = {}, suggestions = [], clashes = [], act = [] } = {}) {
   const about = card({ id: 'linked-session-about', title: 'Details', body: dl(linkedFacts(session, now), { rows: true }) });
-  const rail = `<div class="linked-session-rail">${workCard}${telemetry}${commits}${about}</div>`;
-  const layout = act ? `<div class="linked-session-layout has-act"><div class="linked-session-act">${act}</div>${rail}</div>` : `<div class="linked-session-layout">${rail}</div>`;
-  return `<div class="linked-session-page">${collisionCallout(clashes, { sessionId: session.id })}${sessionHeader(session, { now, workItems })}${layout}</div>`;
+  const reference = stack([workItemsCard(session, { workItems, suggestions }), telemetryCard(session), commitsCard(session), about].filter(Boolean), { gap: 'lg' });
+  const doing = [act].flat().filter(Boolean);
+  return `${collisionCallout(clashes, { sessionId: session.id })}${sessionHeader(session, { now, workItems })}${doing.length ? columns([stack(doing, { gap: 'lg' }), reference], { min: 'lg' }) : reference}`;
 }

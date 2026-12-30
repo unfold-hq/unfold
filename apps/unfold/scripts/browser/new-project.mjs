@@ -130,7 +130,7 @@ export async function run({ app, page, assert, screenshot }) {
       await page.waitForURL(/#projects\/new$/);
       await press('acme/webshop');
       await question('Where do the tasks come from?');
-      assert.equal(await focused(), 'project-now', 'the keyboard is not on the next question');
+      assert.equal(await focused(), 'project-step-tasks', 'the keyboard is not on the next question');
       await shown('tasks');
       await press('Connect ClickUp', 'link');
       await page.getByLabel('API token of the new member', { exact: true }).fill('pk_1_STANDINTOKEN');
@@ -140,13 +140,13 @@ export async function run({ app, page, assert, screenshot }) {
       await press('Clients');
       await press('Paste a link instead');
       await page.getByLabel('Link to the List', { exact: true }).fill('https://app.clickup.com/9/home');
-      await page.keyboard.press('Tab');
+      await page.keyboard.press('Enter');
       await page.getByText('That link does not lead to a List.', { exact: true }).waitFor();
       await press('Choose from ClickUp instead');
       await press('Sprint 12');
       await question('Name the project');
       assert.equal(await page.getByLabel('Name', { exact: true }).inputValue(), 'Webshop');
-      assert.equal(await page.getByRole('region', { name: 'New project' }).getByLabel('Team', { exact: true }).inputValue(), 'silver', 'the Team that takes Lists already is not filled in');
+      assert.equal(await page.locator('#project-step-finish').getByLabel('Team', { exact: true }).inputValue(), 'silver', 'the Team that takes Lists already is not filled in');
       await page.getByText(/^At most USD 20.* It also works on Customer portal and Shop, within the same limit\.$/).waitFor();
       await shown('finish');
       await press('Create project');

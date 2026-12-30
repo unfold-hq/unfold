@@ -2,7 +2,7 @@ import { api } from './api.js';
 import { forgetApproval, startApproval } from './approval.js';
 import { providerLabels } from './lookup.js';
 import { leaveProject } from './project-draft.js';
-import { button, callout } from './ui.js';
+import { button, callout } from '../components/index.js';
 import { escape } from './dom.js';
 
 /** The name of a provider people link their own account at. */

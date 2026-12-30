@@ -3,14 +3,14 @@ import { navigate, settingsPage } from './navigate.mjs';
 /** Settings: the Environment health checks, one content width on every Settings page, Preferences for theme, density, single-key shortcuts and live updates, kept across a reload and in step with the top bar and account menu, the style guide's preview that leaving restores, Connect VS Code by way of Connections in the account menu with its install links and a manual address minted only on click, and the three sections of Settings with Administration's background work, audit trail check and Tenant export at desktop and phone width. */
 export async function run({ page, assert, screenshot }) {
   const root = name => page.evaluate(attribute => document.documentElement.getAttribute(attribute), name);
-  const pageWidth = () => page.locator('.settings-page').evaluate(element => element.getBoundingClientRect().width);
+  const pageWidth = () => page.locator('.page-body').evaluate(element => element.getBoundingClientRect().width);
   await navigate(page, 'Settings');
   await settingsPage(page, 'Environment');
   await page.getByRole('heading', { name: 'Health checks', exact: true }).waitFor();
-  const ploegCheck = page.locator('.health-check', { has: page.getByRole('heading', { name: 'Ploeg connection', exact: true }) });
+  const ploegCheck = page.locator('.row-item', { has: page.getByRole('heading', { name: 'Ploeg connection', exact: true }) });
   await ploegCheck.getByText('Demo data', { exact: true }).waitFor();
-  assert.equal(await page.locator('.health-check').count(), 6, 'the Environment page does not list every health check');
-  const runtimeCheck = page.locator('.health-check', { has: page.getByRole('heading', { name: 'Agent runtimes', exact: true }) });
+  assert.equal(await page.locator('.row-item[id^="health-"]').count(), 6, 'the Environment page does not list every health check');
+  const runtimeCheck = page.locator('.row-item', { has: page.getByRole('heading', { name: 'Agent runtimes', exact: true }) });
   await runtimeCheck.getByText('Registered', { exact: true }).waitFor();
   await screenshot('environment');
   const environmentWidth = await pageWidth();
@@ -70,8 +70,8 @@ export async function run({ page, assert, screenshot }) {
 
   await page.getByRole('button', { name: /^Account and theme/ }).click();
   await page.locator('.app-user-menu').getByRole('link', { name: 'Connections', exact: true }).click();
-  await page.getByText('None is signed in as you.', { exact: true }).waitFor();
-  await page.locator('.connections-page:not([aria-busy])').waitFor();
+  await page.getByText('None is signed in as you', { exact: true }).waitFor();
+  await page.locator('#settings-page:not(:has([aria-busy]))').waitFor();
   const connectionsWidth = await pageWidth();
   await page.getByRole('link', { name: 'Connect VS Code', exact: true }).click();
   const connectCard = page.locator('section.card', { has: page.getByRole('heading', { level: 2, name: 'Connect VS Code', exact: true }) });
@@ -84,11 +84,11 @@ export async function run({ page, assert, screenshot }) {
   assert.equal(await connectCard.getByRole('link', { name: 'the Extensions view in VS Code' }).getAttribute('href'), 'vscode:extension/unfold-hq.unfold-workbench');
   await connectCard.getByText('Extensions: Install from VSIX…', { exact: true }).waitFor();
   await connectCard.getByText('Sessions: Add Remote Agent Host…', { exact: true }).waitFor();
-  assert.equal(await page.locator('#vscode-connect-address').count(), 0, 'no token is minted or shown before the click');
+  assert.equal(await connectCard.locator('.copy-line').count(), 0, 'no token is minted or shown before the click');
   await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('denied')); });
   await connectCard.getByRole('button', { name: 'Copy address', exact: true }).click();
-  const address = await page.locator('#vscode-connect-address').inputValue();
-  assert.match(address, /^wss?:\/\/[^/]+\/\?tkn=[0-9A-Za-z_-]{16,128}$/, 'a refused clipboard shows the address to copy by hand');
+  const address = await connectCard.locator('.copy-line-text').innerText();
+  assert.match(address, /^wss?:\/\/[^/]+\/\?tkn=[0-9A-Za-z_-]{16,128}$/, `a refused clipboard shows the address to copy by hand, not ${address}`);
   await screenshot('connect-vscode');
 
   const subnav = page.getByRole('navigation', { name: 'Settings' });
@@ -97,7 +97,7 @@ export async function run({ page, assert, screenshot }) {
   await page.getByRole('heading', { level: 1, name: 'Administration', exact: true }).waitFor();
   assert.equal(await pageWidth(), environmentWidth, 'Administration and Environment use different content widths');
   const jobs = page.locator('section.card', { has: page.getByRole('heading', { level: 2, name: 'Background work', exact: true }) });
-  await jobs.locator('.empty-state, table').first().waitFor();
+  await jobs.locator('.empty-state, .row-list').first().waitFor();
   await page.getByRole('heading', { level: 2, name: 'Export all data', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Check the audit trail', exact: true }).click();
   await page.getByText('The audit trail is intact', { exact: true }).waitFor();

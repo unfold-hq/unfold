@@ -123,7 +123,6 @@ test('Where your data goes names the policy, counts what answered per window and
     outsideHidden: 2, places,
   } });
   assert.match(line, /Where your data goes/);
-  assert.match(line, /data-state="degraded"/);
   assert.match(line, /data-tone="danger"[^>]*>Outside the policy/);
   assert.match(line, /<dt>Allowed providers<\/dt><dd>anthropic<\/dd>/);
   assert.match(line, /openai 1 <strong>outside<\/strong>/);
