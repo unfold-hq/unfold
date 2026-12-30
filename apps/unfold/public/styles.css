@@ -30,7 +30,7 @@
 @import url('styles/clear-now.css') layer(views);
 @import url('styles/live-work.css') layer(views);
 @import url('styles/clear-page.css') layer(views);
-@import url('styles/run-lineup.css') layer(views);
+@import url('styles/agent-card.css') layer(views);
 @import url('styles/projects.css') layer(views);
 @import url('styles/agents.css') layer(views);
 @import url('styles/refine.css') layer(views);

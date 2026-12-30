@@ -168,7 +168,7 @@
 }
 
 button.wp-step-box { cursor: pointer; }
-.wp-step-name { font-size: var(--text-sm); font-weight: var(--weight-medium); line-height: var(--leading-xs); overflow-wrap: anywhere; }
+.wp-step-name { display: flex; gap: var(--space-1-5); align-items: center; min-height: 1.375rem; font-size: var(--text-sm); font-weight: var(--weight-medium); line-height: var(--leading-xs); overflow-wrap: anywhere; }
 
 .wp-step-bar {
   display: flex;
@@ -187,6 +187,8 @@ button.wp-step-box { cursor: pointer; }
 }
 
 button.wp-step-box:hover .wp-step-bar { border-color: var(--border-control-strong); }
+.wp-step-box[aria-expanded="true"] .wp-step-bar { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+.wp > .agent-open { border: 1px solid var(--border-strong); border-radius: var(--radius-lg); }
 .wp-step-note { margin-inline-end: auto; }
 .wp-step-note:empty { display: none; }
 .wp-step-took { display: inline-flex; gap: var(--space-1); align-items: center; margin-inline-start: auto; }
