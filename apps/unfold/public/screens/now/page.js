@@ -8,7 +8,7 @@ import { takeable } from '../../core/start-queue.js';
 import { startBody } from './up-next.js';
 import { practiceOffer } from './beginning.js';
 import { failures, loopCounts, splitRunning, staleCount, stateTruncated, unsnoozed, visibleNow, waitingStates } from './reading.js';
-import { errorState, failureMarkup, showNew, staleBanner, unsettledBanner } from './trouble.js';
+import { awayBanner, errorState, failureMarkup, showNew, staleBanner, unsettledBanner } from './trouble.js';
 import { quietFolds } from './snoozed.js';
 import { waitingList, waitingThings } from './waiting.js';
 import { alsoRows, ownRows } from './also.js';
@@ -102,6 +102,7 @@ export function nowPage(input, options = {}, now = Date.now()) {
   const work = workRows({ running: errors.running ? [] : data.running, active: data.active }, options, context);
   return page([
     staleBanner(state, now),
+    awayBanner(data),
     standing({ id: headId, head: headline(needYou, { capped: waitingStates.some(name => stateTruncated(data, name)), also: also.length }), sub: errors.running ? 'Unfold cannot tell which agents are at work.' : calmLine(work, needYou === 0) }),
     options.newcomer ? practiceOffer : '',
     errors.waiting ? errorState('waiting', 'Could not load what waits on you', errors.waiting) : '',

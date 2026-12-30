@@ -6,7 +6,7 @@ Read [validation](../validation.md) for the actual qualification level. The loca
 
 ## First managed Work Item
 
-Ploeg authorizes, budgets and runs every agent ([ADR-0002](../../../../docs/adr/adr-0002-ploeg-is-the-only-engine.md)); Unfold runs none itself ([ADR 0118](../adrs/0118-the-session-engine-leaves-unfold.md)). A live Unfold without a `ploeg` connection refuses to start, and the error names the missing settings. Demo mode needs none. Set up Ploeg first with [the managed-execution guide](../../../../docs/workflows/managed-execution.md): an operator consumer with team scope, and a managed inference policy for the team.
+Ploeg authorizes, budgets and runs every agent ([ADR-0002](../../../../docs/adr/adr-0002-ploeg-is-the-only-engine.md)); Unfold runs none itself ([ADR 0118](../adrs/0118-the-session-engine-leaves-unfold.md)). A live Unfold that is connected to no Ploeg starts, says so on its screens and starts no work until an administrator [connects one](../../../../docs/how-to/connect-one-or-more-ploegs.md). Demo mode needs none. Set up Ploeg first with [the managed-execution guide](../../../../docs/workflows/managed-execution.md): an operator consumer with team scope, and a managed inference policy for the team.
 
 Prepare Node 26. Register a repository Ploeg can work on, or leave `repositories` empty: the first administrator who signs in then lands on the [onboarding checklist](task-connections.md#diagnose-a-connection), where they connect one. For the first qualification use a disposable test repository.
 

@@ -6,11 +6,11 @@ import { emptyState } from './empty-state.js';
 
 /**
  * The one empty state of every Ploeg page while no Ploeg connection is configured: the same card, title, body and
- * Environment link on Now, Work, Proposed, Runs, Activity and Insights.
+ * link to Ploegs on Now, Work, Proposed, Runs, Activity and Insights.
  * @returns {string}
  */
 export function ploegUnconfigured() {
-  return `<div class="card ploeg-unconfigured">${emptyState({ icon: 'settings', title: 'Ploeg is not connected', body: '<p>An administrator connects Ploeg in the workbench configuration. Environment shows what is missing.</p>', actions: button({ label: 'Open Environment', icon: 'settings', href: '#settings/environment' }) })}</div>`;
+  return `<div class="card ploeg-unconfigured">${emptyState({ icon: 'settings', title: 'Ploeg is not connected', body: '<p>Ploeg runs the agents. An administrator connects one in Settings, under Ploegs.</p>', actions: button({ label: 'Open Ploegs', icon: 'settings', href: '#settings/ploegs' }) })}</div>`;
 }
 
 /**

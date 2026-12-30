@@ -8,7 +8,9 @@ verified_by: "On 2026-12-30 written again for an Unfold that runs no agents itse
 
 # Connect Unfold to Ploeg
 
-Every agent runs in Ploeg. Unfold is where people start that work, follow it, answer it and review it, and it does so over Ploeg's operator API ([ADR-0002](../adr/adr-0002-ploeg-is-the-only-engine.md)). A live Unfold without a `ploeg` connection refuses to start.
+Every agent runs in Ploeg. Unfold is where people start that work, follow it, answer it and review it, and it does so over Ploeg's operator API ([ADR-0002](../adr/adr-0002-ploeg-is-the-only-engine.md)). A live Unfold that is not connected to a Ploeg starts no work.
+
+This guide connects one Ploeg. For several, or to connect one on the screen, see [Connect one or more Ploegs](../how-to/connect-one-or-more-ploegs.md).
 
 To see the two together on your own computer first, with a real Ploeg, a temporary PostgreSQL and no model, run `mise run demo-unified` ([local demonstration](local-demo.md)).
 

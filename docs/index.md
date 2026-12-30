@@ -42,6 +42,7 @@ New here? [Get started](get-started/index.md) has one path each for evaluating U
 | See everything you handed off from any app in one place, and get a phone notice when it needs you | [Follow the work you handed off](how-to/follow-handed-off-work.md) |
 | Let agents work in a repository | [Prepare a repository](how-to/prepare-a-repository.md) |
 | Connect your ClickUp Workspace or your GitLab group, and see what each integration does and how it connects | [Connect ClickUp](how-to/connect-clickup.md) · [Connect GitLab](how-to/connect-gitlab.md) (mostly planned) · [Integrations](reference/integrations.md) |
+| Connect Unfold to one Ploeg, to several of different releases, or to none yet | [Connect one or more Ploegs](how-to/connect-one-or-more-ploegs.md) |
 | Run Unfold and Ploeg on your own Kubernetes cluster, from an empty cluster to backups and upgrades | [Self-host the whole stack in the EU](how-to/self-host-the-whole-stack.md) |
 | Install on a shared cluster with rights on your own namespaces only, and answer the questions of the people who run it | [Install on a cluster other people run](how-to/install-on-a-cluster-other-people-run.md) |
 | Move Unfold and Ploeg to another Kubernetes cluster, or practise that without touching real work | [Move to another cluster](how-to/move-to-another-cluster.md) |

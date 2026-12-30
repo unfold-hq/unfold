@@ -69,6 +69,18 @@ test('live values without a Ploeg address or token are refused before anything c
   assert.deepEqual(preflight(['--set', 'mode=demo']).passed.missingLiveSettings, []);
 });
 
+test('live values with several Ploegs, or with none and no Ploeg installed beside it, are complete', { skip }, () => {
+  const general = minimalLiveValues.filter(value => !value.startsWith('config.ploeg.'));
+  const several = [...setValues(general), '--set-json', 'config.ploegs=[{"id":"office","url":"http://ploeg.example","tokenEnv":"PLOEG_OFFICE_TOKEN"},{"id":"client","url":"http://other.example","tokenEnv":"PLOEG_CLIENT_TOKEN"}]'];
+  for (const values of [several, [...setValues(general), '--set', 'ploeg.enabled=false']]) {
+    assert.equal(helm(values).status, 0, helm(values).stderr);
+    assert.deepEqual(preflight(values).passed.missingLiveSettings, []);
+  }
+  const named = preflight([...several, '--set', 'credentialsSecret=unfold-credentials']).passed.secrets.map(({ value }) => value);
+  assert.deepEqual(['config.ploegs[0].tokenEnv', 'config.ploegs[1].tokenEnv'].filter(value => !named.includes(value)), []);
+  assert.match(helm([...several, '--set', 'mode=demo']).stderr, /cannot use a real Ploeg/);
+});
+
 test('the pod gets the values a person set at the paths the check reads, and no other', { skip }, () => {
   const { passed } = preflight([...complete, '--set-json', 'extraEnv=[{"name":"OTHER","value":"not-for-the-check"}]', '--set', 'ploeg.executor.type=sandbox', '--set', 'ploeg.executor.runtimeClassName=kata', '--set-json', 'ploeg.executor.teams=[{"name":"delivery","model":"coding","executorType":"keda","runtimeClassName":"gvisor","plan":[{"roles":[{"name":"builder","writes":true}]},{"roles":[{"name":"reviewer","sandbox":{"runtimeClassName":"kata"},"cap":"1"}]}]},{"name":"research"}]', '--set-json', 'ploeg.security.workerAdmission={"enabled":true,"runtimeClassNames":["kata","gvisor"]}', '--set', 'ploeg.monitoring.serviceMonitor.enabled=true', '--set-json', 'ploeg.executor.nodeSelector={"kubernetes.io/arch":"amd64"}']);
   assert.deepEqual(passed.ploeg, {

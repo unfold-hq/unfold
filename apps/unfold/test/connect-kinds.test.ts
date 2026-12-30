@@ -18,7 +18,7 @@ test('ploeg.connects lists forges and trackers Unfold can connect, and leaving i
 
 test('the configuration schema names every forge and tracker Unfold has a page to connect', () => {
   const schema = JSON.parse(readFileSync(new URL('../docs/contracts/config.v1.schema.json', import.meta.url), 'utf8'));
-  assert.deepEqual(schema.properties.ploeg.properties.connects.items.enum, connectKinds());
+  assert.deepEqual(schema.$defs.ploegConnects.items.enum, connectKinds());
 });
 
 async function administrator(t: TestContext, connects?: string[]) {

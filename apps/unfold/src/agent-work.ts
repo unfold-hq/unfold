@@ -134,3 +134,25 @@ export const unavailableSteps = (workItemId: string, runId: string, show: RunSte
 
 /** The answer when nobody can say how agents do: the demo, which runs no agents, or a Ploeg without the agents read. */
 export const unavailableAgents = (window: string, team: string | null, reason: 'demo' | 'unsupported'): AgentsWork => ({ window, team, agents: [], ...unavailable(reason, 'The demo runs no agents, so there is nothing to say about how they do.') });
+
+type Counted = Record<string, unknown>;
+const added = (sum: Counted, entry: Counted): Counted => Object.fromEntries(Object.entries(sum).map(([field, held]) => [field, typeof held === 'number' ? held + Number(entry[field]) : Array.isArray(held) ? [...held, ...entry[field] as unknown[]] : held]));
+function summed<Entry extends object>(entries: readonly Entry[], named: readonly (keyof Entry)[]): Entry[] {
+  const found = new Map<string, Counted>();
+  for (const entry of entries) {
+    const name = JSON.stringify(named.map(field => entry[field]));
+    const sum = found.get(name);
+    found.set(name, sum ? added(sum, entry as Counted) : { ...entry } as Counted);
+  }
+  return [...found.values()] as Entry[];
+}
+
+/** What agents did in several Ploegs, as one answer: an agent with the same version and model counts once. */
+export function joinAgents(read: readonly [AgentsWork, ...AgentsWork[]]): AgentsWork {
+  const served = read.filter(entry => entry.available);
+  if (!served.length) return read[0];
+  const agents = summed(served.flatMap(entry => entry.agents), ['agent', 'version', 'model']).map(agent => ({
+    ...agent, failures: summed(agent.failures, ['reason', 'tool', 'program']).sort((a, b) => b.calls - a.calls), missingPrograms: summed(agent.missingPrograms, ['program']).sort((a, b) => b.calls - a.calls), skills: summed(agent.skills, ['name']),
+  }));
+  return { ...served[0]!, team: null, agents: agents.sort((a, b) => b.runs - a.runs) };
+}

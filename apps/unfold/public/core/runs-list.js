@@ -1,8 +1,8 @@
 import { money, plural } from './format.js';
+import { idByPlace, newestFirst, placeOf } from './ploeg-numbers.js';
 import { runFailure, runOutcome } from './states.js';
 
 const isNumber = value => typeof value === 'number' && Number.isFinite(value);
-const newestFirst = (a, b) => { const x = BigInt(a.id), y = BigInt(b.id); return x < y ? 1 : x > y ? -1 : 0; };
 
 /** The states and outcomes a person can filter Runs on, as `{ value, label }`. */
 export const runStateChoices = Object.freeze([{ value: 'pending', label: 'Pending' }, { value: 'running', label: 'Running' }, { value: 'finished', label: 'Finished' }]);
@@ -33,7 +33,8 @@ export function sinceRuns(runs, since) {
 const runRank = { running: 0, pending: 1 };
 /** Orders Runs for the Runs page: running first, then pending, then finished; newest first within each. */
 export function sortRuns(runs) {
-  return [...(runs || [])].sort((a, b) => (runRank[a.state] ?? 2) - (runRank[b.state] ?? 2) || newestFirst(a, b));
+  const newer = newestFirst(runs || [], run => run.startedAt);
+  return [...(runs || [])].sort((a, b) => (runRank[a.state] ?? 2) - (runRank[b.state] ?? 2) || newer(a, b));
 }
 
 /** Folds a page of older Runs into the Runs on screen without duplicates. A fresh first page goes through `freshRuns`, which also drops the Runs that left it. */
@@ -56,10 +57,11 @@ export function freshRuns(view, page) {
   const cursor = page?.nextBefore ?? null;
   const ids = fresh.map(run => bigId(run.id));
   if (!view?.runs?.length || cursor === null || !fresh.length || ids.includes(null)) return { runs: fresh, nextBefore: cursor };
-  const floor = ids.reduce((low, id) => id < low ? id : low);
-  const shown = view.runs.map(run => bigId(run.id)).filter(id => id !== null);
-  if (!shown.some(id => id >= floor)) return { runs: fresh, nextBefore: cursor };
-  const older = view.runs.filter(run => { const id = bigId(run.id); return id !== null && id < floor; });
+  const floors = idByPlace(ids, { lowest: true });
+  const inPage = id => { const floor = floors.get(placeOf(id)); return floor !== undefined && id >= floor; };
+  const shown = view.runs.filter(run => bigId(run.id) !== null);
+  if (!shown.some(run => inPage(bigId(run.id)))) return { runs: fresh, nextBefore: cursor };
+  const older = shown.filter(run => !inPage(bigId(run.id)));
   return { runs: [...fresh, ...older], nextBefore: older.length ? view.nextBefore ?? null : cursor };
 }
 

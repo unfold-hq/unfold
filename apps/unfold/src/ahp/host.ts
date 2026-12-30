@@ -5,8 +5,9 @@ import type { Duplex } from 'node:stream';
 import { escapeMathDelimiters } from '../markdown.ts';
 import type { AgentHostView, Store } from '../store.ts';
 import type { AppConfig, Repository, User } from '../types.ts';
-import type { PersonProof } from '../person-proof.ts';
-import type { PloegAttribution } from '../ploeg-attribution.ts';
+import type { PersonProofs } from '../person-proof.ts';
+import { Ploegs } from '../ploegs.ts';
+import type { PloegFleet } from '../ploeg-fleet.ts';
 import { repositoriesDirectory, repositoryFolderNames, sessionConfigCompletions } from './session-config.ts';
 import { TrackerAutomations, automationsChannel, autonomousAutomationsMeta, isAutomationsChannel } from './automations.ts';
 import { WebSocketConnection, connectionToken, isWebSocketUpgrade, rejectUpgrade, upgradeToWebSocket } from './websocket.ts';
@@ -21,7 +22,7 @@ import { parseRunChannel, runChatChannel, type Spelling } from './runs.ts';
 import { WorkItemSessions, isPullRequestBannerPrompt, isWorkItemSession, workItemBannerReply, workItemChatState, workItemIdOf, workItemMessageRefusal, workItemQuestions, workItemRefusal, workItemRefusals, workItemRunChatState, workItemSessionState, workItemStatus, workItemSummary, type RoutedAction, type WorkItemRecord } from './work-items.ts';
 import { RunLive, type LiveAction } from './run-live.ts';
 import { WorkItemCommands, openShiftOf, promptClosedActions, promptInputNeeded, promptOpenActions, restartable, takesNotes, withPrompts, workItemCommandText, type WorkItemPrompt } from './work-item-commands.ts';
-import { PloegClient, PloegError, type PloegDetail } from '../ploeg.ts';
+import { PloegError, type PloegDetail } from '../ploeg.ts';
 import type { PloegContractGate } from '../ploeg-compatibility.ts';
 import { refusalPlacement, refusalReply } from './refusals.ts';
 import { forwardedMessage, workItemNoteLimit } from './attachments.ts';
@@ -186,7 +187,7 @@ export class AgentHost {
 
   private readonly chatAsks: ChatAsks;
   private readonly sideChats: WorkItemSideChats;
-  private readonly ploegClients: PloegClient[];
+  private readonly ploegClients: PloegFleet[];
   /** Ploeg's tracker routes as a read-only automation catalogue. */
   readonly automations: TrackerAutomations;
   /** Ploeg's Work Items as read-only sessions. */
@@ -200,7 +201,7 @@ export class AgentHost {
 
   private readonly redact: (text: string) => string;
 
-  constructor(config: AppConfig, store: Store, contract?: PloegContractGate) {
+  constructor(config: AppConfig, store: Store, ploegs: Ploegs = new Ploegs(config, store, applicationVersion)) {
     this.config = config; this.store = store;
     const secrets = knownSecrets(config);
     this.redact = text => plainRedactedText(withoutKnownSecrets(text, secrets));
@@ -212,7 +213,7 @@ export class AgentHost {
     this.heartbeat.unref();
     this.chatAsks = new ChatAsks();
     this.sideChats = new WorkItemSideChats(store, this.chatAsks);
-    this.ploegClients = [new PloegClient(config, contract), new PloegClient(config, contract)];
+    this.ploegClients = [ploegs.fleet(), ploegs.fleet()];
     this.automations = new TrackerAutomations(config, {
       watchers: () => [...new Map([...this.clients].filter(client => client.initialized && [...client.subscriptions].some(isAutomationsChannel)).map(client => [client.user.id, client.user])).values()],
       publish: (userId, action) => this.broadcast(automationsChannel, action, undefined, client => client.user.id === userId),
@@ -244,7 +245,7 @@ export class AgentHost {
   useAsks(service: ChatAskService | undefined): void { this.chatAsks.service = service; }
 
   /** Sends each Ploeg change made from an editor with its person's token when one can be had (Unfold ADR 0055). */
-  usePersonProof(proof: PersonProof | undefined, attribution?: PloegAttribution): void { for (const client of this.ploegClients) client.usePersonProof(proof, attribution); }
+  usePersonProofs(proofs: Pick<PersonProofs, 'of'>): void { for (const client of this.ploegClients) client.useProofs(link => proofs.of(link)); }
 
   private persistActiveClients(): void { saveActiveClients(this.store, this.activeClients); }
 

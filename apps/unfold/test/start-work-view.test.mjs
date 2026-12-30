@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { asksRepository, chosenBuilders, chosenWhere, lateFiles, requestFor, startBody, startedNotice, titleFrom } from '../public/core/start-work.js';
+import { asksRepository, chosenBuilders, chosenWhere, lateFiles, offeredTargets, requestFor, startBody, startedNotice, titleFrom } from '../public/core/start-work.js';
 import { startRequestId } from '../public/core/start-request.js';
 import { actionPhrase } from '../public/controls/action-phrases.js';
 import { startWorkFacts, startWorkFiles, startWorkMarkup } from '../public/screens/start-work/sheet.js';
@@ -20,6 +20,14 @@ test('the title is the first line of the text, without marks, cut between words'
   const long = titleFrom(`${'word '.repeat(40)}`);
   assert.ok(long.length <= 100 && long.endsWith('word'), long);
   assert.equal(titleFrom('x'.repeat(150)).length, 100);
+});
+
+test('with several Ploegs a Team offers only the repositories its own Ploeg has', () => {
+  const several = { ...options, teams: [{ ...options.teams[0], ploeg: 'home' }, { ...options.teams[1], ploeg: 'away' }], targets: [{ ...options.targets[0], ploegs: ['home'] }, { ...options.targets[1], ploegs: ['home', 'away'] }] };
+  assert.deepEqual(offeredTargets(several, null, 'research').map(target => target.key), ['webshop']);
+  assert.deepEqual(chosenWhere(several, draft({ team: 'research' }), { target: 'order-service' }), { team: 'research', target: 'webshop' });
+  assert.deepEqual(chosenWhere(several, draft({ repository: 'example/order-service' }), { team: 'research' }), { team: 'delivery', target: 'order-service' }, 'work about a repository takes a Team that can work there');
+  assert.deepEqual(chosenWhere({ ...several, targets: [several.targets[0]] }, draft({ team: 'research' })), { team: 'research', target: '' });
 });
 
 test('the form shows what was picked, else what was used last, else the first', () => {

@@ -56,14 +56,15 @@ Chosen option: "A. Keep the pin as a test input, support a tested range of Ploeg
 
 ### Connections
 
-8. **`ploegs` is a list, and it may be empty.** Each entry has an id, a name, an address and the name of the variable with its token. `ploeg` keeps working and means a list of one. Without any Ploeg, Unfold starts, and says on the screens that need one that none is connected.
-9. **Each connection stands on its own**: its own version, its own check every minute, and its own state of not checked yet, working, incompatible or unreachable. A list that spans Ploegs shows what the others answered and names the one that did not. Unfold's readiness depends on none of them.
-10. **A Team belongs to one Ploeg.** Unfold sends a request to the Ploeg that has the Team, so a person chooses a Team and never a Ploeg. When two Ploegs have a Team of the same name, the status page says so, and the first in the list keeps it.
-11. **The first Ploeg keeps its ids.** Work Items, Shifts, Runs and Cards of another Ploeg get an id that starts with its place, `place × 10^12 + id`. The place is stored when a Ploeg is first connected and is never given to another, so a link stays valid when the list changes.
+8. **Unfold keeps a list of Ploegs, and it may be empty.** The settings name them under `ploegs`, each with an id, a name, an address and the name of the variable with its token; `ploeg` keeps working and means a list of one. An administrator connects, changes and disconnects others on the screen while Unfold runs, and Unfold keeps their token encrypted. A Ploeg from the settings changes only there. Without any Ploeg, Unfold starts, and says on the screens that need one that none is connected. This replaces the update of 2026-10-14 in [ADR-0002](adr-0002-ploeg-is-the-only-engine.md), which refused that start. Ploeg stays the only engine: without one, no work starts.
+9. **Each connection stands on its own**: its own version, its own check every minute, and its own state of not checked yet, working, incompatible or unreachable. A list that spans Ploegs shows what the others answered, and the top of every page names the one that did not. Unfold's readiness depends on none of them.
+10. **A Team belongs to one Ploeg.** Unfold sends a request to the Ploeg that has the Team, so a person chooses a Team and never a Ploeg. When two Ploegs have a Team of the same name, the Ploegs page says so, and the one that was connected first keeps it.
+11. **The first Ploeg keeps its ids.** Work Items, Shifts, Runs and Cards of another Ploeg get an id that starts with its place, `place × 10^12 + id`. The place is stored when a Ploeg is first connected and is never given to another, so a link stays valid when the list changes. People read and type such a number as `2-109`: number 109 in the second Ploeg.
+12. **A new tracker or forge connection goes to the Ploeg that was connected first.** Unfold shows the connections of all of them. Choosing a Ploeg while connecting waits until somebody needs it.
 
 ### What is built
 
-Points 1 to 7 are built with this record. Points 8 to 11 are the design of the next step, and this record says so until they are.
+Points 1 to 7 came with this record, and points 8 to 12 with the change after it. [Connect one or more Ploegs](../how-to/connect-one-or-more-ploegs.md) is the guide.
 
 ### Consequences
 
@@ -81,6 +82,7 @@ Points 1 to 7 are built with this record. Points 8 to 11 are the design of the n
 * [scripts/release-isolation.test.cjs](../../scripts/release-isolation.test.cjs) fails when a commit scoped `ploeg` releases Unfold, breaking or not.
 * `node scripts/ploeg-range.mjs` runs in the Ploeg group of `mise run verify`; the nightly `ploeg-range` job runs it with `--published`, and a red run opens the workflow's issue.
 * `scripts/ploeg-range/main_test.go` fails when a feature is listed too early or too late, when an older Ploeg refuses a request that no feature explains, and when a route is missing.
+* `apps/unfold/test/ploeg-fleet.test.ts` runs Unfold against two Ploegs of their own release that stop answering, refuse, come back and share a Team name; it fails when a new question to Ploeg says nowhere which Ploeg it goes to. `ploeg-connections.test.ts` connects, changes and disconnects them while Unfold runs, and `live-without-ploeg.test.ts` starts Unfold without one.
 * `apps/unfold/test/ploeg-features.test.ts` sends a request with a newer field to an older Ploeg and requires that nothing arrives there; it also reads a list with an unknown state.
 * On 2026-12-30 the check passed on 0.2.0-rc.134, without 13 features, on 0.2.0-rc.308 with every feature, and on both sides of every release that brought one.
 

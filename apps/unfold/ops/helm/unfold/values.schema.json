@@ -456,7 +456,7 @@
         "ploeg": {
           "type": "object",
           "additionalProperties": false,
-          "description": "The Ploeg API Unfold reads from and starts work in. Live mode requires its url and tokenEnv.",
+          "description": "The Ploeg API Unfold reads from and starts work in. Leave it out while no Ploeg is connected, and use ploegs for more than one.",
           "properties": {
             "url": {
               "type": "string",
@@ -543,10 +543,112 @@
             }
           }
         },
+        "ploegs": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "Every Ploeg Unfold is connected to, when there is more than one; each may have its own release. Use it instead of ploeg. Without either, Unfold starts and says that nothing is connected. The Ploeg you were connected to first comes first.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$",
+                "description": "Id of this Ploeg. Keep it: Unfold numbers this Ploeg's work by it."
+              },
+              "name": { "type": "string", "minLength": 1, "maxLength": 60, "description": "Name people read on screens; the id when left out." },
+              "url": {
+                "type": "string",
+                "maxLength": 2048,
+                "pattern": "^https?://\\S+$",
+                "description": "Ploeg API origin or base path, without credentials, query or fragment."
+              },
+              "computerGateway": {
+                "type": "string",
+                "maxLength": 2048,
+                "pattern": "^https?://[^\\s/]+/?$",
+                "description": "Origin of the computer listener of Ploeg's credential gateway, port 8085, as Unfold reaches it. Set it to let people run a step on their own computer; Unfold then passes the traffic of those sandboxes on to it. Needs a real Ploeg."
+              },
+              "tokenEnv": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]{0,127}$",
+                "description": "Environment variable holding Unfold's Ploeg operator consumer token."
+              },
+              "teams": {
+                "type": "array",
+                "maxItems": 50,
+                "items": { "type": "string", "minLength": 1, "maxLength": 100 },
+                "description": "Ploeg Teams Unfold's consumer may use."
+              },
+              "userTeams": {
+                "type": "object",
+                "maxProperties": 1000,
+                "description": "Ploeg Teams a person may use, by Unfold user id, instead of sharedTeams.",
+                "propertyNames": { "title": "user id", "pattern": "^[A-Za-z0-9_-]{1,128}$" },
+                "additionalProperties": { "type": "array", "maxItems": 50, "items": { "type": "string", "minLength": 1, "maxLength": 100 } }
+              },
+              "sharedTeams": {
+                "type": "array",
+                "maxItems": 50,
+                "items": { "type": "string", "minLength": 1, "maxLength": 100 },
+                "description": "Ploeg Teams everyone who can sign in may use, as far as their role goes: an operator starts work, a viewer reads. A person userTeams names gets the Teams it lists instead."
+              },
+              "connects": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": { "enum": ["github", "gitlab", "clickup"] },
+                "description": "Forges and trackers an administrator may connect from the screen: the kinds Ploeg's connections.allow lists. Unfold offers no other. All of them when left out."
+              },
+              "models": {
+                "type": "array",
+                "maxItems": 100,
+                "description": "What people call the models your gateway serves and where they run, so a Run says who does the work. A model that is not listed shows under its gateway name.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "names": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 20,
+                      "uniqueItems": true,
+                      "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,255}$" },
+                      "description": "Gateway names of the model: every alias a Team uses, and the name the gateway records for its answers."
+                    },
+                    "label": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Name people know the model by, such as Qwen4 35B." },
+                    "runsOn": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "description": "Machine or company that runs it, such as DGX Spark or Anthropic."
+                    },
+                    "ownHardware": { "type": "boolean", "description": "Whether that machine is yours, so the work does not leave your organisation." }
+                  }
+                }
+              },
+              "trackerUrl": { "type": "string", "maxLength": 2048, "pattern": "^https?://\\S+$", "description": "Link to the tracker Ploeg dispatches from." },
+              "personTokens": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Exchanges each person's sign-in token for a Ploeg-audience token sent with every change Unfold makes for them (Unfold ADR 0055). Needs auth.oidc.",
+                "properties": {
+                  "tokenUrl": { "type": "string", "maxLength": 2048, "pattern": "^https?://[^\\s#]+$", "description": "Identity provider token endpoint." },
+                  "clientId": { "type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,200}$", "description": "Exchange client id." },
+                  "clientSecretEnv": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]{0,127}$",
+                    "description": "Environment variable holding the exchange client secret."
+                  },
+                  "audience": { "type": "string", "pattern": "^[A-Za-z0-9_.:/-]{1,200}$", "description": "Audience of the exchanged token." }
+                }
+              }
+            }
+          }
+        },
         "execution": {
           "type": "object",
           "deprecated": true,
-          "description": "Has no effect since 0.5: Unfold runs no agents of its own. Live mode needs ploeg.url and ploeg.tokenEnv instead."
+          "description": "Has no effect since 0.5: Unfold runs no agents of its own. Connect a Ploeg with ploeg.url and ploeg.tokenEnv instead."
         },
         "links": {
           "type": "object",

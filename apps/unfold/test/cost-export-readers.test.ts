@@ -26,6 +26,7 @@ const jwt = (name: string) => `eyJhbGciOiJSUzI1NiJ9.${Buffer.from(name).toString
 test('costExportReaders accepts a reader for one service account, audience, Tenant and Teams, and refuses anything looser', () => {
   assert.deepEqual(costExportReaderSettings([reader], live), [reader]);
   assert.deepEqual(costExportReaderSettings([], { mode: 'demo' }), []);
+  assert.deepEqual(costExportReaderSettings([reader], { mode: 'live' }), [reader], 'a Ploeg may be connected later');
   const refused = (entry: Record<string, unknown>, config: Parameters<typeof costExportReaderSettings>[1] = live) => assert.throws(() => costExportReaderSettings([{ ...reader, ...entry }], config));
   refused({ serviceAccount: 'focus-reader' });
   refused({ serviceAccount: 'Billing/focus-reader' });
@@ -34,7 +35,6 @@ test('costExportReaders accepts a reader for one service account, audience, Tena
   refused({ teams: [] });
   refused({ role: 'admin' });
   refused({}, { mode: 'demo' });
-  refused({}, { mode: 'live' });
   refused({}, { mode: 'live', ploeg: { ...live.ploeg, teams: ['research'] } });
   assert.throws(() => costExportReaderSettings([reader, { ...reader, id: 'other' }], live), /serviceAccount billing\/focus-reader twice/);
   assert.throws(() => costExportReaderSettings([reader, { ...reader, serviceAccount: 'billing/other' }], live), /id billing twice/);

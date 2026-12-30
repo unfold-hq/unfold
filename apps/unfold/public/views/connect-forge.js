@@ -4,7 +4,7 @@ import { announce, notify } from '../core/dom.js';
 import { focusOn } from '../core/focus.js';
 import { approvalFor, cancelApproval, forgetApproval, startApproval } from '../core/approval.js';
 import { addedThrough, approvalKey, choosable, connectionsOf, forgeMarkup, forgeWords, freshForge, groupOf, repositoryOf, scopeOf } from '../core/forge.js';
-import { andList } from '../core/setup.js';
+import { andList } from '../core/format.js';
 import { backToProject, projectBackLink } from '../core/project-draft.js';
 import { underConnections } from '../shell.js';
 import { confirmAction } from './dialogs.js';

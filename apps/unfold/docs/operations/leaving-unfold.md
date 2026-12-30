@@ -85,6 +85,7 @@ Fields are the stored columns in camelCase. A column that holds JSON is parsed i
 | `reports`, `report-files`, `report-follow` | Reported problems, their attachments and filing state. |
 | `action-records` | Every state-changing call a person made, with secrets already redacted. |
 | `product-events`, `product-event-daily` | Product events as stored: the actor is a pseudonym, and the key that made it is not exported, so it stays a pseudonym. |
+| `ploeg-places` | The place of each Ploeg Unfold was ever connected to. Numbers elsewhere in the bundle are that place times 1,000,000,000,000 plus the number the work has in that Ploeg. |
 | `flag-overrides`, `flag-rollouts`, `flag-segments`, `flag-audit`, `flag-choices` | Feature flag overrides and their audit trail, and each person's Labs choices. `flag-rollouts` and `flag-segments` hold what an earlier version stored; this one no longer applies them. |
 | The `card-*` entities | Only from a database that an earlier version made: Run card themes, their uploaded images, and each person's card collection and the records behind it. This version no longer reads them. |
 | `run-judgements`, `tripwire-hits`, `tripwire-runs`, `decider-kinds` | What Unfold's judges and decider said about Runs. |
@@ -122,6 +123,7 @@ No secret is exported: password hashes, sign-in and editor token hashes, the OID
 | `logins` | Hashes of browser sign-in tokens. People sign in again at the destination. |
 | `editor_credentials` | Hashes of editor credentials. Editors sign in again. |
 | `internal_state` | Kept sign-in tokens, encrypted, and what the old sessions left there. |
+| `connected_ploegs` | The addresses of the Ploegs an administrator connected on the screen. Connect them again at the destination, with their tokens. |
 | `linked_session_notice_snapshots` | A cache, rebuilt on the next check. |
 | `card_import` | Progress of the one-time card import from Ploeg. |
 | `sqlite_sequence` | SQLite's own counter table. |

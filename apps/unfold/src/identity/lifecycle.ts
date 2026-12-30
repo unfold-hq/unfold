@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Auth } from '../auth.ts';
 import type { Store } from '../store.ts';
-import type { PersonProof } from '../person-proof.ts';
+import type { PersonProofs } from '../person-proof.ts';
 import type { AppConfig } from '../types.ts';
 import { recordedInputs, type ActionTarget } from '../action-records.ts';
 import { membershipsFromGroups, type Membership } from '../tenancy.ts';
@@ -15,7 +15,7 @@ export type LifecycleDependencies = {
   store: Store;
   auth: Auth;
   agentHost?: AgentsWindowTokens;
-  proof?: PersonProof;
+  proof?: Pick<PersonProofs, 'forget'>;
   fetch?: typeof fetch;
 };
 

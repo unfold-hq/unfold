@@ -120,7 +120,7 @@ The JSON file Unfold reads from --config or UNFOLD_CONFIG. Keys are written as d
 | `runtime` | object |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. Ploeg's Teams name the harness. |
 | `docker` | object |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. Ploeg makes the workspaces. |
 | `kubernetes` | object |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. Ploeg makes the workspaces. |
-| `execution` | object |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. Live mode needs ploeg.url and ploeg.tokenEnv instead. |
+| `execution` | object |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. Connect a Ploeg with ploeg.url and ploeg.tokenEnv instead. |
 | `gatewayPolicy` | object |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. The gateway enforces which providers and regions are allowed. |
 | `cardThemes` | refused |  | Removed in 0.5. Unfold has no card themes any more. |
 | `delivery` | object |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. Ploeg checks a change and opens the pull request. |
@@ -219,7 +219,7 @@ How people sign in.
 
 ### `ploeg`
 
-The Ploeg API Unfold reads from and starts work in. Live mode requires its url and tokenEnv.
+The Ploeg API Unfold reads from and starts work in. Leave it out while no Ploeg is connected, and use ploegs for more than one.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -243,6 +243,33 @@ The Ploeg API Unfold reads from and starts work in. Live mode requires its url a
 | `ploeg.personTokens.clientId` | string |  | Exchange client id. |
 | `ploeg.personTokens.clientSecretEnv` | string |  | Environment variable holding the exchange client secret. |
 | `ploeg.personTokens.audience` | string |  | Audience of the exchanged token. |
+
+### `ploegs`
+
+Every Ploeg Unfold is connected to, when there is more than one; each may have its own release. Use it instead of ploeg. Without either, Unfold starts and says that nothing is connected. The Ploeg you were connected to first comes first.
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `ploegs[].id` | string |  | Id of this Ploeg. Keep it: Unfold numbers this Ploeg's work by it. |
+| `ploegs[].name` | string |  | Name people read on screens; the id when left out. |
+| `ploegs[].url` | string |  | Ploeg API origin or base path, without credentials, query or fragment. |
+| `ploegs[].computerGateway` | string |  | Origin of the computer listener of Ploeg's credential gateway, port 8085, as Unfold reaches it. Set it to let people run a step on their own computer; Unfold then passes the traffic of those sandboxes on to it. Needs a real Ploeg. |
+| `ploegs[].tokenEnv` | string |  | Environment variable holding Unfold's Ploeg operator consumer token. |
+| `ploegs[].teams` | list of string (at most 50 entries) |  | Ploeg Teams Unfold's consumer may use. |
+| `ploegs[].userTeams` | map of user id to list of string (at most 50 entries) |  | Ploeg Teams a person may use, by Unfold user id, instead of sharedTeams. |
+| `ploegs[].sharedTeams` | list of string (at most 50 entries) |  | Ploeg Teams everyone who can sign in may use, as far as their role goes: an operator starts work, a viewer reads. A person userTeams names gets the Teams it lists instead. |
+| `ploegs[].connects` | list of one of `github`, `gitlab`, `clickup` |  | Forges and trackers an administrator may connect from the screen: the kinds Ploeg's connections.allow lists. Unfold offers no other. All of them when left out. |
+| `ploegs[].models` | list of object (at most 100 entries) |  | What people call the models your gateway serves and where they run, so a Run says who does the work. A model that is not listed shows under its gateway name. |
+| `ploegs[].models[].names` | list of string (1–20 entries) |  | Gateway names of the model: every alias a Team uses, and the name the gateway records for its answers. |
+| `ploegs[].models[].label` | string |  | Name people know the model by, such as Qwen4 35B. |
+| `ploegs[].models[].runsOn` | string |  | Machine or company that runs it, such as DGX Spark or Anthropic. |
+| `ploegs[].models[].ownHardware` | boolean |  | Whether that machine is yours, so the work does not leave your organisation. |
+| `ploegs[].trackerUrl` | string |  | Link to the tracker Ploeg dispatches from. |
+| `ploegs[].personTokens` | object |  | Exchanges each person's sign-in token for a Ploeg-audience token sent with every change Unfold makes for them (Unfold ADR 0055). Needs auth.oidc. |
+| `ploegs[].personTokens.tokenUrl` | string |  | Identity provider token endpoint. |
+| `ploegs[].personTokens.clientId` | string |  | Exchange client id. |
+| `ploegs[].personTokens.clientSecretEnv` | string |  | Environment variable holding the exchange client secret. |
+| `ploegs[].personTokens.audience` | string |  | Audience of the exchanged token. |
 
 ### `links`
 

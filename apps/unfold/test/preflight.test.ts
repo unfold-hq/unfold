@@ -45,7 +45,7 @@ test('a cluster that has everything the values name passes every line', () => {
 
 test('a value Unfold does not start without is named', () => {
   const findings = checkCluster(values({ missingLiveSettings: ['config.ploeg.url'] }), facts());
-  says(about(findings, 'config.ploeg.url'), 'FAIL', /does not start without it/, /^Set config\.ploeg\.url; values\.live\.example\.yaml shows how$/);
+  says(about(findings, 'config.ploeg.url'), 'FAIL', /would not be connected to it/, /^Set config\.ploeg\.url; values\.live\.example\.yaml shows how\./);
 });
 
 test('a class the cluster lacks names the ones it has and the value to set', () => {

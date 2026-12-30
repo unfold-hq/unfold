@@ -27,6 +27,7 @@ function setup({ entries = stuck, team = 'bronze', told }: { entries?: Transcrip
   const page = (runId: string, after: number) => { const left = state.entries.filter(entry => entry.seq > after); return { workItemId: '42', runId, available: true as const, entries: left, nextAfter: left.at(-1)?.seq ?? after, hasMore: false, truncated: false, complete: false, demo: false, fetchedAt: '' }; };
   const detail = () => ({ item: { id: '42', team, title: 'Describe the retry rule', description: '' }, runs: state.running, demo: false }) as unknown as PloegDetail;
   const source = {
+    follows: () => true,
     async followRunning() { state.reads += 1; if (state.failing) throw new Error('Ploeg is away'); return state.running as unknown as PloegRunRow[]; },
     async followWorkItem() { return detail(); },
     async followTranscript(_workItemId: string, runId: string, after: number) { return page(runId, after); },

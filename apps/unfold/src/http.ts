@@ -34,20 +34,20 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ConnectionWatch, holdingBack, type BrokenConnection } from './broken-connections.ts';
 import { StatusBoard, gatewayProbe, ploegProbeFailure } from './status.ts';
-import { personProof, type PersonProofStatus } from './person-proof.ts';
+import { PersonProofs, type PersonProofStatus } from './person-proof.ts';
 import { PersonTokens, rememberSignIn } from './person-tokens.ts';
-import { PloegAttribution } from './ploeg-attribution.ts';
 import { offeredKinds } from './connect-kinds.ts';
 import { teamsGiven } from './ploeg-teams.ts';
-import { PloegClient, PloegContractIncompatible, PloegError, contextInput, contextUploadLimit, demoNoteRefusal, type PloegContextItem, type PloegDecision, type PloegEvent, type PloegState } from './ploeg.ts';
-import { connectedRelease, type PloegCompatibilityMonitor } from './ploeg-compatibility.ts';
+import { PloegContractIncompatible, PloegError, contextInput, contextUploadLimit, demoNoteRefusal, type PloegContextItem, type PloegDecision, type PloegEvent, type PloegState } from './ploeg.ts';
+import { connectedRelease } from './ploeg-compatibility.ts';
+import { Ploegs } from './ploegs.ts';
 import { isEconomicsWindow, readDeliveryEconomics, type EconomicsWindow } from './delivery-economics.ts';
 import { deliveriesCsv, readDeliveryLedger } from './delivery-ledger.ts';
 import { FocusQueryError, focusExportQuery, focusFile, readFocusExport } from './focus-export.ts';
 import { TaskHandoff } from './task-handoff.ts';
 import { handedOffBy } from './notify/handed-off.ts';
 import { TenantScope } from './tenant-scope.ts';
-import { CostExportReaders, kubernetesTokenReviewer, readerReaches, withReaderTeams } from './cost-export-readers.ts';
+import { CostExportReaders, kubernetesTokenReviewer, readerReaches, readerTeams } from './cost-export-readers.ts';
 import { membershipsFromGroups, ownership } from './tenancy.ts';
 import { BuiltFiles, BuiltPage, StaticFiles, acceptsCoding, builtAsset } from './static.ts';
 import { SpokenLanguages, type Spoken } from './spoken.ts';
@@ -114,6 +114,7 @@ import { BoardDesk, boardRoute, isBoardRoute } from './refinement/board.ts';
 import { EstimateDesk } from './estimate/desk.ts';
 import { estimateRoute, finishedWorkLimit, isEstimateRoute, isEstimateRulesRoute } from './estimate/routes.ts';
 import { EstimateStore } from './estimate/store.ts';
+import { isPloegsRoute, PloegConnections, ploegsRoute } from './ploeg-connections.ts';
 import { isKnowledgeRoute, KnowledgeDesk, knowledgeRoute } from './refinement/knowledge.ts';
 import { RefinementDesk } from './refinement/desk.ts';
 import { StructuredModel } from './refinement/model.ts';
@@ -377,23 +378,28 @@ export function limitRequestBodies(server: Server, withinMs: number, streams: (r
 
 const personProofLine = (line: PersonProofStatus | undefined) => line ? { personProof: line } : {};
 
-export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHost, links?: Links, oidc?: Oidc, errors: ErrorReports = noErrorReports, ploegCompatibility?: PloegCompatibilityMonitor, connections?: TrackerConnections) {
+export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHost, links?: Links, oidc?: Oidc, errors: ErrorReports = noErrorReports, ploegs = new Ploegs(config, store, applicationVersion), connections?: TrackerConnections) {
   const jobs = new JobWorker(new JobQueue(store));
   const trackerConnections = connections ?? new TrackerConnections(store, config, { enforced: config.tenancy?.enforce === true });
   if (!connections) trackerConnections.sync();
   const audit = new AuditTrail({ store, jobs, settings: config.audit, config, owner: path => trackerConnections.ownerOf(path) ?? agentDesk.ownerOf(path), schedule: true });
   const auth = new Auth(store, config);
   auth.onFamilyRevoked = signIns => { for (const signIn of signIns) agentHost?.revokeSignIn(signIn); };
-  const ploeg = new PloegClient(withReaderTeams(config), ploegCompatibility);
+  const ploeg = ploegs.fleet(readerTeams(config));
   const readers = new CostExportReaders(config.costExportReaders ?? [], kubernetesTokenReviewer(new KubernetesClient({})));
   auth.useReaders(readers);
-  if (config.ploeg && !ploeg.isDemo) { trackerConnections.useRoutes(() => ploeg.routes()); void trackerConnections.refreshRoutes(); }
-  const attribution = new PloegAttribution(Date.now, { personTokensConfigured: Boolean(config.ploeg?.personTokens) });
+  if (!ploeg.isDemo) {
+    trackerConnections.useRoutes(async () => ploeg.isConnected ? ploeg.routes() : []);
+    void trackerConnections.refreshRoutes();
+    ploegs.onChange(() => void trackerConnections.refreshRoutes());
+  }
+  const ploegConnections = new PloegConnections(ploegs, config.mode === 'demo');
+  const whileConnected = <Part>(part: Part): Part | undefined => ploeg.isConnected ? part : undefined;
   const renewSignIn = oidc?.configured() ? (refreshToken: string) => oidc.refresh(refreshToken) : undefined;
-  const proof = personProof(config, store, renewSignIn, attribution);
-  ploeg.usePersonProof(proof, attribution);
+  const proofs = new PersonProofs(config, store, () => ploegs.links, renewSignIn);
+  ploeg.useProofs(link => proofs.of(link));
   ploeg.usePeople(id => store.getUser(id)?.name);
-  agentHost?.usePersonProof(proof, attribution);
+  agentHost?.usePersonProofs(proofs);
   const connectionApi = new HttpPloegConnectionApi((user, path, options) => ploeg.operatorCall(user, path, options));
   const targets = (user: User) => connectionApi.targets(user);
   const heldTasks = new HeldTasks(connectionApi);
@@ -434,7 +440,7 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
   const agentReach = { enforced: config.tenancy?.enforce === true, reachedTenants: (user: User) => trackerConnections.reachedTenants(user), mayEdit: (user: User, tenant: string) => projectDesk.mayEdit(user, tenant) };
   const agentDesk = new AgentDesk({ store: agentStore, reach: agentReach, tenants, ploeg, removed: id => { placementStore.forgetAgent(id); lineStore.forgetAgent(id); trialStore.forgetAgent(id); } });
   const placementDesk: PlacementDesk = new PlacementDesk({ store: placementStore, lines: lineStore, trials: trialStore, agents: agentStore, reach: agentReach, projects: trackerConnections.projects, ploeg, lists: () => projectSetup });
-  const startWork = new StartWork({ ploeg, tenants, projects: projectDesk, agents: agentDesk, placements: placementDesk, registered: targets, permissions: startPermissions, prepared: preparedStarts, computers: Boolean(config.ploeg?.computerGateway) });
+  const startWork = new StartWork({ ploeg, tenants, projects: projectDesk, agents: agentDesk, placements: placementDesk, registered: targets, permissions: startPermissions, prepared: preparedStarts });
   const preparedStartDesk = new PreparedStartDesk({ starts: preparedStarts, options: user => startWork.options(user) });
   const startPermissionDesk = new StartPermissionDesk({ permissions: startPermissions, projects: projectDesk, options: user => startWork.options(user) });
   const chatStore = new ChatStore(store.db);
@@ -442,8 +448,8 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
   const takeOver = new TakeOver(ploeg);
   const ownWork = new OwnWorkDesk({ ploeg, tenants, registered: targets, projects: projectDesk });
   const cockpits = new Cockpits();
-  const ownComputer = new OwnComputer(ploeg, Boolean(config.ploeg?.computerGateway));
-  const computerRelay = new ComputerRelay(config.ploeg?.computerGateway);
+  const ownComputer = new OwnComputer(ploeg);
+  const computerRelay = new ComputerRelay(place => ploegs.links.find(link => link.place === place)?.settings.computerGateway);
   const inbox = new LinkedInbox(store.db, linked.store, ploeg);
   const conversation = new LinkedConversation(linked.store);
   const permissions = new LinkedPermissions(store.db, linked.store);
@@ -451,14 +457,14 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
   const status = new StatusBoard(config, store, {
     gateway: gatewayProbe(config),
     ploeg: async user => {
-      if (!config.ploeg && config.mode !== 'demo') return 'unconfigured';
+      if (!ploeg.isConnected && !ploeg.isDemo) return 'unconfigured';
       try { await ploeg.teams(user, true); return 'ok'; }
       catch (error) { return ploegProbeFailure(error); }
     },
     tickets: user => ploeg.ticketStarts(user),
     models: user => modelsAnswering.read(user),
     brokenConnections: async user => (await connectionWatch.read(user)).broken.map(entry => repairableBy(user, entry)),
-    ...(ploegCompatibility ? { contract: () => ploegCompatibility.status } : {}),
+    contract: () => ploegs.links.length ? ploegs.status : undefined, ploegs: () => ploegs.list(),
     reading: admin => decider?.check(admin) ?? null,
   });
   const staticFiles = new StaticFiles(config.publicDir);
@@ -466,10 +472,10 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
   const dictation = config.dictation ? new Dictation(config.dictation, { secrets: knownSecrets(config) }) : undefined;
   const upkeep = new StoreUpkeep(store, errors);
   const testedPloeg = pinnedRelease();
-  const ploegRelease = () => connectedRelease(ploegCompatibility) ?? testedPloeg;
+  const ploegRelease = () => connectedRelease(ploegs.links[0]?.monitor) ?? testedPloeg;
   const backups = new Backups({ store, settings: config.backup, dataDir: config.dataDir, version: applicationVersion, storeKey: storeKeyFromEnvironment() });
   const insight = new InsightService(store, config, applicationVersion, undefined, { upkeep: () => upkeep.run() });
-  const onboarding = new Onboarding({ store, ploeg, config, insight, targets, release: ploegRelease, provesPeople: Boolean(proof), stored: { repositories: () => trackerConnections.repositories.repositories().map(repository => ({ id: repository.id, name: repository.name, url: repository.url, state: trackerConnections.repositories.state(repository) })), sources: () => trackerConnections.sources().length } });
+  const onboarding = new Onboarding({ store, ploeg, config, insight, targets, release: ploegRelease, provesPeople: proofs.configured, stored: { repositories: () => trackerConnections.repositories.repositories().map(repository => ({ id: repository.id, name: repository.name, url: repository.url, state: trackerConnections.repositories.state(repository) })), sources: () => trackerConnections.sources().length } });
   const clickup = new ClickUpOnboarding({
     steps: onboarding, api: connectionApi, reads: ploeg, connections: trackerConnections, config, store, demo: ploeg.isDemo, release: ploegRelease,
     personal: user => { try { const login = links?.describe(user.id, 'clickup').login; return { ids: [], names: login ? [user.name, login] : [user.name] }; } catch { return { ids: [], names: [user.name] }; } },
@@ -485,8 +491,9 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
   const auditActor = (user: User) => ({ user: { id: user.id, name: user.name, role: user.role, ...(user.memberships ? { memberships: user.memberships } : {}) } });
   trackerConnections.projects.onCreate((project, user) => audit.record({ actor: auditActor(user), tenants: [project.tenant], fact: { kind: 'entity', action: 'create', entity: { type: 'Client Project', uid: project.id, name: project.name, data: { change: 'created_on_first_use' } }, outcome: 'success' } }));
   trackerConnections.repositories.onGrant(change => audit.record({ actor: auditActor(change.user), tenants: [change.repository.tenant], fact: { kind: 'entity', action: change.action, entity: { type: 'Repository Grant', uid: `${change.project.id}/${change.repository.id}`, name: `${change.repository.key} granted to ${change.project.name}` }, outcome: 'success' } }));
+  ploegs.onChange(() => status.forgetPloeg());
   const askDemo = config.mode === 'demo' && (!config.ploeg || config.ploeg.demo === true);
-  const askAuthority: AskAuthority | undefined = config.ploeg && !askDemo ? {
+  const askAuthority: AskAuthority | undefined = !askDemo ? {
     admit: (user, id, askId, question) => ploeg.admitAsk(user, id, askId, question),
     finish: (user, id, askId) => ploeg.finishAsk(user, id, askId),
     spend: async (user, id, askId) => { const spend = await ploeg.askSpend(user, id, askId); return { costUsd: spend.usd, costStatus: spend.costStatus }; },
@@ -494,12 +501,12 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
   } : undefined;
   const asks = new AskService(store, ploeg, askAuthority, { demo: askDemo, gatewayUrl: config.litellm?.baseUrl, secrets, reports: errors });
   agentHost?.useAsks(asks);
-  const chatAuthority: ChatAuthority | undefined = config.ploeg || config.mode === 'demo' ? {
+  const chatAuthority: ChatAuthority = {
     teams: async user => (await ploeg.teams(user)).map(team => ({ id: team.id, name: team.id })),
     admit: (user, team, chatId, message) => ploeg.admitChat(user, team, chatId, message),
     finish: (user, team, chatId) => ploeg.finishChat(user, team, chatId),
     allowance: (user, team) => ploeg.chatAllowance(user, team),
-  } : undefined;
+  };
   const chatTools = mcpToolbox({ delegate: (user, ttlMs, proof) => auth.delegate(user, ttlMs, proof), apiUrl: () => loopbackUrl(server.address() as AddressInfo), linkUrl: config.baseUrl ?? '', version: applicationVersion });
   const chatSettings = { demo: config.mode === 'demo', gatewayUrl: config.litellm?.baseUrl, secrets };
   agentHost?.useChat(new ChatService(chatAuthority, chatTools, chatSettings));
@@ -525,7 +532,7 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
   const connectionWatch = new ConnectionWatch(screenTools);
   const repairableBy = (user: User, broken: BrokenConnection): BrokenConnection => onboarding.manages(user) ? broken : { ...broken, href: null };
   onboarding.useStepLines((manage, context) => ({ ...clickup.lines(manage), ...gitlab.lines(github.lines(manage, context), manage), 'connect-claude': claudeRoutines.line(context.user) }));
-  const lifecycle = new IdentityLifecycle({ config, store, auth, agentHost, proof });
+  const lifecycle = new IdentityLifecycle({ config, store, auth, agentHost, proof: proofs });
   if (oidc) oidc.provisioned = person => lifecycle.tenantProvisioned(person);
   const scimAdmin = new ScimAdministration({ accounts: identityAccounts(store.db), store, configured: Boolean(config.identity?.scim && config.auth.oidc), installationToken: Boolean(config.identity?.scim?.tokenEnv), ...(config.identity?.scim?.userIdClaim ? { userIdClaim: config.identity.scim.userIdClaim } : {}), enforced: tenants.enforced, location: `${(config.baseUrl ?? '').replace(/\/+$/, '')}${scimBase}` });
   const flagContext = (user: User): FlagContext => {
@@ -547,12 +554,11 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
   const runHealth = new RunHealthService(store, ploeg, { demo: askDemo, judge: runJudge, judgeEnabled, record: recordWork, expectations: pinnedExpectations });
   const tripwireEnabled = async (team: string) => flags.enabled('runs.tripwire', { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team });
   const decider = config.decider ? new WatchedDecider(new ChatDecider({ baseUrl: config.decider.baseUrl, model: config.decider.model, name: config.decider.name, key: () => process.env[config.decider!.keyEnv] })) : undefined;
-  const tripwireConnected = Boolean(config.ploeg) && !ploeg.isDemo;
   const progressEnabled = async (team: string) => flags.enabled('runs.progress-checks', { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team });
-  const tripwire = new TripwireReader(store, ploeg, { decider: tripwireConnected ? decider : undefined, enabled: tripwireEnabled, progress: progressEnabled, demo: askDemo, requestsPerMinute: config.decider?.requestsPerMinute ?? 8, secrets });
+  const tripwire = new TripwireReader(store, ploeg, { decider: ploeg.isDemo ? undefined : decider, enabled: tripwireEnabled, progress: progressEnabled, demo: askDemo, requestsPerMinute: config.decider?.requestsPerMinute ?? 8, secrets });
   const runCourses = new RunCourseService(store, ploeg, {
     demo: askDemo,
-    reading: async team => !tripwireConnected ? 'off' : !decider ? 'no_decider' : await progressEnabled(team) ? 'active' : 'flag_off',
+    reading: async team => !ploeg.isConnected ? 'off' : !decider ? 'no_decider' : await progressEnabled(team) ? 'active' : 'flag_off',
     judging: async (user, team) => Boolean(runJudge) && await judgeEnabled(user, team),
     expectations: pinnedExpectations,
   });
@@ -566,8 +572,8 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
   const lookFirst = new LookFirstService({ detail: (user, id) => ploeg.detail(user, id), personNotes: detail => ploeg.personNotes(detail), workItemFacts: id => ploeg.workItemFacts(id), factsSince: async (team, since) => (await ploeg.factsPage({ team, since, limit: 25 })).facts, waitingBeside: (user, detail) => ploeg.waitingBeside(user, detail), course: async (user, id) => courseAlerts.on(await runCourses.course(user, id)) }, { demo: askDemo, repositories: config.cards?.rules?.repositories });
   const changeProofs = new ChangeProofService(ploeg);
   const wording = new WordingService({ detail: (user, id) => ploeg.detail(user, id), personNotes: detail => ploeg.personNotes(detail), workItemFacts: id => ploeg.workItemFacts(id) }, links, { demo: askDemo, repositories: config.cards?.rules?.repositories });
-  const tripwireHits = new TripwireService(store, ploeg, { demo: askDemo, connected: tripwireConnected, decider: decider?.identity ?? null, enabled: async team => await tripwireEnabled(team) || await progressEnabled(team), record: recordWork });
-  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm), audit: audit.changesFor(user), notices: notifications.standing(), backup: backups.news() }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), teams: async user => (await ploeg.teams(user)).map(({ id }) => ({ team: id, reads: person => ploeg.allows(person, id) })), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, priority: async (user, id) => (await ploeg.detail(user, id)).item.priority, doneBy: async (user, id) => ownWorkOf((await ploeg.detail(user, id)).item)?.by, ...(config.productEvents === false ? {} : { arrived: noticeArrived }), ...(config.ploeg && !ploeg.isDemo ? { week: weekOf, waiting: waitingOf } : {}), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, preparedStarts, readings: refinements, ...(config.ploeg && !ploeg.isDemo ? { ploeg, projects: projectSetup, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
+  const tripwireHits = new TripwireService(store, ploeg, { demo: askDemo, connected: () => ploeg.isConnected, decider: decider?.identity ?? null, enabled: async team => await tripwireEnabled(team) || await progressEnabled(team), record: recordWork });
+  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm), audit: audit.changesFor(user), notices: notifications.standing(), backup: backups.news() }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), teams: async user => (await ploeg.teams(user)).map(({ id }) => ({ team: id, reads: person => ploeg.allows(person, id) })), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, priority: async (user, id) => (await ploeg.detail(user, id)).item.priority, doneBy: async (user, id) => ownWorkOf((await ploeg.detail(user, id)).item)?.by, ...(config.productEvents === false ? {} : { arrived: noticeArrived }), get week() { return whileConnected(weekOf); }, get waiting() { return whileConnected(waitingOf); }, handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, preparedStarts, readings: refinements, get ploeg() { return whileConnected(ploeg); }, get projects() { return whileConnected(projectSetup); }, readsNoTeam: (user: User) => ploeg.isConnected && ploeg.readsNoTeam(user), baseUrl: config.baseUrl });
   const people = new People({
     store, accounts: identityAccounts(store.db), administration: new AccountAdministration(store, { revocation: lifecycle.revocation }), enforced: tenants.enforced,
     singleSignOn: Boolean(config.auth.oidc), sessionHours: config.auth.sessionHours,
@@ -621,20 +627,20 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
     lists: project => trackerConnections.sources().filter(source => source.clientProject === project).map(source => ({ id: source.id, name: source.name, provider: trackerConnections.connection(source.connection)?.provider ?? '', project: source.project })),
     ...(comparing ? { reader: { name: config.refiner!.name ?? config.refiner!.model, goesTo: config.refiner!.goesTo ?? '', readChars: config.refiner!.readChars, model: new StructuredModel(comparing) } } : {}),
   });
-  const outbound = new OutboundEvents(store, { jobs, settings: config.outboundEvents, tenancy: tenants, ...(config.ploeg && !ploeg.isDemo ? { ploeg, ploegTeams: config.ploeg.teams } : {}), baseUrl: config.baseUrl, calendar: config.acceptanceCalendar, demo: config.mode === 'demo' });
+  const outbound = new OutboundEvents(store, { jobs, settings: config.outboundEvents, tenancy: tenants, get ploeg() { return whileConnected(ploeg); }, get ploegTeams() { return config.ploeg?.teams; }, baseUrl: config.baseUrl, calendar: config.acceptanceCalendar, demo: config.mode === 'demo' });
   outbound.start();
   const tenantExports = new TenantExports({
     config, store, application: { name: 'unfold', version: applicationVersion },
     secrets: secrets,
-    ...(config.ploeg && !ploeg.isDemo ? {
-      deliveryLedger: async (user: User) => ({ window: '30d', rows: (await readDeliveryLedger(ploeg, { window: '30d', teams: (await ploeg.teams(user)).map(team => team.id), calendar: config.acceptanceCalendar })).rows }),
-      workItemsInTenant: (user: User, tenant: string, ids: string[]) => ploeg.reachableWorkItems({ ...user, memberships: [{ kind: 'tenant', tenant, role: 'admin' }] }, ids),
+    ...(!ploeg.isDemo ? {
+      deliveryLedger: async (user: User) => !ploeg.isConnected ? { unavailable: 'Ploeg is not connected.' } : ({ window: '30d', rows: (await readDeliveryLedger(ploeg, { window: '30d', teams: (await ploeg.teams(user)).map(team => team.id), calendar: config.acceptanceCalendar })).rows }),
+      workItemsInTenant: async (user: User, tenant: string, ids: string[]) => !ploeg.isConnected ? new Set<string>() : ploeg.reachableWorkItems({ ...user, memberships: [{ kind: 'tenant', tenant, role: 'admin' }] }, ids),
     } : {}),
   });
   const billingDefinition = config.billing ? billingExporters.get(config.billing.exporter) : undefined;
   const billing = new BillingService(new BillingStore(store.db), {
     ...(config.billing && billingDefinition ? { settings: config.billing, definition: billingDefinition, exporter: billingDefinition.create(config.billing.options, { fetch, env: process.env, dataDir: config.dataDir, timeoutMs: 20_000 }) } : {}),
-    ...(config.ploeg && !ploeg.isDemo ? { facts: ploeg } : {}),
+    get facts() { return whileConnected(ploeg); },
     tenants, calendar: config.acceptanceCalendar, demo: config.mode === 'demo', markups: linkedUsage.markups,
   });
   jobs.start();
@@ -693,7 +699,7 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
       if (path === '/healthz' || path === '/readyz') {
         if (method !== 'GET') return json(res, 405, { error: { code: 'method', message: 'GET required.' } });
         if (path === '/readyz') store.ping();
-        return json(res, 200, { status: 'ok', version: applicationVersion, ...(path === '/healthz' && ploegCompatibility ? { ploegContract: ploegCompatibility.status } : {}) });
+        return json(res, 200, { status: 'ok', version: applicationVersion, ...(path === '/healthz' && ploegs.links.length ? { ploegContract: ploegs.status } : {}) });
       }
       if (method === 'POST' && path === '/share') { res.writeHead(303, { Location: '/#shared' }).end(); return; }
       const addressLimit: AddressLimit | undefined = mcp?.handles(path) ? 'mcp' : lifecycle.handles(path) ? 'scim' : notifications.handlesPublic(path) ? 'webhook' : isSignIn(method, path) ? 'signIn' : undefined;
@@ -763,7 +769,7 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
           const identity = await oidc.complete(url.searchParams.get('code') ?? '', url.searchParams.get('state') ?? '', auth.browserBinding(req), url.searchParams.get('iss') ?? undefined);
           const name = admittedAccount(identity, () => { throw Object.assign(new Error('This account is turned off.'), { code: 'account_disabled' }); });
           const issued = auth.issue({ id: identity.id, name, role: identity.role, memberships: identity.memberships });
-          if (identity.tokens && (proof || config.knowledge)) rememberSignIn(store, issued.signIn, identity.id, identity.subject, identity.tokens);
+          if (identity.tokens && (proofs.configured || config.knowledge)) rememberSignIn(store, issued.signIn, identity.id, identity.subject, identity.tokens);
           if (identity.editor) auth.claimEditor(identity.editor, issued.user);
           res.writeHead(303, { Location: identity.editor ? `/#editor-sign-in/${encodeURIComponent(identity.editor)}` : '/', 'Set-Cookie': issued.cookie });
         } catch (error) {
@@ -1035,6 +1041,7 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
         if (method === 'GET' && path === '/api/bootstrap') return json(res, 200, sanitize({
           user, mode: config.mode, version: applicationVersion, onboarding: onboarding.landing(user), agentHost: Boolean(agentHost), gateway: config.litellm ? new URL(config.litellm.baseUrl).host : undefined,
           observability: config.observability ?? null,
+          ploegNumbers: ploegs.links.some(link => link.place > 0),
           insight: { events: config.productEvents !== false && user.role !== 'viewer' },
           reports: { target: reports.publicTarget(), demo: config.mode === 'demo' },
           dictation: user.role === 'viewer' ? null : dictation?.offer ?? null,
@@ -1056,12 +1063,12 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
           if (!type) fault(415, 'content_type', `Send the recording as one of ${dictationTypes.join(', ')}.`);
           return json(res, 200, { text: await dictation!.write(await rawBody(req, dictationLimits.bytes), type!) });
         }
-        if (method === 'GET' && path === '/api/status') return json(res, 200, sanitize({ ...await status.report(user), alerts: await notifications.platformAudience(user), ownSilence: await notifications.silence(user), away: notifications.awayUntil(user) ?? null, ...(user.role === 'admin' ? { silentChannels: notifications.standing().silent } : {}), ...personProofLine(attribution.status(user.id, proof?.status(user.id, auth.scope(req) === 'browser' ? auth.signIn(req) : undefined))) }));
+        if (method === 'GET' && path === '/api/status') return json(res, 200, sanitize({ ...await status.report(user), alerts: await notifications.platformAudience(user), ownSilence: await notifications.silence(user), away: notifications.awayUntil(user) ?? null, ...(user.role === 'admin' ? { silentChannels: notifications.standing().silent } : {}), ...personProofLine(proofs.status(user.id, auth.scope(req) === 'browser' ? auth.signIn(req) : undefined)) }));
         if (method === 'POST' && path === '/api/status/notes') return json(res, 201, sanitize(status.addNote(user, await body(req))));
         const statusNote = path.match(/^\/api\/status\/notes\/([0-9a-f-]{36})\/resolve$/);
         if (method === 'POST' && statusNote) return json(res, 200, sanitize(status.resolveNote(user, statusNote[1])));
         if (method === 'GET' && path === '/api/changelog') return changelogAnswer.serve(req, res);
-        if (method === 'GET' && path === '/api/health') return json(res, 200, { status: 'ok', mode: config.mode, version: applicationVersion, ploeg: ploegCompatibility ? { version: 'ploeg' in ploegCompatibility.status ? ploegCompatibility.status.ploeg : null, testedWith: testedPloeg } : undefined, releasedAt: applicationReleasedAt, startedAt: applicationStartedAt, litellm: Boolean(config.litellm), gateway: config.litellm ? new URL(config.litellm.baseUrl).host : undefined, ...(user.role === 'admin' && config.mode === 'live' ? { backup: backups.standing() } : {}) });
+        if (method === 'GET' && path === '/api/health') return json(res, 200, { status: 'ok', mode: config.mode, version: applicationVersion, ploeg: ploegs.links.length ? { version: ploegs.release, testedWith: testedPloeg, ...(ploegs.links.length > 1 ? { connected: ploegs.list().map(({ name, state, release }) => ({ name, state, release })) } : {}) } : undefined, releasedAt: applicationReleasedAt, startedAt: applicationStartedAt, litellm: Boolean(config.litellm), gateway: config.litellm ? new URL(config.litellm.baseUrl).host : undefined, ...(user.role === 'admin' && config.mode === 'live' ? { backup: backups.standing() } : {}) });
         if (method === 'GET' && path === '/api/mcp-servers') return json(res, 200, { servers: config.mcpServers?.ploeg ? [{ id: 'ploeg', label: 'Ploeg', type: 'http', url: config.mcpServers.ploeg.url, oauth: { clientId: config.mcpServers.ploeg.clientId } }] : [] });
         const agentHostToken = path.match(/^\/api\/agent-host\/tokens\/([0-9a-f]{64})$/);
         const agentsWindowLink = path.match(/^\/api\/agent-host\/work-items\/([^/]{1,100})\/link$/);
@@ -1178,6 +1185,11 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
         }
         if (isBoardRoute(path)) {
           const answer = await boardRoute(boards, { method, path, query: url.searchParams, user, body: () => body(req), origin: new URL(config.baseUrl || `http://${req.headers.host}`).origin });
+          return json(res, answer.status, sanitize(answer.body));
+        }
+        if (isPloegsRoute(path)) {
+          const answer = await ploegsRoute(ploegConnections, { method, path, user, body: () => body(req) });
+          if (answer.location) res.setHeader('Location', answer.location);
           return json(res, answer.status, sanitize(answer.body));
         }
         if (isKnowledgeRoute(path)) {
@@ -1617,7 +1629,7 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
             if (path === '/api/ploeg/now') {
               const now = await ploeg.now(user, fresh);
               const corrected = corrections.underway();
-              return json(res, 200, sanitize({ ...now, ...projectDesk.atHand(user, now.waiting.filter(row => !corrected.has(row.id))), ...await courseAlerts.now(user, now.running) }));
+              return json(res, 200, sanitize({ ...now, away: ploegs.away(), ...projectDesk.atHand(user, now.waiting.filter(row => !corrected.has(row.id))), ...await courseAlerts.now(user, now.running) }));
             }
             if (path === '/api/ploeg/connections') {
               const { connections, registered } = await connectedRepositories(user, ploeg.connections(user, fresh), targets);

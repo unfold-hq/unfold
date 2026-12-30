@@ -12,6 +12,7 @@ import ploegFeeds from './ploeg-common.js';
 import account from './account.js';
 import system from './system.js';
 import webhooks from './webhooks.js';
+import ploegs from './ploegs.js';
 import scim from './scim.js';
 import people from './people.js';
 import status from './status.js';
@@ -52,4 +53,4 @@ import retryTogether from './retry-together.js';
 import { chrome } from '../shell.js';
 
 /** Every view descriptor. The order is the dispatch order for key bindings and page loaders. */
-export const views = [login, walk, help, guides, practice, now, tasks, work, startWork, ownWork, projects, agents, agentTeam, agentResults, refine, newProject, proposed, reports, takeOn, runs, activity, actions, insights, ploegFeeds, retryTogether, account, system, webhooks, people, scim, connections, connectForge, taskSetup, connectClickUp, billing, admin, status, preferences, editors, claudeCode, labs, notifications, linkedSessions, usage, linkedPermissions, editorSignIn, palette, chrome, whatsNew, dialogs, report, design];
+export const views = [login, walk, help, guides, practice, now, tasks, work, startWork, ownWork, projects, agents, agentTeam, agentResults, refine, newProject, proposed, reports, takeOn, runs, activity, actions, insights, ploegFeeds, retryTogether, account, system, webhooks, people, scim, connections, ploegs, connectForge, taskSetup, connectClickUp, billing, admin, status, preferences, editors, claudeCode, labs, notifications, linkedSessions, usage, linkedPermissions, editorSignIn, palette, chrome, whatsNew, dialogs, report, design];

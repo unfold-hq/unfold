@@ -52,11 +52,16 @@ app.kubernetes.io/component: test
 {{- $config := default (dict) .Values.config -}}
 {{- $ploeg := default (dict) $config.ploeg -}}
 {{- $missing := list -}}
-{{- if eq .Values.mode "live" -}}
+{{- if and (eq .Values.mode "live") (not $config.ploegs) (or $ploeg .Values.ploeg.enabled) -}}
 {{- if or (get $ploeg "demo") (not (get $ploeg "url")) -}}{{- $missing = append $missing "config.ploeg.url" -}}{{- end -}}
 {{- if not (get $ploeg "tokenEnv") -}}{{- $missing = append $missing "config.ploeg.tokenEnv" -}}{{- end -}}
 {{- end -}}
 {{- toJson $missing -}}
+{{- end -}}
+
+{{- define "unfold.provesPeople" -}}
+{{- $config := default (dict) .Values.config -}}
+{{- range concat (list (default (dict) $config.ploeg)) (default (list) $config.ploegs) -}}{{- if hasKey . "personTokens" -}}true{{- end -}}{{- end -}}
 {{- end -}}
 
 {{- define "unfold.externalSecretName" -}}

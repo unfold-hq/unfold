@@ -110,5 +110,5 @@ export function logViewer(run, lines, view, { several = false, truncated = false
   const rows = shown.length
     ? shown.map(({ line, parsed: form, index }, at) => lineMarkup(run, line, form, { index, lines, view, hidden, several, pods, continued: at > 0 && continues(shown[at - 1], line, form) })).join('')
     : `<p class="log-none meta">No line matches. ${button({ label: 'Clear filters', variant: 'ghost', size: 'xs', action: 'work-run-log-clear', data: { id: run.id } })}</p>`;
-  return `${volume}<div class="log-tools">${levels}${search}${display}${download}</div>${range}${common}${tally}<div class="log-lines" data-private data-run-log="${escape(run.id)}" data-wrap="${view.wrap ? 'true' : 'false'}" tabindex="0" role="region" aria-label="${escape(`Pod logs of Run ${run.id}`)}">${rows}</div>`;
+  return `${volume}<div class="log-tools">${levels}${search}${display}${download}</div>${range}${common}${tally}<div class="log-lines" data-exact-numbers data-private data-run-log="${escape(run.id)}" data-wrap="${view.wrap ? 'true' : 'false'}" tabindex="0" role="region" aria-label="${escape(`Pod logs of Run ${run.id}`)}">${rows}</div>`;
 }

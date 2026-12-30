@@ -8,7 +8,7 @@ import { connectedRepositories, type RegisteredTargets } from './ploeg-connectio
 import { PloegError, type PloegAdmitted, type PloegClient, type PloegClientClaim, type PloegConnectionRepository, type PloegRequeued, type PloegState } from './ploeg.ts';
 
 /** The Ploeg calls moving work between a person's own sessions and Ploeg needs. */
-export type HandoffPloeg = Pick<PloegClient, 'detail' | 'teams' | 'connections' | 'admitWorkItem' | 'requeue' | 'claimClientRun' | 'refuseWhenIncompatible'>;
+export type HandoffPloeg = Pick<PloegClient, 'detail' | 'teams' | 'connections' | 'admitWorkItem' | 'requeue' | 'claimClientRun' | 'refuseWhenIncompatible' | 'addressFor'>;
 /** Where a claimed Run's credential and an issued hand-off confirmation wait, encrypted, until they are used. */
 export type ClaimVault = { setSecret(id: string, value: unknown): void; getSecret<T>(id: string): T | undefined; deleteSecret(id: string): void; secretIds(prefix: string): string[] };
 
@@ -218,8 +218,10 @@ export function repositoryName(address: string): string {
 }
 
 /** The registered, ready Work Targets a Work Item can be admitted to, and the one the session's repository names, if any. */
-export function admissionTargets(repositories: PloegConnectionRepository[], sessionRepository: string): { targets: { key: string; repository: string; baseBranch: string }[]; suggested: string | null } {
-  const targets = repositories.filter(entry => entry.readiness === 'ready' && commandPattern.test(entry.key)).map(entry => ({ key: entry.key, repository: `${entry.owner}/${entry.repo}`, baseBranch: entry.baseBranch }));
+/** A repository work can start in. With several Ploegs connected, `ploegs` names those that have it. */
+export type AdmissionTarget = { key: string; repository: string; baseBranch: string; ploegs?: string[] };
+export function admissionTargets(repositories: PloegConnectionRepository[], sessionRepository: string): { targets: AdmissionTarget[]; suggested: string | null } {
+  const targets = repositories.filter(entry => entry.readiness === 'ready' && commandPattern.test(entry.key)).map(entry => ({ key: entry.key, repository: `${entry.owner}/${entry.repo}`, baseBranch: entry.baseBranch, ...(entry.ploegs ? { ploegs: entry.ploegs } : {}) }));
   const name = repositoryName(sessionRepository);
   const matching = name ? targets.filter(entry => entry.repository.toLowerCase() === name) : [];
   return { targets, suggested: matching.length === 1 ? matching[0].key : null };
@@ -428,7 +430,7 @@ export class LinkedHandoff {
     if (!/^(?:session|cse)_[A-Za-z0-9_-]{4,200}$/.test(sessionId)) fail(400, 'claude_session_id', 'sessionId must be the session_… or cse_… id Claude Code printed.');
     const stored = this.vault.getSecret<StoredClaim>(`client-claim:${runId}`);
     if (!stored || stored.userId !== user.id || stored.workItemId !== workItemId) fail(404, 'claim_not_found', 'Unfold holds no claim of yours for this Run. Start it again with /unfold:start.');
-    const ploegUrl = this.config.ploeg?.url;
+    const ploegUrl = this.ploeg.addressFor(workItemId);
     this.ploeg.refuseWhenIncompatible();
     if (!ploegUrl) return fail(503, 'ploeg_unconfigured', 'Connect the Ploeg operator API in the server configuration.');
     const clip = (value: string) => value.slice(0, 512);

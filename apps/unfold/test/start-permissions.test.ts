@@ -33,6 +33,7 @@ function desk(settings: Partial<ClientProject> = {}, startable: Partial<StartPro
   const start = new StartWork({
     ploeg: {
       isDemo: false,
+      runsOnComputers: () => false,
       teams: async () => [{ id: 'delivery', paused: false, queueDepth: 0, roles: [], assignees: [], pinnedScopes: [], ...team }],
       connections: async () => ({ demo: false, supported: true, checkedAt: null, eventWindowDays: 30, repositories: ['order-service', 'other'].map(key => ({ key, label: key, forge: 'forgejo', owner: 'example', repo: key, baseBranch: 'main', readiness: 'ready' as const, reason: '', lastForgeEventAt: null, boards: [] })), boards: [], unrouted: [], fetchedAt: '' }) as never,
       admitWorkItem: async (_user, admission) => {

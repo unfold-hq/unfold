@@ -150,6 +150,17 @@ config:
   #     clientId: unfold-exchange
   #     clientSecretEnv: UNFOLD_EXCHANGE_CLIENT_SECRET
   #     audience: ploeg-for-unfold
+  # ploegs (optional, instead of ploeg; system ADR-0074): every Ploeg Unfold is connected to, each of its own release.
+  # Leave out both, and set ploeg.enabled: false, to install Unfold without one and connect it on the screen.
+  # ploegs:
+  #   - id: office
+  #     name: Office
+  #     url: http://ploeg.ploeg.svc:8080
+  #     tokenEnv: PLOEG_OFFICE_TOKEN
+  #   - id: client
+  #     name: Client
+  #     url: https://ploeg.client.example
+  #     tokenEnv: PLOEG_CLIENT_TOKEN
   litellm: {}
 ingress:
   enabled: false
