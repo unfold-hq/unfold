@@ -118,7 +118,7 @@ model {
       }
 
       put-site = step 'Put the website online' {
-        description 'A candidate goes to the test address. A stable version goes to the real one.'
+        description 'Every morning the real one is made again from what Unfold is now: a new film, the newest release and the demo. A candidate goes to the test address.'
         metadata {
           certainty 'implemented'
           source 'unfold:.github/workflows/on_release_published.yml#"Verify the live edge"'

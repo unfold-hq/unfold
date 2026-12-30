@@ -60,4 +60,5 @@ Chosen option: "A Worker on the same site that writes to Cloudflare D1, created 
 ## More Information
 
 * 2026-10-02 — Accepted. The owner chose D1 in the EU, the four interests, the honeypot, no IP address, the no-JavaScript path and the privacy page. The 24-month retention was proposed with the implementation and is one constant, `SIGNUP_RETENTION_MONTHS` in `apps/site/src/config/site.ts`, which the privacy test ties to both privacy pages.
+* 2026-12-30 — The owner asked for a page that gets more people to leave an address and left the design to Claude. The form now asks for an email address and, optionally, what somebody would give an agent first, in at most 500 characters. The four interests and the checkbox are gone: sending the form, with the purpose and the privacy statement beside the button, is the consent, and the form serves no other purpose. The table did not change: `interest` holds the words, and `consent_version` the version of the statement.
 * The owner steps for creating the database are in [the site's deploy guide](../../apps/site/docs/deploy.md).

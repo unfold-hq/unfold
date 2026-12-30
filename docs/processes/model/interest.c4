@@ -38,7 +38,7 @@ model {
     sign-up = part 'Leave an address' {
 
       leave-address = step 'Leave an address' {
-        description 'The form asks for an address, what the person is looking for, and consent.'
+        description 'The form asks for an address and, if the person wants to say so, what they would give an agent first. The line under it says what the address is used for.'
         metadata {
           certainty 'observed'
           source 'unfold:apps/site/src/worker/signup.ts#handleSignup'
