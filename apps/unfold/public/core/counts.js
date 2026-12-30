@@ -35,6 +35,13 @@ export function countsFromNow(input, snoozes = state.nowSnoozes, now = Date.now(
   };
 }
 
+/** How much waits on you per Client Project, by its id, from a `GET /api/ploeg/now` response: what {@link countsFromNow} counts there. */
+export function projectsWaiting(input, snoozes = state.nowSnoozes, now = Date.now()) {
+  const waits = new Map();
+  for (const { project } of sortOut(input, snoozes, now).data?.waiting ?? []) if (project) waits.set(project, (waits.get(project) ?? 0) + 1);
+  return waits;
+}
+
 /** Counts the sessions that wait on a person, or null without a session list. */
 export function sessionsNeedingYou(sessions) { return Array.isArray(sessions) ? sessions.filter(sessionNeedsYou).length : null; }
 

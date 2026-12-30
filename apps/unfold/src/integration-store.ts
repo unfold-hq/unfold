@@ -303,6 +303,16 @@ export class ClientProjects {
     return { items, total: (this.db.prepare('SELECT count(*) AS n FROM client_project_work WHERE client_project_id=?').get(id) as { n: number }).n };
   }
 
+  /** The Client Projects of `tenants` by name and id, the one with the newest work first. One without work counts from when it was made, and a Tenant's Own work is left out until work starts there. */
+  atHand(tenants: string[], limit: number): { id: string; name: string }[] {
+    return this.db.prepare("SELECT id, json_extract(body,'$.name') AS name FROM client_projects LEFT JOIN (SELECT client_project_id, max(started_at) AS worked_at FROM client_project_work GROUP BY client_project_id) ON client_project_id = id WHERE tenant IN (SELECT value FROM json_each(?)) AND (is_default = 0 OR worked_at IS NOT NULL) ORDER BY max(coalesce(worked_at, ''), created_at) DESC, id LIMIT ?").all(JSON.stringify(tenants), limit).map(row => ({ ...row }) as { id: string; name: string });
+  }
+
+  /** Which Client Project each of `workItemIds` belongs to; one that belongs to none is left out. */
+  projectOf(workItemIds: string[]): Map<string, string> {
+    return new Map((this.db.prepare('SELECT work_item_id AS item, client_project_id AS project FROM client_project_work WHERE work_item_id IN (SELECT value FROM json_each(?))').all(JSON.stringify(workItemIds)) as { item: string; project: string }[]).map(({ item, project }) => [item, project]));
+  }
+
   /** The ids of every Work Item of a Client Project. */
   workIds(id: string): Set<string> { return new Set(this.db.prepare('SELECT work_item_id AS workItemId FROM client_project_work WHERE client_project_id=?').all(id).map(row => String(row.workItemId))); }
 
