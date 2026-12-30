@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "unfold",
   "name": "Unfold",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "What waits for you in Unfold, beside your own agents: say in a project what should change, answer, approve, start and stop work, open an agent's branch as a workspace, run the agent of a step on your computer in closed containers, and do a whole task yourself.",
   "license": "Apache-2.0",
   "homepage": "https://unfoldhq.dev",
