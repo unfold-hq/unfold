@@ -8,7 +8,8 @@ export type VersionChoice = { at: string; by: string };
  */
 export type VersionChosen = { workItemId: string; state: PloegState; insteadOf: string | null; pullRequest: { url: string; number: number | null; ready: boolean }; commandId: string; replayed: boolean };
 
-const refusals: Readonly<Record<string, string>> = {
+/** Why Ploeg refuses a choice, by its code. */
+export const choiceRefusals: Readonly<Record<string, string>> = {
   nothing_to_choose: 'One agent builds this task, so there is nothing to choose.',
   version_without_pull_request: 'This version has no pull request yet. Choose it once it has one.',
   version_merged: 'A version of this task is merged already, so the choice is made.',
@@ -22,7 +23,7 @@ const older = 'This Ploeg version cannot go on with one version before it is mer
 /** Ploeg's refusal of a choice in plain words; null for an answer without words of its own. A Ploeg without the route answers 404 or 405 with no code. */
 export function choiceRefused(status: number, code: string): { status: number; code: string; message: string } | null {
   if (code === 'pull_request_not_open') return { status: 502, code: 'version_not_opened', message: 'The forge did not let Ploeg open the pull request of this version again, so nothing changed. Look at it on the forge, then try once more.' };
-  if (Object.hasOwn(refusals, code)) return { status, code, message: refusals[code] };
+  if (Object.hasOwn(choiceRefusals, code)) return { status, code, message: choiceRefusals[code] };
   return status === 404 && !code || status === 405 ? { status: 501, code: 'ploeg_choice_unsupported', message: older } : null;
 }
 
