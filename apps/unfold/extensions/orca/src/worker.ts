@@ -89,7 +89,7 @@ export class UnfoldPlugin {
   #registerCommands(): void {
     this.#orca.commands.register('open', () => this.#ask('board'));
     this.#orca.commands.register('start', () => this.#ask('start'));
-    this.#orca.commands.register('refresh', async () => { await this.ready; await this.#look(); return this.#status().tooltip; });
+    this.#orca.commands.register('refresh', async () => { await this.ready; await this.#lookAgain(); return this.#status().tooltip; });
   }
 
   #registerPanel(): void {
@@ -103,7 +103,7 @@ export class UnfoldPlugin {
     handle('password', async ({ name, password }) => { await this.#connection.signInWithPassword(name, password); return this.#settledState(); });
     handle('cancel-sign-in', () => { this.#connection.cancel(); return this.#state(); });
     handle('sign-out', async () => { await this.#connection.signOut(); return this.#state(); });
-    handle('refresh', async () => { await this.#look(); return this.#state(); });
+    handle('refresh', async () => { await this.#lookAgain(); return this.#state(); });
     handle('work', ({ id }) => this.#work(id));
     handle('preview', async ({ id, kind, text, questionId }) => this.#propose(await this.#plan(id, kind, text, questionId), kind === 'stop' || kind === 'reject' ? 'danger' : 'neutral'));
     handle('confirm', ({ token }) => this.#confirm(token));
@@ -115,7 +115,7 @@ export class UnfoldPlugin {
     handle('project', ({ id }) => this.#project(id));
     handle('project-say', async ({ id, text }) => { await sayIn(this.#unfold, id, text); return this.#project(id); });
     handle('project-stop', async ({ id }) => { await stopIn(this.#unfold, id); return this.#project(id); });
-    handle('project-decide', async ({ id, offer, yes, agreed }) => { await decideIn(this.#unfold, id, offer, yes, agreed); void this.#look(); return this.#project(id); });
+    handle('project-decide', async ({ id, offer, yes, agreed }) => { await decideIn(this.#unfold, id, offer, yes, agreed); void this.#lookAgain(); return this.#project(id); });
   }
 
   get #unfold(): Unfold {
@@ -162,6 +162,12 @@ export class UnfoldPlugin {
   #look(): Promise<void> {
     this.#looking ??= this.#lookOnce().finally(() => { this.#looking = null; });
     return this.#looking;
+  }
+
+  /** Reads Unfold from now. A read that still runs may be from before what the person just did. */
+  async #lookAgain(): Promise<void> {
+    await this.#looking;
+    await this.#look();
   }
 
   async #lookOnce(): Promise<void> {
@@ -284,7 +290,7 @@ export class UnfoldPlugin {
   async #perform({ plan, commandId, confirmation }: Pending): Promise<{ said: string; id: string }> {
     const unfold = this.#unfold;
     const { said, result } = await plan.perform((path, body, agreed) => unfold.post(path, body, agreed), confirmation, commandId);
-    void this.#look();
+    void this.#lookAgain();
     return { said, id: String(result.workItem?.id ?? '') };
   }
 
