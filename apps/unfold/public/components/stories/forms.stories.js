@@ -10,6 +10,8 @@ const teams = [{ value: 'careful', label: 'Careful', hint: 'Builds, tests and re
 
 export const Fields = story(() => stack([
   field({ id: 'f-name', label: 'Name', value: 'Storefront' }),
+  field({ id: 'f-colour', label: 'Accent', type: 'color', value: '#5b8cff', trail: '<output class="num" for="f-colour">#5b8cff</output>' }),
+  field({ id: 'f-corner', label: 'Corner radius', type: 'range', min: 0, max: 32, value: 12, width: 'sm', trail: '<output class="num" for="f-corner">12px</output>' }),
   field({ id: 'f-goal', label: 'Goal', type: 'textarea', optional: true, hint: 'One or two sentences. Every agent reads them.', maxlength: 2000 }),
   field({ id: 'f-forge', label: 'Where the code lives', type: 'select', value: 'gitlab', width: 'md', options: ['github', { value: 'gitlab', label: 'GitLab' }, { group: 'Your own', options: [{ value: 'gitea', label: 'Gitea' }] }] }),
   field({ id: 'f-budget', label: 'Budget', type: 'money', value: 12.5, width: 'xs', hint: 'For one piece of work.' }),

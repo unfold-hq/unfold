@@ -1,0 +1,236 @@
+---
+import { SIDES, WINDOWS } from '../../data/windows-example.ts';
+import type { Locale } from '../../i18n/config.ts';
+import { dictionary } from '../../i18n/index.ts';
+import Mark from '../Mark.astro';
+
+interface Props {
+  locale: Locale;
+}
+
+const { desktop, scenes } = dictionary(Astro.props.locale);
+const t = scenes.windows;
+const VIEWS = ['six', 'one'] as const;
+---
+
+<form class="desk" autocomplete="off">
+  <div class="stage">
+    <p class="bar"><Mark size={18} />{desktop.name}</p>
+    {SIDES.map((side) => <div class="side">
+      <p class="head">{t[side]}</p>
+      <ul>
+        {WINDOWS.filter((window) => window.side === side).map(({ id, waits }) => <li
+          data-window={id}
+          data-waits={waits && ''}
+        >
+          <span class="where">{t.list[id].where}</span>
+          <strong>{t.list[id].what}</strong>
+          <span class="now">{t.list[id].now}</span>
+        </li>)}
+      </ul>
+    </div>)}
+  </div>
+  <fieldset>
+    <legend class="sr-only">{t.legend}</legend>
+    <div class="choices">
+      {VIEWS.map((view, index) => <label class="choice">
+        <input type="radio" name="view" value={view} checked={index === 0} />
+        <span>{t[view]}</span>
+      </label>)}
+    </div>
+    <p class="hint" aria-live="polite">
+      <span class="before">{t.before}</span>
+      <span class="after">{t.after}</span>
+    </p>
+  </fieldset>
+</form>
+
+<style>
+  .stage {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid transparent;
+    border-radius: var(--radius-lg);
+    transition:
+      background-color var(--duration-slow) var(--ease-out),
+      border-color var(--duration-slow) var(--ease-out);
+  }
+
+  .bar {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: var(--space-2);
+    max-width: none;
+    padding-inline: var(--space-1);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+  }
+
+  .head {
+    padding: var(--space-1);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    line-height: var(--leading-heading);
+  }
+
+  :is(.bar, .head) {
+    opacity: 0;
+    transition: opacity var(--duration-slow) var(--ease-out);
+  }
+
+  .side {
+    display: grid;
+    grid-template-rows: auto 1fr;
+  }
+
+  ul {
+    display: grid;
+    grid-template-rows: repeat(3, 1fr);
+    gap: var(--space-2);
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+    padding-bottom: var(--space-3);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--bg-raised);
+    box-shadow: var(--shadow-card);
+    font-size: var(--text-sm);
+    line-height: var(--leading-heading);
+    scale: 1.06;
+    transition:
+      translate var(--duration-slow) var(--ease-out),
+      rotate var(--duration-slow) var(--ease-out),
+      scale var(--duration-slow) var(--ease-out),
+      background-color var(--duration-slow) var(--ease-out),
+      color var(--duration-slow) var(--ease-out);
+  }
+
+  .where {
+    padding: var(--space-1) var(--space-3);
+    background: var(--fg);
+    color: var(--bg);
+    transition:
+      background-color var(--duration-slow) var(--ease-out),
+      color var(--duration-slow) var(--ease-out);
+  }
+
+  strong {
+    padding: var(--space-2) var(--space-3) var(--space-1);
+    font-weight: var(--weight-semibold);
+  }
+
+  .now {
+    padding-inline: var(--space-3);
+  }
+
+  [data-window='refund'] {
+    z-index: 1;
+    translate: 44% 14%;
+    rotate: -2deg;
+  }
+
+  [data-window='checkout'] {
+    z-index: 3;
+    translate: 4% -140%;
+    rotate: 2deg;
+  }
+
+  [data-window='invoices'] {
+    z-index: 5;
+    translate: 10% -14%;
+    rotate: -3deg;
+  }
+
+  [data-window='rounding'] {
+    z-index: 2;
+    translate: -4% -20%;
+    rotate: 3deg;
+  }
+
+  [data-window='export'] {
+    z-index: 4;
+    translate: -54% 12%;
+    rotate: 1deg;
+  }
+
+  [data-window='delivery'] {
+    z-index: 6;
+    translate: -10% -54%;
+    rotate: -2deg;
+  }
+
+  .desk:has([value='one']:checked) {
+    .stage {
+      border-color: var(--border-strong);
+      background: var(--bg-raised);
+    }
+
+    :is(.bar, .head) {
+      opacity: 1;
+    }
+
+    li {
+      z-index: auto;
+      box-shadow: none;
+      translate: 0 0;
+      rotate: 0deg;
+      scale: 1;
+    }
+
+    .where {
+      background: transparent;
+      color: var(--fg-muted);
+    }
+
+    li[data-waits] {
+      border-color: transparent;
+      background: var(--you);
+      color: var(--on-you);
+    }
+
+    li[data-waits] .where {
+      color: inherit;
+    }
+  }
+
+  fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-5);
+    min-width: 0;
+    margin: var(--space-4) 0 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .hint {
+    line-height: var(--leading-heading);
+  }
+
+  .desk:has([value='six']:checked) .after,
+  .desk:has([value='one']:checked) .before {
+    display: none;
+  }
+
+  @media (max-width: 40rem) {
+    .stage {
+      gap: var(--space-2);
+      padding: var(--space-2);
+    }
+
+    :is(.where, strong, .now) {
+      padding-inline: var(--space-2);
+    }
+  }
+</style>

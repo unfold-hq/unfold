@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { answerText, clearestPlace, findGuide, guideGroups, guideQuestion, guidesFor, handOverFor, onPage, opensDirectly, pageName, richText, stepNote, stepText } from '../public/core/guides.js';
 import { createRegistry, findRoute } from '../public/core/registry.js';
-import { paletteEntries, searchPalette } from '../public/views/palette.js';
+import { searchPalette } from '../public/core/search.js';
+import { paletteEntries } from '../public/core/search-entries.js';
 import { views } from '../public/views/index.js';
 import { state } from '../public/core/state.js';
 

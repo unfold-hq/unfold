@@ -587,12 +587,17 @@ function unsettledOf(value: unknown, evidence: Evidence[]): Omit<Question, 'id'>
   return { ask, why, proposal, options: texts(entry.options, 3, 300).filter(option => bare(option) !== bare(proposal)), weight: 'normal', evidence, state: 'open', answer: '', answeredBy: '' };
 }
 
+/** The question that leaves a Story out of the first version. What the core needs stays, unless a person answered that question. */
+function leaverOf(named: unknown, covers: string[], essence: Essence, questions: Question[]): string | undefined {
+  const question = questions.find(({ id }) => id === verbatim(named, 20));
+  return question?.state !== 'answered' && corePoints(essence).some(({ id }) => covers.includes(id)) ? undefined : question?.id;
+}
+
 /** The division a model proposed, with the ids Unfold gives and the files each Story is written from. */
 function outlineOf(value: Json, essence: Essence, questions: Question[]): { epics: Epic[]; stories: Story[]; toRead: Map<string, string[]> } {
   const toRead = new Map<string, string[]>();
   const epics: Epic[] = [];
   const stories: Story[] = [];
-  const core = new Set(corePoints(essence).map(({ id }) => id));
   for (const entry of entries(value.epics, 40)) {
     const inside = entries(entry.stories, 60).filter(story => titleOf(story.title) && !(isWrongAddress(titleOf(story.title)) && !pointsNamed(story.covers, essence).length));
     if (!titleOf(entry.title, 160) || !inside.length) continue;
@@ -604,7 +609,7 @@ function outlineOf(value: Json, essence: Essence, questions: Question[]): { epic
       const title = titleOf(story.title);
       const covers = pointsNamed(story.covers, essence);
       const aside = covers.length ? asideExactly(essence, title) : asideOf(essence, { title }, epic) ?? onlyAside(story.covers, essence);
-      const heldBy = aside || covers.some(cover => core.has(cover)) || alwaysFirst.includes(verbatim(story.kind, 30)) ? undefined : questions.find(question => question.id === verbatim(story.leftOutBy, 20))?.id;
+      const heldBy = aside || alwaysFirst.includes(verbatim(story.kind, 30)) ? undefined : leaverOf(story.leftOutBy, covers, essence, questions);
       stories.push({ ...blankStory(id, epic.id), title, kind: among(story.kind, storyKinds, 'crud'), worth: among(story.worth, storyWorths, 'should'), covers, state: aside || heldBy ? 'left_out' : 'proposed', ...(heldBy ? { heldBy } : {}) });
     }
   }
@@ -1006,8 +1011,8 @@ export class Refiner {
   }
 
   /** Asks once more about the Stories that a question leaves out of the first version. Only a plain no keeps one out, when the question or its answer names what the Story is about, and never most of the work at once. */
-  private async held(refinement: Refinement, stories: Story[], progress: Progress, signal?: AbortSignal): Promise<Story[]> {
-    const doubtful = stories.filter(story => story.heldBy);
+  private async held(refinement: Refinement, stories: Story[], progress: Progress, signal?: AbortSignal, confirmed: ReadonlySet<string> = new Set()): Promise<Story[]> {
+    const doubtful = stories.filter(story => story.heldBy && !confirmed.has(story.id));
     if (!doubtful.length) return stories;
     progress({ latest: '' });
     const questionOf = ({ heldBy }: Story) => goesBy(refinement.questions.find(({ id }) => id === heldBy)!);
@@ -1018,8 +1023,8 @@ export class Refiner {
     const answers = new Map(entries(value.stories, doubtful.length * 2).map(entry => [verbatim(entry.id, 20), entry.first]));
     const out = new Set(doubtful.filter(story => answers.get(story.id) === 'no' && mentions(questionOf(story), story.title)).map(({ id }) => id));
     const all = stories.filter(story => story.heldBy || story.state !== 'left_out').length;
-    if (out.size * 2 > all) out.clear();
-    return stories.map((story): Story => { const { heldBy, ...rest } = story; return !heldBy || out.has(story.id) ? story : { ...rest, state: 'proposed' }; });
+    if ((out.size + confirmed.size) * 2 > all) out.clear();
+    return stories.map((story): Story => { const { heldBy, ...rest } = story; return !heldBy || confirmed.has(story.id) || out.has(story.id) ? story : { ...rest, state: 'proposed' }; });
   }
 
   /** Splits Stories that deliver so many points that their estimate would come out too low. A split that loses a point is not taken, and what was only just joined stays together. A part with only points that another Story delivers goes back into the first part, so that no work is written out twice. */
@@ -1088,9 +1093,10 @@ export class Refiner {
     return stories.flatMap(story => all.get(story.id) ?? []);
   }
 
-  /** Has the model give every point that is in no Story a place, in a Story that is there or a new one. An Epic it needs for that joins `epics`. What it leaves out stays a gap that people see. */
+  /** Has the model give every point that is in no Story a place, in a Story that is there or a new one, which stays out of the first version when an answer leaves its point out. An Epic it needs for that joins `epics`. What it leaves out stays a gap that people see. */
   private async placed(refinement: Refinement, epics: Epic[], stories: Story[], progress: Progress, signal?: AbortSignal, rounds = 2): Promise<Story[]> {
     const essence = refinement.essence!;
+    const confirmed = new Set(stories.filter(story => story.heldBy).map(({ id }) => id));
     const missing = gaps({ essence, stories, traced: true });
     if (!missing.length || !rounds) return stories;
     const leftOut = stories.filter(story => story.state === 'left_out' && !story.heldBy);
@@ -1098,8 +1104,8 @@ export class Refiner {
     let value: Json;
     try {
       value = await this.ask({
-        name: 'placing', system: placingPrompt(refinement.language), schema: placingSchema(missing.map(point => point.id), epics.map(epic => epic.id)), signal, room: 500 + 250 * missing.length,
-        parts: [{ text: [essenceText(essence), `The whole division:\n${divisionText(epics, stories)}`, leftOut.length ? `Left out, because they are about something that was set aside:\n${leftOut.map(story => `- ${story.title}`).join('\n')}` : '', heldText(stories), `Points without a Story:\n${missing.map(({ id, what }) => `- ${id} ${what}`).join('\n')}`].filter(Boolean).join('\n\n') }],
+        name: 'placing', system: placingPrompt(refinement.language), schema: placingSchema(missing.map(point => point.id), epics.map(epic => epic.id), refinement.questions.map(question => question.id)), signal, room: 500 + 250 * missing.length,
+        parts: [{ text: [essenceText(essence), questionsText(refinement.questions), `The whole division:\n${divisionText(epics, stories)}`, leftOut.length ? `Left out, because they are about something that was set aside:\n${leftOut.map(story => `- ${story.title}`).join('\n')}` : '', heldText(stories), `Points without a Story:\n${missing.map(({ id, what }) => `- ${id} ${what}`).join('\n')}`].filter(Boolean).join('\n\n') }],
         onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
       });
     } catch (error) {
@@ -1109,15 +1115,20 @@ export class Refiner {
     const all = stories.map(story => ({ ...story, covers: [...story.covers] }));
     for (const entry of entries(value.points, 200)) {
       const [point] = pointsNamed([entry.point], essence);
-      if (!missing.some(({ id }) => id === point) || all.some(story => story.state !== 'left_out' && story.covers.includes(point))) continue;
+      if (!missing.some(({ id }) => id === point) || all.some(story => (story.state !== 'left_out' || story.heldBy) && story.covers.includes(point))) continue;
       const home = all.find(story => story.id === verbatim(entry.story, 20) && story.state !== 'left_out');
       if (home) { home.covers.push(point); continue; }
       const epicTitle = words(entry.epicTitle, 160);
       let epic = epics.find(({ id }) => id === entry.epic) ?? epics.find(({ title }) => epicTitle && alike(title, epicTitle) >= 0.6);
       if (!epic && epicTitle && titleOf(entry.title)) { epic = { id: nextEpic(epics), title: epicTitle, outcome: words(entry.epicOutcome) }; epics.push(epic); }
-      if (epic && titleOf(entry.title)) all.push({ ...blankStory(`st-${all.length + 1}`, epic.id), title: titleOf(entry.title), kind: among(entry.kind, storyKinds, 'crud'), worth: among(entry.worth, storyWorths, 'should'), covers: [point] });
+      const title = titleOf(entry.title), heldBy = alwaysFirst.includes(verbatim(entry.kind, 30)) ? undefined : leaverOf(entry.leftOutBy, [point], essence, refinement.questions);
+      if (!epic || !title) continue;
+      const twin = all.find(story => !stories.some(({ id }) => id === story.id) && story.epicId === epic.id && story.heldBy === heldBy && bare(story.title) === bare(title));
+      if (twin) { twin.covers.push(point); continue; }
+      all.push({ ...blankStory(`st-${all.length + 1}`, epic.id), title, kind: among(entry.kind, storyKinds, 'crud'), worth: among(entry.worth, storyWorths, 'should'), covers: [point], ...(heldBy ? { state: 'left_out', heldBy } : {}) });
     }
-    return gaps({ essence, stories: all, traced: true }).length < missing.length ? this.placed(refinement, epics, all, progress, signal, rounds - 1) : all;
+    const placed = await this.held(refinement, all, progress, signal, confirmed);
+    return gaps({ essence, stories: placed, traced: true }).length < missing.length ? this.placed(refinement, epics, placed, progress, signal, rounds - 1) : placed;
   }
 
   /** Writes the Stories of each Epic that are not written yet, several Epics at a time, and asks again for the ones the model skipped. `written` gets them as soon as an Epic is done; the errors of Epics that failed come back. */

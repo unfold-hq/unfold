@@ -332,6 +332,7 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Ploeg | [0227](../../apps/ploeg/docs/adrs/0227-a-person-does-a-work-item-themselves-and-ploeg-reads-their-pull-request-on-it.md) | A person does a Work Item themselves, and Ploeg reads their pull request on it | 2026-12-30 | unknown | — |
 | Ploeg | [0230](../../apps/ploeg/docs/adrs/0230-a-person-does-a-writing-run-on-their-own-computer-and-the-forge-decides-what-they-delivered.md) | A person does a writing Run on their own computer, and the forge decides what they delivered | 2026-12-30 | unknown | — |
 | Ploeg | [0232](../../apps/ploeg/docs/adrs/0232-a-run-on-a-persons-own-computer-is-the-clusters-run-pod-behind-the-credential-gateway.md) | A Run on a person's own computer is the cluster's Run pod behind the credential gateway | 2026-12-30 | unknown | — |
+| Ploeg | [0233](../../apps/ploeg/docs/adrs/0233-a-person-chooses-which-version-of-a-task-to-go-on-with-and-the-others-stop.md) | A person chooses which version of a task to go on with, and the others stop | 2026-12-30 | unknown | — |
 | Unfold | [0005](../../apps/unfold/docs/adrs/0005-one-work-authority.md) | One work authority across unattended and interactive delivery | 2026-09-09 | partial | Guarded commands to Ploeg exist; work orders and fenced takeover do not ([source](../../apps/unfold/src/execution-authority.ts)) |
 | Unfold | [0006](../../apps/unfold/docs/adrs/0006-trusted-verifier-and-publisher.md) | Verify and publish outside the agent workspace | 2026-09-09 | partial | Independent verifier exists; the trusted publisher does not ([source](../../apps/unfold/src/delivery-verifier.ts)) |
 | Unfold | [0008](../../apps/unfold/docs/adrs/0008-task-connections-and-candidate-handoff.md) | Shared task connections and portable candidate handoff | 2026-09-09 | yes | Implemented in the 0.2.0 prototype; team adoption is what remains proposed ([source](../../apps/unfold/src/candidates.ts)) |
@@ -411,6 +412,7 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Unfold | [0109](../../apps/unfold/docs/adrs/0109-screens-arrange-shared-components-and-have-no-look-of-their-own.md) | Screens arrange shared components and have no look of their own | 2026-12-30 | unknown | — |
 | Unfold | [0110](../../apps/unfold/docs/adrs/0110-every-action-of-an-agent-is-one-quiet-line.md) | Every action of an agent is one quiet line | 2026-12-30 | unknown | — |
 | Unfold | [0111](../../apps/unfold/docs/adrs/0111-a-persons-own-computer-runs-the-clusters-agent-in-closed-containers.md) | A person's own computer runs the cluster's agent in closed containers | 2026-12-30 | unknown | — |
+| Unfold | [0112](../../apps/unfold/docs/adrs/0112-a-person-chooses-the-version-to-go-on-with-in-unfold.md) | A person chooses the version to go on with in Unfold | 2026-12-30 | unknown | — |
 
 ## Other statuses
 

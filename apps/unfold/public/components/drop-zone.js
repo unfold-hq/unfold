@@ -12,10 +12,12 @@ import { dataAttrs, html, present } from './markup.js';
  * @param {boolean} [options.folder] Chooses a whole folder.
  * @param {string} [options.accept]
  * @param {boolean} [options.disabled]
+ * @param {string} [options.describedBy] Ids of the words that explain it.
+ * @param {Record<string, string|number|boolean>} [options.data] `data-*` attributes on the input.
  * @returns {string}
  */
-export function filePick({ id, label = '', variant = 'secondary', multiple = false, folder = false, accept, disabled = false } = {}) {
-  return `<label class="button${variant === 'primary' ? ' primary' : ''} file-pick"${disabled ? ' data-disabled' : ''}><span class="button-label">${escape(label)}</span><input class="sr-only" id="${escape(id)}" type="file"${present(accept) ? ` accept="${escape(accept)}"` : ''}${multiple ? ' multiple' : ''}${folder ? ' webkitdirectory' : ''}${disabled ? ' disabled' : ''}></label>`;
+export function filePick({ id, label = '', variant = 'secondary', multiple = false, folder = false, accept, disabled = false, describedBy, data } = {}) {
+  return `<label class="button${variant === 'primary' ? ' primary' : ''} file-pick"${disabled ? ' data-disabled' : ''}><span class="button-label">${escape(label)}</span><input class="sr-only" id="${escape(id)}" type="file"${present(accept) ? ` accept="${escape(accept)}"` : ''}${multiple ? ' multiple' : ''}${folder ? ' webkitdirectory' : ''}${disabled ? ' disabled' : ''}${present(describedBy) ? ` aria-describedby="${escape(describedBy)}"` : ''}${dataAttrs(data)}></label>`;
 }
 
 /**

@@ -77,7 +77,8 @@ export function gaps({ essence, stories, traced = false }) {
   if (!stories.length) return [];
   const covered = new Set(stories.filter(story => story.state !== 'left_out').flatMap(story => story.covers));
   const held = new Set(stories.filter(leftOutOnPurpose).flatMap(story => story.covers));
-  return [...traced ? corePoints(essence).filter(entry => !covered.has(entry.id)) : [], ...pointsToDeliver(essence).filter(entry => !covered.has(entry.id) && !held.has(entry.id))];
+  const answered = new Set(stories.filter(story => story.state === 'left_out' && story.heldBy).flatMap(story => story.covers));
+  return [...traced ? corePoints(essence).filter(entry => !covered.has(entry.id) && !answered.has(entry.id)) : [], ...pointsToDeliver(essence).filter(entry => !covered.has(entry.id) && !held.has(entry.id))];
 }
 
 function unnamed({ questions, stories }) {

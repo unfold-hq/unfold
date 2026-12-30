@@ -1,7 +1,8 @@
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { prefs } from '../core/prefs.js';
-import { opensByItself, unseenReleases, updateNoticeMarkup, whatsNewMarkup } from '../core/changelog.js';
+import { opensByItself, unseenReleases } from '../core/changelog.js';
+import { updateNoticeMarkup, whatsNewMarkup } from '../screens/whats-new/window.js';
 
 const updateCheckMs = 5 * 60_000;
 const listeners = new Set();

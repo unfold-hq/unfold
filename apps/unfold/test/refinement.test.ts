@@ -542,6 +542,27 @@ test('what no Story delivers gets a place, and what still has none is shown', as
   assert.match(model.asked.find(entry => entry.name === 'stories')!.text, /st-1 Visits: list of today\. It delivers: Visits; Hours to the ledger; Work without a connection/);
 });
 
+test('a point that an answer leaves out of the first version gets a place outside it, also when it is part of the core', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, core: ['A planner gives every visit a technician', 'A technician does the maintenance'], hidden: ['Maintenance: plan per year', 'Maintenance: parts in the van', 'Hours to the ledger', 'Certificate as a file', 'Surcharge at night'].map(what => ({ what, why: 'It was said', evidence: [] })) });
+  model.answers.outline = () => ({ epics: [{ title: 'Planning', outcome: 'A planner runs the day', stories: [{ title: 'Visits: list of today', kind: 'crud', worth: 'must', covers: ['c-1', 's-1'], files: [] }] }] });
+  const place = (point: string, title: string, leftOutBy = 'none') => ({ point, leftOutBy, story: '', epic: 'e-1', title, kind: 'crud', worth: 'must' });
+  model.answers.placing = () => ({ points: [place('c-2', 'Maintenance: a year ahead', 'q-1'), place('h-1', 'Maintenance: a year ahead', 'q-1'), place('h-2', 'Maintenance: a year ahead', 'q-1'), place('h-3', 'Ledger: hours every night'), place('h-4', 'Certificate: made as a file'), place('h-5', 'Rates: surcharge at night')] });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  const divided = async () => { await call('POST', `/${id}/write`, { again: true }); const refinement = await rested(id); assert.equal(refinement.failure, null); return refinement; };
+  const outside = ({ stories }: Refinement) => stories.filter(({ heldBy }) => heldBy).map(({ title, covers, state, heldBy }) => [title, covers, state, heldBy]);
+  await call('POST', `/${id}/questions/q-1`, { state: 'assumed' });
+  assert(!outside(await divided()).some(([, covers]) => covers!.includes('c-2')), 'what we only assume never leaves the core out');
+  await call('POST', `/${id}/questions/q-1`, { state: 'answered', answer: 'The first version is the planning. Maintenance comes a year later.' });
+  const refinement = await divided();
+  assert.deepEqual(outside(refinement), [['Maintenance: a year ahead', ['c-2', 'h-1', 'h-2'], 'left_out', 'q-1']], 'points of the same work stay together');
+  assert.deepEqual(gaps({ ...refinement, traced: true }), []);
+  assert.match(model.asked.findLast(({ name }) => name === 'placing')!.text, /Maintenance comes a year later/);
+});
+
 test('what of the prototype is in no Story is for a person to add or to leave out, and nothing is left out without a word', async t => {
   const { operator: { call, drop, rested }, model } = await agency(t);
   model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, hidden: ['Hours to the ledger', 'Hours to the payroll'].map(what => ({ what, why: 'It was said', evidence: [] })) });
@@ -2591,6 +2612,25 @@ test('a model writes the parts of a Story under the words in front of them, and 
   const { stories } = await rested(id);
   assert.deepEqual([stories[0].role, stories[0].want, stories[0].soThat], ['planner', 'de lijst van vandaag zien', 'niemand wacht']);
   assert.match(model.asked.find(({ name }) => name === 'stories')!.system, /- Als, wil_ik and zodat are the three parts of one sentence, "Als \.\.\. wil ik \.\.\., zodat \.\.\."/);
+});
+
+test('a Story whose sentence the model left empty is asked for again', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  let times = 0;
+  model.answers.stories = async asked => {
+    const { stories } = await plannerAnswers.stories(asked) as { stories: Record<string, unknown>[] };
+    times += 1;
+    return times > 1 ? { stories } : { stories: stories.map((entry, index) => index ? entry : { ...entry, role: '>', want: '>', soThat: '>' }) };
+  };
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  await call('POST', `/${id}/write`, {});
+  const { stories, failure } = await rested(id);
+  assert.equal(failure, null);
+  assert.deepEqual(stories.filter(({ role, want, soThat }) => [role, want, soThat].includes('>')), []);
+  assert(stories.every(({ written, want }) => written && want));
 });
 
 test('a Story reads as one sentence when the model repeats its own words', async t => {

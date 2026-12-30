@@ -44,7 +44,7 @@ Copy is a typed dictionary per locale, except for the [articles](#articles). `nl
 
 ## Output and security
 
-`build.format: 'file'` writes one HTML file per page and locale (`index.html`, `nl.html`, `features.html`, one file per feature under `features/`, one per audience under `for/`, `try.html`, `changes.html`, `articles.html`, one file per article under `articles/`, `privacy.html`, `thanks.html`, `signup-problem.html`, `404.html` and their `nl/` twins); Cloudflare's `html_handling = "auto-trailing-slash"` serves them at clean URLs, and `not_found_handling = "404-page"` serves the nearest `404.html`. `public/_redirects` sends the address of every page that is gone to the page that took its place, in both languages, and the deploy checks each rule on the live site. `trailingSlash: 'never'` keeps canonical URLs without a trailing slash.
+`build.format: 'file'` writes one HTML file per page and locale (`index.html`, `nl.html`, `features.html`, one file per feature under `features/`, one per audience under `for/`, `desktop.html`, `try.html`, `changes.html`, `articles.html`, one file per article under `articles/`, `privacy.html`, `thanks.html`, `signup-problem.html`, `404.html` and their `nl/` twins); Cloudflare's `html_handling = "auto-trailing-slash"` serves them at clean URLs, and `not_found_handling = "404-page"` serves the nearest `404.html`. `public/_redirects` sends the address of every page that is gone to the page that took its place, in both languages, and the deploy checks each rule on the live site. `trailingSlash: 'never'` keeps canonical URLs without a trailing slash.
 
 Stylesheets are inlined (`inlineStylesheets: 'always'`), and Vite never inlines assets as `data:` URIs (`assetsInlineLimit: 0`), because `font-src 'self'` would block an inlined font. `compressHTML` stays off: the compressor can remove the space between a text node and a following element.
 
@@ -62,7 +62,7 @@ The controller's details, the privacy version and the retention period are const
 
 ## The counter
 
-The site counts what happens on it, and not who does it ([ADR-0073](../../../docs/adr/adr-0073-the-public-site-counts-what-happens-and-never-who-does-it.md)). `src/lib/count-client.ts` runs on every page and tells `POST /api/count` that a page was opened and, once per page, that a step was taken there: work given away on the home page (`give`), the drawing at the top used (`drawing`, for everything inside `data-drawing`), the film started (`film`) or the demo opened (`demo`). When somebody arrives from outside, the browser looks the referring site up in the list in `src/config/counts.ts` and sends its name, `other` or `direct`, never the address.
+The site counts what happens on it, and not who does it ([ADR-0073](../../../docs/adr/adr-0073-the-public-site-counts-what-happens-and-never-who-does-it.md)). `src/lib/count-client.ts` runs on every page and tells `POST /api/count` that a page was opened and, once per page, that a step was taken there: work given away on the home page (`give`), the drawing at the top used (`drawing`, for everything inside `data-drawing`), the film started (`film`), the demo opened (`demo`) or the app downloaded (`download`). When somebody arrives from outside, the browser looks the referring site up in the list in `src/config/counts.ts` and sends its name, `other` or `direct`, never the address.
 
 `src/worker/count.ts` adds one to a total in the `counts` table of the sign-up database, which has four columns: the day (UTC), the kind, the name and the total. Under `page` the name is the address of a page, under `from` it is a site, and under a step it is the page where the step was taken. The Worker takes only a step or a site on our lists, and a page only when the assets have it, so a visitor cannot make the site store anything of their own. Two totals of one day cannot be connected, because nothing says which visit they came from.
 
@@ -90,6 +90,7 @@ The site says little, and what it says about Unfold is generated from Unfold or 
 | The tasks to pick from at `/features/hand-off` | `TaskPicker.astro`       | `src/data/task-examples.ts`; its test compares who does each step with the demo's own records                                                                 |
 | The change to merge at `/features/review`      | `MergeQuestion.astro`    | `src/data/merge-example.ts`; its test asks Unfold's own code what it lists for that change                                                                    |
 | The day at `/features`                         | `FeaturesPage.astro`     | `src/data/features.ts`: the moments in the order of their `at`, and the one at which the limit is gone                                                        |
+| The app, at `/desktop`                         | `DesktopPage.astro`      | The words are under `desktop`; `src/data/desktop.test.ts` compares them with the panel in `apps/unfold/extensions/orca`. The downloads come from the release  |
 | The film and its chapters, at `/try`           | `Film.astro`             | `scripts/film.ts` records it in Unfold's demo and writes `src/data/film.json`; the captions come from the dictionaries                                        |
 | The ways to try it, at `/try`                  | `TryIt.astro`            | The replay at `/demo/`, and the container image of the newest release                                                                                         |
 | Works with what you have, at `/try`            | `WorksWith.astro`        | `src/data/integrations.json`, which `mise run integrations` writes from [docs/integrations.yml](../../../docs/integrations.yml), without what is only planned |
@@ -136,6 +137,23 @@ To add one, add its id to `src/data/features.ts`, its texts to both dictionaries
 The examples are made up and add up: `src/data/invoice-example.ts`, `statement-example.ts` and `ticket-example.ts` hold them, and `src/data/audiences.test.ts` checks the sums and that no two pages say the same.
 
 To add one, add its id and its picture to `src/data/audiences.ts`, its texts to both dictionaries under `audiences.pages`, its drawing to `src/components/scenes/` and `AudienceScene.astro`, and both addresses to `lighthouserc.json`.
+
+### The page of Unfold Desktop
+
+`/desktop` and `/nl/desktop` show the app that puts a person's own agents and the work they gave away in one window. It is a `StoryPage.astro` like the feature pages, with two parts more: a button beside the title and, once there is something to download, the section `#download`. [The design record](design/desktop-2026-12.md) says why it is told this way.
+
+What can be downloaded comes from `https://unfoldhq.dev/desktop/download/release.json`, which the release of the app publishes. `scripts/write-desktop-release.ts` reads it in every build and writes `src/data/generated/desktop-release.json`, which Git ignores:
+
+| Field      | Holds                                                                                                                                                                 |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`  | The version, such as `1.5.0`                                                                                                                                          |
+| `date`     | The day of the release                                                                                                                                                |
+| `files`    | One file per system: `system` (`mac`, `windows` or `linux`), `url` on `unfoldhq.dev`, `bytes`, `sha256`, and `signed: true` when Apple or Microsoft knows who made it |
+| `channels` | Optional: other places that have the app, with a `name` and either a `url` or the `command` to type                                                                   |
+
+An answer of 404 means that there is no public version. The page then says so and asks for an email address. `src/lib/desktop-release.ts` refuses everything the page could not show as it is meant, such as a file on another host. `build:release` stops on that and on any other answer, and the site that is live stays; a local build goes on without downloads. A new version is on the site the next morning, or at once when somebody [refreshes the site by hand](deploy.md#every-morning).
+
+The four pictures in `public/media/desktop` are the only ones of Unfold that are committed, because the app cannot run in the site's build.
 
 ### The pictures of Unfold
 
@@ -186,4 +204,4 @@ The 404 page uses the same blocks: one for every page of the site, counted in th
 
 The mobile menu uses a native disclosure. On a phone and without scripting the header is not sticky. With scripting the menu closes on Escape, on a tap beside it and on a link to a part of the page. A page under `/features` or `/articles` marks its section in the menu. Both themes share the unchanged brand palette and geometry. Type, space, columns, colour and the shared parts are in the [design system](design-system.md).
 
-The [December 2026 design record](design/home-2026-12.md) says for whom the site is, what it leaves out and why. [A page for each audience](design/audiences-2026-12.md) does the same for the five pages under `/for`.
+The [December 2026 design record](design/home-2026-12.md) says for whom the site is, what it leaves out and why. [A page for each audience](design/audiences-2026-12.md) does the same for the five pages under `/for`, and [the page of Unfold Desktop](design/desktop-2026-12.md) for the app.

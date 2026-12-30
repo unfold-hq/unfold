@@ -4,6 +4,7 @@ import { join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { errorCatalogue, errorCodesPage, publicError } from '../src/error-catalogue.ts';
 import { admissionFailures, answerFailures, claimFailures, noteFailures, PloegError } from '../src/ploeg.ts';
+import { choiceRefusals } from '../src/version-choice.ts';
 import { takeOverRefusals } from '../public/core/take-over.js';
 import { ownWorkRefusals } from '../public/core/own-work.js';
 import { askFailures } from '../src/ask/service.ts';
@@ -54,7 +55,7 @@ function codesInSources(): Map<string, Set<string>> {
   const attribution = ploeg.slice(ploeg.indexOf('const attributionRefusals'), ploeg.indexOf('\n};', ploeg.indexOf('const attributionRefusals')));
   for (const [, code] of attribution.matchAll(/^\s+([a-z][a-z0-9_]*): \[/gm)) add(`crack_${code}`, 'src/ploeg.ts');
   for (const [, code] of attribution.matchAll(/^\s+([a-z][a-z0-9_]*): \[/gm)) add(code, 'src/ploeg.ts');
-  for (const table of [admissionFailures, claimFailures, noteFailures, answerFailures, takeOverRefusals, ownWorkRefusals]) for (const code of Object.keys(table)) if (!sentenceKeys.has(code)) add(code, 'src/ploeg.ts');
+  for (const table of [admissionFailures, claimFailures, noteFailures, answerFailures, takeOverRefusals, ownWorkRefusals, choiceRefusals]) for (const code of Object.keys(table)) if (!sentenceKeys.has(code)) add(code, 'src/ploeg.ts');
   for (const code of Object.keys(askFailures)) if (!errorCatalogueHas(code)) found.delete(code);
   return found;
 }
