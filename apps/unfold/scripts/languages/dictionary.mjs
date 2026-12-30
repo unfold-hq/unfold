@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { rewriteTexts } from './texts.mjs';
+import { rewritePage, rewriteTexts } from './texts.mjs';
 
 export const publicRoot = fileURLToPath(new URL('../../public', import.meta.url));
 export const languagesRoot = fileURLToPath(new URL('../../languages', import.meta.url));
@@ -44,7 +44,7 @@ export function entryFor(dictionaries, path, key) {
 }
 
 /** Answers with the words of the dictionaries for the module at `path`, as `rewriteTexts` asks for them. */
-export const sayFor = (dictionaries, path) => key => entryFor(dictionaries, path, key) ?? undefined;
+export const sayFor = (dictionaries, path) => key => entryFor(dictionaries, path, key) || undefined;
 
 /** Every text of the app: its key, its area and where it stands. The entry page counts as a module of `app`. */
 export function appTexts(root = publicRoot) {
@@ -52,14 +52,20 @@ export function appTexts(root = publicRoot) {
   return [...page, ...translatedModules(root).flatMap(path => rewriteTexts(readFileSync(join(root, path), 'utf8')).texts.map(text => ({ ...text, path, area: areaOf(path) })))];
 }
 
-/** Puts every translation where it belongs: in its folder, in `shared` when several folders say it the same way, and in the module's own dictionary only when its folder says it otherwise. */
+/** The words any other folder has for `key`, for a folder that starts to say it too. */
+const borrowed = (dictionaries, key) => { for (const name of dictionaries.keys()) { const words = held(dictionaries, name, key); if (words) return words; } return undefined; };
+
+/**
+ * Puts every translation where it belongs: in its folder, in `shared` when several folders say it the same way, and in the
+ * module's own dictionary only when its folder says it otherwise. What the app no longer says is left out, and a text that
+ * nobody translated gets the empty words that `missing` reports.
+ */
 export function arranged(texts, dictionaries) {
   const placed = new Map();
   const put = (name, key, words) => { if (!placed.has(name)) placed.set(name, {}); placed.get(name)[key] = words; };
-  const users = Map.groupBy(texts, ({ key }) => key);
-  for (const [key, uses] of users) {
-    const said = area => dictionaries.get(area) && Object.hasOwn(dictionaries.get(area), key) ? dictionaries.get(area)[key] : held(dictionaries, shared, key);
-    const areas = [...new Set(uses.map(({ area }) => area))].map(area => [area, said(area)]).filter(([, words]) => words !== undefined);
+  for (const [key, uses] of Map.groupBy(texts, ({ key }) => key)) {
+    const said = area => held(dictionaries, area, key) ?? held(dictionaries, shared, key) ?? (held(dictionaries, area, key) === null || held(dictionaries, shared, key) === null ? null : borrowed(dictionaries, key) ?? '');
+    const areas = [...new Set(uses.map(({ area }) => area))].map(area => [area, said(area)]);
     const counts = Map.groupBy(areas, ([, words]) => words);
     const common = areas.length > 1 ? [...counts].sort((a, b) => b[1].length - a[1].length)[0][0] : undefined;
     if (common !== undefined) put(shared, key, common);
@@ -72,3 +78,24 @@ export function arranged(texts, dictionaries) {
   const byName = ([a], [b]) => a < b ? -1 : a > b ? 1 : 0;
   return new Map([...placed].sort(byName).map(([name, entries]) => [name, Object.fromEntries(Object.entries(entries).sort(byName))]));
 }
+
+/** The texts nobody translated yet, each once for each module that says it. */
+export function missing(texts, dictionaries) {
+  const seen = new Set();
+  return texts.filter(({ path, key }) => !entryFor(dictionaries, path, key) && entryFor(dictionaries, path, key) !== null && !seen.has(`${path} ${key}`) && seen.add(`${path} ${key}`));
+}
+
+/** Every translation that does not fit its sentence, as the message of the rewriter: a value left out, a tag too many, one word where a counted noun needs two. */
+export function misfits(dictionaries, root = publicRoot) {
+  const found = [];
+  for (const path of ['index.html', ...translatedModules(root)]) {
+    const source = readFileSync(join(root, path), 'utf8');
+    const say = sayFor(dictionaries, path);
+    try { if (path === 'index.html') rewritePage(source, say); else rewriteTexts(source, say); }
+    catch (error) { found.push(`${path}: ${error.message}`); }
+  }
+  return found;
+}
+
+/** How a dictionary stands on disk. */
+export const written = entries => `${JSON.stringify(entries, null, 2)}\n`;
