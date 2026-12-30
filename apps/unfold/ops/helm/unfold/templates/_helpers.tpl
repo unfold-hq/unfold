@@ -17,14 +17,10 @@ app.kubernetes.io/name: unfold-smoke-test
 app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/component: test
 {{- end -}}
-{{- define "unfold.workspaceImage" -}}
-{{- if .Values.workspaceImage -}}
-{{- .Values.workspaceImage -}}
-{{- else -}}
-{{- $image := .Values.workspaceAgentImage -}}
-{{- printf "%s:%s" $image.repository (default .Chart.AppVersion $image.tag) -}}
-{{- with $image.digest -}}@{{ . }}{{- end -}}
-{{- end -}}
+{{- define "unfold.valuesWithoutEffect" -}}
+{{- $names := list -}}
+{{- range $name, $_ := .Values -}}{{- if or (eq $name "createWorkspaceNamespace") (eq $name "delivery") (hasPrefix "workspace" $name) -}}{{- $names = append $names $name -}}{{- end -}}{{- end -}}
+{{- toJson ($names | sortAlpha) -}}
 {{- end -}}
 
 {{- define "unfold.ploegAttribution" -}}
@@ -52,14 +48,6 @@ app.kubernetes.io/component: test
 {{- get $ploeg "instanceOverride" | default .Release.Name -}}
 {{- end -}}
 
-{{- define "unfold.workspaceRuntimeClassValue" -}}
-{{- ternary "workspaceRuntimeClassName" "workspacePodRuntimeClassName" (eq .Values.workspaceProvisioner "sandbox") -}}
-{{- end -}}
-
-{{- define "unfold.workspaceUnsandboxed" -}}
-{{- if and (eq .Values.mode "live") (not (get .Values (include "unfold.workspaceRuntimeClassValue" .))) -}}true{{- end -}}
-{{- end -}}
-
 {{- define "unfold.missingLiveSettings" -}}
 {{- $config := default (dict) .Values.config -}}
 {{- $ploeg := default (dict) $config.ploeg -}}
@@ -67,7 +55,6 @@ app.kubernetes.io/component: test
 {{- if eq .Values.mode "live" -}}
 {{- if or (get $ploeg "demo") (not (get $ploeg "url")) -}}{{- $missing = append $missing "config.ploeg.url" -}}{{- end -}}
 {{- if not (get $ploeg "tokenEnv") -}}{{- $missing = append $missing "config.ploeg.tokenEnv" -}}{{- end -}}
-{{- if not (get (default (dict) $config.execution) "team") -}}{{- $missing = append $missing "config.execution.team" -}}{{- end -}}
 {{- end -}}
 {{- toJson $missing -}}
 {{- end -}}
@@ -124,12 +111,10 @@ app.kubernetes.io/component: test
 {{- if and (ne .Values.mode "live") (or $refs $external) -}}{{- fail "mode demo gives every visitor admin; it cannot hold credentialRefs or externalSecrets.credentials. Remove them, or set mode: live" -}}{{- end -}}
 {{- $chartSet := dict "UNFOLD_STORE_KEY" "storeKey" -}}
 {{- if .Values.errorReports.sentry.existingSecret -}}{{- $_ := set $chartSet "UNFOLD_SENTRY_DSN" "errorReports.sentry.existingSecret" -}}{{- end -}}
-{{- if and .Values.delivery.publisher.enabled .Values.delivery.publisher.existingSecret -}}{{- $_ := set $chartSet .Values.delivery.publisher.tokenEnv "delivery.publisher.existingSecret" -}}{{- end -}}
 {{- if and .Values.decider.enabled .Values.decider.existingSecret -}}{{- $_ := set $chartSet .Values.decider.keyEnv "decider.existingSecret" -}}{{- end -}}
 {{- range (default (list) .Values.extraEnv) -}}{{- $_ := set $chartSet .name "extraEnv" -}}{{- end -}}
 {{- range $env, $ref := $refs -}}
 {{- if hasKey $external $env -}}{{- fail (printf "%s is in both credentialRefs and externalSecrets.credentials: give it one source" $env) -}}{{- end -}}
-{{- if has $ref.name (default (list) $.Values.workspaceAgentSecrets) -}}{{- fail (printf "workspaceAgentSecrets must not list %s: credentialRefs.%s reads a workbench credential from it" $ref.name $env) -}}{{- end -}}
 {{- end -}}
 {{- range $env, $_ := (fromJson (include "unfold.credentialRefs" .)) -}}
 {{- if hasKey $chartSet $env -}}{{- fail (printf "%s already comes from %s: remove it from credentialRefs and externalSecrets.credentials" $env (get $chartSet $env)) -}}{{- end -}}
@@ -138,7 +123,6 @@ app.kubernetes.io/component: test
 {{- if not (get (default (dict) $remote) "key") -}}{{- fail (printf "externalSecrets.credentials.%s needs key: where the secret lives in the store" $env) -}}{{- end -}}
 {{- $name := include "unfold.externalSecretName" (list $ $env) -}}
 {{- if eq $name (include "unfold.externalSecretName" (list $ "store-key")) -}}{{- fail (printf "externalSecrets.credentials.%s would share the store key's Secret %s: rename the variable" $env $name) -}}{{- end -}}
-{{- if has $name (default (list) $.Values.workspaceAgentSecrets) -}}{{- fail (printf "workspaceAgentSecrets must not list %s: it holds the workbench credential %s" $name $env) -}}{{- end -}}
 {{- end -}}
 {{- end -}}
 
@@ -185,13 +169,6 @@ app.kubernetes.io/component: test
 {{- if .Values.errorReports.environment }}
 - name: UNFOLD_ERROR_ENVIRONMENT
   value: {{ .Values.errorReports.environment | quote }}
-{{- end }}
-{{- if and .Values.delivery.enabled .Values.delivery.publisher.enabled .Values.delivery.publisher.existingSecret }}
-- name: {{ .Values.delivery.publisher.tokenEnv }}
-  valueFrom:
-    secretKeyRef:
-      name: {{ .Values.delivery.publisher.existingSecret }}
-      key: {{ .Values.delivery.publisher.secretKey }}
 {{- end }}
 {{- if and .Values.decider.enabled .Values.decider.existingSecret }}
 - name: {{ .Values.decider.keyEnv }}

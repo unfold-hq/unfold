@@ -100,11 +100,6 @@ spec:
               mountPath: /etc/unfold-flags
               readOnly: true
             {{- end }}
-            {{- if and .Values.delivery.enabled .Values.delivery.inputs.volume }}
-            - name: delivery-inputs
-              mountPath: {{ .Values.delivery.inputs.mountPath }}
-              readOnly: true
-            {{- end }}
           readinessProbe:
             httpGet:
               path: /readyz
@@ -137,10 +132,6 @@ spec:
         - name: flags
           configMap:
             name: {{ include "unfold.name" . }}-flags
-        {{- end }}
-        {{- if and .Values.delivery.enabled .Values.delivery.inputs.volume }}
-        - name: delivery-inputs
-          {{- toYaml .Values.delivery.inputs.volume | nindent 10 }}
         {{- end }}
 ---
 apiVersion: v1

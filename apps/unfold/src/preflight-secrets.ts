@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Finding, NamespaceFact, PreflightValues } from './preflight.ts';
+import type { Finding, PreflightValues } from './preflight.ts';
 import { storeKeyFromEnvironment } from './store.ts';
 
 /** A Secret the values name: the value that names it, and the key read from it. `env` is the workbench variable the key fills. Without `key` the whole Secret is used. */
@@ -25,8 +25,6 @@ const purposes: Purpose[] = [
   { of: ({ value }) => value === 'ploeg.database.existingSecret', create: 'the PostgreSQL connection URI (CloudNativePG creates <cluster>-app with it)' },
   { of: ({ value }) => value.endsWith('.litellm.masterKeySecret'), create: 'the model gateway\'s master key' },
   { of: ({ value }) => value === 'ingress.tlsSecret', create: 'the certificate for ingress.host, unless cert-manager writes it' },
-  { of: ({ value, key }) => value === 'workspaceGitSecretName' && key === 'username', create: 'an account that may read the repositories' },
-  { of: ({ value }) => value === 'workspaceGitSecretName', create: 'its password or access token' },
 ];
 const purposeOf = (reference: SecretReference, values: PreflightValues) => purposes.find(({ of }) => of(reference, values));
 
@@ -44,12 +42,11 @@ function toCreate(references: SecretReference[], values: PreflightValues): strin
   return [...new Set(lines)].join('; ');
 }
 
-function secret(references: SecretReference[], values: PreflightValues, fact: SecretFact | null | undefined, namespace: NamespaceFact | null | undefined): Finding {
+function secret(references: SecretReference[], values: PreflightValues, fact: SecretFact | null | undefined): Finding {
   const [{ name, namespace: place }] = references;
   const subject = `Secret ${name} in ${place}`;
   const required = references.filter(reference => !isOptional(reference));
   const gap = required.length ? 'FAIL' : 'WARN';
-  if (namespace && !namespace.exists) return { status: 'WARN', subject, found: `The namespace ${place} does not exist yet, so this Secret does not either. ${listed(references.map(describe))} needs it.`, fix: `Create the namespace and the Secret before you install and set createWorkspaceNamespace: false, or create the Secret right after the installation.` };
   if (!fact) return { status: 'WARN', subject, found: 'The API server did not let this check read it.', fix: 'Run the helm upgrade command of this check again, which grants the read, and then the test.' };
   if (!fact.exists) return { status: gap, subject, found: `It does not exist. Needed for ${listed(references.map(describe))}.`, fix: `Create it with ${toCreate(references, values) || 'the keys these values expect'}. Or correct the name in the values.` };
   const absent = required.filter(({ key }) => key && !fact.keys[key]?.bytes);
@@ -87,13 +84,13 @@ function firstAdministrator(values: PreflightValues, secrets: Record<string, Sec
 }
 
 /** One line for each Secret the values name, and one each for the token Unfold and Ploeg share and the first administrator. */
-export function checkSecrets(values: PreflightValues, secrets: Record<string, SecretFact | null>, namespaces: Record<string, NamespaceFact | null>): Finding[] {
+export function checkSecrets(values: PreflightValues, secrets: Record<string, SecretFact | null>): Finding[] {
   const named = values.secrets.filter(reference => !(isAdministrator(reference) && reference.optional));
   const places = [...new Set(named.map(placeOf))];
   return [
     ...places.map(place => {
       const references = named.filter(reference => placeOf(reference) === place);
-      return secret(references, values, secrets[place], namespaces[references[0].namespace]);
+      return secret(references, values, secrets[place]);
     }),
     ...sharedToken(values, secrets),
     ...firstAdministrator(values, secrets),

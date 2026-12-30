@@ -220,12 +220,7 @@
           "x-expected": "the name of a RuntimeClass, such as kata or gvisor, or none",
           "description": "RuntimeClass that puts agent code in a sandbox, such as kata or gvisor. none runs it on the node's own kernel, which only suits a trial."
         },
-        "storageClass": {
-          "type": "string",
-          "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
-          "x-expected": "the name of a StorageClass",
-          "description": "StorageClass of the workspace volumes, best one that encrypts them; the cluster's default when absent."
-        }
+        "storageClass": { "type": "string", "deprecated": true, "description": "Has no effect since 0.5: Unfold makes no workspaces. Remove it." }
       }
     },
     "connect": {

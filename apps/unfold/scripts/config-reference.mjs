@@ -16,8 +16,6 @@ export const chartOwned = {
   mode: 'the chart value mode',
   dataDir: 'the chart, as /data/workbench',
   publicDir: 'the chart, as /app/public',
-  runtime: 'the chart, as the kubernetes backend',
-  kubernetes: 'the chart\'s workspace* values',
 };
 /** Keys inside a configuration block the chart sets from its own values. */
 export const chartOwnedNested = { auth: { localLogin: 'the chart value auth.localLogin' } };
@@ -172,11 +170,11 @@ function reference() {
     '',
     '```text',
     'config/live.local.json: 2 problems:',
-    '  /kubernetes/cpu: must match ^[0-9]+(\\.[0-9]+)?(m|[KMGT]i?)?$ (CPU limit of a workspace pod, such as 2.)',
+    '  /port: must be a whole number',
     '  /auths: unknown key (did you mean auth?)',
     '```',
     '',
-    'An unknown or misspelt key is an error, not ignored. After the schema, Unfold applies the rules that span several settings, such as live mode needing `ploeg` and `execution`, and stops at the first that fails. A deprecated key still works; Unfold logs `config.deprecated` at startup with what to set instead, and [compatibility](../../../../docs/operations/compatibility.md) says how long it stays. Add `"$schema": "' + schema.$id + '"` to a configuration file to have an editor check it while you type.',
+    'An unknown or misspelt key is an error, not ignored. After the schema, Unfold applies the rules that span several settings, such as live mode needing `ploeg.url` and `ploeg.tokenEnv`, and stops at the first that fails. A deprecated key does not stop Unfold; it logs `config.deprecated` at startup with what to set instead, and [compatibility](../../../../docs/operations/compatibility.md) says how long it stays. Add `"$schema": "' + schema.$id + '"` to a configuration file to have an editor check it while you type.',
     '',
     'A key ending in `Env` names an environment variable that holds a secret, so no secret sits in the file. Those variables are the deployment\'s choice and are not listed under [Environment variables](#environment-variables).',
     '',
@@ -189,8 +187,6 @@ function reference() {
     '| Name | Type | Default | Overrides | Meaning |',
     '| --- | --- | --- | --- | --- |',
     ...environment.variables.map(variable => `| ${code(variable.name)} | ${cell(variable.type)} | ${variable.default === undefined ? '' : code(variable.default)} | ${variable.overrides ? code(variable.overrides) : ''} | ${variable.deprecated ? 'Deprecated. ' : ''}${cell(variable.description)} |`),
-    '',
-    `${environment.workspaceVariables.description} They are ${environment.workspaceVariables.names.map(name => code(name)).join(', ')}.`,
     '',
     '## Configuration file',
     '',

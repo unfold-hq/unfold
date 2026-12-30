@@ -1,6 +1,6 @@
 import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
-import { databaseAddress, fetchedFrom, type ReachValues, type ReadCredential } from './preflight-reach.ts';
+import { databaseAddress, type ReachValues, type ReadCredential } from './preflight-reach.ts';
 import type { Finding } from './preflight.ts';
 
 type Selector = { matchLabels?: Record<string, string>; matchExpressions?: unknown[] };
@@ -23,8 +23,6 @@ type PloegPolicy = {
 /** The values that lead to the NetworkPolicies of an installation. `ploeg` is absent when Ploeg runs elsewhere or renders none. */
 export type FenceValues = {
   namespace: string;
-  workspaceNamespace: string;
-  workspaceEgress: EgressRule[];
   /** Forges a person can connect on screen. */
   connectedForgeUrls: string[];
   ploeg?: { policy: PloegPolicy; workerNamespace: string; workerEgress: EgressRule[]; forgeUrls: string[]; callsKubernetes: boolean; personKeysUrl?: string };
@@ -130,10 +128,10 @@ const callers = (fences: Fence[]) => listed(fences.map(({ who }) => who));
 
 /**
  * Compares the NetworkPolicies the values lead to with where each address leads. The other checks call from a pod
- * that no policy selects, so they pass for an address that Ploeg, its workers or an agent workspace may not call.
+ * that no policy selects, so they pass for an address that Ploeg or its workers may not call.
  */
 export async function checkFences(values: FenceValues, reach: ReachValues, read: ReadCredential, resolve: Resolve = lookupAll): Promise<Finding[]> {
-  const { namespace, workspaceNamespace, workspaceEgress, connectedForgeUrls, ploeg } = values;
+  const { namespace, connectedForgeUrls, ploeg } = values;
   const fences: Fence[] = [];
   const at = (address: string, from: string) => { const url = new URL(address); return destination(url.hostname, portOf(url), from, resolve); };
   const setPeers = (value: string, to: Destination) => `Set ${value}.peers: ${flow(peersTo(to))}`;
@@ -167,11 +165,6 @@ export async function checkFences(values: FenceValues, reach: ReachValues, read:
       const fix = [listing, peers].filter(Boolean).join('. ');
       fences.push({ who: 'Ploeg', from: namespace, rules: ploegd, to, fix }, { who: 'Ploeg\'s workers', from: ploeg.workerNamespace, rules: workers, to, fix });
     }
-  }
-  const cloned = [...reach.repositories.map(({ url }) => url), ...connectedForgeUrls.map(url => `${url}/`)].map(url => fetchedFrom(url, reach.gitRewrites));
-  for (const url of new Set(usable([reach.inferenceUrl, ...cloned]).map(address => new URL(address).origin))) {
-    const to = await at(url, workspaceNamespace);
-    fences.push({ who: 'agent workspaces', from: workspaceNamespace, rules: workspaceEgress, to, fix: addRule('workspaceEgress', to) });
   }
 
   const judged = fences.filter(({ to }) => to.addresses.length > 0);

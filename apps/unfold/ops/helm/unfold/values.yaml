@@ -67,7 +67,6 @@ credentialsSecret: unfold-credentials
 # name in credentialsSecret. Example:
 #   credentialRefs:
 #     PLOEG_OPERATOR_UNFOLD_TOKEN: {name: unfold-operator, key: token}
-#     UNFOLD_VERIFIER_TOKEN: {name: unfold-verifier, key: token}
 #     UNFOLD_EXCHANGE_CLIENT_SECRET: {name: unfold-exchange-client, key: client-secret}
 credentialRefs: {}
 # The key that encrypts the workbench's stored secrets (links, relay credentials, sign-in grants):
@@ -99,90 +98,8 @@ externalSecrets:
     key: ""
     property: ""
   credentials: {}
-workspaceNamespace: unfold-workspaces
-createWorkspaceNamespace: true
-workspaceImage: ""
-workspaceAgentImage:
-  repository: ghcr.io/unfold-hq/unfold-agent
-  tag: ""
-  digest: ""
-workspaceStorageSize: 8Gi
-workspaceStorageClass: ""
-workspaceCpu: "1"
-workspaceMemory: 2Gi
-workspaceCpuRequest: ""
-workspaceMemoryRequest: ""
-workspaceImagePullSecrets: []
-workspaceGitSecretName: ""
-# Git URL prefixes the clone and agent containers fetch from another address,
-# such as the forge's in-cluster Service in place of its public host, so
-# workspaceEgress needs no route to an ingress gateway. Each entry is
-# {url, insteadOf}, both HTTP(S) prefixes ending in /. Repository URLs keep
-# their public form.
-workspaceGitRewrites: []
-workspaceAgentSecrets: []
-workspaceUserNamespaces: false
-# RuntimeClass for agent and export pods under the pod provisioner, such as kata
-# to run each in its own lightweight VM. Empty runs them on the node's default
-# runtime. The sandbox provisioner uses workspaceRuntimeClassName instead.
-workspacePodRuntimeClassName: ""
-# In live mode the chart refuses to render while the provisioner's RuntimeClass
-# is empty. true runs agent workspaces on the node's default runtime anyway,
-# and the install notes warn about it.
-workspaceAllowUnsandboxed: false
-# Days a finished session's workspace volume (pod provisioner) is kept after the
-# session last changed, once its change was captured. 0 keeps every volume.
-workspaceRetentionDays: 7
-# Annotations set on a workspace volume just before the retention sweep deletes
-# it, for clusters whose admission policy refuses unannotated PVC deletes.
-workspaceVolumeDeleteAnnotations: {}
-workspaceTransport: pull
-workspaceRelayUrl: ""
-workspaceProvisioner: pod
-workspaceRuntimeClassName: kata
-workspaceWarmPool: ""
-workspaceEgress: []
-delivery:
-  enabled: false
-  verifierTokenEnv: UNFOLD_VERIFIER_TOKEN
-  policies: []
-  inputs:
-    mountPath: /var/lib/unfold-delivery
-    volume: {}
-  publisher:
-    enabled: false
-    apiUrl: ""
-    username: ""
-    tokenEnv: UNFOLD_PUBLISHER_TOKEN
-    existingSecret: ""
-    secretKey: token
-  verifier:
-    namespace: unfold-verifier
-    createNamespace: true
-    runtimeClassName: kata
-    image: ""
-    resources:
-      requests:
-        cpu: 100m
-        memory: 128Mi
-      limits:
-        cpu: "1"
-        memory: 512Mi
-    timeoutSeconds: 300
-    networkProbe: {}
-    nodeSelector: {}
-    affinity: {}
-    tolerations: []
-    imagePullSecrets: []
 config:
-  maxConcurrentSessions: 2
   maxBudgetUsd: 10
-  models: []
-  # teams: the Teams sessions run with, each {id, name, description, roles}; unset uses Unfold's defaults.
-  # config.crews is its deprecated name (system ADR-0036): still read, but set teams instead.
-  # Each repository may add `mcp: {litellmTeamId: agents-orders, accessGroups: [observability-read-orders]}`.
-  # Session keys are then minted into that LiteLLM team with exactly those MCP access groups, and the
-  # agent gets one remote MCP server `litellm` at <litellm root>/mcp. Absent means no MCP tools.
   # Each repository and task source may name its owner (system ADR-0017): `tenant` (default `default`) and an
   # optional `client`. One repository, or one tracker project on one instance, registered for two owners stops startup.
   repositories: []
@@ -233,9 +150,7 @@ config:
   #     clientId: unfold-exchange
   #     clientSecretEnv: UNFOLD_EXCHANGE_CLIENT_SECRET
   #     audience: ploeg-for-unfold
-  litellm:
-    ttl: 4h
-    settlementDelayMs: 60000
+  litellm: {}
 ingress:
   enabled: false
   className: ""

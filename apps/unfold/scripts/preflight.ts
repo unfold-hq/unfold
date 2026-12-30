@@ -1,4 +1,4 @@
-import { KubernetesClient } from '../src/runtime/kubernetes.ts';
+import { KubernetesClient } from '../src/kubernetes-client.ts';
 import { checkFences } from '../src/preflight-fences.ts';
 import { checkReach, credentialReader } from '../src/preflight-reach.ts';
 import { checkStandIn } from '../src/preflight-stand-in.ts';

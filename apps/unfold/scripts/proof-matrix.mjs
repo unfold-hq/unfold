@@ -29,8 +29,8 @@ export async function claimedIntegrations() {
     claims.add(`tracker:${adapter.name}`);
     if (adapter.issues) claims.add(`report-a-problem:${adapter.name}`);
   }
-  const { deliveryPublishers } = await import(pathToFileURL(resolve(app, 'src/delivery-publishers/index.ts')).href);
-  for (const adapter of deliveryPublishers()) claims.add(`publisher:${adapter.kind}`);
+  const { forges } = await import(pathToFileURL(resolve(app, 'src/delivery-publishers/index.ts')).href);
+  for (const adapter of forges) claims.add(`publisher:${adapter.kind}`);
   const { linkAdapters } = await import(pathToFileURL(resolve(app, 'src/link-providers/index.ts')).href);
   for (const adapter of linkAdapters()) claims.add(`account-link:${adapter.name}`);
   const { billingExporters } = await import(pathToFileURL(resolve(app, 'src/billing-exporters.ts')).href);

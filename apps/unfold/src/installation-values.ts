@@ -1,4 +1,4 @@
-import { workspaceNamespace, type Installation, type InstallationTeam } from './installation.ts';
+import type { Installation, InstallationTeam } from './installation.ts';
 import { callbackPath } from './forge-connections.ts';
 import { ploegSteps } from './onboarding.ts';
 
@@ -86,14 +86,9 @@ export function installationValues(settings: Installation): Record<string, unkno
     credentialRefs: { [operatorTokenEnv]: operatorTokenSecret },
     storeKey: { existingSecret: 'unfold-store-key', allowFileOnDataVolume: false },
     ingress: ingress ? { enabled: true, className: ingress.className, host: new URL(url).hostname, tlsSecret: ingress.tlsSecret } : { enabled: false },
-    workspaceNamespace,
-    ...(sandbox ? { workspacePodRuntimeClassName: sandbox } : { workspaceAllowUnsandboxed: true }),
-    ...(agents.storageClass ? { workspaceStorageClass: agents.storageClass } : {}),
-    workspaceEgress: distinct([gateway, ...forges].map(egressTo)),
     config: {
       maxBudgetUsd: largestTaskBudgetUsd,
       repositories: [],
-      models: models.names.map(name => ({ id: name, name, providerId: 'gateway', modelId: name })),
       litellm: { baseUrl: inference },
       auth: { oidc: { issuer: signIn.issuer, clientId: signIn.clientId, ...(oneClientSignsInAndExchanges(settings) ? { clientSecretEnv: exchangeSecretEnv } : {}), scopes: signIn.scopes, displayName: signIn.name, groupsClaim: claim, roles: { admin: [admin], operator: [operator], viewer: [viewer] } } },
       ploeg: {
@@ -104,7 +99,6 @@ export function installationValues(settings: Installation): Record<string, unkno
         connects: allow.map(({ kind }) => kind),
         personTokens: { tokenUrl: exchange.url, clientId: exchange.clientId, clientSecretEnv: exchangeSecretEnv, audience: exchange.audience },
       },
-      execution: { team: team.name },
       ...(connect.gitlab ? { links: { gitlab: { baseUrl: origin(connect.gitlab), scopes: readsWhoMaintains } } } : {}),
       ...(backup ? { backup: { url: withoutSlash(backup.bucket), region: backup.region, prefix: backup.prefix } } : {}),
     },

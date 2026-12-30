@@ -14,9 +14,6 @@ export type ReachValues = {
   models: { value: string; alias: string }[];
   issuers: { value: string; url: string }[];
   forges: Forge[];
-  repositories: { id: string; url: string; baseBranch: string }[];
-  repositoryCredential?: { namespace: string; name: string };
-  gitRewrites: { url: string; insteadOf: string }[];
   database?: Credential;
   /** Where KEDA counts the waiting Runs. Absent when Ploeg's workers start without KEDA. */
   scaler?: { host: string; port: string; dbName: string };
@@ -32,7 +29,6 @@ const timeoutMs = 5_000;
 const largestAnswer = 2 * 1024 * 1024;
 const shownAliases = 12;
 const oldestGateway = [1, 103, 0];
-const checkedRepositories = 20;
 
 const pass = (subject: string, found: string): Finding => ({ status: 'PASS', subject, found });
 const fail = (subject: string, found: string, fix: string): Finding => ({ status: 'FAIL', subject, found, fix });
@@ -42,7 +38,6 @@ const shown = (url: string) => { const { origin, pathname } = new URL(url); retu
 const parsed = (text: string): any => { try { return JSON.parse(text); } catch { return undefined; } };
 const gatewayValue = 'ploeg.executor.litellm.adminUrl';
 const inferenceValue = 'config.litellm.baseUrl';
-const repositoryValue = ({ id }: { id: string }) => `config.repositories[${printable(id)}]`;
 const openRoute = 'Correct the address, or let pods in this namespace reach it.';
 const trustedCertificate = 'Give it a certificate from a public authority, or run images of Unfold, Ploeg and Ploeg\'s workers that trust yours.';
 
@@ -119,7 +114,7 @@ async function inference(url: string): Promise<Finding[]> {
   const subject = inferenceValue;
   const answer = await get(underAddress(url, '/models'));
   if ('failure' in answer) return [fail(subject, `${answer.failure}.`, answer.fix)];
-  if ([200, 401, 403].includes(answer.status)) return [pass(subject, `${shown(url)} answers from this namespace. Agent workspaces reach it through workspaceEgress.`)];
+  if ([200, 401, 403].includes(answer.status)) return [pass(subject, `${shown(url)} answers from this namespace.`)];
   return [fail(subject, `${shown(url)} answers HTTP ${answer.status} to /models.`, 'Set it to the address of the gateway that ends in /v1.')];
 }
 
@@ -143,25 +138,6 @@ async function forge({ value, kind, url, token }: Forge, read: ReadCredential): 
   if (answer.status === 200 || answer.status === 403) return pass(value, `${shown(url)} answers and knows the token in Secret ${token!.name}.`);
   if (answer.status === 401) return fail(value, `${shown(url)} refuses the token in Secret ${token!.name}.`, `Put a valid token in key ${token!.key} of that Secret.`);
   return fail(value, `${shown(url)} answers HTTP ${answer.status} to ${new URL(request.url).pathname}, not as ${adapter.label} does.`, `Set ${value} to the root address of the forge.`);
-}
-
-/** Where git clones `url` from, after the longest rewrite that fits. */
-export function fetchedFrom(url: string, rewrites: ReachValues['gitRewrites']): string {
-  const longest = rewrites.filter(({ insteadOf }) => url.startsWith(insteadOf)).sort((one, other) => other.insteadOf.length - one.insteadOf.length)[0];
-  return longest ? `${longest.url}${url.slice(longest.insteadOf.length)}` : url;
-}
-
-async function repository({ id, url, baseBranch }: ReachValues['repositories'][number], values: ReachValues, read: ReadCredential): Promise<Finding> {
-  const subject = repositoryValue({ id });
-  const source = fetchedFrom(url, values.gitRewrites);
-  const secret = values.repositoryCredential;
-  const [username, password] = secret ? await Promise.all(['username', 'password'].map(key => read({ ...secret, key }))) : [];
-  const answer = await get(underAddress(source, '/info/refs?service=git-upload-pack'), username && password ? { authorization: `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}` } : {});
-  if ('failure' in answer) return fail(subject, `${answer.failure}.`, answer.fix);
-  const account = username && password ? `the account in Secret ${secret!.name}` : 'an anonymous reader';
-  if (answer.status !== 200 || !answer.text.includes('service=git-upload-pack')) return fail(subject, `${shown(source)} answers HTTP ${answer.status} to ${account}, so git cannot clone it.`, 'Correct the URL, or give an account that may read this repository in workspaceGitSecretName.');
-  if (!answer.text.includes(` refs/heads/${baseBranch}\n`)) return fail(subject, `${shown(source)} can be read and has no branch ${printable(baseBranch)}.`, 'Set baseBranch to the branch work starts from. An empty repository needs a first commit.');
-  return pass(subject, `${account.replace(/^./, first => first.toUpperCase())} can read ${shown(source)} and its branch ${printable(baseBranch)}.`);
 }
 
 const clusterName = (host: string) => host.toLowerCase().replace(/\.$/, '').replace(/\.svc(\.cluster\.local)?$/, '').split('.');
@@ -221,15 +197,12 @@ const addressed = async (value: string, url: string, check: () => Promise<Findin
 
 /** Calls each service the values name from inside the cluster, with the credential the values give it, and reads only. A credential goes to its own service and nowhere else: redirects are not followed. */
 export async function checkReach(values: ReachValues, read: ReadCredential): Promise<Finding[]> {
-  const repositories = values.repositories.slice(0, checkedRepositories);
-  const unchecked = values.repositories.length - repositories.length;
   const findings = await Promise.all([
     database(values, read),
     ...(values.gateway ? [addressed(gatewayValue, values.gateway.url, () => modelGateway(values, values.gateway!, read))] : []),
     ...(values.inferenceUrl ? [addressed(inferenceValue, values.inferenceUrl, () => inference(values.inferenceUrl!))] : []),
     ...values.issuers.map(one => addressed(one.value, one.url, async () => [await issuer(one)])),
     ...values.forges.map(one => addressed(one.value, one.url, async () => [await forge(one, read)])),
-    ...repositories.map(one => addressed(repositoryValue(one), one.url, async () => [await repository(one, values, read)])),
   ]);
-  return [...findings.flat(), ...(unchecked ? [warn('config.repositories', `${unchecked} more repositories are not checked.`, 'Open Settings, Connections in Unfold after the installation to check them.')] : [])];
+  return findings.flat();
 }
