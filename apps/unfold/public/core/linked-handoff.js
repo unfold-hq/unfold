@@ -2,7 +2,7 @@ import { escape } from './dom.js';
 import { button, callout, card, foldCard, stat } from './ui.js';
 import { compactCount, money, plural } from './format.js';
 import { icon } from './icons.js';
-import { runOnOwnComputer, waitsForOwnComputer } from './own-computer-rules.js';
+import { waitsForOwnComputer } from './own-computer-rules.js';
 import { harnessName, linkedHow, sessionTitle } from './linked-sessions.js';
 import { briefFacts } from '../start.js';
 import { ownBranchCommand, shellQuote } from './checkout.js';
@@ -158,7 +158,7 @@ function startWithRoutineMarkup(detail, wait, model) {
 }
 
 function takeOverMarkup(detail, model) {
-  if (closedStates.has(detail.item.state) || model.userRole === 'viewer' || detail.demo || waitsForOwnComputer(detail.item) || runOnOwnComputer(detail)) return '';
+  if (closedStates.has(detail.item.state) || model.userRole === 'viewer' || detail.demo || waitsForOwnComputer(detail.item)) return '';
   const own = ownWorkOf(detail.item);
   if (own && !own.mine) return '';
   const branch = workItemBranch(detail);

@@ -3,7 +3,7 @@ type: how-to
 audience: [developer]
 owner: unfold
 last_verified: 2026-12-30
-verified_by: "Ran the plugin in the Orca 1.4.327 desktop app on Linux against the deterministic demo, directly and behind a stand-in sign-in: connecting, the board, answering, leaving a note, stopping, the start form, opening an agent's branch as a workspace, showing it again after a push, opening it again with commits of its own after its worktree was removed, starting Claude Code there, the external link, and Open in Orca sent to the routes the button uses. Read a project there, said what should change, and read the work it offered and all work of the project, against the deterministic demo. Took a step of one's own there with a stand-in for Ploeg's answers and a stand-in agent: the task, the start, and the hand-in the plugin does by itself. Took on whole tasks of one's own there, from a stopped Work Item and from the start form, against the real server with a stand-in for Ploeg: the branch in a worktree, the agent's first message, and the page once the pull request was open. Compared version 0.3.0 and 0.3.1 there on work that became ready for review: Orca refused the notification of the first and took that of the second. Started the real Claude Code there, against a stand-in for its model, with a first message of 7,071 characters, which arrived whole. Ran apps/unfold/test/orca-plugin.test.ts, orca-connection.test.ts, orca-workspaces.test.ts, orca-own-steps.test.ts, orca-own-work.test.ts and orca-projects.test.ts (single sign-on and password sign-in against the real server, real Git) and the panel's own tests with orca plugin test. Not run: macOS and Windows, a remote Orca host, and a notification on a screen."
+verified_by: "Ran the plugin in the Orca 1.4.327 desktop app on Linux against the deterministic demo, directly and behind a stand-in sign-in: connecting, the board, answering, leaving a note, stopping, the start form, opening an agent's branch as a workspace, showing it again after a push, opening it again with commits of its own after its worktree was removed, starting Claude Code there, the external link, and Open in Orca sent to the routes the button uses. Read a project there, said what should change, and read the work it offered and all work of the project, against the deterministic demo. A step on this computer was drawn and pressed through in the panel's own tests in Orca, with a stand-in for Docker; the containers themselves ran on Linux without Orca. Took on whole tasks of one's own there, from a stopped Work Item and from the start form, against the real server with a stand-in for Ploeg: the branch in a worktree, the agent's first message, and the page once the pull request was open. Compared version 0.3.0 and 0.3.1 there on work that became ready for review: Orca refused the notification of the first and took that of the second. Started the real Claude Code there, against a stand-in for its model, with a first message of 7,071 characters, which arrived whole. Ran apps/unfold/test/orca-plugin.test.ts, orca-connection.test.ts, orca-workspaces.test.ts, orca-own-steps.test.ts, orca-own-work.test.ts and orca-projects.test.ts (single sign-on and password sign-in against the real server, real Git) and the panel's own tests with orca plugin test. Not run: macOS and Windows, a remote Orca host, and a notification on a screen."
 ---
 
 # Use Unfold in Orca
@@ -72,16 +72,17 @@ When the agents push more, **Show workspace** brings your copy along, but never 
 
 With Unfold's plugin for [Claude Code](link-claude-code-sessions.md) or [OpenCode and Codex](link-opencode-and-codex-sessions.md), the session of an agent you start in that workspace shows on that Work Item. An agent in a terminal hears from Orca which Work Item it is; one in a chat is linked by the branch of the workspace.
 
-## 7. Do a step yourself
+## 7. Run a step on this computer
 
-In **Start work**, choose **You, on your own computer** as the agent and the step that changes code waits for you, with **Your turn** beside it. You choose it only when [your Ploeg offers it to your Team](do-a-task-on-your-own-computer.md).
+In **Start work**, tick **Run the building step on this computer** and that step runs here, with Orca open to follow it. It is the same agent as on the cluster, in closed containers in Docker, and it reaches nothing of your computer. You see the box only when [your Ploeg offers it to your Team](do-a-task-on-your-own-computer.md).
 
-**Take it** claims the step and shows the task for your agent. **Start claude** opens a worktree on the right branch and starts your agent there with that task. When your agent pushed the branch and wrote its report, the plugin hands the step in and Orca tells you. Ploeg then opens or updates the pull request and the Team goes on.
+The Work Item shows **What the agent does now**, and says when Docker still gets its images. You steer it with notes and answers, as you do an agent on the cluster.
 
-* **Open as workspace** opens that worktree without an agent, once you took the step, to make the change by hand.
-* **Hand in** hands the step in yourself. Push the branch first.
-* **Start my agent** starts it again in the same worktree, also when the work comes back after a review.
-* **Give it to the agent** passes the step to the Team. What you pushed stays on the branch.
+* **Run it here** starts a step that waits for your computer, such as one you chose in Unfold.
+* **Stop it on this computer** ends the agent and takes its containers away. What it pushed stays on its branch, and the step waits for you again.
+* **Run it on the cluster** gives the step back, in later rounds too.
+
+Later rounds of the same work, such as after a review, start here by themselves while Orca is open. [Run a step on your own computer](do-a-task-on-your-own-computer.md) says what the agent can reach and what to do when it does not start.
 
 ## 8. Do a whole task yourself
 

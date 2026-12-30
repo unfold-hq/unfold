@@ -11,7 +11,7 @@ export type Brought = { harness?: string; model?: string; agent?: { ref: string;
 /** An agent that does the work of a Role as well, for `tasks` tasks of the Team that Ploeg counts under `ref` (Ploeg ADR-0224). */
 export type TrialChoice = Brought & { ref: string; tasks: number };
 /** What a person chose for one Role of a Work Item, in `whenStuck` who goes on once when that one gets stuck (Ploeg ADR-0222), and in `trial` who is tried next to it. */
-export type RoleChoice = Brought & { role: string; whenStuck?: Brought; trial?: TrialChoice };
+export type RoleChoice = Brought & { role: string; /** That the Role runs on the computer of the person it acts for (Ploeg ADR-0232). */ runsOn?: 'own-computer'; whenStuck?: Brought; trial?: TrialChoice };
 /** What the tasks with one label get instead, for the Roles it names (Ploeg ADR-0223). */
 export type LabelChoice = { label: string; roles: RoleChoice[] };
 /** What the tasks of a List get: `roles` for all of them, and before those the first of `byLabel` whose label a task carries. */

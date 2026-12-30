@@ -57,7 +57,7 @@ New here? [Get started](get-started/index.md) has one path each for evaluating U
 | See your own Claude Code sessions on the Work Items they serve, with Agent Trace attribution and telemetry | [Link your Claude Code sessions](how-to/link-claude-code-sessions.md) |
 | Roll the plugin and Claude Code's telemetry out to everyone in your organisation, with no setup per person | [Send every Claude Code session in your organisation to Unfold](how-to/send-every-claude-code-session-to-unfold.md) |
 | Start Work Items that wait for you with your own Claude routine, connected once per Team | [Connect your Claude routine](how-to/connect-your-claude-routine.md) |
-| Build something yourself in Orca, T3 Code or your editor, and let the Team test, review and deliver it | [Do a task on your own computer](how-to/do-a-task-on-your-own-computer.md) |
+| Let the agent of a step work on your own computer, closed off from everything else on it | [Run a step on your own computer](how-to/do-a-task-on-your-own-computer.md) |
 | Do a whole task yourself, with your own pull request, and have it count like the work of agents | [Do a Work Item yourself](how-to/do-a-work-item-yourself.md) |
 | Follow your hand-offs as MCP tasks in a terminal `claude`, including VS Code's integrated terminal | [Follow hand-offs as tasks in a terminal](how-to/follow-hand-offs-as-tasks-in-a-terminal.md) |
 | See your own OpenCode and Codex sessions on the Work Items they serve, with Agent Trace attribution | [Link your OpenCode and Codex sessions](how-to/link-opencode-and-codex-sessions.md) |

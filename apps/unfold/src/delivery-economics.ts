@@ -1,6 +1,5 @@
 import type { FactsPage, FactsPullRequest, FactsRun, WorkItemFacts } from './cards/facts.ts';
 import type { FactsQuery } from './cards/service.ts';
-import { ownComputer } from '../public/core/own-computer-rules.js';
 
 /** The Insights windows this module measures. */
 export type EconomicsWindow = '24h' | '7d' | '30d';
@@ -110,18 +109,14 @@ function covered(intervals: Interval[]): number {
   return total;
 }
 
-/** Whether a person did this Run on their own computer (Ploeg ADR-0230), so that it says nothing about an agent. */
-export const ranByPerson = ({ harness }: Pick<FactsRun, 'harness'>): boolean => harness === ownComputer;
-
 function paceOf(item: WorkItemFacts, since: number, until: number): { agent: number; person: number } | null {
   const merged = Math.max(...item.pullRequests.filter(pr => pr.shiftId !== null && within(pr.mergedAt, since, until)).map(pr => at(pr.mergedAt)!));
   const started = Math.min(...item.shifts.map(shift => at(shift.openedAt) ?? Number.POSITIVE_INFINITY));
   if (item.truncated.shifts || item.truncated.runs || !(merged > started)) return null;
   const clip = (from: string | null, to: string | null): Interval => [Math.max(started, at(from) ?? merged), Math.min(merged, at(to) ?? merged)];
-  const ran = item.runs.filter(run => run.startedAt !== null), spans = (runs: FactsRun[]) => covered(runs.map(run => clip(run.startedAt, run.finishedAt)));
   return {
-    agent: spans(ran.filter(run => !ranByPerson(run))),
-    person: merged - started - covered(item.shifts.map(shift => clip(shift.openedAt, shift.closedAt))) + spans(ran.filter(ranByPerson)),
+    agent: covered(item.runs.filter(run => run.startedAt !== null).map(run => clip(run.startedAt, run.finishedAt))),
+    person: merged - started - covered(item.shifts.map(shift => clip(shift.openedAt, shift.closedAt))),
   };
 }
 

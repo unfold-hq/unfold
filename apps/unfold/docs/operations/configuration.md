@@ -346,6 +346,7 @@ The Ploeg API Unfold reads from and acts through. Live mode requires it.
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `ploeg.url` | string |  | Ploeg API origin or base path, without credentials, query or fragment. |
+| `ploeg.computerGateway` | string |  | Origin of the computer listener of Ploeg's credential gateway, port 8085, as Unfold reaches it. Set it to let people run a step on their own computer; Unfold then passes the traffic of those sandboxes on to it. Needs a real Ploeg. |
 | `ploeg.tokenEnv` | string |  | Environment variable holding Unfold's Ploeg operator consumer token; required unless demo. |
 | `ploeg.teams` | list of string (at most 50 entries) |  | Ploeg Teams Unfold's consumer may use. |
 | `ploeg.userTeams` | map of user id to list of string (at most 50 entries) |  | Ploeg Teams a person may use, by Unfold user id, instead of sharedTeams. |

@@ -7,7 +7,7 @@ import { preparedStartNote } from './prepared-start.js';
 import { briefCheck } from './linked-handoff.js';
 import { agentPicker, buildersBody, offeredBuilders } from './agent-picker.js';
 import { buildersOf } from './agents.js';
-import { ownComputer } from './own-computer-rules.js';
+import { ownComputer, ownComputerStep } from './own-computer-rules.js';
 import { buildsAlone, chosenSteps, startSteps } from './start-steps.js';
 import { contextAccept, contextSize } from '../ploeg.js';
 
@@ -72,29 +72,30 @@ export function chosenBuilders(team, draft = {}, project = null, steps = []) {
  * Which harnesses build a draft and which agents do its steps: the ones the person chose, or else the ones that stand
  * there for the project. An agent on a step that changes code goes before other harnesses, unless several of them build
  * the task. `overrules` says that agents stand on the steps, so that a start also says when nobody does one.
+ * `computerStep` is the step that may run on the person's own computer, and `runsOn` whether they chose that.
  */
 export function chosenWorkers(options, draft, where, project) {
   const team = options?.teams.find(entry => entry.id === where.team);
   const standing = (project ?? options)?.standing?.[where.team] ?? [];
-  const picked = chosenBuilders(team, draft, project), several = picked.length > 1, own = picked[0] === ownComputer;
+  const picked = chosenBuilders(team, draft, project), several = picked.length > 1;
   const writes = role => team?.steps?.some(step => step.role === role && step.writes);
-  const usual = standing.filter(({ role }) => !((several || own) && writes(role)));
-  const mine = Object.fromEntries(Object.entries(draft.steps ?? {}).filter(([role]) => !(own && writes(role))));
-  const chosen = { steps: { ...Object.fromEntries(usual.map(({ role, agent }) => [role, agent])), ...mine } };
+  const usual = standing.filter(({ role }) => !(several && writes(role)));
+  const chosen = { steps: { ...Object.fromEntries(usual.map(({ role, agent }) => [role, agent])), ...draft.steps } };
   const steps = chosenSteps(team, options?.agents, chosen, where.target, (draft.agents?.length ?? 0) > 1);
   const builders = chosenBuilders(team, draft, project, steps);
-  return { builders, steps: builders.length > 1 ? chosenSteps(team, options?.agents, chosen, where.target, true) : steps, overrules: standing.length > 0 };
+  const step = ownComputerStep(team, { builders, steps, agents: options?.agents });
+  return { builders, steps: builders.length > 1 ? chosenSteps(team, options?.agents, chosen, where.target, true) : steps, overrules: standing.length > 0, computerStep: step, runsOn: step && draft.runsOn === ownComputer ? ownComputer : '' };
 }
 
 /** What a draft is sent as. Work without a project says nothing about one, and neither does work that leaves the agent to the Team. With `overrules` it names the steps nobody does too, so that no agent that stands there comes along. Work an AI client prepared names what it was prepared as. */
-export function startBody(draft, where, project, builders = [''], steps = [], overrules = false) {
+export function startBody(draft, where, project, builders = [''], steps = [], overrules = false, runsOn = '') {
   const { agent, versions } = buildersBody(builders);
-  return { team: where.team, target: where.target, ...(agent ? { agent } : {}), ...(versions.length ? { versions } : {}), ...(steps.length || overrules ? { steps } : {}), title: draft.title.trim(), brief: draft.brief.trim(), ...(project ? { project: project.id, projectRevision: project.revision } : {}), ...(draft.prepared ? { prepared: draft.prepared.id } : {}) };
+  return { team: where.team, target: where.target, ...(agent ? { agent } : {}), ...(versions.length ? { versions } : {}), ...(steps.length || overrules ? { steps } : {}), ...(runsOn ? { runsOn } : {}), title: draft.title.trim(), brief: draft.brief.trim(), ...(project ? { project: project.id, projectRevision: project.revision } : {}), ...(draft.prepared ? { prepared: draft.prepared.id } : {}) };
 }
 
 /** The request a draft is sent as: the same id while nothing in it changed, so a retry never starts the work twice, and a new one after an edit. */
 export function requestFor(previous, body, make) {
-  const signature = JSON.stringify([body.team, body.target, body.title, body.brief, body.project, body.projectRevision, body.agent, body.versions, body.steps]);
+  const signature = JSON.stringify([body.team, body.target, body.title, body.brief, body.project, body.projectRevision, body.agent, body.versions, body.steps, body.runsOn]);
   return previous?.signature === signature ? previous : { signature, id: make() };
 }
 
@@ -106,10 +107,10 @@ export function lateFiles(stored, runs) {
   return stored.filter(file => Date.parse(file.addedAt) > first).map(file => file.name);
 }
 
-/** What a person reads after starting work: that Ploeg queued it or that it waits for them (`yours`), each other agent that builds it too or could not start, and each file the first Run does not have, with why. */
+/** What a person reads after starting work: that Ploeg queued it or that it waits for their computer (`yours`), each other agent that builds it too or could not start, and each file the first Run does not have, with why. */
 export function startedNotice({ id, team, yours = false, versions = [], failed = [], late = [] }) {
   const begun = versions.filter(version => version.workItem), refused = versions.filter(version => !version.workItem);
-  const parts = [yours ? `Work Item ${id} waits for you.` : `Ploeg queued Work Item ${id} for ${team}.`];
+  const parts = [yours ? `Work Item ${id} waits for your computer.` : `Ploeg queued Work Item ${id} for ${team}.`];
   if (begun.length) parts.push(`${begun.map(version => `${version.name} builds it too, as Work Item ${version.workItem.id}`).join('. ')}.`);
   parts.push(...refused.map(version => `${version.name} did not start: ${version.error}`));
   if (failed.length) parts.push(`${failed.map(file => `${file.name} was not added: ${file.message}`).join(' ')} Add it again under Context.`);
@@ -130,6 +131,11 @@ function agentMarkup({ agents }, builders, project) {
   return picker && `<div class="field">${picker}</div>`;
 }
 
+function computerMarkup(step, runsOn) {
+  if (!step) return '';
+  return `<div class="field"><label class="project-check"><input type="checkbox" id="start-work-computer" aria-describedby="start-work-computer-hint"${runsOn ? ' checked' : ''}><span>${escape(`Run ${step.name} on my own computer`)}</span></label><p class="field-hint" id="start-work-computer-hint">The same agent and model, in closed containers in Docker. It can do nothing there that it cannot do on the cluster. You start it in your cockpit.</p></div>`;
+}
+
 function given(brief, target, files, project) {
   const facts = [
     String(brief).trim() ? { ok: true, text: 'Your text and its title' } : { ok: null, text: 'Your text, once you write it' },
@@ -144,14 +150,14 @@ function given(brief, target, files, project) {
 const next = {
   one: 'Ploeg queues it and starts a Run when a worker is free. It ends in a pull request for your review. Nothing merges without you.',
   several: 'Ploeg queues it for every harness and starts each when a worker is free. Each ends in a pull request of its own for your review, and one page shows them side by side. Nothing merges without you.',
-  yours: 'It waits for you on its page. Take it there, or with /unfold:work in Claude Code. When you hand it in, Ploeg opens the pull request and the other steps go as usual. Nothing merges without you.',
+  yours: 'It waits until you press Run here in your cockpit, or type /unfold:work in Claude Code. The other steps run on the cluster. It ends in a pull request for your review. Nothing merges without you.',
 };
 
-function terms(files, project, builders) {
+function terms(files, project, builders, runsOn) {
   const count = builders.length;
   const rows = [
     ...(project && project.budgetUsd !== null ? [['Budget', `At most ${money(project.budgetUsd)} for one attempt${count > 1 ? ' of each harness' : ''}, as ${project.name} sets it.`]] : []),
-    ['Next', next[count > 1 ? 'several' : builders[0] === ownComputer ? 'yours' : 'one']],
+    ['Next', next[count > 1 ? 'several' : runsOn ? 'yours' : 'one']],
     ...(files.length || project?.files.length ? [['Files', 'Unfold sends them right after Ploeg queues the work. A Run that starts sooner works without them, and Unfold tells you.']] : []),
   ];
   return `<dl class="sheet-terms">${rows.map(([term, value]) => `<dt>${escape(term)}</dt><dd>${escape(value)}</dd>`).join('')}</dl>`;
@@ -173,11 +179,11 @@ export function startWorkFacts({ options, error = '', draft, remembered = {} }) 
   const target = options.targets.find(entry => entry.key === chosen.target);
   const asks = asksRepository(options, draft, remembered);
   if (!team || (!target && !asks)) return callout({ tone: 'neutral', title: 'Nothing to start work in', body: `<p>${escape(options.message)} <a href="#projects/new">Make a project</a></p>` });
-  const { builders, steps } = chosenWorkers(options, draft, chosen, project);
+  const { builders, steps, computerStep, runsOn } = chosenWorkers(options, draft, chosen, project);
   const usual = project ?? options;
-  const where = `<div class="field">${whereMarkup(options, chosen, team, project)}</div>${startSteps({ team, agents: options.agents, chosen: steps, target: chosen.target, builders, standing: usual?.standing?.[team?.id], trying: usual?.trying?.[team?.id], offersOwn: Boolean(team.agents?.choices.some(({ key }) => key === ownComputer)) })}${buildsAlone(team, steps) ? '' : agentMarkup(team, builders, project)}`;
+  const where = `<div class="field">${whereMarkup(options, chosen, team, project)}</div>${startSteps({ team, agents: options.agents, chosen: steps, target: chosen.target, builders, standing: usual?.standing?.[team?.id], trying: usual?.trying?.[team?.id] })}${buildsAlone(team, steps) ? '' : agentMarkup(team, builders, project)}${computerMarkup(computerStep, runsOn)}`;
   if (asks) return where;
-  return `${where}<section class="sheet-section" aria-labelledby="start-work-gets"><h3 class="sheet-label" id="start-work-gets">What the agents get</h3>${given(draft.brief, target, draft.files, project)}</section><section class="sheet-section" aria-labelledby="start-work-next"><h3 class="sheet-label" id="start-work-next">What happens</h3>${terms(draft.files, project, builders)}</section>`;
+  return `${where}<section class="sheet-section" aria-labelledby="start-work-gets"><h3 class="sheet-label" id="start-work-gets">What the agents get</h3>${given(draft.brief, target, draft.files, project)}</section><section class="sheet-section" aria-labelledby="start-work-next"><h3 class="sheet-label" id="start-work-next">What happens</h3>${terms(draft.files, project, builders, runsOn)}</section>`;
 }
 
 /** The choice of a project the work starts from. Until the projects are read it shows only that it reads them. */

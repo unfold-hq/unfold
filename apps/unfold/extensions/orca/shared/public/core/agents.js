@@ -1,7 +1,7 @@
 const names = Object.freeze({
   openhands: 'OpenHands', 'claude-code': 'Claude Code', 'claude-environment': 'Claude environment', exec: 'Command',
   'openhands-agent-server': 'OpenHands Agent Server', 'acp/openhands': 'OpenHands', 'acp/opencode': 'OpenCode', 'acp/goose': 'goose', 'acp/qwen-code': 'Qwen Code',
-  'own-computer': 'Own computer', 'acp/pi': 'Pi', 'acp/codex': 'Codex', 'acp/hermes': 'Hermes',
+  'acp/pi': 'Pi', 'acp/codex': 'Codex', 'acp/hermes': 'Hermes',
 });
 
 /**
@@ -31,17 +31,14 @@ export function builderNames(builders, own = []) {
 }
 
 /**
- * What several harnesses on one task cost, in one sentence, with the amount where one attempt has a limit. `free` of them
- * a person does with their own subscription, which Ploeg neither pays nor counts.
+ * What several harnesses on one task cost, in one sentence, with the amount where one attempt has a limit.
  * @param {number} count
  * @param {number | null} budgetUsd
  * @param {(usd: number) => string} money
- * @param {number} [free]
  * @returns {string}
  */
-export function versionsCost(count, budgetUsd, money, free = 0) {
-  const paid = count - free, limit = budgetUsd === null ? '' : `at most ${paid > 1 ? `${paid} × ${money(budgetUsd)} = ` : ''}${money(paid * budgetUsd)} for one attempt`;
-  const cost = limit || (paid > 1 ? `about ${paid} times as much as one` : 'as much as one');
+export function versionsCost(count, budgetUsd, money) {
+  const cost = budgetUsd === null ? `about ${count} times as much as one` : `at most ${count} × ${money(budgetUsd)} = ${money(count * budgetUsd)} for one attempt`;
   return `${count} harnesses build this, each in a pull request of its own. That costs ${cost}.`;
 }
 

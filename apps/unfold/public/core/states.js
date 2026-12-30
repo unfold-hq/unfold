@@ -1,7 +1,6 @@
 import { trackerName, trackerOf } from './tracker-registry.js';
 import { ownWorkStage } from './own-work.js';
 import { money, plural } from './format.js';
-import { ownComputer } from './own-computer-rules.js';
 
 /**
  * The status tones. Accent blue is not a tone: it is reserved for interaction.
@@ -427,7 +426,6 @@ const capital = text => text ? text[0].toUpperCase() + text.slice(1) : text;
 const sentence = text => { const value = String(text ?? '').trim(); return value ? value[0].toUpperCase() + value.slice(1) : ''; };
 const isAmount = value => typeof value === 'number' && Number.isFinite(value);
 const pullRequestNumber = number => Number.isInteger(number) && number > 0 ? `Pull request #${number}` : '';
-const numberInLink = link => Number(/\/(\d+)\/?$/.exec(typeof link === 'string' ? link : '')?.[1] ?? 0);
 const epicList = epics => Array.isArray(epics) ? epics.filter(each => typeof each === 'string' && each.trim()).map(each => each.trim()) : null;
 const premiseChecks = {
   proceed: ['Checked before starting: ready to go', 'success', 'check'],
@@ -628,9 +626,9 @@ export function auditEvent(entry) {
     case 'review.rework_refused': return event('Request for changes ignored: the reviewer may not send work back', 'neutral', 'x', said);
     case 'round.opened': return event(`Round${round} started`, 'neutral', 'play', said);
     case 'round.reopened': return event(`Round${round} retried after a failed writer`, 'severe', 'refresh', said);
-    case 'run.claimed': return event(`${capital(role(detail))} started${round ? ` Round${round}` : ''}${detail.harness === ownComputer ? ' on a person’s own computer' : access ? ` as ${access}` : ''}`, 'live', 'play', authorized);
-    case 'run.handed_in': return event('Handed in from a person’s own computer', 'success', 'send', pullRequestNumber(numberInLink(detail.pullRequest)));
-    case 'run.handed_back': return event(detail.toAgent === true ? 'Given to the agent instead of a person’s own computer' : 'Given back, so it waits for the person again', 'neutral', 'undo', '');
+    case 'run.claimed': return event(`${capital(role(detail))} started${round ? ` Round${round}` : ''}${access ? ` as ${access}` : ''}`, 'live', 'play', authorized);
+    case 'run.started_on_own_computer': return event(`${capital(role(detail))} goes to ${detail.actsFor ? `the computer of ${detail.actsFor}` : 'a person’s own computer'}`, 'neutral', 'terminal', 'It works there in closed containers, with what it reaches on the cluster.');
+    case 'run.moved_to_cluster': return event(`${capital(role(detail))} runs on the cluster instead of a person’s own computer`, 'neutral', 'undo', '');
     case 'run.expired': return event(`${capital(role(detail))} stopped responding`, 'severe', 'zap', said);
     case 'run.shared_forge_token': return event(`${capital(role(detail))} pushes with the token all agents share`, 'attention', 'lock', '');
     case 'run.reselected': return event('Waiting work moved to the agent and model its Team uses now', 'neutral', 'refresh', 'The ones it waited for are no longer set up for this Team.');

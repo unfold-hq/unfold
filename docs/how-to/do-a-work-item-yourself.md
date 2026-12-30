@@ -12,7 +12,7 @@ Use this when you do a task yourself, by hand or with your own agent in Orca, T3
 
 You need a Ploeg with its ADR-0227, a Developer or Admin account and a repository Ploeg knows. The repository need not be ready for agents.
 
-To do only the building step yourself, and let the Team test, review and open the pull request, read [Do a task on your own computer](do-a-task-on-your-own-computer.md) instead.
+To let the Team's own agent do the building step on your computer, read [Run a step on your own computer](do-a-task-on-your-own-computer.md) instead.
 
 ## Take it on
 

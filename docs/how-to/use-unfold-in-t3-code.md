@@ -3,7 +3,7 @@ type: how-to
 audience: [developer, owner]
 owner: unfold
 last_verified: 2026-12-30
-verified_by: "Run on 2026-12-30 with T3 Code 0.1.18 (the t3 server and its web app on Linux) beside the Unfold demo: Claude Code 2.1.358, Codex 0.180.0 and OpenCode reported their threads and linked them to a Work Item the prompt named; Unfold's MCP server was added under Settings › Tools and a note was approved in a Claude thread, refused in a Codex and an OpenCode thread; unfold-acp-agent ran as a provider and in Full access asked before a note and before /start, /approve, /reject, /retry and /stop, and /start alone showed its form (/takeover answered that nothing ran, because the demo runs nothing); /unfold:work started a thread from inside another one and from a terminal, against a stand-in for Ploeg's answers; both kinds of draft link opened a draft in the web app. The models were stand-ins that follow a script. Not tried: the desktop and mobile apps, so also the t3code:// address and the link back to a thread, a real Ploeg, and Unfold's MCP server by URL with a browser sign-in. The permission modes and the settings were read in T3 Code's own documentation and source of 2026-12-30."
+verified_by: "Run on 2026-12-30 with T3 Code 0.1.18 (the t3 server and its web app on Linux) beside the Unfold demo: Claude Code 2.1.358, Codex 0.180.0 and OpenCode reported their threads and linked them to a Work Item the prompt named; Unfold's MCP server was added under Settings › Tools and a note was approved in a Claude thread, refused in a Codex and an OpenCode thread; unfold-acp-agent ran as a provider and in Full access asked before a note and before /start, /approve, /reject, /retry and /stop, and /start alone showed its form (/takeover answered that nothing ran, because the demo runs nothing); both kinds of draft link opened a draft in the web app. The models were stand-ins that follow a script. Not tried: the desktop and mobile apps, so also the t3code:// address and the link back to a thread, a real Ploeg, and Unfold's MCP server by URL with a browser sign-in. The permission modes and the settings were read in T3 Code's own documentation and source of 2026-12-30."
 ---
 
 # Use Unfold in T3 Code
@@ -63,11 +63,11 @@ Choose **Open in…** on the Work Item, then **Open in T3 Code**. T3 Code opens 
 
 It asks before everything that spends or changes work, in **Full access** too.
 
-## 5. Do a task's building step here
+## 5. Do a task of Unfold here
 
-When a step waits for [your own computer](do-a-task-on-your-own-computer.md), type `/unfold:work <work item>` in a Claude Code thread of that repository's project. A new thread with a worktree of its own starts on the task, with the model of the thread you typed it in, and hands the result in. The next round, after a review, comes back to the same thread.
+Type [`/myself`](use-unfold-from-an-acp-editor.md#do-work-yourself) in a thread with Unfold to take a whole Work Item on yourself, with your own agent in T3 Code. Unfold follows your branch and your pull request.
 
-It needs T3 Code's command line, `t3`, on this computer.
+To let the cluster's agent do one step on your computer instead, type `/unfold:work <work item>` in a Claude Code thread. It works in [closed containers](do-a-task-on-your-own-computer.md), not in a T3 Code thread, and you follow it on the page of the Work Item.
 
 ## Before you use it for a client's code
 

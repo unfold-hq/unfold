@@ -197,16 +197,16 @@ model {
         }
       }
 
-      own-computer = step 'Or do it on their own computer' {
+      own-computer = step 'Or run it on their computer' {
         description '''
-          The person takes the step, their agent pushes the branch and they hand it in. Ploeg opens the pull request.
+          The same agent as on the cluster works there in closed containers. It reaches Ploeg and nothing of the computer.
 
-          **Watch out:** Their own subscription pays, and Ploeg cannot see or limit that.
+          **Watch out:** A computer that sleeps loses the Run. What was pushed stays, and the step waits again.
         '''
         metadata {
           certainty 'observed'
-          source 'unfold:apps/unfold/src/own-computer.ts#take'
-          test 'unfold:apps/unfold/test/own-computer.test.ts#"a person takes the step that waits for them, hands it in and gives it back, each as themselves"'
+          source 'unfold:apps/unfold/src/own-computer.ts#start'
+          test 'unfold:apps/unfold/test/own-computer.test.ts#"the person gets the pod the cluster would start and the ticket of this one Run, as themselves, and can give the step to the cluster"'
         }
       }
 
@@ -359,7 +359,7 @@ views {
     developer -> product.unfold 'Start it from Claude Code' {
       notes '[[own-claude.carry.start-mine]]'
     }
-    developer -> product.unfold 'Or do it on their own computer' {
+    developer -> product.unfold 'Or run it on their computer' {
       notes '[[own-claude.carry.own-computer]]'
     }
     developer -> product.unfold 'Or start their Claude routine' {

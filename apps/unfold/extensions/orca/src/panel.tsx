@@ -1,5 +1,5 @@
 import { atom, Badge, Button, Callout, Card, Checkbox, Collapsible, EmptyState, Heading, IconButton, Input, Link, List, ListItem, Markdown, plugin, RadioGroup, read, RelativeTime, Row, Select, Separator, set, shell, Skeleton, Spinner, Stack, Tab, Tabs, Text, Textarea, update, type OrcaNode, type PanelContext } from 'orca'
-import type { ActionKind, BoardGroup, BoardRow, ConnectionView, OwnStep, PanelState, Preview, ProjectOffer, ProjectPart, ProjectTurn, ProjectView, ProjectWorkGroup, StartForm, StartInput, WorkAction, WorkQuestion, WorkRun, WorkView } from './contract.ts'
+import type { ActionKind, BoardGroup, BoardRow, ConnectionView, OwnStep, PanelState, Preview, ProjectOffer, ProjectPart, ProjectTurn, ProjectView, ProjectWorkGroup, StartForm, StartInput, WorkAction, WorkQuestion, WorkRun, WorkStep, WorkView } from './contract.ts'
 
 type View = { name: 'board' } | { name: 'work'; id: string } | { name: 'start' } | { name: 'project'; id: string }
 type Notice = { tone: 'success' | 'danger'; text: string }
@@ -12,7 +12,7 @@ const myself = 'myself'
 const longestMessage = 4000
 const recentTurns = 3
 const briefInFull = 360
-const emptyStart: StartInput = { project: '', repository: '', team: '', agent: '', title: '', brief: '', mine: false, target: '', read: false }
+const emptyStart: StartInput = { project: '', repository: '', team: '', agent: '', title: '', brief: '', here: false, mine: false, target: '', read: false }
 
 const state = atom<PanelState | null>(null)
 const view = atom<View>('view', { name: 'board' }, { persist: 'plugin' })
@@ -93,6 +93,8 @@ async function fetchProject(id: string): Promise<void> {
   try { receiveProject(await plugin.request('project', { id })) } catch (error) { if (showsProject(id)) set(notice, { tone: 'danger', text: messageOf(error) }) }
 }
 
+function receiveSteps({ id, steps }: { id: string; steps: WorkStep[] }): void { update(work, item => item?.id === id ? { ...item, steps } : item) }
+
 async function fetchForm(): Promise<void> {
   try {
     const answer = await plugin.request('start-form')
@@ -111,7 +113,7 @@ function changed(next: PanelState): void {
 
 /** Runs once before the first render: the panel hears every change and starts from what the worker knows. */
 export function setup(ctx: PanelContext): void {
-  ctx.subscriptions.push(plugin.on('state', changed), plugin.on('project', receiveProject))
+  ctx.subscriptions.push(plugin.on('state', changed), plugin.on('project', receiveProject), plugin.on('steps', receiveSteps))
   void plugin.request('state').then(answer => { receive(answer); if (answer.connection.phase === 'ready') void load(read(view)) }, error => set(notice, { tone: 'danger', text: messageOf(error) }))
 }
 
@@ -141,7 +143,13 @@ const chosenTarget = (offered: StartForm | null, now: StartInput): string => {
   return own.targets.find(target => target.key === now.target)?.key ?? here?.key ?? own.target
 }
 
-const askStart = () => during('Reading the start', async () => set(preview, await plugin.request('start-preview', { ...read(draft), mine: startsMine(read(form), read(draft)), target: chosenTarget(read(form), read(draft)) }, { timeoutMs: 60_000 })))
+const chosenTeam = (offered: StartForm | null, now: StartInput) => {
+  const project = offered?.projects.find(entry => entry.id === now.project)
+  return offered?.teams.find(entry => entry.id === (now.team || project?.team || (offered.teams.length === 1 ? offered.teams[0]?.id : '')))
+}
+const runsHere = (offered: StartForm | null, now: StartInput): boolean => now.here && Boolean(chosenTeam(offered, now)?.computer.includes(now.agent))
+
+const askStart = () => during('Reading the start', async () => set(preview, await plugin.request('start-preview', { ...read(draft), here: runsHere(read(form), read(draft)), mine: startsMine(read(form), read(draft)), target: chosenTarget(read(form), read(draft)) }, { timeoutMs: 60_000 })))
 
 const confirm = (agreed: Preview) => during(agreed.confirm, async () => {
   const { said, id } = await plugin.request('confirm', { token: agreed.token }, { timeoutMs: 120_000 })
@@ -153,11 +161,6 @@ const confirm = (agreed: Preview) => during(agreed.confirm, async () => {
 })
 
 const askAgent = (id: string) => during('Reading the work', async () => set(preview, await plugin.request('agent-preview', { id }, { timeoutMs: 60_000 })))
-
-const take = (id: string) => during('Taking the step', async () => {
-  set(preview, await plugin.request('take', { id }, { timeoutMs: 90_000 }))
-  await fetchWork(id)
-})
 
 const openWorkspace = (id: string) => during('Opening the branch', async () => {
   const { said } = await plugin.request('open-workspace', { id }, { timeoutMs: 120_000 })
@@ -377,18 +380,16 @@ function BranchCard({ item }: { item: WorkView }) {
   )
 }
 
-function OwnStepCard({ item, step }: { item: WorkView; step: OwnStep }) {
-  const { state: standing, note } = item.workspace
-  const missing = standing === 'no-project'
-  const opens = standing === 'open' || (standing === 'can-open' && step.state === 'taken')
+function OwnStepNote({ step }: { step: OwnStep }) {
+  if (step.state === 'starting') return <Spinner label={step.progress} />
+  return step.state === 'waiting' && step.problem ? <Callout tone="warning" icon="warning" title="It did not start here">{step.problem}</Callout> : null
+}
+
+function StepsCard({ steps }: { steps: WorkStep[] }) {
   return (
-    <Card title="On your own computer">
-      <Stack gap="sm">
-        <Row gap="sm" wrap>
-          {opens ? <Button size="sm" icon="branch" disabled={Boolean(read(busy))} onPress={() => openWorkspace(item.id)}>{standing === 'open' ? 'Show workspace' : 'Open as workspace'}</Button> : null}
-          <Button size="sm" variant={step.state === 'waiting' ? 'solid' : 'outline'} tone={step.state === 'waiting' ? 'accent' : 'neutral'} icon="agent" disabled={Boolean(read(busy)) || missing} onPress={() => take(item.id)}>{step.state === 'waiting' ? 'Take it' : 'Start my agent'}</Button>
-        </Row>
-        <Text muted size="xs">{missing ? note : step.state === 'waiting' ? 'You read the task before your agent starts on it, in a workspace of its own.' : 'Your agent goes on where the branch stands.'}</Text>
+    <Card title="What the agent does now">
+      <Stack gap="xs">
+        {steps.map(step => <Row key={step.id} gap="xs"><Text muted size="xs">{step.at ? <RelativeTime at={step.at} format="short" /> : null}</Text><Text size="sm" {...(step.tone === 'neutral' ? {} : { tone: step.tone })}>{step.text}</Text></Row>)}
       </Stack>
     </Card>
   )
@@ -433,7 +434,9 @@ function WorkBody({ item }: { item: WorkView }) {
           {item.question ? <QuestionCard item={item} question={item.question} action={answer} /> : null}
           {item.change ? <Card title="What changed"><Stack gap="sm"><Markdown content={item.change} />{item.notDone ? <Text muted>Not done: {item.notDone}</Text> : null}</Stack></Card> : null}
           {item.pullRequest ? <PullRequestCard item={item} pullRequest={item.pullRequest} /> : null}
-          {item.ownStep?.mine ? <OwnStepCard item={item} step={item.ownStep} /> : <BranchCard item={item} />}
+          {item.ownStep ? <OwnStepNote step={item.ownStep} /> : null}
+          {item.steps.length ? <StepsCard steps={item.steps} /> : null}
+          <BranchCard item={item} />
           {item.actions.filter(action => action !== answer).map(action => <ActionButton key={action.kind} item={item} action={action} />)}
           <Busy />
         </Stack>
@@ -620,7 +623,7 @@ function AgentFields({ offered }: { offered: StartForm }) {
   const now = read(draft)
   const project = offered.projects.find(entry => entry.id === now.project)
   const repositories = project ? project.repositories : offered.repositories
-  const team = offered.teams.find(entry => entry.id === (now.team || project?.team || (offered.teams.length === 1 ? offered.teams[0]?.id : '')))
+  const team = chosenTeam(offered, now)
   const complete = Boolean(now.title.trim() && now.brief.trim() && (now.repository || repositories.length === 1) && team)
   const options = (names: string[]) => names.map(name => ({ value: name, label: name }))
   return (
@@ -629,6 +632,7 @@ function AgentFields({ offered }: { offered: StartForm }) {
       {repositories.length > 1 ? <Select label="Repository" value={now.repository} placeholder="Choose a repository" options={options(repositories)} onChange={repository => choose({ repository })} /> : null}
       {offered.teams.length > 1 && !project?.team ? <Select label="Team" value={now.team} placeholder="Choose a Team" options={options(offered.teams.map(entry => entry.id))} onChange={value => choose({ team: value, agent: '' })} /> : null}
       {team?.agents.length ? <Select label="Agent" value={now.agent || teamsChoice} options={[{ value: teamsChoice, label: project ? "The project's choice" : "The Team's choice" }, ...team.agents.map(agent => ({ value: agent.name, label: agent.label }))]} onChange={value => choose({ agent: value === teamsChoice ? '' : value })} /> : null}
+      {team?.computer.includes(now.agent) ? <Checkbox label="Run the building step on this computer" description="The cluster's own agent does it here, in closed containers in Docker. It cannot reach your files, your sign-ins or the internet." checked={now.here} onChange={checked => choose({ here: checked })} /> : null}
       {repositories.length === 1 ? <Text muted size="xs">In {repositories[0]}{team ? ` with Team ${team.id}` : ''}.</Text> : null}
       <Button variant="solid" tone="accent" disabled={Boolean(read(busy)) || !complete} onPress={askStart}>Review and start</Button>
       <Busy />

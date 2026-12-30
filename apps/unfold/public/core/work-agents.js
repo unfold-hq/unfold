@@ -1,5 +1,4 @@
 import { changeRequest } from './change-request.js';
-import { ownComputer } from './own-computer-rules.js';
 import { repairCauses } from './round-cause.js';
 import { runProfile } from './run-profile.js';
 import { outcomeOf } from './states.js';
@@ -88,7 +87,7 @@ const throughGateway = (run, { runs }) => Boolean(run.keyAlias) || (run.state ==
 /**
  * One agent of a Work Item as the page draws it: who it is, what it is built from and what it did. A part nobody
  * reported is null or empty, never guessed. `gateway` says that its calls go through LiteLLM, which a Run in a person's
- * own Claude Code or on their own computer (`own`) does not use.
+ * own Claude Code does not use.
  * @param {object} step An agent step of `workSteps`.
  * @param {object} detail The Ploeg Work Item detail.
  * @param {object[]} roles The Roles of its Team, as the Teams read gives them.
@@ -97,11 +96,10 @@ function workAgent(step, detail, roles) {
   const run = (detail.runs ?? []).find(entry => String(entry.id) === step.runId);
   if (!run) return null;
   const { made, harness, model } = runProfile(planned(run, detail, roles));
-  const own = harness?.key === ownComputer;
   const { inputTokens: read, outputTokens: written, costUsd } = run.usage ?? {};
   return {
     runId: step.runId, role: step.label, round: run.round, task: agentTask(run), did: agentDid(step, run, detail), why: repairCauses(detail).get(step.runId)?.text ?? '',
-    made, harness, model, own, gateway: throughGateway(run, detail) && !model?.ownPlan && !own,
+    made, harness, model, gateway: throughGateway(run, detail) && !model?.ownPlan,
     equipment: run.equipment ?? null, limits: { usd: isAmount(run.authorizedUsd) && run.authorizedUsd > 0 ? run.authorizedUsd : null, seconds: run.limits?.promptSeconds ?? null },
     status: step.status, waiting: run.state === 'pending', seconds: step.seconds ?? null, startedAt: run.state === 'pending' ? null : step.startedAt, tries: step.tries ?? 1,
     tokens: isAmount(read) || isAmount(written) ? (read ?? 0) + (written ?? 0) : null, costUsd: isAmount(costUsd) ? costUsd : null,

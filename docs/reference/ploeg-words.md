@@ -283,8 +283,10 @@ MCP: not exposed; unfold_get_work quotes the reason of the latest `work_item.<st
 | `run.expired` | [Run](glossary.md#run) | An agent stopped responding | not exposed |  |
 | `run.shared_forge_token` | [Run](glossary.md#run) | An agent pushes with the token all agents share | not exposed |  |
 | `run.reselected` | [Run](glossary.md#run) | Waiting work moved to the agent and model its Team uses now | not exposed |  |
-| `run.handed_in` | [Run](glossary.md#run) | Handed in from a person’s own computer | not exposed |  |
-| `run.handed_back` | [Run](glossary.md#run) | Given back, so it waits for the person again | not exposed |  |
+| `run.started_on_own_computer` | [Run](glossary.md#run) | An agent goes to a person’s own computer | not exposed |  |
+| `run.moved_to_cluster` | [Run](glossary.md#run) | An agent runs on the cluster instead of a person’s own computer | not exposed |  |
+| `run.handed_in` | [Run](glossary.md#run) | Run: handed in | not exposed | **Gap:** true |
+| `run.handed_back` | [Run](glossary.md#run) | Run: handed back | not exposed | **Gap:** true |
 | `shift.closed` | [Shift](glossary.md#shift) | Attempt closed | not exposed |  |
 | `lease.acquired` | [Lease](glossary.md#lease) | A worker took the Work Item | not exposed |  |
 | `lease.expired` | [Lease](glossary.md#lease) | Worker stopped responding · Ploeg retries | not exposed |  |
@@ -324,6 +326,7 @@ MCP: not exposed; unfold_get_work quotes the reason of the latest `work_item.<st
 | `work_item.version_superseded` | [Work Item](glossary.md#work-item) | Its pull request was closed | not exposed |  |
 | `pull_request.mergeable` | [Forge Event](glossary.md#forge-event) | The merge conflict is resolved | not exposed |  |
 | `pull_request.conflicted` | [Forge Event](glossary.md#forge-event) | The pull request has a merge conflict | not exposed |  |
+| `pull_request.fit_tried` | [Work Item](glossary.md#work-item) | Merged on trial with the other open pull requests | not exposed |  |
 | `pull_request.reverted` | [Forge Event](glossary.md#forge-event) | The merged pull request was reverted | not exposed |  |
 | `pull_request.closed_for_leak` | [Work Item](glossary.md#work-item) | The pull request was closed after a credential leak | not exposed |  |
 | `pull_request.leak_close_failed` | [Work Item](glossary.md#work-item) | The pull request could not be closed after a credential leak | not exposed |  |
@@ -337,3 +340,5 @@ MCP: not exposed; unfold_get_work quotes the reason of the latest `work_item.<st
 
 Values Ploeg sends that Unfold does not word yet. The test records them as they are; when one is fixed, remove its `gap` from the table.
 
+* Audit event `run.handed_in`: true
+* Audit event `run.handed_back`: true

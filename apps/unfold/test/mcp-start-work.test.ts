@@ -82,17 +82,19 @@ test('the confirmation says what the agents get besides the brief, and what boun
   assert.match(startSpend('delivery', cap, 3, true), /illustrative demo/);
 });
 
-test('a start on the person\'s own computer says which step waits for them and that the agents do the rest', async () => {
-  const options = choosing();
-  options.teams[0] = { ...options.teams[0], agents: { ...agents, choices: [{ key: 'own-computer', name: 'Own computer', keeps: [{ role: 'reviewer', name: 'OpenHands' }] }] } };
-  const choice = startChoice(options, asks({ project: 'Checkout', agents: ['Own computer'] }));
+test('a start on the person\'s own computer says what runs there and what stays on the cluster', async () => {
+  const choice = startChoice(choosing(), asks({ project: 'Checkout' }));
   assert(typeof choice !== 'string');
-  const { message, perform } = startPlan(choice, 'Round half up', 'Totals round half up.', false);
-  assert.match(message, /^Start "Round half up" in example\/order-service with Team delivery, for the project Checkout\? Ploeg queues it\. The step that changes code then waits for you, to do on your own computer with your own agent, and the Team's agents do the rest\. The reviewer keeps OpenHands\./);
+  const { message, perform } = startPlan({ ...choice, runsOn: 'own-computer' }, 'Round half up', 'Totals round half up.', false);
+  assert.match(message, /^Start "Round half up" in example\/order-service with Team delivery, for the project Checkout\? The step that changes code runs on your own computer, where the agent works in closed containers\. The other steps run on the cluster\./);
   const sent: Json[] = [];
   const { said } = await perform(async (_path, body) => { sent.push(body); return { workItem: { id: '109', state: 'queued' } }; }, { requestId: 'r-1' });
-  assert.equal(sent[0]!.agent, 'own-computer');
+  assert.equal(sent[0]!.runsOn, 'own-computer');
   assert.equal(said, 'Started Work Item 109 "Round half up" in example/order-service with Team delivery; it is queued.');
+  const { message: onCluster, perform: start } = startPlan(choice, 'Round half up', 'Totals round half up.', false);
+  assert.doesNotMatch(onCluster, /your own computer/);
+  await start(async (_path, body) => { sent.push(body); return { workItem: { id: '110', state: 'queued' } }; }, { requestId: 'r-2' });
+  assert.equal('runsOn' in sent[1]!, false);
 });
 
 test('projects are listed with their repositories by name, and a long brief is cut', () => {

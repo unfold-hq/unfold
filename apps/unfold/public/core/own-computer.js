@@ -1,47 +1,36 @@
 import { escape } from './dom.js';
-import { dateTime } from './format.js';
-import { ownStepOf } from './own-computer-rules.js';
-import { button, callout } from './ui.js';
+import { ownStepOf, runsOnComputerOf } from './own-computer-rules.js';
+import { icon } from './icons.js';
+import { button } from './ui.js';
 
 export * from './own-computer-rules.js';
 
-const step = role => `the ${role || 'building'} step`;
-const giveToAgent = (id, busy) => button({ label: 'Give it to the agent', icon: 'bot', size: 'sm', variant: 'ghost', action: 'work-own-give', data: { id }, disabled: busy });
+const toCluster = (id, busy) => button({ label: 'Run it on the cluster', icon: 'bot', size: 'sm', variant: 'ghost', action: 'work-own-to-cluster', data: { id }, disabled: busy });
+const command = id => `<p><code class="mono">${escape(`/unfold:work ${id}`)}</code> ${button({ label: 'Copy', icon: 'copy', size: 'sm', action: 'linked-session-copy', data: { text: `/unfold:work ${id}` } })} <span class="meta">In Claude Code with the Unfold plugin.</span></p>`;
 
-/** The task as the person's agent gets it, with the branch it works on. */
-function taskMarkup({ work }) {
-  const start = work.branchExists ? 'Go on where the branch stands now.' : `Start it from ${work.ref}.`;
-  return `<div class="own-task"><p class="field-label">Branch</p><p><code class="mono" data-private>${escape(work.branch)}</code> ${button({ label: 'Copy', icon: 'copy', size: 'sm', action: 'linked-session-copy', data: { text: work.branch } })} <span class="meta">${escape(start)}</span></p><label class="field-label" for="own-task-text">The task for your agent</label><textarea id="own-task-text" class="mono" rows="6" readonly data-private>${escape(work.prompt)}</textarea><p>${button({ label: 'Copy the task', icon: 'copy', size: 'sm', action: 'linked-session-copy', data: { text: work.prompt } })} <span class="meta">${escape('Paste it in the agent you use. It pushes the branch and opens no pull request: Ploeg does that when you hand it in.')}</span></p></div>`;
+/** Where the agent works while it works on a person's computer, or ''. */
+function runningThere(detail, userId) {
+  const person = runsOnComputerOf(detail);
+  if (!person) return '';
+  const words = person === String(userId ?? '') ? 'The agent works on your computer, in closed containers. Keep it awake and online.' : `The agent works on the computer of ${person}, in closed containers.`;
+  return `<p class="own-computer" data-state="running">${icon('monitor')} ${escape(words)}</p>`;
 }
 
-const command = id => `<p class="field-label">Or let the Unfold plugin do it</p><p><code class="mono">${escape(`/unfold:work ${id}`)}</code> ${button({ label: 'Copy', icon: 'copy', size: 'sm', action: 'linked-session-copy', data: { text: `/unfold:work ${id}` } })} <span class="meta">In Claude Code, in a clone of the repository. It takes the step, starts your agent and hands in the result.</span></p>`;
-
 /**
- * The step of a Work Item that a person does on their own computer: Take it and the task for their agent while it waits
- * for them, Hand in once they have it, and a way to give it to the agent. Others read whom it waits for. '' when no
- * step is anybody's own.
+ * The step of a Work Item that waits for a person's own computer: how they start it there, and a way to run it on the
+ * cluster after all. Others read whom it waits for. While the agent works on a computer it says whose. '' for any other
+ * step.
  * @param {object} detail A `GET /api/ploeg/work-items/<id>` response.
- * @param {{ userId?: string, userRole?: string, own?: { busy?: boolean, task?: object|null, error?: string }|null }} model
+ * @param {{ userId?: string, userRole?: string, own?: { busy?: boolean, error?: string }|null }} model
  */
 export function ownComputerMarkup(detail, { userId, userRole, own = null } = {}) {
-  const { item } = detail, acts = Boolean(userId) && userRole !== 'viewer', held = ownStepOf(detail, acts ? userId : '');
-  if (!held) return '';
-  const { mine, person } = held, busy = Boolean(own?.busy), task = own?.task ? taskMarkup(own.task) : '';
+  const { item } = detail, acts = Boolean(userId) && userRole !== 'viewer', step = ownStepOf(detail, acts ? userId : '');
+  if (!step) return runningThere(detail, userId);
+  const busy = Boolean(own?.busy);
   const failed = own?.error ? `<p class="take-over-error" role="alert">${escape(own.error)}</p>` : '';
-  if (held.state === 'waiting' && !mine) {
-    const give = acts && !person ? `<p>${giveToAgent(item.id, busy)}</p>` : '';
-    return `<div class="own-computer" data-state="others"><p>${escape(held.message || `${person || 'A person'} does ${step(held.role)} on their own computer.`)}</p>${give}${failed}</div>`;
+  if (!step.mine) {
+    const move = acts && !step.person ? `<p>${toCluster(item.id, busy)}</p>` : '';
+    return `<div class="own-computer" data-state="others"><p>${escape(step.message || `The ${step.role || 'building'} step waits for the computer of ${step.person || 'the person it acts for'}.`)}</p>${move}${failed}</div>`;
   }
-  if (held.state === 'waiting') {
-    const take = button({ label: 'Take it', icon: 'play', variant: 'primary', action: 'work-own-take', data: { id: item.id }, busy });
-    return `<div class="own-computer" data-state="waiting"><p>${escape(`You chose to do ${step(held.role)} on your own computer, with your own agent and subscription. Take it, and Unfold gives you the task and the branch.`)}</p><p class="own-computer-actions">${take}${giveToAgent(item.id, busy)}</p>${command(item.id)}${failed}</div>`;
-  }
-  const show = task || !mine ? '' : button({ label: 'Show the task', icon: 'file', size: 'sm', action: 'work-own-take', data: { id: item.id }, busy });
-  const handIn = button({ label: 'Hand in', icon: 'send', variant: 'primary', action: 'work-own-hand-in', data: { id: item.id, run: held.runId }, busy });
-  const since = held.startedAt ? ` since ${dateTime(held.startedAt)}` : '';
-  const body = mine
-    ? `<p>${escape(`You have ${step(held.role)}${since}. When the branch is pushed, hand it in: Ploeg opens the pull request and the next step starts.`)}</p><p class="own-computer-actions">${handIn}${show}${giveToAgent(item.id, busy)}</p>${task}${failed}`
-    : `<p>${escape(`${person || 'A person'} has ${step(held.role)}${since}. It goes on when they hand it in.`)}</p>`;
-  const title = mine ? 'On your own computer' : 'On a person’s own computer';
-  return `<section class="own-computer" data-state="taken" aria-label="${title}">${callout({ tone: 'live', icon: 'terminal', title, body })}</section>`;
+  return `<div class="own-computer" data-state="waiting"><p>${escape(`The ${step.role || 'building'} step runs on your computer. Press “Run it here” in the Unfold panel of Orca, or type:`)}</p>${command(item.id)}<p class="meta">${escape('The agent works in closed containers in Docker. It reaches what it reaches on the cluster, and nothing of yours. You follow it on this page.')}</p><p class="own-computer-actions">${toCluster(item.id, busy)}</p>${failed}</div>`;
 }

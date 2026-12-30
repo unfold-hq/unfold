@@ -6,7 +6,7 @@ import { asksRepository, chosenProject, chosenWhere, chosenWorkers, lateFiles, r
 import { startRequestId } from '../core/start-request.js';
 import { pickedAgents } from '../core/agent-picker.js';
 import { buildersOf } from '../core/agents.js';
-import { ownComputer } from '../core/own-computer.js';
+import { ownComputer } from '../core/own-computer-rules.js';
 import { contextErrors } from '../ploeg.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { fieldError } from './dialogs.js';
@@ -14,7 +14,7 @@ import { openOwnWork } from './own-work.js';
 
 const whereKey = () => view.draft.ofUnfold ? 'unfold.startWork.unfold' : 'unfold.startWork';
 const pictureWidth = 960;
-const emptyDraft = () => ({ brief: '', title: '', titled: false, project: null, team: '', target: '', agents: null, steps: {}, files: [], request: null, started: null, prepared: null });
+const emptyDraft = () => ({ brief: '', title: '', titled: false, project: null, team: '', target: '', agents: null, steps: {}, runsOn: '', files: [], request: null, started: null, prepared: null });
 const view = { draft: emptyDraft(), kept: [], prepared: new Map(), options: null, error: '', opened: 0, sending: false };
 onForget(() => Object.assign(view, { draft: emptyDraft(), kept: [], prepared: new Map(), options: null, error: '', opened: view.opened + 1 }));
 
@@ -259,8 +259,8 @@ async function start(form) {
   const draft = view.draft;
   const where = chosenWhere(view.options, draft, remembered());
   const project = chosenProject(view.options, draft);
-  const { builders, steps, overrules } = chosenWorkers(view.options, draft, where, project);
-  const body = startBody(draft, where, project, builders, steps, overrules);
+  const { builders, steps, overrules, runsOn } = chosenWorkers(view.options, draft, where, project);
+  const body = startBody(draft, where, project, builders, steps, overrules, runsOn);
   const invalid = unwritten(form, body);
   if (invalid) { invalid.focus(); return; }
   if (body.team && asksRepository(view.options, draft, remembered())) { fieldError(form, 'start-work-target', 'Choose a repository first.')?.focus(); return; }
@@ -278,7 +278,7 @@ async function start(form) {
   nextDraft();
   form.closest('dialog')?.close();
   if (draft.prepared) globalThis.dispatchEvent?.(new Event(preparedStartsChanged));
-  const notice = startedNotice({ id: workItem.id, team: workItem.team, yours: body.agent === ownComputer, versions, ...files });
+  const notice = startedNotice({ id: workItem.id, team: workItem.team, yours: Boolean(runsOn), versions, ...files });
   location.hash = `work/${workItem.id}`;
   notify(`${notice.text}${unlinked}`, notice.problem || Boolean(unlinked));
 }
@@ -289,10 +289,12 @@ function pickAgents(element) {
 }
 
 function pickStep({ value, dataset }) {
-  const own = value === ownComputer, wasOwn = view.draft.agents?.[0] === ownComputer && dataset.writes === 'true';
-  if (own) view.draft.agents = [ownComputer];
-  else if (wasOwn) view.draft.agents = [''];
-  view.draft.steps = { ...view.draft.steps, [dataset.startStep]: own ? '' : value };
+  view.draft.steps = { ...view.draft.steps, [dataset.startStep]: value };
+  renderFacts();
+}
+
+function pickComputer({ checked }) {
+  view.draft.runsOn = checked ? ownComputer : '';
   renderFacts();
 }
 
@@ -308,6 +310,6 @@ export default {
   enter: openPrepared,
   actions: { 'start-work': openStartWork, 'start-work-own': doItMyself, 'start-work-put-away': putAway, 'start-work-retry': () => void loadOptions(), 'start-work-done-when': addDoneWhen, 'start-work-file-remove': removeFile },
   inputs: { '#start-work-brief': writeBrief, '#start-work-title': writeTitle },
-  changes: { '#start-work-project-choice': element => { pickProject(element.value); renderFacts(); }, '#start-work-team': keepWhere('team'), '#start-work-target': keepWhere('target'), '[data-agents="start-work-agent"]': pickAgents, '[data-start-step]': pickStep, '#start-work-file': addFiles },
+  changes: { '#start-work-project-choice': element => { pickProject(element.value); renderFacts(); }, '#start-work-team': keepWhere('team'), '#start-work-target': keepWhere('target'), '[data-agents="start-work-agent"]': pickAgents, '[data-start-step]': pickStep, '#start-work-computer': pickComputer, '#start-work-file': addFiles },
   forms: { 'start-work': submit },
 };

@@ -1050,15 +1050,29 @@
           "mcp": "not exposed"
         },
         {
+          "value": "run.started_on_own_computer",
+          "ploegTerm": "Run",
+          "label": "An agent goes to a person’s own computer",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "run.moved_to_cluster",
+          "ploegTerm": "Run",
+          "label": "An agent runs on the cluster instead of a person’s own computer",
+          "mcp": "not exposed"
+        },
+        {
           "value": "run.handed_in",
           "ploegTerm": "Run",
-          "label": "Handed in from a person’s own computer",
+          "label": "Run: handed in",
+          "gap": true,
           "mcp": "not exposed"
         },
         {
           "value": "run.handed_back",
           "ploegTerm": "Run",
-          "label": "Given back, so it waits for the person again",
+          "label": "Run: handed back",
+          "gap": true,
           "mcp": "not exposed"
         },
         {
@@ -1281,6 +1295,11 @@
           "value": "pull_request.conflicted",
           "ploegTerm": "Forge Event",
           "label": "The pull request has a merge conflict",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "pull_request.fit_tried",
+          "label": "Merged on trial with the other open pull requests",
           "mcp": "not exposed"
         },
         {
