@@ -277,6 +277,32 @@ test('a model Ask, a steer and a harness permission each wait for the person, an
   assert.deepEqual(unfold.seen.find(entry => entry.path.endsWith('/messages'))!.body, { text: 'use bcmath' });
 });
 
+test('a client that offers forms is asked in a form, never by a permission request it may allow by itself', async t => {
+  const token = `vle_${'f'.repeat(43)}`;
+  const unfold = await fakeUnfold(token); t.after(() => unfold.close());
+  const client = await editor(unfold.url, { UNFOLD_TOKEN: token, UNFOLD_WORK_ITEM: '7' }); t.after(() => client.close());
+  await start(client, { elicitation: { form: {} } });
+  const { result } = await client.call('session/new', { cwd: '/home/dev/shop', mcpServers: [] });
+  client.answerWith(() => ({ outcome: { outcome: 'selected', optionId: 'allow' } }));
+
+  const refusals: ReturnType<ElicitationAnswer>[] = [{ action: 'cancel' }, { action: 'decline' }, { action: 'accept', content: {} }, { action: 'accept', content: { choice: 'Do not ask a model' } }, { action: 'accept', content: { choice: 'allow' } }];
+  for (const refusal of refusals) {
+    client.elicitWith(() => refusal);
+    assert.match((await client.prompt(result.sessionId, 'Why is the VAT per total?')).said, /Not asked: you did not confirm the spend/, JSON.stringify(refusal));
+  }
+  assert.equal(unfold.seen.filter(entry => entry.body?.askModel).length, 0, 'no model is asked without a yes');
+  const [form] = client.elicitations;
+  assert.match(form.message, /spends up to US\$0\.05 from Team shop's Ask Allowance/);
+  assert.deepEqual(form.requestedSchema, { type: 'object', properties: { choice: { type: 'string', title: 'Ask a model about Work Item 7', enum: ['Spend up to US$0.05', 'Do not ask a model'] } }, required: ['choice'] });
+
+  client.elicitWith(params => ({ action: 'accept', content: { choice: params.requestedSchema.properties.choice.enum[0] } }));
+  assert.match((await client.prompt(result.sessionId, 'Why is the VAT per total?')).said, /Because the helper rounds per total/);
+  await client.prompt(result.sessionId, '/watch');
+  assert.deepEqual(client.elicitations.at(-1).requestedSchema.properties.choice.enum, ['Allow once', 'Deny']);
+  assert.deepEqual(unfold.seen.find(entry => entry.path.endsWith('/permissions/r1'))!.body, { decision: 'once' });
+  assert.equal(client.permissions.length, 0);
+});
+
 test('a permission prompt the person closes leaves the request waiting in Unfold', async t => {
   const token = `vle_${'w'.repeat(43)}`;
   const unfold = await fakeUnfold(token); t.after(() => unfold.close());
