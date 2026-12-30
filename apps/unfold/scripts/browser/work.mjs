@@ -29,7 +29,6 @@ async function opensWhatEachAgentWasGiven({ page, origin, assert, screenshot }) 
   const last = await blocks.last().getAttribute('data-id');
   const open = page.locator('#work-agent');
   assert.equal(await open.getAttribute('data-run'), last, 'the last agent is open when nobody works');
-  await screenshot('work-agents');
   const first = await blocks.first().getAttribute('data-id');
   assert.notEqual(first, last);
   await blocks.first().click();
@@ -38,6 +37,8 @@ async function opensWhatEachAgentWasGiven({ page, origin, assert, screenshot }) 
   assert.match(await open.innerText(), /OpenHands[^]*Test first[^]*Issue tracker[^]*LiteLLM[^]*local-medium/);
   await open.getByText('Everything it was given').click();
   await open.getByText('From House style').waitFor();
+  await page.locator('.boot-curtain').waitFor({ state: 'detached' });
+  await screenshot('work-agents');
   await open.getByRole('button', { name: 'See what it did' }).click();
   await page.waitForFunction(id => document.getElementById(`work-run-${id}`)?.open === true, first);
   await blocks.first().focus();

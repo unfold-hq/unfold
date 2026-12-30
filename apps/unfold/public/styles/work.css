@@ -2927,6 +2927,16 @@ button.step-box-body {
   font-weight: var(--weight-regular);
 }
 
+@container work-course (min-width: 68rem) {
+  .step-row {
+    flex-wrap: nowrap;
+  }
+
+  .step-box-body {
+    padding-inline: var(--space-3);
+  }
+}
+
 @container work-course (max-width: 38rem) {
   .step-row {
     flex-direction: column;
