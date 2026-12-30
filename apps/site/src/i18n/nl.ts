@@ -773,6 +773,9 @@ export const nl: Dictionary = {
     next: 'Lees hierna',
     wrote: 'Hier schreven we over',
     feed: 'Of volg het blog via RSS',
+    writtenBy:
+      'Een AI-agent schreef dit bericht op basis van onze eigen aantekeningen en metingen. Het stond eerst op',
+    original: 'het blog van Unfold',
     ask: 'Wil je het volgende bericht ook lezen?',
     lead: 'Laat je e-mailadres achter, dan hoor je van ons als er iets nieuws is.',
     submit: 'Houd me op de hoogte',

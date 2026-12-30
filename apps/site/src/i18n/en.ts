@@ -769,6 +769,9 @@ export const en = {
     next: 'Read next',
     wrote: 'We wrote about this',
     feed: 'Or follow the blog with RSS',
+    writtenBy:
+      'An AI agent wrote this post from our own notes and measurements. It first appeared on',
+    original: 'the Unfold blog',
     ask: 'Want to read the next one?',
     lead: 'Leave your email address, and you hear from us when there is something new.',
     submit: 'Keep me posted',
