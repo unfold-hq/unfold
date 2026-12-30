@@ -133,9 +133,9 @@ test('the Copilot hooks are the Claude Code hooks VS Code runs, under the same n
   assert.notDeepEqual(unmappedHooks({ SessionStart: [{ ...hooks.SessionStart[0], command: 'node "${CLAUDE_PLUGIN_ROOT}/scripts/unfold-hook.mjs"' }] }), []);
 });
 
-test('a Copilot session gets the six commands, each naming the Claude Code route for a script it cannot run, an Unfold agent limited to the unfold tools, and the untrusted-data rule', () => {
+test('a Copilot session gets the seven commands, each naming the Claude Code route for a script it cannot run, an Unfold agent limited to the unfold tools, and the untrusted-data rule', () => {
   const claudeCommands = readdirSync(join(plugin, 'commands')).sort();
-  assert.deepEqual(claudeCommands, ['handback.md', 'handoff.md', 'login.md', 'logout.md', 'start.md', 'takeover.md']);
+  assert.deepEqual(claudeCommands, ['handback.md', 'handoff.md', 'login.md', 'logout.md', 'start.md', 'takeover.md', 'work.md']);
   assert.deepEqual(readdirSync(join(copilot, 'commands')).sort(), claudeCommands);
   for (const file of claudeCommands) {
     const text = readFileSync(join(copilot, 'commands', file), 'utf8');

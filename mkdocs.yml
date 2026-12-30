@@ -61,6 +61,7 @@ nav:
       - Open work in your own app: how-to/open-work-in-your-own-app.md
       - Use Unfold in T3 Code: how-to/use-unfold-in-t3-code.md
       - Connect your Claude routine: how-to/connect-your-claude-routine.md
+      - Do a task on your own computer: how-to/do-a-task-on-your-own-computer.md
       - Install the Unfold plugin in other clients: how-to/install-the-unfold-plugin.md
       - Follow hand-offs as tasks in a terminal: how-to/follow-hand-offs-as-tasks-in-a-terminal.md
       - Run agent code in a sandbox runtime: how-to/run-agent-code-in-a-sandbox-runtime.md

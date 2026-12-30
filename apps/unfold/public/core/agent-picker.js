@@ -1,6 +1,7 @@
 import { escape } from './dom.js';
 import { money } from './format.js';
 import { versionsCost } from './agents.js';
+import { ownComputer } from './own-computer-rules.js';
 
 /**
  * @typedef {{ own: string[], choices: { key: string, name: string, keeps: { role: string, name: string }[] }[], most?: number }} OfferedAgents
@@ -28,10 +29,16 @@ function keeps(agents, builders) {
   return [...new Set(kept)].join(' ');
 }
 
+/** What a choice is called in a list a person picks from, where their own computer is theirs. */
+export const choiceName = ({ key, name }) => key === ownComputer ? 'You, on your own computer' : name;
+const oneIsYours = 'One version waits for you: you do it with your own agent and subscription, and Ploeg opens its pull request when you hand it in.';
+const yourTurn = 'The step that changes code waits for you: you do it with your own agent and subscription, and Ploeg opens the pull request when you hand it in.';
+
 function hintOf({ agents, builders, budgetUsd, hint, scope }) {
   const full = several(agents) && builders.length === agents.most && agents.most <= agents.choices.length ? `At most ${agents.most} harnesses can build one task.` : '';
-  if (builders.length > 1) return [versionsCost(builders.length, budgetUsd, money), scope, 'You merge the one you want, and Ploeg closes the others.', keeps(agents, builders), full].filter(Boolean).join(' ');
-  return [keeps(agents, builders) || hint, several(agents) ? 'Tick more than one to compare them: each builds the whole task.' : ''].filter(Boolean).join(' ');
+  if (builders.length > 1) return [builders.includes(ownComputer) ? oneIsYours : '', versionsCost(builders.length, budgetUsd, money, builders.includes(ownComputer) ? 1 : 0), scope, 'You merge the one you want, and Ploeg closes the others.', keeps(agents, builders), full].filter(Boolean).join(' ');
+  const own = builders.includes(ownComputer);
+  return [own ? yourTurn : '', keeps(agents, builders) || (own ? '' : hint), several(agents) ? 'Tick more than one to compare them: each builds the whole task.' : ''].filter(Boolean).join(' ');
 }
 
 /**
@@ -42,7 +49,7 @@ function hintOf({ agents, builders, budgetUsd, hint, scope }) {
 export function agentPicker({ id, agents, chosen, budgetUsd, hint, scope = '' }) {
   if (!agents) return '';
   const builders = offeredBuilders(agents, chosen);
-  const choices = [['', `The Team’s own: ${agents.own.join(' and ')}`], ...agents.choices.map(({ key, name }) => [key, name])];
+  const choices = [['', `The Team’s own: ${agents.own.join(' and ')}`], ...agents.choices.map(choice => [choice.key, choiceName(choice)])];
   const said = `<p class="field-hint" id="${id}-hint">${escape(hintOf({ agents, builders, budgetUsd, hint, scope }))}</p>`;
   if (!several(agents)) return `<label class="field-label" for="${id}">Harness</label><select id="${id}" name="agent" data-agents="${id}" aria-describedby="${id}-hint">${choices.map(([key, name]) => `<option value="${escape(key)}"${builders.includes(key) ? ' selected' : ''}>${escape(name)}</option>`).join('')}</select>${said}`;
   const closed = builders.length >= agents.most;

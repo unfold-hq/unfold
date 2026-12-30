@@ -395,6 +395,7 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Unfold | [0099](../../apps/unfold/docs/adrs/0099-a-work-item-opens-in-the-app-a-person-works-in.md) | A Work Item opens in the app a person works in | 2026-12-30 | unknown | — |
 | Unfold | [0100](../../apps/unfold/docs/adrs/0100-the-steps-of-a-work-item-show-their-agents-and-what-each-was-given.md) | The steps of a Work Item show their agents and what each was given | 2026-12-30 | unknown | — |
 | Unfold | [0101](../../apps/unfold/docs/adrs/0101-a-plugin-puts-unfold-beside-a-persons-own-agents-in-orca.md) | A plugin puts Unfold beside a person's own agents in Orca | 2026-12-30 | unknown | — |
+| Unfold | [0102](../../apps/unfold/docs/adrs/0102-a-person-can-be-the-agent-of-the-step-that-changes-code.md) | A person can be the agent of the step that changes code | 2026-12-30 | unknown | — |
 | Unfold | [0103](../../apps/unfold/docs/adrs/0103-a-reviewer-sees-whether-a-change-fits-and-which-one-goes-in-first.md) | A reviewer sees whether a change fits, and which one goes in first | 2026-12-30 | unknown | — |
 
 ## Other statuses

@@ -3,6 +3,7 @@ import type { Agent, AgentSettings, AgentStore } from './agent-store.ts';
 import type { Trial } from './agent-trials.ts';
 import { agentPattern, type ProjectReach } from './client-projects.ts';
 import { PloegError, type PloegClient, type PloegConnectionRepository, type PloegTeam } from './ploeg.ts';
+import { ownComputer } from './own-computer.ts';
 import { modelPattern, offerPattern, type Brought, type RoleChoice, type RoleOffer } from './ploeg-role-choices.ts';
 import { agentName } from './start-agents.ts';
 import { TaskError } from './task-providers/shared.ts';
@@ -88,13 +89,13 @@ const sameSettings = (one: AgentSettings, other: AgentSettings) => settingNames.
 
 function agentTitle(value: unknown): string { return written(value, 'Name', agentLimits.name).replace(/\s+/g, ' ') || invalid('Give the agent a name.'); }
 
-/** The steps of a Team in the order they happen, or none for a Ploeg that takes no agent on a step (Ploeg ADR-0218). A harness Ploeg calls unqualified is left out, except where the step already works with it. */
+/** The steps of a Team in the order they happen, or none for a Ploeg that takes no agent on a step (Ploeg ADR-0218). A harness Ploeg calls unqualified is left out, except where the step already works with it, and so is a person's own computer, which is no agent. */
 export function agentSteps(team: Pick<PloegTeam, 'id' | 'roles' | 'roleChoices' | 'handOver' | 'rolesByLabel' | 'trials'>): AgentStep[] {
   if (!team.roleChoices) return [];
   return team.roles.flatMap(role => role.round && role.skills !== undefined ? [{
     team: team.id, role: role.id, name: stepName(role.id), round: role.round, writes: role.writes ?? false, maxBudgetUsd: role.maxBudgetUsd ?? null,
     harness: role.agents?.find(agent => agent.standard)?.key ?? '', model: role.model ?? '',
-    harnesses: (role.agents ?? []).filter(agent => agent.standard || agent.qualified).map(({ key }) => ({ key, name: agentName(key) })),
+    harnesses: (role.agents ?? []).filter(({ key, standard, qualified }) => key !== ownComputer && (standard || qualified)).map(({ key }) => ({ key, name: agentName(key) })),
     models: role.models ?? [], skills: role.skills, tools: role.tools ?? null, handOver: team.handOver ?? false, byLabel: team.rolesByLabel ?? false, trials: team.trials ?? false,
   }] : []).sort((a, b) => a.round - b.round);
 }

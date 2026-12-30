@@ -149,6 +149,7 @@ function model() {
     claudeRoutines: work.routines ?? null,
     routineBusy: work.routineBusy,
     routineFire: work.routineFire?.id === work.detailId ? work.routineFire : null,
+    own: work.own?.id === work.detailId ? work.own : null,
   };
 }
 
@@ -512,6 +513,26 @@ async function fireRoutine(control) {
     if (error.status !== 401) work.routineFire = { id, error: error.message || 'Ploeg did not start the Run.', code: error.code || '' };
   }
   work.routineBusy = false;
+  renderWork();
+  if (work.detailId === id) void loadDetail(id, { fresh: true, quiet: true });
+}
+
+const handedIn = result => result.pullRequest ? 'Handed in. Ploeg has the pull request.' : result.outcome === 'stuck' ? 'Handed in as stuck.' : 'Handed in.';
+
+/** One step of the work a person does on their own computer: take it, hand it in or give it to the agent. */
+async function sendOwn(id, path, body, settled) {
+  if (!id || work.own?.busy) return;
+  const task = work.own?.id === id ? work.own.task : null;
+  work.own = { id, busy: true, task }; renderWork();
+  try {
+    const result = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/${path}`, { method: 'POST', body: JSON.stringify(body) });
+    work.own = { id, task: result.work ? { run: result.run, work: result.work } : null };
+    const said = settled(result);
+    announce(said);
+    notify(said);
+  } catch (error) {
+    work.own = { id, task, error: error.status === 401 ? '' : error.message || 'Ploeg did not answer.' };
+  }
   renderWork();
   if (work.detailId === id) void loadDetail(id, { fresh: true, quiet: true });
 }
@@ -2024,6 +2045,9 @@ export default {
     dictate,
     'work-take-control': () => openTakeControl(),
     'work-fire-routine': fireRoutine,
+    'work-own-take': control => sendOwn(control.dataset.id, 'take', {}, result => result.alreadyTaken ? 'This is your task.' : 'Yours. The task and the branch are on this page.'),
+    'work-own-hand-in': control => sendOwn(control.dataset.id, 'hand-in', { runId: control.dataset.run }, handedIn),
+    'work-own-give': control => sendOwn(control.dataset.id, 'give-back', { toAgent: true }, () => 'The agent does this step now.'),
     'work-ask-model': askModelAnyway,
     'work-ask-again': askAgain,
     'work-actions-retry': () => { if (work.detailId) { work.actions = null; renderWork(); void loadActions(work.detailId); } },
