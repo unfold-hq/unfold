@@ -32,7 +32,7 @@ const {
 
 const { nav, articles, meta } = dictionary(locale);
 const canonical = absoluteUrl(routePath(routeKey, locale), SITE_URL);
-const fullTitle = title.startsWith(SITE_NAME) ? title : `${title} | ${SITE_NAME}`;
+const fullTitle = title.includes(SITE_NAME) ? title : `${title} | ${SITE_NAME}`;
 const alternates = errorPage ? [] : alternatesFor(routeKey, SITE_URL);
 const otherOgLocales = LOCALES.filter((candidate) => candidate !== locale).map(
   (candidate) => OG_LOCALES[candidate],
