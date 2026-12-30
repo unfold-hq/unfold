@@ -36,7 +36,7 @@ function labsRow(entry) {
 function labsCard() {
   if (!view.labs) return notReadYet({ error: view.error, title: 'Could not read Labs', retry: 'labs-retry' });
   const empty = emptyState({ icon: 'spark', title: 'Nothing in Labs right now', body: 'When a new feature is ready to try, it appears here first.', compact: true });
-  return card({ id: 'labs', title: 'Labs', subtitle: 'Try features before everyone gets them. Your choice applies to you on every device and wins over the default.', flush: true, body: rows(view.labs.labs.map(labsRow), { emptyHtml: empty }) });
+  return card({ id: 'labs', title: 'To try now', subtitle: 'Try features before everyone gets them. Your choice applies to you on every device and wins over the default.', flush: true, body: rows(view.labs.labs.map(labsRow), { emptyHtml: empty }) });
 }
 
 const choiceOf = override => !override ? 'none' : override.teams?.length ? 'teams' : override.variant;

@@ -14,6 +14,7 @@
 }
 
 .section-heading {
+  flex: 1 1 14rem;
   display: grid;
   gap: var(--space-0-5);
   min-width: 0;
@@ -63,7 +64,8 @@ h4.section-title {
   border-top: 1px solid var(--border-subtle);
 }
 
-.page-body > .section-fold + .section-fold {
+.page-body > .section-fold + .section-fold,
+.stack.gap-xl > .section-fold + .section-fold {
   margin-top: calc(var(--space-8) * -1);
 }
 

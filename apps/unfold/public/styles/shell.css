@@ -944,10 +944,6 @@
     flex: none;
   }
 
-  .page-actions .kbd-group {
-    display: none;
-  }
-
   .app-breadcrumbs li:not(:last-child) {
     display: none;
   }
