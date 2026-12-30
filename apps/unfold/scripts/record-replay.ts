@@ -43,7 +43,7 @@ const { replayKey, notePlaceholder, findRoute, recordedRoutes, timelineRoutes, r
   recordedRoutes: Route[]; timelineRoutes: Route[]; refusedRoutes: Route[];
 };
 const { runStates, runOutcomes } = await import(new URL('../public/core/states.js', import.meta.url).href) as { runStates: Record<string, unknown>; runOutcomes: Record<string, unknown> };
-const { ploegWindows } = await import(new URL('../public/ploeg-activity.js', import.meta.url).href) as { ploegWindows: [string, string][] };
+const { ploegWindows } = await import(new URL('../public/core/insights.js', import.meta.url).href) as { ploegWindows: [string, string][] };
 assert.equal(ploegDemoAnchor, replayAnchor, 'the illustrative Ploeg records must be anchored on the recording clock');
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));

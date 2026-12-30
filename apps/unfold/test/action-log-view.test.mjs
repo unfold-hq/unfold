@@ -3,8 +3,10 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { describeAction, isAction } from '../src/action-records.ts';
 import { actionPhrase } from '../public/controls/action-phrases.js';
-import { actionsCsv, actionsJson, actionsPageMarkup, activitySwitch, confirmationText, engineRows, newestFirst, outcomeText, recordRow, targetLink, visibilityHint, workActionRows } from '../public/action-log.js';
+import { actionsCsv, actionsJson, confirmationText, engineRows, exportButtons, newestFirst, outcomeText, recordRow, targetLink, visibilityHint, workActionRows } from '../public/action-log.js';
 import { actionsPart } from '../public/screens/work/actions.js';
+import { actionsPage } from '../public/screens/activity/actions.js';
+import { activityTabs } from '../public/screens/activity/page.js';
 import { actionsQuery, everyAction } from '../public/views/actions.js';
 
 const text = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -97,32 +99,33 @@ test('the Work Item page has a loading, an empty and an error state', () => {
   assert.match(failed, /data-action="work-actions-retry"/);
 });
 
-test('the Activity page offers administrators a person picker and everyone outcome and channel filters, and links each row', () => {
+test('Who did what offers administrators a person picker and everyone outcome and channel filters, and links each row', () => {
   const page = { person: 'u-ryan', outcome: '', channel: '', records, nextBefore: 10, error: '', loadingOlder: false, facets: { people: [{ userId: 'u-ryan', userName: 'ryan', count: 2 }, { userId: 'u-sam', userName: 'sam', count: 1 }], channels: [{ channel: 'browser', count: 2 }] } };
-  const admin = actionsPageMarkup(page, { admin: true, userId: 'u-ryan', now });
-  assert.match(admin, /<select id="actions-person"><option value="all">Everyone<\/option><option value="u-ryan" selected>ryan \(you\)<\/option><option value="u-sam">sam<\/option><\/select>/);
-  assert.match(admin, /<select id="actions-outcome">/);
+  const admin = actionsPage(page, { admin: true, userId: 'u-ryan' });
+  assert.match(admin, /<select id="actions-person"[^>]*><option value="all">Everyone<\/option><option value="u-ryan" selected>ryan \(you\)<\/option><option value="u-sam">sam<\/option><\/select>/);
+  assert.match(admin, /<select id="actions-outcome"/);
   assert.match(admin, /<option value="browser">browser<\/option>/);
   assert.match(admin, /href="#work\/106">Work Item #106<\/a>/);
   assert.match(admin, /href="#session\/3b1f2c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d">/);
   assert.match(admin, /data-action="actions-older"/);
-  assert.match(admin, /href="#activity\/actions" aria-current="true"/);
-  const own = actionsPageMarkup(page, { admin: false, userId: 'u-sam', now });
+  assert.match(admin, /href="#activity\/actions" aria-current="page"/);
+  assert.match(activityTabs('events'), /href="#activity" aria-current="page"/);
+  assert.match(text(admin), /Approved Work Item #106 ryan \(you\) through unfold-mcp on ryan-pc-mint \(Claude Code 2\.1\.296\) Confirmed · c-7/, 'what went well has no mark');
+  assert.match(text(admin), /Stopped Refused · 409 Work Item #106 sam through browser Browser button/);
+  const own = actionsPage(page, { admin: false, userId: 'u-sam' });
   assert.doesNotMatch(own, /actions-person/);
   assert.match(text(own), /You see only your own actions here/);
-  assert.match(activitySwitch('events'), /href="#activity" aria-current="true"/);
 });
 
-test('the Activity page has a loading, an empty, a filtered-empty, an error and a demo state', () => {
-  const base = { person: 'u-sam', outcome: '', channel: '', nextBefore: null, loadingOlder: false, facets: null };
-  assert.match(actionsPageMarkup({ ...base, records: null, error: '' }, { admin: false, userId: 'u-sam' }), /aria-busy="true"/);
-  assert.match(text(actionsPageMarkup({ ...base, records: [], error: '' }, { admin: false, userId: 'u-sam' })), /No actions in this period/);
-  assert.match(actionsPageMarkup({ ...base, records: [], error: '' }, { admin: false, userId: 'u-sam' }), /data-action="actions-range-zoom-out"/);
-  assert.match(text(actionsPageMarkup({ ...base, outcome: 'failed', records: [], error: '' }, { admin: false, userId: 'u-sam' })), /No actions match these filters/);
-  const failed = actionsPageMarkup({ ...base, records: null, error: 'Unfold did not answer.' }, { admin: false, userId: 'u-sam' });
-  assert.match(failed, /role="alert">Unfold did not answer\./);
-  assert.match(failed, /data-action="actions-retry"/);
-  assert.match(text(actionsPageMarkup({ ...base, records: [], error: '' }, { admin: false, userId: 'u-sam', demo: true })), /nothing invented/);
+test('Who did what has a loading, an empty, a filtered-empty and an error state, and keeps its list when older actions fail', () => {
+  const draw = view => actionsPage({ person: 'u-sam', outcome: '', channel: '', records: [], error: '', nextBefore: null, loadingOlder: false, facets: null, ...view }, { admin: false, userId: 'u-sam' });
+  assert.match(draw({ records: null }), /aria-busy="true"/);
+  assert.match(text(draw({})), /No actions in this period/);
+  assert.match(draw({}), /data-action="actions-range-zoom-out"/);
+  assert.match(text(draw({ outcome: 'failed' })), /No actions match these filters/);
+  const failed = draw({ records: null, error: 'Unfold did not answer.' });
+  assert.match(failed, /role="alert"[\s\S]*Could not load who did what[\s\S]*Unfold did not answer\.[\s\S]*data-action="actions-retry"/);
+  assert.match(text(draw({ records, error: 'Unfold did not answer.' })), /Approved .*Could not load older actions Unfold did not answer\./);
 });
 
 test('the Activity page asks the API for the chosen person, outcome and channel, and a person only for themselves', () => {
@@ -143,14 +146,14 @@ test('a download reads every page of the period, makes no file when a page fails
 });
 
 test('the download buttons say they hold the whole period and wait while the actions are collected', () => {
-  const page = { person: 'u-sam', outcome: '', channel: '', records, nextBefore: 10, error: '', loadingOlder: false, facets: null, rangeControl: '<div id="actions-range"></div>' };
-  const idle = actionsPageMarkup(page, { admin: false, userId: 'u-sam', now });
-  assert.match(idle, /id="actions-range"/);
+  const buttons = more => exportButtons({ action: 'actions-export', what: 'every action in this period', ...more });
+  const idle = buttons();
   assert.match(idle, /aria-label="Download every action in this period as CSV"/);
-  assert.doesNotMatch(idle, /aria-label="Download every action in this period as (?:CSV|JSON)"[^>]*disabled/);
-  const busy = actionsPageMarkup({ ...page, collecting: 'csv' }, { admin: false, userId: 'u-sam', now });
+  assert.doesNotMatch(idle, / disabled/);
+  const busy = buttons({ collecting: 'csv' });
   assert.match(busy, /data-format="csv"[^>]*disabled[^>]*aria-busy="true"/);
   assert.match(busy, /data-format="json"[^>]*disabled/);
+  assert.equal(buttons({ shown: false }), '');
 });
 
 test('CSV and JSON exports hold every listed row with its inputs as JSON, still redacted, and defuse spreadsheet formulas', () => {
@@ -198,7 +201,7 @@ test('an action says whose account was turned off, and what else was changed by 
   assert.deepEqual(targetLink({ kind: 'project', id: 'cp-0123456789ab', name: 'Webshop' }), { href: '#projects/cp-0123456789ab', label: 'Project Webshop' });
   assert.deepEqual(targetLink({ kind: 'repository', id: 'shop' }), { href: '', label: 'Repository shop' });
   const page = { person: 'all', outcome: '', channel: '', nextBefore: null, error: '', loadingOlder: false, facets: null, records: [{ ...records[0], action: 'DELETE /api/onboarding/gitlab/targets/:id', target: { kind: 'repository', id: 'shop' } }] };
-  const markup = actionsPageMarkup(page, { admin: true, userId: 'u-ryan', now });
-  assert.match(markup, /<span class="action-log-target">Repository shop<\/span>/);
-  assert.match(text(markup), /Removed a repository/);
+  const markup = actionsPage(page, { admin: true, userId: 'u-ryan' });
+  assert.match(text(markup), /Removed a repository Repository shop /);
+  assert.doesNotMatch(markup, />Repository shop<\/a>/);
 });

@@ -1,5 +1,7 @@
-import { handBackDialogMarkup, mayTakeOn, takeOnLists, takeOnMarkup } from '../take-on.js';
-import { approveDialogMarkup } from '../ploeg-activity.js';
+import { mayTakeOn, takeOnLists } from '../core/take-on.js';
+import { approveDialog } from '../screens/proposed/dialogs.js';
+import { handBackDialog } from '../screens/take-on/hand-back.js';
+import { takeOnPage } from '../screens/take-on/page.js';
 import { cancelDialogMarkup } from '../screens/work/dialogs.js';
 import { cancelSummary } from '../screens/work/standing.js';
 import { handBackOffer } from '../core/take-over.js';
@@ -9,8 +11,7 @@ import { $, renderHtml, notify, announce } from '../core/dom.js';
 import { live } from '../core/live.js';
 import { applyNowCounts, refreshCounts } from '../core/counts.js';
 import { shell } from '../shell.js';
-import { enterPloegView, liveRefresh, onPloegReload, openPloegDialog, ploegFailure, ploegHelpers, ploegVisible, refreshButton, settle, track } from './ploeg-common.js';
-import { fieldError } from './dialogs.js';
+import { enterPloegView, liveRefresh, onPloegReload, openPloegDialog, ploegFailure, ploegVisible, refreshButton, settle, track } from './ploeg-common.js';
 
 const view = { data: null, error: null, loading: false, request: 0, busy: '' };
 onForget(() => Object.assign(view, { data: null, error: null, loading: false, request: view.request + 1, busy: '' }));
@@ -20,7 +21,7 @@ const demo = () => Boolean(view.data?.demo || state.bootstrap?.mode === 'demo');
 
 function renderTakeOn() {
   const actions = refreshButton({ busy: view.loading, shown: Boolean(view.data) || !view.error });
-  renderHtml(shell(takeOnMarkup(view, user()), { title: 'Take on', subtitle: 'Proposed, taken-over and running work you can approve, hand back or stop.', actions }));
+  renderHtml(shell(takeOnPage(view, user()), { title: 'Take on', subtitle: 'Work you can approve, hand back or stop.', actions }));
 }
 
 const signature = () => JSON.stringify([view.data?.waiting, view.data?.active, view.data?.errors, view.error]);
@@ -56,7 +57,7 @@ async function poll() {
 const find = (kind, id) => takeOnLists(view.data)[kind].find(item => String(item.id) === id);
 
 function focusRow(id) {
-  const target = document.getElementById(`take-on-${id}-title`)?.querySelector('a') ?? document.getElementById('page-title');
+  const target = document.getElementById(`take-on-${id}-title`) ?? document.getElementById(`proposal-${id}-title`) ?? document.getElementById('page-title');
   target?.focus({ preventScroll: false });
 }
 
@@ -80,7 +81,7 @@ async function approve(entry) {
 function confirmApprove(button) {
   const entry = find('approve', button.dataset.id);
   if (!entry || view.busy || !mayTakeOn(user())) return;
-  const dialog = openPloegDialog(approveDialogMarkup(entry, demo(), ploegHelpers()));
+  const dialog = openPloegDialog(approveDialog(entry, demo()));
   dialog.addEventListener('close', () => {
     if (dialog.returnValue === 'confirm') void track('take-on', approve(entry));
     else document.getElementById(button.id)?.focus();
@@ -99,14 +100,13 @@ async function openHandBack(button) {
   if (!entry || view.busy || !mayTakeOn(user())) return;
   const detail = await readDetail(button);
   if (!detail || !ploegVisible('take-on') || $('#confirm-dialog')?.open) return;
-  const dialog = openPloegDialog(handBackDialogMarkup(detail, handBackOffer(detail, user()) ?? { enabled: false, reason: 'Ploeg no longer reports this Work Item as taken over. Refresh to see where it stands.' }));
+  const dialog = openPloegDialog(handBackDialog(detail, handBackOffer(detail, user()) ?? { enabled: false, reason: 'Ploeg no longer reports this Work Item as taken over. Refresh to see where it stands.' }));
   dialog.addEventListener('close', () => { if (!view.busy) document.getElementById(button.id)?.focus(); }, { once: true });
 }
 
 async function submitHandBack(data, form) {
   const id = form.dataset.id;
   const note = String(data.note ?? '').trim();
-  if (note.length > 4096) { fieldError(form, 'take-on-hand-back-note', 'A note is at most 4096 characters.'); return; }
   if (!id || view.busy) return;
   view.busy = id;
   form.closest('dialog')?.close();

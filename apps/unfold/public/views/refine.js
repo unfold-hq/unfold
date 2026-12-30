@@ -466,7 +466,6 @@ function foldEpics() {
 function unfoldRow({ dataset: { id } }) {
   view.open[view.open.has(id) ? 'delete' : 'add'](id);
   renderDetail();
-  $(`#${id} .row-expand`)?.focus({ preventScroll: true });
 }
 function changeAnswer({ dataset: { id } }) { view.open.add(`change-${id}`); renderDetail(); $(`#own-${id}`)?.focus(); }
 

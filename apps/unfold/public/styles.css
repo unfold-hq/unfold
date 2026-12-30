@@ -77,14 +77,9 @@
 @import url('components/text-change.css') layer(components);
 @import url('components/wait-note.css') layer(components);
 @import url('styles/shell.css') layer(shell);
-@import url('styles/feeds.css') layer(views);
-@import url('styles/proposed.css') layer(views);
-@import url('styles/take-on.css') layer(views);
 @import url('styles/report.css') layer(views);
 @import url('styles/report-desk.css') layer(views);
-@import url('styles/runs.css') layer(views);
 @import url('styles/activity.css') layer(views);
-@import url('styles/insights.css') layer(views);
 @import url('styles/sessions.css') layer(views);
 @import url('styles/session.css') layer(views);
 @import url('styles/settings.css') layer(views);

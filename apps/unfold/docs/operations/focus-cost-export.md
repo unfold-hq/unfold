@@ -3,7 +3,7 @@ type: how-to
 audience: [owner, operator, integrator]
 owner: unfold
 last_verified: 2026-12-25
-verified_by: "Written with the implementation on branch feat/focus-cost-export, Parquet added on feat/focus-parquet-export: src/focus-export.ts, the /api/ploeg/cost-export route in src/http.ts and the Insights button in public/ploeg-activity.js. test/focus-export.test.ts checks every exported file against the FOCUS 1.4 Cost and Usage column table and rules, read on 2026-10-30 from tag v1.4 (commit f1eeb30, 2026-06-05) of github.com/FinOps-Open-Cost-and-Usage-Spec/FOCUS_Spec and from focus.finops.org/docs/specification/v1-4/. The Parquet tests read every written file back with hyparquet and compare it with the CSV; a written file was also read with pyarrow and DuckDB by hand on 2026-10-30. Not loaded into a FinOps tool, and not run through the FinOps Foundation's focus-validator. The billing system section was written with src/cost-export-readers.ts on 2026-11-17 and checked by test/cost-export-readers.test.ts against a fake API server; no real TokenReview was made."
+verified_by: "Written with the implementation on branch feat/focus-cost-export, Parquet added on feat/focus-parquet-export: src/focus-export.ts, the /api/ploeg/cost-export route in src/http.ts and the downloads on Insights in public/screens/insights/deliveries.js. test/focus-export.test.ts checks every exported file against the FOCUS 1.4 Cost and Usage column table and rules, read on 2026-10-30 from tag v1.4 (commit f1eeb30, 2026-06-05) of github.com/FinOps-Open-Cost-and-Usage-Spec/FOCUS_Spec and from focus.finops.org/docs/specification/v1-4/. The Parquet tests read every written file back with hyparquet and compare it with the CSV; a written file was also read with pyarrow and DuckDB by hand on 2026-10-30. Not loaded into a FinOps tool, and not run through the FinOps Foundation's focus-validator. The billing system section was written with src/cost-export-readers.ts on 2026-11-17 and checked by test/cost-export-readers.test.ts against a fake API server; no real TokenReview was made."
 ---
 
 # Export AI cost per Client (FinOps FOCUS)
@@ -18,7 +18,7 @@ Operators and administrators, and the billing systems configured as cost export 
 
 ## Download it from Insights
 
-Open **Insights**. The **Deliveries** section has **Cost per month (FOCUS)** with two downloads next to **Download CSV**: **CSV** for a spreadsheet and **Parquet** for a data tool such as DuckDB or BigQuery. Choose the calendar month (UTC) in the list before them: this month so far, or one of the twelve before it. Both files hold that month's settled cost per Run, in US$. When the file is saved, the page says what it adds up to and which Runs it leaves out. For another period, one Client, another currency or JSON Lines, use the API.
+Open **Insights**. **Cost of a month, for the books**, below **Deliveries**, has two downloads: **CSV** for a spreadsheet and **Parquet** for a data tool such as DuckDB or BigQuery. Choose the calendar month (UTC) in the list before them: this month so far, or one of the twelve before it. Both files hold that month's settled cost per Run, in US$. When the file is saved, the page says what it adds up to and which Runs it leaves out. For another period, one Client, another currency or JSON Lines, use the API.
 
 ## Fetch it from the API
 

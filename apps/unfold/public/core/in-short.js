@@ -2,15 +2,17 @@ import { compactDuration, count, listed, money, plural } from './format.js';
 
 const link = (href, text) => `<a href="${href}">${text}</a>`;
 
-function mergedSentence(economics, windowName) {
-  if (!economics.merged) return `Nothing ${economics.ownWork?.merged ? 'agents made ' : ''}was merged in the last ${windowName}.`;
+function mergedHead(economics, windowName) {
+  if (!economics.merged) return `Nothing ${economics.ownWork?.merged ? 'agents made ' : ''}was merged in the last ${windowName}`;
   const open = economics.unsettled.runs + economics.unknown.runs > 0;
-  return `<strong>${plural(economics.merged, 'piece of work was', 'pieces of work were')} merged</strong> in the last ${windowName}, for ${open ? 'at least ' : ''}<strong>${money(economics.settledUsd)}</strong> in model use, failed attempts included.${undoneSentence(economics)}`;
+  return `${plural(economics.merged, 'piece of work was', 'pieces of work were')} merged in the last ${windowName}, for ${open ? 'at least ' : ''}${money(economics.settledUsd)}`;
 }
+
+const costSentence = ({ merged }) => merged ? 'That is what the models cost, failed attempts included.' : '';
 
 function undoneSentence({ merged, undone }) {
   if (!undone) return '';
-  return ` <strong>${merged === 1 ? 'It' : `${count(undone)} of them`}</strong> ${undone === 1 ? 'was' : 'were'} undone later.`;
+  return `<strong>${merged === 1 ? 'It' : `${count(undone)} of them`}</strong> ${undone === 1 ? 'was' : 'were'} undone later.`;
 }
 
 function ownWorkSentence({ merged, working }) {
@@ -25,12 +27,6 @@ function paceSentence({ workItems, agentSeconds, personSeconds }) {
   return `${typical} <strong>${compactDuration(agentSeconds)}</strong> on ${workItems === 1 ? 'it' : 'one'}. ${waited}`;
 }
 
-function workingSentence({ leased, queued }) {
-  const turns = queued ? link('#work?lane=queued', `${plural(queued, 'waits its', 'wait their')} turn`) : '';
-  if (!leased) return turns ? `${turns}.` : '';
-  return `${link('#work?lane=leased', `Agents are working on ${plural(leased, 'piece')} of work`)} now${turns ? ` and ${turns}` : ''}.`;
-}
-
 function waitingSentence({ awaitingReview, needsHuman, stale }, ownWorking) {
   const undecided = Math.max(0, needsHuman - ownWorking);
   const waits = [
@@ -42,12 +38,17 @@ function waitingSentence({ awaitingReview, needsHuman, stale }, ownWorking) {
 }
 
 /**
- * Insights in a few sentences, for someone who pays for the work or plans it and reads no Runs: what was merged and
- * what it cost, how long agents worked on it against how long it waited for a person, what people did themselves, what agents work on and what waits now. `economics`
- * is null while it is read or when it could not be, and then only what happens now is said. It ends with the way to get the
- * past week as a notice, because whoever pays seldom opens this page.
+ * Insights in a few sentences, for someone who pays for the work or plans it and reads no Runs. `head` is what was
+ * merged and what it cost, as text. `lines` are sentences as HTML: how long agents worked on it against how long it
+ * waited for a person, what people did themselves and what waits for a person now. `economics` is null while
+ * it is read or when it could not be; then there is no `head`, and only what happens now is said.
+ * @returns {{ head: string, lines: string[] }}
  */
 export function inShort({ economics, workItems, windowName }) {
-  const measured = economics ? [mergedSentence(economics, windowName), economics.pace ? paceSentence(economics.pace) : '', economics.ownWork ? ownWorkSentence(economics.ownWork) : '', economics.truncated ? `Unfold read ${count(economics.scanned)} Work Items and stopped there, so there may be more.` : ''] : [];
-  return `<div class="card insights-short">${[...measured, workingSentence(workItems), waitingSentence(workItems, economics?.ownWork?.working ?? 0)].filter(Boolean).map(sentence => `<p>${sentence}</p>`).join('')}<p class="meta insights-short-week">${link('#settings/notifications', 'Get this every Monday morning')}</p></div>`;
+  const measured = economics ? [
+    [costSentence(economics), undoneSentence(economics), economics.pace ? paceSentence(economics.pace) : ''].filter(Boolean).join(' '),
+    economics.ownWork ? ownWorkSentence(economics.ownWork) : '',
+    economics.truncated ? `Unfold read ${count(economics.scanned)} Work Items and stopped there, so there may be more.` : '',
+  ] : [];
+  return { head: economics ? mergedHead(economics, windowName) : '', lines: [...measured, waitingSentence(workItems, economics?.ownWork?.working ?? 0)].filter(Boolean) };
 }

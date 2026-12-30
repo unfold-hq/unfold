@@ -229,50 +229,10 @@ export function actionsJson(rows, { scope = '', exportedAt = new Date().toISOStr
  */
 export function exportButtons({ action, shown = true, what = 'what is listed', collecting = '' } = {}) {
   if (!shown) return '';
-  return `<div class="action-log-export" role="group" aria-label="${escape(`Download ${what}`)}">${['csv', 'json'].map(format => ui.button({ label: format.toUpperCase(), icon: 'download', variant: 'secondary', size: 'sm', action, data: { format }, busy: collecting === format, disabled: Boolean(collecting), ariaLabel: `Download ${what} as ${format.toUpperCase()}` })).join('')}</div>`;
+  return `<div class="toolbar-group" role="group" aria-label="${escape(`Download ${what}`)}">${['csv', 'json'].map(format => ui.button({ label: format.toUpperCase(), icon: 'download', variant: 'secondary', size: 'sm', action, data: { format }, busy: collecting === format, disabled: Boolean(collecting), ariaLabel: `Download ${what} as ${format.toUpperCase()}` })).join('')}</div>`;
 }
 
 /** The rows of one Work Item, newest first: Unfold's records and the Ploeg events that name their person. */
 export function workActionRows(records, detail) {
   return newestFirst(withoutEchoes((records || []).map(recordRow), engineRows(detail.events, detail.item.id)));
-}
-
-/** The two Activity pages as one switch: Ploeg's events and who did what. */
-export function activitySwitch(current) {
-  return `<nav class="action-log-switch" aria-label="Activity">${ui.segmented({ label: 'Activity', items: [{ id: 'events', label: 'Ploeg events', href: '#activity', selected: current === 'events' }, { id: 'actions', label: 'Who did what', href: '#activity/actions', selected: current === 'actions' }] })}</nav>`;
-}
-
-/**
- * The per-person Activity page: a toolbar (person for administrators, outcome, channel, period, downloads), the
- * visibility hint, and the rows with their Work Item or session. `page` is the page state of `views/actions.js`, with
- * the time picker's markup as `rangeControl`.
- */
-export function actionsPageMarkup(page, { admin, userId, demo, now = Date.now() }) {
-  const field = (fieldId, label, options) => `<div class="field inline feeds-field"><label class="field-label" for="${fieldId}">${label}</label><select id="${fieldId}">${options}</select></div>`;
-  const option = (value, label, selected) => `<option value="${escape(value)}"${selected ? ' selected' : ''}>${escape(label)}</option>`;
-  const people = admin ? field('actions-person', 'Person', `${option('all', 'Everyone', page.person === 'all')}${uniquePeople(page.facets?.people, userId, page.person).map(person => option(person.userId, person.userId === userId ? (person.userName ? `${person.userName} (you)` : 'You') : person.userName, page.person === person.userId)).join('')}`) : '';
-  const outcome = field('actions-outcome', 'Outcome', `${option('', 'Any outcome', !page.outcome)}${Object.entries(outcomes).map(([value, meta]) => option(value, meta.label, page.outcome === value)).join('')}`);
-  const channels = [...new Set([...(page.facets?.channels || []).map(entry => entry.channel), ...(page.channel ? [page.channel] : [])])];
-  const channel = field('actions-channel', 'Channel', `${option('', 'Any channel', !page.channel)}${channels.map(value => option(value, value, page.channel === value)).join('')}`);
-  const rows = (page.records || []).map(recordRow);
-  const toolbar = `<div class="toolbar feeds-toolbar">${people}${outcome}${channel}${page.rangeControl ?? ''}${exportButtons({ action: 'actions-export', shown: rows.length > 0, what: 'every action in this period', collecting: page.collecting })}</div>`;
-  const hint = `<p class="meta action-log-hint">${escape(visibilityHint({ admin }))}</p>`;
-  const note = demo ? ui.demoNote('Demo workbench · only what was done here, nothing invented, no model calls, no spend') : '';
-  let body;
-  if (page.records === null && page.error) body = `<div class="card">${ui.emptyState({ icon: 'x-circle', tone: 'danger', title: 'Could not load who did what', body: `<p role="alert">${escape(page.error)}</p>`, actions: ui.button({ label: 'Try again', action: 'actions-retry' }) })}</div>`;
-  else if (page.records === null) body = `<div class="card" aria-busy="true">${ui.skeleton({ rows: 4, variant: 'table' })}</div>`;
-  else if (!rows.length) body = `<div class="card">${ui.emptyState({ icon: 'user', title: page.outcome || page.channel ? 'No actions match these filters' : admin && page.person === 'all' ? 'Nobody acted in this period' : 'No actions in this period', body: `<p>${escape(page.outcome || page.channel ? 'Choose Any outcome and Any channel, or a longer period.' : 'Approving, rejecting, stopping, asking, handing a task to a Team or steering a session, in the browser or through an editor or MCP client, shows up here.')}</p>`, actions: ui.button({ label: 'Zoom out', icon: 'zoom-out', size: 'sm', action: 'actions-range-zoom-out' }) })}</div>`;
-  else {
-    const failed = page.error ? `<p class="meta" role="alert">${icon('alert')} ${escape(page.error)}</p>` : '';
-    const older = page.nextBefore ? ui.button({ label: page.loadingOlder ? 'Loading…' : 'Load older', action: 'actions-older', busy: page.loadingOlder, disabled: page.loadingOlder }) : `<p class="meta">${escape('No older actions in this period.')}</p>`;
-    body = `<div class="card flush">${actionTable(rows, { caption: 'Who did what', now, userId, withTarget: true })}</div>${failed}<div class="action-log-more">${older}</div>`;
-  }
-  return `${activitySwitch('actions')}${note}${toolbar}${hint}<div id="actions-list" tabindex="-1">${body}</div>`;
-}
-
-function uniquePeople(people = [], userId, chosen) {
-  const list = [...people];
-  if (userId && !list.some(person => person.userId === userId)) list.unshift({ userId, userName: '', count: 0 });
-  if (chosen && chosen !== 'all' && !list.some(person => person.userId === chosen)) list.push({ userId: chosen, userName: chosen, count: 0 });
-  return list;
 }
