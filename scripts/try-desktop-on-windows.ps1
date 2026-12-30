@@ -54,8 +54,9 @@ if ($With -eq 'scoop') {
   & $setup -RunAsAdmin
   $scoop = Join-Path $env:USERPROFILE 'scoop'
   $env:PATH = "$scoop\shims;$env:PATH"
-  git -C (Split-Path $PSScriptRoot) checkout -q -B development
-  scoop bucket add unfold (Split-Path $PSScriptRoot)
+  $repository = Split-Path $PSScriptRoot
+  git -C $repository checkout -q -B development
+  scoop bucket add unfold "file:///$($repository.Replace('\', '/'))"
   scoop install unfold-desktop
   $app = "$scoop\apps\unfold-desktop\current\Unfold.exe"
   Assert (Test-Path $app) 'Scoop puts the app in its own folder'

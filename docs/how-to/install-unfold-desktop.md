@@ -3,7 +3,7 @@ type: how-to
 audience: [developer, owner]
 owner: unfold
 last_verified: 2026-12-30
-verified_by: "PENDING"
+verified_by: "installed, started and removed by on_desktop_installers.yml on Windows, Ubuntu and Fedora; the Mac through Homebrew"
 ---
 
 # Install Unfold Desktop
