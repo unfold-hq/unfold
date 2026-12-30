@@ -1,3 +1,4 @@
+import './storage-support.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { projectTalk, talkButtons, talkTabs, talkTurns } from '../public/screens/projects/talk.js';

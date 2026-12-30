@@ -1,3 +1,4 @@
+import './storage-support.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { projectBody, projectFacts, projectFileError, projectProblems, projectValues, targetFacts } from '../public/core/projects.js';
