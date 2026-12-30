@@ -62,7 +62,8 @@ The site says little, and what it says about Unfold is generated from Unfold or 
 
 | Part                                           | Component                | Comes from                                                                                                                                                    |
 | ---------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The question on the home page and its answer   | `LimitQuestion.astro`    | `src/data/limit-question.ts` holds the choices and counts; the words are in the dictionaries                                                                  |
+| The question on the home page and its answer   | `LimitQuestion.astro`    | `src/data/limit-question.ts` holds the work and which line belongs to it; the words are in the dictionaries                                                   |
+| How a task comes back, on the home page        | `ComesBack.astro`        | The first task in `src/data/task-examples.ts`; the words are under `home.story`                                                                               |
 | The page of each feature                       | `FeaturePage.astro`      | `src/data/features.ts` names the pages, their order and their proof; the words are under `features.pages`                                                     |
 | The drawing at the top of a feature page       | `src/components/scenes/` | Made in HTML and CSS, one moment per page, under `scenes` in the dictionaries. The reader does one thing with it                                              |
 | The picture of Unfold on a feature page        | `Still.astro`            | `scripts/stills.ts` takes it in Unfold's demo and writes `src/data/stills.json`                                                                               |
@@ -79,9 +80,13 @@ A checkout without release tags still builds, and then the site names no version
 
 ### The question on the home page
 
-The home page asks one thing: what did your limit go to this week? Somebody taps the work that fits. `src/lib/limit-client.ts` counts it, shows how much of it can go to agents, and redraws two bars: the limit now, and the limit with only the thinking left in it. A bar has one block for each tap and no other scale, because how much work saves nobody can know beforehand, and the page says so. The taps stay in the browser until somebody leaves an address; then they go along, and the form says which.
+The home page shows the reader's limit as a pile and asks what they could have given away. Each sheet of routine work in `LimitQuestion.astro` is a checkbox. A checked one leaves the pile, and the thinking takes its room.
 
-Without scripting the choices are hidden and the bars show every example.
+CSS does all of it. `.stage:has(… :checked)` sets `--g1` to `--g5`, one registered number for each sheet, from 0 (in the pile) to 1 (given away). The place, the fold and the size of everything on the stage are calculated from those five numbers, so one transition moves it all, a tap halfway turns it around, and it works without scripting. `--filled` does the same for the pile that fills when the page opens. Positions use `translate`, which does not count as a layout shift.
+
+`src/data/limit-question.ts` names the work in the order of the pile. Its test fails when a sheet has no rule in the component, because the rules are written out by number. `src/lib/limit-client.ts` changes the line above the pile and puts what was given away in the sign-up form. The taps stay in the browser until somebody leaves an address; then they go along, and the form says which.
+
+`ComesBack.astro` tells the first task of `src/data/task-examples.ts` in six steps. Who does each step comes from that file, which is checked against the demo's own records. The sheet unfolds with `animation-timeline: view()`. Write such an animation in separate properties: the build folds the `animation` shorthand and the timeline into one value that Chromium does not read, and the movement is gone without an error.
 
 ### A page for each feature
 
