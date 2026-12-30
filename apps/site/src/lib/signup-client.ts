@@ -3,6 +3,17 @@ interface SignupAnswer {
   error?: string;
 }
 
+/** The code of what is wrong with a typed address, or nothing when it can be sent. */
+export const addressError = ({
+  valid,
+  valueMissing,
+}: Pick<ValidityState, 'valid' | 'valueMissing'>): '' | 'missing_email' | 'invalid_email' => {
+  if (valid) return '';
+  return valueMissing ? 'missing_email' : 'invalid_email';
+};
+
+const concernsAddress = (code: string): boolean => code.endsWith('_email');
+
 async function send(form: HTMLFormElement, extra: Record<string, string> = {}): Promise<string> {
   const body = new URLSearchParams();
   for (const [name, value] of new FormData(form))
@@ -18,12 +29,13 @@ async function send(form: HTMLFormElement, extra: Record<string, string> = {}): 
   return response.ok && answer.ok ? '' : (answer.error ?? 'unavailable');
 }
 
-/** Submits sign-up forms with fetch, confirms inline and then asks one question unless the page already asked it; the plain POST keeps working without it. */
+/** Submits sign-up forms with fetch, says under the field what is wrong with an address, confirms inline and then asks one question unless the page already asked it; the plain POST keeps working without it. */
 export function enhanceSignupForms(): void {
   for (const form of document.querySelectorAll<HTMLFormElement>('form[data-signup]')) {
     const panel = form.parentElement;
     const done = panel?.querySelector<HTMLElement>('[data-signup-done]');
     const error = form.querySelector<HTMLElement>('[data-signup-error]');
+    const email = form.querySelector<HTMLInputElement>('input[name="email"]');
     const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
     const label = form.querySelector<HTMLElement>('[data-signup-label]');
     const interests = panel?.querySelectorAll<HTMLButtonElement>('[data-interest]') ?? [];
@@ -37,21 +49,35 @@ export function enhanceSignupForms(): void {
       form.dataset['errorUnavailable'] ??
       '';
 
+    const report = (code: string) => {
+      if (error) {
+        error.textContent = code ? words(code) : '';
+        error.hidden = !code;
+      }
+      email?.removeAttribute('aria-invalid');
+      if (!concernsAddress(code)) return;
+      email?.setAttribute('aria-invalid', 'true');
+      email?.focus();
+    };
+
+    form.noValidate = true;
+    email?.addEventListener('input', () => {
+      if (email.hasAttribute('aria-invalid') && email.validity.valid) report('');
+    });
+
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       if (submit?.getAttribute('aria-busy') === 'true') return;
-      if (error) error.hidden = true;
+      const mistake = email ? addressError(email.validity) : '';
+      report(mistake);
+      if (mistake) return;
       submit?.setAttribute('aria-busy', 'true');
       if (label) label.textContent = form.dataset['sending'] ?? idle;
       void send(form).then((code) => {
         submit?.removeAttribute('aria-busy');
         if (label) label.textContent = idle;
-        if (code) {
-          if (!error) return;
-          error.textContent = words(code);
-          error.hidden = false;
-          return;
-        }
+        report(code);
+        if (code) return;
         form.hidden = true;
         if (!done) return;
         if (poll) poll.hidden = interest?.value !== '';
