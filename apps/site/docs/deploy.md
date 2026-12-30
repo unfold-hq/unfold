@@ -4,9 +4,9 @@ The site is a static build served by a Cloudflare Worker whose code handles only
 
 ## Every morning
 
-[`on_site_refresh.yml`](../../../.github/workflows/on_site_refresh.yml) runs at 05:17 UTC on `development` ([ADR-0072](../../../docs/adr/adr-0072-the-public-site-rebuilds-itself-every-day-from-what-unfold-is-now.md)). It records the film in Unfold as it is now, runs `pnpm run build:release`, deploys to production and checks the live pages, a missing page and every rule in `public/_redirects`. So a change that is merged to `development` is public the next morning, with the newest film, version, news and demo.
+[`on_site_refresh.yml`](../../../.github/workflows/on_site_refresh.yml) runs at 05:17 UTC on `development` ([ADR-0072](../../../docs/adr/adr-0072-the-public-site-rebuilds-itself-every-day-from-what-unfold-is-now.md)). It records the film and takes the pictures of the feature pages in Unfold as it is now, runs `pnpm run build:release`, deploys to production and checks the live pages, a missing page and every rule in `public/_redirects`. So a change that is merged to `development` is public the next morning, with the newest film, version, news and demo.
 
-When a step fails, the site that is live stays, and the workflow's issue says so ([scheduled runs report themselves](../../../docs/operations/ci.md#scheduled-runs-report-themselves)). The usual cause is a chapter of the film that Unfold no longer shows; [the film](architecture.md#the-film) says what to change. To refresh the site by hand:
+When a step fails, the site that is live stays, and the workflow's issue says so ([scheduled runs report themselves](../../../docs/operations/ci.md#scheduled-runs-report-themselves)). The usual cause is a chapter of the film or a part of a picture that Unfold no longer shows; [the film](architecture.md#the-film) and [the pictures](architecture.md#the-pictures-of-unfold) say what to change. To refresh the site by hand:
 
 ```sh
 gh workflow run on_site_refresh.yml --repo unfold-hq/unfold --ref development

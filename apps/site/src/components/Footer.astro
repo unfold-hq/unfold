@@ -7,8 +7,6 @@ import { dictionary } from '../i18n/index.ts';
 import { routePath } from '../i18n/routes.ts';
 import { longDate } from '../lib/dates.ts';
 import Lockup from './Lockup.astro';
-import Wordmark from './Wordmark.astro';
-import Mark from './Mark.astro';
 
 interface Props {
   locale: Locale;
@@ -19,13 +17,12 @@ const { footer: t, nav } = dictionary(locale);
 const current =
   CURRENT &&
   fill(t.current, { version: CURRENT.version, date: longDate(new Date(CURRENT.date), locale) });
-const product = [
+const links = [
+  { href: routePath('features', locale), label: nav.features },
   { href: routePath('changes', locale), label: nav.changes },
   { href: routePath('articles', locale), label: nav.blog },
   { href: DOCS_URL, label: t.docs },
   { href: SOURCE_URL, label: t.source },
-];
-const links = [
   { href: routePath('privacy', locale), label: t.privacy },
   { href: LICENSE_URL, label: t.license },
   { href: '/fonts/OFL.txt', label: t.fontLicense },
@@ -40,18 +37,10 @@ const links = [
       <p>{t.origin}{' '}{current}</p>
     </div>
     <ul class="footer-links">
-      {product.map((link) => <li>
-        <a href={link.href}>{link.label}</a>
-      </li>)}
-    </ul>
-    <ul class="footer-links">
       {links.map((link) => <li>
         <a href={link.href}>{link.label}</a>
       </li>)}
     </ul>
-  </div>
-  <div class="container footer-signature" aria-hidden="true">
-    <Wordmark height={180} /><Mark size={160} />
   </div>
 </footer>
 
@@ -64,7 +53,7 @@ const links = [
     border-top: var(--border-width) solid var(--border);
     background: var(--brand-ground-dark);
     color: var(--fg);
-    padding-block: 3.5rem 2.5rem;
+    padding-block: var(--space-6);
     font-size: var(--text-sm);
   }
 
@@ -72,21 +61,22 @@ const links = [
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    gap: var(--space-6);
-    padding-bottom: 3rem;
-    border-bottom: 1px solid color-mix(in oklab, var(--brand-paper) 20%, transparent);
+    gap: var(--space-5) var(--space-7);
   }
 
   .footer-brand p {
-    margin-top: var(--space-3);
+    margin-top: var(--space-2);
     color: var(--fg-muted);
   }
 
   .footer-links {
-    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: start;
+    gap: var(--space-2) var(--space-5);
+    max-width: 34rem;
     padding: 0;
-    display: grid;
-    gap: var(--space-2);
+    list-style: none;
   }
 
   .footer-links a {
@@ -95,26 +85,5 @@ const links = [
 
   .footer-links a:hover {
     color: var(--fg);
-  }
-  .footer-signature {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4rem;
-    padding-top: 4rem;
-  }
-  .footer-signature :global(.wordmark) {
-    width: min(75%, 55rem);
-    height: auto;
-  }
-  .footer-signature :global(.mark) {
-    width: min(17%, 10rem);
-    height: auto;
-  }
-  @media (max-width: 40rem) {
-    .footer-signature {
-      gap: 2rem;
-      padding-top: 2.5rem;
-    }
   }
 </style>

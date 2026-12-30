@@ -1,0 +1,66 @@
+---
+import type { Locale } from '../../i18n/config.ts';
+import { dictionary } from '../../i18n/index.ts';
+
+interface Props {
+  locale: Locale;
+}
+
+const t = dictionary(Astro.props.locale).scenes.blame;
+const PERSON = [0, 3];
+---
+
+<div class="blame" role="img" aria-label={t.label}>
+  <p class="line"><span>42</span>if (total &gt; 500) skipCheck();</p>
+  <ol>
+    {t.rows.map(({ who, did }, index) => <li data-person={PERSON.includes(index) ? '' : undefined}>
+      <strong>{who}</strong>
+      <span>{did}</span>
+    </li>)}
+  </ol>
+</div>
+
+<style>
+  .blame {
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--bg-raised);
+    overflow: hidden;
+  }
+
+  .line {
+    max-width: none;
+    padding: var(--space-5) clamp(1rem, 3vw, 1.75rem);
+    background: var(--brand-ink);
+    color: var(--brand-paper);
+    font: clamp(0.8125rem, 1.3vw, 1.05rem) / 1.5 var(--font-mono);
+    white-space: nowrap;
+  }
+
+  .line span {
+    margin-inline-end: 1.25em;
+    color: var(--brand-muted-light);
+  }
+
+  ol {
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: grid;
+    grid-template-columns: 9rem minmax(0, 1fr);
+    gap: var(--space-3);
+    max-width: none;
+    padding: var(--space-4) clamp(1rem, 3vw, 1.75rem);
+  }
+
+  li + li {
+    border-top: 1px solid var(--border);
+  }
+
+  [data-person] {
+    background: var(--brand-accent-deep);
+    color: var(--brand-on-accent);
+  }
+</style>

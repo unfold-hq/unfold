@@ -1,0 +1,46 @@
+---
+import type { Locale } from '../../i18n/config.ts';
+import { dictionary } from '../../i18n/index.ts';
+
+interface Props {
+  locale: Locale;
+}
+
+const t = dictionary(Astro.props.locale).scenes.opinions;
+---
+
+<div class="chat" role="img" aria-label={t.label}>
+  {t.lines.map((line) => <p>{line}</p>)}
+  <p class="question">{t.question}</p>
+</div>
+
+<style>
+  .chat {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  p {
+    justify-self: start;
+    max-width: 88%;
+    padding: var(--space-4) var(--space-5);
+    border: 1px solid var(--border-strong);
+    border-radius: 1.4rem 1.4rem 1.4rem 0.25rem;
+    background: var(--bg-raised);
+    font-size: var(--text-lg);
+    line-height: 1.35;
+  }
+
+  p:nth-child(2) {
+    margin-inline-start: clamp(0.75rem, 4vw, 3rem);
+  }
+
+  .question {
+    justify-self: end;
+    border-color: var(--brand-accent-deep);
+    border-radius: 1.4rem 1.4rem 0.25rem;
+    background: var(--brand-accent-deep);
+    color: var(--brand-on-accent);
+    font-weight: var(--weight-semibold);
+  }
+</style>

@@ -1,0 +1,41 @@
+---
+import { STILLS, type StillId } from '../data/stills.ts';
+
+interface Props {
+  id: StillId;
+  alt: string;
+}
+
+const { id, alt } = Astro.props;
+const { wide, narrow } = STILLS[id];
+---
+
+<picture>
+  {narrow && (
+    <source
+      media="(max-width: 40rem)"
+      srcset={`/media/stills/${id}-narrow.webp`}
+      width={narrow.width}
+      height={narrow.height}
+    />
+  )}
+  <img
+    src={`/media/stills/${id}.webp`}
+    width={wide.width}
+    height={wide.height}
+    alt={alt}
+    loading="lazy"
+    decoding="async"
+  />
+</picture>
+
+<style>
+  img {
+    display: block;
+    width: 100%;
+    max-width: 62rem;
+    height: auto;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+  }
+</style>

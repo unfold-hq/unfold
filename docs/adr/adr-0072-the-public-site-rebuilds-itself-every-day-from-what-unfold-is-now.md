@@ -33,11 +33,13 @@ How does the public site stay true without anybody remembering to update it?
 
 Chosen option: "A. Say less, generate the rest, and rebuild the public site from trunk every day", because the pages that went stale were the ones nothing checked, and a review nobody remembers is what the site already had.
 
-* The site is a home page, a page with what is new, a blog, a privacy page and the pages behind the form. The feature, integration and audience pages, the planned prices and the standards list are gone, and their addresses redirect.
+* The site is a short home page, a page for each thing Unfold does for people, a page with what is new, a blog, a privacy page and the pages behind the form. The feature catalogue, the integration and audience pages, the planned prices and the standards list are gone, and their addresses redirect.
 * What the site says about Unfold has a source:
 
   | On the site | Comes from | What notices when it is wrong |
   | --- | --- | --- |
+  | The pictures of Unfold on the feature pages | A script that opens Unfold's demo and photographs one part of a screen | `validate:film` looks every part up in the merge queue and names the page whose part is gone |
+  | The made-up tasks and the made-up change on two feature pages | `apps/site/src/data/task-examples.ts` and `merge-example.ts` | Their tests compare them with the demo's records and with Unfold's own review code |
   | The film and its chapters | A script that uses Unfold's demo in a browser | `validate:film` walks every chapter in the merge queue and names the chapter that no longer works |
   | The version, the date and what is new | The release tags and the release notes in `apps/unfold/changes` | The release build stops when it finds no release |
   | What Unfold works with | [`docs/integrations.yml`](../integrations.yml), checked against the pinned Ploeg | `mise run docs-check` |

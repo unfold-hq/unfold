@@ -1,5 +1,5 @@
 ---
-import { DEMO_PRACTICE_PATH, DOCS_URL, SOURCE_URL } from '../config/site.ts';
+import { SOURCE_URL } from '../config/site.ts';
 import type { Locale } from '../i18n/config.ts';
 import { dictionary } from '../i18n/index.ts';
 import { routePath, type PageKey, type RouteKey } from '../i18n/routes.ts';
@@ -15,21 +15,16 @@ interface Props {
 const { locale, routeKey } = Astro.props;
 const { a11y, nav: t } = dictionary(locale);
 const home = routePath('home', locale);
-const anchor = (id: string, label: string) => ({
-  href: routeKey === 'home' ? `#${id}` : `${home}#${id}`,
-  label,
-  current: false,
-});
+const hasForm = routeKey === 'home' || routeKey === 'features' || routeKey.includes(':');
+const signup = hasForm ? '#signup' : `${home}#signup`;
 const page = (key: RouteKey, label: string) => ({
   href: routePath(key, locale),
   label,
   current: routeKey === key,
 });
 const nav = [
-  anchor('film', t.film),
-  page('changes', t.changes),
+  page('features', t.features),
   page('articles', t.blog),
-  { href: DOCS_URL, label: t.docs, current: false },
   { href: SOURCE_URL, label: t.source, current: false },
 ];
 ---
@@ -55,14 +50,16 @@ const nav = [
           {nav.map((item) => <li>
             <a href={item.href} aria-current={item.current ? 'page' : undefined}>{item.label}</a>
           </li>)}
-          <li><a href={DEMO_PRACTICE_PATH}>{t.cta}</a></li>
+          <li><a href={signup}>{t.cta}</a></li>
         </ul>
       </nav>
     </details>
     <div class="header-actions">
       <LocaleSwitcher locale={locale} routeKey={routeKey} label={a11y.switchLocale} />
       <ThemeToggle label={a11y.themeToggle} />
-      <a class="button button--primary header-cta" href={DEMO_PRACTICE_PATH}>{t.cta}</a>
+      {routeKey !== 'home' && <a class="button button--primary header-cta" href={signup}>
+        {t.cta}
+      </a>}
     </div>
   </div>
 </header>
@@ -243,7 +240,7 @@ const nav = [
 <script>
   import { popOnHover } from '../brand/motion.js';
 
-  popOnHover(document, 'a.brand, svg.lockup, .footer-signature, svg.mark', {
+  popOnHover(document, 'a.brand, svg.lockup, svg.mark', {
     ink: 'mark-ink',
     fold: 'mark-accent',
   });

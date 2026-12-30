@@ -1,0 +1,71 @@
+---
+import { FEATURES, FEATURE_GROUPS } from '../data/features.ts';
+import type { Locale } from '../i18n/config.ts';
+import { dictionary } from '../i18n/index.ts';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import FeatureLinks from './FeatureLinks.astro';
+import Film from './Film.astro';
+import SignupForm from './SignupForm.astro';
+import TryIt from './TryIt.astro';
+import WorksWith from './WorksWith.astro';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const { features: t, meta } = dictionary(locale);
+const groups = FEATURE_GROUPS.map((group) => ({
+  group,
+  ids: FEATURES.filter((feature) => feature.group === group).map(({ id }) => id),
+}));
+---
+
+<BaseLayout
+  locale={locale}
+  routeKey="features"
+  title={meta.featuresTitle}
+  description={meta.featuresDescription}
+>
+  <section class="index" aria-labelledby="index-title">
+    <div class="container">
+      <h1 id="index-title">{t.title}</h1>
+      <p class="lede">{t.lede}</p>
+      {groups.map(({ group, ids }) => <div class="group">
+        <h2>{t.groups[group]}</h2>
+        <FeatureLinks locale={locale} ids={ids} />
+      </div>)}
+    </div>
+  </section>
+  <SignupForm locale={locale} />
+  <Film locale={locale} />
+  <TryIt locale={locale} />
+  <WorksWith locale={locale} />
+</BaseLayout>
+
+<style>
+  .index {
+    padding-block: clamp(2rem, 4.5vw, 4rem) clamp(2.5rem, 5vw, 4.5rem);
+  }
+
+  h1 {
+    font-size: clamp(2.5rem, 6vw, 5.25rem);
+    line-height: 0.98;
+    letter-spacing: -0.055em;
+  }
+
+  .lede {
+    margin-top: var(--space-4);
+  }
+
+  .group {
+    margin-top: clamp(2rem, 4vw, 3.25rem);
+  }
+
+  .group h2 {
+    margin-bottom: var(--space-3);
+    color: var(--fg-muted);
+    font-size: var(--text-lg);
+    letter-spacing: -0.01em;
+  }
+</style>

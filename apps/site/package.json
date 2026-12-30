@@ -31,6 +31,7 @@
     "validate:csp": "node scripts/validate-csp.ts",
     "validate:a11y": "node --experimental-strip-types scripts/axe-scan.ts",
     "film": "node scripts/film.ts",
+    "stills": "node scripts/film.ts --stills",
     "validate:film": "node scripts/film.ts --check"
   },
   "dependencies": {

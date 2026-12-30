@@ -1,6 +1,6 @@
 # Site architecture
 
-The site is a static Astro build with one small Worker for the sign-up form. Every page is HTML at build time and works without JavaScript; the scripts that exist enhance it: the theme toggle and its pre-paint script, the film's chapters, mobile navigation, and the form's inline confirmation. The toolchain is the site's own: `tsconfig.json` extends Astro's strict preset, `eslint.config.js` and the `prettier` block in `package.json` hold the lint and format rules, and `scripts/` holds the build guards (`validate-csp.ts`, `serve-dist.ts`, `axe-scan.ts`).
+The site is a static Astro build with one small Worker for the sign-up form. Every page is HTML at build time and works without JavaScript; the scripts that exist enhance it: the theme toggle and its pre-paint script, the question on the home page, the choice on the review page, the film's chapters, mobile navigation, and the form's inline confirmation. The toolchain is the site's own: `tsconfig.json` extends Astro's strict preset, `eslint.config.js` and the `prettier` block in `package.json` hold the lint and format rules, and `scripts/` holds the build guards (`validate-csp.ts`, `serve-dist.ts`, `axe-scan.ts`).
 
 ## Package manager
 
@@ -40,7 +40,7 @@ Copy is a typed dictionary per locale, except for the [articles](#articles). `nl
 
 ## Output and security
 
-`build.format: 'file'` writes one HTML file per page and locale (`index.html`, `nl.html`, `changes.html`, `articles.html`, one file per article under `articles/`, `privacy.html`, `thanks.html`, `signup-problem.html`, `404.html` and their `nl/` twins); Cloudflare's `html_handling = "auto-trailing-slash"` serves them at clean URLs, and `not_found_handling = "404-page"` serves the nearest `404.html`. `public/_redirects` sends the address of every page that is gone to the page that took its place, in both languages, and the deploy checks each rule on the live site. `trailingSlash: 'never'` keeps canonical URLs without a trailing slash.
+`build.format: 'file'` writes one HTML file per page and locale (`index.html`, `nl.html`, `features.html`, one file per feature under `features/`, `changes.html`, `articles.html`, one file per article under `articles/`, `privacy.html`, `thanks.html`, `signup-problem.html`, `404.html` and their `nl/` twins); Cloudflare's `html_handling = "auto-trailing-slash"` serves them at clean URLs, and `not_found_handling = "404-page"` serves the nearest `404.html`. `public/_redirects` sends the address of every page that is gone to the page that took its place, in both languages, and the deploy checks each rule on the live site. `trailingSlash: 'never'` keeps canonical URLs without a trailing slash.
 
 Stylesheets are inlined (`inlineStylesheets: 'always'`), and Vite never inlines assets as `data:` URIs (`assetsInlineLimit: 0`), because `font-src 'self'` would block an inlined font. `compressHTML` stays off: the compressor can remove the space between a text node and a following element.
 
@@ -52,7 +52,7 @@ Deployment, releases and indexing are in [deploy](deploy.md). Nothing on the sit
 
 [ADR-0016](../../../docs/adr/adr-0016-site-sign-ups-are-stored-in-cloudflare-d1-in-the-eu.md) records the decision. `wrangler.toml` points `main` at `src/worker/index.ts`, binds the assets as `ASSETS` and limits `run_worker_first` to `/api/*`, so pages never pass through code. The entry module exports only its default handler, because workerd reads every named export as an entrypoint; the routing lives in `src/worker/app.ts` and the form handling in `src/worker/signup.ts`, which the form component imports for its field names and limits.
 
-`POST /api/signup` answers a plain form with a 303 to `/thanks` or `/signup-problem` in the form's locale, and a request with `Accept: application/json` with JSON. The handler creates the `signups` table if it is missing and upserts by lowercase email. The form asks for an email address and, if somebody wants to say so, what they would give an agent first. The handler stores the email, those words (at most `INTEREST_LIMIT` characters), the locale, `PRIVACY_VERSION` and the time, and nothing from the request itself; invocation logs are off in `wrangler.toml`. A filled `homepage` field (the honeypot) is answered as a success and stored nowhere. A cron trigger runs the retention job daily and deletes rows older than `SIGNUP_RETENTION_MONTHS`. `src/worker/signup.test.ts` covers the handler with a fake D1; `wrangler dev` runs it against a local D1.
+`POST /api/signup` answers a plain form with a 303 to `/thanks` or `/signup-problem` in the form's locale, and a request with `Accept: application/json` with JSON. The handler creates the `signups` table if it is missing and upserts by lowercase email. The form asks for an email address. What somebody tapped on the home page goes along in the hidden `interest` field, and the form names it. Without taps the form asks one question once the address is saved, what somebody would give an agent first, and a tap sends the same address again with the answer. The handler stores the email, those words (at most `INTEREST_LIMIT` characters), the locale, `PRIVACY_VERSION` and the time, and nothing from the request itself; invocation logs are off in `wrangler.toml`. A filled `homepage` field (the honeypot) is answered as a success and stored nowhere. A cron trigger runs the retention job daily and deletes rows older than `SIGNUP_RETENTION_MONTHS`. `src/worker/signup.test.ts` covers the handler with a fake D1; `wrangler dev` runs it against a local D1.
 
 The controller's details, the privacy version and the retention period are constants in `src/config/site.ts`. The privacy copy repeats them in both dictionaries, and `src/config/privacy.test.ts` fails when they drift.
 
@@ -60,17 +60,42 @@ The controller's details, the privacy version and the retention period are const
 
 The site says little, and what it says about Unfold is generated from Unfold or checked against it ([ADR-0072](../../../docs/adr/adr-0072-the-public-site-rebuilds-itself-every-day-from-what-unfold-is-now.md)). A statement that has neither does not go on the site.
 
-| Part                                            | Component                           | Comes from                                                                                                                                                    |
-| ----------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| What Unfold is, with the two first steps        | `Hero.astro`                        | The dictionaries                                                                                                                                              |
-| The film and its chapters                       | `Film.astro`                        | `scripts/film.ts` records it in Unfold's demo and writes `src/data/film.json`; the captions come from the dictionaries                                        |
-| Try it                                          | `TryIt.astro`                       | The replay at `/demo/`, and the container image of the newest release                                                                                         |
-| Works with what you have                        | `WorksWith.astro`                   | `src/data/integrations.json`, which `mise run integrations` writes from [docs/integrations.yml](../../../docs/integrations.yml), without what is only planned |
-| What is new, on the home page and at `/changes` | `Latest.astro`, `ChangesPage.astro` | `scripts/write-releases.ts` reads the release tags and the release notes in `apps/unfold/changes` into `src/data/generated/releases.json`, which Git ignores  |
-| The version in the footer                       | `Footer.astro`                      | The newest release in the same file                                                                                                                           |
-| The sign-up form                                | `SignupForm.astro`                  | The dictionaries and `src/worker/signup.ts`                                                                                                                   |
+| Part                                           | Component                | Comes from                                                                                                                                                    |
+| ---------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The question on the home page and its answer   | `LimitQuestion.astro`    | `src/data/limit-question.ts` holds the choices and counts; the words are in the dictionaries                                                                  |
+| The page of each feature                       | `FeaturePage.astro`      | `src/data/features.ts` names the pages, their order and their proof; the words are under `features.pages`                                                     |
+| The drawing at the top of a feature page       | `src/components/scenes/` | Drawn in HTML and CSS, one moment per page, under `scenes` in the dictionaries                                                                                |
+| The picture of Unfold on a feature page        | `Still.astro`            | `scripts/stills.ts` takes it in Unfold's demo and writes `src/data/stills.json`                                                                               |
+| The tasks to pick from at `/features/hand-off` | `TaskPicker.astro`       | `src/data/task-examples.ts`; its test compares who does each step with the demo's own records                                                                 |
+| The change to merge at `/features/review`      | `MergeQuestion.astro`    | `src/data/merge-example.ts`; its test asks Unfold's own code what it lists for that change                                                                    |
+| The film and its chapters, at `/features`      | `Film.astro`             | `scripts/film.ts` records it in Unfold's demo and writes `src/data/film.json`; the captions come from the dictionaries                                        |
+| Try it, at `/features`                         | `TryIt.astro`            | The replay at `/demo/`, and the container image of the newest release                                                                                         |
+| Works with what you have, at `/features`       | `WorksWith.astro`        | `src/data/integrations.json`, which `mise run integrations` writes from [docs/integrations.yml](../../../docs/integrations.yml), without what is only planned |
+| What is new, at `/changes`                     | `ChangesPage.astro`      | `scripts/write-releases.ts` reads the release tags and the release notes in `apps/unfold/changes` into `src/data/generated/releases.json`, which Git ignores  |
+| The version in the footer                      | `Footer.astro`           | The newest release in the same file                                                                                                                           |
+| The sign-up form                               | `SignupForm.astro`       | The dictionaries and `src/worker/signup.ts`                                                                                                                   |
 
 A checkout without release tags still builds, and then the site names no version and shows no news. `build:release`, which every deploy uses, stops instead. It also asks the registry which release has an image, so the Docker command on the page never names one that nobody can pull.
+
+### The question on the home page
+
+The home page asks one thing: what did your limit go to this week? Somebody taps the work that fits. `src/lib/limit-client.ts` counts it, shows how much of it can go to agents, and redraws two bars: the limit now, and the limit with only the thinking left in it. A bar has one block for each tap and no other scale, because how much work saves nobody can know beforehand, and the page says so. The taps stay in the browser until somebody leaves an address; then they go along, and the form says which.
+
+Without scripting the choices are hidden and the bars show every example.
+
+### A page for each feature
+
+A feature page is one moment that its reader knows, drawn, with what Unfold does about it, and proof from Unfold itself. Every page has the same parts in the same order: the reader, the moment, the answer, the proof, three details, what it does not do, the form, and two other moments. `src/data/features.test.ts` checks that each page has its words, that the pages it points to exist and that Lighthouse visits it.
+
+To add one, add its id to `src/data/features.ts`, its texts to both dictionaries under `features.pages` and `scenes`, its drawing to `src/components/scenes/`, its part of the demo to `scripts/stills-route.ts`, and both addresses to `lighthouserc.json`. Then run `mise run site-film`.
+
+The home page lists four of them, `RECOGNISED` in `src/data/features.ts`.
+
+### The pictures of Unfold
+
+`scripts/stills-route.ts` names the demo screen and the part of it that each page shows, and what a phone shows when that differs. `mise run site-film` takes them again after it records the film, at two widths, in WebP. `corepack pnpm run stills` takes only the pictures, in half a minute. `mise run site-film-check` looks every part up without taking the picture and names the page whose part is gone. The picture of VS Code is a scaled copy of the one in Unfold's own docs.
+
+At `/features/review` the change is made up and the page says so. That Unfold would list the amount is not: `src/data/merge-example.test.ts` gives the change and its task to the code behind **Words and amounts that change** (`apps/unfold/src/review/wording.ts`), in both languages. When Unfold reads such a change differently, the test fails and the page has to change.
 
 ### The film
 

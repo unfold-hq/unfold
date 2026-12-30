@@ -1,0 +1,64 @@
+---
+import type { Locale } from '../../i18n/config.ts';
+import { dictionary } from '../../i18n/index.ts';
+
+interface Props {
+  locale: Locale;
+}
+
+const t = dictionary(Astro.props.locale).scenes.mail;
+---
+
+<div class="mail" role="img" aria-label={t.label}>
+  <p class="subject">{t.subject}</p>
+  <p class="body">{t.body}</p>
+  <ul>
+    {t.files.map((file) => <li>{file}</li>)}
+  </ul>
+</div>
+
+<style>
+  .mail {
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--bg-raised);
+  }
+
+  p {
+    padding-inline: clamp(1.25rem, 3vw, 2rem);
+  }
+
+  .subject {
+    max-width: none;
+    padding-block: var(--space-4);
+    border-bottom: 1px solid var(--border);
+    font-weight: var(--weight-semibold);
+  }
+
+  .body {
+    padding-block: var(--space-5);
+    font-size: var(--text-lg);
+    line-height: 1.45;
+  }
+
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding: 0 clamp(1.25rem, 3vw, 2rem) clamp(1.25rem, 3vw, 2rem);
+    list-style: none;
+  }
+
+  li {
+    padding: 0.6rem 0.85rem;
+    border-radius: var(--radius-sm);
+    background: var(--bg-band);
+    font: 0.8125rem/1.4 var(--font-mono);
+    overflow-wrap: anywhere;
+  }
+
+  li:last-child {
+    background: var(--brand-accent-deep);
+    color: var(--brand-on-accent);
+  }
+</style>
