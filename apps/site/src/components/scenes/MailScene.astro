@@ -44,7 +44,7 @@ const { example } = dictionary(locale).merge;
     <div class="becomes" aria-live="polite">
       {MAIL_PARTS.map(({ part }) => <div class="part" data-part={part}>
         <p class="kind type-small">{t.parts[part].kind}</p>
-        <p class="type-heading">{t.parts[part].title}</p>
+        <h2 class="type-heading">{t.parts[part].title}</h2>
         <p>{t.parts[part].text}</p>
       </div>)}
     </div>
@@ -157,7 +157,7 @@ const { example } = dictionary(locale).merge;
     max-width: none;
   }
 
-  .part p + p {
+  .part * + * {
     margin-top: var(--space-1);
   }
 

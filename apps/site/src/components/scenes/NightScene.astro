@@ -230,6 +230,20 @@ const amounts = {
     margin-top: var(--space-1);
   }
 
+  @media (forced-colors: active) {
+    .with {
+      fill: CanvasText;
+    }
+
+    .without {
+      fill: GrayText;
+    }
+
+    line {
+      stroke: Highlight;
+    }
+  }
+
   @media (scripting: none) {
     input {
       visibility: hidden;

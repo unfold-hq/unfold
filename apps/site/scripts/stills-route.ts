@@ -65,6 +65,8 @@ export const STILLS_ROUTE: Readonly<Record<DemoStillId, Stop>> = {
       await page.locator('#source-st-1 > summary').click();
     },
     part: '#st-1',
+    until: '#source-st-1',
+    closed: true,
   },
   'your-own-servers': {
     screen: 'agents',
@@ -73,7 +75,7 @@ export const STILLS_ROUTE: Readonly<Record<DemoStillId, Stop>> = {
       await page.getByRole('button', { name: 'Model', exact: true }).click();
     },
     part: '.part-cards',
-    narrow: { part: 'button.part-card >> nth=1', until: 'button.part-card >> nth=3' },
+    narrow: { part: 'button.part-card >> nth=1', until: 'button.part-card >> nth=3', closed: true },
   },
   record: { screen: 'work/114', part: 'section.work-delivery' },
 };

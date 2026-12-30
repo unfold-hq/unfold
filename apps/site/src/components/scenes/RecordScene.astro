@@ -15,7 +15,7 @@ const { example } = dictionary(locale).merge;
 <div>
   <div class="record panel">
     <p class="line on-dark">
-      <code class="type-code"><span>42</span>if (total &gt; 500) skipCheck();</code>
+      <code class="type-code"><span>42</span><span>if (total &gt; 500) skipCheck();</span></code>
     </p>
     <p class="wrote">{t.wrote}</p>
     <ol>
@@ -51,11 +51,14 @@ const { example } = dictionary(locale).merge;
     max-width: none;
     margin: calc(-1 * var(--inset)) calc(-1 * var(--inset)) 0;
     padding: var(--space-4) var(--inset);
-    white-space: nowrap;
   }
 
-  .line span {
-    margin-inline-end: 1.25em;
+  .line code {
+    display: flex;
+    gap: 1.25em;
+  }
+
+  .line span:first-child {
     color: var(--fg-muted);
   }
 
@@ -65,9 +68,9 @@ const { example } = dictionary(locale).merge;
   }
 
   ol {
-    --link: 1.25rem;
+    --tie: 1.25rem;
     display: grid;
-    gap: var(--link);
+    gap: var(--tie);
     margin-block: var(--space-3) var(--space-5);
     padding: 0;
     list-style: none;
@@ -94,7 +97,7 @@ const { example } = dictionary(locale).merge;
     top: calc(100% + 1px);
     left: 1.5rem;
     width: 3px;
-    height: var(--link);
+    height: var(--tie);
     background: var(--fg);
     transition: transform var(--duration-base) var(--ease-out);
   }

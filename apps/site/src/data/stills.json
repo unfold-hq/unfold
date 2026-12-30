@@ -74,11 +74,11 @@
     "refine": {
       "wide": {
         "width": 1200,
-        "height": 610
+        "height": 628
       },
       "narrow": {
         "width": 384,
-        "height": 528
+        "height": 542
       }
     },
     "record": {
@@ -104,7 +104,7 @@
     "your-own-servers": {
       "narrow": {
         "width": 352,
-        "height": 786
+        "height": 402
       },
       "wide": {
         "width": 1200,

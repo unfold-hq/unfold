@@ -445,7 +445,7 @@ export const nl: Dictionary = {
       record: {
         name: 'Terugzien wie wat deed',
         reader: 'Voor wie het later moet uitleggen',
-        title: 'Wie heeft dit goedgekeurd?',
+        title: 'Wie keurde dit goed?',
         description:
           'Unfold legt vast wie een taak weggaf, welke AI-agent de code schreef, wat de review vond en wie mergede.',
         answer:
