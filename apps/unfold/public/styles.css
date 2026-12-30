@@ -43,6 +43,9 @@
 @import url('components/motion.css') layer(components);
 @import url('styles/controls.css') layer(components);
 @import url('components/action-list.css') layer(components);
+@import url('components/part-mark.css') layer(components);
+@import url('components/timed-steps.css') layer(components);
+@import url('components/agent-build.css') layer(components);
 @import url('styles/shell.css') layer(shell);
 @import url('styles/now.css') layer(views);
 @import url('styles/work.css') layer(views);
@@ -71,7 +74,6 @@
 @import url('styles/clear-now.css') layer(views);
 @import url('styles/live-work.css') layer(views);
 @import url('styles/clear-page.css') layer(views);
-@import url('styles/agent-card.css') layer(views);
 @import url('styles/projects.css') layer(views);
 @import url('styles/project-talk.css') layer(views);
 @import url('styles/agents.css') layer(views);

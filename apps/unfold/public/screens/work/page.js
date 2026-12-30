@@ -173,6 +173,7 @@ const fold = (id, title, body) => body ? `<details class="wp-fold" id="${escape(
  * @param {'steer'|'ask'|'context'} [extras.intent]
  * @param {string|null} [extras.openAgent] The Run whose agent a person opened under the steps, or `none`.
  * @param {object[]} [extras.teamRoles] The Roles of the Team, for an agent that waits.
+ * @param {Map<string, object>|null} [extras.health] What Unfold read about every working Run.
  * @param {{ id?: string }|null} [extras.reader]
  * @param {(text: string) => string} [render] The task's Markdown renderer.
  * @returns {string}
@@ -192,5 +193,5 @@ export function workPage(view, extras, render = text => `<p>${escape(text)}</p>`
     extras.claudeCode ?? '',
     extras.record ? `<section class="wp-record" aria-labelledby="wp-record-${escape(view.id)}"><header class="wp-section-head"><h2 id="wp-record-${escape(view.id)}">On record</h2></header>${extras.record}</section>` : '',
   ].join('');
-  return `<div class="lv-page-frame"><article class="lv lv-page wp" data-live="work-page" aria-labelledby="lv-page-title-${escape(view.id)}">${header(view, extras.pullRequest)}${extras.alert ?? ''}${verdict(view, { state: extras.state, actions: `${extras.actions ?? ''}${session?.actions ?? ''}`, more: extras.more, alert: extras.alert, explained: extras.explained })}${stepRows(extras.detail, { card: extras.card ?? null, now: live.now, openAgent: extras.openAgent, roles: extras.teamRoles })}${warnings(live)}${decision ? `<div class="wp-decision">${decision}</div>` : ''}${extras.versions ?? ''}${parts.join('')}<section class="wp-talk" aria-label="Talk to the agents">${intentBar(view, { id: `wp-intent-${view.id}`, mode: extras.intent })}</section>${rest}</article></div>`;
+  return `<div class="lv-page-frame"><article class="lv lv-page wp" data-live="work-page" aria-labelledby="lv-page-title-${escape(view.id)}">${header(view, extras.pullRequest)}${extras.alert ?? ''}${verdict(view, { state: extras.state, actions: `${extras.actions ?? ''}${session?.actions ?? ''}`, more: extras.more, alert: extras.alert, explained: extras.explained })}${stepRows(extras.detail, { card: extras.card ?? null, now: live.now, openAgent: extras.openAgent, roles: extras.teamRoles, health: extras.health })}${warnings(live)}${decision ? `<div class="wp-decision">${decision}</div>` : ''}${extras.versions ?? ''}${parts.join('')}<section class="wp-talk" aria-label="Talk to the agents">${intentBar(view, { id: `wp-intent-${view.id}`, mode: extras.intent })}</section>${rest}</article></div>`;
 }

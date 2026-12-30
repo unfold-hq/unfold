@@ -4,8 +4,9 @@
  */
 export const storyFiles = {
   'run-health': () => import('./run-health.stories.js'),
-  'clear-page': () => import('./clear-page.stories.js'),
-  'agent-card': () => import('./agent-card.stories.js'),
+  'work-page': () => import('./work-page.stories.js'),
+  'agent-build': () => import('../../components/stories/agent-build.stories.js'),
+  'timed-steps': () => import('../../components/stories/timed-steps.stories.js'),
   'action-list': () => import('../../components/stories/action-list.stories.js'),
   'time-picker': () => import('../../controls/stories/time-picker.stories.js'),
 };

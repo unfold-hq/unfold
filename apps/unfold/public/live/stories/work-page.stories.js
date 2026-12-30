@@ -3,7 +3,7 @@ import { reviewProof } from '../../core/review-proof.js';
 import { setKnownModels } from '../../core/run-profile.js';
 import { runOutcome, runState } from '../../core/states.js';
 import { mergeStateView, ploegReview } from '../../screens/work/review.js';
-import { clearPage } from '../../screens/work/page.js';
+import { workPage } from '../../screens/work/page.js';
 import { workViewOf, workInputOf } from '../work-fixtures.js';
 import { fixtureModels, rawEntries, scenarios } from '../fixtures.js';
 import { meta } from './shared.js';
@@ -45,7 +45,7 @@ function draw({ scenario, filter, shown = null }) {
   const view = workViewOf(scenario);
   const judges = reviewed.has(detail.item.state);
   const proof = judges ? reviewProof({ review: ploegReview(detail), merge: mergeStateView(detail.item), runs: view.live.runs, merged: view.live.landed }) : [];
-  return clearPage(view, { detail, runs: detail.runs, transcripts: transcriptsOf(scenario, detail), runTone, runFacts: id => `<p>The report, the cost and the machine log of Run ${id} open here in the app.</p>`, filter, proof, delivered: judges ? delivered : null, shown: judges ? changeProofPart(shown, { id: detail.item.id, canSendBack: true }) : '', unnamed: judges ? notNamed(view.brief.conditions.map(({ text }) => text), shown) : null });
+  return workPage(view, { detail, runs: detail.runs, transcripts: transcriptsOf(scenario, detail), runTone, runFacts: id => `<p>The report, the cost and the machine log of Run ${id} open here in the app.</p>`, filter, proof, delivered: judges ? delivered : null, shown: judges ? changeProofPart(shown, { id: detail.item.id, canSendBack: true }) : '', unnamed: judges ? notNamed(view.brief.conditions.map(({ text }) => text), shown) : null });
 }
 
 export default meta({

@@ -117,7 +117,7 @@ function workPageMarkup(detail, model, { primary = '', reason = null, plan = nul
     look, findings: `${disagreementsMarkup(detail)}${findingsMarkup(detail)}`,
     change: changeSize(detail, model), own: ownSessionsCost(detail, model.linkedSessions), demo: detail.demo, claudeCode,
     session: model.session ?? null, transcripts: model.runTranscripts, runTone: run => runResult(run, detail), runFacts: id => { const run = runs.get(id); return run ? runBody(run, context) : ''; },
-    filter: model.logFilter ?? 'all', intent: model.intentMode ?? undefined, reader: viewer, openAgent: model.openAgent, teamRoles: model.teamRoles, record: recordMarkup(detail, model),
+    filter: model.logFilter ?? 'all', intent: model.intentMode ?? undefined, reader: viewer, openAgent: model.openAgent, teamRoles: model.teamRoles, health: model.runHealth, record: recordMarkup(detail, model),
   }, text => markdown(text, { baseLevel: 4 }));
 }
 
