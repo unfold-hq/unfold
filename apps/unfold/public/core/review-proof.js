@@ -38,10 +38,11 @@ function courseRow({ runs }) {
   return { ...row, tone: 'success', runId, answer: `Yes, after ${plural(problems.length, 'hiccup')}`, evidence: `${evidence[0].toUpperCase()}${evidence.slice(1)} ${problems.length === 1 ? 'It was' : 'All were'} over before the end.` };
 }
 
-function mergeRow({ merge, merged }) {
+function mergeRow({ merge, merged, after, fits }) {
   const row = { key: 'merge', about: 'Merge' };
   if (merged) return { ...row, tone: 'success', answer: 'Merged', evidence: '' };
-  if (merge.key === 'clean') return { ...row, tone: 'success', answer: 'Can go in', evidence: `${merge.title}.` };
+  if (merge.key === 'clean' && after) return { ...row, tone: 'attention', answer: 'Another change goes first', evidence: `${merge.title}, but it conflicts with another open change that goes in before it.` };
+  if (merge.key === 'clean') return { ...row, tone: 'success', answer: 'Can go in', evidence: `${merge.title}.${fits ? ` ${fits.title}.` : ''}` };
   if (merge.key === 'conflicted') return { ...row, tone: 'attention', answer: 'Cannot go in yet', evidence: `${merge.title}. ${merge.detail}` };
   if (merge.key === 'draft') return { ...row, tone: 'attention', answer: 'Still a draft', evidence: merge.detail };
   return { ...row, tone: 'neutral', answer: 'Not known', evidence: 'Whether it conflicts with other work was not reported.' };
@@ -57,10 +58,12 @@ function mergeRow({ merge, merged }) {
  * @param {string[]} [facts.failing] The names of the checks that failed.
  * @param {object|null} [facts.ci] The CI result of the pull request.
  * @param {object} facts.merge The merge state (`mergeStateView`).
+ * @param {boolean} [facts.after] Whether another open change goes in first (`goesAfter`).
+ * @param {object|null} [facts.fits] What to say when it fits beside every open change (`fitsWords`).
  * @param {object[]} [facts.runs] `liveModel().runs`, each with its course.
  * @param {boolean} [facts.merged] Whether the change was merged.
  * @returns {{ key: string, about: string, tone: string, answer: string, evidence: string, runId?: string|null }[]}
  */
-export function reviewProof({ review, hold = null, failing = [], ci = null, merge, runs = [], merged = false }) {
-  return [checksRow({ hold, failing, ci, merged }), reviewerRow({ review, merged }), courseRow({ runs }), mergeRow({ merge, merged })];
+export function reviewProof({ review, hold = null, failing = [], ci = null, merge, after = false, fits = null, runs = [], merged = false }) {
+  return [checksRow({ hold, failing, ci, merged }), reviewerRow({ review, merged }), courseRow({ runs }), mergeRow({ merge, merged, after, fits })];
 }

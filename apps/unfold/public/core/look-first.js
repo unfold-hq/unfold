@@ -7,7 +7,8 @@ import { button, disclosure, timeAt } from './ui.js';
 /** The most points shown at once: a reviewer reads three things, not ten. */
 export const shownPoints = 3;
 const grave = new Set(['empty', 'tripwire', 'tests_removed', 'secrets', 'off_brief', 'judge']);
-const notable = point => point.asked === false || point.kind === 'later_merges' || point.kind === 'same_files';
+const attentive = new Set(['later_merges', 'same_files', 'goes_after']);
+const notable = point => point.asked === false || attentive.has(point.kind);
 
 function where(point) {
   if (!point.runId) return '';
@@ -23,10 +24,15 @@ function fileMarkup({ path, url }) {
 
 const shownChanges = 3;
 
+function requestLink(address, name) {
+  const href = safeUrl(address);
+  return href ? `<a href="${escape(href)}" target="_blank" rel="noopener noreferrer" data-link-out="pr">${escape(name)}${icon('external')}<span class="sr-only"> (opens in a new tab)</span></a>` : escape(name);
+}
+
 function changesMarkup(changes = [], address = '') {
   if (!changes.length) return '';
   const rest = changes.length - shownChanges;
-  return `<ul class="work-look-changes">${changes.slice(0, shownChanges).map(({ workItemId, title, number, says }) => `<li><a href="#work/${encodeURIComponent(workItemId)}" data-private>${escape(title)}</a> <span class="meta">${escape(siblingRequest(address, number).name)}</span>${says ? `<p class="meta"><span class="sr-only">The agent says: </span><span data-private>${escape(`“${says}”`)}</span></p>` : ''}</li>`).join('')}</ul>${rest > 0 ? `<p class="meta">and ${plural(rest, 'more change')}</p>` : ''}`;
+  return `<ul class="work-look-changes">${changes.slice(0, shownChanges).map(({ workItemId, title, number, says, url }) => `<li>${workItemId ? `<a href="#work/${encodeURIComponent(workItemId)}" data-private>${escape(title)}</a> <span class="meta">${escape(siblingRequest(address, number).name)}</span>` : requestLink(url, siblingRequest(url || address, number).title)}${says ? `<p class="meta"><span class="sr-only">The agent says: </span><span data-private>${escape(`“${says}”`)}</span></p>` : ''}</li>`).join('')}</ul>${rest > 0 ? `<p class="meta">and ${plural(rest, 'more change')}</p>` : ''}`;
 }
 
 /** The later changes the answer names, or an empty list. */
@@ -53,6 +59,16 @@ function readNote({ points, files, truncated }) {
   if (truncated) return `Unfold read the first ${plural(files, 'changed file')} of this change, not all of them.`;
   return points.length ? '' : `Unfold looked at the ${plural(files, 'changed file')} and at how the agents worked. Nothing stands out.`;
 }
+
+/** What a reviewer reads before the merge when Ploeg found that the change fits beside every open change, or null. */
+export function fitsWords(entry) {
+  const fits = entry?.data?.fits;
+  if (!fits) return null;
+  return { title: 'Fits with the other open changes', detail: fits.beside ? `Ploeg merged it on trial with ${fits.beside === 1 ? 'the other one' : `the ${fits.beside} others`} in the same files: they go in in any order.` : 'When it was delivered, no other open change was in the same files.' };
+}
+
+/** Whether another open change has to go in before this one, because the two conflict. */
+export const goesAfter = entry => (entry?.data?.points ?? []).some(point => point.kind === 'goes_after');
 
 /** The files the points name, so that no other check repeats them. */
 export const lookFirstFiles = entry => (entry?.data?.points ?? []).flatMap(point => point.paths.map(({ path }) => path));

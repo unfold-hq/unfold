@@ -246,7 +246,7 @@ test('after a repair the files count as not known until Ploeg has read the pull 
 
 test('a list of files from before the last push, or no pull request at all, counts as not known', async () => {
   assert.equal((await service([pullRequest({ headSha: 'def' })]).reader.read(ann, '42')).files, null);
-  assert.deepEqual(await service([]).reader.read(ann, '42'), { workItemId: '42', points: [], files: null, truncated: false, headSha: '', capturedAt: null, demo: false });
+  assert.deepEqual(await service([]).reader.read(ann, '42'), { workItemId: '42', points: [], fits: null, files: null, truncated: false, headSha: '', capturedAt: null, demo: false });
 });
 
 test('a course that cannot be read costs its remarks, never the answer', async () => {

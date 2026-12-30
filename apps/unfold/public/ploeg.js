@@ -46,7 +46,7 @@ import { takeControlOffer, takeOverMarkup, takeOverOf } from './core/take-over.j
 import { correctButton, correcting, correctionMarkup } from './core/correction.js';
 import { personNotesFolded, personNotesMarkup } from './core/person-notes.js';
 import { changeProofPart, filmBeingMade, notNamed } from './core/change-proof.js';
-import { lookFirstFiles, lookFirstPart } from './core/look-first.js';
+import { fitsWords, goesAfter, lookFirstFiles, lookFirstPart } from './core/look-first.js';
 import { wordingPart } from './core/wording.js';
 import { answeredAlerts, offCourseBox, strayingRuns } from './core/off-course.js';
 import { othersFirst, placeAdvice, placeReason, placeWord } from './core/queue-line.js';
@@ -963,6 +963,8 @@ function reviewBox(detail, model, plan) {
   const merge = mergeStateView(item);
   const mergeCheck = merge.key === 'unreported' ? null : check(merge.tone, merge.glyph, escape(merge.title), escape(merge.detail), 'merge state');
   if (mergeCheck) checks.push(mergeCheck);
+  const fits = merge.key === 'conflicted' ? null : fitsWords(model.lookFirst);
+  if (fits) checks.push(check('success', 'check-circle', escape(fits.title), escape(fits.detail)));
   const mergeNote = mergeCheck ? '' : `<p class="meta work-checklist-note">${escape(merge.title)}</p>`;
   const pr = safeUrl(review.pullRequestUrl);
   checks.push(pr ? check('success', 'check-circle', `${escape(plan.request.title)} reported by the writer`, item.target ? `${escape(repoName(item.target))}${review.branch ? ` · <span class="mono">${escape(review.branch)}</span>` : ''}` : '', 'pull request') : check('attention', 'alert', 'No pull request link reported', review.branch ? `Find it on the forge by its branch <span class="mono">${escape(review.branch)}</span>.` : 'Find it on the forge.', 'pull request link'));
@@ -2005,7 +2007,7 @@ export function clearPageMarkup(detail, model, { primary = '', reason = null, pl
     detail, runs: detail.runs || [], card: model.card && String(model.card.workItemId) === item.id ? model.card : null,
     state: clearState(detail, { reason, plan, sendsBack, landed, changeProof: model.changeProof }), explained: Boolean(box), actions, more: clearMore(detail, model, { claudeCode, viewer }), alert, decision: `${control}${box}`,
     versions: versionsMarkup(model.versions, item.id), delivered: deliveredPart(detail),
-    proof: judged ? reviewProof({ review: judged.review, hold: judged.hold, failing: judged.failing, ci: judged.play?.ci ?? null, merge: mergeStateView(item), runs: live.runs, merged: landed }) : [],
+    proof: judged ? reviewProof({ review: judged.review, hold: judged.hold, failing: judged.failing, ci: judged.play?.ci ?? null, merge: mergeStateView(item), after: goesAfter(model.lookFirst), fits: fitsWords(model.lookFirst), runs: live.runs, merged: landed }) : [],
     shown: judged ? proofPart(detail, model) : '', unnamed: judged ? notNamed(view.brief.conditions.map(({ text }) => text), model.changeProof) : null,
     look, findings: `${disagreementsMarkup(detail)}${findingsMarkup(detail)}`,
     change: changeSize(detail, model), own: ownSessionsCost(detail, model.linkedSessions), demo: detail.demo, claudeCode,
