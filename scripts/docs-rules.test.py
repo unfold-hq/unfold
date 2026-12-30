@@ -200,7 +200,7 @@ INTEGRATIONS = {'vocabulary': VOCABULARY, 'standards': [{'id': 'mcp', 'name': 'M
     'adapters': [
         {'id': 'vikunja', 'name': 'Vikunja', 'status': 'available', 'owner': 'ploeg', 'provider': 'vikunja', 'static': '`PLOEG_VIKUNJA_URL`', 'mechanisms': ['webhooks'], 'does': ['intake'], 'branch': 'agent/vik-<id>'},
         {'id': 'clickup', 'name': 'ClickUp', 'status': 'available', 'owner': 'ploeg', 'provider': 'clickup', 'runtime': ['token'], 'planned': ['service_account'], 'mechanisms': ['webhooks', 'rest'], 'does': ['intake'], 'docs': ['docs/how-to/connect-clickup.md'], 'branch': 'agent/CU-<id>'},
-        {'id': 'jira', 'name': 'Jira Cloud', 'label': 'jiraLabel', 'note': 'read', 'status': 'available', 'owner': 'unfold', 'mechanisms': ['rest'], 'does': ['read']},
+        {'id': 'jira', 'name': 'Jira Cloud', 'label': 'jiraLabel', 'status': 'available', 'owner': 'unfold', 'mechanisms': ['rest'], 'does': ['read']},
     ],
 }]}
 PLOEG = {'providers': {'vikunja', 'clickup'}, 'methods': {'token', 'oauth'}, 'connectors': {'clickup': {'token', 'oauth'}}, 'references': {'clickup': 'CU-'}}
@@ -294,15 +294,16 @@ class IntegrationCatalogue(unittest.TestCase):
             'references': {'clickup': 'CU-'},
         })
 
-    def test_the_site_gets_names_or_translated_labels_notes_and_statuses_in_order(self):
-        self.assertEqual(rules.site_integrations(INTEGRATIONS), {
-            'ports': [{'id': 'trackers', 'kind': 'registry', 'openSocket': True, 'adapters': [
-                {'name': 'Vikunja', 'status': 'available'},
-                {'name': 'ClickUp', 'status': 'available'},
-                {'label': 'jiraLabel', 'note': 'read', 'status': 'available'},
-            ]}],
-            'standards': [{'id': 'mcp', 'name': 'MCP', 'status': 'available'}],
-        })
+    def test_the_site_gets_names_or_translated_labels_and_statuses_in_order(self):
+        self.assertEqual(rules.site_integrations(INTEGRATIONS), {'ports': [{'id': 'trackers', 'adapters': [
+            {'name': 'Vikunja', 'status': 'available'},
+            {'name': 'ClickUp', 'status': 'available'},
+            {'label': 'jiraLabel', 'status': 'available'},
+        ]}]})
+
+    def test_the_site_never_gets_an_integration_that_is_only_planned(self):
+        names = [adapter.get('name') for adapter in rules.site_integrations(with_adapter(1, status='planned'))['ports'][0]['adapters']]
+        self.assertEqual(names, ['Vikunja', None])
 
     def test_the_placeholder_data_the_docs_page_script_reads_keeps_its_shape(self):
         self.assertEqual(rules.placeholder_categories(INTEGRATIONS)[0]['choices'], [

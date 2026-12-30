@@ -1,9 +1,11 @@
 ---
 import { DOCS_URL, LICENSE_URL, SITE_NAME, SOURCE_URL } from '../config/site.ts';
+import { CURRENT } from '../data/releases.ts';
 import type { Locale } from '../i18n/config.ts';
+import { fill } from '../i18n/fill.ts';
 import { dictionary } from '../i18n/index.ts';
-import { AUDIENCES } from '../data/catalogue.ts';
-import { AUDIENCE_ROUTES, routePath } from '../i18n/routes.ts';
+import { routePath } from '../i18n/routes.ts';
+import { longDate } from '../lib/dates.ts';
 import Lockup from './Lockup.astro';
 import Wordmark from './Wordmark.astro';
 import Mark from './Mark.astro';
@@ -12,22 +14,21 @@ interface Props {
   locale: Locale;
 }
 
-const t = dictionary(Astro.props.locale);
+const { locale } = Astro.props;
+const { footer: t, nav } = dictionary(locale);
+const current =
+  CURRENT &&
+  fill(t.current, { version: CURRENT.version, date: longDate(new Date(CURRENT.date), locale) });
 const product = [
-  ...AUDIENCES.map((audience) => ({
-    href: routePath(AUDIENCE_ROUTES[audience], Astro.props.locale),
-    label: t.audienceNav[audience],
-  })),
-  { href: routePath('features', Astro.props.locale), label: t.nav.features },
-  { href: routePath('integrations', Astro.props.locale), label: t.nav.integrations },
-  { href: routePath('articles', Astro.props.locale), label: t.articles.title },
+  { href: routePath('changes', locale), label: nav.changes },
+  { href: routePath('articles', locale), label: nav.blog },
+  { href: DOCS_URL, label: t.docs },
+  { href: SOURCE_URL, label: t.source },
 ];
 const links = [
-  { href: routePath('privacy', Astro.props.locale), label: t.footer.privacy },
-  { href: SOURCE_URL, label: t.footer.source },
-  { href: DOCS_URL, label: t.footer.docs },
-  { href: LICENSE_URL, label: t.footer.license },
-  { href: '/fonts/OFL.txt', label: t.footer.fontLicense },
+  { href: routePath('privacy', locale), label: t.privacy },
+  { href: LICENSE_URL, label: t.license },
+  { href: '/fonts/OFL.txt', label: t.fontLicense },
 ];
 ---
 
@@ -35,8 +36,8 @@ const links = [
   <div class="container footer-inner">
     <div class="footer-brand">
       <Lockup height={24} label={SITE_NAME} />
-      <p>{t.footer.summary}</p>
-      <p class="footer-meta">{t.footer.origin}</p>
+      <p>{t.summary}</p>
+      <p>{t.origin}{' '}{current}</p>
     </div>
     <ul class="footer-links">
       {product.map((link) => <li>

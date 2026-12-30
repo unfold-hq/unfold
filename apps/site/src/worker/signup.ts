@@ -2,9 +2,8 @@ import { PRIVACY_VERSION, SIGNUP_RETENTION_MONTHS } from '../config/site.ts';
 import { isLocale, type Locale } from '../i18n/config.ts';
 import { routePath } from '../i18n/routes.ts';
 
-/** The four answers to "what interests you"; the form, the dictionaries and the database share them. */
-export const INTERESTS = ['hosted', 'agency', 'both', 'self-host-support'] as const;
-export type Interest = (typeof INTERESTS)[number];
+/** The most characters kept of what somebody would give an agent first. */
+export const INTEREST_LIMIT = 500;
 
 /** The form field a person never sees; a request that fills it is answered as a success and stored nowhere. */
 export const HONEYPOT_FIELD = 'homepage';
@@ -46,11 +45,12 @@ ON CONFLICT(email) DO UPDATE SET
 
 export const DELETE_EXPIRED = 'DELETE FROM signups WHERE updated_at < ?1';
 
-export type SignupError = 'invalid_email' | 'invalid_interest' | 'consent_required' | 'unavailable';
+export type SignupError = 'invalid_email' | 'unavailable';
 
 export interface Signup {
   email: string;
-  interest: Interest;
+  /** What the person would give an agent first, in their own words; empty when they left it out. */
+  interest: string;
   locale: Locale;
 }
 
@@ -69,13 +69,9 @@ export function parseSignup(
   const email = field('email').toLowerCase();
   if (email.length > 254 || !EMAIL.test(email))
     return { ok: false, error: 'invalid_email', locale };
-  const interest = field('interest');
-  if (!(INTERESTS as readonly string[]).includes(interest))
-    return { ok: false, error: 'invalid_interest', locale };
-  if (field('consent') !== 'yes') return { ok: false, error: 'consent_required', locale };
   return {
     ok: true,
-    signup: { email, interest: interest as Interest, locale },
+    signup: { email, interest: field('interest').slice(0, INTEREST_LIMIT), locale },
     spam: field(HONEYPOT_FIELD) !== '',
   };
 }

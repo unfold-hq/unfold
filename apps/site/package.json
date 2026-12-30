@@ -15,9 +15,10 @@
   },
   "packageManager": "pnpm@12.16.1",
   "scripts": {
-    "dev": "astro dev",
-    "build": "node ../unfold/scripts/record-replay.ts && node scripts/build-demo.mjs && astro build && node scripts/validate-csp.ts",
-    "build:release": "node scripts/check-release-config.ts && pnpm build",
+    "dev": "node scripts/write-releases.ts && astro dev",
+    "build": "node scripts/write-releases.ts && pnpm demo:build && pnpm build:pages",
+    "build:release": "node scripts/check-release-config.ts && node scripts/write-releases.ts --required && pnpm demo:build && pnpm build:pages",
+    "build:pages": "astro build && node scripts/validate-csp.ts",
     "demo:build": "node ../unfold/scripts/record-replay.ts && node scripts/build-demo.mjs",
     "preview": "astro preview",
     "astro": "astro",
@@ -29,7 +30,8 @@
     "test": "node --test --experimental-strip-types \"src/**/*.test.ts\" \"scripts/**/*.test.ts\"",
     "validate:csp": "node scripts/validate-csp.ts",
     "validate:a11y": "node --experimental-strip-types scripts/axe-scan.ts",
-    "validate:motion": "node --experimental-strip-types scripts/motion-check.ts"
+    "film": "node scripts/film.ts",
+    "validate:film": "node scripts/film.ts --check"
   },
   "dependencies": {
     "@astrojs/sitemap": "3.7.4",

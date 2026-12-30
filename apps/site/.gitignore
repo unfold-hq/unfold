@@ -6,3 +6,4 @@ node_modules/
 lhci-report/
 public/demo/
 replay/
+src/data/generated/

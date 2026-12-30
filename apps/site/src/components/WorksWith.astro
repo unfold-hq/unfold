@@ -1,0 +1,100 @@
+---
+import type { Locale } from '../i18n/config.ts';
+import { dictionary } from '../i18n/index.ts';
+import integrations from '../data/integrations.json' with { type: 'json' };
+
+interface Props {
+  locale: Locale;
+}
+
+type Labels = Record<string, string | undefined>;
+
+const t = dictionary(Astro.props.locale).worksWith;
+const labels: Labels = t.labels;
+const rows = Object.entries(t.rows).map(([id, title]) => {
+  const port = integrations.ports.find((candidate) => candidate.id === id);
+  if (!port) throw new Error(`docs/integrations.yml has no port "${id}"`);
+  const names = port.adapters.map((adapter) => {
+    const name = 'name' in adapter ? adapter.name : labels[adapter.label ?? ''];
+    if (!name) throw new Error(`worksWith.labels lacks "${String(adapter.label)}"`);
+    return { name, experimental: adapter.status === 'experimental' };
+  });
+  return { title, names };
+});
+---
+
+<section class="section works" aria-labelledby="works-title">
+  <div class="container">
+    <h2 id="works-title" class="section-title">{t.title}</h2>
+    <dl>
+      {rows.map(({ title, names }) => <div>
+        <dt>{title}</dt>
+        <dd>
+          <ul>
+            {names.map(({ name, experimental }) => <li>
+              {name}{experimental && <small>{t.experimental}</small>}
+            </li>)}
+          </ul>
+        </dd>
+      </div>)}
+    </dl>
+    <p class="works-note">{t.note}</p>
+  </div>
+</section>
+
+<style>
+  .works {
+    background: var(--bg-band);
+  }
+
+  dl {
+    margin-top: clamp(1.5rem, 3vw, 2.5rem);
+  }
+
+  dl > div {
+    display: grid;
+    grid-template-columns: minmax(9rem, 15rem) minmax(0, 1fr);
+    gap: var(--space-2) var(--space-6);
+    padding-block: var(--space-4);
+    border-top: 1px solid var(--border-strong);
+    align-items: baseline;
+  }
+
+  dt {
+    color: var(--fg-muted);
+  }
+
+  dd ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 1.75rem;
+    list-style: none;
+    padding: 0;
+  }
+
+  dd li {
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.02em;
+  }
+
+  small {
+    margin-left: 0.4rem;
+    color: var(--fg-muted);
+    font-size: 0.8125rem;
+    font-weight: 400;
+    letter-spacing: 0;
+  }
+
+  .works-note {
+    margin-top: var(--space-4);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+
+  @media (max-width: 44rem) {
+    dl > div {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>
