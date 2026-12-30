@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
-import { build } from 'vite';
+import { buildBrowser } from '../scripts/build-browser.mjs';
 import { application } from './api-support.ts';
 import { testTimeout } from './timeframes.ts';
 
@@ -28,7 +28,7 @@ function get(base: string, path: string, headers: Record<string, string> = {}): 
 
 test('the image serves the browser app as a few files that browsers keep', { timeout: testTimeout(60_000) }, async t => {
   const browserDir = await mkdtemp(join(tmpdir(), 'unfold-browser-build-'));
-  await build({ configFile: join(root, 'vite.config.mjs'), logLevel: 'error', build: { outDir: browserDir } });
+  await buildBrowser({ outDir: browserDir, logLevel: 'error' });
   const server = await application('demo', config => { config.browserDir = browserDir; });
   t.after(async () => { await server.close(); await rm(browserDir, { recursive: true, force: true }); });
 

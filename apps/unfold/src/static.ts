@@ -43,13 +43,13 @@ export class StaticFiles {
   constructor(root: string) { this.root = root; }
 
   /** Answers a GET for `file`; a missing file is a 404 unless `registered` names a file the application ships, which is a server fault. */
-  async serve(req: IncomingMessage, res: ServerResponse, file: string, registered: boolean): Promise<void> {
+  async serve(req: IncomingMessage, res: ServerResponse, file: string, registered: boolean, varies = 'Accept-Encoding'): Promise<void> {
     const entry = await this.entry(file, registered);
     const type = mediaType(file);
     const textual = compressible.has(type.split(';')[0]);
     const gzipped = textual && acceptsCoding(req.headers['accept-encoding'], 'gzip') ? await (entry.gzipped ??= compress(entry.content, { level: constants.Z_BEST_COMPRESSION }).then(body => body.length < entry.content.length ? body : null, () => null)) : null;
     const etag = gzipped ? `${entry.etag.slice(0, -1)}-gzip"` : entry.etag;
-    const headers: Record<string, string | number> = { 'Cache-Control': 'no-cache', ETag: etag, ...(textual ? { Vary: 'Accept-Encoding' } : {}) };
+    const headers: Record<string, string | number> = { 'Cache-Control': 'no-cache', ETag: etag, ...(textual ? { Vary: varies } : {}) };
     if (matchesEtag(req.headers['if-none-match'], etag)) { res.writeHead(304, headers); res.end(); return; }
     const body = gzipped ?? entry.content;
     res.writeHead(200, { ...headers, 'Content-Type': type, 'Content-Length': body.length, ...(gzipped ? { 'Content-Encoding': 'gzip' } : {}) });
@@ -68,6 +68,22 @@ export class StaticFiles {
     if (this.entries.size >= cacheLimit) this.entries.delete(this.entries.keys().next().value!);
     this.entries.set(path, entry);
     return entry;
+  }
+}
+
+const chosenLanguage = /(?:^|;\s*)unfold_language=([a-z]{2})(?:;|$)/;
+
+/** The entry page of the browser build in the language this browser chose. The build has a page for each language beside the English `index.html`. */
+export class BuiltPage {
+  private readonly root: string;
+  private readonly files: StaticFiles;
+  constructor(root: string) { this.root = root; this.files = new StaticFiles(root); }
+
+  /** Answers a GET for the page. A language this build does not have opens in English. */
+  async serve(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const language = chosenLanguage.exec(req.headers.cookie ?? '')?.[1];
+    const page = language && await stat(join(this.root, `${language}.html`)).then(info => info.isFile(), () => false) ? `${language}.html` : 'index.html';
+    await this.files.serve(req, res, page, true, 'Accept-Encoding, Cookie');
   }
 }
 

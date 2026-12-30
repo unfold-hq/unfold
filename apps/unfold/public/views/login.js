@@ -4,6 +4,7 @@ import { api } from '../core/api.js';
 import { clearBuffers } from '../core/report-capture.js';
 import { $, escape } from '../core/dom.js';
 import { icon } from '../core/icons.js';
+import { language, offeredLanguages, openIn } from '../core/language.js';
 import { boot } from '../core/navigation.js';
 import { brandPanel, button, callout, cluster, field, form, note, pageHeader, stack } from '../components/index.js';
 
@@ -64,6 +65,8 @@ function localAccount(error, secondary) {
   });
 }
 
+const otherLanguages = () => offeredLanguages.length > 1 && cluster(offeredLanguages.filter(({ code }) => code !== language).map(({ code, name }) => button({ label: name, action: 'sign-in-language', variant: 'ghost', size: 'sm', data: { language: code }, attrs: { lang: code } })));
+
 /** What the sign-in page asks, for the methods in `state.authMethods`: single sign-on first when configured, the password form only while local sign-in is on. */
 export function formPanel(error) {
   const { oidc } = state.authMethods;
@@ -76,6 +79,7 @@ export function formPanel(error) {
     oidc && local && '<p class="subtle">Or use a local account:</p>',
     local && localAccount(error, Boolean(oidc)),
     note({ text: local ? 'No account yet? An administrator creates accounts.' : 'No access yet? Ask an administrator to add you to an unfold group.' }),
+    otherLanguages(),
   ], { gap: 'lg' });
 }
 
@@ -149,7 +153,7 @@ function capsLock(event) {
 export default {
   id: 'login',
   render: () => renderLogin(),
-  actions: { logout: signOut, sso: () => rememberReturnHash(), 'login-reveal': revealPassword, 'boot-retry': control => { control.disabled = true; return askAgain(); } },
+  actions: { logout: signOut, 'sign-in-language': control => openIn(control.dataset.language), sso: () => rememberReturnHash(), 'login-reveal': revealPassword, 'boot-retry': control => { control.disabled = true; return askAgain(); } },
   forms: { login: signIn },
   keys: [capsLock],
 };
