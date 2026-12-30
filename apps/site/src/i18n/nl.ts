@@ -23,6 +23,9 @@ export const nl: Dictionary = {
     tryTitle: 'Zie Unfold werken en probeer het zelf',
     tryDescription:
       'Bekijk hoe een idee een wijziging wordt die jij goedkeurt. Probeer Unfold daarna in je browser of op je eigen computer, met verzonnen werk en zonder kosten.',
+    desktopTitle: 'Unfold Desktop, de cockpit van Unfold',
+    desktopDescription:
+      'Je eigen AI-agents en het werk dat je weggaf, in één venster op je eigen computer.',
     articlesTitle: 'Wat onze agents ons leerden',
     articlesDescription:
       'Het blog van Unfold: wat we telden toen we met AI-agents bouwden, wat er misging en wat er volgens ons aankomt.',
@@ -31,6 +34,7 @@ export const nl: Dictionary = {
   },
   nav: {
     features: 'Wat het doet',
+    desktop: 'Desktop',
     try: 'Zie het werken',
     changes: 'Nieuw',
     blog: 'Blog',
@@ -83,6 +87,11 @@ export const nl: Dictionary = {
       ],
       demo: 'Bekijk deze taak in de demo',
       page: 'Lees hoe je taken weggeeft',
+    },
+    cockpit: {
+      title: 'En hier zit jij.',
+      lede: 'Unfold Desktop is de cockpit. Aan de ene kant je eigen agents, met het werk dat je zelf houdt. Aan de andere kant het werk dat je weggaf.',
+      page: 'Kijk in de cockpit',
     },
     recognise: 'Welke zin ken jij?',
     all: 'Alles wat Unfold voor je doet',
@@ -445,7 +454,7 @@ export const nl: Dictionary = {
           },
           {
             title: 'Open source',
-            text: 'Alle code is openbaar onder Apache-2.0. We houden niets achter.',
+            text: 'Alle code die op je servers draait, is openbaar onder Apache-2.0. Daarvan houden we niets achter.',
           },
         ],
         limit:
@@ -623,7 +632,121 @@ export const nl: Dictionary = {
       },
     },
   },
+  desktop: {
+    name: 'Unfold Desktop',
+    reader: 'De cockpit van Unfold, op je eigen computer',
+    title: 'Zes vensters open. Waar was ik?',
+    answer:
+      'Unfold Desktop maakt er één venster van. Aan de ene kant je eigen agents, met het werk dat je zelf houdt. Aan de andere kant het werk dat je weggaf, en wat het van jou nodig heeft.',
+    points: [
+      {
+        title: 'Je eigen agents naast elkaar',
+        text: 'Start Claude Code of Codex op je eigen abonnement. Elke taak krijgt een eigen kopie van de code, zodat ze elkaar niet in de weg zitten.',
+      },
+      {
+        title: 'Geef het weg als je eraan denkt',
+        text: 'Typ wat er anders moet. Unfold maakt er een taak van en zegt wat die hooguit mag kosten. Er draait niets voordat jij op Start drukt.',
+      },
+      {
+        title: 'Ga verder waar een agent stopte',
+        text: 'Open zijn branch in de app en maak het zelf af, of laat je eigen agent dat doen.',
+      },
+    ],
+    limit:
+      'De app verstuurt geen gebruiksgegevens. Eén keer per dag vraagt hij unfoldhq.dev of er een nieuwere versie is. Hij is gratis voor je eigen werk, maar de broncode is niet openbaar, zoals die van Unfold dat wel is. Heb je nog geen eigen Unfold, dan kun je er wel je eigen agents mee laten werken, maar geen werk weggeven.',
+    still:
+      'Unfold Desktop: links drie taken voor je eigen agents, in het midden een gesprek met een van hen, en rechts een taak die klaarstaat om weg te geven voor hooguit $5.00.',
+    proof: 'Dit is Unfold Desktop, met verzonnen werk.',
+    soon: {
+      state: 'Je kunt hem nog niet downloaden.',
+      action: 'Laat me weten wanneer het kan',
+      ask: 'Wil je hem op je eigen computer?',
+      lead: 'Je kunt hem nog niet downloaden. Laat je e-mailadres achter, dan hoor je van ons zodra het kan.',
+    },
+    now: {
+      action: 'Download de app',
+      ask: 'Heb je de app? Geef een taak weg.',
+      title: 'Unfold Desktop downloaden',
+      version: 'Versie {version}, {date}. Gratis voor je eigen werk.',
+      button: 'Download voor {system}',
+      size: '{size} MB',
+      start: 'De eerste start',
+      channels: 'Of haal hem hier',
+      check: 'Controleer je download',
+      checkText: 'De SHA-256 van elk bestand:',
+      need: 'Je hebt ook Git nodig, en Claude Code of Codex met een eigen abonnement.',
+      systems: {
+        mac: {
+          name: 'Mac',
+          needs: 'Met een Apple-chip, M1 of nieuwer',
+          steps: [
+            'Open het bestand en sleep de app naar Programma’s.',
+            'Open de app. Je Mac zegt dat hij hem niet kan controleren, want we hebben hem nog niet bij Apple aangemeld. Klik op Gereed.',
+            'Ga binnen een uur naar Systeeminstellingen, Privacy en beveiliging. Klik onderaan op Open toch.',
+          ],
+        },
+        windows: {
+          name: 'Windows',
+          needs: 'Windows 10 en 11',
+          steps: [
+            'Open het bestand. Houdt je browser het tegen, kies dan Behouden.',
+            'Windows zegt dat het je pc heeft beschermd, want we hebben de app nog niet bij Microsoft aangemeld. Klik op Meer informatie en dan op Toch uitvoeren.',
+            'Geen Toch uitvoeren? Dan laat je computer of je werkgever geen apps zonder handtekening toe.',
+          ],
+        },
+        linux: {
+          name: 'Linux',
+          needs: 'x86-64, als AppImage',
+          steps: [
+            'Maak het bestand uitvoerbaar via de eigenschappen, of met chmod +x.',
+            'Open het. Installeren hoeft niet.',
+          ],
+        },
+      },
+    },
+  },
   scenes: {
+    windows: {
+      legend: 'Hoe wil je je werk zien?',
+      six: 'Zes vensters',
+      one: 'Eén venster',
+      before: 'Drie ervan wachten op jou. Welke?',
+      after: 'Deze drie. De rest gaat door zonder jou.',
+      you: 'Houd je zelf',
+      agents: 'Gaf je weg',
+      list: {
+        refund: {
+          where: 'Terminal',
+          what: 'Halve bestelling terugbetalen',
+          now: 'Vraagt: ook de bezorgkosten?',
+        },
+        checkout: {
+          where: 'Nog een terminal',
+          what: 'De nieuwe kassa schetsen',
+          now: 'Denkt na',
+        },
+        invoices: {
+          where: 'En nog een',
+          what: 'Waar horen de facturen?',
+          now: 'Leest de code',
+        },
+        rounding: {
+          where: 'GitHub',
+          what: 'Halve centen afronden',
+          now: 'Pull request klaar',
+        },
+        delivery: {
+          where: 'ClickUp',
+          what: 'Bezorgmoment tonen',
+          now: 'Wordt gebouwd',
+        },
+        export: {
+          where: 'E-mail',
+          what: 'Exportknop voor bestellingen',
+          now: 'Vraagt: welk formaat?',
+        },
+      },
+    },
     limit: {
       legend: 'Welk werk mag een agent doen?',
       you: 'Jij',
@@ -1081,7 +1204,7 @@ export const nl: Dictionary = {
   },
   privacy: {
     title: 'Privacyverklaring',
-    version: 'Versie van 30 december 2026',
+    version: 'Versie van 31 december 2026',
     intro:
       'We bewaren je e-mailadres en wat je over je werk vertelde, gebruiken dat alleen om je over Unfold te mailen, en verwijderen het zodra je dat zegt. We tellen hoe vaak een pagina wordt geopend, niet door wie. Deze site plaatst geen cookies en volgt je niet.',
     sections: [
@@ -1093,7 +1216,7 @@ export const nl: Dictionary = {
         title: 'Wat we bewaren als je je aanmeldt',
         items: [
           'Je e-mailadres',
-          'Wat je over je werk vertelde: wat je aantikte op de startpagina, de pagina voor jouw soort werk waar je vandaan kwam, of je antwoord op de vraag na je aanmelding',
+          'Wat je over je werk vertelde: wat je aantikte op de startpagina, de pagina waar je vandaan kwam als die over jouw soort werk of over de app gaat, of je antwoord op de vraag na je aanmelding',
           'De taal van de pagina die je gebruikte',
           'De versie van deze verklaring waarmee je instemde',
           'Wanneer je je aanmeldde',
@@ -1109,7 +1232,7 @@ export const nl: Dictionary = {
         items: [
           'Hoe vaak een pagina is geopend',
           'Via welke bekende site iemand binnenkwam, zoals LinkedIn of Google. Elke andere heet bij ons “een andere site”',
-          'Hoe vaak iemand op een pagina de tekening gebruikte, werk weggaf, de film startte of de demo opende',
+          'Hoe vaak iemand op een pagina de tekening gebruikte, werk weggaf, de film startte, de demo opende of de app downloadde',
         ],
         text: 'Dit zijn losse totalen per dag, om te zien of de site doet wat hij moet doen. We bewaren niets waaraan we je kunnen herkennen en leggen geen verband tussen de pagina’s die je opent. Vraagt je browser om je niet te volgen, met Global Privacy Control of Do Not Track, dan tellen we je niet mee.',
       },

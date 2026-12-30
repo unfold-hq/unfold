@@ -50,4 +50,5 @@ export function countVisit(): void {
   on('click', '[data-drawing] button', 'drawing');
   on('play', '[data-film-video]', 'film');
   on('click', 'a[href^="/demo/"]', 'demo');
+  on('click', 'a[data-download]', 'download');
 }

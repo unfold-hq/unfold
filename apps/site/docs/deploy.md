@@ -4,9 +4,9 @@ The site is a static build served by a Cloudflare Worker whose code handles only
 
 ## Every morning
 
-[`on_site_refresh.yml`](../../../.github/workflows/on_site_refresh.yml) runs at 05:17 UTC on `development` ([ADR-0072](../../../docs/adr/adr-0072-the-public-site-rebuilds-itself-every-day-from-what-unfold-is-now.md)). It records the film and takes the pictures of the feature pages in Unfold as it is now, runs `pnpm run build:release`, deploys to production and checks the live pages, a missing page and every rule in `public/_redirects`. So a change that is merged to `development` is public the next morning, with the newest film, version, news and demo.
+[`on_site_refresh.yml`](../../../.github/workflows/on_site_refresh.yml) runs at 05:17 UTC on `development` ([ADR-0072](../../../docs/adr/adr-0072-the-public-site-rebuilds-itself-every-day-from-what-unfold-is-now.md)). It records the film and takes the pictures of the feature pages in Unfold as it is now, runs `pnpm run build:release`, deploys to production and checks the live pages, a missing page and every rule in `public/_redirects`. So a change that is merged to `development` is public the next morning, with the newest film, version, news and demo, and the newest version of [Unfold Desktop](architecture.md#the-page-of-unfold-desktop).
 
-When a step fails, the site that is live stays, and the workflow's issue says so ([scheduled runs report themselves](../../../docs/operations/ci.md#scheduled-runs-report-themselves)). The usual cause is a chapter of the film or a part of a picture that Unfold no longer shows; [the film](architecture.md#the-film) and [the pictures](architecture.md#the-pictures-of-unfold) say what to change. To refresh the site by hand:
+When a step fails, the site that is live stays, and the workflow's issue says so ([scheduled runs report themselves](../../../docs/operations/ci.md#scheduled-runs-report-themselves)). The usual cause is a chapter of the film or a part of a picture that Unfold no longer shows; [the film](architecture.md#the-film) and [the pictures](architecture.md#the-pictures-of-unfold) say what to change. A release of Unfold Desktop that the site cannot read stops it too; the step "Build the site" then says what is wrong with it. To refresh the site by hand:
 
 ```sh
 gh workflow run on_site_refresh.yml --repo unfold-hq/unfold --ref development
@@ -115,7 +115,7 @@ mise exec -- corepack pnpm exec wrangler d1 execute unfold-site-signups --remote
   --command "select day, kind, name, total from counts where day >= date('now', '-7 days') order by day desc, kind, total desc"
 ```
 
-The number of arrivals on a day is the sum of its `from` rows. A step (`give`, `drawing`, `film`, `demo`) is counted under the page it was taken on, so its total for the site is the sum of its rows. To compare the [pages for each audience](design/audiences-2026-12.md), put their sign-ups beside it:
+The number of arrivals on a day is the sum of its `from` rows. A step (`give`, `drawing`, `film`, `demo`, `download`) is counted under the page it was taken on, so its total for the site is the sum of its rows. To compare the [pages for each audience](design/audiences-2026-12.md), put their sign-ups beside it:
 
 ```sh
 mise exec -- corepack pnpm exec wrangler d1 execute unfold-site-signups --remote \

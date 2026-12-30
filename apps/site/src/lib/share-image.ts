@@ -3,7 +3,7 @@ import { routePath, sectionOf, type PageKey } from '../i18n/routes.ts';
 
 export const SHARE_IMAGE_SIZE = { width: 1200, height: 630 } as const;
 
-const WITH_A_CARD: readonly PageKey[] = ['features', 'try', 'articles', 'changes'];
+const WITH_A_CARD: readonly PageKey[] = ['features', 'desktop', 'try', 'articles', 'changes'];
 
 /** What the picture beside a shared link says. */
 export interface ShareCard {
