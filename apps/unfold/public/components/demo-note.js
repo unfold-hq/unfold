@@ -7,8 +7,8 @@ export const demoRecordsText = 'Illustrative records · no model calls, no spend
 export const demoSessionsText = 'Demo sessions run real Git changes and checks · no model calls, no spend';
 
 /**
- * The one-line demo disclaimer: a hatched DEMO tag and the text (escaped), in the same inline layout everywhere.
- * Pages drop it below 720 px, where the top bar's DEMO badge already says it; dialogs keep it.
+ * The one-line demo disclaimer: a Demo tag and the text (escaped). Only a dialog shows it: on a page the Demo badge
+ * in the top bar already says it.
  * @param {string} [text] Defaults to `demoRecordsText`.
  * @returns {string}
  */

@@ -1,3 +1,5 @@
+import { settingsPage } from './navigate.mjs';
+
 /** Live sign-in and sign-out against the live-mode server, whose bootstrap account uses `password`: a failed attempt that keeps the account name, the phone layout, a session that expires mid-use, and a sign-out after which the next person never sees the previous person's Now page. */
 export async function run({ page, live, password, assert, screenshot }) {
   const signIn = async () => {
@@ -41,7 +43,7 @@ export async function run({ page, live, password, assert, screenshot }) {
   await signIn();
   await page.getByRole('heading', { level: 1, name: 'Connections', exact: true }).waitFor();
   await page.route('**/api/health', route => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'The workbench did not answer.' } } }));
-  await page.getByRole('link', { name: 'Workbench', exact: true }).click();
+  await settingsPage(page, 'Environment');
   const gateway = page.locator('.health-check', { has: page.getByRole('heading', { name: 'Model gateway', exact: true }) });
   await gateway.getByText('Unknown', { exact: true }).waitFor();
   await page.unroute('**/api/health');
@@ -51,8 +53,7 @@ export async function run({ page, live, password, assert, screenshot }) {
   assert.equal(await page.locator('#toast').evaluate(toast => toast.textContent.includes('Cannot read')), false, 'an expired session on Environment showed a script error');
   await signIn();
   await page.getByRole('heading', { level: 1, name: 'Environment', exact: true }).waitFor();
-  await page.getByRole('link', { name: 'You', exact: true }).click();
-  await page.getByRole('link', { name: 'Notifications', exact: true }).click();
+  await settingsPage(page, 'Notifications');
   await page.getByRole('heading', { level: 1, name: 'Notifications', exact: true }).waitFor();
   await page.getByRole('button', { name: /^Account and theme/ }).click();
   await page.getByRole('button', { name: 'Sign out' }).click();

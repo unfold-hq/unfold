@@ -482,7 +482,7 @@
     bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + var(--space-2));
   }
 
-  .app-main:has(.tasks-layout[data-focus="detail"]) > .app-page-header {
+  .app-main:has(.tasks-layout[data-focus="detail"]) > .page-header {
     position: absolute;
     width: 1px;
     height: 1px;

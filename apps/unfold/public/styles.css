@@ -12,6 +12,7 @@
 @import url('components/card.css') layer(components);
 @import url('components/section.css') layer(components);
 @import url('components/page-header.css') layer(components);
+@import url('components/page-nav.css') layer(components);
 @import url('components/empty-state.css') layer(components);
 @import url('components/skeleton.css') layer(components);
 @import url('components/callout.css') layer(components);

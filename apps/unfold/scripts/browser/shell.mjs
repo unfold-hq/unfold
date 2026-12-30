@@ -18,8 +18,11 @@ export async function run({ page, app, assert, screenshot }) {
   assert.match(await page.title(), /^\(\d+\) Activity · Unfold$/, 'the title leads with what waits on you');
   assert.equal(await page.locator('#announcement').textContent(), 'Activity');
   const status = page.locator('.app-topbar').getByRole('group', { name: 'Status' });
-  await status.getByText('Ploeg: demo data', { exact: true }).waitFor();
-  await status.getByText('Demo', { exact: true }).waitFor();
+  assert.equal(await status.locator('[data-ploeg-status]').getAttribute('data-quiet'), 'true', 'the top bar speaks of Ploeg only when something is wrong');
+  await status.getByText('Demo', { exact: true }).click();
+  await status.getByText('No model is called and nothing is spent.').waitFor();
+  await page.keyboard.press('Escape');
+  await status.getByText('No model is called and nothing is spent.').waitFor({ state: 'hidden' });
   const updatedTip = () => page.waitForFunction(() => /Updated /.test(document.querySelector('.app-topbar [data-ploeg-status]')?.title || ''));
   await updatedTip();
   assert.equal(await status.locator('[data-live-updated]').evaluate(element => element.classList.contains('app-visually-hidden')), true, 'the update time is a tooltip, not another visible signal');

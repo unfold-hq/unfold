@@ -1,11 +1,11 @@
-import { navigate } from './navigate.mjs';
+import { navigate, settingsPage } from './navigate.mjs';
 
 /** Settings: the Environment health checks, one content width on every Settings page, Preferences for theme, density, single-key shortcuts and live updates, kept across a reload and in step with the top bar and account menu, the style guide's preview that leaving restores, Connect VS Code by way of Connections in the account menu with its install links and a manual address minted only on click, and the three sections of Settings with Administration's background work, audit trail check and Tenant export at desktop and phone width. */
 export async function run({ page, assert, screenshot }) {
   const root = name => page.evaluate(attribute => document.documentElement.getAttribute(attribute), name);
   const pageWidth = () => page.locator('.settings-page').evaluate(element => element.getBoundingClientRect().width);
   await navigate(page, 'Settings');
-  await page.getByRole('link', { name: 'Environment', exact: true }).click();
+  await settingsPage(page, 'Environment');
   await page.getByRole('heading', { name: 'Health checks', exact: true }).waitFor();
   const ploegCheck = page.locator('.health-check', { has: page.getByRole('heading', { name: 'Ploeg connection', exact: true }) });
   await ploegCheck.getByText('Demo data', { exact: true }).waitFor();
@@ -14,8 +14,7 @@ export async function run({ page, assert, screenshot }) {
   await runtimeCheck.getByText('Registered', { exact: true }).waitFor();
   await screenshot('environment');
   const environmentWidth = await pageWidth();
-  await page.getByRole('link', { name: 'You', exact: true }).click();
-  await page.getByRole('link', { name: 'Preferences', exact: true }).click();
+  await settingsPage(page, 'Preferences');
   await page.getByRole('heading', { level: 1, name: 'Preferences', exact: true }).waitFor();
   assert.equal(await pageWidth(), environmentWidth, 'Preferences and Environment use different content widths');
   await page.getByRole('radio', { name: /^Dark/ }).check();
@@ -88,8 +87,7 @@ export async function run({ page, assert, screenshot }) {
   await screenshot('connect-vscode');
 
   const subnav = page.getByRole('navigation', { name: 'Settings' });
-  assert.deepEqual(await subnav.locator('.app-subnav-sections a').allTextContents(), ['You', 'Connections', 'Workbench'], 'Settings does not show its three sections');
-  await subnav.getByRole('link', { name: 'Workbench', exact: true }).click();
+  assert.deepEqual(await subnav.locator('.side-nav-heading').allTextContents(), ['You', 'Workbench'], 'Settings does not name its sections');
   await subnav.getByRole('list', { name: 'Workbench' }).getByRole('link', { name: 'Administration', exact: true }).click();
   await page.getByRole('heading', { level: 1, name: 'Administration', exact: true }).waitFor();
   assert.equal(await pageWidth(), environmentWidth, 'Administration and Environment use different content widths');
@@ -101,7 +99,9 @@ export async function run({ page, assert, screenshot }) {
   await page.getByText(/No signed checkpoints are configured/).waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Administration widens the page at 390px');
-  assert.ok(await subnav.getByRole('link', { name: 'Administration', exact: true }).isVisible(), 'the current Settings page is out of sight in the sub-navigation at 390px');
   await screenshot('administration-phone');
+  await subnav.getByRole('button', { name: 'Settings Administration' }).click();
+  assert.ok(await subnav.getByRole('link', { name: 'Administration', exact: true }).isVisible(), 'the Settings pages do not open at 390px');
+  await subnav.getByRole('button', { name: 'Settings Administration' }).click();
   await page.setViewportSize(viewport);
 }

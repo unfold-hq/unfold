@@ -11,7 +11,7 @@ export async function run({ page, app, assert, screenshot }) {
   const needs = page.locator('.now-group[data-group="needs"]');
   for (const reason of ['Every Round ran, no result', 'Reviewer still wants changes', 'Budget ran out', 'Agent is stuck', 'Cluster kept stopping the writer', 'Not routed']) await needs.getByText(reason, { exact: true }).first().waitFor();
   assert.match(await needs.locator('.now-why').first().innerText(), /\S/, 'a Needs-you row does not say why in words');
-  assert.equal(await page.locator('.demo-note').count(), 1, 'the demo disclaimer appears once');
+  assert.equal(await page.getByText('Demo', { exact: true }).filter({ visible: true }).count(), 1, 'the page says once that it is a demo');
   assert.match(await page.locator('.now-running .meter').innerText(), /Demo · no model calls/, 'a demo Run shows no spend');
   assert.equal(await page.locator('.now-stats a.stat').count(), 3, 'Running, Queued and Spend link into their lists');
   assert.equal(await page.locator('.now-group[data-group="proposed"] a[href^="#proposed?id="]').count(), 2, 'Approve or reject does not lead to the proposal it names');

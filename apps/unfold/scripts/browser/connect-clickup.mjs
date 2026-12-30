@@ -45,7 +45,7 @@ export async function run({ app, page, assert, screenshot }) {
       const token = page.getByLabel('API token of the new member', { exact: true });
       await token.waitFor();
       assert.equal(await page.locator('.connect-steps li').count(), 3);
-      assert.equal(await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Connections', exact: true }).getAttribute('aria-current'), 'true', 'the page does not sit under Connections');
+      assert.equal(await page.getByRole('navigation', { name: 'Settings' }).locator('[aria-current="true"]').textContent(), 'Connections', 'the page does not sit under Connections');
       await fits('Connecting');
       await screenshot(`connect-clickup-start-${width}`);
 

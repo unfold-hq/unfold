@@ -14,8 +14,16 @@ export async function navigate(page, label) {
   await drawer.waitFor({ state: 'hidden' });
 }
 
+/** Opens a page of Settings from the menu beside it, or behind its one button where the menu is folded. */
+export async function settingsPage(page, label) {
+  const menu = page.getByRole('navigation', { name: 'Settings' });
+  const folded = menu.getByRole('button');
+  if (await folded.isVisible()) await folded.click();
+  await menu.getByRole('link', { name: label, exact: true }).click();
+}
+
 /** Opens the settings of the project whose conversation is on the screen. */
 export async function projectSettings(page) {
-  await page.locator('.app-page-header').getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.locator('.page-header').getByRole('link', { name: 'Settings', exact: true }).click();
   await page.waitForURL(/#projects\/cp-[0-9a-f]{12}\/settings$/);
 }

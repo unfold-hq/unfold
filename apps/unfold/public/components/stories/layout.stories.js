@@ -1,4 +1,4 @@
-import { button, card, cluster, columns, figures, note, page, pageHeader, row, rows, section, split, stack } from '../index.js';
+import { button, card, cluster, columns, figures, note, page, pageHeader, pageTabs, row, rows, section, sideNav, split, stack, withSideNav } from '../index.js';
 import { meta, story, words } from './shared.js';
 
 export default meta('Layout', undefined, { page: true });
@@ -38,3 +38,16 @@ export const Cluster = story(() => stack([
   cluster([button({ label: 'Merge', variant: 'primary' }), button({ label: 'Send back' })], { gap: 'sm' }),
   cluster([note({ text: 'Saved a minute ago' }), button({ label: 'Discard', variant: 'ghost' })], { align: 'between' }),
 ]));
+
+const settings = [
+  { label: 'You', pages: [{ href: '#settings/preferences', label: 'Preferences', current: true }, { href: '#settings/notifications', label: 'Notifications' }] },
+  { pages: [{ href: '#settings/connections', label: 'Connections' }] },
+  { label: 'Workbench', pages: [{ href: '#settings/environment', label: 'Environment' }, { href: '#settings/scim', label: 'SCIM provisioning' }] },
+];
+
+export const PagesBesideEachOther = story(() => withSideNav(sideNav({ id: 'story-nav', label: 'Settings', groups: settings }), stack([
+  pageHeader({ title: 'Preferences', subtitle: 'How Unfold looks and behaves in this browser.' }),
+  rows(items(2), { framed: true }),
+])));
+
+export const PagesOnOneLine = story(() => pageTabs({ label: 'Agents', pages: [{ href: '#agents', label: 'Agents', current: true }, { href: '#agents/team', label: 'Team' }, { href: '#agents/results', label: 'Results' }] }));
