@@ -7,6 +7,7 @@ var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExte
     return path;
 };
 const names = await import(__rewriteRelativeImportExtension(new URL('../public/core/agents.js', import.meta.url).href));
+export const { ownComputer } = await import(__rewriteRelativeImportExtension(new URL('../public/core/own-computer-rules.js', import.meta.url).href));
 export const { agentName, buildersOf, builderNames, versionsCost, runAgentName } = names;
 /**
  * The agents a person can choose between for work of one Team, or undefined when there is nothing to choose: Ploeg lists

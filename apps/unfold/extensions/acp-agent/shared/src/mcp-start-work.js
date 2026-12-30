@@ -1,5 +1,5 @@
 import { dollars } from './hand-off-spend.js';
-import { agentName, builderNames, buildersOf, keptAgents, versionsCost } from './start-agents.js';
+import { agentName, builderNames, buildersOf, keptAgents, ownComputer, versionsCost } from './start-agents.js';
 const givesShown = 2000;
 const same = (one, other) => one.toLowerCase() === other.toLowerCase();
 const listed = (names) => names.join(', ') || 'none';
@@ -51,7 +51,7 @@ export function buildersSay({ project, team, agent, versions, steps }) {
     const others = chosen.flatMap(builder => builder ? keptAgents({ ...builder, keeps: builder.keeps.filter(({ role }) => !steps.some(step => step.role === role)) }) : []);
     const kept = [...new Set(others), ...steps.map(step => ` ${step.agent} does ${step.step}.`)].join('');
     const by = builderNames(chosen.map(builder => builder?.key ?? ''), team.agents?.own);
-    return { by: versions.length ? `, built by ${by}` : agent ? ` and ${by}` : '', kept, cost: versions.length ? ` ${versionsCost(chosen.length, project?.budgetUsd ?? null, dollars)}` : '' };
+    return { by: versions.length ? `, built by ${by}` : agent ? ` and ${by}` : '', kept, cost: versions.length ? ` ${versionsCost(chosen.length, project?.budgetUsd ?? null, dollars, chosen.filter(builder => builder?.key === ownComputer).length)}` : '' };
 }
 /** The Team's own agents first, because only the first version can be theirs, and each agent once. */
 function ownFirst(chosen) {
