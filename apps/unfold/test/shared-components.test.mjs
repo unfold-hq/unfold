@@ -61,6 +61,12 @@ test('a title in markup keeps its plain words for the arrow that opens it', () =
   assert.match(markup, /aria-label="More about Read app\.js"/);
 });
 
+test('the arrow of a row has a name of its own, so that focus stays on it when the page is drawn again', () => {
+  const arrow = open => row({ id: 'a', title: 'Read app.js', open, more: 'body', expand: { action: 'fold', data: { id: 'a' } } }).match(/<button[^>]*class="row-expand"[^>]*>/)[0];
+  assert.match(arrow(false), /id="a-expand"[^>]*aria-expanded="false"/);
+  assert.match(arrow(true), /id="a-expand"[^>]*aria-expanded="true"[^>]*aria-controls="a-more"/);
+});
+
 test('a button that switches something says whether it is on', () => {
   assert.match(iconButton({ icon: 'eye', label: 'Show password', pressed: false }), /aria-pressed="false"/);
   assert.doesNotMatch(iconButton({ icon: 'eye', label: 'Show password' }), /aria-pressed/);

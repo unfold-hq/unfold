@@ -124,7 +124,7 @@ export const guideGroups = [
       steps: [readyForReview, readResult, decideReview] },
     { id: 'proposals', title: 'decide on work that agents suggest', keywords: 'proposed approve reject follow-up suggestion voorstel vervolg afwijzen', when: acts,
       answer: 'Agents suggest follow-up work and start none of it. **Approve** starts it and **Reject** closes it.',
-      steps: [{ page: 'proposed', target: ['.proposal-actions'], text: '**Proposed** lists follow-up work that agents suggest. Nothing runs until you choose.', none: 'Is the list empty? Then there is nothing to decide.' }] },
+      steps: [{ page: 'proposed', target: ['[data-action="ploeg-approve"]'], text: '**Proposed** lists follow-up work that agents suggest. Nothing runs until you choose.', none: 'Is the list empty? Then there is nothing to decide.' }] },
     { id: 'update', title: 'tell a client what was done', keywords: 'update report weekly status progress colleague mail summary client customer klant klanten bijwerken verslag rapport weekoverzicht stand van zaken', when: acts,
       answer: 'Open the project and choose **Write an update**. Unfold gathers what was done and what waits, without prices or code. You read it and send it yourself.',
       steps: [{ page: 'projects', target: ['.projects'], text: 'Open the project of this client and choose **Write an update**. The button is there as soon as agents worked on it.' }] },
@@ -160,7 +160,7 @@ export const guideGroups = [
       answer: '**Insights** adds up what the agents spent. Every task has a budget, and the agents stop when it is used up.',
       steps: [
         { page: 'insights', target: ['[aria-labelledby="insights-runs-title"]', '#insights-runs-title'], text: '**Insights** adds up what the agents spent. Choose 24 hours, 7 days or 30 days at the top.' },
-        { page: 'runs', target: ['.runs-list'], text: '**Runs** shows what each agent cost, one line for every time it worked.', none: 'Is the list empty? Then no agent has worked yet.', demo: 'The demo calls no models, so there is nothing to pay.' },
+        { page: 'runs', target: ['#runs-finished', '#runs-active'], text: '**Runs** shows what each agent cost, one line for every time it worked.', none: 'Is the list empty? Then no agent has worked yet.', demo: 'The demo calls no models, so there is nothing to pay.' },
       ] },
     { id: 'notify', title: 'get a message when work needs me', keywords: 'notification alert push slack teams phone melding bericht seintje telefoon waarschuwing',
       answer: 'Choose where you want the message and for what. After that you only open Unfold when it has something for you.',

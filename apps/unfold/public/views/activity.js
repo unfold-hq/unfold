@@ -1,5 +1,5 @@
-import { activityMarkup, eventGroups, eventKind, mergeFeed, newerEvents } from '../ploeg-activity.js';
-import { activitySwitch } from '../action-log.js';
+import { eventGroups, eventKind, mergeFeed, newerEvents } from '../core/ploeg-feed.js';
+import { activityPage } from '../screens/activity/page.js';
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { announce, renderHtml } from '../core/dom.js';
@@ -9,17 +9,18 @@ import { plural } from '../core/format.js';
 import { shell } from '../shell.js';
 import { autoPages, eventInRange, eventMoment, listStart, reachesEnd, reachesStart, topCursor } from '../controls/range-filter.js';
 import { listRangeControl } from './time-range-control.js';
-import { enterPloegView, liveRefresh, loadPloegTeams, onPloegReload, ploegFailure, ploegHelpers, ploegVisible, refreshButton, settle, track } from './ploeg-common.js';
+import { enterPloegView, liveRefresh, loadPloegTeams, onPloegReload, ploegFailure, ploegVisible, refreshButton, settle, track } from './ploeg-common.js';
 
 const kinds = eventGroups.map(([id]) => id);
 
 let range = null;
+const unfolded = new Set();
 
 function renderActivity() {
   const feed = state.ploegFeed;
   const actions = refreshButton({ busy: feed.mode === 'reset' || feed.mode === 'refresh', shown: Boolean(feed.events) || !feed.error });
-  const shown = range ? { ...feed, range: range.resolved(), rangeControl: range.markup(), rangeFilling: feed.filling } : feed;
-  renderHtml(shell(activitySwitch('events') + activityMarkup(shown, state.ploegTeams || [], ploegHelpers(), Date.now(), state.bootstrap.user), { title: 'Activity', subtitle: 'What Ploeg recorded across your Teams, newest first.', actions }));
+  const shown = { ...feed, unfolded, ...(range ? { range: range.resolved(), rangeControl: range.markup(), rangeFilling: feed.filling } : {}) };
+  renderHtml(shell(activityPage(shown, state.ploegTeams || [], { user: state.bootstrap.user }), { title: 'Activity', subtitle: 'What happened to the work of your Teams, newest first.', actions }));
 }
 
 function eventsQuery(feed, { before = feed.until ? topCursor(feed.events) : null, fresh } = {}) {
@@ -103,9 +104,9 @@ function showNewEvents() {
   const merged = mergeFeed(feed, feed.latest, 'newer');
   Object.assign(feed, { events: merged.events, nextCursor: merged.nextCursor, latest: null });
   renderActivity();
-  const region = document.getElementById('activity-feed');
-  region?.scrollIntoView({ block: 'start' });
-  region?.focus({ preventScroll: true });
+  const first = document.querySelector('#activity-feed .row-link');
+  first?.scrollIntoView({ block: 'center' });
+  first?.focus({ preventScroll: true });
   announce(`${shown} new ${shown === 1 ? 'event' : 'events'} shown`);
 }
 
@@ -146,6 +147,12 @@ function announceEvents() {
   announce(`${plural(shown, 'event')}${feed.nextCursor ? ' loaded, more are older' : ''}`);
 }
 
+function toggleFold(button) {
+  const { key } = button.dataset;
+  if (unfolded.has(key)) unfolded.delete(key); else unfolded.add(key);
+  renderActivity();
+}
+
 async function filterTeam(element) {
   state.ploegFeed.team = element.value;
   keepFiltersInHash();
@@ -168,6 +175,7 @@ function keepFiltersInHash() {
 
 async function enterActivity({ query = {} } = {}) {
   enterPloegView('activity');
+  unfolded.clear();
   state.ploegFeed.team = query.team || '';
   state.ploegFeed.kind = kinds.includes(query.kind) ? query.kind : '';
   range?.picker.destroy();
@@ -187,7 +195,7 @@ export default {
   match: hash => hash === 'activity' ? {} : null,
   enter: enterActivity,
   render: renderActivity,
-  actions: { 'ploeg-feed-older': loadOlder, 'activity-show-new': showNewEvents, 'activity-range-zoom-out': () => range?.picker.dispatch({ type: 'zoom-out' }) },
+  actions: { 'ploeg-feed-older': loadOlder, 'activity-show-new': showNewEvents, 'activity-fold': toggleFold, 'activity-range-zoom-out': () => range?.picker.dispatch({ type: 'zoom-out' }) },
   changes: {
     '#ploeg-feed-team': filterTeam,
     '#ploeg-feed-kind': filterKind,
