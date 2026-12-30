@@ -92,4 +92,7 @@ export async function run({ page, app, assert, screenshot }) {
   await page.locator('#now-head').waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'Mobile Now layout overflows horizontally');
   await screenshot('mobile');
+  await page.evaluate(() => { location.hash = 'no-such-page'; });
+  await page.locator('#toast').getByText('This address opens no page in Unfold. You are on Now.').waitFor();
+  await page.locator('#now-head').waitFor();
 }

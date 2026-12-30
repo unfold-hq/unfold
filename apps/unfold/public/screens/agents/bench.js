@@ -113,7 +113,7 @@ function benchEnd({ agent, changed, said, busy }) {
     actions: [
       button({ label: busy ? 'Saving…' : agent ? 'Save' : 'Make the agent', variant: changed || !agent ? 'primary' : 'secondary', type: 'submit', id: 'agent-save', busy }),
       changed && agent ? button({ label: 'Undo', variant: 'ghost', action: 'agent-undo' }) : '',
-      agent ? menu({ items: [button({ label: 'Make a copy', icon: 'copy', variant: 'ghost', action: 'agent-copy' }), button({ label: 'Remove', icon: 'trash', variant: 'danger-ghost', action: 'agent-remove' })] }) : '',
+      agent ? menu({ id: 'agent-more', items: [button({ label: 'Make a copy', icon: 'copy', variant: 'ghost', action: 'agent-copy' }), button({ label: 'Remove', icon: 'trash', variant: 'danger-ghost', action: 'agent-remove' })] }) : '',
     ],
     noteHtml: `${status} ${agent ? `Version ${agent.version} · changed by ${escape(agent.updatedBy)} ${escape(relativeWords(agent.updatedAt))}` : 'Then put it on a step under Team, or choose it when you start work.'}`,
   };

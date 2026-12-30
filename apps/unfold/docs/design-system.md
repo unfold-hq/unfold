@@ -80,7 +80,7 @@ All of them are pure functions in [`public/components/`](../public/components/) 
 The names and values are in [`tokens.css`](../public/styles/tokens.css) and explained in [Browser UI](browser-ui.md#css).
 
 - **Ink and paper** carry the page. `--text` for what something is, `--text-muted` for the sentence about it, `--text-subtle` for when and where.
-- **Baken**, the red of the mark, is for links, focus and the selected tab. It never means that something is wrong.
+- **Baken**, the red of the mark, is for links, focus and the selected tab. It never means that something is wrong, so a field that has the focus is outlined in ink.
 - **A tone says who has to do something.** Set `data-tone`; never pick a colour.
 
 | Tone | Means | The person |
@@ -127,6 +127,8 @@ The names are in the [glossary](../../../docs/reference/glossary.md). For compon
 ## Change a screen
 
 Start from the question the screen answers and write its first line. Then pick components, in the order a person needs them. When you are about to write CSS for a screen, one of these is true: the component misses an argument (add it), the thing is new (make a component), or the screen says too much (take something away).
+
+A page that draws itself again while an agent works gives each menu, fold and text area an `id`. By it a menu and a fold stay open, and a text area keeps what somebody typed. A `standing` gives its **More** menu one.
 
 A test counts what each screen still decides about its own look: the colours, lines, corners, shadows, type and breakpoints in its stylesheet. [`test/screen-look.json`](../test/screen-look.json) holds what each of them may have. A new screen may have none, and a screen that has more than its number fails `npm test`. When you moved a screen onto components, run `mise exec -- npm run look:lower`; it writes the lower numbers and never a higher one. Where things stand, such as a grid or a gap between two components, does not count.
 

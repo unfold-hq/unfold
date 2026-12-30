@@ -2,14 +2,15 @@ import { navigate } from './navigate.mjs';
 
 /** Sessions: the demonstration, evidence tabs and the handoff layout, export, the review decision at phone width and its contrast, focus after the review, the reviewed label and search in the list, a new session started from its decision slot with pause, keyboard evidence navigation, a question answer that survives live updates, instructions, cancel and failure guidance. */
 export async function run({ page, app, assert, screenshot }) {
-  const openMore = async () => {
-    const menu = page.locator('#main .standing details[data-menu]').first();
-    while (!await menu.evaluate(element => element.open)) await menu.locator('summary').click();
-  };
+  const moreMenu = page.locator('#session-more');
+  const moreIsOpen = () => moreMenu.evaluate(menu => menu.open);
+  const openMore = async () => { if (!await moreIsOpen()) await moreMenu.locator('summary').click(); };
   await navigate(page, 'Sessions');
   await page.getByRole('heading', { name: 'Sessions', exact: true }).first().waitFor();
   await page.getByRole('button', { name: 'Run the demonstration' }).click();
+  await openMore();
   await page.getByText('Your review is next', { exact: true }).waitFor({ timeout: 25000 });
+  assert.equal(await moreIsOpen(), true, 'News from an agent closed the menu a person had open');
   await screenshot('session');
   await page.getByRole('tab', { name: /Changes/ }).click();
   await page.getByText('Added: return Math.round((amount + Number.EPSILON) * 100);', { exact: true }).waitFor();

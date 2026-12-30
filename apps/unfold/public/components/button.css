@@ -163,6 +163,12 @@
   color: var(--text-on-solid);
 }
 
+@media (max-width: 719.98px) {
+  .button > .kbd-group {
+    display: none;
+  }
+}
+
 .spinner {
   display: inline-block;
   flex: none;

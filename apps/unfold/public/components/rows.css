@@ -159,9 +159,6 @@
 }
 
 .row-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   margin: 0;
   color: var(--text-subtle);
   font-size: var(--text-xs);
@@ -169,21 +166,18 @@
 }
 
 .row-meta > span {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .row-meta > span:not(:last-child)::after {
-  content: "·" / "";
-  margin-inline-end: var(--space-1);
+  content: " · " / " ";
 }
 
 .row-meta svg.icon {
   width: var(--icon-sm);
   height: var(--icon-sm);
+  margin-inline-end: var(--space-1);
+  vertical-align: text-bottom;
 }
 
 .row-extra {

@@ -1,4 +1,4 @@
-import { confirmationText, outcomes, recordRow, targetLink, visibilityHint } from '../../action-log.js';
+import { confirmationText, outcomes, outcomeText, recordRow, targetLink, visibilityHint } from '../../action-log.js';
 import { escape } from '../../core/dom.js';
 import { plural } from '../../core/format.js';
 import { badge, button, callout, emptyState, field, note, page, row, rows, skeleton, timeAgo, toolbar } from '../../core/ui.js';
@@ -23,7 +23,7 @@ export function actionRow(entry, { userId, withTarget = false } = {}) {
   const outcome = outcomes[entry.outcome] ?? outcomes.failed, done = entry.outcome === 'done', you = Boolean(entry.userId) && entry.userId === userId;
   return row({
     icon: outcome.glyph, tone: done ? undefined : outcome.tone, title: capital(entry.what),
-    badge: done ? '' : badge({ tone: outcome.tone, label: entry.status ? `${outcome.label} · ${entry.status}` : outcome.label, size: 'sm' }),
+    badge: done ? '' : badge({ tone: outcome.tone, label: outcomeText(entry), size: 'sm' }),
     meta: [withTarget ? about(entry.target) : '', escape(`${entry.person}${you ? ' (you)' : ''}`), escape(entry.source === 'engine' ? 'recorded by Ploeg' : `through ${entry.channel}`), escape(confirmationText(entry))], time: timeAgo(entry.at),
   });
 }

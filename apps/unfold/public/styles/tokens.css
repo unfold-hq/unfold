@@ -104,6 +104,7 @@
   --live-emphasis: oklch(55.1% 0.094 205);
 
   --focus-ring: light-dark(var(--baken), oklch(72% 0.12 18));
+  --focus-ring-field: var(--text);
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
   --focus-ring-inset: -2px;

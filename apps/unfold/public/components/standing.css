@@ -77,11 +77,18 @@
   line-height: var(--leading-sm);
 }
 
+.statusline:has(> .statusline-mark) {
+  position: relative;
+  padding-inline-start: calc(var(--icon-md) + var(--space-2));
+}
+
 .statusline-mark {
-  display: inline-grid;
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  display: grid;
   place-items: center;
-  align-self: flex-start;
-  min-width: var(--icon-md);
+  width: var(--icon-md);
   height: var(--leading-sm);
   color: var(--tone-fg, var(--text-subtle));
 }

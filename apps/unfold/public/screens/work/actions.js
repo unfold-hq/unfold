@@ -1,19 +1,8 @@
-import { badge, button, callout, emptyState, note, row, rows, section, skeleton, stack, timeAgo } from '../../components/index.js';
-import { confirmationText, exportButtons, outcomes, visibilityHint, workActionRows } from '../../action-log.js';
+import { button, callout, emptyState, note, rows, section, skeleton, stack } from '../../components/index.js';
+import { exportButtons, visibilityHint, workActionRows } from '../../action-log.js';
 import { escape } from '../../core/dom.js';
 import { plural } from '../../core/format.js';
-
-const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
-
-function actionRow(entry, userId) {
-  const outcome = outcomes[entry.outcome] ?? outcomes.failed;
-  const you = entry.userId && userId && entry.userId === userId;
-  return row({
-    icon: outcome.glyph, tone: entry.outcome === 'done' ? undefined : outcome.tone, title: capital(entry.what),
-    badge: entry.outcome === 'done' ? '' : badge({ tone: outcome.tone, label: entry.status ? `${outcome.label} · ${entry.status}` : outcome.label, size: 'sm' }),
-    meta: [`${entry.person}${you ? ' (you)' : ''}`, entry.source === 'engine' ? 'recorded by Ploeg' : `through ${entry.channel}`, confirmationText(entry)].map(escape), time: timeAgo(entry.at),
-  });
-}
+import { actionRow } from '../activity/actions.js';
 
 function listOf(loaded, found, { admin, userId, workItemId }) {
   if (!loaded) return `<div aria-busy="true">${skeleton({ rows: 2, variant: 'list' })}</div>`;
@@ -21,7 +10,7 @@ function listOf(loaded, found, { admin, userId, workItemId }) {
   if (!found.length) return emptyState({ icon: 'user', compact: true, title: admin ? 'Nobody has acted on this Work Item yet' : 'You have not acted on this Work Item yet', body: '<p>Approving, rejecting, stopping, asking or adding a file here, or through an editor or MCP client, shows up in this list.</p>' });
   return stack([
     loaded.error ? callout({ tone: 'attention', title: 'Unfold’s records could not be read', body: `<p role="alert">${escape(loaded.error)}</p>` }) : '',
-    rows(found.map(entry => actionRow(entry, userId)), { label: 'Who did what on this Work Item', framed: true }),
+    rows(found.map(entry => actionRow(entry, { userId })), { label: 'Who did what on this Work Item', framed: true }),
     loaded.nextBefore ? note({ html: `${escape(`Showing the latest ${plural(loaded.records.length, 'action')} from Unfold.`)} <a href="#activity/actions">See them all on Activity</a>` }) : '',
   ]);
 }
