@@ -1,0 +1,101 @@
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--space-3);
+}
+
+.stat {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-4);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  text-decoration: none;
+}
+
+a.stat {
+  position: relative;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+a.stat > .stat-label {
+  padding-inline-end: var(--space-5);
+}
+
+.stat-go {
+  position: absolute;
+  top: var(--space-3);
+  inset-inline-end: var(--space-3);
+  display: grid;
+  color: var(--text-subtle);
+  transition: color var(--duration-fast) var(--ease-standard), transform var(--duration-fast) var(--ease-standard);
+}
+
+.stat-go > svg.icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+a.stat:hover > .stat-go {
+  color: var(--text);
+  transform: translateX(calc(var(--motion-distance) * var(--space-0-5)));
+}
+
+a.stat:hover {
+  border-color: var(--border-control);
+  box-shadow: var(--shadow-sm);
+  text-decoration: none;
+}
+
+.stat-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  font-size: var(--text-2xs);
+  line-height: var(--leading-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--text-subtle);
+}
+
+.stat-label > svg.icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--tone-fg);
+}
+
+.stat-value {
+  font-size: var(--text-3xl);
+  line-height: var(--leading-3xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.stat-detail {
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  color: var(--text-muted);
+}
+
+.stat[data-tone] .stat-value {
+  color: var(--text);
+}
+
+.stat-value.is-text {
+  font-size: var(--text-xl);
+  letter-spacing: var(--tracking-snug);
+}
+
+.stat .stat-value[data-quiet] {
+  color: var(--text-subtle);
+  font-weight: var(--weight-medium);
+}

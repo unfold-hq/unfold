@@ -1,0 +1,85 @@
+.card {
+  min-width: 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text);
+}
+
+.card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+
+.card-heading {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.card-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0;
+}
+
+.card-subtitle {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  color: var(--text-subtle);
+}
+
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.card-body {
+  padding: var(--space-4);
+}
+
+.card.flush > .card-body {
+  padding: 0;
+}
+
+.card[data-tone] {
+  border-color: var(--tone-border);
+}
+
+.card[data-tone] > .card-header {
+  background: var(--tone-bg);
+  border-bottom-color: var(--tone-border);
+}
+
+.card[data-tone] > .card-header .card-title > svg.icon {
+  color: var(--tone-fg);
+}
+
+.card.interactive {
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.card.interactive:hover {
+  border-color: var(--border-control);
+  box-shadow: var(--shadow-sm);
+}
+
+.card:is([aria-current="true"], [aria-pressed="true"]) {
+  border-color: var(--accent-graphic);
+  box-shadow: inset 0 0 0 1px var(--accent-graphic);
+}

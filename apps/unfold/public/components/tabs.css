@@ -1,0 +1,69 @@
+.tabs {
+  display: flex;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs > :is([role="tab"], a, .tab) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex: none;
+  height: 2.5rem;
+  margin: 0 0 -1px;
+  padding: 0 var(--space-2-5);
+  border: 0;
+  border-bottom: var(--border-width-strong) solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  line-height: 1;
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.tabs > :is([role="tab"], a, .tab) > svg.icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.tabs > :is([role="tab"], a, .tab):hover {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.tabs > :is([aria-selected="true"], [aria-current="page"], [aria-current="true"], .selected) {
+  color: var(--text);
+  border-bottom-color: var(--accent-graphic);
+}
+
+.tabs > :is([aria-selected="true"], [aria-current="page"], [aria-current="true"], .selected) > svg.icon {
+  color: var(--accent-fg);
+}
+
+.tabs > :focus-visible {
+  outline-offset: var(--focus-ring-inset);
+  border-radius: var(--radius-xs);
+}
+
+.tabs > * > .count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-full);
+  background: var(--neutral-bg);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1;
+  font-weight: var(--weight-medium);
+}

@@ -1,0 +1,55 @@
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-0-5);
+  width: fit-content;
+  max-width: 100%;
+  padding: var(--space-0-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+}
+
+.segmented > :is(button, a, .segment) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-height: var(--control-sm);
+  padding: 0 var(--space-2-5);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  line-height: 1;
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.segmented > :is(button, a, .segment):hover {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.segmented > :is([aria-pressed="true"], [aria-current="true"], [aria-current="page"], .selected) {
+  background: var(--bg-surface);
+  color: var(--text);
+  box-shadow: var(--shadow-xs), 0 0 0 1px var(--border-subtle);
+}
+
+.segmented > :focus-visible {
+  outline-offset: 0;
+}
+
+.segmented .count {
+  min-width: 1.125rem;
+  height: 1.125rem;
+  background: var(--bg-active);
+}
+
+.segmented > :is([aria-pressed="true"], [aria-current="true"], [aria-current="page"], .selected) .count:not([data-tone]) {
+  background: var(--neutral-bg);
+}
