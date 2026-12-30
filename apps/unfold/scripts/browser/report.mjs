@@ -113,7 +113,7 @@ export async function run({ page, app, assert, screenshot }) {
   await page.mouse.move(nothing.x + width / 2, nothing.y + 20, { steps: 5 });
   await page.mouse.move(nothing.x + width, nothing.y, { steps: 5 });
   await page.mouse.up();
-  await dialog.getByText(/Marked: inside navigation “Primary navigation”, between list item “Sessions(?: \d+)?” and list item “Settings”/).waitFor();
+  await dialog.getByText(/Marked: inside navigation “Primary navigation”, between list item “Status” and list item “Settings”/).waitFor();
   await undo.click();
   await page.mouse.click(flagOnShot.x, flagOnShot.y);
   await dialog.getByRole('button', { name: 'Highlight' }).click();
