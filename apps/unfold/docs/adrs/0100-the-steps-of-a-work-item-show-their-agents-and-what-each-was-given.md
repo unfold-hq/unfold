@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-30
 decision-makers: Ryan Grippeling
 review-by: 2027-03-30
@@ -57,5 +57,5 @@ This amends point 1 of ADR 0078, which put the row in a panel and let a box open
 ## More Information
 
 * 2026-12-30: the page of ADR 0087 became the only Work Item page, so point 6 holds for every Work Item. The build is drawn by [`components/agent-build.js`](../../public/components/agent-build.js).
-* 2026-12-30: the owner chose the drawing of an agent from four designs, asked for it as one whole with the steps, without a panel around the row, and asked to build it. This record waits for the owner's acceptance.
+* 2026-12-30: the owner chose the drawing of an agent from four designs, asked for it as one whole with the steps, without a panel around the row, and asked to build it.
 * Re-evaluate when most Work Items have more than eight agent steps, or when people keep opening Results to compare two agents of one Work Item.

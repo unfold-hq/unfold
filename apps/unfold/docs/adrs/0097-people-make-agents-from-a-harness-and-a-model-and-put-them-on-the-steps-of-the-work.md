@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-29
 decision-makers: Ryan Grippeling
 review-by: 2027-03-29
@@ -79,7 +79,7 @@ Chosen option: **an agent is something people make and keep in Unfold, and put o
 
 ## More Information
 
-* 2026-12-29: the owner approved the concept with agents, steps and results, and asked to build it. This record waits for the owner's acceptance.
+* 2026-12-29: the owner approved the concept with agents, steps and results, and asked to build it.
 * Built: agents with their versions, the screen that makes them, the choice for each step of a start, the names of the chosen agents on the page of a task, and agents that stand on the steps of a project or of every project, with their screen. [ADR 0098](0098-results-say-how-often-an-agent-was-right-the-first-time.md) says how the results of each agent, and of each harness with a model, are measured.
 * 2026-12-29: the choice who goes on when an agent gets stuck is built, as the approved concept has it.
 * 2026-12-29: other agents for the tickets with a label are built, from the same concept.

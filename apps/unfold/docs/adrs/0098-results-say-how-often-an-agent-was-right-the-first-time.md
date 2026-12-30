@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-29
 decision-makers: Ryan Grippeling
 review-by: 2027-03-29
@@ -77,5 +77,5 @@ Chosen option: **right first time**, because the steps after an agent already ju
 
 ## More Information
 
-* 2026-12-29: the owner approved the concept with agents, steps and results, and asked to build it. This record waits for the owner's acceptance.
+* 2026-12-29: the owner approved the concept with agents, steps and results, and asked to build it.
 * Re-evaluate when a Team has a step whose verdict people often overrule, or when 30 days hold too little work for most installations.

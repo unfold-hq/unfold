@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-30
 decision-makers: Ryan Grippeling
 review-by: 2027-03-30
@@ -78,6 +78,6 @@ Chosen option: **remove the cards and everything that existed for them, and keep
 
 ## More Information
 
-* Retires, once accepted: [ADR 0026](0026-run-cards-render-in-a-card-runtime-with-skin-packs-and-themes.md), [0028](0028-the-forge-skin-renders-run-cards-in-3d-with-vendored-three-js.md), [0029](0029-binders-packs-and-pulls-collect-run-cards-privately-and-fairly.md), [0030](0030-unfold-traces-bugs-under-an-administrator-mapped-forge-login.md), [0031](0031-card-themes-a-card-designer-and-generated-art.md), [0032](0032-an-effects-director-plays-run-card-moments-once-by-tier-within-accessibility-rules.md), [0033](0033-a-forge-card-s-art-window-is-an-inner-world-its-holder-may-decorate-privately.md), [0034](0034-run-cards-show-rarity-as-frame-metal-and-a-set-symbol-and-reveal-it-once-at-release.md), [0035](0035-run-cards-lead-with-three-or-four-kpis-for-their-state-and-keep-the-rest-on-the-back.md) and [0045](0045-unfold-records-the-run-card-rules-it-computes.md), and the card page of [0041](0041-the-work-item-page-shows-plain-figures-and-the-card-has-its-own-page.md). System ADR-0030 keeps its core: Ploeg supplies facts, and Unfold decides what to make of them.
+* Retires: [ADR 0026](0026-run-cards-render-in-a-card-runtime-with-skin-packs-and-themes.md), [0028](0028-the-forge-skin-renders-run-cards-in-3d-with-vendored-three-js.md), [0029](0029-binders-packs-and-pulls-collect-run-cards-privately-and-fairly.md), [0030](0030-unfold-traces-bugs-under-an-administrator-mapped-forge-login.md), [0031](0031-card-themes-a-card-designer-and-generated-art.md), [0032](0032-an-effects-director-plays-run-card-moments-once-by-tier-within-accessibility-rules.md), [0033](0033-a-forge-card-s-art-window-is-an-inner-world-its-holder-may-decorate-privately.md), [0034](0034-run-cards-show-rarity-as-frame-metal-and-a-set-symbol-and-reveal-it-once-at-release.md), [0035](0035-run-cards-lead-with-three-or-four-kpis-for-their-state-and-keep-the-rest-on-the-back.md) and [0045](0045-unfold-records-the-run-card-rules-it-computes.md), and the card page of [0041](0041-the-work-item-page-shows-plain-figures-and-the-card-has-its-own-page.md). System ADR-0030 keeps its core: Ploeg supplies facts, and Unfold decides what to make of them.
 * The last commit that holds the cards is `827a26653` on `development`.
 * The research behind the cards stays in `docs/research/`.
