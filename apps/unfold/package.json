@@ -45,6 +45,8 @@
     "extension:test": "npm --prefix extensions/vscode test",
     "extension:package": "npm --prefix extensions/vscode run package",
     "extension:verify": "node scripts/extension-verify.mjs",
+    "orca:sync": "node scripts/orca-shared.mjs",
+    "orca:check": "node scripts/orca-shared.mjs --check",
     "vendor:three": "node scripts/vendor-three.mjs",
     "vendor:check": "node scripts/vendor-three.mjs --check && node scripts/vendor-html-to-image.mjs --check",
     "icons:build": "node scripts/build-icons.mjs --png",

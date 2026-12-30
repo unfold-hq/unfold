@@ -3,7 +3,7 @@ type: how-to
 audience: [developer, operator]
 owner: unfold
 last_verified: 2026-12-30
-verified_by: "Written with the implementation: apps/unfold/src/cockpits.ts, public/core/open-in.js and public/core/open-in-view.js. test/cockpits.test.ts and test/open-in.test.mjs cover the button, the answer of the app and the commands. The Orca command was run against Orca's headless server, commit 6c2ccd60. The button with a plugin in the Orca desktop app was not used here."
+verified_by: "Written with the implementation: apps/unfold/src/cockpits.ts, public/core/open-in.js and public/core/open-in-view.js. test/cockpits.test.ts and test/open-in.test.mjs cover the button, the answer of the app and the commands. The Orca command was run against Orca's headless server, commit 6c2ccd60. The Orca desktop app 1.4.327 with the plugin collected and opened work that was sent through the button's routes; the button itself was not pressed in a browser for it."
 ---
 
 # Open work in your own app
@@ -17,7 +17,7 @@ Use this when you want to look at what an agent made, or go on with it yourself,
 
 | App | What it needs | What happens |
 | --- | --- | --- |
-| Orca | The Unfold plugin in Orca, connected to your account, and the repository as a project in Orca | **Open in Orca** makes a workspace on the branch. Unfold says in the dialog that it opened, or why not. |
+| Orca | The [Unfold plugin](use-unfold-in-orca.md) in Orca, connected to your account, and the repository as a project in Orca | **Open in Orca** makes a workspace on the branch. Unfold says in the dialog that it opened, or why not. |
 | Orca without the plugin | Orca's command line tool | Copy the command and run it in a terminal on that computer. |
 | VS Code | The [Unfold extension](../onboarding/vscode.md) and a clone of the repository open in VS Code | It asks first, then opens the branch in a worktree beside your clone. |
 | Another app or an editor | A clone of the repository | Copy the command under **Terminal**. It adds a worktree beside your clone. |
