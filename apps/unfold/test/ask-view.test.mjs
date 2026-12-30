@@ -49,7 +49,7 @@ test('only the last three questions stand open, the older ones behind a line tha
 });
 
 test('the Session steering box points to Ask on its Work Item', async () => {
-  const { askPointer } = await import('../public/views/session.js');
+  const { askPointer } = await import('../public/screens/session/steer.js');
   assert.match(askPointer({ execution: { workItemId: '184' } }), /href="#work\/184">Ask about this work<\/a> on its Work Item\. The agents never see a question asked there\./);
   assert.equal(askPointer({}), '');
   assert.equal(askPointer({ execution: { workItemId: 'x"><script>' } }), '');

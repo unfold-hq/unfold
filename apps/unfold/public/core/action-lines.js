@@ -26,7 +26,7 @@ function callRow(item, working) {
   return {
     type: 'call', key: item.key, words, command: toolHeading(item).command || unsaidInput(item, words), paths: item.paths ?? [], output, activity, tests, clipped: item.clipped === true,
     lines: activity === 'change' ? changedLines(output) : null,
-    trouble: item.status === 'failed' || tests === 'failed', change: activity === 'change' || activity === 'ship',
+    expected: item.expected === true, trouble: !item.expected && (item.status === 'failed' || tests === 'failed'), change: activity === 'change' || activity === 'ship',
     running: working && (item.status === 'in_progress' || item.status === 'pending' || (!item.status && !output)),
   };
 }
@@ -34,11 +34,12 @@ function callRow(item, working) {
 function rowOf(item, working) {
   if (item.type === 'tool') return callRow(item, working);
   if (item.type === 'gap') return { type: 'gap', key: item.key, text: `${plural(item.missing, 'entry', 'entries')} did not reach Ploeg here.` };
+  if (item.type === 'note') return { type: item.trouble ? 'end' : 'note', key: item.key, title: item.text, text: item.text, note: item.detail, trouble: item.trouble === true };
   if (item.type === 'truncated') return { type: 'gap', key: item.key, text: item.text || 'The recording reached its limit and stopped here.' };
   return { type: item.type === 'stage' ? 'stage' : item.type === 'thought' ? 'thought' : 'said', key: item.key, text: item.text };
 }
 
-const settled = row => row.type === 'call' && !row.trouble && !row.running;
+const settled = row => row.type === 'call' && !row.trouble && !row.expected && !row.running;
 const isQuiet = row => row.type === 'thought' || (settled(row) && quietActivities.includes(row.activity));
 const callsOf = rows => rows.filter(row => row.type === 'call');
 const secondsOf = rows => rows.reduce((sum, row) => sum + (row.seconds ?? 0), 0);
@@ -88,6 +89,8 @@ function grouped(rows) {
  * What an agent did in one Run, one line per action: its words (`actionWords`), when it began and how long it lasted
  * until the next one, a failed command or test marked as `trouble`, and the lines an edit changed. Three or more calls
  * that only read or search after each other are one `group` line that holds them, and so are calls that say the same.
+ * A call that is `expected` to fail, such as a test before its fix, is no trouble. An item of type `note` is a line of
+ * Unfold itself between the actions, with `trouble` for what stopped the agent.
  * @param {object[]} items Folded transcript items, as `foldTranscript` returns them.
  * @param {number|null} end When the Run ended, or now while it works.
  * @param {{ working?: boolean }} [options] `working` marks a call without a result as the one that runs now.

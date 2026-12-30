@@ -1,3 +1,8 @@
+const finished = new Set(['completed', 'failed', 'cancelled']);
+
+/** Whether a session came to its end: nothing in it can still run. */
+export const isFinished = ({ status }) => finished.has(status);
+
 /**
  * The reviewer's Run that asked for changes, when that is why the session stopped; null for every other end. The work
  * ran as it should and the change is kept: a person decides what happens to it.

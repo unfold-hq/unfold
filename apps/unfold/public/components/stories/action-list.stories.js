@@ -36,6 +36,11 @@ const working = [...worked.slice(0, 13), tool(150, 'execute', 'bash', 'cd /works
 const long = Array.from({ length: 120 }, (_, index) => tool(index * 5, 'execute', 'bash', `php vendor/bin/drush config:get system.site name --include-overridden --format=yaml --uri=https://site-${index}.example.test`, { status: index === 12 ? 'failed' : 'completed', outputs: index === 12 ? ['Could not connect'] : [] }));
 const plan = [['Read how totals are rounded', 'completed'], ['Write a test for half a cent', 'completed'], ['Use one rounding rule in the cart and the invoice', 'in_progress'], ['Run every test', 'pending']].map(([content, status]) => ({ content, status }));
 const kept = [{ type: 'gap', key: 'g1', missing: 3 }, ...worked.slice(5, 9), { type: 'truncated', key: 't1', text: '' }];
+const asking = [
+  tool(41, 'execute', 'bash', 'cd /workspace/shop && npm test', { outputs: [failing], status: 'failed', expected: true }),
+  { type: 'note', key: 'n60', at: at(60), text: 'Asked you a question', detail: 'Should half a cent of a refund round up as well?' },
+  { type: 'note', key: 'n72', at: at(72), text: 'Asked for permission: npm install decimal.js' },
+];
 const cut = { type: 'end', key: 'end', at: start + 260_000, title: 'The budget ran out', reason: 'The Run may cost US$ 1,00.', note: 'Ploeg starts no new agent until a person raises the budget.', output: '', trouble: true };
 
 const now = start + 170_000;
@@ -58,6 +63,7 @@ export default {
 export const Finished = {};
 export const Working = { args: { id: 'working', items: working, isWorking: true, withPlan: true } };
 export const Stopped = { args: { id: 'stopped', items: worked.slice(0, 9), end: [cut] } };
+export const ExpectedFailureAndQuestions = { args: { id: 'asking', items: asking } };
 export const LongAndNarrow = { args: { items: long }, parameters: { guide: false } };
 export const Incomplete = { args: { id: 'incomplete', items: kept } };
 export const Now = { render: () => `${actionNow({ role: 'Builder', doing: 'Running tests npm test', actions: 14, since: start, now })}${actionNow({ role: 'Reviewer', since: start + 90_000, now })}${actionNow({ role: 'Builder', doing: 'Changing web/modules/custom/shop_invoice/src/Controller/InvoiceLineController.php and two more files', actions: 1, since: start, now })}` };

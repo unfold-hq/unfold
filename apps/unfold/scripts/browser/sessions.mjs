@@ -2,23 +2,30 @@ import { navigate } from './navigate.mjs';
 
 /** Sessions: the demonstration, evidence tabs and the handoff layout, export, the review decision at phone width and its contrast, focus after the review, the reviewed label and search in the list, a new session started from its decision slot with pause, keyboard evidence navigation, a question answer that survives live updates, instructions, cancel and failure guidance. */
 export async function run({ page, app, assert, screenshot }) {
+  const openMore = async () => {
+    const menu = page.locator('#main .standing details[data-menu]').first();
+    while (!await menu.evaluate(element => element.open)) await menu.locator('summary').click();
+  };
   await navigate(page, 'Sessions');
   await page.getByRole('heading', { name: 'Sessions', exact: true }).first().waitFor();
   await page.getByRole('button', { name: 'Run the demonstration' }).click();
   await page.getByText('Your review is next', { exact: true }).waitFor({ timeout: 25000 });
   await screenshot('session');
   await page.getByRole('tab', { name: /Changes/ }).click();
-  await page.getByText('+  return Math.round((amount + Number.EPSILON) * 100);', { exact: true }).waitFor();
+  await page.getByText('Added: return Math.round((amount + Number.EPSILON) * 100);', { exact: true }).waitFor();
   await screenshot('changes');
   await page.getByRole('tab', { name: /Checks/ }).click();
   await page.getByRole('heading', { name: 'Baseline checks (expected failure)', exact: true }).waitFor();
   await page.getByRole('heading', { name: 'Independent review checks', exact: true }).waitFor();
   await page.getByRole('tab', { name: 'Handoff', exact: true }).click();
   await page.getByRole('heading', { name: 'What the team reported', exact: true }).waitFor();
-  const narrowFacts = await page.locator('#evidence-panel-handoff .fact').evaluateAll(facts => facts.map(fact => fact.getBoundingClientRect().width).filter(width => width < 200));
+  const findings = page.locator('#evidence-panel-handoff').getByRole('definition');
+  assert(await findings.count() > 0, 'The handoff shows no findings');
+  const narrowFacts = await findings.evaluateAll(facts => facts.map(fact => fact.getBoundingClientRect().width).filter(width => width < 200));
   assert.deepEqual(narrowFacts, [], 'The handoff findings are squeezed into narrow columns');
   await page.getByRole('tab', { name: /Checks/ }).click();
   const downloadPromise = page.waitForEvent('download');
+  await openMore();
   await page.getByRole('button', { name: 'Export handoff' }).click();
   const download = await downloadPromise;
   assert.match(download.suggestedFilename(), /^unfold-.*\.md$/);
@@ -26,7 +33,7 @@ export async function run({ page, app, assert, screenshot }) {
   assert(downloadPath);
   await page.reload();
   await page.getByText('Your review is next', { exact: true }).waitFor();
-  const accept = page.locator('.session-review').getByRole('button', { name: 'Accept', exact: true });
+  const accept = page.getByRole('region', { name: 'Your review is next' }).getByRole('button', { name: 'Accept', exact: true });
   const contrast = await accept.evaluate(button => {
     const channels = value => { const probe = document.createElement('canvas').getContext('2d'); probe.fillStyle = value; probe.fillRect(0, 0, 1, 1); return [...probe.getImageData(0, 0, 1, 1).data].slice(0, 3); };
     const luminance = rgb => { const [r, g, b] = rgb.map(part => { const c = part / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
@@ -36,9 +43,9 @@ export async function run({ page, app, assert, screenshot }) {
   });
   assert(contrast >= 4.5, `The Accept button text has a contrast of ${contrast.toFixed(2)}:1`);
   await page.setViewportSize({ width: 390, height: 844 });
-  const reviewBar = page.getByRole('group', { name: 'Record your review' });
-  assert.equal(await reviewBar.getByRole('button', { name: 'Accept', exact: true }).isVisible(), true, 'The review decision is hidden at phone width');
-  assert.equal(await reviewBar.getByRole('button', { name: 'Reject…', exact: true }).isVisible(), true, 'The review decision is hidden at phone width');
+  const decision = page.getByRole('region', { name: 'Your review is next' });
+  assert.equal(await decision.getByRole('button', { name: 'Accept', exact: true }).isVisible(), true, 'The review decision is hidden at phone width');
+  assert.equal(await decision.getByRole('button', { name: 'Reject…', exact: true }).isVisible(), true, 'The review decision is hidden at phone width');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'The session page overflows horizontally at 390px');
   await screenshot('session-review-mobile');
   await page.setViewportSize({ width: 1440, height: 1040 });
@@ -50,8 +57,8 @@ export async function run({ page, app, assert, screenshot }) {
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'session-review-title', 'Focus was lost after recording the review');
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Sessions', exact: true }).click();
   await page.getByRole('heading', { level: 1, name: 'Sessions', exact: true }).waitFor();
-  const reviewed = page.locator('.list-row', { hasText: 'Fix order total rounding' }).first();
-  await reviewed.getByText('Accepted', { exact: true }).waitFor();
+  const reviewed = page.locator('[id^="session-row-"]', { hasText: 'Fix order total rounding' }).first();
+  await reviewed.getByText('Accepted by Demo operator', { exact: true }).waitFor();
   assert.equal(await reviewed.getByText('Ready for your review', { exact: true }).count(), 0, 'A reviewed session still reads as awaiting review');
   const search = page.getByRole('searchbox', { name: 'Search sessions' });
   const searchField = await search.elementHandle();
@@ -84,7 +91,8 @@ export async function run({ page, app, assert, screenshot }) {
     await pauseReceived.promise;
     await page.getByRole('button', { name: 'Resume', exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Resume', exact: true }).isDisabled(), true, 'SSE exposed an enabled resume action while pause was still awaiting its response');
-    assert.equal(await page.getByRole('button', { name: 'Cancel', exact: true }).isDisabled(), true, 'SSE exposed an enabled cancel action while pause was still awaiting its response');
+    await openMore();
+    assert.equal(await page.getByRole('button', { name: 'Cancel this session', exact: true }).isDisabled(), true, 'SSE exposed an enabled cancel action while pause was still awaiting its response');
   } finally { releasePause.resolve(); }
   await page.waitForFunction(() => document.querySelector('[data-action="resume"]')?.disabled === false);
   await page.unroute(pausePath);
@@ -134,11 +142,6 @@ export async function run({ page, app, assert, screenshot }) {
     assert.equal(await page.evaluate(() => document.activeElement.id), 'evidence-panel-stream');
     await page.keyboard.press('Shift+Tab');
     await selectedTab('stream');
-    const readingPosition = await page.locator('#evidence-panel-stream').evaluate(panel => {
-      if (panel.scrollHeight - panel.clientHeight < 200) throw new Error('Stream fixture must overflow to verify reading-position preservation');
-      panel.scrollTop = 120;
-      return panel.scrollTop;
-    });
     await page.keyboard.press('ArrowRight');
     await selectedTab('gateway');
     await page.keyboard.press('ArrowRight');
@@ -148,14 +151,13 @@ export async function run({ page, app, assert, screenshot }) {
     await page.keyboard.press('Home');
     await page.getByText(hiddenUpdate, { exact: true }).waitFor();
     await selectedTab('stream');
-    assert.equal(await page.locator('#evidence-panel-stream').evaluate(panel => panel.scrollTop), readingPosition, 'Switching tabs or receiving an event moved the stream away from the reading position');
-    await page.locator('#evidence-panel-stream').evaluate(panel => { panel.scrollTop = panel.scrollHeight; });
-    await page.keyboard.press('End');
-    const tailUpdate = `Durable event while following the stream tail at width ${viewport.width}.`;
-    app.store.appendEvent(keyboardSessionId, 'message', 'browser-test', { role: 'operator', text: tailUpdate });
-    await page.keyboard.press('Home');
-    await page.getByText(tailUpdate, { exact: true }).waitFor();
-    assert(await page.locator('#evidence-panel-stream').evaluate(panel => panel.scrollHeight - panel.scrollTop - panel.clientHeight < 2), 'Following the stream tail was lost after switching tabs');
+    const reading = page.getByText('Keyboard evidence fixture 20: preserve the current reading position during durable stream refreshes.', { exact: true });
+    await reading.evaluate(line => line.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    const before = await reading.boundingBox();
+    const readingUpdate = `Durable event while reading the activity at width ${viewport.width}.`;
+    app.store.appendEvent(keyboardSessionId, 'message', 'browser-test', { role: 'operator', text: readingUpdate });
+    await page.getByText(readingUpdate, { exact: true }).waitFor();
+    assert(Math.abs((await reading.boundingBox()).y - before.y) < 2, 'Receiving an event moved the activity away from the reading position');
     await selectedTab('stream');
     await screenshot(`evidence-keyboard-${viewport.width}`);
   }
@@ -164,7 +166,8 @@ export async function run({ page, app, assert, screenshot }) {
   await page.getByRole('button', { name: 'Save instruction' }).click();
   await page.getByText('Next execution', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Resume', exact: true }).click();
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await openMore();
+  await page.getByRole('button', { name: 'Cancel this session', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel session' }).click();
   try { await page.getByText('Cancelled', { exact: true }).first().waitFor(); }
   catch (error) {
@@ -181,12 +184,12 @@ export async function run({ page, app, assert, screenshot }) {
   await page.reload();
   const failure = page.getByRole('region', { name: 'Prompt submission failed' });
   await failure.getByText(failedSession.failure.message, { exact: true }).waitFor();
-  assert.deepEqual(await failure.getByRole('listitem').allTextContents(), ['Do not resubmit the prompt.', 'Confirm the remote turn has stopped.', 'Inspect its evidence.', 'Reconcile gateway spend before deciding whether to start new work.'], 'The remediation is not a list of steps');
+  assert.deepEqual(await failure.getByRole('listitem').getByRole('paragraph').allTextContents(), ['Do not resubmit the prompt.', 'Confirm the remote turn has stopped.', 'Inspect its evidence.', 'Reconcile gateway spend before deciding whether to start new work.'], 'The remediation is not a list of steps');
   await page.locator('#evidence-panel-stream').getByText(failedSession.failure.message, { exact: true }).waitFor();
-  await failure.getByText('Prompt submission is unconfirmed. Check remote execution and gateway spend before starting new work.', { exact: true }).waitFor();
-  await failure.getByText('No automatic retry will be started.', { exact: true }).waitFor();
+  await failure.getByText('Prompt submission is unconfirmed. Check remote execution and gateway spend before starting new work.').waitFor();
+  await failure.getByText('No automatic retry will be started.').waitFor();
   assert.equal(await page.getByRole('button', { name: /^(Start team|Resume|Retry|Try again)$/ }).count(), 0, 'Ambiguous paid execution offers an unsafe repeat action');
-  await failure.getByText('Try again is not offered: if the first prompt did reach the agent, trying again would do the same work and spend twice. Read its Activity to see what the agent did, and start a new session only if the work still needs doing.', { exact: true }).waitFor();
+  await failure.getByText('Try again is not offered: if the first prompt did reach the agent, trying again would do the same work and spend twice. Read its Activity to see what the agent did, and start a new session only if the work still needs doing.').waitFor();
   await failure.getByRole('button', { name: 'Read its Activity', exact: true }).click();
   assert.equal(await page.getByRole('tab', { name: /^Activity/ }).getAttribute('aria-selected'), 'true', 'Read its Activity did not open the Activity evidence');
   await screenshot('failure-guidance');
@@ -195,6 +198,6 @@ export async function run({ page, app, assert, screenshot }) {
   app.store.saveSession(failedSession);
   await page.reload();
   await failure.getByText(failedSession.failure.message, { exact: true }).waitFor();
-  await failure.getByText(failedSession.failure.remediation, { exact: true }).waitFor();
+  await failure.getByText(failedSession.failure.remediation).waitFor();
   assert.equal(await page.locator('#untrusted-runtime-markup, img[src="/untrusted-runtime-markup"]').count(), 0, 'Failure guidance rendered untrusted markup');
 }

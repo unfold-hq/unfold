@@ -93,7 +93,7 @@ test('every top-level public module is served, so an import of a new one cannot 
   const server = await application('demo');
   t.after(() => server.close());
   const modules = (await readdir(server.config.publicDir)).filter(name => name.endsWith('.js'));
-  assert(modules.includes('delivery.js'));
+  assert(modules.includes('shell.js'));
   for (const name of modules) {
     const response = await get(server.url, `/${name}`);
     assert.equal(response.status, 200, `/${name}: ${response.body}`);

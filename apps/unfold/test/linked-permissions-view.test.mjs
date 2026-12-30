@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { permissionButtons, permissionPrompt, permissionsBySession, permissionsCard, secondsLeft } from '../public/core/linked-permissions.js';
+import { permissionsBySession, secondsLeft } from '../public/core/linked-permissions.js';
+import { linkedStanding, permissionRow } from '../public/screens/linked-session/standing.js';
 import { alsoRows } from '../public/screens/now/also.js';
 import { words } from './markup-support.mjs';
 
@@ -10,7 +11,7 @@ const session = (id, fields = {}) => ({ id, harness: 'claude-code', ownerName: '
 const prompt = (fields = {}) => ({ id: '7d1f0c2a-3b4c-4d5e-8f60-718293a4b5c6', sessionId: 'aaaaaaaa1', tool: 'Bash', summary: 'Remove <b>node_modules</b>', detail: 'Runs rm', createdAt: ago(1), expiresAt: new Date(now + 90_000).toISOString(), state: 'pending', ...fields });
 
 test('a waiting prompt shows its tool and the agent’s summary as text, how long it still waits here, and Approve and Deny', () => {
-  const html = permissionPrompt(prompt(), { now });
+  const html = permissionRow(prompt(), { now });
   assert.match(html, /<p class="row-text">Bash · Runs rm<\/p>/);
   assert.match(html, /Remove &lt;b&gt;node_modules&lt;\/b&gt;/);
   assert.doesNotMatch(html, /<b>/, 'the summary is data from the agent, never markup');
@@ -19,13 +20,15 @@ test('a waiting prompt shows its tool and the agent’s summary as text, how lon
   assert.match(html, /data-action="linked-permission-deny"/);
   assert.match(html, /data-tool="Bash"/);
   assert.doesNotMatch(html, /always/i);
-  const expired = permissionPrompt(prompt({ expiresAt: ago(1) }), { now });
+  const expired = permissionRow(prompt({ expiresAt: ago(1) }), { now });
   assert.match(expired, /Answer it in your terminal/);
   assert.doesNotMatch(expired, /linked-permission-allow/);
   assert.equal(secondsLeft(prompt(), now), 90);
-  assert.equal(permissionsCard(session('aaaaaaaa1', { mine: false }), [prompt()]), '', 'only the owner gets the card');
-  assert.equal(permissionsCard(session('aaaaaaaa1'), []), '');
-  assert.match(permissionsCard(session('aaaaaaaa1'), [prompt()], { now }), /Waiting for your answer/);
+  const asks = (fields, permissions) => linkedStanding({ session: session('aaaaaaaa1', fields), permissions, now });
+  assert.doesNotMatch(asks({ mine: false }, [prompt()]), /linked-permission-|node_modules/, 'only the owner sees the prompt');
+  assert.doesNotMatch(asks({}, []), /Waiting for your answer/);
+  assert.match(asks({}, [prompt()]), /Claude Code asks for a permission[\s\S]*Waiting for your answer/);
+  assert.equal((asks({ remoteUrl: 'https://claude.ai/code/session_1' }, [prompt()]).match(/class="button primary/g) ?? []).length, 1, 'the answer is the one primary button while a prompt waits');
   assert.deepEqual([...permissionsBySession([prompt(), prompt({ id: 'x', sessionId: 'bbbbbbbb2' }), null]).keys()], ['aaaaaaaa1', 'bbbbbbbb2']);
 });
 

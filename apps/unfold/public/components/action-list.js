@@ -33,10 +33,10 @@ function changedMarkup(lines) {
   return part('lines', `<span class="sr-only">${escape(sides.map(([count, , word]) => `${plural(count, 'line')} ${word}`).join(', '))}</span><span aria-hidden="true">${sides.map(([count, sign]) => `${sign}${count}`).join(' ')}</span>`);
 }
 
-const outcomes = Object.freeze({ passed: 'Passed', failed: 'Failed' });
+const outcomes = Object.freeze({ passed: 'Passed', failed: 'Failed', expected: 'Failed as expected' });
 
 function endMarkup(row, now) {
-  const outcome = row.trouble ? outcomes.failed : row.tests ? outcomes[row.tests] : '';
+  const outcome = row.expected ? outcomes.expected : row.trouble ? outcomes.failed : row.tests ? outcomes[row.tests] : '';
   const took = row.running ? elapsedTag(row.at, now) : row.seconds >= longSeconds ? escape(lasted(row.seconds)) : '';
   return part('end', `${row.count ? part('count', escape(row.count)) : ''}${changedMarkup(row.lines)}${part(row.trouble ? 'outcome is-failed' : 'outcome', outcome)}${part('took', took)}`);
 }
@@ -98,6 +98,7 @@ function itemMarkup(row, base, now) {
   if (row.type === 'call') return line(row, { kind: 'call', id, now, text: wordsMarkup(row.words, row), body: callBody(row, id), open: row.trouble });
   if (row.type === 'end') return endRow(row, id, now);
   if (row.type === 'stage') return `<li class="action-list-item is-stage"><div class="action-list-row"><span class="action-list-text"><span class="action-list-line" data-private>${escape(written(row.text) || 'Stage')}</span></span>${part('end', part('took', escape(clock(row.at))))}</div></li>`;
+  if (row.type === 'note') return line({ ...row, seconds: null }, { kind: 'note', id, now, text: lineText(escape(row.text)), body: row.note ? `<div class="action-list-open"><p class="action-list-words" data-private>${escape(row.note)}</p></div>` : '' });
   if (row.type === 'gap') return line({ at: row.at }, { kind: 'gap', now, text: lineText(escape(row.text)) });
   return textRow(row, id, now);
 }
