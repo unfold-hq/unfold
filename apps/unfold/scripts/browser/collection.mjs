@@ -12,8 +12,8 @@ export async function run({ page, app, assert, screenshot }) {
 
   await page.goto(`${base}/#settings/cards`);
   await page.getByRole('heading', { level: 1, name: 'Card logins' }).waitFor();
-  await page.getByText('demo-operator', { exact: true }).waitFor();
-  await page.getByText(/no one else, an administrator included, can open them/).waitFor();
+  assert.equal(await page.getByTitle('Names you as a card’s steward').innerText(), 'demo-operator', 'the demo binder uses the demo login');
+  await page.getByText('no one else, an administrator included, can open them').waitFor();
 
   const seen = await page.evaluate(async until => (await fetch('/api/binder/seen', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Unfold-Request': '1' }, body: JSON.stringify({ until }) })).status, new Date(Date.now() - 15 * 86_400_000).toISOString());
   assert.equal(seen, 200);
