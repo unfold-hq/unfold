@@ -14,7 +14,7 @@ export const administers = () => state.bootstrap?.user?.role === 'admin';
  * @param {object} header What `shell` takes: title, subtitle, breadcrumbs, back.
  */
 export function renderSettings(parts, header) {
-  renderHtml(shell(page([parts].flat().filter(Boolean).join(''), { width: 'form', id: 'settings-page' }), header));
+  renderHtml(shell(page([parts].flat().filter(Boolean).join(''), { width: 'form', id: 'settings-page' }), header), { keepFolds: true });
 }
 
 /** What a page says to somebody who may not manage it. */

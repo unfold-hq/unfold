@@ -21,7 +21,7 @@ export async function run({ app, page, assert, screenshot }) {
   await flag.getByText(/^On for Team /).first().waitFor();
   await audit.getByText(/One Team first, from the browser flow/).waitFor();
 
-  await flag.locator('summary').click();
+  assert.equal(await flag.locator('details').evaluate(line => line.open), true, 'Saving closed the line a person was working in');
   await flag.getByLabel('Who gets it').selectOption('on');
   assert.equal(await teams.count(), 0, 'the Teams still show for a choice for everyone');
   await flag.getByLabel('Reason').fill('Everyone, from the browser flow');
