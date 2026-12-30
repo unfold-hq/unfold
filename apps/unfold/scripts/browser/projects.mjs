@@ -18,7 +18,7 @@ export async function run({ app, page, assert, screenshot }) {
   await projectSettings(page);
   await page.getByText('Amounts are whole cents. Never add or compare them as floating-point numbers.').first().waitFor();
   await page.getByText('The exact text agents read').click();
-  await page.getByText(/Where it and the task above disagree, follow the task\./).waitFor();
+  await page.locator('main').getByText(/Where it and the task above disagree, follow the task\./).waitFor();
   await page.getByRole('link', { name: 'terms.md' }).waitFor();
   await page.locator('#project-team-part').getByText(/^At most \D+5[.,]00$/).waitFor();
   await screenshot('project-settings');
