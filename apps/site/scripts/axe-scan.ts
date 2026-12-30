@@ -32,6 +32,9 @@ const SCREENS = [
   { name: 'phone, dark', viewport: { width: 320, height: 640 }, colorScheme: 'dark' },
 ] as const;
 
+const DRAWING_ON_A_FEATURE_PAGE = /^\/features\/./;
+const ACTIONS_IN_IT = 'main :is([type=radio], [type=checkbox], [data-choice])';
+
 const AT_ONCE = 4;
 
 const BLOCKING_IMPACTS = new Set(['serious', 'critical']);
@@ -64,6 +67,42 @@ let advisory = 0;
 const scrollsSideways = (page: Page): Promise<boolean> =>
   page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
 
+async function problems(page: Page, part: string): Promise<string[]> {
+  const { violations } = await new AxeBuilder({ page }).options({ rules }).include(part).analyze();
+  const lines: string[] = [];
+  for (const { id, impact, help, helpUrl, nodes } of violations) {
+    const stops = BLOCKING_IMPACTS.has(impact ?? '');
+    if (stops) blocking += 1;
+    else advisory += 1;
+    lines.push(`    ${stops ? '✗' : '!'} [${impact}] ${id}: ${help}`);
+    for (const node of nodes.slice(0, 3)) lines.push(`        ${node.target.join(' ')}`);
+    lines.push(`        ${helpUrl}`);
+  }
+  if (await scrollsSideways(page)) {
+    blocking += 1;
+    lines.push('    ✗ [reflow] the page scrolls sideways');
+  }
+  return lines;
+}
+
+const settled = (page: Page): Promise<unknown> =>
+  page.evaluate(() =>
+    Promise.allSettled(document.getAnimations().map((animation) => animation.finished)),
+  );
+
+/** Does what a visitor can do with the drawing on a feature page, and scans what each action leaves behind. */
+async function problemsAfterActions(page: Page): Promise<string[]> {
+  const lines: string[] = [];
+  for (const [index, action] of (await page.locator(ACTIONS_IN_IT).all()).entries()) {
+    if (!(await action.isVisible())) continue;
+    await action.click({ force: true });
+    await settled(page);
+    const found = await problems(page, 'main');
+    if (found.length > 0) lines.push(`    after action ${index + 1} in the drawing:`, ...found);
+  }
+  return lines;
+}
+
 async function scan(context: BrowserContext, name: string, path: string): Promise<void> {
   const page = await context.newPage();
   const lines: string[] = [];
@@ -77,21 +116,8 @@ async function scan(context: BrowserContext, name: string, path: string): Promis
       blocking += 1;
       return;
     }
-    const { violations } = await new AxeBuilder({ page }).options({ rules }).analyze();
-    const bad = violations.filter((violation) => BLOCKING_IMPACTS.has(violation.impact ?? ''));
-    advisory += violations.length - bad.length;
-    blocking += bad.length;
-    for (const violation of violations) {
-      const mark = BLOCKING_IMPACTS.has(violation.impact ?? '') ? '✗' : '!';
-      lines.push(`    ${mark} [${violation.impact}] ${violation.id}: ${violation.help}`);
-      for (const node of violation.nodes.slice(0, 3))
-        lines.push(`        ${node.target.join(' ')}`);
-      lines.push(`        ${violation.helpUrl}`);
-    }
-    if (await scrollsSideways(page)) {
-      blocking += 1;
-      lines.push('    ✗ [reflow] the page scrolls sideways');
-    }
+    lines.push(...(await problems(page, 'html')));
+    if (DRAWING_ON_A_FEATURE_PAGE.test(path)) lines.push(...(await problemsAfterActions(page)));
     const sign = lines.length === 0 ? '✓' : lines.some((line) => line.includes('✗')) ? '✗' : '!';
     process.stdout.write([`${sign} ${path} (${name})`, ...lines].join('\n') + '\n');
   } finally {
