@@ -1,11 +1,10 @@
-import { escape, safeUrl } from './dom.js';
+import { escape } from './dom.js';
 import { icon } from './icons.js';
 import { markdown } from './markdown.js';
 import { amountText, money, parseAmount, plural } from './format.js';
-import { workItemState } from './states.js';
-import { badge, budgetInput, button, callout, card, demoNote, disclosure, dl, emptyState, iconButton, section, skeleton, stateBadge, timeAgo } from './ui.js';
+import { badge, budgetInput, button, callout, card, demoNote, disclosure, dl, emptyState, iconButton, section, skeleton, timeAgo } from './ui.js';
 import { agentPicker, buildersBody } from './agent-picker.js';
-import { agentName, buildersOf } from './agents.js';
+import { buildersOf } from './agents.js';
 import { deliveryBody, deliveryFields, deliveryShown, deliveryValues } from './project-delivery.js';
 import { linksCard, nextCard } from './project-links.js';
 import { workAudience } from './work-audience.js';
@@ -88,31 +87,6 @@ export function projectFileError(file) {
   return file.size > limits.bytes ? `${file.name}: The file is larger than 5 MiB. Keep it in the repository and name its path in the brief.` : '';
 }
 
-function workRow(entry, namesRepository) {
-  const url = safeUrl(entry.pullRequestUrl);
-  const repository = namesRepository && entry.repository ? `<span class="meta">${escape(entry.repository)}</span>` : '';
-  return `<li class="project-work-row"><a class="project-work-title" href="#work/${escape(entry.id)}">${escape(entry.title)}</a><span class="project-work-facts">${stateBadge(workItemState(entry.state))}<span class="meta">${entry.list ? `From ${escape(entry.list)}, ${timeAgo(entry.startedAt)}` : `Started ${timeAgo(entry.startedAt)} by ${escape(entry.startedBy)}`}</span>${entry.agent ? `<span class="meta">${escape(agentName(entry.agent))}</span>` : ''}${repository}${url ? `<a class="meta" href="${escape(url)}" target="_blank" rel="noopener noreferrer">Pull request</a>` : ''}</span></li>`;
-}
-
-const waitsForAPerson = entry => ['needs_human', 'awaiting_review', 'stale'].includes(entry.state);
-
-function workLists(work, namesRepository) {
-  const rows = entries => `<ul class="project-work">${entries.map(entry => workRow(entry, namesRepository)).join('')}</ul>`;
-  const waiting = work.filter(waitsForAPerson);
-  const rest = work.filter(entry => !waitsForAPerson(entry));
-  if (!waiting.length || !rest.length) return work.length ? rows(work) : '';
-  return `<h3 class="overline">Waits for a person</h3>${rows(waiting)}<h3 class="overline">Newest</h3>${rows(rest)}`;
-}
-
-function workSection({ project, work, waitingShown = false, started, workError, audience = null }) {
-  const older = started - work.length;
-  const note = workError ? `<p class="meta">${escape(workError)}</p>` : older > 0 && work.length ? `<p class="meta">${escape(plural(older, 'more Work Item belongs', 'more Work Items belong'))} to this project: ${waitingShown ? 'older work that waits for nobody' : 'older work'}, or work of Teams you are not in.</p>` : '';
-  const empty = started ? '' : '<p class="meta">Nothing yet.</p>';
-  const hidden = started && !work.length && !workError ? '<p class="meta">The work of this project is done by Teams you are not in.</p>' : '';
-  const tell = work.length ? button({ label: 'Write an update', icon: 'file', size: 'sm', action: 'project-update' }) : '';
-  return section({ id: 'project-work', title: 'Work', count: started || undefined, actions: tell, body: `${workAudience(audience)}${workLists(work, project.targets.length > 1)}${empty}${hidden}${note}` });
-}
-
 function removal(links) {
   const lists = (links?.lists ?? []).filter(list => list.state !== 'waiting');
   if (!lists.length) return button({ label: 'Remove project', variant: 'danger-ghost', size: 'sm', action: 'project-remove' });
@@ -128,14 +102,14 @@ function details(project, mayEdit, links) {
   return card({ id: 'project-details', title: 'Details', body: `${facts}${mayEdit && !project.isDefault ? removal(links) : ''}` });
 }
 
-/** One project: what to do next, what every agent gets, its files and the work started from it, and beside them its code, Lists, Team and budget. */
-export function projectDetail({ detail, links = null, notices = null, coordination = null, order = null, ordering = '', error = '', uploading = false, mayStart = false, busy = '', busySince = 0 }) {
+/** The settings of a project: what to do next, what every agent gets, its files and how its work is ordered, and beside them its code, Lists, Team and budget. */
+export function projectSettings({ detail, links = null, notices = null, coordination = null, order = null, ordering = '', error = '', uploading = false, mayStart = false, busy = '', busySince = 0 }) {
   if (error) return callout({ tone: 'danger', title: 'Could not read this project', body: `<p>${escape(error)} <a href="#projects">All projects</a></p>` });
   if (!detail) return skeleton({ rows: 4, variant: 'text' });
   const { project, mayEdit, gives } = detail;
   const files = section({ id: 'project-files', title: 'Files', count: project.files.length || undefined, description: 'Every agent gets them as evidence, not as instructions.', body: `<div id="project-files-body">${projectFiles(project, { mayEdit, uploading })}</div>` });
   const goal = project.goal ? `<p data-private class="project-goal">${escape(project.goal)}</p>` : '';
-  return `<div class="project"><div class="project-main">${nextCard({ detail, links, mayStart }, busy, busySince)}${goal}${givesSection(project, gives, mayEdit, links)}${files}${workSection(detail)}${taskOrderSection(order, ordering)}${coordinationSection(coordination)}</div><aside class="project-side" aria-label="Project details">${linksCard(project, links, mayEdit)}${permissionCard({ ...detail, notices })}${details(project, mayEdit, links)}</aside></div>`;
+  return `<div class="project"><div class="project-main">${nextCard({ detail, links, mayStart }, busy, busySince)}${goal}${givesSection(project, gives, mayEdit, links)}${files}${workAudience(detail.audience)}${taskOrderSection(order, ordering)}${coordinationSection(coordination)}</div><aside class="project-side" aria-label="Project details">${linksCard(project, links, mayEdit)}${permissionCard({ ...detail, notices })}${details(project, mayEdit, links)}</aside></div>`;
 }
 
 /** What the project form shows for a project: every field as the text a person edits. */

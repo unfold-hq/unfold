@@ -140,6 +140,35 @@ test('a project keeps how its pull requests show their work, changes its revisio
   assert.equal((await op('GET', `/${project.id}`)).body.gives, '');
 });
 
+test('what people decided on the way goes to every agent that starts there, and only people write or remove it', async t => {
+  const ploeg = await fakePloeg(t);
+  const app = await application('live', config => ploeg.connect(config, { op: ['delivery'] }));
+  t.after(() => app.close());
+  const [opCookie, viewer] = [await person(app, 'op', 'operator'), await person(app, 'watcher', 'viewer')];
+  const op = call(app, opCookie);
+  const { project } = (await op('POST', '', { name: 'Checkout', targets: ['order-service'], team: 'delivery' })).body;
+  const before = (await request(app.url, '/api/ploeg/start-options', { cookie: opCookie })).body.projects[0].revision;
+  const noted = await op('POST', `/${project.id}/notes`, { text: '  Prices always\nshow VAT. ' });
+  assert.deepEqual([noted.status, noted.body.project.notes.map((note: any) => [note.text, note.by])], [201, [['Prices always show VAT.', 'op']]], noted.text);
+  assert.equal((await op('POST', `/${project.id}/notes`, { text: 'Prices always show VAT.' })).body.project.notes.length, 1, 'the same words are kept once');
+  assert.match((await op('GET', `/${project.id}`)).body.gives, /What people decided on the way:\n\n- Prices always show VAT\.\n\nThis section comes from the project/);
+  const options = (await request(app.url, '/api/ploeg/start-options', { cookie: opCookie })).body.projects[0];
+  assert.notEqual(options.revision, before, 'a start the person already had open shows the new text first');
+  const started = await request(app.url, '/api/ploeg/work-items', { method: 'POST', cookie: opCookie, body: { requestId: '00000000-0000-4000-8000-000000000001', team: 'delivery', target: 'order-service', title: 'Refund once', brief: 'Refund an order once.', project: project.id, projectRevision: options.revision } });
+  assert.equal(started.status, 201, started.text);
+  assert.match(String(ploeg.admissions[0].description), /Refund an order once\.[\s\S]*- Prices always show VAT\./);
+
+  for (const text of ['', ' ', 'x'.repeat(501), 5]) assert.equal((await op('POST', `/${project.id}/notes`, { text })).status, 400, String(text).slice(0, 9));
+  const [note] = noted.body.project.notes;
+  assert.equal((await call(app, viewer)('POST', `/${project.id}/notes`, { text: 'Mine' })).status, 403);
+  assert.equal((await call(app, viewer)('DELETE', `/${project.id}/notes/${note.id}`)).status, 403);
+  assert.deepEqual((await op('DELETE', `/${project.id}/notes/${note.id}`)).body.project.notes, []);
+  assert.equal((await op('DELETE', `/${project.id}/notes/${note.id}`)).status, 404);
+  assert.equal((await op('GET', `/${project.id}`)).body.gives, '');
+  for (let index = 0; index < 50; index++) assert.equal((await op('POST', `/${project.id}/notes`, { text: `Rule ${index}` })).status, 201);
+  assert.deepEqual((await op('POST', `/${project.id}/notes`, { text: 'One more' })).body.error.code, 'project_notes_full');
+});
+
 test('viewers read projects and change nothing; agents and editors cannot write what other agents follow', async t => {
   const app = await application('live');
   t.after(() => app.close());

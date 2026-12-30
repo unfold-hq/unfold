@@ -687,7 +687,7 @@ test('under a permission the person gave in the browser, a client that cannot as
   const prepared = (await start(1, cannotAsk)).json.result;
   assert.equal(prepared.structuredContent?.done, false, JSON.stringify(prepared));
   assert.match(prepared.structuredContent.link, /\/#start\/ps-[0-9a-f]{12}$/);
-  assert.ok(prepared.content[0].text.includes(`choose Start without asking on ${resource.replace('/mcp', '')}/#projects/${project.id}`), prepared.content[0].text);
+  assert.ok(prepared.content[0].text.includes(`choose Start without asking on ${resource.replace('/mcp', '')}/#projects/${project.id}/settings`), prepared.content[0].text);
   assert.equal(admitted.length, 0, 'nothing reaches Ploeg before the person presses Start work');
 
   const { offer } = (await request(unfold.url, `${page}/start-permissions`, { cookie })).body;

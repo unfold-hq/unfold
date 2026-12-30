@@ -196,11 +196,11 @@ export function unfinishedCard(data, { mayStart = false } = {}) {
 
 const waits = { guide: 'Unfold hands the guide to an agent.', lists: 'Unfold links the List to the Team.', removing: 'Unfold takes it off the project.' };
 
-/** The Next step card of a project page, or '' while there is nothing to do or nothing read yet. `busy` names the step that runs since `busySince`. */
-export function nextCard(model, busy, busySince) {
+/** The Next step card of a project page, or '' while there is nothing to do or nothing read yet. `busy` names the step that runs since `busySince`; with `setupOnly` the first task is no step, for a page that already asks for it. */
+export function nextCard(model, busy, busySince, { setupOnly = false } = {}) {
   if (!model.links) return '';
   const step = nextStep(model);
-  if (!step) return '';
+  if (!step || (setupOnly && step.connected)) return '';
   const wait = busy ? waitNote(waits[busy], busySince) : '';
   return `<section class="card project-next" aria-labelledby="project-next-title"><div class="card-body"><p class="project-next-label">Next step</p><h2 class="project-next-title" id="project-next-title" tabindex="-1">${escape(step.title)}</h2><p>${escape(step.text)}</p>${step.actions && !busy ? `<div class="connect-actions">${step.actions}</div>` : ''}${wait}</div></section>`;
 }

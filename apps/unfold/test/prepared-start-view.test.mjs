@@ -27,7 +27,7 @@ test('the sheet says who prepared the work, that nothing runs yet and how to ref
   assert.match(note, /An MCP client prepared this/);
   assert.match(note, /Nothing has started and nothing is spent\./);
   assert.match(note, /data-action="start-work-put-away"/);
-  assert.match(note, /in Checkout &amp; co without this step, choose <a href="#projects\/cp-00000000000a">/);
+  assert.match(note, /in Checkout &amp; co without this step, choose <a href="#projects\/cp-00000000000a\/settings">/);
   assert.doesNotMatch(preparedStartNote(start({ project: null })), /Start without asking/);
 });
 

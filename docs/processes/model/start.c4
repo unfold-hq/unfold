@@ -1,6 +1,6 @@
 model {
   start = process 'Get work started' {
-    description "Work can start from a ticket, in Unfold or in someone's own Claude Code. All of them end in the same queue."
+    description "Work can start from a ticket, in a conversation in Unfold or in someone's own Claude Code. All of them end in the same queue."
     metadata {
       begins "Someone has work for agents: a ticket, an idea or a client's message"
       ends 'A Work Item is queued for a Team, or the ticket says why not'
@@ -115,6 +115,58 @@ model {
       }
     }
 
+    conversation = part 'Say it in the project' {
+
+      say = step 'Say what should change' {
+        description 'In their own words, for one thing or for several. Each person has a conversation of their own in the project. Nobody else reads it.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/conversation/desk.ts#send'
+          test 'unfold:apps/unfold/test/project-conversation.test.ts#"a message becomes pieces of work that wait for a button, and only the pressed one starts"'
+        }
+      }
+
+      put-ready = step 'Put each piece of work ready' {
+        description '''
+          A model reads the project and its work, and writes a title and a brief for each piece. The allowance for chat of the Team pays.
+
+          **Watch out:** Without a model the words of the person become one piece of work.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/conversation/offers.ts#offeringToolbox'
+          test 'unfold:apps/unfold/test/project-conversation.test.ts#"without a model the words of the person are ready word for word, with the reason above them"'
+        }
+      }
+
+      press = step 'Press what should happen' {
+        description 'Nothing starts, stops or is sent before the press. When it would do something else by now, Unfold shows that first.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/conversation/desk.ts#decide'
+          test 'unfold:apps/unfold/test/project-conversation.test.ts#"an offer that would do something else by now shows that first instead of doing it"'
+        }
+      }
+
+      keep = step 'Keep what was decided' {
+        description 'A decision for all later work becomes a note on the project, once the person says yes. Everything started there from then on gets it.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/client-projects.ts#remember'
+          test 'unfold:apps/unfold/test/client-projects.test.ts#"what people decided on the way goes to every agent that starts there, and only people write or remove it"'
+        }
+      }
+
+      tell = step 'Say what became of the work' {
+        description 'When work this person started waits, is ready for review or ends, the conversation says so once. No model is asked.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/conversation/desk.ts#heard'
+          test 'unfold:apps/unfold/test/project-conversation.test.ts#"what becomes of work started here comes back once per change, to the person who started it"'
+        }
+      }
+    }
+
     without-ticket = part 'Start without a ticket' {
 
       project = step 'Write the context in a project' {
@@ -207,6 +259,16 @@ model {
   product.ploeg -[does]-> start.intake.queue
   product.ploeg -[does]-> start.intake.follow-edits
   start.intake.follow-edits -[uses]-> tracker
+  product-owner -[does]-> start.conversation.say
+  start.conversation.say -[uses]-> product.unfold
+  product.unfold -[does]-> start.conversation.put-ready
+  start.conversation.put-ready -[uses]-> gateway
+  product-owner -[does]-> start.conversation.press
+  start.conversation.press -[uses]-> product.unfold
+  product-owner -[does]-> start.conversation.keep
+  start.conversation.keep -[uses]-> product.unfold
+  product.unfold -[does]-> start.conversation.tell
+  start.conversation.tell -[uses]-> product.ploeg
   product-owner -[does]-> start.without-ticket.project
   start.without-ticket.project -[uses]-> product.unfold
   developer -[does]-> start.without-ticket.describe
@@ -262,6 +324,26 @@ views {
     }
     product.ploeg -> tracker 'Follow later edits' {
       notes '[[start.intake.follow-edits]]'
+    }
+  }
+
+  dynamic view start_conversation {
+    title 'Say it in the project'
+    variant sequence
+    product-owner -> product.unfold 'Say what should change' {
+      notes '[[start.conversation.say]]'
+    }
+    product.unfold -> gateway 'Put each piece of work ready' {
+      notes '[[start.conversation.put-ready]]'
+    }
+    product-owner -> product.unfold 'Press what should happen' {
+      notes '[[start.conversation.press]]'
+    }
+    product-owner -> product.unfold 'Keep what was decided' {
+      notes '[[start.conversation.keep]]'
+    }
+    product.unfold -> product.ploeg 'Say what became of the work' {
+      notes '[[start.conversation.tell]]'
     }
   }
 

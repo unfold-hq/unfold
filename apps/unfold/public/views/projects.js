@@ -1,15 +1,18 @@
 import { state, onForget, disconnect } from '../core/state.js';
 import { api, unauthorized, uploadRefusal } from '../core/api.js';
-import { $, renderHtml, notify } from '../core/dom.js';
+import { $, clearTyped, renderHtml, notify, updateHtml } from '../core/dom.js';
 import { button } from '../core/ui.js';
 import { live } from '../core/live.js';
 import { readDeliveryForm } from '../core/project-delivery.js';
-import { projectBody, projectDetail, projectFailure, projectFileError, projectForm, projectList, projectProblems, projectTeams, projectValues } from '../core/projects.js';
+import { projectBody, projectFailure, projectFileError, projectForm, projectList, projectProblems, projectSettings, projectTeams, projectValues } from '../core/projects.js';
+import { nextCard } from '../core/project-links.js';
+import { projectTalk, talkButtons, talkKnows, talkTabs, talkTurns, talkWork } from '../core/project-talk.js';
+import { titleFrom } from '../core/start-work.js';
 import { linkOwnAccount } from '../core/own-account.js';
 import { updateLanguage, updateSheet } from '../core/project-update.js';
 import { shell } from '../shell.js';
 import { openPloegDialog } from './ploeg-common.js';
-import { canStartWork } from './start-work.js';
+import { canStartWork, startWorkFrom } from './start-work.js';
 import { decideAnswer, openCoordination, openTell, readCoordination, saveCoordination, saveTell, stopCoordination } from './coordination.js';
 import { checkOrder, readOrder, waitInOrder } from './task-order.js';
 import { endStartPermission, openStartPermission, readStartPermission, saveStartPermission } from './start-permission.js';
@@ -18,7 +21,8 @@ import { pickedAgents } from '../core/agent-picker.js';
 
 const linksPace = 20000;
 const readingPace = 3000;
-const empty = () => ({ id: '', tenants: null, detail: null, links: null, notices: null, coordination: null, order: null, ordering: '', error: '', repositories: null, teams: null, agents: null, uploading: false, busy: '', busySince: 0, editing: null, telling: null, drafts: new Map(), read: 0 });
+const answerPace = 1200;
+const empty = () => ({ id: '', settings: false, conversation: null, tab: 'talk', messages: new Map(), tenants: null, detail: null, links: null, notices: null, coordination: null, order: null, ordering: '', error: '', repositories: null, teams: null, agents: null, uploading: false, busy: '', busySince: 0, editing: null, telling: null, drafts: new Map(), read: 0 });
 const view = empty();
 onForget(() => Object.assign(view, empty(), { read: view.read + 1 }));
 
@@ -31,14 +35,35 @@ function renderList() {
   renderHtml(shell(`<div class="projects">${projectList(view)}</div>`, { title: 'Projects', subtitle: 'Your code, your tasks and what every agent should know, per project.', actions }));
 }
 
-function renderDetail() {
-  const project = view.detail?.project;
-  const start = project && canStartWork() ? button({ label: 'Start work', icon: 'plus', action: 'start-work', data: { project: project.id } }) : '';
-  const edit = view.detail?.mayEdit ? button({ label: 'Edit', action: 'project-edit' }) : '';
-  renderHtml(shell(projectDetail({ ...view, mayStart: canStartWork() }), { title: project?.name ?? 'Project', actions: `${edit}${start}`, back: { label: 'Projects', href: '#projects' }, breadcrumbs: [{ label: 'Projects', href: '#projects' }, { label: project?.name ?? 'Project' }] }));
+function renderSettings() {
+  const { project, mayEdit } = view.detail ?? {};
+  const name = project?.name ?? 'Project', home = `#projects/${view.id}`;
+  const edit = mayEdit ? button({ label: 'Edit', action: 'project-edit' }) : '';
+  renderHtml(shell(projectSettings({ ...view, mayStart: canStartWork() }), { title: 'Project settings', subtitle: project?.name, actions: edit, back: { label: name, href: home }, breadcrumbs: [{ label: 'Projects', href: '#projects' }, { label: name, href: home }, { label: 'Settings' }] }));
 }
 
-const renderProjects = () => view.id ? renderDetail() : renderList();
+const talkModel = () => ({ ...view, dictation: state.bootstrap?.dictation, draft: view.messages.get(view.id), next: nextCard({ detail: view.detail, links: view.links, mayStart: canStartWork() }, view.busy, view.busySince, { setupOnly: true }) });
+const talkParts = { 'talk-next': model => model.next, 'talk-tabs': talkTabs, 'talk-turns': talkTurns, 'talk-buttons': talkButtons, 'talk-work': talkWork, 'talk-knows': talkKnows };
+const atTheEnd = () => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 80;
+const toTheEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+
+/** Draws the conversation page once and from then on only what changed in it, so a message being typed or spoken stays as it is. */
+function renderTalk() {
+  if (!view.detail || !view.conversation) { renderSettled(view.error ? projectSettings(view) : projectSettings({ detail: null })); return; }
+  const model = talkModel();
+  if (!$(`[data-talk="${view.id}"]`)) { renderSettled(`<div data-talk="${view.id}">${projectTalk(model)}</div>`); if (view.conversation.turns.length && view.tab === 'talk') toTheEnd(); return; }
+  const follows = atTheEnd();
+  $('.talk').dataset.tab = view.tab;
+  for (const [id, part] of Object.entries(talkParts)) { const place = document.getElementById(id); if (place) updateHtml(place, part(model)); }
+  if (follows && view.tab === 'talk') toTheEnd();
+}
+
+function renderSettled(body) {
+  const name = view.detail?.project.name ?? 'Project';
+  renderHtml(shell(body, { title: name, actions: view.detail ? button({ label: 'Settings', icon: 'settings', href: `#projects/${view.id}/settings` }) : '', back: { label: 'Projects', href: '#projects' }, breadcrumbs: [{ label: 'Projects', href: '#projects' }, { label: name }] }));
+}
+
+const renderProjects = () => !view.id ? renderList() : view.settings ? renderSettings() : renderTalk();
 
 async function loadList() {
   const read = ++view.read;
@@ -52,6 +77,75 @@ async function loadNotices(id) {
   if (view.notices || !view.detail?.permissions?.some(permission => permission.mine)) return;
   view.notices = await api('/api/me/notifications').catch(() => null);
   if (view.notices && visible(id)) renderProjects();
+}
+
+const talkAddress = (rest = '') => address(view.id, `/conversation${rest}`);
+
+function hear(id, conversation) {
+  if (!visible(id)) return;
+  clearTimeout(view.answerSoon);
+  if (conversation.answering) view.answerSoon = setTimeout(() => void readTalk(id).catch(() => hear(id, conversation)), answerPace);
+  const answered = view.conversation?.answering && !conversation.answering;
+  view.conversation = conversation;
+  if (!view.settings) renderProjects();
+  if (answered) void refreshDetail().catch(() => undefined);
+}
+
+async function readTalk(id) { hear(id, await api(address(id, '/conversation'))); }
+
+async function say(_, form) {
+  const { id } = view, field = form.elements.text, text = field.value.trim();
+  if (!text || view.conversation?.answering) { field.focus(); return; }
+  hear(id, await api(talkAddress(), { method: 'POST', body: JSON.stringify({ text }) }));
+  clearTyped(form);
+  view.messages.delete(id);
+  field.focus();
+  toTheEnd();
+}
+
+const keepMessage = field => { if (field.value) view.messages.set(view.id, field.value); else view.messages.delete(view.id); };
+const stopAnswer = async () => { const { id } = view; hear(id, await api(talkAddress('/stop'), { method: 'POST', body: '{}' })); focus('talk-text'); };
+
+function press(offer, change) {
+  view.conversation = { ...view.conversation, turns: view.conversation.turns.map(turn => ({ ...turn, parts: turn.parts.map(part => part.kind === 'offer' && part.id === offer ? { ...part, ...change } : part) })) };
+  renderProjects();
+}
+
+async function decideOffer(offer, yes) {
+  const { id } = view;
+  if (yes) press(offer, { state: 'doing' });
+  try { hear(id, await api(address(id, `/conversation/offers/${encodeURIComponent(offer)}`), { method: 'POST', body: JSON.stringify({ yes }) })); }
+  catch (error) { await readTalk(id).catch(() => undefined); throw error; }
+}
+
+async function yesTo({ dataset }) { await decideOffer(dataset.offer, true); await refreshDetail(); }
+async function startEach({ dataset }) {
+  const open = view.conversation.turns.find(turn => turn.id === dataset.turn)?.parts.filter(part => part.kind === 'offer' && part.state === 'open' && part.title) ?? [];
+  for (const { id } of open) await decideOffer(id, true);
+  await refreshDetail();
+}
+
+function fillIn({ dataset }) {
+  const brief = dataset.turn ? view.conversation.turns.find(turn => turn.id === dataset.turn)?.text ?? '' : $('#talk-text')?.value.trim() ?? '';
+  startWorkFrom({ title: titleFrom(brief), brief, project: view.id, started: () => refreshDetail().catch(() => undefined) });
+}
+
+function showTab({ dataset }) { view.tab = dataset.tab; renderProjects(); if (view.tab === 'talk') toTheEnd(); else window.scrollTo({ top: 0 }); }
+
+async function removeNote({ dataset }) {
+  const { id } = view;
+  const { project } = await api(address(id, `/notes/${encodeURIComponent(dataset.note)}`), { method: 'DELETE' });
+  if (!visible(id)) return;
+  view.detail = { ...view.detail, project };
+  renderProjects();
+}
+
+const coarse = () => globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
+function sendKey(event) {
+  if (event.target.id !== 'talk-text' || event.key !== 'Enter' || event.shiftKey || event.isComposing || coarse()) return false;
+  event.preventDefault();
+  if (!view.conversation?.answering) event.target.form.requestSubmit();
+  return true;
 }
 
 async function loadCoordination(id) {
@@ -102,7 +196,8 @@ async function loadDetail(id) {
   const links = api(address(id, '/links')).catch(() => null);
   try { const detail = await api(address(id)); if (read === view.read) view.detail = detail; }
   catch (error) { if (error.status !== 401 && read === view.read) Object.assign(view, { detail: null, error: error.message }); }
-  if (read === view.read && visible(id)) renderProjects();
+  if (read === view.read && visible(id) && (view.settings || view.error)) renderProjects();
+  if (!view.settings && !view.error) await readTalk(id);
   void loadNotices(id);
   void loadCoordination(id);
   void loadOrder(id);
@@ -130,12 +225,14 @@ async function refreshDetail() {
   if (!visible(id) || view.busy) return false;
   const changed = JSON.stringify([detail, links, coordination, order]) !== JSON.stringify([view.detail, view.links, view.coordination, view.order]);
   Object.assign(view, { detail, links, coordination, order });
-  if (changed) renderProjects();
+  if (!view.settings && !view.conversation?.answering) await readTalk(id);
+  else if (changed) renderProjects();
 }
 
-async function enterProjects({ id = '' } = {}) {
+async function enterProjects({ id = '', settings = false } = {}) {
   disconnect(); state.session = null; state.view = 'projects';
-  if (id !== view.id) Object.assign(view, { id, detail: null, links: null, coordination: null, order: null, ordering: '', error: '', busy: '' });
+  view.settings = settings;
+  if (id !== view.id) Object.assign(view, { id, detail: null, conversation: null, tab: 'talk', links: null, coordination: null, order: null, ordering: '', error: '', busy: '' });
   view.notices = null;
   renderProjects();
   if (!id) void loadRepositories();
@@ -353,16 +450,25 @@ const leaveQuestion = async ({ dataset }) => { await decide(dataset.message, fal
 live.register('projects', { interval: linksPace, refresh: () => view.id ? refreshDetail() : refreshList() });
 
 /**
- * Projects (`#projects` and `#projects/<id>`): the code, Lists and Team a project connects with the one step to take
- * next, the goal, brief, files and budget people write once, and the work started from it. An edit survives closing its
- * sheet until it is saved.
+ * Projects (`#projects`), one project (`#projects/<id>`) and its settings (`#projects/<id>/settings`). A project is a
+ * conversation in which a person says what should change and presses what Unfold makes of it, beside all its work and
+ * what every agent knows. The settings hold its code, Lists, Team, files, budget and how its agents work together. An
+ * edit survives closing its sheet until it is saved, and an unsent message until it is sent.
  */
 export default {
   id: 'projects',
-  match: hash => { const match = /^projects(?:\/(cp-[0-9a-f]{12}))?$/.exec(hash); return match ? (match[1] ? { id: match[1] } : {}) : null; },
+  match: hash => { const match = /^projects(?:\/(cp-[0-9a-f]{12})(\/settings)?)?$/.exec(hash); return match ? (match[1] ? { id: match[1], settings: Boolean(match[2]) } : {}) : null; },
   enter: enterProjects,
   render: renderProjects,
+  keys: [sendKey],
   actions: {
+    'talk-stop': stopAnswer,
+    'talk-form': fillIn,
+    'talk-tab': showTab,
+    'offer-yes': yesTo,
+    'offer-no': ({ dataset }) => decideOffer(dataset.offer, false),
+    'offer-all': startEach,
+    'note-remove': removeNote,
     'project-edit': () => openForm(view.detail.project),
     'project-discard': discardDraft,
     'project-remove': removeProject,
@@ -386,7 +492,7 @@ export default {
     'start-permission-edit': editPermission,
     'start-permission-end': endPermission,
   },
-  inputs: { [fields]: keepDraft, [limits]: readStartPermission },
+  inputs: { '#talk-text': keepMessage, [fields]: keepDraft, [limits]: readStartPermission },
   changes: { [fields]: keepDraft, [limits]: readStartPermission, '#project-team': changeTeam, '[data-agents="project-agent"]': showCost, '#project-budget': showCost, '[name="session-links"]': linkSessions, '#project-file': addFiles, '#update-days': chooseUpdateDays, '#update-language': chooseUpdateLanguage },
-  forms: { project: saveProject, 'start-permission': saveStartPermission, coordination: saveCoordination, 'coordination-tell': saveTell },
+  forms: { talk: say, project: saveProject, 'start-permission': saveStartPermission, coordination: saveCoordination, 'coordination-tell': saveTell },
 };

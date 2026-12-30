@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { projectBody, projectDetail, projectFacts, projectFailure, projectFileError, projectForm, projectList, projectProblems, projectTeams, projectValues, targetFacts } from '../public/core/projects.js';
+import { projectBody, projectFacts, projectFailure, projectFileError, projectForm, projectList, projectProblems, projectSettings, projectTeams, projectValues, targetFacts } from '../public/core/projects.js';
 import { chosenProject, chosenWhere, requestFor, startBody, startWorkFacts, startWorkMarkup } from '../public/core/start-work.js';
 import { actionPhrase } from '../public/controls/action-phrases.js';
 
@@ -8,7 +8,6 @@ const repositories = [{ key: 'orders', owner: 'example', repo: 'order-service', 
 const file = fields => ({ id: 'pf-0123456789ab', name: 'terms.md', bytes: 1200, addedBy: 'Sam', addedAt: '2026-12-24T10:00:00Z', ...fields });
 const project = fields => ({ id: 'cp-0123456789ab', tenant: 'default', slug: 'payments', name: 'Payments', isDefault: false, goal: '', brief: '', targets: [], team: '', budgetUsd: null, files: [], createdAt: '2026-12-24T10:00:00Z', createdBy: 'Sam', updatedAt: '2026-12-24T11:00:00Z', updatedBy: 'Alex', ...fields });
 const detail = (fields, rest) => ({ project: project(fields), mayEdit: true, gives: '', work: [], started: 0, workError: '', ...rest });
-const work = { id: '109', title: 'Refund once', state: 'awaiting_review', team: 'delivery', repository: 'example/order-service', pullRequestUrl: 'https://git.example.test/pulls/4', startedAt: '2026-12-24T11:00:00Z', startedBy: 'Sam', list: '' };
 const hostile = '"><img src=x onerror=alert(1)>';
 
 test('a repository reads as owner and name, and says why nothing can start there', () => {
@@ -47,20 +46,13 @@ test('the list explains itself while it is empty, and offers a new project only 
   assert.match(own, /Payments[\s\S]*Own work[\s\S]*Work that belongs to no other project\./, 'the projects people made come first');
 });
 
-test('versions of one task name their agent in the work of the project', () => {
-  const html = projectDetail({ detail: detail({}, { started: 2, work: [{ ...work, agent: '', versionOf: '' }, { ...work, id: '110', agent: 'claude-code', versionOf: '109' }] }) });
-  const [own, version] = html.split('class="project-work-row"').slice(1);
-  assert.doesNotMatch(own, /Claude Code/);
-  assert.match(version, /href="#work\/110"[\s\S]*Claude Code/);
-});
-
 test('the page shows the exact text agents read, and asks for a brief while there is none', () => {
-  const written = projectDetail({ detail: detail({ brief: 'Amounts are **whole cents**.' }, { gives: '## Project: Payments\n\nAmounts are **whole cents**.' }) });
+  const written = projectSettings({ detail: detail({ brief: 'Amounts are **whole cents**.' }, { gives: '## Project: Payments\n\nAmounts are **whole cents**.' }) });
   assert.match(written, /<strong>whole cents<\/strong>/);
   assert.match(written, /## Project: Payments/);
-  assert.match(projectDetail({ detail: detail({}) }), /Write the brief/);
-  assert.doesNotMatch(projectDetail({ detail: detail({}, { mayEdit: false }) }), /data-action="project-(?:edit|remove|file-remove)"|type="file"/);
-  assert.doesNotMatch(projectDetail({ detail: detail({ isDefault: true, name: 'Own work' }) }), /project-remove/, 'Own work cannot be removed');
+  assert.match(projectSettings({ detail: detail({}) }), /Write the brief/);
+  assert.doesNotMatch(projectSettings({ detail: detail({}, { mayEdit: false }) }), /data-action="project-(?:edit|remove|file-remove)"|type="file"/);
+  assert.doesNotMatch(projectSettings({ detail: detail({ isDefault: true, name: 'Own work' }) }), /project-remove/, 'Own work cannot be removed');
 });
 
 test('the form offers a proof for each kind of work, keeps what was chosen, and saves none while the choice is off', () => {
@@ -74,45 +66,24 @@ test('the form offers a proof for each kind of work, keeps what was chosen, and 
   assert.match(form, /name="delivery" checked/);
   assert.match(form, /name="proof-looks">[\s\S]*?<option value="none" selected>/);
   assert.match(form, /name="proof-bug">[\s\S]*?selected>A test that failed before the fix</);
-  const page = projectDetail({ detail: detail({ delivery }, { gives: '## Project: Payments' }) });
+  const page = projectSettings({ detail: detail({ delivery }, { gives: '## Project: Payments' }) });
   assert.match(page, /Proof in a pull request[\s\S]*Only looks or wording<\/dt><dd>Only the description/);
 });
 
 test('a project whose Lists still start agents says what comes off first instead of offering a removal Unfold refuses', () => {
   const links = { repositories: [], lists: [{ id: 'l1', name: 'Webshop', state: 'works' }], waiting: [], team: 'web', manage: true };
-  const administrator = projectDetail({ detail: detail({}), links });
+  const administrator = projectSettings({ detail: detail({}), links });
   assert.match(administrator, /take Webshop off first/);
   assert.doesNotMatch(administrator, /data-action="project-remove"/);
-  assert.match(projectDetail({ detail: detail({}), links: { ...links, manage: false } }), /ask an administrator to take Webshop off first/);
-  assert.match(projectDetail({ detail: detail({}), links: { ...links, lists: [{ id: 'l1', name: 'Webshop', state: 'waiting' }] } }), /data-action="project-remove"/, 'a List that starts nobody yet holds nothing');
-});
-
-test('work links to its page and pull request, says where it came from, and work of other Teams is only counted', () => {
-  const some = projectDetail({ detail: detail({}, { work: [work], started: 3 }) });
-  assert.match(some, /href="#work\/109"[\s\S]*Refund once[\s\S]*https:\/\/git\.example\.test\/pulls\/4/);
-  assert.match(some, /Started [\s\S]* by Sam/);
-  assert.match(some, /2 more Work Items belong to this project/);
-  assert.match(projectDetail({ detail: detail({}, { work: [{ ...work, startedBy: '', list: 'Sprint 12' }], started: 1 }) }), /From Sprint 12, /);
-  assert.doesNotMatch(some, /example\/order-service/, 'one repository needs no name on every row');
-  assert.match(projectDetail({ detail: detail({ targets: ['orders', 'shop'] }, { work: [work], started: 1 }) }), /Refund once[\s\S]*example\/order-service/);
-  assert.match(projectDetail({ detail: detail({}, { started: 2 }) }), /The work of this project is done by Teams you are not in/);
-  assert.match(projectDetail({ detail: detail({}, { started: 1, workError: 'Ploeg could not be read.' }) }), /Ploeg could not be read\./);
-  assert.doesNotMatch(projectDetail({ detail: detail({}, { work: [{ ...work, pullRequestUrl: 'javascript:alert(1)' }], started: 1 }) }), /javascript:/);
-});
-
-test('work that waits for a person stands above the newest, and the page says when nothing that waits is missing', () => {
-  const page = projectDetail({ detail: detail({}, { work: [{ ...work, state: 'awaiting_review', title: 'Old and waiting' }, { ...work, id: '110', state: 'done', title: 'New and done' }], started: 40, waitingShown: true }) });
-  assert.match(page, /Waits for a person[\s\S]*Old and waiting[\s\S]*Newest[\s\S]*New and done/);
-  assert.match(page, /38 more Work Items belong to this project: older work that waits for nobody, or work of Teams you are not in\./);
-  const alone = projectDetail({ detail: detail({}, { work: [{ ...work, state: 'done' }], started: 40, waitingShown: false }) });
-  assert.doesNotMatch(alone, /Waits for a person|Newest|waits for nobody/);
+  assert.match(projectSettings({ detail: detail({}), links: { ...links, manage: false } }), /ask an administrator to take Webshop off first/);
+  assert.match(projectSettings({ detail: detail({}), links: { ...links, lists: [{ id: 'l1', name: 'Webshop', state: 'waiting' }] } }), /data-action="project-remove"/, 'a List that starts nobody yet holds nothing');
 });
 
 test('text people wrote never becomes markup', () => {
   const fields = { name: hostile, goal: hostile, brief: hostile, team: hostile, targets: [hostile], files: [file({ name: hostile, addedBy: hostile })], updatedBy: hostile };
   const pages = [
     projectList({ tenants: [{ tenant: 'default', mayEdit: true, projects: [project(fields)] }], }),
-    projectDetail({ detail: detail(fields, { gives: hostile, work: [{ ...work, title: hostile, startedBy: hostile }, { ...work, list: hostile }], started: 2 }) }),
+    projectSettings({ detail: detail(fields, { gives: hostile }) }),
     projectForm({ values: projectValues(project(fields)), project: project(fields), teams: ['delivery'] }),
     projectFailure({ code: 'project_name_taken', message: hostile }),
   ];
@@ -229,7 +200,7 @@ test('changes to projects read as such in the action log', () => {
 });
 
 test('a project says who hears that its work waits, and warns when nobody does', () => {
-  const page = audience => projectDetail({ detail: detail({}, { work: [work], started: 1, audience }) });
+  const page = audience => projectSettings({ detail: detail({}, { started: 1, audience }) });
   const told = page({ you: true, others: ['Sam <b>'], untold: [], possible: true });
   assert.match(told, /Unfold tells you and Sam &lt;b&gt; when work here waits for a person\. <a href="#settings\/notifications">Change what you hear<\/a>/);
   const partly = page({ you: false, others: ['Sam'], untold: ['needs_you', 'review'], possible: true });
