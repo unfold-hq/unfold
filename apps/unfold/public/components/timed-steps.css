@@ -189,6 +189,7 @@ button:is(.timed-steps-body, .timed-steps-folded):focus-visible {
 }
 
 .timed-steps-folds {
+  container: timed-steps-folds / inline-size;
   display: grid;
   align-self: stretch;
   gap: var(--space-1);
@@ -234,6 +235,23 @@ button:is(.timed-steps-body, .timed-steps-folded):focus-visible {
 .timed-steps-folded > .num {
   grid-column: 3;
   grid-row: 1;
+}
+
+@container timed-steps-folds (max-width: 12rem) {
+  .timed-steps-folded {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .timed-steps-folded > .part-mark {
+    align-self: start;
+    grid-row: span 3;
+  }
+
+  .timed-steps-folded > .num {
+    grid-column: 2;
+    grid-row: 3;
+    justify-self: start;
+  }
 }
 
 .timed-steps-step[data-kind="wait"] .timed-steps-label {
