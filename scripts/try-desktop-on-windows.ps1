@@ -12,23 +12,18 @@ function Start-Once($App) {
 }
 
 function Show-Diagnosis($Folder) {
-  $app = Join-Path $Folder 'Unfold.exe'
-  $cli = Join-Path $Folder 'resources\app.asar.unpacked\out\cli\index.js'
-  $stock = Join-Path ([IO.Path]::GetTempPath()) 'stock-electron'
-  if (-not (Test-Path $stock)) {
-    curl.exe -fsSL --retry 3 -o "$stock.zip" https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-win32-x64.zip
-    Expand-Archive "$stock.zip" $stock
+  $command = Join-Path $Folder 'resources\bin\orca.exe'
+  $debugger = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe', 'C:\Program Files\Windows Kits\10\Debuggers\x64\cdb.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+  Write-Host "diagnosis: debugger $debugger"
+  foreach ($arguments in @('--version'), @('--orca-administrator-status')) {
+    $null = & $command @arguments 2>&1
+    Write-Host "diagnosis: $arguments ends with $LASTEXITCODE"
   }
-  $env:ELECTRON_RUN_AS_NODE = '1'
-  foreach ($program in $app, "$stock\electron.exe") {
-    foreach ($arguments in @('-p', 'process.versions.electron'), @($cli, '--version')) {
-      $answer = & $program @arguments 2>&1 | Out-String
-      Write-Host "diagnosis: $program $arguments ends with $LASTEXITCODE and answers: $answer"
-    }
+  if ($debugger) {
+    & $debugger.FullName -c 'g; .lastevent; r; k; u @rip-30 L20; !peb; lm; g; q' $command --version 2>&1 | Select-Object -First 220 | ForEach-Object { Write-Host "diagnosis: $_" }
   }
-  Remove-Item Env:ELECTRON_RUN_AS_NODE
   Start-Sleep 5
-  Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1001 } -MaxEvents 6 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "diagnosis: $($_.Message)" }
+  Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error' } -MaxEvents 3 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "diagnosis: $($_.Message)" }
 }
 
 function Test-Command($Command, $Version) {
