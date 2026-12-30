@@ -1,53 +1,19 @@
-import { count as formatCount, namedDate, plural } from './format.js';
+import { count as formatCount, namedDate } from './format.js';
+import { labelsOf, namesAcceptance, readiness, wordsIn } from './ticket-ready.js';
 import { trackerOf } from './trackers.js';
+
+export { briefFacts, labelsOf, readiness } from './ticket-ready.js';
 
 /** How many agent pull requests may wait for your review before the Start lane says to decide first. */
 export const reviewRoom = 4;
 
-const readyLabels = ['ready', 'agent-ready', 'do-next'];
-const unreadyLabels = ['needs-refinement', 'needs-info', 'blocked', 'on-hold', 'wontfix'];
 const epic = task => /^epic\b/i.test(String(task?.title ?? '').trim()) || labelsOf(task).includes('epic');
-const acceptance = /acceptance|done when|definition of done|verification|^\s*[-*] \[ \]/im;
 const moving = ['ingested', 'queued'];
 
-export const labelsOf = task => (Array.isArray(task?.labels) ? task.labels : []).map(label => String(label?.name ?? '').trim().toLowerCase()).filter(Boolean);
-
 const moment = value => { const at = Date.parse(value ?? ''); return Number.isFinite(at) ? at : 0; };
-const words = text => (String(text).match(/\S+/g) || []).length;
 
 /** The key a task has in the Now response's standings (`provider:externalId`). */
 export const taskKey = task => `${task.provider}:${task.id}`;
-
-/** What a brief alone tells an agent: its length, and whether it names acceptance conditions (`ok` null when not found). */
-export function briefFacts(text) {
-  const brief = String(text ?? '').trim();
-  if (!brief) return [{ ok: false, text: 'No brief: an agent would start from the title alone' }];
-  return [{ ok: true, text: `Brief of ${plural(words(brief), 'word')}` }, acceptance.test(brief) ? { ok: true, text: 'Names acceptance conditions' } : { ok: null, text: 'No acceptance conditions found in the brief' }];
-}
-
-/**
- * What Unfold can tell about a task before anyone spends on it, from the task alone: its ready or not-ready label,
- * whether it has a brief and whether that brief names acceptance conditions. Each fact is `ok` true, false or null
- * (not found, which is not a failure). `state` is `ready` only when a person labelled it ready and every fact holds,
- * `blocked` when a fact fails, else `check`. A list row that carries only a title (`titleOnly`) is not judged.
- * @param {object} task A task snapshot from `GET /api/task-sources/:source/tasks`.
- * @returns {{ state: 'ready'|'check'|'blocked', label: string, tone: string, facts: { ok: boolean|null, text: string }[] }}
- */
-export function readiness(task) {
-  if (task?.titleOnly) return { state: 'check', label: 'Brief not read yet', tone: 'neutral', facts: [{ ok: null, text: 'The list names only its title. Its brief and labels are not read yet' }] };
-  const labels = labelsOf(task);
-  const brief = String(task?.description ?? '').trim();
-  const marked = labels.find(label => readyLabels.includes(label));
-  const unready = labels.find(label => unreadyLabels.includes(label));
-  const facts = [];
-  if (unready) facts.push({ ok: false, text: `Labelled ${unready}` });
-  else if (marked) facts.push({ ok: true, text: `Labelled ${marked}` });
-  facts.push(...briefFacts(brief));
-  if (facts.some(fact => fact.ok === false)) return { state: 'blocked', label: unready ? 'Not ready' : 'No brief', tone: 'attention', facts };
-  if (marked && facts.every(fact => fact.ok === true)) return { state: 'ready', label: 'Marked ready', tone: 'success', facts };
-  if (!marked) facts.unshift({ ok: null, text: 'Not labelled ready in the tracker' });
-  return { state: 'check', label: 'Not marked ready', tone: 'neutral', facts };
-}
 
 const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
 const sentence = text => String(text ?? '').trim().replace(/[.\s]+$/, '');
@@ -165,8 +131,8 @@ export function firstTasks(queue, limit = 3) {
   const free = queue.filter(({ blocker }) => !blocker);
   const judged = free.filter(({ task }) => !task.titleOnly);
   const marked = ({ readiness: { state } }) => Number(state === 'ready');
-  const long = ({ task }) => Number(words(task.description ?? '') > readInAMinute);
-  const clear = judged.filter(({ task }) => acceptance.test(String(task.description ?? '')));
+  const long = ({ task }) => Number(wordsIn(task.description ?? '') > readInAMinute);
+  const clear = judged.filter(({ task }) => namesAcceptance(task.description));
   return { tasks: clear.sort((a, b) => marked(b) - marked(a) || long(a) - long(b)).slice(0, limit), judged: judged.length, unread: free.length - judged.length };
 }
 
