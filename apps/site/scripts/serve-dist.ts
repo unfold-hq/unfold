@@ -3,6 +3,8 @@ import { createServer, type Server } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
+import { byteRange, contentRange } from '../src/lib/byte-range.ts';
+
 const MIME: Readonly<Record<string, string>> = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -23,6 +25,8 @@ const MIME: Readonly<Record<string, string>> = {
   '.wasm': 'application/wasm',
   '.webmanifest': 'application/manifest+json',
 };
+
+const FILMS = new Set(['.mp4', '.webm']);
 
 async function resolveAsset(
   distDir: string,
@@ -45,10 +49,23 @@ export function serveDist(distDir: string): Server {
   return createServer(async (request, response) => {
     const { pathname } = new URL(request.url ?? '/', 'http://localhost');
     const { body, ext, status } = await resolveAsset(distDir, decodeURIComponent(pathname));
-    const gzip = /\bgzip\b/.test(request.headers['accept-encoding'] ?? '');
+    const range = FILMS.has(ext) ? byteRange(request.headers.range, body.length) : undefined;
+    if (range !== undefined) {
+      const part =
+        range === 'unsatisfiable' ? Buffer.alloc(0) : body.subarray(range.start, range.end + 1);
+      response.writeHead(range === 'unsatisfiable' ? 416 : 206, {
+        'content-type': MIME[ext],
+        'accept-ranges': 'bytes',
+        'content-range': contentRange(range, body.length),
+      });
+      response.end(part);
+      return;
+    }
+    const gzip = !FILMS.has(ext) && /\bgzip\b/.test(request.headers['accept-encoding'] ?? '');
     response.writeHead(status, {
       'content-type': MIME[ext] ?? 'application/octet-stream',
       vary: 'accept-encoding',
+      ...(FILMS.has(ext) ? { 'accept-ranges': 'bytes' } : {}),
       ...(gzip ? { 'content-encoding': 'gzip' } : {}),
     });
     response.end(gzip ? gzipSync(body) : body);
