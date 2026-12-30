@@ -180,6 +180,8 @@ export function matchIntent(question: string): RecordIntent | null {
 
 const capital = (value: string) => value ? value[0].toUpperCase() + value.slice(1) : value;
 const list = (items: string[]) => items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+/** Each sentence of an answer stands on its own, so the answer can be said again in another language. */
+const sentences = (...parts: (string | null | false | undefined)[]) => parts.filter(Boolean).join(' ');
 const finished = new Set(['accepted', 'rejected']);
 
 function statusLine(progress: BriefProgress): string {
@@ -193,7 +195,8 @@ function pullRequestNumber(brief: WorkItemBrief): number | null {
 
 function stepsLine(progress: BriefProgress): string {
   if (!progress.steps.length) return 'No Role has run yet.';
-  return `${progress.steps.map(step => `${capital(step.role)}: ${step.label.toLowerCase()}${step.verdict ? `, ${step.verdict.toLowerCase()}${step.verdictRecorded ? '' : ' in its transcript, not recorded'}` : ''}`).join('; ')}.`;
+  const verdictOf = (verdict: string, isRecorded: boolean) => isRecorded ? verdict : `${verdict} in its transcript but not recorded`;
+  return `${progress.steps.map(step => `${capital(step.role)}: ${step.label.toLowerCase()}${step.verdict ? `, ${verdictOf(step.verdict.toLowerCase(), step.verdictRecorded)}` : ''}`).join('; ')}.`;
 }
 
 function runningRoles(brief: WorkItemBrief): string[] {
@@ -201,42 +204,43 @@ function runningRoles(brief: WorkItemBrief): string[] {
 }
 
 function blockedBy(brief: WorkItemBrief, audience: AskAudience): string {
-  return audience === 'internal' && brief.internal.waitsFor ? ` It waits for ${brief.internal.waitsFor}.` : '';
+  return audience === 'internal' && brief.internal.waitsFor ? `It waits for ${brief.internal.waitsFor}.` : '';
 }
 
 const answers: Record<RecordIntent, (brief: WorkItemBrief, audience: AskAudience) => string | null> = {
   doing(brief, audience) {
     const progress = brief.progress;
-    if (progress) return `${statusLine(progress)}${progress.stop ? ` ${progress.stop}` : ''}`;
+    if (progress) return sentences(statusLine(progress), progress.stop);
     const roles = runningRoles(brief);
-    return `It is ${brief.stateText}.${blockedBy(brief, audience)}${brief.stoppedBecause ? ` It stopped because ${brief.stoppedBecause}.` : ''}${roles.length ? ` Running now: ${list(roles)}.` : ''}`;
+    return sentences(`It is ${brief.stateText}.`, blockedBy(brief, audience), brief.stoppedBecause && `It stopped because ${brief.stoppedBecause}.`, roles.length > 0 && `Running right now: ${list(roles)}.`);
   },
   stopped(brief, audience) {
     const progress = brief.progress;
     if (progress) {
       if (['stopped', 'failed', 'paused', 'cancelled'].includes(progress.phase)) return progress.stop ?? `It ${progress.phase === 'failed' ? 'failed' : 'stopped'}, and the record does not say why.`;
-      if (progress.phase === 'asking') return `It has not stopped; it is waiting for an answer. ${statusLine(progress)}`;
-      return `It has not stopped. ${statusLine(progress)}`;
+      if (progress.phase === 'asking') return sentences('It has not stopped; it is waiting for an answer.', statusLine(progress));
+      return sentences('It has not stopped.', statusLine(progress));
     }
     if (brief.stoppedBecause) return `It stopped because ${brief.stoppedBecause}.`;
-    if (brief.state === 'needs_human' || brief.state === 'withdrawn') return `It is ${brief.stateText}. Its Work Item page shows what Ploeg recorded.`;
-    return `It has not stopped. It is ${brief.stateText}.${blockedBy(brief, audience)}`;
+    if (brief.state === 'needs_human' || brief.state === 'withdrawn') return sentences(`It is ${brief.stateText}.`, 'Its Work Item page shows what Ploeg recorded.');
+    return sentences('It has not stopped.', `It is ${brief.stateText}.`, blockedBy(brief, audience));
   },
   spend(brief) {
     if (brief.spend.status === 'demo' || brief.progress?.spend.status === 'demo') return 'This is a demo, so no model ran and nothing was spent.';
-    const apart = ' Questions asked about it are counted apart.';
+    const apart = 'Questions asked about it are counted apart.';
     const spend = brief.progress?.spend;
-    if (spend) return spend.status === 'unknown' ? `Spend on the work is ${costStatusWord('unknown')}.${spend.note ? ` Its budget: ${spend.note.replace(/^of /, '')}.` : ''}` : `Spend on the work so far: ${spend.text} (${spend.note}).${apart}`;
+    if (spend?.status === 'unknown') return sentences(`Spend on the work is ${costStatusWord('unknown')}.`, spend.note && `Its budget: ${spend.note.replace(/^of /, '')}.`);
+    if (spend) return sentences(`Spend on the work so far: ${spend.text} (${spend.note}).`, apart);
     if (brief.spend.deliveryUsd === null) return `Spend on the work is ${costStatusWord('unknown')}.`;
-    return `Spend on the work so far: ${money(brief.spend.deliveryUsd)} (${costStatusWord(brief.spend.status)}).${apart}`;
+    return sentences(`Spend on the work so far: ${money(brief.spend.deliveryUsd)} (${costStatusWord(brief.spend.status)}).`, apart);
   },
   next(brief, audience) {
     if (audience !== 'internal') return null;
     const progress = brief.progress;
     if (progress) {
       if (progress.next) return progress.next;
-      if (finished.has(progress.phase)) return `Nothing is needed; a person ${progress.phase} it.`;
-      return `Nothing runs again by itself. ${progress.actions.length ? `From its session you can: ${list(progress.actions)}.` : 'Its session shows the evidence.'}`;
+      if (finished.has(progress.phase)) return progress.phase === 'accepted' ? 'Nothing is needed; a person accepted it.' : 'Nothing is needed; a person rejected it.';
+      return sentences('Nothing runs again by itself.', progress.actions.length ? `From its session you can: ${list(progress.actions)}.` : 'Its session shows the evidence.');
     }
     switch (brief.state) {
       case 'leased': return 'Nothing is needed now.';
@@ -249,11 +253,11 @@ const answers: Record<RecordIntent, (brief: WorkItemBrief, audience: AskAudience
   },
   who(brief) {
     const progress = brief.progress;
-    if (progress) return progress.working ? `The ${progress.working.role} is working on it now${progress.working.round ? `, in Round ${progress.working.round}` : ''}.` : `No Role is working on it now. ${stepsLine(progress)}`;
+    if (progress) return progress.working ? `The ${progress.working.role} is working on it now${progress.working.round ? `, in Round ${progress.working.round}` : ''}.` : sentences('No Role is working on it now.', stepsLine(progress));
     const roles = runningRoles(brief);
     if (roles.length) return `${capital(list(roles))} ${roles.length === 1 ? 'is' : 'are'} working on it now.`;
     const last = brief.runs.at(-1);
-    return `No Role is working on it now. It is ${brief.stateText}.${last ? ` The last Run was the ${last.role}, in round ${last.round}.` : ''}`;
+    return sentences('No Role is working on it now.', `It is ${brief.stateText}.`, last && `The last Run was the ${last.role}, in round ${last.round}.`);
   },
   done(brief) {
     const number = pullRequestNumber(brief);
@@ -264,7 +268,7 @@ const answers: Record<RecordIntent, (brief: WorkItemBrief, audience: AskAudience
     if (progress?.phase === 'rejected') return 'It is finished, and a person rejected it.';
     if (progress?.phase === 'review' || (!progress && brief.state === 'awaiting_review')) return `The agents finished. It is waiting for a person to review ${pull}.`;
     if (brief.state === 'withdrawn') return 'No. It was withdrawn; no more work will happen on it.';
-    return `No. ${progress ? statusLine(progress) : `It is ${brief.stateText}.`}`;
+    return sentences('Not yet.', progress ? statusLine(progress) : `It is ${brief.stateText}.`);
   },
   pull_request(brief) {
     if (brief.pullRequest) {

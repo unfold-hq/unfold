@@ -8,6 +8,7 @@ import { money } from '../../core/format.js';
 import { workToOpen } from '../../core/open-in.js';
 import { waitsForOwnComputer } from '../../core/own-computer-rules.js';
 import { asksItsPerson, ownWorkOf, ownWorkStage } from '../../core/own-work.js';
+import { ploegSentence } from '../../core/ploeg-sentences.js';
 import { detailReason, retryable, routingWarning, sessionReason } from '../../core/reasons.js';
 import { askedForChanges } from '../../core/session-outcome.js';
 import { runFailure, runFailureText } from '../../core/states.js';
@@ -193,7 +194,7 @@ function headlineQuote(detail, reason, { question, answered, evidence }) {
   const last = reason.headline.split(' — ').at(-1);
   if ((question && overlaps(question.text, last)) || evidence.some(run => overlaps(evidenceText(run, reason), last))) return '';
   const event = (detail.events || []).find(entry => entry.action === `work_item.${detail.item.state}` && entry.detail?.reason);
-  return quote(reason.headline, event?.at);
+  return quote(ploegSentence(reason.headline), event?.at);
 }
 
 const aboutMoney = new Set(['budget_exhausted', 'budget_exhausted_before_fix_round', 'budget_held']);

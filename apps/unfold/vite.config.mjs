@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { brotliCompress, constants, gzip } from 'node:zlib';
 import { defineConfig, minify } from 'vite';
 import { isTranslated, languages, readDictionaries, sayFor } from './scripts/languages/dictionary.mjs';
+import { spokenCatalogue } from './scripts/languages/spoken.mjs';
 import { rewritePage, rewriteTexts } from './scripts/languages/texts.mjs';
 
 const publicDir = fileURLToPath(new URL('public', import.meta.url));
@@ -40,7 +41,7 @@ function earlyScripts(root, early) {
   };
 }
 
-/** Tells the page which languages this build has, and writes the app in `language`: its entry page is `<language>.html`, beside the English `index.html`. */
+/** Tells the page which languages this build has, and writes the app in `language`: its entry page is `<language>.html`, beside the English `index.html`, and `<language>.server.json` holds what the server needs to answer in it. */
 function spokenIn(language) {
   const dictionaries = language ? readDictionaries(language) : new Map();
   const offered = ['en', ...languages].join(' ');
@@ -60,7 +61,11 @@ function spokenIn(language) {
     },
     generateBundle: {
       order: 'post',
-      handler(_, bundle) { if (language) bundle['index.html'].fileName = `${language}.html`; },
+      handler(_, bundle) {
+        if (!language) return;
+        bundle['index.html'].fileName = `${language}.html`;
+        this.emitFile({ type: 'asset', fileName: `${language}.server.json`, source: JSON.stringify(spokenCatalogue(language)) });
+      },
     },
   };
 }

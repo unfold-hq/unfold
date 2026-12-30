@@ -1,0 +1,16 @@
+{
+  "Only administrators read and make backups.": "Alleen beheerders lezen en maken back-ups.",
+  "Read the backups with GET, or make one with POST.": null,
+  "The backup was not made: {message}.": "De back-up is niet gemaakt: {message}.",
+  "Unfold has no bucket to back up to": "Unfold heeft geen bucket om een back-up in te zetten",
+  "Unfold has no bucket to back up to. Set backup.url in the installation's settings first.": "Unfold heeft geen bucket om een back-up in te zetten. Stel eerst backup.url in bij de instellingen van de installatie.",
+  "the backup is cut off": "de back-up is afgekapt",
+  "the backup was made under another store key; set UNFOLD_STORE_KEY to the key Unfold used then": "de back-up is gemaakt met een andere sleutel; zet UNFOLD_STORE_KEY op de sleutel die Unfold toen gebruikte",
+  "the bucket at {host} has not answered yet": "de bucket op {host} heeft nog niet geantwoord",
+  "the check of the copy stopped with code {code}": "de controle van de kopie stopte met code {code}",
+  "the copy does not pass its check: {value}": "de kopie komt niet door de controle: {value}",
+  "the data volume has {free} free and a backup needs {needed}": "op het datavolume is {free} vrij en een back-up heeft {needed} nodig",
+  "the database is not a file": "de database is geen bestand",
+  "the object is not an Unfold backup": "het bestand is geen back-up van Unfold",
+  "{bytes} MB": null
+}

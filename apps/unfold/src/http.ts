@@ -55,6 +55,7 @@ import { TenantScope } from './tenant-scope.ts';
 import { CostExportReaders, kubernetesTokenReviewer, readerReaches, withReaderTeams } from './cost-export-readers.ts';
 import { membershipsFromGroups, ownership } from './tenancy.ts';
 import { BuiltFiles, BuiltPage, StaticFiles, acceptsCoding, builtAsset } from './static.ts';
+import { SpokenLanguages, type Spoken } from './spoken.ts';
 import { publicError } from './error-catalogue.ts';
 import { Dictation, DictationError, dictationLimits, dictationTypes, recordingType } from './dictation.ts';
 import { StoreUpkeep } from './store-upkeep.ts';
@@ -205,8 +206,13 @@ const smallestCompressedAnswer = 1400;
 const largestAnswerCompressedAtOnce = 64 * 1024;
 const answerCompression = { level: constants.Z_BEST_SPEED };
 
+const spokenTo = new WeakMap<ServerResponse, Spoken>();
+
+/** The JSON of `value` for whoever reads this response, with the server's own sentences in the language that browser chose. */
+const written = (res: ServerResponse, value: unknown): string => (spokenTo.has(res) ? spokenTo.get(res)!.json(value) : JSON.stringify(value)) ?? '';
+
 function json(res: ServerResponse, status: number, value: unknown): void {
-  const answer = Buffer.from(JSON.stringify(value) ?? '');
+  const answer = Buffer.from(written(res, value));
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
   if (answer.length < smallestCompressedAnswer) { res.writeHead(status, headers); res.end(answer); return; }
   res.setHeader('Vary', 'Accept-Encoding');
@@ -711,8 +717,9 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const refuse = (res: ServerResponse, refusal: Refusal, scim: boolean) => {
     const message = `Too many requests; retry in ${refusal.retryAfter} seconds.`;
     res.writeHead(429, { 'Content-Type': scim ? 'application/scim+json; charset=utf-8' : 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Retry-After': String(refusal.retryAfter) });
-    res.end(JSON.stringify(scim ? { schemas: ['urn:ietf:params:scim:api:messages:2.0:Error'], status: '429', detail: message } : { error: { code: 'rate_limited', message, limit: refusal.limit } }));
+    res.end(scim ? JSON.stringify({ schemas: ['urn:ietf:params:scim:api:messages:2.0:Error'], status: '429', detail: message }) : written(res, { error: { code: 'rate_limited', message, limit: refusal.limit } }));
   };
+  const spokenLanguages = new SpokenLanguages(config.browserDir);
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     for (const [name, value] of Object.entries(responseHeaders)) res.setHeader(name, value);
     try {
@@ -830,7 +837,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         const browser = auth.scope(req) === 'browser';
         const answer = await github.callback(browser ? auth.user(req) : undefined, browser ? auth.signIn(req) : undefined, url.searchParams);
         if (answer.status === 303) res.writeHead(303, { Location: answer.location, 'Cache-Control': 'no-store' }).end();
-        else res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'" }).end(invalidStatePage());
+        else res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'" }).end(spokenTo.get(res)?.page(invalidStatePage()) ?? invalidStatePage());
         return;
       }
       const githubContinue = method === 'GET' ? path.match(/^\/api\/onboarding\/github\/continue\/([A-Za-z0-9_-]{32})$/) : null;
@@ -840,7 +847,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         if (page.status === 404) return fault(404, 'not_found', 'This step to GitHub was already used or has expired. Start Connect GitHub again.');
         if (page.status === 303) { res.writeHead(303, { Location: page.location, 'Cache-Control': 'no-store' }).end(); return; }
         const rendered = manifestPage(page.action, page.manifest);
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': rendered.csp }).end(rendered.html);
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': rendered.csp }).end(spokenTo.get(res)?.page(rendered.html) ?? rendered.html);
         return;
       }
       if (method === 'POST' && path === '/api/auth/editor/rotate') {
@@ -1781,7 +1788,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
                   const page = store.eventPage(id, cursor, eventReplayBatch);
                   for (const event of page) {
                     if (res.writableLength > 1048576) { res.destroy(); return; }
-                    res.write(`id: ${event.id}\ndata: ${JSON.stringify(sanitize(event))}\n\n`);
+                    res.write(`id: ${event.id}\ndata: ${written(res, sanitize(event))}\n\n`);
                     cursor = event.id;
                   }
                   if (page.length < eventReplayBatch || res.writableLength > eventReplayBuffered) break;
@@ -1849,6 +1856,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   };
   const server = createServer((req, res) => {
     if (computerRelay.handles(req)) { void computerRelay.serve(req, res); return; }
+    const reader = spokenLanguages.of(req);
+    if (reader) spokenTo.set(res, reader);
     audit.watch(req, res, auth, () => parsedBodies.get(req));
     const method = req.method || 'GET';
     const requested = requestUrl(req);
