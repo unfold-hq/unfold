@@ -67,7 +67,7 @@ export const en = {
     note: 'What it saves you depends on your work.',
     story: {
       title: 'This is how it comes back.',
-      task: 'One task from our demo: show the delivery window with the order.',
+      task: 'One made-up task from our demo: show the delivery window with the order.',
       steps: [
         'You give the task away.',
         'Builds it and runs the tests.',

@@ -44,7 +44,7 @@ export const nl: Dictionary = {
   },
   home: {
     title: ['Geef het routinewerk weg.', 'Houd het denkwerk.'],
-    lede: 'Bugs, tests en updates vreten de limiet van je AI-abonnement op. Unfold laat agents dat werk doen, op een model dat jij kiest.',
+    lede: 'Bugs, tests en updates vreten de limiet van je AI-\u2060abonnement op. Unfold laat agents dat werk doen, op een model dat jij kiest.',
     question: 'Wat had je deze week kunnen weggeven?',
     hint: 'Tik het weg.',
     routine: {
@@ -69,7 +69,7 @@ export const nl: Dictionary = {
     note: 'Hoeveel het jou scheelt, hangt af van je werk.',
     story: {
       title: 'Zo komt het terug.',
-      task: 'Eén taak uit onze demo: toon het bezorgmoment bij de bestelling.',
+      task: 'Eén verzonnen taak uit onze demo: toon het bezorgmoment bij de bestelling.',
       steps: [
         'Je geeft de taak weg.',
         'Bouwt het en draait de tests.',
