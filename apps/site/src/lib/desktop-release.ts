@@ -16,6 +16,9 @@ export interface Channel {
   name: string;
   url?: string;
   command?: string;
+  system?: System;
+  /** Its size and checksum, when the address is a file on our own host. */
+  file?: { bytes: number; sha256: string };
 }
 
 export interface DesktopRelease {
@@ -47,30 +50,48 @@ function addressOf(value: unknown, name: string): URL {
   return url;
 }
 
+function systemOf(value: unknown): System {
+  const system = SYSTEMS.find((known) => known === value);
+  if (!system) throw new Error(`The site has no words for the system "${String(value)}".`);
+  return system;
+}
+
+function weightOf(file: Record<string, unknown>, name: string): { bytes: number; sha256: string } {
+  const bytes = file['bytes'];
+  if (typeof bytes !== 'number' || !Number.isSafeInteger(bytes) || bytes <= 0)
+    throw new Error(`The size for ${name} is not a number of bytes.`);
+  return { bytes, sha256: textOf(file['sha256'], `The SHA-256 for ${name}`, /^[0-9a-f]{64}$/) };
+}
+
 function installerOf(file: Record<string, unknown>): Installer {
-  const system = SYSTEMS.find((known) => known === file['system']);
-  if (!system) throw new Error(`The site has no words for the system "${String(file['system'])}".`);
+  const system = systemOf(file['system']);
   const url = addressOf(file['url'], `The address for ${system}`);
   if (url.hostname !== DOWNLOAD_HOST)
     throw new Error(`The file for ${system} is not on ${DOWNLOAD_HOST}: ${url.href}`);
-  const bytes = file['bytes'];
-  if (typeof bytes !== 'number' || !Number.isSafeInteger(bytes) || bytes <= 0)
-    throw new Error(`The size for ${system} is not a number of bytes.`);
   return {
     system,
     url: url.href,
-    bytes,
-    sha256: textOf(file['sha256'], `The SHA-256 for ${system}`, /^[0-9a-f]{64}$/),
+    ...weightOf(file, system),
     signed: file['signed'] === true,
   };
 }
 
 function channelOf(channel: Record<string, unknown>): Channel {
   const name = textOf(channel['name'], 'The name of a channel', /^\S.{0,39}$/);
-  const { url, command } = channel;
+  const { url, command, system, bytes, sha256 } = channel;
+  const known = { name, ...(system !== undefined && { system: systemOf(system) }) };
   if (command !== undefined)
-    return { name, command: textOf(command, `The command for ${name}`, /^[\x20-\x7e]{1,200}$/) };
-  return { name, url: addressOf(url, `The address of ${name}`).href };
+    return {
+      ...known,
+      command: textOf(command, `The command for ${name}`, /^[\x20-\x7e]{1,200}$/),
+    };
+  const address = addressOf(url, `The address of ${name}`);
+  const isOurFile = bytes !== undefined || sha256 !== undefined;
+  return {
+    ...known,
+    url: address.href,
+    ...(isOurFile && { file: weightOf(channel, name) }),
+  };
 }
 
 /** Reads what the newest public version of Unfold Desktop is, and refuses anything the page could not show as it is meant. */

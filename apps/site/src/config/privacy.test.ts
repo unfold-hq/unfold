@@ -4,6 +4,7 @@ import { describe, test } from 'node:test';
 
 import { en } from '../i18n/en.ts';
 import { nl } from '../i18n/nl.ts';
+import { routePath } from '../i18n/routes.ts';
 import { COUNT_RETENTION_MONTHS, SOURCES, STEPS } from './counts.ts';
 import { CONTROLLER, PRIVACY_VERSION, SIGNUP_RETENTION_MONTHS } from './site.ts';
 
@@ -60,6 +61,28 @@ describe('the privacy statement', () => {
       });
     assert.ok(en.privacy.version.includes(longDate('en-GB')), en.privacy.version);
     assert.ok(nl.privacy.version.includes(longDate('nl-NL')), nl.privacy.version);
+  });
+});
+
+describe('the privacy statement of the phone app', () => {
+  test('names who answers for it and where to complain, in both locales', () => {
+    for (const [name, { desktopPrivacy }] of Object.entries({ en, nl })) {
+      const contact = desktopPrivacy.sections.at(-1)?.text?.join(' ') ?? '';
+      for (const fact of [
+        CONTROLLER.name,
+        CONTROLLER.person,
+        CONTROLLER.city,
+        CONTROLLER.kvk,
+        CONTROLLER.email,
+        'Autoriteit Persoonsgegevens',
+      ])
+        assert.ok(contact.includes(fact), `${name} statement of the app lacks ${fact}`);
+    }
+  });
+
+  test('has a route of its own, because the Worker of the downloads has everything under /desktop/', () => {
+    assert.equal(routePath('desktopPrivacy', 'en'), '/desktop/privacy');
+    assert.match(wrangler, /^ {2}\{ pattern = "unfoldhq\.dev\/desktop\/privacy\*", /m);
   });
 });
 

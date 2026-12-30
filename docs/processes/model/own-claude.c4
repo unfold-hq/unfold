@@ -155,6 +155,15 @@ model {
         }
       }
 
+      note-ticket = step 'Make a ticket of what comes up' {
+        description 'Something else they notice becomes a ticket in the List of the project, while their session goes on. No agent starts on it.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/new-ticket.ts#makeTicket'
+          test 'unfold:apps/unfold/test/orca-tickets.test.ts#"something that comes up becomes a ticket in the List, and no agent starts on it"'
+        }
+      }
+
       have-it-read = step 'Have the pull request read' {
         description '''
           Unfold shows the pull request on the Work Item. When the person asks, an agent of the Team reads it and writes its findings there.
@@ -263,6 +272,8 @@ model {
   own-claude.hand-over.start-team -[uses]-> product.ploeg
   developer -[does]-> own-claude.whole.take-on
   own-claude.whole.take-on -[uses]-> product.unfold
+  developer -[does]-> own-claude.whole.note-ticket
+  own-claude.whole.note-ticket -[uses]-> product.unfold
   developer -[does]-> own-claude.whole.have-it-read
   own-claude.whole.have-it-read -[uses]-> product.unfold
   developer -[does]-> own-claude.whole.end-it
@@ -341,6 +352,9 @@ views {
     variant sequence
     developer -> product.unfold 'Say that they do it' {
       notes '[[own-claude.whole.take-on]]'
+    }
+    developer -> product.unfold 'Make a ticket of what comes up' {
+      notes '[[own-claude.whole.note-ticket]]'
     }
     developer -> product.unfold 'Have the pull request read' {
       notes '[[own-claude.whole.have-it-read]]'

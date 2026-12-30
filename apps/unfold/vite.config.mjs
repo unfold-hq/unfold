@@ -1,35 +1,40 @@
 import { createHash } from 'node:crypto';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { brotliCompress, constants, gzip } from 'node:zlib';
-import { defineConfig } from 'vite';
+import { defineConfig, minify } from 'vite';
 
 const publicDir = fileURLToPath(new URL('public', import.meta.url));
 const textual = /\.(?:js|css|svg)$/;
 const packGzip = promisify(gzip);
 const packBrotli = promisify(brotliCompress);
 
-/** Names the script that sets the theme before the first paint after its content, as the bundler does for modules. A module would run too late. */
-function themeBeforePaint() {
-  const written = '<script src="core/theme.js"></script>';
-  let theme;
+const earlyPaths = ['core/ask-early.js', 'core/theme.js'];
+
+/** Names the plain scripts that must run before the first paint after their content, as the bundler does for modules. A module would run too late. */
+function earlyScripts(root, early) {
+  let scripts;
   return {
-    name: 'unfold:theme-before-paint',
+    name: 'unfold:early-scripts',
     async buildStart() {
-      const source = await readFile(join(publicDir, 'core/theme.js'), 'utf8');
-      const hash = createHash('sha256').update(source).digest('base64url').slice(0, 8);
-      theme = { source, fileName: `assets/theme-${hash}.js` };
+      scripts = await Promise.all(early.map(async path => {
+        const { code } = await minify(path, await readFile(join(root, path), 'utf8'));
+        const hash = createHash('sha256').update(code).digest('base64url').slice(0, 8);
+        return { written: `<script src="${path}"></script>`, source: code, fileName: `assets/${basename(path, '.js')}-${hash}.js` };
+      }));
     },
     transformIndexHtml: {
       order: 'pre',
       handler(html) {
-        if (!html.includes(written)) throw new Error(`public/index.html no longer holds ${written}; update vite.config.mjs`);
-        return html.replace(written, `<script src="./${theme.fileName}" vite-ignore></script>`);
+        return scripts.reduce((page, { written, fileName }) => {
+          if (!page.includes(written)) throw new Error(`public/index.html no longer holds ${written}; update vite.config.mjs`);
+          return page.replace(written, `<script src="./${fileName}" vite-ignore></script>`);
+        }, html);
       },
     },
-    generateBundle() { this.emitFile({ type: 'asset', ...theme }); },
+    generateBundle() { for (const { fileName, source } of scripts) this.emitFile({ type: 'asset', fileName, source }); },
   };
 }
 
@@ -51,10 +56,13 @@ function compressedCopies() {
   };
 }
 
-export default defineConfig({
-  root: publicDir,
+/** How a page made from `public/` is built: Unfold's own, and the hosted demo, which adds a recording and asks nothing early. */
+export const pageBuild = ({ root = publicDir, outDir = fileURLToPath(new URL('dist', import.meta.url)), early = earlyPaths, copies = [compressedCopies()] } = {}) => defineConfig({
+  root,
   base: './',
   publicDir: false,
-  build: { outDir: fileURLToPath(new URL('dist', import.meta.url)), emptyOutDir: true, assetsInlineLimit: 0, target: 'esnext', cssTarget: 'esnext', modulePreload: { polyfill: false }, reportCompressedSize: false, chunkSizeWarningLimit: 700, rolldownOptions: { output: { comments: { legal: true } } } },
-  plugins: [themeBeforePaint(), compressedCopies()],
+  build: { outDir, emptyOutDir: true, assetsInlineLimit: 0, target: 'esnext', cssTarget: 'esnext', modulePreload: { polyfill: false }, reportCompressedSize: false, chunkSizeWarningLimit: 700, rolldownOptions: { output: { comments: { legal: true } } } },
+  plugins: [earlyScripts(root, early), ...copies],
 });
+
+export default pageBuild();

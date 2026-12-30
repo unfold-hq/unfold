@@ -434,12 +434,16 @@ These appear in the design research or the redesign's reports and are not implem
 
 Each module in [`public/views/`](../public/views/) default-exports one view descriptor, and [`views/index.js`](../public/views/index.js) lists them. The list order is the dispatch order for key bindings and page loaders. The typedefs are in [`registry.js`](../public/core/registry.js).
 
+The first page does not wait for all of them. [`views/start.js`](../public/views/start.js) lists the views that signing in, the frame around every page and Now need. The app starts with those and fetches `views/index.js` behind the first page, or at once when someone opens another page or uses something the first views do not know. So a module that a first view imports makes the first page heavier for everyone: keep what only another page needs out of their imports, and put what both need in `core/`. `test/browser-build.test.ts` fails when the first page grows past its limit.
+
+[`core/ask-early.js`](../public/core/ask-early.js) runs before the app has loaded and asks for the answers every page starts with: who is signed in, the sessions, Now and its snoozes. `api()` hands each of them out once. After the first page is drawn, or when nobody is signed in, the rest is dropped.
+
 | Property | Type | Meaning |
 | --- | --- | --- |
 | `id` | string, required | Unique. `state.view` holds the current one |
 | `match(path)` | returns params or null | Claims a path (no `#`, no query). Two views must never match the same path |
 | `enter(params)` | async | The view handles the route itself. `params` includes `query` |
-| `load()` | async | Only on a page (a view with `match` and no `enter`): runs after the shared page entry `openPage(id)` has rendered it |
+| `load()` | async | Only on a page (a view with `match` and no `enter`): runs after the shared page entry `openPage(id)` has rendered it with the sessions already known |
 | `render()` | function | Draws the view with `renderHtml(shell(content, options))` |
 | `actions` | `{ name: (element, event) }` | Clicks on `[data-action="name"]`; a disabled element is ignored; a throw re-enables the element and shows the toast |
 | `forms` | `{ name: (data, form, event) }` | Submits of `[data-form="name"]`; `data` is `Object.fromEntries(new FormData(form))`; the submit button is disabled while it runs |
@@ -448,13 +452,20 @@ Each module in [`public/views/`](../public/views/) default-exports one view desc
 
 Navigation ([`navigation.js`](../public/core/navigation.js)) gives views `render()`, `boot()` and `openPage(id)` without importing the entry. After a route change `renderHtml` moves focus to `#page-title` and announces the page name in `#announcement`, unless focus is already on an element that survived the render.
 
+A view always hands `renderHtml` its whole page. After a route change every element is new; when a page is drawn again, only what differs is changed, so the browser measures and paints that part alone. What follows for a view:
+
+* The page always ends as the markup says. What a script changed in it, such as a class, a style or an added element, is gone after the next draw, and a listener added to an element inside `#app` may meet the same element again. Use `actions`, `inputs` and `changes`, or a listener on the document.
+* A link, a button, a form, a fold and an element with `data-action` or `data-id` never becomes another one: with a different address or different `data-` attributes it is replaced, so a press that began on one line of a list never ends on the next.
+* A field a person changed is replaced by the one in the markup, unless the page draws with `keepTyped`.
+* A fold that is already open fires no new `toggle` event.
+
 `shell(content, options)` takes `{ title, subtitle, overline, actions, breadcrumbs: [{ label, href }], back: { label, href }, wide }`. `actions` is markup the view built and escaped. `back` puts a back link in place of the title on phones, as a session page does. The older `shell(content, title, subtitle)` still works.
 
 ### Extend the UI
 
 | To add | Do this | Checked by |
 | --- | --- | --- |
-| A screen | Create `views/<name>.js` with `id`, `match` and either `enter` or `render` (plus `load` when it is a page), and add it to `views/index.js`. Add a sidebar item in `shell.js` only for a top-level destination | `test/view-registry.test.mjs`: unique ids, one view per path |
+| A screen | Create `views/<name>.js` with `id`, `match` and either `enter` or `render` (plus `load` when it is a page), and add it to `views/index.js`. Only a view the first page needs goes in `views/start.js` too. Add a sidebar item in `shell.js` only for a top-level destination | `test/view-registry.test.mjs`: unique ids, one view per path |
 | A stylesheet for it | A screen built from shared components needs none, or a small one beside its markup in `screens/`. An older screen has its own file in `styles/`. Both are imported into the `views` layer by `styles.css`. A new file needs its own `@import … layer(views)` line | The browser check fails on a 404 or a CSP error |
 | An action or form | Put `data-action="x"` or `data-form="x"` in the view's markup, or pass `action: 'x'` to a component, and add `actions.x` or `forms.x` to the same view | `test/view-registry.test.mjs`: every name has exactly one handler, and every handler has markup (a literal attribute, or `action: 'x'` in a builder call) |
 | A field listener | Add a selector key to `inputs` or `changes` | `createRegistry` throws on a duplicate selector |

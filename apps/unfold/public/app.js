@@ -2,23 +2,23 @@ import { setTrackers } from './core/trackers.js';
 import { setKnownModels } from './core/run-profile.js';
 import { setAdministrators } from './core/administrators.js';
 import { state, disconnect, forgetUserData } from './core/state.js';
-import { api, onUnauthorized } from './core/api.js';
+import { api, forgetEarlyAnswers, onUnauthorized } from './core/api.js';
 import { $, notify } from './core/dom.js';
 import { configureFormat } from './core/format.js';
 import { prefs, prefsKey, applyAppearance } from './core/prefs.js';
 import { live } from './core/live.js';
 import { mayTick, tickElapsed, tickWaits } from './core/elapsed.js';
 import { createGlobalKeys } from './core/keys.js';
-import { useNavigation, openPage } from './core/navigation.js';
-import { createRegistry, findRoute } from './core/registry.js';
+import { useNavigation, openPage, readSessions } from './core/navigation.js';
+import { createArrivingRegistry, findRoute } from './core/registry.js';
 import { buildHash, parseHash, redirect } from './core/route.js';
-import { views } from './views/index.js';
+import { startViews } from './views/start.js';
 import { loginFailure, outOfReach, renderLogin, renderUnreachable, takeReturnHash } from './views/login.js';
 import { updateChrome, updateLiveState, closeTransientChrome, handleChromeClick, handleChromeFocusOut, keepMenuInWindow, dismissRailTip } from './shell.js';
 import { refreshCounts, onCountsChange } from './core/counts.js';
 import { refreshStatusSignal, onStatusSignal } from './core/status-signal.js';
 import { refreshReports, onReportUpdates } from './core/report-follow.js';
-import { linkFailure } from './views/account.js';
+import { linkFailure } from './core/link-failure.js';
 import { insight, startInsight, linkOutTarget, screenFields } from './core/insight.js';
 import { createConfusionRules, startConfusionDetector } from './core/confusion.js';
 import { startCapture } from './core/report-capture.js';
@@ -31,11 +31,17 @@ import { helpWhenStuck, startHelp } from './views/help.js';
 import { projectToReturnTo } from './core/project-draft.js';
 import { typedDates } from './core/typed-dates.js';
 
-const registry = createRegistry(views);
+const registry = createArrivingRegistry(startViews, async () => (await import('./views/index.js')).views);
 const landing = 'now';
 const signedOut = 'login';
 const unknownView = 'sessions';
-const globalKeys = createGlobalKeys({ dispatch: (name, event) => { const action = registry.actions.get(name); if (action) Promise.resolve(action.handler(null, event)).catch(error => notify(error.message, true)); } });
+
+async function act(name, element, event) {
+  const action = registry.now.actions.get(name) ?? (await registry.complete()).actions.get(name);
+  await action?.handler(element, event);
+}
+
+const globalKeys = createGlobalKeys({ dispatch: (name, event) => { act(name, null, event).catch(error => notify(error.message, true)); } });
 
 const sharedPrefs = ['theme', 'density', 'format', 'singleKeyShortcuts', 'live'];
 const readShared = () => Object.fromEntries(sharedPrefs.map(key => [key, prefs.get(key)]));
@@ -56,12 +62,13 @@ function preferencesChanged(event) {
 }
 
 function render() {
-  if (!state.bootstrap) return registry.views.get(signedOut).render();
-  const view = registry.views.get(state.view);
-  return (view?.render ? view : registry.views.get(unknownView)).render();
+  if (!state.bootstrap) return registry.now.views.get(signedOut).render();
+  const { views } = registry.now;
+  const view = views.get(state.view);
+  return (view?.render ? view : views.get(unknownView) ?? views.get(landing)).render();
 }
 
-async function route() {
+async function route({ first = false } = {}) {
   if (!state.bootstrap) return;
   const moved = redirect(location.hash);
   if (moved !== null) history.replaceState(null, '', `#${moved}`);
@@ -72,17 +79,19 @@ async function route() {
   }
   state.ploegRequest++;
   try {
-    const found = findRoute(registry, path);
+    const { hash } = location;
+    const found = findRoute(registry.now, path) ?? (path ? findRoute(await registry.complete(), path) : null);
+    if (location.hash !== hash || !state.bootstrap) return;
     if (found?.view.enter) await found.view.enter({ ...found.params, query });
     else {
-      await openPage(found ? found.view.id : landing);
-      for (const page of registry.pages) if (page.load && state.view === page.id) await page.load();
+      openPage(found ? found.view.id : landing, { sessionsJustRead: first });
+      for (const page of registry.now.pages) if (page.load && state.view === page.id) await page.load();
     }
     if (path && !found) notify('This address opens no page in Unfold. You are on Now.');
     const viewed = screenFields(state.view, path);
     insight.track('screen.viewed', viewed);
     confusion.viewed({ ...viewed, at: performance.now() });
-  } catch (error) { if (error.status !== 401) notify(error.message, true); if (state.bootstrap) { state.view = landing; registry.views.get(landing).render(); } }
+  } catch (error) { if (error.status !== 401) notify(error.message, true); if (state.bootstrap) { state.view = landing; registry.now.views.get(landing).render(); } }
 }
 
 function dispatchField(table, event) {
@@ -92,16 +101,48 @@ function dispatchField(table, event) {
   }
 }
 
+function linkOutcome(params) {
+  const linked = params.get('linked');
+  if (linked) return { notice: `${{ gitlab: 'GitLab', clickup: 'ClickUp' }[linked] || linked} is linked to your account.`, failed: false };
+  const error = params.get('link_error');
+  return error ? { notice: linkFailure(error), failed: true } : null;
+}
+
+const goTo = hash => history.replaceState(null, '', `${location.pathname}${hash}`);
+const opensLanding = () => !location.hash || location.hash === `#${landing}`;
+
+async function readBootstrap() {
+  const sessions = readSessions().catch(() => {});
+  const bootstrap = await api('/api/bootstrap');
+  await sessions;
+  state.bootstrap = bootstrap;
+  setTrackers(bootstrap.trackers);
+  setKnownModels(bootstrap.knownModels);
+  setAdministrators(bootstrap.administrators);
+  insight.configure(bootstrap.insight?.events);
+}
+
 async function boot() {
   const params = new URLSearchParams(location.search);
-  const linkNotice = params.get('linked') ? `${({ gitlab: 'GitLab', clickup: 'ClickUp' })[params.get('linked')] || params.get('linked')} is linked to your account.` : params.get('link_error') ? linkFailure(params.get('link_error')) : '';
-  if (linkNotice) history.replaceState(null, '', `${location.pathname}#${(params.get('linked') && projectToReturnTo()) || 'settings/connections'}`);
-  try { state.bootstrap = await api('/api/bootstrap'); setTrackers(state.bootstrap.trackers); setKnownModels(state.bootstrap.knownModels); setAdministrators(state.bootstrap.administrators); insight.configure(state.bootstrap.insight?.events); state.sessions = await api('/api/sessions'); const returnTo = takeReturnHash(); if (returnTo && (!location.hash || location.hash === '#now')) history.replaceState(null, '', `${location.pathname}${returnTo}`); else if (state.bootstrap.onboarding?.land && (!location.hash || location.hash === '#now')) history.replaceState(null, '', `${location.pathname}#settings/connections`); await route(); if (state.view !== 'now') refreshCounts().catch(() => {}); refreshStatusSignal().catch(() => {}); refreshReports().catch(() => {}); startWhatsNew(); startGuides(); startHelp(); if (linkNotice) notify(linkNotice, Boolean(params.get('link_error'))); if (params.get('login_error')) { history.replaceState(null, '', `${location.pathname}${location.hash}`); notify(loginFailure(params.get('login_error')), true); } }
-  catch (error) {
+  const link = linkOutcome(params);
+  if (link) goTo(`#${(!link.failed && projectToReturnTo()) || 'settings/connections'}`);
+  try {
+    await readBootstrap();
+    const returnTo = takeReturnHash();
+    if (returnTo && opensLanding()) goTo(returnTo);
+    else if (state.bootstrap.onboarding?.land && opensLanding()) goTo('#settings/connections');
+    await route({ first: true });
+    if (state.view !== landing) refreshCounts().catch(() => {});
+    refreshStatusSignal().catch(() => {});
+    refreshReports().catch(() => {});
+    startWhatsNew(); startGuides(); startHelp();
+    if (link) notify(link.notice, link.failed);
+    if (params.get('login_error')) { goTo(location.hash); notify(loginFailure(params.get('login_error')), true); }
+  } catch (error) {
     if (state.bootstrap) notify(error.message, true);
     else if (outOfReach(error)) renderUnreachable(error);
     else renderLogin(error.message.includes('Sign in') ? '' : error.message);
-  }
+  } finally { forgetEarlyAnswers(); }
 }
 
 onUnauthorized(() => {
@@ -145,15 +186,14 @@ document.addEventListener('click', async event => {
   if (event.target.closest('.skip-link')) { event.preventDefault(); $('#main')?.focus(); return; }
   const button = event.target.closest('[data-action]');
   if (!button || button.disabled) return;
-  const action = registry.actions.get(button.dataset.action);
-  try { if (action) await action.handler(button, event); }
+  try { await act(button.dataset.action, button, event); }
   catch (error) { button.disabled = false; notify(error.message, true); }
 });
 document.addEventListener('focusout', handleChromeFocusOut);
 document.addEventListener('toggle', keepMenuInWindow, true);
 document.addEventListener('keydown', dismissRailTip, true);
-document.addEventListener('input', event => dispatchField(registry.inputs, event));
-const dates = typedDates(event => dispatchField(registry.changes, event));
+document.addEventListener('input', event => dispatchField(registry.now.inputs, event));
+const dates = typedDates(event => dispatchField(registry.now.changes, event));
 document.addEventListener('keydown', dates.key);
 document.addEventListener('change', dates.change);
 document.addEventListener('focusout', dates.leave);
@@ -163,11 +203,12 @@ document.addEventListener('submit', async event => {
   event.preventDefault();
   const data = Object.fromEntries(new FormData(form));
   const submit = form.querySelector('[type="submit"]'); if (submit) submit.disabled = true;
-  try { await registry.forms.get(form.dataset.form)?.handler(data, form, event); }
+  const { form: name } = form.dataset;
+  try { await (registry.now.forms.get(name) ?? (await registry.complete()).forms.get(name))?.handler(data, form, event); }
   catch (error) { notify(error.message, true); }
   finally { if (submit) submit.disabled = false; }
 });
-document.addEventListener('keydown', event => { if (globalKeys(event)) return; for (const binding of registry.keys) if (binding(event)) return; });
+document.addEventListener('keydown', event => { if (globalKeys(event)) return; for (const binding of registry.now.keys) if (binding(event)) return; });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') live.recover(); else live.wake(); });
 window.addEventListener('online', () => live.recover());
 document.addEventListener('close', () => live.wake(), true);
@@ -177,4 +218,5 @@ window.addEventListener('beforeunload', disconnect);
 popOnHover(document, '.app-brand, .brand-panel', { ink: 'brand-ink', fold: 'brand-fold' });
 flyWhileLoading(document.querySelector('#app > .boot'));
 receiveShares();
-void boot();
+if (location.hash && !findRoute(registry.now, parseHash(location.hash).path)) registry.complete().catch(() => {});
+void boot().finally(() => registry.complete().catch(() => {}));

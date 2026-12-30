@@ -114,7 +114,6 @@ export async function run({ app, page, assert, screenshot }) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 1040 });
       const shown = async name => {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} widens the page at ${width}px`);
-        if (process.env.UNFOLD_SCREENSHOTS) await page.locator('.boot-curtain').waitFor({ state: 'detached' });
         await screenshot(`new-project-${name}-${width}`);
       };
       const unfold = await standIn(page);

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const site = fileURLToPath(new URL('..', import.meta.url));
 const option = (name, fallback) => {
@@ -47,6 +47,11 @@ function insert(html, anchor, addition, where) {
       `Unfold's public/index.html no longer contains ${JSON.stringify(anchor)}; update apps/site/scripts/build-demo.mjs`,
     );
   return html.replace(anchor, where === 'before' ? `${addition}${anchor}` : `${anchor}${addition}`);
+}
+
+function without(html, line) {
+  insert(html, line, '', 'after');
+  return html.replace(line, '');
 }
 
 const manifest = JSON.parse(await readFile(join(replayDir, 'manifest.json'), 'utf8'));
@@ -102,7 +107,16 @@ html = insert(
   'before',
 );
 html = insert(html, '<div id="app">', `${banner}\n  `, 'before');
+html = without(html, '  <script src="core/ask-early.js"></script>\n');
 await writeFile(join(out, 'index.html'), html);
+
+const { buildHostedDemo } = await import(
+  pathToFileURL(join(dirname(unfoldPublic), 'scripts/build-hosted-demo.mjs')).href
+);
+const built = `${out}-built`;
+await buildHostedDemo({ root: out, outDir: built });
+await cp(built, out, { recursive: true });
+await rm(built, { recursive: true });
 process.stdout.write(
   `demo: Unfold ${manifest.unfoldVersion} at ${manifest.commit}, recorded ${manifest.recordedAt}, into ${relative(process.cwd(), out) || out}\n`,
 );

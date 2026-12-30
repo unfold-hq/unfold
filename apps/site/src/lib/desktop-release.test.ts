@@ -38,6 +38,26 @@ describe('the release of Unfold Desktop', () => {
     assert.equal(channels.length, 2);
   });
 
+  test('says for which system a channel is, and what its file weighs', () => {
+    const { channels } = readDesktopRelease(
+      release({
+        channels: [
+          { name: 'Scoop', system: 'windows', command: 'scoop install unfold-desktop' },
+          { name: 'Fedora', ...file('linux') },
+        ],
+      }),
+    );
+    assert.deepEqual(channels, [
+      { name: 'Scoop', system: 'windows', command: 'scoop install unfold-desktop' },
+      {
+        name: 'Fedora',
+        system: 'linux',
+        url: file('linux').url,
+        file: { bytes: 268_129_528, sha256: 'a'.repeat(64) },
+      },
+    ]);
+  });
+
   test('may leave the channels out', () => {
     assert.deepEqual(readDesktopRelease(release({ channels: undefined })).channels, []);
   });
@@ -54,6 +74,12 @@ describe('the release of Unfold Desktop', () => {
     'a half checksum': release({ files: [file('mac', { sha256: 'abc' })] }),
     'a file without a size': release({ files: [file('mac', { bytes: 0 })] }),
     'a channel that leads nowhere': release({ channels: [{ name: 'winget' }] }),
+    'a channel for a system without words on the page': release({
+      channels: [{ name: 'F-Droid', system: 'android', url: 'https://example.com/a' }],
+    }),
+    'a channel with a file and half its checksum': release({
+      channels: [{ name: 'Fedora', ...file('linux', { sha256: 'abc' }) }],
+    }),
     'a script as an address': release({ channels: [{ name: 'x', url: 'javascript:alert(1)' }] }),
   }))
     test(`refuses ${what}`, () => assert.throws(() => readDesktopRelease(given)));

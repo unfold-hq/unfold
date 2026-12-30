@@ -9,6 +9,7 @@ What waits for you in [Unfold](https://unfoldhq.dev), beside your own agents in 
 - **Work on it.** Open the branch an agent made in a worktree of its own, from here or with **Open in…** in Unfold, with your own agent if you like. Agents you start there report to that Work Item when they have Unfold's plugin.
 - **Run a step on your computer.** The building step you chose for your own computer runs there: the same agent as on the cluster, in closed containers in Docker. The panel shows what it does, and you stop it or give it to the cluster when you like.
 - **Do a whole task yourself.** Say so on work that stopped or in **Start work**. You get a branch in a worktree, and Unfold follows your pull request, has an agent read it when you ask, and closes the work once it is merged.
+- **Work from your tickets, in Unfold Desktop.** Beside the project you selected stand its work, its tickets per List and what every agent reads. A ticket says what it still lacks before agents can start. **I’ll do it** opens its branch with a session on it, **Agents** gives it to a Team, and either way the work stands in the project in Unfold.
 
 You need Orca 1.4.274 or newer and an account at an Unfold. To look around without one, run the demo with `npm run demo` in [`apps/unfold`](https://github.com/unfold-hq/unfold/tree/development/apps/unfold) and connect to `http://localhost:4080`.
 

@@ -14,16 +14,30 @@ const MEGABYTE = 1_000_000;
 
 const { locale, release } = Astro.props;
 const t = dictionary(locale).desktop.now;
+const sizeOf = (bytes: number) => fill(t.size, { size: String(Math.round(bytes / MEGABYTE)) });
 const files = release.files.map((file) => {
   const { name, needs, steps } = t.systems[file.system];
   return {
     ...file,
     name,
     needs,
-    size: fill(t.size, { size: String(Math.round(file.bytes / MEGABYTE)) }),
+    size: sizeOf(file.bytes),
     steps: file.signed ? steps.slice(0, 1) : steps,
   };
 });
+const channels = release.channels.map((channel) => ({
+  ...channel,
+  about: [
+    channel.system && t.systems[channel.system].name,
+    channel.file && sizeOf(channel.file.bytes),
+  ]
+    .filter(Boolean)
+    .join(', '),
+}));
+const checksums = [
+  ...files.map(({ name, sha256 }) => ({ name, sha256 })),
+  ...channels.flatMap(({ name, file }) => (file ? [{ name, sha256: file.sha256 }] : [])),
+];
 const version = fill(t.version, {
   version: release.version,
   date: longDate(new Date(release.date), locale),
@@ -47,11 +61,14 @@ const version = fill(t.version, {
         </ol>
       </li>)}
     </ul>
-    {release.channels.length > 0 && <div class="split channels">
+    {channels.length > 0 && <div class="split channels">
       <h3>{t.channels}</h3>
       <dl>
-        {release.channels.map(({ name, url, command }) => <div>
-          <dt>{url ? <a href={url} data-download>{name}</a> : name}</dt>
+        {channels.map(({ name, url, command, about }) => <div>
+          <dt>
+            {url ? <a href={url} data-download>{name}</a> : name}
+            {about && <span class="type-small about">{about}</span>}
+          </dt>
           {command && <dd class="type-code">{command}</dd>}
         </div>)}
       </dl>
@@ -61,7 +78,7 @@ const version = fill(t.version, {
       <summary>{t.check}</summary>
       <p>{t.checkText}</p>
       <dl>
-        {files.map(({ name, sha256 }) => <div>
+        {checksums.map(({ name, sha256 }) => <div>
           <dt>{name}</dt>
           <dd class="type-code">{sha256}</dd>
         </div>)}
@@ -108,6 +125,11 @@ const version = fill(t.version, {
 
   dl > div + div {
     margin-top: var(--space-3);
+  }
+
+  .about {
+    margin-inline-start: var(--space-2);
+    color: var(--fg-muted);
   }
 
   dd {

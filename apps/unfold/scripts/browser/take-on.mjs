@@ -5,7 +5,6 @@ export async function run({ page, app, assert, screenshot }) {
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto(`http://127.0.0.1:${app.server.address().port}/#now`);
   await page.getByRole('heading', { level: 1, name: 'Now', exact: true }).waitFor();
-  await page.locator('.boot-curtain').waitFor({ state: 'detached' });
   const tabbar = page.getByRole('navigation', { name: 'Quick navigation' });
   await tabbar.getByRole('link', { name: 'Take on', exact: true }).click();
   await page.getByRole('heading', { level: 1, name: 'Take on', exact: true }).waitFor();

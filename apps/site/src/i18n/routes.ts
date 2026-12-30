@@ -6,6 +6,7 @@ export const ROUTES = {
   home: '',
   features: '/features',
   desktop: '/desktop',
+  desktopPrivacy: '/desktop/privacy',
   try: '/try',
   articles: '/articles',
   changes: '/changes',
@@ -37,7 +38,10 @@ export function audienceKey(id: AudienceId): AudienceKey {
   return `audience:${id}`;
 }
 
-function isRouteKey(key: PageKey): key is RouteKey {
+/** Pages under a page of the menu that is not a family. */
+const PARENTS: Partial<Record<RouteKey, RouteKey>> = { desktopPrivacy: 'desktop' };
+
+export function isRouteKey(key: PageKey): key is RouteKey {
   return Object.hasOwn(ROUTES, key);
 }
 
@@ -54,7 +58,7 @@ function familyOf(key: Exclude<PageKey, RouteKey>) {
 
 /** The page that a page belongs to: one in the menu, or the home page. */
 export function sectionOf(key: PageKey): RouteKey {
-  return isRouteKey(key) ? key : familyOf(key).section;
+  return isRouteKey(key) ? (PARENTS[key] ?? key) : familyOf(key).section;
 }
 
 function pagePath(key: PageKey): string {

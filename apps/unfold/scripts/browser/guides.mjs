@@ -37,7 +37,6 @@ export async function run({ page, app, assert, screenshot }) {
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(url('now'));
-  await page.locator('.boot-curtain').waitFor({ state: 'detached' });
   await page.locator('#now-head').waitFor();
   await helpButton.click();
   await help.getByRole('heading', { name: 'Help', exact: true }).waitFor();
@@ -100,7 +99,6 @@ export async function run({ page, app, assert, screenshot }) {
   await page.route(isAnswered, route => route.fulfill({ json: answers[new URL(route.request().url()).pathname] }));
   await goTo('now');
   await page.reload();
-  await page.locator('.boot-curtain').waitFor({ state: 'detached' });
   const begin = page.locator('#now-begin-step');
   await begin.getByText(/^Next step for Bakery\./).waitFor();
   await begin.getByRole('link', { name: 'Open the project', exact: true }).waitFor();
