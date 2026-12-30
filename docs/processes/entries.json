@@ -206,6 +206,8 @@
       {"entries": "* /api/ploeg/work-items/{workItemId}/asks", "step": "follow.question.ask"},
       {"entries": "GET /api/ploeg/work-items/{workItemId}/runs/{runId}/logs", "step": "follow.inside.pod-logs"},
       {"entries": "GET /api/ploeg/work-items/{workItemId}/runs/{runId}/transcript", "step": "follow.inside.read-transcript"},
+      {"entries": "GET /api/ploeg/work-items/{workItemId}/runs/{runId}/steps", "step": "follow.inside.read-transcript"},
+      {"entries": "GET /api/ploeg/agents", "step": "learn.look-back.agents"},
       {"entries": "* /api/ploeg/work-items/{workItemId}/runs/{runId}/health*", "step": "follow.inside.health"},
       {"entries": "GET /api/ploeg/work-items/{workItemId}/course", "step": "follow.inside.health"},
       {"entries": "POST /api/ploeg/work-items/{workItemId}/runs/{runId}/course/verdict", "step": "follow.inside.off-course"},
@@ -415,6 +417,8 @@
       {"entries": "* /api/v1/operator/executions/{execution}/events", "step": "session.open.heartbeat"},
       {"entries": "* /api/v1/operator/executions*", "step": "session.open.admit-session"},
       {"entries": "GET /api/v1/operator/runs/{id}/transcript", "step": "follow.inside.read-transcript"},
+      {"entries": "GET /api/v1/operator/runs/{id}/tool-calls", "step": "follow.inside.read-transcript"},
+      {"entries": "GET /api/v1/operator/agents", "step": "learn.look-back.agents"},
       {"entries": "GET /api/v1/operator/runs/{id}/accounting", "step": "money.unresolved.look-up"},
       {"entries": "GET /api/v1/operator/runs/{id}/briefing", "step": "build.worker.brief"},
       {"entries": "GET /api/v1/operator/runs*", "step": "follow.now.needs-you"},
@@ -443,6 +447,8 @@
       {"entries": "unfold_find_work", "step": "follow.now.needs-you"},
       {"entries": "unfold_my_work", "step": "follow.now.own-hand-offs"},
       {"entries": "unfold_get_work", "step": "decide.judge.open-now"},
+      {"entries": "unfold_run_steps", "step": "follow.inside.read-transcript"},
+      {"entries": "unfold_agents", "step": "learn.look-back.agents"},
       {"entries": "unfold_get_report", "step": "upkeep.report.report-problem"},
       {"entries": "unfold_hand_off", "step": "start.ticket.assign"},
       {"entries": "unfold_link_session", "step": "own-claude.join.connect-item"},
@@ -469,6 +475,8 @@
       {"entries": "ploeg_retry_work", "step": "steer.stop.try-again"},
       {"entries": "ploeg_stop_work", "step": "steer.stop.cancel"},
       {"entries": "ploeg_run_spend", "step": "money.unresolved.look-up"},
+      {"entries": "ploeg_run_steps", "step": "follow.inside.read-transcript"},
+      {"entries": "ploeg_agents", "step": "learn.look-back.agents"},
       {"entries": "ploeg_steer_execution", "step": "session.talk.pause"},
       {"entries": "ploeg_submit_work", "step": "start.without-ticket.press-start"},
       {"entries": "ploeg_*", "step": "follow.now.needs-you"}
@@ -616,7 +624,8 @@
       {"entries": "bindings.Poll", "step": "connect.board.bind"},
       {"entries": "runtimeTeamLoop", "step": "connect.team.roles"},
       {"entries": "workTargets.Poll", "step": "connect.repository.register"},
-      {"entries": "noteWriteLoop", "step": "learn.write-down.store-note"}
+      {"entries": "noteWriteLoop", "step": "learn.write-down.store-note"},
+      {"entries": "tool_calls", "step": "follow.inside.read-transcript"}
     ]
   },
   {
@@ -787,6 +796,7 @@
       {"entries": "show-a-change-before-review.md", "step": "review.checks.film"},
       {"entries": "use-a-forge-with-a-private-certificate-authority.md", "step": "operate.prepare.preflight"},
       {"entries": "give-dashboards-read-access.md", "step": "recover.outage.alerts"},
+      {"entries": "see-how-agents-do-in-grafana.md", "step": "learn.look-back.agents"},
       {"entries": "give-runs-a-toolchain-and-checks.md", "step": "connect.repository.inspect"},
       {"entries": "index.md", "step": "recover.outage.free-lease"},
       {"entries": "investigate-a-runs-spend.md", "step": "money.unresolved.look-up"},

@@ -1,4 +1,5 @@
 import { amountText, money, namedDate, parseAmount } from './format.js';
+import { language } from './language.js';
 import { startPermissionLimits, startPermissionText, utcDay } from './start-permission.js';
 
 const day = value => namedDate(`${value}T12:00:00`);
@@ -44,5 +45,5 @@ export function permissionProblems({ perDay, budget, until }, now) {
 /** The body the form is saved with, with the exact text the person read in `statement`. */
 export function permissionBody(values, offer) {
   const limits = { perDay: Number(values.perDay), budgetUsd: parseAmount(values.budget), until: values.until };
-  return { ...limits, statement: startPermissionText({ ...offer, ...limits }) };
+  return { ...limits, statement: startPermissionText({ ...offer, ...limits }, language) };
 }

@@ -6,9 +6,10 @@ import { plural } from './format.js';
  * @typedef {{ trial: string, tasks: number, compared: number, same: number, merged: number }} TrialCount
  */
 
-const does = { Plan: ['plans', 'planned'], Build: ['builds', 'built'], Test: ['tests', 'tested'], Review: ['reviews', 'reviewed'] };
-const doing = ({ name }) => does[name]?.[0] ?? `does ${name} for`;
-const did = ({ name }) => does[name]?.[1] ?? `did ${name} for`;
+const doingWords = { Plan: 'plans', Build: 'builds', Test: 'tests', Review: 'reviews' };
+const didWords = { Plan: 'planned', Build: 'built', Test: 'tested', Review: 'reviewed' };
+const doing = ({ name }) => doingWords[name] ?? `does ${name} for`;
+const did = ({ name }) => didWords[name] ?? `did ${name} for`;
 
 /**
  * The trial that holds for a step in a place, with the agent it is about, or null: the one of the project, or the one of

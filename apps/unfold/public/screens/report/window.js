@@ -3,8 +3,9 @@ import { plural } from '../../core/format.js';
 import { isMac, keyLabel } from '../../core/keys.js';
 import { impacts, kinds, markTools } from '../../core/report-looks.js';
 import { button, cluster, count, dialogFrame, field, fieldset, markStage, note, row, rows, segmented, stack, toggle } from '../../core/ui.js';
+import { wordLocale } from '../../core/language.js';
 
-const joined = list => new Intl.ListFormat('en-GB').format(list);
+const joined = list => new Intl.ListFormat(wordLocale).format(list);
 
 function ago(iso) {
   const seconds = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { ploegAccepted, ploegState } from '../src/ploeg.ts';
 import { Store } from '../src/store.ts';
 import { executionStates } from '../src/execution-authority.ts';
-import { auditEvent, closeReasonLabel, costStatuses, costStatusWord, executionStateText, failureReason, failureReasons, runOutcome, runOutcomes, runState, runStates, verdict, verdicts, workItemState, workItemStates } from '../public/core/states.js';
+import { auditEvent, closeReasonLabel, costStatusWords, costStatusWord, executionStateText, failureReason, failureReasons, runOutcome, runOutcomes, runState, runStates, verdict, verdicts, workItemState, workItemStates } from '../public/core/states.js';
 import { listReason } from '../public/core/reasons.js';
 import { findingAnswerKinds } from '../public/core/blackboard.js';
 import { workStages, stageLabels } from '../public/core/stages.js';
@@ -206,8 +206,8 @@ test('the screen label in the translation table is the one Unfold renders, and e
   }
   for (const id of ['run-cost-status', 'ask-cost-status']) {
     for (const entry of sets[id].values) {
-      assert(Object.hasOwn(costStatuses, entry.value), `apps/unfold/public/core/states.js \`costStatuses\` has no screen word for the cost status "${entry.value}"`);
-      assert.equal(entry.label, costStatusWord(entry.value), `${where(sets[id], entry.value)}: the table says "${entry.label}" but apps/unfold/public/core/states.js \`costStatuses\` says "${costStatusWord(entry.value)}"`);
+      assert(Object.hasOwn(costStatusWords, entry.value), `apps/unfold/public/core/states.js \`costStatusWords\` has no screen word for the cost status "${entry.value}"`);
+      assert.equal(entry.label, costStatusWord(entry.value), `${where(sets[id], entry.value)}: the table says "${entry.label}" but apps/unfold/public/core/states.js \`costStatusWords\` says "${costStatusWord(entry.value)}"`);
     }
   }
 });

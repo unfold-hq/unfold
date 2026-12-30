@@ -37,6 +37,8 @@ export const delegatedRoutes: ReadonlyArray<readonly [string, RegExp]> = [
   ['GET', /^\/api\/ploeg\/summary$/],
   ['GET', /^\/api\/ploeg\/work-items$/],
   ['GET', new RegExp(`^/api/ploeg/work-items/${workItem}$`)],
+  ['GET', new RegExp(`^/api/ploeg/work-items/${workItem}/runs/[A-Za-z0-9_-]{1,64}/steps$`)],
+  ['GET', /^\/api\/ploeg\/agents$/],
   ['GET', new RegExp(`^/api/ploeg/work-items/${workItem}/asks$`)],
   ['POST', new RegExp(`^/api/ploeg/work-items/${workItem}/asks$`)],
   ['POST', new RegExp(`^/api/ploeg/work-items/${workItem}/(?:approve|reject|cancel|requeue|notes|correction|take-over|hand-back)$`)],

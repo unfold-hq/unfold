@@ -1,6 +1,7 @@
 import { escape } from '../../core/dom.js';
 import { button, disclosure, quotation, quotes } from '../../core/ui.js';
 import { plural } from '../../core/format.js';
+import { language as pageLanguage } from '../../core/language.js';
 
 /** The words in the material something rests on; pressing one opens the file at that place. */
 export const placed = ({ path, quote }, label) => quotation({ text: quote, source: path, label, action: 'refine-file', data: { path, quote } });
@@ -13,4 +14,4 @@ export const sources = (id, evidence, open) => evidence.length ? disclosure({ id
 export const goTo = (label, id) => button({ label, size: 'sm', variant: 'ghost', action: 'refine-go', data: { id } });
 
 /** Writes words of the material, or made from it, so that a screen reader says them in their own language. */
-export const wordsOf = ({ language }) => text => language === 'en' ? escape(text) : `<span lang="${escape(language)}">${escape(text)}</span>`;
+export const wordsOf = ({ language }) => text => language === pageLanguage ? escape(text) : `<span lang="${escape(language)}">${escape(text)}</span>`;

@@ -64,14 +64,17 @@ export function displayState(item, events) {
   return item.provider === 'ploeg' && !item.latestShift && !(item.attempts > 0) ? 'rejected' : 'done';
 }
 
+/** What a Run may do in the repository: one that writes changes it, one that reads only looks. */
+export const accessWords = Object.freeze({ writes: 'writer', reads: 'reader' });
+
 /**
  * How sure a money figure is (system ADR-0036). Ploeg owns the values; these are the words a screen shows next to
  * an amount: still moving, settled once but still correctable, final, or not known.
  */
-export const costStatuses = Object.freeze({ observed: 'so far', provisional: 'not final yet', settled: 'final', unknown: 'not known yet' });
+export const costStatusWords = Object.freeze({ observed: 'so far', provisional: 'not final yet', settled: 'final', unknown: 'not known yet' });
 
 /** The screen word for a cost status; a status Unfold does not know reads as not known yet. */
-export function costStatusWord(status) { return Object.hasOwn(costStatuses, status) ? costStatuses[status] : costStatuses.unknown; }
+export function costStatusWord(status) { return Object.hasOwn(costStatusWords, status) ? costStatusWords[status] : costStatusWords.unknown; }
 
 /** Run states. */
 export const runStates = table({
@@ -564,7 +567,7 @@ export function auditEvent(entry) {
   const detail = entry?.detail && typeof entry.detail === 'object' ? entry.detail : {};
   const reason = typeof detail.reason === 'string' ? detail.reason.trim() : '';
   const round = Number.isInteger(detail.round) && detail.round > 0 ? ` ${detail.round}` : '';
-  const access = detail.writes === true ? 'writer' : detail.writes === false ? 'reader' : '';
+  const access = detail.writes === true ? accessWords.writes : detail.writes === false ? accessWords.reads : '';
   const authorized = isAmount(detail.authorizedUsd) && detail.authorizedUsd > 0 ? `Up to ${money(detail.authorizedUsd)} authorized` : '';
   const failures = isAmount(detail.infraFailures) ? `${plural(detail.infraFailures, 'infrastructure failure')} so far` : '';
   const said = sentence(reason);

@@ -1,4 +1,5 @@
 import { dayKey, formatLocale, time } from './format.js';
+import { accessWords } from './states.js';
 
 const minute = 60_000;
 const hour = 60 * minute;
@@ -57,7 +58,7 @@ export function streamLanes({ stream, shifts = [], runs = [], runTone, sessions 
   for (const role of roles) {
     const own = started.filter(run => (run.role || 'agent') === role);
     lanes.push({
-      key: `run:${role}`, group: 'run', label: role, sublabel: own.some(run => run.writes) ? 'writer' : 'reader', url: null, marks: [],
+      key: `run:${role}`, group: 'run', label: role, sublabel: own.some(run => run.writes) ? accessWords.writes : accessWords.reads, url: null, marks: [],
       bars: own.map(run => {
         const result = runTone(run);
         return { start: run.startedAt, end: run.state === 'running' ? null : run.finishedAt ?? run.startedAt, label: run.round ? `Round ${run.round}` : result.label, detail: result.label, tone: result.tone, waiting: false, runId: run.id };

@@ -2,7 +2,7 @@ import { state, onForget, disconnect } from '../core/state.js';
 import { api } from '../core/api.js';
 import { $, escape, notify } from '../core/dom.js';
 import { avatar, badge, button, callout, card, cluster, field, row, rows, stack } from '../components/index.js';
-import { date, dateTime, dayLabel, plural, time } from '../core/format.js';
+import { date, dateTime, dayKey, dayLabel, plural, time } from '../core/format.js';
 import { failureOf } from '../core/failure.js';
 import { confirmAction } from './dialogs.js';
 import { administers, forAdministrators, notReadYet, renderSettings } from './settings-page.js';
@@ -15,8 +15,7 @@ const roleLabels = { admin: 'Administrator', operator: 'Operator', viewer: 'View
 const listed = names => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '';
 
 function until(value, now) {
-  const day = dayLabel(value, now);
-  return `${day === 'Today' ? '' : `${day.toLowerCase()} `}${time(value)}`;
+  return `${dayKey(value) === dayKey(now) ? '' : `${dayLabel(value, now).toLowerCase()} `}${time(value)}`;
 }
 
 /** What one account has open now, as one sentence: its sign-ins and the channels its notices go to, or since when it is off. */

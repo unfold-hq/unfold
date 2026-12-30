@@ -1,6 +1,6 @@
 import { button, callout, dl, factChecks, guidedSteps, note, section, stack } from '../../components/index.js';
 import { escape } from '../../core/dom.js';
-import { deliveryGated, gateProgress } from '../../core/delivery-gate.js';
+import { deliveryGated, gateProgress, refusedResult } from '../../core/delivery-gate.js';
 import { outside, shortHash } from './parts.js';
 
 const inGate = model => deliveryGated(model) && model.session.candidate?.status === 'ready';
@@ -17,7 +17,7 @@ function standsAt({ session }, { publication, interrupted, currentPolicy, approv
   if (publication?.state === 'done') return { tone: 'success', icon: 'pull-request', head: `${publication.result} opened`, sub: publication.text };
   if (interrupted) return { tone: 'severe', icon: 'zap', head: 'Verification interrupted', sub: 'It stopped before its result was recorded. This candidate stays blocked until an operator reconciles it; checks do not restart on their own.' };
   if (!currentPolicy) return { tone: 'attention', icon: 'alert', head: 'The registered policy changed, review required', sub: 'This evidence belongs to the previous policy and cannot authorize delivery.' };
-  if (publication?.state === 'wrong') return { tone: 'danger', icon: 'x-circle', head: `The pull request ${publication.result === 'Refused' ? 'was refused' : 'needs recovery'}`, sub: publication.text };
+  if (publication?.state === 'wrong') return { tone: 'danger', icon: 'x-circle', head: `The pull request ${publication.result === refusedResult ? 'was refused' : 'needs recovery'}`, sub: publication.text };
   if (approval) return { tone: 'success', icon: 'check-circle', head: 'Commit approved', sub: `Recorded by ${approval.actor}. Ploeg keeps the commit, its checks and the approval together.` };
   if (verified) return { tone: 'review', icon: 'shield', head: 'Independent checks passed, your approval is next', sub: 'Read the change and its checks, then decide about this exact commit.' };
   if (receipt) return { tone: 'danger', icon: 'x-circle', head: 'The independent checks need attention', sub: 'A commit that did not pass cannot be approved.' };

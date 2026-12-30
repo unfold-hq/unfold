@@ -9,7 +9,7 @@ import { runExplorer } from '../../core/observability.js';
 import { healthMeta } from '../../core/run-health.js';
 import { defaultLogView, podLabels } from '../../core/run-log.js';
 import { harnessWords, runProfile } from '../../core/run-profile.js';
-import { costStatuses, costStatusWord, failureNote, runFailure, runFailureText } from '../../core/states.js';
+import { costStatusWords, costStatusWord, failureNote, runFailure, runFailureText } from '../../core/states.js';
 import { tripwireScoreMeta } from '../../core/tripwire.js';
 import { runAccount, unpushedReason } from '../../core/withdrawal.js';
 import { logLike } from './decision.js';
@@ -187,7 +187,7 @@ function whyItEnded(run, { live, attempts, runs }) {
 function costOf(run, demo) {
   if (demo) return 'Demo · no model calls';
   if (neverStarted(run)) return 'Nothing ran';
-  return run.costStatus !== 'unknown' && amount(run.usage?.costUsd) ? `<span class="num">${moneyText(run.usage.costUsd)}</span> ${costStatusWord(run.costStatus)}` : capital(costStatuses.unknown);
+  return run.costStatus !== 'unknown' && amount(run.usage?.costUsd) ? `<span class="num">${moneyText(run.usage.costUsd)}</span> ${costStatusWord(run.costStatus)}` : capital(costStatusWords.unknown);
 }
 
 function factsOf(run, { demo, now }) {

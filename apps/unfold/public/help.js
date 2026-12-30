@@ -11,6 +11,7 @@ import { taskStandings } from './core/handoff.js';
 import { refusalSentence, refusedTasks } from './screens/now/refused.js';
 import { firstTaskWhy, firstTasks, startQueue } from './core/start-queue.js';
 import { anAdministrator } from './core/administrators.js';
+import { language } from './core/language.js';
 
 const shownRows = 3;
 const shownSuggestions = 3;
@@ -216,7 +217,7 @@ function listed(entries, facts, { row, none, all = '#now', about = '', onItem = 
   return { count: entries.length, rows: entries.slice(0, shownRows).map(entry => ({ id: String(entry.id ?? entry.externalId), title: titleOf(entry), ...row(entry) })), more: more > 0 ? { label: `${more} more`, href: all } : null };
 }
 
-const boldList = names => new Intl.ListFormat('en').format(names.map(name => `**${name}**`));
+const boldList = names => new Intl.ListFormat(language).format(names.map(name => `**${name}**`));
 
 /** Which account to assign a task to, in one sentence per account. */
 function whoToAssign(accounts) {

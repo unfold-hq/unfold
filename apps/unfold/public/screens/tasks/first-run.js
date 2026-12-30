@@ -1,8 +1,9 @@
 import { escape } from '../../core/dom.js';
 import { administratorSourcesText } from '../../core/lookup.js';
 import { button, emptyState } from '../../components/index.js';
+import { language } from '../../core/language.js';
 
-const names = list => new Intl.ListFormat('en').format(list.map(name => `<strong data-private>${escape(name)}</strong>`));
+const names = list => new Intl.ListFormat(language).format(list.map(name => `<strong data-private>${escape(name)}</strong>`));
 const listsOf = (accounts, member) => [...new Set(accounts.filter(entry => entry.member === member).map(({ list }) => list))];
 
 /** Where and to whom somebody assigns a task, in one sentence per account. */
