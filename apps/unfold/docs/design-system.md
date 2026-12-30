@@ -38,6 +38,7 @@ All of them are pure functions in [`public/components/`](../public/components/) 
 | More than four numbers for each thing | `table` | `figures` |
 | Something a person can do without | `section({ fold: true, note })` with what they learn while it is closed | a tab |
 | A list beside what is open | `split` | two scrolling boxes |
+| A card that stays in view beside what changes it | `inView` | a sticky column of your own |
 | One sentence of explanation | `note` | a neutral `callout` |
 | Something that went wrong, or that a person must know before they act | `callout` with its tone | a toast |
 | What just happened, once a person pressed something | `toast` | a `callout` |
@@ -50,6 +51,8 @@ All of them are pure functions in [`public/components/`](../public/components/) 
 | What a file says | `fileText`, with a `<mark>` around the words somebody points to; `filePicture` | a `pre` with colours of your own |
 | What somebody saw on a screen | `pictures`, each opens at full size; `film`; `thumbnail` at the start of a line | a picture with a frame of your own |
 | A picture to draw on | `markStage` | |
+| Run cards to choose from | `cardTiles` with `cardTile` and `cardPicture` | |
+| A pack of cards to open | `packStage` with `packTitle` and `packTrayItem` | |
 | The words something rests on | `quotation`, under or beside each other with `quotes` | words in italics without the place where they stand |
 | What changed in a sentence | `textChanges` | the old and the new text under each other |
 | How far something came that a person cannot speed up | `progressSteps` | `guidedSteps` |

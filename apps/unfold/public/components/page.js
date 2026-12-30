@@ -63,3 +63,13 @@ export function columns(items, { min = 'md' } = {}) {
 export function split({ list, detail, open = false, id } = {}) {
   return `<div class="split"${idAttr(id)}${open ? ' data-open' : ''}><div class="split-list">${html(list)}</div><div class="split-detail">${html(detail)}</div></div>`;
 }
+
+/**
+ * Something that stays in view, such as a card, beside the parts that choose or change it. In a narrow place it stands
+ * above them and scrolls along.
+ * @param {{ shown: string|string[], body: string|string[] }} options HTML.
+ * @returns {string}
+ */
+export function inView({ shown, body } = {}) {
+  return `<div class="in-view-frame"><div class="in-view"><div class="in-view-shown">${html(parts(shown))}</div><div class="in-view-body">${html(parts(body))}</div></div></div>`;
+}

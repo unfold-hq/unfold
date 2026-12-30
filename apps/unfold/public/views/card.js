@@ -1,7 +1,8 @@
 import { state, disconnect, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
-import { escape, renderHtml } from '../core/dom.js';
-import { button, callout, emptyState, skeleton } from '../core/ui.js';
+import { renderHtml } from '../core/dom.js';
+import { button } from '../core/ui.js';
+import { cardPage } from '../screens/card/page.js';
 import { shell } from '../shell.js';
 import '../cards/unfold-card.js';
 import { cardMotion, clearEffects, watchCardMoments } from '../cards/effects/unfold.js';
@@ -30,20 +31,13 @@ function hydrate(previous, focusKey) {
   if (focusKey) element.restoreFocus(focusKey);
 }
 
-function content() {
-  if (view.data) return `<section class="card-page" id="card-page" aria-label="${escape(`Card of Work Item ${view.id}`)}"><unfold-card class="card-page-card" data-work-item="${escape(view.id)}"></unfold-card></section>`;
-  if (view.loading) return `<div class="card">${skeleton({ rows: 5, variant: 'text' })}</div>`;
-  if (view.error?.code === 'cards_facts_unavailable') return `<div class="card">${emptyState({ icon: 'cards', title: 'No card for this Work Item', body: `<p>${escape(view.error.message || 'Ploeg sends no delivery facts, so Unfold cannot assemble its card.')}</p>` })}</div>`;
-  return callout({ tone: 'danger', title: 'Could not read this card', body: `<p>${escape(view.error?.message || 'The workbench did not answer.')}</p>` });
-}
-
 function renderCard() {
   if (state.view !== 'card') return;
   const previous = document.querySelector(selector);
   const focusKey = previous && document.activeElement === previous ? previous.focusKey : null;
   const title = view.data?.title || `Work Item #${view.id}`;
   const actions = button({ label: `Open Work Item #${view.id}`, icon: 'arrow', variant: 'secondary', href: `#work/${encodeURIComponent(view.id)}` });
-  renderHtml(shell(`<div class="card-page-wrap">${content()}</div>`, { title, subtitle: 'The Work Item’s card: its plays, grade and life after merge.', actions, documentTitle: `Card · ${title}`, breadcrumbs: [{ label: 'Binder', href: '#binder' }, { label: `Card #${view.id}` }] }));
+  renderHtml(shell(cardPage(view), { title, subtitle: 'The Work Item’s card: its plays, grade and life after merge.', actions, documentTitle: `Card · ${title}`, breadcrumbs: [{ label: 'Binder', href: '#binder' }, { label: `Card #${view.id}` }] }));
   hydrate(previous, focusKey);
 }
 
