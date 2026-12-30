@@ -8,6 +8,7 @@ import { html, present, toneAttr, idAttr } from './markup.js';
  * @param {object} options
  * @param {string} [options.id] Element id; the title gets `<id>-title`.
  * @param {string} [options.title]
+ * @param {string|number|null} [options.count] Count after the title; null or undefined hides it.
  * @param {string} [options.subtitle]
  * @param {string|string[]} [options.actions] HTML.
  * @param {string|string[]} [options.body] HTML.
@@ -19,11 +20,11 @@ import { html, present, toneAttr, idAttr } from './markup.js';
  *   or two cards a person jumps to, so landmark navigation stays short.
  * @returns {string}
  */
-export function card({ id, title, subtitle, actions, body, tone, flush = false, icon: glyph, level = 2, region = false } = {}) {
+export function card({ id, title, count: total, subtitle, actions, body, tone, flush = false, icon: glyph, level = 2, region = false } = {}) {
   const heading = [2, 3, 4].includes(level) ? level : 2;
   const titleId = present(id) && present(title) ? `${id}-title` : '';
   const labelled = region && titleId;
-  const header = present(title) || present(html(actions)) ? `<header class="card-header"><div class="card-heading">${present(title) ? `<h${heading} class="card-title"${idAttr(titleId)}>${glyph ? icon(glyph) : ''}${escape(title)}</h${heading}>` : ''}${present(subtitle) ? `<p class="card-subtitle">${escape(subtitle)}</p>` : ''}</div>${present(html(actions)) ? `<div class="card-actions">${html(actions)}</div>` : ''}</header>` : '';
+  const header = present(title) || present(html(actions)) ? `<header class="card-header"><div class="card-heading">${present(title) ? `<h${heading} class="card-title"${idAttr(titleId)}>${glyph ? icon(glyph) : ''}${escape(title)}${count(total)}</h${heading}>` : ''}${present(subtitle) ? `<p class="card-subtitle">${escape(subtitle)}</p>` : ''}</div>${present(html(actions)) ? `<div class="card-actions">${html(actions)}</div>` : ''}</header>` : '';
   const tag = present(title) ? 'section' : 'div';
   return `<${tag} class="card${flush ? ' flush' : ''}"${idAttr(id)}${labelled ? ` aria-labelledby="${escape(titleId)}"` : ''}${toneAttr(tone)}>${header}<div class="card-body">${html(body)}</div></${tag}>`;
 }

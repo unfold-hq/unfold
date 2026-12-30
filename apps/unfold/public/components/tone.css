@@ -1,4 +1,4 @@
-:where(.badge, .chip, .count, .callout, .empty-state, .avatar, .stat, .card, .status-dot, .list-row, .toast, .round-cell, .timeline-item, .step) {
+:where(.badge, .chip, .count, .callout, .empty-state, .avatar, .stat, .card, .status-dot, .list-row, .toast, .round-cell, .timeline-item, .step, .row-item, .row-fold, .standing, .statusline, .check, .figure, .bar-item, .share-bar, .trend) {
   --tone-bg: var(--neutral-bg);
   --tone-bg-hover: var(--neutral-bg-hover);
   --tone-border: var(--neutral-border);

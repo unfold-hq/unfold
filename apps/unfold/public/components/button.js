@@ -18,6 +18,7 @@ const sizes = new Set(['xs', 'sm', 'md', 'lg']);
  * @param {Record<string, string|number|boolean>} [options.data] Extra `data-*` attributes; camelCase keys become kebab-case.
  * @param {string} [options.href] Renders an `<a>`.
  * @param {boolean} [options.external] Opens `href` in a new tab with `rel="noopener noreferrer"`.
+ * @param {boolean|string} [options.download] Saves `href` as a file; a string names it.
  * @param {boolean} [options.disabled]
  * @param {boolean} [options.busy] Shows a spinner, sets `aria-busy` and disables the button.
  * @param {string|string[]} [options.kbd] Keyboard hint shown after the label, hidden from the accessible name.
@@ -29,7 +30,7 @@ const sizes = new Set(['xs', 'sm', 'md', 'lg']);
  * @param {boolean} [options.autofocus] Takes the focus when its dialog opens.
  * @returns {string}
  */
-export function button({ label = '', icon: glyph, variant = 'secondary', size = 'md', action, data = {}, href, external = false, disabled = false, busy = false, kbd: keys, type = 'button', id, ariaLabel, title, value, autofocus = false } = {}) {
+export function button({ label = '', icon: glyph, variant = 'secondary', size = 'md', action, data = {}, href, external = false, download, disabled = false, busy = false, kbd: keys, type = 'button', id, ariaLabel, title, value, autofocus = false } = {}) {
   const labelled = present(label);
   const classes = ['button', variants.has(variant) ? variant : 'secondary', sizes.has(size) && size !== 'md' ? size : '', !labelled && glyph ? 'icon-only' : ''].filter(Boolean).join(' ');
   const lead = busy ? '<span class="spinner" aria-hidden="true"></span>' : glyph ? icon(glyph) : '';
@@ -40,7 +41,7 @@ export function button({ label = '', icon: glyph, variant = 'secondary', size = 
     const target = linkTarget(href, external);
     const inner = `${lead}${labelled ? `<span class="button-label">${escape(label)}</span>` : ''}${hint}${external && target && labelled ? `${icon('external', 'button-external')}${newTab}` : ''}`;
     if (!target || disabled) return `<a class="${classes}" role="link" aria-disabled="true"${common}>${inner}</a>`;
-    return `<a class="${classes}" href="${escape(target)}"${externalAttrs(external)}${common}>${inner}</a>`;
+    return `<a class="${classes}" href="${escape(target)}"${externalAttrs(external)}${attr('download', download)}${common}>${inner}</a>`;
   }
   const inner = `${lead}${labelled ? `<span class="button-label">${escape(label)}</span>` : ''}${hint}`;
   const safeType = ['button', 'submit', 'reset'].includes(type) ? type : 'button';
@@ -65,4 +66,35 @@ export function button({ label = '', icon: glyph, variant = 'secondary', size = 
  */
 export function iconButton({ icon: glyph, label, action, data, href, external, variant = 'ghost', size = 'md', disabled = false, id } = {}) {
   return button({ icon: glyph || 'circle', variant, size, action, data, href, external, disabled, id, ariaLabel: label, title: label });
+}
+
+/**
+ * A button that puts a text on the clipboard and says so.
+ * @param {object} options
+ * @param {string} options.text What it copies.
+ * @param {string} [options.label] Escaped; defaults to "Copy".
+ * @param {string} [options.said] What the page says afterwards; defaults to "Copied".
+ * @param {boolean} [options.iconOnly] Shows the glyph and keeps the label for screen readers.
+ * @param {'primary'|'secondary'|'ghost'} [options.variant]
+ * @param {'xs'|'sm'|'md'|'lg'} [options.size]
+ * @param {string} [options.id]
+ * @returns {string}
+ */
+export function copyButton({ text = '', label = 'Copy', said = 'Copied', iconOnly = false, variant = iconOnly ? 'ghost' : 'secondary', size = 'sm', id } = {}) {
+  const data = { copy: text, said };
+  if (iconOnly) return iconButton({ icon: 'copy', label, action: 'copy-text', data, variant, size, id });
+  return button({ label, icon: 'copy', action: 'copy-text', data, variant, size, id });
+}
+
+/**
+ * A short text a person has to take somewhere else, with the button that copies it.
+ * @param {object} options
+ * @param {string} options.text Escaped.
+ * @param {string} [options.label] What it is; escaped.
+ * @param {string} [options.said]
+ * @param {boolean} [options.multiline]
+ * @returns {string}
+ */
+export function copyLine({ text = '', label, said, multiline = false } = {}) {
+  return `<div class="copy-line"${multiline ? ' data-multiline' : ''}>${present(label) ? `<span class="copy-line-label">${escape(label)}</span>` : ''}<code class="copy-line-text" data-private>${escape(text)}</code>${copyButton({ text, label: present(label) ? `Copy ${label}` : 'Copy', said, iconOnly: true })}</div>`;
 }

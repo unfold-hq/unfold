@@ -55,3 +55,65 @@
   align-items: center;
   gap: var(--space-2);
 }
+
+.field > :is(input:not([type="checkbox"], [type="radio"], [type="color"]), select, textarea, .money-input, .field-line) {
+  width: 100%;
+}
+
+.field[data-width="xs"] > :is(input, select, textarea, .money-input, .field-line) {
+  max-width: 9rem;
+}
+
+.field[data-width="sm"] > :is(input, select, textarea, .money-input, .field-line) {
+  max-width: 16rem;
+}
+
+.field[data-width="md"] > :is(input, select, textarea, .money-input, .field-line) {
+  max-width: 26rem;
+}
+
+.field.inline > :is(input, select) {
+  width: auto;
+}
+
+.field-optional {
+  color: var(--text-subtle);
+  font-weight: var(--weight-regular);
+}
+
+.field-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.field-line > .button {
+  flex: none;
+}
+
+.field-line > :is(input:not([type="checkbox"], [type="radio"], [type="color"]), select, textarea, .money-input) {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+}
+
+.fieldset {
+  display: grid;
+  gap: var(--space-1-5);
+}
+
+.fieldset > .field-label {
+  float: left;
+  width: 100%;
+}
+
+.fieldset > .field-label + * {
+  clear: both;
+}
+
+.fieldset-body {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}

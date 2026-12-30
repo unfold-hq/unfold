@@ -43,10 +43,10 @@ UNFOLD_URL=https://unfold.example.org UNFOLD_COOKIE='<cookie name>=<value>' mise
 | `clipped-text` | a box hides text without an ellipsis |
 | `broken-word` | an ordinary word (letters only, up to 20) breaks across lines, such as “P ul l re q u e st” in a narrow box; code, paths and URLs may break |
 | `target-size` | a control is smaller than 24 × 24 px and closer than 12 px from its centre to another target, unless it is a link inside a sentence (WCAG 2.2 2.5.8 with its spacing and inline exceptions); under 44 px tall is a warning |
-| `contrast` | text is below 4.5:1, or 3:1 when large, against what is behind it |
+| `contrast` | text is below 4.5:1, or 3:1 when large, against what is behind it; text in a disabled control may be fainter |
 | `name` | a control has no accessible name, or a graphic is neither labelled (`role="img"`, or `group` around controls) nor hidden |
 | `duplicate-id` | an id appears twice |
-| `motion` | an animation runs under reduced motion |
+| `motion` | an animation other than the spinner of a busy button runs under reduced motion |
 | `csp` | the page broke the app's Content Security Policy |
 | `console` | the page logged an error (only in `test:workbench`) |
 
@@ -61,6 +61,10 @@ UNFOLD_URL=https://unfold.example.org UNFOLD_COOKIE='<cookie name>=<value>' mise
 | `model.js` | `liveModel()`: one view model from a Ploeg detail and the followed Run's folded transcript. Its invariants are tested: one spend figure, machine-ended Runs counted as lost and not as Role work, agent time = useful + lost, attempts and Runs numbered from 1, no estimate unless one is passed |
 
 `fixtures.js` holds the scenarios: VIK-2049 as it ran, first try, stalled, close to budget, a fix round after review, timed out and waiting for a worker, ready for review, needs you after agent failures, out of budget, stopped retrying after ten machine failures, withdrawn mid-Run, landed, queued, usage not reported, and a stress case with 40 Runs and 240 calls.
+
+## The shared components
+
+`public/components/` holds the components every screen is built from, and `public/components/stories/` their stories, grouped by what they are for: layout, rows, settings, forms, standing, evidence, guided steps, dialogs, conversation and small parts. [Design system](design-system.md) says which to use and how to make one.
 
 ## Controls
 
@@ -81,7 +85,7 @@ The time picker's stories test it this way: `PicksATypedSpan`, `KeyboardShortcut
 
 ## Add a component
 
-1. Write a pure function that takes a view model and returns HTML. Use classes from a stylesheet under `public/styles/`, never a `style` attribute, and SVG presentation attributes for geometry.
+1. Write a pure function that takes a view model and returns HTML. Put its classes in a stylesheet beside it, never in a `style` attribute, and SVG presentation attributes for geometry.
 2. Add a `*.stories.js` file under the component's `stories/` folder: `export default meta({ title, render })` and one named export per state, then list the file in `stories/index.js`. Add a `play` to the stories that test an interaction.
 3. Run `npm run workbench`, then `npm run test:workbench` and `npm test`.
 

@@ -139,6 +139,7 @@
 }
 
 .button[aria-busy="true"] {
+  color: var(--text-muted);
   cursor: progress;
 }
 
