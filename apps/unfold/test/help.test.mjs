@@ -173,7 +173,7 @@ test('an administrator hears in Help who waits for an answer to a report', () =>
 test('on the page of a Work Item the answer is about that Work Item, and presses only what is there', () => {
   const there = facts({ path: 'work/1' });
   assert.equal(helpAnswer('answer', there, () => false).actions.length, 0);
-  const answer = helpAnswer('answer', there, selector => selector === '[data-action="work-answer-open"]');
+  const answer = helpAnswer('answer', there, selector => selector === '#work-question');
   assert.equal(answer.note, 'The agent asks: “Which price list is right?”');
   assert.deepEqual(answer.actions.map(action => action.label), ['Answer']);
   assert.match(helpAnswer('costs', facts({ path: 'work/5' })).note, /^This Work Item cost US\$\s1,50 so far\./);

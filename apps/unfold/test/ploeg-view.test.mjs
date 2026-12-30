@@ -386,9 +386,10 @@ test('a change whose checks did not pass is not ready, and the page leads with t
 
 test('a needs-you item says why once, shows the Runs it rests on and what to do next', () => {
   const html = detailMarkup(demoDetail('109'), model({ detailId: '109' }));
-  assert.match(partWords(html, 'work-standing'), /^Stopped: reviewer still wants changes/);
+  assert.match(partWords(html, 'work-standing'), /^The reviewer still wants changes The reviewer still asked for changes when the Team’s fix Rounds ran out\./);
   const box = partWords(html, 'work-decision');
-  assert.match(box, /^What you can do The reviewer still asked for changes when the Team’s fix Rounds ran out\./);
+  assert.match(box, /^What you can do/);
+  assert.doesNotMatch(box, /when the Team’s fix Rounds ran out/, 'the top says it, so nothing below repeats it');
   assert.match(box, /the reviewer kept asking for changes and the fix-round cap was reached; a person is asked to take over/, 'in Ploeg’s own words');
   assert.match(byId(html, 'work-decision'), /data-action="work-run" data-id="44"/);
   assert.match(box, /1 Read the findings\. Finish the branch by hand, or tell the next attempt what must change, in the ticket or when you press Try again\. Read the reviewer’s findings 2 Then assign the task to the Team again in Vikunja\./);
@@ -403,9 +404,8 @@ test('a needs-you item says why once, shows the Runs it rests on and what to do 
 
 test('an agent that got stuck shows what it needs from a person, without Ploeg’s sentence that repeats it', () => {
   const html = detailMarkup(demoDetail('111'), model({ detailId: '111' }));
-  assert.match(partWords(html, 'work-standing'), /^Stopped: agent is stuck/);
-  const question = partWords(html, 'work-decision');
-  assert.match(question, /^What the builder needs from you The builder reported that it cannot finish in Round 2 without a person\. The brief asks for 2026 market sizes/);
+  const question = partWords(html, 'work-standing');
+  assert.match(question, /^An agent is stuck and needs you The builder reported that it cannot finish in Round 2 without a person\.[^]* The brief asks for 2026 market sizes/);
   assert.equal(question.match(/every source in the repository stops at 2023/g).length, 1);
   assert.doesNotMatch(question, /shift stopped/i);
 });
@@ -417,8 +417,9 @@ test('a writer that spent its model allowance reads as one plain sentence, with 
   detail.item.latestShift = detail.shifts[0];
   Object.assign(detail.runs.find(run => run.id === '28'), { outcome: 'failed', failureReason: 'agent_error', stuckReason: spent, round: 1 });
   detail.events.unshift({ id: '999', action: 'work_item.needs_human', at, detail: { reason: 'shift stopped: builder failed 3 times in round 1 without writing the branch — a person should look at why the run keeps dying' } });
-  const box = byId(detailMarkup(detail, model({ detailId: '111' })), 'work-decision');
-  assert.match(words(box), /The builder failed three times in Round 1 without writing the branch, so Ploeg stopped trying\./);
+  const page = detailMarkup(detail, model({ detailId: '111' }));
+  const box = byId(page, 'work-decision');
+  assert.match(partWords(page, 'work-standing'), /The builder failed three times in Round 1 without writing the branch, so Ploeg stopped trying\./);
   assert.doesNotMatch(words(box), /shift stopped/, 'Ploeg’s sentence only repeats the reason');
   assert.match(words(box), /It spent [^<]*2[.,]06 of the [^<]*2[.,]00 Ploeg authorized for it, so the model gateway refused its next call and the agent stopped\./);
   assert.match(words(box), /Split the ticket or raise the Role’s per-Run allowance, then retry the Work Item\./);
@@ -518,7 +519,7 @@ test('a failed session Ploeg ran is duplicated or closed from the Work Item page
 test('a budget stop shows its meter where a person decides and never zero money in the demo', () => {
   const html = detailMarkup(demoDetail('110'), model({ detailId: '110' }));
   const box = byId(html, 'work-decision');
-  assert.match(box, new RegExp(`The attempt’s budget of US\\$${space}0,04 could not pay for the next Round\\.<`));
+  assert.match(partWords(html, 'work-standing'), new RegExp(`The attempt’s budget of US\\$\\s0,04 could not pay for the next Round\\.`));
   assert.match(words(box), /Attempt budget Demo · no model calls/);
   assert.match(box, /<div class="meter" data-demo>/);
   assert.doesNotMatch(html, new RegExp(`US\\$${space}0,00`));
@@ -526,7 +527,7 @@ test('a budget stop shows its meter where a person decides and never zero money 
 });
 
 test('what a person rarely needs is one row with its title and a line, and stays open for who opens it', () => {
-  const sections = ['work-linked-handoff', 'work-figures', 'work-rounds', 'work-actions', 'work-activity', 'work-tech'];
+  const sections = ['work-figures', 'work-rounds', 'work-actions', 'work-activity', 'work-tech'];
   const recorded = { ...detail(), events: [{ action: 'shift.closed', at, actor: 'ploegd', detail: {} }] };
   const record = openSections => byId(detailMarkup(recorded, model({ detailId: '50', lane: 'awaiting_review', userRole: 'admin', actions: { records: [], nextBefore: null }, openSections: new Set(openSections) })), 'work-record');
   const fold = (html, id) => new RegExp(`<details[^>]* id="${id}"( open)?><summary[^>]*>[^]*?<span class="section-note">[^]`).exec(html);
@@ -646,17 +647,46 @@ test('queued work whose last attempts lost the model says what the provider did 
   assert.match(top('the model provider is unavailable'), /The last attempt failed\. Cause: the model provider has an outage\.[^]*Nothing is needed now/);
 });
 
-test('a writer that changed nothing shows its answer first and points at the task', () => {
+test('a writer that changed nothing puts its answer at the top, with one button that finishes the work', () => {
   const base = detail();
   const shift = { ...base.shifts[0], id: '8', round: 2, closeReason: 'nothing_changed' };
   const writer = { ...base.runs[1], id: '21', shiftId: '8', outcome: 'no_change_needed', summary: 'The rounding is already in src/price.js.', links: [] };
-  const page = run => detailMarkup({ ...base, item: { ...base.item, state: 'needs_human', latestShift: shift }, shifts: [shift], runs: [run], checkpoints: [] }, model({ detailId: '50' }));
-  const html = page(writer);
-  assert.match(partWords(html, 'work-standing'), /^Stopped: an answer, no change/);
-  assert.match(partWords(html, 'work-decision'), /The rounding is already in src\/price\.js\.[^]*If it settles the task, close the task/);
-  const answered = page({ ...writer, problem: 'Which products have no VAT?', solution: 'Only the gift card.' });
-  assert.match(partWords(answered, 'work-proof'), /^Does this answer it\? Asked Round half-cent totals\. Answer Only the gift card\. The agent’s own answer\. Nobody checked it\.$/);
-  assert(answered.indexOf('id="work-proof"') < answered.indexOf('id="work-log"'), 'a person reads the answer before what happened');
+  const page = (run, item = {}, extra = {}) => detailMarkup({ ...base, item: { ...base.item, state: 'needs_human', latestShift: shift, ...item }, shifts: [shift], runs: [run], checkpoints: [] }, model({ detailId: '50', canWrite: true, ...extra }));
+  const reported = page(writer, { awaitsAnswerTaken: true });
+  assert.match(partWords(reported, 'work-standing'), /^The agent changed nothing There is no pull request\. What it reported stands below\. Does that settle the task\? This settles it/);
+  assert.match(partWords(reported, 'work-decision'), /^What was reported [^]*The rounding is already in src\/price\.js\./);
+  const answer = { ...writer, problem: 'Which products have no VAT?', solution: 'Only the gift card.\n\n### For developers\n\nSee `src/price.js`.' };
+  const answered = page(answer, { awaitsAnswerTaken: true });
+  const top = byId(answered, 'work-standing');
+  assert.match(words(top), /^The agent has an answer for you It changed nothing, so there is no pull request\. Does this settle the task\? This answers it Say what is missing/);
+  assert.match(words(top), /The answer Only the gift card\. For developers See src\/price\.js \. The agent’s own words\. Nobody checked them\./);
+  assert.match(top, /class="button primary"[^>]*data-action="work-take-answer"/);
+  assert.match(top, /<details[^>]*><summary>[^]*For developers[^]*src\/price\.js/, 'what follows the first part is folded');
+  assert.doesNotMatch(byId(answered, 'work-proof'), /Only the gift card/, 'the answer is not said again beside the task');
+  assert.match(partWords(answered, 'work-proof'), /^What was asked Round half-cent totals\.$/);
+  assert.doesNotMatch(answered, /Stopped:|id="work-decision"/);
+  assert.match(byId(page(answer, { awaitsAnswerTaken: true }, { writeBusy: true }), 'work-standing'), /data-action="work-take-answer"[^>]*(disabled|aria-busy)/);
+});
+
+test('work finished on an answer says who took it, and keeps the answer in view', () => {
+  const base = detail();
+  const shift = { ...base.shifts[0], id: '8', round: 2, closeReason: 'nothing_changed' };
+  const writer = { ...base.runs[1], id: '21', shiftId: '8', outcome: 'no_change_needed', summary: 'It is there already.', links: [] };
+  const taken = { id: '900', at, actor: 'operator:unfold:op-1', actorName: 'Robin', action: 'work_item.done', detail: { reason: 'answer taken' } };
+  const top = (run, events = [taken]) => partWords(detailMarkup({ ...base, item: { ...base.item, state: 'done', latestShift: shift, pullRequest: null }, shifts: [shift], runs: [run], checkpoints: [], events }, model({ detailId: '50', canWrite: true })), 'work-standing');
+  assert.match(top({ ...writer, solution: 'Only the gift card.' }), /^Answered Robin took the answer\. The code did not change\.[^]*The answer Only the gift card\./);
+  assert.match(top({ ...writer, solution: 'Only the gift card.' }, [{ ...taken, actor: 'ploegd', detail: { reason: 'tracker task closed' } }]), /^Answered The task is finished\. The code did not change\./);
+  assert.match(top(writer), /^Done Robin finished it\. The code did not change\./);
+});
+
+test('an answer nobody can take from Unfold still says where to finish the task', () => {
+  const base = detail();
+  const shift = { ...base.shifts[0], id: '8', round: 2, closeReason: 'nothing_changed' };
+  const writer = { ...base.runs[1], id: '21', shiftId: '8', outcome: 'no_change_needed', solution: 'Only the gift card.', links: [] };
+  const top = (item, canWrite) => byId(detailMarkup({ ...base, item: { ...base.item, state: 'needs_human', latestShift: shift, ...item }, shifts: [shift], runs: [writer], checkpoints: [] }, model({ detailId: '50', canWrite })), 'work-standing');
+  assert.doesNotMatch(top({ awaitsAnswerTaken: true }, false), /work-take-answer|Say what is missing/, 'a viewer reads the answer');
+  assert.doesNotMatch(top({}, true), /work-take-answer/, 'an older Ploeg cannot take it');
+  assert.match(top({ url: 'https://tracker.test/tasks/9' }, true), /href="https:\/\/tracker\.test\/tasks\/9"[^]*Open the task in Vikunja/);
 });
 
 test('a Run reads as its verdict when it reviewed and as its outcome when it wrote; a Run cancelled before it started says so', () => {
@@ -839,9 +869,11 @@ test('Cancel is offered to operators only, and its dialog lists what Ploeg does'
   assert.match(demo, /<button type="submit" class="button danger" disabled>/);
 });
 
-test('the Work Item page opens its work in an app, and never in the demo', () => {
+test('a person can go on with the work themselves from the top of its page, and never in the demo', () => {
   const live = detail();
-  assert.match(detailMarkup(live, model({ detailId: '50' })), /data-action="work-checkout">[^]*?Open in…/);
+  const standing = byId(detailMarkup(live, model({ detailId: '50' })), 'work-standing');
+  assert.match(standing.split('data-menu')[0], /data-action="work-checkout">[^]*?Go on yourself/, 'beside the main button, not behind More');
+  assert.equal(standing.match(/data-action="work-checkout"/g).length, 1);
   assert.doesNotMatch(detailMarkup(demoDetail('114'), model({ detailId: '114' })), /work-checkout/, 'demo branches exist only in the demo');
   const unrouted = detail();
   unrouted.item.target = null;
@@ -1125,13 +1157,13 @@ test('a stuck Run whose clone failed is shown as a cause to fix, never as a ques
   assert.equal(reason.variant, 'clone_failed');
   const html = detailMarkup(detail, model({ detailId: '111', canWrite: true }));
   const box = byId(html, 'work-decision');
-  assert.match(box, /Not the Work Item’s fault: the cluster could not reach the repository’s host, so the builder’s Run stopped in Round 2 before any agent work was tried\./);
+  assert.match(partWords(html, 'work-standing'), /Not the Work Item’s fault: the cluster could not reach the repository’s host, so the builder’s Run stopped in Round 2 before any agent work was tried\./);
   assert.match(box, /Check DNS and the network from the cluster to the repository’s host, not the ticket\./);
   assert.match(words(box), /Then press Try again\. Assigning the task to the Team again in .* also starts it again\./, 'the restart comes after the cause, and the tracker stays the other way');
   assert.match(byId(html, 'work-standing'), /<button type="button" class="button secondary" data-action="work-retry" data-id="111">/);
   assert.doesNotMatch(html, /class="button primary" data-action="work-retry"/, 'a restart that is likely to fail the same way is never the primary action');
   assert.match(detailMarkup(detail, model({ detailId: '111' })), /Then assign the task to the Team again in/, 'a viewer is sent to the tracker');
-  assert.doesNotMatch(html, /data-action="work-answer-open"/, 'answering cannot fix a clone, so no Answer is offered anywhere on the page');
+  assert.doesNotMatch(html, /data-form="work-answer"/, 'answering cannot fix a clone, so no field for an answer is on the page');
   assert.doesNotMatch(html, /needs from you|id="work-question"|cannot finish in Round 2 without a person|answer in a comment/);
   assert.match(words(box), /What git printed Cloning into .* Resolving timed out after 300003 milliseconds/, 'the git output is the Run’s evidence, labelled as git’s');
   assert.match(box, /data-action="work-run" data-id="28"[^>]*>[^]*?Show this Run/);
@@ -1139,7 +1171,7 @@ test('a stuck Run whose clone failed is shown as a cause to fix, never as a ques
   const plan = decisionPlan(detail, model({ detailId: '111', canWrite: true }), reason);
   assert.equal(plan.entries.length, 2);
   assert.deepEqual(plan.entries[0].actions, [], 'the cause is fixed in the cluster, so its step links nowhere');
-  assert.doesNotMatch(plan.primary, /work-answer-open/);
+  assert.doesNotMatch(plan.primary, /work-answer/);
 });
 
 test('a stopped Work Item offers Try again where the tracker sentence was, unless its reason has its own action', () => {
@@ -1175,7 +1207,7 @@ test('a stopped Work Item offers Try again where the tracker sentence was, unles
 
   const asked = demoDetail('111');
   const question = detailMarkup(asked, model({ detailId: '111', canWrite: true }));
-  assert.match(question, /data-action="work-answer-open"/);
+  assert.match(byId(question, 'work-standing'), /data-form="work-answer"/, 'the field stands at the top, so no button has to lead to it');
   assert.doesNotMatch(question, /data-action="work-retry"/, 'answering restarts it with the answer');
 
   const session = demoDetail('110');

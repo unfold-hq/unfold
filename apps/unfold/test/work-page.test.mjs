@@ -53,7 +53,7 @@ test('every button on the page can be told apart, so the focus stays on it when 
 
 test('work that stopped names the reason, offers Try again once and opens the agent that failed', () => {
   const html = page(work({ state: 'needs_human', last: { role: 'builder', writes: true, outcome: '', verdict: '', findings: '', failureReason: 'budget' } }));
-  assert.match(words(html), /Stopped: .*Builder: .*The log below shows where\./);
+  assert.match(words(html), /The pull request was closed An agent reviewer approved.*Builder: .*The log below shows where\./);
   assert.match(html, /<details[^>]* id="work-run-14"[^>]* open>/);
   assert.ok(html.indexOf('id="work-log"') < html.indexOf('id="work-proof"'), 'what happened comes before the task');
 });

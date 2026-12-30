@@ -15,7 +15,7 @@ const person = { id: 'op', name: 'Op', role: 'operator' } as User;
 const other = { id: 'other', name: 'Other', role: 'operator' } as User;
 const laptop = { app: 'orca', machine: 'laptop' };
 const studio = { app: 'orca', machine: 'studio' };
-const work = (id = '42') => ({ workItem: { id, title: 'Show the delivery date', url: `https://unfold.example/#work/${id}` }, repository: { url: '', slug: 'acme/shop' }, branch: 'agent/vik-624', baseBranch: 'main', branchExists: true, pullRequest: null, prompt: 'This is Unfold Work Item 42.' });
+const work = (id = '42') => ({ workItem: { id, title: 'Show the delivery date', url: `https://unfold.example/#work/${id}` }, repository: { url: '', slug: 'acme/shop', forge: 'github' }, branch: 'agent/vik-624', baseBranch: 'main', branchExists: true, pullRequest: null, prompt: 'This is Unfold Work Item 42.' });
 
 function setup(limits: { holdMs?: number; answerMs?: number } = {}) {
   const clock = { at: 1_000_000 };
@@ -57,7 +57,7 @@ test('an app that collected work and still opens it is told apart from one that 
 
 test('an app counts as listening for a minute after its last poll', async () => {
   const { cockpits, clock } = setup();
-  await assert.rejects(cockpits.open(person, laptop, work()), { status: 409, code: 'cockpit_not_listening', message: 'Orca on laptop no longer listens to Unfold.' });
+  await assert.rejects(cockpits.open(person, laptop, work()), { status: 409, code: 'cockpit_not_listening', message: 'The app on laptop no longer listens to Unfold.' });
   await cockpits.listen(person, laptop, { holdMs: 1 });
   clock.at += cockpitLimits.listeningMs - 1;
   assert.deepEqual(cockpits.listening(person), [laptop]);
@@ -155,7 +155,7 @@ test('the button opens the branch of delivered work in the app that listens, for
   const { id, prompt, ...rest } = handed;
   assert.deepEqual(rest, {
     workItem: { id: '105', title: shown.body.work.workItem.title, url: `${server.url}/#work/105` },
-    repository: { url: 'https://forge.example.invalid/example/order-service', slug: 'example/order-service' },
+    repository: { url: 'https://forge.example.invalid/example/order-service', slug: 'example/order-service', forge: 'demo' },
     branch: 'agent/demo-5', baseBranch: 'main', branchExists: true,
     pullRequest: { number: 5, url: 'https://forge.example.invalid/example/order-service/pulls/5', provider: 'forgejo' },
   });

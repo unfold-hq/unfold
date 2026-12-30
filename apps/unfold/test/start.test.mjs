@@ -226,6 +226,15 @@ test('Try again says what it costs and takes a note for the next attempt', () =>
   assert.match(retryMarkup(entry, { error: 'Conflict' }), /Ploeg did not restart it[\s\S]*Conflict/);
 });
 
+test('sending the agents on after an answer asks what it misses, and that is required', () => {
+  const html = retryMarkup({ id: '7', team: 'bronze', state: 'needs_human', title: 'Which checks run?', latestShift: { budgetUsd: 9.2 } }, { form: 'work-retry', answered: true });
+  assert.match(html, /What does the answer miss\?/);
+  assert.match(html, /<textarea[^>]*name="note"[^>]*required/);
+  assert.match(html, /read what you write and start again\.[^]*up to US\$\s9,20/);
+  assert.match(html, /Send and start again/);
+  assert.doesNotMatch(html, /Round 1|Try “/);
+});
+
 test('the Try again dialog is one confirmation for Now and the Work Item page', () => {
   const entry = { id: '7', team: 'bronze', state: 'needs_human', title: 'Stuck one', latestShift: { budgetUsd: 9.2 } };
   assert.match(retryMarkup(entry), /<p>Ploeg starts it over from Round 1 with Team bronze, as a new attempt of the same Work Item\. Its history stays\. A new attempt spends from Team bronze’s budget, up to US\$\s9,20 like the last one\.<\/p><div class="field">/, 'what restarts, what stays and what it costs, with no caution by default');
