@@ -18,32 +18,27 @@ test('a failed read keeps its message and its catalogued code, and its notice of
   assert.match(plain, /No reason &lt;given&gt;/);
 });
 
-test('Settings shows three sections, and the pages of the section a person is in', () => {
+test('Settings lists every page under the section it belongs to', () => {
   const nav = (view, viewer) => {
     const markup = settingsNavMarkup(view, viewer);
-    const links = part => [...(markup.match(new RegExp(`<ul class="app-subnav-${part}".*?</ul>`))?.[0] ?? '').matchAll(/<a href="#([^"]+)"[^>]*>([^<]+)</g)].map(([, href, label]) => [label, href]);
-    return { markup, sections: links('sections'), pages: links('pages').map(([label]) => label) };
+    const groups = markup.split('<div class="side-nav-group">').slice(1).map(group => [group.match(/<p class="side-nav-heading"[^>]*>([^<]+)</)?.[1] ?? '', [...group.matchAll(/<a href="#([^"]+)"[^>]*>([^<]+)</g)].map(([, , label]) => label)]);
+    return { markup, groups };
   };
-  const colleague = { admin: false };
-  const administrator = { admin: true };
-  const own = nav('preferences', colleague);
-  assert.match(own.markup, /<nav class="app-subnav" aria-label="Settings">/);
-  assert.deepEqual(own.sections, [['You', 'settings/preferences'], ['Connections', 'settings/connections'], ['Environment', 'settings/environment']], 'a section with one page carries that page’s name');
-  assert.deepEqual(own.pages, ['Preferences', 'Notifications', 'Agent sessions', 'Your usage', 'Labs']);
-  assert.match(own.markup, /href="#settings\/preferences" aria-current="true">You</);
+  const own = nav('preferences', { admin: false });
+  assert.match(own.markup, /<nav class="side-nav" aria-label="Settings">/);
+  assert.deepEqual(own.groups, [['You', ['Preferences', 'Notifications', 'Agent sessions', 'Your usage', 'Labs']], ['', ['Connections']], ['', ['Environment']]], 'a section with one page needs no heading');
   assert.match(own.markup, /href="#settings\/preferences" aria-current="page">Preferences</);
-  assert.deepEqual(nav('system', colleague).pages, [], 'one page needs no second row');
-  assert.match(nav('system', colleague).markup, /href="#settings\/environment" aria-current="page">Environment</);
-  const workbench = nav('admin', administrator);
-  assert.deepEqual(workbench.sections.map(([label]) => label), ['You', 'Connections', 'Workbench']);
-  assert.deepEqual(workbench.pages, ['Environment', 'Administration', 'Billing', 'Webhooks', 'People', 'SCIM provisioning']);
+  assert.equal(own.markup.match(/aria-current/g).length, 1, 'only the open page is marked');
+  assert.match(own.markup, /aria-expanded="false" aria-controls="settings-nav-pages"><span class="side-nav-where">Settings<\/span><span class="side-nav-here">Preferences</, 'a phone shows one button that names the open page');
+  const workbench = nav('admin', { admin: true });
+  assert.deepEqual(workbench.groups.at(-1), ['Workbench', ['Environment', 'Administration', 'Billing', 'Webhooks', 'People', 'SCIM provisioning']]);
   assert.match(workbench.markup, /href="#settings\/admin" aria-current="page">Administration</);
 });
 
-test('a page that opens from another page keeps that section marked', () => {
+test('a page that opens from another page keeps that page marked', () => {
   const current = view => settingsNavMarkup(view, { admin: true }).match(/aria-current="true">([^<]+)</)?.[1];
   assert.deepEqual(['connect-clickup', 'connect-forge', 'task-setup', 'account', 'editors', 'editor-sign-in', 'claude-code'].map(current), Array(7).fill('Connections'));
-  assert.deepEqual(['card-identity', 'designer'].map(current), Array(2).fill('You'));
+  assert.deepEqual(['card-identity', 'designer'].map(current), Array(2).fill('Preferences'));
 });
 
 test('Environment names the Ploeg that runs, and the tested one only when that is another', () => {

@@ -19,13 +19,13 @@ const colorGroups = [
   ...tones.map(tone => [`Tone: ${tone}`, toneRoles.map(role => `${tone}-${role}`)]),
 ];
 const typeScale = [
-  ['2xs', '11 / 16', 'Overlines and key hints only', 'Needs you', 'overline'],
-  ['xs', '12 / 16', 'Meta, badges, table headers', 'Updated 5 min ago · acme/ploeg · Round 2'],
-  ['sm', '13 / 20', 'Default interface text', 'Add a Dispatched-by-Ploeg note to the README'],
-  ['md', '14 / 22', 'Prose: briefs, findings, dialogs', 'The reviewer asked for changes and this Team has no fix Rounds left.'],
-  ['lg', '16 / 24', 'Section and panel titles', 'Ready for your review', 'semibold'],
-  ['xl', '18 / 26', 'Detail and dialog titles', 'Cancel this Work Item?', 'title'],
-  ['2xl', '22 / 28', 'Page titles', 'Work', 'title'],
+  ['2xs', '12 / 16', 'Key hints only', 'Ctrl K'],
+  ['xs', '13 / 18', 'Meta, badges, table headers', 'Updated 5 min ago · acme/ploeg · Round 2'],
+  ['sm', '14 / 20', 'Default interface text', 'Add a Dispatched-by-Ploeg note to the README'],
+  ['md', '15 / 24', 'Prose: briefs, findings, dialogs', 'The reviewer asked for changes and this Team has no fix Rounds left.'],
+  ['lg', '17 / 24', 'Section and panel titles', 'Ready for your review', 'semibold'],
+  ['xl', '19 / 26', 'Detail and dialog titles', 'Cancel this Work Item?', 'title'],
+  ['2xl', '24 / 30', 'Page titles', 'Work', 'title'],
   ['3xl', '28 / 34', 'Stat values', 'US$ 12,40', 'semibold'],
   ['4xl', '36 / 40', 'Sign-in and first run only', 'Welcome back.', 'title'],
   ['mono', '12 / 18', 'Ids, branches, SHAs', 'unfold/work-item-101 · 7f3c2a1', 'mono'],
@@ -41,9 +41,9 @@ const sections = [
   ['design-progress', 'Progress'], ['design-forms', 'Forms'], ['design-text', 'Text'], ['design-classes', 'Class reference'],
 ];
 const classReference = [
-  ['.overline', 'Uppercase 11 px label above a title', 'text style'],
-  ['.meta', '12 px secondary line', 'text style'],
-  ['.prose', 'Rendered Markdown: briefs and findings, 14 px, 72ch', 'wrap markdown() output'],
+  ['.overline', 'Small quiet heading inside a part', 'text style'],
+  ['.meta', '13 px secondary line', 'text style'],
+  ['.prose', 'Rendered Markdown: briefs and findings, 15 px, 72ch', 'wrap markdown() output'],
   ['.button', 'Button or link styled as one; .primary .secondary .ghost .danger .danger-ghost; .xs .sm .lg; .icon-only; [aria-busy]', 'button(), iconButton()'],
   ['.spinner', 'Busy indicator inside a button; keeps turning under reduced motion', 'button({ busy })'],
   ['.badge', 'Status lozenge, glyph plus label; [data-tone]; .solid .outline .plain .sm', 'badge(), stateBadge()'],
@@ -128,8 +128,8 @@ function colourBlock() {
 }
 
 function typeBlock() {
-  const rows = typeScale.map(([size, metric, use, sample, style = '']) => `<li class="type-row"><div><div class="swatch-name">--text-${escape(size)}</div><div class="meta">${escape(metric)} · ${escape(use)}</div></div><div class="type-sample" data-demo-size="${size}"${style === 'overline' ? ' data-overline' : style === 'mono' ? ' data-mono' : style ? ` data-weight="${style}"` : ''}>${escape(sample)}</div></li>`).join('');
-  return block('design-type', 'Type', 'Archivo at width 110. 13 px interface text, 14 px prose, nothing under 12 px except overlines and key hints. Numbers are tabular.', `<ul class="type-scale">${rows}</ul>`);
+  const rows = typeScale.map(([size, metric, use, sample, style = '']) => `<li class="type-row"><div><div class="swatch-name">--text-${escape(size)}</div><div class="meta">${escape(metric)} · ${escape(use)}</div></div><div class="type-sample" data-demo-size="${size}"${style === 'mono' ? ' data-mono' : style ? ` data-weight="${style}"` : ''}>${escape(sample)}</div></li>`).join('');
+  return block('design-type', 'Type', 'Archivo, titles a little wider than text. 14 px interface text, 15 px prose, nothing under 12 px. Numbers are tabular.', `<ul class="type-scale">${rows}</ul>`);
 }
 
 function spaceBlock() {
@@ -169,7 +169,7 @@ function surfaceBlock() {
   const cardTone = ui.card({ id: 'design-card-tone', title: 'Why this needs you', icon: 'alert', tone: 'attention', body: `<div class="stack gap-sm"><p>Every planned Round ran, but no writer reported a pull request.</p><div class="cluster">${ui.button({ label: 'Open in tracker', variant: 'primary', size: 'sm', icon: 'external' })}${ui.button({ label: 'Copy link', size: 'sm', icon: 'copy' })}</div></div>`, level: 3 });
   const cardFlush = ui.card({ id: 'design-card-flush', title: 'Recently finished', subtitle: 'flush: no body padding', body: [ui.listRow({ title: 'Update the pricing page copy', lead: icon('check-circle'), tone: 'success', trail: '12 min ago', meta: ui.chip({ label: 'acme/site' }) }), ui.listRow({ title: 'Remove the legacy importer', lead: icon('x-circle'), tone: 'danger', trail: '1 h ago', meta: 'Failed' })], flush: true, level: 3 });
   const sectionSample = ui.section({ id: 'design-section-sample', title: 'Ready for your review', count: 2, description: 'Pull requests the agents finished. Review them in the forge.', actions: ui.button({ label: 'Open all', size: 'sm' }), body: '<p class="meta">section() body</p>', level: 3 });
-  const header = ui.pageHeader({ overline: 'Ploeg · delivery', title: 'Work', subtitle: 'Work Items of a Team, one lane at a time.', actions: `${ui.button({ label: 'Refresh', icon: 'refresh' })}${ui.button({ label: 'New Work Item', variant: 'primary', icon: 'plus' })}`, meta: `${ui.stateBadge('needs_human')}<span>Updated 12 s ago</span>` }).replace('<h1 class="page-title" tabindex="-1">', '<p class="page-title">').replace('</h1>', '</p>');
+  const header = ui.pageHeader({ title: 'Work', subtitle: 'Work Items of a Team, one lane at a time.', actions: `${ui.button({ label: 'Refresh', icon: 'refresh' })}${ui.button({ label: 'New Work Item', variant: 'primary', icon: 'plus' })}`, meta: `${ui.stateBadge('needs_human')}<span>Updated 12 s ago</span>` }).replace('<h1 class="page-title" tabindex="-1">', '<p class="page-title">').replace('</h1>', '</p>');
   return block('design-surfaces', 'Surfaces', 'Cards, sections and the page header. pageHeader() renders the page’s only h1; the sample below shows it as text.', `${group('Page header', surface(header, true))}${group('Section', surface(sectionSample))}${group('Cards', `<div class="design-grid">${cardPlain}${cardTone}${cardFlush}</div>`)}`);
 }
 

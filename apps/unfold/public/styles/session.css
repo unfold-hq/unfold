@@ -1355,7 +1355,7 @@
     margin-top: calc(var(--space-2) * -1);
   }
 
-  .app-shell:has(.session-page) .app-page-actions > :is(.ghost, .danger-ghost):first-child {
+  .app-shell:has(.session-page) .page-actions > :is(.ghost, .danger-ghost):first-child {
     margin-inline-start: calc(var(--button-px) * -1);
   }
 

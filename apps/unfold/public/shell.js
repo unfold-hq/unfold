@@ -8,7 +8,7 @@ import { prefs, applyAppearance } from './core/prefs.js';
 import { keyLabel, openShortcuts, singleKeysEnabled } from './core/keys.js';
 import { projectsWaiting, sessionsNeedingYou } from './core/counts.js';
 import { lockupSvg, markSvg } from './core/brand.js';
-import { avatar } from './core/ui.js';
+import { avatar, pageHeader, sideNav, withSideNav } from './core/ui.js';
 import { readsReports } from './core/report-follow.js';
 import { contractBanner } from './core/status-signal.js';
 import { unreadReleases } from './views/whats-new.js';
@@ -190,14 +190,19 @@ function statusFacts() {
   const stream = streamState();
   const updated = updatedText();
   const tip = [ploeg.detail, stream === 'online' ? 'The session stream is connected.' : stream === 'offline' ? 'The session stream is reconnecting.' : '', live.paused ? 'Auto-refresh is paused.' : '', updated ? `${updated}.` : ''].filter(Boolean).join(' ');
-  return { tone: stream === 'offline' ? 'attention' : ploeg.tone, text: stream === 'offline' ? 'Reconnecting…' : ploeg.text, tip, updated };
+  const quiet = stream !== 'offline' && (!state.ploegStatus || ['demo', 'connected'].includes(state.ploegStatus));
+  return { tone: stream === 'offline' ? 'attention' : ploeg.tone, text: stream === 'offline' ? 'Reconnecting…' : ploeg.text, tip, updated, quiet };
 }
 
+const liveLabel = () => live.paused ? 'Resume auto-refresh' : 'Pause auto-refresh';
+const liveTip = () => [liveLabel(), updatedText()].filter(Boolean).join('. ');
+const liveMarkup = () => `${icon(live.paused ? 'play' : 'pause')}<span class="app-live-label" data-live-label ${live.paused ? '' : 'hidden'}>Paused</span>`;
+
 function liveButton() {
-  const paused = live.paused;
-  const label = paused ? 'Resume auto-refresh' : 'Pause auto-refresh';
-  return `<button class="app-live" type="button" data-action="live-toggle" data-live-toggle data-state="${paused ? 'paused' : 'live'}" aria-label="${label}" title="${label}">${icon(paused ? 'play' : 'pause')}<span class="app-live-label" data-live-label ${paused ? '' : 'hidden'}>Paused</span></button>`;
+  return `<button class="app-live" type="button" data-action="live-toggle" data-live-toggle data-state="${live.paused ? 'paused' : 'live'}" aria-label="${liveLabel()}" title="${escape(liveTip())}">${liveMarkup()}</button>`;
 }
+
+const demoMark = () => state.bootstrap.mode === 'demo' ? '<details class="app-demo" data-menu id="app-demo"><summary>Demo</summary><div class="app-demo-note"><p>The work, the Runs and the amounts here are examples. No model is called and nothing is spent.</p><p>A session you start runs real Git changes and checks. What you change stays in this demo.</p></div></details>' : '';
 
 function reportLabel() {
   const updates = state.reportUpdates || 0;
@@ -205,9 +210,8 @@ function reportLabel() {
 }
 
 function statusMarkup() {
-  const demo = state.bootstrap.mode === 'demo';
   const facts = statusFacts();
-  return `<div class="app-status" role="group" aria-label="Status"><span class="app-status-ploeg" data-ploeg-status data-tone="${facts.tone}" title="${escape(facts.tip)}"><span class="app-dot" aria-hidden="true"></span><span data-ploeg-text>${escape(facts.text)}</span><span class="app-visually-hidden" data-live-updated ${facts.updated ? '' : 'hidden'}>${escape(facts.updated)}</span></span>${liveButton()}<span class="app-mode" data-mode="${demo ? 'demo' : 'live'}" title="${demo ? 'Demonstration mode: illustrative Ploeg records and real code changes, no model calls or charges.' : 'Live workbench: Runs spend real budget.'}">${demo ? 'Demo' : 'Live'}</span></div>`;
+  return `<div class="app-status" role="group" aria-label="Status"><span class="app-status-ploeg" data-ploeg-status data-tone="${facts.tone}" data-quiet="${facts.quiet}" title="${escape(facts.tip)}"><span class="app-dot" aria-hidden="true"></span><span data-ploeg-text>${escape(facts.text)}</span><span class="app-visually-hidden" data-live-updated ${facts.updated ? '' : 'hidden'}>${escape(facts.updated)}</span></span>${liveButton()}${demoMark()}</div>`;
 }
 
 function themeSwitch() {
@@ -231,7 +235,7 @@ function identity() {
 
 function userMenuMarkup() {
   const user = state.bootstrap.user;
-  return `<div class="app-user"><button class="app-user-trigger" type="button" data-action="user-menu" aria-expanded="false" aria-controls="app-user-menu" aria-label="Account and theme, ${escape(user.name)}">${userAvatar('sm')}<span class="app-user-name" aria-hidden="true">${escape(user.name)}</span>${icon('chevron-down')}</button><div class="app-user-menu" id="app-user-menu" hidden>${identity()}${accountItems()}</div></div>`;
+  return `<div class="app-user"><button class="app-user-trigger" type="button" data-action="user-menu" aria-expanded="false" aria-controls="app-user-menu" aria-label="Account and theme, ${escape(user.name)}">${userAvatar()}</button><div class="app-user-menu" id="app-user-menu" hidden>${identity()}${accountItems()}</div></div>`;
 }
 
 function breadcrumbs(page) {
@@ -252,39 +256,30 @@ function topbarMarkup(page) {
 }
 
 function headerMarkup(page) {
-  const actions = page.actions ?? '';
-  return `<div class="app-page-header"><div class="app-page-heading">${page.overline ? `<p class="app-overline">${escape(page.overline)}</p>` : ''}<h1 id="page-title" class="app-page-title" tabindex="-1">${escape(page.title)}</h1>${page.subtitle ? `<p class="app-page-subtitle">${escape(page.subtitle)}</p>` : ''}</div>${actions ? `<div class="app-page-actions">${actions}</div>` : ''}</div>`;
+  return pageHeader({ id: 'page-title', title: page.title, subtitle: page.subtitle, actions: page.actions });
 }
 
 /**
- * The Settings sub-navigation: one row with the sections You, Connections and Workbench, and under it the pages of
- * the section the person is in. A section with one page takes that page's name and needs no second row. A page marked
- * `admin` shows to administrators only.
+ * The Settings menu: the sections You, Connections and Workbench with their pages. A section with one page needs no
+ * heading. A page marked `admin` shows to administrators only.
  * @param {string} view The current view id.
  * @param {{ admin: boolean }} access
  */
 export function settingsNavMarkup(view, { admin }) {
   const offered = ([, , , only]) => only !== 'admin' || admin;
-  const sections = settingsSections.map(section => ({ ...section, pages: section.pages.filter(offered) }));
-  const current = sections.find(section => section.within.includes(view) || section.pages.some(([id]) => id === view));
-  const link = (href, label, state) => `<li><a href="${href}"${state ? ` aria-current="${state}"` : ''}>${escape(label)}</a></li>`;
-  const top = sections.map(({ label, pages, within }) => {
-    const [[id, href, name]] = pages;
-    const alone = pages.length === 1;
-    const inside = pages.some(page => page[0] === view) || within.includes(view);
-    return link(href, alone ? name : label, !inside ? '' : alone && id === view ? 'page' : 'true');
-  }).join('');
-  const pages = current?.pages.length > 1 ? `<ul class="app-subnav-pages" aria-label="${escape(current.label)}">${current.pages.map(([id, href, label]) => link(href, label, view === id ? 'page' : '')).join('')}</ul>` : '';
-  return `<nav class="app-subnav" aria-label="Settings"><ul class="app-subnav-sections">${top}</ul>${pages}</nav>`;
+  const groups = settingsSections.map(({ label, pages, within }) => {
+    const shown = pages.filter(offered);
+    return { label: shown.length > 1 ? label : '', pages: shown.map(([id, href, name], index) => ({ href, label: name, current: id === view ? 'page' : index === 0 && within.includes(view) ? 'true' : undefined })) };
+  });
+  return sideNav({ id: 'settings-nav', label: 'Settings', groups });
 }
 
 /** The back link and breadcrumbs of a page reached from Connections, for {@link shell}. */
 export const underConnections = title => ({ title, back: { label: 'Back', href: '#settings/connections' }, breadcrumbs: [{ label: 'Settings', href: '#settings/preferences' }, { label: 'Connections', href: '#settings/connections' }, { label: title }] });
 
-function settingsMarkup() {
-  if (area() !== 'settings') return '';
-  const admin = state.bootstrap?.user?.role === 'admin';
-  return settingsNavMarkup(state.view, { admin });
+function pageMarkup(page, content) {
+  const body = `${headerMarkup(page)}${content}`;
+  return area() === 'settings' ? withSideNav(settingsNavMarkup(state.view, { admin: state.bootstrap?.user?.role === 'admin' }), body) : body;
 }
 
 function tabbarMarkup() {
@@ -294,19 +289,19 @@ function tabbarMarkup() {
 
 function options(titleOrOptions, subtitle) {
   if (titleOrOptions && typeof titleOrOptions === 'object') return { title: 'Unfold', ...titleOrOptions };
-  return { title: titleOrOptions ?? 'Sessions', subtitle: subtitle ?? 'Your work, running elsewhere.', overline: state.view === 'session' ? 'Session' : undefined };
+  return { title: titleOrOptions ?? 'Sessions', subtitle: subtitle ?? 'Your work, running elsewhere.' };
 }
 
 /**
  * Wraps a view's `content` in the workbench: the dark sidebar with grouped navigation and counts, the top bar
  * with breadcrumbs, search, the status strip and the account menu, the page header with the page's only `<h1>`
  * (`#page-title`), and on phones a bottom bar. Sets `document.title`.
- * Called as `shell(content, { title, documentTitle, subtitle, overline, actions, breadcrumbs: [{ label, href }], back, wide })`,
+ * Called as `shell(content, { title, documentTitle, subtitle, actions, breadcrumbs: [{ label, href }], back, wide })`,
  * where `actions` is markup the view built and escaped, `documentTitle` names the browser tab when it should say more
  * than the `<h1>` (a detail page), and `back: { label, href }` puts a back link in place of the title crumb on phones;
  * or as the older `shell(content, title, subtitle)`.
  * @param {string} content
- * @param {string | { title: string, documentTitle?: string, subtitle?: string, overline?: string, actions?: string, breadcrumbs?: { label: string, href?: string }[], back?: { label: string, href: string }, wide?: boolean }} [titleOrOptions]
+ * @param {string | { title: string, documentTitle?: string, subtitle?: string, actions?: string, breadcrumbs?: { label: string, href?: string }[], back?: { label: string, href: string }, wide?: boolean }} [titleOrOptions]
  * @param {string} [subtitle]
  * @returns {string}
  */
@@ -315,7 +310,7 @@ export function shell(content, titleOrOptions, subtitle) {
   lastTitle = page.documentTitle || page.title;
   syncSessionCount();
   document.title = documentTitle(lastTitle);
-  return `<div class="app-shell" data-area="${escape(area())}">${sidebarMarkup()}<div class="app-body">${topbarMarkup(page)}${contractBannerMarkup()}<main id="main" class="app-main${page.wide ? ' is-wide' : ''}" tabindex="-1">${headerMarkup(page)}${settingsMarkup()}${content}</main></div>${tabbarMarkup()}</div>`;
+  return `<div class="app-shell" data-area="${escape(area())}">${sidebarMarkup()}<div class="app-body">${topbarMarkup(page)}${contractBannerMarkup()}<main id="main" class="app-main${page.wide ? ' is-wide' : ''}" tabindex="-1">${pageMarkup(page, content)}</main></div>${tabbarMarkup()}</div>`;
 }
 
 /** Names the browser tab anew without drawing the page again, for a page that says there how its work goes. */
@@ -345,6 +340,7 @@ function updateStatus() {
   const facts = statusFacts();
   for (const status of document.querySelectorAll('[data-ploeg-status]')) {
     status.dataset.tone = facts.tone;
+    status.dataset.quiet = String(facts.quiet);
     status.title = facts.tip;
     status.querySelector('[data-ploeg-text]').textContent = facts.text;
     const updated = status.querySelector('[data-live-updated]');
@@ -380,14 +376,13 @@ export function updateChrome() {
 /** Refreshes the status tooltip ("Updated … ago") and the pause or resume auto-refresh button. */
 export function updateLiveState() {
   updateStatus();
-  const paused = live.paused;
-  const label = paused ? 'Resume auto-refresh' : 'Pause auto-refresh';
+  const now = live.paused ? 'paused' : 'live';
   for (const button of document.querySelectorAll('[data-live-toggle]')) {
-    if (button.dataset.state === (paused ? 'paused' : 'live')) continue;
-    button.dataset.state = paused ? 'paused' : 'live';
-    button.setAttribute('aria-label', label);
-    button.title = label;
-    button.innerHTML = `${icon(paused ? 'play' : 'pause')}<span class="app-live-label" data-live-label ${paused ? '' : 'hidden'}>Paused</span>`;
+    button.title = liveTip();
+    if (button.dataset.state === now) continue;
+    button.dataset.state = now;
+    button.setAttribute('aria-label', liveLabel());
+    button.innerHTML = liveMarkup();
   }
 }
 
@@ -484,6 +479,7 @@ export const chrome = {
     'nav-open': button => openNavDrawer(button),
     'nav-more': toggleMenu,
     'user-menu': toggleUserMenu,
+    'side-nav': button => button.setAttribute('aria-expanded', String(button.getAttribute('aria-expanded') !== 'true')),
     'theme-set': setTheme,
     'copy-text': button => void copyText(button),
     'live-toggle': toggleLive,

@@ -103,6 +103,7 @@
   color: var(--text);
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
+  font-stretch: var(--font-stretch);
   font-weight: var(--weight-medium);
   letter-spacing: var(--tracking-normal);
   overflow-wrap: anywhere;
@@ -292,11 +293,24 @@
 }
 
 @container row-list (max-width: 36rem) {
+  .row-item:not([data-kind="control"]) > .row-time,
   .row-item:not([data-kind="control"]) > .row-controls {
     grid-column: 2 / -1;
     justify-content: flex-start;
-    margin-block: var(--space-2) 0;
     margin-inline-start: 0;
+    text-align: start;
+  }
+
+  .row-item:not([data-kind="control"]) > .row-time {
+    margin-top: var(--space-0-5);
+  }
+
+  .row-item:not([data-kind="control"]) > .row-controls {
+    margin-block: var(--space-2) 0;
+  }
+
+  .row-item > .row-expand {
+    grid-row: 1;
   }
 
   .row-item > .row-more {
