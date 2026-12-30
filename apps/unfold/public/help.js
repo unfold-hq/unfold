@@ -244,7 +244,7 @@ const answers = {
     about: 'question',
     none: 'No agent has a question for you now.',
     row: entry => ({ detail: entry.question.text, actions: [{ label: 'Answer', icon: 'send', href: `${pageOf(entry)}?answer=open`, primary: true }] }),
-    onItem: entry => ({ note: `The agent asks: “${smaller(entry.question.text, 400)}”`, actions: [{ label: 'Answer', icon: 'send', press: '#work-question', primary: true }] }),
+    onItem: entry => ({ note: `The agent asks: “${smaller(entry.question.text, 400)}”`, actions: [{ label: 'Answer', icon: 'send', press: '#work-question textarea, #work-question:not(:has(textarea))', primary: true }] }),
   }),
   review: facts => {
     const pull = entry => ({ label: 'Open the pull request', icon: 'pull-request', href: safeUrl(entry.pullRequestUrl) ?? '', external: true });
