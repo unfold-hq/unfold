@@ -1,7 +1,7 @@
 import { escape } from './dom.js';
 import { money } from './format.js';
 import { versionsCost } from './agents.js';
-import { ownComputer } from './own-computer-rules.js';
+import { choiceName, ownComputer } from './own-computer-rules.js';
 
 /**
  * @typedef {{ own: string[], choices: { key: string, name: string, keeps: { role: string, name: string }[] }[], most?: number }} OfferedAgents
@@ -29,8 +29,6 @@ function keeps(agents, builders) {
   return [...new Set(kept)].join(' ');
 }
 
-/** What a choice is called in a list a person picks from, where their own computer is theirs. */
-export const choiceName = ({ key, name }) => key === ownComputer ? 'You, on your own computer' : name;
 const oneIsYours = 'One version waits for you: you do it with your own agent and subscription, and Ploeg opens its pull request when you hand it in.';
 const yourTurn = 'The step that changes code waits for you: you do it with your own agent and subscription, and Ploeg opens the pull request when you hand it in.';
 
