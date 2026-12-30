@@ -50,6 +50,7 @@ New here? [Get started](get-started/index.md) has one path each for evaluating U
 | Encrypt node disks, traffic and volumes on a self-hosted cluster | [Protect data at rest and in transit](how-to/protect-data-at-rest-and-in-transit.md) |
 | Tell a client or an auditor how agents are kept in check, and show it on your own installation | [Answer a security review](how-to/answer-a-security-review.md) |
 | Try a Team on ten real Work Items, or compare prompts, models and harnesses | [Run a pilot batch](how-to/run-a-pilot-batch.md) |
+| Measure what talking or fitting brings when agents change the same files | [Measure agents that change the same files](how-to/measure-agents-on-the-same-files.md) |
 | Ask an AI client what waits for you, why, and what to do | [Ask Unfold and Ploeg from an AI client](how-to/ask-from-an-ai-client.md) |
 | Hand ClickUp tasks to agents, follow them and accept or send back the result | [Working with Unfold from ClickUp](../apps/unfold/docs/operations/working-from-clickup.md) |
 | Follow, ask about and steer Work Items from PhpStorm, Air, Zed or Neovim | [Use Unfold from PhpStorm and other ACP editors](how-to/use-unfold-from-an-acp-editor.md) |

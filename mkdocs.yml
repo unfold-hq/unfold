@@ -56,6 +56,7 @@ nav:
       - Connect ClickUp: how-to/connect-clickup.md
       - Connect GitLab (mostly planned): how-to/connect-gitlab.md
       - Run a pilot batch: how-to/run-a-pilot-batch.md
+      - Measure agents that change the same files: how-to/measure-agents-on-the-same-files.md
       - Use Unfold in Orca: how-to/use-unfold-in-orca.md
       - Link your Claude Code sessions: how-to/link-claude-code-sessions.md
       - Send every Claude Code session in your organisation to Unfold: how-to/send-every-claude-code-session-to-unfold.md
