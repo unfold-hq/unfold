@@ -426,6 +426,14 @@ export function handleChromeFocusOut(event) {
   if (left && next && !left.contains(next)) left.open = false;
 }
 
+/** Lets a menu that opens past the side of the window open to the other side of its button, so that a narrow screen cuts nothing off. */
+export function keepMenuInWindow({ target }) {
+  if (!target.matches?.('details[data-menu][open]')) return;
+  const { left, right } = target.querySelector('.menu-items').getBoundingClientRect();
+  if (left < 0) target.dataset.align = 'start';
+  else if (right > document.documentElement.clientWidth) target.dataset.align = 'end';
+}
+
 /** Escape hides the tooltip of the hovered or focused rail item until the pointer or focus leaves it (WCAG 1.4.13). */
 export function dismissRailTip(event) {
   if (event.key !== 'Escape') return;

@@ -88,6 +88,11 @@ export async function run({ page, app, assert, screenshot }) {
     await page.locator('#work-proof').getByText('All passed').waitFor();
     assert.equal(await fits(), true, 'the Work Item page overflows horizontally at 390 px');
     await screenshot('ploeg-review-mobile');
+    const seldom = page.locator('#work-standing details.menu');
+    await seldom.locator('summary').click();
+    await page.waitForFunction(() => { const { left, right } = document.querySelector('#work-standing .menu-items').getBoundingClientRect(); return left >= 0 && right <= innerWidth; });
+    await page.keyboard.press('Escape');
+    assert.equal(await seldom.getAttribute('open'), null, 'Escape does not close the menu');
     assert.equal(await page.locator('.app-topbar .app-back').textContent(), 'Ready for review', 'the phone back link names the list it returns to');
     await page.locator('.app-topbar .app-back').click();
     await opener('105').waitFor();
