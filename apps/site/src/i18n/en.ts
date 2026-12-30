@@ -811,14 +811,14 @@ export const en = {
     title: 'Privacy statement',
     version: 'Version of 30 December 2026',
     intro:
-      'We keep your email address and what you told us about your work, use them only to write to you about Unfold, and delete them when you say so. This site sets no cookies and has no analytics or trackers.',
+      'We keep your email address and what you told us about your work, use them only to write to you about Unfold, and delete them when you say so. We count how often a page is opened, not by whom. This site sets no cookies and does not follow you.',
     sections: [
       {
         title: 'Who is responsible',
         text: 'WebGrip, the business of Ryan Grippeling in Enschede, the Netherlands, is the controller. Chamber of Commerce (KvK) number 75281120. Contact: privacy@unfoldhq.dev.',
       },
       {
-        title: 'What we store',
+        title: 'What we store when you sign up',
         items: [
           'Your email address',
           'What you told us about your work: what you tapped on the home page, or your answer to the question after you signed up',
@@ -833,16 +833,25 @@ export const en = {
         text: 'To write to you about Unfold: what is new, when there is something for you to try, and whether you want to help shape it. We use your address for nothing else, and we do not sell or share it.',
       },
       {
+        title: 'What we count',
+        items: [
+          'How often a page is opened',
+          'The well-known site somebody came from, such as LinkedIn or Google. We call every other one “another site”',
+          'How often somebody gave work away on the home page, started the film or opened the demo',
+        ],
+        text: 'These are separate totals per day, to see whether the site does its job. We store nothing we could recognise you by and do not connect the pages you open. If your browser asks not to be tracked, with Global Privacy Control or Do Not Track, we do not count you.',
+      },
+      {
         title: 'Legal basis',
-        text: 'Your consent, which you give by sending the form (Article 6(1)(a) of the GDPR). You can withdraw it at any time. Withdrawing does not make earlier use unlawful.',
+        text: 'Your consent, which you give by sending the form (Article 6(1)(a) of the GDPR). You can withdraw it at any time. Withdrawing does not make earlier use unlawful. For counting it is our legitimate interest in knowing whether the site works (Article 6(1)(f) of the GDPR).',
       },
       {
         title: 'How long we keep it',
-        text: 'Until you withdraw, and at most 24 months after you last signed up. A job runs every day and deletes older sign-ups.',
+        text: 'Until you withdraw, and at most 24 months after you last signed up. We keep the totals per day for at most 24 months too. A job runs every day and deletes what is older.',
       },
       {
         title: 'Who processes it for us',
-        text: 'This site and its form run on Cloudflare, which acts as our processor. Your sign-up is stored in a Cloudflare D1 database restricted to the EU jurisdiction. The code that receives the form can run in any Cloudflare data centre, and like any website Cloudflare sees your IP address to deliver the page; the form does not save it, and request logging is switched off for the form.',
+        text: 'This site and its form run on Cloudflare, which acts as our processor. Your sign-up and the totals are stored in a Cloudflare D1 database restricted to the EU jurisdiction. The code that receives them can run in any Cloudflare data centre, and like any website Cloudflare sees your IP address to deliver the page. We do not save it, and request logging is switched off for that code.',
       },
       {
         title: 'Your rights',
@@ -854,7 +863,7 @@ export const en = {
       },
       {
         title: 'On your device',
-        text: 'If you switch between the light and dark theme, your browser remembers that choice in its local storage. It stays on your device and is never sent to us.',
+        text: 'If you switch between the light and dark theme, your browser remembers that choice in its local storage. The demo remembers your settings there too. This stays on your device and is never sent to us.',
       },
     ],
   },

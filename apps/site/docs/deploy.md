@@ -106,6 +106,19 @@ mise exec -- corepack pnpm exec wrangler d1 execute unfold-site-signups --remote
 
 The cron trigger in `wrangler.toml` deletes rows not confirmed for 24 months every night at 03:17 UTC. Locally, `pnpm exec wrangler dev` runs the Worker against a local D1 with the same binding.
 
+## Reading the totals
+
+The [counter](architecture.md#the-counter) writes to the same database, in the table `counts`, which the Worker creates on the first visit. From `apps/site`:
+
+```sh
+mise exec -- corepack pnpm exec wrangler d1 execute unfold-site-signups --remote \
+  --command "select day, kind, name, total from counts where day >= date('now', '-7 days') order by day desc, kind, total desc"
+```
+
+The number of arrivals on a day is the sum of its `from` rows. The totals hold no personal data, so they can be shared.
+
+Cloudflare can add its own analytics script to every page of a zone. The Content Security Policy blocks it, so on this site it measures nothing and leaves an error in the console of each visitor. Keep it switched off for the site's hostname under Analytics & Logs › Web Analytics.
+
 ## Changing a domain
 
 1. Change the address in the deploy job (`build-command` and `apex-url`) and its expectation in `scripts/workflow-policy.test.cjs`.

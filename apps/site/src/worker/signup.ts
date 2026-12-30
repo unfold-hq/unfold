@@ -1,6 +1,7 @@
 import { PRIVACY_VERSION, SIGNUP_RETENTION_MONTHS } from '../config/site.ts';
 import { isLocale, type Locale } from '../i18n/config.ts';
 import { routePath } from '../i18n/routes.ts';
+import { ensureTable, monthsBefore, type D1Like } from './database.ts';
 
 /** The most characters kept of what somebody would give an agent first. */
 export const INTEREST_LIMIT = 500;
@@ -9,16 +10,6 @@ export const INTEREST_LIMIT = 500;
 export const HONEYPOT_FIELD = 'homepage';
 
 export const MAX_BODY_BYTES = 8 * 1024;
-
-/** The subset of Cloudflare's D1 binding the sign-up handler uses. */
-export interface D1Statement {
-  bind(...values: unknown[]): D1Statement;
-  run(): Promise<unknown>;
-}
-
-export interface D1Like {
-  prepare(sql: string): D1Statement;
-}
 
 export interface SignupEnv {
   SIGNUPS: D1Like;
@@ -76,28 +67,9 @@ export function parseSignup(
   };
 }
 
-let tableReady: Promise<unknown> | undefined;
-
-/** Creates the table once per isolate; a failed attempt is retried on the next request. */
-export function ensureTable(db: D1Like): Promise<unknown> {
-  tableReady ??= db
-    .prepare(CREATE_TABLE)
-    .run()
-    .catch((error: unknown) => {
-      tableReady = undefined;
-      throw error;
-    });
-  return tableReady;
-}
-
-/** Forgets that the table exists, so tests start from a fresh isolate. */
-export function resetTableCache(): void {
-  tableReady = undefined;
-}
-
 /** Stores a sign-up, replacing an earlier one with the same lowercase email. */
 export async function storeSignup(db: D1Like, signup: Signup, now: Date): Promise<void> {
-  await ensureTable(db);
+  await ensureTable(db, CREATE_TABLE);
   await db
     .prepare(UPSERT)
     .bind(signup.email, signup.interest, signup.locale, PRIVACY_VERSION, now.toISOString())
@@ -106,14 +78,12 @@ export async function storeSignup(db: D1Like, signup: Signup, now: Date): Promis
 
 /** The moment before which a sign-up has passed its retention period. */
 export function retentionCutoff(now: Date): Date {
-  const cutoff = new Date(now);
-  cutoff.setUTCMonth(cutoff.getUTCMonth() - SIGNUP_RETENTION_MONTHS);
-  return cutoff;
+  return monthsBefore(now, SIGNUP_RETENTION_MONTHS);
 }
 
 /** Deletes every sign-up that was last confirmed before the retention cutoff. */
 export async function deleteExpired(db: D1Like, now: Date): Promise<void> {
-  await ensureTable(db);
+  await ensureTable(db, CREATE_TABLE);
   await db.prepare(DELETE_EXPIRED).bind(retentionCutoff(now).toISOString()).run();
 }
 
