@@ -84,7 +84,12 @@ const { Content } = await render(article);
     border-radius: var(--radius-sm);
     background: var(--bg-band);
   }
+  .article-body :global(a > code) {
+    padding: 0;
+    background: none;
+  }
   .article-body :global(pre) {
+    tab-size: 2;
     padding: var(--space-4);
     border-left: 3px solid var(--accent-decor);
     background: var(--bg-raised);

@@ -19,7 +19,15 @@
         "http://localhost:4173/articles/cosign-resource-temporarily-unavailable",
         "http://localhost:4173/nl/articles/cosign-resource-temporarily-unavailable",
         "http://localhost:4173/articles/how-often-parallel-pull-requests-conflict",
-        "http://localhost:4173/nl/articles/how-often-parallel-pull-requests-conflict"
+        "http://localhost:4173/nl/articles/how-often-parallel-pull-requests-conflict",
+        "http://localhost:4173/articles/two-agents-change-the-same-file",
+        "http://localhost:4173/nl/articles/two-agents-change-the-same-file",
+        "http://localhost:4173/articles/every-alarm-about-our-agents-was-false",
+        "http://localhost:4173/nl/articles/every-alarm-about-our-agents-was-false",
+        "http://localhost:4173/articles/your-agent-can-read-your-git-token",
+        "http://localhost:4173/nl/articles/your-agent-can-read-your-git-token",
+        "http://localhost:4173/articles/what-if-nobody-reads-the-diff",
+        "http://localhost:4173/nl/articles/what-if-nobody-reads-the-diff"
       ],
       "numberOfRuns": 3,
       "settings": {
