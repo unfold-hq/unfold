@@ -33,6 +33,7 @@
 @import url('styles/clear-page.css') layer(views);
 @import url('styles/agent-card.css') layer(views);
 @import url('styles/projects.css') layer(views);
+@import url('styles/project-talk.css') layer(views);
 @import url('styles/agents.css') layer(views);
 @import url('styles/refine.css') layer(views);
 @import url('styles/guides.css') layer(views);

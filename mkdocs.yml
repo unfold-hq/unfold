@@ -48,6 +48,7 @@ nav:
       - Run Cards (mostly proposed): concepts/run-cards.md
       - Billing AI work to Clients (mostly proposed): concepts/billing-ai-work.md
   - How-to:
+      - Work with a project: how-to/work-with-a-project.md
       - Assign work to an agent: how-to/assign-work-to-an-agent.md
       - Review an agent pull request: how-to/review-an-agent-pr.md
       - Follow the work you handed off: how-to/follow-handed-off-work.md

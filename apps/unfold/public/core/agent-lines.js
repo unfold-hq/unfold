@@ -69,7 +69,7 @@ const readRow = (line, { steps, agents }) => `<li class="team-line"><p><strong>$
 
 function reachNote(lists, { project, demo }) {
   if (demo || !lists || lists.some(list => !project || list.project === project.id)) return '';
-  return `<p class="meta">Only tickets of a List carry labels, and ${project ? `<a href="#projects/${escape(project.id)}">${escape(project.name)}</a> has no List yet` : 'no <a href="#projects">project</a> has a List yet'}.</p>`;
+  return `<p class="meta">Only tickets of a List carry labels, and ${project ? `<a href="#projects/${escape(project.id)}/settings">${escape(project.name)}</a> has no List yet` : 'no <a href="#projects">project</a> has a List yet'}.</p>`;
 }
 
 /**

@@ -137,7 +137,7 @@ async function add(rest, body, done) {
     const { problem } = await api(address(project.id, rest), { method: 'POST', body: JSON.stringify(body) });
     if (mine !== view.page) return;
     notify(problem ? problem.message : done, Boolean(problem));
-    location.hash = `projects/${project.id}`;
+    location.hash = `projects/${project.id}/settings`;
   } catch (error) {
     if (mine !== view.page) return;
     Object.assign(view, { busy: '', problem: error.status === 401 ? '' : error.message });

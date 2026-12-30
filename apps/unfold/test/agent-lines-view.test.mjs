@@ -53,7 +53,7 @@ test('a project shows which lines of every project hold there, and that a ticket
   assert.match(section({ at: at(lines, { project: shop }) }), /After these come the lines of <a href="#agents\/team">every project<\/a>: payments\./);
   assert.match(section({ at: at([everywhere(payments, text)], { project: shop }) }), /Here hold the lines of <a href="#agents\/team">every project<\/a>: payments and Text\./);
   const elsewhere = [{ project: 'cp-000000000009' }];
-  assert.match(section({ at: at([], { project: shop }), lists: elsewhere }), /<a href="#projects\/cp-000000000001">Shop<\/a> has no List yet/);
+  assert.match(section({ at: at([], { project: shop }), lists: elsewhere }), /<a href="#projects\/cp-000000000001\/settings">Shop<\/a> has no List yet/);
   assert.match(section({ lists: [] }), /no <a href="#projects">project<\/a> has a List yet/);
   for (const html of [section({ lists: elsewhere }), section({ lists: null }), section({ lists: [], demo: true })]) assert.doesNotMatch(html, /List yet/);
 });

@@ -1,12 +1,14 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { actionContext } from './action-records.ts';
-import type { ClientProject, ClientProjects, ProjectFile, ProjectSettings } from './integration-store.ts';
+import type { ClientProject, ClientProjects, ProjectFile, ProjectNote, ProjectSettings } from './integration-store.ts';
 import type { WorkAudience } from './notify/service.ts';
 import { buildersOf } from './start-agents.ts';
 import type { ShownPermission, StandingPermission } from './start-permissions.ts';
+import { waitingQuestion } from '../public/core/blackboard.js';
+import { detailReason } from '../public/core/reasons.js';
 import { displayState } from '../public/core/states.js';
 import { waitsOnReader } from './ploeg-own-work.ts';
-import { PloegError, contextInput, type PloegClient, type PloegConnectionRepository } from './ploeg.ts';
+import { PloegError, contextInput, type PloegClient, type PloegConnectionRepository, type PloegDetail } from './ploeg.ts';
 import { deliveryText, readDelivery, type Delivery } from './project-delivery.ts';
 import { projectUpdate, updateDays, updateReads, type ProjectUpdate } from './project-update.ts';
 import { TaskError } from './task-providers/shared.ts';
@@ -23,16 +25,19 @@ const versionLimit = 5;
 export const agentPattern = /^[a-z0-9][a-z0-9._-]{0,63}(?:\/[a-z0-9][a-z0-9._-]{0,63})?$/;
 /** The most files a Client Project holds, the largest one, and how much they may be together, in bytes. */
 export const projectFileLimits = { files: 10, bytes: 5 * 1024 * 1024, total: 20 * 1024 * 1024 } as const;
+/** The most notes a Client Project keeps, and how long one may be. */
+export const projectNoteLimits = { notes: 50, characters: 500 } as const;
 const workShown = 12;
+const waitsForLimit = 600;
 const waitingStates: ReadonlySet<string> = new Set(['needs_human', 'awaiting_review', 'stale']);
 const targetPattern = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 
 /** A Client Project as people see it: every setting present, with its files. */
-export type PublicProject = { id: string; tenant: string; client?: string; slug: string; name: string; isDefault: boolean; goal: string; brief: string; targets: string[]; team: string; agent: string; versions: string[]; budgetUsd: number | null; delivery: Delivery | null; files: ProjectFile[]; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string };
+export type PublicProject = { id: string; tenant: string; client?: string; slug: string; name: string; isDefault: boolean; goal: string; brief: string; targets: string[]; team: string; agent: string; versions: string[]; budgetUsd: number | null; delivery: Delivery | null; files: ProjectFile[]; notes: ProjectNote[]; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string };
 /** The Client Projects of one Tenant. `visible` says whether the Tenant has a Client; `mayEdit` whether the person may add and change projects there. */
 export type TenantProjects = { tenant: string; visible: boolean; mayEdit: boolean; projects: PublicProject[] };
-/** A Work Item of a project, as the person's Teams let them see it: started there by `startedBy`, or from a task in `list`. `agent` is the key of the agent somebody chose for it, or empty; `versionOf` names the first version of its task when it is another one. */
-export type StartedWork = { agent: string; versionOf: string; id: string; title: string; state: string; team: string; repository: string; pullRequestUrl: string; startedAt: string; startedBy: string; list: string };
+/** A Work Item of a project, as the person's Teams let them see it: started there by `startedBy`, or from a task in `list`. `waitsFor` is the question an agent asked or the reason it stopped, while it needs a person, and empty otherwise. `agent` is the key of the agent somebody chose for it, or empty; `versionOf` names the first version of its task when it is another one. */
+export type StartedWork = { agent: string; versionOf: string; id: string; title: string; state: string; waitsFor: string; team: string; repository: string; pullRequestUrl: string; startedAt: string; startedBy: string; list: string };
 /** One project with what its page shows. `gives` is the text its work starts with, word for word; `work` holds the newest started Work Items the person may see out of `started`; `permissions` holds what people let the AI clients they connected start here without asking, or null where Unfold serves none over HTTPS; `audience` says who hears that its work waits, or null for a person who may not edit it, before any work and where Unfold tells nobody anything. */
 export type ProjectDetail = { project: PublicProject; mayEdit: boolean; gives: string; work: StartedWork[]; waitingShown: boolean; started: number; workError: string; permissions: ShownPermission[] | null; audience: WorkAudience | null };
 /** A project a person can start work from. `targets` are the ready repositories it leaves them; `revision` changes with anything an agent would get, and an AI client reads in `permission` what its person allows it to start here without asking. */
@@ -120,32 +125,39 @@ function settings(input: Record<string, unknown>): Partial<ProjectSettings> {
 }
 
 /**
- * The text a project adds after what a person wrote, or '' when it has no goal, no brief and no delivery. It names its source and
+ * The text a project adds after what a person wrote, or '' when it has no goal, no brief, no notes and no delivery. It names its source and
  * says that the task wins, so an agent can tell the standing brief from the work it was asked for.
  */
-export function projectText(project: Pick<ClientProject, 'name' | 'goal' | 'brief'> & { delivery?: Delivery | null }): string {
-  if (!project.goal && !project.brief && !project.delivery) return '';
-  return [`## Project: ${project.name}`, project.goal ? `Goal: ${project.goal}` : '', project.brief ?? '', project.delivery ? deliveryText(project.delivery) : '', 'This section comes from the project in Unfold and goes with all work started there. Where it and the task above disagree, follow the task.'].filter(Boolean).join('\n\n');
+export function projectText(project: Pick<ClientProject, 'name' | 'goal' | 'brief' | 'notes'> & { delivery?: Delivery | null }): string {
+  if (!project.goal && !project.brief && !project.notes?.length && !project.delivery) return '';
+  return [`## Project: ${project.name}`, project.goal ? `Goal: ${project.goal}` : '', project.brief ?? '', project.notes?.length ? `What people decided on the way:\n\n${project.notes.map(note => `- ${note.text}`).join('\n')}` : '', project.delivery ? deliveryText(project.delivery) : '', 'This section comes from the project in Unfold and goes with all work started there. Where it and the task above disagree, follow the task.'].filter(Boolean).join('\n\n');
 }
 
 function presented(project: ClientProject, files: ProjectFile[]): PublicProject {
   return {
     id: project.id, tenant: project.tenant, ...(project.client ? { client: project.client } : {}), slug: project.slug, name: project.name, isDefault: project.isDefault,
-    goal: project.goal ?? '', brief: project.brief ?? '', targets: project.targets ?? [], team: project.team ?? '', agent: project.agent ?? '', versions: buildersOf(project).slice(1), budgetUsd: project.budgetUsd ?? null, delivery: project.delivery ?? null, files,
+    goal: project.goal ?? '', brief: project.brief ?? '', targets: project.targets ?? [], team: project.team ?? '', agent: project.agent ?? '', versions: buildersOf(project).slice(1), budgetUsd: project.budgetUsd ?? null, delivery: project.delivery ?? null, files, notes: project.notes ?? [],
     createdAt: project.createdAt, createdBy: project.createdBy, updatedAt: project.updatedAt ?? project.createdAt, updatedBy: project.updatedBy ?? project.createdBy,
   };
 }
 
-/** Who started work, as its project shows it: the person, and the AI client they started it through. */
+function whyWaiting(detail: PloegDetail): string {
+  if (!['needs_human', 'stale'].includes(displayState(detail.item))) return '';
+  const reason = detailReason(detail);
+  return String(waitingQuestion(detail, reason)?.text ?? reason?.sentence ?? '').slice(0, waitsForLimit);
+}
+
+/** Who started work, as its project shows it: the person, and the AI client they started it through unless that is Unfold's own chat. */
 function starter(user: User): string {
   const { scope, via = '' } = actionContext.getStore() ?? {};
   if (scope !== 'mcp') return user.name;
   const client = via.replace(/^mcp:/, '').replace(/ v?\d[\w.+-]*$/, '');
+  if (client === 'unfold-chat') return user.name;
   return `${user.name}, through ${client && client !== 'unnamed client' ? client : 'an AI client'}`;
 }
 
-const revisionOf = (project: PublicProject) => createHash('sha256').update(JSON.stringify([project.name, project.goal, project.brief, project.targets, project.team, project.agent, project.budgetUsd, project.files.map(file => [file.name, file.sha256]), ...(project.delivery ? [project.delivery] : []), ...(project.versions.length ? [{ versions: project.versions }] : [])])).digest('hex').slice(0, 16);
-const givesNothing = (project: PublicProject) => !project.goal && !project.brief && !project.targets.length && !project.team && !project.agent && !project.versions.length && project.budgetUsd === null && !project.delivery && !project.files.length;
+const revisionOf = (project: PublicProject) => createHash('sha256').update(JSON.stringify([project.name, project.goal, project.brief, project.targets, project.team, project.agent, project.budgetUsd, project.files.map(file => [file.name, file.sha256]), ...(project.delivery ? [project.delivery] : []), ...(project.versions.length ? [{ versions: project.versions }] : []), ...(project.notes.length ? [{ notes: project.notes.map(note => note.text) }] : [])])).digest('hex').slice(0, 16);
+const givesNothing = (project: PublicProject) => !project.goal && !project.brief && !project.targets.length && !project.team && !project.agent && !project.versions.length && project.budgetUsd === null && !project.delivery && !project.files.length && !project.notes.length;
 
 /**
  * Client Projects as the place work starts from: what people write once, a goal, a brief, files, repositories, a default
@@ -162,7 +174,8 @@ export class ProjectDesk {
   private readonly arrivals: (user: User, project: ClientProject) => Promise<void>;
   private readonly permissions: (user: User, projectId: string) => ShownPermission[] | null;
   private readonly audience: ProjectAudience;
-  constructor({ projects, reach, tenants, ploeg, release, arrivals = async () => {}, permissions = () => null, audience = async () => undefined, now = () => new Date().toISOString() }: { projects: ClientProjects; reach: ProjectReach; tenants: Pick<TenantScope, 'workItemOwner'>; ploeg: ProjectPloeg; release: (user: User, project: ClientProject) => void; arrivals?: (user: User, project: ClientProject) => Promise<void>; permissions?: (user: User, projectId: string) => ShownPermission[] | null; audience?: ProjectAudience; now?: () => string }) {
+  private readonly read: (user: User, detail: ProjectDetail) => void;
+  constructor({ projects, reach, tenants, ploeg, release, arrivals = async () => {}, permissions = () => null, audience = async () => undefined, read = () => {}, now = () => new Date().toISOString() }: { projects: ClientProjects; reach: ProjectReach; tenants: Pick<TenantScope, 'workItemOwner'>; ploeg: ProjectPloeg; release: (user: User, project: ClientProject) => void; arrivals?: (user: User, project: ClientProject) => Promise<void>; permissions?: (user: User, projectId: string) => ShownPermission[] | null; audience?: ProjectAudience; read?: (user: User, detail: ProjectDetail) => void; now?: () => string }) {
     this.projects = projects;
     this.reach = reach;
     this.tenants = tenants;
@@ -172,6 +185,7 @@ export class ProjectDesk {
     this.arrivals = arrivals;
     this.permissions = permissions;
     this.audience = audience;
+    this.read = read;
   }
 
   /** Whether the person may add and change what belongs to a Tenant. */
@@ -186,6 +200,13 @@ export class ProjectDesk {
     if (!this.mayEdit(user, tenant)) throw new TaskError(403, 'forbidden', 'Viewers cannot change projects.');
     const scope = actionContext.getStore()?.scope;
     if (scope && scope !== 'browser') throw new TaskError(403, 'browser_only', 'Change projects from Unfold in your browser: agents follow what they say.');
+  }
+
+  private annotated(user: User, id: string): ClientProject {
+    const project = this.found(user, id);
+    if (!this.mayEdit(user, project.tenant)) throw new TaskError(403, 'forbidden', 'Viewers cannot change projects.');
+    if (actionContext.getStore()?.scope === 'mcp') throw new TaskError(403, 'person_only', 'Only a person writes down what every agent has to know.');
+    return project;
   }
 
   private editable(user: User, id: string): ClientProject {
@@ -240,13 +261,16 @@ export class ProjectDesk {
     const waiting = await this.waitingForAPerson(user);
     const { items, total } = this.projects.work(id, workShown, waiting.ids);
     const read = await Promise.allSettled(items.map(async entry => {
-      const { item, versions = [] } = await this.ploeg.detail(user, entry.workItemId);
+      const found = await this.ploeg.detail(user, entry.workItemId);
+      const { item, versions = [] } = found;
       for (const version of versions) if (version.trial) this.projects.recordWork(id, version.workItemId, { by: entry.startedBy, list: entry.list, at: entry.startedAt });
-      return { id: item.id, title: item.title, state: displayState(item) === 'own_work' ? 'own_work' : item.state, team: item.team, repository: item.target ? `${item.target.owner}/${item.target.repo}` : '', pullRequestUrl: item.pullRequest?.url ?? '', agent: item.harness ?? '', versionOf: item.versionOf ?? '', startedAt: entry.startedAt, startedBy: entry.startedBy, list: entry.list };
+      return { id: item.id, title: item.title, state: displayState(item) === 'own_work' ? 'own_work' : item.state, waitsFor: whyWaiting(found), team: item.team, repository: item.target ? `${item.target.owner}/${item.target.repo}` : '', pullRequestUrl: item.pullRequest?.url ?? '', agent: item.harness ?? '', versionOf: item.versionOf ?? '', startedAt: entry.startedAt, startedBy: entry.startedBy, list: entry.list };
     }));
     const unread = read.some(entry => entry.status === 'rejected' && !(entry.reason instanceof PloegError && entry.reason.status === 404));
     const work = read.flatMap(entry => entry.status === 'fulfilled' ? [entry.value] : []);
-    return { project: this.present(project), mayEdit: this.mayEdit(user, project.tenant), gives: projectText(project), work: [...work.filter(entry => waitingStates.has(entry.state)), ...work.filter(entry => !waitingStates.has(entry.state))], waitingShown: waiting.complete, started: total, workError: unread ? 'Ploeg could not be read, so some work may be missing here.' : '', permissions: this.permissions(user, id), audience: await this.hears(user, project, work) };
+    const detail = { project: this.present(project), mayEdit: this.mayEdit(user, project.tenant), gives: projectText(project), work: [...work.filter(entry => waitingStates.has(entry.state)), ...work.filter(entry => !waitingStates.has(entry.state))], waitingShown: waiting.complete, started: total, workError: unread ? 'Ploeg could not be read, so some work may be missing here.' : '', permissions: this.permissions(user, id), audience: await this.hears(user, project, work) };
+    this.read(user, detail);
+    return detail;
   }
 
   /** Who hears that work of `project` waits: of its own Team and of every Team whose work waits now, or of the Teams that did its work when it has none. */
@@ -297,6 +321,29 @@ export class ProjectDesk {
     const changed = this.touched({ ...project, ...settings(input), name }, user);
     this.projects.save(changed);
     return this.present(changed);
+  }
+
+  /** Writes down something a person decided, for all work started here from now on. The same words are kept once. */
+  remember(user: User, id: string, value: unknown): PublicProject {
+    const project = this.annotated(user, id);
+    const text = written(value, 'A note', projectNoteLimits.characters).replace(/\s+/g, ' ');
+    if (!text) return invalid('Write what every agent has to know.');
+    const notes = project.notes ?? [];
+    if (notes.some(note => note.text === text)) return this.present(project);
+    if (notes.length >= projectNoteLimits.notes) throw new TaskError(409, 'project_notes_full', `A project keeps at most ${projectNoteLimits.notes} notes. Remove one first, or put what belongs together in the brief.`);
+    const noted = { ...project, notes: [...notes, { id: `pn-${randomBytes(6).toString('hex')}`, text, by: user.name, at: this.now() }] };
+    this.projects.save(noted);
+    return this.present(noted);
+  }
+
+  /** Takes a note off a project. Work that already has it keeps it. */
+  forget(user: User, id: string, noteId: string): PublicProject {
+    const project = this.annotated(user, id);
+    const notes = (project.notes ?? []).filter(note => note.id !== noteId);
+    if (notes.length === (project.notes ?? []).length) throw new TaskError(404, 'project_note_not_found', 'This project has no such note.');
+    const left = { ...project, notes };
+    this.projects.save(left);
+    return this.present(left);
   }
 
   /** Removes a project that nothing else in Unfold belongs to. Work already started keeps running in Ploeg. */
@@ -372,6 +419,8 @@ const projectRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})$/;
 const updateRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})\/update$/;
 const filesRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})\/files$/;
 const fileRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})\/files\/(pf-[0-9a-f]{12})$/;
+const notesRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})\/notes$/;
+const noteRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})\/notes\/(pn-[0-9a-f]{12})$/;
 
 /** Whether a request is one of the Client Project routes. */
 export function isClientProjectRoute(path: string): boolean { return path === '/api/client-projects' || path.startsWith('/api/client-projects/'); }
@@ -393,6 +442,16 @@ export async function clientProjectRoute(desk: ProjectDesk, { method, path, quer
   if (files) {
     if (method === 'POST') return { status: 201, body: { project: await desk.addFile(user, files[1], query.get('name'), () => upload(projectFileLimits.bytes)) } };
     throw new TaskError(405, 'method', 'Add a project file with POST; the project lists its files.');
+  }
+  const notes = notesRoute.exec(path);
+  if (notes) {
+    if (method === 'POST') return { status: 201, body: { project: desk.remember(user, notes[1], (await body()).text) } };
+    throw new TaskError(405, 'method', 'Write a note for every agent with POST; the project lists its notes.');
+  }
+  const note = noteRoute.exec(path);
+  if (note) {
+    if (method === 'DELETE') return { status: 200, body: { project: desk.forget(user, note[1], note[2]) } };
+    throw new TaskError(405, 'method', 'Take a note off a project with DELETE.');
   }
   const update = updateRoute.exec(path);
   if (update) {

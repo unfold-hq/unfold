@@ -3682,11 +3682,12 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, title, state, team, repository, pullRequestUrl, agent, versionOf, startedAt, startedBy, list]
+                      required: [id, title, state, waitsFor, team, repository, pullRequestUrl, agent, versionOf, startedAt, startedBy, list]
                       properties:
                         id: { type: string }
                         title: { type: string }
                         state: { type: string }
+                        waitsFor: { type: string, description: 'The question an agent asked or why the work stopped, while it needs a person; else empty.' }
                         team: { type: string }
                         repository: { type: string, description: 'The repository it changes, as `owner/name`; empty when Ploeg names none.' }
                         pullRequestUrl: { type: string, description: 'Empty while there is no pull request.' }
@@ -4054,6 +4055,152 @@ paths:
           content:
             application/json:
               schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/client-projects/{clientProjectId}/conversation:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+    get:
+      tags: [Tasks]
+      operationId: readProjectConversation
+      summary: 'Read your conversation in a project'
+      description: 'What the caller and Unfold said in this project, with what waits for a button. Nobody else reads it. What became of the work the caller started here is added when the project is read.'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: 'The conversation'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectConversation' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Tasks]
+      operationId: talkInProject
+      summary: 'Say something in a project'
+      description: 'Takes the message and answers it in the background; read the conversation until `answering` is false. The chat allowance of the project''s Team pays for the answer, or of a Team of the caller when they are not in that one. A change becomes an offer that waits for the caller. Without a model the message itself is offered as one piece of work, word for word. 409 `conversation_answering` while the last message is being answered. Not through an AI client (403 `person_only`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [text], properties: { text: { type: string, minLength: 1, maxLength: 4000 } } }
+      responses:
+        '202':
+          description: 'The conversation with the message'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectConversation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/client-projects/{clientProjectId}/conversation/stop:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+    post:
+      tags: [Tasks]
+      operationId: stopProjectAnswer
+      summary: 'Stop the answer that is being written'
+      description: 'What was offered already stays. Stopping when nothing is being written changes nothing.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: 'The conversation'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectConversation' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/client-projects/{clientProjectId}/conversation/offers/{projectOfferId}:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+      - { name: projectOfferId, in: path, required: true, example: of-0123456789ab, schema: { type: string, pattern: '^of-[0-9a-f]{12}$' } }
+    post:
+      tags: [Tasks]
+      operationId: decideProjectOffer
+      summary: 'Say yes or no to an offer'
+      description: 'Yes carries it out as the caller, once. When it would do something else than the caller read, the offer stays open with the new text. Whatever Ploeg refuses stands on the offer. 409 `offer_settled` when it was dealt with already. Not through an AI client (403 `person_only`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: ['yes'], properties: { 'yes': { type: boolean } } }
+      responses:
+        '200':
+          description: 'The conversation'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectConversation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/client-projects/{clientProjectId}/notes:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+    post:
+      tags: [Tasks]
+      operationId: addClientProjectNote
+      summary: 'Write down something every agent has to know'
+      description: 'All work started from the project from now on gets it. The same words are kept once. At most 50 notes (409 `project_notes_full`). Not through an AI client (403 `person_only`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [text], properties: { text: { type: string, minLength: 1, maxLength: 500 } } }
+      responses:
+        '201':
+          description: '`{project}` with the note'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientProjectAnswer' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/client-projects/{clientProjectId}/notes/{projectNoteId}:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+      - { name: projectNoteId, in: path, required: true, example: pn-0123456789ab, schema: { type: string, pattern: '^pn-[0-9a-f]{12}$' } }
+    delete:
+      tags: [Tasks]
+      operationId: removeClientProjectNote
+      summary: 'Take a note off a Client Project'
+      description: 'Work that already has it keeps it. Not through an AI client (403 `person_only`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: '`{project}` with the notes that are left'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientProjectAnswer' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -13622,7 +13769,7 @@ components:
     ClientProject:
       type: object
       description: 'A grouping inside one Client, or inside the Tenant''s own work when it has no Client (system ADR-0048), with what the work started from it gets.'
-      required: [id, tenant, slug, name, isDefault, goal, brief, targets, team, agent, versions, budgetUsd, delivery, files, createdAt, createdBy, updatedAt, updatedBy]
+      required: [id, tenant, slug, name, isDefault, goal, brief, targets, team, agent, versions, budgetUsd, delivery, files, notes, createdAt, createdBy, updatedAt, updatedBy]
       properties:
         id: { type: string }
         tenant: { type: string }
@@ -13654,10 +13801,74 @@ components:
               sha256: { type: string }
               addedAt: { type: string, format: date-time }
               addedBy: { type: string }
+        notes:
+          type: array
+          description: 'What people decided on the way. Every Work Item started from the project gets them.'
+          items:
+            type: object
+            required: [id, text, by, at]
+            properties:
+              id: { type: string }
+              text: { type: string }
+              by: { type: string, description: 'Who wrote it down.' }
+              at: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
         createdBy: { type: string }
         updatedAt: { type: string, format: date-time }
         updatedBy: { type: string }
+    ProjectConversation:
+      type: object
+      description: 'What a person and Unfold said in one project (application ADR-0107). Only that person reads it.'
+      required: [turns, older, answering, mayTalk, demo]
+      properties:
+        turns: { type: array, description: 'The newest 60, oldest first.', items: { $ref: '#/components/schemas/ProjectConversationTurn' } }
+        older: { type: boolean, description: 'Whether there are turns before these.' }
+        answering: { type: boolean, description: 'Whether the last message is being answered. Read again until it is not.' }
+        mayTalk: { type: boolean, description: 'False for a viewer, who starts no work.' }
+        demo: { type: boolean, description: 'Whether this is the demo, where no model reads along.' }
+    ProjectConversationTurn:
+      type: object
+      required: [id, at, text, state, doing, parts]
+      properties:
+        id: { type: string }
+        at: { type: string, format: date-time }
+        text: { type: string, description: 'What the person said; empty when the turn is news about work.' }
+        state: { type: string, enum: [active, complete, cancelled, error] }
+        doing: { type: string, description: 'What Unfold looks up right now, or empty.' }
+        parts: { type: array, description: 'What came of it, in order.', items: { oneOf: [{ $ref: '#/components/schemas/ProjectConversationWords' }, { $ref: '#/components/schemas/ProjectConversationOffer' }, { $ref: '#/components/schemas/ProjectConversationNews' }] } }
+    ProjectConversationWords:
+      type: object
+      description: 'What Unfold said, or why it could not answer.'
+      required: [kind, text]
+      properties:
+        kind: { type: string, enum: [said, problem] }
+        text: { type: string }
+        code: { type: string, description: 'Of a problem: what kind it is.' }
+    ProjectConversationOffer:
+      type: object
+      description: 'One change Unfold put ready. Nothing changes before the person says yes.'
+      required: [kind, id, label, title, brief, facts, text, state, said, workItemId]
+      properties:
+        kind: { type: string, enum: [offer] }
+        id: { type: string }
+        label: { type: string, description: 'What the button says.' }
+        title: { type: string, description: 'The title of the work it starts; else empty.' }
+        brief: { type: string, description: 'What the agents read; empty unless it starts work.' }
+        facts: { type: string, description: 'Where the work happens and the most it may cost, or empty.' }
+        text: { type: string, description: 'All that the person agrees to.' }
+        state: { type: string, enum: [open, doing, done, left, failed] }
+        said: { type: string, description: 'What came of it.' }
+        workItemId: { type: string, description: 'The Work Item it started or changed, or empty.' }
+    ProjectConversationNews:
+      type: object
+      description: 'What became of work the person started in the project.'
+      required: [kind, workItemId, title, state, waitsFor]
+      properties:
+        kind: { type: string, enum: [news] }
+        workItemId: { type: string }
+        title: { type: string }
+        state: { type: string }
+        waitsFor: { type: string }
     ClientProjectInput:
       type: object
       properties:

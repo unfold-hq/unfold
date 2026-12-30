@@ -22,6 +22,6 @@ export function preparedStartsCard(starts, { now = Date.now() } = {}) {
 
 /** The note on top of the Start work sheet that says who wrote it, and what to do when the person does not want it. */
 export function preparedStartNote(start) {
-  const standing = start.project ? ` To let AI clients start work in ${escape(start.project.name)} without this step, choose <a href="#projects/${escape(start.project.id)}">Start without asking</a> on the project.` : '';
+  const standing = start.project ? ` To let AI clients start work in ${escape(start.project.name)} without this step, choose <a href="#projects/${escape(start.project.id)}/settings">Start without asking</a> on the project.` : '';
   return callout({ tone: 'accent', title: `${askedBy(start)} prepared this`, body: `<p>Nothing has started and nothing is spent. Read it, change what you want, then press Start work.${standing}</p>`, actions: button({ label: 'Put it away', size: 'sm', action: 'start-work-put-away' }) });
 }

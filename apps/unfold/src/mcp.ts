@@ -781,7 +781,7 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
     const result = { workItemId: start.workItemId || null, team: team.id, ...(agent ? { agent: agent.name } : {}), ...(versions.length ? { versions: versions.map(({ name }) => ({ agent: name })) } : {}), repository: target.repository, project: project ? { id: project.id, name: project.name } : null };
     if (start.workItemId) return { summary: `"${title}" was already started today from the same words: Work Item ${start.workItemId}.`, done: true, demo, link: link(start.workItemId), result };
     const page = `${base}/#start/${start.id}`;
-    const next = project ? ` To let AI clients start work in ${project.name} without this step, choose Start without asking on ${base}/#projects/${project.id}` : '';
+    const next = project ? ` To let AI clients start work in ${project.name} without this step, choose Start without asking on ${base}/#projects/${project.id}/settings` : '';
     return { summary: `${demoSays(demo)}Nothing started yet. "${title}" is ready in Unfold and waits for the person: ${page} Give them this link. They see what starts and what it may cost, and press Start work; unfold_my_work then shows it.${next}`, done: false, demo, link: page, result: { ...result, waitsFor: 'the person', preparedStartId: start.id } };
   }
 

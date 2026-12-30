@@ -77,6 +77,7 @@ import { RunCourseService } from './run-health/course.ts';
 import { readCourseAlertSummary } from './run-health/alert-summary.ts';
 import { CourseAlerts } from './run-health/alerts.ts';
 import { Answerer } from './coordination/answerer.ts';
+import { ProjectConversations, projectConversationRoute } from './conversation/desk.ts';
 import { CoordinationDesk, coordinationRoute, mayRead } from './coordination/desk.ts';
 import { approvedSources } from './coordination/approved.ts';
 import { Coordinator, coordinatorLimits } from './coordination/service.ts';
@@ -426,7 +427,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const linked = new LinkedSessions(store.db, config, ploeg, { resolveTasks: references.resolve, usage: linkedUsage });
   const linkedHandoff = new LinkedHandoff(linked, ploeg, store, config, { registered: targets });
   const listWork = new ListWork({ ploeg, projects: trackerConnections.projects, lists: project => trackerConnections.sources().filter(source => source.clientProject === project && source.executionOwner === 'ploeg').map(source => ({ provider: trackerConnections.connection(source.connection)?.provider ?? '', list: source.project, name: source.name })) });
-  const projectDesk = new ProjectDesk({ projects: trackerConnections.projects, reach: { enforced: config.tenancy?.enforce === true, reachedTenants: user => trackerConnections.reachedTenants(user) }, tenants, ploeg, release: (user, project) => { trackerConnections.repositories.revoke(user, project); placementStore.forgetProject(project.id); trialStore.forgetProject(project.id); }, arrivals: (user, project) => listWork.record(user, project), permissions: (user, project) => config.mcp && config.auth.oidc ? startPermissionDesk.shown(user, project) : null, audience: (user, tenant, teams) => notifications.workAudience(user, teams.map(team => person => ploeg.allows(person, team) && trackerConnections.reachedTenants(person).includes(tenant))) });
+  const projectDesk = new ProjectDesk({ projects: trackerConnections.projects, reach: { enforced: config.tenancy?.enforce === true, reachedTenants: user => trackerConnections.reachedTenants(user) }, tenants, ploeg, release: (user, project) => { trackerConnections.repositories.revoke(user, project); placementStore.forgetProject(project.id); trialStore.forgetProject(project.id); chatStore.forgetProject(project.id); }, arrivals: (user, project) => listWork.record(user, project), read: (user, detail) => conversations.heard(user, detail), permissions: (user, project) => config.mcp && config.auth.oidc ? startPermissionDesk.shown(user, project) : null, audience: (user, tenant, teams) => notifications.workAudience(user, teams.map(team => person => ploeg.allows(person, team) && trackerConnections.reachedTenants(person).includes(tenant))) });
   const refinementStore = new RefinementStore(store.db);
   const refinements = new RefinementDesk({
     store: refinementStore, secrets: knownSecrets(config), readers: (config.refiner ? [config.refiner, ...config.refiner.others ?? []] : []).map(settings => ({ name: settings.name ?? settings.model, goesTo: settings.goesTo ?? '', knowledge: config.knowledge?.readers.includes(settings.name ?? settings.model) ?? false, readChars: settings.readChars, parallel: settings.parallel, model: new StructuredModel(settings), ...(settings.checker ? { checker: new StructuredModel(settings.checker) } : {}) })),
@@ -519,7 +520,9 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     allowance: (user, team) => ploeg.chatAllowance(user, team),
   } : undefined;
   const chatTools = mcpToolbox({ delegate: (user, ttlMs, proof) => auth.delegate(user, ttlMs, proof), apiUrl: () => loopbackUrl(server.address() as AddressInfo), linkUrl: config.baseUrl ?? '', version: applicationVersion });
-  agentHost?.useChat(new ChatService(chatAuthority, chatTools, { demo: config.mode === 'demo', gatewayUrl: config.litellm?.baseUrl, secrets }));
+  const chatSettings = { demo: config.mode === 'demo', gatewayUrl: config.litellm?.baseUrl, secrets };
+  agentHost?.useChat(new ChatService(chatAuthority, chatTools, chatSettings));
+  const conversations = new ProjectConversations({ chats: chatStore, projects: projectDesk, authority: chatAuthority, tools: chatTools, chat: chatSettings, startOptions: user => startWork.options(user) });
   const flags = new FeatureFlags({ registry: loadRegistry(), settings: config.flags ?? { document: {}, unknown: [] }, store });
   flags.watch();
   const usesRepository = (id: string) => trackerConnections.sources().filter(source => source.repositoryId === id).map(source => source.name);
@@ -1245,6 +1248,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           if (connected) { if (connected.location) res.setHeader('Location', connected.location); return json(res, connected.status, sanitize(connected.body)); }
           const permitted = await startPermissionRoute(startPermissionDesk, { method, path, user, body: () => body(req) });
           if (permitted) return json(res, permitted.status, sanitize(permitted.body));
+          const talked = await projectConversationRoute(conversations, { method, path, user, body: () => body(req) });
+          if (talked) return json(res, talked.status, sanitize(talked.body));
           const coordinated = await coordinationRoute(coordinationDesk, { method, path, user, body: () => body(req) });
           if (coordinated) return json(res, coordinated.status, sanitize(coordinated.body));
           const ordered = await taskOrderRoute(taskOrder, { method, path, user, body: () => body(req) });

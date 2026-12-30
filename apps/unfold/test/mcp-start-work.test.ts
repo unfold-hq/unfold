@@ -214,7 +214,7 @@ test('where nobody can confirm, the start waits in Unfold for the person and the
   const { posted, left, call } = served(choosing(), undefined, { elicits: false });
   const { structuredContent: answer, isError } = await call('unfold_start_work', { ...work, agent: 'Claude Code' });
   assert.equal(isError, undefined, 'the client did nothing wrong');
-  assert.equal(answer.summary, `Nothing started yet. "Round half up" is ready in Unfold and waits for the person: ${base}/#start/ps-00000000000a Give them this link. They see what starts and what it may cost, and press Start work; unfold_my_work then shows it. To let AI clients start work in Checkout without this step, choose Start without asking on ${base}/#projects/cp-00000000000a`);
+  assert.equal(answer.summary, `Nothing started yet. "Round half up" is ready in Unfold and waits for the person: ${base}/#start/ps-00000000000a Give them this link. They see what starts and what it may cost, and press Start work; unfold_my_work then shows it. To let AI clients start work in Checkout without this step, choose Start without asking on ${base}/#projects/cp-00000000000a/settings`);
   assert.deepEqual([answer.done, answer.link, answer.result.preparedStartId, answer.result.workItemId], [false, `${base}/#start/ps-00000000000a`, 'ps-00000000000a', null]);
   assert.deepEqual(left, [{ title: work.title, brief: work.brief, team: 'delivery', target: 'order-service', agent: 'claude-code', project: 'cp-00000000000a' }]);
   assert.equal(posted.length, 0);
