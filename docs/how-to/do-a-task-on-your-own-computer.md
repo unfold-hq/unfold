@@ -3,7 +3,7 @@ type: how-to
 audience: [developer, operator]
 owner: unfold
 last_verified: 2026-12-30
-verified_by: "Written with the implementation: apps/unfold/extensions/claude-code/scripts/computer-sandbox.mjs, apps/unfold/src/own-computer.ts, apps/unfold/src/computer-relay.ts and apps/unfold/extensions/orca/src/computer.ts, against Ploeg's ADR-0232. On 2026-12-30 the containers ran on Linux with Docker 29 and the images of Ploeg 0.2.0-rc.297: they started in under three seconds, a program in the agent's container found only the four ports of the tunnel open, and stopping left no container, volume or network behind. test/computer-sandbox.test.ts, test/computer-relay.test.ts, test/orca-computer.test.ts and test/claude-code-work.test.ts cover the refusals, the relay, the panel and the script. The same day a whole task ran against Ploeg 0.2.0-rc.298 on a k3s cluster with a real credential gateway, Forgejo and a scripted model: 45 attempts to get out, made by the agent, ended the same way on the computer as in the cluster's Run pod, and a requested change came back to the computer for the next round. scripts/computer-sandbox-check.sh passed all 66 attempts on Linux. Not run: a real model, and images that need a sign-in."
+verified_by: "Written with the implementation: apps/unfold/extensions/claude-code/scripts/computer-sandbox.mjs, apps/unfold/src/own-computer.ts, apps/unfold/src/computer-relay.ts and apps/unfold/extensions/orca/src/computer.ts, against Ploeg's ADR-0232. On 2026-12-30 the containers ran on Linux with Docker 29 and the images of Ploeg 0.2.0-rc.297: they started in under three seconds, a program in the agent's container found only the four ports of the tunnel open, and stopping left no container, volume or network behind. test/computer-sandbox.test.ts, test/computer-relay.test.ts, test/orca-computer.test.ts and test/claude-code-work.test.ts cover the refusals, the relay, the panel and the script. The same day a whole task ran against Ploeg 0.2.0-rc.298 on a k3s cluster with a real credential gateway, Forgejo and a scripted model: 45 attempts to get out, made by the agent, ended the same way on the computer as in the cluster's Run pod, and a requested change came back to the computer for the next round. scripts/computer-sandbox-check.sh passed all 66 attempts on Linux. On a Mac with an Apple chip and Docker Desktop, engine 29.5, all 69 attempts ended as they should, nothing stayed behind, and opencode and OpenHands started. There Docker held a sign-in ghcr.io refused, which stopped it from getting the images: since then the script asks without it. Not run: a real model, images that need a sign-in, and a whole task on macOS."
 ---
 
 # Run a step on your own computer
@@ -16,7 +16,7 @@ You need:
 
 - A Ploeg that lets your Team do this. Whoever installed it [switches it on](#switch-it-on).
 - Docker, version 28 or newer, such as Docker Desktop. It must be running.
-- Room for the agent. Its images take several gigabytes, once.
+- Room for the agent. Its images take about six gigabytes, once. On a Mac with an Apple chip the agent starts slower, because they are made for Intel processors.
 - [Unfold's plugin for Orca](use-unfold-in-orca.md), or [the one for Claude Code](install-the-unfold-plugin.md).
 
 ## Choose it
@@ -66,7 +66,7 @@ node <plugin>/scripts/unfold-work.mjs watch
 
 Its containers sit on a network with no way out. One small container beside them passes requests to your Unfold, with a ticket that is good for this one step. Ploeg checks every request, as it does for an agent on the cluster, and adds the keys itself, so no key is on your computer.
 
-To see for yourself that this holds on your computer, run the check in a clone of Unfold, with the images your Ploeg uses. It starts the same containers without a task, tries some sixty ways out from inside, says what it reached, and takes everything away again:
+To see for yourself that this holds on your computer, run the check in a clone of Unfold, with the images your Ploeg uses. It starts the same containers without a task, tries some sixty ways out from inside, shows that one of them works from an ordinary container, says what it reached, and takes everything away again:
 
 ```
 node apps/unfold/scripts/computer-sandbox-check.mjs \
@@ -88,7 +88,7 @@ It is your computer, so you can open the containers and read what the agent read
 | --- | --- |
 | Docker is not on this computer, or is not running | Install or start Docker, then try again. Set `UNFOLD_DOCKER_BIN` when its command is in an unusual place. |
 | Docker cannot close off an agent's network | Update Docker to version 28 or newer. |
-| Docker may not read an image | Sign Docker in to that registry once, with the command it shows. |
+| Docker may not read an image | Sign Docker in to that registry once, with the command it shows. A sign-in that ran out only matters for images not everyone may read. |
 | The Run asks for something this version of the plugin does not know | Update the plugin. Until then, run the step on the cluster. |
 | Docker on this computer does not close the agent off | A setting of your Docker adds something to every container. Take that setting away, or run the step on the cluster. |
 | This Team runs as many agents as it may | Wait until one is done. In Orca it starts by itself then. |

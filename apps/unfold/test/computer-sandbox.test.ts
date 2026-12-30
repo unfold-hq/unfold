@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { dockerCommand, dockerRun, endOf, openingOf, readPod, relayOf, removeSandbox, runHere, sandboxes, startSandbox, stopSandbox, sweepSandboxes } from '../extensions/claude-code/scripts/computer-sandbox.mjs';
 import { computerOrder, computerPod, fakeDocker, ticket } from './docker-support.ts';
 
@@ -92,6 +93,18 @@ test('an image that is not made for this processor runs as the other kind, and o
   assert.deepEqual(said, ['Getting what the agent needs, 1 of 2.', 'Getting what the agent needs, 2 of 2.', 'Starting the closed containers.']);
   const closed = fakeDocker({ pulls: { [image]: 'pull access denied, repository does not exist or may require authentication' } });
   await assert.rejects(startSandbox({ order: computerOrder(), workItemId, server, docker: closed.docker }), code('image_sign_in', /docker login registry\.example$/));
+});
+
+test('a sign-in the registry no longer takes does not stand in the way of an image anyone may read', async () => {
+  const image = computerPod().spec.initContainers[1].image as string;
+  const engine = fakeDocker({ pulls: { [image]: 'error from registry: denied' }, signedOut: { [image]: 'no matching manifest for linux/arm64/v8 in the manifest list entries' } });
+  await startSandbox({ order: computerOrder(), workItemId, server, docker: engine.docker });
+  assert.deepEqual(optionsOf(engine.part('harness').args, '--platform'), ['linux/amd64']);
+  const pulls = engine.asked('pull').filter(({ args }) => args.at(-1) === image).map(({ env }) => env);
+  assert.deepEqual(pulls.map(({ DOCKER_HOST: host = '' }) => host), ['', 'unix:///Users/ada/.docker/run/docker.sock', 'unix:///Users/ada/.docker/run/docker.sock']);
+  assert.ok(pulls[1]!.DOCKER_CONFIG && !existsSync(pulls[1]!.DOCKER_CONFIG), 'the settings made for it are gone again');
+  const gone = fakeDocker({ pulls: { [image]: 'error from registry: denied' }, signedOut: { [image]: 'dial tcp: lookup registry.example: i/o timeout' } });
+  await assert.rejects(startSandbox({ order: computerOrder(), workItemId, server, docker: gone.docker }), code('image', /i\/o timeout/));
 });
 
 test('Unfold is asked for the Run only when Docker is ready, and one Run at a time runs here for a Work Item', async () => {
