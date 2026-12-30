@@ -3,7 +3,7 @@
   gap: var(--space-1);
   min-width: 0;
   padding: 0;
-  border-bottom: 1px solid var(--border);
+  box-shadow: inset 0 -1px var(--border);
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -14,7 +14,7 @@
   gap: var(--space-1-5);
   flex: none;
   height: 2.5rem;
-  margin: 0 0 -1px;
+  margin: 0;
   padding: 0 var(--space-2-5);
   border: 0;
   border-bottom: var(--border-width-strong) solid transparent;

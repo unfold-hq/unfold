@@ -9,7 +9,7 @@
   border-radius: var(--radius-full);
   background: var(--tone-bg);
   color: var(--tone-fg);
-  font-size: max(var(--text-xs), calc(var(--avatar-size) * 0.42));
+  font-size: max(var(--text-2xs), calc(var(--avatar-size) * 0.42));
   line-height: 1;
   font-weight: var(--weight-semibold);
   letter-spacing: 0;
@@ -38,13 +38,4 @@
 
 .avatar.xl {
   --avatar-size: 2.5rem;
-}
-
-.avatar-stack {
-  display: inline-flex;
-}
-
-.avatar-stack > .avatar + .avatar {
-  margin-inline-start: -0.25rem;
-  box-shadow: 0 0 0 2px var(--bg-surface);
 }
