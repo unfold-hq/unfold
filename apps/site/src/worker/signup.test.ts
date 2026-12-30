@@ -8,7 +8,7 @@ import {
   CREATE_TABLE,
   DELETE_EXPIRED,
   HONEYPOT_FIELD,
-  INTERESTS,
+  INTEREST_LIMIT,
   MAX_BODY_BYTES,
   UPSERT,
   readBodyWithin,
@@ -67,8 +67,7 @@ function post(
 
 const valid = {
   email: '  Person@Example.NL ',
-  interest: 'agency',
-  consent: 'yes',
+  interest: ' Upgrade our oldest service ',
   locale: 'nl',
   [HONEYPOT_FIELD]: '',
 };
@@ -87,24 +86,18 @@ describe('sign-up without JavaScript', () => {
     );
     const [email, interest, locale, version, at] = db.calls[1]?.values ?? [];
     assert.equal(email, 'person@example.nl');
-    assert.equal(interest, 'agency');
+    assert.equal(interest, 'Upgrade our oldest service');
     assert.equal(locale, 'nl');
     assert.equal(version, PRIVACY_VERSION);
     assert.match(String(at), /^\d{4}-\d\d-\d\dT/);
   });
 
   test('an invalid form redirects to the problem page of its locale and stores nothing', async () => {
-    for (const fields of [
-      { ...valid, email: 'not-an-email' },
-      { ...valid, interest: 'everything' },
-      { ...valid, consent: '' },
-    ]) {
-      const db = fakeDb();
-      const response = await route(post(fields), env(db));
-      assert.equal(response.status, 303);
-      assert.equal(response.headers.get('location'), `${ORIGIN}/nl/signup-problem`);
-      assert.equal(db.calls.length, 0);
-    }
+    const db = fakeDb();
+    const response = await route(post({ ...valid, email: 'not-an-email' }), env(db));
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get('location'), `${ORIGIN}/nl/signup-problem`);
+    assert.equal(db.calls.length, 0);
   });
 
   test('an unknown locale falls back to English', async () => {
@@ -124,16 +117,22 @@ describe('sign-up with fetch', () => {
   });
 
   test('names the field that is wrong', async () => {
-    const cases: [Record<string, string>, string][] = [
-      [{ ...valid, email: 'a@b' }, 'invalid_email'],
-      [{ ...valid, interest: '' }, 'invalid_interest'],
-      [{ ...valid, consent: 'no' }, 'consent_required'],
-    ];
-    for (const [fields, error] of cases) {
-      const response = await route(post(fields, json), env(fakeDb()));
-      assert.equal(response.status, 400);
-      assert.deepEqual(await response.json(), { ok: false, error });
-    }
+    const response = await route(post({ ...valid, email: 'a@b' }, json), env(fakeDb()));
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { ok: false, error: 'invalid_email' });
+  });
+
+  test('an email address alone is enough', async () => {
+    const db = fakeDb();
+    const response = await route(post({ email: 'person@example.nl' }, json), env(db));
+    assert.equal(response.status, 200);
+    assert.deepEqual(db.calls[1]?.values.slice(0, 3), ['person@example.nl', '', 'en']);
+  });
+
+  test('a long answer is cut at the limit', async () => {
+    const db = fakeDb();
+    await route(post({ ...valid, interest: 'x'.repeat(INTEREST_LIMIT + 1) }, json), env(db));
+    assert.equal(db.calls[1]?.values[1], 'x'.repeat(INTEREST_LIMIT));
   });
 
   test('a database failure is a 503 and the table is created again on the next request', async () => {
@@ -318,10 +317,6 @@ describe('routing and retention', () => {
   test('any other /api path is answered by the assets, which serve the 404 page', async () => {
     const response = await route(post(valid, {}, '/api/other'), env(fakeDb()));
     assert.equal(response.status, 404);
-  });
-
-  test('the interests are the four the form offers', () => {
-    assert.deepEqual([...INTERESTS], ['hosted', 'agency', 'both', 'self-host-support']);
   });
 
   test('the scheduled job deletes sign-ups older than the retention period', async () => {

@@ -1,6 +1,6 @@
 # Site architecture
 
-The site is a static Astro build with one small Worker for the sign-up form. Every page is HTML at build time and works without JavaScript; the scripts that exist enhance it: the theme toggle and its pre-paint script, the Shift explorer, mobile navigation, and the form's inline confirmation. The toolchain is the site's own: `tsconfig.json` extends Astro's strict preset, `eslint.config.js` and the `prettier` block in `package.json` hold the lint and format rules, and `scripts/` holds the build guards (`validate-csp.ts`, `serve-dist.ts`, `axe-scan.ts`).
+The site is a static Astro build with one small Worker for the sign-up form. Every page is HTML at build time and works without JavaScript; the scripts that exist enhance it: the theme toggle and its pre-paint script, the film's chapters, mobile navigation, and the form's inline confirmation. The toolchain is the site's own: `tsconfig.json` extends Astro's strict preset, `eslint.config.js` and the `prettier` block in `package.json` hold the lint and format rules, and `scripts/` holds the build guards (`validate-csp.ts`, `serve-dist.ts`, `axe-scan.ts`).
 
 ## Package manager
 
@@ -40,38 +40,49 @@ Copy is a typed dictionary per locale, except for the [articles](#articles). `nl
 
 ## Output and security
 
-`build.format: 'file'` writes one HTML file per page and locale (`index.html`, `nl.html`, `features.html`, `integrations.html`, `for/agencies.html` and the other three audience pages, `articles.html`, one file per article under `articles/`, `privacy.html`, `thanks.html`, `signup-problem.html`, `404.html` and their `nl/` twins); Cloudflare's `html_handling = "auto-trailing-slash"` serves them at clean URLs, and `not_found_handling = "404-page"` serves the nearest `404.html`. `trailingSlash: 'never'` keeps canonical URLs without a trailing slash.
+`build.format: 'file'` writes one HTML file per page and locale (`index.html`, `nl.html`, `changes.html`, `articles.html`, one file per article under `articles/`, `privacy.html`, `thanks.html`, `signup-problem.html`, `404.html` and their `nl/` twins); Cloudflare's `html_handling = "auto-trailing-slash"` serves them at clean URLs, and `not_found_handling = "404-page"` serves the nearest `404.html`. `public/_redirects` sends the address of every page that is gone to the page that took its place, in both languages, and the deploy checks each rule on the live site. `trailingSlash: 'never'` keeps canonical URLs without a trailing slash.
 
 Stylesheets are inlined (`inlineStylesheets: 'always'`), and Vite never inlines assets as `data:` URIs (`assetsInlineLimit: 0`), because `font-src 'self'` would block an inlined font. `compressHTML` stays off: the compressor can remove the space between a text node and a following element.
 
 Astro writes a meta CSP with a hash for every inline script and style and no `unsafe-inline`. `pnpm build` ends with `scripts/validate-csp.ts`, which fails the build when an executable inline script or an inline style below the CSP meta is not hashed in that page's `script-src` or `style-src` respectively; `scripts/csp.test.ts` holds the rule. `public/_headers` adds the headers a meta CSP cannot carry, `frame-ancestors 'none'` among them. `lighthouserc.json` lists every indexable page and starts `scripts/serve-dist.ts`, which serves `dist/` with the production clean-URL and 404 rules and gzip, and `scripts/axe-scan.ts` scans those pages plus the 404, thanks and problem pages with axe. The sitemap leaves out the 404, thanks and problem pages, which are `noindex`.
 
-Deployment, releases and indexing are in [deploy](deploy.md). Nothing on the site loads a third-party resource: fonts and the demo video are self-hosted, and there is no analytics, telemetry or embed. The form posts to the site's own Worker.
+Deployment, releases and indexing are in [deploy](deploy.md). Nothing on the site loads a third-party resource: fonts and the film are self-hosted, and there is no analytics, telemetry or embed. The form posts to the site's own Worker.
 
 ## The sign-up Worker
 
-[ADR-0016](../../../docs/adr/adr-0016-site-sign-ups-are-stored-in-cloudflare-d1-in-the-eu.md) records the decision. `wrangler.toml` points `main` at `src/worker/index.ts`, binds the assets as `ASSETS` and limits `run_worker_first` to `/api/*`, so pages never pass through code. The entry module exports only its default handler, because workerd reads every named export as an entrypoint; the routing lives in `src/worker/app.ts` and the form handling in `src/worker/signup.ts`, which the form component imports for its field names and the four interests.
+[ADR-0016](../../../docs/adr/adr-0016-site-sign-ups-are-stored-in-cloudflare-d1-in-the-eu.md) records the decision. `wrangler.toml` points `main` at `src/worker/index.ts`, binds the assets as `ASSETS` and limits `run_worker_first` to `/api/*`, so pages never pass through code. The entry module exports only its default handler, because workerd reads every named export as an entrypoint; the routing lives in `src/worker/app.ts` and the form handling in `src/worker/signup.ts`, which the form component imports for its field names and limits.
 
-`POST /api/signup` answers a plain form with a 303 to `/thanks` or `/signup-problem` in the form's locale, and a request with `Accept: application/json` with JSON. The handler creates the `signups` table if it is missing and upserts by lowercase email. It stores the email, the interest, the locale, `PRIVACY_VERSION` and the time, and nothing from the request itself; invocation logs are off in `wrangler.toml`. A filled `homepage` field (the honeypot) is answered as a success and stored nowhere. A cron trigger runs the retention job daily and deletes rows older than `SIGNUP_RETENTION_MONTHS`. `src/worker/signup.test.ts` covers the handler with a fake D1; `wrangler dev` runs it against a local D1.
+`POST /api/signup` answers a plain form with a 303 to `/thanks` or `/signup-problem` in the form's locale, and a request with `Accept: application/json` with JSON. The handler creates the `signups` table if it is missing and upserts by lowercase email. The form asks for an email address and, if somebody wants to say so, what they would give an agent first. The handler stores the email, those words (at most `INTEREST_LIMIT` characters), the locale, `PRIVACY_VERSION` and the time, and nothing from the request itself; invocation logs are off in `wrangler.toml`. A filled `homepage` field (the honeypot) is answered as a success and stored nowhere. A cron trigger runs the retention job daily and deletes rows older than `SIGNUP_RETENTION_MONTHS`. `src/worker/signup.test.ts` covers the handler with a fake D1; `wrangler dev` runs it against a local D1.
 
 The controller's details, the privacy version and the retention period are constants in `src/config/site.ts`. The privacy copy repeats them in both dictionaries, and `src/config/privacy.test.ts` fails when they drift.
 
-## How it works, on the page
+## What each page says, and where it comes from
 
-The homepage makes one recorded Shift inspectable before introducing the guardrails, architecture, experimental status, planned pricing and sign-up. Both dictionaries hold all explanatory copy; original fixture titles, commands, test names and diffs remain in their recorded language.
+The site says little, and what it says about Unfold is generated from Unfold or checked against it ([ADR-0072](../../../docs/adr/adr-0072-the-public-site-rebuilds-itself-every-day-from-what-unfold-is-now.md)). A statement that has neither does not go on the site.
 
-- The first button on the homepage opens the practice round of Unfold's demo (`/demo/#practice`): one made-up task with three decisions, in English. Its code and tests run in the visitor's browser; no agent runs.
-- `Hero.astro` presents a recorded Work Item, change and human handoff as connected paper panels. A finite 1.6-second fold opens the panels on arrival; an explicit replay button can repeat it. Reduced motion presents the complete composition immediately and hides the replay control. The generated brand mark stays unchanged inside the paper panel; no essential text waits for animation. On narrow screens, buttons select one sheet at a time, with arrow-key navigation and a stable panel height. Without JavaScript, all sheets remain available as a normal document stack.
-- `ShiftExplorer.astro` renders four evidence sections from the committed `src/data/demo-timeline.json`. Without JavaScript, links navigate to all four sections. With JavaScript, `shift-explorer.ts` offers direct selection, arrow-key navigation and pausable playback. Stage links preserve their fragment destination. Reduced motion keeps manual selection and removes timed playback. Playback pauses when the page is hidden, the explorer leaves view, or focus enters an evidence panel, so it cannot hide a focused code block.
-- The complete event log lives in an expandable recording section. `Walkthrough.astro` renders every recorded event and its original offset without automatic playback. The timeline is generated by `mise run site-timeline`, never edited by hand; verification compares it with the real deterministic demo.
-- `DemoVideo.astro` retains the real version-labelled recording, its poster and native video controls. Playback is manual, does not loop automatically and uses `preload="none"`. Regenerate the recording with `mise run site-video`; the video and timeline make no model calls and incur no spend.
-- The full replay remains at `/demo/`, built from Unfold's recorded interface. Neither visiting the homepage nor opening this replay executes an agent or changes a local repository.
+| Part                                            | Component                           | Comes from                                                                                                                                                    |
+| ----------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What Unfold is, with the two first steps        | `Hero.astro`                        | The dictionaries                                                                                                                                              |
+| The film and its chapters                       | `Film.astro`                        | `scripts/film.ts` records it in Unfold's demo and writes `src/data/film.json`; the captions come from the dictionaries                                        |
+| Try it                                          | `TryIt.astro`                       | The replay at `/demo/`, and the container image of the newest release                                                                                         |
+| Works with what you have                        | `WorksWith.astro`                   | `src/data/integrations.json`, which `mise run integrations` writes from [docs/integrations.yml](../../../docs/integrations.yml), without what is only planned |
+| What is new, on the home page and at `/changes` | `Latest.astro`, `ChangesPage.astro` | `scripts/write-releases.ts` reads the release tags and the release notes in `apps/unfold/changes` into `src/data/generated/releases.json`, which Git ignores  |
+| The version in the footer                       | `Footer.astro`                      | The newest release in the same file                                                                                                                           |
+| The sign-up form                                | `SignupForm.astro`                  | The dictionaries and `src/worker/signup.ts`                                                                                                                   |
 
-Ploeg's unattended worker workflow can publish pull requests. Unfold's managed candidate path does not publish them yet. The architecture diagram is a conceptual view of the components and connected services, not a claim that every component runs inside one cluster or that the accepted single-worker migration is complete.
+A checkout without release tags still builds, and then the site names no version and shows no news. `build:release`, which every deploy uses, stops instead. It also asks the registry which release has an image, so the Docker command on the page never names one that nobody can pull.
 
-The homepage uses distinct paper, ink and accent chapters. The evidence section has its own dark semantic tokens in both themes; the human-control interlude uses the approved deep accent with on-accent text. These fixed contrast contexts also apply to the hero's paper illustration and the dark footer. The footer's enlarged wordmark still uses the generated outline, not live type. The evidence, architecture and current/planned disclosures remain semantic text.
+### The film
 
-The [October 2026 design record](design/redesign-2026-10.md) preserves the research rationale, product boundaries and measured validation results.
+`src/data/film-chapters.ts` names the chapters and the demo page each one links to, `scripts/film-route.ts` says what happens in them, and `scripts/film-stage.ts` moves the pointer, types and scrolls. The words beside the film are under `film.chapters` in both dictionaries, and `src/lib/captions.ts` turns them into the captions.
+
+`mise run site-film` records it: it starts Unfold's demo, walks the chapters in Chromium, saves every frame the browser paints, and lets `ffmpeg` write a WebM, an MP4 and the still picture into `public/media`. It takes about four minutes. The version it writes down is the newest release tag. The demo makes no model calls and spends nothing, and the line under the film says that its tasks are made up.
+
+`mise run site-film-check` walks the same chapters without recording, in about twelve seconds, and is part of `mise run verify`. When Unfold no longer shows a label that a chapter uses, it fails and names the chapter. Then change the route, and the copy when the feature itself changed.
+
+To show another feature, add its id to `film-chapters.ts`, its steps to `film-route.ts` and its title and text to both dictionaries, and record.
+
+With scripting, a chapter button starts the film at that chapter, and the chapter that is playing opens. Without scripting, every chapter shows its text and its link into the demo, and the film has its own controls. The film never starts by itself.
 
 ## Articles
 
@@ -84,10 +95,12 @@ The [October 2026 design record](design/redesign-2026-10.md) preserves the resea
 | `published`   | The day it was written or, for our own work, the day that was done, as `YYYY-MM-DD` |
 | `updated`     | Optional: the day its facts were last checked and changed                           |
 
-To add one, write both files, add both addresses to `lighthouserc.json` and run `mise exec -- corepack pnpm test`. `src/content/articles.test.ts` fails when a translation is missing, when the two differ in dates, links or commands, or when the accessibility scan doesn't cover the new page. `ArticlePage.astro` sets the page's JSON-LD to an `Article` and ends with the sign-up form. An article goes live with the next stable site release, like any other page.
+To add one, write both files, add both addresses to `lighthouserc.json` and run `mise exec -- corepack pnpm test`. `src/content/articles.test.ts` fails when a translation is missing, when the two differ in dates, links or commands, or when the accessibility scan doesn't cover the new page. `ArticlePage.astro` sets the page's JSON-LD to an `Article` and ends with the sign-up form. An article goes live the morning after it is merged, like any other page ([deploy](deploy.md)).
 
-## Audience, feature and integration pages
+The blog is for what we learned while building Unfold: a problem we had and what solved it, something we measured, or where we think this goes. An article about somebody else's product or release does not belong there. An opinion says that it is one.
 
-Four audience pages (`/for/agencies`, `/for/teams`, `/for/developers`, `/for/platform`) share `AudiencePage.astro` and differ in the thesis object they pass in from `src/components/objects/`. `/features` lists every feature from `src/data/catalogue.ts` with its status and filters by audience and category; the filter's only state is the URL query, and without scripting every feature stays listed. `/integrations` draws the port board from `src/data/integrations.ts`. Feature, port and standard words live in the dictionaries under the same ids, and `src/data/catalogue.test.ts` keeps data and copy in step. The [audience design record](design/audiences-2026-10.md) holds the claim ledger, the decision and the validation.
+## Menu and layout
 
-The mobile menu uses a native disclosure. Without scripting it is in flow and the header is not sticky. With scripting it closes on section navigation or Escape. Both themes share the unchanged brand palette and geometry. The desktop composition becomes a single column on narrow screens; code blocks scroll within their own labelled regions.
+The mobile menu uses a native disclosure. Without scripting it is in flow and the header is not sticky. With scripting it closes on section navigation or Escape. Both themes share the unchanged brand palette and geometry. `.on-dark` and `.on-accent` in `src/styles/global.css` set the tokens for a section with its own ground: the film and the footer are dark in both themes, and the sign-up form stands on Baken Diep.
+
+The [December 2026 design record](design/home-2026-12.md) says for whom the site is, what it leaves out and why.

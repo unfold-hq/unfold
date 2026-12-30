@@ -12,10 +12,14 @@ const field = (text: string, name: string) =>
   new RegExp(`^${name}: (.+)$`, 'm').exec(text)?.[1] ?? null;
 const linksIn = (text: string) =>
   [...text.matchAll(/\]\(([^)]+)\)/g)].map((match) => String(match[1])).sort();
+const articleLinksIn = (text: string) => linksIn(text).filter((link) => link.startsWith('/'));
+const outsideLinksIn = (text: string) => linksIn(text).filter((link) => !link.startsWith('/'));
 const codeIn = (text: string) =>
   [...text.matchAll(/^```sh\n([\s\S]*?)^```$/gm)].map((match) => match[1]);
 
 const articles = filesIn('en');
+const pathOf = (file: string, locale: Locale) =>
+  routePath(articleKey(file.replace(/\.md$/, '')), locale);
 
 describe('articles', () => {
   test('every article exists in every locale', () => {
@@ -28,9 +32,19 @@ describe('articles', () => {
       const [en, nl] = [read('en', file), read('nl', file)];
       assert.equal(field(nl, 'published'), field(en, 'published'), file);
       assert.equal(field(nl, 'updated'), field(en, 'updated'), file);
-      assert.deepEqual(linksIn(nl), linksIn(en), file);
+      assert.deepEqual(outsideLinksIn(nl), outsideLinksIn(en), file);
       assert.deepEqual(codeIn(nl), codeIn(en), file);
     }
+  });
+
+  test('an article links only to articles that exist, in its own language, the same in every locale', () => {
+    const linked = (file: string, locale: Locale) =>
+      articleLinksIn(read(locale, file)).map((link) => {
+        const target = articles.find((candidate) => pathOf(candidate, locale) === link);
+        assert.ok(target, `${locale}/${file} links to ${link}`);
+        return target;
+      });
+    for (const file of articles) assert.deepEqual(linked(file, 'nl'), linked(file, 'en'), file);
   });
 
   test('article copy carries no emoji', () => {
@@ -43,7 +57,7 @@ describe('articles', () => {
     const scanned = readFileSync(new URL('../../lighthouserc.json', import.meta.url), 'utf8');
     for (const locale of LOCALES)
       for (const file of articles) {
-        const path = routePath(articleKey(file.replace(/\.md$/, '')), locale);
+        const path = pathOf(file, locale);
         assert.ok(scanned.includes(`http://localhost:4173${path}"`), `${path} is not listed`);
       }
   });

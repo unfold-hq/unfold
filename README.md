@@ -6,7 +6,7 @@ You describe a *Work Item*: something you have decided to do, or a problem descr
 
 ![A finished session in the Unfold demo. One line changed in src/order.js, 3 of 3 checks passed, the reviewing agent approved it, and the buttons Accept and Reject wait for you.](docs/assets/demo-session.png)
 
-Unfold is experimental and has no 1.0 yet. You run it on your own Kubernetes cluster. A hosted version for agencies is planned and does not exist yet. [unfoldhq.dev](https://unfoldhq.dev/) explains Unfold for agencies, engineering leads, developers and platform engineers, in English and [Dutch](https://unfoldhq.dev/nl).
+Unfold is experimental and has no 1.0 yet. You run it on your own Kubernetes cluster. A hosted version for agencies is planned and does not exist yet. [unfoldhq.dev](https://unfoldhq.dev/) shows it in a short film and lists [what is new](https://unfoldhq.dev/changes), in English and [Dutch](https://unfoldhq.dev/nl).
 
 ## Try the demo
 
@@ -29,12 +29,12 @@ Next: [evaluate Unfold](docs/get-started/evaluate.md), or [run your own installa
 
 | Part | Works today | Experimental |
 | --- | --- | --- |
-| Takes tasks from | ClickUp, Vikunja, GitHub Issues | |
+| Takes tasks from | ClickUp, Vikunja, GitHub Issues; reads tasks from Jira Cloud, GitLab and Forgejo | |
 | Opens pull requests on | GitHub, Forgejo | GitLab |
-| Agent that writes the change | OpenHands | OpenCode, Claude Code, Codex and others are built. Ploeg refuses them until they pass its tests |
+| Agent that writes the change | OpenHands | Claude Code, OpenCode, Codex, Goose, Qwen Code, Pi and Hermes |
 | Models | Any model behind your own LiteLLM gateway | |
 
-The [integrations list](https://unfoldhq.dev/integrations) has every connection with its status, including what is only planned.
+The [integrations list](docs/reference/integrations.md) has every connection with its status, including what is only planned. *Experimental* means it works and its tests pass, but few people have used it.
 
 Unfold never merges a pull request and never deploys to production. You do that.
 

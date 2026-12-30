@@ -197,15 +197,15 @@ depends = ["demo-record"]
 run = "npm run replay:conformance"
 description = "Replay /demo in Chromium against the real UI: no unmatched request, page error or CSP violation"
 
-[tasks.site-timeline]
+[tasks.site-film]
 dir = "apps/site"
-run = "node scripts/demo-timeline.ts"
-description = "Rewrite the site's walkthrough timeline from a run of Unfold's deterministic demo"
+run = "corepack pnpm run film"
+description = "Record the site's film in Unfold's demo as it is now; needs ffmpeg and a Chromium (CHROME_PATH)"
 
-[tasks.site-video]
+[tasks.site-film-check]
 dir = "apps/site"
-run = "node scripts/record-demo-video.ts"
-description = "Record the deterministic demo in Unfold for the site; needs a local Chromium, uses ffmpeg when it can"
+run = "corepack pnpm run validate:film"
+description = "Walk every chapter of the site's film in Unfold's demo, so a feature that changed stops the pull request"
 
 [tasks.site-share-images]
 dir = "apps/site"

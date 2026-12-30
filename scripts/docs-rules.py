@@ -266,6 +266,7 @@ INTEGRATION_CODE = re.compile(r'(^[ \t]*`{3,}[^\n]*\n.*?^[ \t]*`{3,}[^\n]*$|^[ \
 
 CONNECTOR_METHODS = {'Authorizer': ('oauth',), 'Manifest': ('github_app_manifest', 'github_app_installation'), 'Prober': ('token',)}
 PLACEHOLDER_PORTS = ('trackers', 'forges')
+SITE_STATUSES = ('available', 'experimental')
 
 
 def placeholder_categories(data):
@@ -446,12 +447,9 @@ def integration_problems(data, ploeg):
 
 
 def site_integrations(data):
-    """The port board and the standards the marketing site renders, in catalogue order."""
+    """The adapters the marketing site may name: everything that works today, in catalogue order, without what is only planned."""
     def adapter(entry):
         shown = {'label': entry['label']} if entry.get('label') else {'name': entry['name']}
-        return {**shown, **({'note': entry['note']} if entry.get('note') else {}), 'status': entry['status']}
+        return {**shown, 'status': entry['status']}
 
-    return {
-        'ports': [{'id': port['id'], 'kind': port['kind'], 'openSocket': port['openSocket'], 'adapters': [adapter(entry) for entry in port['adapters']]} for port in data['ports']],
-        'standards': [{'id': standard['id'], 'name': standard['name'], 'status': standard['status']} for standard in data['standards']],
-    }
+    return {'ports': [{'id': port['id'], 'adapters': [adapter(entry) for entry in port['adapters'] if entry['status'] in SITE_STATUSES]} for port in data['ports']]}
