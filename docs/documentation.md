@@ -51,7 +51,7 @@ verified_by: "the command, test or source read that confirmed it"
 | Wire format | The publishing service's schema and types | Consumer guide and examples |
 | Product language and open choices | [Product model](domain/model.yaml) | Generated glossary and rules |
 | Ploeg's execution language | [Ploeg model](../apps/ploeg/docs/domain/model.yaml) | Its generated pages and the combined glossary |
-| Architectural decision | The ADR ledger of its scope: [system](adr/index.md), [Ploeg](../apps/ploeg/docs/adrs/README.md) or [the Unfold application](../apps/unfold/docs/adrs/README.md) | The generated [decision register](reference/decisions.md) |
+| Architectural decision | The ADR ledger of its scope: [system](adr/index.md), [Ploeg](../apps/ploeg/docs/adrs/README.md) or [the Unfold application](../apps/unfold/docs/adrs/README.md) | The index of that ledger, listed in [Decisions](reference/decisions.md) |
 | Research and qualification | A dated record with method, sources and limitations | A short finding linked from a current page |
 | Priority | The tracker | None in the repository |
 

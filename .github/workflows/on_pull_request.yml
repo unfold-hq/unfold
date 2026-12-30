@@ -200,7 +200,7 @@ jobs:
           cache: false
       - name: Unpack the pinned Ploeg contract bundle, verifying its digest
         run: mise exec uv -- uv run --no-project python scripts/ploeg-contract.py fetch
-      - name: Require the glossary and decision register to match the pinned Ploeg's domain model and ADRs
+      - name: Require the glossary to match the pinned Ploeg's domain model
         run: mise exec uv -- uv run --frozen python scripts/docs.py --domain-check
       - name: Require every documentation link into the pinned Ploeg to resolve
         run: mise exec uv -- uv run --frozen python scripts/docs.py --stage-only

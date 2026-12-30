@@ -14,7 +14,7 @@ Use Ploeg's terms: a Run is one Role executing against a Work Item, a Shift is t
 ## Reference
 
 - [Glossary](docs/reference/glossary.md): one definition per term across both applications
-- [Decisions](docs/reference/decisions.md): every ADR across the three ledgers, with status
+- [Decisions](docs/reference/decisions.md): the three ledgers of architecture decisions
 - [Ploeg contracts](apps/ploeg/docs/contracts/README.md): published schemas and worker control
 - [Unfold HTTP API](apps/unfold/docs/contracts/api.md): front-end interface
 

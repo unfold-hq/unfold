@@ -132,7 +132,7 @@ description = "Regenerate Unfold's error codes page, apps/unfold/docs/contracts/
 
 [tasks.domain-check]
 run = "uv run --frozen python scripts/docs.py --domain-check"
-description = "Check the domain pages, the combined glossary and the decision register against the models and the pinned Ploeg contract; the ploeg-docs pull request check"
+description = "Check the domain pages and the combined glossary against the models and the pinned Ploeg contract; the ploeg-docs pull request check"
 
 [tasks.process-map]
 run = [
@@ -148,10 +148,6 @@ run = [
   "npm --prefix scripts/process-map run check",
 ]
 description = "Fail when a step in docs/processes points at code, a test or a guide that is gone, or when a screen, API call, job, workflow, flag or guide belongs to no step"
-
-[tasks.docs-decisions]
-run = "uv run --frozen python scripts/docs-decisions.py"
-description = "Regenerate the decision register from the three ADR ledgers"
 
 [tasks.docs-build]
 run = "uv run --frozen python scripts/docs.py"

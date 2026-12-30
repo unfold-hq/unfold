@@ -85,14 +85,11 @@ def generated_domain_problems():
             problems.append(f'Stale combined glossary: {glossary}; run mise run domain')
     except SystemExit as clash:
         problems.append(str(clash))
-    decisions = subprocess.run([sys.executable, str(root / 'scripts/docs-decisions.py'), '--check'], cwd=root, capture_output=True, text=True)
-    if decisions.returncode:
-        problems.append((decisions.stderr or decisions.stdout).strip() or 'Stale decision register; run mise run docs-decisions')
     return problems
 
 
 def generated_domain_failure(problems):
-    return 'Pages generated from the domain models or the ADR ledgers are wrong; docs/operations/ci.md#the-ploeg-pin-pull-request explains each case:\n' + '\n'.join(f'- {problem}' for problem in problems)
+    return 'Pages generated from the domain models are wrong; docs/operations/ci.md#the-ploeg-pin-pull-request explains each case:\n' + '\n'.join(f'- {problem}' for problem in problems)
 
 
 if args.integrations:
@@ -113,7 +110,7 @@ if args.domain_check:
     problems = generated_domain_problems()
     if problems:
         raise SystemExit(generated_domain_failure(problems))
-    print(f'Unfold domain: {glossary} and the decision register match {len(glossary_models)} domain models and the pinned ADR ledgers')
+    print(f'Unfold domain: {glossary} matches {len(glossary_models)} domain models')
     sys.exit()
 staging = root / '.build/docs'
 site = root / '.build/site'
@@ -121,7 +118,7 @@ revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=
 source_url = f'https://github.com/unfold-hq/unfold/blob/{revision}/'
 
 if args.check:
-    for test in ['docs-output.test.py', 'docs-live.test.py', 'docs-rules.test.py', 'docs-decisions.test.py', 'docs-adr.test.py', 'agents-files.test.py', 'stage-explicit-paths.test.py', 'openspec-skills.test.py', 'docs-vale.test.py', 'generate-domain.test.py', 'agent-standards.test.py']:
+    for test in ['docs-output.test.py', 'docs-live.test.py', 'docs-rules.test.py', 'docs-adr.test.py', 'agents-files.test.py', 'stage-explicit-paths.test.py', 'openspec-skills.test.py', 'docs-vale.test.py', 'generate-domain.test.py', 'agent-standards.test.py']:
         subprocess.run([sys.executable, str(root / 'scripts' / test)], check=True)
     problems = generated_domain_problems()
     if problems:

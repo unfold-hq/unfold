@@ -33,5 +33,5 @@ Unfold turns units of work, [Work Items](../reference/glossary.md#work-item), in
 ## Where to look things up
 
 * Terms: the [glossary](../reference/glossary.md).
-* Decisions: the [decision register](../reference/decisions.md).
+* Decisions: the [three ledgers](../reference/decisions.md).
 * Everything else: the [start page](../index.md).

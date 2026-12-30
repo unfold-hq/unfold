@@ -47,7 +47,7 @@ Unfold is where people start work for agents, follow it, answer it and review it
 
 ## Understand and change
 
-- [Current architecture](architecture.md), [ADR index](adrs/README.md) and the [decision register](../../../docs/reference/decisions.md) across all three ledgers
+- [Current architecture](architecture.md), [ADR index](adrs/README.md) and the [ledgers of the system and Ploeg](../../../docs/reference/decisions.md)
 - [Features by bounded context](features.md): every feature in the domain language, grouped by bounded context, with its status, evidence, ports and adapters
 - [Browser UI](browser-ui.md): routes and redirects, what each screen shows, the view contract, core modules, CSS layers, tokens and accessibility rules for the browser workbench
 - [Design system](design-system.md): why Unfold looks as it does, which component answers which question, and how to make one or change a screen
