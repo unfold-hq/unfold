@@ -3,12 +3,11 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadConfig, placements } from '../src/config.ts';
+import { loadConfig } from '../src/config.ts';
 
 const base = {
   mode: 'live', dataDir: '.unfold-test',
-  models: [{ id: 'coding', name: 'Coding', providerId: 'gateway', modelId: 'coding' }],
-  repositories: [{ id: 'app', name: 'App', description: '', url: 'https://forge.example/app.git', baseBranch: 'main', verify: ['npm', 'test'] }],
+  repositories: [{ id: 'app', name: 'App', description: '', url: 'https://forge.example/app.git', baseBranch: 'main' }],
 };
 
 async function load(t: test.TestContext, value: Record<string, unknown>) {
@@ -18,55 +17,6 @@ async function load(t: test.TestContext, value: Record<string, unknown>) {
   await writeFile(file, JSON.stringify({ ...base, dataDir: join(directory, 'data'), ...value }));
   return loadConfig(['--config', file]);
 }
-
-test('live configuration rejects an external OpenCode endpoint that could never receive a session credential', async t => {
-  await assert.rejects(load(t, { runtime: { kind: 'opencode', backend: 'external', endpoint: 'https://opencode.example', timeoutMs: 60000 } }), /external OpenCode endpoint, which cannot run a live session/);
-  const previous = process.env.OPENCODE_URL;
-  process.env.OPENCODE_URL = 'https://opencode.example';
-  t.after(() => { if (previous === undefined) delete process.env.OPENCODE_URL; else process.env.OPENCODE_URL = previous; });
-  await assert.rejects(load(t, { runtime: { kind: 'opencode', backend: 'local', timeoutMs: 60000 } }), /^Error: OPENCODE_URL selects an external OpenCode endpoint/);
-});
-
-test('a single backend keeps its previous shape and becomes the only placement', async t => {
-  const config = await load(t, { runtime: { kind: 'opencode', backend: 'local', binary: 'opencode', timeoutMs: 60000 } });
-  assert.deepEqual(config.runtime.backends, ['local']);
-  assert.equal(config.docker, undefined);
-  assert.deepEqual(placements(config).map(item => item.id), ['local']);
-});
-
-test('docker and kubernetes placements require their configuration blocks and the first listed backend becomes the default', async t => {
-  const config = await load(t, { runtime: { kind: 'opencode', backends: ['docker', 'local'], timeoutMs: 60000, agentEnvironment: ['FORGE_READ_TOKEN'] }, docker: { image: 'unfold-agent:1.18.30', memoryMb: 1024 } });
-  assert.equal(config.runtime.backend, 'docker');
-  assert.deepEqual(config.runtime.backends, ['docker', 'local']);
-  assert.equal(config.docker?.image, 'unfold-agent:1.18.30');
-  assert.equal(config.docker?.memoryMb, 1024);
-  assert.equal(config.docker?.cpus, 2);
-  assert.deepEqual(config.runtime.agentEnvironment, ['FORGE_READ_TOKEN']);
-  assert.deepEqual(placements(config).map(item => [item.id, item.default]), [['docker', true], ['local', false]]);
-  await assert.rejects(load(t, { runtime: { kind: 'opencode', backends: ['docker'], timeoutMs: 60000 } }), /docker\.image/);
-  await assert.rejects(load(t, { runtime: { kind: 'opencode', backends: ['kubernetes'], timeoutMs: 60000 } }), /kubernetes configuration block/);
-  await assert.rejects(load(t, { runtime: { kind: 'opencode', backends: ['cloud'], timeoutMs: 60000 } }), /\/runtime\/backends\/0: must be one of docker, kubernetes, local/);
-  await assert.rejects(load(t, { runtime: { kind: 'opencode', backends: ['local'], timeoutMs: 60000, agentEnvironment: ['LITELLM_MASTER_KEY'] } }), /must not pass LITELLM_MASTER_KEY/);
-  await assert.rejects(load(t, { runtime: { kind: 'opencode', backends: ['local'], timeoutMs: 60000, agentEnvironment: ['lower'] } }), /\/runtime\/agentEnvironment\/0: must match/);
-  await assert.rejects(load(t, { runtime: { kind: 'opencode', backends: ['docker'], timeoutMs: 60000 }, docker: { image: 'unfold-agent:1.18.30', user: 'root' } }), /\/docker\/user: must match/);
-});
-
-test('gatewayPolicy lists providers and regions as lowercase names', async () => {
-  const { loadConfig } = await import('../src/config.ts');
-  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
-  const dir = await mkdtemp(join(tmpdir(), 'unfold-policy-'));
-  try {
-    const base = { mode: 'demo', dataDir: dir, publicDir: new URL('../public', import.meta.url).pathname };
-    await writeFile(join(dir, 'ok.json'), JSON.stringify({ ...base, gatewayPolicy: { providers: ['anthropic', 'fireworks_ai'], regions: ['eu'] } }));
-    process.env.UNFOLD_CONFIG = join(dir, 'ok.json');
-    assert.deepEqual(loadConfig([]).gatewayPolicy, { providers: ['anthropic', 'fireworks_ai'], regions: ['eu'] });
-    await writeFile(join(dir, 'bad.json'), JSON.stringify({ ...base, gatewayPolicy: { providers: ['Anthropic Inc'] } }));
-    process.env.UNFOLD_CONFIG = join(dir, 'bad.json');
-    assert.throws(() => loadConfig([]), /gatewayPolicy.providers/);
-  } finally { delete process.env.UNFOLD_CONFIG; await rm(dir, { recursive: true, force: true }); }
-});
 
 test('observability names a Grafana, dashboards by uid and datasources by uid', async () => {
   const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
@@ -87,6 +37,24 @@ test('observability names a Grafana, dashboards by uid and datasources by uid', 
       assert.throws(() => loadConfig(['--config', join(dir, 'bad-fields.json')]), /observability.logsFields/, JSON.stringify(bad));
     }
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('settings of the agent engine Unfold no longer has are named at start and change nothing, so an upgrade starts', async t => {
+  const engine = {
+    maxConcurrentSessions: 4, teams: [{ id: 'delivery' }], crews: [{ id: 'delivery' }], models: [{ id: 'coding' }],
+    runtime: { kind: 'opencode', backend: 'kubernetes' }, docker: { image: 'agent' }, kubernetes: { namespace: 'workspaces' },
+    execution: { team: 'delivery' }, gatewayPolicy: { providers: ['anthropic'] }, delivery: { policies: [] },
+  };
+  const said: string[] = [];
+  t.mock.method(console, 'error', (line: string) => { said.push(line); });
+  const plain = await load(t, {});
+  assert.deepEqual(said, []);
+  const upgraded = await load(t, { ...engine, repositories: [{ ...base.repositories[0], verify: ['npm', 'test'], executionOwner: 'ploeg', access: {}, mcp: {} }], litellm: { baseUrl: 'https://gateway.example/v1', ttl: '4h', settlementDelayMs: 1000 } });
+  const warnings = said.map(line => JSON.parse(line));
+  assert(warnings.every(entry => entry.level === 'warn' && entry.event === 'config.deprecated' && entry.message));
+  assert.deepEqual(warnings.map(entry => entry.setting).sort(), [...Object.keys(engine).map(key => `/${key}`), '/litellm/settlementDelayMs', '/litellm/ttl', ...['access', 'executionOwner', 'mcp', 'verify'].map(key => `/repositories/0/${key}`)].sort());
+  const compared = { dataDir: '', litellm: undefined, repositories: undefined };
+  assert.deepEqual({ ...upgraded, ...compared }, { ...plain, ...compared });
 });
 
 test('an OIDC subject namespace is kept without its trailing slash, and an empty one is refused', async t => {
@@ -163,36 +131,6 @@ test('product events are recorded unless UNFOLD_INSIGHT_EVENTS is off', async t 
   assert.equal((await load(t, {})).productEvents, false);
   process.env.UNFOLD_INSIGHT_EVENTS = 'sometimes';
   await assert.rejects(load(t, {}), /UNFOLD_INSIGHT_EVENTS must be on or off/);
-});
-
-test('a repository opts into gateway MCP tools with one LiteLLM team and its access groups, and is off by default', async t => {
-  const runtime = { kind: 'opencode', backend: 'local', timeoutMs: 60000 };
-  const gateway = { baseUrl: 'https://gateway.example/v1' };
-  const mcp = { litellmTeamId: 'agents-orders', accessGroups: ['observability-read-orders'] };
-  assert.equal((await load(t, { runtime, litellm: gateway })).repositories[0].mcp, undefined);
-  const config = await load(t, { runtime, litellm: gateway, repositories: [{ ...base.repositories[0], mcp }] });
-  assert.deepEqual(config.repositories[0].mcp, mcp);
-  for (const invalid of [{}, { litellmTeamId: 'agents-orders' }, { ...mcp, accessGroups: [] }, { ...mcp, accessGroups: ['a', 'a'] }, { ...mcp, accessGroups: ['bad group'] }, { ...mcp, litellmTeamId: '' }, { ...mcp, tools: ['*'] }, ['agents-orders']]) {
-    await assert.rejects(load(t, { runtime, litellm: gateway, repositories: [{ ...base.repositories[0], mcp: invalid }] }), /\/repositories\/0\/mcp/);
-  }
-  if (!process.env.LITELLM_BASE_URL) await assert.rejects(load(t, { runtime, repositories: [{ ...base.repositories[0], mcp }] }), /LiteLLM gateway base URL/);
-});
-
-test('kubernetes git rewrites are HTTP(S) URL prefixes ending in a slash, without credentials', async t => {
-  const kubernetes = { namespace: 'workspaces', image: 'unfold-agent:1', storageSize: '8Gi', cpu: '1', memory: '2Gi', transport: 'publish' };
-  const runtime = { kind: 'opencode', backend: 'kubernetes', timeoutMs: 60000 };
-  const rewrite = { url: 'http://forge-http.forge.svc.cluster.local:3000/', insteadOf: 'https://forge.example/' };
-  assert.deepEqual((await load(t, { runtime, kubernetes: { ...kubernetes, gitRewrites: [rewrite] } })).kubernetes?.gitRewrites, [rewrite]);
-  assert.equal((await load(t, { runtime, kubernetes })).kubernetes?.gitRewrites, undefined);
-  for (const gitRewrites of [{}, [{ ...rewrite, insteadOf: 'https://forge.example' }], [{ ...rewrite, url: 'file:///srv/git/' }], [{ ...rewrite, url: 'http://user:pass@forge/' }], [{ ...rewrite, extra: true }], [{ url: rewrite.url, insteadOf: rewrite.url }], [rewrite.url]])
-    await assert.rejects(load(t, { runtime, kubernetes: { ...kubernetes, gitRewrites } }), /kubernetes[./]gitRewrites/);
-});
-
-test('a kubernetes workspace reservation is a Kubernetes quantity and is kept apart from its limits', async t => {
-  const kubernetes = { namespace: 'workspaces', image: 'unfold-agent:1', storageSize: '8Gi', cpu: '1', memory: '2Gi', cpuRequest: '500m', memoryRequest: '1Gi', transport: 'publish' };
-  const config = await load(t, { runtime: { kind: 'opencode', backend: 'kubernetes', timeoutMs: 60000 }, kubernetes });
-  assert.deepEqual([config.kubernetes?.cpu, config.kubernetes?.cpuRequest, config.kubernetes?.memory, config.kubernetes?.memoryRequest], ['1', '500m', '2Gi', '1Gi']);
-  await assert.rejects(load(t, { runtime: { kind: 'opencode', backend: 'kubernetes', timeoutMs: 60000 }, kubernetes: { ...kubernetes, memoryRequest: 'a lot' } }), /\/kubernetes\/memoryRequest: must match/);
 });
 
 test('auth.agentHostOrigins lists the page origins the agent host accepts, and refuses anything that is not an origin', async t => {

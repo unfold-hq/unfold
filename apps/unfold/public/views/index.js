@@ -1,7 +1,5 @@
 import login from './login.js';
-import session from './session.js';
 import now from './now.js';
-import sessions from './sessions.js';
 import tasks from './tasks.js';
 import work from './work.js';
 import proposed from './proposed.js';
@@ -54,4 +52,4 @@ import retryTogether from './retry-together.js';
 import { chrome } from '../shell.js';
 
 /** Every view descriptor. The order is the dispatch order for key bindings and page loaders. */
-export const views = [login, walk, help, guides, practice, session, now, sessions, tasks, work, startWork, ownWork, projects, agents, agentTeam, agentResults, refine, newProject, proposed, reports, takeOn, runs, activity, actions, insights, ploegFeeds, retryTogether, account, system, webhooks, people, scim, connections, connectForge, taskSetup, connectClickUp, billing, admin, status, preferences, editors, claudeCode, labs, notifications, linkedSessions, usage, linkedPermissions, editorSignIn, palette, chrome, whatsNew, dialogs, report, design];
+export const views = [login, walk, help, guides, practice, now, tasks, work, startWork, ownWork, projects, agents, agentTeam, agentResults, refine, newProject, proposed, reports, takeOn, runs, activity, actions, insights, ploegFeeds, retryTogether, account, system, webhooks, people, scim, connections, connectForge, taskSetup, connectClickUp, billing, admin, status, preferences, editors, claudeCode, labs, notifications, linkedSessions, usage, linkedPermissions, editorSignIn, palette, chrome, whatsNew, dialogs, report, design];

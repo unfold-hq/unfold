@@ -9,16 +9,15 @@ const storeKey = reference('storeKey.existingSecret', 'unfold-store-key', 'key')
 const sent = reference('config.ploeg.tokenEnv', 'unfold-credentials', 'PLOEG_OPERATOR_UNFOLD_TOKEN', { env: 'PLOEG_OPERATOR_UNFOLD_TOKEN' });
 const known = reference('ploeg.operator.consumers[0].tokenSecret', 'ploeg-operator-unfold', 'token');
 const administrator = reference('auth.localLogin', 'unfold-credentials', 'UNFOLD_ADMIN_PASSWORD', { env: 'UNFOLD_ADMIN_PASSWORD', optional: true });
-const git = ['username', 'password'].map(key => reference('workspaceGitSecretName', 'repository-readonly', key, { namespace: 'unfold-workspaces' }));
 
-const check = (secrets: SecretReference[], held: Record<string, Record<string, string> | 'refused'>, overrides: Partial<PreflightValues> = {}, workspaces = true) => {
+const check = (secrets: SecretReference[], held: Record<string, Record<string, string> | 'refused'>, overrides: Partial<PreflightValues> = {}) => {
   const values = { mode: 'live', operatorTokenEnv: 'PLOEG_OPERATOR_UNFOLD_TOKEN', passwordSignIn: false, ploeg: { enabled: true, namesConsumers: true }, secrets, ...overrides } as PreflightValues;
   const facts = Object.fromEntries(secrets.map(({ namespace, name }) => {
     const data = held[name];
     if (data === 'refused') return [`${namespace}/${name}`, null];
     return [`${namespace}/${name}`, secretFact(data ? { data: Object.fromEntries(Object.entries(data).map(([key, value]) => [key, Buffer.from(value).toString('base64')])) } : null)];
   }));
-  return checkSecrets(values, facts, { 'unfold-workspaces': { exists: workspaces } });
+  return checkSecrets(values, facts);
 };
 const only = (findings: Finding[], subject: string) => {
   const found = findings.filter(finding => finding.subject === subject);
@@ -32,9 +31,8 @@ const says = (finding: Finding, status: Finding['status'], found: RegExp, fix?: 
 };
 
 test('a Secret that holds every key the values name passes in one line', () => {
-  const findings = check([reference('credentialsSecret', 'unfold-credentials'), sent, known, storeKey, ...git], { 'unfold-credentials': { PLOEG_OPERATOR_UNFOLD_TOKEN: token }, 'ploeg-operator-unfold': { token }, 'unfold-store-key': { key: Buffer.alloc(32, 7).toString('base64') }, 'repository-readonly': { username: 'reader', password: 'secret' } });
-  assert.deepEqual(findings.map(({ status, subject }) => `${status} ${subject}`), ['PASS Secret unfold-credentials in unfold', 'PASS Secret ploeg-operator-unfold in unfold', 'PASS Secret unfold-store-key in unfold', 'PASS Secret repository-readonly in unfold-workspaces', 'PASS ploeg.operator.consumers']);
-  says(findings[3], 'PASS', /^Has username \(workspaceGitSecretName\), password \(workspaceGitSecretName\)\.$/);
+  const findings = check([reference('credentialsSecret', 'unfold-credentials'), sent, known, storeKey], { 'unfold-credentials': { PLOEG_OPERATOR_UNFOLD_TOKEN: token }, 'ploeg-operator-unfold': { token }, 'unfold-store-key': { key: Buffer.alloc(32, 7).toString('base64') } });
+  assert.deepEqual(findings.map(({ status, subject }) => `${status} ${subject}`), ['PASS Secret unfold-credentials in unfold', 'PASS Secret ploeg-operator-unfold in unfold', 'PASS Secret unfold-store-key in unfold', 'PASS ploeg.operator.consumers']);
 });
 
 test('a missing Secret says which keys to create and how', () => {
@@ -84,8 +82,7 @@ test('without single sign-on the first administrator needs a password', () => {
   says(only(check([own], {}, { operatorTokenEnv: undefined }), 'Secret first-admin in unfold'), 'FAIL', /password \(credentialRefs\.UNFOLD_ADMIN_PASSWORD\)/);
 });
 
-test('a Secret in a namespace that does not exist yet, or that may not be read, is a warning', () => {
-  says(only(check(git, {}, {}, false), 'Secret repository-readonly in unfold-workspaces'), 'WARN', /namespace unfold-workspaces does not exist yet/, /createWorkspaceNamespace: false/);
+test('a Secret that may not be read is a warning', () => {
   says(only(check([storeKey], { 'unfold-store-key': 'refused' }), 'Secret unfold-store-key in unfold'), 'WARN', /did not let this check read it/, /helm upgrade command of this check again/);
 });
 

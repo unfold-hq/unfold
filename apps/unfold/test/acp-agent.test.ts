@@ -9,11 +9,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { editor, start, until, type ElicitationAnswer } from './acp-support.ts';
-import { application, createSession, request } from './api-support.ts';
-import { scaledTimeout } from './timeframes.ts';
-import { FeedTranslator, TranscriptTranslator, runPlan } from '../extensions/acp-agent/lib/feed.mjs';
+import { application, request } from './api-support.ts';
+import { TranscriptTranslator, runPlan } from '../extensions/acp-agent/lib/feed.mjs';
 import { parsePrompt, reference } from '../extensions/acp-agent/lib/agent.mjs';
-import { formAnswers, handOffRequest, questionForm, workItemOfSession, workSessionId } from '../extensions/acp-agent/lib/work.mjs';
+import { handOffRequest, workItemOfSession, workSessionId } from '../extensions/acp-agent/lib/work.mjs';
 import { followedBy, rememberChat } from '../extensions/acp-agent/lib/chats.mjs';
 import { startWords } from '../extensions/acp-agent/lib/start.mjs';
 import { sharedDrift } from '../scripts/shared-modules.mjs';
@@ -79,39 +78,13 @@ test('an ACP client follows, asks about and watches Unfold work against the demo
   assert.match(started.said, /The demo admits no Work Items: nothing would run/);
   client.answerWith(() => ({ outcome: { outcome: 'cancelled' } }));
 
-  const workbench = await createSession(demo.url);
-  assert.equal((await request(demo.url, `/api/sessions/${workbench.id}/start`, { method: 'POST' })).status, 200);
-  await client.prompt(sessionId, `/work ${demo.url}/#session/${workbench.id}`);
-  const watched = await client.prompt(sessionId, '/watch');
-  assert.equal(watched.answered.result.stopReason, 'end_turn');
-  assert.match(watched.said, /DEMO: this deterministic runtime uses no model/);
-  assert(watched.updates.some(update => update.sessionUpdate === 'tool_call' && /node --test/.test(update.title) && update.kind === 'execute'), 'tool calls from the feed arrive as ACP tool calls');
-  assert(watched.updates.some(update => update.sessionUpdate === 'tool_call_update' && update.status === 'failed' && watched.updates.some(call => call.sessionUpdate === 'tool_call' && call.toolCallId === update.toolCallId && call.status === 'in_progress')), 'the baseline check that was running is updated when it fails, as the demo intends');
-  assert.match(watched.said, /The session is (completed|failed)|preparing the result for review/);
   assert(!client.received.some(entry => entry.params?.update?.sessionUpdate === 'usage_update'), 'the demo reports no spend');
-});
-
-test('a cancelled watch ends the prompt turn and leaves the session running', async t => {
-  const demo = await application(); t.after(() => demo.close());
-  const client = await editor(demo.url); t.after(() => client.close());
-  await start(client);
-  const { result } = await client.call('session/new', { cwd: '/home/dev/shop', mcpServers: [] });
-  const workbench = await createSession(demo.url, { overrides: { title: 'Slow demo' } });
-  await client.prompt(result.sessionId, `/work ${workbench.id}`);
-  const id = client.send('session/prompt', { sessionId: result.sessionId, prompt: [{ type: 'text', text: '/watch' }] });
-  await new Promise(done => setTimeout(done, scaledTimeout(200)));
-  client.notify('session/cancel', { sessionId: result.sessionId });
-  await until(() => client.received.some(entry => entry.id === id && !entry.method), 'the cancelled prompt');
-  assert.equal(client.received.find(entry => entry.id === id && !entry.method)!.result.stopReason, 'cancelled');
-  assert.notEqual((await request(demo.url, `/api/sessions/${workbench.id}`)).body.status, 'cancelled', 'ACP cancel only stops following');
 });
 
 type Seen = { method: string; path: string; auth: string; confirmation: string; client: string; body: any };
 
 async function fakeUnfold(token: string) {
   const seen: Seen[] = [];
-  const state = { sessionStatus: 'waiting_input', permissionResolved: false, permissionKind: 'permission', history: [{ id: 1, sessionId: 's1', type: 'message', at: '', actor: 'builder', data: { role: 'assistant', text: 'Running the checks.', partId: 'p1' } }, { id: 2, sessionId: 's1', type: 'permission', at: '', actor: 'builder', data: { requestId: 'r1' } }] };
-  const session = () => ({ id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', title: 'Fix rounding', objective: 'Fix rounding', ownerId: 'u1', status: state.sessionStatus, spentUsd: 0.4, budgetUsd: 3, execution: { workItemId: '7' } });
   const body = async (req: IncomingMessage) => { const chunks: Buffer[] = []; for await (const chunk of req) chunks.push(chunk as Buffer); const text = Buffer.concat(chunks).toString('utf8'); return text ? JSON.parse(text) : undefined; };
   const server = createServer(async (req, res) => {
     const path = String(req.url);
@@ -122,14 +95,7 @@ async function fakeUnfold(token: string) {
     if (path === '/api/bootstrap') return send(200, { user: { id: 'u1', name: 'Dev', role: 'operator' }, mode: 'live', teams: [{ id: 'shop' }] });
     if (path === '/api/ploeg/now') return send(200, { demo: false, waiting: [{ id: '7', state: 'active', team: 'shop', title: 'Round VAT per line' }] });
     if (/^\/api\/ploeg\/work-items\/7(?:\?refresh=1)?$/.test(path)) return send(200, { item: { id: '7', title: 'Round VAT per line', state: 'active', team: 'shop', attempts: 1 }, shifts: [{ id: '3', spentUsd: 0.4, closedAt: null }] });
-    if (path === '/api/sessions') return send(200, [session()]);
-    if (path === `/api/sessions/${session().id}`) return send(200, session());
-    if (path.startsWith(`/api/sessions/${session().id}/history`)) return send(200, Number(new URL(path, 'http://x').searchParams.get('after')) === 0 ? state.history : []);
-    if (path === `/api/sessions/${session().id}/permissions`) return send(200, [state.permissionKind === 'question'
-      ? { id: 'r1', sessionId: session().id, runId: 'run1', kind: 'question', title: 'Agent needs your answer', detail: 'Which rounding?', questions: [{ question: 'Round VAT per line or per total?', header: 'Rounding', options: [{ label: 'per line' }, { label: 'per total' }] }, { question: 'Anything else?' }], resolved: state.permissionResolved }
-      : { id: 'r1', sessionId: session().id, runId: 'run1', kind: 'permission', title: 'bash: composer test', detail: 'Runs the PHPUnit suite', resolved: state.permissionResolved }]);
-    if (path === `/api/sessions/${session().id}/permissions/r1`) { state.permissionResolved = true; state.sessionStatus = 'completed'; return send(200, session()); }
-    if (path === `/api/sessions/${session().id}/messages`) { state.sessionStatus = 'completed'; return send(200, session()); }
+    if (path === '/api/ploeg/work-items/7/notes') return send(200, { demo: false });
     if (path === '/api/ploeg/work-items/7/asks' && req.method === 'GET') return send(200, { asks: [], allowance: { asksEnabled: true, askBudgetUsd: 0.05, remainingUsd: 4.2, limitUsd: 5, resetAt: '2026-11-01T00:00:00Z' } });
     if (path === '/api/ploeg/work-items/7/asks' && data?.recordOnly) return send(422, { error: { code: 'ask_needs_model', message: 'The record does not answer this.' } });
     if (path === '/api/ploeg/work-items/7/asks' && data?.askModel) return send(201, { status: 'answered', answer: 'Because the helper rounds per total.', source: 'model', costUsd: 0.0021, costStatus: 'observed', demo: false });
@@ -139,7 +105,7 @@ async function fakeUnfold(token: string) {
   await once(server, 'listening');
   const address = server.address();
   assert(address && typeof address !== 'string');
-  return { url: `http://127.0.0.1:${address.port}`, seen, state, close: () => new Promise<void>(done => { server.closeAllConnections(); server.close(() => done()); }) };
+  return { url: `http://127.0.0.1:${address.port}`, seen, close: () => new Promise<void>(done => { server.closeAllConnections(); server.close(() => done()); }) };
 }
 
 test('without a credential the agent answers auth_required, and with one it acts as that person', async t => {
@@ -158,7 +124,7 @@ test('without a credential the agent answers auth_required, and with one it acts
   assert(!anonymous.stderr.includes(token), 'the token never reaches the editor log');
 });
 
-test('a model Ask, a steer and a harness permission each wait for the person, and a permission offers allow and deny only', async t => {
+test('a model Ask and a note each wait for the person, who is offered allow and deny only', async t => {
   const token = `vle_${'m'.repeat(43)}`;
   const unfold = await fakeUnfold(token); t.after(() => unfold.close());
   const client = await editor(unfold.url, { UNFOLD_TOKEN: token }); t.after(() => client.close());
@@ -172,36 +138,27 @@ test('a model Ask, a steer and a harness permission each wait for the person, an
   assert.equal(unfold.seen.filter(entry => entry.body?.askModel).length, 0, 'no model is asked without a yes');
   assert.match(client.permissions[0].toolCall.content[0].content.text, /spends up to \$0\.05 from Team shop's Ask Allowance \(\$4\.20 left/);
 
-  client.answerWith(() => ({ outcome: { outcome: 'selected', optionId: 'allow' } }));
+  client.answerWith(params => {
+    assert.deepEqual(params.options.map((option: any) => option.kind), ['allow_once', 'reject_once'], 'never "always allow"');
+    return { outcome: { outcome: 'selected', optionId: 'allow' } };
+  });
   const answered = await client.prompt(result.sessionId, 'Why is the VAT per total?');
   assert.match(answered.said, /Because the helper rounds per total/);
   assert.match(answered.said, /\$0\.00 from the Ask Allowance, not final yet/);
   const spent = unfold.seen.find(entry => entry.body?.askModel)!;
   assert.match(spent.confirmation, /^[A-Za-z0-9_-]{1,100}:[0-9a-f]{64}$/, 'the spend carries the confirmation Unfold records');
 
-  client.answerWith(params => {
-    assert.deepEqual(params.options.map((option: any) => option.kind), ['allow_once', 'reject_once'], 'never "always allow"');
-    return { outcome: { outcome: 'selected', optionId: 'allow' } };
-  });
-  const watched = await client.prompt(result.sessionId, '/watch');
-  assert.match(watched.said, /Running the checks/);
-  const relayed = client.permissions.at(-1);
-  assert.match(relayed.toolCall.title, /bash: composer test/);
-  assert.match(relayed.toolCall.content[0].content.text, /The agent wrote this request; Unfold did not check it/);
-  const decided = unfold.seen.find(entry => entry.path.endsWith('/permissions/r1'))!;
-  assert.deepEqual(decided.body, { decision: 'once' });
-  assert.match(decided.confirmation, /:[0-9a-f]{64}$/);
-
-  unfold.state.sessionStatus = 'running';
   client.answerWith(() => ({ outcome: { outcome: 'cancelled' } }));
   const kept = await client.prompt(result.sessionId, '/steer use bcmath');
-  assert.match(kept.said, /Not sent: you did not confirm/);
-  assert.equal(unfold.seen.filter(entry => entry.path.endsWith('/messages')).length, 0);
+  assert.match(kept.said, /No note left: you did not confirm/);
+  assert.equal(unfold.seen.filter(entry => entry.path.endsWith('/notes')).length, 0);
   client.answerWith(() => ({ outcome: { outcome: 'selected', optionId: 'allow' } }));
   await client.call('session/set_mode', { sessionId: result.sessionId, modeId: 'steer' });
   const sent = await client.prompt(result.sessionId, 'use bcmath');
-  assert.match(sent.said, /Sent\. The session is completed/);
-  assert.deepEqual(unfold.seen.find(entry => entry.path.endsWith('/messages'))!.body, { text: 'use bcmath' });
+  assert.match(sent.said, /Saved the note for Work Item 7's next Run/);
+  const note = unfold.seen.find(entry => entry.path.endsWith('/notes'))!;
+  assert.equal(note.body.text, 'use bcmath');
+  assert.match(note.confirmation, /:[0-9a-f]{64}$/);
 });
 
 test('a client that offers forms is asked in a form, never by a permission request it may allow by itself', async t => {
@@ -224,47 +181,21 @@ test('a client that offers forms is asked in a form, never by a permission reque
 
   client.elicitWith(params => ({ action: 'accept', content: { choice: params.requestedSchema.properties.choice.enum[0] } }));
   assert.match((await client.prompt(result.sessionId, 'Why is the VAT per total?')).said, /Because the helper rounds per total/);
-  await client.prompt(result.sessionId, '/watch');
-  assert.deepEqual(client.elicitations.at(-1).requestedSchema.properties.choice.enum, ['Allow once', 'Deny']);
-  assert.deepEqual(unfold.seen.find(entry => entry.path.endsWith('/permissions/r1'))!.body, { decision: 'once' });
   assert.equal(client.permissions.length, 0);
 });
 
-test('a permission prompt the person closes leaves the request waiting in Unfold', async t => {
-  const token = `vle_${'w'.repeat(43)}`;
+test('a cancelled watch ends the prompt turn and leaves the work running', async t => {
+  const token = `vle_${'x'.repeat(43)}`;
   const unfold = await fakeUnfold(token); t.after(() => unfold.close());
   const client = await editor(unfold.url, { UNFOLD_TOKEN: token, UNFOLD_WORK_ITEM: '7' }); t.after(() => client.close());
   await start(client);
   const { result } = await client.call('session/new', { cwd: '/home/dev/shop', mcpServers: [] });
-  client.answerWith(() => ({ outcome: { outcome: 'cancelled' } }));
-  const watched = await client.prompt(result.sessionId, '/watch');
-  assert.equal(watched.answered.result.stopReason, 'end_turn');
-  assert.match(watched.said, /Not answered; the request still waits/);
-  assert.equal(unfold.seen.filter(entry => entry.path.includes('/permissions/')).length, 0, 'no decision reaches Unfold');
-});
-
-test('a workbench session\'s question arrives as a form elicitation, and only a submitted form answers it', async t => {
-  const token = `vle_${'q'.repeat(43)}`;
-  const unfold = await fakeUnfold(token); t.after(() => unfold.close());
-  unfold.state.permissionKind = 'question';
-  const client = await editor(unfold.url, { UNFOLD_TOKEN: token, UNFOLD_WORK_ITEM: '7' }); t.after(() => client.close());
-  await start(client, { elicitation: { form: {} } });
-  const { result } = await client.call('session/new', { cwd: '/home/dev/shop', mcpServers: [] });
-  client.elicitWith(() => ({ action: 'decline' }));
-  const declined = await client.prompt(result.sessionId, '/watch');
-  assert.match(declined.said, /Not answered; the question still waits/);
-  assert.equal(unfold.seen.filter(entry => entry.path.includes('/permissions/')).length, 0, 'a declined form is not an answer');
-  const form = client.elicitations[0];
-  assert.equal(form.mode, 'form');
-  assert.equal(form.sessionId, result.sessionId);
-  assert.deepEqual(form.requestedSchema.properties.q0.oneOf, [{ const: 'per line', title: 'per line' }, { const: 'per total', title: 'per total' }]);
-  assert.equal(form.requestedSchema.properties.q1.type, 'string');
-  client.elicitWith(() => ({ action: 'accept', content: { q0: 'per line', q1: '' } }));
-  const answered = await client.prompt(result.sessionId, '/watch');
-  assert.match(answered.said, /Answer sent to the agent/);
-  const sent = unfold.seen.find(entry => entry.path.endsWith('/permissions/r1'))!;
-  assert.deepEqual(sent.body, { answers: [['per line'], []] });
-  assert.match(sent.confirmation, /:[0-9a-f]{64}$/);
+  const id = client.send('session/prompt', { sessionId: result.sessionId, prompt: [{ type: 'text', text: '/watch' }] });
+  await until(() => client.received.some(entry => /Following Work Item #7/.test(entry.params?.update?.content?.text ?? '')), 'the following');
+  client.notify('session/cancel', { sessionId: result.sessionId });
+  await until(() => client.received.some(entry => entry.id === id && !entry.method), 'the cancelled prompt');
+  assert.equal(client.received.find(entry => entry.id === id && !entry.method)!.result.stopReason, 'cancelled');
+  assert.deepEqual(unfold.seen.filter(entry => entry.method !== 'GET'), [], 'ACP cancel only stops following');
 });
 
 /** Two repositories, the second in a project, and one Team that offers another agent. */
@@ -307,7 +238,6 @@ async function fakePloeg(token: string) {
       { id: 2, action: 'POST /api/task-sources/board/tasks/:id/handoff', target: { kind: 'task', id: 'board:42' }, inputs: { team: 'shop' }, outcome: 'done' },
       { id: 1, action: 'POST /api/ploeg/work-items/:id/approve', target: { kind: 'work-item', id: '30' }, inputs: {}, outcome: 'done' },
     ], nextBefore: null });
-    if (path === '/api/sessions') return send(200, []);
     if (path === '/api/task-sources') return send(200, [{ id: 'board', name: 'Board', handoff: true }]);
     if (path === '/api/task-sources/board/tasks/42/ploeg') return send(200, { available: true, demo: false, handoff: { allowed: true }, teams: [], assignedTeams: ['shop'], workItems: [{ id: '22', team: 'shop', state: items[22].item.state, updatedAt: '2026-10-30T11:00:00Z' }, { id: '8', team: 'other', state: 'done', updatedAt: '2026-01-01T00:00:00Z' }] });
     if (path === '/api/task-sources/board/tasks/43') return send(200, { id: '43', title: 'Add a credit note', revision: 'r1' });
@@ -407,11 +337,11 @@ test('a chat its editor opens again after it stopped the agent goes on with the 
 test('what a chat follows counts for the Unfold it came from only, and is forgotten after ninety days', async t => {
   const folder = await mkdtemp(join(tmpdir(), 'unfold-acp-chats-')); t.after(() => rm(folder, { recursive: true, force: true }));
   const chat = 'unfold-00000000-0000-4000-8000-000000000001', later = 'unfold-00000000-0000-4000-8000-000000000002';
-  await rememberChat(chat, 'https://one.test', { kind: 'work', id: '22' }, folder);
-  assert.deepEqual(await followedBy(chat, 'https://one.test', folder), { kind: 'work', id: '22' });
-  assert.equal(await followedBy(chat, 'https://two.test', folder), null);
-  assert.equal(await followedBy('../../etc/passwd', 'https://one.test', folder), null);
-  await rememberChat(later, 'https://one.test', { kind: 'work', id: '23' }, folder, Date.now() + 91 * 24 * 60 * 60 * 1000);
+  await rememberChat(chat, 'https://one.test', '22', folder);
+  assert.equal(await followedBy(chat, 'https://one.test', folder), '22');
+  assert.equal(await followedBy(chat, 'https://two.test', folder), '');
+  assert.equal(await followedBy('../../etc/passwd', 'https://one.test', folder), '');
+  await rememberChat(later, 'https://one.test', '23', folder, Date.now() + 91 * 24 * 60 * 60 * 1000);
   assert.deepEqual(await readdir(folder), [later]);
 });
 
@@ -606,17 +536,12 @@ test('the editor sign-in names the agent, keeps the credential for the user alon
   assert.equal(await storedCredential('https://unfold.test', file), null);
 });
 
-test('prompts, references and feed events translate to ACP as the agent documents', () => {
+test('prompts, references and transcripts translate to ACP as the agent documents', () => {
   assert.deepEqual(parsePrompt('/ask why?'), { command: 'ask', rest: 'why?' });
   assert.deepEqual(parsePrompt('why /ask?'), { command: '', rest: 'why /ask?' });
-  assert.deepEqual(reference('https://unfold.example/#work/105'), { kind: 'work', id: '105' });
-  assert.deepEqual(reference('#session/AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE'), { kind: 'session', id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' });
-  assert.equal(reference('105; rm -rf'), null);
-  const feed = new FeedTranslator() as { updates(event: unknown): any[] };
-  assert.deepEqual(feed.updates({ id: 1, type: 'message', data: { role: 'operator', text: 'mine' } }), []);
-  assert.equal(feed.updates({ id: 2, type: 'tool', data: { partId: 't1', name: 'composer test', command: 'composer test', status: 'running' } })[0].sessionUpdate, 'tool_call');
-  assert.deepEqual(feed.updates({ id: 3, type: 'tool', data: { partId: 't1', status: 'completed', output: 'OK (12 tests)' } })[0], { sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'OK (12 tests)' } }] });
-  assert.deepEqual(feed.updates({ id: 4, type: 'permission', data: { requestId: 'r1' } }), [], 'permissions are relayed by the agent, not echoed');
+  assert.equal(reference('https://unfold.example/#work/105'), '105');
+  assert.equal(reference('#session/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'), '', 'a session of the removed agent engine is no Work Item');
+  assert.equal(reference('105; rm -rf'), '');
 
   assert.deepEqual(handOffRequest('board/42 to shop'), { source: 'board', task: '42', team: 'shop' });
   assert.deepEqual(handOffRequest('task board:42 to team shop.'), { source: 'board', task: '42', team: 'shop' });
@@ -632,12 +557,6 @@ test('prompts, references and feed events translate to ACP as the agent document
   assert.equal(transcript.updates('5', { seq: 1, kind: 'thought', text: 'hmm' })[0].sessionUpdate, 'agent_thought_chunk');
   assert.deepEqual(transcript.updates('5', { seq: 2, kind: 'tool_call', toolCallId: 'c1', title: 'Edit app.php', toolKind: 'edit', status: 'completed', paths: ['/repo/app.php'] }), [{ sessionUpdate: 'tool_call', toolCallId: '5:c1', title: 'Edit app.php', kind: 'edit', status: 'completed', locations: [{ path: '/repo/app.php' }] }]);
   assert.match(transcript.updates('5', { seq: 3, kind: 'plan', plan: [{ content: 'Read', status: 'completed' }, { content: 'Fix', status: 'pending' }] })[0].content.text, /- \[x\] Read\n- \[ \] Fix/);
-  const questions = [{ question: 'Which?', options: ['a', 'b'], multiple: true }, 'Free text?'];
-  const form = questionForm(questions) as { properties: Record<string, any> };
-  assert.deepEqual(form.properties.q0.items, { anyOf: [{ const: 'a', title: 'a' }, { const: 'b', title: 'b' }] });
-  assert.equal(form.properties.q1.description, 'Free text?');
-  assert.deepEqual(formAnswers(questions, { q0: ['a', 'b'], q1: ' yes ' }), [['a', 'b'], ['yes']]);
-  assert.equal(formAnswers(questions, { q0: [], q1: '  ' }), null, 'an empty form is not an answer');
 });
 
 test('the ACP registry entry matches the registry schema rules and the package', async () => {

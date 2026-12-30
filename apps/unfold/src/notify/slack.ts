@@ -16,7 +16,7 @@ export type SlackCall = { ok: boolean; error?: string; status: number; retryAfte
 /** What the Slack adapter needs to answer a person's own tool-permission prompts. */
 export type SlackPermissions = Pick<LinkedPermissions, 'answer' | 'optedIn'> & { store: { get(id: string): PermissionRequest | undefined } };
 /** The Slack adapter's collaborators: the permission answers, the deployment's public URL, the clock, the environment and the HTTP client. */
-export type SlackDependencies = { permissions?: SlackPermissions; baseUrl?: string; clock?: () => number; env?: NodeJS.ProcessEnv; http?: SlackHttp };
+export type SlackDependencies = { permissions?: SlackPermissions; clock?: () => number; env?: NodeJS.ProcessEnv; http?: SlackHttp };
 
 /** How far a request's `X-Slack-Request-Timestamp` may be from Unfold's clock, as Slack's request-signing guide recommends. */
 export const slackSignatureToleranceSeconds = 300;
@@ -106,7 +106,6 @@ export class SlackChannel implements NotificationChannel {
   private readonly store: NotifyStore;
   private readonly settings: SlackSettings | undefined;
   private readonly permissions: SlackPermissions | undefined;
-  private readonly baseUrl: string | undefined;
   private readonly clock: () => number;
   private readonly env: NodeJS.ProcessEnv;
   private readonly http: SlackHttp;
@@ -115,7 +114,6 @@ export class SlackChannel implements NotificationChannel {
     this.store = store;
     this.settings = settings;
     this.permissions = dependencies.permissions;
-    this.baseUrl = dependencies.baseUrl;
     this.clock = dependencies.clock ?? Date.now;
     this.env = dependencies.env ?? process.env;
     this.http = dependencies.http ?? fetchSlackHttp;

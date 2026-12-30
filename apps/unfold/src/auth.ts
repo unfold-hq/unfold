@@ -51,7 +51,6 @@ export const delegatedRoutes: ReadonlyArray<readonly [string, RegExp]> = [
   ['GET', /^\/api\/prepared-starts$/],
   ['POST', /^\/api\/prepared-starts$/],
   ['GET', /^\/api\/prepared-starts\/ps-[0-9a-f]{12}$/],
-  ['GET', /^\/api\/sessions$/],
   ['GET', /^\/api\/linked-sessions$/],
   ['GET', /^\/api\/linked-sessions\/digest$/],
   ['GET', /^\/api\/me\/usage$/],
@@ -64,8 +63,6 @@ export const delegatedRoutes: ReadonlyArray<readonly [string, RegExp]> = [
   ['POST', /^\/api\/linked-sessions\/[A-Za-z0-9_-]{8,128}\/permissions\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/answer$/],
   ['PUT', new RegExp(`^/api/linked-sessions/[A-Za-z0-9_-]{8,128}/work-items/${workItem}$`)],
   ['DELETE', new RegExp(`^/api/linked-sessions/[A-Za-z0-9_-]{8,128}/work-items/${workItem}$`)],
-  ['GET', /^\/api\/sessions\/[a-zA-Z0-9_-]{1,128}$/],
-  ['POST', /^\/api\/sessions\/[a-zA-Z0-9_-]{1,128}\/(?:messages|pause|resume|cancel)$/],
   ['GET', /^\/api\/task-sources\/[a-z0-9-]{1,64}\/tasks\/[a-zA-Z0-9_-]{1,128}(?:\/ploeg)?$/],
   ['POST', /^\/api\/task-sources\/[a-z0-9-]{1,64}\/tasks\/[a-zA-Z0-9_-]{1,128}\/handoff$/],
 ];

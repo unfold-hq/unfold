@@ -8,7 +8,7 @@ decision-makers: Ryan Grippeling
 
 ## Context and Problem Statement
 
-[ADR-0066](adr-0066-a-stable-unfold-release-is-a-candidate-that-ran-for-days-promoted-by-a-workflow.md) gives Unfold a stable channel. It does not say what an upgrade from one stable release to the next may take away. Comparing `0.4.0-rc.110` with `0.4.0-rc.214` finds two breaks that nobody marked as one: since `rc.126` the chart refuses an unknown key under `config` that it accepted before, and between `rc.178` and `rc.180` three fields of `GET /api/season` became nullable. The [retired names of a Team](../../apps/unfold/docs/contracts/api.md#team-keys) wait to be dropped, with no rule for when. [Ploeg ADR 0134](../../apps/ploeg/docs/adrs/0134-ploeg-keeps-each-release-compatible-with-the-one-before-and-removes-only-after-a-deprecated-minor.md) has that rule for Ploeg.
+[ADR-0066](adr-0066-a-stable-unfold-release-is-a-candidate-that-ran-for-days-promoted-by-a-workflow.md) gives Unfold a stable channel. It does not say what an upgrade from one stable release to the next may take away. Comparing `0.4.0-rc.110` with `0.4.0-rc.214` finds two breaks that nobody marked as one: since `rc.126` the chart refuses an unknown key under `config` that it accepted before, and between `rc.178` and `rc.180` three fields of `GET /api/season` became nullable. The [retired names of a Team](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/docs/contracts/api.md#team-keys) wait to be dropped, with no rule for when. [Ploeg ADR 0134](../../apps/ploeg/docs/adrs/0134-ploeg-keeps-each-release-compatible-with-the-one-before-and-removes-only-after-a-deprecated-minor.md) has that rule for Ploeg.
 
 What does Unfold promise about the configuration, values, routes, events and tools people build on, and what holds it to that?
 
@@ -52,7 +52,7 @@ Chosen option: "Ploeg's rule, with one check over everything covered", because o
 
 * [`scripts/compatibility.py`](../../scripts/compatibility.py), run by `mise run verify`, compares the checkout with the newest release tag and fails on a break without an entry, on an entry whose stable release carries no mark, and on an entry that covers nothing.
 * [`scripts/test_release_compatibility.py`](../../scripts/test_release_compatibility.py), run by the same command, breaks every covered surface once and expects one report, makes compatible changes and expects none, and fails when a contract file is neither covered nor listed as uncovered.
-* [`apps/unfold/test/team-keys.test.ts`](../../apps/unfold/test/team-keys.test.ts) fails when a configuration with `crews` starts without the warning.
+* [`apps/unfold/test/team-keys.test.ts`](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/test/team-keys.test.ts) fails when a configuration with `crews` starts without the warning.
 * On 2026-12-24 the check and oasdiff 1.46.0 found the same three breaks in the HTTP API between `rc.150` and `rc.214`. Oasdiff needed copies in which four malformed fields of `openapi.yaml` were repaired, as this change does.
 * Not proven until the first removal after a stable release: that the warning reaches the people who need it.
 

@@ -178,18 +178,17 @@ def publish(application, version):
         raise RuntimeError(f'{HOME_REPOSITORY} has no release for {tag}; the release train files it as a draft')
     anonymous = Registry(HOME_REGISTRY)
     built = promoted_candidate(version) if is_stable(version) else version
-    evidence = {'schema_version': 2, 'tag': tag, 'source': GITHUB_SOURCE, 'revision': revision, 'images': [], 'charts': []}
+    evidence = {'schema_version': 2, 'tag': tag, 'source': GITHUB_SOURCE, 'revision': revision}
     if is_stable(version):
         evidence['candidate'] = f'unfold-v{built}'
-    for name in ['unfold', 'unfold-agent']:
-        repository = f'{HOME_NAMESPACE}/{name}'
-        reference = verify_image(anonymous, repository, version, revision, GITHUB_SOURCE, built)
-        verify_keyless_signature(f'{HOME_REGISTRY}/{repository}@{reference}')
-        evidence['images'].append({'name': name, 'reference': f'{HOME_REGISTRY}/{repository}@{reference}'})
+    image = f'{HOME_NAMESPACE}/unfold'
+    reference = verify_image(anonymous, image, version, revision, GITHUB_SOURCE, built)
+    verify_keyless_signature(f'{HOME_REGISTRY}/{image}@{reference}')
+    evidence['images'] = [{'name': 'unfold', 'reference': f'{HOME_REGISTRY}/{image}@{reference}'}]
     chart = f'{HOME_NAMESPACE}/charts/unfold'
     reference = digest(anonymous.manifest(chart, version))
     verify_keyless(f'{HOME_REGISTRY}/{chart}@{reference}')
-    evidence['charts'].append({'name': 'unfold', 'reference': f'{HOME_REGISTRY}/{chart}@{reference}'})
+    evidence['charts'] = [{'name': 'unfold', 'reference': f'{HOME_REGISTRY}/{chart}@{reference}'}]
     extension = open_vsx_extension(version)
     require_same(extension['version'], extension_version(version), 'Open VSX version')
     vsix = next((a for a in release['assets'] if a['name'] == f'unfold-{version}.vsix'), None)

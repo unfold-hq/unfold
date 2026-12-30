@@ -51,6 +51,3 @@ export function identitySettings(raw: unknown, context: { oidc: boolean; baseUrl
   }
   return settings;
 }
-
-/** An issuer compared without a trailing slash, as OIDC discovery compares them. */
-function normalIssuer(issuer: string): string { return issuer.replace(/\/+$/, ''); }

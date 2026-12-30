@@ -11,37 +11,29 @@ from pathlib import Path
 from publish_release import HOME_NAMESPACE, HOME_REGISTRY, publishable_tag
 from release_registry import PUSHED_MANIFEST_NOT_SHOWN, Registry, await_shown, command, digest, published_blob, published_manifest, require_same, sign_keyless_once
 
-IMAGES = f'{HOME_REGISTRY}/{HOME_NAMESPACE}'
-IMAGE_DIGESTS = {'unfold': 'UNFOLD_IMAGE_DIGEST', 'unfold-agent': 'UNFOLD_AGENT_IMAGE_DIGEST'}
+IMAGE = f'{HOME_REGISTRY}/{HOME_NAMESPACE}/unfold'
 DIGEST = re.compile(r'^sha256:[0-9a-f]{64}$')
-RELEASED_IMAGE_BLOCKS = {'image': 'unfold', 'workspaceAgentImage': 'unfold-agent'}
 
 
-def released_digests(registry, version, environ=os.environ, namespace=HOME_NAMESPACE):
-    digests = {}
-    for name, variable in IMAGE_DIGESTS.items():
-        value = environ.get(variable, '')
-        if not DIGEST.match(value):
-            raise RuntimeError(f'{variable} must be the pushed digest of {namespace}/{name}:{version}, got {value!r}; the chart is published only after every image of the release')
-        require_same(digest(registry.manifest(f'{namespace}/{name}', version)), value, f'{registry.host}/{namespace}/{name}:{version}')
-        digests[name] = value
-    return digests
+def released_digest(registry, version, environ=os.environ):
+    value = environ.get('UNFOLD_IMAGE_DIGEST', '')
+    if not DIGEST.match(value):
+        raise RuntimeError(f'UNFOLD_IMAGE_DIGEST must be the pushed digest of {IMAGE}:{version}, got {value!r}; the chart is published only after the image of the release')
+    require_same(digest(registry.manifest(f'{HOME_NAMESPACE}/unfold', version)), value, f'{IMAGE}:{version}')
+    return value
 
 
-def release_values(values, version, digests, registry=IMAGES):
-    for key, name in RELEASED_IMAGE_BLOCKS.items():
-        block = re.compile(rf'^({key}:\n)  repository: (\S+)\n  tag: ""\n  digest: ""\n', re.M)
-        values, stamped = block.subn(lambda match: f'{match[1]}  repository: {registry}/{name}\n  tag: "{version}"\n  digest: "{digests[name]}"\n', values)
-        if stamped != 1:
-            raise RuntimeError(f'values.yaml must hold one {key} block with an empty tag and digest for the release to fill')
-    if not re.search(r'^workspaceImage: ""$', values, re.M):
-        raise RuntimeError('values.yaml must leave workspaceImage empty so the released workspaceAgentImage applies')
+def release_values(values, version, image_digest):
+    block = re.compile(r'^(image:\n)  repository: (\S+)\n  tag: ""\n  digest: ""\n', re.M)
+    values, stamped = block.subn(lambda match: f'{match[1]}  repository: {IMAGE}\n  tag: "{version}"\n  digest: "{image_digest}"\n', values)
+    if stamped != 1:
+        raise RuntimeError('values.yaml must hold one image block with an empty tag and digest for the release to fill')
     return values
 
 
-def rendered_images(archive_path, *overrides):
-    rendered = command('helm', 'template', 'unfold', archive_path, '--set', 'ploeg.enabled=false', '--set', 'mode=live', '--set', 'baseUrl=https://unfold.invalid', '--set', 'workspacePodRuntimeClassName=kata', '--set', 'config.ploeg.url=https://ploeg.invalid', '--set', 'config.ploeg.tokenEnv=PLOEG_OPERATOR_TOKEN', '--set', 'config.execution.team=delivery', *(argument for override in overrides for argument in ('--set', override)))
-    return sorted(set(re.findall(r'^\s*(?:- )?image: "?([^"\s]+)"?\s*$', rendered, re.M)) | set(re.findall(r'\\?"image\\?":\s*\\?"([^"\\]+)', rendered)))
+def rendered_images(archive_path):
+    rendered = command('helm', 'template', 'unfold', archive_path, '--set', 'ploeg.enabled=false', '--set', 'mode=live', '--set', 'baseUrl=https://unfold.invalid', '--set', 'config.ploeg.url=https://ploeg.invalid', '--set', 'config.ploeg.tokenEnv=PLOEG_OPERATOR_TOKEN')
+    return sorted(set(re.findall(r'^\s*(?:- )?image: "?([^"\s]+)"?\s*$', rendered, re.M)))
 
 
 def locked_ploeg(chart_directory):
@@ -52,12 +44,11 @@ def locked_ploeg(chart_directory):
     return match[1]
 
 
-def require_complete(archive_path, archive, version, digests, ploeg, images=IMAGES):
-    expected = {f'{images}/unfold@{digests["unfold"]}', f'{images}/unfold-agent:{version}@{digests["unfold-agent"]}'}
+def require_complete(archive_path, archive, image_digest, ploeg):
     images = rendered_images(archive_path)
     unpinned = [image for image in images if '@sha256:' not in image]
-    if unpinned or not expected <= set(images):
-        raise RuntimeError(f'the packaged chart must render every Unfold image by its released digest; rendered {images}')
+    if unpinned or f'{IMAGE}@{image_digest}' not in images:
+        raise RuntimeError(f'the packaged chart must render the Unfold image by its released digest; rendered {images}')
     with tarfile.open(fileobj=io.BytesIO(archive)) as source:
         try:
             carried = source.extractfile('unfold/charts/ploeg/Chart.yaml').read().decode()
@@ -89,20 +80,20 @@ def publish(application, version):
     path = f'apps/{application}/ops/helm/{chart}'
     metadata = release_metadata(command('helm', 'show', 'chart', path), version)
     registry = Registry(HOME_REGISTRY, os.environ['GITHUB_ACTOR'], os.environ['GITHUB_TOKEN'])
-    digests = released_digests(registry, version)
+    image_digest = released_digest(registry, version)
     repository = f'{HOME_NAMESPACE}/charts/{chart}'
     existing = registry.manifest(repository, version, missing=True)
     with tempfile.TemporaryDirectory() as directory:
         staged = Path(directory) / 'source' / chart
         shutil.copytree(path, staged, ignore=shutil.ignore_patterns('charts'))
         values = staged / 'values.yaml'
-        values.write_text(release_values(values.read_text(), version, digests))
+        values.write_text(release_values(values.read_text(), version, image_digest))
         command('helm', 'dependency', 'build', str(staged))
         packaged = str(package_release_chart(staged, directory, version))
         archive = Path(packaged).read_bytes()
         shown = command('helm', 'show', 'chart', packaged)
         require_same(shown, metadata, 'packaged chart metadata')
-        require_complete(packaged, archive, version, digests, locked_ploeg(staged))
+        require_complete(packaged, archive, image_digest, locked_ploeg(staged))
         if existing is None:
             push_chart(packaged, f'oci://{registry.host}/{HOME_NAMESPACE}/charts')
     pushed = published_manifest(registry, repository, version)
@@ -116,7 +107,7 @@ def publish(application, version):
     reference = f'{registry.host}/{repository}@{digest(pushed)}'
     signed = sign_keyless_once(reference)
     print(f'{"Signed" if signed else "Kept the existing signature of"} {reference}')
-    print(f'Published {repository}:{version} with {", ".join(f"{name}@{value}" for name, value in digests.items())}')
+    print(f'Published {repository}:{version} with {IMAGE}@{image_digest}')
 
 
 def chart_files(archive):

@@ -63,6 +63,7 @@
   "answered a tool prompt of a person’s own session": "beantwoordde een vraag om een tool in iemands eigen sessie",
   "answered an agent’s question": "beantwoordde een vraag van een agent",
   "answered an agent’s request": "beantwoordde een verzoek van een agent",
+  "approved": "keurde het goed",
   "approved the delivery": "keurde de oplevering goed",
   "asked GitLab for an approval": "vroeg GitLab om een goedkeuring",
   "asked Ploeg to read their own pull request": "vroeg Ploeg om de eigen pull request te lezen",

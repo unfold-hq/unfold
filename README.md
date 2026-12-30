@@ -4,7 +4,7 @@ Unfold turns units of work into pull requests that AI agents write and you revie
 
 You describe a *Work Item*: something you have decided to do, or a problem described well enough that a solution can be conceived. You assign it to an agent team. Unfold runs the agents with a budget and a credential that expires, until a pull request is ready for your review. Work can also create work: splitting a Work Item or making it ready is a job for agents too.
 
-![A finished session in the Unfold demo. One line changed in src/order.js, 3 of 3 checks passed, the reviewing agent approved it, and the buttons Accept and Reject wait for you.](docs/assets/demo-session.png)
+![A Work Item in the Unfold demo that is ready for review. It shows how long each step took, that the checks passed, what was asked and what was delivered, with the buttons Open pull request and Send back.](docs/assets/demo-review.png)
 
 Unfold is experimental and has no 1.0 yet. You run it on your own Kubernetes cluster. A hosted version for agencies is planned and does not exist yet. [unfoldhq.dev](https://unfoldhq.dev/) shows it in a short film and lists [what is new](https://unfoldhq.dev/changes), in English and [Dutch](https://unfoldhq.dev/nl).
 
@@ -16,12 +16,12 @@ Unfold is experimental and has no 1.0 yet. You run it on your own Kubernetes clu
 docker run --rm -p 127.0.0.1:4080:4080 -e UNFOLD_MODE=demo ghcr.io/unfold-hq/unfold:0.4.0-rc.337
 ```
 
-1. Open <http://127.0.0.1:4080/#sessions> and select **Run the demonstration**.
-2. Wait about seven seconds, until the page says **Your review is next**.
-3. Open **Changes** for the line that changed. Open **Checks** for the tests: 1 of 3 passed before the change, and 3 of 3 after it.
-4. Select **Accept** or **Reject**. Unfold records your decision and merges nothing.
+1. Open <http://127.0.0.1:4080>. **Now** lists what waits for you.
+2. Press **Try it** and give a made-up task away, answer the agent's question and decide on the result. It takes about a minute.
+3. Open **Round half-cent totals consistently**, a change that is ready for review: what was asked, what was delivered, whether the checks passed, and what to look at first.
+4. Open **Draft the market-sizing section of the research brief** to see how an agent asks for help and where you answer. The demo keeps no answers.
 
-The demo changes a small example repository and runs its real tests. It has no login, calls no model and costs nothing. It always makes the same change, so it shows how you follow and review work, not how well a model writes code. The [ten-minute walkthrough](apps/unfold/docs/operations/demo.md#walkthrough) shows the rest. Unfold has no stable release yet, so there is no `latest` tag; newer versions are on the [releases page](https://github.com/unfold-hq/unfold/releases).
+The demo shows made-up Work Items and says so on every page. No agent runs, no model is called, there is no login and nothing is spent. It shows how you follow and review work, not how well a model writes code. The [ten-minute walkthrough](apps/unfold/docs/operations/demo.md#walkthrough) shows the rest. Unfold has no stable release yet, so there is no `latest` tag; newer versions are on the [releases page](https://github.com/unfold-hq/unfold/releases).
 
 Next: [evaluate Unfold](docs/get-started/evaluate.md), or [run your own installation](docs/get-started/self-host.md).
 
@@ -45,7 +45,7 @@ Unfold never merges a pull request and never deploys to production. You do that.
 | **Ploeg** (Go) | Authorizes, budgets and executes every agent Run | [github.com/ploeg-hq/ploeg](https://github.com/ploeg-hq/ploeg), pinned here at [apps/ploeg](apps/ploeg/) |
 | **Unfold application** (TypeScript) | Where people define, follow and review work | [apps/unfold](apps/unfold/README.md) |
 
-Unfold runs managed work only through Ploeg ([ADR-0002](docs/adr/adr-0002-ploeg-is-the-only-engine.md)). The two deploy separately. The [glossary](docs/reference/glossary.md) defines the terms: a *Run* is one Role executing against a Work Item, and a *Shift* is the whole attempt.
+Unfold runs no agents itself; Ploeg does ([ADR-0002](docs/adr/adr-0002-ploeg-is-the-only-engine.md)). The two deploy separately. The [glossary](docs/reference/glossary.md) defines the terms: a *Run* is one Role executing against a Work Item, and a *Shift* is the whole attempt.
 
 ## Work on Unfold
 
@@ -68,9 +68,9 @@ Run every tool through `mise exec -- <command>`, not from your `PATH`.
 | Command | What it does |
 | --- | --- |
 | `mise run verify` | Both application gates, the site gates and the cross-application qualification |
-| `mise run demo` | Unfold's deterministic fixture alone, without Ploeg or paid model calls |
-| `mise run demo-unified` | Both applications and PostgreSQL with a deterministic runtime |
-| `mise run integration` | The standalone and Ploeg-managed paths without paid providers, against a local fake LiteLLM gateway |
+| `mise run demo` | Unfold alone with made-up Work Items, without Ploeg or model calls |
+| `mise run demo-unified` | Unfold with the pinned Ploeg and PostgreSQL; a stand-in plays the agents |
+| `mise run integration` | Starts, follows and cancels work in Unfold against that Ploeg, without a model |
 | `mise run docs-check` | Links, generated models, agent instruction files and the strict Zensical build |
 | `mise run docs-build` | Build the documentation site |
 | `mise tasks` | List every task |

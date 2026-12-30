@@ -29,8 +29,6 @@ export function containerSettings({ values, clientSecret }) {
       baseUrl: values.baseUrl,
       auth: { ...values.auth, ...values.config.auth },
       flags: values.featureFlags,
-      runtime: { kind: 'opencode', backends: ['docker'], timeoutMs: 3_600_000, agentEnvironment: [] },
-      docker: { image: 'ghcr.io/unfold-hq/unfold-agent:none-in-this-example', cpus: 1, memoryMb: 1024, pidsLimit: 256 },
     },
     unfoldEnvironment: { [clientSecretEnv]: clientSecret, [operatorTokenEnv]: operatorToken },
     ploeg: config,

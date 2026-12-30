@@ -1,4 +1,4 @@
-import type { AppConfig, Session, User } from './types.ts';
+import type { AppConfig, User } from './types.ts';
 import type { Ask } from './ask/types.ts';
 import type { LinkedSession } from './linked-sessions.ts';
 import { digestFacts, digestReadLimit } from './linked-handoff.ts';
@@ -10,8 +10,8 @@ import type { PloegChatRecord } from './ploeg.ts';
 /** The periods Your usage covers: the current UTC calendar month, the period an Ask Allowance resets on, or the last 30 days. */
 export const usagePeriods = ['month', '30d'] as const;
 export type UsagePeriod = typeof usagePeriods[number];
-/** The most Asks and sessions one usage read takes from the workbench database. */
-export const usageReadLimits = { asks: 1000, sessions: 500, chats: 200 } as const;
+/** The most Asks and chat messages one usage read takes from the workbench database. */
+export const usageReadLimits = { asks: 1000, chats: 200 } as const;
 const chatReadsAtOnce = 8;
 
 /**
@@ -26,7 +26,6 @@ export type MyUsage = {
   period: UsagePeriod; since: string; until: string;
   spent: UsageMoney;
   asks: UsageMoney & { demo: number; truncated: boolean };
-  sessions: UsageMoney & { budgetUsd: number; demo: number; truncated: boolean };
   chats: UsageMoney & { truncated: boolean };
   linkedSessions: {
     count: number; claudeCode: number; uncosted: number;
@@ -75,14 +74,6 @@ export function askPrice(ask: Pick<Ask, 'demo' | 'costUsd' | 'costStatus'>): Pri
   return { demo: false, usd: ask.costStatus !== 'unknown' && amount(ask.costUsd) ? ask.costUsd : null, settled: ask.costStatus === 'settled' };
 }
 
-/** One workbench session's spend as usage counts it: the higher of what settled and what was observed, unknown when its cost status says so. */
-export function sessionPrice(session: Pick<Session, 'spentUsd' | 'observedUsd' | 'costStatus'>): Priced {
-  if (session.costStatus === 'demo') return { demo: true, usd: null, settled: false };
-  if (session.costStatus === 'unknown') return { demo: false, usd: null, settled: false };
-  const values = [session.spentUsd, session.observedUsd].filter(amount);
-  return { demo: false, usd: values.length ? Math.max(...values) : null, settled: session.costStatus === 'settled' };
-}
-
 /** One chat message's cost as usage counts it: what Unfold kept once Ploeg settled it, else Ploeg's record, unknown when Ploeg could not be read or does not know. */
 export function chatPrice(turn: Pick<ChatTurn, 'settled'>, record: Pick<PloegChatRecord, 'costStatus' | 'usd'> | null): Priced {
   if (turn.settled && amount(turn.settled.usd)) return { demo: false, usd: turn.settled.usd, settled: true };
@@ -110,7 +101,6 @@ const notAttributed: MyUsage['notAttributed'] = [
 /** The records a usage read needs. */
 export type UsageSources = {
   asksBetween(askerId: string, since: string, until: string, limit: number): Ask[];
-  sessionSpendSince(ownerId: string, since: string, limit: number): Pick<Session, 'spentUsd' | 'observedUsd' | 'costStatus' | 'budgetUsd'>[];
   linkedOwned(ownerId: string, limit: number): LinkedSession[];
   recordedUsage?(sessionId: string): RecordedUsage | undefined;
   /** The person's own chat messages that Ploeg admitted, newest first. */
@@ -136,7 +126,7 @@ export function linkedEstimate(live: { costUsd: number | null; tokens: TokenCoun
 }
 
 /**
- * Your usage: what one person's own Asks, workbench sessions and Linked Sessions cost in a period. Every read is keyed
+ * Your usage: what one person's own Asks, chats and Linked Sessions cost in a period. Every read is keyed
  * on the caller's own id, whatever their role, so an administrator sees only their own usage here.
  */
 export class MyUsageService {
@@ -154,7 +144,6 @@ export class MyUsageService {
     if (!(usagePeriods as readonly string[]).includes(period)) throw new UsageError(400, 'usage_period', 'Use period=month or period=30d.');
     const { since, until } = usageWindow(period as UsagePeriod, this.clock());
     const asks = this.sources.asksBetween(user.id, since.toISOString(), until.toISOString(), usageReadLimits.asks);
-    const sessions = this.sources.sessionSpendSince(user.id, since.toISOString(), usageReadLimits.sessions);
     const linked = this.sources.linkedOwned(user.id, digestReadLimit).filter(session => session.ownerId === user.id);
     const facts = digestFacts(linked, since.getTime());
     const range = `${Math.max(600, Math.ceil((until.getTime() - since.getTime()) / 1000))}s`;
@@ -163,13 +152,10 @@ export class MyUsageService {
     const chatTurns = this.sources.chatTurns?.(user.id, since.toISOString(), until.toISOString(), usageReadLimits.chats) ?? [];
     const chatMoney = usageMoney(await this.chatPrices(user, chatTurns));
     const askMoney = usageMoney(asks.map(askPrice));
-    const sessionMoney = usageMoney(sessions.map(sessionPrice));
-    const budgetUsd = rounded(sessions.filter(session => session.costStatus !== 'demo').reduce((sum, session) => sum + (amount(session.budgetUsd) ? session.budgetUsd : 0), 0));
     return {
       period: period as UsagePeriod, since: since.toISOString(), until: until.toISOString(),
-      spent: combinedMoney([askMoney, sessionMoney, chatMoney]),
+      spent: combinedMoney([askMoney, chatMoney]),
       asks: { ...askMoney, truncated: asks.length >= usageReadLimits.asks },
-      sessions: { ...sessionMoney, budgetUsd, truncated: sessions.length >= usageReadLimits.sessions },
       chats: { count: chatMoney.count, usd: chatMoney.usd, final: chatMoney.final, unknown: chatMoney.unknown, truncated: chatTurns.length >= usageReadLimits.chats },
       linkedSessions: {
         count: facts.active, claudeCode: facts.ids.length, uncosted: facts.uncosted,

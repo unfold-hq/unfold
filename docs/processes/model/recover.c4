@@ -85,22 +85,6 @@ model {
 
     unfold-restart = part 'Unfold starts again' {
 
-      reconnect = step 'Find the Sessions that still run' {
-        description 'A Session goes on when its workspace answers within five minutes and Ploeg still allows it.'
-        metadata {
-          certainty 'implemented'
-          source 'unfold:apps/unfold/src/engine.ts#continueAfterRestart'
-        }
-      }
-
-      interrupt = step 'Stop the rest and say so' {
-        description 'A person decides whether such a Session goes on.'
-        metadata {
-          certainty 'implemented'
-          source 'unfold:apps/unfold/src/engine.ts#interruptAfterRestart'
-        }
-      }
-
       redo-jobs = step 'Go on with waiting messages' {
         description '''
           Webhooks, notices and reports are sent again. A billing line that was on its way waits for a person, who looks first whether it arrived.
@@ -125,7 +109,7 @@ model {
     outage = part 'Something around it is down' {
 
       status-page = step 'See what is wrong' {
-        description 'Status shows workspaces, the model gateway, Ploeg and why Sessions failed in the last day.'
+        description 'Status shows whether the model gateway and Ploeg answer, and what is known to be wrong.'
         metadata {
           certainty 'implemented'
           source 'unfold:apps/unfold/src/status.ts#report'
@@ -182,9 +166,6 @@ model {
   recover.missed-message.catch-up -[uses]-> tracker
   product.ploeg -[does]-> recover.missed-message.check-merges
   recover.missed-message.check-merges -[uses]-> forge
-  product.unfold -[does]-> recover.unfold-restart.reconnect
-  recover.unfold-restart.reconnect -[uses]-> cluster
-  product.unfold -[does]-> recover.unfold-restart.interrupt
   product.unfold -[does]-> recover.unfold-restart.redo-jobs
   product.unfold -[does]-> recover.unfold-restart.check-store
   developer -[does]-> recover.outage.status-page
@@ -237,12 +218,6 @@ views {
   dynamic view recover_unfold-restart {
     title 'Unfold starts again'
     variant sequence
-    product.unfold -> cluster 'Find the Sessions that still run' {
-      notes '[[recover.unfold-restart.reconnect]]'
-    }
-    product.unfold -> product.unfold 'Stop the rest and say so' {
-      notes '[[recover.unfold-restart.interrupt]]'
-    }
     product.unfold -> product.unfold 'Go on with waiting messages' {
       notes '[[recover.unfold-restart.redo-jobs]]'
     }

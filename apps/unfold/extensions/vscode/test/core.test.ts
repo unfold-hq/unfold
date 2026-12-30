@@ -8,7 +8,7 @@ import * as states from '../../../public/core/states.js';
 const core = await loadCore(new URL('../media/core/', import.meta.url));
 
 test('the extension ships the browser vocabulary byte for byte', async () => {
-  for (const name of ['states.js', 'format.js', 'reasons.js', 'blackboard.js', 'checkout.js', 'progress.js', 'terms.js', 'agents-window.js']) {
+  for (const name of ['states.js', 'format.js', 'reasons.js', 'blackboard.js', 'checkout.js', 'terms.js', 'agents-window.js']) {
     assert.equal(await readFile(new URL(`../media/core/${name}`, import.meta.url), 'utf8'), await readFile(new URL(`../../../public/core/${name}`, import.meta.url), 'utf8'), name);
   }
 });
@@ -25,7 +25,7 @@ test('states, reasons and money read as they do in the browser', () => {
 });
 
 test('every glyph the vocabulary uses has its own codicon', () => {
-  const tables = [states.workItemStates, states.runOutcomes, states.verdicts, states.sessionStatuses, states.playStates, states.ciStates, states.humanReviews, states.failureReasons];
+  const tables = [states.workItemStates, states.runOutcomes, states.verdicts, states.playStates, states.ciStates, states.humanReviews, states.failureReasons];
   const missing = tables.flatMap(table => Object.values(table).map((meta: { glyph: string }) => meta.glyph)).filter(glyph => codicon(glyph) === 'circle-outline' && glyph !== 'circle');
   assert.deepEqual([...new Set(missing)], []);
 });

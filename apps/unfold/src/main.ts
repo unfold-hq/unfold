@@ -1,10 +1,7 @@
-import { defaultWorkspaceRetentionDays } from './runtime/retention.ts';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Store, adoptRenamedDatabase, storeKeysFromEnvironment } from './store.ts';
 import { copyBeforeUpgrade, restoreAtStart } from './backup/restore.ts';
-import { Engine } from './engine.ts';
-import { DemoRuntime } from './runtime/demo.ts';
 import { AgentStore } from './agent-store.ts';
 import { LineStore } from './agent-lines.ts';
 import { PlacementStore } from './agent-placements.ts';
@@ -12,25 +9,20 @@ import { seedDemoAgents } from './demo-agents.ts';
 import { seedDemoProject } from './demo-project.ts';
 import { seedDemoRefinement } from './demo-refinement.ts';
 import { RefinementStore } from './refinement/store.ts';
-import { OpenCodeRuntime } from './runtime/opencode.ts';
-import { CommandRuntime } from './runtime/command.ts';
-import { WorkspaceManager } from './runtime/workspace.ts';
-import { WorkerRelay, storedCredentials } from './runtime/relay.ts';
 import { AgentHost } from './ahp/host.ts';
-import { LiteLLMBroker } from './broker.ts';
 import { Links } from './links.ts';
 import { Oidc } from './oidc.ts';
 import { localLoginEnabled } from './auth.ts';
 import { applicationVersion, buildServer } from './http.ts';
 import { PloegClient } from './ploeg.ts';
 import { PloegCompatibilityMonitor } from './ploeg-compatibility.ts';
-import { loadConfig, requirePloegExecution } from './config.ts';
+import { loadConfig, requirePloeg } from './config.ts';
 import { knownSecrets } from './redaction.ts';
 import { TrackerConnections } from './tracker-connections.ts';
 import { ErrorReporter } from './error-reports.ts';
-import type { AppConfig, AgentRuntime, RuntimeKind } from './types.ts';
+import type { AppConfig } from './types.ts';
 
-export async function createApplication(config: AppConfig, options: { runtimes?: Map<RuntimeKind, AgentRuntime> | ((relay: WorkerRelay) => Map<RuntimeKind, AgentRuntime>) } = {}) {
+export async function createApplication(config: AppConfig) {
   const databasePath = join(config.dataDir, 'unfold.sqlite');
   const adopted = adoptRenamedDatabase(databasePath);
   if (adopted) console.error(JSON.stringify({ level: 'info', event: 'store.renamed', message: `Moved the database from ${adopted} to ${databasePath}.` }));
@@ -44,43 +36,21 @@ export async function createApplication(config: AppConfig, options: { runtimes?:
     seedDemoAgents(new AgentStore(store.db), new PlacementStore(store.db), new LineStore(store.db), at);
   }
   const errors = new ErrorReporter(config.errorReports, knownSecrets(config));
-  const relay = new WorkerRelay(storedCredentials(store));
-  const runtimes = typeof options.runtimes === 'function' ? options.runtimes(relay) : options.runtimes || new Map<RuntimeKind, AgentRuntime>();
-  if (!options.runtimes) {
-    if (config.mode === 'demo') runtimes.set('demo', new DemoRuntime(config));
-    else {
-      const workspaces = new WorkspaceManager(config, { relay });
-      if (config.runtime.kind === 'opencode') runtimes.set('opencode', new OpenCodeRuntime(config, workspaces));
-      if (config.runtime.kind === 'command') runtimes.set('command', new CommandRuntime(config, workspaces));
-    }
-  }
-  const broker = config.mode === 'live' && config.litellm?.masterKey && !config.execution ? new LiteLLMBroker(config.litellm) : undefined;
   const links = new Links(store, config);
   const versionProbe = new PloegClient(config);
   const ploegCompatibility = config.ploeg && !versionProbe.isDemo ? new PloegCompatibilityMonitor(() => versionProbe.served(), applicationVersion) : undefined;
-  const engine = new Engine(store, config, runtimes, broker, links, ploegCompatibility);
-  const recoveredSessions = engine.recover();
-  const agentHost = new AgentHost(config, store, engine, ploegCompatibility);
-  const { server, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams, resumeRefinements, stopInsight, reports } = buildServer(config, store, engine, [...runtimes.keys()], relay, agentHost, links, new Oidc(config), errors, ploegCompatibility, connections);
+  const agentHost = new AgentHost(config, store, ploegCompatibility);
+  const { server, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams, resumeRefinements, stopInsight, reports } = buildServer(config, store, agentHost, links, new Oidc(config), errors, ploegCompatibility, connections);
   server.on('upgrade', (req, socket, head) => { if (!agentHost.handleUpgrade(req, socket, head)) socket.destroy(); });
   let closed = false;
-  const upkeepTimers: NodeJS.Timeout[] = [];
-  function startVolumeRetention() {
-    if (config.mode !== 'live' || !config.kubernetes || (config.kubernetes.workspaceRetentionDays ?? defaultWorkspaceRetentionDays) <= 0) return;
-    const sweep = () => { void engine.releaseRetainedVolumes().then(result => { if (result.released.length || result.failed.length) console.log(JSON.stringify({ level: 'info', event: 'workspace.volume_retention', released: result.released.length, failed: result.failed.length })); }, error => console.error(JSON.stringify({ level: 'warn', event: 'workspace.volume_retention_failed', message: String(error?.message ?? error).slice(0, 200) }))); };
-    upkeepTimers.push(setTimeout(sweep, 600_000).unref(), setInterval(sweep, 3_600_000).unref());
-  }
   async function close() {
     if (closed) return;
     closed = true;
-    for (const timer of upkeepTimers) clearTimeout(timer);
     agentHost.close();
     closeStreams();
     stopInsight();
     ploegCompatibility?.stop();
-    await engine.shutdown();
     await backups.stop();
-    relay.close();
     if (server.listening) await new Promise<void>((done) => {
       const sweep = setInterval(() => server.closeIdleConnections(), 50);
       server.close(() => { clearInterval(sweep); done(); });
@@ -89,7 +59,7 @@ export async function createApplication(config: AppConfig, options: { runtimes?:
     store.close();
     await errors.flush();
   }
-  return { server, store, engine, connections, agentHost, backups, reports, errors, tripwire, courseAlerts, corrections, coordinator, ploegCompatibility, resumeRefinements, close, startVolumeRetention, recoveredSessions };
+  return { server, store, connections, agentHost, backups, reports, errors, tripwire, courseAlerts, corrections, coordinator, ploegCompatibility, resumeRefinements, close };
 }
 
 export const shutdownDeadlineMs = 10_000;
@@ -107,7 +77,7 @@ async function stopProcess(close: () => Promise<void>) {
     console.error(JSON.stringify({ level: 'error', event: 'server.shutdown_failed', message: String((error as Error)?.message ?? error).slice(0, 300) }));
     return 'failed' as const;
   });
-  if (outcome === 'deadline') console.error(JSON.stringify({ level: 'warn', event: 'server.shutdown_deadline', deadlineMs: shutdownDeadlineMs, message: `Shutdown did not finish within ${shutdownDeadlineMs / 1000} seconds; exiting. Sessions were already marked interrupted or left to reconnect.` }));
+  if (outcome === 'deadline') console.error(JSON.stringify({ level: 'warn', event: 'server.shutdown_deadline', deadlineMs: shutdownDeadlineMs, message: `Shutdown did not finish within ${shutdownDeadlineMs / 1000} seconds; exiting.` }));
   process.exit(outcome === 'closed' ? 0 : 1);
 }
 
@@ -120,14 +90,13 @@ async function prepareDatabase(config: AppConfig) {
 
 async function main() {
   const config = loadConfig();
-  requirePloegExecution(config);
+  requirePloeg(config);
   await prepareDatabase(config);
   const app = await createApplication(config);
   if (config.mode === 'live' && localLoginEnabled(config) && !app.store.getUserByName(config.auth.bootstrapName)) {
     await app.close();
     throw new Error('Set UNFOLD_ADMIN_PASSWORD to a password of at least 12 characters for the first launch, or create an account with npm run user:add.');
   }
-  app.startVolumeRetention();
   app.backups.start();
   app.tripwire.start();
   app.courseAlerts.start();
@@ -138,7 +107,7 @@ async function main() {
   app.server.listen(config.port, config.host, () => {
     const address = app.server.address();
     const port = typeof address === 'object' && address ? address.port : config.port;
-    console.log(JSON.stringify({ level: 'info', event: 'server.ready', mode: config.mode, bootMs: Math.round(performance.now()), recoveredSessions: app.recoveredSessions, url: config.baseUrl || `http://${config.host}:${port}`, message: config.mode === 'demo' ? 'Local demonstration. Real code verification; no model calls.' : 'Authenticated remote agent workbench.' }));
+    console.log(JSON.stringify({ level: 'info', event: 'server.ready', mode: config.mode, bootMs: Math.round(performance.now()), url: config.baseUrl || `http://${config.host}:${port}`, message: config.mode === 'demo' ? 'Local demonstration. No model calls.' : 'Authenticated remote agent workbench.' }));
   });
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void stopProcess(app.close); });
   process.on('unhandledRejection', reason => app.errors.capture(reason, { level: 'error', tags: { feature: 'process', source: 'unhandledRejection' } }));

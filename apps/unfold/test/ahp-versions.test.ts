@@ -42,12 +42,12 @@ test('one host answers a VS Code 1.141 window in 0.9 and a VS Code main window i
   const id = randomUUID();
   const session = `ahp-session:/${id}`;
   const chat = defaultChatOf(session);
-  await current.rpc('createSession', { channel: session, provider: 'unfold', config: { repository: 'order-service', team: 'delivery', budgetUsd: 1, title: 'Two baselines' } });
+  await current.rpc('createSession', { channel: session, provider: 'unfold-chat' });
   const added = await current.until(message => message.method === 'root/sessionAdded' && message.params.summary.resource === session);
   assert.equal(added.params.summary.defaultChat, chat);
   assert.deepEqual(added.params.summary.chats.map((entry: Json) => entry.resource), [chat]);
   assert.equal(typeof added.params.summary.chats[0].status, 'number');
-  const legacyAdded = await legacy.until(message => message.method === 'root/sessionAdded' && message.params.summary.resource === `unfold:/${id}`);
+  const legacyAdded = await legacy.until(message => message.method === 'root/sessionAdded' && message.params.summary.resource === `unfold-chat:/${id}`);
   assert.equal(catalogFields(legacyAdded.params.summary), false, 'a 0.9 client never sees SessionSummary.chats or defaultChat');
 
   await current.rpc('subscribe', { channel: chat });
@@ -57,7 +57,7 @@ test('one host answers a VS Code 1.141 window in 0.9 and a VS Code main window i
   const listed = (await current.rpc('listSessions', { channel: 'ahp-root://' })).items.find((item: Json) => item.resource === session);
   assert.deepEqual(listed.chats, [{ resource: chat, title: listed.title, origin: { kind: 'user' }, interactivity: listed.chats[0].interactivity, status: listed.chats[0].status, ...(listed.changes ? { changes: listed.changes } : {}) }]);
   assert.equal(listed.defaultChat, chat);
-  const legacyListed = (await legacy.rpc('listSessions', { channel: 'ahp-root://' })).items.find((item: Json) => item.resource === `unfold:/${id}`);
+  const legacyListed = (await legacy.rpc('listSessions', { channel: 'ahp-root://' })).items.find((item: Json) => item.resource === `unfold-chat:/${id}`);
   assert.ok(legacyListed);
   assert.equal(catalogFields(legacyListed), false);
 

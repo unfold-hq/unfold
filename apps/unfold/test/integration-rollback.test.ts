@@ -4,7 +4,6 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { application, login, request } from './api-support.ts';
 import { Store } from '../src/store.ts';
 import { TrackerConnections } from '../src/tracker-connections.ts';
 import type { AppConfig } from '../src/types.ts';
@@ -31,7 +30,7 @@ const source = (id: string, connectionId: string, tenant: string) => ({ id, conn
 function configFor(dataDir: string): AppConfig {
   return {
     mode: 'live', host: '127.0.0.1', port: 0, dataDir, publicDir: dataDir, teams: [], models: [], taskSources: [], tenancy: { enforce: true },
-    repositories: [{ id: 'shop', name: 'Shop', description: '', url: 'https://forge.example.test/acme/shop.git', baseBranch: 'main', verify: [], tenant: 'acme' }],
+    repositories: [{ id: 'shop', name: 'Shop', description: '', url: 'https://forge.example.test/acme/shop.git', baseBranch: 'main', tenant: 'acme' }],
   } as unknown as AppConfig;
 }
 

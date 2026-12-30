@@ -81,7 +81,7 @@ export function costStatusWord(status) { return Object.hasOwn(costStatusWords, s
 export const runStates = table({
   pending: ['Pending', 'neutral', 'clock', { description: 'The Round opened; waiting for a worker of this Role.' }],
   running: ['Running', 'live', 'activity', { live: true, description: 'A worker claimed the Run.' }],
-  stopped: ['Stopped', 'severe', 'zap', { description: 'Ploeg still lists this Run as running, but its Work Item or the session that drives it has stopped.' }],
+  stopped: ['Stopped', 'severe', 'zap', { description: 'Ploeg still lists this Run as running, but its Work Item has stopped.' }],
   finished: ['Finished', 'neutral', 'check', { description: 'The Run reported an outcome.' }],
 });
 
@@ -256,60 +256,6 @@ export const checkpointPhases = table({
   review: ['Reviewed the change', 'review', 'eye'],
 });
 
-const workspacePhases = Object.freeze({
-  preparing: 'Preparing the workspace',
-  scheduling: 'Finding a machine',
-  capacity: 'Waiting for a free machine',
-  creating: 'Downloading the workspace image',
-  image_unavailable: 'Workspace image unavailable',
-  container_error: 'Workspace container cannot start',
-  cloning: 'Cloning the repository',
-  starting: 'Starting OpenCode',
-  connecting: 'Connecting to the workspace',
-  reconnecting: 'Reconnecting to the workspace after a restart',
-});
-const workspaceProblems = new Set(['capacity', 'image_unavailable', 'container_error']);
-
-/** Short label for a workspace start-up phase (`workspace.waiting` events, Status page waits). */
-export function workspacePhaseLabel(phase) { return workspacePhases[phase] ?? workspacePhases.preparing; }
-
-/** Whether a workspace start-up phase is a wait that does not resolve by itself. */
-export function workspacePhaseProblem(phase) { return workspaceProblems.has(phase); }
-
-const executionStates = Object.freeze({
-  admitted: 'Ploeg admitted this execution',
-  running: 'Ploeg marked this execution running',
-  waiting_input: 'Ploeg is holding this execution for your answer',
-  pause_requested: 'Ploeg is pausing this execution',
-  paused: 'Ploeg paused this execution',
-  cancel_requested: 'Ploeg is cancelling this execution',
-  cancelled: 'Ploeg cancelled this execution',
-  completed: 'Ploeg recorded this execution as completed',
-  failed: 'Ploeg recorded this execution as failed',
-  interrupted: 'Ploeg recorded this execution as interrupted',
-});
-
-/** One line for an `execution.authority` event: the Ploeg execution state, and who supervises it. */
-export function executionStateText(binding) {
-  const text = executionStates[binding?.state] ?? 'Ploeg updated this execution';
-  return binding?.supervision === 'background' ? `${text} · runs in the background` : text;
-}
-
-/** Unfold session statuses, plus `accepted` and `rejected` for a completed session whose review was recorded. */
-export const sessionStatuses = table({
-  queued: ['Ready to start', 'neutral', 'circle'],
-  running: ['Working', 'live', 'activity', { live: true }],
-  exporting: ['Preparing review', 'live', 'activity', { live: true }],
-  waiting_input: ['Needs your input', 'attention', 'alert'],
-  paused: ['Paused', 'neutral', 'pause-circle'],
-  interrupted: ['Interrupted', 'severe', 'zap'],
-  completed: ['Ready for your review', 'review', 'eye'],
-  accepted: ['Accepted', 'success', 'check-circle'],
-  rejected: ['Rejected', 'neutral', 'x'],
-  failed: ['Failed', 'danger', 'x-circle'],
-  cancelled: ['Cancelled', 'neutral', 'stop'],
-});
-
 /** Pull request states in a change's delivery facts (`card.plays`). */
 export const playStates = table({
   open: ['Open', 'review', 'pull-request'],
@@ -332,8 +278,8 @@ export const humanReviews = table({
   commented: ['Commented', 'neutral', 'circle'],
 });
 
-const kinds = { workItem: workItemStates, run: runStates, outcome: runOutcomes, verdict: verdicts, failure: failureReasons, session: sessionStatuses, checkpoint: checkpointPhases, play: playStates, ci: ciStates, review: humanReviews };
-const lookupOrder = ['workItem', 'run', 'outcome', 'verdict', 'session'];
+const kinds = { workItem: workItemStates, run: runStates, outcome: runOutcomes, verdict: verdicts, failure: failureReasons, checkpoint: checkpointPhases, play: playStates, ci: ciStates, review: humanReviews };
+const lookupOrder = ['workItem', 'run', 'outcome', 'verdict'];
 const humanize = key => { const words = String(key ?? '').replaceAll('_', ' ').trim(); return words ? words[0].toUpperCase() + words.slice(1) : 'Unknown'; };
 
 /**
@@ -390,12 +336,6 @@ export function humanReview(key) { return stateMeta(`review:${key}`); }
 /** The meta of a checkpoint phase; an unknown phase is humanized. */
 export function checkpointPhase(key) { return stateMeta(`checkpoint:${key}`); }
 
-/** The meta of an Unfold session, reading a recorded review on a completed session as Accepted or Rejected. */
-export function sessionStatus(session) {
-  if (session?.status === 'completed' && session.review) return sessionStatuses[session.review.decision === 'accepted' ? 'accepted' : 'rejected'];
-  return stateMeta(`session:${session?.status}`);
-}
-
 /**
  * The ids of the Work Items in a `GET /api/ploeg/now` response that Ploeg stopped (`needs_human`), so a Run still
  * marked running on one of them can be told apart from work that moves. Empty when the waiting group failed to load.
@@ -404,12 +344,6 @@ export function sessionStatus(session) {
 export function stoppedWorkIds(data) {
   if (data?.errors?.waiting || !Array.isArray(data?.waiting)) return new Set();
   return new Set(data.waiting.filter(entry => entry?.state === 'needs_human').map(entry => String(entry.id)));
-}
-
-/** Whether a session waits on a person: it needs input, failed without its Work Item being closed, was interrupted, or completed without a recorded review. */
-export function sessionNeedsYou(session) {
-  if (session?.status === 'failed' && session.workItemClosedAt) return false;
-  return ['waiting_input', 'failed', 'interrupted'].includes(session?.status) || (session?.status === 'completed' && !session.review);
 }
 
 const event = (label, tone = 'neutral', glyph = 'circle', detail = '') => Object.freeze({ label, tone, glyph, detail });

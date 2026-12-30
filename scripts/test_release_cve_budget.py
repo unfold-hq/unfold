@@ -97,12 +97,10 @@ class CveBudget(unittest.TestCase):
         status, predicate = self.run_gate([match('CVE-2', 'High')], budgets, 'unfold')
         self.assertEqual((status, predicate['met']), (1, False))
 
-    def test_the_agent_image_only_reports_until_its_end_date_and_holds_zero_critical_and_high_from_then_on(self):
-        budgets = yaml.safe_load((ROOT / 'apps/unfold/ops/security/cve-budgets.yaml').read_text())
-        agent = cve_budget.budget_for(budgets, 'unfold-agent', today=date(2026, 12, 16))
-        self.assertEqual((agent['mode'], agent['until'], agent['critical'], agent['high']), ('report', '2027-01-31', 0, 0))
-        self.assertEqual(cve_budget.budget_for(budgets, 'unfold-agent', today=date(2027, 1, 31))['mode'], 'report')
-        self.assertEqual(cve_budget.budget_for(budgets, 'unfold-agent', today=date(2027, 2, 1))['mode'], 'enforce')
+    def test_a_report_budget_enforces_from_the_day_after_its_end_date(self):
+        budgets = {'images': {'unfold': {'mode': 'report', 'until': '2027-01-31', 'critical': 0, 'high': 0}}}
+        self.assertEqual(cve_budget.budget_for(budgets, 'unfold', today=date(2027, 1, 31))['mode'], 'report')
+        self.assertEqual(cve_budget.budget_for(budgets, 'unfold', today=date(2027, 2, 1))['mode'], 'enforce')
 
     def test_a_report_budget_past_its_end_date_fails_like_an_enforced_one(self):
         status, predicate = self.run_gate([match('CVE-2', 'High')], 'defaults:\n  mode: report\n  until: 2020-01-01\n  high: 0\n')
@@ -140,14 +138,14 @@ class CveBudget(unittest.TestCase):
             summary = Path(directory) / 'summary.md'
             printed = io.StringIO()
             with contextlib.redirect_stdout(printed), mock.patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': str(summary)}):
-                status = cve_budget.main(str(report), str(budget_file), 'unfold-agent', 'ref', str(Path(directory) / 'out.json'))
+                status = cve_budget.main(str(report), str(budget_file), 'unfold', 'ref', str(Path(directory) / 'out.json'))
             text = summary.read_text()
         self.assertEqual(status, 1)
-        self.assertIn('❌ **unfold-agent is over its CVE budget: 1 high.**', text)
+        self.assertIn('❌ **unfold is over its CVE budget: 1 high.**', text)
         self.assertIn('| high | [GHSA-fc5q-39xc-vjpf](https://github.com/advisories/GHSA-fc5q-39xc-vjpf) (CVE-2026-112366) | `picomatch` (npm) | 4.0.7 | no fix released | `/usr/lib/node_modules/node-gyp/node_modules/picomatch/package.json` |', text)
         self.assertIn('1 other finding(s) within the budget', text)
         self.assertIn('| medium | [CVE-5](https://nvd.nist.gov/vuln/detail/CVE-5) | `openssl` (apk) | 1.0 | 1.1 |  |', text)
-        self.assertIn('::error title=CVE budget: unfold-agent::unfold-agent is over its CVE budget: 1 high (GHSA-fc5q-39xc-vjpf in picomatch 4.0.7)', printed.getvalue())
+        self.assertIn('::error title=CVE budget: unfold::unfold is over its CVE budget: 1 high (GHSA-fc5q-39xc-vjpf in picomatch 4.0.7)', printed.getvalue())
 
     def test_a_clean_image_says_so(self):
         with tempfile.TemporaryDirectory() as directory:

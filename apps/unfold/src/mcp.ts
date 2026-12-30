@@ -307,17 +307,6 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
     },
     { ...cardRevisionDefinition, async run(args, call) { return cardRevision(await tools.find(tool => tool.name === 'unfold_get_work')!.run(args, call) as Json); } },
     {
-      name: 'unfold_sessions', title: 'My sessions',
-      description: 'The workbench sessions Unfold runs for you, newest first, with their status and whether one needs you. Use unfold_now for Ploeg Work Items.',
-      inputSchema: object({}),
-      outputSchema: object({ summary: { type: 'string' }, sessions: { type: 'array', items: { type: 'object' } } }, ['summary', 'sessions']),
-      async run() {
-        const list = await get('/api/sessions');
-        const sessions = (Array.isArray(list) ? list : list.sessions ?? []).slice(0, 30).map((session: Json) => ({ id: String(session.id), status: String(session.status ?? ''), createdAt: session.createdAt ?? null, updatedAt: session.updatedAt ?? null, link: `${base}/#session/${encodeURIComponent(String(session.id))}`, untrusted: { title: clip(session.title ?? session.objective ?? session.task?.title, 300) } }));
-        return { summary: `${sessions.length} sessions.`, sessions };
-      },
-    },
-    {
       name: 'unfold_linked_sessions', title: 'Linked agent sessions',
       description: 'Agent sessions people run outside Unfold, such as Claude Code on their own machine, that report to Unfold: for one Work Item, or your own when id is left out. Each has its state (working, waiting, idle, ended or stale), the Work Items it is linked to, its commits with the lines Agent Trace attributes to AI, and the command that resumes it.',
       inputSchema: object({ id: string('Work Item id, or an Unfold link to it; leave out for your own sessions') }),
@@ -367,7 +356,7 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
     },
     {
       name: 'unfold_my_usage', title: 'My usage',
-      description: 'What your own Asks, workbench sessions, Agents window chat messages and Linked Claude Code sessions cost this UTC month or in the last 30 days, split by source. A chat message is paid from its Team\'s chat allowance and counts once Ploeg reports its cost. Linked Claude Code sessions carry Claude Code\'s own estimate at API prices and tokens, not a bill. Only your own usage, whatever your role. Use unfold_spend for a Team\'s spend.',
+      description: 'What your own Asks, Agents window chat messages and Linked Claude Code sessions cost this UTC month or in the last 30 days, split by source. A chat message is paid from its Team\'s chat allowance and counts once Ploeg reports its cost. Linked Claude Code sessions carry Claude Code\'s own estimate at API prices and tokens, not a bill. Only your own usage, whatever your role. Use unfold_spend for a Team\'s spend.',
       inputSchema: object({ period: string('month (this UTC calendar month) or 30d; default month', { enum: ['month', '30d'] }) }),
       outputSchema: object({ summary: { type: 'string' }, usage: { type: 'object', description: 'As GET /api/me/usage answers it; a null amount is unknown, never zero' } }, ['summary', 'usage']),
       async run(args) {
@@ -378,7 +367,7 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
         const linked = usage.linkedSessions as Json;
         const chats = (usage.chats ?? { count: 0, usd: 0, final: true, unknown: 0 }) as Json;
         const estimate = linked.telemetry === 'not_configured' ? 'no telemetry is connected, so no estimate' : linked.estimateUsd === null ? `estimate unknown: ${clip(linked.reason, 300)}` : `about ${usd(cents(linked.estimateUsd))} at API prices`;
-        const summary = `Your usage ${period === 'month' ? 'this month' : 'in the last 30 days'}: ${money(usage.spent)} spent through Unfold (${usage.asks.count} Asks: ${money(usage.asks)}; ${usage.sessions.count} workbench sessions: ${money(usage.sessions)} of ${usd(cents(usage.sessions.budgetUsd))} budget; ${chats.count} chat messages: ${money(chats)}, paid from their Team's chat allowance). Linked agent sessions: ${linked.count}, ${estimate}. Work handed to Ploeg is not attributed to you yet.`;
+        const summary = `Your usage ${period === 'month' ? 'this month' : 'in the last 30 days'}: ${money(usage.spent)} spent through Unfold (${usage.asks.count} Asks: ${money(usage.asks)}; ${chats.count} chat messages: ${money(chats)}, paid from their Team's chat allowance). Linked agent sessions: ${linked.count}, ${estimate}. Work handed to Ploeg is not attributed to you yet.`;
         return { summary, usage };
       },
     },
@@ -400,15 +389,15 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
     },
     {
       name: 'unfold_digest', title: 'What changed since',
-      description: 'What changed in Unfold since a moment: Work Items that started needing you (with the reason and fix), pull requests that became ready for review, new proposals, finished Runs with their outcome and cost, sessions that changed, newly refused tracker tasks, spend and stuck holds, and a separate section on your own agent sessions (sessions, Work Items, commits, AI-written lines, estimated cost). Without since it covers the time since your previous digest, or the last 24 hours the first time. Use it to start a day; use unfold_now for everything that waits regardless of when it changed.',
+      description: 'What changed in Unfold since a moment: Work Items that started needing you (with the reason and fix), pull requests that became ready for review, new proposals, finished Runs with their outcome and cost, newly refused tracker tasks, spend and stuck holds, and a separate section on your own agent sessions (sessions, Work Items, commits, AI-written lines, estimated cost). Without since it covers the time since your previous digest, or the last 24 hours the first time. Use it to start a day; use unfold_now for everything that waits regardless of when it changed.',
       inputSchema: object({ since: string('An ISO time, or a span such as 8h, 24h or 7d; default since your previous digest'), remember: { type: 'boolean', description: 'Remember this digest as your previous one; default true' } }),
-      outputSchema: object({ summary: { type: 'string' }, demo: { type: 'boolean' }, since: { type: 'string' }, until: { type: 'string' }, counts: { type: 'object' }, needsYou: { type: 'array', items: workRow }, readyForReview: { type: 'array', items: workRow }, proposed: { type: 'array', items: workRow }, finishedRuns: { type: 'array', items: { type: 'object' } }, sessions: { type: 'array', items: { type: 'object' } }, refused: { type: 'array', items: { type: 'object' } }, spend: { type: 'object' }, ownSessions: { type: ['object', 'null'], description: 'Your own Linked Sessions (Claude Code on your machine) in the last 7 or 30 days; null when Unfold could not read them' } }, ['summary', 'demo', 'since', 'until', 'counts', 'needsYou', 'readyForReview', 'proposed', 'finishedRuns', 'sessions', 'refused', 'spend']),
+      outputSchema: object({ summary: { type: 'string' }, demo: { type: 'boolean' }, since: { type: 'string' }, until: { type: 'string' }, counts: { type: 'object' }, needsYou: { type: 'array', items: workRow }, readyForReview: { type: 'array', items: workRow }, proposed: { type: 'array', items: workRow }, finishedRuns: { type: 'array', items: { type: 'object' } }, refused: { type: 'array', items: { type: 'object' } }, spend: { type: 'object' }, ownSessions: { type: ['object', 'null'], description: 'Your own Linked Sessions (Claude Code on your machine) in the last 7 or 30 days; null when Unfold could not read them' } }, ['summary', 'demo', 'since', 'until', 'counts', 'needsYou', 'readyForReview', 'proposed', 'finishedRuns', 'refused', 'spend']),
       async run(args) {
         const until = (options.now ?? (() => new Date()))();
         const since = await digestStart(args.since, until);
         const span = until.getTime() - since.getTime();
         const window = span <= 86_400_000 ? '24h' : span <= 7 * 86_400_000 ? '7d' : '30d';
-        const [now, summary, list, own] = await Promise.all([get('/api/ploeg/now'), get(`/api/ploeg/summary?window=${window}`), get('/api/sessions').catch(() => null), get(`/api/linked-sessions/digest?window=${window === '30d' ? '30d' : '7d'}`).catch(() => null)]);
+        const [now, summary, own] = await Promise.all([get('/api/ploeg/now'), get(`/api/ploeg/summary?window=${window}`), get(`/api/linked-sessions/digest?window=${window === '30d' ? '30d' : '7d'}`).catch(() => null)]);
         const demo = Boolean(now.demo);
         const changed = (value: unknown) => { const time = Date.parse(String(value ?? '')); return Number.isFinite(time) && time > since.getTime(); };
         const counts = nowDigest.digestCounts(now, since.toISOString());
@@ -417,8 +406,6 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
         const readyForReview = waiting.filter(item => item.state === 'awaiting_review' && reasons.waitingGroup(item) === 'review' && changed(item.updatedAt)).map(item => row(item, demo));
         const proposed = waiting.filter(item => item.state === 'proposed' && changed(item.createdAt)).map(item => row(item, demo));
         const finishedRuns = ((now.recent ?? []) as Json[]).filter(run => changed(run.finishedAt)).slice(0, 25).map(run => ({ id: String(run.id), workItemId: String(run.workItemId), team: String(run.team ?? ''), role: String(run.role ?? ''), outcome: String(run.outcome ?? ''), verdict: String(run.verdict ?? ''), failureReason: String(run.failureReason ?? ''), finishedAt: run.finishedAt, costUsd: typeof run.settledUsd === 'number' ? cents(run.settledUsd) : typeof run.observedUsd === 'number' ? cents(run.observedUsd) : null, link: link(String(run.workItemId)), untrusted: { title: clip(run.workItemTitle, 300) } }));
-        const sessionList = list === null ? [] : (Array.isArray(list) ? list : list.sessions ?? []) as Json[];
-        const sessions = sessionList.filter(session => changed(session.updatedAt)).slice(0, 15).map(session => ({ id: String(session.id), status: String(session.status ?? ''), updatedAt: session.updatedAt ?? null, link: `${base}/#session/${encodeURIComponent(String(session.id))}`, untrusted: { title: clip(session.title ?? session.objective ?? session.task?.title, 300) } }));
         const refused = ((now.refused ?? []) as Json[]).filter(task => changed(task.refusedAt)).slice(0, 15).map(task => ({ tracker: `${task.provider}:${task.externalId}`, team: String(task.team ?? ''), code: String(task.code ?? ''), reason: clip(task.reason, 500), taskUrl: String(task.url ?? ''), untrusted: { title: clip(task.title, 300) } }));
         const stuck = summary.unsettled ? (summary.unsettled.accounts ?? []) as Json[] : null;
         const spend = { window: String(summary.window ?? window), settledUsd: cents(summary.totals?.spend?.settledUsd), heldUsd: held(summary.totals?.spend), stuckHolds: stuck === null ? null : stuck.map(entry => ({ workItemId: entry.workItemId === null || entry.workItemId === undefined ? null : String(entry.workItemId), heldUsd: cents(entry.heldUsd), keyState: String(entry.accountState), link: entry.workItemId === null || entry.workItemId === undefined ? '' : link(String(entry.workItemId)) })) };
@@ -430,13 +417,12 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
           readyForReview.length ? `${readyForReview.length} ready for review` : '',
           proposed.length ? `${proposed.length} proposed` : '',
           finishedRuns.length ? `${finishedRuns.length}${counts.finishedCapped ? '+' : ''} Runs finished` : '',
-          sessions.length ? `${sessions.length} sessions changed` : '',
           refused.length ? `${refused.length} tasks refused` : '',
         ].filter(Boolean);
         const money = demo ? 'This is the illustrative demo: nothing ran and nothing was spent.' : `${usd(spend.settledUsd)} settled in the last ${spend.window}; ${stuck === null ? 'stuck holds unknown' : stuck.length ? `${stuck.length} finished Runs still hold money` : 'no budget is stuck'}.`;
         const text = `Since ${since.toISOString().slice(0, 16).replace('T', ' ')} UTC: ${parts.length ? parts.join(', ') : 'nothing changed'}. ${money}`;
         const yours = ownSessions ? ` Your own agent sessions, last ${ownSessions.window}: ${ownSessions.sessionsActive} active (${ownSessions.sessionsStarted} started), ${ownSessions.workItemsTouched} Work Items, ${ownSessions.commits} commits, ${ownSessions.aiWrittenLines} AI-written lines${ownSessions.estimatedCostUsd === null ? '' : `, about ${usd(ownSessions.estimatedCostUsd)} at API prices`}.` : '';
-        return { summary: text + yours, demo, since: since.toISOString(), until: until.toISOString(), counts, needsYou, readyForReview, proposed, finishedRuns, sessions, refused, spend, ownSessions };
+        return { summary: text + yours, demo, since: since.toISOString(), until: until.toISOString(), counts, needsYou, readyForReview, proposed, finishedRuns, refused, spend, ownSessions };
       },
     },
     {
@@ -709,38 +695,6 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
         'The next step of work this person does themselves (see unfold_do_myself): review has an agent read their pull request, hand_over gives the work to the Team\'s agents, finish ends work that needed no pull request. pullRequest names the pull request when Unfold did not find it by its branch. A review and a hand-over spend from the Team\'s budget, so it asks the person to confirm first; nothing changes without that.',
         { action: { type: 'string', enum: [...ownWorkActions], description: 'review, hand_over or finish' }, pullRequest: { type: 'integer', minimum: 1, description: 'Pull request number, such as 57; leave out when unfold_get_work shows it' } }, ['action'], false,
         (id, args, detail, demo) => settled(id, demo, ownWorkPlan(detail, ownWorkAction(args.action), pullNumber(args.pullRequest), demo), result => ({ state: String(result.state ?? ''), branch: String(result.branch ?? ''), pullRequest: result.pullRequest ?? null })), args => [ownWorkAction(args.action), pullNumber(args.pullRequest) ?? 0]),
-      {
-        name: 'unfold_steer_session', title: 'Steer a session', readOnly: false, destructive: true, confirms: true,
-        description: 'Steer one of your workbench sessions: send its agent a message, or pause, resume or cancel it. Asks the person to confirm first, naming what it may spend; nothing changes without that. id is the session id from unfold_sessions.',
-        inputSchema: object({ id: string('Session id, as unfold_sessions lists it'), action: string('message, pause, resume or cancel', { enum: ['message', 'pause', 'resume', 'cancel'] }), text: string('The message, for action message; at most 16000 characters') }, ['id', 'action']),
-        outputSchema: actionOutput,
-        async run(args, call) {
-          const id = typeof args.id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(args.id) ? args.id : '';
-          if (!id) throw new UnfoldAnswer(400, 'mcp_argument', 'id must be a session id, as unfold_sessions lists it.');
-          const action = String(args.action ?? '');
-          if (!['message', 'pause', 'resume', 'cancel'].includes(action)) throw new UnfoldAnswer(400, 'mcp_argument', 'action must be message, pause, resume or cancel.');
-          const text = typeof args.text === 'string' ? args.text.trim() : '';
-          if (action === 'message' && (!text || text.length > 16000)) throw new UnfoldAnswer(400, 'mcp_argument', 'text must be 1 to 16000 characters for a message.');
-          if (action !== 'message' && args.text !== undefined) throw new UnfoldAnswer(400, 'mcp_argument', 'text goes only with action message.');
-          const page = `${base}/#session/${encodeURIComponent(id)}`;
-          return confirmThen('unfold_steer_session', page, ['unfold_steer_session', id, action, text], call, async demo => {
-            const session = await get(`/api/sessions/${id}`);
-            const named = `session ${id} "${clip(session.title ?? session.objective, 120)}"`;
-            const budget = `${usd(cents(session.spentUsd))} of its ${usd(cents(session.budgetUsd))} budget is used`;
-            const effects: Record<string, string> = {
-              message: `Send this message to the agent in ${named}? The agent acts on it and may spend from the session's budget; ${budget}. Message: ${clip(text, 300)}`,
-              pause: `Pause ${named}? The agent stops at once and nothing more is spent until you resume it.`,
-              resume: `Resume ${named}? The agent continues and may spend from the session's budget; ${budget}.`,
-              cancel: `Cancel ${named}? The agent stops for good and the session cannot be resumed; the ${usd(cents(session.spentUsd))} spent so far stays spent.`,
-            };
-            return { message: `${demoSays(demo)}${effects[action]}`, async perform(confirmation) {
-              const result = await get(`/api/sessions/${id}/${action === 'message' ? 'messages' : action}`, action === 'message' ? { text } : {}, confirmation);
-              const said = { message: 'Sent the message', pause: 'Paused the session', resume: 'Resumed the session', cancel: 'Cancelled the session' }[action];
-              return { summary: `${said}; it is ${plain(result.status)}.${demo ? ' This is the illustrative demo: nothing real changed.' : ''}`, done: true, demo, link: page, result: { status: String(result.status ?? '') } };
-            } };
-          });
-        },
-      },
       {
         name: 'unfold_message_session', title: 'Message a linked session', readOnly: false, confirms: true,
         description: 'Send a message to one of your own linked agent sessions, such as Claude Code on your machine. The Unfold plugin hands it to the session on its next prompt, command or stop, or, with the Unfold channel on, while it is idle. Asks the person to confirm first; nothing is sent without that. session_id is the id unfold_linked_sessions lists.',

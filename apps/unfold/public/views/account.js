@@ -1,4 +1,4 @@
-import { state, onForget, disconnect } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { announce, escape, safeUrl, notify } from '../core/dom.js';
 import { date, dateTime, plural, relative } from '../core/format.js';
@@ -182,7 +182,7 @@ async function loadAccount() {
 }
 
 async function enterAccount({ provider }) {
-  disconnect(); state.session = null; state.view = 'account';
+  state.view = 'account';
   shownAccount = provider;
   renderAccount();
   await (provider === claudeName ? loadClaude() : loadAccount());

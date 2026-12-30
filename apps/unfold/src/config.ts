@@ -1,9 +1,8 @@
 import { personTokenSettings } from './person-tokens.ts';
-import { defaultWorkspaceRetentionDays } from './runtime/retention.ts';
 import { readFileSync, existsSync, mkdirSync, chmodSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AppConfig, ReadingModelSettings, RefinerModel, GitRewrite, Repository, Team, Placement, WorkspaceBackend } from './types.ts';
+import type { AppConfig, ReadingModelSettings, RefinerModel, Repository } from './types.ts';
 import { mcpHttpSettings } from './mcp-auth.ts';
 import { isAgentHostOriginPattern } from './ahp/upgrade-auth.ts';
 import { validateTaskSources } from './tasks.ts';
@@ -13,7 +12,6 @@ import { sentryTarget } from './error-reports.ts';
 import { demoRefusesRealPloeg, validatePloeg } from './ploeg.ts';
 import { validateCardRules } from './cards/settings.ts';
 import { expectationKinds, expectationSettings } from '../public/core/expectations.js';
-import { validateDeliveryConfig } from './delivery-config.ts';
 import { notificationSettings } from './notify/settings.ts';
 import { flagSettings, loadRegistry } from './flags.ts';
 import { defaultJudgeModels } from './run-health/judge.ts';
@@ -33,16 +31,6 @@ import { identitySettings } from './identity/settings.ts';
 import { assertConfigFile, configSchema, deprecatedSettings } from './config-schema.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-export const defaultTeams: Team[] = [
-  { id: 'delivery', name: 'Delivery team', description: 'An implementer makes the change. An independent reviewer checks the evidence.', roles: [
-    { id: 'implementer', name: 'Implementer', mode: 'write', instruction: 'Implement the objective in the assigned repository. Make the smallest coherent change. Run the configured verification commands. Record actual results and unresolved risks. Do not merge or deploy. End with a concise summary.' },
-    { id: 'reviewer', name: 'Reviewer', mode: 'read', instruction: 'Independently inspect the diff and verification evidence. Do not modify source or push. Return a verdict on its own line: VERDICT: approve, VERDICT: request_changes, or VERDICT: inconclusive. Approve only if the acceptance criteria are demonstrably satisfied. Explain concrete findings.' }
-  ]},
-  { id: 'investigation', name: 'Investigation team', description: 'An analyst investigates. A second reader challenges the findings.', roles: [
-    { id: 'analyst', name: 'Analyst', mode: 'read', instruction: 'Investigate the objective without modifying source or pushing. Cite files and evidence. Identify what is verified and what remains uncertain. End with VERDICT: approve if the investigation is complete, otherwise VERDICT: inconclusive.' },
-    { id: 'challenger', name: 'Challenger', mode: 'read', instruction: 'Review the investigation independently. Look for unsupported conclusions and overlooked constraints. Do not modify source. End with VERDICT: approve, VERDICT: request_changes, or VERDICT: inconclusive.' }
-  ]}
-];
 
 function number(value: unknown, fallback: number, min: number, max: number, name: string): number {
   const parsed = value === undefined ? fallback : Number(value);
@@ -76,77 +64,6 @@ function oidcExchange(value: any): { audiences: string[]; match: 'subject' | 'em
   return { audiences: [...new Set<string>(value.audiences)], match, provision };
 }
 
-function gitRewrites(value: unknown): GitRewrite[] {
-  if (!Array.isArray(value) || value.length > 16) throw new Error('kubernetes.gitRewrites must list at most 16 { url, insteadOf } entries');
-  return value.map((entry, index) => {
-    const { url, insteadOf, ...rest } = (entry ?? {}) as Record<string, unknown>;
-    const prefix = (item: unknown) => { if (typeof item !== 'string' || !item.endsWith('/')) return false; try { const parsed = new URL(item); return ['http:', 'https:'].includes(parsed.protocol) && !parsed.username && !parsed.password && !parsed.search && !parsed.hash; } catch { return false; } };
-    if (Object.keys(rest).length || !prefix(url) || !prefix(insteadOf) || url === insteadOf) throw new Error(`kubernetes.gitRewrites[${index}] needs url and insteadOf, two different HTTP(S) URL prefixes ending in / without credentials`);
-    return { url: url as string, insteadOf: insteadOf as string };
-  });
-}
-
-function volumeDeleteAnnotations(value: unknown): Record<string, string> {
-  if (value === undefined || value === null) return {};
-  if (typeof value !== 'object' || Array.isArray(value)) throw new Error('kubernetes.volumeDeleteAnnotations must map annotation names to string values');
-  const entries = Object.entries(value as Record<string, unknown>);
-  const name = /^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*\/)?[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$/;
-  if (entries.length > 8 || entries.some(([key, text]) => key.length > 316 || !name.test(key) || typeof text !== 'string' || text.length > 256)) throw new Error('kubernetes.volumeDeleteAnnotations must map at most 8 annotation names to string values');
-  return Object.fromEntries(entries) as Record<string, string>;
-}
-
-const backendOrder: WorkspaceBackend[] = ['docker', 'kubernetes', 'local'];
-const reservedEnvironment = /^(LITELLM_MASTER_KEY|LITELLM_ADMIN_URL|OPENCODE_SERVER_|UNFOLD_|PLOEG_|KUBERNETES_|DOCKER_HOST|BAO_TOKEN|VAULT_TOKEN|HOME|PATH)/;
-
-function workspaceBackends(runtime: AppConfig['runtime'], explicitDefault: unknown): WorkspaceBackend[] {
-  const declared = (runtime as { backends?: unknown }).backends;
-  if (declared === undefined) return runtime.backend === 'external' ? [] : [runtime.backend];
-  if (!Array.isArray(declared) || !declared.length || declared.some(item => !backendOrder.includes(item as WorkspaceBackend))) throw new Error('runtime.backends must list docker, kubernetes or local');
-  const backends = [...new Set(declared as WorkspaceBackend[])];
-  if (runtime.backend === 'external') throw new Error('An external OpenCode endpoint cannot be combined with managed workspace backends');
-  if (explicitDefault === undefined) runtime.backend = backends[0];
-  else if (!backends.includes(runtime.backend)) throw new Error('runtime.backend must be one of runtime.backends');
-  return backends;
-}
-
-function agentEnvironmentNames(value: unknown): string[] {
-  if (value === undefined) return [];
-  if (!Array.isArray(value) || value.length > 64 || value.some(name => typeof name !== 'string' || !/^[A-Z_][A-Z0-9_]{0,127}$/.test(name))) throw new Error('runtime.agentEnvironment must list uppercase environment variable names');
-  for (const name of value as string[]) if (reservedEnvironment.test(name)) throw new Error(`runtime.agentEnvironment must not pass ${name} to agent workspaces`);
-  return [...new Set(value as string[])];
-}
-
-function transportSetting(value: unknown, name: string): 'publish' | 'pull' {
-  if (value === undefined) return 'publish';
-  if (value !== 'publish' && value !== 'pull') throw new Error(`${name} must be publish or pull`);
-  return value;
-}
-
-function dockerSettings(raw: unknown): NonNullable<AppConfig['docker']> {
-  const value = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  if (typeof value.image !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._\/:@-]{0,255}$/.test(value.image)) throw new Error('docker.image must name the agent image, for example unfold-agent:1.18.30');
-  for (const key of ['socketPath', 'network', 'user']) if (value[key] !== undefined && (typeof value[key] !== 'string' || !(value[key] as string).length || (value[key] as string).length > 512)) throw new Error(`docker.${key} must be a non-empty string`);
-  if (value.network !== undefined && !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(value.network as string)) throw new Error('docker.network must be a Docker network name');
-  if (value.user !== undefined && !/^[0-9]{1,10}(:[0-9]{1,10})?$/.test(value.user as string)) throw new Error('docker.user must be a numeric uid or uid:gid');
-  return {
-    image: value.image, socketPath: value.socketPath as string | undefined, network: value.network as string | undefined, user: value.user as string | undefined,
-    cpus: number(value.cpus, 2, 0.25, 64, 'docker.cpus'), memoryMb: number(value.memoryMb, 4096, 256, 262144, 'docker.memoryMb'), pidsLimit: number(value.pidsLimit, 512, 32, 65536, 'docker.pidsLimit'),
-    gatewayUrl: value.gatewayUrl === undefined ? undefined : configuredUrl(String(value.gatewayUrl), 'docker.gatewayUrl'),
-    transport: transportSetting(value.transport, 'docker.transport'),
-    relayUrl: value.relayUrl === undefined ? undefined : configuredUrl(String(value.relayUrl), 'docker.relayUrl'),
-    provisionTimeoutMs: number(value.provisionTimeoutMs, 180_000, 5_000, 3_600_000, 'docker.provisionTimeoutMs'),
-  };
-}
-
-const gatewayName = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
-
-function validateRepositoryMcp(value: unknown, repositoryId: string): void {
-  const invalid = () => new Error(`Repository ${repositoryId} mcp requires litellmTeamId and 1–16 unique accessGroups, and nothing else`);
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalid();
-  const { litellmTeamId, accessGroups, ...rest } = value as Record<string, unknown>;
-  if (Object.keys(rest).length || typeof litellmTeamId !== 'string' || !gatewayName.test(litellmTeamId)) throw invalid();
-  if (!Array.isArray(accessGroups) || !accessGroups.length || accessGroups.length > 16 || new Set(accessGroups).size !== accessGroups.length || accessGroups.some(group => typeof group !== 'string' || !gatewayName.test(group))) throw invalid();
-}
 
 /** Checks the `cards` block, whose `rules` say how Unfold reads delivery facts. */
 export function validateCards(raw: unknown): NonNullable<AppConfig['cards']> {
@@ -336,13 +253,6 @@ export function deciderSettings(raw: unknown, mode: AppConfig['mode']): AppConfi
   return { baseUrl: configuredUrl(value.baseUrl, 'decider.baseUrl'), keyEnv, model, name: name.trim(), requestsPerMinute: Math.floor(number(value.requestsPerMinute, 8, 1, 60, 'decider.requestsPerMinute')) };
 }
 
-export function placements(config: AppConfig): Placement[] {
-  if (config.mode === 'demo') return [];
-  const names: Record<WorkspaceBackend, Placement['name']> = { docker: 'Container on the workbench host', kubernetes: 'Pod in the workspace namespace', local: 'Working directory on the workbench host (trusted only)' };
-  const isolation: Record<WorkspaceBackend, Placement['isolation']> = { docker: 'container', kubernetes: 'pod', local: 'working-directory' };
-  return (config.runtime.backends ?? []).map(id => ({ id, name: names[id], isolation: isolation[id], default: id === config.runtime.backend }));
-}
-
 /**
  * Reads the optional product-event export sink. `UNFOLD_INSIGHT_EXPORT` is `off`, `faro` or `otlp`;
  * `UNFOLD_INSIGHT_EXPORT_URL` names the collector and is required unless the sink is off; and
@@ -416,20 +326,15 @@ export function productEventsSetting(): boolean {
 
 export const managedExecutionGuide = 'https://github.com/unfold-hq/unfold/blob/development/docs/workflows/managed-execution.md';
 
-/**
- * Refuses to start a live Unfold that Ploeg does not authorize. Ploeg authorizes and budgets every
- * agent Run (system ADR-0002), so live mode needs an `execution` block and a `ploeg` connection with
- * a server credential. Demo mode makes no model calls and is unaffected.
- */
-export function requirePloegExecution(config: Pick<AppConfig, 'mode' | 'execution' | 'ploeg'>): void {
+/** Refuses to start a live Unfold without Ploeg, which authorizes, budgets and executes every agent Run (system ADR-0002). */
+export function requirePloeg(config: Pick<AppConfig, 'mode' | 'ploeg'>): void {
   if (config.mode !== 'live') return;
   const missing = [
     ...(!config.ploeg || config.ploeg.demo ? ['ploeg.url'] : []),
     ...(!config.ploeg?.tokenEnv ? ['ploeg.tokenEnv'] : []),
-    ...(!config.execution?.team ? ['execution.team'] : []),
   ];
   if (!missing.length) return;
-  throw new Error(`Live mode runs agent work only under Ploeg's authorization, and standalone live mode is retired. Configure ${missing.join(', ')} (see config/live.example.json) and set the variable ploeg.tokenEnv names to Unfold's Ploeg consumer token. Guide: ${managedExecutionGuide}. For the credential-free demonstration, run npm run demo.`);
+  throw new Error(`Live mode needs Ploeg, which runs the agents. Configure ${missing.join(' and ')} (see config/live.example.json) and set the variable ploeg.tokenEnv names to Unfold's Ploeg consumer token. ${managedExecutionGuide}`);
 }
 
 const demoRefusal = (what: string, instead = 'Set mode: live') => new Error(`Demo mode gives every visitor admin; it cannot use ${what}. ${instead}`);
@@ -446,8 +351,6 @@ export function refuseDemoCredentials(raw: Record<string, unknown>, env: NodeJS.
     if (raw.ploeg.tokenEnv !== undefined) throw demoRefusal('ploeg.tokenEnv, and the demo Ploeg needs no credential', 'Remove ploeg.tokenEnv, or set mode: live');
     if (raw.ploeg.personTokens !== undefined) throw demoRefusal('ploeg.personTokens, which exchange sign-in tokens for a real Ploeg', 'Remove ploeg.personTokens, or set mode: live');
   }
-  if (raw.execution !== undefined) throw demoRefusal('execution, which runs agent work under a real Ploeg');
-  if (raw.delivery !== undefined) throw demoRefusal('delivery, whose verifier and publisher hold forge credentials');
   if (raw.billing !== undefined) throw demoRefusal('billing, which writes lines into a real billing tool with its credential', 'Remove billing, or set mode: live');
   if (raw.links !== undefined) throw demoRefusal('links: a GitLab or ClickUp account one visitor links would act for every visitor', 'Remove links, or set mode: live');
   for (const source of Array.isArray(raw.taskSources) ? raw.taskSources : []) {
@@ -491,73 +394,19 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
   const dataDir = resolve(process.env.UNFOLD_DATA_DIR || raw.dataDir || '.unfold');
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   chmodSync(dataDir, 0o700);
-  const repositories: Repository[] = mode === 'demo' ? [{ id: 'order-service', name: 'Order service', description: 'A small checkout service with a reproducible rounding regression.', url: fileURLToPath(new URL('../examples/order-service/', import.meta.url)), baseBranch: 'main', verify: ['node', '--test'] }] : raw.repositories || [];
+  const repositories: Repository[] = mode === 'demo' ? [{ id: 'order-service', name: 'Order service', description: 'A small checkout service with a reproducible rounding regression.', url: 'https://forge.example.invalid/example/order-service', baseBranch: 'main' }] : raw.repositories || [];
   const ids = new Set<string>();
   for (const repo of repositories) {
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(repo.id) || ids.has(repo.id)) throw new Error('Repository IDs must be unique lowercase slugs');
     ids.add(repo.id);
-    if (!repo.name || !repo.url || !repo.baseBranch || !Array.isArray(repo.verify) || repo.verify.some((v: unknown) => typeof v !== 'string')) throw new Error(`Invalid repository ${repo.id}`);
+    if (!repo.name || !repo.url || !repo.baseBranch ) throw new Error(`Invalid repository ${repo.id}`);
     if (mode === 'live') configuredUrl(repo.url, `Repository ${repo.id}`);
     if (repo.trackerUrl) configuredUrl(repo.trackerUrl, `Repository ${repo.id} trackerUrl`);
-    if (repo.executionOwner !== undefined && !['interactive', 'ploeg'].includes(repo.executionOwner)) throw new Error(`Invalid execution owner for repository ${repo.id}`);
-    if (repo.mcp !== undefined) validateRepositoryMcp(repo.mcp, repo.id);
   }
   validateRepositoryOwners(repositories);
-  if (raw.teams !== undefined && raw.crews !== undefined && JSON.stringify(raw.teams) !== JSON.stringify(raw.crews)) throw new Error('Set teams only: crews, its retired name, lists different Teams');
-  const teams = mode === 'demo' ? defaultTeams.filter(team => team.id === 'delivery') : raw.teams || raw.crews || defaultTeams;
-  if (!Array.isArray(teams) || !teams.length) throw new Error('At least one team is required in teams');
-  const teamIds = new Set<string>();
-  for (const team of teams) {
-    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(team.id) || teamIds.has(team.id)) throw new Error('Team IDs in teams must be unique lowercase slugs');
-    teamIds.add(team.id);
-    if (!Array.isArray(team.roles) || !team.roles.length || team.roles.length > 8) throw new Error(`Team ${team.id} requires 1–8 roles`);
-    const roleIds = new Set();
-    for (const role of team.roles) {
-      if (!role.id || roleIds.has(role.id) || !role.name || !role.instruction || !['read','write'].includes(role.mode)) throw new Error(`Invalid role in ${team.id}`);
-      if (role.maxToolCalls !== undefined) number(role.maxToolCalls, 80, 1, 2000, `teams.${team.id}.roles.${role.id}.maxToolCalls`);
-      roleIds.add(role.id);
-    }
-  }
   const baseUrl = process.env.UNFOLD_BASE_URL || raw.baseUrl;
   const litellmBase = process.env.LITELLM_BASE_URL || raw.litellm?.baseUrl;
-  const adminKey = process.env.LITELLM_MASTER_KEY || '';
   if (raw.litellm?.masterKey) throw new Error('Set LITELLM_MASTER_KEY in the environment, not in a configuration file');
-  if (mode === 'live' && !litellmBase && repositories.some(repo => repo.mcp)) throw new Error('Repository mcp requires the LiteLLM gateway base URL');
-  const models = raw.models || [{ id: 'coding', name: 'Coding', providerId: 'litellm', modelId: 'coding' }];
-  const runtime = { kind: mode === 'demo' ? 'demo' : 'opencode', backend: 'local', binary: 'opencode', timeoutMs: 20 * 60 * 1000, ...raw.runtime };
-  if (mode === 'demo') runtime.kind = 'demo';
-  if (process.env.OPENCODE_URL) { runtime.endpoint = configuredUrl(process.env.OPENCODE_URL, 'OPENCODE_URL'); runtime.backend = 'external'; }
-  if (process.env.OPENCODE_SERVER_PASSWORD) runtime.password = process.env.OPENCODE_SERVER_PASSWORD;
-  if (process.env.OPENCODE_SERVER_USERNAME) runtime.username = process.env.OPENCODE_SERVER_USERNAME;
-  if (!['demo','opencode','command'].includes(runtime.kind) || !['local','external','docker','kubernetes'].includes(runtime.backend)) throw new Error('Unsupported runtime or workspace backend');
-  if (mode === 'live' && runtime.kind === 'demo') throw new Error('The demonstration runtime requires demo mode');
-  if (mode === 'live' && runtime.backend === 'external') throw new Error(`${process.env.OPENCODE_URL ? 'OPENCODE_URL selects' : 'runtime.backend external is'} an external OpenCode endpoint, which cannot run a live session: every live session receives a scoped model credential, and an external endpoint cannot receive one safely. Unset OPENCODE_URL and use the local, docker or kubernetes workspace backend.`);
-  if (runtime.endpoint) configuredUrl(runtime.endpoint, 'runtime.endpoint');
-  runtime.backends = workspaceBackends(runtime, raw.runtime?.backend);
-  runtime.agentEnvironment = agentEnvironmentNames(raw.runtime?.agentEnvironment);
-  const docker = runtime.backends.includes('docker') ? dockerSettings(raw.docker) : undefined;
-  if (runtime.backends.includes('kubernetes') && !raw.kubernetes) throw new Error('The kubernetes workspace backend requires a kubernetes configuration block');
-  if (raw.kubernetes) { raw.kubernetes.transport = transportSetting(raw.kubernetes.transport, 'kubernetes.transport'); if (raw.kubernetes.relayUrl !== undefined) raw.kubernetes.relayUrl = configuredUrl(String(raw.kubernetes.relayUrl), 'kubernetes.relayUrl'); if (raw.kubernetes.transport === 'pull' && !raw.kubernetes.relayUrl) throw new Error('kubernetes.transport pull requires kubernetes.relayUrl, the workbench URL reachable from agent pods'); }
-  if (raw.kubernetes) {
-    raw.kubernetes.provisioner = raw.kubernetes.provisioner ?? 'pod';
-    raw.kubernetes.volumeDeleteAnnotations = volumeDeleteAnnotations(raw.kubernetes.volumeDeleteAnnotations);
-    raw.kubernetes.workspaceRetentionDays = number(raw.kubernetes.workspaceRetentionDays, defaultWorkspaceRetentionDays, 0, 365, 'kubernetes.workspaceRetentionDays');
-    for (const key of ['cpu', 'memory', 'cpuRequest', 'memoryRequest']) if (raw.kubernetes[key] !== undefined && (typeof raw.kubernetes[key] !== 'string' || !/^[0-9]+(\.[0-9]+)?(m|[KMGT]i?)?$/.test(raw.kubernetes[key]))) throw new Error(`kubernetes.${key} must be a Kubernetes quantity such as 500m or 1Gi`);
-    if (raw.kubernetes.userNamespaces !== undefined && typeof raw.kubernetes.userNamespaces !== 'boolean') throw new Error('kubernetes.userNamespaces must be true or false');
-    if (raw.kubernetes.userNamespaces && raw.kubernetes.provisioner === 'sandbox') throw new Error('kubernetes.userNamespaces cannot be combined with the sandbox provisioner; a Kata guest kernel already remaps the workload');
-    if (!['pod', 'sandbox'].includes(raw.kubernetes.provisioner)) throw new Error('kubernetes.provisioner must be pod or sandbox');
-    if (raw.kubernetes.gitRewrites !== undefined) raw.kubernetes.gitRewrites = gitRewrites(raw.kubernetes.gitRewrites);
-    if (raw.kubernetes.runtimeClassName !== undefined && (typeof raw.kubernetes.runtimeClassName !== 'string' || !/^[A-Za-z0-9_.-]{1,253}$/.test(raw.kubernetes.runtimeClassName))) throw new Error('kubernetes.runtimeClassName must be a RuntimeClass name');
-    if (raw.kubernetes.runtimeClassName && raw.kubernetes.provisioner === 'sandbox') throw new Error('kubernetes.runtimeClassName applies to the pod provisioner; the sandbox provisioner takes kubernetes.sandbox.runtimeClassName');
-    if (raw.kubernetes.runtimeClassName && raw.kubernetes.userNamespaces) throw new Error('kubernetes.runtimeClassName cannot be combined with kubernetes.userNamespaces; a sandboxed runtime such as Kata already remaps the workload in its guest kernel');
-    if (raw.kubernetes.provisioner === 'sandbox') {
-      if (raw.kubernetes.transport !== 'pull') throw new Error('kubernetes.provisioner sandbox requires kubernetes.transport pull');
-      const sandbox = raw.kubernetes.sandbox ?? {};
-      for (const key of ['runtimeClassName', 'warmPool']) if (sandbox[key] !== undefined && (typeof sandbox[key] !== 'string' || !/^[A-Za-z0-9_.-]{1,253}$/.test(sandbox[key]))) throw new Error(`kubernetes.sandbox.${key} must be a name`);
-      raw.kubernetes.sandbox = { runtimeClassName: sandbox.runtimeClassName ?? 'kata', warmPool: sandbox.warmPool };
-    }
-  }
-  if (raw.kubernetes?.agentSecrets !== undefined && (!Array.isArray(raw.kubernetes.agentSecrets) || raw.kubernetes.agentSecrets.some((name: unknown) => typeof name !== 'string' || !/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(name)))) throw new Error('kubernetes.agentSecrets must list Kubernetes Secret names');
   let links: AppConfig['links'];
   if (raw.links !== undefined) {
     if (!raw.links || typeof raw.links !== 'object' || Array.isArray(raw.links)) throw new Error('links must be an object');
@@ -566,7 +415,7 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
       if (!gitlab || typeof gitlab !== 'object' || Array.isArray(gitlab)) throw new Error('links.gitlab must be an object');
       const clientId = process.env.UNFOLD_GITLAB_CLIENT_ID || gitlab.clientId;
       if (clientId !== undefined && (typeof clientId !== 'string' || !/^[A-Za-z0-9_-]{8,200}$/.test(clientId))) throw new Error('links.gitlab.clientId must be an OAuth application ID');
-      const scopes = gitlab.scopes ?? ['read_api', 'read_repository', 'write_repository'];
+      const scopes = gitlab.scopes ?? ['read_api'];
       if (!Array.isArray(scopes) || !scopes.length || scopes.length > 10 || scopes.some((scope: unknown) => typeof scope !== 'string' || !/^[a-z_]{1,40}$/.test(scope))) throw new Error('links.gitlab.scopes must list OAuth scope names');
       links = { gitlab: { baseUrl: configuredUrl(gitlab.baseUrl ?? 'https://gitlab.com', 'links.gitlab.baseUrl'), clientId, scopes } };
     }
@@ -579,17 +428,6 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
       const clientSecret = clickup.clientSecretEnv ? process.env[clickup.clientSecretEnv] : undefined;
       if (clickup.clientSecretEnv && (!clientSecret || clientSecret.length > 4096 || /[^\x21-\x7e]/.test(clientSecret))) throw new Error(`links.clickup.clientSecretEnv names ${clickup.clientSecretEnv}, which is not set to a valid secret`);
       links = { ...(links ?? {}), clickup: { clientId, ...(clientSecret ? { clientSecret } : {}), apiUrl: configuredUrl(clickup.apiUrl ?? 'https://api.clickup.com', 'links.clickup.apiUrl'), appUrl: configuredUrl(clickup.appUrl ?? 'https://app.clickup.com', 'links.clickup.appUrl') } };
-    }
-  }
-  let gatewayPolicy: AppConfig['gatewayPolicy'];
-  if (raw.gatewayPolicy !== undefined) {
-    if (!raw.gatewayPolicy || typeof raw.gatewayPolicy !== 'object' || Array.isArray(raw.gatewayPolicy)) throw new Error('gatewayPolicy must be an object');
-    gatewayPolicy = {};
-    for (const key of ['providers', 'regions'] as const) {
-      const list = raw.gatewayPolicy[key];
-      if (list === undefined) continue;
-      if (!Array.isArray(list) || !list.length || list.length > 50 || list.some((item: unknown) => typeof item !== 'string' || !/^[a-z0-9_.-]{1,64}$/.test(item))) throw new Error(`gatewayPolicy.${key} must list lowercase names`);
-      gatewayPolicy[key] = [...new Set(list as string[])];
     }
   }
   const cards = validateCards(raw.cards);
@@ -613,15 +451,12 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
   const config: AppConfig = {
     mode, host: process.env.UNFOLD_HOST || raw.host || '127.0.0.1', port: number(process.env.UNFOLD_PORT ?? raw.port, 4080, 0, 65535, 'port'),
     dataDir, publicDir: resolve(raw.publicDir || `${root}/public`), browserDir: process.env.UNFOLD_BROWSER_DIR ? resolve(process.env.UNFOLD_BROWSER_DIR) : undefined, baseUrl: baseUrl ? configuredUrl(baseUrl, 'baseUrl') : undefined,
-    repositories, teams, models, runtime, docker,
+    repositories,
     taskSources: validateTaskSources(raw.taskSources, repositories, mode),
     auth: { secureCookies: baseUrl?.startsWith('https://') ?? false, sessionHours: 12, bootstrapName: process.env.UNFOLD_ADMIN_NAME || 'admin', ...raw.auth, bootstrapPassword: process.env.UNFOLD_ADMIN_PASSWORD },
-    maxConcurrentSessions: number(raw.maxConcurrentSessions, 2, 1, 16, 'maxConcurrentSessions'), maxBudgetUsd: number(raw.maxBudgetUsd, 25, 0.01, 10000, 'maxBudgetUsd'),
-    kubernetes: raw.kubernetes,
+    maxBudgetUsd: number(raw.maxBudgetUsd, 25, 0.01, 10000, 'maxBudgetUsd'),
     ploeg: validatePloeg(raw.ploeg, mode),
-    execution: raw.execution,
     links,
-    gatewayPolicy,
     observability,
     insight: insightSettings(),
     audit: auditSettings(raw.audit),
@@ -637,19 +472,8 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
     runHealth: runHealthSettings(raw.runHealth),
     judgement: judgementSettings(raw.judgement),
     flags: flagSettings(raw.flags, loadRegistry()),
-    litellm: litellmBase && (adminKey || raw.execution) ? { baseUrl: configuredUrl(litellmBase, 'litellm.baseUrl'), adminUrl: configuredUrl(process.env.LITELLM_ADMIN_URL || raw.litellm?.adminUrl || litellmBase.replace(/\/v1\/?$/, ''), 'litellm.adminUrl'), masterKey: adminKey, models: models.map((model: any) => model.modelId), ttl: raw.litellm?.ttl || '4h', settlementDelayMs: number(raw.litellm?.settlementDelayMs, 60000, 0, 3600000, 'litellm.settlementDelayMs') } : undefined
+    ...(mode === 'live' && litellmBase ? { litellm: { baseUrl: configuredUrl(litellmBase, 'litellm.baseUrl'), adminUrl: configuredUrl(process.env.LITELLM_ADMIN_URL || raw.litellm?.adminUrl || litellmBase.replace(/\/v1\/?$/, ''), 'litellm.adminUrl') } } : {}),
   };
-  if (config.execution !== undefined) {
-    const value = config.execution;
-    if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !['team', 'heartbeatMs'].includes(key)) || typeof value.team !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$/.test(value.team)) throw new Error('execution requires a configured Ploeg team');
-    if (!config.ploeg || config.ploeg.demo || !config.ploeg.tokenEnv) throw new Error('execution requires a real Ploeg API connection with a server credential');
-    if (config.ploeg.teams && !config.ploeg.teams.includes(value.team)) throw new Error('execution.team must be within the Ploeg consumer scope');
-    value.heartbeatMs = number(value.heartbeatMs, 15000, 1000, 20000, 'execution.heartbeatMs');
-    if (config.runtime.agentEnvironment?.includes(config.ploeg.tokenEnv)) throw new Error('The Ploeg consumer credential must never enter an agent workspace');
-    if (config.litellm) config.litellm.masterKey = '';
-    if (mode === 'live' && !config.litellm?.baseUrl) throw new Error('Ploeg execution requires an inference gateway base URL');
-    if (mode === 'live' && config.gatewayPolicy) throw new Error('Ploeg execution requires provider and region restrictions to be enforced in the control-plane gateway policy');
-  }
   const agentHostOrigins = (raw.auth ?? {}).agentHostOrigins;
   if (agentHostOrigins !== undefined) {
     if (!Array.isArray(agentHostOrigins) || agentHostOrigins.length > 20 || !agentHostOrigins.every(isAgentHostOriginPattern)) throw new Error('auth.agentHostOrigins must list up to 20 page origins such as vscode-file://vscode-app or https://vscode.dev, or "*" for any');
@@ -679,7 +503,6 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
     if (!exchange) continue;
     if (!config.auth.oidc) throw new Error(`${at} needs auth.oidc: Unfold exchanges the token a person signed in with`);
     if (!process.env[exchange.clientSecretEnv]) throw new Error(`${at}.clientSecretEnv names ${exchange.clientSecretEnv}, which is not set`);
-    if (config.runtime.agentEnvironment?.includes(exchange.clientSecretEnv)) throw new Error('The token exchange secret must never enter an agent workspace');
   }
   const mcp = mcpHttpSettings();
   if (mcp) {
@@ -688,14 +511,9 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
     if (!mcp.subjectNamespace && new URL(mcp.issuer).origin !== new URL(config.auth.oidc.issuer).origin) throw new Error('UNFOLD_MCP_ISSUER is on another origin than auth.oidc.issuer, so its subjects may not be the same people; serve both from one identity provider, or set UNFOLD_MCP_SUBJECT_NAMESPACE to the namespace whose subjects match');
     config.mcp = mcp;
   }
-  config.runtime.maxToolCalls = number(raw.runtime?.maxToolCalls, 80, 1, 2000, 'runtime.maxToolCalls');
-  config.runtime.reconnectGraceMs = number(raw.runtime?.reconnectGraceMs, 300_000, 1000, 900_000, 'runtime.reconnectGraceMs');
-  if (raw.runtime?.briefCheck !== undefined && typeof raw.runtime.briefCheck !== 'boolean') throw new Error('runtime.briefCheck must be true or false');
-  config.runtime.briefCheck = raw.runtime?.briefCheck ?? true;
   if (!existsSync(config.publicDir)) throw new Error('Browser application directory is missing');
   if (config.browserDir && !existsSync(`${config.browserDir}/index.html`)) throw new Error('UNFOLD_BROWSER_DIR holds no index.html; npm run browser:build writes one to dist');
-  if (config.taskSources?.some(source => source.ploeg) && !config.execution) throw new Error('Ploeg tracker targets require shared execution configuration');
-  config.delivery = validateDeliveryConfig(raw.delivery, config);
+  if (config.taskSources?.some(source => source.ploeg) && (!config.ploeg || config.ploeg.demo)) throw new Error('taskSources[].ploeg names a Ploeg target, so ploeg.url must connect a real Ploeg');
   config.reports = reportSettings(raw.reports, config.taskSources, mode);
   if (raw.notifications !== undefined) config.notifications = notificationSettings(raw.notifications);
 
@@ -707,7 +525,7 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
   const hsts = hstsSettings(raw.hsts, config.baseUrl);
   if (hsts) config.hsts = hsts;
   config.rateLimits = rateLimitSettings(raw.rateLimits);
-  const billing = billingSettings(raw.billing, billingExporters, { env: process.env, dataDir, agentEnvironment: config.runtime.agentEnvironment ?? [] });
+  const billing = billingSettings(raw.billing, billingExporters, { env: process.env, dataDir });
   if (billing) config.billing = billing;
   if (raw.identity !== undefined) config.identity = identitySettings(raw.identity, { oidc: Boolean(config.auth.oidc), baseUrl: config.baseUrl });
   if (raw.costExportReaders !== undefined) config.costExportReaders = costExportReaderSettings(raw.costExportReaders, config);

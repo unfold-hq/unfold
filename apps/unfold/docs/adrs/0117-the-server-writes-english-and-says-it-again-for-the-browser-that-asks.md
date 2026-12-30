@@ -38,7 +38,7 @@ Chosen option: **read the sentences back at the edge**, because the server then 
 * **The build makes the list.** `npm run browser:build` writes `nl.server.json` beside the Dutch page: the sentences that stand as they are, and the ones with values as their parts. The server reads it on the first Dutch request and never sends it. A checkout without a build answers in English.
 * **A sentence is recognised by its own words.** The values are what stands between them, and a value that is a sentence too is said as well. A sentence with few words of its own, such as `{a} for {b}`, also fits what somebody else wrote, so it only counts with values the list knows.
 * **The name of a field says whose words it holds.** Ids, codes and names stay. So do the fields that hold what people and agents write, such as a brief, a comment or an acceptance criterion.
-* **What the browser reads for its meaning arrives in English**, and the browser says it itself: the sentences Ploeg recorded about a Work Item ([`ploeg-sentences.js`](../../public/core/ploeg-sentences.js)) and the reason a session stopped (`tellsWhyItStopped` in [`progress.js`](../../public/core/progress.js)).
+* **What the browser reads for its meaning arrives in English**, and the browser says it itself: the sentences Ploeg recorded about a Work Item ([`ploeg-sentences.js`](../../public/core/ploeg-sentences.js)) and the reason a session stopped (`tellsWhyItStopped` in [`progress.js`](https://github.com/unfold-hq/unfold/blob/c8a9de5f3/apps/unfold/public/core/progress.js), which left with the sessions in [ADR 0118](0118-the-session-engine-leaves-unfold.md)).
 * **The work for one answer has a limit.** Past it the rest of that answer stays in English.
 
 ### Consequences
@@ -53,7 +53,7 @@ Chosen option: **read the sentences back at the edge**, because the server then 
 ### Confirmation
 
 * [`test/spoken.test.ts`](../../test/spoken.test.ts) checks that every sentence with enough words of its own is found with values in it, and that names, codes, other people's words and Ploeg's sentences stay.
-* [`test/spoken-answers.test.ts`](../../test/spoken-answers.test.ts) asks a running server the same things with and without the cookie: an answer, an error, the live updates of a session and a page.
+* [`test/spoken-answers.test.ts`](../../test/spoken-answers.test.ts) asks a running server the same things with and without the cookie: an answer, an error and a page.
 * [`test/dutch.test.mjs`](../../test/dutch.test.mjs) reads the modules of the server too.
 
 ## Pros and Cons of the Options

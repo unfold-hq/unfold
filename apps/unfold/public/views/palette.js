@@ -10,9 +10,9 @@ import { redirect } from '../core/route.js';
 import { attention, installAttention } from '../core/attention.js';
 import { newestNow, rereadWorkItems, searchNotice, searchPalette, ticketReference } from '../core/search.js';
 import { paletteEntries, workItemIndex } from '../core/search-entries.js';
-import { list, text } from '../core/search-match.js';
+import { list } from '../core/search-match.js';
 import { createScope, parseRecent, recentFromHash, recentKey, rememberRecent, serializeRecent } from '../core/search-recent.js';
-import { chrome, showsSessions, closeTransientChrome } from '../shell.js';
+import { chrome, closeTransientChrome } from '../shell.js';
 import { readsReports } from '../core/report-follow.js';
 import { guidesFor } from '../core/guides.js';
 import { emptyMarkup, noticeMarkup, resultsMarkup, searchFrame } from '../screens/search/results.js';
@@ -72,10 +72,9 @@ function rememberRoute(hash = globalThis.location?.hash) {
   if (entry) writeRecent(rememberRecent(readRecent(), entry));
 }
 
-function resolvedRecent(items, sessions) {
+function resolvedRecent(items) {
   const entries = readRecent();
   const titles = new Map(items.filter(item => item.title).map(item => [`work:${item.id}`, item.title]));
-  for (const session of sessions) if (text(session?.title)) titles.set(`session:${session.id}`, text(session.title));
   let changed = false;
   const resolved = entries.map(entry => {
     const title = titles.get(`${entry.kind}:${entry.id}`);
@@ -96,19 +95,14 @@ function paletteContext() {
   const page = trusted(state.now?.data);
   const { newest, older, error, missing } = newestNow({ page, pageAt: seenAt(page), cache: nowCache });
   const items = workItemIndex({ now: { data: newest }, ploegDetail: trusted(state.ploegDetail), ploeg: trusted(state.ploeg), ploegProposed: trusted(state.ploegProposed), ploegRuns: trusted(state.ploegRuns), ploegFeed: trusted(state.ploegFeed), found: user ? lookup : null }, [older].filter(Boolean));
-  const sessions = list(trusted(state.sessions));
-  const sessionsShown = Boolean(user) && showsSessions();
   const reportsShown = readsReports();
   const theme = prefs.get('theme');
   return {
     counts: state.counts,
     items,
-    sessions,
-    recent: resolvedRecent(items, sessions),
+    recent: resolvedRecent(items),
     current: recentFromHash(location.hash),
-    sessionsShown,
     reportsShown,
-    canCreate: sessionsShown && state.bootstrap?.user?.role !== 'viewer',
     canStartWork: canStartWork(),
     connects: state.bootstrap?.connects,
     guides: guidesFor(guideContext()).flatMap(group => group.guides),
@@ -462,10 +456,10 @@ if (globalThis.window && globalThis.location) {
 
 /**
  * The command palette (`#palette`): `palette-open` (the search button, `/` and ⌘K or Ctrl K) opens a combobox
- * over a grouped listbox of recent items, commands, destinations, Work Items and sessions with fuzzy matching;
+ * over a grouped listbox of recent items, commands, destinations, Work Items with fuzzy matching;
  * `palette-run` runs a result or reads the Work Items again, and `palette-close` closes it. Loading
- * the view also connects the favicon dot and desktop notifications to the counts, and records the Work Items and
- * sessions each user opens as recent.
+ * the view also connects the favicon dot and desktop notifications to the counts, and records the Work Items
+ * each user opens as recent.
  */
 export default {
   id: 'palette',

@@ -8,7 +8,7 @@ import { databaseTables } from '../src/tenant-export.ts';
 
 const password = 'a-long-password-for-olaf';
 const olaf = { id: 'oidc-olaf0000000000000000000000000001', name: 'olaf@example.org' };
-const keptWithoutTheName = ['account_states', 'action_records', 'asks', 'linked_sessions', 'report_notes', 'reports', 'run_corrections', 'sessions', 'user_memberships'];
+const keptWithoutTheName = ['account_states', 'action_records', 'asks', 'linked_sessions', 'report_notes', 'reports', 'run_corrections', 'user_memberships'];
 
 async function installation(t: test.TestContext) {
   const server = await application('live');

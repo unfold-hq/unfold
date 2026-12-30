@@ -121,11 +121,11 @@ function scratch(t: TestContext): string {
 }
 
 const repositories = [
-  { id: 'shop', name: 'Shop', description: '', url: 'https://forgejo.example/agency/shop.git', baseBranch: 'main', verify: [], tenant: 'agency', client: 'shop' },
-  { id: 'site', name: 'Site', description: '', url: 'https://forgejo.example/agency/site.git', baseBranch: 'main', verify: [], tenant: 'agency' },
-  { id: 'other', name: 'Other', description: '', url: 'https://forgejo.example/other/app.git', baseBranch: 'main', verify: [], tenant: 'other' },
-  { id: 'twin', name: 'Twin', description: '', url: 'https://forgejo.example/agency/twin.git', baseBranch: 'main', verify: [], tenant: 'agency' },
-  { id: 'twin-copy', name: 'Twin copy', description: '', url: 'https://gitlab.example/agency/twin.git', baseBranch: 'main', verify: [], tenant: 'other' },
+  { id: 'shop', name: 'Shop', description: '', url: 'https://forgejo.example/agency/shop.git', baseBranch: 'main', tenant: 'agency', client: 'shop' },
+  { id: 'site', name: 'Site', description: '', url: 'https://forgejo.example/agency/site.git', baseBranch: 'main', tenant: 'agency' },
+  { id: 'other', name: 'Other', description: '', url: 'https://forgejo.example/other/app.git', baseBranch: 'main', tenant: 'other' },
+  { id: 'twin', name: 'Twin', description: '', url: 'https://forgejo.example/agency/twin.git', baseBranch: 'main', tenant: 'agency' },
+  { id: 'twin-copy', name: 'Twin copy', description: '', url: 'https://gitlab.example/agency/twin.git', baseBranch: 'main', tenant: 'other' },
 ];
 const tenancy = new TenantScope({ repositories, taskSources: [], tenancy: { enforce: true } });
 

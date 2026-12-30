@@ -1,42 +1,15 @@
-import { sessionProgress } from '../../public/core/progress.js';
 import { blockerNames, blockersOf } from '../../public/core/blockers.js';
 import { ownWorkOf } from '../../public/core/own-work.js';
 import { listReason, type Reason } from '../../public/core/reasons.js';
 import { costStatusWord } from '../../public/core/states.js';
 import type { PloegCostStatus, PloegDetail, PloegRun, PloegState } from '../ploeg.ts';
 import type { RunCard } from '../cards/assemble.ts';
-import type { Event, Session } from '../types.ts';
 
 /** How sure a brief's spend figure is: settled by Ploeg, still provisional, not reported, or a demo with no spend. */
 export type BriefSpendStatus = PloegCostStatus | 'demo';
 
 /** One Run as a brief shows it: what it did in words, never its prompt, tools, findings or failure detail. */
 export type BriefRun = { role: string; round: number; state: PloegRun['state']; outcome: string | null; verdict: string | null; summary: string; problem: string; solution: string; startedAt: string | null; finishedAt: string | null };
-
-/** One Role of the session that drives a Work Item, as the progress statechart labels it: never its summary or transcript. */
-export type BriefStep = { role: string; mode: 'write' | 'read'; label: string; verdict: string | null; verdictRecorded: boolean };
-
-/**
- * What the progress statechart (`public/core/progress.js`) says about the session that drives a Work Item, cut down to
- * the parts that are fixed vocabulary or Role names. A failure message, a blocker, a review note and tool activity are
- * left out, because they can carry internals. Every surface reads the same statechart, so an answer built from this
- * says what the UI says.
- */
-export type BriefProgress = {
-  phase: string;
-  label: string;
-  headline: string;
-  next: string;
-  stop: string | null;
-  working: { role: string; round: number | null } | null;
-  steps: BriefStep[];
-  spend: { status: 'settled' | 'observed' | 'demo' | 'unknown'; text: string; note: string };
-  actions: string[];
-  pullRequest: number | null;
-};
-
-/** The session that drives a Work Item and its durable events, for the brief's progress. `viewer` hides mutating actions. */
-export type BriefSession = { session: Session; events: Event[]; now: number; viewer: boolean };
 
 /** The Client-safe projection of a Work Item that an Ask answers from (system ADR-0031). Built from an allow-list of fields, so a fact Ploeg adds later stays out until someone adds it here. */
 export type WorkItemBrief = {
@@ -55,7 +28,6 @@ export type WorkItemBrief = {
   previews: { environment: string; since: string | null }[];
   runs: BriefRun[];
   spend: { status: BriefSpendStatus; deliveryUsd: number | null };
-  progress: BriefProgress | null;
   updatedAt: string;
   truncated: boolean;
   demo: boolean;
@@ -164,36 +136,8 @@ function spendOf(detail: PloegDetail, card: RunCard | undefined, runs: PloegRun[
   return { status, deliveryUsd: Math.round(total * 1e6) / 1e6 };
 }
 
-const text = (value: unknown) => typeof value === 'string' ? value.trim() : '';
-
-const sharedHeadline = new Set(['ready', 'preparing', 'working', 'asking', 'capturing', 'paused', 'stopped', 'review', 'changes_requested', 'cancelled']);
-const fixedNext = new Set(['ready', 'preparing', 'working', 'asking', 'capturing', 'paused', 'review', 'changes_requested', 'cancelled']);
-const fixedStop: Record<string, 'plain' | 'sentence'> = { reconciliation: 'plain', reconciliation_pending: 'plain', authority_lost: 'plain', restart: 'plain', paused: 'sentence', cancelled: 'sentence' };
-const sessionOnlyActions = new Set(['open-session', 'cancel']);
-
-/** The Client-safe part of the progress statechart for the session that drives a Work Item. Pure. */
-export function briefProgress({ session, events, now, viewer }: BriefSession): BriefProgress {
-  const progress = sessionProgress(session, { events, now, viewer });
-  const label = progress.meta.label;
-  const headline = sharedHeadline.has(progress.phase) ? progress.headline : label;
-  const stopField = progress.reason ? fixedStop[progress.reason.code] : undefined;
-  const stop = stopField && progress.reason ? text((progress.reason as Record<string, unknown>)[stopField]) : '';
-  return {
-    phase: progress.phase,
-    label,
-    headline: clip(headline, 300)[0],
-    next: fixedNext.has(progress.phase) ? progress.next : '',
-    stop: stop || null,
-    working: progress.current ? { role: clip(progress.current.role, 60)[0], round: typeof progress.current.round === 'number' ? progress.current.round : null } : null,
-    steps: progress.steps.map((step: { role: string; mode: 'write' | 'read'; label: string; verdict: { label: string; recorded: boolean } | null }): BriefStep => ({ role: clip(step.role, 60)[0], mode: step.mode, label: step.label, verdict: step.verdict?.label ?? null, verdictRecorded: Boolean(step.verdict?.recorded) })),
-    spend: { status: progress.spend.status as BriefProgress['spend']['status'], text: progress.spend.text, note: progress.spend.note },
-    actions: progress.actions.filter((action: { id: string }) => !sessionOnlyActions.has(action.id)).map((action: { label: string }) => action.label),
-    pullRequest: typeof progress.change.pullRequest?.number === 'number' ? progress.change.pullRequest.number : null,
-  };
-}
-
-/** Builds the brief for one Work Item from Ploeg's detail and, when available, its card and the session that drives it. Pure. Ask Runs are left out, so earlier questions never feed later answers. */
-export function workItemBrief(detail: PloegDetail, card?: RunCard, session?: BriefSession): WorkItemBrief {
+/** Builds the brief for one Work Item from Ploeg's detail and, when available, its card. Pure. Ask Runs are left out, so earlier questions never feed later answers. */
+export function workItemBrief(detail: PloegDetail, card?: RunCard): WorkItemBrief {
   const { item } = detail;
   let truncated = detail.truncated.runs;
   const [objective, objectiveCut] = clip(item.description, limits.objective);
@@ -227,7 +171,6 @@ export function workItemBrief(detail: PloegDetail, card?: RunCard, session?: Bri
     previews: deployments.slice(0, limits.previews).map(deployment => ({ environment: clip(deployment.environment, 60)[0], since: deployment.firstDeployedAt })),
     runs,
     spend: spendOf(detail, card, delivery),
-    progress: session ? briefProgress(session) : null,
     updatedAt: item.updatedAt,
     truncated,
     demo: Boolean(detail.demo || card?.demo),
@@ -245,15 +188,6 @@ const pullRequestText: Record<NonNullable<WorkItemBrief['pullRequest']>['status'
 
 const usd = (value: number) => `US$ ${value.toFixed(value < 1 ? 4 : 2)}`;
 
-function progressLines(progress: BriefProgress | null): string[] {
-  if (!progress) return [];
-  return [
-    `Progress as Unfold shows it: ${progress.label}${progress.headline === progress.label ? '' : ` (${progress.headline})`}.${progress.stop ? ` ${progress.stop}` : ''}`,
-    progress.steps.length ? `Roles in the session: ${progress.steps.map(step => `${step.role} (${step.mode === 'read' ? 'reader' : 'writer'}) ${step.label.toLowerCase()}${step.verdict ? `, ${step.verdict.toLowerCase()}${step.verdictRecorded ? '' : ' in its transcript, not recorded'}` : ''}`).join('; ')}` : 'Roles in the session: none started yet',
-    `Session spend as Unfold shows it: ${progress.spend.text}${progress.spend.note ? ` (${progress.spend.note})` : ''}`,
-  ];
-}
-
 /** Renders a brief as the plain text a model answers from. Every value comes from the brief, so the text is as Client-safe as the brief. */
 export function briefText(brief: WorkItemBrief): string {
   const lines = [
@@ -263,7 +197,6 @@ export function briefText(brief: WorkItemBrief): string {
     brief.pullRequest ? `Pull request${brief.pullRequest.number === null ? '' : ` #${brief.pullRequest.number}`}: ${pullRequestText[brief.pullRequest.status]}` : 'Pull request: none yet',
     brief.previews.length ? `Previews: ${brief.previews.map(preview => `${preview.environment}${preview.since ? ` since ${preview.since}` : ''}`).join('; ')}` : 'Previews: none',
     `Spend on the work so far: ${brief.spend.status === 'demo' ? 'none, this is a demo' : brief.spend.deliveryUsd === null ? costStatusWord('unknown') : `${usd(brief.spend.deliveryUsd)} (${costStatusWord(brief.spend.status)})`}`,
-    ...progressLines(brief.progress),
     '',
     'What was asked for:',
     brief.objective || '(no description)',

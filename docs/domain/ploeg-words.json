@@ -581,7 +581,7 @@
           "ploegSource": "pkg/store/operator_execution.go",
           "composedFrom": "operator_",
           "label": "The Unfold session failed",
-          "chip": "Session failed",
+          "chip": "Left behind by a session",
           "mcp": "operator_failed"
         },
         {
@@ -694,101 +694,35 @@
           "value": "operator_paused",
           "ploegSource": "pkg/store/operator_execution.go",
           "composedFrom": "operator_",
-          "chip": "Session paused",
+          "chip": "Left behind by a session",
           "mcp": "operator_paused"
         },
         {
           "value": "operator_interrupted",
           "ploegSource": "pkg/store/operator_execution.go",
           "composedFrom": "operator_",
-          "chip": "Session interrupted",
+          "chip": "Left behind by a session",
           "mcp": "operator_interrupted"
         },
         {
           "value": "operator_waiting_input",
           "ploegSource": "pkg/store/operator_execution.go",
           "composedFrom": "operator_",
-          "chip": "Session needs an answer",
+          "chip": "Left behind by a session",
           "mcp": "operator_waiting_input"
         },
         {
           "value": "operator_failed",
           "ploegSource": "pkg/store/operator_execution.go",
           "composedFrom": "operator_",
-          "chip": "Session failed",
+          "chip": "Left behind by a session",
           "mcp": "operator_failed"
         },
         {
           "value": "operator_expired",
           "ploegSource": "pkg/store/operator_execution.go",
-          "chip": "Session lost contact",
+          "chip": "Left behind by a session",
           "mcp": "operator_expired"
-        }
-      ]
-    },
-    {
-      "id": "execution-state",
-      "name": "Operator Execution state",
-      "ploegTerm": "Operator Execution",
-      "ploeg": {
-        "model": "apps/ploeg/docs/domain/model.yaml",
-        "note": "Not in a published schema; the states are the Operator Execution lifecycle in Ploeg's domain model."
-      },
-      "unfold": {
-        "accepts": "apps/unfold/src/execution-authority.ts `executionStates`",
-        "labels": "apps/unfold/public/core/states.js `executionStateText` (the session feed's `execution.authority` line)"
-      },
-      "mcp": "not exposed: unfold_sessions reports Unfold's own session status",
-      "values": [
-        {
-          "value": "admitted",
-          "label": "Ploeg admitted this execution",
-          "mcp": "not exposed"
-        },
-        {
-          "value": "running",
-          "label": "Ploeg marked this execution running",
-          "mcp": "not exposed"
-        },
-        {
-          "value": "waiting_input",
-          "label": "Ploeg is holding this execution for your answer",
-          "mcp": "not exposed"
-        },
-        {
-          "value": "pause_requested",
-          "label": "Ploeg is pausing this execution",
-          "mcp": "not exposed"
-        },
-        {
-          "value": "paused",
-          "label": "Ploeg paused this execution",
-          "mcp": "not exposed"
-        },
-        {
-          "value": "cancel_requested",
-          "label": "Ploeg is cancelling this execution",
-          "mcp": "not exposed"
-        },
-        {
-          "value": "cancelled",
-          "label": "Ploeg cancelled this execution",
-          "mcp": "not exposed"
-        },
-        {
-          "value": "completed",
-          "label": "Ploeg recorded this execution as completed",
-          "mcp": "not exposed"
-        },
-        {
-          "value": "failed",
-          "label": "Ploeg recorded this execution as failed",
-          "mcp": "not exposed"
-        },
-        {
-          "value": "interrupted",
-          "label": "Ploeg recorded this execution as interrupted",
-          "mcp": "not exposed"
         }
       ]
     },

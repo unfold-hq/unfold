@@ -52,12 +52,10 @@ async function opensWhatEachAgentWasGiven({ page, origin, assert, screenshot }) 
  */
 export async function run({ page, app, assert, screenshot }) {
   const overviewReads = [];
-  const sessionReads = [];
   const detailReads = [];
   const onRequest = request => {
     const path = new URL(request.url()).pathname;
     if (path === '/api/ploeg') overviewReads.push(request.url());
-    if (path === '/api/sessions') sessionReads.push(request.url());
     if (path.startsWith('/api/ploeg/work-items/')) detailReads.push(path);
   };
   page.on('request', onRequest);
@@ -74,7 +72,6 @@ export async function run({ page, app, assert, screenshot }) {
     const lanes = page.getByRole('group', { name: 'Lane' });
     await lanes.getByRole('button', { name: /^Ready for review/ }).click();
     assert.equal(await page.evaluate(() => location.hash), '#work?lane=awaiting_review');
-    sessionReads.length = 0;
     await listed('105').getByText('PR #5 · no agent verdict', { exact: true }).waitFor();
     const listReads = overviewReads.length;
     await opener('105').click();
@@ -181,7 +178,6 @@ export async function run({ page, app, assert, screenshot }) {
     await retryDialog.waitFor({ state: 'detached' });
     await page.waitForFunction(() => document.activeElement?.dataset.action === 'work-retry');
     assert.equal(await page.locator('#work-standing-title').textContent(), 'The reviewer still wants changes', 'the demo restarted nothing, so the Work Item still waits');
-    assert(sessionReads.length <= 1, `Work reads the sessions at most once, read ${sessionReads.length} times`);
 
     await page.reload();
     await page.locator('#work-figures[open]').waitFor();

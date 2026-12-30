@@ -2,9 +2,9 @@ import { createServer, get, type Server } from 'node:http';
 import { connect } from 'node:net';
 import { release } from 'node:os';
 import type { Finding } from './preflight.ts';
-import type { KubernetesClient } from './runtime/kubernetes.ts';
+import type { KubernetesClient } from './kubernetes-client.ts';
 
-/** The pod that stands in for an agent workspace: it runs under the workspace RuntimeClass, and its NetworkPolicy lets the check call one port and lets it call nothing. */
+/** The pod that stands in for a Run: it runs under the first RuntimeClass Ploeg's workers name, and its NetworkPolicy lets the check call one port and lets it call nothing. */
 export type StandIn = { namespace: string; name: string; runtimeClassName?: string };
 
 /** `open` is the port the policy admits, `closed` one it does not, and `outside` the check's own port that the stand-in must not reach. */
@@ -81,7 +81,7 @@ function runtime({ name, namespace, runtimeClassName }: StandIn, state: Exclude<
 }
 
 const enforcement = (leaks: string[]): Finding => leaks.length
-  ? { status: 'FAIL', subject: 'NetworkPolicy', found: `This cluster does not enforce it: a pod whose policy forbids it ${leaks.join(' and ')}. An agent workspace could then reach what workspaceEgress leaves out.`, fix: `Use a network plugin that enforces NetworkPolicy for incoming and outgoing traffic, such as Cilium or Calico: ${plugins}` }
+  ? { status: 'FAIL', subject: 'NetworkPolicy', found: `This cluster does not enforce it: a pod whose policy forbids it ${leaks.join(' and ')}. A Run could then reach what Ploeg's NetworkPolicy leaves out.`, fix: `Use a network plugin that enforces NetworkPolicy for incoming and outgoing traffic, such as Cilium or Calico: ${plugins}` }
   : { status: 'PASS', subject: 'NetworkPolicy', found: 'This cluster enforces it: a pod could not be called on a port its policy leaves out, and could not call out.' };
 
 /** Waits for the stand-in, then tries what its NetworkPolicy forbids. A policy can take effect some seconds after a pod starts, so a leak counts only when it lasts. */

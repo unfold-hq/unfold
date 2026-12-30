@@ -1,6 +1,6 @@
 # Tickets, work orders and delivery attempts
 
-> Design baseline: September 2026. This chapter preserves proposals and the original audit; some gaps have since closed. Check [current architecture](../architecture.md), [contracts](../contracts/ploeg-execution.md) and [open product choices](../../../../docs/landscape/questions.md) before treating a statement as current behavior.
+> Design baseline: September 2026. This chapter preserves proposals and the original audit; some gaps have since closed. Check [current architecture](../architecture.md), [contracts](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/docs/contracts/ploeg-execution.md) and [open product choices](https://github.com/unfold-hq/unfold/blob/3670ecc3d/docs/landscape/questions.md) before treating a statement as current behavior.
 
 ## 0.2.0 implementation update
 
@@ -8,7 +8,7 @@ The repository now implements an operator-led intake layer for **Vikunja, ClickU
 
 Vikunja is a first-class task provider, independent of the repository forge. A Vikunja project can drive work in a Forgejo, GitHub or GitLab repository through the same interface. The initial adapter reads API v1 tasks filtered by project and validates project membership when reading an individual task. The adapter seam allows another task system to implement list/read/snapshot normalization without changing browser, editor or engine APIs. The [connection guide](../operations/task-connections.md) specifies API roots, read scopes, limits and source registration for all five providers.
 
-This increment supplies deliberate human intake and portable candidate exports. The canonical WorkOrder, unattended webhook/poll reconciliation, shared Ploeg claims, source write-back and automated PR/MR publication described below remain proposed. The [0.2.0 release walkthrough](../operations/iteration-0.2.0.md) distinguishes exercised behavior from deployment qualification. The design below remains the broader target system rather than a claim that all its services exist.
+This increment supplies deliberate human intake and portable candidate exports. The canonical WorkOrder, unattended webhook/poll reconciliation, shared Ploeg claims, source write-back and automated PR/MR publication described below remain proposed. The [0.2.0 release walkthrough](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/docs/operations/iteration-0.2.0.md) distinguishes exercised behavior from deployment qualification. The design below remains the broader target system rather than a claim that all its services exist.
 
 Status: proposed implementation design. Research checked 2026-09-09. This document does not claim the proposed APIs or integrations are already implemented. Local evidence: Ploeg `259a817a3f058346b3d96def361610dadc9f3bc5`, Unfold `491c3a62e09dff8ec801495a309f6090120a07da` before this design change.
 
@@ -61,7 +61,7 @@ A closed ticket reopened with unchanged text still needs a fresh explicit mandat
 
 ### Immutable proposal contract
 
-[work-order.v1.schema.json](../contracts/work-order.v1.schema.json) defines the proposed wire shape:
+[work-order.v1.schema.json](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/docs/contracts/work-order.v1.schema.json) defines the proposed wire shape:
 
 - Stable source identity, current routing container and the observed provider revision.
 - A monotonically numbered local revision, full snapshot digest and material-content digest.
@@ -341,7 +341,7 @@ These endpoints express responsibilities rather than freezing an accidental impl
 
 All mutating v2 requests require `Idempotency-Key` and an expected aggregate version, represented by `If-Match` or an explicit typed field consistently across the API. Record the authenticated principal and request digest. The same key and same payload returns the original result; the same key with another payload is a conflict. Return `202` plus a durable command resource for asynchronous handover; a browser should not have to keep a POST open while credentials are revoked. Use `409` for ownership/lifecycle conflicts and `412` for stale preconditions; classify missing authorization separately.
 
-Both schemas include clearly illustrative examples with placeholder digests. They are examples of shape, not stored tickets, approved hashes or live execution evidence. The proposed [event envelope](../contracts/event-envelope.v1.schema.json) records UUID event ID, type, tenant, actor, aggregate version, time, correlation/causation and optional attempt generation. It is intentionally not advertised as CloudEvents. Its file validates the envelope; typed `data` schemas and producer/consumer compatibility tests are mandatory before external consumers depend on events. Sequence is per aggregate; delivery may repeat or arrive across aggregates in different orders. A cursor is an authorized projection position, not the globally enumerable SQLite integer from a single local session store.
+Both schemas include clearly illustrative examples with placeholder digests. They are examples of shape, not stored tickets, approved hashes or live execution evidence. The proposed [event envelope](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/docs/contracts/event-envelope.v1.schema.json) records UUID event ID, type, tenant, actor, aggregate version, time, correlation/causation and optional attempt generation. It is intentionally not advertised as CloudEvents. Its file validates the envelope; typed `data` schemas and producer/consumer compatibility tests are mandatory before external consumers depend on events. Sequence is per aggregate; delivery may repeat or arrive across aggregates in different orders. A cursor is an authorized projection position, not the globally enumerable SQLite integer from a single local session store.
 
 ## 11. Writebacks, forge publication and partial failure
 

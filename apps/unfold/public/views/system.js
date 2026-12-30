@@ -43,34 +43,14 @@ function ploegCheck() {
 }
 
 function gatewayCheck() {
-  const policy = state.bootstrap.gatewayPolicy;
-  const policyText = policy ? [policy.providers ? `providers ${policy.providers.join(', ')}` : '', policy.regions ? `regions ${policy.regions.join(', ')}` : ''].filter(Boolean).join(' · ') : '';
-  if (state.bootstrap.mode === 'demo') return { id: 'gateway', title: 'Model gateway', status: 'info', label: 'Not used', detail: 'The demo runs real Git changes and checks without model calls or spend.' };
+  if (state.bootstrap.mode === 'demo') return { id: 'gateway', title: 'Model gateway', status: 'info', label: 'Not used', detail: 'The demo calls no model and spends nothing.' };
   if (!state.health && failure) return { id: 'gateway', title: 'Model gateway', status: 'unknown', label: 'Unknown', detail: 'Unfold could not read its health, so the gateway state is unknown.', action: refreshAction('Check again') };
   if (!state.health) return { id: 'gateway', title: 'Model gateway', status: 'info', label: 'Checking…', detail: 'Reading the workbench health.' };
   if (state.health.litellm) {
     const host = state.bootstrap.gateway || state.health.gateway;
-    return { id: 'gateway', title: 'Model gateway', status: 'ok', label: 'Configured', detail: `${host ? `LiteLLM at ${escape(host)}. ` : 'LiteLLM is configured. '}${policyText ? `Sessions may only use ${escape(policyText)}.` : 'Sessions may use any provider and region the gateway routes to.'}` };
+    return { id: 'gateway', title: 'Model gateway', status: 'ok', label: 'Configured', detail: `${host ? `LiteLLM at ${escape(host)}. ` : 'LiteLLM is configured. '}The gateway decides which provider and region serve a model.` };
   }
-  return { id: 'gateway', title: 'Model gateway', status: 'failing', label: 'Not configured', detail: 'Sessions cannot call a model, so paid execution is blocked.', next: administers() ? `Set ${code('LITELLM_BASE_URL')} and ${code('LITELLM_MASTER_KEY')} in the server environment, then restart Unfold.` : askAdmin };
-}
-
-function placementCheck() {
-  const placements = state.bootstrap.placements || [];
-  if (state.bootstrap.mode === 'demo') return { id: 'placements', title: 'Workspace placements', status: 'info', label: 'Demo fixture', detail: 'The demo prepares its repository fixture on this machine.' };
-  if (!placements.length) return { id: 'placements', title: 'Workspace placements', status: 'setup', label: 'None', detail: `Workspaces use the ${escape(state.health?.workspaceBackend || 'default')} backend.`, next: administers() ? `List the backends in ${code('runtime.backends')}: ${code('docker')} or ${code('kubernetes')} isolate each workspace.` : askAdmin };
-  const names = placements.map(placement => `${escape(placement.name)}${placement.default && placements.length > 1 ? ' · default' : ''}`).join('; ');
-  if (placements.every(placement => placement.isolation === 'working-directory')) return { id: 'placements', title: 'Workspace placements', status: 'setup', label: 'Trusted work only', detail: `${names}. No container separates the agents from the host.`, next: administers() ? `Add ${code('docker')} or ${code('kubernetes')} to ${code('runtime.backends')} to isolate workspaces.` : askAdmin };
-  return { id: 'placements', title: 'Workspace placements', status: 'ok', label: plural(placements.length, 'placement'), detail: `${names}.` };
-}
-
-function runtimeCheck() {
-  const runtimes = state.bootstrap.runtimes || [];
-  const missing = runtimes.filter(runtime => runtime.available === false);
-  const names = runtimes.map(runtime => escape(runtime.name)).join(' · ');
-  if (!runtimes.length) return { id: 'runtimes', title: 'Agent runtimes', status: 'failing', label: 'None', detail: 'No agent runtime is registered, so sessions cannot start.', next: administers() ? `Configure ${code('runtime.kind')} in the server configuration.` : askAdmin };
-  if (missing.length) return { id: 'runtimes', title: 'Agent runtimes', status: 'setup', label: `${missing.length} unavailable`, detail: `${names}. ${missing.map(runtime => escape(runtime.name)).join(', ')} cannot start sessions right now.`, next: administers() ? 'Check that the runtime is installed and reachable from the workbench.' : askAdmin };
-  return { id: 'runtimes', title: 'Agent runtimes', status: 'listed', label: 'Registered', detail: `${names}. Read from the server configuration; this page does not start ${runtimes.length === 1 ? 'it' : 'them'} to check.` };
+  return { id: 'gateway', title: 'Model gateway', status: 'failing', label: 'Not configured', detail: 'Unfold cannot reach a model for its own questions, and cannot see whether the agents can.', next: administers() ? `Set ${code('LITELLM_BASE_URL')} and ${code('LITELLM_MASTER_KEY')} in the server environment, then restart Unfold.` : askAdmin };
 }
 
 function sourcesCheck() {
@@ -113,7 +93,7 @@ function dashboardLinks() {
 
 function dashboardsCheck() {
   const links = dashboardLinks();
-  if (!links.length) return { id: 'dashboards', title: 'Dashboards', status: 'info', label: 'Optional', detail: 'Grafana dashboards for spend and reliability can be linked here and on each session.', next: administers() ? `Set ${code('observability.grafanaUrl')} and ${code('observability.dashboards')} in the server configuration.` : '' };
+  if (!links.length) return { id: 'dashboards', title: 'Dashboards', status: 'info', label: 'Optional', detail: 'Grafana dashboards for spend and reliability can be linked here.', next: administers() ? `Set ${code('observability.grafanaUrl')} and ${code('observability.dashboards')} in the server configuration.` : '' };
   return { id: 'dashboards', title: 'Dashboards', status: 'ok', label: plural(links.length, 'dashboard'), detail: 'Open them in Grafana.', links };
 }
 
@@ -125,7 +105,7 @@ function healthRow(check) {
 
 function healthCard() {
   if (loading && !state.health) return notReadYet({});
-  const checks = [ploegCheck(), gatewayCheck(), runtimeCheck(), placementCheck(), sourcesCheck(), backupsCheck(state.health?.backup), dashboardsCheck()].filter(check => check !== null);
+  const checks = [ploegCheck(), gatewayCheck(), sourcesCheck(), backupsCheck(state.health?.backup), dashboardsCheck()].filter(check => check !== null);
   const open = checks.filter(check => toDo.includes(check.status)).length;
   const subtitle = open ? `${plural(open, 'check')} ${open === 1 ? 'needs' : 'need'} attention.` : 'Everything this workbench needs is in place.';
   return card({ id: 'health', title: 'Health checks', subtitle, flush: true, body: rows(checks.map(healthRow), { ordered: true }) });
@@ -149,44 +129,31 @@ export function ploegVersion(ploeg) {
 
 function workbenchCard() {
   const boot = state.bootstrap;
-  const policy = boot.gatewayPolicy;
-  const policyText = policy ? [policy.providers ? `Providers: ${policy.providers.map(escape).join(', ')}` : '', policy.regions ? `Regions: ${policy.regions.map(escape).join(', ')}` : ''].filter(Boolean).join('<br>') : boot.mode === 'demo' ? 'Not used in the demo' : 'Any provider and region the gateway routes to';
   const facts = [
     ['Mode', boot.mode === 'demo' ? 'Demo: no model calls, no spend' : 'Live'],
     ['Version', state.health?.version ? `<span class="num">${escape(state.health.version)}</span>` : null],
     ['Released', moment(state.health?.releasedAt, 'When this release was published')],
     ['Deployed', moment(state.health?.startedAt, 'When this server started: its last deploy or restart')],
     ['Ploeg', ploegVersion(state.health?.ploeg)],
-    ['Session ceiling', `<span class="num">${escape(money(boot.maxBudgetUsd))}</span> per session`],
-    ['Sessions at once', `<span class="num">${escape(boot.maxConcurrentSessions)}</span>`],
-    ['Shared execution', boot.sharedExecution ? 'On: tasks continue Ploeg Work Items' : 'Off'],
-    ['Gateway policy', policyText],
+    ['Highest budget Unfold asks for', `<span class="num">${escape(money(boot.maxBudgetUsd))}</span>`],
     ['Storage', 'Local database (SQLite) on one server'],
   ];
-  return card({ id: 'workbench', title: 'This workbench', subtitle: 'Limits every session runs under.', body: dl(facts.filter(([, value]) => value !== null), { rows: true }) });
+  return card({ id: 'workbench', title: 'This workbench', subtitle: 'What runs here and where it keeps its data.', body: dl(facts.filter(([, value]) => value !== null), { rows: true }) });
 }
 
 function repositoryRow(repo) {
   const tracker = safeUrl(repo.trackerUrl || '');
-  return row({ lead: icon('folder'), title: repo.name, text: repo.description, meta: [chip({ label: repo.baseBranch, icon: 'branch', title: 'Base branch' }), repo.executionOwner === 'ploeg' ? 'Runs on Ploeg' : 'Sessions here', tracker ? chip({ label: 'Tracker', icon: 'external', href: tracker, external: true }) : ''] });
+  return row({ lead: icon('folder'), title: repo.name, text: repo.description, meta: [chip({ label: repo.baseBranch, icon: 'branch', title: 'Base branch' }), tracker ? chip({ label: 'Tracker', icon: 'external', href: tracker, external: true }) : ''] });
 }
-
-const roleChip = role => chip({ label: role.name, icon: role.mode === 'write' ? 'code' : 'eye', title: role.mode === 'write' ? 'Changes code' : 'Reads only' });
-const teamRow = team => row({ lead: icon('bot'), title: team.name, text: team.description, extra: cluster(team.roles.map(roleChip)) });
 
 function repositoriesCard() {
   const repos = state.bootstrap.repositories || [];
-  return card({ id: 'repositories', title: 'Registered repositories', count: repos.length, subtitle: 'Sessions and imported tasks work in these repositories only.', flush: true, body: rows(repos.map(repositoryRow), { empty: 'None registered.' }) });
-}
-
-function teamsCard() {
-  const teams = state.bootstrap.teams || [];
-  return card({ id: 'teams', title: 'Teams', count: teams.length, subtitle: 'Reusable Roles for sessions. Their instructions are versioned with the configuration.', flush: true, body: rows(teams.map(teamRow), { empty: 'None configured.' }) });
+  return card({ id: 'repositories', title: 'Registered repositories', count: repos.length, subtitle: 'The repositories your tasks and Work Items are about.', flush: true, body: rows(repos.map(repositoryRow), { empty: 'None registered.' }) });
 }
 
 function renderSystem() {
   const error = failure ? failureCallout({ title: 'Could not read the workbench health', failure, action: 'environment-refresh' }) : '';
-  renderSettings([error, healthCard(), workbenchCard(), repositoriesCard(), teamsCard()], { title: 'Environment', subtitle: 'What this workbench is connected to, and what to set up next.' });
+  renderSettings([error, healthCard(), workbenchCard(), repositoriesCard()], { title: 'Environment', subtitle: 'What this workbench is connected to, and what to set up next.' });
 }
 
 async function loadSystem() {

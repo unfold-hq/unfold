@@ -268,9 +268,9 @@ test('the Agents-window chat\'s delegated tools prove the person with their kept
 
 test('the chat toolbox delegates each tool call with the person\'s kept sign-in as its proof', async t => {
   const proofs: unknown[] = [];
-  const api = await listen(t, () => ({ status: 200, body: [] }));
+  const api = await listen(t, () => ({ status: 200, body: { sessions: [] } }));
   const toolbox = mcpToolbox({ delegate: (_user, _ttlMs, proof) => { proofs.push(proof); return { token: `vlm_${'x'.repeat(43)}`, revoke() {} }; }, apiUrl: () => api, linkUrl: api, version: 'test' });
-  const answer = await toolbox.run({ id: 'oidc-person', name: 'person@example.com', role: 'operator' }, 'unfold_sessions', {});
+  const answer = await toolbox.run({ id: 'oidc-person', name: 'person@example.com', role: 'operator' }, 'unfold_linked_sessions', {});
   assert.equal(answer.ok, true, answer.text);
   assert.deepEqual(proofs, [{ source: 'sign_in', userId: 'oidc-person' }]);
 });

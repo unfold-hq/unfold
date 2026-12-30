@@ -16,12 +16,12 @@ export const insidersProposals = [
 ];
 export const insidersActivationEvents = ['onChatArtifactIntegration'];
 export const feedbackCommand = { command: 'unfold.insiders.sendFeedback', title: 'Send Feedback', category: 'Unfold Insiders', icon: '$(feedback)' };
-export const chatSessionsContribution = { type: 'unfold-work', name: 'unfold', displayName: 'Unfold', description: 'Proposed Work Items you may take on and, if you choose, the Work Items and sessions that need you, from your Unfold workbench. Unfold runs no model here.', canDelegate: true };
+export const chatSessionsContribution = { type: 'unfold-work', name: 'unfold', displayName: 'Unfold', description: 'Proposed Work Items you may take on and, if you choose, the Work Items that need you, from your Unfold workbench. Unfold runs no model here.', canDelegate: true };
 export const sessionsListSetting = {
   'unfold.insiders.sessionsList': {
     type: 'string',
     enum: ['take-on', 'all'],
-    enumDescriptions: ['Only proposed Work Items you may take on.', 'Also the Work Items and sessions that need you or are ready for your review. The workbench\'s agent host may list these too, so they can appear twice.'],
+    enumDescriptions: ['Only proposed Work Items you may take on.', 'Also the Work Items that need you or are ready for your review. The workbench\'s agent host may list these too, so they can appear twice.'],
     default: 'take-on',
     scope: 'application',
     description: 'What Unfold Insiders lists in VS Code\'s Sessions list.',

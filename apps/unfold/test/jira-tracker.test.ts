@@ -6,7 +6,7 @@ import { attachToIssue, commentOnIssue, createIssue, getTask, handoffUnsupported
 import { adfToHtml, adfToText, markdownToAdf } from '../src/task-providers/adf.ts';
 import type { Repository } from '../src/types.ts';
 
-const repositories: Repository[] = [{ id: 'shop', name: 'Shop', description: '', url: 'https://forge.example/acme/shop.git', baseBranch: 'main', verify: ['npm', 'test'] }];
+const repositories: Repository[] = [{ id: 'shop', name: 'Shop', description: '', url: 'https://forge.example/acme/shop.git', baseBranch: 'main' }];
 const credential = 'svc-unfold@acme.example:jira-api-token-0123456789';
 const basic = `Basic ${Buffer.from(credential).toString('base64')}`;
 const cloud = '0b3c9a1e-7d2f-4c8e-9a6b-5e4d3c2b1a09';

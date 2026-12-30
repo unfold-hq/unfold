@@ -50,20 +50,6 @@ test('the chart admits the workbench to ploegd once ploegd names its callers', {
   assert.deepEqual(named(unenforced.stdout, 'NetworkPolicy').filter(name => name === 'unfold-to-ploegd'), []);
 });
 
-test('the chart refuses live workspaces without a sandbox RuntimeClass unless the operator opts out', { skip }, () => {
-  const pod = helm([...live, '--set', 'workspacePodRuntimeClassName=']);
-  assert.notEqual(pod.status, 0);
-  assert.match(pod.stderr, /workspacePodRuntimeClassName is empty, so agent workspaces would run on the node's default runtime .* or set workspaceAllowUnsandboxed: true/);
-  const sandbox = helm([...live, '--set', 'workspaceProvisioner=sandbox', '--set', 'workspaceRuntimeClassName=']);
-  assert.notEqual(sandbox.status, 0);
-  assert.match(sandbox.stderr, /workspaceRuntimeClassName is empty/);
-  assert.equal(helm([...live, '--set', 'workspaceProvisioner=sandbox', '--set', 'workspacePodRuntimeClassName=']).status, 0, 'the sandbox provisioner reads workspaceRuntimeClassName, kata by default');
-  const optedOut = helm([...live, '--set', 'workspacePodRuntimeClassName=', '--set', 'workspaceAllowUnsandboxed=true']);
-  assert.equal(optedOut.status, 0, optedOut.stderr);
-  const demo = helm(['--set', 'ploeg.enabled=false']);
-  assert.equal(demo.status, 0, 'the demo starts no workspace pods');
-});
-
 function installNotes(args: string[]): string {
   const copy = mkdtempSync(join(tmpdir(), 'unfold-chart-notes-'));
   try {
@@ -78,11 +64,27 @@ function installNotes(args: string[]): string {
   }
 }
 
-test('the install notes warn when workspaces run without a sandbox', { skip }, () => {
-  const unsandboxed = installNotes([...live, '--set', 'workspacePodRuntimeClassName=', '--set', 'workspaceAllowUnsandboxed=true']);
-  assert.match(unsandboxed, /WARNING: agent workspaces run without a sandbox\.\nworkspacePodRuntimeClassName is empty and workspaceAllowUnsandboxed is true/);
-  assert.match(unsandboxed, /Ploeg runs beside it as ploeg\./);
-  assert.doesNotMatch(installNotes(live), /WARNING/);
+test('a live installation asks for no rights on the cluster, because Ploeg starts the agents', { skip }, () => {
+  const unfold = helm(['--set', 'ploeg.enabled=false', ...live]);
+  assert.equal(unfold.status, 0, unfold.stderr);
+  const kinds = [...unfold.stdout.matchAll(/^kind: (\S+)$/gm)].map(match => match[1]);
+  assert(kinds.includes('Deployment'));
+  assert.deepEqual(kinds.filter(kind => /Role|^Namespace$/.test(kind!)), []);
+});
+
+test('values of the agent engine Unfold no longer has change nothing it installs, and the notes name them', { skip }, () => {
+  const old = [
+    '--set', 'workspaceNamespace=agents', '--set', 'createWorkspaceNamespace=false', '--set', 'workspaceProvisioner=pod', '--set', 'workspacePodRuntimeClassName=', '--set', 'workspaceStorageClass=fast',
+    '--set-json', 'workspaceEgress=[{"to":[{"ipBlock":{"cidr":"203.0.113.7/32"}}]}]', '--set', 'delivery.enabled=true',
+  ];
+  const upgraded = helm([...live, ...old]);
+  assert.equal(upgraded.status, 0, upgraded.stderr);
+  assert.equal(upgraded.stdout, helm(live).stdout);
+  assert.match(installNotes([...live, ...old]), /These values have no effect: createWorkspaceNamespace, delivery, workspaceEgress, workspaceNamespace, workspacePodRuntimeClassName, workspaceProvisioner, workspaceStorageClass\.\n/);
+  assert.equal(helm([...live, '--set-json', 'config.execution={"team":"delivery"}', '--set-json', 'config.runtime={"kind":"opencode"}']).status, 0, 'settings of the engine are accepted too');
+  const plain = installNotes(live);
+  assert.match(plain, /Ploeg runs beside it as ploeg\./);
+  assert.doesNotMatch(plain, /WARNING|no effect/);
   assert.match(installNotes(['--set', 'ploeg.enabled=false']), /This is the deterministic demo: it makes no model calls and spends nothing\./);
 });
 

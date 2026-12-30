@@ -21,8 +21,8 @@ const noop = () => {};
 test('the registered views build one registry with unique view ids', () => {
   const registry = createRegistry(views);
   assert.equal(registry.views.size, views.length);
-  for (const id of ['login', 'now', 'sessions', 'session', 'tasks', 'work', 'proposed', 'runs', 'activity', 'insights', 'ploeg-feeds', 'account', 'system', 'status', 'preferences', 'editors', 'editor-sign-in', 'palette', 'chrome', 'dialogs']) assert(registry.views.has(id), `no view ${id}`);
-  assert.deepEqual(registry.pages.map(view => view.id), ['now', 'sessions', 'tasks', 'system', 'task-setup', 'connect-clickup', 'status', 'preferences', 'notifications']);
+  for (const id of ['login', 'now', 'start-work', 'tasks', 'work', 'proposed', 'runs', 'activity', 'insights', 'ploeg-feeds', 'account', 'system', 'status', 'preferences', 'editors', 'editor-sign-in', 'palette', 'chrome', 'dialogs']) assert(registry.views.has(id), `no view ${id}`);
+  assert.deepEqual(registry.pages.map(view => view.id), ['now', 'tasks', 'system', 'task-setup', 'connect-clickup', 'status', 'preferences', 'notifications']);
 });
 
 test('every data-action and data-form in the browser markup has exactly one handler, and every handler has markup', () => {
@@ -49,8 +49,8 @@ test('two views cannot register the same action, form, field selector or id', ()
   assert.throws(() => createRegistry([{ id: 'a', inputs: { '#search': noop } }, { id: 'b', inputs: { '#search': noop } }]), /input selector "#search"/);
   assert.throws(() => createRegistry([{ id: 'a', changes: { '#team': noop } }, { id: 'b', changes: { '#team': noop } }]), /change selector "#team"/);
   assert.throws(() => createRegistry([{ id: 'a' }, { id: 'a' }]), /share the id "a"/);
-  assert.throws(() => createRegistry([...views, { id: 'intruder', actions: { new: noop } }]), /action "new" is registered by both "dialogs" and "intruder"/);
-  assert.throws(() => createRegistry([...views, { id: 'intruder', forms: { 'task-import': noop } }]), /form "task-import" is registered by both "tasks" and "intruder"/);
+  assert.throws(() => createRegistry([...views, { id: 'intruder', actions: { 'start-work': noop } }]), /action "start-work" is registered by both "start-work" and "intruder"/);
+  assert.throws(() => createRegistry([...views, { id: 'intruder', forms: { 'start-work': noop } }]), /form "start-work" is registered by both "start-work" and "intruder"/);
   assert.doesNotThrow(() => createRegistry([{ id: 'a', inputs: { '#x': noop } }, { id: 'b', changes: { '#x': noop } }]));
 });
 
@@ -65,9 +65,9 @@ test('a registry rejects malformed descriptors', () => {
 test('every hash routes to at most one view with the params that view expects', () => {
   const registry = createRegistry(views);
   const cases = [
-    ['now', 'now', {}], ['sessions', 'sessions', {}], ['tasks', 'tasks', {}], ['settings/accounts', null], ['settings/accounts/gitlab', 'account', { provider: 'gitlab' }], ['settings/claude-code', 'claude-code', {}], ['settings/environment', 'system', {}], ['settings/preferences', 'preferences', {}],
+    ['now', 'now', {}], ['start', 'start-work', { id: '' }], ['start/ps-0123456789ab', 'start-work', { id: 'ps-0123456789ab' }], ['start/other', null], ['sessions', null], ['tasks', 'tasks', {}], ['settings/accounts', null], ['settings/accounts/gitlab', 'account', { provider: 'gitlab' }], ['settings/claude-code', 'claude-code', {}], ['settings/environment', 'system', {}], ['settings/preferences', 'preferences', {}],
     ['work', 'work', {}], ['work/105', 'work', { id: '105' }], ['proposed', 'proposed', {}], ['runs', 'runs', {}], ['activity', 'activity', {}], ['activity/actions', 'actions', {}], ['activity/other', null], ['insights', 'insights', {}],
-    ['session/0f1e', 'session', { id: '0f1e' }], ['compare/a/b', null],
+    ['session/0f1e', null], ['compare/a/b', null],
     ['guides', 'guides', {}], ['guides/give-task', 'guides', { id: 'give-task' }], ['guides/Give', null], ['guides/', null], ['practice', 'practice', {}], ['practice/1', null],
     ['projects', 'projects', {}], ['projects/cp-0123456789ab', 'projects', { id: 'cp-0123456789ab', settings: false }], ['projects/cp-0123456789ab/settings', 'projects', { id: 'cp-0123456789ab', settings: true }], ['projects/cp-0123456789ab/other', null], ['projects/payments', null],
     ['settings/editors', 'editors', {}], ['editor-sign-in/AbC-12_xyz', 'editor-sign-in', { code: 'AbC-12_xyz' }], ['editor-sign-in/short', null], ['editor-sign-in', null], ['binder', null], ['settings/cards', null],

@@ -67,6 +67,7 @@
   "The session reads it as your instruction on its next prompt, command or stop.": "De sessie leest het als jouw opdracht bij de volgende prompt, het volgende commando of als ze stopt.",
   "This session ended": "Deze sessie is geëindigd",
   "Unlink Work Item {id}": "Work Item {id} loskoppelen",
+  "Waiting for your answer": "Wacht op je antwoord",
   "Waits for an answer here for {left} more, until {expiresAt}; your terminal can answer at any time.": "Wacht hier nog {left} op een antwoord, tot {expiresAt}; in je terminal kun je altijd antwoorden.",
   "What Claude Code estimates. A Claude plan is not billed this.": "Wat Claude Code schat. Bij een abonnement op Claude betaal je dit niet.",
   "What Unfold sent this session, newest first.": "Wat Unfold deze sessie stuurde, nieuwste eerst.",

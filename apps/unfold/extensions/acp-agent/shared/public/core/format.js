@@ -52,23 +52,6 @@ export function money(value) {
   return usd(2, 2).format(value);
 }
 
-/** Formats US dollars with up to five decimals, for the `title` of a rounded amount. */
-export function moneyExact(value) {
-  if (!isAmount(value)) return notReported;
-  return usd(2, 5).format(value);
-}
-
-/**
- * Renders an amount as `<span class="num money">`, with the exact value in `title` when rounding hid it.
- * An unknown amount renders as `<span class="num money unknown">Not reported</span>`.
- */
-export function moneyHtml(value) {
-  if (!isAmount(value)) return `<span class="num money unknown">${notReported}</span>`;
-  const text = money(value);
-  const exact = moneyExact(value);
-  return `<span class="num money"${exact === text ? '' : ` title="${html(exact)}"`}>${html(text)}</span>`;
-}
-
 /** Writes an amount for a form field with two decimals and no currency or grouping (`5,00` in nl-NL); a non-number is ''. */
 export function amountText(value) {
   if (!isAmount(value)) return '';
@@ -327,3 +310,11 @@ export function timeHtml(value, { display = 'relative', now = Date.now() } = {})
 export const clock = value => time(value, { seconds: true });
 /** The earlier name for `relative(value)`, kept for the views that still call it. */
 export const ago = value => relative(value);
+
+/** A running clock for elapsed seconds: "0:07", "12:05", "1:02:03". Empty for a missing value. */
+export function elapsedClock(seconds) {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return '';
+  const total = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+}

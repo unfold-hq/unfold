@@ -12,8 +12,8 @@ export { parseBudgetReason, parseStuckReason, closeReasonLabel, withdrawnReason 
  * Why a Work Item waits on a person, and what to do about it. `chip` is the short label, `sentence` explains it,
  * `fix` says what to change and `requeue` names the way to start again that works from every surface: assigning the
  * task to the Team again in its tracker (`trackerUrl` when known). Now and the Work Item page replace it with Try again
- * for a person who may restart work. `requeue` is empty for a reason about the Unfold session that
- * drives the Work Item, because that session's own page starts it again. `action` joins `fix` and `requeue`.
+ * for a person who may restart work. `requeue` is empty for work a session of an
+ * earlier Unfold left behind, because nothing can start that again. `action` joins `fix` and `requeue`.
  * @typedef {object} Reason
  * @property {string} code
  * @property {string} chip
@@ -167,11 +167,6 @@ const copy = {
     sentence: 'An agent reviewer approved, but the Work Item came back to you. Most likely someone closed the pull request without merging it.',
     fix: 'Check the pull request. Leave it closed, or try again.',
   },
-  operator_failed: {
-    chip: 'Session failed',
-    sentence: 'The interactive Unfold session that drove this Work Item failed.',
-    fix: 'Open the session and read why it failed. There you can try it again, start it over as a new session, or close this Work Item.',
-  },
   stale_infrastructure: {
     chip: 'Infrastructure kept failing',
     sentence: 'Not the Work Item’s fault: the infrastructure failed so often that Ploeg stopped retrying.',
@@ -182,30 +177,10 @@ const copy = {
     sentence: 'The agents failed on every attempt, so Ploeg stopped retrying.',
     fix: 'Read why the failed Runs stopped, then fix the brief or the agent setup, or pick another model.',
   },
-  operator_interrupted: {
-    chip: 'Session interrupted',
-    sentence: 'The Unfold session that drives this Work Item was interrupted. Ploeg keeps it stopped and will not retry it on its own.',
-    fix: 'Open the linked session: deliver work its reviewer approved, run it again, or cancel it.',
-  },
-  operator_expired: {
-    chip: 'Session lost contact',
-    sentence: 'The Unfold session that drives this Work Item stopped renewing its lease, so Ploeg interrupted it.',
-    fix: 'Open the linked session: deliver work its reviewer approved, run it again, or cancel it.',
-  },
-  operator_paused: {
-    chip: 'Session paused',
-    sentence: 'A person paused the Unfold session that drives this Work Item.',
-    fix: 'Resume or cancel the linked session.',
-  },
-  operator_waiting_input: {
-    chip: 'Session needs an answer',
-    sentence: 'The Unfold session that drives this Work Item is waiting for a person to answer.',
-    fix: 'Answer the question in the linked session.',
-  },
-  operator_stopped: {
-    chip: 'Session stopped',
-    sentence: 'The Unfold session that drives this Work Item stopped it. Ploeg starts it again only through that session.',
-    fix: 'Open the linked session: deliver work its reviewer approved, run it again, or cancel it.',
+  session_ended: {
+    chip: 'Left behind by a session',
+    sentence: 'A session of an earlier Unfold ran this work and stopped. Unfold has no sessions any more, so nothing can go on with it.',
+    fix: 'Cancel this work. Start it again as new work if you still want it.',
   },
   unrecognised: {
     chip: 'Unrecognised reason',
@@ -248,25 +223,18 @@ const number = value => typeof value === 'number' && Number.isFinite(value);
 
 const held = (spent, reserved) => number(spent) && number(reserved) && reserved > 0 && reserved >= spent;
 
-const exactCodes = new Set(['plan_exhausted', 'nothing_changed', 'fix_round_cap_reached', 'checks_not_passed', 'ci_not_finished', 'ci_not_passed', 'review_failed', 'credential_leak', 'shared_budget_spent', 'budget_exhausted_before_fix_round', 'writing_run_failed_repeatedly', 'writing_run_killed_repeatedly', 'operator_failed', 'operator_interrupted', 'operator_expired', 'operator_paused', 'operator_waiting_input', 'start_from_claude_code', 'run_on_own_computer']);
+const exactCodes = new Set(['plan_exhausted', 'nothing_changed', 'fix_round_cap_reached', 'checks_not_passed', 'ci_not_finished', 'ci_not_passed', 'review_failed', 'credential_leak', 'shared_budget_spent', 'budget_exhausted_before_fix_round', 'writing_run_failed_repeatedly', 'writing_run_killed_repeatedly', 'start_from_claude_code', 'run_on_own_computer']);
 
-const sessionCodes = new Set(['operator_failed', 'operator_interrupted', 'operator_expired', 'operator_paused', 'operator_waiting_input', 'operator_stopped']);
-
-/** Whether an Unfold session drives the Work Item: its latest Shift runs on the session's `operator/` branch, so Ploeg refuses every restart but the session's own. */
+/** Whether a session of an earlier Unfold ran the Work Item: its latest Shift is on an `operator/` branch, so Ploeg refuses to start it again. */
 export function sessionDriven(item) {
   return String(item?.latestShift?.branch ?? '').startsWith('operator/');
 }
 
-const answeredHere = new Set(['start_from_claude_code', 'run_on_own_computer', 'person_question', 'start_question', 'start_too_big', 'taken_over', 'approved_to_merge', 'merged_untracked']);
+const answeredHere = new Set(['session_ended', 'start_from_claude_code', 'run_on_own_computer', 'person_question', 'start_question', 'start_too_big', 'taken_over', 'approved_to_merge', 'merged_untracked']);
 
 /** Whether a question to a person is why the work waits, so the next step is an answer in Unfold. */
 export function asksAPerson(reason) {
   return ['person_question', 'start_question', 'start_too_big'].includes(reason?.code);
-}
-
-/** Whether the reason is about the Unfold session that drives the Work Item, so the next step happens on that session's page. */
-export function sessionReason(reason) {
-  return sessionCodes.has(reason?.code);
 }
 
 const reasonCode = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/;
@@ -336,12 +304,7 @@ const reasonGlyphs = Object.freeze({
   pull_request_closed: 'circle-slash',
   approved_to_merge: 'pull-request',
   merged_untracked: 'check-circle',
-  operator_failed: 'sessions',
-  operator_interrupted: 'sessions',
-  operator_expired: 'sessions',
-  operator_paused: 'pause-circle',
-  operator_waiting_input: 'sessions',
-  operator_stopped: 'sessions',
+  session_ended: 'circle-slash',
   unrecognised: 'help-circle',
   stale_infrastructure: 'zap',
   stale_attempts: 'clock',
@@ -356,7 +319,7 @@ export function reasonGlyph(reason) {
 function build(code, item, text = '', demo = false) {
   const entry = copy[code === 'unknown' && text ? 'recorded' : code];
   const fix = !heldByTracker(item) && entry.fixWithoutTicket || entry.fix;
-  const requeue = sessionCodes.has(code) || answeredHere.has(code) ? '' : `Then assign the task to the Team again in ${trackerOf(item.provider)}.`;
+  const requeue = answeredHere.has(code) ? '' : `Then assign the task to the Team again in ${trackerOf(item.provider)}.`;
   return {
     code,
     chip: code === 'unrecognised' ? `Unrecognised: ${text}` : entry.chip,
@@ -408,14 +371,14 @@ export function listReason(item, { demo = false } = {}) {
   if (['working', 'turn'].includes(ownWorkStage(item))) return ownReason(item);
   if (item.state === 'stale') return build(number(item.infraFailures) && item.infraFailures >= 10 ? 'stale_infrastructure' : 'stale_attempts', item);
   const closeReason = item.latestShift?.closeReason ?? item.closeReason ?? '';
-  if (mergedAfterItStopped(item) && !sessionDriven(item) && closeReason !== 'credential_leak') return build('merged_untracked', item);
+  if (sessionDriven(item)) return build('session_ended', item);
+  if (mergedAfterItStopped(item) && closeReason !== 'credential_leak') return build('merged_untracked', item);
   if (waitsForOwnComputer(item)) return build('run_on_own_computer', item);
   if (waitsForClaudeCode(item)) return build('start_from_claude_code', item);
   const check = startCheck(item);
   if (check) return build(check.tooBig ? 'start_too_big' : 'start_question', item);
   if (item.question?.typed === true) return build('person_question', item);
   const { code, text } = item.latestShift && !item.latestShift.closedAt && !item.closeReason ? { code: 'unknown', text: '' } : classify(closeReason);
-  if (sessionDriven(item) && !sessionCodes.has(code)) return build('operator_stopped', item);
   return build(approvedCode(code, item), item, text, demo);
 }
 
@@ -660,7 +623,7 @@ const parkedCautions = Object.freeze({
 
 /**
  * Whether a person may start the Work Item again from Unfold with Try again: its reason names a restart (`requeue`),
- * so it is not a question, a take-over, a merge that waits or a reason its driving session acts on.
+ * so it is not a question, a take-over, a merge that waits or work a session left behind.
  * @param {Reason | null | undefined} reason
  * @returns {boolean}
  */
@@ -819,9 +782,9 @@ export function detailReason(detail) {
     const killed = killedWriters(detail, shift);
     if (killed > 1) reason = { ...reason, sentence: sentenceFor(reason.code, '', { ...item, infraFailures: killed }) };
   }
-  if ((reason.code === 'unknown' || reason.code === 'operator_stopped') && headline) {
+  if (reason.code === 'unknown' && headline) {
     const recorded = classify(headline);
-    if (reason.code === 'operator_stopped' ? sessionCodes.has(recorded.code) : recorded.code !== 'unknown') { reason = build(recorded.code, item, recorded.text, Boolean(detail.demo)); headline = null; }
+    if (recorded.code !== 'unknown') { reason = build(recorded.code, item, recorded.text, Boolean(detail.demo)); headline = null; }
   }
   if (reason.code === 'pull_request_closed' && headline && /a person is asked to merge/i.test(headline) && !/closed without merging/i.test(headline)) {
     reason = build('approved_to_merge', item, closeReason, Boolean(detail.demo));

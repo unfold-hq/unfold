@@ -121,6 +121,7 @@ function preparedDraft(start) {
  */
 async function openPrepared({ id }) {
   location.replace('#now');
+  if (!id) { if (canStartWork()) openStartWork(); return; }
   let start;
   try { ({ start } = await api(preparedPath(id))); } catch (error) { notify(error.message, true); return; }
   if (start.workItemId) { location.hash = `work/${start.workItemId}`; return; }
@@ -307,7 +308,7 @@ const keepWhere = key => element => { view.draft[key] = element.value; renderFac
  */
 export default {
   id: 'start-work',
-  match(path) { const found = /^start\/(ps-[0-9a-f]{12})$/.exec(path); return found ? { id: found[1] } : null; },
+  match(path) { const found = /^start(?:\/(ps-[0-9a-f]{12}))?$/.exec(path); return found ? { id: found[1] ?? '' } : null; },
   enter: openPrepared,
   actions: { 'start-work': openStartWork, 'start-work-own': doItMyself, 'start-work-put-away': putAway, 'start-work-retry': () => void loadOptions(), 'start-work-done-when': addDoneWhen, 'start-work-file-remove': removeFile },
   inputs: { '#start-work-brief': writeBrief, '#start-work-title': writeTitle },

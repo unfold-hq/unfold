@@ -354,7 +354,7 @@ def environment(read, path):
     listing = document(read, path)
     return {
         'variables': {variable['name']: variable for variable in listing['variables']},
-        'workspaceVariables': {name: {} for name in listing['workspaceVariables']['names']},
+        'workspaceVariables': {name: {} for name in listing.get('workspaceVariables', {}).get('names', [])},
     }
 
 
@@ -372,10 +372,13 @@ def mcp_tools(read, path):
     return {'tools': {name: {'title': title} for name, title in MCP_TOOL.findall(read(path))}}
 
 
+RETIRED = {
+    f'{CONTRACTS}/agent-candidate.v2.schema.json': (document, compare_sent),
+}
 SURFACES = {
+    **RETIRED,
     f'{CONTRACTS}/openapi.yaml': (document, compare_api),
     f'{CONTRACTS}/events.asyncapi.yaml': (document, compare_events),
-    f'{CONTRACTS}/agent-candidate.v2.schema.json': (document, compare_sent),
     f'{CONTRACTS}/config.v1.schema.json': (document, compare_accepted),
     f'{CONTRACTS}/config.v1.environment.json': (environment, compare_names),
     f'{CONTRACTS}/installation.v1.schema.json': (document, compare_accepted),
@@ -385,8 +388,6 @@ SURFACES = {
 }
 UNCOVERED = {
     'cloudevent.v1.schema.json': 'the same events as events.asyncapi.yaml, generated from the same catalogue',
-    'event-envelope.v1.schema.json': 'superseded, never shipped',
-    'work-order.v1.schema.json': 'a proposal, not a shipped interface',
     'breaking-changes.yaml': 'the register itself',
 }
 

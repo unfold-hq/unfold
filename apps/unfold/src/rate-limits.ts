@@ -38,7 +38,6 @@ const exportRoutes: [string, RegExp][] = [
   ['GET', /^\/api\/admin\/tenant-exports\/[^/]+\/download$/],
   ['GET', /^\/api\/billing\/lines$/],
   ['POST', /^\/api\/billing\/sync$/],
-  ['GET', /^\/api\/sessions\/[^/]+\/(?:candidate|delivery)\/download$/],
   ['GET', /^\/api\/linked-sessions\/[^/]+\/agent-trace$/],
 ];
 const signIns: [string, RegExp][] = [

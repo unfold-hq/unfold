@@ -1,4 +1,4 @@
-import { state, disconnect, onForget } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { notify, renderHtml } from '../core/dom.js';
 import { failureCallout, failureOf } from '../core/failure.js';
@@ -121,7 +121,7 @@ async function sendMessage(data, form) {
 }
 
 async function enterLinked(params) {
-  disconnect(); state.session = null; state.view = 'linked-sessions';
+  state.view = 'linked-sessions';
   view.mode = params.id ? 'session' : 'settings';
   Object.assign(view, { id: params.id ?? null, conversing: view.conversing + 1, ...unread() });
   renderLinked();

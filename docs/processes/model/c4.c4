@@ -29,7 +29,7 @@ views {
     title 'The programs inside Unfold'
     include
       developer, administrator,
-      product, product.unfold, product.unfold-store, product.workspace, product.editor, product.plugin,
+      product, product.unfold, product.unfold-store, product.editor, product.plugin,
       product.ploeg, product.ploeg-store, product.worker, product.credential-gateway, product.ploeg-tools,
       agent, tracker, forge, gateway
     exclude

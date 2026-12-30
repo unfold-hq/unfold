@@ -31,16 +31,6 @@ jobs:
         continue-on-error: true
         run: mise run docs-links-external
 
-  tutorial-smoke:
-    if: github.repository == 'unfold-hq/unfold'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/tutorial-smoke
-
   vscode-integration:
     if: github.repository == 'unfold-hq/unfold'
     runs-on: ubuntu-24.04
@@ -96,7 +86,7 @@ jobs:
           UNFOLD_PLOEG_CONTRACT_UNPINNED: 'true'
         run: |
           mise exec uv -- sh scripts/renovate-ploeg-docs.sh
-          mise exec uv -- uv run --frozen python scripts/docs.py --domain-check --without-landscape
+          mise exec uv -- uv run --frozen python scripts/docs.py --domain-check
           mise exec uv -- uv run --frozen python scripts/docs.py --stage-only
 
   process-map:
@@ -140,7 +130,7 @@ jobs:
 
   report:
     name: Report the scheduled run in its issue
-    needs: [external-links, tutorial-smoke, vscode-integration, ploeg-ahead, process-map, release-notes]
+    needs: [external-links, vscode-integration, ploeg-ahead, process-map, release-notes]
     if: github.repository == 'unfold-hq/unfold' && github.event_name == 'schedule' && !cancelled()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

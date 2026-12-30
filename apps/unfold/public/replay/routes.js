@@ -1,16 +1,13 @@
 /**
  * The query parameters that only ask the server to skip its cache; the recording is keyed without them. This module is
- * the hosted replay's route table, which the product never loads: what the replay answers from the recording, what it
- * plays from the recorded session timeline, and what it refuses. The recorder keys its recording with
+ * the hosted replay's route table, which the product never loads: what the replay answers from the recording and what
+ * it refuses. The recorder keys its recording with
  * {@link replayKey}, and its lint checks that every `/api/` path in `public/` matches one of these routes.
  */
 export const cacheParams = Object.freeze(['refresh']);
 
 /** The error every refused request answers with: HTTP 409 and this body, which `api()` shows as a toast. */
 export const staticDemoError = Object.freeze({ code: 'static_demo', message: 'This hosted replay is recorded. Run mise run demo to try this.' });
-
-/** The text the recorder writes where a person's review note goes; the replay puts the typed note in its place. */
-export const notePlaceholder = 'REPLAY-REVIEW-NOTE';
 
 /**
  * The recording key of a request: its method and path, and its query without cache parameters, sorted.
@@ -28,7 +25,7 @@ const id = '[^/]+';
 
 /** GET routes answered from the recorded responses. A recorded key the replay lacks answers 404 and counts as unmatched. */
 export const recordedRoutes = Object.freeze([
-  '/api/bootstrap', '/api/health', '/api/changelog', '/api/status', '/api/links', '/api/models', '/api/auth/methods',
+  '/api/bootstrap', '/api/health', '/api/changelog', '/api/status', '/api/links', '/api/auth/methods',
   '/api/refinements', `/api/refinements/${id}`, `/api/refinements/${id}/estimate`, `/api/refinements/${id}/files`, '/api/client-projects', '/api/client-projects/options', '/api/client-projects/unfinished', `/api/client-projects/${id}`, `/api/client-projects/${id}/links`, `/api/client-projects/${id}/conversation`, '/api/ploeg/start-options', '/api/agents', '/api/agent-placements', '/api/agent-results', '/api/prepared-starts', '/api/now/snoozes',
   '/api/task-sources', `/api/task-sources/${id}/tasks`, `/api/task-sources/${id}/tasks/${id}`,
   '/api/ploeg', '/api/ploeg/teams', '/api/ploeg/summary', '/api/ploeg/economics', '/api/ploeg/course-alerts', '/api/ploeg/deliveries', '/api/ploeg/runs', '/api/ploeg/events', '/api/ploeg/proposed', '/api/ploeg/now', '/api/ploeg/connections', '/api/onboarding', '/api/onboarding/clocks',
@@ -36,16 +33,8 @@ export const recordedRoutes = Object.freeze([
   `/api/ploeg/work-items/${id}/context`, `/api/ploeg/work-items/${id}/asks`, `/api/ploeg/work-items/${id}/runs/${id}/health`, `/api/ploeg/work-items/${id}/tripwire`, `/api/ploeg/work-items/${id}/course`, `/api/ploeg/work-items/${id}/look-first`, `/api/ploeg/work-items/${id}/change-proof`, `/api/ploeg/work-items/${id}/wording`, '/api/asks', '/api/actions', '/api/actions/filters', '/api/reports', '/api/reports/inbox',
 ].map(path => ({ method: 'GET', path })));
 
-/** Requests answered from the recorded session timeline or acknowledged without being kept. */
-export const timelineRoutes = Object.freeze([
-  { method: 'GET', path: '/api/sessions' },
-  { method: 'POST', path: '/api/sessions' },
-  { method: 'GET', path: `/api/sessions/${id}` },
-  { method: 'GET', path: `/api/sessions/${id}/history` },
-  { method: 'GET', path: `/api/sessions/${id}/permissions` },
-  { method: 'GET', path: `/api/sessions/${id}/events` },
-  { method: 'POST', path: `/api/sessions/${id}/start` },
-  { method: 'POST', path: `/api/sessions/${id}/review` },
+/** Changes answered from the recording, or acknowledged without being kept. */
+export const answeredRoutes = Object.freeze([
   { method: 'POST', path: `/api/ploeg/work-items/${id}/cancel` },
   { method: 'POST', path: '/api/insight/events' },
 ]);
@@ -69,8 +58,7 @@ export const refusedRoutes = Object.freeze([
   { method: '*', path: '/api/billing' }, { method: '*', path: `/api/billing/${id}` }, { method: 'GET', path: '/api/ploeg/cost-export' }, { method: 'GET', path: '/api/ploeg/find' }, { method: 'POST', path: `/api/billing/lines/${id}/${id}` },
   { method: 'POST', path: '/api/onboarding/spend-cap' }, { method: '*', path: '/api/onboarding/clickup' }, { method: '*', path: `/api/onboarding/clickup/${id}` }, { method: '*', path: `/api/onboarding/clickup/${id}/${id}` }, { method: '*', path: `/api/onboarding/clickup/${id}/${id}/${id}` }, { method: 'POST', path: '/api/onboarding/prepare' }, { method: 'POST', path: '/api/onboarding/prepare/cancel' }, { method: 'GET', path: `/api/onboarding/${id}/connections/${id}/repositories` }, { method: 'GET', path: `/api/onboarding/${id}/connections/${id}/lists` }, { method: 'GET', path: '/api/onboarding/github' }, { method: 'POST', path: '/api/onboarding/github/flows' }, { method: 'POST', path: '/api/onboarding/github/targets' }, { method: 'DELETE', path: `/api/onboarding/github/connections/${id}` }, { method: 'DELETE', path: `/api/onboarding/github/targets/${id}` }, { method: 'GET', path: '/api/onboarding/gitlab' }, { method: 'POST', path: '/api/onboarding/gitlab/approvals' }, { method: '*', path: `/api/onboarding/gitlab/approvals/${id}` }, { method: 'POST', path: `/api/onboarding/gitlab/approvals/${id}/connections` }, { method: 'POST', path: `/api/onboarding/gitlab/approvals/${id}/repositories` }, { method: 'POST', path: `/api/onboarding/gitlab/approvals/${id}/connections` }, { method: 'POST', path: '/api/onboarding/gitlab/connections' }, { method: 'DELETE', path: `/api/onboarding/gitlab/connections/${id}` }, { method: 'POST', path: '/api/onboarding/gitlab/targets' }, { method: 'DELETE', path: `/api/onboarding/gitlab/targets/${id}` }, { method: '*', path: '/api/claude-routines' }, { method: '*', path: `/api/claude-routines/${id}` },
   { method: 'POST', path: '/api/status/notes' }, { method: 'POST', path: `/api/status/notes/${id}/resolve` },
-
-  { method: 'POST', path: '/api/task-imports' }, { method: '*', path: `/api/task-sources/${id}/tasks/${id}/${id}` },
+  { method: '*', path: `/api/task-sources/${id}/tasks/${id}/${id}` },
   { method: 'GET', path: '/api/task-setup' }, { method: 'GET', path: `/api/task-setup/${id}/scopes` }, { method: 'GET', path: `/api/task-setup/${id}/projects/${id}` }, { method: 'GET', path: `/api/task-sources/${id}/check` },
   { method: '*', path: '/api/tracker-connections' }, { method: '*', path: `/api/tracker-connections/${id}` }, { method: '*', path: `/api/tracker-connections/${id}/${id}` }, { method: '*', path: `/api/tracker-connections/${id}/sources/${id}` },
   { method: '*', path: '/api/refinements' }, { method: '*', path: `/api/refinements/${id}` }, { method: '*', path: `/api/refinements/${id}/${id}` }, { method: '*', path: `/api/refinements/${id}/${id}/${id}` }, { method: '*', path: `/api/refinements/${id}/${id}/${id}/${id}` }, { method: '*', path: `/api/estimate-rules/${id}` },
@@ -79,7 +67,6 @@ export const refusedRoutes = Object.freeze([
   { method: 'GET', path: '/api/ploeg/agents' }, { method: 'GET', path: `/api/ploeg/work-items/${id}/context/${id}/picture` }, { method: 'GET', path: `/api/ploeg/work-items/${id}/runs/${id}/logs` }, { method: 'GET', path: `/api/ploeg/work-items/${id}/runs/${id}/transcript` }, { method: 'GET', path: `/api/ploeg/work-items/${id}/runs/${id}/steps` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/runs/${id}/health/judgements/${id}/wrong` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/tripwire/${id}/verdict` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/runs/${id}/course/verdict` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/correction` },
   { method: 'POST', path: '/api/ploeg/own-work' }, { method: 'GET', path: '/api/ploeg/own-work/options' }, { method: 'POST', path: `/api/ploeg/work-items/${id}/own-work/${id}` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/computer-run/to-cluster` },
   { method: 'POST', path: `/api/ploeg/work-items/${id}/${id}` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/questions/${id}/answer` },
-  { method: 'GET', path: `/api/sessions/${id}/delivery` }, { method: '*', path: `/api/sessions/${id}/${id}` }, { method: '*', path: `/api/sessions/${id}/${id}/${id}` },
 ]);
 
 const compiled = new Map();

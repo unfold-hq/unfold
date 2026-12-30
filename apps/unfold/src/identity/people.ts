@@ -1,5 +1,5 @@
 import type { Store, StoredUser } from '../store.ts';
-import type { SessionStatus, User, UserRole } from '../types.ts';
+import type { User, UserRole } from '../types.ts';
 import type { AccountAdministration, AccountRefusal } from './administration.ts';
 import { AccountError, newPassword } from './administration.ts';
 import { hashPassword } from '../auth.ts';
@@ -83,8 +83,6 @@ export function personTarget(path: string): { id: string; about: 'access' | 'dat
   try { return { id: decodeURIComponent(named), about: about as 'access' | 'data' }; } catch { return undefined; }
 }
 
-const atWork: ReadonlySet<SessionStatus> = new Set(['queued', 'running', 'waiting_input', 'exporting', 'paused']);
-
 /** Whether `path` is one of the People routes. */
 export function isPeopleRoute(path: string): boolean { return path === '/api/admin/people' || path.startsWith('/api/admin/people/'); }
 
@@ -163,7 +161,6 @@ export class People {
     const stored = this.managed(user, id);
     if (!accounts.disabled(id)) return fail(409, 'person_still_on', `The account of ${stored.name} is on. Turn it off first.`);
     if (accounts.usersOf(id).some(listed => listed.active)) return fail(409, 'provider_lists_person', `The identity provider still lists ${stored.name}, and would send the name again. Remove the person there first.`);
-    if (store.listSessions().some(session => session.ownerId === id && atWork.has(session.status))) return fail(409, 'person_has_work', `An agent still works in a session of ${stored.name}. Stop it or let it finish first.`);
     await unlink(id);
     const { deleted, renamed, audit } = removePerson(store, stored);
     if (stored.passwordHash !== '') store.setPasswordHash(id, hashPassword(newPassword()));

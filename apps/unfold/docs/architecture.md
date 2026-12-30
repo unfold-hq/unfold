@@ -1,92 +1,57 @@
 # Architecture
 
-Unfold is a human workbench for remote agent Teams. A person chooses a registered repository, objective, reusable Team and spending limit; the server owns the session after the browser disconnects. People return to a consistent view of progress, changes, checks, blockers and decisions.
+Unfold is where people define, follow and review the work of agents. A person starts work from a project, a tracker task or their own editor; [Ploeg](https://github.com/ploeg-hq/ploeg) authorizes, budgets and runs it, whether or not a browser is open. People return to one view of progress, changes, checks, blockers and decisions.
 
-The design shifts repeated workspace setup and supervision out of individual terminals. The useful outcome is a reviewable change with evidence. More simultaneous agents alone is not the success criterion.
+The useful outcome is a reviewable change with evidence. More simultaneous agents alone is not the success criterion.
 
 ## Boundaries
 
 | System | Authority |
 | --- | --- |
 | Tracker | Work content, priority and assignment |
-| Ploeg | Unattended dispatch and opt-in operator admission, Shift/Run lifecycle, commands and inference authorization |
-| Unfold | Interactive sessions, delegated Team execution, human intervention, native workspaces and reviewable evidence |
-| Agent harness | Native reasoning/tool loop and opaque conversation state |
-| LiteLLM | Model routing, scoped virtual credentials and available spend records |
-| Docker Engine | Container isolation of workspaces on the workbench host |
-| Kubernetes | Pod isolation of workspaces in a team deployment |
-
-The authenticated Ploeg read API supplies scoped work and evidence snapshots. With `execution.team` configured, an interactive session becomes one Ploeg Work Item, Shift and operator Run; Unfold executes its Team under that authority. Human and background supervision preserve the same execution. [The execution contract](contracts/ploeg-execution.md) specifies this boundary, and [the operating guide](../../../docs/workflows/managed-execution.md) covers setup and recovery.
+| Ploeg | Dispatch, Work Items, Shifts and Runs, commands, budgets and inference authorization, the workspaces the agents work in, and publishing what they made |
+| Unfold | Projects, starting and following work, answers and decisions of people, notifications, and the sessions people run themselves |
+| Agent harness | Native reasoning and tool loop, and its opaque conversation state |
+| LiteLLM | Model routing, scoped virtual credentials and spend records |
 
 ```mermaid
 flowchart TD
-  Human[Browser or editor] --> Workbench[Unfold workbench]
-  Workbench --> State[Durable session and evidence]
-  Workbench --> Authority[Ploeg admission and commands]
-  Tracker[Tracker assignment] --> Authority
-  Authority --> Dispatch[Unattended executor]
-  Authority --> Grant[Scoped execution grant]
-  Grant --> Workbench
-  Workbench --> Workspace[Remote workspace and harness]
-  Authority --> Broker[Inference authorization and accounting]
-  Broker --> Gateway[LiteLLM routing to model providers]
-  Workspace --> Gateway
-  Dispatch --> Gateway
+  Human[Browser, editor or chat app] --> Unfold[Unfold]
+  Unfold --> State[Projects, people and their decisions]
+  Unfold -->|starts, steers and reads| Ploeg[Ploeg]
+  Tracker[Tracker assignment] --> Ploeg
+  Ploeg --> Worker[Worker: workspace and harness]
+  Ploeg --> Broker[Budgets and keys]
+  Worker --> Gateway[LiteLLM routing to model providers]
+  Broker --> Gateway
+  Worker --> Forge[Branch and pull request]
+  Unfold --> Forge
 ```
 
-A live workbench refuses to start without shared execution configured ([`requirePloegExecution`](../src/config.ts)), so every live session runs under Ploeg's authority. The standalone broker stays in the code, unreachable from the server's start-up, until system ADR-0002's engine removal deletes it; tests and qualification scripts still build it through `createApplication`. Bound sessions cannot silently fall back to standalone authority. [Registered Vikunja and ClickUp imports](contracts/ploeg-tracker-binding.md) bind to the existing queued Ploeg Work Item and claim it atomically on Start. General WorkOrders and adoption of already executing harness work remain outside this boundary.
+Unfold runs no agent on a task itself. It once did, in workspaces it built on the cluster, on a Docker host or beside the server; that engine is gone ([ADR 0118](adrs/0118-the-session-engine-leaves-unfold.md), which finishes [system ADR-0002](../../../docs/adr/adr-0002-ploeg-is-the-only-engine.md)). What Unfold asks a model itself is small and bounded: a chat, Refine, an estimate and the model that reads along with a Run. Each has a budget of its own and none can write to a repository.
 
-Session creation currently requires a registered repository and Team. An external ticket is optional. Repository-free conversation and automatic CI repair are product intentions, not general implemented workflows. [system ADR-0002](../../../docs/adr/adr-0002-ploeg-is-the-only-engine.md) makes Ploeg the only execution engine: Unfold becomes its front end, and without Ploeg it runs only the deterministic demo. Until that migration lands, the standalone and shared execution paths described here remain the current implementation. See [product rule R8](../../../docs/domain/rules.md#r8).
+Unfold reads and commands Ploeg over the operator API only ([`src/ploeg.ts`](../src/ploeg.ts)), as the person who asks, and never its database. [Managed execution](../../../docs/workflows/managed-execution.md) covers setup and recovery. A live server refuses to start without a Ploeg address ([`requirePloeg`](../src/config.ts)); without one there is only the demo, which says it is one.
 
 ## Implementation map
 
-Every module in `src/`:
+The server is one Node process. These are the modules to start from; the others sit beside them under the name of what they do.
 
-| Module | Role |
-| --- | --- |
-| [`src/main.ts`](../src/main.ts) | Startup and shutdown: wires the store, runtimes, broker, engine, agent host and HTTP server |
-| [`src/config.ts`](../src/config.ts) | Parses and validates the configuration file and environment; defines the default Teams and workspace placements |
-| [`src/types.ts`](../src/types.ts) | Shared domain and adapter types: session, run, Team, configuration and the runtime interface |
-| [`src/http.ts`](../src/http.ts) | The single router: REST API, server-sent events, static files, mutation guard and secret redaction |
-| [`src/static.ts`](../src/static.ts) | Serves the public directory with a content ETag, 304 revalidation and cached gzip for text types |
-| [`src/kept-answer.ts`](../src/kept-answer.ts) | A JSON answer that stays the same while the server runs: written and compressed once, with an ETag |
-| [`src/kept-reads.ts`](../src/kept-reads.ts) | Keeps reads by key for a while and lets overlapping reads share one answer; Now keeps what it read of each waiting Work Item in it |
-| [`src/auth.ts`](../src/auth.ts) | Local password login, cookie sign-ins and the editor device-code sign-in |
-| [`src/oidc.ts`](../src/oidc.ts) | OpenID Connect sign-in with PKCE; maps groups or a claim to a role |
-| [`src/links.ts`](../src/links.ts) | Per-person linked accounts, stored encrypted, used for tracker reads and clone access; delegates to the link provider registry |
-| [`src/link-providers/`](../src/link-providers/registry.ts) | The link provider registry and one adapter per provider (GitLab, ClickUp): OAuth, pasted tokens, revocation and clone credentials |
-| [`src/store.ts`](../src/store.ts) | SQLite store for sessions, events, permissions, users, sign-ins and encrypted internal state |
-| [`src/engine.ts`](../src/engine.ts) | Session lifecycle: create, start, pause, resume, cancel, retry, review, messages, permissions and budget; runs a Team's Roles in sequence, captures the candidate and recovers after a restart |
-| [`src/failures.ts`](../src/failures.ts) | Fixed catalogue of safe failure categories and stages, and classification of runtime errors into it |
-| [`src/broker.ts`](../src/broker.ts) | Retired standalone LiteLLM admin client: mints, reads, revokes and reconciles per-session virtual keys; live start-up no longer reaches it |
-| [`src/execution-authority.ts`](../src/execution-authority.ts) | Shared-mode client for Ploeg's operator execution API: admission, commands, credential, spend and block |
-| [`src/ploeg.ts`](../src/ploeg.ts) | Read-only, validated Ploeg operator client for teams and Work Items |
-| [`src/ploeg-demo.ts`](../src/ploeg-demo.ts) | Illustrative Ploeg records served in demo mode |
-| [`src/tasks.ts`](../src/tasks.ts) | Task source validation, snapshots and the capability calls (hand-off, Report a problem filing, linked tokens); delegates every provider-specific step to the task provider registry |
-| [`src/task-providers/`](../src/task-providers/registry.ts) | The task provider registry and one adapter per provider (Forgejo, GitHub, GitLab, Vikunja, ClickUp, demo): browse, read, assignees, comments, issue filing, description format and reference format |
-| [`src/task-handoff.ts`](../src/task-handoff.ts) | Hands a task to a Ploeg team by assigning its tracker user, on trackers whose adapter supports hand-off, takes it back, and reports the Ploeg work for a task |
-| [`src/rich-text.ts`](../src/rich-text.ts) | Adds `descriptionMarkdown` for display: HTML from a tracker whose adapter sends HTML becomes Markdown the browser and the editor's task view render; other text passes through |
-| [`src/markdown.ts`](../src/markdown.ts) | Dependency-free, size-capped HTML-to-Markdown converter, in CommonMark or the subset the browser's renderer reads |
-| [`src/task-binding.ts`](../src/task-binding.ts) | Looks up and compares the Ploeg Work Item bound to an imported Vikunja or ClickUp task |
-| [`src/candidates.ts`](../src/candidates.ts) | Captures a workspace change as a Git bundle, binary patch and manifest |
-| [`src/attestations.ts`](../src/attestations.ts) | Signs candidate provenance and Agent Trace records as Ed25519 DSSE envelopes |
-| [`src/delivery.ts`](../src/delivery.ts) | Shared-mode candidate delivery: canonicalize, verify, record the receipt and approval in Ploeg |
-| [`src/delivery-config.ts`](../src/delivery-config.ts) | Validates delivery policies and computes the policy hash |
-| [`src/delivery-publisher.ts`](../src/delivery-publisher.ts) and [`src/delivery-publishers/`](../src/delivery-publishers/registry.ts) | The `DeliveryPublisher` interface, the forge publisher registry and its Forgejo, GitHub and GitLab adapters: lease-guarded push and one labelled pull or merge request |
-| [`src/delivery-verifier.ts`](../src/delivery-verifier.ts) | Runs a policy's pinned checks in throwaway Docker containers |
-| [`src/trusted-candidate.ts`](../src/trusted-candidate.ts) | Rebuilds a captured candidate as one canonical commit on the approved base, with hardened Git |
-| [`src/ahp/host.ts`](../src/ahp/host.ts) | Agent Host Protocol server: connection tokens, JSON-RPC methods and session events projected as turns |
-| [`src/ahp/work-items.ts`](../src/ahp/work-items.ts) | Ploeg Work Items as read-only Agents-window sessions: the state map, the Round and Run transcript, and the fleet poller on Ploeg's audit events |
-| [`src/ahp/websocket.ts`](../src/ahp/websocket.ts) | WebSocket upgrade through `ws`, the message and unread-bytes limits, and connection-token generation |
-| [`src/runtime/opencode.ts`](../src/runtime/opencode.ts) | OpenCode HTTP and event-stream adapter: native session, prompts, permission replies, transcript and verdict |
-| [`src/runtime/command.ts`](../src/runtime/command.ts) | JSON-lines subprocess harness bridge, local backend only |
-| [`src/runtime/demo.ts`](../src/runtime/demo.ts) | Deterministic fixture runtime for the demo; makes no model calls |
-| [`src/runtime/workspace.ts`](../src/runtime/workspace.ts) | Chooses each session's workspace backend; clones locally and supervises `opencode serve` |
-| [`src/runtime/docker.ts`](../src/runtime/docker.ts) | Docker Engine client and the hardened agent-container lifecycle |
-| [`src/runtime/kubernetes.ts`](../src/runtime/kubernetes.ts) | Kubernetes API client: pod, volume, network policy and Secret manifests, and in-pod candidate export |
-| [`src/runtime/sandbox.ts`](../src/runtime/sandbox.ts) | Alternative Kubernetes provisioner on agent-sandbox resources and warm-pool claims |
-| [`src/runtime/relay.ts`](../src/runtime/relay.ts) | Dial-out relay under `/api/relay/` so sandbox workers poll the workbench instead of being called |
-| [`src/runtime/git-access.ts`](../src/runtime/git-access.ts) | Git credential-helper environment for clones |
+| Area | Start at | What it holds |
+| --- | --- | --- |
+| Startup | [`src/main.ts`](../src/main.ts), [`src/config.ts`](../src/config.ts), [`src/config-schema.ts`](../src/config-schema.ts) | Wires the store, the clients, the agent host and the HTTP server; reads and checks the configuration, and accepts the settings that no longer do anything |
+| HTTP | [`src/http.ts`](../src/http.ts), [`src/static.ts`](../src/static.ts), [`src/kept-reads.ts`](../src/kept-reads.ts), [`src/kept-answer.ts`](../src/kept-answer.ts) | The router with its mutation guard and redaction; static files with an ETag and compression; reads that overlapping requests share |
+| People | [`src/auth.ts`](../src/auth.ts), [`src/oidc.ts`](../src/oidc.ts), [`src/identity/`](../src/identity), [`src/tenancy.ts`](../src/tenancy.ts) | Sign-in, single sign-on, SCIM, and who belongs to which tenant |
+| Linked accounts | [`src/links.ts`](../src/links.ts), [`src/link-providers/`](../src/link-providers/registry.ts) | Each person's forge and tracker accounts, stored encrypted, with one adapter per provider |
+| Storage | [`src/store.ts`](../src/store.ts), [`src/backup/`](../src/backup), [`src/tenant-export.ts`](../src/tenant-export.ts) | SQLite with encrypted secrets, backups and the export of everything a tenant holds |
+| Ploeg | [`src/ploeg.ts`](../src/ploeg.ts), [`src/ploeg-port.ts`](../src/ploeg-port.ts), [`src/ploeg-compatibility.ts`](../src/ploeg-compatibility.ts), [`src/ploeg-demo.ts`](../src/ploeg-demo.ts) | The validated client, what Unfold needs of it, the check that a Ploeg serves the contract, and the illustrative records of the demo |
+| Projects and tasks | [`src/project-setup.ts`](../src/project-setup.ts), [`src/tasks.ts`](../src/tasks.ts), [`src/task-providers/`](../src/task-providers/registry.ts), [`src/task-handoff.ts`](../src/task-handoff.ts) | Projects, their repositories and Lists; one adapter per tracker; handing a task to a Team by assignment |
+| Starting work | [`src/start-work.ts`](../src/start-work.ts), [`src/start-check.ts`](../src/start-check.ts), [`src/start-permissions.ts`](../src/start-permissions.ts) | Turning a text, a task or a report into a Work Item, the checks before it, and who may |
+| Following and deciding | [`src/insight.ts`](../src/insight.ts), [`src/action-records.ts`](../src/action-records.ts), [`src/run-logs.ts`](../src/run-logs.ts), [`src/tripwire/`](../src/tripwire), [`src/cards/`](../src/cards) | Counts, who did what, a Run's log and course, and the facts of a delivery |
+| Sessions of people | [`src/linked-sessions.ts`](../src/linked-sessions.ts), [`src/own-work.ts`](../src/own-work.ts), [`src/take-over.ts`](../src/take-over.ts) | What people do in Claude Code, Codex or another app of their own, beside the work of the agents |
+| Editors and assistants | [`src/ahp/`](../src/ahp/host.ts), [`src/mcp.ts`](../src/mcp.ts), [`src/ask/`](../src/ask) | The Agent Host Protocol server for VS Code's Agents window, the MCP server, and chats with a model |
+| Refine | [`src/refinement/`](../src/refinement) | From a prototype and what was said about it to stories |
+| Notifying | [`src/notify/`](../src/notify), [`src/outbound/`](../src/outbound), [`src/mail.ts`](../src/mail.ts) | Slack, mail, push and webhooks |
+| Status | [`src/status.ts`](../src/status.ts), [`src/residency.ts`](../src/residency.ts), [`src/preflight.ts`](../src/preflight.ts) | Whether agents can work now, where data goes, and the checks before an installation starts |
 
 Outside `src/`:
 
@@ -101,35 +66,26 @@ Outside `src/`:
 | [`public/views/`](../public/views/) | One module per screen area, each exporting a view descriptor, including the command palette ([`palette.js`](../public/views/palette.js)); [`index.js`](../public/views/index.js) lists them, [`start.js`](../public/views/start.js) those the first page needs |
 | [`public/screens/`](../public/screens/work/detail.js) | Markup modules, a directory per screen. They are DOM-free because Node tests import them |
 | [`public/styles.css`](../public/styles.css), [`public/styles/`](../public/styles/) | The cascade-layer order, the Archivo `@font-face` rules and one stylesheet per layer: tokens, base, components, shell and one per view |
-| [`extensions/vscode/`](../extensions/vscode/) | VS Code extension: Now, tasks, the Work Item panel, Ploeg work, sessions, linked accounts and agent-host setup |
+| [`extensions/vscode/`](../extensions/vscode/) | VS Code extension: Now, tasks, the Work Item panel, Ploeg work, linked accounts and agent-host setup |
 | [`scripts/`](../scripts/) | Checks, smoke and browser checks, and the `qualify-*` scripts Ploeg's opt-in qualification runs |
-| [`ops/`](../ops/) | Agent image, Helm chart, local Compose and cluster manifests |
-| [`skills/`](../skills/), [`.agents/contracts/`](../.agents/contracts/) | Portable operator procedure and repository-specific facts |
+| [`ops/`](../ops/) | Helm chart, local Compose, the Grafana board, sandbox runtimes for a cluster and the image's vulnerability statements |
 
-Node 26 runs erasable TypeScript directly. The production application has one third-party npm runtime dependency, `ws`, for the agent host's WebSocket server ([ADR 0036](adrs/0036-the-agent-host-speaks-websocket-through-ws.md)); browser JavaScript uses native modules. A checkout serves them without a build, so the demo path needs `npm ci` and nothing else ([ADR 0002](adrs/0002-native-node-and-single-writer-storage.md)). The release image serves them bundled and compressed by Vite, a development dependency that stays out of the image ([ADR 0113](adrs/0113-the-release-carries-the-browser-app-as-a-few-built-files.md)).
-
-## Sessions, runs and handoffs
-
-A session owns its objective, repository, branch, budget and human history. A Team's Roles execute sequentially. A Team may begin with one writer; every subsequent role is read-only, and at least one read role is required. The final read role reviews the work. Writing Teams require its explicit approval to complete; earlier read roles supply analysis, and a wholly read-only Team does not use the same approval gate. See the [engine](../src/engine.ts). In shared mode these Team steps belong to one Ploeg operator Run; the two systems' run identifiers are not interchangeable.
-
-Native harness session IDs are adapter details. They can support continuation within that harness, but are not portable conversation formats. The portable handoff consists of repository changes, an objective, remaining constraints, a summary, checks and review findings. Changing a model or harness does not migrate its hidden context.
-
-Session events are persisted before they are exposed through the event stream. A browser can fetch history or reconnect with a numeric cursor. Sending a message records an instruction; applying it to an already executing model call requires an explicit supported intervention. Pause and cancel are deliberate lifecycle outcomes. Server recovery must not automatically repeat paid work.
+Node 26 runs erasable TypeScript directly. The server has six npm runtime dependencies: `ws` for the agent host's WebSocket server ([ADR 0036](adrs/0036-the-agent-host-speaks-websocket-through-ws.md)), `yaml`, `unpdf` to read a PDF, `hyparquet-writer` for the cost export, and `nspell` with `dictionary-nl` to check Dutch words in Refine. Browser JavaScript has none and uses native modules. A checkout serves them without a build, so the demo path needs `npm ci` and nothing else ([ADR 0002](adrs/0002-native-node-and-single-writer-storage.md)). The release image serves them bundled and compressed by Vite, a development dependency that stays out of the image ([ADR 0113](adrs/0113-the-release-carries-the-browser-app-as-a-few-built-files.md)).
 
 ## Trust and spending
 
-Configuration supplies the allowed repository, Team, model and runtime IDs. User requests select from those registrations. Arbitrary process arguments and workspace endpoints are administrator configuration, not prompt-controlled inputs.
+Configuration and the projects people make supply the repositories, Lists and Teams a request may name. Addresses and arguments are administrator configuration, never input from a prompt.
 
-The control plane holds its login secrets, its Ploeg consumer credential, Docker socket and Kubernetes authority. The LiteLLM minting credential stays in Ploeg; Unfold receives only the per-execution inference capability. A worker receives only its session's inference key, explicitly provisioned repository access and the environment names or Kubernetes Secrets an administrator listed for it. Placement is chosen per session from the backends a deployment enables ([ADR 0009](adrs/0009-workspace-placement-is-a-session-choice.md)). Without a `runtime.backend` setting the default is `local`; when `runtime.backends` lists several, the first listed is the default ([`src/config.ts`](../src/config.ts)). The `docker` backend runs the clone and the harness in a hardened container from the pinned agent image on the workbench host; choose it explicitly to keep workspaces away from the server's files. The `local` backend shares the control server’s OS user and permits access to server files through approved shell commands; use it only for trusted single-user development. Kubernetes is the intended isolated team backend for a workbench deployed in the cluster, with network policy enforcement dependent on the target cluster. Remote HTTP adapters are integrations with trusted, authenticated endpoints. A read-only role instruction is not a filesystem or credential boundary; review actual adapter and workspace enforcement before giving it production push access.
+Unfold holds its login secrets, its credential for Ploeg, the linked accounts and, when a gateway is configured, keys for its own bounded model calls. It has no rights on the cluster beyond its own pod, no Docker socket and no key an agent works with: those are Ploeg's. A worker gets the credentials of its own Run from Ploeg and never talks to Unfold ([how agent code is contained](../../../docs/concepts/how-agent-code-is-contained.md)).
 
-`budgetUsd` is authorized spend. `spentUsd` is the standalone accounting total, accompanied by `costStatus`. Shared executions expose provisional Ploeg readings through `observedUsd` with `costStatus` `observed` or `unknown` until independent accounting is resolved; a session stored with the retired `pending` reads as `observed`. Demo work has no model calls. Unsettled or unavailable live metering must remain visible, and an administrator must explicitly authorize an increase. Gateway budgets, TTL and revocation reduce exposure; they are not proof of an exact monetary ceiling for in-flight requests.
+A spending limit on a Work Item is set and enforced by Ploeg. Unfold shows what Ploeg recorded and says so when an amount is not known. Gateway budgets, time to live and revocation reduce exposure; they are not proof of an exact ceiling for requests that are already on their way.
 
 ## Operating envelope
 
-SQLite is a **single writer, single application replica** store in this release. Durable storage does not provide distributed leases, high availability or cross-replica scheduling. Keep one server and one persistent volume. Scale remote workspace capacity independently; do not scale the server Deployment to obtain more control-plane throughput.
+SQLite is a **single writer, single application replica** store in this release. Durable storage does not provide distributed leases, high availability or cross-replica scheduling. Keep one server and one persistent volume. Agents scale in Ploeg; do not scale the server Deployment for them.
 
-The local demo executes a real repository fixture and checks without AI calls. OpenCode, command runners, LiteLLM and Kubernetes have different prerequisites and validation levels. [Validation evidence](validation.md) is the source for what was actually exercised; [live operation](operations/live.md) describes deployment requirements. A rendered Helm chart or mock API test is not a live-cluster qualification.
+The demo answers from illustrative records and makes no model calls. [Validation evidence](validation.md) is the source for what was actually exercised; [live operation](operations/live.md) describes deployment requirements. A rendered Helm chart or a test against a stand-in is not a live-cluster qualification.
 
 ## Decisions and next thresholds
 
-The [ADRs](adrs/README.md) record chosen constraints and concrete reasons to revisit them. Before broad team rollout, validate one real repository end to end: authentication, remote workspace, one scoped paid run, human intervention, disconnect/reconnect, cost settlement, retained evidence and cleanup. Measure time to first reviewed result and human intervention time. Do not use agent count as a proxy for developer freedom.
+The [ADRs](adrs/README.md) record chosen constraints and concrete reasons to revisit them. Before broad team rollout, validate one real repository end to end: sign-in, one scoped paid Work Item, an answer from a person, disconnect and reconnect, the pull request, its cost and the retained evidence. Measure time to first reviewed result and human intervention time. Do not use agent count as a proxy for developer freedom.

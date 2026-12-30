@@ -35,9 +35,9 @@ Test files link to the file; the JSON names the tests in each file that carry th
 
 | Integration | Unfold claims | Fakes and unit tests | Deterministic runs | Live, opt-in | Desktop probe | Strongest proof | Not proven |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Forgejo pull requests](../contracts/candidate-delivery.md) | Pushes a verified commit with a lease and opens exactly one pull request, which a person merges | [delivery-publisher.test.ts](../../test/delivery-publisher.test.ts) (3) | none | [`scripts/qualify-delivery.ts`](../../scripts/qualify-delivery.ts): needs Docker and a verifier image; no model call | none | Live, opt-in | The live script has no mise task and no recorded run on this page. In production Ploeg's worker opens the pull requests, not this publisher. |
-| [GitHub pull requests](../contracts/candidate-delivery.md) | Publishes a verified commit as a GitHub pull request | [integration-registries.test.ts](../../test/integration-registries.test.ts) (1) | none | none | none | Fakes only | Only the configuration is checked: no test pushes or opens a pull request against a fake or real GitHub. |
-| [GitLab merge requests](../contracts/candidate-delivery.md) | Publishes a verified commit as a GitLab merge request | [integration-registries.test.ts](../../test/integration-registries.test.ts) (1) | none | none | none | Fakes only | Only the configuration is checked: no test pushes or opens a merge request against a fake or real GitLab. |
+| [Forgejo](../../../../docs/workflows/managed-execution.md) | Says whose account a connection works with, and links a person to each changed file of a pull request | [forges.test.ts](../../test/forges.test.ts) (2) | none | none | none | Fakes only | Ploeg opens the pull requests; its own tests and qualifications cover that. |
+| [GitHub](../../../../docs/workflows/managed-execution.md) | Says whose account a connection works with, and links a person to each changed file of a pull request | [forges.test.ts](../../test/forges.test.ts) (2) | none | none | none | Fakes only | Ploeg opens the pull requests; its own tests and qualifications cover that. |
+| [GitLab](../../../../docs/workflows/managed-execution.md) | Says whose account a connection works with, and links a person to each changed file of a merge request | [forges.test.ts](../../test/forges.test.ts) (2) | none | none | none | Fakes only | Ploeg opens the merge requests; its own tests and qualifications cover that. |
 
 ## Notifications
 
@@ -67,7 +67,7 @@ Test files link to the file; the JSON names the tests in each file that carry th
 | [Agents window over AHP](../adrs/0012-agent-host-protocol-host.md) | VS Code's Agents window attaches to Unfold as a remote agent host and starts and follows sessions | [ahp-vscode.test.ts](../../test/ahp-vscode.test.ts) (2)<br>[agent-host.test.ts](../../extensions/vscode/test/agent-host.test.ts) (1) | `mise run ahp-e2e`: Microsoft's AHP client as VS Code 1.142 and 1.141 against the demo; part of mise run verify | none | [vscode-agents-window](#vscode-agents-window) | Desktop probe | No session was started from the window in the probe, and VS Code still asks for a GitHub sign-in first. |
 | [Claude Code plugin](../../../../docs/how-to/link-claude-code-sessions.md) | Links Claude Code sessions to Work Items and records Agent Trace for their commits | [claude-code-plugin.test.ts](../../test/claude-code-plugin.test.ts) (1)<br>[agent-plugin.test.ts](../../test/agent-plugin.test.ts) (1) | none | none | none | Fakes only | Used daily, but no repeatable check inside a real Claude Code. |
 | [Claude Code channel plugin](../../../../docs/how-to/link-claude-code-sessions.md) | Pushes Unfold messages into an idle Claude Code session through the unfold plugin's relay | [claude-code-inbox.test.ts](../../test/claude-code-inbox.test.ts) (2) | none | none | none | Fakes only | Needs Claude Code started with the channel development flag; no repeatable check inside a real Claude Code. |
-| [OpenCode plugin](../../../../docs/how-to/link-opencode-and-codex-sessions.md) | Reports an OpenCode session's progress and commits to Unfold | [linked-harnesses.test.ts](../../test/linked-harnesses.test.ts) (1) | none | `mise run probe-opencode`: the pinned OpenCode server, no model call<br>`mise run opencode-contract`: permission round trip with a local fake model | none | Live, opt-in | The live tasks check the OpenCode server Unfold drives, not the plugin inside a person's OpenCode. |
+| [OpenCode plugin](../../../../docs/how-to/link-opencode-and-codex-sessions.md) | Reports an OpenCode session's progress and commits to Unfold | [linked-harnesses.test.ts](../../test/linked-harnesses.test.ts) (1) | none | none | none | Fakes only | No repeatable check inside a person's OpenCode. |
 | [Codex hooks](../../../../docs/how-to/link-opencode-and-codex-sessions.md) | Reports a Codex session's progress and commits to Unfold | [linked-harnesses.test.ts](../../test/linked-harnesses.test.ts) (1) | none | none | none | Fakes only | Never run inside a real Codex. |
 
 ## Exports and records
@@ -85,7 +85,7 @@ Test files link to the file; the JSON names the tests in each file that carry th
 
 ## Gaps
 
-Proven only against fakes (20 of 33): Jira Cloud; GitHub pull requests; GitLab merge requests; Slack; Web Push; ntfy; SCIM 2.0; unfold-mcp over stdio; ACP proxy; Orca plugin; Claude Code plugin; Claude Code channel plugin; Codex hooks; FOCUS cost export, CSV; FOCUS cost export, Parquet; OCSF audit log; Audit checkpoints; Outbound webhooks; Billing lines to Simplicate; Billing lines as CSV and UBL files.
+Proven only against fakes (22 of 33): Jira Cloud; Forgejo; GitHub; GitLab; Slack; Web Push; ntfy; SCIM 2.0; unfold-mcp over stdio; ACP proxy; Orca plugin; Claude Code plugin; Claude Code channel plugin; OpenCode plugin; Codex hooks; FOCUS cost export, CSV; FOCUS cost export, Parquet; OCSF audit log; Audit checkpoints; Outbound webhooks; Billing lines to Simplicate; Billing lines as CSV and UBL files.
 
 No proof at all: none.
 

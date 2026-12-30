@@ -1,6 +1,6 @@
 # Unfold
 
-> Human workbench for agent sessions, intervention and reviewable evidence.
+> Where people start work for agents, follow it, answer it and review it. Ploeg runs the agents.
 
 ## Current documentation
 
@@ -8,6 +8,6 @@
 - [Architecture](docs/architecture.md): implemented boundaries and limits.
 - [HTTP API](docs/contracts/api.md): current workbench interface.
 - [Browser UI](docs/browser-ui.md): screens, routes, modules, tokens and the rules for changing the browser workbench.
-- [Shared execution](docs/contracts/ploeg-execution.md): Ploeg authority and Unfold execution.
+- [Connect Unfold to Ploeg](../../docs/workflows/managed-execution.md): the account, the Teams, the credentials and what happens when something fails.
 - [Product domain source](../../docs/domain/model.yaml): shared product language, intentions and open choices.
 - [Decisions](docs/adrs/README.md): decision status and rationale.

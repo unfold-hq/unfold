@@ -2,8 +2,8 @@
 type: explanation
 audience: [owner, contributor, operator, agent]
 owner: unfold
-last_verified: 2026-09-29
-verified_by: "source read of apps/ploeg (pkg/httpapi, pkg/shiftengine, pkg/store, cmd/ploegd), apps/unfold/src and .forgejo/workflows at 050fa3b; cluster repository main at 432fc0d4; read-only kubectl in namespace ploeg on 2026-09-29. On 2026-09-30 the Unfold navigation and Cancel Work Item were re-read in apps/unfold/public/shell.js, public/ploeg.js, public/views/work.js, src/http.ts and src/ploeg.ts at 68c90cf on feat/unfold-redesign"
+last_verified: 2026-12-30
+verified_by: "On 2026-12-30 journey C was written again from apps/unfold/src/ploeg.ts, src/start-plan.ts and scripts/unified-demo.ts, for an Unfold that runs no agents itself (Unfold ADR 0118). Before that: source read of apps/ploeg (pkg/httpapi, pkg/shiftengine, pkg/store, cmd/ploegd), apps/unfold/src and .forgejo/workflows at 050fa3b; cluster repository main at 432fc0d4; read-only kubectl in namespace ploeg on 2026-09-29. On 2026-09-30 the Unfold navigation and Cancel Work Item were re-read in apps/unfold/public/shell.js, public/ploeg.js, public/views/work.js, src/http.ts and src/ploeg.ts at 68c90cf on feat/unfold-redesign"
 ---
 
 # Journeys
@@ -14,7 +14,7 @@ Five end-to-end paths through Unfold, each from the point of view of the person 
 | --- | --- | --- |
 | [A. Ticket to merged pull request](#a-ticket-to-merged-pull-request) | You assign a Vikunja ticket to a Team | You merge the pull request |
 | [B. Merge to production](#b-merge-to-production) | A commit lands on Unfold's `development` | Flux runs the new release |
-| [C. Starting work from Unfold](#c-starting-work-from-unfold) | You press Start in Unfold | The session completes or is cancelled |
+| [C. Starting work from Unfold](#c-starting-work-from-unfold) | You describe a result in Unfold and confirm | A pull request that waits for you, or you cancel |
 | [D. Stopping work](#d-stopping-work) | You change your mind | Runs stop and credentials die |
 | [E. When infrastructure fails](#e-when-infrastructure-fails) | A pod never starts or dies | A retry, or `needs_human` |
 
@@ -100,34 +100,31 @@ sequenceDiagram
 
 ## C. Starting work from Unfold
 
-Unfold is the front end. [ADR-0002](../adr/adr-0002-ploeg-is-the-only-engine.md) decides that Ploeg executes every Run and that Unfold without Ploeg runs only its deterministic demo, which makes no model calls. That decision is accepted but not implemented yet. Today Unfold's shared execution works like this:
+Unfold is the front end and Ploeg runs every agent ([ADR-0002](../adr/adr-0002-ploeg-is-the-only-engine.md)). Starting work without a ticket takes the same path as journey A from the moment Ploeg knows about it.
 
 ```mermaid
 sequenceDiagram
     actor You
-    participant VS as Unfold server
+    participant U as Unfold
     participant P as ploegd
-    participant LL as LiteLLM
-    You->>VS: new session: repository, Team, objective, budget
-    You->>VS: Start
-    VS->>P: POST /api/v1/operator/executions (admit)
-    P->>P: operator-owned Work Item, Shift, operator Run, Lease
-    VS->>P: POST /operator/executions/{id}/credential
-    P->>LL: mint key within the consumer's budget
-    P-->>VS: key
-    VS->>LL: Unfold's own engine runs the Team
-    VS->>P: commands: heartbeat, report
-    You->>VS: Cancel
-    VS->>P: command cancel
-    VS->>P: POST /operator/executions/{id}/block
+    participant R as Runs (worker pods)
+    You->>U: Start work: what you want, project, Team
+    U-->>You: what will run and the most it may cost
+    You->>U: confirm
+    U->>P: POST /api/v1/operator/work-items, as you, with a request id
+    P->>P: Work Item, queued for the Team
+    P-->>U: its number
+    P->>R: the Team's first Role claims it
+    U->>P: reads the Work Item, its Runs and events
+    U-->>You: progress, questions, the review
 ```
 
-* **Admission.** Unfold asks Ploeg to admit an Operator Execution with its operator token ([`execution-authority.ts`](../../apps/unfold/src/execution-authority.ts)). Ploeg records a Work Item marked operator-owned, a Shift, an `operator` Run and a Lease, so its budget and audit cover the session. In production Unfold executes for the `unfold` Team, the `unfold` consumer's budget ceiling is US$0.25, and the `unfold`/`operator` key policy allows `deepseek-chat` for 10 minutes.
-* **Execution.** The Team then runs inside the Unfold application, not in a Ploeg worker. Moving it to `ploeg-worker` is the [proposed front-end migration](../../apps/unfold/docs/ploeg-front-end.md).
-* **No fallback.** A session Ploeg was asked to manage never runs standalone. If Ploeg is unreachable, Unfold interrupts it and tries to block the key ([`engine.ts`](../../apps/unfold/src/engine.ts)). A live Unfold without Ploeg execution refuses to start; the standalone broker code stays, unreachable from start-up, until ADR-0002 lands.
-* **Watching tracker work.** Unfold opens on **Now**, which lists what waits on you across your Teams. **Work**, **Proposed**, **Runs**, **Activity** and **Insights** read Teams, Work Items, Runs and events through the operator API ([`ploeg.ts`](../../apps/unfold/src/ploeg.ts)). On a Work Item's page, operators and administrators have **Cancel this work**. After a confirmation it calls journey D's operator cancel through Unfold's `POST /api/ploeg/work-items/{id}/cancel` and shows what Ploeg reports it stopped. The demo cancels nothing and says so ([HTTP contract](../../apps/unfold/docs/contracts/api.md#cancel)).
+* **Admission.** Unfold sends the Team, the repository, the text and a request id with its operator token, and the person's own token when the installation proves people. Ploeg checks that the consumer may start work for that Team and that the budget stays under the consumer's ceiling. The same request id gives the same answer, so a lost reply never starts work twice.
+* **Execution.** From there it is an ordinary Work Item: Ploeg's workers run the Roles, mint each Run's key and push token, and open the pull request ([Inside a Run](inside-a-run.md)).
+* **Watching and steering.** Unfold opens on **Now**, which lists what waits on you across your Teams. **Work**, **Proposed**, **Runs**, **Activity** and **Insights** read Teams, Work Items, Runs and events through the operator API ([`ploeg.ts`](../../apps/unfold/src/ploeg.ts)). On a Work Item's page you answer questions, correct the running agent, take the work over or cancel it. **Cancel this work** calls journey D's operator cancel and shows what Ploeg reports it stopped. The demo cancels nothing and says so ([HTTP contract](../../apps/unfold/docs/contracts/api.md#cancel)).
+* **When Unfold is gone.** Closing the browser or restarting Unfold stops nothing: Ploeg and its workers go on, and Unfold reads where they are when it is back.
 
-The [managed execution guide](../workflows/managed-execution.md) sets this up, and the [local demo](../workflows/local-demo.md) runs it without spending anything.
+[Connect Unfold to Ploeg](../workflows/managed-execution.md) sets this up, and the [local demonstration](../workflows/local-demo.md) runs it without spending anything.
 
 ## D. Stopping work
 

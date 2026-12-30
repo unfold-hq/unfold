@@ -116,7 +116,7 @@ export class StoredRepositories {
     for (let index = list.length - 1; index >= 0; index--) if (list[index].stored) list.splice(index, 1);
     for (const repository of this.repositories()) {
       if (this.state(repository) !== 'active') { this.access.log('repositories.shadowed', { repository: repository.id, key: repository.key }); continue; }
-      list.push({ id: repository.id, name: repository.name, description: repository.description, url: repository.url, baseBranch: repository.baseBranch, verify: [], tenant: repository.tenant, ...(repository.sessionLinks ? { sessionLinks: true } : {}), stored: true });
+      list.push({ id: repository.id, name: repository.name, description: repository.description, url: repository.url, baseBranch: repository.baseBranch, tenant: repository.tenant, ...(repository.sessionLinks ? { sessionLinks: true } : {}), stored: true });
     }
   }
 

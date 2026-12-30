@@ -1,4 +1,4 @@
-import { state, onForget, disconnect } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { escape, announce, notify } from '../core/dom.js';
 import { badge, button, card, cluster, emptyState, field, form, openRow, row, rows } from '../components/index.js';
@@ -152,7 +152,7 @@ async function sync() {
 }
 
 async function enterBilling() {
-  disconnect(); state.session = null; state.view = 'billing';
+  state.view = 'billing';
   renderBilling();
   await load();
 }

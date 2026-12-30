@@ -28,7 +28,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:641f523357c20c49916bb29c4859219e33501770c4f6e781e12ebd34aaa15604
+  content_hash: sha256:2bbca0dd73610b1079883eac544d7f8834d70c7393cd4fbe9eacc806de4a164f
 - kind: project-relative
   target: claude
   value: .claude/rules/conventions.md
@@ -73,7 +73,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:02c55392db2ed5919b58c1067c1f81da7a2f01f29c0c256fb1ee7b222906dc0a
+  content_hash: sha256:ae236796a4e8914847c3705479b9d4c4fafd277ae961f28ee87ad1260f36d8ab
 - kind: project-relative
   target: claude
   value: .claude/skills/expressive-product-sites
@@ -119,33 +119,6 @@ deployments:
   - .
   active_owner: .
   content_hash: sha256:1eada03c51fe5d23e6952c252a5a4a3a1f24ebfed9ca3e5d0c9f86645475afac
-- kind: project-relative
-  target: claude
-  value: .claude/skills/investigate-session
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: null
-- kind: project-relative
-  target: claude
-  value: .claude/skills/investigate-session/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:624217e42b73ca7c103f830d1aae7a013403283f8b2620442a6676437ac84e9a
-- kind: project-relative
-  target: claude
-  value: .claude/skills/investigate-session/scripts/investigate.py
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:1ae547ce32e0b77f2f2e48313cfd361597fb00cf303e817f590e136c0e90c973
 - kind: project-relative
   target: claude
   value: .claude/skills/openspec-apply-change
@@ -271,7 +244,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:02c55392db2ed5919b58c1067c1f81da7a2f01f29c0c256fb1ee7b222906dc0a
+  content_hash: sha256:ae236796a4e8914847c3705479b9d4c4fafd277ae961f28ee87ad1260f36d8ab
 - kind: project-relative
   target: codex
   value: .agents/skills/expressive-product-sites
@@ -317,33 +290,6 @@ deployments:
   - .
   active_owner: .
   content_hash: sha256:1eada03c51fe5d23e6952c252a5a4a3a1f24ebfed9ca3e5d0c9f86645475afac
-- kind: project-relative
-  target: codex
-  value: .agents/skills/investigate-session
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: null
-- kind: project-relative
-  target: codex
-  value: .agents/skills/investigate-session/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:624217e42b73ca7c103f830d1aae7a013403283f8b2620442a6676437ac84e9a
-- kind: project-relative
-  target: codex
-  value: .agents/skills/investigate-session/scripts/investigate.py
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:1ae547ce32e0b77f2f2e48313cfd361597fb00cf303e817f590e136c0e90c973
 - kind: project-relative
   target: codex
   value: .agents/skills/openspec-apply-change
@@ -470,9 +416,6 @@ local_deployed_files:
 - .agents/skills/expressive-product-sites/agents/openai.yaml
 - .agents/skills/expressive-product-sites/references/implementation-and-validation.md
 - .agents/skills/expressive-product-sites/references/unfold-case-study.md
-- .agents/skills/investigate-session
-- .agents/skills/investigate-session/SKILL.md
-- .agents/skills/investigate-session/scripts/investigate.py
 - .agents/skills/openspec-apply-change
 - .agents/skills/openspec-apply-change/SKILL.md
 - .agents/skills/openspec-archive-change
@@ -498,9 +441,6 @@ local_deployed_files:
 - .claude/skills/expressive-product-sites/agents/openai.yaml
 - .claude/skills/expressive-product-sites/references/implementation-and-validation.md
 - .claude/skills/expressive-product-sites/references/unfold-case-study.md
-- .claude/skills/investigate-session
-- .claude/skills/investigate-session/SKILL.md
-- .claude/skills/investigate-session/scripts/investigate.py
 - .claude/skills/openspec-apply-change
 - .claude/skills/openspec-apply-change/SKILL.md
 - .claude/skills/openspec-archive-change
@@ -515,13 +455,11 @@ local_deployed_files:
 - .claude/skills/openspec-update-change/SKILL.md
 - .opencode/commands/unfold-review.md
 local_deployed_file_hashes:
-  .agents/skills/explain-a-dependency-update/SKILL.md: sha256:02c55392db2ed5919b58c1067c1f81da7a2f01f29c0c256fb1ee7b222906dc0a
+  .agents/skills/explain-a-dependency-update/SKILL.md: sha256:ae236796a4e8914847c3705479b9d4c4fafd277ae961f28ee87ad1260f36d8ab
   .agents/skills/expressive-product-sites/SKILL.md: sha256:57a3add9d93e378fa65c6e0eaf220cefcb041e7dc041e1dee100c5e3908770ca
   .agents/skills/expressive-product-sites/agents/openai.yaml: sha256:f7b4dfafb76f2aa68d52ac82a72ce2b57554fd0d9042822aeb5382c47152c1e2
   .agents/skills/expressive-product-sites/references/implementation-and-validation.md: sha256:6ff4edabd16abbf6afed31a2923c4639aa02580510bf1cfbfe6791e043bbf3c4
   .agents/skills/expressive-product-sites/references/unfold-case-study.md: sha256:1eada03c51fe5d23e6952c252a5a4a3a1f24ebfed9ca3e5d0c9f86645475afac
-  .agents/skills/investigate-session/SKILL.md: sha256:624217e42b73ca7c103f830d1aae7a013403283f8b2620442a6676437ac84e9a
-  .agents/skills/investigate-session/scripts/investigate.py: sha256:1ae547ce32e0b77f2f2e48313cfd361597fb00cf303e817f590e136c0e90c973
   .agents/skills/openspec-apply-change/SKILL.md: sha256:a4f53ace311a53f682d5322643a3e16891edc91cef4d59813d5050deeaf1e7ac
   .agents/skills/openspec-archive-change/SKILL.md: sha256:bba37512531e22e74ddde685f85ef13f58246d8dc6f0d5a8af67f582029fcbe6
   .agents/skills/openspec-explore/SKILL.md: sha256:46c08b3cf63e3f53ed63ff436a43acf4fee41cf6b8e9dcef8ce1d71fea798461
@@ -530,17 +468,15 @@ local_deployed_file_hashes:
   .agents/skills/openspec-update-change/SKILL.md: sha256:e261f65954eca0fb3bfdc2ba192f1d471b349ddb6bbd516fcbc938cc5bf62614
   .claude/commands/unfold-review.md: sha256:ceda8bf0253792d6be1d8d5022f6c437e3c7c91cf0930592254738bdb33cb700
   .claude/rules/apps-site.md: sha256:f1efc553769d912a437f413a75d605979d548b067c0e91101fbcab3fe5a91de7
-  .claude/rules/apps-unfold.md: sha256:641f523357c20c49916bb29c4859219e33501770c4f6e781e12ebd34aaa15604
+  .claude/rules/apps-unfold.md: sha256:2bbca0dd73610b1079883eac544d7f8834d70c7393cd4fbe9eacc806de4a164f
   .claude/rules/conventions.md: sha256:1d39328a50aa4f885fa78c2ff4ae024a9eee75b9f865f6c9ab86030483aed8a3
   .claude/rules/github.md: sha256:aaf0f2678164831e62aa434285596f3ecb9aa8f308287f2b21676e0eb471edef
   .claude/rules/repo.md: sha256:15ae26dd1bb93a161f80ba7433e2ef4bfaa1ab64ea07bf4d291dc0f3a1b0da8d
-  .claude/skills/explain-a-dependency-update/SKILL.md: sha256:02c55392db2ed5919b58c1067c1f81da7a2f01f29c0c256fb1ee7b222906dc0a
+  .claude/skills/explain-a-dependency-update/SKILL.md: sha256:ae236796a4e8914847c3705479b9d4c4fafd277ae961f28ee87ad1260f36d8ab
   .claude/skills/expressive-product-sites/SKILL.md: sha256:57a3add9d93e378fa65c6e0eaf220cefcb041e7dc041e1dee100c5e3908770ca
   .claude/skills/expressive-product-sites/agents/openai.yaml: sha256:f7b4dfafb76f2aa68d52ac82a72ce2b57554fd0d9042822aeb5382c47152c1e2
   .claude/skills/expressive-product-sites/references/implementation-and-validation.md: sha256:6ff4edabd16abbf6afed31a2923c4639aa02580510bf1cfbfe6791e043bbf3c4
   .claude/skills/expressive-product-sites/references/unfold-case-study.md: sha256:1eada03c51fe5d23e6952c252a5a4a3a1f24ebfed9ca3e5d0c9f86645475afac
-  .claude/skills/investigate-session/SKILL.md: sha256:624217e42b73ca7c103f830d1aae7a013403283f8b2620442a6676437ac84e9a
-  .claude/skills/investigate-session/scripts/investigate.py: sha256:1ae547ce32e0b77f2f2e48313cfd361597fb00cf303e817f590e136c0e90c973
   .claude/skills/openspec-apply-change/SKILL.md: sha256:a4f53ace311a53f682d5322643a3e16891edc91cef4d59813d5050deeaf1e7ac
   .claude/skills/openspec-archive-change/SKILL.md: sha256:bba37512531e22e74ddde685f85ef13f58246d8dc6f0d5a8af67f582029fcbe6
   .claude/skills/openspec-explore/SKILL.md: sha256:46c08b3cf63e3f53ed63ff436a43acf4fee41cf6b8e9dcef8ce1d71fea798461

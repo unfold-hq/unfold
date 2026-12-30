@@ -10,192 +10,51 @@
     "mode": { "type": "string", "enum": ["live", "demo"], "default": "live", "description": "live runs agent work under Ploeg; demo is the credential-free demonstration. UNFOLD_MODE and --demo override it." },
     "host": { "type": "string", "minLength": 1, "default": "127.0.0.1", "description": "Address the HTTP server binds. UNFOLD_HOST overrides it." },
     "port": { "type": "integer", "minimum": 0, "maximum": 65535, "default": 4080, "description": "Port the HTTP server listens on. UNFOLD_PORT overrides it." },
-    "dataDir": { "type": "string", "minLength": 1, "default": ".unfold", "description": "Directory for the database, workspaces and candidates, created with mode 0700. UNFOLD_DATA_DIR overrides it." },
+    "dataDir": { "type": "string", "minLength": 1, "default": ".unfold", "description": "Directory for the database, created with mode 0700. UNFOLD_DATA_DIR overrides it." },
     "publicDir": { "type": "string", "minLength": 1, "default": "public", "description": "Directory of the browser application, relative to the working directory; the default is the application's own public folder." },
     "baseUrl": { "$ref": "#/$defs/httpUrl", "description": "Public URL people reach Unfold at; an https URL turns on secure cookies and HSTS. UNFOLD_BASE_URL overrides it." },
-    "maxConcurrentSessions": { "type": "integer", "minimum": 1, "maximum": 16, "default": 2, "description": "How many sessions run at the same time." },
-    "maxBudgetUsd": { "type": "number", "minimum": 0.01, "maximum": 10000, "default": 25, "description": "Largest budget in US dollars one session may request." },
+    "maxConcurrentSessions": { "type": "integer", "deprecated": true, "description": "Has no effect since 0.5: Unfold runs no agents of its own. Ploeg limits how many Runs work at once." },
+    "maxBudgetUsd": { "type": "number", "minimum": 0.01, "maximum": 10000, "default": 25, "description": "Largest budget in US dollars Unfold may ask of Ploeg for one preparation or task." },
     "repositories": {
       "type": "array",
       "default": [],
-      "description": "The repositories sessions may work on. Demo mode replaces them with the bundled example.",
+      "description": "The repositories people start work on. Demo mode replaces them with the bundled example.",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "name", "url", "baseBranch", "verify"],
+        "required": ["id", "name", "url", "baseBranch"],
         "properties": {
           "id": { "$ref": "#/$defs/slug", "description": "Unique lowercase slug that names the repository." },
           "name": { "type": "string", "minLength": 1, "description": "Name people see." },
           "description": { "type": "string", "description": "One line people see under the name." },
           "url": { "type": "string", "minLength": 1, "description": "Clone URL; in live mode an HTTP(S) URL without credentials." },
           "baseBranch": { "type": "string", "minLength": 1, "description": "Branch work starts from and pull requests target." },
-          "verify": { "type": "array", "items": { "type": "string" }, "description": "Verification command as argv, run in the workspace, such as [\"npm\", \"test\"]." },
+          "verify": { "type": "array", "deprecated": true, "description": "Has no effect since 0.5: Ploeg runs the checks its Team or the repository names." },
           "trackerUrl": { "$ref": "#/$defs/httpUrl", "description": "Link to the repository's issue tracker." },
-          "executionOwner": { "type": "string", "enum": ["interactive", "ploeg"], "description": "Who runs work on this repository: people from the workbench (interactive) or Ploeg." },
+          "executionOwner": { "type": "string", "deprecated": true, "description": "Has no effect since 0.5: all agent work runs in Ploeg." },
           "sessionLinks": { "type": "boolean", "default": false, "description": "Whether the commits and pull requests of linked sessions on this repository carry the address of their session page. When off, no session is asked to write this installation's address into the repository. For a repository added on screen, **Link commits to Unfold** on the page of its project says the same." },
-          "access": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["username", "password"],
-            "description": "Basic credentials the workspace clones with. Prefer kubernetes.gitSecretName, which keeps the password out of this file.",
-            "properties": {
-              "username": { "type": "string", "description": "Git user name." },
-              "password": { "type": "string", "description": "Git password or token." }
-            }
-          },
-          "mcp": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["litellmTeamId", "accessGroups"],
-            "description": "Read-only gateway MCP tools for sessions on this repository: session keys are minted into this LiteLLM team with exactly these access groups.",
-            "properties": {
-              "litellmTeamId": { "$ref": "#/$defs/gatewayName", "description": "LiteLLM team the session key is minted into." },
-              "accessGroups": { "type": "array", "minItems": 1, "maxItems": 16, "uniqueItems": true, "items": { "$ref": "#/$defs/gatewayName" }, "description": "MCP access groups the key may use." }
-            }
-          },
+          "access": { "type": "object", "deprecated": true, "description": "Has no effect since 0.5: Unfold clones no repository. Remove the password from this file." },
+          "mcp": { "type": "object", "deprecated": true, "description": "Has no effect since 0.5: Ploeg gives a Run its tools." },
           "tenant": { "$ref": "#/$defs/tenancyId", "description": "Tenant that owns the repository (system ADR-0017); the default Tenant when absent." },
           "client": { "$ref": "#/$defs/tenancyId", "description": "Client inside the Tenant that owns the repository." }
         }
       }
     },
-    "teams": {
-      "type": "array",
-      "minItems": 1,
-      "description": "The Teams sessions run with, each a list of Roles run in order. Absent means the delivery and investigation Teams; demo mode uses delivery only.",
-      "items": { "$ref": "#/$defs/team" }
-    },
-    "crews": {
-      "type": "array",
-      "minItems": 1,
-      "deprecated": true,
-      "description": "Retired name of teams (system ADR-0036), still read. Set teams instead; both with different lists stops Unfold.",
-      "items": { "$ref": "#/$defs/team" }
-    },
-    "models": {
-      "type": "array",
-      "default": [{ "id": "coding", "name": "Coding", "providerId": "litellm", "modelId": "coding" }],
-      "description": "The models a session or Role may pick; the first is the default.",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["id", "providerId", "modelId"],
-        "properties": {
-          "id": { "type": "string", "minLength": 1, "description": "Id a Role's model or a session refers to." },
-          "name": { "type": "string", "description": "Name people see." },
-          "providerId": { "type": "string", "minLength": 1, "description": "Provider id in the agent's OpenCode configuration." },
-          "modelId": { "type": "string", "minLength": 1, "description": "Model alias the gateway serves." }
-        }
-      }
-    },
-    "runtime": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "How agent Runs execute and where their workspaces live.",
-      "properties": {
-        "kind": { "type": "string", "enum": ["demo", "opencode", "command"], "default": "opencode", "description": "Agent runtime: OpenCode, a command bridge, or the demo runtime (demo mode only)." },
-        "backend": { "type": "string", "enum": ["local", "external", "docker", "kubernetes"], "default": "local", "description": "Default workspace backend; with backends, the first listed unless this names another. external is refused in live mode." },
-        "backends": { "type": "array", "minItems": 1, "items": { "type": "string", "enum": ["docker", "kubernetes", "local"] }, "description": "Workspace backends a session may choose from." },
-        "binary": { "type": "string", "minLength": 1, "default": "opencode", "description": "OpenCode executable the local backend starts." },
-        "endpoint": { "$ref": "#/$defs/httpUrl", "description": "External OpenCode server URL (backend external, demo only). OPENCODE_URL overrides it." },
-        "username": { "type": "string", "description": "User name for the external OpenCode server. OPENCODE_SERVER_USERNAME overrides it." },
-        "password": { "type": "string", "description": "Password for the external OpenCode server; prefer OPENCODE_SERVER_PASSWORD, which overrides it." },
-        "command": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Command bridge argv for runtime kind command." },
-        "timeoutMs": { "type": "integer", "minimum": 1, "default": 1200000, "description": "Longest one Run may take, in milliseconds." },
-        "agentEnvironment": { "type": "array", "maxItems": 64, "items": { "type": "string", "pattern": "^[A-Z_][A-Z0-9_]{0,127}$" }, "default": [], "description": "Names of environment variables copied from the server into local and Docker workspaces; names carrying workbench, gateway, cluster or vault authority are refused." },
-        "maxToolCalls": { "type": "integer", "minimum": 1, "maximum": 2000, "default": 80, "description": "Tool calls one Role may make in a Run, unless the Role sets its own." },
-        "reconnectGraceMs": { "type": "integer", "minimum": 1000, "maximum": 900000, "default": 300000, "description": "How long a restarted workbench waits for a workspace worker to reconnect, in milliseconds." },
-        "briefCheck": { "type": "boolean", "default": true, "description": "Whether a configured model checks that a hand-written objective is actionable before the session starts." }
-      }
-    },
-    "docker": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "The Docker workspace backend. Read when runtime.backends lists docker.",
-      "properties": {
-        "image": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,255}$", "description": "Agent image, such as unfold-agent:1.18.30. Required for the docker backend." },
-        "socketPath": { "type": "string", "minLength": 1, "maxLength": 512, "description": "Docker Engine socket; the engine's default when absent." },
-        "network": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$", "description": "Docker network the container joins." },
-        "user": { "type": "string", "pattern": "^[0-9]{1,10}(:[0-9]{1,10})?$", "description": "Numeric uid or uid:gid the container runs as." },
-        "cpus": { "type": "number", "minimum": 0.25, "maximum": 64, "default": 2, "description": "CPUs per workspace container." },
-        "memoryMb": { "type": "integer", "minimum": 256, "maximum": 262144, "default": 4096, "description": "Memory per workspace container, in MiB." },
-        "pidsLimit": { "type": "integer", "minimum": 32, "maximum": 65536, "default": 512, "description": "Process limit per workspace container." },
-        "gatewayUrl": { "$ref": "#/$defs/httpUrl", "description": "Gateway URL as the container reaches it, when it differs from litellm.baseUrl." },
-        "transport": { "type": "string", "enum": ["publish", "pull"], "default": "publish", "description": "publish exposes the agent server on a host port; pull has the worker connect back to relayUrl." },
-        "relayUrl": { "$ref": "#/$defs/httpUrl", "description": "Workbench URL the container's worker connects back to (transport pull)." },
-        "provisionTimeoutMs": { "type": "integer", "minimum": 5000, "maximum": 3600000, "default": 180000, "description": "How long a container may take to become ready, in milliseconds." }
-      }
-    },
-    "kubernetes": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "The Kubernetes workspace backend. Required when runtime.backends lists kubernetes; the Helm chart writes it from its workspace values.",
-      "properties": {
-        "namespace": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$", "maxLength": 63, "description": "Namespace workspace pods run in." },
-        "image": { "type": "string", "minLength": 1, "description": "Agent image of workspace pods." },
-        "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"], "default": "IfNotPresent", "description": "Image pull policy of workspace pods." },
-        "imagePullSecrets": { "type": "array", "items": { "$ref": "#/$defs/kubernetesName" }, "description": "Secrets workspace pods pull the image with." },
-        "storageClass": { "type": "string", "minLength": 1, "description": "StorageClass of workspace volumes; the cluster default when absent." },
-        "storageSize": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(m|[KMGT]i?)?$", "description": "Size of each workspace volume, such as 10Gi." },
-        "cpu": { "$ref": "#/$defs/quantity", "description": "CPU limit of a workspace pod, such as 2." },
-        "memory": { "$ref": "#/$defs/quantity", "description": "Memory limit of a workspace pod, such as 4Gi." },
-        "cpuRequest": { "$ref": "#/$defs/quantity", "description": "CPU request of a workspace pod; the limit when absent." },
-        "memoryRequest": { "$ref": "#/$defs/quantity", "description": "Memory request of a workspace pod; the limit when absent." },
-        "apiUrl": { "$ref": "#/$defs/httpUrl", "description": "Kubernetes API URL; the in-cluster service when absent." },
-        "tokenFile": { "type": "string", "minLength": 1, "default": "/var/run/secrets/kubernetes.io/serviceaccount/token", "description": "Service account token file." },
-        "caFile": { "type": "string", "minLength": 1, "default": "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt", "description": "Cluster CA certificate file." },
-        "ingressFrom": { "type": "array", "items": { "type": "object" }, "description": "NetworkPolicy ingress peers allowed to reach workspace pods; the workbench pods when absent." },
-        "egress": { "type": "array", "items": { "type": "object" }, "default": [], "description": "NetworkPolicy egress rules of workspace pods, such as the gateway and the forge." },
-        "gitSecretName": { "$ref": "#/$defs/kubernetesName", "description": "Secret with username and password keys the workspace clones with." },
-        "gitRewrites": {
-          "type": "array",
-          "maxItems": 16,
-          "description": "Git URL prefixes fetched from another address, such as a forge's in-cluster Service in place of its public URL.",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["url", "insteadOf"],
-            "properties": {
-              "url": { "type": "string", "pattern": "^https?://\\S+/$", "description": "Where git goes, ending in /." },
-              "insteadOf": { "type": "string", "pattern": "^https?://\\S+/$", "description": "What repository URLs say, ending in /." }
-            }
-          }
-        },
-        "agentSecrets": { "type": "array", "items": { "$ref": "#/$defs/kubernetesName" }, "description": "Secrets whose keys become environment variables of workspace pods." },
-        "provisionTimeoutMs": { "type": "integer", "minimum": 1, "default": 180000, "description": "How long a workspace may take to become ready, in milliseconds." },
-        "transport": { "type": "string", "enum": ["publish", "pull"], "default": "publish", "description": "publish reaches the agent server through the pod; pull has the worker connect back to relayUrl." },
-        "relayUrl": { "$ref": "#/$defs/httpUrl", "description": "Workbench URL workspace pods connect back to; required for transport pull." },
-        "provisioner": { "type": "string", "enum": ["pod", "sandbox"], "default": "pod", "description": "pod creates a Pod per workspace; sandbox claims an agent-sandbox Sandbox (needs transport pull)." },
-        "userNamespaces": { "type": "boolean", "description": "Runs workspace pods in a user namespace (hostUsers false); not with a runtimeClassName or the sandbox provisioner." },
-        "runtimeClassName": { "type": "string", "pattern": "^[A-Za-z0-9_.-]{1,253}$", "description": "RuntimeClass of workspace pods, such as kata, for the pod provisioner." },
-        "sandbox": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "The sandbox provisioner's settings.",
-          "properties": {
-            "runtimeClassName": { "type": "string", "pattern": "^[A-Za-z0-9_.-]{1,253}$", "default": "kata", "description": "RuntimeClass of sandboxes." },
-            "warmPool": { "type": "string", "pattern": "^[A-Za-z0-9_.-]{1,253}$", "description": "Warm pool sandboxes are claimed from." }
-          }
-        },
-        "workspaceRetentionDays": { "type": "integer", "minimum": 0, "maximum": 365, "default": 7, "description": "Days a finished workspace's volume is kept before it is deleted." },
-        "volumeDeleteAnnotations": {
-          "type": "object",
-          "maxProperties": 8,
-          "default": {},
-          "description": "Annotations set on a workspace volume before it is deleted, such as a backup tool's opt-out.",
-          "propertyNames": { "title": "annotation", "maxLength": 316, "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$" },
-          "additionalProperties": { "type": "string", "maxLength": 256 }
-        }
-      }
-    },
+    "teams": { "type": "array", "deprecated": true, "description": "Has no effect since 0.5: Unfold runs no agents of its own. Set up Teams in Ploeg." },
+    "crews": { "type": "array", "deprecated": true, "description": "Has no effect since 0.5: Unfold runs no agents of its own. Set up Teams in Ploeg." },
+    "models": { "type": "array", "deprecated": true, "description": "Has no effect since 0.5: Unfold runs no agents of its own. ploeg.models names the models Ploeg's Teams use." },
+    "runtime": { "type": "object", "deprecated": true, "description": "Has no effect since 0.5: Unfold runs no agents of its own. Ploeg's Teams name the harness." },
+    "docker": { "type": "object", "deprecated": true, "description": "Has no effect since 0.5: Unfold runs no agents of its own. Ploeg makes the workspaces." },
+    "kubernetes": { "type": "object", "deprecated": true, "description": "Has no effect since 0.5: Unfold runs no agents of its own. Ploeg makes the workspaces." },
     "litellm": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The model gateway agents call.",
+      "description": "The model gateway Unfold's own models use and the Status page checks.",
       "properties": {
         "baseUrl": { "$ref": "#/$defs/httpUrl", "description": "Inference URL including /v1. LITELLM_BASE_URL overrides it." },
         "adminUrl": { "$ref": "#/$defs/httpUrl", "description": "Gateway root the Status page checks; baseUrl without /v1 when absent. LITELLM_ADMIN_URL overrides it." },
-        "ttl": { "type": "string", "minLength": 1, "default": "4h", "description": "Lifetime of a session key minted without Ploeg." },
-        "settlementDelayMs": { "type": "integer", "minimum": 0, "maximum": 3600000, "default": 60000, "description": "How long after a Run ends Unfold waits before it reads the gateway's final spend, in milliseconds." },
+        "ttl": { "type": "string", "deprecated": true, "description": "Has no effect since 0.5: Ploeg mints the keys of its Runs." },
+        "settlementDelayMs": { "type": "integer", "deprecated": true, "description": "Has no effect since 0.5: Ploeg settles what its Runs spent." },
         "masterKey": { "not": {}, "description": "Never set here: the gateway master key belongs in LITELLM_MASTER_KEY." }
       }
     },
@@ -217,7 +76,7 @@
           "repositoryId": { "$ref": "#/$defs/slug", "description": "Registered repository the source's tasks change." },
           "tokenEnv": { "$ref": "#/$defs/envName", "description": "Environment variable holding the tracker API token." },
           "githubApp": { "$ref": "#/$defs/githubApp", "description": "GitHub only, instead of tokenEnv: the GitHub App Unfold mints its own short-lived installation tokens as." },
-          "executionOwner": { "type": "string", "enum": ["interactive", "ploeg"], "description": "Who runs the source's tasks: people from the workbench, or Ploeg." },
+          "executionOwner": { "type": "string", "enum": ["interactive", "ploeg"], "description": "Whether Ploeg runs the source's tasks. An interactive source is only read." },
           "ploeg": {
             "type": "object",
             "additionalProperties": false,
@@ -297,7 +156,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["url"],
-      "description": "The Ploeg API Unfold reads from and acts through. Live mode requires it.",
+      "description": "The Ploeg API Unfold reads from and starts work in. Live mode requires its url and tokenEnv.",
       "properties": {
         "url": { "type": "string", "maxLength": 2048, "pattern": "^https?://\\S+$", "description": "Ploeg API origin or base path, without credentials, query or fragment." },
         "computerGateway": { "type": "string", "maxLength": 2048, "pattern": "^https?://[^\\s/]+/?$", "description": "Origin of the computer listener of Ploeg's credential gateway, port 8085, as Unfold reaches it. Set it to let people run a step on their own computer; Unfold then passes the traffic of those sandboxes on to it. Needs a real Ploeg." },
@@ -345,16 +204,7 @@
         }
       }
     },
-    "execution": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["team"],
-      "description": "Shared execution under Ploeg. Live mode requires it.",
-      "properties": {
-        "team": { "$ref": "#/$defs/teamName", "description": "Ploeg Team sessions run under; within ploeg.teams when that is set." },
-        "heartbeatMs": { "type": "integer", "minimum": 1000, "maximum": 20000, "default": 15000, "description": "How often Unfold renews its execution lease with Ploeg, in milliseconds." }
-      }
-    },
+    "execution": { "type": "object", "deprecated": true, "description": "Has no effect since 0.5: Unfold runs no agents of its own. Live mode needs ploeg.url and ploeg.tokenEnv instead." },
     "links": {
       "type": "object",
       "additionalProperties": false,
@@ -367,7 +217,7 @@
           "properties": {
             "baseUrl": { "$ref": "#/$defs/httpUrl", "default": "https://gitlab.com", "description": "Your GitLab. Connect GitLab sends people there, and people link their account of it." },
             "clientId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,200}$", "description": "Id of the application people approve in your GitLab. On gitlab.com connecting needs none. UNFOLD_GITLAB_CLIENT_ID overrides it." },
-            "scopes": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "type": "string", "pattern": "^[a-z_]{1,40}$" }, "default": ["read_api", "read_repository", "write_repository"], "description": "OAuth scopes requested." }
+            "scopes": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "type": "string", "pattern": "^[a-z_]{1,40}$" }, "default": ["read_api"], "description": "OAuth scopes requested. Unfold only reads: who maintains a repository, and what a merge request changes." }
           }
         },
         "clickup": {
@@ -383,15 +233,7 @@
         }
       }
     },
-    "gatewayPolicy": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "Providers and regions the retired standalone path allowed; refused together with execution in live mode, where the gateway enforces residency.",
-      "properties": {
-        "providers": { "$ref": "#/$defs/policyNames", "description": "Allowed provider names." },
-        "regions": { "$ref": "#/$defs/policyNames", "description": "Allowed region names." }
-      }
-    },
+    "gatewayPolicy": { "type": "object", "deprecated": true, "description": "Has no effect since 0.5: Unfold runs no agents of its own. The gateway enforces which providers and regions are allowed." },
     "observability": {
       "type": "object",
       "additionalProperties": false,
@@ -749,109 +591,7 @@
         "console": { "not": {}, "description": "Removed in 0.5. Administrators turn a flag on or off for everyone or for some Teams." }
       }
     },
-    "delivery": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["verifierTokenEnv", "policies"],
-      "description": "Candidate verification and publishing under pinned policies. Needs execution; refused in demo mode.",
-      "properties": {
-        "verifierTokenEnv": { "$ref": "#/$defs/deliveryEnvName", "description": "Environment variable holding the verifier credential." },
-        "socketPath": { "type": "string", "pattern": "^/", "description": "Docker socket of the docker verifier." },
-        "policies": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 100,
-          "description": "One pinned verification policy per repository.",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["repositoryId", "approvedBaseSha", "approvedBaseBundle", "image", "directory", "files", "protectedPaths", "checks"],
-            "properties": {
-              "repositoryId": { "$ref": "#/$defs/slug", "description": "Registered repository the policy verifies." },
-              "approvedBaseSha": { "type": "string", "pattern": "^[a-f0-9]{40}$", "description": "Commit candidates must build on." },
-              "approvedBaseBundle": { "type": "string", "pattern": "^/", "description": "Absolute path of the git bundle of the approved base, outside dataDir." },
-              "image": { "type": "string", "pattern": "^(?:[a-zA-Z0-9._:/-]+@)?sha256:[a-f0-9]{64}$", "description": "Digest-pinned image the checks run in." },
-              "directory": { "type": "string", "pattern": "^/", "description": "Absolute path of the policy's pinned inputs, outside dataDir." },
-              "files": {
-                "type": "object",
-                "maxProperties": 100,
-                "description": "SHA-256 of each pinned input file, by relative path.",
-                "propertyNames": { "title": "path", "minLength": 1, "maxLength": 1023 },
-                "additionalProperties": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
-              },
-              "protectedPaths": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 1023 }, "description": "Relative paths a candidate may not change." },
-              "checks": {
-                "type": "array",
-                "minItems": 1,
-                "maxItems": 50,
-                "description": "Commands that must print stdout and exit with exitCode.",
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": ["id", "argv", "stdout", "exitCode"],
-                  "properties": {
-                    "id": { "type": "string", "pattern": "^[a-zA-Z0-9_-]{1,80}$", "description": "Check name, unique in the policy." },
-                    "argv": { "type": "array", "minItems": 1, "maxItems": 40, "items": { "type": "string", "maxLength": 4096 }, "description": "Command as argv; the first entry is an absolute path." },
-                    "stdout": { "type": "string", "description": "Exact output expected." },
-                    "exitCode": { "type": "integer", "minimum": 0, "maximum": 255, "description": "Exit code expected." }
-                  }
-                }
-              },
-              "timeoutMs": { "type": "integer", "minimum": 100, "maximum": 120000, "default": 30000, "description": "How long each check may take, in milliseconds." }
-            }
-          }
-        },
-        "publisher": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["kind", "apiUrl", "tokenEnv"],
-          "description": "Opens the pull request of an approved candidate.",
-          "properties": {
-            "kind": { "type": "string", "enum": ["forgejo", "github", "gitlab"], "description": "Forge the publisher speaks to." },
-            "apiUrl": { "type": "string", "pattern": "^https://\\S+$", "description": "The forge's https API URL, without credentials." },
-            "tokenEnv": { "$ref": "#/$defs/deliveryEnvName", "description": "Environment variable holding the publisher token, shared with no agent, Ploeg consumer or verifier." },
-            "username": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$", "default": "unfold-publisher", "description": "Forge user the token belongs to." }
-          }
-        },
-        "verifier": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["kind"],
-          "description": "Where checks run: the local Docker engine, or a Kubernetes namespace.",
-          "properties": {
-            "kind": { "type": "string", "enum": ["docker", "kubernetes"], "description": "Verifier kind; docker takes no other setting." },
-            "namespace": { "$ref": "#/$defs/dnsLabel", "description": "Namespace check pods run in." },
-            "runtimeClassName": { "$ref": "#/$defs/dnsLabel", "default": "kata", "description": "RuntimeClass of check pods." },
-            "image": { "type": "string", "pattern": "^[a-zA-Z0-9._:/-]+@sha256:[a-f0-9]{64}$", "description": "Digest-pinned helper image providing a static /bin/busybox." },
-            "resources": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["requests", "limits"],
-              "default": { "requests": { "cpu": "100m", "memory": "128Mi" }, "limits": { "cpu": "1", "memory": "512Mi" } },
-              "description": "Resources of check pods.",
-              "properties": {
-                "requests": { "$ref": "#/$defs/verifierResources", "description": "Requested CPU and memory." },
-                "limits": { "$ref": "#/$defs/verifierResources", "description": "CPU and memory limits." }
-              }
-            },
-            "timeoutSeconds": { "type": "integer", "minimum": 1, "maximum": 3600, "default": 300, "description": "How long a check pod may run; it must outlast every check by 30 seconds." },
-            "networkProbe": {
-              "type": "object",
-              "additionalProperties": false,
-              "description": "An IP address and port check pods must not reach, proving their network is closed.",
-              "properties": {
-                "host": { "type": "string", "description": "IP address." },
-                "port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "Port." }
-              }
-            },
-            "nodeSelector": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Node selector of check pods." },
-            "affinity": { "type": "object", "description": "Affinity of check pods." },
-            "tolerations": { "type": "array", "items": { "type": "object" }, "description": "Tolerations of check pods." },
-            "imagePullSecrets": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$" }, "description": "Secrets check pods pull images with." }
-          }
-        }
-      }
-    },
+    "delivery": { "type": "object", "deprecated": true, "description": "Has no effect since 0.5: Unfold runs no agents of its own. Ploeg checks a change and opens the pull request." },
     "reports": {
       "description": "Where Report a problem files: false turns it off; { source, project? } uses a task source with a token; { provider, baseUrl, project, tokenEnv or githubApp } is a connection of its own. Absent, the first interactive source that can file issues; off in demo mode.",
       "anyOf": [
@@ -1048,7 +788,7 @@
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$", "description": "Unique name of the reader; the audit names it as reader: followed by this id." },
           "serviceAccount": { "type": "string", "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$", "description": "The reader's Kubernetes service account as namespace/name, such as billing/focus-reader; unique across readers." },
-          "audience": { "type": "string", "pattern": "^[!-~]{1,253}$", "description": "The audience the reader's projected token must carry, such as unfold-cost-export; never unfold-relay, the warm pool's." },
+          "audience": { "type": "string", "pattern": "^[!-~]{1,253}$", "description": "The audience the reader's projected token must carry, such as unfold-cost-export." },
           "tenant": { "type": "string", "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$", "description": "The one Tenant whose cost the reader reads." },
           "teams": { "type": "array", "minItems": 1, "maxItems": 50, "items": { "type": "string", "minLength": 1, "maxLength": 100 }, "description": "The Ploeg Teams whose cost the reader reads; within ploeg.teams when that is set." }
         }
@@ -1074,15 +814,8 @@
     },
     "envNameOrUnderscore": { "type": "string", "pattern": "^[A-Z_][A-Z0-9_]{0,127}$" },
     "unfoldEnvName": { "type": "string", "pattern": "^UNFOLD_[A-Z0-9_]{1,100}$" },
-    "deliveryEnvName": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,100}$" },
-    "gatewayName": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$" },
     "modelName": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,127}$" },
-    "teamName": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$" },
     "login": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}(\\[bot\\])?$" },
-    "kubernetesName": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$" },
-    "dnsLabel": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" },
-    "quantity": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(m|[KMGT]i?)?$" },
-    "policyNames": { "type": "array", "minItems": 1, "maxItems": 50, "items": { "type": "string", "pattern": "^[a-z0-9_.-]{1,64}$" } },
     "ploegTeams": { "type": "array", "maxItems": 50, "items": { "type": "string", "minLength": 1, "maxLength": 100 } },
     "groupList": { "type": "array", "maxItems": 20, "items": { "type": "string", "pattern": "^[A-Za-z0-9_.:@ -]{1,100}$" } },
     "pathList": { "type": "array", "maxItems": 100, "items": { "type": "string", "minLength": 1, "maxLength": 256 } },
@@ -1093,44 +826,6 @@
       "properties": {
         "perMinute": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Tokens refilled per minute." },
         "burst": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Requests allowed at once." }
-      }
-    },
-    "verifierResources": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["cpu", "memory"],
-      "properties": {
-        "cpu": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(m|k|M|G|Ki|Mi|Gi)?$", "description": "CPU quantity." },
-        "memory": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(m|k|M|G|Ki|Mi|Gi)?$", "description": "Memory quantity." }
-      }
-    },
-    "team": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["id", "roles"],
-      "properties": {
-        "id": { "$ref": "#/$defs/slug", "description": "Unique lowercase slug that names the Team." },
-        "name": { "type": "string", "description": "Name people see." },
-        "description": { "type": "string", "description": "One line people see under the name." },
-        "roles": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 8,
-          "description": "Roles run in order.",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["id", "name", "mode", "instruction"],
-            "properties": {
-              "id": { "type": "string", "minLength": 1, "description": "Role id, unique in the Team." },
-              "name": { "type": "string", "minLength": 1, "description": "Name people see." },
-              "mode": { "type": "string", "enum": ["read", "write"], "description": "write may change the repository; read may not." },
-              "instruction": { "type": "string", "minLength": 1, "description": "What the Role is told to do." },
-              "model": { "type": "string", "minLength": 1, "description": "Model id from models; the session's or the first when absent." },
-              "maxToolCalls": { "type": "integer", "minimum": 1, "maximum": 2000, "description": "Tool calls this Role may make in a Run; runtime.maxToolCalls when absent." }
-            }
-          }
-        }
       }
     }
   }

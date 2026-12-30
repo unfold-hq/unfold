@@ -77,6 +77,7 @@
   "Picture {path}": "Afbeelding {path}",
   "Points without a Story:\n{missing}": null,
   "Read, but not used, because it did not fit in one question. Look whether something here is missing: {mine}{length}": "Gelezen maar niet gebruikt, omdat het niet in één vraag paste. Kijk of hier iets van ontbreekt: {mine}{length}",
+  "Role": "Rol",
   "Say in a sentence or two what it is for.": "Zeg in een of twee zinnen waar het voor is.",
   "Say what each line becomes.": "Zeg wat er van elke regel wordt.",
   "Say what should be different.": "Zeg wat er anders moet.",

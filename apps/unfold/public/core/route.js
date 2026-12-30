@@ -10,6 +10,8 @@ const moved = {
   system: 'settings/environment',
   settings: 'settings/preferences',
   'settings/claude': 'settings/accounts/claude',
+  sessions: 'work',
+  compare: 'work',
 };
 
 /**
@@ -51,7 +53,7 @@ export function keepInAddress(path, query, { location, history } = globalThis) {
 /**
  * Returns the current hash for an old or empty one, without the leading `#`, or null when `hash` needs no
  * redirect. Old Ploeg links move to Work, Proposed, Runs, Activity and Insights, the old account and system
- * pages move under Settings, compare links go to Sessions and an empty hash opens Now.
+ * pages move under Settings, the pages of the sessions Unfold ran itself go to Work and an empty hash opens Now.
  * @param {string} hash
  * @returns {string | null}
  */
@@ -64,6 +66,6 @@ export function redirect(hash) {
   const lane = /^ploeg\/lane\/([a-z_]+)$/.exec(path);
   if (lane) return buildHash('work', { ...query, lane: lane[1] });
   if (path.startsWith('ploeg/')) return buildHash('insights', query);
-  if (path === 'compare' || path.startsWith('compare/')) return 'sessions';
+  if (/^(?:session|compare)\//.test(path)) return 'work';
   return null;
 }

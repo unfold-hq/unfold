@@ -44,15 +44,14 @@ test('opening the database analyzes tables whose statistics are missing', async 
   const path = join(dir, 'unfold.sqlite');
   try {
     const store = new Store(path);
-    store.db.exec("INSERT INTO sessions(id, owner_id, updated_at, body) VALUES('s', 'u', 't', '{}')");
-    const insert = store.db.prepare("INSERT INTO events(session_id, type, at, actor, data) VALUES('s', 'x', 't', 'a', '{}')");
+    const insert = store.db.prepare("INSERT INTO product_event(tenant_id, actor, session, name, screen, props, at) VALUES('t', 'a', 's', 'ui.view', 'now', '{}', '2026-01-01T00:00:00Z')");
     store.db.exec('BEGIN');
     for (let i = 0; i < 2000; i++) insert.run();
     store.db.exec('COMMIT');
     store.db.exec('DROP TABLE IF EXISTS sqlite_stat1');
     store.close();
     const reopened = new Store(path);
-    try { assert.ok((reopened.db.prepare("SELECT count(*) AS n FROM sqlite_stat1 WHERE tbl = 'events'").get()!.n as number) > 0); }
+    try { assert.ok((reopened.db.prepare("SELECT count(*) AS n FROM sqlite_stat1 WHERE tbl = 'product_event'").get()!.n as number) > 0); }
     finally { reopened.close(); }
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

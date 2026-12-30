@@ -8,7 +8,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Store } from '../src/store.ts';
 import { Links, LinkError } from '../src/links.ts';
-import { RuntimeFailure } from '../src/failures.ts';
 import { configuration } from './api-support.ts';
 import { approvingGitlab, nextLook } from './approving-gitlab.ts';
 
@@ -93,7 +92,7 @@ async function harness(t: test.TestContext) {
   return { links, store, fake, config };
 }
 
-test('a link starts with PKCE, completes against the account, and yields clone access for that host only', async t => {
+test('a link starts with PKCE, completes against the account, and yields a token for that person only', async t => {
   const { links, store, fake } = await harness(t);
   assert.deepEqual(links.describe('user-1'), { provider: 'gitlab', host: new URL(fake.base).host, configured: true, oauth: true, approval: true, linked: false, tokenPage: `${fake.base}/-/user_settings/personal_access_tokens?name=Unfold&scopes=read_api%2Cread_repository%2Cwrite_repository` });
   const url = new URL(links.begin('gitlab', 'user-1', 'test-browser'));
@@ -111,19 +110,18 @@ test('a link starts with PKCE, completes against the account, and yields clone a
   assert.equal(exchange.grant_type, 'authorization_code');
   assert.equal(createHash('sha256').update(exchange.code_verifier).digest('base64url'), url.searchParams.get('code_challenge'));
   assert.equal(JSON.stringify(links.describe('user-1')).includes('access-1'), false);
-  assert.deepEqual(await links.access('user-1', `${fake.base}/group/project.git`), { username: 'oauth2', password: 'access-1' });
-  assert.equal(await links.access('user-1', 'https://forge.example/project.git'), undefined);
-  assert.equal(await links.access('user-2', `${fake.base}/group/project.git`), undefined);
+  assert.deepEqual(await links.token('user-1', 'gitlab'), { token: 'access-1', type: 'bearer' });
+  assert.equal(await links.token('user-2', 'gitlab'), undefined);
   assert.equal(await links.complete('gitlab', 'good-code', state, 'test-browser').catch((error: any) => error.code), 'link_state');
   assert.ok(store.getSecret('link:gitlab:user-1'));
 });
 
-test('an expiring link is refreshed before the clone and revocation forgets and revokes both tokens', async t => {
+test('an expiring link is refreshed before it is used and revocation forgets and revokes both tokens', async t => {
   const { links, store, fake } = await harness(t);
   fake.expiresIn = 60;
   const state = new URL(links.begin('gitlab', 'user-1', 'test-browser')).searchParams.get('state')!;
   await links.complete('gitlab', 'good-code', state, 'test-browser');
-  assert.deepEqual(await links.access('user-1', `${fake.base}/p.git`), { username: 'oauth2', password: 'access-2' });
+  assert.deepEqual(await links.token('user-1', 'gitlab'), { token: 'access-2', type: 'bearer' });
   const refresh = fake.tokens[1] as Record<string, string>;
   assert.equal(refresh.grant_type, 'refresh_token');
   assert.equal(refresh.refresh_token, 'refresh-1');
@@ -132,19 +130,19 @@ test('an expiring link is refreshed before the clone and revocation forgets and 
   assert.equal(links.describe('user-1').linked, false);
   assert.equal(store.getSecret('link:gitlab:user-1'), undefined);
   assert.deepEqual(fake.revoked.sort(), ['access-2', 'refresh-2']);
-  assert.equal(await links.access('user-1', `${fake.base}/p.git`), undefined);
+  assert.equal(await links.token('user-1', 'gitlab'), undefined);
 });
 
-test('a rejected code and a broken refresh are failures the session can explain', async t => {
+test('a rejected code and a broken refresh say what GitLab answered', async t => {
   const { links, fake } = await harness(t);
   const state = new URL(links.begin('gitlab', 'user-1', 'test-browser')).searchParams.get('state')!;
-  await assert.rejects(links.complete('gitlab', 'bad-code', state, 'test-browser'), (error: any) => error instanceof RuntimeFailure && error.category === 'workspace_setup' && error.httpStatus === 400);
+  await assert.rejects(links.complete('gitlab', 'bad-code', state, 'test-browser'), (error: any) => error instanceof LinkError && error.code === 'link_exchange' && error.message === 'The GitLab OAuth exchange answered HTTP 400');
   fake.expiresIn = 60;
   const again = new URL(links.begin('gitlab', 'user-1', 'test-browser')).searchParams.get('state')!;
   await links.complete('gitlab', 'good-code', again, 'test-browser');
   const record = (links as any).record('gitlab', 'user-1');
   (links as any).store.setSecret('link:gitlab:user-1', { ...record, refreshToken: 'stale' });
-  await assert.rejects(links.access('user-1', `${fake.base}/p.git`), (error: any) => error instanceof RuntimeFailure && error.category === 'workspace_setup' && error.detail === 'The GitLab OAuth exchange answered HTTP 400');
+  await assert.rejects(links.token('user-1', 'gitlab'), (error: any) => error instanceof LinkError && error.code === 'link_exchange' && error.message === 'The GitLab OAuth exchange answered HTTP 400');
 });
 
 async function linkedByToken(t: test.TestContext, projects: Project[]) {
@@ -240,7 +238,7 @@ test('a person links their account by approving it at GitLab, without an address
   assert(given.state === 'approved');
   assert.deepEqual([given.link.linked, given.link.login, given.link.method], [true, 'ada', 'oauth']);
   assert.doesNotMatch(JSON.stringify(given), /secret/);
-  assert.deepEqual(await links.access('user-1', `${fake.base}/group/project.git`), { username: 'oauth2', password: 'access-secret-1' });
+  assert.deepEqual(await links.token('user-1', 'gitlab'), { token: 'access-secret-1', type: 'bearer' });
   assert.deepEqual(fake.revoked, [], 'the link keeps what was approved');
   assert.equal(links.describe('user-2').linked, false);
   assert.ok(store.getSecret('link:gitlab:user-1'));
@@ -253,7 +251,7 @@ test('a link made by approval renews without a proof only a sign-in has, and unl
   await nextLook();
   await links.approval('gitlab', 'user-1', request.id);
   fake.approve('access-2');
-  assert.deepEqual(await links.access('user-1', `${fake.base}/p.git`), { username: 'oauth2', password: 'access-2' });
+  assert.deepEqual(await links.token('user-1', 'gitlab'), { token: 'access-2', type: 'bearer' });
   assert.deepEqual(fake.exchanged.at(-1), { client_id: 'application-id-1234', grant_type: 'refresh_token', refresh_token: 'access-1-refresh' });
   await links.revoke('gitlab', 'user-1');
   assert.deepEqual(fake.revoked.sort(), ['access-2', 'access-2-refresh']);
@@ -274,7 +272,7 @@ test('an unconfigured link describes itself and refuses to start', async t => {
   assert.throws(() => links.begin('gitlab', 'user-1', 'test-browser'), (error: any) => error instanceof LinkError && error.status === 409);
   await assert.rejects(links.approve('gitlab', 'user-1'), (error: any) => error instanceof LinkError && error.code === 'link_unconfigured');
   await assert.rejects(links.approve('clickup', 'user-1'), (error: any) => error instanceof LinkError && error.code === 'link_unconfigured');
-  assert.equal(await links.access('user-1', 'https://gitlab.example/p.git'), undefined);
+  assert.equal(await links.token('user-1', 'gitlab'), undefined);
 });
 
 test('a ClickUp link exchanges the code with the client secret, keeps the token for task sources, and is listed beside GitLab', async t => {
@@ -331,7 +329,7 @@ test('the ClickUp code exchange sends its credentials in a JSON body, never in t
 
   await links.revoke('clickup', 'user-1');
   tokenStatus = 401;
-  await assert.rejects(links.complete('clickup', 'cu-code', begin(), 'test-browser'), (error: any) => error instanceof RuntimeFailure && !JSON.stringify({ message: error.message, error }).includes('cu-secret'));
+  await assert.rejects(links.complete('clickup', 'cu-code', begin(), 'test-browser'), (error: any) => error instanceof LinkError && !JSON.stringify({ message: error.message, error }).includes('cu-secret'));
 });
 
 test('a person can paste a personal token for ClickUp or GitLab with no application registered', async t => {
@@ -352,7 +350,7 @@ test('a person can paste a personal token for ClickUp or GitLab with no applicat
   const gitlab = await links.paste('gitlab', 'user-1', 'glpat-personal');
   assert.equal(gitlab.method, 'token');
   assert.deepEqual(await links.token('user-1', 'gitlab'), { token: 'glpat-personal', type: 'private' });
-  assert.deepEqual(await links.access('user-1', `${fake.base}/group/project.git`), { username: 'oauth2', password: 'glpat-personal' });
+  assert.deepEqual(await links.token('user-1', 'gitlab'), { token: 'glpat-personal', type: 'private' });
   await links.revoke('gitlab', 'user-1');
   assert.equal(fake.revoked.length, 0);
   assert.equal(links.describe('user-1', 'gitlab').linked, false);

@@ -1,4 +1,4 @@
-import { state, disconnect, onForget } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { announce, notify } from '../core/dom.js';
 import { focusOn } from '../core/focus.js';
@@ -106,7 +106,7 @@ async function load() {
 }
 
 async function enter({ id = '', what = '' }) {
-  disconnect(); state.session = null; state.view = 'new-project';
+  state.view = 'new-project';
   Object.assign(view, freshPage(), { page: view.page + 1, project: id ? { id, name: '', targets: [] } : null, what, draft: id ? freshDraft() : savedDraft() });
   returnedToProject();
   render();

@@ -16,7 +16,7 @@ import { CourseAlertStore } from '../src/run-health/alert-store.ts';
 import { CorrectionStore } from '../src/corrections/store.ts';
 import { buildTenantExport, curatedSources, databaseTables, excludedTables, tableEntities, type ExportSources, type TenantExportManifest } from '../src/tenant-export.ts';
 import { ustarHeader } from '../src/tar-writer.ts';
-import type { AppConfig, Session } from '../src/types.ts';
+import type { AppConfig } from '../src/types.ts';
 import { application, configuration, login, request } from './api-support.ts';
 import { hashPassword } from '../src/auth.ts';
 import { TrackerConnections } from '../src/tracker-connections.ts';
@@ -70,8 +70,16 @@ function base(store: Store, config: Partial<AppConfig> = {}): ExportSources {
   return { db: store.db, config: { repositories: [], taskSources: [], ...config }, secrets: [], application: { name: 'unfold', version: 'test' }, requestedBy: { id: 'admin', name: 'admin' } };
 }
 
-function session(id: string, repositoryId: string, ownerId: string, extra: Partial<Session> = {}): Session {
-  return { id, title: id, objective: 'o', repositoryId, teamId: 'delivery', runtime: 'demo', ownerId, ownerName: ownerId, status: 'completed', budgetUsd: 1, spentUsd: 0, costStatus: 'demo', createdAt: '2026-10-30T00:00:00.000Z', updatedAt: '2026-10-30T00:00:00.000Z', branch: 'b', runs: [], artifacts: [], ...extra } as Session;
+function tablesOfTheRemovedEngine(store: Store) {
+  store.db.exec(`
+    CREATE TABLE sessions (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, updated_at TEXT NOT NULL, body TEXT NOT NULL);
+    CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL REFERENCES sessions(id), type TEXT NOT NULL, at TEXT NOT NULL, actor TEXT NOT NULL, run_id TEXT, data TEXT NOT NULL);
+    CREATE TABLE changeset_reviews (user_id TEXT NOT NULL, session_id TEXT NOT NULL, file_id TEXT NOT NULL, digest TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, session_id, file_id));
+  `);
+  return (id: string, repositoryId: string, ownerId: string, objective = 'o') => {
+    const body = { id, title: id, objective, repositoryId, teamId: 'delivery', runtime: 'demo', ownerId, ownerName: ownerId, status: 'completed', budgetUsd: 1, spentUsd: 0, costStatus: 'demo', branch: 'b', runs: [], artifacts: [] };
+    store.db.prepare('INSERT INTO sessions(id,owner_id,updated_at,body) VALUES(?,?,?,?)').run(id, ownerId, '2026-10-30T00:00:00.000Z', JSON.stringify(body));
+  };
 }
 
 test('every table the code creates is either exported or excluded with a reason', async () => {
@@ -92,7 +100,7 @@ test('every table the code creates is either exported or excluded with a reason'
   const classified = new Set([...exportedTables, ...excluded]);
   const unclassified = [...created].filter(table => !classified.has(table));
   assert.deepEqual(unclassified, [], `classify each new table in src/tenant-export.ts: export it or list it in excludedTables with a reason`);
-  const retired = new Set([...tableEntities, ...excludedTables].filter(entry => entry.retired).map(entry => entry.table));
+  const retired = new Set([...curatedSources.sessions, ...[...tableEntities, ...excludedTables].filter(entry => entry.retired).map(entry => entry.table)]);
   for (const table of classified) assert.ok(created.has(table) !== retired.has(table) || table === 'sqlite_sequence', `${table} is either created somewhere or marked as retired`);
 });
 
@@ -110,10 +118,10 @@ test('the bundle carries no secret: no password hash, token, key, credential or 
   store.createLogin(secrets.login, 'alice', '2099-01-01T00:00:00.000Z');
   store.setPersonGrant(secrets.login, { userId: 'alice', subject: 'alice', accessToken: secrets.access, accessExpiresAt: 0, refreshToken: secrets.refresh });
   store.createEditorCredential({ id: 'a'.repeat(24), tokenHash: secrets.editor, userId: 'alice', label: 'VS Code', scope: 'editor', createdAt: '2026-10-30T00:00:00.000Z', expiresAt: '2099-01-01T00:00:00.000Z' });
-  store.saveSession(session('s1', 'repo', 'alice', { workspace: { id: 'w', backend: 'local', directory: '/tmp/w', endpoint: `https://${secrets.workspace}@host` }, objective: `use ${secrets.gateway} please` }));
+  tablesOfTheRemovedEngine(store)('s1', 'repo', 'alice', `use ${secrets.gateway} please`);
   store.db.prepare('INSERT INTO events(session_id,type,at,actor,data) VALUES(?,?,?,?,?)').run('s1', 'message', '2026-10-30T00:00:00.000Z', 'agent', JSON.stringify({ text: `the key is ${secrets.gateway}` }));
   const config: Partial<AppConfig> = {
-    repositories: [{ id: 'repo', name: 'Repo', description: 'd', url: `https://bot:${secrets.repo}@forge.example.test/acme/repo.git`, baseBranch: 'main', verify: [], access: { username: 'bot', password: secrets.repo } }],
+    repositories: [{ id: 'repo', name: 'Repo', description: 'd', url: `https://bot:${secrets.repo}@forge.example.test/acme/repo.git`, baseBranch: 'main' }],
     taskSources: [{ id: 'board', name: 'Board', provider: 'forgejo', baseUrl: 'https://forge.example.test', project: 'acme/repo', repositoryId: 'repo', token: secrets.task, executionOwner: 'interactive' }],
   };
   const bundle = await exported(dir, { ...base(store, config), secrets: [secrets.gateway, secrets.task, secrets.repo] });
@@ -136,16 +144,17 @@ test('with Tenant checks enforced, the bundle holds only what the Tenant owns', 
   const config: Partial<AppConfig> = {
     tenancy: { enforce: true },
     repositories: [
-      { id: 'acme-repo', name: 'A', description: '', url: 'https://forge.example.test/acme/app.git', baseBranch: 'main', verify: [], tenant: 'acme' },
-      { id: 'globex-repo', name: 'G', description: '', url: 'https://forge.example.test/globex/app.git', baseBranch: 'main', verify: [], tenant: 'globex' },
+      { id: 'acme-repo', name: 'A', description: '', url: 'https://forge.example.test/acme/app.git', baseBranch: 'main', tenant: 'acme' },
+      { id: 'globex-repo', name: 'G', description: '', url: 'https://forge.example.test/globex/app.git', baseBranch: 'main', tenant: 'globex' },
     ],
     taskSources: [
       { id: 'acme-board', name: 'A', provider: 'forgejo', baseUrl: 'https://forge.example.test', project: 'acme/app', repositoryId: 'acme-repo', executionOwner: 'interactive', tenant: 'acme' },
       { id: 'globex-board', name: 'G', provider: 'forgejo', baseUrl: 'https://forge.example.test', project: 'globex/app', repositoryId: 'globex-repo', executionOwner: 'interactive', tenant: 'globex' },
     ],
   };
-  store.saveSession(session('s-acme', 'acme-repo', 'alice'));
-  store.saveSession(session('s-globex', 'globex-repo', 'bob'));
+  const oldSession = tablesOfTheRemovedEngine(store);
+  oldSession('s-acme', 'acme-repo', 'alice');
+  oldSession('s-globex', 'globex-repo', 'bob');
   for (const id of ['s-acme', 's-globex']) store.db.prepare('INSERT INTO events(session_id,type,at,actor,data) VALUES(?,?,?,?,?)').run(id, 'message', '2026-10-30T00:00:00.000Z', 'agent', JSON.stringify({ text: id }));
   for (const [id, owner] of [['c-acme', 'alice'], ['c-globex', 'bob']]) {
     store.db.prepare('INSERT INTO chats(id,owner_id,updated_at,body) VALUES(?,?,?,?)').run(id, owner, '2026-10-30T00:00:00.000Z', '{}');
@@ -157,7 +166,7 @@ test('with Tenant checks enforced, the bundle holds only what the Tenant owns', 
   store.db.exec('CREATE TABLE card_work_items(work_item_id TEXT PRIMARY KEY, title TEXT NOT NULL)');
   for (const id of ['101', '202']) store.db.prepare('INSERT INTO card_work_items(work_item_id,title) VALUES(?,?)').run(id, 'Title');
   store.db.prepare('INSERT INTO flag_overrides(flag_key,variant,reason,set_by,set_at) VALUES(?,?,?,?,?)').run('trial.new-screen', 'on', 'r', 'admin', '2026-10-30T00:00:00.000Z');
-  for (const [person, id] of [['alice', 's-acme'], ['bob', 's-globex']]) store.setReviewedFiles(person, id, new Map([['src/order.js', 'digest']]), true, '2026-10-30T00:00:00.000Z');
+  for (const [person, id] of [['alice', 's-acme'], ['bob', 's-globex']]) store.db.prepare('INSERT INTO changeset_reviews(user_id,session_id,file_id,digest,updated_at) VALUES(?,?,?,?,?)').run(person, id, 'src/order.js', 'digest', '2026-10-30T00:00:00.000Z');
   const asked: string[] = [];
   const sources: ExportSources = { ...base(store, config), workItemsInTenant: async ids => { asked.push(...ids); return new Set(ids.filter(id => id === '101')); }, deliveryLedger: async () => ({ window: '30d', rows: [{ workItemId: '101' }, { workItemId: '202' }] as never }) };
 
@@ -256,11 +265,11 @@ function validates(schema: any, value: any, path: string): void {
 test('the manifest lists every file with its row count and SHA-256, and every row matches its entity schema', async t => {
   const { dir, store } = await workspace(t);
   store.addUser({ id: 'alice', name: 'alice@example.test', role: 'operator', passwordHash: 'x' });
-  store.saveSession(session('s1', 'repo', 'alice'));
+  tablesOfTheRemovedEngine(store)('s1', 'repo', 'alice');
   for (let index = 0; index < 3; index++) store.db.prepare('INSERT INTO events(session_id,type,at,actor,run_id,data) VALUES(?,?,?,?,?,?)').run('s1', 'message', '2026-10-30T00:00:00.000Z', 'agent', index ? null : 'run-1', JSON.stringify({ index }));
   store.db.exec('CREATE TABLE card_assets(id TEXT PRIMARY KEY, purpose TEXT NOT NULL, media_type TEXT NOT NULL, bytes INTEGER NOT NULL, created_at TEXT NOT NULL, created_by TEXT NOT NULL, content BLOB NOT NULL)');
   store.db.prepare('INSERT INTO card_assets(id,purpose,media_type,bytes,created_at,created_by,content) VALUES(?,?,?,?,?,?,?)').run('asset', 'art', 'image/png', 3, '2026-10-30T00:00:00.000Z', 'alice', Buffer.from([1, 2, 3]));
-  store.recordAction({ at: '2026-10-30T00:00:00.000Z', userId: 'alice', userName: 'alice', role: 'operator', channel: 'browser', action: 'POST /api/sessions', method: 'POST', target: null, inputs: { title: 't' }, confirmation: null, status: 201, outcome: 'done' });
+  store.recordAction({ at: '2026-10-30T00:00:00.000Z', userId: 'alice', userName: 'alice', role: 'operator', channel: 'browser', action: 'POST /api/ploeg/work-items', method: 'POST', target: null, inputs: { title: 't' }, confirmation: null, status: 201, outcome: 'done' });
   const bundle = await exported(dir, base(store));
 
   assert.equal(bundle.manifest.format, 'unfold-tenant-export');
@@ -275,7 +284,7 @@ test('the manifest lists every file with its row count and SHA-256, and every ro
     assert.equal(content.length, file.bytes);
     if (file.rows !== undefined) assert.equal(content.toString('utf8').split('\n').filter(Boolean).length, file.rows, `${file.path} has ${file.rows} rows`);
   }
-  assert.equal(bundle.manifest.entities.length, tableEntities.filter(entity => !entity.retired || entity.table === 'card_assets').length + 5, 'a table an earlier version made is exported from a database that has it');
+  assert.equal(bundle.manifest.entities.length, tableEntities.filter(entity => !entity.retired || ['card_assets', 'sessions', 'events', 'changeset_reviews'].includes(entity.table)).length + 5, 'a table an earlier version made is exported from a database that has it');
   for (const entity of bundle.manifest.entities) {
     const schema = JSON.parse(bundle.members.get(entity.schema)!.toString('utf8'));
     assert.equal(schema.$schema, 'https://json-schema.org/draft/2020-12/schema');
@@ -299,7 +308,7 @@ test('a ustar header carries the size, a valid checksum and refuses long names',
 
 test('a large export streams rows to disk with bounded memory and keeps the event loop free', async t => {
   const { dir, store } = await workspace(t);
-  store.saveSession(session('big', 'repo', 'alice'));
+  tablesOfTheRemovedEngine(store)('big', 'repo', 'alice');
   const payload = 'x'.repeat(2000);
   const insert = store.db.prepare('INSERT INTO events(session_id,type,at,actor,data) VALUES(?,?,?,?,?)');
   const count = 40_000;
@@ -359,7 +368,7 @@ test('administrators export a Tenant through the API and every step is audited',
 test('tracker connections added from the screen go with their Tenant, without the token, and their sources are not listed twice', async t => {
   const { dir, store } = await workspace(t);
   const token = 'pk_9001_CONNECTION-TOKEN-DO-NOT-EXPORT';
-  const repositories: AppConfig['repositories'] = [{ id: 'shop', name: 'Shop', description: 'd', url: 'https://forge.example.test/acme/shop.git', baseBranch: 'main', verify: [], tenant: 'acme' }];
+  const repositories: AppConfig['repositories'] = [{ id: 'shop', name: 'Shop', description: 'd', url: 'https://forge.example.test/acme/shop.git', baseBranch: 'main', tenant: 'acme' }];
   const runtime: AppConfig = { ...configuration(dir, 'live'), repositories, taskSources: [], tenancy: { enforce: true } };
   const connections = new TrackerConnections(store, runtime, { enforced: true });
   const connection = { id: 'tc-0123456789ab', provider: 'clickup', baseUrl: 'https://api.clickup.com/api/v2', tenant: 'acme', account: 'Unfold bot', tokenSetAt: '2026-10-31T00:00:00.000Z', createdAt: '2026-10-31T00:00:00.000Z', createdBy: 'olga', updatedAt: '2026-10-31T00:00:00.000Z', updatedBy: 'olga' };

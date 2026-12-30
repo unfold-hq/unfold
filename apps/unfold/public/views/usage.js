@@ -1,4 +1,4 @@
-import { state, onForget, disconnect } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { escape } from '../core/dom.js';
 import { figures, note, section, segmented, stack } from '../components/index.js';
@@ -19,7 +19,6 @@ export function usageAmount(part) {
 
 const counts = {
   asks: { none: 'No Asks in this period', counted: count => plural(count, 'Ask') },
-  sessions: { none: 'No sessions in this period', counted: count => plural(count, 'session') },
   chats: { none: 'No messages in this period', counted: count => plural(count, 'message') },
 };
 
@@ -52,25 +51,23 @@ export function linkedMarkup(linked) {
 /** Your usage for one period: spent through Unfold, by source, then the Linked Session estimate and what is not attributed yet. */
 export function usageMarkup(usage, actions = '') {
   const window = `${namedDate(usage.since)} to ${namedDate(usage.until)}${usage.period === 'month' ? ' (UTC)' : ''}`;
-  const sessionsDetail = usage.sessions.count ? `${usageDetail(usage.sessions, 'sessions')} · ${money(usage.sessions.budgetUsd)} budget` : usageDetail(usage.sessions, 'sessions');
-  const demo = usage.asks.demo + usage.sessions.demo;
+  const demo = usage.asks.demo;
   const part = (label, amount, means) => ({ label, value: usageAmount(amount), means, quiet: amount.usd === null });
   const through = section({ id: 'usage-spent', title: 'Spent through Unfold', description: window, actions, body: stack([
     figures([
       part('Total', usage.spent, usage.spent.count ? (usage.spent.final ? 'Final' : usage.spent.unknown ? 'Part of it is not known yet' : 'Not final yet') : 'Nothing spent in this period'),
       part('Asks', usage.asks, usageDetail(usage.asks, 'asks')),
-      part('Started in Unfold', usage.sessions, sessionsDetail),
       ...(usage.chats ? [part('Chat', usage.chats, usage.chats.count ? `${usageDetail(usage.chats, 'chats')} · paid from the Team’s chat allowance` : usageDetail(usage.chats, 'chats'))] : []),
     ], { label: 'Spent through Unfold' }),
     demo ? note({ icon: 'info', text: `${plural(demo, 'demo item')} left out: the demo makes no model calls and spends nothing.` }) : '',
-    usage.asks.truncated || usage.sessions.truncated || usage.chats?.truncated ? note({ icon: 'info', text: 'Only your most recent Asks, sessions and chat messages are counted.' }) : '',
+    usage.asks.truncated || usage.chats?.truncated ? note({ icon: 'info', text: 'Only your most recent Asks and chat messages are counted.' }) : '',
   ]) });
   const own = section({ id: 'usage-linked', title: 'Your own agent sessions', description: 'Claude Code on your machine, linked through the Unfold plugin. Unfold does not pay for these.', body: linkedMarkup(usage.linkedSessions) });
   const missing = section({ id: 'usage-not-attributed', title: 'Not attributed to you yet', body: usage.notAttributed.map(entry => `<p class="meta">${escape(entry.reason)}</p>`).join('') });
   return `${through}${own}${missing}`;
 }
 
-const whoSees = () => note({ icon: 'lock', text: 'Only you see this page. It counts your own Asks, the Work Items you started in Unfold and your own agent sessions; an administrator sees their own usage here, not yours.' });
+const whoSees = () => note({ icon: 'lock', text: 'Only you see this page. It counts your own Asks, chat messages and your own agent sessions; an administrator sees their own usage here, not yours.' });
 
 function render() {
   const choice = segmented({ label: 'Period', action: 'usage-period', items: periods.map(([id, label]) => ({ id, label, selected: view.period === id })) });
@@ -87,7 +84,7 @@ async function load() {
 }
 
 async function enter() {
-  disconnect(); state.session = null; state.view = 'usage';
+  state.view = 'usage';
   view.usage = null; view.error = null;
   render();
   await load();
@@ -101,7 +98,7 @@ async function choosePeriod(element) {
   await load();
 }
 
-/** Your usage: `#settings/usage` totals the signed-in person's own Asks, sessions and Linked Session estimate for a period. */
+/** Your usage: `#settings/usage` totals the signed-in person's own Asks, chat messages and Linked Session estimate for a period. */
 export default {
   id: 'usage',
   match: hash => hash === 'settings/usage' ? {} : null,

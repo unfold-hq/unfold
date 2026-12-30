@@ -97,7 +97,6 @@ function agentRow(entry, context) {
 const people = Object.freeze({
   brief: entry => ({ icon: 'tasks', title: entry.who === theTracker ? 'The task came in' : `${entry.who} wrote the task` }),
   context: entry => ({ icon: 'file', title: `${entry.who} added ${entry.name}`, text: entry.note }),
-  steer: entry => ({ icon: 'send', title: `${entry.who} told the agents`, text: entry.text }),
   note: entry => ({ icon: 'send', title: `${entry.who} left a note for the agents`, text: entry.readBy ? `${entry.readBy.role} read it at ${time(entry.readBy.at)}.` : 'The next agent reads it.' }),
   reply: entry => ({ icon: 'send', title: entry.role ? `${entry.who} answered the ${entry.role}` : `${entry.who} answered an agent`, text: [entry.question, entry.text].filter(Boolean).join(' ') }),
   linked: entry => ({ icon: 'terminal', title: `${entry.who} worked on it in ${entry.harness}`, text: [entry.commits ? plural(entry.commits, 'commit') : '', entry.branch ? `on ${entry.branch}` : ''].filter(Boolean).join(' ') }),

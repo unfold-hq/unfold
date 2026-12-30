@@ -23,7 +23,7 @@ A [maintainer](MAINTAINERS.md) aims to acknowledge a report within seven days, a
 
 ## Verify what you run
 
-From the first release GitHub Actions publishes ([ADR-0055](docs/adr/adr-0055-github-unfold-hq-is-the-project-home.md)), the images `ghcr.io/unfold-hq/unfold` and `ghcr.io/unfold-hq/unfold-agent` and the chart `oci://ghcr.io/unfold-hq/charts/unfold` are signed keyless by this repository's release workflow:
+From the first release GitHub Actions publishes ([ADR-0055](docs/adr/adr-0055-github-unfold-hq-is-the-project-home.md)), the image `ghcr.io/unfold-hq/unfold` and the chart `oci://ghcr.io/unfold-hq/charts/unfold` are signed keyless by this repository's release workflow:
 
 ```sh
 cosign verify \

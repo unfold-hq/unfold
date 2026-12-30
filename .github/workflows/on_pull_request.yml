@@ -110,27 +110,6 @@ jobs:
       - name: Check the generated agent files against .apm
         run: mise run agents-check
 
-  opencode-contract:
-    if: github.repository == 'unfold-hq/unfold'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      MISE_AUTO_INSTALL: 'false'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
-        with:
-          version: 2026.10.25
-          install_args: node
-          cache: false
-      - run: mise trust apps/unfold/mise.toml
-      - run: mise -C apps/unfold exec -- npm ci
-      - run: mise -C apps/unfold run opencode-contract
-        env:
-          UNFOLD_TEST_TIMEOUT_SCALE: '2'
-
   typecheck:
     if: github.repository == 'unfold-hq/unfold'
     runs-on: ubuntu-24.04
@@ -304,7 +283,7 @@ jobs:
           git /repo --config /repo/.gitleaks.toml --log-opts="${BASE:-origin/development}..${HEAD_SHA:-HEAD}" --no-banner --redact
 
   gate:
-    needs: [checks, checks-unfold, build-contexts, gitleaks, agents-check, opencode-contract, typecheck, vscode-integration, ploeg-pin, ploeg-docs, process-map, release-policy, release-notes]
+    needs: [checks, checks-unfold, build-contexts, gitleaks, agents-check, typecheck, vscode-integration, ploeg-pin, ploeg-docs, process-map, release-policy, release-notes]
     if: github.repository == 'unfold-hq/unfold' && always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

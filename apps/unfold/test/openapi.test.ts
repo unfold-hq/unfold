@@ -8,11 +8,11 @@ import { readerRoute } from '../src/cost-export-readers.ts';
 import { isSignIn, personLimits } from '../src/rate-limits.ts';
 import { openApiDocument } from '../src/http.ts';
 import { defaultRateLimits, rateLimitSettings } from '../src/rate-limits.ts';
-import { application, createSession, request } from './api-support.ts';
+import { application, request } from './api-support.ts';
 import { exampleProblems, parseDescription, responseProblems } from './openapi-responses.ts';
 import { testTimeout } from './timeframes.ts';
 
-type Operation = { operationId?: string; tags?: string[]; security?: Record<string, string[]>[]; parameters?: Parameter[]; responses?: Record<string, unknown>; 'x-unfold-role'?: string; 'x-unfold-requires'?: string[]; 'x-internal'?: boolean };
+type Operation = { operationId?: string; tags?: string[]; security?: Record<string, string[]>[]; parameters?: Parameter[]; responses?: Record<string, unknown>; 'x-unfold-role'?: string; 'x-unfold-requires'?: string[] };
 type Parameter = { $ref?: string; name: string; in: string; example?: unknown; schema?: { enum?: unknown[]; pattern?: string } };
 type PathItem = { parameters?: Parameter[] } & Partial<Record<Method, Operation>>;
 type Method = (typeof methods)[number];
@@ -91,19 +91,6 @@ function codeRoutes(): CodeRoute[] {
     for (const [, literal] of code.matchAll(/path\s*[!=]==\s*'(\/api\/[^']*)'/g)) routes.push({ origin: `${module} '${literal}'`, matches: path => path === literal, templates: [literal] });
   }
   const http = source('src/http.ts');
-  const sessionPattern = /^\/api\/sessions\/([a-zA-Z0-9_-]+)(?:\/(.*))?$/;
-  assert(http.includes(String(sessionPattern)), 'http.ts no longer dispatches session actions with the pattern this test knows; update codeRoutes');
-  const actions = [...new Set([...http.matchAll(/action === '([^']+)'/g)].map(match => match[1]))];
-  assert(actions.length > 20, `expected the session actions in http.ts, found ${actions.length}`);
-  for (const action of actions) routes.push({ origin: `src/http.ts session action '${action}'`, matches: path => sessionPattern.exec(path)?.[2] === action, templates: [`/api/sessions/${param}/${action}`] });
-  assert(http.includes("action.startsWith('permissions/')"), 'http.ts no longer answers session permissions under permissions/; update codeRoutes');
-  routes.push({ origin: "src/http.ts session action 'permissions/'", matches: path => /^permissions\/./.test(sessionPattern.exec(path)?.[2] ?? ''), templates: [`/api/sessions/${param}/permissions/${param}`] });
-  const relay = source('src/runtime/relay.ts');
-  assert(relay.includes("basePath = '/api/relay/'") && relay.includes('`${this.basePath}pool/claim`'), 'the workspace relay moved; update codeRoutes');
-  routes.push({ origin: 'src/runtime/relay.ts pool/claim', matches: path => path === '/api/relay/pool/claim', templates: ['/api/relay/pool/claim'] });
-  const [relayPattern] = regexLiterals(relay.slice(relay.indexOf('this.basePath.length).match(')), '/^');
-  const relayCompiled = new RegExp(relayPattern);
-  routes.push({ origin: `src/runtime/relay.ts /${relayPattern}/`, matches: path => path.startsWith('/api/relay/') && relayCompiled.test(path.slice('/api/relay/'.length)), templates: expand(relayPattern).map(path => `/api/relay/${path}`) });
   const outbound = source('src/outbound/service.ts');
   const [webhookPattern] = regexLiterals(outbound, '/^\\/api\\/admin\\/webhooks');
   assert(webhookPattern && http.includes("path.startsWith('/api/admin/webhooks/')"), 'the webhook routes moved; update codeRoutes');
@@ -202,14 +189,11 @@ test('every field in the OpenAPI description has a schema', () => {
   assert.deepEqual(written, []);
 });
 
-test('every operation the rate limiter counts lists 429, and no other does apart from the live-update stream cap', () => {
-  const connectionCapped = new Set(['GET /api/sessions/{sessionId}/events']);
+test('every operation the rate limiter counts lists 429, and no other does', () => {
   const problems: string[] = [];
   for (const { path, method, operation } of operations()) {
-    if (path.startsWith('/api/relay/')) continue;
     const verb = method.toUpperCase();
     const limited = samples(path).some(sample => personLimits(verb, sample).length > 0 || isSignIn(verb, sample) || sample.startsWith('/api/notifications/channels/'));
-    if (connectionCapped.has(`${verb} ${path}`)) continue;
     if (limited !== Boolean(operation.responses?.['429'])) problems.push(`${verb} ${path}: ${limited ? 'is rate-limited but does not list 429' : 'lists 429 but no rate limit counts it'}`);
   }
   assert.deepEqual(problems, []);
@@ -253,12 +237,10 @@ test('each operation names its role, its credentials and the mutation header the
     ids.add(operation.operationId ?? '');
     const security = operation.security ?? spec.security;
     const isPublic = security.length === 0 || security.every(entry => Object.keys(entry).every(scheme => scheme === 'unfoldRequest'));
-    const internal = path.startsWith('/api/relay/');
-    if (!isPublic && !internal && !['viewer', 'operator', 'admin'].includes(operation['x-unfold-role'] ?? '')) problems.push(`${name}: x-unfold-role is missing`);
-    if (internal !== Boolean(operation['x-internal'])) problems.push(`${name}: only the workspace relay is x-internal`);
+    if (!isPublic && !['viewer', 'operator', 'admin'].includes(operation['x-unfold-role'] ?? '')) problems.push(`${name}: x-unfold-role is missing`);
     const mutation = method !== 'get';
     const header = security.length > 0 && security.every(entry => 'unfoldRequest' in entry);
-    if (mutation && !internal && header === exempt.has(path)) problems.push(`${name}: ${header ? 'is exempt from' : 'needs'} X-Unfold-Request`);
+    if (mutation && header === exempt.has(path)) problems.push(`${name}: ${header ? 'is exempt from' : 'needs'} X-Unfold-Request`);
     if (!mutation && security.some(entry => 'unfoldRequest' in entry)) problems.push(`${name}: a read needs no X-Unfold-Request`);
     const delegated = security.some(entry => 'mcpDelegated' in entry);
     const reached = samples(path).every(sample => delegatedRoutes.some(([allowed, pattern]) => allowed === method.toUpperCase() && pattern.test(sample)));
@@ -281,13 +263,12 @@ test('the server answers exactly the methods the OpenAPI description declares, d
     config.rateLimits = rateLimitSettings(Object.fromEntries(Object.keys(defaultRateLimits).map(name => [name, { perMinute: 100_000, burst: 100_000 }])));
   });
   t.after(() => { delete process.env.UNFOLD_PROBE_SLACK_TOKEN; delete process.env.UNFOLD_PROBE_SLACK_SECRET; return server.close(); });
-  const session = await createSession(server.url);
   const subscribe = async () => {
     const created = await request(server.url, '/api/admin/webhooks', { method: 'POST', body: { url: 'http://127.0.0.1:9/openapi-probe', types: ['dev.unfold.webhook.test'] } });
     assert.equal(created.status, 201, created.text);
     return String(created.body.subscription.id);
   };
-  const unrouted = new Set(['The API has no such address. The API reference at /api/openapi.yaml lists the addresses it has.', 'Ploeg operator view not found.', 'A session takes no such action. The API reference at /api/openapi.yaml lists the actions it takes.', 'Unknown OFREP path.', 'Relay route not found.', 'Unknown notifications route.']);
+  const unrouted = new Set(['The API has no such address. The API reference at /api/openapi.yaml lists the addresses it has.', 'Ploeg operator view not found.', 'Unknown OFREP path.', 'Unknown notifications route.']);
   async function probe(path: string, method: string, declared: boolean, header = true): Promise<{ status: number; code?: string; routed: boolean }> {
     const body = method === 'GET' ? undefined : declared ? 'probe' : '{}';
     const controller = new AbortController();
@@ -300,7 +281,7 @@ test('the server answers exactly the methods the OpenAPI description declares, d
       let parsed: unknown = answer;
       try { parsed = JSON.parse(answer); error = (parsed as { error?: typeof error }).error ?? {}; } catch { error = {}; }
       if (declared) undocumented.push(...responseProblems(method, path, response.status, response.headers.get('content-type'), parsed).map(problem => `${problem} (probe ${path}${header ? '' : ' without X-Unfold-Request'})`));
-      return { status: response.status, code: error.code, routed: response.status !== 405 && !(response.status === 404 && unrouted.has(error.message ?? '')) };
+      return { status: response.status, code: error.code, routed: response.status !== 405 && error.code !== 'sessions_removed' && !(response.status === 404 && unrouted.has(error.message ?? '')) };
     } catch (failure) {
       if (controller.signal.aborted) return { status: 0, routed: true };
       throw failure;
@@ -312,9 +293,9 @@ test('the server answers exactly the methods the OpenAPI description declares, d
   for (const [path, item] of Object.entries(spec.paths)) {
     const declaredMethods = methods.filter(method => item[method]);
     const anyOperation = item[declaredMethods[0]]!;
-    if (anyOperation['x-unfold-requires']?.includes('connected-ploeg') || path.startsWith('/api/relay/{')) continue;
+    if (anyOperation['x-unfold-requires']?.includes('connected-ploeg')) continue;
     const subscription: Record<string, string> = path.includes('{subscriptionId}') ? { subscriptionId: await subscribe() } : {};
-    for (const sample of samples(path, { sessionId: session.id, sourceId: 'probe-tasks', ...subscription })) {
+    for (const sample of samples(path, { sourceId: 'probe-tasks', ...subscription })) {
       for (const method of methods) {
         const declared = declaredMethods.includes(method);
         const answer = await probe(sample, method.toUpperCase(), declared);

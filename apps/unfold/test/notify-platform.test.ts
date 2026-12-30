@@ -22,7 +22,7 @@ const team = (name: string, state: TicketStartState, extra: Partial<TeamStarts> 
 const tool = (kind: string, state: ToolState, extra: Partial<ConnectedTool> = {}): ConnectedTool => ({ kind, role: kind === 'clickup' ? 'tasks' : 'code', name: kind === 'clickup' ? 'ClickUp' : 'GitLab', state, href: `#settings/${kind}`, reaches: [], lost: [], stopped: [], configured: false, ...extra });
 type Platform = { ploeg?: StatusCheck['state']; gateway?: StatusCheck['state']; teams?: TeamStarts[] | null; tools?: ConnectedTool[] | null; audit?: AuditChange[] | null; backup?: BackupNews };
 const reading = ({ ploeg = 'ok', gateway = 'ok', teams = [team('bronze', 'ok')], tools = [tool('gitlab', 'works')], audit = [], backup }: Platform = {}, configured = true): PlatformReading =>
-  readPlatform({ checks: [check('ploeg', ploeg), check('gateway', gateway), check('workspaces', 'idle')], ...(teams && ploeg === 'ok' ? { tickets: { state: 'ok', teams } } : {}) }, tools, { gateway: configured, audit, backup, now: Date.parse(at) });
+  readPlatform({ checks: [check('ploeg', ploeg), check('gateway', gateway)], ...(teams && ploeg === 'ok' ? { tickets: { state: 'ok', teams } } : {}) }, tools, { gateway: configured, audit, backup, now: Date.parse(at) });
 
 type Notice = { title: string; message: string; click?: string; priority: number };
 function fixture(options: { platforms?: Record<string, Platform>; demo?: boolean } = {}) {

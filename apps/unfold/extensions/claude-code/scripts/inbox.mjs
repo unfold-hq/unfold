@@ -96,17 +96,6 @@ export function rememberProcess(sessionId, from = process.ppid) {
   } catch (error) { if (process.env.UNFOLD_HOOK_DEBUG) process.stderr.write(`unfold: process: ${error.message}\n`); }
 }
 
-/** The session the Claude Code process `pid`, or the process above it, last reported from a hook; empty when none did. */
-export function sessionOfProcess(pid) {
-  for (const candidate of ancestors(pid, 2)) {
-    try {
-      const { sessionId } = JSON.parse(readFileSync(join(dataDir(), 'processes', `${candidate}.json`), 'utf8'));
-      if (typeof sessionId === 'string' && /^[A-Za-z0-9_-]{8,128}$/.test(sessionId)) return sessionId;
-    } catch { continue; }
-  }
-  return '';
-}
-
 /** Whether the hooks last saw the session stop with nothing more to do. */
 export function sessionIdle(sessionId) {
   try { return JSON.parse(readFileSync(join(dataDir(), 'sessions', `${sessionId}.json`), 'utf8')).inbox?.idle === true; } catch { return false; }

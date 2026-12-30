@@ -7,7 +7,6 @@ import { costStatusWords, costStatusWord } from '../../core/states.js';
 /** The one field on the page where a person says something, whoever reads it. */
 export const talkField = 'work-talk-text';
 const shownAsks = 3;
-const longestSteer = 16_000;
 const longestQuestion = 2000;
 
 function costOf({ source, status, costStatus, costUsd }) {
@@ -57,7 +56,6 @@ function allowanceOf({ allowance }) {
 const send = label => button({ id: 'work-talk-send', label, icon: 'send', variant: 'secondary', type: 'submit' });
 
 function tell(view) {
-  if (view.canSteer) return { form: 'work-steer', data: { id: view.id, session: view.session.id }, maxlength: longestSteer, note: 'The agent at work reads this during its task if its harness can, else the next one does.', actions: send('Send') };
   return { form: 'work-note', data: { id: view.id }, maxlength: noteLimit, note: 'The next agent starts with this, and the one at work can read it before it finishes. A note costs nothing by itself.', actions: send('Leave note') };
 }
 
@@ -77,7 +75,7 @@ const ask = (view, words) => ({ form: 'work-ask', data: { id: view.id }, name: '
  * @returns {string}
  */
 export function talkPart(view, { asks, asksEnabled = true, mode, draft = '', viewer = null, addingFile = false }) {
-  const canTell = view.canSteer || view.canNote;
+  const canTell = view.canNote;
   const allowance = allowanceOf(asks ?? {});
   const chosen = canTell && (mode !== 'ask' || !asksEnabled) ? 'tell' : 'ask';
   const said = chosen === 'tell' ? tell(view) : ask(view, asks?.demo ? 'The agents do not see this. In the demo the answers come from fixed rules.' : allowance.note);

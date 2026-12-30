@@ -13,17 +13,17 @@ Unfold reads a JSON configuration file named by `--config` or `UNFOLD_CONFIG`, a
 
 ```text
 config/live.local.json: 2 problems:
-  /kubernetes/cpu: must match ^[0-9]+(\.[0-9]+)?(m|[KMGT]i?)?$ (CPU limit of a workspace pod, such as 2.)
+  /port: must be a whole number
   /auths: unknown key (did you mean auth?)
 ```
 
-An unknown or misspelt key is an error, not ignored. After the schema, Unfold applies the rules that span several settings, such as live mode needing `ploeg` and `execution`, and stops at the first that fails. A deprecated key still works; Unfold logs `config.deprecated` at startup with what to set instead, and [compatibility](../../../../docs/operations/compatibility.md) says how long it stays. Add `"$schema": "https://docs.unfoldhq.dev/unfold/contracts/config.v1.schema.json"` to a configuration file to have an editor check it while you type.
+An unknown or misspelt key is an error, not ignored. After the schema, Unfold applies the rules that span several settings, such as live mode needing `ploeg.url` and `ploeg.tokenEnv`, and stops at the first that fails. A deprecated key does not stop Unfold; it logs `config.deprecated` at startup with what to set instead, and [compatibility](../../../../docs/operations/compatibility.md) says how long it stays. Add `"$schema": "https://docs.unfoldhq.dev/unfold/contracts/config.v1.schema.json"` to a configuration file to have an editor check it while you type.
 
 A key ending in `Env` names an environment variable that holds a secret, so no secret sits in the file. Those variables are the deployment's choice and are not listed under [Environment variables](#environment-variables).
 
 ## In the Helm chart
 
-The chart renders `config:` from its values into the file, and its [values.schema.json](../../ops/helm/unfold/values.schema.json) holds the same keys, types and limits, so `helm lint` and `helm template` stop on a misspelt key or a wrong value; the same goes for every other value of the chart. A missing required key is reported by Unfold at startup. It writes `mode`, `dataDir`, `publicDir`, `runtime`, `kubernetes` and `auth.localLogin` itself and refuses them under `config:`. It also sets `baseUrl` when the chart value `baseUrl` is set, and `delivery` and `decider` from their own chart values when those are enabled.
+The chart renders `config:` from its values into the file, and its [values.schema.json](../../ops/helm/unfold/values.schema.json) holds the same keys, types and limits, so `helm lint` and `helm template` stop on a misspelt key or a wrong value; the same goes for every other value of the chart. A missing required key is reported by Unfold at startup. It writes `mode`, `dataDir`, `publicDir` and `auth.localLogin` itself and refuses them under `config:`. It also sets `baseUrl` when the chart value `baseUrl` is set, and `delivery` and `decider` from their own chart values when those are enabled.
 
 ## Environment variables
 
@@ -31,7 +31,7 @@ The chart renders `config:` from its values into the file, and its [values.schem
 | --- | --- | --- | --- | --- |
 | `UNFOLD_CONFIG` | path |  |  | Configuration file to read; --config wins over it. Without either, Unfold starts from defaults. |
 | `UNFOLD_MODE` | live \| demo | `live` | `mode` | Mode; --demo wins over it. |
-| `UNFOLD_DATA_DIR` | path | `.unfold` | `dataDir` | Directory for the database, workspaces and candidates. |
+| `UNFOLD_DATA_DIR` | path | `.unfold` | `dataDir` | Directory for the database. |
 | `UNFOLD_HOST` | string | `127.0.0.1` | `host` | Address the HTTP server binds. |
 | `UNFOLD_PORT` | integer | `4080` | `port` | Port the HTTP server listens on. |
 | `UNFOLD_BROWSER_DIR` | path |  |  | Directory of the built browser application, which the release image sets to /app/dist. Unset, Unfold serves the source files of publicDir one by one, as a checkout does. |
@@ -94,17 +94,9 @@ The chart renders `config:` from its values into the file, and its [values.schem
 | `UNFOLD_MCP_SUBJECT_NAMESPACE` | string |  |  | Namespace whose subjects match single sign-on's when the MCP issuer is on another origin. |
 | `LITELLM_BASE_URL` | URL |  | `litellm.baseUrl` | Gateway inference URL including /v1. |
 | `LITELLM_ADMIN_URL` | URL |  | `litellm.adminUrl` | Gateway root the Status page checks. |
-| `LITELLM_MASTER_KEY` | secret |  |  | Not used under Ploeg, which holds the gateway management credential; leave it unset. Demo mode refuses to start with it. |
-| `OPENCODE_URL` | URL |  | `runtime.endpoint` | External OpenCode server; selects the external backend, which live mode refuses. |
-| `OPENCODE_SERVER_USERNAME` | string |  | `runtime.username` | User name for the external OpenCode server. |
-| `OPENCODE_SERVER_PASSWORD` | secret |  | `runtime.password` | Password for the external OpenCode server. |
-| `KUBERNETES_SERVICE_HOST` | string | `kubernetes.default.svc` |  | In-cluster API host the Kubernetes backend and verifier use when kubernetes.apiUrl is unset; Kubernetes sets it. |
-| `KUBERNETES_SERVICE_PORT` | integer | `443` |  | In-cluster API port the delivery verifier uses; Kubernetes sets it. |
-| `KUBERNETES_SERVICE_PORT_HTTPS` | integer | `443` |  | In-cluster API port the Kubernetes backend uses; Kubernetes sets it. |
-| `PATH` | path list |  |  | Passed to git and local agent processes Unfold starts. |
-| `TMPDIR` | path | `/tmp` |  | Temporary directory passed to the demo runtime's processes. |
-
-Variables Unfold sets in an agent workspace for the programs it runs there. Unfold writes them into the workspace environment and never reads them from its own. They are `BASE_BRANCH`, `CANDIDATE_BASE`, `CANDIDATE_EXPORT_DIR`, `CANDIDATE_REPOSITORY`, `CANDIDATE_SESSION`, `GIT_CONFIG_COUNT`, `GIT_PASSWORD`, `GIT_USERNAME`, `HOME`, `LITELLM_API_KEY`, `REPOSITORY_URL`, `WORK_BRANCH`, `XDG_CACHE_HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`.
+| `LITELLM_MASTER_KEY` | secret |  |  | Not used: Ploeg holds the gateway management credential. Leave it unset. Unfold refuses it as the key of one of its own models, and demo mode refuses to start with it. |
+| `KUBERNETES_SERVICE_HOST` | string | `kubernetes.default.svc` |  | In-cluster API host Unfold asks whether a cost export reader is who it says; Kubernetes sets it. |
+| `KUBERNETES_SERVICE_PORT_HTTPS` | integer | `443` |  | Its port; Kubernetes sets it. |
 
 ## Configuration file
 
@@ -117,18 +109,27 @@ The JSON file Unfold reads from --config or UNFOLD_CONFIG. Keys are written as d
 | `mode` | one of `live`, `demo` | `live` | live runs agent work under Ploeg; demo is the credential-free demonstration. UNFOLD_MODE and --demo override it. |
 | `host` | string | `127.0.0.1` | Address the HTTP server binds. UNFOLD_HOST overrides it. |
 | `port` | integer, 0–65535 | `4080` | Port the HTTP server listens on. UNFOLD_PORT overrides it. |
-| `dataDir` | string | `.unfold` | Directory for the database, workspaces and candidates, created with mode 0700. UNFOLD_DATA_DIR overrides it. |
+| `dataDir` | string | `.unfold` | Directory for the database, created with mode 0700. UNFOLD_DATA_DIR overrides it. |
 | `publicDir` | string | `public` | Directory of the browser application, relative to the working directory; the default is the application's own public folder. |
 | `baseUrl` | string |  | Public URL people reach Unfold at; an https URL turns on secure cookies and HSTS. UNFOLD_BASE_URL overrides it. |
-| `maxConcurrentSessions` | integer, 1–16 | `2` | How many sessions run at the same time. |
-| `maxBudgetUsd` | number, 0.01–10000 | `25` | Largest budget in US dollars one session may request. |
+| `maxConcurrentSessions` | integer |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. Ploeg limits how many Runs work at once. |
+| `maxBudgetUsd` | number, 0.01–10000 | `25` | Largest budget in US dollars Unfold may ask of Ploeg for one preparation or task. |
+| `teams` | list of values |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. Set up Teams in Ploeg. |
+| `crews` | list of values |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. Set up Teams in Ploeg. |
+| `models` | list of values |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. ploeg.models names the models Ploeg's Teams use. |
+| `runtime` | object |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. Ploeg's Teams name the harness. |
+| `docker` | object |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. Ploeg makes the workspaces. |
+| `kubernetes` | object |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. Ploeg makes the workspaces. |
+| `execution` | object |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. Live mode needs ploeg.url and ploeg.tokenEnv instead. |
+| `gatewayPolicy` | object |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. The gateway enforces which providers and regions are allowed. |
 | `cardThemes` | refused |  | Removed in 0.5. Unfold has no card themes any more. |
+| `delivery` | object |  | Deprecated. Has no effect since 0.5: Unfold runs no agents of its own. Ploeg checks a change and opens the pull request. |
 | `trustedProxies` | list of string (at most 100 entries) |  | Addresses and CIDR ranges of the reverse proxies whose X-Forwarded-For names the client. Absent trusts none. |
 | `intake` | refused |  | Removed in 0.5. Unfold takes no Requests from feedback tools, forms or email. |
 
 ### `repositories`
 
-The repositories sessions may work on. Demo mode replaces them with the bundled example. Default: `[]`.
+The repositories people start work on. Demo mode replaces them with the bundled example. Default: `[]`.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -137,150 +138,25 @@ The repositories sessions may work on. Demo mode replaces them with the bundled 
 | `repositories[].description` | string |  | One line people see under the name. |
 | `repositories[].url` | string |  | Clone URL; in live mode an HTTP(S) URL without credentials. |
 | `repositories[].baseBranch` | string |  | Branch work starts from and pull requests target. |
-| `repositories[].verify` | list of string |  | Verification command as argv, run in the workspace, such as ["npm", "test"]. |
+| `repositories[].verify` | list of values |  | Deprecated. Has no effect since 0.5: Ploeg runs the checks its Team or the repository names. |
 | `repositories[].trackerUrl` | string |  | Link to the repository's issue tracker. |
-| `repositories[].executionOwner` | one of `interactive`, `ploeg` |  | Who runs work on this repository: people from the workbench (interactive) or Ploeg. |
+| `repositories[].executionOwner` | string |  | Deprecated. Has no effect since 0.5: all agent work runs in Ploeg. |
 | `repositories[].sessionLinks` | boolean | `false` | Whether the commits and pull requests of linked sessions on this repository carry the address of their session page. When off, no session is asked to write this installation's address into the repository. For a repository added on screen, **Link commits to Unfold** on the page of its project says the same. |
-| `repositories[].access` | object |  | Basic credentials the workspace clones with. Prefer kubernetes.gitSecretName, which keeps the password out of this file. |
-| `repositories[].access.username` | string |  | Git user name. |
-| `repositories[].access.password` | string |  | Git password or token. |
-| `repositories[].mcp` | object |  | Read-only gateway MCP tools for sessions on this repository: session keys are minted into this LiteLLM team with exactly these access groups. |
-| `repositories[].mcp.litellmTeamId` | string |  | LiteLLM team the session key is minted into. |
-| `repositories[].mcp.accessGroups` | list of string (1–16 entries) |  | MCP access groups the key may use. |
+| `repositories[].access` | object |  | Deprecated. Has no effect since 0.5: Unfold clones no repository. Remove the password from this file. |
+| `repositories[].mcp` | object |  | Deprecated. Has no effect since 0.5: Ploeg gives a Run its tools. |
 | `repositories[].tenant` | string |  | Tenant that owns the repository (system ADR-0017); the default Tenant when absent. |
 | `repositories[].client` | string |  | Client inside the Tenant that owns the repository. |
 
-### `teams`
-
-The Teams sessions run with, each a list of Roles run in order. Absent means the delivery and investigation Teams; demo mode uses delivery only.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `teams[].id` | string |  | Unique lowercase slug that names the Team. |
-| `teams[].name` | string |  | Name people see. |
-| `teams[].description` | string |  | One line people see under the name. |
-| `teams[].roles` | list of object (1–8 entries) |  | Roles run in order. |
-| `teams[].roles[].id` | string |  | Role id, unique in the Team. |
-| `teams[].roles[].name` | string |  | Name people see. |
-| `teams[].roles[].mode` | one of `read`, `write` |  | write may change the repository; read may not. |
-| `teams[].roles[].instruction` | string |  | What the Role is told to do. |
-| `teams[].roles[].model` | string |  | Model id from models; the session's or the first when absent. |
-| `teams[].roles[].maxToolCalls` | integer, 1–2000 |  | Tool calls this Role may make in a Run; runtime.maxToolCalls when absent. |
-
-### `crews`
-
-Deprecated. Retired name of teams (system ADR-0036), still read. Set teams instead; both with different lists stops Unfold.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `crews[].id` | string |  | Unique lowercase slug that names the Team. |
-| `crews[].name` | string |  | Name people see. |
-| `crews[].description` | string |  | One line people see under the name. |
-| `crews[].roles` | list of object (1–8 entries) |  | Roles run in order. |
-| `crews[].roles[].id` | string |  | Role id, unique in the Team. |
-| `crews[].roles[].name` | string |  | Name people see. |
-| `crews[].roles[].mode` | one of `read`, `write` |  | write may change the repository; read may not. |
-| `crews[].roles[].instruction` | string |  | What the Role is told to do. |
-| `crews[].roles[].model` | string |  | Model id from models; the session's or the first when absent. |
-| `crews[].roles[].maxToolCalls` | integer, 1–2000 |  | Tool calls this Role may make in a Run; runtime.maxToolCalls when absent. |
-
-### `models`
-
-The models a session or Role may pick; the first is the default. Default: `[{"id":"coding","name":"Coding","providerId":"litellm","modelId":"coding"}]`.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `models[].id` | string |  | Id a Role's model or a session refers to. |
-| `models[].name` | string |  | Name people see. |
-| `models[].providerId` | string |  | Provider id in the agent's OpenCode configuration. |
-| `models[].modelId` | string |  | Model alias the gateway serves. |
-
-### `runtime`
-
-How agent Runs execute and where their workspaces live.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `runtime.kind` | one of `demo`, `opencode`, `command` | `opencode` | Agent runtime: OpenCode, a command bridge, or the demo runtime (demo mode only). |
-| `runtime.backend` | one of `local`, `external`, `docker`, `kubernetes` | `local` | Default workspace backend; with backends, the first listed unless this names another. external is refused in live mode. |
-| `runtime.backends` | list of one of `docker`, `kubernetes`, `local` (at least 1 entries) |  | Workspace backends a session may choose from. |
-| `runtime.binary` | string | `opencode` | OpenCode executable the local backend starts. |
-| `runtime.endpoint` | string |  | External OpenCode server URL (backend external, demo only). OPENCODE_URL overrides it. |
-| `runtime.username` | string |  | User name for the external OpenCode server. OPENCODE_SERVER_USERNAME overrides it. |
-| `runtime.password` | string |  | Password for the external OpenCode server; prefer OPENCODE_SERVER_PASSWORD, which overrides it. |
-| `runtime.command` | list of string (at least 1 entries) |  | Command bridge argv for runtime kind command. |
-| `runtime.timeoutMs` | integer, at least 1 | `1200000` | Longest one Run may take, in milliseconds. |
-| `runtime.agentEnvironment` | list of string (at most 64 entries) | `[]` | Names of environment variables copied from the server into local and Docker workspaces; names carrying workbench, gateway, cluster or vault authority are refused. |
-| `runtime.maxToolCalls` | integer, 1–2000 | `80` | Tool calls one Role may make in a Run, unless the Role sets its own. |
-| `runtime.reconnectGraceMs` | integer, 1000–900000 | `300000` | How long a restarted workbench waits for a workspace worker to reconnect, in milliseconds. |
-| `runtime.briefCheck` | boolean | `true` | Whether a configured model checks that a hand-written objective is actionable before the session starts. |
-
-### `docker`
-
-The Docker workspace backend. Read when runtime.backends lists docker.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `docker.image` | string |  | Agent image, such as unfold-agent:1.18.30. Required for the docker backend. |
-| `docker.socketPath` | string |  | Docker Engine socket; the engine's default when absent. |
-| `docker.network` | string |  | Docker network the container joins. |
-| `docker.user` | string |  | Numeric uid or uid:gid the container runs as. |
-| `docker.cpus` | number, 0.25–64 | `2` | CPUs per workspace container. |
-| `docker.memoryMb` | integer, 256–262144 | `4096` | Memory per workspace container, in MiB. |
-| `docker.pidsLimit` | integer, 32–65536 | `512` | Process limit per workspace container. |
-| `docker.gatewayUrl` | string |  | Gateway URL as the container reaches it, when it differs from litellm.baseUrl. |
-| `docker.transport` | one of `publish`, `pull` | `publish` | publish exposes the agent server on a host port; pull has the worker connect back to relayUrl. |
-| `docker.relayUrl` | string |  | Workbench URL the container's worker connects back to (transport pull). |
-| `docker.provisionTimeoutMs` | integer, 5000–3600000 | `180000` | How long a container may take to become ready, in milliseconds. |
-
-### `kubernetes`
-
-The Kubernetes workspace backend. Required when runtime.backends lists kubernetes; the Helm chart writes it from its workspace values.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `kubernetes.namespace` | string |  | Namespace workspace pods run in. |
-| `kubernetes.image` | string |  | Agent image of workspace pods. |
-| `kubernetes.pullPolicy` | one of `Always`, `IfNotPresent`, `Never` | `IfNotPresent` | Image pull policy of workspace pods. |
-| `kubernetes.imagePullSecrets` | list of string |  | Secrets workspace pods pull the image with. |
-| `kubernetes.storageClass` | string |  | StorageClass of workspace volumes; the cluster default when absent. |
-| `kubernetes.storageSize` | string |  | Size of each workspace volume, such as 10Gi. |
-| `kubernetes.cpu` | string |  | CPU limit of a workspace pod, such as 2. |
-| `kubernetes.memory` | string |  | Memory limit of a workspace pod, such as 4Gi. |
-| `kubernetes.cpuRequest` | string |  | CPU request of a workspace pod; the limit when absent. |
-| `kubernetes.memoryRequest` | string |  | Memory request of a workspace pod; the limit when absent. |
-| `kubernetes.apiUrl` | string |  | Kubernetes API URL; the in-cluster service when absent. |
-| `kubernetes.tokenFile` | string | `/var/run/secrets/kubernetes.io/serviceaccount/token` | Service account token file. |
-| `kubernetes.caFile` | string | `/var/run/secrets/kubernetes.io/serviceaccount/ca.crt` | Cluster CA certificate file. |
-| `kubernetes.ingressFrom` | list of object |  | NetworkPolicy ingress peers allowed to reach workspace pods; the workbench pods when absent. |
-| `kubernetes.egress` | list of object | `[]` | NetworkPolicy egress rules of workspace pods, such as the gateway and the forge. |
-| `kubernetes.gitSecretName` | string |  | Secret with username and password keys the workspace clones with. |
-| `kubernetes.gitRewrites` | list of object (at most 16 entries) |  | Git URL prefixes fetched from another address, such as a forge's in-cluster Service in place of its public URL. |
-| `kubernetes.gitRewrites[].url` | string |  | Where git goes, ending in /. |
-| `kubernetes.gitRewrites[].insteadOf` | string |  | What repository URLs say, ending in /. |
-| `kubernetes.agentSecrets` | list of string |  | Secrets whose keys become environment variables of workspace pods. |
-| `kubernetes.provisionTimeoutMs` | integer, at least 1 | `180000` | How long a workspace may take to become ready, in milliseconds. |
-| `kubernetes.transport` | one of `publish`, `pull` | `publish` | publish reaches the agent server through the pod; pull has the worker connect back to relayUrl. |
-| `kubernetes.relayUrl` | string |  | Workbench URL workspace pods connect back to; required for transport pull. |
-| `kubernetes.provisioner` | one of `pod`, `sandbox` | `pod` | pod creates a Pod per workspace; sandbox claims an agent-sandbox Sandbox (needs transport pull). |
-| `kubernetes.userNamespaces` | boolean |  | Runs workspace pods in a user namespace (hostUsers false); not with a runtimeClassName or the sandbox provisioner. |
-| `kubernetes.runtimeClassName` | string |  | RuntimeClass of workspace pods, such as kata, for the pod provisioner. |
-| `kubernetes.sandbox` | object |  | The sandbox provisioner's settings. |
-| `kubernetes.sandbox.runtimeClassName` | string | `kata` | RuntimeClass of sandboxes. |
-| `kubernetes.sandbox.warmPool` | string |  | Warm pool sandboxes are claimed from. |
-| `kubernetes.workspaceRetentionDays` | integer, 0–365 | `7` | Days a finished workspace's volume is kept before it is deleted. |
-| `kubernetes.volumeDeleteAnnotations` | map of annotation to string | `{}` | Annotations set on a workspace volume before it is deleted, such as a backup tool's opt-out. |
-
 ### `litellm`
 
-The model gateway agents call.
+The model gateway Unfold's own models use and the Status page checks.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `litellm.baseUrl` | string |  | Inference URL including /v1. LITELLM_BASE_URL overrides it. |
 | `litellm.adminUrl` | string |  | Gateway root the Status page checks; baseUrl without /v1 when absent. LITELLM_ADMIN_URL overrides it. |
-| `litellm.ttl` | string | `4h` | Lifetime of a session key minted without Ploeg. |
-| `litellm.settlementDelayMs` | integer, 0–3600000 | `60000` | How long after a Run ends Unfold waits before it reads the gateway's final spend, in milliseconds. |
+| `litellm.ttl` | string |  | Deprecated. Has no effect since 0.5: Ploeg mints the keys of its Runs. |
+| `litellm.settlementDelayMs` | integer |  | Deprecated. Has no effect since 0.5: Ploeg settles what its Runs spent. |
 | `litellm.masterKey` | refused |  | Never set here: the gateway master key belongs in LITELLM_MASTER_KEY. |
 
 ### `taskSources`
@@ -301,7 +177,7 @@ Tracker projects Unfold imports tasks from. Demo mode adds a fixture source when
 | `taskSources[].githubApp.installationId` | integer, at least 1, or string |  | The installation that holds the repository; looked up from the repository when absent. |
 | `taskSources[].githubApp.privateKeyEnv` | string |  | Environment variable holding the App's PEM private key. |
 | `taskSources[].githubApp.privateKeyFile` | string |  | Absolute path of a mounted file holding the App's PEM private key, read again at every mint. |
-| `taskSources[].executionOwner` | one of `interactive`, `ploeg` |  | Who runs the source's tasks: people from the workbench, or Ploeg. |
+| `taskSources[].executionOwner` | one of `interactive`, `ploeg` |  | Whether Ploeg runs the source's tasks. An interactive source is only read. |
 | `taskSources[].ploeg` | object |  | The Ploeg target tasks of this source are handed off to (Vikunja and ClickUp, executionOwner ploeg). |
 | `taskSources[].ploeg.target` | object |  | Forge repository the work lands in; it must match the registered repository. |
 | `taskSources[].ploeg.target.forge` | string |  | Forge name Ploeg knows. |
@@ -343,7 +219,7 @@ How people sign in.
 
 ### `ploeg`
 
-The Ploeg API Unfold reads from and acts through. Live mode requires it.
+The Ploeg API Unfold reads from and starts work in. Live mode requires its url and tokenEnv.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -368,15 +244,6 @@ The Ploeg API Unfold reads from and acts through. Live mode requires it.
 | `ploeg.personTokens.clientSecretEnv` | string |  | Environment variable holding the exchange client secret. |
 | `ploeg.personTokens.audience` | string |  | Audience of the exchanged token. |
 
-### `execution`
-
-Shared execution under Ploeg. Live mode requires it.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `execution.team` | string |  | Ploeg Team sessions run under; within ploeg.teams when that is set. |
-| `execution.heartbeatMs` | integer, 1000–20000 | `15000` | How often Unfold renews its execution lease with Ploeg, in milliseconds. |
-
 ### `links`
 
 Accounts people link to act on other forges and trackers as themselves.
@@ -386,21 +253,12 @@ Accounts people link to act on other forges and trackers as themselves.
 | `links.gitlab` | object |  | Linking a GitLab account through OAuth. |
 | `links.gitlab.baseUrl` | string | `https://gitlab.com` | Your GitLab. Connect GitLab sends people there, and people link their account of it. |
 | `links.gitlab.clientId` | string |  | Id of the application people approve in your GitLab. On gitlab.com connecting needs none. UNFOLD_GITLAB_CLIENT_ID overrides it. |
-| `links.gitlab.scopes` | list of string (1–10 entries) | `["read_api","read_repository","write_repository"]` | OAuth scopes requested. |
+| `links.gitlab.scopes` | list of string (1–10 entries) | `["read_api"]` | OAuth scopes requested. Unfold only reads: who maintains a repository, and what a merge request changes. |
 | `links.clickup` | object |  | Linking a ClickUp account through OAuth. |
 | `links.clickup.clientId` | string |  | OAuth application id. UNFOLD_CLICKUP_CLIENT_ID overrides it. |
 | `links.clickup.clientSecretEnv` | string |  | Environment variable holding the OAuth client secret. |
 | `links.clickup.apiUrl` | string | `https://api.clickup.com` | ClickUp API URL. |
 | `links.clickup.appUrl` | string | `https://app.clickup.com` | ClickUp application URL people authorize at. |
-
-### `gatewayPolicy`
-
-Providers and regions the retired standalone path allowed; refused together with execution in live mode, where the gateway enforces residency.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `gatewayPolicy.providers` | list of string (1–50 entries) |  | Allowed provider names. |
-| `gatewayPolicy.regions` | list of string (1–50 entries) |  | Allowed region names. |
 
 ### `observability`
 
@@ -620,54 +478,6 @@ Feature flag rules (ADR 0091): which flags are on, for everyone or per Team, her
 | `flags.strategy` | refused |  | Removed in 0.5. Unfold no longer asks another flag service. |
 | `flags.console` | refused |  | Removed in 0.5. Administrators turn a flag on or off for everyone or for some Teams. |
 
-### `delivery`
-
-Candidate verification and publishing under pinned policies. Needs execution; refused in demo mode.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `delivery.verifierTokenEnv` | string |  | Environment variable holding the verifier credential. |
-| `delivery.socketPath` | string |  | Docker socket of the docker verifier. |
-| `delivery.policies` | list of object (1–100 entries) |  | One pinned verification policy per repository. |
-| `delivery.policies[].repositoryId` | string |  | Registered repository the policy verifies. |
-| `delivery.policies[].approvedBaseSha` | string |  | Commit candidates must build on. |
-| `delivery.policies[].approvedBaseBundle` | string |  | Absolute path of the git bundle of the approved base, outside dataDir. |
-| `delivery.policies[].image` | string |  | Digest-pinned image the checks run in. |
-| `delivery.policies[].directory` | string |  | Absolute path of the policy's pinned inputs, outside dataDir. |
-| `delivery.policies[].files` | map of path to string |  | SHA-256 of each pinned input file, by relative path. |
-| `delivery.policies[].protectedPaths` | list of string |  | Relative paths a candidate may not change. |
-| `delivery.policies[].checks` | list of object (1–50 entries) |  | Commands that must print stdout and exit with exitCode. |
-| `delivery.policies[].checks[].id` | string |  | Check name, unique in the policy. |
-| `delivery.policies[].checks[].argv` | list of string (1–40 entries) |  | Command as argv; the first entry is an absolute path. |
-| `delivery.policies[].checks[].stdout` | string |  | Exact output expected. |
-| `delivery.policies[].checks[].exitCode` | integer, 0–255 |  | Exit code expected. |
-| `delivery.policies[].timeoutMs` | integer, 100–120000 | `30000` | How long each check may take, in milliseconds. |
-| `delivery.publisher` | object |  | Opens the pull request of an approved candidate. |
-| `delivery.publisher.kind` | one of `forgejo`, `github`, `gitlab` |  | Forge the publisher speaks to. |
-| `delivery.publisher.apiUrl` | string |  | The forge's https API URL, without credentials. |
-| `delivery.publisher.tokenEnv` | string |  | Environment variable holding the publisher token, shared with no agent, Ploeg consumer or verifier. |
-| `delivery.publisher.username` | string | `unfold-publisher` | Forge user the token belongs to. |
-| `delivery.verifier` | object |  | Where checks run: the local Docker engine, or a Kubernetes namespace. |
-| `delivery.verifier.kind` | one of `docker`, `kubernetes` |  | Verifier kind; docker takes no other setting. |
-| `delivery.verifier.namespace` | string |  | Namespace check pods run in. |
-| `delivery.verifier.runtimeClassName` | string | `kata` | RuntimeClass of check pods. |
-| `delivery.verifier.image` | string |  | Digest-pinned helper image providing a static /bin/busybox. |
-| `delivery.verifier.resources` | object | `{"requests":{"cpu":"100m","memory":"128Mi"},"limits":{"cpu":"1","memory":"512Mi"}}` | Resources of check pods. |
-| `delivery.verifier.resources.requests` | object |  | Requested CPU and memory. |
-| `delivery.verifier.resources.requests.cpu` | string |  | CPU quantity. |
-| `delivery.verifier.resources.requests.memory` | string |  | Memory quantity. |
-| `delivery.verifier.resources.limits` | object |  | CPU and memory limits. |
-| `delivery.verifier.resources.limits.cpu` | string |  | CPU quantity. |
-| `delivery.verifier.resources.limits.memory` | string |  | Memory quantity. |
-| `delivery.verifier.timeoutSeconds` | integer, 1–3600 | `300` | How long a check pod may run; it must outlast every check by 30 seconds. |
-| `delivery.verifier.networkProbe` | object |  | An IP address and port check pods must not reach, proving their network is closed. |
-| `delivery.verifier.networkProbe.host` | string |  | IP address. |
-| `delivery.verifier.networkProbe.port` | integer, 1–65535 |  | Port. |
-| `delivery.verifier.nodeSelector` | map of name to string |  | Node selector of check pods. |
-| `delivery.verifier.affinity` | object |  | Affinity of check pods. |
-| `delivery.verifier.tolerations` | list of object |  | Tolerations of check pods. |
-| `delivery.verifier.imagePullSecrets` | list of string |  | Secrets check pods pull images with. |
-
 ### `reports`
 
 Where Report a problem files: false turns it off; { source, project? } uses a task source with a token; { provider, baseUrl, project, tokenEnv or githubApp } is a connection of its own. Absent, the first interactive source that can file issues; off in demo mode.
@@ -807,6 +617,6 @@ Machines that read the FOCUS cost export (GET /api/ploeg/cost-export) with their
 | --- | --- | --- | --- |
 | `costExportReaders[].id` | string |  | Unique name of the reader; the audit names it as reader: followed by this id. |
 | `costExportReaders[].serviceAccount` | string |  | The reader's Kubernetes service account as namespace/name, such as billing/focus-reader; unique across readers. |
-| `costExportReaders[].audience` | string |  | The audience the reader's projected token must carry, such as unfold-cost-export; never unfold-relay, the warm pool's. |
+| `costExportReaders[].audience` | string |  | The audience the reader's projected token must carry, such as unfold-cost-export. |
 | `costExportReaders[].tenant` | string |  | The one Tenant whose cost the reader reads. |
 | `costExportReaders[].teams` | list of string (1–50 entries) |  | The Ploeg Teams whose cost the reader reads; within ploeg.teams when that is set. |

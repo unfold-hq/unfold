@@ -75,35 +75,21 @@ test('with two Runs at once only the followed Run’s card names its move', () =
   for (const card of cards) assert.equal(Boolean(card.move), card.id === view.live.followed.id, card.role);
 });
 
-test('a steering message names the first Run that started after it, or none', () => {
-  const view = workView(workInputOf('running'));
-  const steer = view.entries.find(entry => entry.kind === 'steer');
-  assert.ok((steer.readBy && steer.readBy.at >= steer.at) || steer.flying);
-  const late = workView({ ...workInputOf('running'), messages: [{ at: new Date(view.live.now - 1000).toISOString(), text: 'later', by: 'Ryan' }] });
-  const lateSteer = late.entries.find(entry => entry.kind === 'steer');
-  assert.equal(lateSteer.readBy, null);
-  assert.equal(lateSteer.flying.role, 'Builder', 'a message sent while a Run works goes to that Run');
-});
-
-test('a Work Item started in Unfold takes a steering message, one from a tracker takes a note, and a closed one neither', () => {
-  const unfold = workView(workInputOf('running', { origin: 'unfold' }));
-  const tracker = workView(workInputOf('running', { origin: 'tracker' }));
-  const landed = workView(workInputOf('landed', { origin: 'unfold' }));
+test('running work takes a note for the next agent, wherever it came from, and closed work takes none', () => {
   const talk = (view, options) => talkPart(view, { asks: { items: [] }, ...options });
-  assert.equal(unfold.canSteer, true);
-  assert.match(talk(unfold), /data-form="work-steer"[^>]*data-session="session-/);
-  assert.equal(tracker.canSteer, false);
-  assert.doesNotMatch(talk(tracker), /data-form="work-steer"/);
-  assert.equal(tracker.canNote, true);
-  assert.match(talk(tracker), /data-form="work-note" data-id="[^"]+"[^]*<textarea[^>]*maxlength="4096"[^]*Leave note/, 'the note is what a person sees first');
-  assert.match(words(talk(tracker)), /Tell the agents Ask about it .* The next agent starts with this/);
-  assert.equal(unfold.canNote, false, 'one form per Work Item');
+  const landed = workView(workInputOf('landed', { origin: 'unfold' }));
+  for (const origin of ['unfold', 'tracker']) {
+    const running = workView(workInputOf('running', { origin }));
+    assert.equal(running.canNote, true, origin);
+    assert.match(talk(running), /data-form="work-note" data-id="[^"]+"[^]*<textarea[^>]*maxlength="4096"[^]*Leave note/, 'the note is what a person sees first');
+    assert.match(words(talk(running)), /Tell the agents Ask about it .* The next agent starts with this/);
+    assert.match(talk(running, { mode: 'ask' }), /data-form="work-ask"/, 'a question stays open for any Work Item');
+  }
   const reader = talk(workView({ ...workInputOf('running', { origin: 'tracker' }), canOperate: false }));
   assert.doesNotMatch(reader, /data-form="work-note"|Tell the agents/);
   assert.match(reader, /Your role reads this Work Item/);
   assert.match(talk(workView(workInputOf('review', { origin: 'tracker' }))), /No agent works on this now/);
-  assert.equal(landed.canSteer, false);
-  assert.match(talk(tracker, { mode: 'ask' }), /data-form="work-ask"/, 'a question stays open for any Work Item');
+  assert.equal(landed.canNote, false);
 });
 
 test('an open pull request with queued reviewers sits at the pull request, and attempts that never started a Run are not numbered', () => {

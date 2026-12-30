@@ -30,10 +30,10 @@ test('every old link redirects permanently to its new home, and current links st
     ['#ploeg/lane/queued', 'work?lane=queued'], ['#ploeg/work', 'work'], ['#ploeg/activity', 'activity'], ['#ploeg/runs', 'runs'], ['#ploeg/proposed', 'proposed'],
     ['#ploeg/something-else', 'insights'], ['#ploeg/0', 'insights'],
     ['#account', 'settings/connections'], ['#settings/accounts', 'settings/connections'], ['#settings/claude', 'settings/accounts/claude'], ['#system', 'settings/environment'], ['#settings', 'settings/preferences'],
-    ['#compare/a/b', 'sessions'], ['#compare', 'sessions'],
+    ['#sessions', 'work'], ['#session/abc', 'work'], ['#compare/a/b', 'work'],
   ];
   for (const [from, to] of cases) assert.equal(redirect(from), to, from);
-  for (const current of ['#now', '#work', '#work/105', '#work?lane=queued', '#proposed', '#runs?state=running', '#activity', '#insights?window=7d', '#tasks', '#sessions', '#session/abc', '#settings/accounts/gitlab', '#settings/environment', '#settings/preferences', '#design', '#nowhere']) assert.equal(redirect(current), null, current);
+  for (const current of ['#now', '#work', '#work/105', '#work?lane=queued', '#proposed', '#runs?state=running', '#activity', '#insights?window=7d', '#tasks', '#start', '#settings/accounts/gitlab', '#settings/environment', '#settings/preferences', '#design', '#nowhere']) assert.equal(redirect(current), null, current);
 });
 
 test('every redirect lands on a registered view', () => {

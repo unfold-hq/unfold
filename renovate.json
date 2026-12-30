@@ -151,45 +151,6 @@
     },
     {
       "customType": "regex",
-      "description": "The local agent image is tagged with the OpenCode version it carries. The example configurations and the live guide name that tag, so they move with the opencode group.",
-      "managerFilePatterns": [
-        "/^apps/unfold/config/[^/]+\\.example\\.json$/",
-        "/^apps/unfold/docs/operations/live\\.md$/"
-      ],
-      "matchStrings": [
-        "unfold-agent:(?<currentValue>\\d+\\.\\d+\\.\\d+)"
-      ],
-      "depNameTemplate": "opencode-ai",
-      "datasourceTemplate": "npm",
-      "versioningTemplate": "semver"
-    },
-    {
-      "customType": "regex",
-      "description": "The agent sandbox warm pool and the live local example run the released unfold-agent image. Renovate moves them to the newest candidate the release pushed to GHCR, so they do not depend on a release commit to follow the release.",
-      "managerFilePatterns": [
-        "/^apps/unfold/ops/cluster/agent-sandbox/warm-pool\\.yaml$/",
-        "/^apps/unfold/ops/local/config\\.live\\.example\\.json$/"
-      ],
-      "matchStrings": [
-        "(?<depName>ghcr\\.io/unfold-hq/unfold-agent):(?<currentValue>\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?)"
-      ],
-      "datasourceTemplate": "docker",
-      "versioningTemplate": "semver"
-    },
-    {
-      "customType": "regex",
-      "description": "The landscape build loads Mermaid and Marked from jsDelivr inside Playwright.",
-      "managerFilePatterns": [
-        "/^apps/unfold/scripts/build-landscape\\.mjs$/"
-      ],
-      "matchStrings": [
-        "cdn\\.jsdelivr\\.net/npm/(?<depName>[a-z@][^@/]*)@(?<currentValue>\\d+\\.\\d+\\.\\d+)/"
-      ],
-      "datasourceTemplate": "npm",
-      "versioningTemplate": "semver"
-    },
-    {
-      "customType": "regex",
       "description": "Unfold depends on a released Ploeg (system ADR-0039). apps/unfold/ploeg-release.json pins Ploeg's contract bundle, an OCI artifact on GHCR, by version and digest; scripts/ploeg-contract.py unpacks it into apps/ploeg after checking both digests.",
       "managerFilePatterns": [
         "/^apps/unfold/ploeg-release\\.json$/"
@@ -569,36 +530,12 @@
       "rebaseWhen": "behind-base-branch"
     },
     {
-      "description": "The unfold-agent image references follow Unfold's own release, so they move on a branch of their own that merges itself on green without a soak, rather than with third-party updates.",
-      "matchPackageNames": [
-        "ghcr.io/unfold-hq/unfold-agent"
-      ],
-      "matchUpdateTypes": [
-        "minor",
-        "patch",
-        "digest",
-        "pin",
-        "pinDigest"
-      ],
-      "groupName": "unfold-agent image",
-      "groupSlug": "unfold-agent",
-      "dependencyDashboardApproval": false,
-      "minimumReleaseAge": "0 days",
-      "automerge": true,
-      "automergeType": "pr",
-      "addLabels": [
-        "automerge"
-      ],
-      "rebaseWhen": "behind-base-branch"
-    },
-    {
-      "description": "The annotated-ARG manager owns the composed base images and the opencode pin.",
+      "description": "The annotated-ARG manager owns the composed base image.",
       "matchManagers": [
         "dockerfile"
       ],
       "matchFileNames": [
-        "apps/unfold/Dockerfile",
-        "apps/unfold/ops/agent/Dockerfile"
+        "apps/unfold/Dockerfile"
       ],
       "enabled": false
     },
@@ -608,43 +545,6 @@
         "custom.regex"
       ],
       "pinDigests": false
-    },
-    {
-      "description": "The agent image and the mise pin must move together: one OpenCode version is what the workbench, the probe and the image share. The npm package names no repository, so Renovate cannot find its release notes by itself; naming the source puts them in the pull request, where the person merging and the Run that explains the update (Ploeg ADR-0106) read them.",
-      "matchPackageNames": [
-        "opencode-ai"
-      ],
-      "sourceUrl": "https://github.com/anomalyco/opencode",
-      "groupName": "opencode",
-      "semanticCommitType": "fix",
-      "semanticCommitScope": "agent"
-    },
-    {
-      "description": "Moving Mermaid or Marked in the landscape build makes docs/landscape/explorer.html stale, and the docs gate stays red until someone rebuilds it with Playwright's Chromium, which Renovate's runner lacks. In the all non-major branch that red held every other update back (#839), so these pins get a branch of their own.",
-      "matchManagers": [
-        "custom.regex"
-      ],
-      "matchFileNames": [
-        "apps/unfold/scripts/build-landscape.mjs"
-      ],
-      "groupName": "landscape renderer",
-      "groupSlug": "landscape-renderer",
-      "prBodyNotes": [
-        "This update stays red until the landscape explorer is rebuilt: run `mise run landscape` on this branch and push the two changed files under `docs/landscape/`. It then merges on a green gate."
-      ]
-    },
-    {
-      "description": "Every Unfold release is a candidate X.Y.Z-rc.N, so the released unfold-agent image is offered as one. Moving the references releases nothing: a releasing commit type would cut a candidate whose image Renovate then offers again. A reference ahead of GHCR is a release still publishing, not one to roll back.",
-      "matchDatasources": [
-        "docker"
-      ],
-      "matchPackageNames": [
-        "ghcr.io/unfold-hq/unfold-agent"
-      ],
-      "ignoreUnstable": false,
-      "rollbackPrs": false,
-      "semanticCommitType": "chore",
-      "semanticCommitScope": "agent-image"
     },
     {
       "description": "engines ranges are compatibility floors, not dependencies. Pinning or bumping engines.vscode narrows which VS Code builds the extension installs on, and engines.node is the deliberate Node 24 line. Both move by hand.",
@@ -664,13 +564,12 @@
       "allowedVersions": "<1.100.0"
     },
     {
-      "description": "Unfold's chart image tags are empty on purpose: the release fills them with its version and digest. Renovate would otherwise digest-pin them.",
+      "description": "Unfold's chart image tag is empty on purpose: the release fills it with its version and digest. Renovate would otherwise digest-pin them.",
       "matchManagers": [
         "helm-values"
       ],
       "matchPackageNames": [
-        "ghcr.io/unfold-hq/unfold",
-        "ghcr.io/unfold-hq/unfold-agent"
+        "ghcr.io/unfold-hq/unfold"
       ],
       "enabled": false
     },
@@ -682,26 +581,6 @@
         "github.com/ploeg-hq/ploeg"
       ],
       "enabled": false
-    },
-    {
-      "description": "These pins replace the copies npm bundles in the agent image, and the patch script accepts only the bundled major. Raise the bound when npm bundles a newer major.",
-      "matchFileNames": [
-        "apps/unfold/ops/agent/Dockerfile"
-      ],
-      "matchPackageNames": [
-        "undici"
-      ],
-      "allowedVersions": "<7"
-    },
-    {
-      "description": "See the undici rule: brace-expansion is pinned to npm's bundled major.",
-      "matchFileNames": [
-        "apps/unfold/ops/agent/Dockerfile"
-      ],
-      "matchPackageNames": [
-        "brace-expansion"
-      ],
-      "allowedVersions": "<6"
     },
     {
       "description": "Node types follow the Node 26 runtime that mise, engines and the images pin.",

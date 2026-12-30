@@ -95,31 +95,19 @@ class DistributionTests(unittest.TestCase):
         self.assertIn('home: https://github.com/unfold-hq/unfold', metadata)
         self.assertEqual(metadata[metadata.index('sources:') + 1], '- https://github.com/unfold-hq/unfold')
 
-    def test_the_released_chart_defaults_every_unfold_image_to_its_pushed_digest(self):
-        root = Path(__file__).resolve().parent.parent
-        digests = {'unfold': 'sha256:' + 'a' * 64, 'unfold-agent': 'sha256:' + 'b' * 64}
-        values = publish_chart.release_values((root / 'apps/unfold/ops/helm/unfold/values.yaml').read_text(), '0.4.0-rc.9', digests)
-        self.assertIn('image:\n  repository: ghcr.io/unfold-hq/unfold\n  tag: "0.4.0-rc.9"\n  digest: "sha256:' + 'a' * 64 + '"\n', values)
-        self.assertIn('\nworkspaceImage: ""\nworkspaceAgentImage:\n  repository: ghcr.io/unfold-hq/unfold-agent\n  tag: "0.4.0-rc.9"\n  digest: "sha256:' + 'b' * 64 + '"\n', values)
-        with self.assertRaisesRegex(RuntimeError, 'one image block with an empty tag and digest'):
-            publish_chart.release_values(values, '0.4.0-rc.9', digests)
-
-    def test_a_consumer_moves_the_released_workspace_image_to_its_registry_and_keeps_the_stamped_version_and_digest(self):
-        root = Path(__file__).resolve().parent.parent
-        chart = root / 'apps/unfold/ops/helm/unfold'
-        agent = 'sha256:' + 'b' * 64
+    def test_the_released_chart_defaults_the_unfold_image_to_its_pushed_digest(self):
+        chart = Path(__file__).resolve().parent.parent / 'apps/unfold/ops/helm/unfold'
+        pushed = 'sha256:' + 'a' * 64
         with tempfile.TemporaryDirectory() as directory:
             staged = Path(directory) / 'unfold'
             shutil.copytree(chart, staged)
             values = staged / 'values.yaml'
-            values.write_text(publish_chart.release_values(values.read_text(), '0.4.0-rc.9', {'unfold': 'sha256:' + 'a' * 64, 'unfold-agent': agent}))
-            self.assertIn(f'ghcr.io/unfold-hq/unfold-agent:0.4.0-rc.9@{agent}', publish_chart.rendered_images(str(staged)))
-            mirrored = publish_chart.rendered_images(str(staged), 'workspaceAgentImage.repository=registry.example/mirror/unfold-agent')
-            self.assertIn(f'registry.example/mirror/unfold-agent:0.4.0-rc.9@{agent}', mirrored)
-            self.assertNotIn(f'ghcr.io/unfold-hq/unfold-agent:0.4.0-rc.9@{agent}', mirrored)
-            overridden = publish_chart.rendered_images(str(staged), 'workspaceAgentImage.repository=registry.example/mirror/unfold-agent', 'workspaceImage=registry.example/agent:1.0.0@sha256:' + 'c' * 64)
-            self.assertIn('registry.example/agent:1.0.0@sha256:' + 'c' * 64, overridden)
-            self.assertFalse([image for image in overridden if 'unfold-agent' in image])
+            released = publish_chart.release_values(values.read_text(), '0.4.0-rc.9', pushed)
+            self.assertIn(f'image:\n  repository: ghcr.io/unfold-hq/unfold\n  tag: "0.4.0-rc.9"\n  digest: "{pushed}"\n', released)
+            values.write_text(released)
+            self.assertIn(f'ghcr.io/unfold-hq/unfold@{pushed}', publish_chart.rendered_images(str(staged)))
+        with self.assertRaisesRegex(RuntimeError, 'one image block with an empty tag and digest'):
+            publish_chart.release_values(released, '0.4.0-rc.9', pushed)
 
     def test_a_stale_committed_chart_version_is_packaged_at_the_release_version(self):
         root = Path(__file__).resolve().parent.parent
@@ -143,16 +131,14 @@ class DistributionTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'one version and one appVersion'):
             publish_chart.release_metadata('apiVersion: v2\nname: unfold\nversion: 0.4.0-rc.1\n', '0.4.0-rc.9')
 
-    def test_the_chart_waits_for_the_pushed_digest_of_every_image(self):
+    def test_the_chart_waits_for_the_pushed_digest_of_the_image(self):
         registry = MemoryRegistry()
         registry.manifests['unfold-hq/unfold', '0.4.0-rc.9'] = b'unfold-index'
-        registry.manifests['unfold-hq/unfold-agent', '0.4.0-rc.9'] = b'agent-index'
-        pushed = {'UNFOLD_IMAGE_DIGEST': digest(b'unfold-index'), 'UNFOLD_AGENT_IMAGE_DIGEST': digest(b'agent-index')}
-        self.assertEqual(publish_chart.released_digests(registry, '0.4.0-rc.9', pushed), {'unfold': digest(b'unfold-index'), 'unfold-agent': digest(b'agent-index')})
-        with self.assertRaisesRegex(RuntimeError, 'UNFOLD_AGENT_IMAGE_DIGEST must be the pushed digest'):
-            publish_chart.released_digests(registry, '0.4.0-rc.9', {**pushed, 'UNFOLD_AGENT_IMAGE_DIGEST': ''})
+        self.assertEqual(publish_chart.released_digest(registry, '0.4.0-rc.9', {'UNFOLD_IMAGE_DIGEST': digest(b'unfold-index')}), digest(b'unfold-index'))
+        with self.assertRaisesRegex(RuntimeError, 'UNFOLD_IMAGE_DIGEST must be the pushed digest'):
+            publish_chart.released_digest(registry, '0.4.0-rc.9', {'UNFOLD_IMAGE_DIGEST': ''})
         with self.assertRaisesRegex(RuntimeError, 'ghcr.io/unfold-hq/unfold:0.4.0-rc.9'):
-            publish_chart.released_digests(registry, '0.4.0-rc.9', {**pushed, 'UNFOLD_IMAGE_DIGEST': 'sha256:' + 'c' * 64})
+            publish_chart.released_digest(registry, '0.4.0-rc.9', {'UNFOLD_IMAGE_DIGEST': 'sha256:' + 'c' * 64})
 
     def test_the_key_that_verifies_releases_from_before_the_move_is_one_pem_cosign_can_load(self):
         pem = (Path(__file__).resolve().parent.parent / 'ops/security/cosign.pub').read_text()
@@ -230,14 +216,6 @@ class GitHubHomeTests(unittest.TestCase):
             self.assertFalse(release_registry.sign_keyless_once(reference))
         command.assert_called_once_with('cosign', 'verify', *release_registry.KEYLESS_IDENTITY, reference)
 
-    def test_the_github_chart_points_every_image_at_the_unfold_hq_registry(self):
-        root = Path(__file__).resolve().parent.parent
-        digests = {'unfold': 'sha256:' + 'a' * 64, 'unfold-agent': 'sha256:' + 'b' * 64}
-        values = publish_chart.release_values((root / 'apps/unfold/ops/helm/unfold/values.yaml').read_text(), '0.4.0-rc.9', digests, 'ghcr.io/unfold-hq')
-        self.assertIn('image:\n  repository: ghcr.io/unfold-hq/unfold\n  tag: "0.4.0-rc.9"\n  digest: "sha256:' + 'a' * 64 + '"\n', values)
-        self.assertIn('\nworkspaceAgentImage:\n  repository: ghcr.io/unfold-hq/unfold-agent\n  tag: "0.4.0-rc.9"\n', values)
-        self.assertNotIn('ghcr.io/webgrip/', values.split('workspaceAgentImage:')[0].split('image:', 1)[1].split('\n', 2)[1])
-
     def test_an_asset_missing_from_a_published_github_release_fails_plainly(self):
         release = {'tag_name': 'unfold-v0.4.0-rc.9', 'draft': False, 'assets': [], 'upload_url': 'https://uploads.github.com/x{?name}'}
         with self.assertRaisesRegex(RuntimeError, 'immutable'):
@@ -277,7 +255,7 @@ class GitHubHomeTests(unittest.TestCase):
 
     def test_publication_attaches_the_evidence_to_the_draft_and_then_publishes_it_without_moving_latest(self):
         signed, attached, calls = self.run_publication('')
-        self.assertEqual(signed, ['ghcr.io/unfold-hq/unfold@sha256:' + 'c' * 64, 'ghcr.io/unfold-hq/unfold-agent@sha256:' + 'c' * 64, 'ghcr.io/unfold-hq/charts/unfold@sha256:' + 'd' * 64])
+        self.assertEqual(signed, ['ghcr.io/unfold-hq/unfold@sha256:' + 'c' * 64, 'ghcr.io/unfold-hq/charts/unfold@sha256:' + 'd' * 64])
         self.assertEqual([name for name, _ in attached], ['release-artifacts-unfold.json'])
         evidence = attached[0][1]
         self.assertEqual((evidence['source'], evidence['extension']['id']), ('https://github.com/unfold-hq/unfold', 'unfold-hq.unfold-workbench'))

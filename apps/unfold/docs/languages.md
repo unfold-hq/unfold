@@ -71,7 +71,7 @@ The texts of `src/` stand in `languages/nl/server.json` and `languages/nl/server
 * **Give a sentence words of its own.** `` `${name} for ${team}` `` could be anybody's words, so it stays in English. `` `${name} waits for a person of ${team}` `` is recognised.
 * **Let each sentence stand on its own.** When an answer has several, make each one whole and put them behind each other, as `sentences(…)` does in [`src/ask/record.ts`](../src/ask/record.ts). One long template with loose ends in it is not recognised.
 * **Put it in a field that says what it is**, such as `message`, `text`, `reason`, `summary` or `title`. Ids, codes, names and what people and agents write are left alone by the name of their field: `theirOwn` and `identifiers` in [`src/spoken.ts`](../src/spoken.ts).
-* **Do not read a sentence in the browser to find out what happened.** Send a code beside it. Where the browser still does, the sentence arrives in English and the browser says it: Ploeg's sentences about a Work Item in [`ploeg-sentences.js`](../public/core/ploeg-sentences.js), and the reason a session stopped in [`progress.js`](../public/core/progress.js).
+* **Do not read a sentence in the browser to find out what happened.** Send a code beside it. Where the browser still does, the sentence arrives in English and the browser says it: Ploeg's sentences about a Work Item in [`ploeg-sentences.js`](../public/core/ploeg-sentences.js).
 
 ## How the Dutch reads
 

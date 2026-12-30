@@ -1,10 +1,10 @@
 import { matchEntry, text } from './search-match.js';
 
 const shortQuery = 2;
-const groupLabels = { recent: 'Recent', items: 'Work Items', go: 'Go to', commands: 'Commands', sessions: 'Sessions', guides: 'How do I…', next: 'Next step' };
+const groupLabels = { recent: 'Recent', items: 'Work Items', go: 'Go to', commands: 'Commands', guides: 'How do I…', next: 'Next step' };
 const emptyGroups = ['recent', 'commands', 'go'];
 const commandGroups = ['go', 'commands'];
-const limits = { recent: 5, items: 8, go: 6, commands: 7, sessions: 5, guides: 4 };
+const limits = { recent: 5, items: 8, go: 6, commands: 7, guides: 4 };
 const listNames = { waiting: 'Waiting Work Items', running: 'Running Runs', recent: 'Finished Runs' };
 
 function missingLists(data) {

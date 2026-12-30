@@ -78,7 +78,7 @@ Fields are the stored columns in camelCase. A column that holds JSON is parsed i
 | --- | --- |
 | `users` | People and their Tenant and Client memberships. No password hash. |
 | `repositories`, `task-sources` | Registered repositories and task sources from configuration. No access credentials, tokens or credentials in URLs. |
-| `sessions`, `session-events`, `session-permissions` | Workbench sessions, their full event logs (the transcript) and the permission requests they raised. |
+| `sessions`, `session-events`, `session-permissions` | The sessions Unfold ran itself until 30 December 2026, their full event logs (the transcript) and the permission requests they raised. A newer database has none. |
 | `linked-sessions`, `linked-session-work-items`, `agent-traces`, `linked-session-messages`, `linked-session-permissions`, `linked-session-remote-approval` | Linked Sessions from people's own editors, the Work Items they touched, their Agent Trace records, messages and permission prompts. |
 | `delivery-ledger` | Each Work Item's Acceptance and Token Charge base for the last 30 days, read from Ploeg. |
 | `asks`, `chats`, `chat-turns` | Questions asked about Work Items, and chats with Unfold. |
@@ -121,7 +121,7 @@ No secret is exported: password hashes, sign-in and editor token hashes, the OID
 | --- | --- |
 | `logins` | Hashes of browser sign-in tokens. People sign in again at the destination. |
 | `editor_credentials` | Hashes of editor credentials. Editors sign in again. |
-| `internal_state` | Encrypted workspace credentials and kept sign-in tokens. |
+| `internal_state` | Kept sign-in tokens, encrypted, and what the old sessions left there. |
 | `linked_session_notice_snapshots` | A cache, rebuilt on the next check. |
 | `card_import` | Progress of the one-time card import from Ploeg. |
 | `sqlite_sequence` | SQLite's own counter table. |
@@ -139,7 +139,7 @@ No secret is exported: password hashes, sign-in and editor token hashes, the OID
 While Tenant checks are enforced, each entity's manifest entry names its rule:
 
 * People with a Tenant or Client membership of the Tenant, and the rows those people own (chats, asks, reports, Action Records, Linked Sessions, card collections, snoozes, Labs choices, notification preferences and subscriptions, account states, SCIM records).
-* Repositories and task sources the Tenant owns, workbench sessions on those repositories, and their events and permissions.
+* Repositories and task sources the Tenant owns, the old sessions on those repositories, and their events and permissions.
 * Rows about a Work Item (judgements, tripwire hits, card records, the delivery ledger), when Ploeg says the Work Item's target is a repository of the Tenant. Without a connected Ploeg, no Work Item rows are exported for an enforced Tenant.
 * Rows that store their Tenant: product events, the audit trail, billing mappings and lines, webhook subscriptions and their outbox events, with each subscription's deliveries.
 * Installation-wide rows (flag overrides, rollouts, segments and their audit, card themes and assets, Status page notes, SCIM groups) go with the `default` Tenant only.

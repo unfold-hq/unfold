@@ -73,8 +73,7 @@ class ReleaseTools:
         return ''
 
     def helm_template(self, *args):
-        workbench, agent = (digest(self.registry.manifests[f'unfold-hq/{name}', VERSION]) for name in ['unfold', 'unfold-agent'])
-        return f'image: ghcr.io/unfold-hq/unfold@{workbench}\nimage: ghcr.io/unfold-hq/unfold-agent:{VERSION}@{agent}'
+        return f"image: ghcr.io/unfold-hq/unfold@{digest(self.registry.manifests['unfold-hq/unfold', VERSION])}"
 
     def helm_push(self, packaged, destination):
         if self.late_pushes:
@@ -121,10 +120,8 @@ class LateRegistryTests(unittest.TestCase):
 
     def publish_chart(self, late_pushes=0, late_chart_reads=0, late_blobs=0, late_signatures=0):
         registry = LateRegistry(late_chart_reads, late_blobs)
-        environment = {'GITHUB_ACTOR': 'actor', 'GITHUB_TOKEN': 'token'}
-        for name, variable in publish_chart.IMAGE_DIGESTS.items():
-            registry.manifests[f'unfold-hq/{name}', VERSION] = name.encode()
-            environment[variable] = digest(name.encode())
+        registry.manifests['unfold-hq/unfold', VERSION] = b'unfold'
+        environment = {'GITHUB_ACTOR': 'actor', 'GITHUB_TOKEN': 'token', 'UNFOLD_IMAGE_DIGEST': digest(b'unfold')}
         tools = ReleaseTools(registry, late_pushes, late_signatures)
         with contextlib.chdir(ROOT), patch.dict('os.environ', environment), patch('builtins.print'), \
                 patch.object(publish_chart, 'Registry', lambda *credentials: registry), \
@@ -147,8 +144,8 @@ class LateRegistryTests(unittest.TestCase):
         answers = [RuntimeError(MANIFEST_UNKNOWN), RuntimeError(MANIFEST_UNKNOWN), b'index']
         registry = Registry('ghcr.io')
         with patch.object(registry, 'manifest', side_effect=answers) as manifest:
-            self.assertEqual(published_digest.published_digest(registry, 'unfold-agent', VERSION), digest(b'index'))
-        manifest.assert_called_with('unfold-hq/unfold-agent', VERSION)
+            self.assertEqual(published_digest.published_digest(registry, 'unfold', VERSION), digest(b'index'))
+        manifest.assert_called_with('unfold-hq/unfold', VERSION)
         self.assertEqual(manifest.call_count, 3)
 
     def test_a_write_the_registry_never_shows_fails_after_a_bounded_wait_and_names_the_last_answer(self):

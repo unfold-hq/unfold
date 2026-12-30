@@ -180,7 +180,7 @@ function pageOptions() {
   start.handed = pendingHandoffs(start.handed, standings);
   return {
     start: view.data && canStart() ? startInput(standings) : null, pending: start.handed, handed: view.handed?.handoffs, linked: view.linked?.sessions, permissions: view.linked?.permissions, prepared: view.prepared, reports: state.reportDesk, unfinished: view.unfinished,
-    mayStart: canStartWork(), retryHere: canStart(), retryTogether: canStart(), canCancel: canCancel(), sessions: state.sessions, grafanaUrl: state.bootstrap?.observability?.grafanaUrl, openRow: view.openRow, showAll: view.showAll, sections: openSections(), snoozes: state.nowSnoozes ?? [],
+    mayStart: canStartWork(), retryHere: canStart(), retryTogether: canStart(), canCancel: canCancel(), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, openRow: view.openRow, showAll: view.showAll, sections: openSections(), snoozes: state.nowSnoozes ?? [],
   };
 }
 

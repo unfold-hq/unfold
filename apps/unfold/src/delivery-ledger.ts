@@ -31,8 +31,6 @@ export type DeliveryLedger = {
   totals: { kinds: Record<AcceptanceKind, number>; ownWork: number; tokenChargeBaseUsd: number; unsettledUsd: number; unsettledRuns: number; unknownRuns: number };
   scanned: number; truncated: boolean;
 };
-/** The demo answer: it measures nothing and invents no model call or spend. */
-export type DemoDeliveryLedger = { demo: true; window: EconomicsWindow };
 
 const day = 86_400_000;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;

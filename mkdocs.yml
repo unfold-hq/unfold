@@ -92,7 +92,8 @@ nav:
       - Get notified (ntfy and Web Push): unfold/operations/notifications.md
       - Provision and deprovision people: unfold/operations/provision-and-deprovision-people.md
       - What Unfold keeps about a person: unfold/operations/personal-data.md
-      - Set up shared execution: workflows/managed-execution.md
+      - Connect Unfold to Ploeg: workflows/managed-execution.md
+      - What an upgrade asks of you: unfold/operations/upgrades.md
       - Release and live test: operations/first-cutover.md
   - Reference:
       - Glossary: reference/glossary.md
@@ -107,7 +108,6 @@ nav:
       - KPIs (proposal): reference/kpis.md
       - Works council and DPIA pack: reference/works-council-pack.md
       - Product language: domain/overview.md
-      - Open questions: landscape/questions.md
   - Contribute:
       - How work on Unfold is done: contributing/way-of-working.md
       - How the backlog is structured: contributing/backlog-structure.md

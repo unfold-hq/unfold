@@ -16,7 +16,7 @@ export const choiceRefusals: Readonly<Record<string, string>> = {
   version_taken_back: 'Somebody took this task back from Ploeg. Assign it to the Team again to go on with it.',
   choice_replaced: 'Somebody chose another version since. Refresh to see which one.',
   command_conflict: 'Ploeg already took the choice of another version under this command. Refresh to see which one.',
-  operator_owned: 'A workbench session drives this Work Item, so it has no versions.',
+  operator_owned: 'A session of an earlier Unfold ran this Work Item, so it has no versions.',
 };
 const older = 'This Ploeg version cannot go on with one version before it is merged. Merge the pull request you want on the forge, and Ploeg closes the others.';
 

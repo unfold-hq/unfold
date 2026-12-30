@@ -1,4 +1,4 @@
-import { state, onForget, disconnect } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { escape, notify } from '../core/dom.js';
 import { badge, button, callout, card, choices, chip, cluster, copyLine, emptyState, field, form, note, openRow, row, rows, stack } from '../components/index.js';
@@ -95,7 +95,7 @@ async function load() {
 }
 
 async function enter() {
-  disconnect(); state.session = null; state.view = 'webhooks';
+  state.view = 'webhooks';
   render();
   if (administers()) await load();
 }

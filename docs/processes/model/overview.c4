@@ -26,9 +26,6 @@ views {
       own-claude with {
         navigateTo own-claude_join
       },
-      session with {
-        navigateTo session_open
-      },
       follow with {
         navigateTo follow_now
       },

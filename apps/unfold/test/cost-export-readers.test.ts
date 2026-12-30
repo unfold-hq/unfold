@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import files from 'node:fs/promises';
 import https from 'node:https';
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -28,7 +29,6 @@ test('costExportReaders accepts a reader for one service account, audience, Tena
   const refused = (entry: Record<string, unknown>, config: Parameters<typeof costExportReaderSettings>[1] = live) => assert.throws(() => costExportReaderSettings([{ ...reader, ...entry }], config));
   refused({ serviceAccount: 'focus-reader' });
   refused({ serviceAccount: 'Billing/focus-reader' });
-  refused({ audience: 'unfold-relay' });
   refused({ audience: 'has space' });
   refused({ tenant: 'Not A Tenant' });
   refused({ teams: [] });
@@ -136,6 +136,8 @@ test('a billing job reads the FOCUS export with its service account token: its T
   await writeFile(join(directory, 'token'), 'workbench-token');
   await writeFile(join(directory, 'ca.crt'), 'unused-by-plain-http-fixture');
   const originalRequest = https.request;
+  const originalRead = files.readFile;
+  t.mock.method(files, 'readFile', ((path: string, ...options: []) => originalRead(String(path).replace('/var/run/secrets/kubernetes.io/serviceaccount', directory), ...options)) as typeof files.readFile);
   t.mock.method(https, 'request', (url: URL, options: RequestOptions, callback: (response: IncomingMessage) => void) => {
     const target = new URL(url);
     target.protocol = 'http:';
@@ -145,16 +147,19 @@ test('a billing job reads the FOCUS export with its service account token: its T
   for (const server of [ploeg, kubernetes]) { server.listen(0, '127.0.0.1'); await once(server, 'listening'); }
   t.after(async () => {
     https.request = originalRequest;
+    files.readFile = originalRead;
+    delete process.env.KUBERNETES_SERVICE_HOST;
+    delete process.env.KUBERNETES_SERVICE_PORT_HTTPS;
     syncBuiltinESMExports();
     for (const server of [ploeg, kubernetes]) { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
     await rm(directory, { recursive: true, force: true });
     delete process.env[env];
   });
   const port = (server: typeof ploeg) => (server.address() as { port: number }).port;
+  Object.assign(process.env, { KUBERNETES_SERVICE_HOST: '127.0.0.1', KUBERNETES_SERVICE_PORT_HTTPS: String(port(kubernetes)) });
   const app = await application('live', config => {
     config.ploeg = { url: `http://127.0.0.1:${port(ploeg)}`, tokenEnv: env };
-    config.repositories.push({ id: 'agency-site', name: 'Agency site', description: 'Owned by another Tenant', url: 'https://forge.example/agency/site', baseBranch: 'main', verify: [], tenant: 'agency' });
-    config.kubernetes = { namespace: 'unfold-workspaces', image: 'unused', storageSize: '1Gi', cpu: '1', memory: '1Gi', apiUrl: `https://127.0.0.1:${port(kubernetes)}`, tokenFile: join(directory, 'token'), caFile: join(directory, 'ca.crt'), workspaceRetentionDays: 0 };
+    config.repositories.push({ id: 'agency-site', name: 'Agency site', description: 'Owned by another Tenant', url: 'https://forge.example/agency/site', baseBranch: 'main', tenant: 'agency' });
     config.costExportReaders = [reader];
   });
   t.after(() => app.close());

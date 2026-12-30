@@ -88,8 +88,9 @@ run = "uv run --frozen python scripts/agent-standards.py render"
 description = "Check the agent-standards catalogue and regenerate its pages in apps/unfold/docs/research/agent-standards"
 
 [tasks.integration]
-run = "node scripts/integration.mjs"
-description = "Qualify standalone and Ploeg-managed execution without paid models"
+dir = "apps/unfold"
+run = "node scripts/unified-demo.ts --smoke"
+description = "Start, follow and cancel work in Unfold against the pinned Ploeg and a temporary PostgreSQL, without a model"
 
 [tasks.evaluate]
 run = "node scripts/eval/eval.mjs"
@@ -131,11 +132,7 @@ description = "Regenerate Unfold's error codes page, apps/unfold/docs/contracts/
 
 [tasks.domain-check]
 run = "uv run --frozen python scripts/docs.py --domain-check"
-description = "Check the domain pages, the combined glossary, the decision register and the landscape explorer against the models and the pinned Ploeg contract; the ploeg-docs pull request check"
-
-[tasks.landscape]
-run = "node apps/unfold/scripts/build-landscape.mjs"
-description = "Rebuild the landscape explorer, which embeds the glossary, the domain rules and the landscape pages; needs Unfold's npm packages and Playwright's Chromium"
+description = "Check the domain pages, the combined glossary and the decision register against the models and the pinned Ploeg contract; the ploeg-docs pull request check"
 
 [tasks.process-map]
 run = [
@@ -215,7 +212,7 @@ description = "Draw the link preview of every page into the site that was just b
 [tasks.demo-unified]
 dir = "apps/unfold"
 run = "npm run demo:unified"
-description = "Run both applications and PostgreSQL with a deterministic runtime"
+description = "Run Unfold with the pinned Ploeg, a temporary PostgreSQL and a stand-in for the agents"
 
 [tasks.release-check-github]
 run = [
@@ -228,10 +225,6 @@ description = "Test the GitHub Actions workflows, their release policy and relea
 [tasks.docs-stale]
 run = "uv run --frozen python scripts/docs-stale.py"
 description = "List current pages whose last_verified is older than 180 days; reports only"
-
-[tasks.docs-tutorial-smoke]
-run = "bash scripts/tutorial-smoke.sh"
-description = "Start the documented deterministic demo, then stop it; skips when PostgreSQL is missing"
 
 [tasks.docs-links-external]
 tools = { lychee = "0.24.2" }

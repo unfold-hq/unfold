@@ -1,10 +1,8 @@
 import { escape } from '../../core/dom.js';
 import { answeredNotResumed, waitingQuestion } from '../../core/blackboard.js';
-import { askedForChanges, askedForChangesFate, askedForChangesTitle } from '../../core/session-outcome.js';
 import { runFailure } from '../../core/states.js';
 import { answersTask } from './answer.js';
 import { questionTitle } from './question.js';
-import { drivingSession } from './records.js';
 
 const byVariant = Object.freeze({
   clone_failed: 'The agent could not get the code',
@@ -39,12 +37,7 @@ const byCode = Object.freeze({
   approved_to_merge: 'Ready to merge',
   merged_untracked: 'Merged, but not finished in Ploeg',
   pull_request_closed: 'The pull request was closed',
-  operator_failed: 'The session failed',
-  operator_interrupted: 'The session was interrupted',
-  operator_expired: 'The session lost contact',
-  operator_paused: 'The session is paused',
-  operator_waiting_input: 'The session needs an answer',
-  operator_stopped: 'The session stopped',
+  session_ended: 'It was left behind by a session that is gone',
   stale_infrastructure: 'The infrastructure kept failing',
   stale_attempts: 'The agents kept failing',
   unrecognised: 'It stopped, for a reason Unfold does not know',
@@ -62,11 +55,6 @@ function lastRunFailed(detail) {
   return `${role}: ${failure.label.charAt(0).toLowerCase()}${failure.label.slice(1)}. The log below shows where.`;
 }
 
-function why(detail, reason, sessions) {
-  const sentBack = reason.code === 'operator_failed' ? askedForChanges(drivingSession(detail, sessions)) : null;
-  return sentBack ? `${askedForChangesTitle(sentBack)}. ${askedForChangesFate(drivingSession(detail, sessions))}` : reason.sentence;
-}
-
 function answerStanding(detail, reason, tone) {
   const answered = answersTask(detail);
   return {
@@ -80,17 +68,16 @@ function answerStanding(detail, reason, tone) {
  * sentence, and why under it. An agent's question is that sentence itself.
  * @param {object} detail
  * @param {object} reason Why a person has to decide.
- * @param {object[]} [sessions] The Unfold sessions, for work one of them drives.
  * @returns {{ head: string, tone: string, subHtml: string }}
  */
-export function stoppedStanding(detail, reason, sessions = []) {
+export function stoppedStanding(detail, reason) {
   const tone = reason.tone || 'attention';
   const question = waitingQuestion(detail, reason);
   if (question?.typed) return { head: questionTitle(question), tone, subHtml: question.beforeStart ? escape(reason.sentence) : '' };
   if (reason.code === 'person_question' && answeredNotResumed(detail).length) return { head: 'The question has an answer, but the work did not go on', tone, subHtml: '' };
   if (reason.code === 'nothing_changed') return answerStanding(detail, reason, tone);
-  const personal = reason.code === 'unknown' || reason.code === 'operator_failed';
-  const said = escape(why(detail, reason, sessions));
+  const personal = reason.code === 'unknown';
+  const said = escape(reason.sentence);
   const failed = question || reason.variant ? '' : escape(lastRunFailed(detail));
   return { head: stoppedHead(reason), tone, subHtml: [personal ? `<span data-private>${said}</span>` : said, failed].filter(Boolean).join(' ') };
 }

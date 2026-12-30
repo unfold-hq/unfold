@@ -69,15 +69,6 @@ class PublishedDocumentation(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, 'History leaked into Zensical'):
             output.validate(self.site, self.staging)
 
-    def test_legacy_target_must_exist(self):
-        (self.staging / 'research').mkdir()
-        mapping = self.staging / 'research/2026-09-12-docs-cutover.json'
-        mapping.write_text(json.dumps({'redirects': [{'to': '/glide/unfold/'}]}))
-        output.validate(self.site, self.staging)
-        mapping.write_text(json.dumps({'redirects': [{'to': '/glide/missing/'}]}))
-        with self.assertRaisesRegex(AssertionError, 'Missing legacy redirect'):
-            output.validate(self.site, self.staging)
-
     def write_schema(self, identifier):
         schema = self.staging / 'unfold/contracts/event.v1.schema.json'
         schema.parent.mkdir(parents=True, exist_ok=True)

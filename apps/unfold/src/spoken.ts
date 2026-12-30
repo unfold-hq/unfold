@@ -1,10 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tellsWhyItStopped as causeOf } from '../public/core/progress.js';
 import { chosenLanguage } from './static.ts';
-
-const tellsWhyItStopped = causeOf as (blocker: string) => boolean;
 
 /** The words of one language, as scripts/languages/spoken.mjs writes them into the browser build. In `parts` a number is the place of a value and a list is a choice between words; in `said` a number is that value again and a list is that choice: its place and then its words. */
 export type SpokenCatalogue = {
@@ -38,7 +35,6 @@ const longestText = 4000;
 const mostRemembered = 8192;
 const longestRemembered = 1000;
 const mostSentencesTogether = 5;
-const separators = ['; ', ': ', ' · ', ', '];
 const lettersOfASentence = 12;
 const lettersOfALink = 3;
 const wordsOfAName = 5;
@@ -46,7 +42,6 @@ const mostTries = 20_000;
 const mostTriesInAnAnswer = 400_000;
 
 const escaped = (text: string) => text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const lettersIn = (text: string) => text.match(/\p{L}/gu)?.length ?? 0;
 const isSaidBySomeone = (holder: { kind?: unknown }) => holder.kind === 'said' || Object.keys(holder).some(name => whoSaidIt.test(name));
 const wordsIn = (text: string) => text.split(/\s+/).length;
@@ -131,7 +126,6 @@ export class Spoken {
   field(field: string, text: string, holder: { id?: unknown; key?: unknown; kind?: unknown; source?: unknown } = {}, tries = mostTries): string {
     this.tries = tries;
     if (text.length < 2 || text.length > longestText || identifiers.test(field) || theirOwn.test(field)) return text;
-    if (field === 'blocker' && tellsWhyItStopped(text)) return text;
     const words = wordsIn(text);
     if (field === 'answer' && holder.source === 'record') return this.recorded(text);
     if (mostlyTheirs.test(field) || said.test(field) && isSaidBySomeone(holder)) return words > 3 ? this.sentences.get(text) ?? text : text;
@@ -153,23 +147,10 @@ export class Spoken {
 
   private oneOrMore(text: string): string { return this.whole(text, 'text') ?? this.joined(text) ?? text; }
 
-  /** The answer Unfold gives from the record: its sentences, and between them short lines of states and Roles, such as `Working: Builder is working · Round 2.` */
+  /** The answer Unfold gives from the record: whole sentences, of which a short one, such as `It is waiting for you.`, is sure here. */
   private recorded(text: string): string {
-    const line = (piece: string) => {
-      const said = piece.endsWith('.') ? `${this.listed(piece.slice(0, -1), separators)}.` : piece;
-      return said === piece ? this.whole(piece, 'value') ?? piece : said;
-    };
-    return this.whole(text, 'text') ?? this.joined(text, endOfASentence, line) ?? line(text);
-  }
-
-  private listed(text: string, [separator, ...smaller]: string[]): string {
-    const exact = this.sentences.get(text) ?? this.sentences.get(capital(text))?.toLowerCase();
-    if (exact !== undefined) return exact;
-    if (!separator) return this.whole(text, 'value') ?? text;
-    const parts = text.split(separator);
-    if (parts.length < 2) return this.listed(text, smaller);
-    const said = parts.map(part => this.listed(part, separators));
-    return said.some((part, at) => part !== parts[at]) ? said.join(separator) : this.whole(text, 'value') ?? said.join(separator);
+    const short = (piece: string) => this.whole(piece, 'value') ?? piece;
+    return this.whole(text, 'text') ?? this.joined(text, endOfASentence, short) ?? short(text);
   }
 
   private whole(text: string, strictness: Strictness): string | undefined {

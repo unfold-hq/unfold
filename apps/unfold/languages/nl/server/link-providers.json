@@ -22,6 +22,6 @@
   "Link provider {name} is already registered": null,
   "The ClickUp OAuth exchange answered HTTP {status}": "ClickUp antwoordde HTTP {status} bij het inwisselen van de koppelcode",
   "The GitLab OAuth exchange answered HTTP {status}": "GitLab antwoordde HTTP {status} bij het inwisselen van de koppelcode",
-  "The GitLab link expired and cannot be refreshed. Link GitLab again.": "De koppeling met GitLab is verlopen en kan niet worden ververst. Koppel GitLab opnieuw.",
+  "The GitLab link expired and cannot be renewed. Link GitLab again.": "De koppeling met GitLab is verlopen en kan niet worden verlengd. Koppel GitLab opnieuw.",
   "The GitLab token you linked may not read your projects. Link GitLab again with a token that has read_api.": "Het GitLab-token dat je koppelde, mag je projecten niet lezen. Koppel GitLab opnieuw met een token dat read_api heeft."
 }

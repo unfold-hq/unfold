@@ -5,10 +5,10 @@ import { outLink } from './parts.js';
 import { prLink, repoName } from './records.js';
 
 /** The quiet facts under a Work Item's title: where it came from, the repository, the Team and its pull request. */
-export function headingMeta(detail, session = null) {
+export function headingMeta(detail) {
   const { item } = detail;
   const task = item.provider === 'manual' ? '' : safeUrl(item.url);
-  const { label } = originOf(detail, session);
+  const { label } = originOf(detail);
   const pullRequest = safeUrl(prLink(detail));
   return [
     task ? outLink(task, escape(label), 'tracker') : escape(label), item.target ? escape(`${repoName(item.target)}${item.target.baseBranch ? ` into ${item.target.baseBranch}` : ''}`) : '',

@@ -1,24 +1,5 @@
-import { state } from '../core/state.js';
-import { api } from '../core/api.js';
 import { $, escape, notify } from '../core/dom.js';
-import { money, parseAmount } from '../core/format.js';
 import { button, dialogFrame } from '../core/ui.js';
-import { singleKeyAllowed } from '../core/keys.js';
-import { budgetDialog, modelWords, newSessionDialog, reviewDialog } from '../screens/session/dialogs.js';
-
-const round2 = value => Math.round(value * 100) / 100;
-
-function showModel() {
-  const hint = document.querySelector('[data-model-hint]');
-  const chosen = document.querySelector('[data-model-select]');
-  if (hint && chosen) hint.textContent = modelWords(state.models, chosen.value, state.bootstrap.models[0]?.id);
-}
-
-async function loadModels() {
-  if (state.models) return;
-  try { state.models = (await api('/api/models')).models; } catch { state.models = []; }
-  showModel();
-}
 
 function open(dialog, { size = '', body, focus }) {
   dialog.className = `dialog${size ? ` ${size}` : ''}`;
@@ -54,13 +35,6 @@ function errorLine(control, id, message) {
   return line;
 }
 
-/** Opens the new-session dialog, prefilled with the demonstration brief in demo mode. */
-export function openNew() {
-  const { bootstrap, models } = state;
-  open($('#new-session'), { size: 'lg', body: newSessionDialog({ bootstrap, models, budget: Math.min(5, bootstrap.maxBudgetUsd) }), focus: '#new-title-input' });
-  void loadModels();
-}
-
 /**
  * Opens the confirmation dialog and runs `callback` when the person confirms. Focus starts on the safe button, so a
  * second Enter never confirms; `tone: 'danger'` styles the confirm button as destructive and `details` lists consequences.
@@ -82,65 +56,8 @@ export function confirmAction(title, description, label, callback, { tone = 'pri
   }) });
 }
 
-/** Opens the review dialog that records `decision` (accepted or rejected) with a note; rejecting needs one. */
-export function openReviewDialog(decision) {
-  open($('#confirm-dialog'), { body: reviewDialog(decision), focus: decision === 'accepted' ? '.dialog-footer [type="submit"]' : '#review-note' });
-}
-
-/** Opens the dialog that authorizes additional budget for the open session: spent, current authorization, the new total and the ceiling. */
-export function openBudgetDialog() {
-  open($('#confirm-dialog'), { body: budgetDialog(state.session, state.bootstrap.maxBudgetUsd), focus: '#budget-amount, .dialog-footer .button:not([disabled])' });
-}
-
-async function createSession(data, form) {
-  const title = String(data.title || '').trim();
-  const objective = String(data.objective || '').trim();
-  const budget = parseAmount(data.budgetUsd);
-  const invalid = [
-    fieldError(form, 'new-title-input', title ? '' : 'Give the session a title.'),
-    fieldError(form, 'new-objective', objective ? '' : 'Describe what the team should do and how you will know it is done.'),
-    fieldError(form, 'new-budget', Number.isFinite(budget) && budget > 0 && budget <= state.bootstrap.maxBudgetUsd ? '' : `Enter an amount above zero and at most ${money(state.bootstrap.maxBudgetUsd)}.`),
-  ].find(control => control?.getAttribute('aria-invalid') === 'true');
-  if (invalid) { invalid.focus(); return; }
-  const body = { ...data, title, objective, budgetUsd: budget };
-  if (!body.model) delete body.model;
-  let session;
-  try { session = await api('/api/sessions', { method: 'POST', body: JSON.stringify(body) }); }
-  catch (error) {
-    const target = error.code === 'objective_too_thin' ? 'new-objective' : error.code === 'budget' ? 'new-budget' : null;
-    if (!target) throw error;
-    fieldError(form, target, error.message).focus();
-    return;
-  }
-  $('#new-session').close(); state.sessions.unshift(session); state.tab = 'stream'; location.hash = `session/${session.id}`;
-}
-
-function showBudgetTotal(input) {
-  const form = input.form;
-  const total = form?.querySelector('[data-budget-total]');
-  if (!total) return;
-  const amount = parseAmount(input.value);
-  const current = Number(input.dataset.current);
-  const ceiling = Number(input.dataset.ceiling);
-  const next = Number.isFinite(amount) && amount > 0 ? round2(current + amount) : current;
-  total.textContent = money(next);
-  fieldError(form, 'budget-amount', next > ceiling + 1e-9 ? `That is ${money(round2(next - ceiling))} above the ceiling of ${money(ceiling)}.` : '');
-}
-
-function openNewFromKeyboard(event) {
-  if (event.key.toLowerCase() === 'n' && singleKeyAllowed(event) && state.bootstrap && state.bootstrap.user.role !== 'viewer' && ['sessions', 'session'].includes(state.view)) { event.preventDefault(); openNew(); return true; }
-  return false;
-}
-
-/** The new-session, confirmation, review and budget dialogs. `n` opens a new session on the Sessions pages. */
+/** The dialogs every page shares. */
 export default {
   id: 'dialogs',
-  actions: {
-    new: () => openNew(),
-    'close-dialog': control => control?.closest('dialog')?.close(),
-  },
-  forms: { new: createSession },
-  inputs: { '#budget-amount': showBudgetTotal },
-  changes: { '[data-model-select]': showModel },
-  keys: [openNewFromKeyboard],
+  actions: { 'close-dialog': control => control?.closest('dialog')?.close() },
 };

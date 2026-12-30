@@ -195,7 +195,7 @@ test('Unfold names the forge from what the newest failed Run reported', async t 
 });
 
 test('the status report carries the tickets, counts them in the overall state and survives a failed read', async () => {
-  const board = (tickets: () => Promise<ReturnType<typeof ticketStarts> | null>, ploeg: 'ok' | 'down' = 'ok') => new StatusBoard({ ...configuration('/unused', 'live'), litellm: { baseUrl: 'https://gateway.example/v1', adminUrl: 'https://gateway.example', masterKey: 'key', models: ['coding'], ttl: '4h' } }, new Store(':memory:'), () => [], { gateway: async () => true, ploeg: async () => ploeg, tickets });
+  const board = (tickets: () => Promise<ReturnType<typeof ticketStarts> | null>, ploeg: 'ok' | 'down' = 'ok') => new StatusBoard({ ...configuration('/unused', 'live'), litellm: { baseUrl: 'https://gateway.example/v1', adminUrl: 'https://gateway.example' } }, new Store(':memory:'), { gateway: async () => true, ploeg: async () => ploeg, tickets });
   const stopped = ticketStarts([starts({ waiting: [{ id: '7', title: 'Fix the total', seconds: 1500 }] })]);
   const report = await board(async () => stopped).report(admin, now);
   assert.deepEqual([report.overall, report.tickets], ['down', stopped]);

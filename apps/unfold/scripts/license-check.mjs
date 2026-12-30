@@ -31,12 +31,8 @@ for (const manifest of ['package.json', 'extensions/vscode/package.json']) {
   if (parsed.license !== expected) failures.push(`${manifest} declares "${parsed.license}", expected "${expected}"`);
 }
 
-for (const image of ['Dockerfile', 'ops/agent/Dockerfile']) {
-  const source = read(image);
-  if (!source) continue;
-  const label = source.match(/org\.opencontainers\.image\.licenses="([^"]+)"/)?.[1];
-  if (label !== expected) failures.push(`${image} labels the image "${label}", expected "${expected}"`);
-}
+const imageLabel = (read('Dockerfile') ?? '').match(/org\.opencontainers\.image\.licenses="([^"]+)"/)?.[1];
+if (imageLabel !== expected) failures.push(`Dockerfile labels the image "${imageLabel}", expected "${expected}"`);
 
 const fonts = ['public/fonts/archivo-latin-wght-wdth110.woff2', 'public/fonts/archivo-latin-ext-wght-wdth110.woff2'];
 const shippedFonts = fonts.filter(font => existsSync(resolve(root, font)));

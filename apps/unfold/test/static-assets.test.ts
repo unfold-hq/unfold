@@ -81,7 +81,7 @@ test('nested browser modules are served from core, views, components and styles 
 test('the workbench entry, shell and its core and view modules are served from the application public directory', { timeout: testTimeout(15_000) }, async t => {
   const server = await application('demo');
   t.after(() => server.close());
-  for (const path of ['/app.js', '/shell.js', '/core/state.js', '/core/registry.js', '/views/index.js', '/views/session.js']) {
+  for (const path of ['/app.js', '/shell.js', '/core/state.js', '/core/registry.js', '/views/index.js', '/views/work.js']) {
     const response = await get(server.url, path);
     assert.equal(response.status, 200, `${path}: ${response.body}`);
     assert.equal(response.type, 'text/javascript; charset=utf-8', path);

@@ -4,13 +4,11 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { loadCore } from '../src/core.ts';
 import { ApiError } from '../src/client.ts';
-import { describeItem, describeSession, linkedWorkItems, nowGroup, sessionRows } from '../src/now.ts';
+import { describeItem, nowGroup } from '../src/now.ts';
 import { budgetNotReported, takeOn, takeOnAccept, takeOnChannel, takeOnMessage, takeOnTarget, type ActionContext, type ToolActor } from '../src/lm-tools.ts';
 import type { PloegDetail, PloegNow, PloegNowItem } from '../src/ploeg-types.ts';
-import type { Session } from '../src/types.ts';
 import { noInputReply, workSessionEntries, workSessionRef, workSessionScope, workSessionType, workSessionUri } from '../src/work-sessions.ts';
 
-const fixture = JSON.parse(readFileSync(new URL('../../../test/fixtures/session-059675b9.json', import.meta.url), 'utf8'));
 const core = await loadCore(new URL('../media/core/', import.meta.url));
 const at = new Date(Date.now() - 3_600_000).toISOString();
 const later = new Date(Date.now() - 60_000).toISOString();
@@ -22,16 +20,12 @@ const waiting = now([
   item('awaiting_review', { id: '43', pullRequestUrl: 'https://forgejo.example/acme/unfold/pulls/784', updatedAt: later }),
   item('needs_human', { id: '44', latestShift: { round: 2, budgetUsd: 5, spentUsd: 1.25 } }),
   item('stale', { id: '45' }),
-  item('needs_human', { id: '184' }),
   item('queued', { id: '46' }),
 ]);
-const asking = { ...(fixture.session as Session), id: 'ask', execution: undefined, status: 'waiting_input', blocker: undefined } as Session;
-const someoneElse = { ...asking, id: 'theirs', ownerId: 'alice' } as Session;
-const rules = { nowGroup, linkedWorkItems, describeItem, describeSession };
-const rows = sessionRows(core, [fixture.session as Session, asking, someoneElse]);
+const rules = { nowGroup, describeItem };
 
 test('by default the Sessions list shows only proposed work, marked as work the person may take on', () => {
-  const entries = workSessionEntries(core, rules, { now: waiting, rows, userId: 'ryan', demo: false }, 'take-on');
+  const entries = workSessionEntries(core, rules, { now: waiting, demo: false }, 'take-on');
   assert.deepEqual(entries.map(entry => entry.ref), [{ kind: 'work-item', id: '50' }]);
   const [offer] = entries;
   assert.equal(offer.takeOn, true);
@@ -45,47 +39,33 @@ test('by default the Sessions list shows only proposed work, marked as work the 
 });
 
 test('with all, the work that needs the person or waits for their review is listed once, with its status, before the offers', () => {
-  const entries = workSessionEntries(core, rules, { now: waiting, rows, userId: 'ryan', demo: false }, 'all');
-  const ids = entries.map(entry => `${entry.ref.kind}:${entry.ref.id}`);
-  assert.equal(ids.includes('work-item:184'), false, 'Work Item 184 is listed as the session that drives it');
-  assert.equal(ids.includes('work-item:46'), false, 'queued work waits on nobody');
-  assert.equal(ids.includes('session:theirs'), false, 'another person\'s session is theirs');
-  assert.equal(ids.at(-1), 'work-item:50', 'offers come last');
-  const by = (kind: string, id: string) => entries.find(entry => entry.ref.kind === kind && entry.ref.id === id)!;
-  assert.equal(by('work-item', '43').status, 'completed');
-  assert.match(by('work-item', '43').description, /PR #784/);
-  assert.equal(by('work-item', '44').status, 'needs-input');
-  assert.ok(by('work-item', '44').tooltip.endsWith(`Latest Shift, Round 2: ${core.money(1.25)} spent of ${core.money(5)}.`));
-  assert.equal(by('work-item', '45').status, 'failed');
-  assert.equal(by('session', 'ask').status, 'needs-input', 'a session that asks the person needs input');
-  assert.equal(by('session', fixture.session.id).status, 'failed', 'an interrupted session needs the person but asks nothing');
+  const entries = workSessionEntries(core, rules, { now: waiting, demo: false }, 'all');
+  const ids = entries.map(entry => entry.ref.id);
+  assert.equal(ids.includes('46'), false, 'queued work waits on nobody');
+  assert.equal(ids.at(-1), '50', 'offers come last');
+  const by = (id: string) => entries.find(entry => entry.ref.id === id)!;
+  assert.equal(by('43').status, 'completed');
+  assert.match(by('43').description, /PR #784/);
+  assert.equal(by('44').status, 'needs-input');
+  assert.ok(by('44').tooltip.endsWith(`Latest Shift, Round 2: ${core.money(1.25)} spent of ${core.money(5)}.`));
+  assert.equal(by('45').status, 'failed');
   for (const entry of entries) assert.equal(entry.takeOn, entry.ref.id === '50');
 });
 
-test('a session lists the files it changed with their line counts; a Work Item lists none it does not know', () => {
-  const entries = workSessionEntries(core, rules, { now: waiting, rows, userId: 'ryan', demo: false }, 'all');
-  const session = entries.find(entry => entry.ref.id === fixture.session.id)!;
-  assert.deepEqual(session.changes, core.changedFiles(fixture.session).map(change => ({ file: change.file, insertions: change.added, deletions: change.removed })));
-  assert.ok(session.changes.length > 0);
-  assert.ok(session.changes.every(change => Number.isInteger(change.insertions) && Number.isInteger(change.deletions)));
-  assert.deepEqual(entries.find(entry => entry.ref.id === '43')!.changes, []);
-});
-
 test('a demo says it is one and shows no spend', () => {
-  const entries = workSessionEntries(core, rules, { now: now(waiting.waiting, true), rows: [], demo: false }, 'all');
+  const entries = workSessionEntries(core, rules, { now: now(waiting.waiting, true), demo: false }, 'all');
   assert.match(entries.find(entry => entry.ref.id === '50')!.description, /illustration/);
   assert.doesNotMatch(entries.find(entry => entry.ref.id === '44')!.tooltip, /Latest Shift/);
 });
 
 test('an item URI round-trips and nothing else is read as one', () => {
-  for (const ref of [{ kind: 'work-item' as const, id: '50' }, { kind: 'session' as const, id: 'ab_12-c' }]) {
-    const uri = new URL(workSessionUri(ref));
-    assert.equal(uri.protocol, `${workSessionType}:`);
-    assert.deepEqual(workSessionRef({ scheme: workSessionType, path: uri.pathname }), ref);
-  }
+  const ref = { kind: 'work-item' as const, id: 'ab_12-c' };
+  const uri = new URL(workSessionUri(ref));
+  assert.equal(uri.protocol, `${workSessionType}:`);
+  assert.deepEqual(workSessionRef({ scheme: workSessionType, path: uri.pathname }), ref);
   assert.equal(workSessionRef({ scheme: 'file', path: '/work-item/50' }), undefined);
   assert.equal(workSessionRef({ scheme: workSessionType, path: '/run/50' }), undefined);
-  assert.equal(workSessionRef({ scheme: workSessionType, path: '/session/..%2Fx' }), undefined);
+  assert.equal(workSessionRef({ scheme: workSessionType, path: '/work-item/..%2Fx' }), undefined);
 });
 
 test('a new session\'s prompt names the Work Item to take on', () => {

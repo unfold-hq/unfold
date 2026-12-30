@@ -38,7 +38,6 @@ import { linkedChangedEvent } from './linked-sessions.js';
 import { answerLimit, answerNote, answeredNotResumed, optionAnswer, resumeOffer, waitingQuestion, waitingQuestions, writeError, noteLimit } from '../core/blackboard.js';
 import { detailReason, retryable } from '../core/reasons.js';
 import { retryMarkup, retryNotice, sendBackMarkup, sendBackNotice } from '../screens/now/again.js';
-import { attachSession, sessionParts } from './session.js';
 import { startWorkButton, startWorkFrom } from './start-work.js';
 import { ownWorkChanged, ownWorkProgress } from './own-work.js';
 import { announcesTripwire, tripwireCheckLabel } from '../core/tripwire.js';
@@ -65,9 +64,9 @@ const logPanel = /^work-run-logs-([1-9][0-9]{0,19})$/;
 const transcriptInterval = 4000;
 const healthInterval = 30_000;
 const transcriptPages = 10;
-const work = { writeBusy: false, chosen: null, team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, sessionsLoaded: false, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), savedTeam: false, pickLane: null, card: null, cardRequest: 0, versions: null, versionsRequest: 0, versionsAt: 0, stream: null, streamRequest: 0, streamZoom: 'all', context: null, contextRequest: 0, contextBusy: false, asks: null, askRequest: 0, linked: null, linkedRequest: 0, actions: null, actionsRequest: 0, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, talk: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, changeProof: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: 0, routineBusy: false, routineFire: null };
+const work = { writeBusy: false, chosen: null, team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), savedTeam: false, pickLane: null, card: null, cardRequest: 0, versions: null, versionsRequest: 0, versionsAt: 0, stream: null, streamRequest: 0, streamZoom: 'all', context: null, contextRequest: 0, contextBusy: false, asks: null, askRequest: 0, linked: null, linkedRequest: 0, actions: null, actionsRequest: 0, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, talk: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, changeProof: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: 0, routineBusy: false, routineFire: null };
 
-onForget(() => { forgetChoice(); Object.assign(work, { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, sessionsLoaded: false, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, versions: null, versionsRequest: work.versionsRequest + 1, versionsAt: 0, stream: null, streamRequest: work.streamRequest + 1, streamZoom: 'all', context: null, contextRequest: work.contextRequest + 1, contextBusy: false, asks: null, askRequest: work.askRequest + 1, linked: null, linkedRequest: work.linkedRequest + 1, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, talk: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, changeProof: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: work.routinesRequest + 1, routineBusy: false, routineFire: null }); });
+onForget(() => { forgetChoice(); Object.assign(work, { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, versions: null, versionsRequest: work.versionsRequest + 1, versionsAt: 0, stream: null, streamRequest: work.streamRequest + 1, streamZoom: 'all', context: null, contextRequest: work.contextRequest + 1, contextBusy: false, asks: null, askRequest: work.askRequest + 1, linked: null, linkedRequest: work.linkedRequest + 1, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, talk: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, changeProof: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: work.routinesRequest + 1, routineBusy: false, routineFire: null }); });
 
 const laneOfState = { needs_human: 'needs_human', stale: 'stale', awaiting_review: 'awaiting_review', leased: 'leased', queued: 'queued', done: 'closed', withdrawn: 'closed' };
 const laneFor = item => laneOfState[item?.state] || 'open';
@@ -112,11 +111,9 @@ function model() {
     cancelBusy: work.cancelBusy,
     cancelResult: work.cancelResult?.id === work.detailId ? work.cancelResult : null,
     openSections: openSections(),
-    sessions: state.sessions,
     linkedSessions: work.linked?.id === work.detailId ? work.linked.data : null,
     userId: state.bootstrap?.user?.id,
     userName: state.bootstrap?.user?.name,
-    session: sessionParts(sessionOf(work.detailId)?.id),
     logFilter: work.logFilter?.id === work.detailId ? work.logFilter.value : 'all',
     openAgent: work.agent?.id === work.detailId ? work.agent.value : null,
     teamRoles: teamRoles(detail),
@@ -171,7 +168,7 @@ function shellOptions(current) {
   const item = current.detail?.item ?? knownItem(current.detailId);
   const title = item?.title || `Work Item ${current.detailId}`;
   return {
-    title, meta: item ? headingMeta(current.detail ?? { item }, sessionOf(item.id)) : undefined, actions, documentTitle: item ? tabTitle(item) : undefined,
+    title, meta: item ? headingMeta(current.detail ?? { item }) : undefined, actions, documentTitle: item ? tabTitle(item) : undefined,
     back: { label: laneBackLabel(current.lanePending ? '' : current.lane), href: current.listHref }, breadcrumbs: [{ label: 'Work', href: current.listHref }, { label: item ? workItemRef(item) : `#${current.detailId}` }],
   };
 }
@@ -207,29 +204,6 @@ function renderWork() {
   loadUnreadTripwire();
   loadUnreadRoles();
   if (target && (!document.activeElement || document.activeElement === document.body)) (document.querySelector(target) || (target.includes('ploeg-refresh') ? $('[data-action="ploeg-refresh"][data-id="toolbar"]') : null))?.focus({ preventScroll: true });
-  followSession();
-}
-
-function sessionOf(workItemId) {
-  if (!workItemId) return null;
-  return state.sessions.find(session => String(session.execution?.workItemId ?? '') === String(workItemId)) ?? null;
-}
-
-function followSession() {
-  const session = sessionOf(work.detailId);
-  if (!session || (state.session?.id === session.id && state.stream) || work.attaching === session.id || work.sessionFailed === session.id) return;
-  const id = work.detailId;
-  work.attaching = session.id;
-  void attachSession(session.id, { view: 'work', render: renderWork, here: () => visible() && work.detailId === id, inspect: showEvidence })
-    .then(attached => { if (!attached && work.detailId === id) work.sessionFailed = session.id; })
-    .finally(() => { if (work.attaching === session.id) work.attaching = null; });
-}
-
-function showEvidence() {
-  const fold = document.getElementById(`work-session-${work.detailId}`);
-  if (!fold) return;
-  fold.open = true;
-  fold.scrollIntoView({ block: 'start', behavior: motion() });
 }
 
 function keepLogFilter({ dataset }) {
@@ -371,16 +345,6 @@ async function loadReviewFacts() {
   const results = await Promise.all(wanted.map(item => api(`/api/ploeg/work-items/${encodeURIComponent(item.id)}`).then(detail => [item.id, reviewFacts(detail)], () => [item.id, null])));
   for (const [id, facts] of results) { work.reviewPending.delete(id); if (facts) work.reviewFacts.set(id, facts); }
   if (visible() && results.some(([, facts]) => facts)) renderWork();
-}
-
-async function ensureSessions() {
-  if (work.sessionsLoaded) return;
-  work.sessionsLoaded = true;
-  try {
-    const sessions = await api('/api/sessions');
-    state.sessions = sessions;
-    if (visible() && work.detailId && sessions.some(session => session.execution?.workItemId === work.detailId)) renderWork();
-  } catch { work.sessionsLoaded = false; }
 }
 
 async function loadCard(id, { fresh = false } = {}) {
@@ -529,20 +493,6 @@ async function loadAsks(id) {
   if (work.asks?.id === id && work.asks.signature === next) return;
   work.asks = { id, data, signature: next };
   if (visible() && !state.ploegDetailLoading) renderWork();
-}
-
-async function submitSteer(data, form) {
-  const session = form.dataset.session;
-  const text = String(data.text ?? '').trim();
-  if (refuse(form, talkField, text ? '' : 'Type what the agents should know.')) return;
-  if (!session || form.dataset.id !== work.detailId) return;
-  try {
-    await api(`/api/sessions/${encodeURIComponent(session)}/messages`, { method: 'POST', body: JSON.stringify({ text }) });
-    clearTyped(form);
-    notify('Sent. The agent working now reads it mid-task if its agent tool supports that; otherwise the next Run picks it up.');
-  } catch (error) {
-    notify(error.message || 'Unfold could not send the message.', true);
-  }
 }
 
 async function submitAsk(data, form) {
@@ -709,7 +659,6 @@ async function loadDetail(id, { fresh = false, quiet = false } = {}) {
       if (changed) renderWork();
       if (!quiet && state.ploegDetail) {
         focusTitle();
-        void ensureSessions();
       }
     }
   }
@@ -1282,19 +1231,6 @@ async function loadMore() {
 
 function closeDetail() {
   location.hash = listHash();
-}
-
-async function sessionAction(control, path, done) {
-  const id = control.dataset.id;
-  if (!id) return;
-  control.disabled = true;
-  try {
-    await api(`/api/sessions/${encodeURIComponent(id)}/${path}`, { method: 'POST', body: '{}' });
-    notify(done);
-    state.sessions = await api('/api/sessions');
-    if (work.detailId) await loadDetail(work.detailId, { fresh: true, quiet: true });
-    renderWork();
-  } catch (error) { notify(error.message, true); control.disabled = false; }
 }
 
 async function copyLink(button) {
@@ -1894,7 +1830,6 @@ export default {
     'work-agents-window': control => openAgentsWindow(control, state.ploegDetail?.item?.title),
     'work-open-in': openInApp,
     'work-cancel': () => work.cancelBusy ? null : openCancel(),
-    'work-session-close': control => sessionAction(control, 'close-work-item', 'Closed. The Work Item has left Needs you; its session and history stay.'),
     'work-run': jumpToRun,
     'work-agent': showAgent,
     'work-stream-zoom': zoomStream,
@@ -1932,7 +1867,7 @@ export default {
     'work-actions-retry': () => { if (work.detailId) { work.actions = null; renderWork(); void loadActions(work.detailId); } },
     'work-actions-export': exportActions,
   },
-  forms: { 'work-cancel': confirmCancel, 'work-context': submitContext, 'work-ask': submitAsk, 'work-steer': submitSteer, 'work-answer': submitAnswer, 'work-resume': submitResume, 'work-retry': submitRetry, 'work-choose-version': submitChooseVersion, 'work-send-back': submitSendBack, 'work-note': submitNote, 'work-correct': submitCorrect, 'work-take-control': submitTakeControl, 'work-hand-back': submitHandBack },
+  forms: { 'work-cancel': confirmCancel, 'work-context': submitContext, 'work-ask': submitAsk, 'work-answer': submitAnswer, 'work-resume': submitResume, 'work-retry': submitRetry, 'work-choose-version': submitChooseVersion, 'work-send-back': submitSendBack, 'work-note': submitNote, 'work-correct': submitCorrect, 'work-take-control': submitTakeControl, 'work-hand-back': submitHandBack },
   inputs: { '[data-run-log-search]': searchRunLog },
   changes: {
     '#ploeg-team': changeTeam,

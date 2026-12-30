@@ -1,14 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { application, request } from './api-support.ts';
 import { action, closed, connect, defaultChatOf, vscodeAgentsWindow, type Json } from './ahp-support.ts';
 import { testTimeout } from './timeframes.ts';
-import { Heartbeats, IdleSessions, ServerSequence, heartbeatCheckMs, idleSessionMs } from '../src/ahp/continuity.ts';
-import type { Event, Session } from '../src/types.ts';
-
-const fixture = JSON.parse(readFileSync(new URL('./fixtures/session-059675b9.json', import.meta.url), 'utf8'));
+import { Heartbeats, ServerSequence, heartbeatCheckMs } from '../src/ahp/continuity.ts';
 const objective = 'Reproduce the rounding regression and fix it with the tests intact.';
 const initialize = (clientId: string, extra: Json = {}) => ({ channel: 'ahp-root://', protocolVersions: ['0.9.0'], clientId, clientInfo: vscodeAgentsWindow, _meta: { 'vscode.ahpSessionUris': true }, initialSubscriptions: ['ahp-root://'], ...extra });
 const lastSeq = (client: { inbox: Json[] }) => Math.max(0, ...client.inbox.filter(message => message.method === 'action').map(message => message.params.serverSeq));
@@ -34,19 +30,6 @@ test('the sequence reserves numbers in the store and resumes after the reservati
   assert.ok(new ServerSequence(server.app.store, 3).current >= second.current);
 });
 
-test('idle sessions are evicted only after the idle period in a row, and a session that stops being evictable starts over', () => {
-  const idle = new IdleSessions(100);
-  let evictable = true;
-  assert.deepEqual(idle.sweep(['a'], () => evictable, 0), []);
-  assert.deepEqual(idle.sweep(['a'], () => evictable, 99), []);
-  evictable = false;
-  assert.deepEqual(idle.sweep(['a'], () => evictable, 150), []);
-  evictable = true;
-  assert.deepEqual(idle.sweep(['a'], () => evictable, 200), []);
-  assert.deepEqual(idle.sweep(['a'], () => evictable, 299), []);
-  assert.deepEqual(idle.sweep(['a', 'a'], () => evictable, 300), ['a']);
-});
-
 test('across a restart serverSeq keeps rising, a client reconnects with its pre-restart lastSeenServerSeq and gets snapshots, and its active-client place is kept', { timeout: testTimeout(90_000) }, async t => {
   const server = await application();
   t.after(() => server.close());
@@ -57,7 +40,7 @@ test('across a restart serverSeq keeps rising, a client reconnects with its pre-
   await first.rpc('initialize', initialize(clientId));
   const session = `ahp-session:/${randomUUID()}`;
   const chat = defaultChatOf(session);
-  await first.rpc('createSession', { channel: session, provider: 'unfold', config: { repository: 'order-service', team: 'delivery', budgetUsd: 1, title: 'Continuity' }, activeClient });
+  await first.rpc('createSession', { channel: session, provider: 'unfold-chat', activeClient });
   await first.rpc('subscribe', { channel: chat });
   first.notify('dispatchAction', { channel: chat, clientSeq: 1, action: { type: 'chat/turnStarted', turnId: 'continuity-turn', startedAt: new Date().toISOString(), message: { text: objective, origin: { kind: 'user' } } } });
   await first.until(message => action(message, chat, 'chat/turnComplete') && message.params.action.turnId === 'continuity-turn');
@@ -81,7 +64,6 @@ test('across a restart serverSeq keeps rising, a client reconnects with its pre-
 
   resumed.close();
   await server.restart();
-  assert.deepEqual(server.app.agentHost.evictIdleSessions(), [], 'nothing is cached before anyone subscribes');
   const watching = await attach(server, t, token);
   await watching.rpc('initialize', initialize(randomUUID(), { initialSubscriptions: [session] }));
   const elsewhere = await attach(server, t, token);
@@ -104,7 +86,7 @@ test('a reconnect or initialize after a restart that names a provisional session
   await first.rpc('initialize', initialize(clientId));
   const session = `ahp-session:/${randomUUID()}`;
   const chat = defaultChatOf(session);
-  await first.rpc('createSession', { channel: session, provider: 'unfold', config: { repository: 'order-service', team: 'delivery', budgetUsd: 1, title: 'Composing' } });
+  await first.rpc('createSession', { channel: session, provider: 'unfold-chat' });
   await first.rpc('subscribe', { channel: session });
   await first.rpc('subscribe', { channel: chat });
   first.close();
@@ -131,7 +113,7 @@ test('a reconnect or initialize after a restart that names a provisional session
 
   server.app.store.addUser({ id: 'bob-lost', name: 'bob-lost', role: 'operator', passwordHash: 'unused' });
   const owned = `ahp-session:/${randomUUID()}`;
-  await fresh.rpc('createSession', { channel: owned, provider: 'unfold', config: { repository: 'order-service', team: 'delivery', budgetUsd: 1, title: 'Not Bob\'s' } });
+  await fresh.rpc('createSession', { channel: owned, provider: 'unfold-chat' });
   const bob = connect(`${server.url.replace(/^http/, 'ws')}/?tkn=${server.app.agentHost.issueToken({ id: 'bob-lost', name: 'bob-lost', role: 'operator' })}`);
   t.after(() => bob.close());
   await bob.open;
@@ -142,7 +124,7 @@ test('a reconnect or initialize after a restart that names a provisional session
   await assert.rejects(bob.rpc('subscribe', { channel: owned }), (error: any) => error.code === -32001);
 });
 
-test('disposing a session drops its projection, summary and active clients', { timeout: testTimeout(60_000) }, async t => {
+test('disposing a chat drops it from the list and forgets its active clients, also after a restart', { timeout: testTimeout(60_000) }, async t => {
   const server = await application();
   t.after(() => server.close());
   const token = (await request(server.url, '/api/agent-host/tokens', { method: 'POST', body: { label: 'dispose' } })).body.token;
@@ -151,132 +133,39 @@ test('disposing a session drops its projection, summary and active clients', { t
   await client.rpc('initialize', initialize(clientId));
   const session = `ahp-session:/${randomUUID()}`;
   const chat = defaultChatOf(session);
-  await client.rpc('createSession', { channel: session, provider: 'unfold', config: { repository: 'order-service', team: 'delivery', budgetUsd: 1 }, activeClient: { clientId, tools: [] } });
+  await client.rpc('createSession', { channel: session, provider: 'unfold-chat', activeClient: { clientId, tools: [] } });
   await client.rpc('subscribe', { channel: chat });
   client.notify('dispatchAction', { channel: chat, clientSeq: 1, action: { type: 'chat/turnStarted', turnId: 'dispose-turn', startedAt: new Date().toISOString(), message: { text: objective, origin: { kind: 'user' } } } });
   await client.until(message => action(message, chat, 'chat/turnComplete'));
-  const id = server.app.store.listSessions()[0].id;
-  assert.ok(server.app.agentHost.cachedSessions().includes(id));
   await client.rpc('disposeSession', { channel: session });
-  assert.ok(!server.app.agentHost.cachedSessions().includes(id), 'the projection and summary are gone');
+  assert.ok(!(await client.rpc('listSessions', { channel: 'ahp-root://' })).items.some((item: Json) => item.resource === session), 'the session is gone from the list');
   await server.restart();
   const again = await attach(server, t, token);
-  const state = (await again.rpc('initialize', initialize(randomUUID(), { initialSubscriptions: [session] }))).snapshots[0].state;
-  assert.deepEqual(state.activeClients, [], 'a disposed session keeps no active clients');
+  assert.deepEqual((await again.rpc('initialize', initialize(randomUUID(), { initialSubscriptions: [session] }))).snapshots, [], 'a disposed chat stays gone');
 });
 
-test('an ended session nobody subscribes to is evicted after the idle period and rebuilt to the same snapshot on subscribe; a subscribed or running one is kept', { timeout: testTimeout(60_000) }, async t => {
+test('every chat sends its whole history at once, so fetchTurns has no older page, and it tells nobody about another person\'s chat', { timeout: testTimeout(60_000) }, async t => {
   const server = await application();
   t.after(() => server.close());
-  const operator = { id: 'demo-operator', name: 'Demo operator', role: 'operator' as const };
-  const created = server.app.engine.create({ title: fixture.session.title, objective: fixture.session.objective, repositoryId: 'order-service', teamId: 'delivery', runtime: 'demo', budgetUsd: 1 }, operator);
-  const ended: Session = { ...created, ...fixture.session, status: 'cancelled', placement: undefined, approval: undefined, id: created.id, repositoryId: 'order-service', teamId: 'delivery', runtime: 'demo', ownerId: created.ownerId, ownerName: created.ownerName, runs: fixture.session.runs.map((run: Json) => ({ ...run, sessionId: created.id })) };
-  server.app.store.saveSession(ended);
-  for (const event of fixture.events as Event[]) server.app.store.appendEvent(created.id, event.type, event.actor, event.data, event.runId);
-  const queued = server.app.engine.create({ title: 'Still queued', objective, repositoryId: 'order-service', teamId: 'delivery', runtime: 'demo', budgetUsd: 1 }, operator);
-  const host = server.app.agentHost;
-  const token = (await request(server.url, '/api/agent-host/tokens', { method: 'POST', body: { label: 'idle' } })).body.token;
-  const client = await attach(server, t, token);
-  await client.rpc('initialize', initialize('idle'));
-  const session = `ahp-session:/${created.id}`;
-  const chat = defaultChatOf(session);
-  const before = await Promise.all([session, chat].map(async channel => (await client.rpc('subscribe', { channel })).snapshot.state));
-  await client.rpc('subscribe', { channel: `ahp-session:/${queued.id}` });
-  const now = Date.now();
-  assert.deepEqual(host.evictIdleSessions(now), []);
-  assert.deepEqual(host.evictIdleSessions(now + idleSessionMs), [], 'a subscribed session is never evicted');
-
-  for (const channel of [session, chat, `ahp-session:/${queued.id}`]) client.notify('unsubscribe', { channel });
-  await client.rpc('ping', {});
-  assert.deepEqual(host.evictIdleSessions(now + idleSessionMs), [], 'the idle period starts when nobody subscribes');
-  assert.deepEqual(host.evictIdleSessions(now + 2 * idleSessionMs - 1), []);
-  assert.deepEqual(host.evictIdleSessions(now + 2 * idleSessionMs), [created.id], 'only the ended session goes; the queued one may still run');
-  assert.ok(!host.cachedSessions().includes(created.id));
-  assert.ok(host.cachedSessions().includes(queued.id));
-
-  const after = await Promise.all([session, chat].map(async channel => (await client.rpc('subscribe', { channel })).snapshot.state));
-  assert.deepEqual(after, before, 'the rebuilt projection gives the same snapshot');
-  const kinds = after[1].turns.flatMap((turn: Json) => turn.responseParts.map((part: Json) => part.kind));
-  assert.ok(['systemNotification', 'toolCall', 'markdown'].every(kind => kinds.includes(kind)), 'the worst-case history is rebuilt in full');
-});
-
-test('a chat snapshot longer than 200 turns tells the client there are older turns and one of 200 does not', { timeout: testTimeout(60_000) }, async t => {
-  const server = await application();
-  t.after(() => server.close());
-  const operator = { id: 'demo-operator', name: 'Demo operator', role: 'operator' as const };
-  const withTurns = (count: number) => {
-    const created = server.app.engine.create({ title: `${count} turns`, objective, repositoryId: 'order-service', teamId: 'delivery', runtime: 'demo', budgetUsd: 1 }, operator);
-    server.app.store.saveSession({ ...created, status: 'cancelled', placement: undefined, approval: undefined });
-    for (let index = 1; index < count; index++) server.app.store.appendEvent(created.id, 'message', 'demo-operator', { role: 'operator', text: `Message ${index}`, turnId: `turn-${index}` });
-    return defaultChatOf(`ahp-session:/${created.id}`);
-  };
-  const token = (await request(server.url, '/api/agent-host/tokens', { method: 'POST', body: { label: 'history' } })).body.token;
-  const client = await attach(server, t, token);
-  await client.rpc('initialize', initialize('history'));
-
-  const cut = (await client.rpc('subscribe', { channel: withTurns(201) })).snapshot.state;
-  assert.equal(cut.turns.length, 200);
-  assert.equal(cut.turns[0].id, 'turn-1', 'the first turn, the objective, is the one left out');
-  assert.equal(cut.turnsNextCursor, 'turn-1', 'the client learns there are turns before the first one it holds');
-  const whole = (await client.rpc('subscribe', { channel: withTurns(200) })).snapshot.state;
-  assert.equal(whole.turns.length, 200);
-  assert.equal('turnsNextCursor' in whole, false, 'a whole history names no older turns');
-});
-
-test('fetchTurns pages a cut chat back to its first turn before it answers, and refuses a cursor it never gave and another person\'s chat', { timeout: testTimeout(60_000) }, async t => {
-  const server = await application();
-  t.after(() => server.close());
-  const operator = { id: 'demo-operator', name: 'Demo operator', role: 'operator' as const };
-  const created = server.app.engine.create({ title: '450 turns', objective, repositoryId: 'order-service', teamId: 'delivery', runtime: 'demo', budgetUsd: 1 }, operator);
-  server.app.store.saveSession({ ...created, status: 'cancelled', placement: undefined, approval: undefined });
-  for (let index = 1; index < 450; index++) server.app.store.appendEvent(created.id, 'message', 'demo-operator', { role: 'operator', text: `Message ${index}`, turnId: `turn-${index}` });
-  const channel = defaultChatOf(`ahp-session:/${created.id}`);
   const token = (await request(server.url, '/api/agent-host/tokens', { method: 'POST', body: { label: 'paging' } })).body.token;
   const client = await attach(server, t, token);
   await client.rpc('initialize', initialize('paging'));
-
+  const session = `ahp-session:/${randomUUID()}`;
+  const channel = defaultChatOf(session);
+  await client.rpc('createSession', { channel: session, provider: 'unfold-chat' });
   const snapshot = (await client.rpc('subscribe', { channel })).snapshot.state;
-  let turns: Json[] = snapshot.turns;
-  let cursor: string | undefined = snapshot.turnsNextCursor;
-  const pages: number[] = [];
-  while (cursor !== undefined) {
-    const before = client.inbox.length;
-    assert.deepEqual(await client.rpc('fetchTurns', { channel, cursor }), {});
-    const loaded = client.inbox.slice(before).filter(message => message.method === 'action' && message.params.action.type === 'chat/turnsLoaded');
-    assert.equal(loaded.length, 1, 'the page reaches the client before the answer');
-    assert.equal(loaded[0].params.channel, channel);
-    const { turns: older, turnsNextCursor } = loaded[0].params.action;
-    const held = new Set(turns.map(turn => turn.id));
-    assert.ok(older.every((turn: Json) => !held.has(turn.id)), 'a page repeats no turn the client holds');
-    pages.push(older.length);
-    turns = [...older, ...turns];
-    cursor = turnsNextCursor;
-    assert.ok(pages.length <= 3, 'the cursor clears at the start of the transcript');
-  }
-  assert.deepEqual(pages, [200, 50]);
-  assert.equal(turns.length, 450);
-  assert.equal(new Set(turns.map(turn => turn.id)).size, 450);
-  assert.deepEqual(turns.slice(1).map(turn => turn.id), Array.from({ length: 449 }, (_, index) => `turn-${index + 1}`), 'the whole history arrives in order');
-  assert.match(JSON.stringify(turns[0]), /rounding regression/, 'the objective is the first turn');
-
-  const before = client.inbox.length;
-  await client.rpc('fetchTurns', { channel, cursor: snapshot.turnsNextCursor, limit: 10 });
-  const limited = client.inbox.slice(before).find(message => message.params?.action?.type === 'chat/turnsLoaded')!.params.action;
-  assert.deepEqual(limited.turns.map((turn: Json) => turn.id), Array.from({ length: 10 }, (_, index) => `turn-${index + 240}`), 'a smaller limit gives a smaller page');
-  assert.equal(limited.turnsNextCursor, 'turn-240');
-
+  assert.equal('turnsNextCursor' in snapshot, false, 'a whole history names no older turns');
+  assert.deepEqual(await client.rpc('fetchTurns', { channel }), {});
   await assert.rejects(client.rpc('fetchTurns', { channel, cursor: 'turn-never-given' }), (error: Json) => error.code === -32602, 'a cursor the host never gave is invalid');
-  await assert.rejects(client.rpc('fetchTurns', { channel: `ahp-session:/${created.id}`, cursor: snapshot.turnsNextCursor }), (error: Json) => error.code === -32602, 'only a chat has turns');
-  assert.deepEqual(await client.rpc('fetchTurns', { channel }), {}, 'without a cursor there is nothing this host loads on its own');
+  await assert.rejects(client.rpc('fetchTurns', { channel: session }), (error: Json) => error.code === -32602, 'only a chat has turns');
 
   server.app.store.addUser({ id: 'bob-paging', name: 'bob-paging', role: 'operator', passwordHash: 'unused' });
   const bob = await attach(server, t, server.app.agentHost.issueToken({ id: 'bob-paging', name: 'bob-paging', role: 'operator' }));
   await bob.rpc('initialize', initialize('bob-paging'));
-  const refused = await bob.rpc('fetchTurns', { channel, cursor: snapshot.turnsNextCursor }).catch((error: Json) => error);
-  const missing = await bob.rpc('fetchTurns', { channel: defaultChatOf(`ahp-session:/${randomUUID()}`), cursor: snapshot.turnsNextCursor }).catch((error: Json) => error);
-  assert.equal(refused.code, -32001, 'another person\'s chat is refused');
+  const refused = await bob.rpc('fetchTurns', { channel }).catch((error: Json) => error);
+  const missing = await bob.rpc('fetchTurns', { channel: defaultChatOf(`ahp-session:/${randomUUID()}`) }).catch((error: Json) => error);
+  assert.equal(refused.code, -32001);
   assert.deepEqual([refused.code, refused.message], [missing.code, missing.message], 'the refusal does not tell another person the chat exists');
-  assert.ok(!bob.inbox.some(message => message.params?.action?.type === 'chat/turnsLoaded'), 'another person receives no turns');
 });
 
 test('a peer that stops answering is silent within 90 seconds of its last answer, an answering one is pinged at most every 30 seconds for an hour', () => {
@@ -334,7 +223,7 @@ test('the host pings initialized clients, keeps one that answers for an idle hou
   await silent.rpc('initialize', initialize(silentId));
   silent.stopAnsweringPings();
   const session = `ahp-session:/${randomUUID()}`;
-  await silent.rpc('createSession', { channel: session, provider: 'unfold', config: { repository: 'order-service', team: 'delivery', budgetUsd: 1, title: 'Heartbeat' }, activeClient: { clientId: silentId, tools: [] } });
+  await silent.rpc('createSession', { channel: session, provider: 'unfold-chat', activeClient: { clientId: silentId, tools: [] } });
   await answering.rpc('subscribe', { channel: session });
   const silentClosed = closed(silent.socket);
   host.checkHeartbeats();

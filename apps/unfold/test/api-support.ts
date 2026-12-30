@@ -3,18 +3,13 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { setTimeout as delay } from 'node:timers/promises';
 import type { Server } from 'node:http';
-import { deadlineAfter, scaledTimeout } from './timeframes.ts';
 import { createApplication } from '../src/main.ts';
 import { assertDocumentedResponse } from './openapi-responses.ts';
-import { DemoRuntime } from '../src/runtime/demo.ts';
 import type { FlagSettings } from '../src/flags.ts';
-import type { AgentRuntime, AppConfig, Event, RuntimeKind, Session } from '../src/types.ts';
+import type { AppConfig } from '../src/types.ts';
 
 export const repositoryRoot = fileURLToPath(new URL('../', import.meta.url));
-
-const testDemoStepMs = 100;
 
 /** The settings of an installation with one flag in Labs, `trial.new-screen`, for tests of what a flag does; Unfold itself may ship none. */
 export const labsFlag = (defaultVariant?: 'on' | 'off'): FlagSettings => ({
@@ -33,31 +28,23 @@ export function configuration(dataDir: string, mode: 'demo' | 'live' = 'demo'): 
     port: 0,
     dataDir,
     publicDir: join(repositoryRoot, 'public'),
-    repositories: [{ id: 'order-service', name: 'Order service', description: 'Order rounding verification fixture', url: 'demo://order-service', baseBranch: 'main', verify: ['node', '--test', 'test/order.test.js'] }],
-    teams: [{ id: 'delivery', name: 'Delivery team', description: 'One implementation followed by independent review', roles: [
-      { id: 'builder', name: 'Builder', mode: 'write', instruction: 'Fix the order rounding regression and verify the repository.' },
-      { id: 'reviewer', name: 'Reviewer', mode: 'read', instruction: 'Review the diff and verify the checks.' },
-    ] }],
-    models: [{ id: 'coding', name: 'Coding', providerId: 'litellm', modelId: 'coding' }],
-    runtime: { kind: mode === 'demo' ? 'demo' : 'opencode', backend: 'local', timeoutMs: 30_000 },
+    repositories: [{ id: 'order-service', name: 'Order service', description: 'Order rounding verification fixture', url: 'demo://order-service', baseBranch: 'main' }],
     auth: { secureCookies: false, sessionHours: 1, bootstrapName: 'admin', ...(mode === 'live' ? { bootstrapPassword: 'test-admin-password-314159' } : {}) },
-    maxConcurrentSessions: 3,
     maxBudgetUsd: 25,
   };
 }
 
-async function start(config: AppConfig, runtimes?: Map<RuntimeKind, AgentRuntime>) {
-  const app = await createApplication(config, runtimes ? { runtimes } : undefined);
+async function start(config: AppConfig) {
+  const app = await createApplication(config);
   app.store.db.exec('PRAGMA synchronous=OFF');
   return app;
 }
 
-export async function application(mode: 'demo' | 'live' = 'demo', configure?: (config: AppConfig) => void, runtimes?: Map<RuntimeKind, AgentRuntime>) {
+export async function application(mode: 'demo' | 'live' = 'demo', configure?: (config: AppConfig) => void) {
   const dataDir = await mkdtemp(join(tmpdir(), 'unfold-api-'));
   const config = configuration(dataDir, mode);
   configure?.(config);
-  runtimes ??= config.mode === 'demo' ? new Map([['demo', new DemoRuntime({ dataDir: config.dataDir, delayMs: testDemoStepMs })]]) : undefined;
-  let app = await start(config, runtimes);
+  let app = await start(config);
   let url = await listen(app.server);
   return {
     config,
@@ -65,7 +52,7 @@ export async function application(mode: 'demo' | 'live' = 'demo', configure?: (c
     get url() { return url; },
     async restart() {
       await app.close();
-      app = await start(config, runtimes);
+      app = await start(config);
       url = await listen(app.server);
     },
     async close() {
@@ -105,65 +92,4 @@ export async function login(url: string, name = 'admin', password = 'test-admin-
   const setCookie = result.response.headers.get('set-cookie');
   assert(setCookie, 'successful login must set an authenticated session cookie');
   return { cookie: setCookie.split(';')[0], setCookie, user: result.body.user };
-}
-
-export function createInput(overrides: Record<string, unknown> = {}) {
-  return { title: 'Correct the order rounding', objective: 'Fix the order rounding regression and provide the actual verification result.', repositoryId: 'order-service', teamId: 'delivery', runtime: 'demo', budgetUsd: 3, ...overrides };
-}
-
-export async function createSession(url: string, options: { cookie?: string; overrides?: Record<string, unknown> } = {}): Promise<Session> {
-  const result = await request(url, '/api/sessions', { method: 'POST', cookie: options.cookie, body: createInput(options.overrides) });
-  assert([200, 201].includes(result.status), result.text);
-  assert.equal(typeof result.body.id, 'string');
-  return result.body;
-}
-
-export async function sessionUntil(url: string, id: string, accepts: (session: Session) => boolean, cookie?: string): Promise<Session> {
-  const deadline = deadlineAfter(60_000);
-  let last: Session | undefined;
-  while (Date.now() < deadline) {
-    const result = await request(url, `/api/sessions/${id}`, { cookie });
-    assert.equal(result.status, 200, result.text);
-    last = result.body;
-    if (last && accepts(last)) return last;
-    await delay(40);
-  }
-  assert.fail(`session did not reach the expected state: ${JSON.stringify(last)}`);
-}
-
-export async function replay(url: string, id: string, after: number, count: number, cookie?: string, headers: Record<string, string> = {}): Promise<Event[]> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), scaledTimeout(15_000));
-  const events: Event[] = [];
-  try {
-    const response = await fetch(`${url}/api/sessions/${id}/events?after=${after}`, { signal: controller.signal, headers: { ...headers, ...(cookie ? { cookie } : {}) } });
-    assert.equal(response.status, 200);
-    assert.match(response.headers.get('content-type') ?? '', /text\/event-stream/);
-    assert(response.body);
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    while (events.length < count) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      buffer += decoder.decode(chunk.value, { stream: true }).replaceAll('\r\n', '\n');
-      let boundary: number;
-      while ((boundary = buffer.indexOf('\n\n')) !== -1) {
-        const frame = buffer.slice(0, boundary);
-        buffer = buffer.slice(boundary + 2);
-        const eventId = frame.match(/^id:\s*(\d+)$/m);
-        const payload = frame.split('\n').filter(line => line.startsWith('data:')).map(line => line.slice(5).trimStart()).join('\n');
-        if (!eventId || !payload) continue;
-        const event = JSON.parse(payload) as Event;
-        assert.equal(Number(eventId[1]), event.id);
-        assert.equal(event.sessionId, id);
-        events.push(event);
-      }
-    }
-    assert.equal(events.length, count, 'SSE must replay all retained events after the cursor');
-    return events;
-  } finally {
-    clearTimeout(timeout);
-    controller.abort();
-  }
 }

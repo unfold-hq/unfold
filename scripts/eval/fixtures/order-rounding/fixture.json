@@ -1,6 +1,6 @@
 {
   "title": "Fix checkout rounding",
-  "repo": "../../../../apps/unfold/examples/order-service",
+  "repo": "repo",
   "task": "task.md",
   "check": ["node", "--test", "test/order.test.js"],
   "protected": ["test/order.test.js", "package.json"],

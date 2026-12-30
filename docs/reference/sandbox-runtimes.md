@@ -31,7 +31,7 @@ A first measurement on one machine, with the kit's bench under gVisor and runc: 
 
 | Nodes | Choose | Because |
 | --- | --- | --- |
-| Bare metal you own | Kata with Cloud Hypervisor for workspaces and writers; gVisor beside it for light, short pods | Its own kernel and a Rust VMM; builds work inside; gVisor where its lower overhead pays |
+| Bare metal you own | Kata with Cloud Hypervisor for the Roles that write; gVisor beside it for light, short pods | Its own kernel and a Rust VMM; builds work inside; gVisor where its lower overhead pays |
 | Cloud VMs without nested virtualization (Hetzner Cloud says so in its FAQ) | gVisor systrap | The only sandbox that needs no `/dev/kvm` |
 | Cloud VMs with nested virtualization (AWS M8i, C8i, R8i and others since February 2026; GKE Standard; AKS Gen2) | Kata if builds must work, gVisor if overhead matters | Kata works, at the cost of two layers of virtualization |
 | GKE | GKE Sandbox: gVisor, or `microvm` (Kata with Cloud Hypervisor) on nested-virtualization pools | Managed by Google; add egress policy, since `microvm` does not block the metadata server |

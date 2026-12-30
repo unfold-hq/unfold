@@ -12,7 +12,6 @@
 {{- if ne .name "UNFOLD_DATA_DIR" }}{{- $env = append $env . }}{{- end }}
 {{- end }}
 {{- $unmounted := list "/data" }}
-{{- if and .Values.delivery.enabled .Values.delivery.inputs.volume }}{{- $unmounted = append $unmounted .Values.delivery.inputs.mountPath }}{{- end }}
 {{- $env = append $env (dict "name" "UNFOLD_START_CHECK_LIMITS" "value" (toJson (dict "awaited" $awaited "unmounted" $unmounted))) }}
 {{- $nearTheRunningVersion := dict "podAffinity" (dict "preferredDuringSchedulingIgnoredDuringExecution" (list (dict "weight" 100 "podAffinityTerm" (dict "topologyKey" "kubernetes.io/hostname" "labelSelector" (dict "matchLabels" (fromYaml (include "unfold.labels" .))))))) }}
 {{- $files := dict "config.json" (get (fromYaml (include (print $.Template.BasePath "/config.yaml") .)).data "config.json") }}

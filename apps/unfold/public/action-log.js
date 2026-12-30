@@ -121,7 +121,7 @@ export const targetLabel = target => `${targetNames[target.kind] ?? capital(targ
 export function targetLink(target) {
   if (!target?.id) return null;
   if (target.kind === 'work-item') return { href: `#work/${encodeURIComponent(target.id)}`, label: `Work Item #${target.id}` };
-  if (target.kind === 'session') return { href: `#session/${encodeURIComponent(target.id)}`, label: `Session ${target.id.slice(0, 8)}` };
+  if (target.kind === 'session') return { href: '', label: `Session ${target.id.slice(0, 8)}` };
   if (target.kind === 'task') return { href: '#tasks', label: `Task ${target.id}` };
   if (target.kind) return { href: targetPages[target.kind]?.(target) ?? '', label: targetLabel(target) };
   return null;

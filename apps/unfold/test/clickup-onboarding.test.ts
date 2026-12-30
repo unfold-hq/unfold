@@ -95,7 +95,7 @@ async function setup(t: TestContext, options: { served?: Record<string, StepRead
   t.after(async () => { try { store.close(); } catch {} await rm(directory, { recursive: true, force: true }); });
   const fake = await fakePloeg(t);
   const config: AppConfig = { ...configuration(directory, 'live'), baseUrl: 'https://unfold.example', ploeg: fake.config };
-  config.repositories.push({ id: 'shop', name: 'Shop', description: 'The webshop', url: 'https://github.com/acme/shop.git', baseBranch: 'main', verify: ['true'] }, { id: 'docs', name: 'Docs', description: 'The docs', url: 'https://github.com/acme/docs.git', baseBranch: 'main', verify: ['true'] });
+  config.repositories.push({ id: 'shop', name: 'Shop', description: 'The webshop', url: 'https://github.com/acme/shop.git', baseBranch: 'main' }, { id: 'docs', name: 'Docs', description: 'The docs', url: 'https://github.com/acme/docs.git', baseBranch: 'main' });
   const served = { 'tracker-connections': true, 'tracker-bindings': true, ...options.served };
   const teams = options.teams ?? [capped('delivery', { usd: 20, period: 'day', periodEnd: '2026-11-19T00:00:00Z', remainingUsd: 20 })];
   const reads = { connections: async () => wiring(), routing: async () => ({ all: teams }), serves: async (_user: User, route: string) => served[route as keyof typeof served] ?? false };
@@ -220,7 +220,7 @@ test('binding a List runs the dry run first, offers only ready repositories, and
 
 test('a repository a person registered with Ploeg at runtime is offered for a List once Ploeg reports it ready, though the connections read leaves it out', async t => {
   const { clickup, fake, config } = await setup(t);
-  config.repositories.push({ id: 'r-paint', name: 'Paint', description: '', url: 'https://gitlab.com/acme/customers/paint/paint', baseBranch: 'development', verify: [] }, { id: 'r-wiki', name: 'Wiki', description: '', url: 'https://gitlab.com/acme/wiki', baseBranch: 'main', verify: [] });
+  config.repositories.push({ id: 'r-paint', name: 'Paint', description: '', url: 'https://gitlab.com/acme/customers/paint/paint', baseBranch: 'development' }, { id: 'r-wiki', name: 'Wiki', description: '', url: 'https://gitlab.com/acme/wiki', baseBranch: 'main' });
   const target = (key: string, repository: string, branch: string, readiness: string, state = 'active') => ({ key, source: 'runtime', state, forge: 'gitlab', repository, branch, label: key, readiness: { state: readiness, reasons: [], prepareAvailable: false } });
   fake.targets = [target('paint', 'acme/customers/paint/paint', 'development', 'ready'), target('wiki', 'acme/wiki', 'main', 'not_ready'), target('gone', 'acme/gone', 'main', 'ready', 'removed'), target('shop', 'acme/shop', 'main', 'not_ready')];
   const kept = await clickup.connectWithToken(admin, { token: memberToken });

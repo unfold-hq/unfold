@@ -3,7 +3,7 @@
   "variables": [
     { "name": "UNFOLD_CONFIG", "type": "path", "description": "Configuration file to read; --config wins over it. Without either, Unfold starts from defaults." },
     { "name": "UNFOLD_MODE", "type": "live | demo", "default": "live", "overrides": "mode", "description": "Mode; --demo wins over it." },
-    { "name": "UNFOLD_DATA_DIR", "type": "path", "default": ".unfold", "overrides": "dataDir", "description": "Directory for the database, workspaces and candidates." },
+    { "name": "UNFOLD_DATA_DIR", "type": "path", "default": ".unfold", "overrides": "dataDir", "description": "Directory for the database." },
     { "name": "UNFOLD_HOST", "type": "string", "default": "127.0.0.1", "overrides": "host", "description": "Address the HTTP server binds." },
     { "name": "UNFOLD_PORT", "type": "integer", "default": "4080", "overrides": "port", "description": "Port the HTTP server listens on." },
     { "name": "UNFOLD_BROWSER_DIR", "type": "path", "description": "Directory of the built browser application, which the release image sets to /app/dist. Unset, Unfold serves the source files of publicDir one by one, as a checkout does." },
@@ -66,18 +66,8 @@
     { "name": "UNFOLD_MCP_SUBJECT_NAMESPACE", "type": "string", "description": "Namespace whose subjects match single sign-on's when the MCP issuer is on another origin." },
     { "name": "LITELLM_BASE_URL", "type": "URL", "overrides": "litellm.baseUrl", "description": "Gateway inference URL including /v1." },
     { "name": "LITELLM_ADMIN_URL", "type": "URL", "overrides": "litellm.adminUrl", "description": "Gateway root the Status page checks." },
-    { "name": "LITELLM_MASTER_KEY", "type": "secret", "description": "Not used under Ploeg, which holds the gateway management credential; leave it unset. Demo mode refuses to start with it." },
-    { "name": "OPENCODE_URL", "type": "URL", "overrides": "runtime.endpoint", "description": "External OpenCode server; selects the external backend, which live mode refuses." },
-    { "name": "OPENCODE_SERVER_USERNAME", "type": "string", "overrides": "runtime.username", "description": "User name for the external OpenCode server." },
-    { "name": "OPENCODE_SERVER_PASSWORD", "type": "secret", "overrides": "runtime.password", "description": "Password for the external OpenCode server." },
-    { "name": "KUBERNETES_SERVICE_HOST", "type": "string", "default": "kubernetes.default.svc", "description": "In-cluster API host the Kubernetes backend and verifier use when kubernetes.apiUrl is unset; Kubernetes sets it." },
-    { "name": "KUBERNETES_SERVICE_PORT", "type": "integer", "default": "443", "description": "In-cluster API port the delivery verifier uses; Kubernetes sets it." },
-    { "name": "KUBERNETES_SERVICE_PORT_HTTPS", "type": "integer", "default": "443", "description": "In-cluster API port the Kubernetes backend uses; Kubernetes sets it." },
-    { "name": "PATH", "type": "path list", "description": "Passed to git and local agent processes Unfold starts." },
-    { "name": "TMPDIR", "type": "path", "default": "/tmp", "description": "Temporary directory passed to the demo runtime's processes." }
-  ],
-  "workspaceVariables": {
-    "description": "Variables Unfold sets in an agent workspace for the programs it runs there. Unfold writes them into the workspace environment and never reads them from its own.",
-    "names": ["BASE_BRANCH", "CANDIDATE_BASE", "CANDIDATE_EXPORT_DIR", "CANDIDATE_REPOSITORY", "CANDIDATE_SESSION", "GIT_CONFIG_COUNT", "GIT_PASSWORD", "GIT_USERNAME", "HOME", "LITELLM_API_KEY", "REPOSITORY_URL", "WORK_BRANCH", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME"]
-  }
+    { "name": "LITELLM_MASTER_KEY", "type": "secret", "description": "Not used: Ploeg holds the gateway management credential. Leave it unset. Unfold refuses it as the key of one of its own models, and demo mode refuses to start with it." },
+    { "name": "KUBERNETES_SERVICE_HOST", "type": "string", "default": "kubernetes.default.svc", "description": "In-cluster API host Unfold asks whether a cost export reader is who it says; Kubernetes sets it." },
+    { "name": "KUBERNETES_SERVICE_PORT_HTTPS", "type": "integer", "default": "443", "description": "Its port; Kubernetes sets it." }
+  ]
 }

@@ -18,7 +18,7 @@ export type ActionRecord = {
   outcome: 'done' | 'refused' | 'failed';
 };
 
-/** What an action was about, such as a Ploeg Work Item, a workbench session, a tracker task, a person or a project. */
+/** What an action was about, such as a Ploeg Work Item, a tracker task, a person or a project. */
 export type ActionTarget = { kind: 'work-item' | 'session' | 'task' | 'group' | (typeof changeable)[number][1]; id: string };
 
 /**

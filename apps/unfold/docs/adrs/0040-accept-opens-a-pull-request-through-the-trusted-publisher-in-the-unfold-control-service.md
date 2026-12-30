@@ -9,7 +9,7 @@ review-by: 2027-01-11
 
 ## Context and Problem Statement
 
-[ADR 0019](0019-verify-canonical-candidates-outside-agent-workspaces.md) reconstructs one canonical commit for a completed candidate, verifies it outside the agent's workspace and lets Ploeg approve it and reserve its publication. [ADR 0006](0006-trusted-verifier-and-publisher.md) asks for a separate trusted publisher that holds the Git write capability. Nothing builds that publisher: Accept on a verified, approved candidate records a review note, and a person still pushes the commit and opens the pull request by hand ([candidate delivery](../contracts/candidate-delivery.md#publication-boundary)).
+[ADR 0019](0019-verify-canonical-candidates-outside-agent-workspaces.md) reconstructs one canonical commit for a completed candidate, verifies it outside the agent's workspace and lets Ploeg approve it and reserve its publication. [ADR 0006](0006-trusted-verifier-and-publisher.md) asks for a separate trusted publisher that holds the Git write capability. Nothing builds that publisher: Accept on a verified, approved candidate records a review note, and a person still pushes the commit and opens the pull request by hand ([candidate delivery](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/docs/contracts/candidate-delivery.md#publication-boundary)).
 
 Where does the publisher run, which identity pushes, and what does Accept mean?
 
@@ -82,7 +82,7 @@ Accepted, not implemented. It is implemented when:
 
 ## More Information
 
-* [Candidate delivery contract](../contracts/candidate-delivery.md)
+* [Candidate delivery contract](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/docs/contracts/candidate-delivery.md)
 * [ADR 0006](0006-trusted-verifier-and-publisher.md) states the trust boundary; [ADR 0019](0019-verify-canonical-candidates-outside-agent-workspaces.md) the verification it publishes.
 * Work: [epic VIK-1977](https://vikunja.webgrip.dev/tasks/1977); the publisher is [VIK-1980](https://vikunja.webgrip.dev/tasks/1980).
 

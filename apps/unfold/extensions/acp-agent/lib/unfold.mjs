@@ -50,9 +50,6 @@ export class Unfold {
   /** The Unfold page of a Work Item. */
   workItemLink(id) { return `${this.base}/#work/${encodeURIComponent(id)}`; }
 
-  /** The Unfold page of a workbench session. */
-  sessionLink(id) { return `${this.base}/#session/${encodeURIComponent(id)}`; }
-
   get(path) { return this.call('GET', path); }
 
   /** A change, with the confirmation the person gave for it when there was one. */

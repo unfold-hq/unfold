@@ -1,4 +1,4 @@
-import { state, onForget, disconnect } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { announce, notify } from '../core/dom.js';
 import { button, ploegUnconfigured } from '../components/index.js';
@@ -61,7 +61,7 @@ async function loadOwn() {
 }
 
 async function enterConnections() {
-  disconnect(); state.session = null; state.view = 'connections';
+  state.view = 'connections';
   renderConnections();
   await Promise.all([load(), loadOwn()]);
 }

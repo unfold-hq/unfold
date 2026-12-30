@@ -391,43 +391,25 @@ test('a reason code this Unfold does not know is named as unrecognised, never hi
   assert.equal(listReason(item('operator abort')).code, 'unknown', 'free text stays a recorded sentence');
 });
 
-test('a Work Item an Unfold session drives never offers a restart in its tracker, whatever its Shift says', () => {
+test('work a session of the removed agent engine left behind says so, offers no restart and points at Cancel, whatever Ploeg recorded', () => {
   const sessionShift = extra => ({ ...shift(''), branch: 'operator/2c9a3315', ...extra });
-  const open = listReason(item('', { latestShift: sessionShift({ closedAt: null }) }));
-  assert.deepEqual([open.code, open.chip, open.requeue, open.action], ['operator_stopped', 'Session stopped', '', open.fix]);
-  assert.match(open.fix, /linked session/);
-  assert.equal(open.glyph, 'sessions');
-  assert.equal(listReason(item('', { latestShift: sessionShift({ closeReason: 'Illustrative free text.' }) })).code, 'operator_stopped');
-  assert.equal(listReason(item('', { latestShift: sessionShift({ closeReason: 'operator_failed' }) })).code, 'operator_failed', 'a session code keeps its own words');
-  assert.equal(listReason({ id: '245', state: 'needs_human', closeReason: null, latestShift: { round: 0, branch: 'operator/2c9a3315', closeReason: '', budgetUsd: 1, spentUsd: 0, reservedUsd: 0.25, closedAt: null } }).requeue, '', 'a Now row offers no Try again');
+  const left = [
+    item('', { latestShift: sessionShift({ closedAt: null }) }),
+    item('', { latestShift: sessionShift({ closeReason: 'Illustrative free text.' }) }),
+    item('', { latestShift: sessionShift({ closeReason: 'operator_failed' }) }),
+    { id: '245', state: 'needs_human', closeReason: null, latestShift: { round: 0, branch: 'operator/2c9a3315', closeReason: '', budgetUsd: 1, spentUsd: 0, reservedUsd: 0.25, closedAt: null } },
+  ];
+  for (const entry of left) {
+    const reason = listReason(entry);
+    assert.deepEqual([reason.code, reason.chip, reason.requeue, reason.action, retryable(reason)], ['session_ended', 'Left behind by a session', '', reason.fix, false]);
+    assert.match(reason.fix, /^Cancel this work\./);
+  }
+  const open = sessionShift({ closedAt: null });
+  assert.equal(detailReason({ item: item('', { latestShift: open }), shifts: [open], runs: [], events: [{ id: '5', action: 'work_item.needs_human', detail: { reason: 'operator_expired' } }] }).code, 'session_ended', 'its page says the same');
   assert.equal(listReason(item('', { latestShift: { ...shift(''), closedAt: null } })).code, 'unknown', 'an agent Shift still reads as stopped');
   assert.equal(sessionDriven(item('', { latestShift: sessionShift({}) })), true);
   assert.equal(sessionDriven(item('')), false);
   assert.equal(sessionDriven({ latestShift: null }), false);
-});
-
-test('an open session Shift reads as the session code Ploeg recorded in the detail', () => {
-  const open = { ...shift(''), branch: 'operator/2c9a3315', closedAt: null };
-  const detail = code => detailReason({ item: item('', { latestShift: open }), shifts: [open], runs: [], events: [{ id: '5', action: 'work_item.needs_human', detail: { reason: code } }] });
-  assert.deepEqual([detail('operator_expired').code, detail('operator_expired').chip, detail('operator_expired').requeue], ['operator_expired', 'Session lost contact', '']);
-  assert.equal(detail('plan_exhausted').code, 'operator_stopped', 'a non-session code cannot make a session item restartable');
-});
-
-test('an open Shift whose needs-human event carries an operator code reads as that code in the detail', () => {
-  const open = { ...shift(''), closedAt: null };
-  const detail = code => detailReason({ item: item('', { latestShift: open }), shifts: [open], runs: [], events: [{ id: '5', action: 'work_item.needs_human', detail: { reason: code } }] });
-  const interrupted = detail('operator_interrupted');
-  assert.deepEqual([interrupted.code, interrupted.chip, interrupted.headline], ['operator_interrupted', 'Session interrupted', null]);
-  assert.match(interrupted.fix, /deliver work its reviewer approved, run it again, or cancel it/);
-  assert.equal(detail('operator_expired').chip, 'Session lost contact');
-  assert.equal(detail('operator_paused').chip, 'Session paused');
-  assert.equal(detail('operator_waiting_input').chip, 'Session needs an answer');
-  const failed = detail('operator_failed');
-  assert.deepEqual([failed.chip, failed.requeue, failed.action], ['Session failed', '', failed.fix], 'the session page starts it again, so no tracker step follows');
-  assert.match(failed.fix, /try it again, start it over as a new session, or close this Work Item/);
-  assert.equal(detail('operator_interrupted').requeue, '');
-  assert.deepEqual([detail('operator_vanished').code, detail('operator_vanished').chip], ['unrecognised', 'Unrecognised: operator_vanished']);
-  assert.equal(detail('A person should look at this.').headline, 'A person should look at this.', 'free text stays a quoted headline');
 });
 
 test('an approved Work Item whose pull request is still open waits for your merge, not for a closed pull request', () => {
@@ -582,7 +564,7 @@ test('Try again is offered for a reason that names a restart, never for one its 
   const stopped = code => listReason({ id: '1', state: 'needs_human', provider: 'vikunja', closeReason: code });
   for (const code of ['plan_exhausted', 'fix_round_cap_reached', 'budget_exhausted_before_fix_round', 'checks_not_passed', 'writing_run_failed_repeatedly', 'writing_run_killed_repeatedly', 'run stuck: builder in round 1']) assert.equal(retryable(stopped(code)), true, code);
   assert.equal(retryable(listReason({ id: '1', state: 'stale', attempts: 3 })), true, 'a Work Item Ploeg stopped retrying');
-  for (const code of ['question_for_person', 'taken_over', 'operator_failed', 'operator_interrupted', 'operator_paused']) assert.equal(retryable(stopped(code)), false, code);
+  for (const code of ['question_for_person', 'taken_over']) assert.equal(retryable(stopped(code)), false, code);
   assert.equal(retryable(listReason({ id: '1', state: 'needs_human', closeReason: 'review_approved', pullRequestState: 'open' })), false, 'approved: merging finishes it');
   assert.equal(retryable(listReason({ id: '1', state: 'needs_human', closeReason: 'review_approved', pullRequestState: 'merged' })), false, 'merged: closing the task finishes it');
   assert.equal(retryable(listReason({ id: '1', state: 'needs_human', closeReason: 'plan_exhausted', latestShift: { branch: 'operator/s1', closeReason: 'plan_exhausted', closedAt: '2026-10-01T10:00:00Z' } })), false, 'a session drives it');

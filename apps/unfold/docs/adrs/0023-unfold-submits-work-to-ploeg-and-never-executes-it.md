@@ -9,7 +9,7 @@ review-by: 2027-01-11
 
 ## Context and Problem Statement
 
-[Unfold ADR-0002](../../../../docs/adr/adr-0002-ploeg-is-the-only-engine.md) made Ploeg the only execution engine and Unfold its front end. Today a "managed" Unfold session still runs its whole Crew inside Unfold, under an Operator Execution. Ploeg only admits it, keeps its records and issues one key. To support this, Ploeg writes placeholder Work Item, Shift, Run and Lease rows, and ten scheduler queries have to skip them. How should Unfold hand work to Ploeg, show it live and steer it, so that Unfold's engine can be deleted in small, safe steps? The [design proposal](../ploeg-front-end.md) holds the details and the increment plan.
+[Unfold ADR-0002](../../../../docs/adr/adr-0002-ploeg-is-the-only-engine.md) made Ploeg the only execution engine and Unfold its front end. Today a "managed" Unfold session still runs its whole Crew inside Unfold, under an Operator Execution. Ploeg only admits it, keeps its records and issues one key. To support this, Ploeg writes placeholder Work Item, Shift, Run and Lease rows, and ten scheduler queries have to skip them. How should Unfold hand work to Ploeg, show it live and steer it, so that Unfold's engine can be deleted in small, safe steps? The [design proposal](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/docs/ploeg-front-end.md) holds the details and the increment plan.
 
 ## Decision Drivers
 
@@ -70,7 +70,7 @@ Re-evaluate if people who use S1 steering report that mid-Run messages are neede
 
 ## More Information
 
-* [Design proposal and increment plan](../ploeg-front-end.md)
+* [Design proposal and increment plan](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/docs/ploeg-front-end.md)
 * [Unfold ADR-0017](0017-delegate-interactive-execution-to-ploeg.md) and [Ploeg ADR-0024](../../../ploeg/docs/adrs/0024-operator-work-uses-one-execution-authority.md) describe the Operator Execution path that this proposal would retire.
 * 2026-09-23 — Proposed for the owner's decision, together with the open questions listed in the design proposal.
 * 2026-10-11 — Accepted with amendments. The owner accepted this record on 2026-10-10 and 2026-10-11 and decided that a Work Item awaiting review maps to `inputNeeded` in the Agents window. The proposed commands route with `cancel`, `pause` and `resume` is replaced: cancel is Ploeg's withdraw and ends `withdrawn`, try again is requeue, `message` is the only new command, and v1 has no pause. That answers the design proposal's questions on the cancelled end state (`withdrawn`), pause (none in v1) and the Agent Host Protocol host (it stays as Ploeg's projection and command surface); its questions on budget, take-control, the demo, Crews and priority stay open. The steering rule and the transitional publisher ([ADR 0040](0040-accept-opens-a-pull-request-through-the-trusted-publisher-in-the-unfold-control-service.md)) are added ([VIK-1985](https://vikunja.webgrip.dev/tasks/1985)).

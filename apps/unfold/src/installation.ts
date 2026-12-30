@@ -19,7 +19,7 @@ export type Installation = {
   models: { gateway: string; names: string[] };
   team: InstallationTeam;
   moreTeams: InstallationTeam[];
-  agents: { image: string; runtimeClass: string; storageClass?: string };
+  agents: { image: string; runtimeClass: string };
   connect: { github: boolean; gitlab?: string; clickup: boolean };
   connectionStore: { kubernetesNamespace?: string; openbao?: { address: string; role: string; authMount: string; kvMount: string; pathPrefix: string } };
   database: { secret: string; namespace?: string };
@@ -44,9 +44,6 @@ export const installationSchema = (): Schema => JSON.parse(readFileSync(new URL(
 
 /** The agent image of the Ploeg this Unfold is built with, by digest, as `scripts/ploeg-contract.py pin` records it. */
 const releasedAgentImage = (): string => (JSON.parse(readFileSync(new URL('../ploeg-release.json', import.meta.url), 'utf8')) as { agentImage: string }).agentImage;
-
-/** The namespace of the agent workspaces, the Unfold chart's default. */
-export const workspaceNamespace = 'unfold-workspaces';
 
 const plainObject = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const segments = (pointer: string): string[] => pointer.split('/').slice(1).map(part => part.replaceAll('~1', '/').replaceAll('~0', '~'));
@@ -122,7 +119,6 @@ function contradictions(settings: Record<string, unknown>): SchemaProblem[] {
     if (team.name !== undefined && teams.findIndex(({ team: { name } }) => name === team.name) < index) add(`/${at}/name`, `must be another name than ${team.name}, which an earlier Team has`);
   }
   if (Object.keys(store).length !== 1) add('/connectionStore', 'must name one store: kubernetesNamespace or openbao');
-  if (store.kubernetesNamespace === workspaceNamespace) add('/connectionStore/kubernetesNamespace', `must not be ${workspaceNamespace}: agent code runs there`);
   return found;
 }
 

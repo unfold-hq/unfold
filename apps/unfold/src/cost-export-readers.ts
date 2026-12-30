@@ -1,6 +1,5 @@
 import type { IncomingMessage } from 'node:http';
-import type { KubernetesClient } from './runtime/kubernetes.ts';
-import { poolTokenAudience } from './runtime/sandbox.ts';
+import type { KubernetesClient } from './kubernetes-client.ts';
 import { validTenancyId, type Ownership } from './tenancy.ts';
 import type { AppConfig, User } from './types.ts';
 
@@ -49,7 +48,6 @@ export function costExportReaderSettings(raw: unknown, config: Pick<AppConfig, '
     if (typeof item.id !== 'string' || !readerId.test(item.id)) throw new Error(`${label}.id must be lower-case letters, digits and inner hyphens, at most 63 characters`);
     if (typeof item.serviceAccount !== 'string' || !serviceAccount.test(item.serviceAccount)) throw new Error(`${label}.serviceAccount must be <namespace>/<name> of a Kubernetes service account`);
     if (typeof item.audience !== 'string' || !audience.test(item.audience)) throw new Error(`${label}.audience must be the audience of the reader's projected token, without spaces`);
-    if (item.audience === poolTokenAudience) throw new Error(`${label}.audience must not be ${poolTokenAudience}, the audience of warm pool tokens`);
     if (!validTenancyId(item.tenant)) throw new Error(`${label}.tenant must be a Tenant id`);
     const teams = item.teams;
     if (!Array.isArray(teams) || !teams.length || teams.length > 50 || teams.some(team => typeof team !== 'string' || !team.trim() || team.length > 100 || /[\u0000-\u001f\u007f]/.test(team))) throw new Error(`${label}.teams must list one to 50 Ploeg team names`);

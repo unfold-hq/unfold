@@ -100,7 +100,7 @@ function configure(config: AppConfig, ploeg: { url: string; tokenEnv: string }, 
   config.ploeg = ploeg;
   config.repositories = keys.map((key): Repository => {
     const { path, ...owner } = owners[key];
-    return { id: `repo-${key}`, name: `Repository ${key}`, description: '', url: `https://forge.example/${path.join('/')}.git`, baseBranch: 'main', verify: [], ...(withOwners ? owner : {}) };
+    return { id: `repo-${key}`, name: `Repository ${key}`, description: '', url: `https://forge.example/${path.join('/')}.git`, baseBranch: 'main', ...(withOwners ? owner : {}) };
   });
   if (tenancy !== undefined) config.tenancy = tenancySettings(tenancy);
 }

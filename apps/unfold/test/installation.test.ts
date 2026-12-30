@@ -141,7 +141,6 @@ const mistakes: { mistake: string; change: [string, string][]; says: RegExp[] }[
   { mistake: 'no forge', change: [['  github: true\n', '']], says: [/^21: connect must allow a forge/] },
   { mistake: 'Forgejo', change: [['github: true', 'forgejo: https://forge.example.com']], says: [/^21: connect must allow a forge/, /^22: connect\.forgejo .*under ploeg\.executor\.forgejo/] },
   { mistake: 'two connection stores', change: [['connect:\n', 'connectionStore: {kubernetesNamespace: a, openbao: {address: https://bao.example.com, role: ploeg}}\nconnect:\n']], says: [/^21: connectionStore must name one store/] },
-  { mistake: 'credentials beside agent code', change: [['connect:\n', 'connectionStore: {kubernetesNamespace: unfold-workspaces}\nconnect:\n']], says: [/^21: connectionStore\.kubernetesNamespace must not be unfold-workspaces: agent code runs there/] },
   { mistake: 'a secret in the file', change: [['names: [coding]', 'names: [coding]\n  masterKey: something']], says: [/^16: models\.masterKey .*agent-litellm-master under LITELLM_MASTER_KEY/] },
   { mistake: 'a misspelt setting', change: [['webhookUrl:', 'webhookURL:']], says: [/^2: webhookUrl is required|^\d+: webhookUrl is required/, /^3: webhookURL unknown key \(did you mean webhookUrl\?\)/] },
 ];
@@ -207,8 +206,7 @@ test('every Team gets workers, a cap, a token and the same rights as the first',
   const names = ['delivery', 'marketing', 'support'];
   assert.deepEqual([config.ploeg.teams, ploeg.operator.consumers[0].teams, Object.keys(ploeg.config.teams)], [names, names, names]);
   assert.deepEqual(ploeg.executor.teams.map(({ name, budget, spendCap }: any) => [name, budget, (spendCap ?? ploeg.executor.spendCap).usd]), [['delivery', '5', 20], ['marketing', '8', 30], ['support', '5', 20]]);
-  assert.deepEqual(ploeg.executor.workerAuth.additionalLLMPolicies.map(({ team, budgetUsd }: any) => [team, budgetUsd]), [['delivery', 5], ['marketing', 8], ['support', 5]]);
-  assert.deepEqual([config.maxBudgetUsd, ploeg.operator.consumers[0].maxBudgetUsd, config.execution.team], [8, 8, 'delivery']);
+  assert.deepEqual([config.maxBudgetUsd, ploeg.operator.consumers[0].maxBudgetUsd], [8, 8]);
   const { stderr } = run(changed(...threeTeams));
   assert.match(stderr, /marketing--default: a random token, the worker token of marketing\n/);
   assert.match(stderr, /registry\.json: \[\{"token": "<the worker token of delivery>", "team": "delivery", "role": ""\}, \{"token": "<the worker token of marketing>"/);

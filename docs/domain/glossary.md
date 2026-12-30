@@ -93,15 +93,6 @@ An authorized spending limit for work. It is separate from a provisional usage e
 **Do not use:** cap (as a noun for a limit)  
 **See also:** [Shift](../reference/glossary.md#shift), [Authority](../reference/glossary.md#authority), [Size](#size), [Client](../reference/glossary.md#client), [Agency](#agency)  
 
-## Candidate
-*Context: Participation · Owner: Unfold*
-
-The reviewable change Unfold captures from a Session's Workspace when its Team stops: a Git bundle, a binary patch and a manifest, signed when the workbench key is available. It is ready, or unavailable with a reason. Capturing it never publishes or merges anything.
-
-**Not to be confused with** [Delivery Candidate](../reference/glossary.md#delivery-candidate): Ploeg's immutable record of one canonical commit rebuilt from a Candidate on an approved base, used for verification and approval.  
-**Not to be confused with** [Result](#result): What a Work Item delivers with its Evidence; a Candidate is one piece of that Evidence.  
-**See also:** [Session](#session), [Workspace](#workspace), [Evidence](#evidence), [Review](#review)  
-
 ## Client Portal
 *Context: Offering · Owner: Unfold*
 
@@ -228,10 +219,10 @@ One account on one tracker or forge instance, such as one ClickUp workspace toke
 ## Linked Session
 *Context: Participation · Owner: Unfold*
 
-An agent session a person runs outside Unfold, such as Claude Code on their own machine, that reports to Unfold through its hooks and is linked to Work Items. Unfold never starts, steers or pays for it; it records the session's state, branch and commits, the Agent Trace of what it wrote, and reads its telemetry.
+An agent session a person runs outside Unfold, such as Claude Code on their own machine, that reports to Unfold through its hooks and is linked to Work Items. Unfold never starts, steers or pays for it; it records the session's state, branch and commits, the Agent Trace of what it wrote, and reads its telemetry. It is the only thing Unfold calls a session.
 
-**Not to be confused with** [Session](#session): Unfold's internal record of a Work Item started in Unfold, shown only as that Work Item.  
-**See also:** [Session](#session), [Work Item](../reference/glossary.md#work-item)  
+**Not to be confused with** [Run](../reference/glossary.md#run): An agent Ploeg starts, budgets and stops. A Linked Session belongs to the person who runs it.  
+**See also:** [Run](../reference/glossary.md#run), [Work Item](../reference/glossary.md#work-item)  
 
 ## Markup
 *Context: Billing*
@@ -272,13 +263,6 @@ The Client Project without a Client that each Tenant has for the Agency's own wo
 
 **Also known as:** default Client Project  
 **See also:** [Client Project](#client-project), [Repository Grant](#repository-grant), [Tenant](../reference/glossary.md#tenant)  
-
-## Placement
-*Context: Participation · Owner: Unfold*
-
-Where a Session's Workspace runs, chosen per Session from the backends a deployment enables: a container on the workbench host (docker), a pod in the cluster (kubernetes) or a working directory shared with the server (local). Omitted, it takes the deployment default. A demonstration lists no placements.
-
-**See also:** [Session](#session), [Workspace](#workspace)  
 
 ## Ploeg
 *Context: System · Owner: Ploeg*
@@ -365,15 +349,6 @@ An assessment of a Result against its Acceptance Conditions and supporting Evide
 **Not to be confused with** [Verdict](../reference/glossary.md#verdict): A reviewing Run's approve or request_changes answer. It is Evidence for a Review, not acceptance.  
 **See also:** [Result](#result), [Acceptance Conditions](#acceptance-conditions), [Evidence](#evidence), [Verdict](../reference/glossary.md#verdict)  
 
-## Session
-*Context: Participation · Owner: Unfold*
-
-Unfold's internal record of a Work Item a person started in Unfold: its brief, the person's instructions, their answers to the agents' questions and permission requests, and the Candidate its Workspace produced. One Session belongs to one Work Item and spans all of that Work Item's Attempts and Runs. People never meet it as a thing of its own: it shows on its Work Item's page, whose origin reads "Started in Unfold".
-
-**Not to be confused with** [Shift](../reference/glossary.md#shift): Ploeg's whole attempt on a Work Item, which Unfold calls an Attempt; Ploeg avoids "session" for it.  
-**Not to be confused with** [Linked Session](#linked-session): An agent session a person runs outside Unfold; the only thing Unfold's screens call a session.  
-**See also:** [Work Item](../reference/glossary.md#work-item), [Attempt](#attempt), [Team](../reference/glossary.md#team)  
-
 ## Sign-off Paths
 *Context: Offering · Owner: Unfold*
 
@@ -398,15 +373,6 @@ One of the four phases Unfold shows a Work Item passing on its page, in order: D
 **Not to be confused with** [Review](#review): The assessment of a Result. The Review Stage is the time a pull request waits for it.  
 **See also:** [Work Item](../reference/glossary.md#work-item), [Review](#review), [Delivery Facts](#delivery-facts)  
 
-## Step
-*Context: Participation · Owner: Unfold*
-
-A part of one Run that Unfold performs internally, such as one Team Role in a delegated Run. A Step is not a separate Ploeg Run and has no Lease or budget of its own.
-
-**Do not use:** role run  
-**Not to be confused with** [Run](../reference/glossary.md#run): One Role executing against a Work Item, authorized by Ploeg.  
-**See also:** [Run](../reference/glossary.md#run), [Team](../reference/glossary.md#team), [Unfold](#unfold)  
-
 ## Steward
 *Context: Delivery*
 
@@ -421,13 +387,6 @@ A proposed Work Item inside a Refinement: who wants what and why, its Acceptance
 
 **Not to be confused with** [Work Item](../reference/glossary.md#work-item): What agents and people work on. A Story becomes one when somebody starts it.  
 **See also:** [Refinement](#refinement), [Epic](#epic), [Work Item](../reference/glossary.md#work-item), [Acceptance Conditions](#acceptance-conditions)  
-
-## Supervision
-*Context: Participation · Owner: Unfold*
-
-Whether a person is watching a Ploeg-authorized Session live (human) or has handed it back to run on its own (background). Switching it changes only who is paying attention; the same execution keeps running and no new Run starts. Demo Sessions have no supervision setting.
-
-**See also:** [Session](#session), [Run](../reference/glossary.md#run), [Authority](../reference/glossary.md#authority)  
 
 ## TechDocs
 *Context: Tooling*
@@ -455,17 +414,16 @@ The part of a Work Item's price charged for every attempt: model tokens and comp
 
 The product, its application and the monorepo that holds them. In the Unfold application, in the browser and the VS Code extension, people define work, follow it, steer agents and review evidence; Ploeg, a released dependency the monorepo pins, admits and runs every Run. Without Ploeg the application runs only a deterministic demo that makes no model calls.
 
-**Examples:** Current state: Unfold's own engine still executes delegated Steps until the system ADR-0002 migration is complete.  
-**See also:** [Ploeg](#ploeg), [Session](#session), [Step](#step)  
+**See also:** [Ploeg](#ploeg), [Workbench](#workbench), [Work Item](../reference/glossary.md#work-item)  
 
 ## Unfold Chat
 *Context: Participation · Owner: Unfold*
 
 A conversation one person has with Unfold itself in the Agents window, under the agent named Unfold beside Unfold teams. Each message is one Chat that Ploeg admits against a Team's Chat Allowance, answered with that Team's Ask model, which may read Unfold through its MCP tools and act only after the person confirms each change. Unfold keeps the conversation; no Team reads it. Proposed (Unfold ADR 0049).
 
-**Not to be confused with** [Session](#session): Starting a Work Item in Unfold submits work to a Team; an Unfold Chat starts Team work only through a confirmed hand-off.  
+**Not to be confused with** [Work Item](../reference/glossary.md#work-item): Starting one in Unfold submits work to a Team; an Unfold Chat starts Team work only through a confirmed hand-off.  
 **Not to be confused with** [Ask](../reference/glossary.md#ask): An Ask is one question about one Work Item, paid from the Ask Allowance.  
-**See also:** [Chat](../reference/glossary.md#chat), [Session](#session), [Ask](../reference/glossary.md#ask), [Team](../reference/glossary.md#team)  
+**See also:** [Chat](../reference/glossary.md#chat), [Work Item](../reference/glossary.md#work-item), [Ask](../reference/glossary.md#ask), [Team](../reference/glossary.md#team)  
 
 ## User Journey
 *Context: Participation*
@@ -502,12 +460,12 @@ A confirmed "same work as" between a Work Item and another tracker item or forge
 ## Workbench
 *Context: System · Owner: Unfold*
 
-One running deployment of the Unfold application: its server, its configuration, credentials and storage, and the host or namespace it runs on. People sign in to a workbench, link accounts to it and connect the VS Code extension to it; its Sessions and connections belong to it. The workbench host runs its docker and local Placements, and the workbench key signs its Candidates. Ploeg does not use the word.
+One running deployment of the Unfold application: its server, its configuration, credentials and storage, and the host or namespace it runs on. People sign in to a workbench, link accounts to it and connect the VS Code extension to it; its connections belong to it. No agent runs on the workbench host. Ploeg does not use the word.
 
-**Not to be confused with** [Workspace](#workspace): The files and tools of one Run or Session; a workbench runs many.  
+**Not to be confused with** [Workspace](#workspace): The files and tools of one Run, which Ploeg provides.  
 **Not to be confused with** [Unfold](#unfold): The product and its application; a workbench is one deployment of it.  
 **Examples:** No Ploeg connection is configured for this workbench.  
-**See also:** [Unfold](#unfold), [Session](#session), [Placement](#placement), [Candidate](#candidate)  
+**See also:** [Unfold](#unfold), [Workspace](#workspace)  
 
 ## Workspace
 *Context: Execution*
@@ -589,11 +547,11 @@ Short exchanges showing the terms used precisely at concept boundaries.
 > **Platform engineer:** No. The Workspace holds the files. The Harness sends input to the Model Provider and runs permitted tools.
 > **Developer:** So Model, Harness, and Workspace are separate choices for a Run.
 
-### Run, Step and Shift
+### Run and Shift
 *Context: Participation*
 
-> **Developer:** My Unfold session ran a planner, an implementer and a reviewer. Is that three Runs?
-> **Platform engineer:** Today it is one delegated Run with three Steps inside the Unfold application. After the system ADR-0002 migration each Role executes as its own Ploeg Run.
+> **Developer:** My Work Item had a planner, an implementer and a reviewer. Is that three Runs?
+> **Platform engineer:** Yes. Each Role executes as its own Ploeg Run.
 > **Developer:** And the whole attempt, with its branch and budget?
 > **Platform engineer:** That is the Shift. Only the writing Run holds the Lease on its branch.
 

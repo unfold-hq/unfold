@@ -25,7 +25,7 @@ const groups = [
   { name: 'unfold', inputs: ['apps/unfold', 'docs'], gates: ['typecheck', 'test', 'check', 'design:check', 'icons:check', 'license:check'].map(unfold) },
   { name: 'docs', gates: [gate('.', 'uv', ['run', '--frozen', 'python', 'scripts/docs.py', '--check'])] },
   { name: 'site', inputs: ['apps/site', 'apps/unfold/public', 'apps/unfold/src', 'apps/unfold/changes', 'apps/unfold/examples', 'apps/unfold/scripts/record-replay.ts', 'apps/unfold/scripts/changelog.ts', 'apps/unfold/package.json'], gates: ['format:check', 'lint', 'typecheck', 'test', 'build'].map(site) },
-  { name: 'integration', inputs: ['apps/unfold', 'scripts/integration.mjs', 'scripts/fake-litellm.mjs'], gates: [gate('.', process.execPath, ['scripts/integration.mjs'])] },
+  { name: 'integration', inputs: ['apps/unfold', 'scripts/fake-litellm.mjs'], gates: [gate('apps/unfold', process.execPath, ['scripts/unified-demo.ts', '--smoke'])] },
   { name: 'ahp-sdk', inputs: ['apps/unfold'], gates: ['ahp:e2e'].map(unfold) },
   { name: 'unfold-extension', inputs: ['apps/unfold'], gates: ['extension:build', 'extension:test', 'extension:package', 'extension:verify'].map(unfold) },
   {
@@ -34,8 +34,7 @@ const groups = [
     gates: [
       gate('.', 'python3', ['scripts/ploeg-contract.py', 'check']),
       gate('.', 'python3', ['scripts/ploeg-contract.test.py']),
-      gate('apps/unfold/scripts/unified-demo', 'go', ['vet', '.']),
-      gate('apps/unfold/scripts/unified-demo', 'go', ['build', '-o', devNull, '.']),
+      gate('apps/unfold/scripts/unified-demo', 'go', ['build', '-o', devNull, 'github.com/ploeg-hq/ploeg/cmd/ploegd']),
       gate('scripts/ploeg-range', 'go', ['vet', '.']),
       gate('scripts/ploeg-range', 'go', ['test', '.']),
       gate('.', process.execPath, ['--test', 'scripts/ploeg-range/releases.test.mjs']),

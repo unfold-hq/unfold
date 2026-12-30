@@ -1,4 +1,4 @@
-import { state, onForget, disconnect } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api, unauthorized, uploadRefusal } from '../core/api.js';
 import { $, clearTyped, renderHtml, notify, updateHtml } from '../core/dom.js';
 import { button } from '../core/ui.js';
@@ -242,7 +242,7 @@ async function refreshDetail() {
 }
 
 async function enterProjects({ id = '', settings = false } = {}) {
-  disconnect(); state.session = null; state.view = 'projects';
+  state.view = 'projects';
   view.settings = settings;
   if (id !== view.id) Object.assign(view, { id, detail: null, conversation: null, tab: 'talk', links: null, coordination: null, order: null, ordering: '', error: '', busy: '' });
   view.notices = null;

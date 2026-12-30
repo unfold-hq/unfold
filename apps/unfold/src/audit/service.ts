@@ -161,11 +161,6 @@ export class AuditTrail {
       const source = this.config.taskSources?.find(entry => entry.id === target.id.split(':')[0]);
       return source ? ownership(source).tenant : undefined;
     }
-    if (target.kind === 'session') {
-      const repositoryId = this.store.getSession(target.id)?.repositoryId;
-      const repository = this.config.repositories.find(entry => entry.id === repositoryId);
-      return repository ? ownership(repository).tenant : undefined;
-    }
     return undefined;
   }
 

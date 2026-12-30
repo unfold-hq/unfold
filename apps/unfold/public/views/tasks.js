@@ -1,10 +1,10 @@
 import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
-import { renderHtml, notify, announce } from '../core/dom.js';
-import { amountText, parseAmount } from '../core/format.js';
+import { renderHtml, notify, announce, safeUrl } from '../core/dom.js';
 import { parseHash, buildHash } from '../core/route.js';
 import { singleKeyAllowed, singleKeysEnabled } from '../core/keys.js';
 import { openOwnWork } from './own-work.js';
+import { canStartWork, startWorkFrom } from './start-work.js';
 import { readAccounts } from '../core/start-tasks.js';
 import { taskSources, selectedTaskSource } from '../core/lookup.js';
 import { live } from '../core/live.js';
@@ -40,7 +40,6 @@ const ploegOwned = source => source?.executionOwner === 'ploeg';
 const assignmentDelay = 10_000;
 const pickUpWindow = 60_000;
 const awaitsAssignment = status => status.available && !status.workItems.length && selectedTaskSource()?.held?.binding?.state === 'active';
-const sessionFor = task => state.sessions.find(session => session.sourceTask?.sourceId === task.sourceId && session.sourceTask?.id === task.id);
 const visible = element => Boolean(element) && (typeof element.checkVisibility === 'function' ? element.checkVisibility() : element.getClientRects().length > 0);
 const onTasks = () => state.view === 'tasks' && Boolean(state.bootstrap);
 
@@ -88,7 +87,7 @@ function chooseOffered(status) {
 
 const listView = (source, sources) => ({
   source, sources, tasks: state.tasks, loading: state.taskLoading, error: state.taskError, errorCode: listErrorCode, search: state.taskSearch, filter: taskFilter, owned: ploegOwned(source),
-  page: state.taskPage, nextPage: state.taskNextPage, selectedId: requestedId, standingOf, sessionFor,
+  page: state.taskPage, nextPage: state.taskNextPage, selectedId: requestedId, standingOf,
 });
 
 function detailView(source) {
@@ -96,8 +95,7 @@ function detailView(source) {
   return {
     task, loading: state.taskPreviewLoading || (state.taskLoading && !task), failed: previewFailed ? state.taskPreviewError : '', requestedId, owned: ploegOwned(source), earlierOpen: openSections().has('task-earlier'),
     agents: { status: ploegStatus, loading: ploegLoading, error: ploegError, busy: ploegBusy, team: ploegTeam, role: bootstrap.user.role, offersNotify: offersNotify(ploegStatus, attention.status(), notifyLater()), asking: notifyBusy, singleKeys: singleKeysEnabled() },
-    news: { changed: state.taskChanged, error: state.taskPreviewError, session: task ? sessionFor(task) : undefined },
-    session: { role: bootstrap.user.role, shared: bootstrap.sharedExecution, busy: state.taskImporting, draft: state.taskDraft, teams: bootstrap.teams, runtimes: bootstrap.runtimes || [], placements: bootstrap.placements || [], maxBudgetUsd: bootstrap.maxBudgetUsd },
+    mayStart: canStartWork(),
   };
 }
 
@@ -140,7 +138,7 @@ async function loadTasks(sourceId, page = 1, { keepTask = '', fresh = false } = 
   if (!taskSources().some(source => source.id === sourceId)) return;
   const request = ++state.taskRequest;
   ++state.previewRequest;
-  state.taskSourceId = sourceId; state.taskPage = page; state.taskNextPage = null; state.task = null; state.taskSearch = ''; state.taskError = ''; state.taskPreviewError = ''; state.taskChanged = false; state.taskLoading = true; state.taskPreviewLoading = false; state.tasks = [];
+  state.taskSourceId = sourceId; state.taskPage = page; state.taskNextPage = null; state.task = null; state.taskSearch = ''; state.taskError = ''; state.taskPreviewError = ''; state.taskLoading = true; state.taskPreviewLoading = false; state.tasks = [];
   requestedId = ''; previewFailed = false; listErrorCode = '';
   resetPloeg();
   remember();
@@ -157,15 +155,14 @@ async function loadTasks(sourceId, page = 1, { keepTask = '', fresh = false } = 
   if (open) await openTask(open, { fresh });
 }
 
-async function openTask(id, { preserveDraft = false, fresh = false } = {}) {
+async function openTask(id, { fresh = false } = {}) {
   const sourceId = state.taskSourceId;
   const request = ++state.previewRequest;
   const fromRow = Boolean(document.activeElement?.closest?.('#task-list'));
   requestedId = String(id); previewFailed = false;
-  state.taskPreviewLoading = true; state.taskPreviewError = ''; state.taskChanged = preserveDraft;
-  if (!preserveDraft) state.taskDraft = { teamId: state.bootstrap.teams[0]?.id || '', runtime: state.bootstrap.runtimes[0]?.id || '', budgetUsd: amountText(Math.min(5, state.bootstrap.maxBudgetUsd)) };
+  state.taskPreviewLoading = true; state.taskPreviewError = '';
   remember(requestedId);
-  if (!preserveDraft) resetPloeg();
+  resetPloeg();
   if (ploegOwned(selectedTaskSource())) loadPloeg(sourceId, requestedId, fresh).catch(() => {});
   if (onTasks()) { renderTasks(); settleFocus(fromRow); revealDetail(); }
   try {
@@ -180,7 +177,7 @@ async function openTask(id, { preserveDraft = false, fresh = false } = {}) {
 function closeTask() {
   ++state.previewRequest;
   resetPloeg();
-  state.task = null; state.taskPreviewLoading = false; state.taskPreviewError = ''; state.taskChanged = false;
+  state.task = null; state.taskPreviewLoading = false; state.taskPreviewError = '';
   const id = requestedId;
   requestedId = ''; previewFailed = false;
   remember();
@@ -312,24 +309,13 @@ async function loadTaskPage() {
   await Promise.all([loadTasks(source, 1, { keepTask: query.task || '' }), loadStandings()]);
 }
 
-async function importTask(data) {
-  if (state.taskImporting || !state.task) return;
-  state.taskImporting = true;
-  const selected = state.task;
-  const existingIds = new Set(state.sessions.map(session => session.id));
-  if (onTasks()) renderTasks();
-  try {
-    const session = await api('/api/task-imports', { method: 'POST', body: JSON.stringify({ sourceId: selected.sourceId, taskId: selected.id, revision: selected.revision, ...(selected.bindingRevision ? { bindingRevision: selected.bindingRevision } : {}), teamId: data.teamId, runtime: data.runtime, ...(data.placement ? { placement: data.placement } : {}), budgetUsd: parseAmount(data.budgetUsd) }) });
-    state.sessions = [session, ...state.sessions.filter(item => item.id !== session.id)]; state.tab = 'stream';
-    location.hash = `session/${session.id}`;
-    notify(existingIds.has(session.id) ? 'Opened the existing session for this task. No additional work was started.' : 'Task imported. Read the brief, then start the team when you are ready.');
-  } catch (error) {
-    if (error.status === 409 && ['task_changed', 'task_binding_changed'].includes(error.code) && state.view === 'tasks' && state.taskSourceId === selected.sourceId) await openTask(selected.id, { preserveDraft: true });
-    else { state.taskPreviewError = error.message; notify(error.message, true); }
-  } finally { state.taskImporting = false; if (onTasks()) renderTasks(); }
+/** Opens Start work with the text of the open task, for a list no Team takes tasks from. */
+function startFromTask() {
+  const { task } = state;
+  if (!task) return;
+  const link = safeUrl(task.url);
+  startWorkFrom({ title: task.title, brief: [(task.descriptionMarkdown || task.description || '').trim(), link].filter(Boolean).join('\n\n') || task.title });
 }
-
-function keepTaskDraft(element, event) { if (state.taskDraft && event.target.name) state.taskDraft[event.target.name] = event.target.value; }
 
 function handOffKey(event) {
   if (state.view !== 'tasks' || event.key !== 'h' || !singleKeyAllowed(event)) return false;
@@ -355,7 +341,7 @@ function moveInList(event) {
 live.register('tasks', { interval: 1000, refresh: followHandoff });
 onCountsChange(data => { if (state.view === 'tasks' && data) applyStandings(data); });
 
-/** The Tasks page (`#tasks?source=&task=`): the tasks of one List beside the task that is open, with where it stands with the agents and the hand-over, or the session made from it. */
+/** The Tasks page (`#tasks?source=&task=`): the tasks of one List beside the task that is open, with where it stands with the agents and the hand-over, or Start work with its text. */
 export default {
   id: 'tasks',
   match: hash => hash === 'tasks' ? {} : null,
@@ -372,16 +358,15 @@ export default {
     'task-notify-on': () => enableNotifications(),
     'task-notify-later': () => { storeJson(notifyLaterKey, true); renderTasks(); document.getElementById('task-follow')?.focus(); },
     'task-take-back': button => changePloeg('take-back', button.dataset.team),
+    'task-start': () => startFromTask(),
     'task-own': () => { if (state.task) openOwnWork({ kind: 'task', source: state.taskSourceId, id: String(state.task.id), title: state.task.title }); },
   },
-  forms: { 'task-import': importTask, 'task-handoff': data => changePloeg('handoff', data.team || ploegTeam) },
+  forms: { 'task-handoff': data => changePloeg('handoff', data.team || ploegTeam) },
   inputs: {
     '#task-search': element => { state.taskSearch = element.value; renderTasks(); },
-    '[data-form="task-import"]': keepTaskDraft,
   },
   changes: {
     '#task-source': element => { taskFilter = 'all'; loadTasks(element.value).then(loadStandings); },
-    '[data-form="task-import"]': keepTaskDraft,
     '[data-form="task-handoff"]': chooseTeam,
   },
   keys: [moveInList, handOffKey],

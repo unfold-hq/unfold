@@ -3,37 +3,20 @@
   "host": "127.0.0.1",
   "port": 4080,
   "dataDir": ".unfold",
-  "runtime": {
-    "kind": "opencode",
-    "backend": "local",
-    "binary": "opencode",
-    "timeoutMs": 3600000
-  },
-  "maxConcurrentSessions": 1,
   "maxBudgetUsd": 10,
-  "models": [
-    {
-      "id": "coding",
-      "name": "Configured coding model",
-      "providerId": "gateway",
-      "modelId": "replace-with-your-litellm-model-alias"
-    }
-  ],
   "repositories": [
     {
       "id": "application",
       "name": "Application",
       "description": "Operator-approved repository",
       "url": "https://forge.example/organization/application.git",
-      "baseBranch": "main",
-      "verify": ["node", "--test"],
-      "executionOwner": "interactive"
+      "baseBranch": "main"
     }
   ],
   "taskSources": [
     {
       "id": "forgejo-application",
-      "name": "Application · Forgejo",
+      "name": "Application \u00b7 Forgejo",
       "provider": "forgejo",
       "baseUrl": "https://forge.example/api/v1",
       "project": "organization/application",
@@ -43,7 +26,7 @@
     },
     {
       "id": "github-application",
-      "name": "Application · GitHub",
+      "name": "Application \u00b7 GitHub",
       "provider": "github",
       "baseUrl": "https://api.github.com",
       "project": "organization/application",
@@ -53,7 +36,7 @@
     },
     {
       "id": "gitlab-application",
-      "name": "Application · GitLab",
+      "name": "Application \u00b7 GitLab",
       "provider": "gitlab",
       "baseUrl": "https://gitlab.example/api/v4",
       "project": "organization/application",
@@ -63,7 +46,7 @@
     },
     {
       "id": "clickup-application",
-      "name": "Application · ClickUp",
+      "name": "Application \u00b7 ClickUp",
       "provider": "clickup",
       "baseUrl": "https://api.clickup.com/api/v2",
       "project": "901234567890",
@@ -73,7 +56,7 @@
     },
     {
       "id": "vikunja-application",
-      "name": "Application · Vikunja",
+      "name": "Application \u00b7 Vikunja",
       "provider": "vikunja",
       "baseUrl": "https://tasks.example/api/v1",
       "project": "42",
@@ -83,7 +66,7 @@
     },
     {
       "id": "jira-application",
-      "name": "Application · Jira",
+      "name": "Application \u00b7 Jira",
       "provider": "jira",
       "baseUrl": "https://example.atlassian.net/rest/api/3",
       "project": "APP",
@@ -106,9 +89,5 @@
         "delivery"
       ]
     }
-  },
-  "execution": {
-    "team": "delivery",
-    "heartbeatMs": 15000
   }
 }

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { stopReason, tellsWhyItStopped } from '../public/core/progress.js';
 import { spokenCatalogue } from '../scripts/languages/spoken.mjs';
 import { Spoken, type SpokenCatalogue } from '../src/spoken.ts';
 
@@ -44,7 +43,7 @@ test('a long value without words of its own shows that a text is another sentenc
 });
 
 test('what people and agents wrote stays as they wrote it, also when it is a sentence of the server', () => {
-  const sentence = 'Nothing runs or costs money until you choose what to do.';
+  const sentence = 'This is a demo, so no model ran and nothing was spent.';
   assert.notEqual(dutch.text(sentence), sentence);
   const story = { title: sentence, brief: sentence, want: sentence, acceptance: [sentence], comments: [{ comment: sentence }] };
   assert.deepEqual(heard(story), story);
@@ -59,17 +58,14 @@ test('a message of an agent is not translated in part, and the answer Unfold its
   assert.equal(heard({ source: 'record', answer: both }).answer, `${dutch.text(first)} ${dutch.text(second)}`);
 });
 
-test('the short lines of states and Roles in an answer from the record are said too, down to each state', () => {
+test('the short sentences of an answer from the record are said too, down to each state', () => {
   const answered = (answer: string) => heard({ source: 'record', answer }).answer;
-  assert.equal(answered('It has not stopped. Working: Builder is working · Round 2.'), 'Het is niet gestopt. Bezig: Builder is bezig · Ronde 2.');
-  assert.equal(answered('No Role is working on it now. Implementer: finished; Reviewer: interrupted, approved in its transcript but not recorded.'), 'Er werkt nu geen rol aan. Implementer: klaar; Reviewer: onderbroken, keurde het goed in het verslag maar niet vastgelegd.');
-  assert.equal(answered('Yes. A person accepted it. No Role is working on it now.'), 'Ja. Iemand accepteerde het. Er werkt nu geen rol aan.');
   assert.equal(answered('It is being worked on now. It waits for “Collect the details”. Running right now: Ada and builder.'), 'Het is nu in behandeling. Het wacht op “Collect the details”. Nu bezig: Ada en builder.');
 });
 
 test('a word that means two things is said as most of Unfold says it, and modules only the browser runs have no say', () => {
   const sentences: Record<string, string> = spokenCatalogue('nl').sentences;
-  assert.deepEqual([sentences.Stopped, sentences.Interrupted], ['Gestopt', 'Onderbroken']);
+  assert.deepEqual([sentences.Stopped, sentences.Started], ['Gestopt', 'Begonnen']);
   assert.equal(sentences['What’s new in Unfold'], undefined);
 });
 
@@ -85,16 +81,6 @@ test('a heading is said, a lowercase label is a word the browser knows, and a sh
   for (const holder of [{}, { id: 42 }, { id: 'cp-7c87' }, { key: 'SHOP-12' }]) assert.equal(spoken.field('title', 'Installation', holder), 'Installation');
   assert.equal(spoken.field('label', 'Installation'), 'Installatie');
   assert.equal(spoken.field('label', 'not yet'), 'not yet');
-});
-
-test('the browser still reads why a session stopped, because that blocker arrives in English', () => {
-  const blocker = 'The server restarted. Execution has not been resumed; review the workspace and explicitly resume.';
-  assert.notEqual(dutch.text(blocker), blocker);
-  const session = heard({ status: 'interrupted', blocker, updatedAt: '2026-12-30T12:00:00Z' });
-  assert.equal(stopReason(session, [])?.code, 'restart');
-  const open = 'Nothing runs or costs money until you choose what to do.';
-  assert.equal(tellsWhyItStopped(open), false);
-  assert.notEqual(heard({ blocker: open }).blocker, open);
 });
 
 test('a sentence Ploeg recorded arrives as Ploeg wrote it, because the browser finds the cause in it', () => {
@@ -117,7 +103,7 @@ test('the server finds every sentence it has words for, whatever stands in it', 
 });
 
 test('an answer full of texts that fit nothing goes on in English, and the next one is said again', () => {
-  const sentence = 'Nothing runs or costs money until you choose what to do.';
+  const sentence = 'This is a demo, so no model ran and nothing was spent.';
   const puzzle = (at: number) => `${at} is ready. `.concat('It works on Ada for example. Choose the other one. '.repeat(70));
   const puzzled = { reports: Array.from({ length: 200 }, (_, at) => ({ text: puzzle(at) })), last: '3 of the 4 tasks are waiting for a person of Team delivery.' };
   const started = performance.now();

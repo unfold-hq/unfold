@@ -1,6 +1,6 @@
 # unfold-acp-agent: Unfold as an Agent Client Protocol agent
 
-`unfold-acp-agent` is the agent `unfold` for editors that speak the [Agent Client Protocol](https://agentclientprotocol.com) (ACP): PhpStorm and the other JetBrains IDEs, JetBrains Air, Zed and the Neovim ACP plugins. The editor starts it as an agent. In its chat a person starts work or picks up what they handed off, follows its Runs and spend, answers the questions and tool permissions it waits on, approves, rejects, stops or takes over a Work Item, hands tracker tasks to a Team, asks about a Work Item and steers its session. The how-to, with each editor's configuration, is [Use Unfold from PhpStorm and other ACP editors](../../../../docs/how-to/use-unfold-from-an-acp-editor.md); the decisions are [Unfold ADR 0058](../../docs/adrs/0058-an-acp-editor-uses-unfold-as-the-agent-unfold-which-follows-one-work-item.md) and [0105](../../docs/adrs/0105-a-chat-in-an-editor-starts-and-decides-work-after-a-yes-to-the-whole-text.md).
+`unfold-acp-agent` is the agent `unfold` for editors that speak the [Agent Client Protocol](https://agentclientprotocol.com) (ACP): PhpStorm and the other JetBrains IDEs, JetBrains Air, Zed and the Neovim ACP plugins. The editor starts it as an agent. In its chat a person starts work or picks up what they handed off, follows its Runs and spend, answers the questions it waits on, approves, rejects, stops or takes over a Work Item, hands tracker tasks to a Team, asks about a Work Item and leaves notes for its next Run. The how-to, with each editor's configuration, is [Use Unfold from PhpStorm and other ACP editors](../../../../docs/how-to/use-unfold-from-an-acp-editor.md); the decisions are [Unfold ADR 0058](../../docs/adrs/0058-an-acp-editor-uses-unfold-as-the-agent-unfold-which-follows-one-work-item.md) and [0105](../../docs/adrs/0105-a-chat-in-an-editor-starts-and-decides-work-after-a-yes-to-the-whole-text.md).
 
 It needs Node.js 22 or later and has no dependencies. It is not published to npm yet; install it from a checkout with `npm install --global ./apps/unfold/extensions/acp-agent`.
 
@@ -22,14 +22,14 @@ An editor may stop the agent between two messages, as Orca does after an interru
 | `session/list` | The Work Items the person handed off on any channel (a tracker hand-off or an approval in Unfold's action record) those that wait for them and those they do themselves, newest first, at most 50. Each is the session `unfold-work-<id>`, titled with its id, state and title, under the `cwd` asked for; `_meta.unfold` has the Work Item, its state, Team and pull request |
 | `session/resume` | Follows the Work Item an `unfold-work-<id>` session names, or picks up a chat again and follows what it followed, also one from an earlier start of the agent. Ids the agent never gave out: `-32602` |
 | `session/close` | Ends the prompt turn and forgets the session. It never touches the work |
-| `session/prompt` | A command (`/now`, `/start`, `/work`, `/ask`, `/steer`, `/watch`, `/answer`, `/handoff`, `/approve`, `/reject`, `/retry`, `/takeover`, `/handback`, `/myself`, `/pr`, `/review`, `/done`, `/stop`), "hand off <task> to <Team>", or, in the current mode, a question or a steer |
+| `session/prompt` | A command (`/now`, `/start`, `/work`, `/ask`, `/steer`, `/watch`, `/answer`, `/handoff`, `/approve`, `/reject`, `/retry`, `/takeover`, `/handback`, `/myself`, `/pr`, `/review`, `/done`, `/stop`), "hand off <task> to <Team>", or, in the current mode, a question or a note |
 | `session/cancel` | Ends the prompt turn with `cancelled`. It never pauses, cancels or retries the work |
 | `session/set_mode` | `ask` or `steer` |
 | `session/set_config_option` | `work-item`: binds the session to a Work Item, or `none` |
 
 What it sends the editor: `session/update` with `agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`, `plan`, `usage_update`, `available_commands_update`, `session_info_update` and `config_option_update`; and, before every spend or change and for a question, `elicitation/create` in form mode to a client that offered `elicitation.form`. Another client gets `session/request_permission` before a spend or change. The form comes first because T3 Code and Orca answer a permission request by themselves in full access, and no person sees it.
 
-The `usage_update` carries `cost` (`amount` in `USD`): what the followed Work Item's Shifts spent, or a workbench session without a Work Item. Unfold's chat holds no model context, so `used` and `size` are 0 and `_meta.unfold.contextWindow` is `false`. It is sent after the session binds and whenever the amount changes, never for the demo.
+The `usage_update` carries `cost` (`amount` in `USD`): what the followed Work Item's Shifts spent. Unfold's chat holds no model context, so `used` and `size` are 0 and `_meta.unfold.contextWindow` is `false`. It is sent after the session binds and whenever the amount changes, never for the demo.
 
 All of it is in the stable ACP schema v1.28.0. The agent has no dependencies and no ACP SDK: it speaks the protocol's JSON-RPC itself.
 
@@ -38,19 +38,14 @@ All of it is in the stable ACP schema v1.28.0. The agent has no dependencies and
 | Prompt | Unfold routes | Asks first |
 | --- | --- | --- |
 | `/now`, the unbound first message | `GET /api/ploeg/now` | no |
-| `/work <id>` | `GET /api/ploeg/work-items/{id}`, `GET /api/sessions` | no |
-| `/work <session id>` | `GET /api/sessions/{id}` | no |
+| `/work <id>` | `GET /api/ploeg/work-items/{id}` | no |
 | Ask | `POST /api/ploeg/work-items/{id}/asks` with `recordOnly`; then, when the record does not answer, with `askModel` | only the model Ask, naming the most it spends from the Team's Ask Allowance |
-| Steer, with a workbench session you own | `POST /api/sessions/{id}/messages`, then watches | yes |
-| Steer, a queued or running Work Item without one | `POST /api/ploeg/work-items/{id}/notes` | yes |
-| `/watch`, with a workbench session | `GET /api/sessions/{id}/history?after=…` and `GET /api/sessions/{id}`, every second | no |
-| `/watch`, a Work Item Ploeg runs | `GET /api/ploeg/work-items/{id}` and `GET /api/ploeg/work-items/{id}/runs/{run}/transcript?after=…`, every second, until it waits for you, its pull request is ready or it settles | no |
+| Steer, a queued or running Work Item | `POST /api/ploeg/work-items/{id}/notes` | yes |
+| `/watch` | `GET /api/ploeg/work-items/{id}` and `GET /api/ploeg/work-items/{id}/runs/{run}/transcript?after=…`, every second, until it waits for you, its pull request is ready or it settles | no |
 | A question the Work Item waits on, while watching | `POST /api/ploeg/work-items/{id}/questions/{question}/answer`, then `POST /api/ploeg/work-items/{id}/requeue` (with `resume` when Ploeg offers it) | yes: the form names what restarting spends; submitting it agrees |
 | `/answer <text>` | the same | yes |
-| A workbench session's question, while watching | `POST /api/sessions/{id}/permissions/{request}` with `answers` | yes: submitting the form sends them |
 | `/handoff <source>/<task> to <team>`, "hand off …" | `GET /api/task-sources/{source}/tasks/{task}` and `…/ploeg`, then `POST …/handoff`; `/watch` then waits on `…/ploeg` for the Work Item | yes |
 | `session/list` | `GET /api/ploeg/now`, `GET /api/actions?outcome=done`, `GET /api/task-sources/{source}/tasks/{task}/ploeg`, `GET /api/ploeg/work-items/{id}` | no |
-| A harness permission while watching | `GET /api/sessions/{id}/permissions`, `POST /api/sessions/{id}/permissions/{request}` with `once` or `reject` | yes: **Allow once** or **Deny**, the session's owner only |
 | `/start [in <project or repository>:] <title>`, with the brief on the lines below | `GET /api/ploeg/start-options`, then `POST /api/ploeg/work-items`, then watches. Without a place it reads the Git remotes of the session's `cwd`. When something is missing, a client with forms gets one to fill in | yes, naming the repository, the Team, the brief and what may be spent |
 | `/approve`, `/reject <why>`, `/retry [note]`, `/takeover`, `/handback [note]`, `/stop` | `POST /api/ploeg/work-items/{id}/approve`, `reject`, `requeue`, `take-over`, `hand-back` or `cancel` | yes |
 | `/myself` on the followed Work Item | `POST /api/ploeg/own-work` | yes |

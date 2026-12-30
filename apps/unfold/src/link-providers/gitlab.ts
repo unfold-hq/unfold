@@ -1,5 +1,4 @@
 import type { AppConfig } from '../types.ts';
-import { RuntimeFailure } from '../failures.ts';
 import type { DeviceApplication } from '../device-approvals.ts';
 import type { ChangeReads, LinkContext, LinkProviderAdapter, LinkRecord, MaintainerReads } from './registry.ts';
 import { LinkError } from './shared.ts';
@@ -29,11 +28,11 @@ async function exchangeToken(context: LinkContext, url: string, params: Record<s
       method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify(params), signal: AbortSignal.timeout(10_000), redirect: 'error',
     });
-  } catch { throw new RuntimeFailure('connectivity', 'workspace', 'not_submitted', undefined, 'GitLab could not be reached to exchange the link token.'); }
-  if (!response.ok) throw new RuntimeFailure(response.status >= 500 ? 'connectivity' : 'workspace_setup', 'workspace', 'not_submitted', response.status, `The GitLab OAuth exchange answered HTTP ${response.status}`);
+  } catch { throw new LinkError(503, 'link_unreachable', 'GitLab could not be reached to exchange the link token.'); }
+  if (!response.ok) throw new LinkError(response.status >= 500 ? 503 : 502, response.status >= 500 ? 'link_unreachable' : 'link_exchange', `The GitLab OAuth exchange answered HTTP ${response.status}`);
   let data: any;
-  try { data = await response.json(); } catch { throw new RuntimeFailure('workspace_setup', 'workspace', 'not_submitted', undefined, 'GitLab returned an invalid token response.'); }
-  if (typeof data?.access_token !== 'string' || !data.access_token) throw new RuntimeFailure('workspace_setup', 'workspace', 'not_submitted', undefined, 'GitLab returned no access token.');
+  try { data = await response.json(); } catch { throw new LinkError(502, 'link_exchange', 'GitLab returned an invalid token response.'); }
+  if (typeof data?.access_token !== 'string' || !data.access_token) throw new LinkError(502, 'link_exchange', 'GitLab returned no access token.');
   const issued = typeof data.created_at === 'number' ? data.created_at * 1000 : Date.now();
   const expiresAt = typeof data.expires_in === 'number' && data.expires_in > 0 ? new Date(issued + data.expires_in * 1000).toISOString() : undefined;
   const scopes = typeof data.scope === 'string' ? data.scope.split(/\s+/).filter(Boolean) : [];
@@ -71,7 +70,7 @@ const unreachable = () => new LinkError(503, 'link_unreachable', 'GitLab did not
 async function readerFor(context: LinkContext, record: LinkRecord, save: (record: LinkRecord) => void): Promise<(path: string) => Promise<unknown>> {
   let held: Awaited<ReturnType<LinkProviderAdapter['token']>>;
   try { held = await gitlabLinks.token(context, record, save); }
-  catch (error) { throw error instanceof RuntimeFailure && error.category !== 'connectivity' ? linkAgain() : unreachable(); }
+  catch (error) { throw error instanceof LinkError && error.code !== 'link_unreachable' ? linkAgain() : unreachable(); }
   if (!held) throw linkAgain();
   const headers: Record<string, string> = { ...(held.type === 'bearer' ? { authorization: `Bearer ${held.token}` } : { 'private-token': held.token }), accept: 'application/json' };
   return path => read(context, path, headers);
@@ -187,29 +186,20 @@ export const gitlabLinks: LinkProviderAdapter = {
       if (status !== undefined || reason !== undefined) log('warn', 'link.revoke_failed', { token: kind, ...(status !== undefined ? { status } : { reason }) }, `GitLab did not confirm revoking the ${kind} token; it may stay valid until it expires.`);
     }
   },
-  async token(context, record, save) {
-    if (record.method === 'token') return { token: record.accessToken, type: 'private' };
-    const access = await gitlabLinks.repositoryAccess!(context, baseUrl(context.config), record, save);
-    return access ? { token: access.password, type: 'bearer' } : undefined;
-  },
-  async repositoryAccess(context, repositoryUrl, stored, save) {
+  async token(context, stored, save) {
+    if (stored.method === 'token') return { token: stored.accessToken, type: 'private' };
     const url = baseUrl(context.config);
     const clientId = applicationId(context.config);
-    let origin: string;
-    try { origin = new URL(repositoryUrl).origin; } catch { return undefined; }
-    if (origin !== new URL(url).origin) return undefined;
-    let record = stored;
-    if (!record) return undefined;
-    if (record.method === 'token') return { username: 'oauth2', password: record.accessToken };
     if (!clientId) return undefined;
+    let record = stored;
     if (record.expiresAt && Date.parse(record.expiresAt) - Date.now() < refreshWindowMs) {
-      if (!record.refreshToken) throw new RuntimeFailure('workspace_setup', 'workspace', 'not_submitted', undefined, 'The GitLab link expired and cannot be refreshed. Link GitLab again.');
+      if (!record.refreshToken) throw new LinkError(409, 'link_expired', 'The GitLab link expired and cannot be renewed. Link GitLab again.');
       const renewal = { client_id: clientId, grant_type: 'refresh_token', refresh_token: record.refreshToken, ...(record.verifier ? { redirect_uri: context.redirectUri, code_verifier: record.verifier } : {}) };
       const refreshed = await renewed(record.refreshToken, () => exchangeToken(context, url, renewal));
       record = { ...record, ...refreshed };
       save(record);
     }
-    return { username: 'oauth2', password: record.accessToken };
+    return { token: record.accessToken, type: 'bearer' };
   },
   tokenPage: config => `${baseUrl(config)}/-/user_settings/personal_access_tokens?${new URLSearchParams({ name: 'Unfold', scopes: (settings(config)?.scopes ?? ['read_api']).join(',') })}`,
   maintainer,

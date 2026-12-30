@@ -4,7 +4,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { constants, createGzip, gzipSync } from 'node:zlib';
 import { type ActionContext, type ActionRecord, type ActionTarget, actionContext, channelOf, confirmationOf, describeAction, isAction, outcomeOf, recordedInputs } from './action-records.ts';
-import type { AppConfig, User, RuntimeKind, Session } from './types.ts';
+import type { AppConfig, User } from './types.ts';
 import { trackerDisplay } from './tracker-display.ts';
 import { Onboarding, pinnedRelease, ploegSteps } from './onboarding.ts';
 import { GithubConnections, invalidStatePage, manifestPage } from './forge-connections.ts';
@@ -17,15 +17,11 @@ import { HeldTasks } from './held-tasks.ts';
 import { connectedRepositories, HttpPloegConnectionApi } from './ploeg-connection-api.ts';
 import { ReadinessPrepare } from './readiness-prepare.ts';
 import { Auth, signedInUser, editorCredentialDays, editorLabel, localLoginEnabled, localLoginOff, type EditorRequestView } from './auth.ts';
-import type { Engine } from './engine.ts';
-import { publicSession, storeKeyFromEnvironment, type Store } from './store.ts';
+import { storeKeyFromEnvironment, type Store } from './store.ts';
 import { linkedSource, setupProject, setupProviders, setupScopes, testHeldSource, testSource } from './task-setup.ts';
 import { TrackerConnections } from './tracker-connections.ts';
 import { getTask, isHeld, listTasks, presentTask, publicTaskSource, sourceLinkProvider, TaskError, trackerName, withLinkedToken } from './tasks.ts';
-import { readCandidate, unavailableCandidate } from './candidates.ts';
-import { placements } from './config.ts';
-import type { WorkerRelay } from './runtime/relay.ts';
-import { KubernetesClient } from './runtime/kubernetes.ts';
+import { KubernetesClient } from './kubernetes-client.ts';
 import type { AgentHost } from './ahp/host.ts';
 import { parseEditorWindow } from './ahp/editor-window.ts';
 import { agentHostTokenId, type AgentsWindowTarget, repositoryFolderPaths, protocolBaselines as agentHostProtocolVersions, protocolVersion as agentHostProtocolVersion } from './ahp/host.ts';
@@ -45,7 +41,6 @@ import { offeredKinds } from './connect-kinds.ts';
 import { teamsGiven } from './ploeg-teams.ts';
 import { PloegClient, PloegContractIncompatible, PloegError, contextInput, contextUploadLimit, demoNoteRefusal, type PloegContextItem, type PloegDecision, type PloegEvent, type PloegState } from './ploeg.ts';
 import { connectedRelease, type PloegCompatibilityMonitor } from './ploeg-compatibility.ts';
-import { DeliveryService } from './delivery.ts';
 import { isEconomicsWindow, readDeliveryEconomics, type EconomicsWindow } from './delivery-economics.ts';
 import { deliveriesCsv, readDeliveryLedger } from './delivery-ledger.ts';
 import { FocusQueryError, focusExportQuery, focusFile, readFocusExport } from './focus-export.ts';
@@ -183,21 +178,14 @@ export function releasedAt(value: string | undefined): string | null {
 }
 const applicationReleasedAt = releasedAt(process.env.UNFOLD_RELEASED_AT);
 
-/** The most events one storage read loads while streaming a session's history to a live event client. */
-export const eventReplayBatch = 200;
-const eventReplayBuffered = 262144;
+/** The addresses of the sessions Unfold ran itself until ADR 0118, which answer 410 with where work starts now. Only the list still answers, empty: an installed VS Code extension reads it on every refresh. */
+const removedSessionRoute = /^\/api\/(?:sessions|task-imports)(?:\/|$)/;
 /** The paths of browser modules the server serves from `public/` besides its named assets; anything else is a 404. */
 export const browserModule = /^\/(?:(?:core|views|components|styles|live|controls|screens\/[a-z0-9][a-z0-9-]*)\/[a-z0-9][a-z0-9-]*\.(?:js|css)|components\/stories\/[a-z0-9][a-z0-9-]*(?:\.stories)?\.js|vendor\/html-to-image\/[a-z0-9][a-z0-9-]*\.js)$/;
 
 /** A request path with its ids replaced by `:id`, so errors on one route group together. */
 export function routeShape(path: string): string {
   return path.split('/').map(part => /^[0-9]+$|^[0-9a-f-]{16,}$|^[A-Za-z0-9_-]{20,}$/i.test(part) ? ':id' : part).join('/').slice(0, 200);
-}
-
-/** Where a session event stream resumes: after the higher of the `after` query and the `Last-Event-ID` an automatic reconnect sends, so a reconnect never replays events the browser already has. */
-export function streamCursor(after: string | null, lastEventId: string | string[] | undefined): number {
-  const read = (value: unknown) => Math.max(0, Math.floor(Number(value)) || 0);
-  return Math.max(read(after), read(Array.isArray(lastEventId) ? lastEventId[0] : lastEventId));
 }
 
 function fault(status: number, code: string, message: string): never { throw Object.assign(new Error(message), { status, code }); }
@@ -320,18 +308,6 @@ function sendAsset(req: IncomingMessage, res: ServerResponse, asset: { mediaType
   res.end(asset.content);
 }
 
-/** The Team a request names: `teamId`, or the retired `crewId` an older client still sends (system ADR-0036). Both at once must agree. */
-function teamInput(data: Record<string, unknown>): string {
-  if (data.teamId !== undefined && data.crewId !== undefined && data.teamId !== data.crewId) fault(400, 'team_conflict', 'teamId and crewId name different Teams. Send teamId only.');
-  return text(data.teamId ?? data.crewId, 'Team', 64);
-}
-
-function placementInput(value: unknown): 'local' | 'docker' | 'kubernetes' | undefined {
-  if (value === undefined || value === null || value === '') return undefined;
-  if (typeof value !== 'string' || !['local', 'docker', 'kubernetes'].includes(value)) fault(400, 'placement', 'Choose a workspace placement enabled on this workbench.');
-  return value as 'local' | 'docker' | 'kubernetes';
-}
-
 function overrideTeams(value: unknown): string[] | undefined {
   if (value === undefined || value === null) return undefined;
   if (!Array.isArray(value) || !value.every(team => typeof team === 'string')) fault(400, 'flag_teams', 'teams lists Team ids.');
@@ -401,7 +377,7 @@ export function limitRequestBodies(server: Server, withinMs: number, streams: (r
 
 const personProofLine = (line: PersonProofStatus | undefined) => line ? { personProof: line } : {};
 
-export function buildServer(config: AppConfig, store: Store, engine: Engine, runtimeKinds: RuntimeKind[], relay?: WorkerRelay, agentHost?: AgentHost, links?: Links, oidc?: Oidc, errors: ErrorReports = noErrorReports, ploegCompatibility?: PloegCompatibilityMonitor, connections?: TrackerConnections) {
+export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHost, links?: Links, oidc?: Oidc, errors: ErrorReports = noErrorReports, ploegCompatibility?: PloegCompatibilityMonitor, connections?: TrackerConnections) {
   const jobs = new JobWorker(new JobQueue(store));
   const trackerConnections = connections ?? new TrackerConnections(store, config, { enforced: config.tenancy?.enforce === true });
   if (!connections) trackerConnections.sync();
@@ -409,7 +385,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const auth = new Auth(store, config);
   auth.onFamilyRevoked = signIns => { for (const signIn of signIns) agentHost?.revokeSignIn(signIn); };
   const ploeg = new PloegClient(withReaderTeams(config), ploegCompatibility);
-  const readers = new CostExportReaders(config.costExportReaders ?? [], kubernetesTokenReviewer(new KubernetesClient(config.kubernetes ?? {})));
+  const readers = new CostExportReaders(config.costExportReaders ?? [], kubernetesTokenReviewer(new KubernetesClient({})));
   auth.useReaders(readers);
   if (config.ploeg && !ploeg.isDemo) { trackerConnections.useRoutes(() => ploeg.routes()); void trackerConnections.refreshRoutes(); }
   const attribution = new PloegAttribution(Date.now, { personTokensConfigured: Boolean(config.ploeg?.personTokens) });
@@ -417,12 +393,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const proof = personProof(config, store, renewSignIn, attribution);
   ploeg.usePersonProof(proof, attribution);
   ploeg.usePeople(id => store.getUser(id)?.name);
-  engine.usePersonProof(proof, attribution);
   agentHost?.usePersonProof(proof, attribution);
-  const delivery = new DeliveryService(config, store);
-  delivery.useContract(ploegCompatibility);
-  delivery.usePersonProof(proof, attribution);
-  void delivery.reconcileAll().catch(() => undefined);
   const connectionApi = new HttpPloegConnectionApi((user, path, options) => ploeg.operatorCall(user, path, options));
   const targets = (user: User) => connectionApi.targets(user);
   const heldTasks = new HeldTasks(connectionApi);
@@ -467,7 +438,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const preparedStartDesk = new PreparedStartDesk({ starts: preparedStarts, options: user => startWork.options(user) });
   const startPermissionDesk = new StartPermissionDesk({ permissions: startPermissions, projects: projectDesk, options: user => startWork.options(user) });
   const chatStore = new ChatStore(store.db);
-  const usage = new MyUsageService({ asksBetween: (...args) => store.asksBetween(...args), sessionSpendSince: (...args) => store.sessionSpendSince(...args), linkedOwned: (ownerId, limit) => linked.store.owned(ownerId, limit), recordedUsage: id => linkedUsage.recorded(id), chatTurns: (...args) => chatStore.admitted(...args), chatRecord: (user, team, chatId) => ploeg.chatRecord(user, team, chatId), keepChatSettled: turn => chatStore.saveTurn(turn) }, config);
+  const usage = new MyUsageService({ asksBetween: (...args) => store.asksBetween(...args), linkedOwned: (ownerId, limit) => linked.store.owned(ownerId, limit), recordedUsage: id => linkedUsage.recorded(id), chatTurns: (...args) => chatStore.admitted(...args), chatRecord: (user, team, chatId) => ploeg.chatRecord(user, team, chatId), keepChatSettled: turn => chatStore.saveTurn(turn) }, config);
   const takeOver = new TakeOver(ploeg);
   const ownWork = new OwnWorkDesk({ ploeg, tenants, registered: targets, projects: projectDesk });
   const cockpits = new Cockpits();
@@ -477,7 +448,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const conversation = new LinkedConversation(linked.store);
   const permissions = new LinkedPermissions(store.db, linked.store);
   const modelsAnswering = new ModelsUsedReader((user, since, until) => ploeg.runsBetween(user, since, until));
-  const status = new StatusBoard(config, store, () => engine.provisioning(), {
+  const status = new StatusBoard(config, store, {
     gateway: gatewayProbe(config),
     ploeg: async user => {
       if (!config.ploeg && config.mode !== 'demo') return 'unconfigured';
@@ -490,7 +461,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     ...(ploegCompatibility ? { contract: () => ploegCompatibility.status } : {}),
     reading: admin => decider?.check(admin) ?? null,
   });
-  const streams = new Set<ServerResponse>();
   const staticFiles = new StaticFiles(config.publicDir);
   const built = config.browserDir ? { page: new BuiltPage(config.browserDir), files: new BuiltFiles(config.browserDir) } : undefined;
   const dictation = config.dictation ? new Dictation(config.dictation, { secrets: knownSecrets(config) }) : undefined;
@@ -511,7 +481,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   onboarding.useFirstTask(new FirstTask({ ploeg, onboarding, lists: () => clickup.handOverLists() }));
   const reports = new ReportService(store, config, applicationVersion, undefined, { jobs, readWork: reportWorkReader(ploeg) });
   const secrets = knownSecrets(config);
-  trackerConnections.onSecret(secret => { if (!secrets.includes(secret)) secrets.push(secret); engine.redact(secret); });
+  trackerConnections.onSecret(secret => { if (!secrets.includes(secret)) secrets.push(secret); });
   const auditActor = (user: User) => ({ user: { id: user.id, name: user.name, role: user.role, ...(user.memberships ? { memberships: user.memberships } : {}) } });
   trackerConnections.projects.onCreate((project, user) => audit.record({ actor: auditActor(user), tenants: [project.tenant], fact: { kind: 'entity', action: 'create', entity: { type: 'Client Project', uid: project.id, name: project.name, data: { change: 'created_on_first_use' } }, outcome: 'success' } }));
   trackerConnections.repositories.onGrant(change => audit.record({ actor: auditActor(change.user), tenants: [change.repository.tenant], fact: { kind: 'entity', action: change.action, entity: { type: 'Repository Grant', uid: `${change.project.id}/${change.repository.id}`, name: `${change.repository.key} granted to ${change.project.name}` }, outcome: 'success' } }));
@@ -655,7 +625,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   outbound.start();
   const tenantExports = new TenantExports({
     config, store, application: { name: 'unfold', version: applicationVersion },
-    secrets: [...secrets, ...(config.repositories ?? []).flatMap(entry => entry.access?.password ? [entry.access.password] : [])],
+    secrets: secrets,
     ...(config.ploeg && !ploeg.isDemo ? {
       deliveryLedger: async (user: User) => ({ window: '30d', rows: (await readDeliveryLedger(ploeg, { window: '30d', teams: (await ploeg.teams(user)).map(team => team.id), calendar: config.acceptanceCalendar })).rows }),
       workItemsInTenant: (user: User, tenant: string, ids: string[]) => ploeg.reachableWorkItems({ ...user, memberships: [{ kind: 'tenant', tenant, role: 'admin' }] }, ids),
@@ -678,7 +648,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   };
   const flagTeams = (user: User) => ploeg.teams(user).then(teams => teams.map(team => team.id), () => [...(config.ploeg?.teams ?? [])]);
   const adminFlags = async (user: User) => sanitize({ flags: flags.list(flagContext(user)), teams: await flagTeams(user), audit: store.flagAudit(50), file: flags.fileStatus() });
-  agentHost?.useDelivery(delivery);
   function sanitize<T>(value: T): T {
     if (typeof value === 'string') return withoutKnownSecrets(value, secrets) as T;
     if (Array.isArray(value)) return value.map(item => sanitize(item)) as T;
@@ -707,11 +676,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
       tenantOf: (user, id) => { const source = tenants.source(user, id); return source ? ownership(source).tenant : undefined; },
     },
   }) : undefined;
-  function visible(id: string, user: User): Session {
-    const session = store.getSession(id);
-    if (!session || (session.ownerId !== user.id && user.role !== 'admin')) fault(404, 'not_found', 'Unfold has no such session, or it is not yours. Open it from the Sessions list.');
-    return session as Session;
-  }
   const responseHeaders = securityHeaders(config.hsts);
   const limiter = new RateLimiter(config.rateLimits);
   const refuse = (res: ServerResponse, refusal: Refusal, scim: boolean) => {
@@ -736,7 +700,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
       if (addressLimit) {
         const refusal = limiter.take([addressLimit], clientAddress(req, config.trustedProxies));
         if (refusal) return refuse(res, refusal, addressLimit === 'scim');
-      } else if (path.startsWith('/api/') && !path.startsWith('/api/relay/')) {
+      } else if (path.startsWith('/api/')) {
         if (await readers.authenticate(req) && !readers.allows(method, path)) fault(403, 'reader_route', 'A cost export reader reads only GET /api/ploeg/cost-export.');
         const limits = personLimits(method, path);
         const caller = limits.length ? auth.user(req) : undefined;
@@ -744,7 +708,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         if (refusal) return refuse(res, refusal, false);
       }
       if (mcp?.handles(path)) return await mcp.handle(req, res, path);
-      if (relay && await relay.handle(req, res, url)) return;
       if (lifecycle.handles(path)) return await lifecycle.handle(req, res, url);
       if (notifications.handlesPublic(path)) { const answer = await notifications.publicRoute(method, path, req.headers, await rawBody(req, 262_144)); return json(res, answer.status, answer.body); }
       const editorExchange = path === '/api/auth/editor/exchange';
@@ -1070,22 +1033,19 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         }
         if (method === 'GET' && path === '/api/onboarding') { if (onboarding.manages(user)) await clickup.refresh(user).catch(() => undefined); return json(res, 200, sanitize(await onboarding.checklist(user, url.searchParams.get('refresh') === '1'))); }
         if (method === 'GET' && path === '/api/bootstrap') return json(res, 200, sanitize({
-          user, mode: config.mode, version: applicationVersion, onboarding: onboarding.landing(user), sharedExecution: Boolean(config.execution), agentHost: Boolean(agentHost), deliveryRepositories: config.delivery?.policies.map(policy => policy.repositoryId) ?? [], deliveryPublisher: Boolean(config.delivery?.publisher), gateway: config.litellm ? new URL(config.litellm.baseUrl).host : undefined,
-          gatewayPolicy: config.gatewayPolicy ?? null,
+          user, mode: config.mode, version: applicationVersion, onboarding: onboarding.landing(user), agentHost: Boolean(agentHost), gateway: config.litellm ? new URL(config.litellm.baseUrl).host : undefined,
           observability: config.observability ?? null,
           insight: { events: config.productEvents !== false && user.role !== 'viewer' },
           reports: { target: reports.publicTarget(), demo: config.mode === 'demo' },
           dictation: user.role === 'viewer' ? null : dictation?.offer ?? null,
-          repositories: tenants.repositories(user).map(({ id, name, description, baseBranch, trackerUrl, executionOwner }) => ({ id, name, description, baseBranch, trackerUrl, executionOwner: executionOwner ?? 'interactive' })),
+          repositories: tenants.repositories(user).map(({ id, name, description, baseBranch, trackerUrl }) => ({ id, name, description, baseBranch, trackerUrl })),
           taskSources: tenants.sources(user).map(source => ({ ...publicTaskSource(source, config.ploeg), needsLink: sourceLinkProvider(source) ?? null })),
           administratorTaskSources: tenants.administratorSources(user),
           connects: offeredKinds(config),
           administrators: administratorsToAsk(user, store, person => onboarding.manages(person)),
           trackers: trackerDisplay(),
-          teams: config.teams, crews: config.teams, models: config.models, knownModels: config.ploeg?.models ?? (ploeg.isDemo ? demoModels : []),
-          runtimes: runtimeKinds.map(id => ({ id, name: id === 'demo' ? 'Demonstration' : id === 'opencode' ? 'OpenCode' : 'Command bridge', available: true })),
-          placements: placements(config),
-          maxBudgetUsd: config.maxBudgetUsd, maxConcurrentSessions: config.maxConcurrentSessions,
+          knownModels: config.ploeg?.models ?? (ploeg.isDemo ? demoModels : []),
+          maxBudgetUsd: config.maxBudgetUsd,
           flags: flags.clientValues(flagContext(user))
         }));
         if (path === '/api/dictation') {
@@ -1101,10 +1061,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         const statusNote = path.match(/^\/api\/status\/notes\/([0-9a-f-]{36})\/resolve$/);
         if (method === 'POST' && statusNote) return json(res, 200, sanitize(status.resolveNote(user, statusNote[1])));
         if (method === 'GET' && path === '/api/changelog') return changelogAnswer.serve(req, res);
-        if (method === 'GET' && path === '/api/health') return json(res, 200, { status: 'ok', mode: config.mode, version: applicationVersion, ploeg: ploegCompatibility ? { version: 'ploeg' in ploegCompatibility.status ? ploegCompatibility.status.ploeg : null, testedWith: testedPloeg } : undefined, releasedAt: applicationReleasedAt, startedAt: applicationStartedAt, runtimes: runtimeKinds, litellm: Boolean(config.litellm), gateway: config.litellm ? new URL(config.litellm.baseUrl).host : undefined, workspaceBackend: config.mode === 'demo' ? 'demo' : config.runtime.backend, workspaceBackends: placements(config).map(item => item.id), ...(user.role === 'admin' && config.mode === 'live' ? { backup: backups.standing() } : {}) });
+        if (method === 'GET' && path === '/api/health') return json(res, 200, { status: 'ok', mode: config.mode, version: applicationVersion, ploeg: ploegCompatibility ? { version: 'ploeg' in ploegCompatibility.status ? ploegCompatibility.status.ploeg : null, testedWith: testedPloeg } : undefined, releasedAt: applicationReleasedAt, startedAt: applicationStartedAt, litellm: Boolean(config.litellm), gateway: config.litellm ? new URL(config.litellm.baseUrl).host : undefined, ...(user.role === 'admin' && config.mode === 'live' ? { backup: backups.standing() } : {}) });
         if (method === 'GET' && path === '/api/mcp-servers') return json(res, 200, { servers: config.mcpServers?.ploeg ? [{ id: 'ploeg', label: 'Ploeg', type: 'http', url: config.mcpServers.ploeg.url, oauth: { clientId: config.mcpServers.ploeg.clientId } }] : [] });
         const agentHostToken = path.match(/^\/api\/agent-host\/tokens\/([0-9a-f]{64})$/);
-        const agentsWindowLink = path.match(/^\/api\/agent-host\/(sessions|work-items)\/([^/]{1,100})\/link$/);
+        const agentsWindowLink = path.match(/^\/api\/agent-host\/work-items\/([^/]{1,100})\/link$/);
         if (path === '/api/agent-host' || path === '/api/agent-host/tokens' || path === '/api/agent-host/editor-window' || agentHostToken || agentsWindowLink) {
           if (!agentHost) fault(404, 'agent_host_disabled', 'The agent host is not enabled on this workbench.');
           const address = (config.baseUrl ?? `http://${config.host}:${config.port}`).replace(/^http/, 'ws');
@@ -1114,16 +1074,11 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           }
           if (method === 'GET' && agentsWindowLink) {
             if (user.role === 'viewer') fault(403, 'forbidden', 'Viewers cannot connect an agent host, so they have no Agents window to open.');
-            const [, kind, id] = agentsWindowLink;
+            const [, id] = agentsWindowLink;
             let target: AgentsWindowTarget | undefined;
-            if (kind === 'sessions') {
-              target = agentHost!.sessionLinkTarget(user, id);
-              if (!target) fault(404, 'not_found', 'Unfold has no such session, or it is not yours. Open it from the Sessions list.');
-            } else {
-              try { target = await agentHost!.workItemLinkTarget(user, id); }
-              catch (error) { if (error instanceof PloegError) return json(res, error.status, { error: { code: error.code, message: error.message } }); throw error; }
-              if (!target) fault(404, 'not_found', 'No Work Item session of yours has this id.');
-            }
+            try { target = await agentHost!.workItemLinkTarget(user, id); }
+            catch (error) { if (error instanceof PloegError) return json(res, error.status, { error: { code: error.code, message: error.message } }); throw error; }
+            if (!target) fault(404, 'not_found', 'No Work Item session of yours has this id.');
             return json(res, 200, { ...target!, address, connectionAuthority: agentHostAuthority(address), links: agentsWindowSessionLinks({ session: target!.session, address }) });
           }
           if (method === 'POST' && path === '/api/agent-host/tokens') {
@@ -1146,13 +1101,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           }
           fault(405, 'method', `This address does not take ${method}. The API reference at /api/openapi.yaml lists the methods it takes.`);
         }
-        if (method === 'GET' && path === '/api/attestations/public-key') {
-          const key = engine.signing();
-          res.writeHead(200, { 'Content-Type': 'application/x-pem-file', 'Content-Disposition': 'attachment; filename="unfold-attestation.pub"', 'Cache-Control': 'no-store', 'X-Key-Id': key.id });
-          res.end(key.publicPem());
-          return;
-        }
-        if (method === 'GET' && path === '/api/models') return json(res, 200, { models: await engine.describeModels() });
         if (method === 'GET' && path === '/api/links') return json(res, 200, { links: links ? links.describeAll(user.id) : [] });
         const linkRoute = path.match(/^\/api\/links\/([a-z][a-z0-9-]{0,63})$/);
         if (linkRoute && isLinkProvider(linkRoute[1]) && links) {
@@ -1310,47 +1258,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           if (!source) fault(404, 'source_not_found', 'There is no such task connection. Choose one from the Tasks page.');
           const resolved = await withUserToken(source!);
           if (taskRoute[2] && isHeld(resolved)) return json(res, 200, sanitize(presentTask(resolved, await heldTasks.task(user, resolved, taskRoute[2]))));
-          if (taskRoute[2]) return json(res, 200, sanitize(presentTask(resolved, await engine.previewTask(await getTask(resolved, taskRoute[2], url.searchParams.get('truncate') === '1'), user))));
+          if (taskRoute[2]) return json(res, 200, sanitize(presentTask(resolved, await getTask(resolved, taskRoute[2], url.searchParams.get('truncate') === '1'))));
           const page = Number(url.searchParams.get('page') ?? 1);
           if (!Number.isSafeInteger(page) || page < 1 || page > 1000) fault(400, 'page', 'Choose a page between 1 and 1000.');
           return json(res, 200, sanitize(isHeld(resolved) ? await heldTasks.list(user, resolved, page) : await listTasks(resolved, page)));
-        }
-        if (method === 'POST' && path === '/api/task-imports') {
-          if (user.role === 'viewer') fault(403, 'forbidden', 'Viewers cannot import tasks.');
-          const data = await body(req);
-          const sourceId = text(data.sourceId, 'Connection', 64);
-          const taskId = text(data.taskId, 'Task', 128);
-          const revision = text(data.revision, 'Task revision', 128);
-          const teamId = teamInput(data);
-          const runtime = text(data.runtime, 'Runtime', 32) as RuntimeKind;
-          const source = tenants.source(user, sourceId);
-          if (!source) fault(404, 'source_not_found', 'There is no such task connection. Choose one from the Tasks page.');
-          if (!tenants.mayAct(user, source!)) fault(403, 'forbidden', 'Importing needs a Developer or Admin membership of the Tenant that owns this connection.');
-          if (!config.execution && (source!.executionOwner !== 'interactive' || config.repositories.find(repo => repo.id === source!.repositoryId)?.executionOwner === 'ploeg')) fault(403, 'ploeg_owned', 'Ploeg owns execution for this task connection. Assign its work through the tracker.');
-          if (!runtimeKinds.includes(runtime) || !config.teams.some(team => team.id === teamId)) fault(400, 'unknown_profile', 'Choose a configured Team and runtime.');
-          if (typeof data.budgetUsd !== 'number' || !Number.isFinite(data.budgetUsd) || data.budgetUsd <= 0 || data.budgetUsd > config.maxBudgetUsd) fault(400, 'budget', `Budget must be greater than zero and at most $${config.maxBudgetUsd}.`);
-          const snapshot = await getTask(await withUserToken(source!), taskId);
-          if (snapshot.revision !== revision) fault(409, 'task_changed', 'The task changed after your preview. Refresh it and review the updated version.');
-          const result = await engine.importTask(snapshot, { teamId, runtime, budgetUsd: data.budgetUsd as number, placement: placementInput(data.placement) }, user, typeof data.bindingRevision === 'string' ? data.bindingRevision : undefined);
-          return json(res, result.created ? 201 : 200, sanitize(publicSession(result.session)));
-        }
-        if (method === 'GET' && path === '/api/sessions') return json(res, 200, sanitize(store.listSessions().filter(session => session.ownerId === user.id || user.role === 'admin').map(publicSession)));
-        if (method === 'POST' && path === '/api/sessions') {
-          if (user.role === 'viewer') fault(403, 'forbidden', 'Viewers cannot start work.');
-          const data = await body(req);
-          const runtime = text(data.runtime, 'Runtime', 32) as RuntimeKind;
-          const repositoryId = text(data.repositoryId, 'Repository', 64);
-          const teamId = teamInput(data);
-          if (!runtimeKinds.includes(runtime) || !tenants.repository(user, repositoryId) || !config.teams.some(team => team.id === teamId)) fault(400, 'unknown_profile', 'Choose a configured repository, Team and runtime.');
-          if (typeof data.budgetUsd !== 'number' || !Number.isFinite(data.budgetUsd) || data.budgetUsd <= 0 || data.budgetUsd > config.maxBudgetUsd) fault(400, 'budget', `Budget must be greater than zero and at most $${config.maxBudgetUsd}.`);
-          const trackerUrl = text(data.trackerUrl, 'Tracker link', 2048, true);
-          if (trackerUrl) {
-            let parsed: URL;
-            try { parsed = new URL(trackerUrl); } catch { return fault(400, 'tracker_url', 'Use an HTTP(S) tracker link.'); }
-            if (!['http:','https:'].includes(parsed.protocol) || parsed.username || parsed.password) fault(400, 'tracker_url', 'Use an HTTP(S) tracker link without credentials.');
-          }
-          const session = engine.create({ approval: data.approval as 'manual' | 'auto' | undefined, model: text(data.model, 'Model', 64, true) || undefined, title: text(data.title, 'Title', 160), objective: text(data.objective, 'Objective', 16000), repositoryId, teamId, runtime, placement: placementInput(data.placement), budgetUsd: data.budgetUsd as number, trackerUrl: trackerUrl || undefined }, user);
-          return json(res, 201, sanitize(publicSession(session)));
         }
         if (path === '/api/handoffs') {
           if (method !== 'GET') fault(405, 'method', 'List your hand-offs with GET.');
@@ -1746,93 +1657,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             fault(404, 'not_found', 'Ploeg operator view not found.');
           } catch (error) { if (error instanceof PloegError) return json(res, error.status, { error: { code: error.code, message: error.message } }); throw error; }
         }
-        const match = path.match(/^\/api\/sessions\/([a-zA-Z0-9_-]+)(?:\/(.*))?$/);
-        if (match) {
-          const [, id, action = ''] = match;
-          const session = visible(id, user);
-          if (method === 'GET' && !action) return json(res, 200, sanitize(publicSession(session)));
-          if (method === 'GET' && action === 'delivery') return json(res, 200, sanitize(await delivery.view(id, user)));
-          if (method === 'GET' && action === 'delivery/download') {
-            const content = await delivery.download(id, user);
-            res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="canonical-candidate.git.bundle"', 'Content-Length': content.length, 'Cache-Control': 'no-store' }); res.end(content); return;
-          }
-          if (method === 'GET' && action === 'candidate') return json(res, 200, sanitize(session.candidate ?? unavailableCandidate(['completed', 'failed', 'cancelled'].includes(session.status) ? 'unsupported_workspace' : 'not_ready')));
-          if (method === 'GET' && action === 'candidate/download') {
-            const format = url.searchParams.get('format');
-            if (!['bundle', 'patch', 'manifest', 'attestation', 'trace'].includes(format ?? '')) fault(400, 'candidate_format', 'Choose bundle, patch, manifest, attestation or trace.');
-            if (session.candidate?.status !== 'ready') fault(409, 'candidate_unavailable', 'A complete export is not available for this session.');
-            if ((format === 'attestation' || format === 'trace') && !session.candidate.formats?.includes(format)) fault(409, 'candidate_unavailable', 'This candidate has no signed attestation.');
-            const artifact = await readCandidate(config.dataDir, id, format as 'bundle' | 'patch' | 'manifest' | 'attestation' | 'trace');
-            res.writeHead(200, { 'Content-Type': artifact.contentType, 'Content-Length': artifact.content.length, 'Content-Disposition': `attachment; filename="${artifact.filename}"`, 'Cache-Control': 'no-store' });
-            res.end(artifact.content);
-            return;
-          }
-          if (method === 'GET' && action === 'history') {
-            const after = Math.max(0, Math.floor(Number(url.searchParams.get('after')) || 0));
-            return json(res, 200, sanitize(store.events(id, after)));
-          }
-          if (method === 'GET' && action === 'investigation') return json(res, 200, sanitize(await engine.investigation(id)));
-          if (method === 'GET' && action === 'recovery') return json(res, 200, sanitize(await engine.recovery(id, user)));
-          if (method === 'GET' && action === 'permissions') return json(res, 200, sanitize(store.permissions(id).map(({ nativeId, ...request }) => request)));
-          if (method === 'GET' && action === 'events') {
-            if (streams.size >= 100) fault(429, 'streams', 'Unfold is already sending live updates to as many pages as it can. Close Unfold tabs you no longer watch, then reload this one.');
-            let cursor = streamCursor(url.searchParams.get('after'), req.headers['last-event-id']);
-            res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
-            streams.add(res);
-            res.write('retry: 1500\n\n');
-            let heartbeat = 0;
-            const tick = () => {
-              try {
-                if (!auth.user(req)) { res.end(); return; }
-                for (;;) {
-                  const page = store.eventPage(id, cursor, eventReplayBatch);
-                  for (const event of page) {
-                    if (res.writableLength > 1048576) { res.destroy(); return; }
-                    res.write(`id: ${event.id}\ndata: ${written(res, sanitize(event))}\n\n`);
-                    cursor = event.id;
-                  }
-                  if (page.length < eventReplayBatch || res.writableLength > eventReplayBuffered) break;
-                }
-                if (++heartbeat % 30 === 0) res.write(': heartbeat\n\n');
-              } catch { res.end(); }
-            };
-            tick();
-            const timer = setInterval(tick, 500);
-            res.on('close', () => { clearInterval(timer); streams.delete(res); });
-            return;
-          }
-          if (method === 'POST') {
-            if (user.role === 'viewer') fault(403, 'forbidden', 'Viewers cannot change work.');
-            const data = await body(req);
-            if (action === 'delivery/verify') return json(res, 200, sanitize(await delivery.verify(id, user)));
-            if (action === 'delivery/approve') return json(res, 200, sanitize(await delivery.approve(id, user, data)));
-            if (action === 'delivery/publish') return json(res, 200, sanitize(await delivery.publish(id, user, data)));
-            if (action === 'run-again') return json(res, 201, sanitize(publicSession(engine.runAgain(id, user))));
-            let result: Session;
-            if (action === 'deliver') result = await engine.deliver(id, user);
-            else if (action === 'capture') result = await engine.capture(id, user);
-            else if (action === 'start') result = await engine.start(id, user);
-            else if (action === 'pause') result = await engine.pause(id, user);
-            else if (action === 'resume') result = await engine.resume(id, user);
-            else if (action === 'cancel') result = await engine.cancel(id, user);
-            else if (action === 'retry') result = await engine.retry(id, user);
-            else if (action === 'close-work-item') result = await engine.closeWorkItem(id, user);
-            else if (action === 'review') result = engine.review(id, { decision: data.decision, note: data.note }, user);
-            else if (action === 'messages') result = await engine.message(id, text(data.text, 'Instruction', 16000), user);
-            else if (action === 'supervision') result = await engine.setSupervision(id, data.supervision, user);
-            else if (action === 'approval') result = await engine.setApproval(id, data.approval, user);
-            else if (action === 'budget') {
-              if (user.role !== 'admin') fault(403, 'forbidden', 'An administrator must authorize additional budget.');
-              if (typeof data.amountUsd !== 'number' || !Number.isFinite(data.amountUsd) || data.amountUsd <= 0) fault(400, 'budget', 'Additional budget must be positive.');
-              result = await engine.addBudget(id, data.amountUsd as number, user);
-            } else if (action.startsWith('permissions/')) {
-              if (data.decision !== undefined && !['once','always','reject'].includes(String(data.decision))) fault(400, 'permission', 'Answer the permission request with once, always or reject.');
-              if (data.answers !== undefined && (!Array.isArray(data.answers) || data.answers.length > 20 || data.answers.some((answers: unknown) => !Array.isArray(answers) || answers.some(value => typeof value !== 'string' || value.length > 4000)))) fault(400, 'answers', 'Send the answers as at most 20 lists of texts, each text at most 4000 characters.');
-              result = await engine.respond(id, action.slice('permissions/'.length), data as any, user);
-            } else return fault(404, 'not_found', 'A session takes no such action. The API reference at /api/openapi.yaml lists the actions it takes.');
-            return json(res, 200, sanitize(publicSession(result)));
-          }
-        }
+        if (method === 'GET' && path === '/api/sessions') return json(res, 200, []);
+        if (removedSessionRoute.test(path)) fault(410, 'sessions_removed', 'Unfold no longer runs agents in sessions of its own. Choose Start work: Ploeg runs the agents, and the work shows as a Work Item.');
         return fault(404, 'not_found', 'The API has no such address. The API reference at /api/openapi.yaml lists the addresses it has.');
       }
       const builtFile = built && method === 'GET' ? builtAsset.exec(path)?.[1] : undefined;
@@ -1881,9 +1707,9 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     });
     void actionContext.run(context, () => handle(req, res));
   });
-  limitRequestBodies(server, requestBodyLimitMs, req => computerRelay.handles(req) || relay?.streamingUpload(req) === true);
+  limitRequestBodies(server, requestBodyLimitMs, req => computerRelay.handles(req));
   server.headersTimeout = 10000;
   server.on('close', () => notifications.stop());
   server.keepAliveTimeout = keepAliveTimeoutMs;
-  return { server, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams: () => { for (const stream of streams) stream.end(); streams.clear(); cockpits.close(); mcp?.close(); }, resumeRefinements: () => refinements.resume(), stopInsight: () => { refinements.close(); conversations.close(); jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); courseAlerts.stop(); corrections.stop(); coordinator.stop(); outbound.stop(); billing.stop(); }, reports };
+  return { server, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams: () => { cockpits.close(); mcp?.close(); }, resumeRefinements: () => refinements.resume(), stopInsight: () => { refinements.close(); conversations.close(); jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); courseAlerts.stop(); corrections.stop(); coordinator.stop(); outbound.stop(); billing.stop(); }, reports };
 }

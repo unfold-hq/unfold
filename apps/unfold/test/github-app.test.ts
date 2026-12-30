@@ -16,7 +16,7 @@ const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 20
 const pem = privateKey.export({ type: 'pkcs1', format: 'pem' }).toString();
 const keyEnv = 'UNFOLD_TEST_GITHUB_APP_KEY';
 process.env[keyEnv] = pem;
-const repositories: Repository[] = [{ id: 'orders', name: 'Orders', description: '', url: 'https://github.example/acme/unfold.git', baseBranch: 'main', verify: ['node', '--test'] }];
+const repositories: Repository[] = [{ id: 'orders', name: 'Orders', description: '', url: 'https://github.example/acme/unfold.git', baseBranch: 'main' }];
 const asked = { issues: 'write', metadata: 'read', contents: 'read' };
 
 type Call = { method: string; path: string; authorization: string; body: string };

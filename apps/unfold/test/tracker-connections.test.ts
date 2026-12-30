@@ -164,7 +164,7 @@ test('only an administrator, and while tenancy is enforced only an Admin of that
   const app = await application('live', config => {
     config.links = { clickup: { apiUrl: fake.base, appUrl: fake.base } };
     config.tenancy = { enforce: true };
-    config.repositories = [...config.repositories, { id: 'agency-shop', name: 'Agency shop', description: '', url: 'demo://agency-shop', baseBranch: 'main', verify: ['true'], tenant: 'agency' }];
+    config.repositories = [...config.repositories, { id: 'agency-shop', name: 'Agency shop', description: '', url: 'demo://agency-shop', baseBranch: 'main', tenant: 'agency' }];
   });
   t.after(async () => { await app.close(); await fake.close(); });
   const owner = await signIn(app, 'olga', 'admin', [{ kind: 'tenant', tenant: 'agency', role: 'admin' }]);

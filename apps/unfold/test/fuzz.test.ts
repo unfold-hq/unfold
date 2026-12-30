@@ -14,7 +14,7 @@ import { openApiDocument } from '../src/http.ts';
 import { defaultRateLimits, rateLimitSettings } from '../src/rate-limits.ts';
 import { markdown } from '../public/core/markdown.js';
 import { assertInert } from './markdown-inert.mjs';
-import { application, createSession } from './api-support.ts';
+import { application } from './api-support.ts';
 import { testTimeout } from './timeframes.ts';
 
 const runs = Math.max(1, Number(process.env.UNFOLD_FUZZ_RUNS) || 200);
@@ -131,10 +131,9 @@ const spec = parse(readFileSync(openApiDocument, 'utf8')) as { paths: Record<str
 test('no route in the OpenAPI description answers 500 to arbitrary path parameters, queries and JSON bodies', { timeout: testTimeout(120_000) }, async t => {
   const server = await application('demo', config => { config.rateLimits = rateLimitSettings(Object.fromEntries(Object.keys(defaultRateLimits).map(name => [name, { perMinute: 100_000, burst: 100_000 }]))); });
   t.after(() => server.close());
-  const session = await createSession(server.url);
-  const operations = Object.entries(spec.paths).flatMap(([path, item]) => ['get', 'post', 'put', 'patch', 'delete'].filter(method => item[method] && !item[method]['x-unfold-requires']?.includes('connected-ploeg') && !path.startsWith('/api/relay/') && !path.endsWith('/events') && path !== '/api/linked-sessions/events' && !/\/conversation\/wants$/.test(path)).map(method => ({ path, method })));
+  const operations = Object.entries(spec.paths).flatMap(([path, item]) => ['get', 'post', 'put', 'patch', 'delete'].filter(method => item[method] && !item[method]['x-unfold-requires']?.includes('connected-ploeg') && !path.endsWith('/events') && path !== '/api/linked-sessions/events' && !/\/conversation\/wants$/.test(path)).map(method => ({ path, method })));
   assert(operations.length > 150, `only ${operations.length} operations`);
-  const segment = fc.oneof(fc.constant(session.id), fc.constant('42'), fc.constant('0123456789abcdef0123456789abcdef'), fc.string({ minLength: 1, maxLength: 40 }), fc.constantFrom('%00', '..', '%2e%2e', '__proto__', 'constructor', '-1', '1e400', '%E2%80%AE', '%ff'));
+  const segment = fc.oneof(fc.constant('42'), fc.constant('0123456789abcdef0123456789abcdef'), fc.string({ minLength: 1, maxLength: 40 }), fc.constantFrom('%00', '..', '%2e%2e', '__proto__', 'constructor', '-1', '1e400', '%E2%80%AE', '%ff'));
   const body = fc.oneof(fc.jsonValue({ maxDepth: 3 }), fc.dictionary(fc.constantFrom('text', 'question', 'name', 'id', 'url', 'choice', 'amountUsd', 'decision', 'reason', 'tenant', 'events', 'rollout', 'key', 'until', 'cards', 'repository', 'objective', 'title', 'runtime', 'budgetUsd', 'scope', 'types', 'secret'), fc.jsonValue({ maxDepth: 2 })));
   const failures: string[] = [];
   await fc.assert(fc.asyncProperty(fc.constantFrom(...operations), fc.array(segment, { minLength: 4, maxLength: 4 }), body, fc.dictionary(fc.constantFrom('team', 'state', 'window', 'cursor', 'before', 'after', 'format', 'q', 'route', 'key', 'id', 'provider'), fc.string({ maxLength: 20 })), async ({ path, method }, segments, data, query) => {

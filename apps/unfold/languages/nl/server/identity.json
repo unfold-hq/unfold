@@ -4,7 +4,6 @@
   "AND display_name=? COLLATE NOCASE": null,
   "AND external_id=?": null,
   "AND id=?": null,
-  "An agent still works in a session of {name}. Stop it or let it finish first.": "Er werkt nog een agent in een sessie van {name}. Stop hem of laat hem eerst afmaken.",
   "EXISTS (SELECT 1 FROM json_each(scim_users.emails) WHERE lower(json_each.value)=lower(?))": null,
   "Issue or rotate a Tenant's SCIM token with POST, or withdraw it with DELETE.": null,
   "Logs and backups keep what they held when they were written, for as long as you keep them.": "In logs en back-ups blijft staan wat er toen in stond, zolang je ze bewaart.",

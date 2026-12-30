@@ -1,4 +1,4 @@
-import { state, onForget, disconnect } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { $, announce, escape, notify, renderHtml } from '../core/dom.js';
 import { live } from '../core/live.js';
@@ -66,9 +66,9 @@ async function load() {
 }
 
 async function open(id) {
-  disconnect();
+  
   Object.assign(view, { id, ticket: null, unknown: false, answerError: '' });
-  state.session = null;
+ 
   state.view = 'reports';
   render();
   await load();

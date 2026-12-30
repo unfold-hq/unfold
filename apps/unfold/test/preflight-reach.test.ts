@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test, type TestContext } from 'node:test';
 import type { Finding } from '../src/preflight.ts';
-import { findDeliveryPublisher } from '../src/delivery-publishers/index.ts';
+import { findForge } from '../src/forges.ts';
 import { checkReach, credentialReader, type ReachValues } from '../src/preflight-reach.ts';
 
 type Reply = { status?: number; body?: unknown; headers?: Record<string, string> };
@@ -25,7 +25,7 @@ const closedPort = async () => {
   await new Promise(done => server.close(done));
   return port;
 };
-const values = (overrides: Partial<ReachValues> = {}): ReachValues => ({ models: [], issuers: [], forges: [], repositories: [], gitRewrites: [], ...overrides });
+const values = (overrides: Partial<ReachValues> = {}): ReachValues => ({ models: [], issuers: [], forges: [], ...overrides });
 const credentials = (held: Record<string, string> = {}) => async ({ name, key }: { name: string; key: string }) => held[`${name}/${key}`];
 const only = (findings: Finding[], subject: string) => {
   const found = findings.filter(finding => finding.subject === subject);
@@ -172,21 +172,7 @@ test('each forge is asked for the account behind its token', async context => {
   assert.equal(requests.length, 9);
   says((await checkReach(values({ forges: [{ value: 'ploeg.executor.gitlab.url', kind: 'gitlab', url: `${url}/other`, token: { namespace: 'unfold', name: 'agent-builder-token', key: 'TOKEN' } }] }), credentials({ 'agent-builder-token/TOKEN': 'good' })))[0], 'FAIL', /HTTP 404/, /root address/);
   says((await checkReach(values({ forges: [{ value: 'ploeg.executor.other.url', kind: 'other', url }] }), credentials({})))[0], 'FAIL', /knows no forge called other/, /forgejo, github, gitlab/);
-  assert.deepEqual(['https://github.com', 'https://github.example/'].map(address => findDeliveryPublisher('github')!.accountRequest(address, 'good').url), ['https://api.github.com/user', 'https://github.example/api/v3/user']);
-});
-
-test('a repository is read the way git clones it, through the rewrite and with the read account', async context => {
-  const reader = `Basic ${Buffer.from('reader:secret').toString('base64')}`;
-  const { url } = await service(context, ({ url, headers }) => {
-    if (!url?.startsWith('/team/')) return undefined;
-    if (headers.authorization !== reader) return { status: 401 };
-    return url === '/team/app.git/info/refs?service=git-upload-pack' ? { body: '001e# service=git-upload-pack\n0000003d1111111111111111111111111111111111111111 refs/heads/main\n0000' } : undefined;
-  });
-  const check = (repository: Partial<ReachValues['repositories'][number]>, held: Record<string, string> = { 'repository-readonly/username': 'reader', 'repository-readonly/password': 'secret' }) => checkReach(values({ repositories: [{ id: 'app', url: 'https://forge.example/team/app.git', baseBranch: 'main', ...repository }], gitRewrites: [{ insteadOf: 'https://forge.example/', url: 'http://wrong.invalid/' }, { insteadOf: 'https://forge.example/team/', url: `${url}/team/` }], repositoryCredential: { namespace: 'unfold-workspaces', name: 'repository-readonly' } }), credentials(held)).then(([finding]) => finding);
-  says(await check({}), 'PASS', /^The account in Secret repository-readonly can read http:\/\/127\.0\.0\.1:\d+\/team\/app\.git and its branch main\.$/);
-  says(await check({ baseBranch: 'mai' }), 'FAIL', /no branch mai\./, /baseBranch/);
-  says(await check({ url: 'https://forge.example/team/gone.git' }), 'FAIL', /HTTP 404 to the account in Secret repository-readonly/, /workspaceGitSecretName/);
-  says(await check({}, {}), 'FAIL', /HTTP 401 to an anonymous reader/);
+  assert.deepEqual(['https://github.com', 'https://github.example/'].map(address => findForge('github')!.accountRequest(address, 'good').url), ['https://api.github.com/user', 'https://github.example/api/v3/user']);
 });
 
 test('a redirect is reported and never followed with the credential', async context => {

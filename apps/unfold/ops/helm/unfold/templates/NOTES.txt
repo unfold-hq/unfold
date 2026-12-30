@@ -31,13 +31,12 @@ Then it answers again at the same address, and a page that is open goes on by it
 Then open:
   {{ $address }}
 {{- end }}
-{{- if include "unfold.workspaceUnsandboxed" . }}
+{{- with fromJsonArray (include "unfold.valuesWithoutEffect" .) }}
 
-WARNING: agent workspaces run without a sandbox.
-{{ include "unfold.workspaceRuntimeClassValue" . }} is empty and workspaceAllowUnsandboxed is true, so
-code an agent writes or fetches runs on the node's default runtime, against the node's own kernel.
-Install Kata Containers or gVisor and set {{ include "unfold.workspaceRuntimeClassValue" . }}:
-https://github.com/unfold-hq/unfold/blob/development/docs/how-to/run-agent-code-in-a-sandbox-runtime.md
+These values have no effect: {{ join ", " . }}.
+Unfold runs no agents of its own any more; Ploeg does. Remove them, and the namespaces Unfold used for its
+workspaces and its verifier once nobody needs what is in them:
+https://github.com/unfold-hq/unfold/blob/development/apps/unfold/docs/operations/upgrades.md#after-the-agent-engine-is-gone
 {{- end }}
 {{- if include "unfold.storeKeyOnDataVolume" . }}
 

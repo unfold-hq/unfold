@@ -3,9 +3,7 @@
   "consumer": "unfold",
   "line": "0.4",
   "requires": [
-    {"contract": "operator-api", "version": 1},
-    {"contract": "operator-delivery", "version": 1},
-    {"contract": "tracker-execution", "version": 1}
+    {"contract": "operator-api", "version": 1}
   ],
   "interactions": [
     {
@@ -1025,102 +1023,6 @@
       "contract": "operator-api",
       "method": "DELETE",
       "path": "/api/v1/operator/targets/{key}"
-    },
-    {
-      "contract": "tracker-execution",
-      "method": "GET",
-      "path": "/api/v1/operator/work-items/lookup"
-    },
-    {
-      "contract": "operator-api",
-      "method": "POST",
-      "path": "/api/v1/operator/executions"
-    },
-    {
-      "contract": "operator-api",
-      "method": "GET",
-      "path": "/api/v1/operator/executions/{execution}"
-    },
-    {
-      "contract": "operator-api",
-      "method": "POST",
-      "path": "/api/v1/operator/executions/{execution}/commands"
-    },
-    {
-      "contract": "operator-api",
-      "method": "GET",
-      "path": "/api/v1/operator/executions/{execution}/events"
-    },
-    {
-      "contract": "operator-api",
-      "method": "POST",
-      "path": "/api/v1/operator/executions/{execution}/credential"
-    },
-    {
-      "contract": "operator-api",
-      "method": "POST",
-      "path": "/api/v1/operator/executions/{execution}/block"
-    },
-    {
-      "contract": "operator-api",
-      "method": "GET",
-      "path": "/api/v1/operator/executions/{execution}/spend"
-    },
-    {
-      "contract": "operator-delivery",
-      "method": "GET",
-      "path": "/api/v1/operator/executions/{execution}/delivery",
-      "response": "deliveryResponse",
-      "reads": [
-        {"pointer": "/schemaVersion", "types": ["string"], "required": true},
-        {"pointer": "/delivery", "types": ["object"], "required": true}
-      ]
-    },
-    {
-      "contract": "operator-delivery",
-      "method": "POST",
-      "path": "/api/v1/operator/executions/{execution}/delivery/candidates",
-      "response": "candidateResponse",
-      "reads": [
-        {"pointer": "/schemaVersion", "types": ["string"], "required": true}
-      ]
-    },
-    {
-      "contract": "operator-delivery",
-      "method": "POST",
-      "path": "/api/v1/operator/executions/{execution}/delivery/verification",
-      "response": "receiptResponse",
-      "reads": [
-        {"pointer": "/schemaVersion", "types": ["string"], "required": true}
-      ]
-    },
-    {
-      "contract": "operator-delivery",
-      "method": "POST",
-      "path": "/api/v1/operator/executions/{execution}/delivery/approval",
-      "response": "approvalResponse",
-      "reads": [
-        {"pointer": "/schemaVersion", "types": ["string"], "required": true}
-      ]
-    },
-    {
-      "contract": "operator-delivery",
-      "method": "POST",
-      "path": "/api/v1/operator/executions/{execution}/delivery/publication",
-      "response": "reserveResponse",
-      "reads": [
-        {"pointer": "/schemaVersion", "types": ["string"], "required": true}
-      ]
-    },
-    {
-      "contract": "operator-delivery",
-      "method": "POST",
-      "path": "/api/v1/operator/executions/{execution}/delivery/publication/{operation}/status",
-      "response": "statusResponse",
-      "reads": [
-        {"pointer": "/schemaVersion", "types": ["string"], "required": true},
-        {"pointer": "/operation", "types": ["object"], "required": true}
-      ]
     }
   ]
 }

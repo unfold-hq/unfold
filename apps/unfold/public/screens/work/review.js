@@ -2,11 +2,11 @@ import { button } from '../../components/index.js';
 import { escape, safeUrl } from '../../core/dom.js';
 import { dateTime } from '../../core/format.js';
 import { verdict as verdictMeta, closeReasonLabel } from '../../core/states.js';
-import { detailReason, reviewHold, failingChecks } from '../../core/reasons.js';
+import { detailReason, reviewHold, failingChecks, sessionDriven } from '../../core/reasons.js';
 import { readBeforeBuild } from '../../core/early-read.js';
 import { ownWorkOf, readSinceStart } from '../../core/own-work.js';
 import { changeRequest } from '../../core/change-request.js';
-import { pullRequestPath, byId, amount, seconds, latestShift, prLink, drivingSession } from './records.js';
+import { pullRequestPath, byId, amount, seconds, latestShift, prLink } from './records.js';
 import { linkButton, runJump } from './parts.js';
 import { compareVersionsButton, offeredVersions } from './versions.js';
 
@@ -99,14 +99,14 @@ export function reviewPlan(detail, card) {
 
 /**
  * Whether a person may send work that waits for their review or their merge back to its Team: a pull request is there,
- * no attempt is open, and no Unfold session drives the Work Item and nobody does it themselves, which Ploeg would refuse.
+ * no attempt is open, and neither a session of an earlier Unfold nor a person holds the Work Item, which Ploeg would refuse.
  * @param {object} detail A Work Item detail.
- * @param {{ canWrite?: boolean, sessions?: object[] }} [options]
+ * @param {{ canWrite?: boolean }} [options]
  * @returns {boolean}
  */
-export function canSendBack(detail, { canWrite = false, sessions = [] } = {}) {
+export function canSendBack(detail, { canWrite = false } = {}) {
   return canWrite && !ownWorkOf(detail?.item) && awaitsReviewer(detail) && Boolean(safeUrl(ploegReview(detail).pullRequestUrl))
-    && !(detail.shifts || []).some(shift => !shift.closedAt) && !drivingSession(detail, sessions);
+    && !(detail.shifts || []).some(shift => !shift.closedAt) && !sessionDriven({ latestShift: latestShift(detail) });
 }
 
 /** What a person does with the change now, in one or two sentences. */

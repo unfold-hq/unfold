@@ -6,18 +6,15 @@ services:
     environment:
       UNFOLD_MODE: live
       UNFOLD_HOST: 0.0.0.0
-      UNFOLD_DATA_DIR: ${UNFOLD_DATA_DIR:?Set an absolute host directory that is mounted at the same path inside the container}
       UNFOLD_CONFIG: /etc/unfold/config.json
       UNFOLD_ADMIN_NAME: ${UNFOLD_ADMIN_NAME:-admin}
       UNFOLD_ADMIN_PASSWORD: ${UNFOLD_ADMIN_PASSWORD:?Set a unique administrative password}
-      LITELLM_BASE_URL: ${LITELLM_BASE_URL:?Set the LiteLLM completion base URL}
       PLOEG_OPERATOR_UNFOLD_TOKEN: ${PLOEG_OPERATOR_UNFOLD_TOKEN:?Set Unfold's Ploeg consumer token}
     ports:
       - "127.0.0.1:4080:4080"
     volumes:
-      - ${UNFOLD_DATA_DIR}:${UNFOLD_DATA_DIR}
+      - ${UNFOLD_DATA_DIR:-unfold-data}:/data
       - ${UNFOLD_CONFIG_FILE:-./config.live.json}:/etc/unfold/config.json:ro
-      - /var/run/docker.sock:/var/run/docker.sock
     read_only: true
     tmpfs:
       - /tmp:rw,nosuid,size=256m
@@ -30,3 +27,6 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+
+volumes:
+  unfold-data:

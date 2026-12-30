@@ -219,7 +219,7 @@ test('a Tenant with its own SCIM token takes its memberships from SCIM only, so 
 test('a person a Tenant\'s SCIM token provisioned signs in as viewer when the sign-in entitles no role, and reaches only that Tenant', async t => {
   const { server, idp, accounts, personId } = await tenantBench(t, { groups: [], configure: config => {
     enforced(config);
-    config.repositories = [...config.repositories, { id: 'acme-site', name: 'Acme site', description: 'Owned by Tenant acme', url: 'https://forge.example/acme/site.git', baseBranch: 'main', verify: [], tenant: 'acme' }, { id: 'globex-site', name: 'Globex site', description: 'Owned by Tenant globex', url: 'https://forge.example/globex/site.git', baseBranch: 'main', verify: [], tenant: 'globex' }];
+    config.repositories = [...config.repositories, { id: 'acme-site', name: 'Acme site', description: 'Owned by Tenant acme', url: 'https://forge.example/acme/site.git', baseBranch: 'main', tenant: 'acme' }, { id: 'globex-site', name: 'Globex site', description: 'Owned by Tenant globex', url: 'https://forge.example/globex/site.git', baseBranch: 'main', tenant: 'globex' }];
   } });
   assert.equal((await signIn(server, idp)).callback.headers.get('location'), '/?login_error=oidc_not_entitled', 'without provisioning the sign-in entitles nothing');
   const user = (await scim(server.url, '/Users', { method: 'POST', token: acmeToken, body: { schemas: [userSchema], userName: 'pat', emails: [{ value: 'person@example.com', primary: true }] } })).body;

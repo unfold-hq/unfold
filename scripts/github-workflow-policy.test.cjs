@@ -108,9 +108,7 @@ test('no workflow, action or image build pulls from Docker Hub, so CI needs neit
   for (const file of githubTree()) {
     assert.doesNotMatch(text(file), /docker\.io|tonistiigi|moby\/buildkit|binfmt|setup-qemu|setup-buildx|buildx create|--privileged|--sbom|dhi\.io/, file);
   }
-  for (const file of ['apps/unfold/Dockerfile', 'apps/unfold/ops/agent/Dockerfile']) {
-    assert.doesNotMatch(text(file), /^# syntax=/m, `${file}: a syntax directive pulls its frontend from Docker Hub`);
-  }
+  assert.doesNotMatch(text('apps/unfold/Dockerfile'), /^# syntax=/m, 'a syntax directive pulls its frontend from Docker Hub');
   for (const [, image] of text('apps/unfold/test/e2e/authentik.compose.yaml').matchAll(/image: \$\{[A-Z_]+:-([^}]+)\}/g)) {
     assert.match(image, /^(?:ghcr\.io|public\.ecr\.aws)\/[^@]+@sha256:[0-9a-f]{64}$/, image);
   }
@@ -162,7 +160,7 @@ test('the Renovate runner allows every command a rule runs after an update, and 
 
 test('a pull request runs the push\'s checks without write access or secrets, and builds and scans the image contexts from a fork too', () => {
   assert.deepEqual(Object.keys(pr.on).sort(), ['merge_group', 'pull_request', 'workflow_dispatch']);
-  assert.deepEqual(Object.keys(pr.jobs).sort(), ['agent-trace', 'agents-check', 'build-contexts', 'checks', 'checks-unfold', 'gate', 'gitleaks', 'opencode-contract', 'ploeg-docs', 'ploeg-pin', 'process-map', 'release-notes', 'release-policy', 'typecheck', 'vscode-integration', 'warnings']);
+  assert.deepEqual(Object.keys(pr.jobs).sort(), ['agent-trace', 'agents-check', 'build-contexts', 'checks', 'checks-unfold', 'gate', 'gitleaks', 'ploeg-docs', 'ploeg-pin', 'process-map', 'release-notes', 'release-policy', 'typecheck', 'vscode-integration', 'warnings']);
   const withoutCondition = ({ if: _, ...job }) => job;
   for (const name of ['checks', 'checks-unfold']) assert.deepEqual(withoutCondition(pr.jobs[name]), withoutCondition(source.jobs[name]), name);
   for (const name of ['warnings', 'ploeg-pin']) assert.deepEqual(pr.jobs[name], source.jobs[name], name);
@@ -171,18 +169,17 @@ test('a pull request runs the push\'s checks without write access or secrets, an
     const secrets = [...JSON.stringify(job).matchAll(/secrets\.([A-Z_]+)/g)].map(match => match[1]);
     assert.deepEqual(secrets, [], name);
   }
-  assert.deepEqual(pr.jobs['build-contexts'].steps.at(-1), { uses: './.github/actions/build-contexts' }, 'the image contexts take no credential, so no pull request skips them');
+  assert.deepEqual(pr.jobs['build-contexts'].steps.at(-1), { uses: './.github/actions/build-contexts' }, 'the image context takes no credential, so no pull request skips it');
   const contexts = actions['build-contexts'];
   assert.equal(contexts.inputs, undefined);
   assert.doesNotMatch(JSON.stringify(contexts), /docker login|dhi\.io|DOCKERHUB/);
   const gates = contexts.runs.steps.filter(step => step.uses === './.github/actions/cve-gate');
-  assert.deepEqual(gates.map(step => [step.with['image-name'], step.with['image-source']]), [['unfold', 'docker'], ['unfold-agent', 'docker']], 'both images are held to their CVE budget before a merge');
-  for (const step of gates) assert.equal(step.with['budgets-file'], 'apps/unfold/ops/security/cve-budgets.yaml');
+  assert.deepEqual(gates.map(step => [step.with['image-name'], step.with['image-source'], step.with['budgets-file']]), [['unfold', 'docker', 'apps/unfold/ops/security/cve-budgets.yaml']], 'the image is held to its CVE budget before a merge');
   const verify = actions.verify.runs.steps.find(step => /mise run verify/.test(step.run ?? ''));
   assert.equal(verify.env.UNFOLD_REQUIRE_IMPORT_NOTES, 'true');
 });
 
-test('a pull request and a merge group count only the CVE findings the base commit\'s images lack, and the release train, the run on development and the publication hold the absolute budget', () => {
+test('a pull request and a merge group count only the CVE findings the base commit\'s image lacks, and the release train, the run on development and the publication hold the absolute budget', () => {
   const contexts = actions['build-contexts'];
   const gates = contexts.runs.steps.filter(step => step.uses === './.github/actions/cve-gate');
   const baseBuild = contexts.runs.steps.find(step => step.name === 'Container build contexts of the base commit');
@@ -194,15 +191,15 @@ test('a pull request and a merge group count only the CVE findings the base comm
   for (const event_name of [...comparing, ...absolute]) {
     const compares = comparing.includes(event_name);
     assert.equal(evaluate(baseBuild.if, { github: { event_name } }), compares, `base build on ${event_name}`);
-    assert.deepEqual(gates.map(step => evaluate(step.with['baseline-ref'], { github: { event_name } })), compares ? ['unfold:base', 'unfold-agent:base'] : ['', ''], `baseline on ${event_name}`);
+    assert.deepEqual(gates.map(step => evaluate(step.with['baseline-ref'], { github: { event_name } })), compares ? ['unfold:base'] : [''], `baseline on ${event_name}`);
   }
-  for (const tag of ['unfold:base', 'unfold-agent:base']) assert.match(baseBuild.run, new RegExp(`--tag ${tag} `), `the base build tags ${tag}`);
+  assert.match(baseBuild.run, /--tag unfold:base /, 'the base build tags the image the gate compares with');
   assert.equal(actions['cve-gate'].inputs['baseline-ref'].default, '', 'the gate is absolute unless a caller names a base image');
   for (const { file, name, job } of allJobs()) {
     for (const step of job.steps.filter(step => step.uses === './.github/actions/cve-gate')) assert.equal(step.with['baseline-ref'], undefined, `${file}: ${name} holds the absolute budget`);
   }
   for (const workflow of [train, source]) assert.deepEqual(workflow.jobs['build-contexts'].steps.at(-1), { uses: './.github/actions/build-contexts' }, 'the train and the run on development call the same action, which derives its mode from the event');
-  assert.ok(publisher.jobs['unfold-release-images'].steps.some(step => step.uses === './.github/actions/cve-gate'), 'publication still runs the gate');
+  assert.ok(publisher.jobs['unfold-release-image'].steps.some(step => step.uses === './.github/actions/cve-gate'), 'publication still runs the gate');
 });
 
 test('a pull request that changes Unfold for people carries a release note, and every image ships the notes of its release', () => {
@@ -281,13 +278,6 @@ test('the process map is checked on a pull request against the Ploeg it names, a
   assert.ok(onPullRequest.includes('mise exec node -- npm --prefix scripts/process-map test'));
   assert.ok(onPullRequest.includes('mise exec node -- npm --prefix scripts/process-map run check'));
   assert.ok(commands(workflows['on_schedule.yml'].jobs['process-map']).includes('mise exec node -- node scripts/process-map/build.mjs --check --pinned-ploeg'));
-});
-
-test('the weekly demo smoke installs Unfold\'s packages before it starts the demo', () => {
-  const steps = actions['tutorial-smoke'].runs.steps;
-  const install = steps.findIndex(step => (step.run ?? '').includes('mise -C apps/unfold exec -- npm ci'));
-  const smoke = steps.findIndex(step => step.run === 'bash scripts/tutorial-smoke.sh');
-  assert.ok(install >= 0 && install < smoke, 'npm ci runs in apps/unfold before the smoke script');
 });
 
 test('the pull request gate waits for every job except the advisory ones, and passes only when each that had to run succeeded', () => {
@@ -440,24 +430,21 @@ test('publication signs keyless only in on_release_published.yml at a release ta
   const valid = 'unfold-v0.4.0-rc.5';
   assert.equal(runShell(parse, { WORKFLOW_EVENT: 'workflow_dispatch', RELEASE_TAG: valid, SELECTED_REF: `refs/tags/${valid}` }).status, 0);
   assert.equal(runShell(parse, { WORKFLOW_EVENT: 'workflow_dispatch', RELEASE_TAG: valid, SELECTED_REF: 'refs/heads/development' }).status, 1, 'a dispatch on a branch would sign under a branch identity');
-  const images = publisher.jobs['unfold-release-images'];
-  const at = predicate => images.steps.findIndex(predicate);
+  const image = publisher.jobs['unfold-release-image'];
+  const at = predicate => image.steps.findIndex(predicate);
   const digest = at(step => step.id === 'digest');
   const gate = at(step => step.uses === './.github/actions/cve-gate');
   const sign = at(step => /cosign sign --yes "\$REF"/.test(step.run ?? ''));
   assert.ok(digest < gate && gate < sign, 'the CVE gate runs on the pushed digest before anything signs it');
-  assert.equal(images.steps[gate].with['budgets-file'], 'apps/unfold/ops/security/cve-budgets.yaml');
+  assert.equal(image.steps[gate].with['budgets-file'], 'apps/unfold/ops/security/cve-budgets.yaml');
   const identities = [...JSON.stringify(publisher).matchAll(/--certificate-identity-regexp '([^']+)'/g)].map(match => match[1].replace(/\\\\/g, '\\'));
   assert.ok(identities.length >= 2);
   for (const identity of identities) assert.equal(identity, KEYLESS_SIGNER);
   const registry = text('scripts/release_registry.py').match(/^GITHUB_SIGNER = r'(.+)'$/m)[1];
   assert.equal(registry, KEYLESS_SIGNER, 'the publisher verifies the identity the workflow signs with');
   const platforms = publisher.jobs['unfold-release-build'];
-  assert.deepEqual(images.needs, ['parse-release-tag', 'unfold-release-build']);
+  assert.deepEqual(image.needs, ['parse-release-tag', 'unfold-release-build']);
   assert.deepEqual(platforms.permissions, { contents: 'read', packages: 'write' }, 'a platform build pushes one platform and signs nothing');
-  assert.deepEqual(platforms.strategy.matrix.name, images.strategy.matrix.name);
-  assert.equal(images.strategy['max-parallel'], undefined, 'no image waits for the scan and signature of another');
-  assert.deepEqual(platforms.strategy.matrix.arch, ['amd64', 'arm64']);
   const buildStep = platforms.steps.find(step => step.id === 'build');
   assert.match(buildStep.run, /docker buildx build --builder default /);
   assert.match(buildStep.run, /--platform "linux\/\$ARCH"/);
@@ -468,24 +455,25 @@ test('publication signs keyless only in on_release_published.yml at a release ta
   assert.deepEqual(pushedTags, ['build-0.4.0-rc.134-arm64']);
   for (const tag of pushedTags) assert.doesNotMatch(tag, /^v?\d/, 'a platform tag never reads as a version, or a consumer\'s Renovate takes it for a newer release than the multi-platform index');
   assert.equal(buildStep.env.SOURCE, 'https://github.com/unfold-hq/unfold');
-  for (const name of platforms.strategy.matrix.name) {
-    for (const arch of platforms.strategy.matrix.arch) assert.equal(platforms.outputs[`${name}-${arch}`], `\${{ steps.build.outputs.${name}-${arch} }}`);
-  }
   const merge = at(step => step.id === 'merge');
+  for (const { arch } of platforms.strategy.matrix.include) {
+    assert.equal(platforms.outputs[arch], `\${{ steps.build.outputs.${arch} }}`);
+    assert.equal(image.steps[merge].env[arch.toUpperCase()], `\${{ needs.unfold-release-build.outputs.${arch} }}`);
+  }
   assert.ok(merge < digest, 'the index is tagged before its digest is resolved, gated and signed');
-  assert.match(images.steps[digest].run, /digest="\$\(python3 scripts\/published_digest\.py "\$NAME" "\$VERSION"\)"/, 'GHCR can answer "not found" for a tag it accepted a moment ago, so the digest is read by the script that waits for it');
-  assert.doesNotMatch(JSON.stringify(images), /imagetools inspect \\"\$IMAGE:\$VERSION/, 'no step reads the new tag without waiting');
-  assert.match(images.steps[merge].run, /docker buildx imagetools create \\\n\s+--annotation index:org\.opencontainers\.image\.source="\$SOURCE"/);
-  assert.equal(images.steps[merge].env.SOURCE, 'https://github.com/unfold-hq/unfold');
-  const signing = images.steps[sign].run;
+  assert.match(image.steps[digest].run, /digest="\$\(python3 scripts\/published_digest\.py unfold "\$VERSION"\)"/, 'GHCR can answer "not found" for a tag it accepted a moment ago, so the digest is read by the script that waits for it');
+  assert.doesNotMatch(JSON.stringify(image), /imagetools inspect \\"\$IMAGE:\$VERSION/, 'no step reads the new tag without waiting');
+  assert.match(image.steps[merge].run, /docker buildx imagetools create \\\n\s+--annotation index:org\.opencontainers\.image\.source="\$SOURCE"/);
+  assert.equal(image.steps[merge].env.SOURCE, 'https://github.com/unfold-hq/unfold');
+  const signing = image.steps[sign].run;
   assert.match(signing, /cosign attest --yes --type cyclonedx --predicate "\$\{RUNNER_TEMP\}\/sbom\.cdx\.json" "\$REF"/);
   assert.match(signing, /for arch in amd64 arm64; do[\s\S]+cosign attest --yes --type cyclonedx --predicate "\$\{RUNNER_TEMP\}\/sbom-\$arch\.cdx\.json" "\$IMAGE@\$platform"/, 'each platform image carries its own signed SBOM');
 });
 
-test('a stable release takes the images its candidate signed and never builds one', () => {
+test('a stable release takes the image its candidate signed and never builds one', () => {
   const steps = publisher.jobs['unfold-release-build'].steps;
   const at = predicate => steps.findIndex(predicate);
-  const copy = at(step => step.run === 'mise exec cosign@2.6.5 -- python3 scripts/stable_release.py copy-image "$NAME" "$VERSION"');
+  const copy = at(step => step.run === 'mise exec cosign@2.6.5 -- python3 scripts/stable_release.py copy-image unfold "$VERSION"');
   const probe = at(step => step.id === 'probe');
   const build = at(step => step.id === 'build');
   assert.ok(copy > at(step => step.name === 'Sign in to GHCR') && copy < probe && probe < build, 'the probe finds the copied image, so nothing builds');
@@ -516,24 +504,21 @@ test('only a person starts a promotion, on development, and it tags nothing befo
   }
   for (const job of [check, promote]) assert.equal(job.steps[0].with['fetch-depth'], 0);
   const gate = job => job.steps.find(step => step.uses === './.github/actions/cve-gate').with;
-  const published = publisher.jobs['unfold-release-images'];
+  const published = publisher.jobs['unfold-release-image'];
   assert.equal(budget.steps[0].with.ref, '${{ inputs.candidate }}', 'the budgets and OpenVEX statements are the ones the publication reads at that commit');
-  assert.deepEqual(budget.strategy.matrix, published.strategy.matrix);
   assert.deepEqual({ ...gate(budget), 'image-ref': '' }, { ...gate(published), 'image-ref': '' }, 'a finding that would stop the publication stops the promotion before a tag exists');
   assert.equal(check.steps.at(-1).run, 'python3 scripts/stable_release.py check "$CANDIDATE" "$ISSUE"');
   assert.deepEqual(promote.steps.slice(1).map(step => step.run), ['python3 scripts/stable_release.py promote "$CANDIDATE" "$ISSUE"', train.jobs.release.steps.at(-1).run]);
   for (const { file, name, job } of allJobs()) if (file !== 'on_stable_promotion.yml') assert.doesNotMatch(JSON.stringify(job), /stable_release\.py promote|git tag|git\/refs/, `${file}: ${name} creates no release tag`);
 });
 
-test('the chart follows every image, the extension verifies before Open VSX and the Marketplace publish it keylessly, and the distributor publishes the release last', () => {
+test('the chart follows the image, the extension verifies before Open VSX and the Marketplace publish it keylessly, and the distributor publishes the release last', () => {
   const chart = publisher.jobs['unfold-release-publish-chart'];
-  assert.deepEqual(chart.needs, ['parse-release-tag', 'unfold-release-images']);
+  assert.deepEqual(chart.needs, ['parse-release-tag', 'unfold-release-image']);
   const publish = chart.steps.at(-1);
   assert.match(publish.run.trimEnd(), /mise exec helm cosign@[\d.]+ -- python3 scripts\/publish_chart\.py unfold "\$VERSION"$/);
-  for (const image of ['unfold', 'unfold-agent']) {
-    assert.equal(publisher.jobs['unfold-release-images'].outputs[`${image}-digest`], `\${{ steps.digest.outputs.digest-${image} }}`);
-    assert.equal(publish.env[`${image.toUpperCase().replace(/-/g, '_')}_IMAGE_DIGEST`], `\${{ needs.unfold-release-images.outputs.${image}-digest }}`);
-  }
+  assert.equal(publisher.jobs['unfold-release-image'].outputs.digest, '${{ steps.digest.outputs.digest }}');
+  assert.equal(publish.env.UNFOLD_IMAGE_DIGEST, '${{ needs.unfold-release-image.outputs.digest }}');
   const extension = publisher.jobs['unfold-release-publish-extension'];
   const at = predicate => extension.steps.findIndex(predicate);
   const stamp = at(step => step.run === 'node apps/unfold/scripts/stamp-version.mjs "$VERSION"');
@@ -553,7 +538,7 @@ test('the chart follows every image, the extension verifies before Open VSX and 
   assert.equal(extension.permissions['id-token'], 'write', 'Trusted Publishing trades the job\'s OIDC identity for a publish token');
   assert.equal(JSON.parse(text('apps/unfold/extensions/vscode/package.json')).publisher, 'unfold-hq');
   const distribute = publisher.jobs['unfold-release-distribute'];
-  assert.deepEqual(distribute.needs, ['parse-release-tag', 'unfold-release-images', 'unfold-release-publish-chart', 'unfold-release-publish-extension']);
+  assert.deepEqual(distribute.needs, ['parse-release-tag', 'unfold-release-image', 'unfold-release-publish-chart', 'unfold-release-publish-extension']);
   assert.equal(distribute.steps.at(-1).run, 'mise exec cosign@2.6.5 -- python3 scripts/publish_release.py unfold "$VERSION"');
   for (const [name, job] of Object.entries(publisher.jobs).filter(([name]) => name !== 'parse-release-tag' && !name.startsWith('site-'))) {
     for (const version of ['0.4.0-rc.5', '']) assert.equal(evaluate(job.if, { needs: { 'parse-release-tag': { outputs: { version } } } }), version !== '', name);

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { spokenCatalogue } from '../scripts/languages/spoken.mjs';
-import { application, createSession, replay, request } from './api-support.ts';
+import { application, request } from './api-support.ts';
 import { testTimeout } from './timeframes.ts';
 
 const inDutch = 'unfold_language=nl';
@@ -30,19 +30,6 @@ test('the server answers a browser that chose Dutch in Dutch, and everybody else
     assert.equal(dutch.code, english.code);
     assert.notEqual(dutch.message, english.message);
     assert.deepEqual(await refusal('unfold_language=xx'), english);
-  });
-
-  await t.test('the live updates of a session are said too, and are kept in English for the next reader', async () => {
-    const { id } = await createSession(server.url);
-    const written = 'The workspace reconnected after the workbench restarted. The team continues where it was.';
-    const { store } = server.app;
-    store.appendEvent(id, 'runtime.reconnected', 'system', { message: written, text: 'Ada wrote this.' });
-    const count = store.events(id).length;
-    const [english, dutch, again] = [await replay(server.url, id, 0, count), await replay(server.url, id, 0, count, inDutch), await replay(server.url, id, 0, count)];
-    assert.deepEqual(english, store.events(id));
-    assert.deepEqual(again, english);
-    assert.deepEqual(dutch.map(event => [event.id, event.type]), english.map(event => [event.id, event.type]));
-    assert.deepEqual(dutch.at(-1)!.data, { message: 'De werkruimte maakte weer verbinding nadat de werkbank opnieuw startte. Het team gaat verder waar het was.', text: 'Ada wrote this.' });
   });
 
   await t.test('a page the server writes itself is in Dutch', async () => {

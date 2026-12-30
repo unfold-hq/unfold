@@ -19,13 +19,13 @@ function holders(task) {
   return names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(', ');
 }
 
-function taskRow(task, { selectedId, standing, session }) {
+function taskRow(task, { selectedId, standing }) {
   const known = standingWords(standing);
   return row({
     title: task.title, titleId: `task-row-${task.id}`, action: 'task-preview', data: { id: task.id }, selected: selectedId === String(task.id),
     icon: known && !known.live ? known.icon : undefined, live: known?.live, tone: known?.tone,
     meta: [
-      escape(task.identifier || `#${task.id}`), escape(closedWords[task.status] ?? ''), escape(known?.words ?? holders(task)), escape(known?.team ?? ''), session ? 'Has a session' : '', task.updatedAt ? timeAgo(task.updatedAt) : '',
+      escape(task.identifier || `#${task.id}`), escape(closedWords[task.status] ?? ''), escape(known?.words ?? holders(task)), escape(known?.team ?? ''), task.updatedAt ? timeAgo(task.updatedAt) : '',
     ],
   });
 }
@@ -77,7 +77,7 @@ export function taskList(list) {
   const filters = owned && tasks.length ? segmented({ label: 'Show tasks', action: 'task-filter', items: taskFilters.map(({ id, label }) => ({ id, label, count: id === 'all' ? null : searched.filter(task => passesFilter(id, standingOf(task))).length, selected: filter === id })) }) : '';
   const body = loading ? skeleton({ rows: 5 })
     : error ? failure(list)
-    : shown.length ? rows(shown.map(task => taskRow(task, { selectedId: list.selectedId, standing: owned ? standingOf(task) : null, session: list.sessionFor(task) })), { label: 'Tasks' })
+    : shown.length ? rows(shown.map(task => taskRow(task, { selectedId: list.selectedId, standing: owned ? standingOf(task) : null })), { label: 'Tasks' })
     : nothingShown({ ...list, searched, filter: owned ? filter : 'all' });
   return `<div class="task-list" id="task-list" aria-busy="${loading ? 'true' : 'false'}">${stack([which, find, filters, body, loading || error ? '' : pages(list)], { gap: 'sm' })}</div>`;
 }

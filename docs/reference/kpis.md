@@ -34,7 +34,7 @@ Unfold's goal is one loop: Work Items go to agents, the agents do all the code w
 
 ## Definitions
 
-Every KPI uses the same window: the Grafana time range, default the last 28 days. Durations are percentiles, because a few stuck items skew an average. All KPIs exclude Work Items owned by an Unfold operator execution (`work_items.operator_owned`), because those are interactive sessions, not the unattended loop. They also exclude pre-Shift Runs (`agent_runs.shift_id IS NULL`); with `PLOEG_SHIFTS_UNIFORM=true`, every new Work Item gets a Shift.
+Every KPI uses the same window: the Grafana time range, default the last 28 days. Durations are percentiles, because a few stuck items skew an average. All KPIs exclude Work Items owned by an Unfold operator execution (`work_items.operator_owned`), because an earlier Unfold ran those itself, in sessions (Unfold ADR 0118). They also exclude pre-Shift Runs (`agent_runs.shift_id IS NULL`); with `PLOEG_SHIFTS_UNIFORM=true`, every new Work Item gets a Shift.
 
 Owner: Ryan Grippeling, for every KPI. Review by: 2026-12-23, then quarterly.
 

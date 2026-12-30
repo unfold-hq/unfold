@@ -4,12 +4,6 @@ type Json = Record<string, any>;
 
 /** How many sequence numbers the host reserves in the store at a time. A restart resumes after the whole reservation. */
 export const sequenceReservation = 1000;
-/** How long an ended session nobody subscribes to keeps its projection and summary in memory: ten minutes. */
-export const idleSessionMs = 600_000;
-/** How long a provisional session nobody sent a message in and no connected client subscribes to stays after its last use: 24 hours. */
-export const provisionalSessionMs = 86_400_000;
-/** How many provisional sessions one person keeps; the next one removes their oldest unused one nobody subscribes to. */
-export const maxProvisionalSessions = 20;
 /** How long the host waits after its last `ping` to a client before it sends the next: 30 seconds. */
 export const heartbeatIntervalMs = 30_000;
 /** How long a client has to answer the host's `ping` before the host closes its connection: 30 seconds. */
@@ -90,34 +84,6 @@ export function restoreActiveClients(store: Store): Map<string, Map<string, Json
 export function saveActiveClients(store: Store, activeClients: ReadonlyMap<string, ReadonlyMap<string, Json>>): void {
   const rows = [...activeClients].filter(([, clients]) => clients.size).map(([publicId, clients]) => [publicId, [...clients]]);
   if (rows.length) store.setSecret(activeClientsKey, rows); else store.deleteSecret(activeClientsKey);
-}
-
-/**
- * Decides which cached sessions to evict: those `evictable` for at least `idleMs` in a row, measured from the first
- * sweep that found them so. A session that stops being evictable starts over.
- */
-export class IdleSessions {
-  private readonly since = new Map<string, number>();
-  readonly idleMs: number;
-
-  constructor(idleMs = idleSessionMs) { this.idleMs = idleMs; }
-
-  sweep(cached: Iterable<string>, evictable: (id: string) => boolean, now: number): string[] {
-    const due: string[] = [];
-    const seen = new Set<string>();
-    for (const id of cached) {
-      if (seen.has(id)) continue;
-      seen.add(id);
-      if (!evictable(id)) { this.since.delete(id); continue; }
-      const since = this.since.get(id);
-      if (since === undefined) this.since.set(id, now);
-      else if (now - since >= this.idleMs) { this.since.delete(id); due.push(id); }
-    }
-    for (const id of [...this.since.keys()]) if (!seen.has(id)) this.since.delete(id);
-    return due;
-  }
-
-  forget(id: string): void { this.since.delete(id); }
 }
 
 export type HeartbeatCheck<Peer> = { ping: Array<{ peer: Peer; id: number }>; silent: Peer[] };

@@ -1,4 +1,4 @@
-import { state, disconnect } from '../core/state.js';
+import { state } from '../core/state.js';
 import { card, copyLine, guidedSteps, note } from '../components/index.js';
 import { underConnections } from '../shell.js';
 import { renderSettings } from './settings-page.js';
@@ -22,7 +22,7 @@ function renderClaudeCode() {
 }
 
 function enterClaudeCode() {
-  disconnect(); state.session = null; state.view = 'claude-code';
+  state.view = 'claude-code';
   renderClaudeCode();
 }
 

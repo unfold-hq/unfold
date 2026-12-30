@@ -15,7 +15,6 @@
   --shell-accent-graphic: var(--accent-graphic);
   --shell-focus: var(--focus-ring);
   --shell-font: var(--font-sans);
-  --shell-mono: var(--font-mono);
   --shell-ease: var(--ease-standard);
   --shell-shadow: var(--shadow-lg);
   scroll-padding-top: calc(var(--shell-topbar) + 8px);

@@ -22,29 +22,29 @@ ploeg:
     evidence: scripts/release-policy.cjs
 unfold:
   "0005":
-    implemented: partial
-    note: Guarded commands to Ploeg exist; work orders and fenced takeover do not
-    evidence: apps/unfold/src/execution-authority.ts
-  "0006":
-    implemented: partial
-    note: Independent verifier exists; the trusted publisher does not
-    evidence: apps/unfold/src/delivery-verifier.ts
-  "0008":
     implemented: "yes"
-    note: Implemented in the 0.2.0 prototype; team adoption is what remains proposed
-    evidence: apps/unfold/src/candidates.ts
+    note: Ploeg admits all work; Unfold has no engine since ADR 0118
+    evidence: apps/unfold/src/start-work.ts
+  "0006":
+    implemented: "no"
+    note: The verifier and publisher left Unfold with ADR 0118; the agent opens the pull request through Ploeg
+    evidence: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
+  "0008":
+    implemented: partial
+    note: Task connections exist; the candidate left Unfold with ADR 0118
+    evidence: apps/unfold/src/tasks.ts
   "0015":
     implemented: partial
     note: Read projection exists; lossless fleet events and AHP projection do not
     evidence: apps/unfold/src/ploeg.ts
   "0017":
-    implemented: "yes"
-    note: Opt-in shared execution; ratification outstanding
-    evidence: apps/unfold/src/execution-authority.ts
+    implemented: "no"
+    note: Delegated execution left Unfold with its engine (ADR 0118); Ploeg runs the agents itself
+    evidence: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
   "0018":
-    implemented: "yes"
-    note: Opt-in tracker binding; ratification outstanding
-    evidence: apps/unfold/src/task-binding.ts
+    implemented: "no"
+    note: Imports into a session left Unfold with ADR 0118; a task is assigned to a Team instead
+    evidence: apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md
   "0024":
     implemented: "yes"
     note: Every screen rebuilt on the shared vocabulary, formatter and components, legacy stylesheet deleted, Cancel Work Item on the Work Item page (checked 2026-09-30 on the redesign branch)

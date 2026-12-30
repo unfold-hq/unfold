@@ -120,7 +120,7 @@ Where agent code runs. Required.
 | --- | --- | --- | --- |
 | `agents.image` | string |  | Agent image Ploeg's workers run, when you built your own. When absent, ghcr.io/ploeg-hq/agent-runner of the Ploeg this Unfold release carries, by its digest. |
 | `agents.runtimeClass` | string | required | RuntimeClass that puts agent code in a sandbox, such as kata or gvisor. none runs it on the node's own kernel, which only suits a trial. |
-| `agents.storageClass` | string |  | StorageClass of the workspace volumes, best one that encrypts them; the cluster's default when absent. |
+| `agents.storageClass` | string |  | Deprecated. Has no effect since 0.5: Unfold makes no workspaces. Remove it. |
 
 ### `connect`
 

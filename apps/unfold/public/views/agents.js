@@ -1,4 +1,4 @@
-import { state, onForget, disconnect } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { $, renderHtml, notify } from '../core/dom.js';
 import { agentBody, agentDraft, agentProblems, copiedDraft, isChanged, withPart } from '../core/agent-bench.js';
@@ -57,7 +57,7 @@ async function loadAgents() {
 }
 
 async function enterAgents({ id = '', harness = '', model = '' } = {}) {
-  disconnect();
+  
   Object.assign(state, { session: null, view: 'agents' });
   Object.assign(view, { chosen: id, wanted: harness ? { harness, model } : null });
   startWanted();

@@ -1,7 +1,7 @@
 import { setTrackers } from './core/trackers.js';
 import { setKnownModels } from './core/run-profile.js';
 import { setAdministrators } from './core/administrators.js';
-import { state, disconnect, forgetUserData } from './core/state.js';
+import { state, forgetUserData } from './core/state.js';
 import { api, forgetEarlyAnswers, onUnauthorized } from './core/api.js';
 import { $, notify } from './core/dom.js';
 import { configureFormat } from './core/format.js';
@@ -9,7 +9,7 @@ import { prefs, prefsKey, applyAppearance } from './core/prefs.js';
 import { live } from './core/live.js';
 import { mayTick, tickElapsed, tickWaits } from './core/elapsed.js';
 import { createGlobalKeys } from './core/keys.js';
-import { useNavigation, openPage, readSessions } from './core/navigation.js';
+import { useNavigation, openPage } from './core/navigation.js';
 import { createArrivingRegistry, findRoute } from './core/registry.js';
 import { buildHash, parseHash, redirect } from './core/route.js';
 import { startViews } from './views/start.js';
@@ -34,7 +34,6 @@ import { typedDates } from './core/typed-dates.js';
 const registry = createArrivingRegistry(startViews, async () => (await import('./views/index.js')).views);
 const landing = 'now';
 const signedOut = 'login';
-const unknownView = 'sessions';
 
 async function act(name, element, event) {
   const action = registry.now.actions.get(name) ?? (await registry.complete()).actions.get(name);
@@ -65,7 +64,7 @@ function render() {
   if (!state.bootstrap) return registry.now.views.get(signedOut).render();
   const { views } = registry.now;
   const view = views.get(state.view);
-  return (view?.render ? view : views.get(unknownView) ?? views.get(landing)).render();
+  return (view?.render ? view : views.get(landing)).render();
 }
 
 async function route({ first = false } = {}) {
@@ -84,7 +83,7 @@ async function route({ first = false } = {}) {
     if (location.hash !== hash || !state.bootstrap) return;
     if (found?.view.enter) await found.view.enter({ ...found.params, query });
     else {
-      openPage(found ? found.view.id : landing, { sessionsJustRead: first });
+      openPage(found ? found.view.id : landing);
       for (const page of registry.now.pages) if (page.load && state.view === page.id) await page.load();
     }
     if (path && !found) notify('This address opens no page in Unfold. You are on Now.');
@@ -112,9 +111,7 @@ const goTo = hash => history.replaceState(null, '', `${location.pathname}${hash}
 const opensLanding = () => !location.hash || location.hash === `#${landing}`;
 
 async function readBootstrap() {
-  const sessions = readSessions().catch(() => {});
   const bootstrap = await api('/api/bootstrap');
-  await sessions;
   state.bootstrap = bootstrap;
   setTrackers(bootstrap.trackers);
   setKnownModels(bootstrap.knownModels);
@@ -147,7 +144,7 @@ async function boot() {
 
 onUnauthorized(() => {
   const expired = Boolean(state.bootstrap);
-  disconnect(); state.bootstrap = null; state.sessionExpired = state.sessionExpired || expired; forgetUserData(); insight.configure(false);
+  state.bootstrap = null; state.sessionExpired = state.sessionExpired || expired; forgetUserData(); insight.configure(false);
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   renderLogin();
 });
@@ -214,7 +211,6 @@ window.addEventListener('online', () => live.recover());
 document.addEventListener('close', () => live.wake(), true);
 window.addEventListener('storage', preferencesChanged);
 window.addEventListener('hashchange', () => { closeTransientChrome(); state.focusHeading = true; void route(); });
-window.addEventListener('beforeunload', disconnect);
 popOnHover(document, '.app-brand, .brand-panel', { ink: 'brand-ink', fold: 'brand-fold' });
 flyWhileLoading(document.querySelector('#app > .boot'));
 receiveShares();

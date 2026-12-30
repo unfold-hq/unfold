@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { publicSession, type Store, type StoredUser } from '../store.ts';
-import type { Session } from '../types.ts';
+import type { Store, StoredUser } from '../store.ts';
 import { withoutKnownSecrets } from '../redaction.ts';
-import { databaseTables, rowOrder, tableEntities, tableRow, type TableEntity } from '../tenant-export.ts';
+import { databaseTables, exportedSession, rowOrder, tableEntities, tableRow, type TableEntity } from '../tenant-export.ts';
 
 type Row = Record<string, unknown>;
 type Named = Pick<StoredUser, 'id' | 'name'>;
@@ -91,8 +90,7 @@ function* rowsAbout(db: DatabaseSync, entity: TableEntity, person: Named): Itera
 
 function copiedRow(entity: TableEntity, row: Row): Row {
   const copied = tableRow(entity, row);
-  const session = entity === sessionsEntity ? copied.body as Session | null : null;
-  return Array.isArray(session?.runs) ? { ...copied, body: publicSession(session) } : copied;
+  return entity === sessionsEntity ? { ...copied, body: exportedSession(copied.body) } : copied;
 }
 
 /** What the copy does not hold, for whoever reads it. */

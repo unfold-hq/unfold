@@ -2,8 +2,8 @@
 type: reference
 audience: [owner, operator, integrator]
 owner: unfold
-last_verified: 2026-10-03
-verified_by: "Each row read against apps/ploeg/ops/helm/ploeg/values.yaml, templates/_helpers.tpl and deployment.yaml, ci/golden/executor.yaml, the named Go tests and package documentation, apps/unfold/docs/architecture.md, docs/contracts/ploeg-execution.md, src/main.ts and test/execution.test.ts, and ADR-0002's Confirmation; the named tests ran in mise run verify. LiteLLM's own budget enforcement was not tested here; nothing ran against a live cluster"
+last_verified: 2026-12-30
+verified_by: "On 2026-12-30 the rows about who executes were read again after Unfold's own engine left (Unfold ADR 0118). Before that: Each row read against apps/ploeg/ops/helm/ploeg/values.yaml, templates/_helpers.tpl and deployment.yaml, ci/golden/executor.yaml, the named Go tests and package documentation, apps/unfold/docs/architecture.md, docs/contracts/ploeg-execution.md, src/main.ts and test/execution.test.ts, and ADR-0002's Confirmation; the named tests ran in mise run verify. LiteLLM's own budget enforcement was not tested here; nothing ran against a live cluster"
 ---
 
 # Capability matrix
@@ -30,11 +30,10 @@ The settings are values of Ploeg's Helm chart, `apps/ploeg/ops/helm/ploeg/values
 
 | Claim on the site | Needs | Default? | Shown by |
 | --- | --- | --- | --- |
-| Ploeg sets a budget before a Run starts | Nothing | Yes | `LITELLM_KEY_BUDGET` in [`templates/_helpers.tpl`](../../apps/ploeg/ops/helm/ploeg/templates/_helpers.tpl); admission holds the budget for Unfold's shared sessions ([managed execution](../workflows/managed-execution.md)) |
+| Ploeg sets a budget before a Run starts | Nothing | Yes | `LITELLM_KEY_BUDGET` in [`templates/_helpers.tpl`](../../apps/ploeg/ops/helm/ploeg/templates/_helpers.tpl); work started in Unfold gets a budget no higher than the consumer's ceiling ([connect Unfold to Ploeg](../workflows/managed-execution.md)) |
 | With its executor enabled, Ploeg runs the Work Items it takes from trackers | `executor.enabled: true` plus the LiteLLM and forge secrets | No, `executor.enabled` is `false` | [`values.yaml`](../../apps/ploeg/ops/helm/ploeg/values.yaml); [executor contract](../../apps/ploeg/docs/contracts/executor.md) |
-| In Ploeg's unattended worker workflow, the Shift ends with a pull request | Executor enabled, as above | No | Unfold's managed candidate path does not publish yet ([site architecture](../../apps/site/docs/architecture.md)) |
-| With shared execution on, Ploeg authorizes and budgets the Runs started in Unfold, and Unfold still executes them | Unfold's `execution` configuration | Yes, in live mode: since 2026-10-14 a live Unfold without it refuses to start | [`test/live-requires-ploeg.test.ts`](../../apps/unfold/test/live-requires-ploeg.test.ts); `a confirmed Ploeg execution requires its authority and never resumes standalone` in [`test/execution.test.ts`](../../apps/unfold/test/execution.test.ts); [execution contract](../../apps/unfold/docs/contracts/ploeg-execution.md) |
-| Planned: Ploeg executes every Run, and Unfold on its own runs only the deterministic demo | Not implemented yet | - | [ADR-0002](../adr/adr-0002-ploeg-is-the-only-engine.md) is accepted, and its Confirmation is not met |
+| Finished work is a pull request that waits for a person | Executor enabled, as above | No | [Inside a Run](../concepts/inside-a-run.md) |
+| Ploeg executes every Run, and Unfold on its own runs only the deterministic demo | `ploeg.url` and `ploeg.tokenEnv` in Unfold | Yes: a live Unfold without them refuses to start | [`test/live-requires-ploeg.test.ts`](../../apps/unfold/test/live-requires-ploeg.test.ts), [ADR-0002](../adr/adr-0002-ploeg-is-the-only-engine.md) |
 | Unfold never merges and never deploys to production | Nothing | Yes | Neither Ploeg's forge client ([`pkg/worker/forge.go`](../../apps/ploeg/pkg/worker/forge.go)) nor Unfold calls a merge endpoint |
 | The demo is deterministic: no model calls, no spend | Nothing | Yes | [Local demo](../workflows/local-demo.md) |
 

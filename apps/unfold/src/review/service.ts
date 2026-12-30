@@ -2,7 +2,7 @@ import type { User } from '../types.ts';
 import type { PloegDetail } from '../ploeg.ts';
 import { openPullRequest } from './open-pull-request.ts';
 import type { FactsPullRequest, WorkItemFacts } from '../cards/facts.ts';
-import { findDeliveryPublisher } from '../delivery-publisher.ts';
+import { findForge } from '../forges.ts';
 import type { CardRepositorySettings } from '../cards/settings.ts';
 import type { CourseAlertView } from '../run-health/alerts.ts';
 import type { WorkCourse } from '../run-health/course.ts';
@@ -74,7 +74,7 @@ export function runRemarks(detail: Pick<PloegDetail, 'runs'>, course: Pick<Alert
   });
 }
 
-const linked = (points: LookPoint[], pullRequest: FactsPullRequest | null): LinkedPoint[] => points.map(point => ({ ...point, paths: point.paths.map(path => ({ path, url: pullRequest && (findDeliveryPublisher(pullRequest.forge)?.changedFileUrl(pullRequest.url, path) ?? null) })) }));
+const linked = (points: LookPoint[], pullRequest: FactsPullRequest | null): LinkedPoint[] => points.map(point => ({ ...point, paths: point.paths.map(path => ({ path, url: pullRequest && (findForge(pullRequest.forge)?.changedFileUrl(pullRequest.url, path) ?? null) })) }));
 
 /** That a pull request fits beside all the open changes `beside` it, or null when it conflicts with one or when nothing is known of one. */
 export function fitsBeside(pullRequest: FactsPullRequest, tried: PullRequestFit | null | undefined, beside: readonly ChangeBeside[]): FitsBeside | null {

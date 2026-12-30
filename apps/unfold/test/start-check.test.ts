@@ -73,7 +73,7 @@ test('a failure over a folder only the workbench mounts does not stop the upgrad
 });
 
 test('a failure with every awaited Secret present stops the upgrade', async () => {
-  const { status, line } = await startCheck(settings => { settings.execution = {}; }, { UNFOLD_START_CHECK_LIMITS: '{"awaited":["PLOEG_OPERATOR_TOKEN"],"unmounted":["/data"]}' });
+  const { status, line } = await startCheck(settings => { settings.ploeg = {}; }, { UNFOLD_START_CHECK_LIMITS: '{"awaited":["PLOEG_OPERATOR_TOKEN"],"unmounted":["/data"]}' });
   assert.equal(status, 1);
   assert.equal(line.event, 'start_check.refused');
 });

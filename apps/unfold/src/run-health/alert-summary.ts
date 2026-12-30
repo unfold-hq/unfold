@@ -14,8 +14,6 @@ export type CourseProblemSummary = { problem: string; title: string; prevent: st
  * went off course since `untoldSince` without anybody having asked for a notice: notices are kept shorter than alerts.
  */
 export type CourseAlertSummary = { demo: false; window: EconomicsWindow; since: string; until: string; alerts: number; runs: number; right: number; fine: number; unanswered: number; unnoticed: number; untold: number; untoldSince: string; problems: CourseProblemSummary[]; truncated: boolean };
-/** The demo answer: its Runs are samples, so nobody was called. */
-export type DemoCourseAlertSummary = { demo: true; window: EconomicsWindow };
 
 const said = (alerts: readonly CourseAlert[], verdict: CourseAlert['verdict']) => alerts.filter(alert => alert.verdict === verdict).length;
 

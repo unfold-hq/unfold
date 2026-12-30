@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import type { User } from '../types.ts';
-import { sessionForWorkItem } from '../../public/core/progress.js';
 import type { RunCardView, PloegCostStatus, PloegDetail } from '../ploeg.ts';
 import type { RunCard } from '../cards/assemble.ts';
 import { AskAllowanceUsedUp, PloegError, type PloegAskAllowance } from '../ploeg.ts';
@@ -118,7 +117,7 @@ const resetDate = (iso: string) => new Intl.DateTimeFormat('en-GB', { day: 'nume
 
 /**
  * Answers questions about Work Items (system ADR-0031). Deterministic first, model last: a standing question is answered
- * from the brief and the progress statechart with no model call, in the demo and live alike. Any other question is
+ * from the brief with no model call, in the demo and live alike. Any other question is
  * admitted and metered by Ploeg and answered with one model call; the demo has no model and says so.
  */
 export class AskService {
@@ -139,8 +138,7 @@ export class AskService {
     const detail = await this.workItems.detail(user, workItemId, true);
     let card: RunCard | undefined;
     try { card = (await this.workItems.card(user, workItemId)).card; } catch { card = undefined; }
-    const session = sessionForWorkItem(this.store.listSessions(), detail.item.id);
-    return workItemBrief(detail, card, session ? { session, events: this.store.events(session.id), now: this.clock().getTime(), viewer: user.role === 'viewer' } : undefined);
+    return workItemBrief(detail, card);
   }
 
   /**

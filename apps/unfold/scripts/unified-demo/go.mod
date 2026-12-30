@@ -2,7 +2,9 @@ module github.com/unfold-hq/unfold/apps/unfold/scripts/unified-demo
 
 go 1.26.0
 
-require github.com/ploeg-hq/ploeg v0.2.0-rc.308
+tool github.com/ploeg-hq/ploeg/cmd/ploegd
+
+require github.com/ploeg-hq/ploeg v0.2.0-rc.308 // indirect
 
 require (
 	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect

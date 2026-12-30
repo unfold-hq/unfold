@@ -3,48 +3,18 @@
   "host": "127.0.0.1",
   "port": 4080,
   "dataDir": ".unfold",
-  "runtime": {
-    "kind": "opencode",
-    "backends": [
-      "docker",
-      "local"
-    ],
-    "binary": "opencode",
-    "timeoutMs": 3600000,
-    "agentEnvironment": []
-  },
-  "maxConcurrentSessions": 1,
   "maxBudgetUsd": 10,
-  "models": [
-    {
-      "id": "coding",
-      "name": "Configured coding model",
-      "providerId": "gateway",
-      "modelId": "replace-with-your-litellm-model-alias"
-    }
-  ],
   "repositories": [
     {
       "id": "application",
       "name": "Application",
       "description": "Operator-approved repository",
       "url": "https://forge.example/organization/application.git",
-      "baseBranch": "main",
-      "verify": [
-        "node",
-        "--test"
-      ],
-      "executionOwner": "ploeg"
+      "baseBranch": "main"
     }
   ],
   "litellm": {
     "baseUrl": "https://gateway.internal.example/v1"
-  },
-  "docker": {
-    "image": "unfold-agent:1.19.5",
-    "cpus": 2,
-    "memoryMb": 4096,
-    "pidsLimit": 512
   },
   "ploeg": {
     "url": "https://ploeg.internal.example",
@@ -57,9 +27,5 @@
         "delivery"
       ]
     }
-  },
-  "execution": {
-    "team": "delivery",
-    "heartbeatMs": 15000
   }
 }

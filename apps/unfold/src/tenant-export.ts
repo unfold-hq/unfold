@@ -3,10 +3,9 @@ import { createWriteStream, mkdirSync } from 'node:fs';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import type { AppConfig, Repository, Session } from './types.ts';
+import type { AppConfig, Repository } from './types.ts';
 import type { TaskSourceConfig } from './tasks.ts';
 import type { DeliveryRow } from './delivery-ledger.ts';
-import { publicSession } from './store.ts';
 import { defaultMemberships, defaultTenant, ownership, repositoryKey, storedMemberships } from './tenancy.ts';
 import { withoutKnownSecrets } from './redaction.ts';
 import { TarGzipWriter } from './tar-writer.ts';
@@ -51,8 +50,8 @@ const byTenant = (column: string): Scoping => ({ by: 'tenant', column });
 
 /** Every table exported as it is stored, in the order the bundle writes them. A parent precedes its children. */
 export const tableEntities: readonly TableEntity[] = [
-  { entity: 'session-events', table: 'events', scope: { by: 'parent', parent: 'sessions', column: 'session_id' }, json: ['data'], description: 'The durable event log of each workbench session: status changes, agent messages and tool calls, the session transcript.' },
-  { entity: 'session-permissions', table: 'permissions', scope: { by: 'parent', parent: 'sessions', column: 'session_id' }, json: ['body'], description: 'Permission requests a workbench session raised and how they were answered.' },
+  { entity: 'session-events', table: 'events', retired: true, scope: { by: 'parent', parent: 'sessions', column: 'session_id' }, json: ['data'], description: 'The durable event log of each workbench session: status changes, agent messages and tool calls, the session transcript.' },
+  { entity: 'session-permissions', table: 'permissions', retired: true, scope: { by: 'parent', parent: 'sessions', column: 'session_id' }, json: ['body'], description: 'Permission requests a workbench session raised and how they were answered.' },
   { entity: 'linked-sessions', table: 'linked_sessions', scope: person('owner_id'), json: ['body'], collect: 'id', description: 'Agent sessions people ran in their own editor and linked to Unfold.' },
   { entity: 'linked-session-work-items', table: 'linked_session_work_items', scope: { by: 'parent', parent: 'linked-sessions', column: 'session_id' }, description: 'Which Work Items each Linked Session worked on.' },
   { entity: 'linked-session-usage', table: 'linked_session_usage', scope: { by: 'parent', parent: 'linked-sessions', column: 'session_id' }, description: 'The cost and tokens Unfold recorded for each Linked Session from Claude Code\'s own estimate at API list prices, so the figure outlives the metrics store.' },
@@ -78,7 +77,7 @@ export const tableEntities: readonly TableEntity[] = [
   { entity: 'flag-choices', table: 'flag_choices', scope: person('user_id'), description: 'Labs choices each person made.' },
   { entity: 'now-snoozes', table: 'now_snoozes', scope: person('user_id'), description: 'Rows each person snoozed on Now.' },
   { entity: 'agent-host-views', table: 'agent_host_views', scope: person('user_id'), description: 'What each person has seen of an editor agent host session.' },
-  { entity: 'changeset-reviews', table: 'changeset_reviews', scope: person('user_id'), description: 'The files each person marked as reviewed in an editor agent host changeset.' },
+  { entity: 'changeset-reviews', table: 'changeset_reviews', retired: true, scope: person('user_id'), description: 'The files each person marked as reviewed in an editor agent host changeset.' },
   { entity: 'status-notes', table: 'status_notes', scope: installation, description: 'Notes administrators posted on the Status page.' },
   { entity: 'card-themes', table: 'card_themes', retired: true, scope: installation, json: ['body'], description: 'Run card themes (card-theme.v1).' },
   { entity: 'card-theme-versions', table: 'card_theme_versions', retired: true, scope: installation, json: ['body'], description: 'Every saved version of each card theme.' },
@@ -228,6 +227,13 @@ function columnsOf(db: DatabaseSync, table: string): Column[] {
   return db.prepare(`PRAGMA table_info(${JSON.stringify(table)})`).all() as unknown as Column[];
 }
 
+/** The body of a session an earlier version ran itself, without its workspace and the harness's own run ids. */
+export function exportedSession(body: unknown): unknown {
+  if (!body || typeof body !== 'object') return body;
+  const { workspace: _workspace, runs, ...session } = body as Row;
+  return Array.isArray(runs) ? { ...session, runs: runs.map(({ nativeId: _nativeId, ...run }: Row) => run) } : session;
+}
+
 /** The order the rows of a table are read in: its rowid, or its primary key where it has none. */
 export function rowOrder(db: DatabaseSync, table: string): string {
   const sql = (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name=?").get(table) as { sql?: string } | undefined)?.sql ?? '';
@@ -289,10 +295,9 @@ function withoutUrlCredentials(url: string): string {
   } catch { return url.replace(/:\/\/[^\s/@]+@/, '://'); }
 }
 
-/** A repository as the bundle holds it: configuration without `access`, and no credentials in its URL. */
+/** A repository as the bundle holds it: its configuration, and no credentials in its URL. */
 export function exportedRepository(repository: Repository): Row {
-  const { access: _access, ...rest } = repository;
-  return { ...rest, url: withoutUrlCredentials(repository.url), tenant: ownership(repository).tenant };
+  return { ...repository, url: withoutUrlCredentials(repository.url), tenant: ownership(repository).tenant };
 }
 
 /** A task source as the bundle holds it: configuration without its token. */
@@ -479,16 +484,18 @@ export async function buildTenantExport(sources: ExportSources, tenant: string, 
   for (const entry of sources.config.taskSources ?? []) if (!entry.connection && (!scope.enforced || ownership(entry).tenant === tenant)) await taskSources.write(exportedTaskSource(entry));
   await finish(taskSources, { name: 'task-sources', schemaVersion: 1, sources: ['configuration: taskSources'], scope: scopeLabel('config'), description: String(curatedSchemas['task-sources'].description) }, curatedSchema('task-sources'));
 
-  const sessions = open('sessions');
-  const sessionIds = new Set<string>();
-  for (const row of db.prepare('SELECT id, owner_id, updated_at, body FROM sessions ORDER BY rowid').iterate() as Iterable<Row>) {
-    const body = parsed(row.body) as Session;
-    if (scope.repositories !== null && !scope.repositories.has(String(body?.repositoryId))) continue;
-    sessionIds.add(String(row.id));
-    await sessions.write({ id: row.id, ownerId: row.owner_id, updatedAt: row.updated_at, body: body && typeof body === 'object' && Array.isArray(body.runs) ? publicSession(body) : body });
+  if (present.has('sessions')) {
+    const sessions = open('sessions');
+    const sessionIds = new Set<string>();
+    for (const row of db.prepare('SELECT id, owner_id, updated_at, body FROM sessions ORDER BY rowid').iterate() as Iterable<Row>) {
+      const body = exportedSession(parsed(row.body));
+      if (scope.repositories !== null && !scope.repositories.has(String((body as Row | null)?.repositoryId))) continue;
+      sessionIds.add(String(row.id));
+      await sessions.write({ id: row.id, ownerId: row.owner_id, updatedAt: row.updated_at, body });
+    }
+    scope.parents.set('sessions', sessionIds);
+    await finish(sessions, { name: 'sessions', schemaVersion: 1, sources: [...curatedSources.sessions], scope: scope.enforced ? 'sessions on a repository of the Tenant' : 'every session', description: String(curatedSchemas.sessions.description) }, curatedSchema('sessions'));
   }
-  scope.parents.set('sessions', sessionIds);
-  await finish(sessions, { name: 'sessions', schemaVersion: 1, sources: [...curatedSources.sessions], scope: scope.enforced ? 'sessions on a repository of the Tenant' : 'every session', description: String(curatedSchemas.sessions.description) }, curatedSchema('sessions'));
 
   for (const entity of tableEntities) {
     if (entity.retired && !present.has(entity.table)) continue;

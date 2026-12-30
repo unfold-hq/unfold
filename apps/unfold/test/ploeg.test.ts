@@ -114,7 +114,6 @@ test('HTTP projection authenticates and intersects local user mapping with deplo
   assert.equal((await request(server.url, '/api/ploeg/work-items?team=delivery&cursor=1e4', reader)).status, 400);
   assert.equal((await request(server.url, '/api/ploeg/work-items?team=delivery&state=unknown', reader)).status, 400);
   assert.equal((await request(server.url, '/api/bootstrap', administrator)).text.includes(upstreamApi.token), false);
-  assert.equal(server.app.store.listSessions().length, 0, 'reading external work must not create execution records');
 });
 
 test('a state filter of active asks Ploeg for leased, and a Work Item Ploeg sends as active comes back as leased', async t => {
@@ -316,7 +315,6 @@ test('demo operator records are explicitly illustrative and never dispatch, whil
   assert.equal(detail.body.demo, true);
   assert.equal(detail.body.runs[0].costStatus, 'unknown');
   assert.equal(detail.body.runs[0].usage, null);
-  assert.equal(demo.app.store.listSessions().length, 0);
   const live = new PloegClient(configuration('/unused', 'live'));
   assert.equal((await live.overview(admin)).configured, false);
 });
@@ -572,8 +570,7 @@ test('Work Item decisions go through an authenticated, CSRF-guarded, role- and t
   const owned = await decide('105', 'cancel', op);
   assert.equal(owned.status, 409);
   assert.equal(owned.body.error.code, 'ploeg_decision_conflict');
-  assert.match(owned.body.error.message, /workbench session drives it\. Cancel that session instead/);
-  assert.equal(server.app.store.listSessions().length, 0);
+  assert.match(owned.body.error.message, /a session of an earlier Unfold still holds it/);
 });
 
 test('a cancellation from an older Ploeg without result counts reports them as unknown, never as zero', async t => {
@@ -694,7 +691,6 @@ test('the demo serves illustrative activity with zero spend, pages events and ke
   assert.deepEqual({ ...cancelled.body, message: undefined }, { workItemId: '105', team: 'delivery', state: 'awaiting_review', demo: true, withdrawn: false, shiftId: null, cancelledRuns: 0, stoppedRuns: 0, keysBlocked: null, message: undefined });
   assert.match(cancelled.body.message, /Illustrative demo record\. Nothing was cancelled/);
   assert.equal((await request(demo.url, '/api/ploeg/work-items/105')).body.item.state, 'awaiting_review', 'a demo cancel changes nothing');
-  assert.equal(demo.app.store.listSessions().length, 0);
 });
 
 test('the demo exercises every needs-you reason with Ploeg’s own sentences and the Runs behind them', async t => {
@@ -1019,10 +1015,7 @@ test('the card route is scoped to the caller\'s Teams, read-only, and a demo car
   assert.deepEqual([shipped.body.card.demo, shipped.body.card.release.source, shipped.body.card.deployments.map((entry: { environment: string }) => entry.environment)], [true, 'deploy', ['test', 'acceptance', 'production']], 'illustrative deploys sit under the demo label');
   assert.equal(shipped.body.card.totals.costUsd, undefined);
   assert.equal((await request(demo.url, '/api/ploeg/work-items/999/card')).status, 404);
-  assert.equal(demo.app.store.listSessions().length, 0);
 });
-
-const settle = async (rounds = 12) => { for (let index = 0; index < rounds; index++) await new Promise(resolve => setImmediate(resolve)); };
 
 const routeRefusal = (externalId: string, extra: Record<string, unknown> = {}) => ({ provider: 'vikunja', externalId, externalScope: '10', team: 'delivery', title: `Refused task ${externalId}`, labels: ['do-next'], code: 'label_missing', reason: 'board rule "10" requires a repository label and the item has none; add one of: repo/infra, repo/unfold', allowedLabels: ['repo/infra', 'repo/unfold'], refusedAt: '2026-10-02T09:00:00Z', ...extra });
 const unfoldBoard = { id: 'unfold', name: 'Unfold', provider: 'vikunja' as const, baseUrl: 'https://vikunja.example.test/api/v1', project: '10', repositoryId: 'unfold', executionOwner: 'ploeg' as const };

@@ -1,4 +1,4 @@
-import { state, onForget, disconnect } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { renderHtml, notify } from '../core/dom.js';
 import { fitsSeat, placeAfter, placedWords, placeOf, seatsOf, teamTitle } from '../core/agent-team.js';
@@ -52,7 +52,7 @@ async function loadScores() {
 }
 
 async function enterTeam({ project = '' } = {}) {
-  disconnect();
+  
   Object.assign(state, { session: null, view: 'agent-team' });
   if (project !== view.place.project) Object.assign(view, { results: null, draft: null, said: '', undo: null, place: { ...view.place, project, team: '' } });
   renderTeam();

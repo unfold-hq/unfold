@@ -1,12 +1,12 @@
 # Connect a task system
 
-Unfold reads tasks from **Vikunja, ClickUp, Forgejo, GitHub, GitLab and Jira Cloud** through the same operator workflow: choose a connection, browse tasks, inspect a preview, and explicitly import one into a queued session. Browser and VS Code use the same server registrations and API. Importing does not start agents, assign the task, post a comment or change its status. [Handing a Vikunja task to Ploeg](#hand-a-task-to-ploeg) is a separate, explicit action that does assign it and leaves a comment.
+Unfold reads tasks from **Vikunja, ClickUp, Forgejo, GitHub, GitLab and Jira Cloud** through the same operator workflow: choose a connection, browse tasks and read one. Browser and VS Code use the same server registrations and API. Reading a task starts no agent and changes nothing in the tracker. From a task you [hand it to Ploeg](#hand-a-task-to-ploeg), which assigns it and leaves a comment, or [start work with its text](#use-the-connection), which leaves the task as it is.
 
 An administrator registers each source in the server configuration, or, for a tracker whose adapter offers it (ClickUp today), adds it from the screen: Unfold then keeps the source and the token of the tracker account it acts as in its own database ([Add a connection from the screen](#add-a-connection-from-the-screen), [ADR 0064](../adrs/0064-people-add-tracker-connections-from-the-screen-and-unfold-keeps-them-with-an-encrypted-service-account-token.md)). Personal GitLab and ClickUp account links are also implemented, including optional OAuth; see [account linking](live.md#linking-clickup). People browse with those links while they set a source up; they do not replace the source's own token.
 
 ## Task providers are adapters
 
-Each task system is an adapter in `src/task-providers/`, one file per provider, registered by name in `src/task-providers/index.ts`. The adapter browses, reads and normalizes tasks for import, and declares what else its tracker can do. Code outside the adapters asks for a capability and never names a provider ([system ADR-0050](../../../../docs/adr/adr-0050-unfold-integrates-through-open-standards-and-registries-and-never-locks-a-customer-in.md), rule 1); a test fails when it does. A source whose `provider` no adapter registered is refused at start-up with `Unsupported task source provider`.
+Each task system is an adapter in `src/task-providers/`, one file per provider, registered by name in `src/task-providers/index.ts`. The adapter browses, reads and normalizes tasks, and declares what else its tracker can do. Code outside the adapters asks for a capability and never names a provider ([system ADR-0050](../../../../docs/adr/adr-0050-unfold-integrates-through-open-standards-and-registries-and-never-locks-a-customer-in.md), rule 1); a test fails when it does. A source whose `provider` no adapter registered is refused at start-up with `Unsupported task source provider`.
 
 | Provider | Hand to Ploeg | Report a problem | Descriptions | Reference | Personal link |
 | --- | --- | --- | --- | --- | --- |
@@ -72,10 +72,10 @@ The following is one `taskSources` entry, placed inside the array in the full co
 | `provider` | `forgejo`, `github`, `gitlab`, `clickup`, `vikunja` or `jira` |
 | `baseUrl` | The API root, including its API version path where applicable. It is not a browser issue URL |
 | `project` | The configured repository, home List or project identifier for that provider; use a string |
-| `repositoryId` | An existing entry in `repositories`. Operators cannot substitute another checkout during import |
+| `repositoryId` | An existing entry in `repositories`. The Work Items of the source belong to that repository's Tenant and Client |
 | `tokenEnv` | Optional name of the server environment variable containing this source's credential. If supplied, it must contain a token when the server starts. Omit only for an API that permits the intended unauthenticated reads. Do not reuse the LiteLLM master or an operator login secret |
-| `executionOwner` | `ploeg` when Ploeg owns dispatch and execution, which every importable live source needs; `interactive` sources stay readable but import only into the retired standalone mode |
-| `ploeg` | Optional explicit Work Target for shared Vikunja or ClickUp imports; requires shared execution configuration |
+| `executionOwner` | `ploeg` when Ploeg takes tasks from this source by assignment, so its tasks offer [the hand-off](#hand-a-task-to-ploeg); `interactive` when nothing does. Then its tasks can be read, and work starts with their text |
+| `ploeg` | Optional [Work Target](#name-the-ploeg-target) the source's tasks go to in Ploeg, for Vikunja and ClickUp |
 | `tenant` | Optional [Tenant](../../../../docs/reference/glossary.md#tenant) that owns the source; `default` when unset. It must be the Tenant of the source's repository |
 | `client` | Optional [Client](../../../../docs/reference/glossary.md#client) inside that Tenant that owns the source. A repository with a `client` takes sources of that Client only |
 
@@ -84,7 +84,7 @@ The following is one `taskSources` entry, placed inside the array in the full co
 Each task source and each entry in `repositories` belongs to exactly one Tenant and, inside it, to at most one Client ([system ADR-0017](../../../../docs/adr/adr-0017-a-tenant-sits-above-teams-and-bounds-what-users-sources-and-budgets-reach.md)). Both take the same optional `tenant` and `client` fields; an entry that sets neither belongs to the `default` Tenant with no Client, which is what every install without tenancy has. Ids are lower-case letters, digits and inner hyphens, at most 63 characters.
 
 ```json
-"repositories": [{ "id": "acme-shop", "name": "Acme shop", "url": "https://forge.example/agency/acme-shop.git", "baseBranch": "main", "verify": ["npm", "test"], "tenant": "agency", "client": "acme" }],
+"repositories": [{ "id": "acme-shop", "name": "Acme shop", "url": "https://forge.example/agency/acme-shop.git", "baseBranch": "main", "tenant": "agency", "client": "acme" }],
 "taskSources": [{ "id": "acme-board", "name": "Acme · Vikunja", "provider": "vikunja", "baseUrl": "https://tasks.example/api/v1", "project": "42", "repositoryId": "acme-shop", "tokenEnv": "UNFOLD_TASK_VIKUNJA_TOKEN", "executionOwner": "ploeg", "tenant": "agency", "client": "acme" }]
 ```
 
@@ -112,7 +112,7 @@ For a tracker whose adapter offers it, ClickUp today, an administrator adds sour
 
 **Next to the configuration.** Saved sources run alongside the configured ones, which win: a configured source with the same id, or reading the same project at the same API root, hides the saved one, and the page marks it as not in use. A configured source cannot be changed or removed from the screen (`source_read_only`). `GET /api/task-sources` says where each source is kept in `managedBy`. Saving does not configure Ploeg: Ploeg starts work only on projects its own tracker configuration routes to a Team, which [Diagnose a connection](#diagnose-a-connection) shows.
 
-**Its Ploeg target.** A saved source that Ploeg executes takes its [import target](#import-the-existing-ploeg-work-item) from Ploeg's static route for its project: the routed repository whose owner, name and base branch match the source's repository. Unfold reads the routes from Ploeg's connections read at start-up and each time a source is saved or changed. When no route covers the project, the source has no target and an import is refused with `task_binding_unconfigured`, saying so; route the project in Ploeg's configuration, then save the source again.
+**Its Ploeg target.** A saved source that Ploeg executes takes its [target](#name-the-ploeg-target) from Ploeg's static route for its project: the routed repository whose owner, name and base branch match the source's repository. Unfold reads the routes from Ploeg's connections read at start-up and each time a source is saved or changed. When no route covers the project, the source has no target; route the project in Ploeg's configuration, then save the source again.
 
 **Where they are kept.** A connection is an Integration Account (system [ADR-0048](../../../../docs/adr/adr-0048-projects-share-accounts-and-repositories-within-a-tenant-and-a-work-item-has-one-origin.md)) in the `integration_accounts` table, with the role `tracker`, keyed by Tenant, provider, API root and account id. A store from before this table is copied on the first start: each connection keeps its id and the token stays sealed under the same id. A saved source without a Client belongs to its Tenant's **Own work**, the Client Project without a Client, which Unfold makes on first use.
 
@@ -232,7 +232,7 @@ The adapter sends the token in the `PRIVATE-TOKEN` header and uses project-local
 
 1. links their ClickUp account if they have not (the page says so and links to their own ClickUp account);
 2. picks a **Workspace**, **Space**, **Folder** and **List** by name. A Space shows its Folders and the Lists outside any Folder; archived Spaces, Folders and Lists, and ClickUp's hidden Folders, are left out. A level with one choice is picked for them. Everything is read with that person's own account, so they see only what it sees;
-3. gets a check that changes nothing: the account Unfold reads as, the List's path and statuses (an archived List is a problem), and the first page of open tasks with five previewed the way an import reads them: custom task ID or id, title, assignees, tags, due date and the start of the description. Comments, attachments and custom fields are not read;
+3. gets a check that changes nothing: the account Unfold reads as, the List's path and statuses (an archived List is a problem), and the first page of open tasks with five read the way the Tasks page reads them: custom task ID or id, title, assignees, tags, due date and the start of the description. Comments, attachments and custom fields are not read;
 4. chooses the registered repository the work goes to and a name, and an administrator chooses **Save** ([Add a connection from the screen](#add-a-connection-from-the-screen)). The check also says whether Unfold's own ClickUp user can open the List. A List some source already reads says so instead. For an installation that keeps every source in GitOps, **Keep it in the server configuration instead** still shows the `taskSources` entry: it has no `tokenEnv`, so everyone reads with their own linked account, and `executionOwner: "ploeg"`. An administrator adds it to the configuration and restarts Unfold.
 
 Under **Connected now** the same page lists every source with where it is kept, **Added here** or **Set by the installation**, and has **Test connection** for each (`GET /api/task-sources/{id}/check`), which reads with the source's own token or the person's link and also says whether its tasks can be handed to Ploeg.
@@ -263,7 +263,7 @@ The adapter reads one Jira Cloud project through REST API v3. Jira Data Center h
 
 | Unfold does | Scopes |
 | --- | --- |
-| Browse, preview and import | `read:jira-work` |
+| Browse and read tasks | `read:jira-work` |
 | Report a problem into the project | `read:jira-work`, `write:jira-work` and `read:jira-user` (for `GET /myself`) |
 
 A scoped token works only through Atlassian's gateway, so `baseUrl` is `https://api.atlassian.com/ex/jira/CLOUD-ID/rest/api/3`. The site's cloud ID is the `cloudId` in `https://SITE.atlassian.net/_edge/tenant_info`. Put the token alone in the variable `tokenEnv` names; Unfold sends it as a Bearer token. Through the gateway, Unfold reads the site's address once from `GET /serverInfo` to build `https://SITE.atlassian.net/browse/APP-12` links, and accepts only an `atlassian.net` address there.
@@ -288,27 +288,24 @@ Descriptions are Atlassian Document Format (ADF). Unfold renders them as HTML in
 
 ## Use the connection
 
-Open the task browser in Unfold or run the extension's task import command. Choose a source, browse a page of open tasks, and preview the selected task. The preview shows its provider, source identity, current task content and destination repository. Select the Team, configured runtime and budget, then import it. Review the queued session and start it when ready.
+Open **Tasks** in Unfold, or the task browser of the VS Code extension. Choose a source, page through its open tasks and open one. It shows its provider, source identity, current content and repository. What it offers depends on the source:
 
-The server refetches the task when importing and compares it with the previewed revision. If the task changed, refresh the preview and inspect the update. Closed or completed tasks cannot be imported. Task text is source content, not authority to change runtime policy, access credentials or override the registered repository.
+* A source Ploeg takes work from offers **Hand to Ploeg** ([below](#hand-a-task-to-ploeg)), and shows where the task stands once Ploeg has it.
+* Any other source offers **Start work on this**. Start work opens with the task's title, description and link, and the task itself stays as it is. Nothing starts until you choose the Team and confirm.
 
-Importing the same task revision again returns its existing session for that operator, including an already completed session; it does not create another paid attempt. If another operator owns the import, the server returns a conflict without exposing that person's session ID. Administrators can access the existing session. A changed task revision may create a new session only after prior work is terminal, no worker or uncertain interruption remains, and Holds on spend are resolved. Otherwise inspect the existing work first. Standalone imports coordinate one Unfold store. Shared imports use the Ploeg claim described below.
+A closed task offers neither. Task text is source content, not authority to change policy, reach credentials or choose another repository.
 
-Task listing is paged, not an exhaustive background synchronization. Most providers return at most 50 records per request; ClickUp uses up to 100. Move to the next page to browse further. The server bounds response size and task text. A list page cuts a description over 16,000 characters and marks it truncated, so one long task does not hide the rest. Previewing or importing that task still refuses it with an explicit error instead of silently dropping acceptance criteria. Tasks also show labels, assignees, priority, due date and the tracker's own identifier where the provider returns them, and Vikunja's HTML descriptions are converted to plain Markdown for reading. The imported revision covers normalized title, description, state, update timestamp and link. It does not include comments, labels, checklists, assignees, priority, custom fields or linked documents. Put the required acceptance criteria in the task description for this pilot; changes to other fields are outside its revision check.
+Task listing is paged, not an exhaustive background synchronization. Most providers return at most 50 records per request; ClickUp uses up to 100. The server bounds response size and task text. A list page cuts a description over 16,000 characters and marks it truncated, so one long task does not hide the rest. Opening that task refuses it with an explicit error instead of silently dropping acceptance criteria. Tasks also show labels, assignees, priority, due date and the tracker's own identifier where the provider returns them, and Vikunja's HTML descriptions are converted to plain Markdown for reading. Comments, checklists, custom fields and linked documents are not read, so put the acceptance criteria in the description.
 
-The same task may be represented in several systems. This release identifies imports by their registered source and task identity; it does not infer that a ClickUp task and a linked Forgejo issue are the same Work Item. Use one authoritative source per Work Item for the pilot.
+The same task may be represented in several systems. Unfold knows a task by its registered source and identity, and does not infer that a ClickUp task and a linked Forgejo issue are the same work. Use one source per piece of work.
 
 ## Share a server deliberately
 
-All authenticated Unfold users share the registered source visibility, including viewers. The server credential's permitted task content is therefore visible to those users. Viewers cannot import or start work. Unfold does not currently reproduce each person's provider permissions or isolate sources by team membership. Use one trusted team per deployment and scope the configured source account accordingly. Session ownership checks continue to apply after import.
+All authenticated Unfold users share the registered source visibility, including viewers, unless [Tenant and Client memberships](live.md#limiting-people-to-their-tenant-and-client) limit them. The server credential's permitted task content is therefore visible to those users. Viewers cannot hand over or start work. Unfold does not reproduce each person's permissions in the tracker, so scope the configured source account accordingly.
 
-An `executionOwner` declaration alone is a local routing rule. A live Unfold always runs with [shared execution](../../../../docs/workflows/managed-execution.md), so Ploeg remains the authority and tracker imports must bind the existing Work Item using the registered target below.
+## Name the Ploeg target
 
-The server checks source and repository configuration again before first admission. Existing repository registrations without an ownership declaration retain the interactive default; new task source entries require an explicit declaration. Declare repository ownership too when introducing Ploeg alongside the service.
-
-## Import the existing Ploeg Work Item
-
-Enable the [shared execution connection](../../../../docs/workflows/managed-execution.md), then register a supported source with an explicit target. This example maps the existing `application` repository whose URL is `https://forge.example/team/application.git` and base branch is `main`:
+`ploeg.target` says which repository in Ploeg the source's tasks go to. Unfold compares it with Ploeg's own routes on Connect, and uses it to tell which Client a Work Item belongs to. This example maps the existing `application` repository whose URL is `https://forge.example/team/application.git` and base branch is `main`:
 
 ```json
 {
@@ -331,11 +328,7 @@ Enable the [shared execution connection](../../../../docs/workflows/managed-exec
 }
 ```
 
-The forge ID must exist in Ploeg, and the API root must be the same singleton Vikunja or ClickUp instance Ploeg uses. The native project or home List and exact target must match the existing Ploeg mirror. All target fields are required. A missing, unresolved, already claimed or previously executed item stays unavailable for this import path and never becomes a manual duplicate. On the Tasks page such a task shows only its Ploeg card, which says where the task stands and offers the hand-off; the import form appears only for a queued Work Item of the execution team.
-
-Open the task preview and review the linked Work Item and target. Import creates one queued session. Start refetches the source as the session's owner and asks Ploeg to atomically claim the existing item. Import itself makes no tracker mutation and starts no model work. If a queued draft becomes stale, cancel it and review a fresh import; an old mandate never silently becomes a new one. An uncertain admission retries its original persisted request.
-
-The [binding contract](../contracts/ploeg-tracker-binding.md) separates preview hashes, native tracker revisions and Ploeg row freshness. Browser qualification uses `mise exec -- node scripts/browser-task-binding-check.mjs`; its tracker and Ploeg are explicitly labelled fixtures and it starts no agents or model calls.
+The forge ID must exist in Ploeg, and all target fields are required. A source without a target still hands off; its Work Items are then matched to a repository by their path.
 
 ## Hand a task to Ploeg
 
@@ -357,7 +350,7 @@ The Tasks page and the editor's task view offer **Hand to Ploeg** with a team pi
 A connection can hand off when all of these hold:
 
 * its adapter declares hand-off (Vikunja or ClickUp) and it has a `tokenEnv`;
-* its `executionOwner` is `"ploeg"`. A `ploeg.target` is not needed for hand-off; it is only for [importing the existing Ploeg Work Item](#import-the-existing-ploeg-work-item);
+* its `executionOwner` is `"ploeg"`. A [`ploeg.target`](#name-the-ploeg-target) is not needed for hand-off;
 * the server has a live `ploeg` operator connection, not the demo;
 * Ploeg reports tracker assignees for its teams. Ploeg's teams config `teams.<team>.assignees` and `PLOEG_TEAM_MAP` set them.
 
@@ -558,10 +551,8 @@ Below the checklist, every board and repository Ploeg routes to is marked **Set 
 | Authorization rejected | Token expiry, provider read permissions, account/project access and the instance's authentication policy |
 | Source or task missing | API root versus browser URL, exact repository/project/List scope, home List membership, and issue number versus global provider ID |
 | No tasks on a page | Open/incomplete task state, selected page, and whether the provider returned only excluded pull requests |
-| Task changed during import | Refresh the preview and approve the new content; don't reuse the previous revision |
-| Shared import blocked | Check the explicit source target, singleton API root, configured execution team and current queued/pristine Ploeg item. Unsupported tracker providers remain inspection-only in shared mode |
 | Redirect or unexpected content rejected | Configure the final API root directly and inspect the reverse proxy; login HTML is not an API response |
-| Description too large | Bound the task's actionable scope in the tracker, or create a smaller task. A list shows it truncated; preview and import refuse it rather than truncate it |
+| Description too large | Bound the task's actionable scope in the tracker, or create a smaller task. A list shows it truncated; opening it is refused rather than truncated |
 | Jira answers `task_page_expired`, `task_page_missing` or `task_moved` | Jira pages by token, so a page far past the last one read is refused: start from the first page. A moved or renamed issue has a new key: open it from the list again |
 | Jira refuses the credentials | A scoped token needs the gateway root `api.atlassian.com/ex/jira/CLOUD-ID/rest/api/3`; a classic `email:token` needs the site root `SITE.atlassian.net/rest/api/3` |
 | Not sure whether a source works | **Settings › Connect a tracker › Test connection** reads it the way the Tasks page does, says as whom, and names the code and fix of the first step that fails |
@@ -569,7 +560,7 @@ Below the checklist, every board and repository Ploeg routes to is marked **Set 
 | Hand-off refused with `task_write_forbidden` | The tracker token can read but not change the task. Grant it task assignee and comment permissions in Vikunja, or task edit and comment access to the List in ClickUp |
 | No team to hand off to | Your account needs Ploeg team access in `ploeg.sharedTeams` or `ploeg.userTeams`, and the team needs a tracker user in Ploeg's configuration. An older Ploeg does not report tracker users at all |
 
-The tests exercise provider contracts with local HTTP fixtures. They do not demonstrate live authentication against your accounts, verify every self-hosted version, or create external tasks. The [connector source notes](../research/task-connector-sources.md) record the inspected official API contracts and adapter limits. Record the instance version and a real list → preview → import result in [validation](../validation.md) during qualification.
+The tests exercise provider contracts with local HTTP fixtures. They do not demonstrate live authentication against your accounts, verify every self-hosted version, or create external tasks. The [connector source notes](../research/task-connector-sources.md) record the inspected official API contracts and adapter limits. Try a real account by listing its tasks, opening one and handing it over.
 
 ## Proposed extensions
 

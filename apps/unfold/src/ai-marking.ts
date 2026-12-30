@@ -7,9 +7,6 @@
 /** The version of the marker format, written as `v=` in every marker. */
 export const aiMarkingVersion = 1;
 
-/** The forge label Unfold puts on the pull requests it opens. */
-export const aiGeneratedLabel = { name: 'ai-generated', color: '#7c3aed', description: 'Written by an AI agent. A person reviews it before merge.' } as const;
-
 /** Where the review of the AI-written change stands: approved by people, merged by a person without a recorded approval, or not reviewed yet. */
 export type AiReview = { state: 'approved'; by: readonly string[] } | { state: 'pending' };
 
@@ -116,15 +113,3 @@ export function aiCommitTrailers(marking: AiCommitMarking): string[] {
   ];
 }
 
-const trailerLine = /^[A-Za-z0-9][A-Za-z0-9-]*: \S/;
-
-/** A commit message with trailers added: into its last paragraph when that already holds only trailers, else as a new paragraph. A trailer the message already has is not added twice. */
-export function withTrailers(message: string, trailers: readonly string[]): string {
-  const body = message.replace(/\s+$/, '');
-  const paragraphs = body.split(/\n{2,}/);
-  const last = paragraphs.length > 1 ? paragraphs.at(-1)!.split('\n') : [];
-  const fresh = trailers.filter(trailer => !body.split('\n').includes(trailer));
-  if (!fresh.length) return `${body}\n`;
-  const joinsLast = last.length > 0 && last.every(line => trailerLine.test(line));
-  return `${body}${joinsLast ? '\n' : '\n\n'}${fresh.join('\n')}\n`;
-}
