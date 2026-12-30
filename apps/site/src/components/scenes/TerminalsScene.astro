@@ -95,8 +95,9 @@ const isWaiting = (index: number) => OUTPUT[index]?.length === 3;
   .lines {
     display: grid;
     color: var(--fg-muted);
-    font: clamp(0.75rem, 0.95vw, 0.8125rem)/1.6 var(--font-mono);
-    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: calc(var(--text-sm) * 0.875);
+    line-height: var(--leading-small);
   }
 
   .verdict {

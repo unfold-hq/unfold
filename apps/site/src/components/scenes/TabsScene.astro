@@ -159,8 +159,6 @@ const APPS = ['editor', 'terminal', 'chat'] as const;
     width: fit-content;
     padding: 0.35rem 0.65rem;
     border-radius: var(--radius-sm);
-    background: var(--you);
-    color: var(--on-you);
   }
 
   .quiet {
@@ -221,7 +219,9 @@ const APPS = ['editor', 'terminal', 'chat'] as const;
     align-content: center;
     gap: var(--space-3);
     padding: var(--space-5);
-    font: 0.9375rem/1.5 var(--font-mono);
+    font-family: var(--font-mono);
+    font-size: var(--text-code);
+    line-height: var(--leading-small);
   }
 
   [data-app='chat'] {
@@ -236,11 +236,10 @@ const APPS = ['editor', 'terminal', 'chat'] as const;
     justify-self: end;
     padding: 0.6rem 0.9rem;
     border-radius: var(--radius-lg);
-    background: var(--border);
   }
 
-  .bubble.yours {
-    background: var(--you);
+  .bubble:not(.yours) {
+    background: var(--border);
   }
 
   fieldset {

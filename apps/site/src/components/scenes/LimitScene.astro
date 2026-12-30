@@ -236,9 +236,8 @@ const HOURS = [9, 10, 11, 12, 13, 14, 15, 16, 17];
     grid-row: 14 / span 4;
     margin-block: 4px 2px;
     overflow: hidden;
-    border: 2px dashed var(--accent);
+    border: 2px dashed var(--you);
     border-radius: var(--radius-sm);
-    color: var(--accent);
   }
 
   .design strong {
@@ -251,7 +250,7 @@ const HOURS = [9, 10, 11, 12, 13, 14, 15, 16, 17];
   s {
     display: block;
     height: 0;
-    background: var(--you, var(--accent));
+    background: var(--you);
     transition: height 420ms var(--ease-out);
   }
 
@@ -272,7 +271,7 @@ const HOURS = [9, 10, 11, 12, 13, 14, 15, 16, 17];
 
   .day:has(:checked) .design {
     grid-row: 12 / span 6;
-    color: var(--on-you, var(--accent-fg));
+    color: var(--on-you);
   }
 
   .day:not(:has(input:not(:checked))) .design {

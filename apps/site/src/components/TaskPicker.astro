@@ -14,7 +14,7 @@ const t = dictionary(Astro.props.locale).examples;
 <div class="picker split">
   <fieldset>
     <legend class="type-heading">{t.pick}</legend>
-    <div class="choices">
+    <div class="choices choices--stack">
       {TASK_EXAMPLES.map(({ id }, index) => <label class="choice">
         <input type="radio" name="example" value={id} checked={index === 0} />
         <span>{t.tasks[id].name}</span>
@@ -25,7 +25,7 @@ const t = dictionary(Astro.props.locale).examples;
     {TASK_EXAMPLES.map(({ id, workItem, actors }) => <div class="course" data-example={id}>
       <h2>{t.tasks[id].result}</h2>
       <ol class="panel">
-        {t.tasks[id].steps.map((step, index) => <li data-actor={actors[index]}>
+        {t.tasks[id].steps.map((step, index) => <li class:list={{ yours: actors[index] === 'you' }}>
           <strong>{t.actors[actors[index] ?? 'agent']}</strong>
           <span>{step}</span>
         </li>)}
@@ -63,20 +63,12 @@ const t = dictionary(Astro.props.locale).examples;
     padding: 0;
   }
 
-  .choices {
-    display: grid;
-  }
-
-  .choice {
-    display: grid;
-  }
-
   .course {
     display: none;
   }
 
   h2 {
-    margin-bottom: var(--space-4);
+    margin-bottom: var(--space-5);
     font-size: var(--text-2xl);
   }
 
@@ -130,11 +122,6 @@ const t = dictionary(Astro.props.locale).examples;
 
   strong {
     font-weight: var(--weight-semibold);
-  }
-
-  [data-actor='you'] {
-    background: var(--you);
-    color: var(--on-you);
   }
 
   @keyframes turn {
