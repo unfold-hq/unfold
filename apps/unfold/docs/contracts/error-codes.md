@@ -236,15 +236,12 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `ploeg_answer` | 400 | Ploeg refused the answer. | Write an answer of 1 to 4096 characters. |
 | `ploeg_question` | 400 | The question id is not one Ploeg uses. | Answer the question from the Work Item page. |
 | `ploeg_question_not_found` | 404 | The Work Item has no open question with this id. | Reload the Work Item; the question may already be answered. |
-| `ploeg_forge_login` | 403 | Your forge login is not linked, so Unfold cannot tell which Run Cards are yours. | Link your forge account under Settings › Connections. |
 | `team_forbidden` | 403 | You chose a Team you have no access to. | Choose one of your Teams. |
-| `team_not_found` | 404 | There is no such Team among your Teams. | Choose a Team from the list. |
 | `context_empty` | 400 | The context file is empty. | Choose a file with content. |
 | `context_name` | 400 | The context file name is not allowed. | Name the file with 1 to 200 characters, without folders or control characters. |
 | `context_note` | 400 | The note on the context file is longer than 500 characters. | Shorten the note. |
 | `context_too_large` | 413 | The context file is larger than 20 MiB. | Upload a smaller file. |
 | `transcript_cursor` | 400 | The transcript cursor is not one Unfold gave out. | Reload the transcript from the start. |
-| `comment_invalid` | 400 | The comment request names no Work Item or comment key. | Send it again from the Work Item page. |
 | `judgement_not_found` | 404 | The Run has no judgement with this id. | Reload the Run health panel. |
 | `course_alert_not_found` | 404 | Nothing calls a person on this Run any more: the agent found its way back, the Run ended or somebody answered already. | Reload the Work Item. |
 | `course_verdict` | 400 | The verdict on the alert is not right or fine. | Say right or fine. |
@@ -254,7 +251,7 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `run_logs_cursor` | 400 | The log cursor is not one Unfold gave out. | Reload the logs from the start. |
 | `run_logs_too_large` | 502 | The log store sent more than 8 MiB for this Run. | Narrow the time range, or read the logs in your log store. |
 | `run_logs_unavailable` | 502, 503 | The log store could not be reached. | Try again in a minute. If it keeps failing, an administrator must check the log store connection. |
-| `cards_facts_unavailable` | 503 | Ploeg does not supply the delivery facts Run Cards need. | Ask an administrator to update Ploeg or connect its delivery facts. |
+| `cards_facts_unavailable` | 503 | Ploeg does not supply its delivery facts. | Ask an administrator to update Ploeg or connect its delivery facts. |
 | `invalid_admission` | 400 | Ploeg refused the new Work Item. | Give it a title of at most 200 characters and a brief. |
 | `budget_above_limit` | 400, 409 | The budget is above what Unfold may give a Work Item. | Choose a smaller Size or budget. |
 | `unknown_target` | 404, 409 | Ploeg has no registered repository with that key. | Choose a repository from Connections. |
@@ -611,54 +608,6 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `remote_approval_off` | 409 | The session did not turn on remote approval. | Start it with UNFOLD_REMOTE_APPROVAL=1. |
 | `remote_approval_editor` | 403 | Only the plugin reports a permission prompt. | Report prompts with the plugin's editor credential. |
 | `remote_approval_same_credential` | 403 | The credential that reported the prompt cannot also answer it. | Answer in the browser, or give unfold-mcp its own credential. |
-
-## Run Cards
-
-| Code | HTTP | What happened | What to do next |
-| --- | --- | --- | --- |
-| `card_id` | 400 | The Work Item id is not valid. | Use the id as Unfold shows it, such as 42. |
-| `card_not_found` | 404 | The card is not in your Teams. | Choose a card from your collection. |
-| `card_copy` | 403 | Only someone who holds a copy of the card can decorate it. | Decorate a card you hold. |
-| `card_logins` | 400 | The login list is not valid. | List up to 10 logins, each one word of letters, digits and . _ @ + : -. |
-| `card_world` | 400 | The card world holds a value Unfold does not accept. | Correct the value the message names and send it again. |
-| `quarter` | 400 | The quarter is not valid or has not started. | Choose a quarter such as 2026-Q4 that has started. |
-| `pack_not_found` | 404 | There is no such pack for you. | Choose a pack from your collection. |
-| `pack_filling` | 409 | The pack is still filling. | Open it when its period ends. |
-| `pack_opened` | 409 | You opened this pack already. | Look at its cards in your collection. |
-| `pack_order` | 409 | Packs open in order. | Open your older packs first. |
-| `crack_limit` | 409 | A bug cracks at most three cards. | Treat a bug that reaches more cards as a systemic bug. |
-| `crack_crack_limit` | 409 | A bug cracks at most three cards. | Treat a bug that reaches more cards as a systemic bug. |
-| `already_attributed` | 409 | This card is already attributed to this bug. | Nothing more to do here. |
-| `crack_already_attributed` | 409 | This card is already attributed to this bug. | Nothing more to do here. |
-| `not_merged` | 409 | The card has no merged play to attribute the bug to. | Choose a card whose play merged. |
-| `crack_not_merged` | 409 | The card has no merged play to attribute the bug to. | Choose a card whose play merged. |
-| `merged_after_bug` | 409 | The play merged after the bug was raised, so it cannot have caused it. | Choose a play that merged earlier. |
-| `crack_merged_after_bug` | 409 | The play merged after the bug was raised, so it cannot have caused it. | Choose a play that merged earlier. |
-| `dispute_closed` | 409 | The five working days to dispute this crack have passed. | Nothing more can be done about it. |
-| `crack_dispute_closed` | 409 | The five working days to dispute this crack have passed. | Nothing more can be done about it. |
-| `concealment_unproven` | 409 | Concealed needs the card's Steward to have merged the bug's fix. | Choose another severity. |
-| `crack_concealment_unproven` | 409 | Concealed needs the card's Steward to have merged the bug's fix. | Choose another severity. |
-| `forbidden_actor` | 403 | This step on the crack is not yours to take. | Ask the person the message names to take it. |
-| `crack_forbidden_actor` | 403 | This step on the crack is not yours to take. | Ask the person the message names to take it. |
-| `crack_invalid_request` | 400 | The attribution request is not valid. | Correct the value the message names and send it again. |
-| `crack_invalid_state` | 409 | The attribution changed state. | Reload the page to see where it stands now, then decide again. |
-
-## Card themes and art
-
-| Code | HTTP | What happened | What to do next |
-| --- | --- | --- | --- |
-| `theme_invalid` | 400 | The theme does not follow the theme format. | Correct the value the message names and send it again. |
-| `theme_managed` | 409 | The theme comes from the mounted themes folder. | Change its file in that folder instead. |
-| `theme_changed` | 409 | Someone saved the theme after you opened it, or deleted it. | Reload the theme and make your change again. |
-| `asset_rejected` | 400 | The file is not one a theme can use. | Use a file of the kind and size the message names. |
-| `asset_too_large` | 413 | The file is larger than a theme asset may be. | Use a smaller file. |
-| `asset_purpose` | 409 | The same file was already uploaded for another purpose. | Upload a separate file for this purpose. |
-| `asset_quota` | 507 | Theme assets would take more room than their quota. | Delete unused assets, or ask an administrator to raise cardThemes.assetQuotaMb. |
-| `svg_rejected` | 400 | The SVG holds something a set symbol may not. | Remove what the message names and upload it again. |
-| `shader_rejected` | 400 | The shader does not compile or breaks a shader rule. | Fix what the message names and upload it again. |
-| `art_unconfigured` | 409, 503 | Art generation is not set up on this workbench. | Ask an administrator of this workbench to fix its configuration. |
-| `art_master_key` | 503 | The art generation key is the gateway's master key, which Unfold refuses to use. | An administrator must give Unfold its own low-budget key. |
-| `art_gateway` | 502 | The art model did not answer, or answered in a form Unfold cannot read. | Try again in a minute. If it keeps failing, report a problem from the page and say when it happened. |
 
 ## Reports
 

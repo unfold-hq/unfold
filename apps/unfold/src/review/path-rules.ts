@@ -1,5 +1,4 @@
-import { compileFileRules } from '../cards/file-rules.ts';
-import { compileShapeRules } from '../cards/playkpi-shape.ts';
+import { defaultDocPaths, defaultTestPaths, matcherOf } from '../cards/file-rules.ts';
 import type { CardRepositorySettings } from '../cards/settings.ts';
 import type { PathRules } from './look-first.ts';
 
@@ -7,9 +6,11 @@ const noSettings: CardRepositorySettings = {};
 const compiled = new WeakMap<CardRepositorySettings, PathRules>();
 
 function compile(repository: CardRepositorySettings): PathRules {
-  const shape = compileShapeRules(repository.shape);
-  const marked = compileFileRules({ sensitivePaths: repository.rarity?.sensitivePaths ?? [], attentionPaths: repository.rarity?.attentionPaths ?? [] });
-  return Object.freeze({ test: shape.test, doc: shape.doc, marked: marked.sensitive });
+  return Object.freeze({
+    test: matcherOf('testPaths', repository.shape?.testPaths ?? defaultTestPaths),
+    doc: matcherOf('docPaths', repository.shape?.docPaths ?? defaultDocPaths),
+    marked: matcherOf('sensitive paths', [...new Set([...repository.rarity?.sensitivePaths ?? [], ...repository.rarity?.attentionPaths ?? []])]),
+  });
 }
 
 /** The path rules of one repository, compiled once per settings object: its own where `cards.rules.repositories` sets them, the defaults otherwise. */

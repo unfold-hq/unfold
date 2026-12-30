@@ -376,7 +376,6 @@ SURFACES = {
     f'{CONTRACTS}/openapi.yaml': (document, compare_api),
     f'{CONTRACTS}/events.asyncapi.yaml': (document, compare_events),
     f'{CONTRACTS}/agent-candidate.v2.schema.json': (document, compare_sent),
-    f'{CONTRACTS}/card-theme.v1.schema.json': (document, compare_accepted),
     f'{CONTRACTS}/config.v1.schema.json': (document, compare_accepted),
     f'{CONTRACTS}/config.v1.environment.json': (environment, compare_names),
     f'{CONTRACTS}/installation.v1.schema.json': (document, compare_accepted),

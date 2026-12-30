@@ -74,7 +74,7 @@ test('the Work Item page opens with a conflict and never shows an unknown merge 
     draft: 'Merge Still a draft Nobody can merge it yet. Mark it as ready on the forge once you agree with it.',
     absent: 'Merge Not known Whether it conflicts with other work was not reported.',
   });
-  assert.equal(mergeCheck(detailHtml(states.conflicted, { card: { workItemId: '50' } })), said.conflicted, 'a Run card changes nothing about it');
+  assert.equal(mergeCheck(detailHtml(states.conflicted, { card: { workItemId: '50' } })), said.conflicted, 'delivery facts change nothing about it');
 });
 
 function notificationEnv() {

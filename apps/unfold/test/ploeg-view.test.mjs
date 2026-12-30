@@ -915,11 +915,11 @@ test('the Grafana dashboard uids are constants, so no setting beyond grafanaUrl 
   assert.equal(runExplorer('ploeg-x', 'javascript:alert(1)'), null, 'only an http(s) Grafana URL is accepted');
 });
 
-test('every Run card offers a link to itself, and Grafana links follow the configured URL and the Run key', () => {
+test('every Run offers a link to itself, and Grafana links follow the configured URL and the Run key', () => {
   const withKeys = detail();
   withKeys.runs[0].keyAlias = 'ploeg-abc123def456';
   const html = detailMarkup(withKeys, model({ detailId: '50', grafanaUrl: 'https://grafana.example.test/' }));
-  assert.equal((html.match(/data-action="work-copy-run"/g) || []).length, withKeys.runs.length, 'one copy-link button per Run card');
+  assert.equal((html.match(/data-action="work-copy-run"/g) || []).length, withKeys.runs.length, 'one copy-link button per Run');
   assert.match(html, /data-action="work-copy-run" data-id="14" data-work-item="50"/);
   assert.match(html, /href="https:\/\/grafana\.example\.test\/d\/dark-factory-run-explorer\?var-run=ploeg-abc123def456"/);
   assert.equal((html.match(/dark-factory-run-explorer/g) || []).length, 1, 'only the Run with a key alias links the run explorer');

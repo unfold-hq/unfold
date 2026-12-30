@@ -698,18 +698,6 @@
     },
     {
       "contract": "operator-api",
-      "method": "PUT",
-      "path": "/api/v1/operator/work-items/{id}/pull-request-comments/{key}",
-      "request": {"definition": "pullRequestCommentRequest", "example": {"markdown": "Run card"}},
-      "response": "pullRequestCommentResponse",
-      "reads": [
-        {"pointer": "/schemaVersion", "types": ["string"], "required": true},
-        {"pointer": "/comment", "types": ["object"], "required": true},
-        {"pointer": "/comment/created", "types": ["boolean"], "required": true}
-      ]
-    },
-    {
-      "contract": "operator-api",
       "method": "POST",
       "path": "/api/v1/operator/work-items/{id}/asks",
       "request": {"definition": "askAdmitRequest", "example": {"askId": "ask-command-1", "question": "Why did the review fail?"}},

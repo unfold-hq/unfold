@@ -36,7 +36,7 @@ export function workItemMoving(state: string | undefined): boolean {
 /** What Ploeg reported for one Work Item. `problem` explains a detail that could not be read; an older server without the card route leaves `card` absent. */
 export type PloegFacts = { detail?: PloegDetail; card?: RunCard; problem?: string };
 
-/** Reads a Work Item's detail and Run card side by side. It never throws: a failed detail becomes `problem`, a missing one (404) or a missing card leaves the field absent. */
+/** Reads a Work Item's detail and delivery facts side by side. It never throws: a failed detail becomes `problem`, a missing one (404) or missing facts leave the field absent. */
 export async function ploegFacts(client: Pick<UnfoldClient, 'workItem' | 'workItemCard'>, id: string, fresh: boolean): Promise<PloegFacts> {
   const [detail, card] = await Promise.allSettled([client.workItem(id, fresh), client.workItemCard(id)]);
   const facts: PloegFacts = {};

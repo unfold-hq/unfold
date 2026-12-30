@@ -5,7 +5,7 @@ export const stageIds = Object.freeze(['define', 'execute', 'review', 'deliver']
 export const stageLabels = Object.freeze({ define: 'Define', execute: 'Execute', review: 'Review', deliver: 'Deliver' });
 
 /**
- * Where a Work Item stands across the four stages, from its Ploeg state and its Run card. `current` is the stage the
+ * Where a Work Item stands across the four stages, from its Ploeg state and its delivery facts. `current` is the stage the
  * work is in, or null when it is finished. `stopped` names why the current stage halted (`needs_human`, `stale` or
  * `withdrawn`), or is null. Each stage is `{ id, label, status }` with `status` one of `done`, `current`, `stopped`,
  * `ahead` and `skipped` (Deliver, for work that ended without a merged pull request).

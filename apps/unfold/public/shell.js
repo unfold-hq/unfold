@@ -39,16 +39,15 @@ const groups = [
   ] },
   { id: 'settings', items: [{ id: 'settings', href: '#settings/preferences', glyph: 'settings', label: 'Settings' }] },
 ];
-const cardPages = [['binder', '#binder', 'cards', 'Binder'], ['packs', '#packs', 'pack', 'Packs'], ['season', '#season', 'calendar', 'Season']];
 const rare = groups.find(({ id }) => id === 'more').items;
 const quick = ['now', 'projects', 'tasks', 'take-on'];
 const settingsSections = [
-  { label: 'You', pages: [['preferences', '#settings/preferences', 'Preferences'], ['notifications', '#settings/notifications', 'Notifications'], ['linked-sessions', '#settings/agent-sessions', 'Agent sessions'], ['usage', '#settings/usage', 'Your usage'], ['labs', '#settings/labs', 'Labs']], within: ['card-identity', 'designer'] },
+  { label: 'You', pages: [['preferences', '#settings/preferences', 'Preferences'], ['notifications', '#settings/notifications', 'Notifications'], ['linked-sessions', '#settings/agent-sessions', 'Agent sessions'], ['usage', '#settings/usage', 'Your usage'], ['labs', '#settings/labs', 'Labs']], within: [] },
   { label: 'Connections', pages: [['connections', '#settings/connections', 'Connections']], within: ['connect-clickup', 'connect-forge', 'task-setup', 'account', 'editors', 'editor-sign-in', 'claude-code'] },
   { label: 'Workbench', pages: [['system', '#settings/environment', 'Environment'], ['admin', '#settings/admin', 'Administration', 'admin'], ['billing', '#settings/billing', 'Billing', 'admin'], ['webhooks', '#settings/webhooks', 'Webhooks', 'admin'], ['people', '#settings/people', 'People', 'admin'], ['scim', '#settings/scim', 'SCIM provisioning', 'admin']], within: [] },
 ];
-const areas = { 'new-project': 'projects', 'agent-team': 'agents', 'agent-results': 'agents', admin: 'settings', actions: 'activity', session: 'sessions', account: 'settings', system: 'settings', connections: 'settings', 'task-setup': 'settings', 'connect-clickup': 'settings', 'connect-forge': 'settings', webhooks: 'settings', people: 'settings', scim: 'settings', billing: 'settings', preferences: 'settings', notifications: 'settings', labs: 'settings', design: 'settings', 'card-identity': 'settings', designer: 'settings', editors: 'settings', 'editor-sign-in': 'settings', 'claude-code': 'settings', usage: 'settings' };
-const groupOf = { binder: 'Your cards', card: 'Your cards', packs: 'Your cards', season: 'Your cards', settings: 'Settings' };
+const areas = { 'new-project': 'projects', 'agent-team': 'agents', 'agent-results': 'agents', admin: 'settings', actions: 'activity', session: 'sessions', account: 'settings', system: 'settings', connections: 'settings', 'task-setup': 'settings', 'connect-clickup': 'settings', 'connect-forge': 'settings', webhooks: 'settings', people: 'settings', scim: 'settings', billing: 'settings', preferences: 'settings', notifications: 'settings', labs: 'settings', design: 'settings', editors: 'settings', 'editor-sign-in': 'settings', 'claude-code': 'settings', usage: 'settings' };
+const groupOf = { settings: 'Settings' };
 const themes = [['system', 'monitor', 'System'], ['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']];
 const ploegStates = {
   demo: ['neutral', 'Ploeg: demo data', 'Illustrative Ploeg records. No Run executes and no model is called.'],
@@ -228,7 +227,6 @@ function accountGroups() {
   return [
     { items: identity() },
     { items: themeSwitch() },
-    { label: 'Your cards', items: cardPages.map(([, href, glyph, label]) => choice({ href, icon: glyph, label })) },
     { items: [
       choice({ href: '#settings/preferences', icon: 'settings', label: 'Preferences' }),
       choice({ href: '#settings/connections', icon: 'link', label: 'Connections' }),

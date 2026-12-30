@@ -204,7 +204,7 @@ Each failed or refused Ask stores a `failureCode`, says why in plain words on th
 | `empty` | The model returned an empty answer | yes | warning |
 | `interrupted` | Unfold restarted while answering; set the next time the Asks are listed, two minutes after the question | yes | warning |
 
-Unfold reads the gateway's error from LiteLLM's error body first, its `type` and its wording, and from the HTTP status only when the body says nothing. A spent LiteLLM budget is therefore `budget_exceeded` or `spend_limit_reached` whichever status LiteLLM gives it: 429 up to LiteLLM 1.103, 422 from 1.104, and 400 or 402 elsewhere. The message names whose budget it was; only the Ask's own key is `budget_exceeded`. The art generator under [Card themes](#card-themes-and-generated-art) uses the same reading for its error message.
+Unfold reads the gateway's error from LiteLLM's error body first, its `type` and its wording, and from the HTTP status only when the body says nothing. A spent LiteLLM budget is therefore `budget_exceeded` or `spend_limit_reached` whichever status LiteLLM gives it: 429 up to LiteLLM 1.103, 422 from 1.104, and 400 or 402 elsewhere. The message names whose budget it was; only the Ask's own key is `budget_exceeded`.
 
 The call asks for `reasoning_effort: low`, since an answer is at most 120 words; a gateway that refuses that parameter is asked once more without it. An answer the model stopped at its length limit is kept and marked `cutOff`. Costs show as Ploeg reports them: an amount with "not final yet" while Ploeg can still correct it (a day after the Ask), "Cost not known yet" before the gateway has recorded anything, and "Nothing charged" for an Ask refused before any model call.
 
@@ -325,21 +325,6 @@ With `dictation` set, **Send back** and **Correct it** have a microphone ([ADR 0
 * `language`, such as `nl`, helps a model that mistakes short Dutch sentences for another language. Leave it out when people speak more than one.
 * A browser records only on an HTTPS address, or on `localhost`. A proxy in front of Unfold has to accept a body of 2 MB, about five minutes of speech.
 * Unfold keeps neither the recording nor the text. When it fails, the person reads why and types; the log has `dictation.failed` with the model and the reason, never the words.
-
-## Card themes and generated art
-
-Run card themes are proposed ([ADR 0031](../adrs/0031-card-themes-a-card-designer-and-generated-art.md), [contract](../contracts/card-themes.md)). Administrators make them in **Settings › Card designer** and Unfold keeps them in its store. A Work Target picks one in Ploeg's configuration with `cardStyle: { skin, theme }`; Unfold never edits that file. Two optional settings:
-
-```json
-"cardThemes": {
-  "directory": "/etc/unfold/card-themes",
-  "assetQuotaMb": 256,
-  "ai": { "baseUrl": "https://litellm.example/v1", "model": "claude-sonnet", "keyEnv": "UNFOLD_CARD_ART_KEY", "requestsPerHour": 30 }
-}
-```
-
-* `directory` mounts read-only themes: `<id>.json` files and an `assets/` folder with the files they name. Mount it from a ConfigMap or a Git checkout; Unfold reads it at start-up and lists refused files in the designer.
-* `ai` lets administrators generate shader art. Create a LiteLLM virtual key for Unfold alone, with a small budget and only the model you name, and put it in the environment variable `keyEnv` names (it must start with `UNFOLD_`, so it can never be passed to an agent workspace). Never use the master key: Unfold refuses to start with it. `maxTokens` (4096) and `timeoutMs` (90 seconds) are optional. The demo ignores `ai`.
 
 ## Seeing what the gateway dropped
 
@@ -485,7 +470,7 @@ While it is on:
 * `GET /api/bootstrap`, `GET /api/task-sources`, the task list and task reads, `GET /api/tasks/lookup`, the hand-off routes, `POST /api/task-imports`, `POST /api/sessions` and the folders of `GET /api/agent-host` see only what the person reaches. Unfold decides this before it reads a tracker with a source's token.
 * Anything else answers exactly like an id that does not exist: `404 source_not_found` for a task source, `400 unknown_profile` for a repository in `POST /api/sessions`, `404 ploeg_not_found` for a Work Item. Probing ids shows nothing about another Tenant.
 * Importing, handing off and taking back need a Developer or Admin membership of the source's Tenant. A Viewer or a Client user reads the tasks and gets `403 forbidden` for those.
-* The Ploeg reads Unfold already limits by Team are limited again by the owner of each Work Item's target repository: Work Item lists and reads, Now, Proposed, Runs, a Work Item's value stream, audit events, Run Cards and the card lists of the collection and Team pages, crack attributions and their candidates, the unsettled accounts on Insights, and the figures read from Ploeg's delivery facts, `GET /api/ploeg/economics` and `GET /api/ploeg/deliveries` with its CSV. A Work Item the person does not reach never counts in those totals, rates or the sample threshold, a card of one answers like an unknown card, and an attribution or candidate whose other side they do not reach is left out. Ploeg does not record a Tenant yet, so Unfold takes the owner of the registered repository the target names, through a task source's Ploeg target or the repository's `owner/name`. A Work Item with no target, or one no registered repository matches, belongs to the `default` Tenant with no Client; one whose target matches repositories of different owners reaches nobody. Each Run, audit event, unsettled account or attribution side whose Work Item Unfold has not read yet costs one Ploeg read.
+* The Ploeg reads Unfold already limits by Team are limited again by the owner of each Work Item's target repository: Work Item lists and reads, Now, Proposed, Runs, a Work Item's value stream, audit events, a Work Item's delivery facts, the unsettled accounts on Insights, and the figures read from Ploeg's delivery facts, `GET /api/ploeg/economics` and `GET /api/ploeg/deliveries` with its CSV. A Work Item the person does not reach never counts in those totals, rates or the sample threshold, and its delivery facts answer like those of an unknown one. Ploeg does not record a Tenant yet, so Unfold takes the owner of the registered repository the target names, through a task source's Ploeg target or the repository's `owner/name`. A Work Item with no target, or one no registered repository matches, belongs to the `default` Tenant with no Client; one whose target matches repositories of different owners reaches nobody. Each Run, audit event or unsettled account whose Work Item Unfold has not read yet costs one Ploeg read.
 * A delegated `unfold-mcp` credential holds only the memberships the account held both when it was minted and when it is used, and over HTTP only those the caller's access token's groups also grant. Each Tenant role is capped at the role the credential acts with: viewer as Viewer, operator as Developer, admin as Admin. A token whose role is lowered to viewer can read in its Tenant but cannot hand off, and a token without `unfold/` groups reaches nothing.
 * A person in several Tenants sees all of them together until the Tenant switcher exists (VIK-1877). The per-Team counts and spend of `GET /api/ploeg/summary`, which Ploeg adds up itself, Ploeg connections and the folders the agent host offers over its own protocol are still limited by Team only.
 
@@ -651,7 +636,7 @@ Moving to Ploeg chart 0.3.0, whose empty `operator.attribution` resolves to `pro
 | Ploeg chart | `audiences: [ploeg-for-unfold]` on Unfold's entry in `ploeg.operator.consumers` |
 | Ploeg chart | `ploeg.operator.attribution: proven`, or empty from 0.3.0 |
 
-Ploeg's chart refuses to render `proven` with consumers and no `operator.personTokens`. Changes Unfold makes without a person (the `unfold-cards` pull request comments, the delivery verifier's calls, an administrator acting for someone else's session) carry no person token, so Ploeg refuses them under `proven`; Ploeg has not yet decided how such a caller is attributed.
+Ploeg's chart refuses to render `proven` with consumers and no `operator.personTokens`. Changes Unfold makes without a person (the delivery verifier's calls, an administrator acting for someone else's session) carry no person token, so Ploeg refuses them under `proven`; Ploeg has not yet decided how such a caller is attributed.
 
 ## Linking GitLab
 

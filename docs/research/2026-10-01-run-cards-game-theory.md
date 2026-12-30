@@ -1,6 +1,6 @@
 # Run cards: game theory and mechanism design
 
-Status: research record, 2026-10-01. It informs the proposed [Run cards](../concepts/run-cards.md) and is not current guidance. Everything here is a proposal; what Ploeg actually stores is in [Ploeg ADR-0045](../../apps/ploeg/docs/adrs/0045-keep-run-usage-and-merge-facts.md) to [ADR-0047](../../apps/ploeg/docs/adrs/0047-ploeg-learns-where-a-merged-change-is-deployed-from-a-generic-deploy-endpoint.md).
+Status: research record, 2026-10-01. It informs the proposed [Run cards](https://github.com/unfold-hq/unfold/blob/827a26653/docs/concepts/run-cards.md) and is not current guidance. Everything here is a proposal; what Ploeg actually stores is in [Ploeg ADR-0045](../../apps/ploeg/docs/adrs/0045-keep-run-usage-and-merge-facts.md) to [ADR-0047](../../apps/ploeg/docs/adrs/0047-ploeg-learns-where-a-merged-change-is-deployed-from-a-generic-deploy-endpoint.md).
 
 **Question.** Which rules make each player's self-interested best move also the behaviour Unfold wants? The players are developers (stewards and approvers), reviewers, the AI agents, team leads and agency Clients.
 
@@ -148,7 +148,7 @@ Suggested order: deploy events and diff stats, then attribution, then reliabilit
 
 ## Where the design departed from this record
 
-The owner's later decisions, recorded on the [Run cards](../concepts/run-cards.md) page, changed several points:
+The owner's later decisions, recorded on the [Run cards](https://github.com/unfold-hq/unfold/blob/827a26653/docs/concepts/run-cards.md) page, changed several points:
 
 * The unit is the ticket (Work Item), not each merged pull request; pull requests are plays.
 * The grade is 1 to 10 in half steps, capped at 9 while Provisional, instead of 0 to 100 with letters.

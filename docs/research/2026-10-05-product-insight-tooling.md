@@ -98,7 +98,7 @@ Filing needs two calls per tracker, both documented: Forgejo `POST /repos/{owner
 
 ## 4. What the law says, condensed ([evidence](evidence/2026-10-05-product-insight/eu-privacy-law.md))
 
-Not legal advice; a summary of what regulators and courts have said, to be read with the [works council and DPIA pack](../reference/run-cards-works-council-pack.md) that already exists for Run Cards.
+Not legal advice; a summary of what regulators and courts have said, to be read with the [works council and DPIA pack](../reference/works-council-pack.md) that already exists for Run Cards.
 
 1. **The Dutch analytics exemption is in the statute.** Telecommunicatiewet art. 11.7a lid 3(b), in force since 15-08-2026, exempts access "mits dit geen of geringe gevolgen heeft voor de persoonlijke levenssfeer" to learn about the quality or effectiveness of the service. The AP names Matomo, Plausible, OpenPanel and Superset as acceptable when configured well. A GDPR basis and a privacy notice are still needed.
 2. **Cookieless is not an exemption.** EDPB Guidelines 2/2023 §33 put JavaScript that sends information back "clearly" in scope, with or without cookies. Only the exemption, or consent, covers it.

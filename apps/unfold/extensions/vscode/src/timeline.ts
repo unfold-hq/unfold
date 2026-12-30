@@ -30,7 +30,7 @@ export type LoggedCommit = { sha: string; time: number };
 /** One Timeline entry before it becomes a `TimelineItem`. */
 export type TimelineEntry = { id: string; label: string; description: string; tooltip: string; timestamp: number; workItem: { id: string; title: string }; pullRequestUrl: string };
 
-/** How far one repository's read reaches: Teams, pages of closed Work Items per Team, Run cards, and cards read at once. */
+/** How far one repository's read reaches: Teams, pages of closed Work Items per Team, and delivery facts read in all and at once. */
 export const timelineLimits = { teams: 6, pagesPerTeam: 4, cards: 60, parallel: 4, cacheMs: 10 * 60_000 };
 
 const shaPattern = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
@@ -69,7 +69,7 @@ async function inBatches<T, R>(values: readonly T[], size: number, read: (value:
 
 /**
  * The merged pull requests of the person's done Work Items that target one of `paths`, by the SHAs they landed as.
- * It reads the newest closed Work Items of the person's Teams, then the Run card of each that targets this repository.
+ * It reads the newest closed Work Items of the person's Teams, then the delivery facts of each that targets this repository.
  * A Work Item the person may not read is never returned by the workbench, and a card it refuses is left out.
  */
 export async function readMergedIndex(reader: TimelineReader, paths: readonly string[], limits = timelineLimits): Promise<MergedIndex> {

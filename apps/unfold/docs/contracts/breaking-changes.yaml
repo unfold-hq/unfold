@@ -187,3 +187,171 @@ breaks:
     pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1give-back
     adr: apps/unfold/docs/adrs/0111-a-persons-own-computer-runs-the-clusters-agent-in-closed-containers.md
     without_warning: No stable release exists yet, and no installation had switched this form on; its agent had no sandbox.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1card/get/responses/200/content/application~1json/schema/properties/card
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and what left only fed the card. The figures of the Work Item page and the VS Code extension stay.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1crack-candidates
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1cracks
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1evolved
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1ploeg~1work-items~1{workItemId}~1cracks~1{crackId}~1{step}
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1me~1card-identity
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1binder
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1binder~1seen
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1cards~1{cardId}~1seen
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1cards~1{cardId}~1world
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1packs
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1packs~1odds
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1packs~1{packId}
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1packs~1{packId}~1open
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1season
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1card-themes
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1card-themes~1{themeId}
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1card-themes~1{themeId}~1versions
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1card-themes~1{themeId}~1versions~1{version}
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1card-assets
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1card-assets~1{assetId}
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/openapi.yaml
+    pointer: /paths/~1api~1card-art~1generate
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and only the card screens called it.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/ploeg/properties/forgeLogins
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/cards/properties/backfillPeriods
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/cards/properties/teams
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/cards/properties/publishPullRequestComment
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/cards/properties/rules/properties/repositories/additionalProperties/properties/style
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /$defs/pathList
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet. The definition stays; of the lists that use it, only the one that left size out of a rating is refused.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/cards/properties/rules/properties/teams/additionalProperties/properties/referees
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/cards/properties/rules/properties/teams/additionalProperties/properties/hotfixLabels
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/cards/properties/rules/properties/teams/additionalProperties/properties/pullRequestComment
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/docs/contracts/config.v1.schema.json
+    pointer: /properties/cardThemes
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/ploeg/properties/forgeLogins
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/cards/properties/backfillPeriods
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/cards/properties/teams
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/cards/properties/publishPullRequestComment
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/cards/properties/rules/properties/repositories/additionalProperties/properties/style
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/cards/properties/rules/properties/repositories/additionalProperties/properties/rarity/properties/sizeExclude
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/cards/properties/rules/properties/teams/additionalProperties/properties/referees
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/cards/properties/rules/properties/teams/additionalProperties/properties/hotfixLabels
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/cards/properties/rules/properties/teams/additionalProperties/properties/pullRequestComment
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/config/properties/cardThemes
+    adr: apps/unfold/docs/adrs/0115-the-collectible-cards-leave-unfold-and-the-delivery-facts-stay.md
+    without_warning: No stable release exists yet, and it set up a part that is gone. Unfold refuses it at start-up and says so.

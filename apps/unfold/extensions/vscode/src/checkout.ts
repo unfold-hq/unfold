@@ -5,7 +5,7 @@ import type { CheckoutTarget, Core } from './core.js';
 import type { RunCard, PloegDetail } from './ploeg-types.js';
 import { cloneUrl, expectedRepository, followUpstream, hostAliases, matchingRepositories, parseWorktrees, type FollowResult, type GitApi, type GitRepository } from './git-remotes.js';
 
-/** What the Work Item's branch checkout reads from the workbench: its detail and, when Ploeg sent one, its Run card. */
+/** What the Work Item's branch checkout reads from the workbench: its detail and, when Ploeg sent them, its delivery facts. */
 export type CheckoutSource = { detail: PloegDetail; card?: RunCard };
 
 const pullRequestPath = /\/(?:pulls?|merge_requests)\/\d+\/?$/;

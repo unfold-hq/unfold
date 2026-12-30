@@ -114,21 +114,14 @@ model {
         }
       }
 
-      run-card = step 'See the card of a pull request' {
+      figures = step 'See the figures of one task' {
         description '''
-          A Run Card shows cost, reviews and checks of one piece of work. The page works without a setting. Showing the card on the pull request itself is a choice in the configuration.
+          The page of a piece of work shows what it cost, how long it took, who reviewed it and since when it is live.
         '''
         metadata {
           certainty 'implemented'
-          source 'unfold:apps/unfold/src/cards/service.ts#card'
-        }
-      }
-
-      link-bug = step 'Link a bug to its cause' {
-        description 'A colleague confirms the link before the card changes.'
-        metadata {
-          certainty 'implemented'
-          source 'unfold:apps/unfold/src/cards/service.ts#propose'
+          source 'unfold:apps/unfold/src/cards/assemble.ts#assembleCard'
+          test 'unfold:apps/unfold/test/cards-assembly.test.ts'
         }
       }
     }
@@ -154,10 +147,8 @@ model {
   learn.look-back.agents -[uses]-> product.unfold
   product-owner -[does]-> learn.look-back.pilot
   learn.look-back.pilot -[uses]-> product.unfold
-  developer -[does]-> learn.look-back.run-card
-  learn.look-back.run-card -[uses]-> product.unfold
-  developer -[does]-> learn.look-back.link-bug
-  learn.look-back.link-bug -[uses]-> product.unfold
+  developer -[does]-> learn.look-back.figures
+  learn.look-back.figures -[uses]-> product.unfold
 }
 
 views {
@@ -204,11 +195,8 @@ views {
     product-owner -> product.unfold 'Judge a batch of ten tickets' {
       notes '[[learn.look-back.pilot]]'
     }
-    developer -> product.unfold 'See the card of a pull request' {
-      notes '[[learn.look-back.run-card]]'
-    }
-    developer -> product.unfold 'Link a bug to its cause' {
-      notes '[[learn.look-back.link-bug]]'
+    developer -> product.unfold 'See the figures of one task' {
+      notes '[[learn.look-back.figures]]'
     }
   }
 }

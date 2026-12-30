@@ -389,7 +389,7 @@ function phaseOf(session, steps, change) {
 /**
  * The progress of one session. `events` are its durable events (optional; without them a cut-off reader's transcript
  * verdict is not read), `now` the clock, `viewer` hides mutating actions, `ploeg` is the Work Item's Ploeg detail,
- * `card` its Run card and `recovery` the answer of `GET /api/sessions/:id/recovery` when the caller has them.
+ * `card` its delivery facts and `recovery` the answer of `GET /api/sessions/:id/recovery` when the caller has them.
  *
  * @param {any} session
  * @param {{ events?: any[], now?: number, viewer?: boolean, ploeg?: any, card?: any, recovery?: any }} [options]

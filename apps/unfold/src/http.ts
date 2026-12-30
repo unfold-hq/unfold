@@ -43,8 +43,6 @@ import { PersonTokens, rememberSignIn } from './person-tokens.ts';
 import { PloegAttribution } from './ploeg-attribution.ts';
 import { offeredKinds } from './connect-kinds.ts';
 import { teamsGiven } from './ploeg-teams.ts';
-import { CardService, importStatusLine } from './cards/service.ts';
-import { CardStore } from './cards/card-store.ts';
 import { PloegClient, PloegContractIncompatible, PloegError, contextInput, contextUploadLimit, demoNoteRefusal, type PloegContextItem, type PloegDecision, type PloegEvent, type PloegState } from './ploeg.ts';
 import type { PloegCompatibilityMonitor } from './ploeg-compatibility.ts';
 import { DeliveryService } from './delivery.ts';
@@ -57,11 +55,7 @@ import { TenantScope } from './tenant-scope.ts';
 import { CostExportReaders, kubernetesTokenReviewer, readerReaches, withReaderTeams } from './cost-export-readers.ts';
 import { membershipsFromGroups, ownership } from './tenancy.ts';
 import { BuiltFiles, StaticFiles, acceptsCoding, builtAsset } from './static.ts';
-import { Collection, CollectionError } from './collection.ts';
-import { CardThemes, ThemeError } from './card-themes.ts';
 import { publicError } from './error-catalogue.ts';
-import { AssetError, assetLimits, maxImageSide, maxUploadBytes } from './card-assets.ts';
-import { CardArtError, CardArtGenerator, maxArtAttempts } from './card-art.ts';
 import { Dictation, DictationError, dictationLimits, dictationTypes, recordingType } from './dictation.ts';
 import { StoreUpkeep } from './store-upkeep.ts';
 import { readUptake } from './uptake.ts';
@@ -192,7 +186,7 @@ const applicationReleasedAt = releasedAt(process.env.UNFOLD_RELEASED_AT);
 export const eventReplayBatch = 200;
 const eventReplayBuffered = 262144;
 /** The paths of browser modules the server serves from `public/` besides its named assets; anything else is a 404. */
-export const browserModule = /^\/(?:(?:core|views|components|styles|live|controls|screens\/[a-z0-9][a-z0-9-]*)\/[a-z0-9][a-z0-9-]*\.(?:js|css)|components\/stories\/[a-z0-9][a-z0-9-]*(?:\.stories)?\.js|cards\/(?:(?:skins\/[a-z0-9][a-z0-9-]*(?:\/world)?|effects)\/)?[a-z0-9][a-z0-9-]*\.(?:js|css|json)|vendor\/(?:three|html-to-image)\/[a-z0-9][a-z0-9-]*\.js)$/;
+export const browserModule = /^\/(?:(?:core|views|components|styles|live|controls|screens\/[a-z0-9][a-z0-9-]*)\/[a-z0-9][a-z0-9-]*\.(?:js|css)|components\/stories\/[a-z0-9][a-z0-9-]*(?:\.stories)?\.js|vendor\/html-to-image\/[a-z0-9][a-z0-9-]*\.js)$/;
 
 /** A request path with its ids replaced by `:id`, so errors on one route group together. */
 export function routeShape(path: string): string {
@@ -276,7 +270,7 @@ async function readBody(req: IncomingMessage, limit = 131072): Promise<Record<st
   } catch { return fault(400, 'invalid_json', 'The body is not a JSON object. Send an object, such as {}.'); }
 }
 
-async function upload(req: IncomingMessage, limit: number, tooLarge = 'asset_too_large'): Promise<Buffer> {
+async function upload(req: IncomingMessage, limit: number, tooLarge: string): Promise<Buffer> {
   if (req.headers['content-type'] !== 'application/octet-stream') fault(415, 'content_type', 'Upload the file as application/octet-stream.');
   const declared = Number(req.headers['content-length'] ?? 0);
   if (declared > limit) fault(413, tooLarge, `The file is larger than the ${Math.round(limit / 1024 / 1024)} MiB upload limit.`);
@@ -304,7 +298,7 @@ const forever = 'private, max-age=31536000, immutable';
 const aWhile = 'private, max-age=600';
 
 function sendAsset(req: IncomingMessage, res: ServerResponse, asset: { mediaType: string; content: Buffer }, cacheControl = forever): void {
-  const type = asset.mediaType === 'text/x-glsl' ? 'text/plain; charset=utf-8' : asset.mediaType;
+  const type = asset.mediaType;
   const headers: Record<string, string | number> = { 'Content-Type': type, 'Cache-Control': cacheControl, 'Content-Security-Policy': "default-src 'none'; sandbox", 'Content-Disposition': 'inline', 'Accept-Ranges': 'bytes', 'Cross-Origin-Resource-Policy': 'same-origin' };
   const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''));
   const total = asset.content.length;
@@ -412,8 +406,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const readers = new CostExportReaders(config.costExportReaders ?? [], kubernetesTokenReviewer(new KubernetesClient(config.kubernetes ?? {})));
   auth.useReaders(readers);
   if (config.ploeg && !ploeg.isDemo) { trackerConnections.useRoutes(() => ploeg.routes()); void trackerConnections.refreshRoutes(); }
-  const cards = config.ploeg && !config.ploeg.demo ? new CardService(ploeg, new CardStore(store.db), { settings: config.cards?.rules ?? {}, publish: config.cards?.publishPullRequestComment === true }) : undefined;
-  if (cards) ploeg.useCards(cards);
   const attribution = new PloegAttribution(Date.now, { personTokensConfigured: Boolean(config.ploeg?.personTokens) });
   const renewSignIn = oidc?.configured() ? (refreshToken: string) => oidc.refresh(refreshToken) : undefined;
   const proof = personProof(config, store, renewSignIn, attribution);
@@ -489,16 +481,12 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     tickets: user => ploeg.ticketStarts(user),
     models: user => modelsAnswering.read(user),
     brokenConnections: async user => (await connectionWatch.read(user)).broken.map(entry => repairableBy(user, entry)),
-    ...(cards ? { cards: () => importStatusLine(cards.status().import) } : {}),
     ...(ploegCompatibility ? { contract: () => ploegCompatibility.status } : {}),
     reading: admin => decider?.check(admin) ?? null,
   });
   const streams = new Set<ServerResponse>();
   const staticFiles = new StaticFiles(config.publicDir);
   const built = config.browserDir ? { page: new StaticFiles(config.browserDir), files: new BuiltFiles(config.browserDir) } : undefined;
-  const collection = new Collection(config, store, ploeg, config.mode === 'demo' && (!config.ploeg || config.ploeg.demo === true));
-  const themes = new CardThemes(store, config);
-  const cardArt = new CardArtGenerator(config);
   const dictation = config.dictation ? new Dictation(config.dictation, { secrets: knownSecrets(config) }) : undefined;
   const upkeep = new StoreUpkeep(store, errors);
   const testedPloeg = pinnedRelease();
@@ -1356,33 +1344,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const session = engine.create({ approval: data.approval as 'manual' | 'auto' | undefined, model: text(data.model, 'Model', 64, true) || undefined, title: text(data.title, 'Title', 160), objective: text(data.objective, 'Objective', 16000), repositoryId, teamId, runtime, placement: placementInput(data.placement), budgetUsd: data.budgetUsd as number, trackerUrl: trackerUrl || undefined }, user);
           return json(res, 201, sanitize(publicSession(session)));
         }
-        if (path === '/api/me/card-identity' || path.startsWith('/api/binder') || path.startsWith('/api/packs') || path === '/api/season' || path.startsWith('/api/cards/')) {
-          try {
-            if (path === '/api/me/card-identity') {
-              if (method === 'GET') return json(res, 200, collection.identity(user));
-              if (method === 'PUT') { const data = await body(req); return json(res, 200, collection.setIdentity(user, data.logins)); }
-            }
-            if (path === '/api/binder' && method === 'GET') return json(res, 200, sanitize(await collection.binder(user)));
-            if (path === '/api/binder/seen' && method === 'POST') { const data = await body(req); return json(res, 200, collection.markSeen(user, data.until, data.cards)); }
-            const seen = /^\/api\/cards\/([^/]{1,40})\/seen$/.exec(path);
-            if (seen && method === 'GET') return json(res, 200, await collection.cardSeen(user, seen[1]));
-            if (seen && method === 'POST') { const data = await body(req); return json(res, 200, await collection.markCardSeen(user, seen[1], data.until, data.snapshot)); }
-            const world = /^\/api\/cards\/([^/]{1,40})\/world$/.exec(path);
-            if (world && method === 'GET') return json(res, 200, await collection.cardWorld(user, world[1]));
-            if (world && method === 'PUT') { const data = await body(req); return json(res, 200, await collection.saveCardWorld(user, world[1], data.world)); }
-            if (world && method === 'DELETE') return json(res, 200, await collection.resetCardWorld(user, world[1]));
-            if (path === '/api/packs' && method === 'GET') return json(res, 200, sanitize(await collection.packs(user)));
-            if (path === '/api/packs/odds' && method === 'GET') return json(res, 200, collection.odds());
-            const pack = /^\/api\/packs\/([A-Za-z0-9_.:@~-]{1,120})(\/open)?$/.exec(path);
-            if (pack && !pack[2] && method === 'GET') return json(res, 200, sanitize(await collection.pack(user, pack[1])));
-            if (pack && pack[2] && method === 'POST') { await body(req); return json(res, 200, sanitize(await collection.openPack(user, pack[1]))); }
-            if (path === '/api/season' && method === 'GET') return json(res, 200, sanitize(await collection.season(user, url.searchParams.get('team') || undefined, url.searchParams.get('quarter') || undefined)));
-            fault(405, 'method', `This address does not take ${method}. The API reference at /api/openapi.yaml lists the methods it takes.`);
-          } catch (error) {
-            if (error instanceof CollectionError || error instanceof PloegError) return json(res, error.status, { error: { code: error.code, message: error.message } });
-            throw error;
-          }
-        }
         if (path === '/api/handoffs') {
           if (method !== 'GET') fault(405, 'method', 'List your hand-offs with GET.');
           const limit = Number(url.searchParams.get('limit') ?? '') || 20;
@@ -1528,8 +1489,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         }
         if (path === '/api/ploeg' || path.startsWith('/api/ploeg/')) {
           const decision = /^\/api\/ploeg\/work-items\/([^/]+)\/(approve|reject|cancel)$/.exec(path);
-          const attribution = /^\/api\/ploeg\/work-items\/([^/]+)\/(cracks|evolved)$/.exec(path);
-          const crackStep = /^\/api\/ploeg\/work-items\/([^/]+)\/cracks\/([^/]+)\/(confirm|dispute|resolve)$/.exec(path);
           const context = /^\/api\/ploeg\/work-items\/([^/]+)\/context$/.exec(path);
           const contextPicture = /^\/api\/ploeg\/work-items\/([^/]+)\/context\/([^/]+)\/picture$/.exec(path);
           const asked = /^\/api\/ploeg\/work-items\/([^/]+)\/asks$/.exec(path);
@@ -1642,10 +1601,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               throw error;
             }
           }
-          if (method !== 'GET' && !(method === 'POST' && (decision || attribution || crackStep || context || restart || answered || choiceOf || answerTakenOf))) fault(405, 'method', 'Ploeg operator views are read-only except Work Item decisions, restarts, notes, answers, context files and crack attributions.');
+          if (method !== 'GET' && !(method === 'POST' && (decision || context || restart || answered || choiceOf || answerTakenOf))) fault(405, 'method', 'Ploeg operator views are read-only except Work Item decisions, restarts, notes, answers and context files.');
           if (method === 'GET' && (restart || answered || choiceOf || answerTakenOf)) fault(405, 'method', 'Restart, leave a note, answer, take an answer or choose a version with POST.');
           try {
-            if (method === 'POST' && (decision || attribution || crackStep || context || restart || answered || choiceOf || answerTakenOf)) {
+            if (method === 'POST' && (decision || context || restart || answered || choiceOf || answerTakenOf)) {
               if (user.role === 'viewer') fault(403, 'forbidden', 'Viewers cannot change Ploeg work.');
               if (answerTakenOf) return json(res, 200, sanitize({ answerTaken: await ploeg.takeAnswer(user, answerTakenOf[1]) }));
               if (choiceOf) {
@@ -1678,9 +1637,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
                 return json(res, added.created ? 201 : 200, sanitize({ ...added, context: namedContext(added.context) }));
               }
               const data = await body(req);
-              if (decision) return json(res, 200, sanitize(await ploeg.decide(user, decision[1], decision[2] as PloegDecision, typeof data.reason === 'string' ? data.reason : '')));
-              if (attribution) return json(res, attribution[2] === 'cracks' ? 201 : 200, sanitize(await ploeg.attribute(user, attribution[1], attribution[2] === 'cracks' ? 'propose' : 'evolved', data)));
-              return json(res, 200, sanitize(await ploeg.decideCrack(user, crackStep![1], crackStep![2], crackStep![3] as 'confirm' | 'dispute' | 'resolve', data)));
+              return json(res, 200, sanitize(await ploeg.decide(user, decision![1], decision![2] as PloegDecision, typeof data.reason === 'string' ? data.reason : '')));
             }
             const fresh = url.searchParams.get('refresh') === '1';
             const optional = (name: string) => url.searchParams.get(name) || undefined;
@@ -1760,10 +1717,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             if (runTranscript) return json(res, 200, sanitize(await ploeg.runTranscript(user, runTranscript[1], runTranscript[2], optional('after'), fresh)));
             const runSteps = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/steps$/.exec(path);
             if (runSteps) return json(res, 200, sanitize(await ploeg.runSteps(user, runSteps[1], runSteps[2], optional('show'), optional('limit'), fresh)));
-            const candidates = /^\/api\/ploeg\/work-items\/([^/]+)\/crack-candidates$/.exec(path);
-            if (candidates) return json(res, 200, sanitize(await ploeg.crackCandidates(user, candidates[1], fresh)));
-            const cracks = /^\/api\/ploeg\/work-items\/([^/]+)\/cracks$/.exec(path);
-            if (cracks) return json(res, 200, sanitize(await ploeg.cracks(user, cracks[1], fresh)));
             if (context) {
               const listed = await ploeg.listContext(user, context[1], fresh);
               return json(res, 200, sanitize({ ...listed, context: listed.context.map(item => ({ ...namedContext(item), ...(reports.attachedPicture(item) ? { picture: true } : {}) })) }));
@@ -1784,57 +1737,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             }
             fault(404, 'not_found', 'Ploeg operator view not found.');
           } catch (error) { if (error instanceof PloegError) return json(res, error.status, { error: { code: error.code, message: error.message } }); throw error; }
-        }
-        if (path === '/api/card-themes' || path.startsWith('/api/card-themes/') || path === '/api/card-assets' || path.startsWith('/api/card-assets/') || path === '/api/card-art/generate') {
-          const administrator = user.role === 'admin';
-          const onlyAdministrators = (what: string) => { if (!administrator) fault(403, 'forbidden', `Only administrators can ${what}.`); };
-          if (path === '/api/card-themes') {
-            if (method !== 'GET') fault(405, 'method', `This address does not take ${method}. The API reference at /api/openapi.yaml lists the methods it takes.`);
-            return json(res, 200, sanitize({
-              themes: themes.list(), canEdit: administrator, skins: [...themes.skins.values()],
-              limits: { assets: assetLimits, maxImageSide, quotaMb: Math.round(themes.quotaBytes / 1024 / 1024) },
-              art: { configured: cardArt.configured(), model: administrator ? cardArt.model() : null, maxAttempts: maxArtAttempts, demo: config.mode === 'demo' },
-              directory: administrator && themes.directoryPath ? { problems: themes.problems } : null,
-            }));
-          }
-          const themeRoute = /^\/api\/card-themes\/([a-z0-9][a-z0-9-]{0,63})(\/versions(?:\/([1-9]\d{0,8}))?)?$/.exec(path);
-          if (themeRoute) {
-            const [, id, versions, version] = themeRoute;
-            if (versions) {
-              if (method !== 'GET') fault(405, 'method', `This address does not take ${method}. The API reference at /api/openapi.yaml lists the methods it takes.`);
-              if (version) { const found = themes.version(id, Number(version)); if (!found) fault(404, 'not_found', 'Theme version not found.'); return json(res, 200, found); }
-              return json(res, 200, { versions: themes.versions(id) });
-            }
-            if (method === 'GET') { const found = themes.get(id); if (!found) fault(404, 'not_found', 'Theme not found.'); return json(res, 200, found); }
-            if (method === 'PUT') {
-              onlyAdministrators('create or change card themes');
-              const data = await body(req);
-              const existed = Boolean(themes.get(id));
-              return json(res, existed ? 200 : 201, themes.save(id, data.theme, data.baseVersion, user));
-            }
-            if (method === 'DELETE') { onlyAdministrators('delete card themes'); themes.remove(id); return json(res, 200, { ok: true }); }
-            fault(405, 'method', `This address does not take ${method}. The API reference at /api/openapi.yaml lists the methods it takes.`);
-          }
-          if (path === '/api/card-assets') {
-            if (method !== 'POST') fault(405, 'method', `This address does not take ${method}. The API reference at /api/openapi.yaml lists the methods it takes.`);
-            onlyAdministrators('upload theme assets');
-            const purpose = url.searchParams.get('purpose') ?? '';
-            return json(res, 201, themes.putAsset(purpose, await upload(req, maxUploadBytes), user));
-          }
-          const assetRoute = /^\/api\/card-assets\/([a-f0-9]{64})$/.exec(path);
-          if (assetRoute) {
-            if (method !== 'GET') fault(405, 'method', `This address does not take ${method}. The API reference at /api/openapi.yaml lists the methods it takes.`);
-            const asset = themes.asset(assetRoute[1]);
-            if (!asset) fault(404, 'not_found', 'Asset not found.');
-            return sendAsset(req, res, asset!);
-          }
-          if (path === '/api/card-art/generate') {
-            if (method !== 'POST') fault(405, 'method', `This address does not take ${method}. The API reference at /api/openapi.yaml lists the methods it takes.`);
-            onlyAdministrators('generate card art');
-            const data = await body(req);
-            return json(res, 200, await cardArt.generate(user, data));
-          }
-          fault(404, 'not_found', 'The API has no such address. The API reference at /api/openapi.yaml lists the addresses it has.');
         }
         const match = path.match(/^\/api\/sessions\/([a-zA-Z0-9_-]+)(?:\/(.*))?$/);
         if (match) {
@@ -1934,7 +1836,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
       await staticFiles.serve(req, res, file, Boolean(assets[path]));
     } catch (error: any) {
       if (res.headersSent) { res.end(); return; }
-      const { status, code, message } = publicError(error, error instanceof TaskError || error instanceof PloegError || error instanceof CardArtError || error instanceof AssetError || error instanceof ThemeError || error instanceof DictationError);
+      const { status, code, message } = publicError(error, error instanceof TaskError || error instanceof PloegError || error instanceof DictationError);
       if (status >= 500 && !(error instanceof PloegContractIncompatible)) {
         console.error(JSON.stringify({ level: 'error', event: 'http.failed', message: String(error.message).slice(0, 200).replace(/sk-[\w-]+/g, '[redacted]') }));
         const route = `${req.method || 'GET'} ${routeShape(requestUrl(req).pathname)}`;
@@ -1973,5 +1875,5 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   server.headersTimeout = 10000;
   server.on('close', () => notifications.stop());
   server.keepAliveTimeout = keepAliveTimeoutMs;
-  return { server, cards, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams: () => { for (const stream of streams) stream.end(); streams.clear(); cockpits.close(); mcp?.close(); }, resumeRefinements: () => refinements.resume(), stopInsight: () => { refinements.close(); conversations.close(); jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); courseAlerts.stop(); corrections.stop(); coordinator.stop(); outbound.stop(); billing.stop(); }, reports };
+  return { server, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams: () => { for (const stream of streams) stream.end(); streams.clear(); cockpits.close(); mcp?.close(); }, resumeRefinements: () => refinements.resume(), stopInsight: () => { refinements.close(); conversations.close(); jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); courseAlerts.stop(); corrections.stop(); coordinator.stop(); outbound.stop(); billing.stop(); }, reports };
 }

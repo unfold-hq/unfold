@@ -23,12 +23,6 @@ import dialogs from './dialogs.js';
 import report from './report.js';
 import reports from './reports.js';
 import design from './design.js';
-import binder from './binder.js';
-import card from './card.js';
-import packs from './packs.js';
-import season from './season.js';
-import cardIdentity from './card-identity.js';
-import designer from './designer.js';
 import editorSignIn from './editor-sign-in.js';
 import editors from './editors.js';
 import claudeCode from './claude-code.js';
@@ -60,4 +54,4 @@ import retryTogether from './retry-together.js';
 import { chrome } from '../shell.js';
 
 /** Every view descriptor. The order is the dispatch order for key bindings and page loaders. */
-export const views = [login, walk, help, guides, practice, session, now, sessions, tasks, work, startWork, ownWork, projects, agents, agentTeam, agentResults, refine, newProject, proposed, reports, takeOn, runs, activity, actions, insights, ploegFeeds, retryTogether, account, system, webhooks, people, scim, connections, connectForge, taskSetup, connectClickUp, billing, admin, status, preferences, cardIdentity, editors, claudeCode, labs, notifications, linkedSessions, usage, linkedPermissions, editorSignIn, binder, card, packs, season, palette, chrome, whatsNew, dialogs, report, design, designer];
+export const views = [login, walk, help, guides, practice, session, now, sessions, tasks, work, startWork, ownWork, projects, agents, agentTeam, agentResults, refine, newProject, proposed, reports, takeOn, runs, activity, actions, insights, ploegFeeds, retryTogether, account, system, webhooks, people, scim, connections, connectForge, taskSetup, connectClickUp, billing, admin, status, preferences, editors, claudeCode, labs, notifications, linkedSessions, usage, linkedPermissions, editorSignIn, palette, chrome, whatsNew, dialogs, report, design];

@@ -196,16 +196,16 @@ function pr(owner: string, repo: string): FactsPullRequest {
   return {
     id: '1', forge: 'forgejo', owner, repo, number: 1, url: 'https://forge.example/pulls/1', shiftId: '1', branch: 'ploeg/1', baseBranch: 'main',
     state: 'merged', draft: false, author: 'ploeg-bot', headSha: 'abc', mergeCommitSha: null, openedAt: iso(oct(5, 10)), firstSeenAt: iso(oct(5, 10)), mergedAt: iso(oct(6)), mergedBy: 'ryan', closedAt: iso(oct(6)), updatedAt: iso(oct(6)),
-    additions: 1, deletions: 1, changedFiles: 1, labels: [], commits: 1, firstCommitAt: null, forcePushes: 0, activityCapturedAt: null, activityTruncated: false, commitStatus: null,
-    ciRunsCapturedAt: null, ciRunsSource: null, ciRunsTruncated: false, ciRuns: [], reviews: [], events: [], filesCapturedAt: null, filesTruncated: false, files: [], changedPaths: null, reverts: [], deployments: [],
+    additions: 1, deletions: 1, changedFiles: 1, labels: [], activityCapturedAt: null, commitStatus: null,
+    ciRunsCapturedAt: null, ciRunsSource: null, ciRunsTruncated: false, ciRuns: [], reviews: [], events: [], changedPaths: null, reverts: [], deployments: [],
   };
 }
 
 function item(id: string, runs: FactsRun[], { repo = ['agency', 'x'], team = 'bronze', title = `Work Item ${id}`, extra = {} }: { repo?: [string, string] | string[]; team?: string; title?: string; extra?: Partial<WorkItemFacts> } = {}): WorkItemFacts {
   return {
     workItem: { id, provider: 'vikunja', externalId: id, externalRef: `VIK-${id}`, url: '', title, state: 'done', team, createdAt: iso(oct(1)), updatedAt: iso(oct(6)), trackerCreatedAt: null, estimateSeconds: null, target: { forge: 'forgejo', owner: repo[0]!, repo: repo[1]!, baseBranch: 'main' }, epics: [], withdrawals: [] },
-    activityAt: iso(oct(6)), shifts: [], runs, liveUsage: [], pullRequests: [pr(repo[0]!, repo[1]!)], statusTransitions: [], gateTransitions: [], deployEnvironments: [], roster: [], botLogins: ['ploeg-bot'],
-    truncated: { shifts: false, runs: false, pullRequests: false, statusTransitions: false, gateTransitions: false },
+    activityAt: iso(oct(6)), shifts: [], runs, liveUsage: [], pullRequests: [pr(repo[0]!, repo[1]!)], statusTransitions: [], deployEnvironments: [], botLogins: ['ploeg-bot'],
+    truncated: { shifts: false, runs: false, pullRequests: false, statusTransitions: false },
     ...extra,
   };
 }
