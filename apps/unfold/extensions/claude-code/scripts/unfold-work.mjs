@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { cockpitOf } from './cockpit.mjs';
 import { dataDir, redacted, resolveCredential, unfoldAddress } from './credentials.mjs';
 import { renewSilently } from './sign-in.mjs';
 import { triedRuns } from './unfold-pickup.mjs';
@@ -49,9 +50,9 @@ export function parsed(argv) {
   return { step, id, ...options };
 }
 
-/** Which app a task starts in when the person names none: `UNFOLD_WORK_APP`, or else Orca. */
+/** Which app a task starts in when the person names none: `UNFOLD_WORK_APP`, else the app this runs in, else Orca. */
 export function chosenApp(named, env = process.env) {
-  const wanted = named || env.UNFOLD_WORK_APP || 'orca';
+  const wanted = named || env.UNFOLD_WORK_APP || cockpitOf(env)?.app || 'orca';
   if (!Object.hasOwn(workApps, wanted)) throw new WorkError(`UNFOLD_WORK_APP is one of ${Object.keys(workApps).join(', ')}.`, 'usage', 2);
   return wanted;
 }
@@ -72,10 +73,13 @@ export function takenWork(dir = join(dataDir(), 'own-work')) {
   };
 }
 
-/** The task as the agent gets it: Ploeg's words, and the command that hands in what it delivered. The command holds no token. */
+/**
+ * The task as the agent gets it: Ploeg's words, the Work Item's address, by which the plugin links the agent's session to
+ * it, and the command that hands in what it delivered. The command holds no token.
+ */
 export function agentTask(prompt, { id, url, env = process.env, node = process.execPath }) {
   const where = env.CLAUDE_PLUGIN_DATA ? `CLAUDE_PLUGIN_DATA=${quoted(env.CLAUDE_PLUGIN_DATA)} ` : '';
-  return `${prompt.trimEnd()}\n\n## Hand it in\n\nWhen the branch is pushed and the report file is written, run this once. It tells\nPloeg that the work is done, and Ploeg opens or updates the pull request:\n\n    ${where}UNFOLD_URL=${quoted(url)} ${quoted(node)} ${quoted(script)} hand-in ${id}\n\nTell the person what it printed. When it is refused, say why and stop: the person\ncan also hand it in on the Work Item's page in Unfold.\n`;
+  return `${prompt.trimEnd()}\n\n## Hand it in\n\nThis is Work Item ${id} in Unfold: ${url}/#work/${id}\n\nWhen the branch is pushed and the report file is written, run this once. It tells\nPloeg that the work is done, and Ploeg opens or updates the pull request:\n\n    ${where}UNFOLD_URL=${quoted(url)} ${quoted(node)} ${quoted(script)} hand-in ${id}\n\nTell the person what it printed. When it is refused, say why and stop: the person\ncan also hand it in on the Work Item's page in Unfold.\n`;
 }
 
 async function signedIn(url) {
