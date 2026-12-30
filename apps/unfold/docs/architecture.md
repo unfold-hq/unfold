@@ -49,6 +49,8 @@ Every module in `src/`:
 | [`src/types.ts`](../src/types.ts) | Shared domain and adapter types: session, run, Team, configuration and the runtime interface |
 | [`src/http.ts`](../src/http.ts) | The single router: REST API, server-sent events, static files, mutation guard and secret redaction |
 | [`src/static.ts`](../src/static.ts) | Serves the public directory with a content ETag, 304 revalidation and cached gzip for text types |
+| [`src/kept-answer.ts`](../src/kept-answer.ts) | A JSON answer that stays the same while the server runs: written and compressed once, with an ETag |
+| [`src/kept-reads.ts`](../src/kept-reads.ts) | Keeps reads by key for a while and lets overlapping reads share one answer; Now keeps what it read of each waiting Work Item in it |
 | [`src/auth.ts`](../src/auth.ts) | Local password login, cookie sign-ins and the editor device-code sign-in |
 | [`src/oidc.ts`](../src/oidc.ts) | OpenID Connect sign-in with PKCE; maps groups or a claim to a role |
 | [`src/links.ts`](../src/links.ts) | Per-person linked accounts, stored encrypted, used for tracker reads and clone access; delegates to the link provider registry |

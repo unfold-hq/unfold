@@ -674,6 +674,8 @@ paths:
                         date: { type: [string, 'null'], format: date-time }
                         changes: { type: array, items: { $ref: '#/components/schemas/ReleaseNote' } }
                   unreleased: { type: array, items: { $ref: '#/components/schemas/ReleaseNote' } }
+        '304':
+          description: 'The changelog behind the `ETag` in `If-None-Match` has not changed.'
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /api/health:
