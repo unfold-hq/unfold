@@ -1,9 +1,9 @@
-import { barList, button, checks, figures, shareBar, stack, trend } from '../index.js';
+import { badge, barList, button, checks, figures, partsBar, pinnedBar, shareBar, spanList, stack, trend } from '../index.js';
 import { meta, story } from './shared.js';
 
 export default meta('Evidence', {
   about: 'What speaks for and against a change, and the few numbers that matter, each with what it means.',
-  uses: ['figures', 'checks', 'barList', 'shareBar', 'trend'],
+  uses: ['figures', 'checks', 'barList', 'shareBar', 'trend', 'partsBar', 'spanList', 'pinnedBar'],
 });
 
 const days = ['12 Oct', '13 Oct', '14 Oct', '15 Oct', '16 Oct', '17 Oct', '18 Oct'];
@@ -35,3 +35,17 @@ export const Shares = story(() => stack([
 ], { gap: 'lg' }));
 
 export const Trend = story(() => trend(days.map((label, index) => ({ label, value: [2, 4, 0, 7, 5, null, 3][index], text: index === 5 ? 'not reported' : `${[2, 4, 0, 7, 5, null, 3][index]} merged` })), { label: 'Merged each day' }));
+
+export const PartsOfOneAmount = story(() => partsBar([
+  { label: 'What we expect it to cost', value: 9800, text: '€ 9.800' },
+  { label: 'Hours no developer looked at', value: 1900, text: '€ 1.900' },
+  { label: 'What can still turn out differently', value: 1300, text: '€ 1.300' },
+], { label: 'What the amount is made of' }));
+
+export const PartsOverTime = story(() => spanList([
+  { label: 'Planning', from: 1, to: 3, text: 'Weeks 1 to 3', until: '22 January' },
+  { label: 'Reports for the client that go out every month', from: 3, to: 6, room: 8, text: 'Weeks 3 to 6', until: '12 February' },
+  { label: 'Ledger', from: 6, to: 8, text: 'Weeks 6 to 8', until: '26 February' },
+], { of: 8, label: 'When each part is made', heads: ['Part', 'Weeks', 'Ready on'] }));
+
+export const AnswerInView = story(() => pinnedBar({ items: [{ value: '€ 13.000', was: '€ 11.500' }, { value: '8 weeks' }], end: badge({ label: '2 things to settle', tone: 'attention', size: 'sm' }), covered: false }));

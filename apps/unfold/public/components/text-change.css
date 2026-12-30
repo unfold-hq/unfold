@@ -1,0 +1,29 @@
+.text-changes {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.text-changes p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.text-changes del {
+  color: var(--text-subtle);
+}
+
+.text-changes ins {
+  color: var(--success-fg);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.text-changes > li > .text-change-note {
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}

@@ -15,11 +15,11 @@ function optionMarkup(option, chosen) {
 }
 
 function controlMarkup(options, common) {
-  const { type = 'text', value, rows, choices, multiple, min, max, step, minlength, maxlength, pattern, placeholder, autocomplete, inputmode, spellcheck, accept } = options;
+  const { type = 'text', currency = 'US$', value, rows, choices, multiple, min, max, step, minlength, maxlength, pattern, placeholder, autocomplete, inputmode, spellcheck, accept } = options;
   const typed = `${attr('placeholder', placeholder)}${attr('minlength', minlength)}${attr('maxlength', maxlength)}${attr('autocomplete', autocomplete)}${spellcheck === undefined ? '' : ` spellcheck="${spellcheck ? 'true' : 'false'}"`}`;
   if (type === 'select') return `<select${common}${multiple ? ' multiple' : ''}>${(choices ?? []).map(option => optionMarkup(option, new Set([value].flat().filter(item => item !== undefined && item !== null).map(String)))).join('')}</select>`;
   if (type === 'textarea') return `<textarea${common}${attr('rows', rows ?? 3)}${typed}>${escape(value ?? '')}</textarea>`;
-  if (type === 'money') return `<span class="money-input"><span class="money-input-prefix" aria-hidden="true">US$</span><input type="text" inputmode="decimal" autocomplete="off" spellcheck="false"${common}${attr('placeholder', placeholder)} value="${escape(typeof value === 'number' ? amountText(value) : value ?? '')}"></span>`;
+  if (type === 'money') return `<span class="money-input"><span class="money-input-prefix" aria-hidden="true">${escape(currency)}</span><input type="text" inputmode="decimal" autocomplete="off" spellcheck="false"${common}${attr('placeholder', placeholder)} value="${escape(typeof value === 'number' ? amountText(value) : value ?? '')}"></span>`;
   const safeType = inputTypes.has(type) ? type : 'text';
   const plain = unspelled.has(safeType) && spellcheck === undefined ? ' spellcheck="false"' : '';
   return `<input type="${safeType}"${common}${attr('min', min)}${attr('max', max)}${attr('step', step)}${attr('pattern', pattern)}${attr('inputmode', inputmode)}${attr('accept', accept)}${typed}${plain}${safeType === 'file' ? '' : attr('value', value ?? undefined)}>`;
@@ -33,6 +33,7 @@ function controlMarkup(options, common) {
  * @param {string} options.label Escaped.
  * @param {string} [options.name]
  * @param {'text'|'url'|'email'|'search'|'password'|'number'|'date'|'time'|'datetime-local'|'file'|'color'|'tel'|'money'|'select'|'textarea'} [options.type]
+ * @param {string} [options.currency] The sign before the amount of a `money` field; defaults to `US$`.
  * @param {string|number|string[]} [options.value]
  * @param {string} [options.hint] Escaped.
  * @param {string} [options.hintHtml]

@@ -28,6 +28,11 @@
   overflow-wrap: anywhere;
 }
 
+.facts dd > ul {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+}
+
 .facts.rows {
   grid-template-columns: minmax(0, 1fr);
   gap: 0;

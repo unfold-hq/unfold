@@ -48,7 +48,7 @@ function selector(element) {
   return parts.join(' > ');
 }
 
-const visible = element => { const box = element.getBoundingClientRect(); const style = getComputedStyle(element); return box.width > 0 && box.height > 0 && style.visibility !== 'hidden' && style.display !== 'none'; };
+const visible = element => { const box = element.getBoundingClientRect(); const style = getComputedStyle(element); return element.checkVisibility() && box.width > 0 && box.height > 0 && style.visibility !== 'hidden' && style.display !== 'none'; };
 const hiddenText = element => {
   if (element.closest('.sr-only, [hidden]')) return true;
   for (let node = element; node && node.nodeType === 1; node = node.parentElement) {

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { contractAddress, contractNote, contractSheet, contractValues, monthsOf, opensWithoutText } from '../public/core/refine-contract.js';
-import { estimatePage } from '../public/core/refine-estimate.js';
+import { contractAddress, contractValues, monthsOf, opensWithoutText } from '../public/core/refine-contract.js';
+import { contractNote, contractSheet } from '../public/screens/refine/contract.js';
+import { estimatePage } from '../public/screens/refine/estimate.js';
 import { scopeText } from '../public/core/refine-proposal.js';
 
 const range = { low: 100_000, expected: 200_000, high: 400_000 };
@@ -90,7 +91,7 @@ test('what still has to be settled is named before the contract is made', () => 
 test('a contract is the last moment to look at the deadline and the budget the client named', () => {
   const wants = more => ({ says: '', firm: true, date: '', fromCents: null, toCents: null, evidence: [], ...more });
   const named = model(); named.refinement.heard = [wants({ about: 'deadline', date: '2027-05-01' }), wants({ about: 'budget', fromCents: 200_000, toCents: 250_000 })];
-  assert.match(contractSheet(named), /Look at this first[^]*The client wants it done before [^<]*2027, and nobody compared that with the time yet\. <button[^>]*data-action="estimate-take"[^>]*data-field="deadlineOn"[^>]*data-value="2027-05-01"[^]*The client has [^<]*2.000 to [^<]*2.500 in mind, and nobody compared that with the amount yet\. <button[^>]*data-field="budgetCents"/);
+  assert.match(contractSheet(named), /Look at this first[^]*The client wants it done before [^<]*2027, and nobody compared that with the time yet<[^]*data-action="estimate-take"[^>]*data-field="deadlineOn"[^>]*data-value="2027-05-01"[^]*The client has [^<]*2.000 to [^<]*2.500 in mind, and nobody compared that with the amount yet<[^]*data-field="budgetCents"/);
   Object.assign(named.amount.choices, { deadlineOn: '2027-05-01', budgetCents: 250_000 });
   assert.doesNotMatch(contractSheet(named), /nobody compared/);
 });

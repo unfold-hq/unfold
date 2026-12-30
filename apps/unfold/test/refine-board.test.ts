@@ -1,7 +1,8 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { directWaits } from '../public/core/refine-scope.js';
-import { ticketsPage, toMake } from '../public/core/refine-tickets.js';
+import { toMake } from '../public/core/refine-tickets.js';
+import { ticketsPage } from '../public/screens/refine/tickets.js';
 import { RefinementStore } from '../src/refinement/store.ts';
 import { blankStory } from '../src/refinement/refiner.ts';
 import type { Refinement, Story } from '../src/refinement/types.ts';
@@ -129,7 +130,7 @@ test('the preview says what goes along, what stays behind and that hours are mis
   assert.match(page, /Choose a value for Client first/);
   assert.match(page, /nobody is assigned/);
   assert.deepEqual(toMake(refinement, new Set()), ['st-2', 'st-1']);
-  assert.match(ticketsPage({ refinement, mayEdit: true, tickets: { ...tickets, values: { f: 'o' }, off: new Set(), hours: { 'st-1': 4, 'st-2': 6 } }, open: new Set() }), /Make 2 tickets in Backlog/);
+  assert.match(ticketsPage({ refinement, mayEdit: true, tickets: { ...tickets, values: { f: 'o' }, off: new Set(), hours: { 'st-1': 4, 'st-2': 6 } }, open: new Set() }), /They go to [^<]*Backlog[^]*Make 2 tickets/);
   assert.match(ticketsPage({ refinement: { ...refinement, stories: [] }, mayEdit: true, tickets, open: new Set() }), /No approved stories yet/);
   assert.doesNotMatch(page, /stay in Unfold/);
   const known = { ...refinement, materials: [{ path: 'Client notes/Ledger.md', source: { name: 'Client notes' } }], stories: [story(1, 'Week view', { evidence: [{ path: 'Client notes/Ledger.md', quote: 'every night' }] }), story(2, 'Visits')] } as unknown as Refinement;

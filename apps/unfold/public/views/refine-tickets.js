@@ -73,7 +73,7 @@ export function ticketsStep({ page, path, visible, show, take }) {
     const all = stories.length ? stories : page.refinement.board.tickets.map(ticket => ticket.storyId);
     Object.assign(tickets, { busy: true, failure: '', waiting: false, unlinked: false, of: stories.length, links: null });
     show();
-    $('.refine-ticket-busy')?.scrollIntoView({ block: 'start' });
+    $('#tickets-busy')?.scrollIntoView({ block: 'start' });
     let waits = 0;
     for (let left = 1; left;) {
       try {

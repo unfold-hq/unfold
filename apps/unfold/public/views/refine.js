@@ -1,21 +1,32 @@
 import { state, onForget, disconnect } from '../core/state.js';
 import { api, unauthorized, uploadRefusal } from '../core/api.js';
 import { $, clearTyped, download, escape, inPlace, notify, renderHtml, updateHtml } from '../core/dom.js';
-import { button, callout, skeleton } from '../core/ui.js';
+import { button, callout, page as pageBody, skeleton } from '../core/ui.js';
 import { live } from '../core/live.js';
 import { plural } from '../core/format.js';
-import { apartFromProgress, clientQuestions, epicForm, epicsOpen, exportForm, failureNote, fileSheet, isWasteFolder, materialPage, openedStory, packFiles, pairNews, questionsPage, readyStories, refineList, stepLinks, steps, storiesCsv, storiesMarkdown, storiesPage, storyBrief, storyForm, storyInput, summaryForm, tabName, updatedText, workNote, worksBeside } from '../core/refine.js';
-import { wishNow } from '../core/refine-wishes.js';
-import { comparePage } from '../core/refine-compare.js';
-import { contractSheet, opensWithoutText } from '../core/refine-contract.js';
-import { estimatePage, settledStory, typedNumber } from '../core/refine-estimate.js';
+import { apartFromProgress, pairNews, readyStories, settledStory, steps, storyInput, tabName, updatedText, worksBeside } from '../core/refine.js';
+import { isWasteFolder, packFiles } from '../core/refine-files.js';
+import { clientQuestions, storiesCsv, storiesMarkdown, storyBrief } from '../core/refine-exports.js';
+import { opensWithoutText } from '../core/refine-contract.js';
+import { typedNumber } from '../core/refine-money.js';
 import { inAmount } from '../core/refine-scope.js';
 import { doneOffer } from '../core/push-offer.js';
 import { offerText, scopeText } from '../core/refine-proposal.js';
 import { returnedToProject } from '../core/project-draft.js';
-import { ticketsPage } from '../core/refine-tickets.js';
-import { noTickets, ticketsStep } from './refine-tickets.js';
 import { noKnowledge } from '../core/refine-knowledge.js';
+import { comparePage } from '../screens/refine/compare.js';
+import { contractSheet } from '../screens/refine/contract.js';
+import { epicForm, exportForm, fileSheet, storyForm, summaryForm } from '../screens/refine/dialogs.js';
+import { estimatePage } from '../screens/refine/estimate.js';
+import { refineList } from '../screens/refine/list.js';
+import { materialPage } from '../screens/refine/material.js';
+import { questionsPage } from '../screens/refine/questions.js';
+import { failureNote, stepLinks, workNote } from '../screens/refine/steps.js';
+import { epicsOpen, storiesPage } from '../screens/refine/stories.js';
+import { openedStory } from '../screens/refine/story.js';
+import { ticketsPage } from '../screens/refine/tickets.js';
+import { wishNow } from '../screens/refine/wishes.js';
+import { noTickets, ticketsStep } from './refine-tickets.js';
 import { knowledgeStep } from './refine-knowledge.js';
 import { nameTab, shell } from '../shell.js';
 import { openPloegDialog } from './ploeg-common.js';
@@ -42,7 +53,7 @@ const viewer = () => state.bootstrap?.user?.role === 'viewer';
 const fileName = suffix => `${view.refinement.name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'stories'}-stories.${suffix}`;
 
 function renderList() {
-  renderHtml(shell(`<div class="refine">${refineList({ ...view, mayStart: !viewer() })}</div>`, { title: 'Refine', subtitle: 'From a prototype and what was said about it to stories you can approve, estimate and build.' }));
+  renderHtml(shell(refineList({ ...view, mayStart: !viewer() }), { title: 'Refine', subtitle: 'From a prototype and what was said about it to stories you can approve, estimate and build.' }));
 }
 
 const pages = { material: materialPage, questions: questionsPage, stories: storiesPage, estimate: estimatePage, tickets: ticketsPage, compare: comparePage };
@@ -56,9 +67,8 @@ function renderDetail() {
     renderHtml(shell(view.error ? callout({ tone: 'danger', title: 'Could not load this prototype', body: `<p>${escape(view.error)}</p>`, actions: button({ label: 'Try again', action: 'refine-reload' }) }) : skeleton({ rows: 4 }), { title: 'Refine', ...page }));
     return;
   }
-  const note = refinement.example ? '<p class="meta">Example. The model was never called for it.</p>' : '';
   const remove = mayEdit && currentStep() === 'material' ? button({ label: 'Remove', variant: 'danger-ghost', action: 'refine-remove' }) : '';
-  renderHtml(shell(`<div class="refine">${note}${stepLinks(refinement, currentStep(), view.runs)}<div id="refine-work">${workNote(view)}</div>${failureNote(refinement, mayEdit)}${pages[currentStep()](model())}</div>`, { title: refinement.name, documentTitle: tabName(refinement, view.ended), subtitle: [refinement.client, updatedText(refinement)].filter(Boolean).join(' · '), actions: remove, ...page }), { keepTyped: true });
+  renderHtml(shell(pageBody([stepLinks(refinement, currentStep(), view.runs), `<div id="refine-work">${workNote(view)}</div>`, failureNote(refinement, mayEdit), pages[currentStep()](model())], { id: 'refine' }), { title: refinement.name, documentTitle: tabName(refinement, view.ended), subtitle: [refinement.client, updatedText(refinement), refinement.example ? 'An example, made without a model' : ''].filter(Boolean).join(' · '), actions: remove, ...page }), { keepTyped: true });
   watchAmount();
 }
 
@@ -72,7 +82,7 @@ function show(refinement) {
   view.refinement = refinement;
   const note = $('#refine-work');
   if (note && before && apartFromProgress(before) === apartFromProgress(refinement)) { if (refinement.work) drawWork(); return; }
-  if (worksBeside(before?.work) || worksBeside(refinement.work)) inPlace('.refine :is(li, details)[id]', renderDetail); else renderDetail();
+  if (worksBeside(before?.work) || worksBeside(refinement.work)) inPlace('#refine :is(li, details)[id]', renderDetail); else renderDetail();
 }
 
 async function load() {
@@ -116,7 +126,7 @@ let amountObserver = null;
 /** Shows the line with the amount only while the amount itself is out of view above it. */
 function watchAmount() {
   amountObserver?.disconnect();
-  const figure = $('.estimate-amount'), bar = $('.estimate-bar');
+  const figure = $('#estimate-figures'), bar = $('#estimate-bar');
   if (!figure || !bar || typeof IntersectionObserver !== 'function') return;
   amountObserver = new IntersectionObserver(([{ isIntersecting }]) => { view.barShown = !isIntersecting; bar.toggleAttribute('data-covered', isIntersecting); }, { rootMargin: '-48px 0px 0px 0px' });
   amountObserver.observe(figure);
@@ -351,10 +361,10 @@ globalThis.document?.addEventListener('drop', event => { if (!accepts(event)) re
 
 globalThis.document?.addEventListener('toggle', event => {
   const { target } = event;
-  if (state.view !== 'refine' || target.tagName !== 'DETAILS' || !target.id || !target.closest('.refine')) return;
+  if (state.view !== 'refine' || target.tagName !== 'DETAILS' || !target.id || !target.closest('#refine')) return;
   view.open[target.open ? 'add' : 'delete'](target.id);
   view.open[target.open ? 'delete' : 'add'](`${target.id}-shut`);
-  const body = target.classList.contains('refine-story') && target.querySelector('.refine-story-body');
+  const body = 'story' in target.dataset && target.querySelector('.row-fold-body');
   if (body && target.open && !body.firstChild) body.innerHTML = openedStory(target.id, model());
 }, true);
 
@@ -430,7 +440,7 @@ async function settleWith(id, body) {
   view.open.delete(`change-${id}`);
   view.open.delete(`answer-${id}`);
   await changeWithAmount(post(address(view.id, `/questions/${id}`), body));
-  if (currentStep() === 'estimate') $('.estimate-answer > summary')?.focus({ preventScroll: true });
+  if (currentStep() === 'estimate') $('#estimate-first summary')?.focus({ preventScroll: true });
 }
 const settle = ({ dataset: { id, state: next, answer } }) => settleWith(id, { state: next, answer });
 async function ownAnswer(data, form) {
@@ -452,6 +462,11 @@ function foldEpics() {
     view.open[shut ? 'add' : 'delete'](`epic-${id}-shut`);
   }
   renderDetail();
+}
+function unfoldRow({ dataset: { id } }) {
+  view.open[view.open.has(id) ? 'delete' : 'add'](id);
+  renderDetail();
+  $(`#${id} .row-expand`)?.focus({ preventScroll: true });
 }
 function changeAnswer({ dataset: { id } }) { view.open.add(`change-${id}`); renderDetail(); $(`#own-${id}`)?.focus(); }
 
@@ -580,8 +595,9 @@ const weigh = async input => {
 /** Lays the client's deadline beside the time from this start, and goes to what comes out of it. */
 async function tryStart({ deadlineOn, startOn }) {
   await weigh({ deadlineOn, startOn });
-  $('.estimate-total')?.scrollIntoView({ block: 'start' });
-  $('#estimate-verdict')?.focus({ preventScroll: true });
+  const verdict = $('#estimate-verdict');
+  verdict?.scrollIntoView({ block: 'start' });
+  verdict?.focus({ preventScroll: true });
 }
 const approvedStories = () => view.refinement.stories.filter(inAmount);
 const approveAgain = () => decide(view.amount.estimate.attention.find(entry => entry.code === 'approve_again').storyIds.filter(id => view.refinement.stories.find(story => story.id === id)?.acceptance.length), 'approved');
@@ -591,9 +607,9 @@ function flip(ids) {
   for (const id of ids) dropped[off ? 'add' : 'delete'](id);
   return weigh({ dropped: [...dropped] });
 }
-const flipEpic = async ({ dataset: { id } }) => { await flip(approvedStories().filter(story => story.epicId === id).map(story => story.id)); focusSwitch(id); };
-const flipStory = async ({ dataset: { id } }) => { await flip([id]); focusSwitch(id); };
-const focusSwitch = id => document.querySelector(`.estimate-switch[data-id="${id}"]`)?.focus({ preventScroll: true });
+const flipEpic = async ({ dataset: { estimateEpic: id } }) => { await flip(approvedStories().filter(story => story.epicId === id).map(story => story.id)); focusSwitch(id); };
+const flipStory = async ({ dataset: { estimateStory: id } }) => { await flip([id]); focusSwitch(id); };
+const focusSwitch = id => document.getElementById(`in-${id}`)?.focus({ preventScroll: true });
 const onlyCore = () => { const core = new Set(view.amount.estimate.core.storyIds); return weigh({ dropped: approvedStories().map(story => story.id).filter(id => !core.has(id)) }); };
 /** Writes down what an unclear Story has to do and approves it, so that the amount and the verdict follow at once. */
 async function settleStory({ id }, form) {
@@ -603,7 +619,7 @@ async function settleStory({ id }, form) {
   clearTyped(form);
   view.open.delete(`settle-${id}`);
   await decide([id], 'approved');
-  $('.estimate-answer > summary')?.focus({ preventScroll: true });
+  $('#estimate-first summary')?.focus({ preventScroll: true });
 }
 async function giveHours(data) {
   const hours = typedNumber(data.hours);
@@ -706,6 +722,7 @@ export default {
     'refine-assume': ({ dataset: { light } }) => changeWithAmount(post(address(view.id, '/assume'), light ? { weight: 'normal' } : {})),
     'refine-checked': ({ dataset: { id } }) => changeWithAmount(post(address(view.id, `/questions/${id}`), { checked: true })),
     'refine-epics': foldEpics,
+    'refine-unfold': unfoldRow,
     'refine-go': goTo,
     'refine-keep': ({ dataset: { id, keep } }) => changeWithAmount(post(address(view.id, `/aside/${id}`), { keep: Boolean(keep) })),
     'refine-wish-aside': ({ dataset: { id } }) => workOutWish('/wishes', { asideId: id }),
@@ -736,9 +753,7 @@ export default {
     'refine-file-remove': takeOut,
     'refine-remove': remove,
     'refine-copy-questions': copyQuestions,
-    'estimate-epic': flipEpic,
     'estimate-later-prices': ({ dataset: { show } }) => weigh({ laterPrices: show === 'true' }),
-    'estimate-story': flipStory,
     'estimate-core': onlyCore,
     'estimate-all': () => weigh({ dropped: [] }),
     'estimate-side': () => { view.side = view.side === 'client' ? 'agency' : 'client'; renderDetail(); scrollTo(0, 0); },
@@ -756,6 +771,6 @@ export default {
     'refine-download': save,
     ...tickets.actions,
   },
-  changes: { ...tickets.changes, ...knowledge.changes, '#refine-files': picked, '#refine-folder': picked, '[name="refine-reader"]': input => { view.reader = input.value; renderDetail(); }, '[data-form="refine-details"] :is(input, select, textarea)': keepDetail, '[data-form="estimate-terms"] :is(input, textarea)': keepTerm, '#estimate-rules': setRules, '#contract-start': input => keepDate('startOn', input) },
+  changes: { ...tickets.changes, ...knowledge.changes, '#refine-files': picked, '#refine-folder': picked, '[name="refine-reader"]': input => { view.reader = input.value; renderDetail(); }, '[data-form="refine-details"] :is(input, select, textarea)': keepDetail, '[data-form="estimate-terms"] :is(input, textarea)': keepTerm, '#estimate-rules': setRules, '[data-estimate-epic]': flipEpic, '[data-estimate-story]': flipStory, '#contract-start': input => keepDate('startOn', input) },
   forms: { ...knowledge.forms, 'contract-place': ({ name, address: opens }) => setPlace({ name, address: opens }), 'estimate-terms': () => {}, 'estimate-hours': giveHours, 'estimate-start': tryStart, 'estimate-settle-story': settleStory, 'refine-details': () => {}, 'refine-note': addNote, 'refine-answer': ownAnswer, 'refine-wish': askWish, 'refine-wish-answer': answerWish, 'refine-remark': remark, 'refine-story': saveStory, 'refine-epic': saveEpic, 'refine-summary': saveSummary },
 };
