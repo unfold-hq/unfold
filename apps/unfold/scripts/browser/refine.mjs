@@ -31,11 +31,11 @@ export async function run({ app, page, assert, screenshot }) {
   const stop = note.getByRole('button', { name: 'Stop' });
   await stop.focus();
   const pressed = await stop.elementHandle();
-  const drawn = await page.locator('.refine').elementHandle();
+  const drawn = await page.locator('#refine').elementHandle();
 
   held.work = { ...reading, step: 'pages', latest: 'A message to the technician', trail: ['Visits of today', 'Hours of a day'] };
   await note.getByText('Checking that no page is missed').waitFor();
-  assert.deepEqual(await note.locator('.refine-trail li').allTextContents(), ['A message to the technician', 'Hours of a day', 'Visits of today']);
+  assert.deepEqual(await note.getByRole('list').getByRole('listitem').allTextContents(), ['A message to the technician', 'Hours of a day', 'Visits of today']);
   assert.ok(await pressed.evaluate(button => button.isConnected && document.activeElement === button), 'the button a person is about to press is drawn again when the model finds something');
   assert.ok(await drawn.evaluate(node => node.isConnected), 'the whole page is drawn again when the model finds something');
   await screenshot('refine-reading');
@@ -47,7 +47,7 @@ export async function run({ app, page, assert, screenshot }) {
   held.work = null;
   await page.waitForURL(new RegExp(`#refine/${example}/questions$`));
   await page.getByRole('heading', { name: 'Visit planner (example)' }).waitFor();
-  await page.waitForFunction(() => !document.querySelector('.refine-work'));
+  await page.waitForFunction(() => !document.querySelector('#refine-work > *'));
   assert.equal(held.seen, 1, 'the person saw the end, so Unfold need not tell them');
   assert.ok(await noSidewaysScroll(), 'the questions widen at 390px');
   await remove();
@@ -59,6 +59,6 @@ export async function run({ app, page, assert, screenshot }) {
   assert.ok(await noSidewaysScroll(), 'the form for the summary widens at 390px');
   await screenshot('refine-summary-phone');
   await form.getByRole('button', { name: 'Save' }).click();
-  await page.locator('.refine-purpose').getByText('A planner runs the whole day from one list.').waitFor();
+  await page.locator('#refine-essence').getByText('A planner runs the whole day from one list.').waitFor();
   await page.waitForFunction(() => !document.querySelector('dialog[open]') && document.activeElement?.dataset.action === 'refine-summary');
 }

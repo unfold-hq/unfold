@@ -1,7 +1,7 @@
 import { escape } from '../../core/dom.js';
 import { clarityNames, goesBy, kindNames, sizeNames, worthNames } from '../../core/refine.js';
 import { corePoints, putBack, quotePlace, titled } from '../../core/refine-scope.js';
-import { button, callout, choices, columns, dialogFrame, disclosure, field, fieldset, row, rows, skeleton, stack, toggle } from '../../core/ui.js';
+import { button, callout, choices, columns, dialogFrame, disclosure, field, fieldset, filePicture, fileText, row, rows, skeleton, stack, toggle } from '../../core/ui.js';
 import { sourceLine } from './knowledge.js';
 
 const failure = '<div id="refine-form-failure" role="alert"></div>';
@@ -51,8 +51,8 @@ function sourceText(text, quote) {
 function fileBody({ path, file, quote, error }) {
   if (error) return callout({ tone: 'danger', title: 'Could not open this file', body: `<p>${escape(error)}</p>` });
   if (!file) return skeleton({ variant: 'text', rows: 6 });
-  if (file.kind === 'picture') return `<img data-private class="refine-picture" alt="${escape(path)}" src="data:${escape(file.mediaType)};base64,${file.content}">`;
-  return file.kind === 'pdf' ? '<p>Unfold does not show PDF files. Open your own copy to see it.</p>' : `<pre data-private class="refine-source">${sourceText(file.content, quote)}</pre>`;
+  if (file.kind === 'picture') return filePicture({ alt: path, src: `data:${file.mediaType};base64,${file.content}` });
+  return file.kind === 'pdf' ? '<p>Unfold does not show PDF files. Open your own copy to see it.</p>' : fileText(sourceText(file.content, quote));
 }
 /** One file of the material in a dialog, opened at the words a Story points to. */
 export const fileSheet = shown => dialogFrame({ title: shown.path.split('/').at(-1), subtitleHtml: [escape(shown.path), sourceLine(shown.source)].filter(Boolean).join('<br>'), body: fileBody(shown) });

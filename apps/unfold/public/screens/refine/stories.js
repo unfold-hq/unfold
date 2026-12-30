@@ -1,8 +1,9 @@
 import { escape } from '../../core/dom.js';
 import { button, cluster, emptyState, page, rows, section, segmented, stack, standing } from '../../core/ui.js';
-import { plural } from '../../core/format.js';
+import { listed, plural } from '../../core/format.js';
 import { inHand, inScope, ready, readyStories, worksBeside } from '../../core/refine.js';
 import { titled } from '../../core/refine-scope.js';
+import { wordsOf } from './evidence.js';
 import { storyNotes } from './notes.js';
 import { storyRow, toRead } from './story.js';
 import { wishSection } from './wishes.js';
@@ -20,6 +21,12 @@ function noStories({ refinement, mayEdit }) {
   return emptyState({ icon: 'layers', title: 'No stories yet', body: `<p>${refinement.essence ? 'Settle what you can in the questions, then have the stories made.' : 'Have the material read first.'}</p>`, actions: next });
 }
 
+/** What is made and for whom, so that the stories are read with that in mind, and how much there is of it. */
+function madeFor(refinement, checks) {
+  const { essence, epics } = refinement, words = wordsOf(refinement), people = essence?.people.map(person => person.name) ?? [];
+  return `${essence?.purpose ? `<p>${words(essence.purpose)}</p>` : ''}<p>${people.length ? `For ${words(listed(people))}. ` : ''}${plural(epics.length, 'epic')} with ${plural(checks, 'check')} in all.</p>`;
+}
+
 /** How much of the work is approved, and what is left to do about it. */
 function approvedStanding({ refinement, mayEdit }) {
   if (refinement.work && !worksBeside(refinement.work)) return '';
@@ -27,7 +34,7 @@ function approvedStanding({ refinement, mayEdit }) {
   const checks = scope.reduce((sum, story) => sum + story.acceptance.length, 0);
   const next = all ? button({ label: 'See what it costs', icon: 'coins', variant: 'primary', href: `#refine/${refinement.id}/estimate` }) : mayEdit && may ? button({ label: `Approve ${plural(may, 'story', 'stories')}`, icon: 'check', variant: 'primary', action: 'refine-approve-all' }) : '';
   const head = all ? `All ${plural(scope.length, 'story is', 'stories are')} approved` : approved ? `${approved} of ${plural(scope.length, 'story is', 'stories are')} approved` : `${plural(scope.length, 'story waits', 'stories wait')} for you to approve`;
-  return standing({ id: 'refine-approved', head, icon: all ? 'check-circle' : 'list', tone: all ? 'success' : undefined, sub: `${plural(refinement.epics.length, 'epic')} with ${plural(checks, 'check')} in all.`, actions: next });
+  return standing({ id: 'refine-approved', head, icon: all ? 'check-circle' : 'list', tone: all ? 'success' : undefined, subHtml: madeFor(refinement, checks), actions: next });
 }
 
 function epicNote(stories, { questions, work }) {

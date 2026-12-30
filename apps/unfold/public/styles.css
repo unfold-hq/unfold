@@ -32,6 +32,7 @@
 @import url('components/menu.css') layer(components);
 @import url('components/standing.css') layer(components);
 @import url('components/figures.css') layer(components);
+@import url('components/file-text.css') layer(components);
 @import url('components/chart.css') layer(components);
 @import url('components/guided-steps.css') layer(components);
 @import url('components/copy-line.css') layer(components);
@@ -104,6 +105,7 @@
 @import url('styles/project-talk.css') layer(views);
 @import url('styles/agents.css') layer(views);
 @import url('screens/refine/refine.css') layer(views);
+@import url('screens/refine/proposal.css') layer(views);
 @font-face {
   font-family:Archivo;
   font-style:normal;

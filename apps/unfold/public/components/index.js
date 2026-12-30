@@ -18,6 +18,7 @@ export * from './empty-state.js';
 export * from './facts.js';
 export * from './field.js';
 export * from './figures.js';
+export * from './file-text.js';
 export * from './form.js';
 export * from './guide-panel.js';
 export * from './guided-steps.js';
