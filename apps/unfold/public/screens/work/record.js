@@ -13,7 +13,6 @@ import { linkedSessionsPart } from './linked.js';
 import { outLink } from './parts.js';
 import { latestShift, newestFirst, prLink, pullRequestPath, repoName, runResult, shiftLine, shiftMeter } from './records.js';
 import { streamChart } from './stream.js';
-import { tracePart } from './trace.js';
 
 const visibleEvents = 8;
 
@@ -113,8 +112,6 @@ function deliveryPart(detail, model) {
   ]) });
 }
 
-const tracedHere = (detail, { trace, traceBusy, traceResult, now, openSections }) => trace && trace.workItemId === detail.item.id ? tracePart(trace, { now, busy: traceBusy, result: traceResult, open: Boolean(openSections?.has('work-trace')) }) : '';
-
 function evidenceFold({ item }, session) {
   if (!session?.evidence) return '';
   return section({ id: `work-session-${item.id}`, title: session.evidenceLabel || 'Evidence', level: 3, fold: true, note: 'What the session kept', body: session.evidence });
@@ -125,7 +122,7 @@ const settingsFold = ({ item }, session) => session?.side ? section({ id: `work-
 /** What Ploeg and Unfold keep of a Work Item beside the page itself, each part one line until a person opens it. */
 export function recordPart(detail, model) {
   return section({ id: 'work-record', title: 'On record', body: [
-    evidenceFold(detail, model.session), settingsFold(detail, model.session), claudeCodePart(detail, model), allFigures(detail, model), streamPart(detail, model), deliveryPart(detail, model), tracedHere(detail, model),
+    evidenceFold(detail, model.session), settingsFold(detail, model.session), claudeCodePart(detail, model), allFigures(detail, model), streamPart(detail, model), deliveryPart(detail, model),
     linkedSessionsPart(detail, model.linkedSessions, { now: model.now, canChange: model.userRole !== undefined, open: Boolean(model.openSections?.has('work-linked-sessions')) }),
     actionsPart(detail, model), activityPart(detail, model), technicalPart(detail, model),
   ] });

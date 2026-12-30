@@ -106,7 +106,7 @@ Works with:
 - **AI-written lines per commit.** Agent Trace records which lines an agent wrote in each commit. `Available` · [Participation](../features.md#context-participation)
 - **Your own sessions in the picture.** Claude Code, OpenCode and Codex sessions report their state and commits next to Ploeg's Runs, never their prompt text. `Available` · [Participation](../features.md#context-participation)
 - **A delivery brief you can hand on.** The Claude Code plugin turns the commands that proved a change into one page per audience, each claim marked verified or not. `Available` · [Work](../features.md#context-work)
-- **Run Cards.** Each delivered change becomes a card with its cost, flow figures and life in production; a card describes a change, never a person. `Available` · [Cards](../features.md#context-cards)
+- **Delivery figures.** Every piece of work shows what it cost, how long it took, who reviewed it and since when it is live; a figure describes a change, never a person. `Available` · [Delivery facts](../features.md#context-delivery-facts)
 - **Audit to your SIEM.** Audit records leave as OTLP logs or NDJSON. `Experimental` · [Shared kernel](../features.md)
 - **Events to your systems.** Work Item, pull request and Run events as signed CloudEvents webhooks. `Experimental` · [Shared kernel](../features.md)
 

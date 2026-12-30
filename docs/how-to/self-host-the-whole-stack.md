@@ -218,7 +218,7 @@ To have Ploeg record changes as *proven* by the person's own sign-in, and refuse
 | Ploeg chart | `ploeg.operator.personTokens.issuer`, and `subjectNamespace` when it differs from the issuer |
 | Ploeg chart | `audiences: [ploeg-for-unfold]` on Unfold's entry in `ploeg.operator.consumers` |
 
-[Proving people to Ploeg](../../apps/unfold/docs/operations/live.md#proving-people-to-ploeg) explains each setting, including the refresh token proof needs to last a whole sign-in. Both charts refuse to render `proven` without person tokens. Under `proven`, Ploeg also refuses the changes Unfold makes with no person behind them, such as Run card comments and the delivery verifier's calls ([When Ploeg refuses changes without proof](../../apps/unfold/docs/operations/live.md#when-ploeg-refuses-changes-without-proof)).
+[Proving people to Ploeg](../../apps/unfold/docs/operations/live.md#proving-people-to-ploeg) explains each setting, including the refresh token proof needs to last a whole sign-in. Both charts refuse to render `proven` without person tokens. Under `proven`, Ploeg also refuses the changes Unfold makes with no person behind them, such as the delivery verifier's calls ([When Ploeg refuses changes without proof](../../apps/unfold/docs/operations/live.md#when-ploeg-refuses-changes-without-proof)).
 
 ## 7. Connect the forge and the tracker
 
@@ -350,7 +350,7 @@ Deleting the namespaces without `helm uninstall` leaves Ploeg's cluster-wide adm
 * **The same repository twice.** A repository and its board are written once in Unfold's and once in Ploeg's configuration, and nothing compares the two.
 * **Several forges only where each mints.** Since Ploeg 0.2.0-rc.109 one installation serves repositories on Forgejo and on GitHub at once, but only when every active forge mints per-Run credentials: Forgejo 15 or later with `botPasswordSecret`, GitHub with an App ([Run Forgejo and GitHub side by side](../../apps/ploeg/docs/how-to/connect-github-as-a-forge.md#run-forgejo-and-github-side-by-side), [Ploeg ADR-0192](../../apps/ploeg/docs/adrs/0192-a-runs-forge-is-resolved-from-its-work-target-and-the-claim-carries-the-forge-and-a-credential-minted-for-that-run.md)). A GitLab mints with a group service account ([Ploeg ADR-0203](../../apps/ploeg/docs/adrs/0203-a-gitlab-forge-connection-is-a-group-service-account-that-mints-a-project-token-per-run.md)); without one it can only be an installation's one forge. Either way it is outside Ploeg's supported profile.
 * **Knowledge setup.** No graph schema or stored-query file is in this repository, and no page describes deploying or backing up Omnigraph; the knowledge ADRs are proposed.
-* **Person-less changes under `proven`.** Run card comments, the verifier's calls and an administrator acting for someone else's session carry no person token, and Ploeg refuses them under `proven`.
+* **Person-less changes under `proven`.** The verifier's calls and an administrator acting for someone else's session carry no person token, and Ploeg refuses them under `proven`.
 * **No check that an older Unfold opens a newer database.** Before a stable release somebody tries it with the stable release before; between candidates nobody does ([compatibility](../operations/compatibility.md)). When the older version does not start, restore the backup from before the upgrade.
 * **Single replica.** Unfold runs one replica, and high availability for either application is not built.
 * **Not run end to end.** No one has followed this page on a cluster other than the owner's; the values were rendered, not installed.

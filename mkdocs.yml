@@ -45,7 +45,7 @@ nav:
       - Customer environments: concepts/customer-environments.md
       - Journeys: concepts/journeys.md
       - Who Unfold is for: concepts/who-unfold-is-for.md
-      - Run Cards (mostly proposed): concepts/run-cards.md
+      - Delivery figures: concepts/delivery-figures.md
       - Billing AI work to Clients (mostly proposed): concepts/billing-ai-work.md
   - How-to:
       - Work with a project: how-to/work-with-a-project.md
@@ -105,7 +105,7 @@ nav:
       - Integration proof matrix: unfold/operations/proof-matrix.md
       - Sandbox runtimes: reference/sandbox-runtimes.md
       - KPIs (proposal): reference/kpis.md
-      - Run Cards works council pack: reference/run-cards-works-council-pack.md
+      - Works council and DPIA pack: reference/works-council-pack.md
       - Product language: domain/overview.md
       - Open questions: landscape/questions.md
   - Contribute:

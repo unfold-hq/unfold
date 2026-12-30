@@ -32,6 +32,7 @@
   "Nothing on this page waits to be handed over.": "Op deze pagina wacht niets om weg te geven.",
   "Notify me": "Laat het me weten",
   "Only open tasks can be imported": "Alleen open taken kunnen worden geïmporteerd",
+  "Open Work Item #{id}": "Work Item #{id} openen",
   "Open in {provider}": "Openen in {provider}",
   "Open original": "Origineel openen",
   "Open tasks in {name} show up here.": "Open taken in {name} staan hier.",

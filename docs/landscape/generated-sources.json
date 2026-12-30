@@ -4,13 +4,13 @@
   "docs/landscape/c4.md": "7a5859717fe5c80a15e81779ad8c8a1430054f6bf5869974aacd697b20afcca8",
   "apps/unfold/docs/research/2026-09-11-ecosystem-alternatives.md": "98dba84747da17cec29d2ddc53702e9dcb1ca3ff352c0d20858999afa40dbc09",
   "docs/landscape/bottlenecks.md": "509c5573fed2e6ce3f0b5643ae39e884fff50454faab5bce81a5011c71ee6e69",
-  "docs/reference/glossary.md": "b4e3afc1f77502178e9787d58416f6d91898e8348ed88405c50066c877419745",
-  "docs/domain/rules.md": "7c9944a234f6fb4d3a9db2bfc3879d1e2fe8968d0bd090ee49ce802d1964f8f9",
+  "docs/reference/glossary.md": "1d8719d253a6c20fbd4a108b97b344f025d178ba55bb54a863318b2683389ac1",
+  "docs/domain/rules.md": "1a76fea25e90300c699434d559df9bd3c746f20470d331ef15eb2700a407d0d8",
   "docs/landscape/questions.md": "1e63aae90d73e4e738b1d8f73692c7d9d1f06bafab938348902e5323cf4a6050",
   "apps/unfold/docs/research/2026-09-11-ecosystem-implementation.md": "2df7050cbfab2cbfcac8abd5967aafdfd48b00c52a87ab695a3e539b050caed5",
   "docs/landscape/explorer.template.html": "78192b4b1bc9b8945abc30e2932c88670ce6a85ecffbe92dbb0a4ca18e2eae75",
-  "docs/domain/model.yaml": "39a37b58f653cc2e006a8d8ee8ed96f0d1c900a8939c9f48ecf8465875fb62ca",
-  "docs/domain/overview.md": "52f83b9600f0361981ecd8f29848d1c4b7605f5c9c7370367e06136458b17f49",
+  "docs/domain/model.yaml": "38f4f3d3244eea13e7d26170810d880abd0a4650330c2c59df38800599c4fa3e",
+  "docs/domain/overview.md": "49581d5d50f9514d9b126931183a6836a8824d1b6864c4771b83b36dc855294f",
   "docs/domain/entities.md": "48e7e96a39b4288aed6c22019448ee0ba6beb709b5ab12839cd0faf1038983cd",
   "apps/unfold/scripts/build-landscape.mjs": "fc0154fbbe4ff189cb8d391092fd0ce329b5c813d0bba73c83c7efeef45e01d0"
 }

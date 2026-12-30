@@ -61,24 +61,19 @@ export async function createApplication(config: AppConfig, options: { runtimes?:
   const engine = new Engine(store, config, runtimes, broker, links, ploegCompatibility);
   const recoveredSessions = engine.recover();
   const agentHost = new AgentHost(config, store, engine, ploegCompatibility);
-  const { server, cards, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams, resumeRefinements, stopInsight, reports } = buildServer(config, store, engine, [...runtimes.keys()], relay, agentHost, links, new Oidc(config), errors, ploegCompatibility, connections);
+  const { server, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams, resumeRefinements, stopInsight, reports } = buildServer(config, store, engine, [...runtimes.keys()], relay, agentHost, links, new Oidc(config), errors, ploegCompatibility, connections);
   server.on('upgrade', (req, socket, head) => { if (!agentHost.handleUpgrade(req, socket, head)) socket.destroy(); });
   let closed = false;
-  const cardTimers: NodeJS.Timeout[] = [];
-  function startCardSweeps() {
-    if (!cards) return;
-    const sweep = () => { void cards.sweep().catch(error => console.error(JSON.stringify({ level: 'warn', event: 'cards.sweep_failed', message: String(error?.message ?? error).slice(0, 200) }))); };
-    cardTimers.push(setTimeout(sweep, 30_000).unref(), setInterval(sweep, 300_000).unref());
-  }
+  const upkeepTimers: NodeJS.Timeout[] = [];
   function startVolumeRetention() {
     if (config.mode !== 'live' || !config.kubernetes || (config.kubernetes.workspaceRetentionDays ?? defaultWorkspaceRetentionDays) <= 0) return;
     const sweep = () => { void engine.releaseRetainedVolumes().then(result => { if (result.released.length || result.failed.length) console.log(JSON.stringify({ level: 'info', event: 'workspace.volume_retention', released: result.released.length, failed: result.failed.length })); }, error => console.error(JSON.stringify({ level: 'warn', event: 'workspace.volume_retention_failed', message: String(error?.message ?? error).slice(0, 200) }))); };
-    cardTimers.push(setTimeout(sweep, 600_000).unref(), setInterval(sweep, 3_600_000).unref());
+    upkeepTimers.push(setTimeout(sweep, 600_000).unref(), setInterval(sweep, 3_600_000).unref());
   }
   async function close() {
     if (closed) return;
     closed = true;
-    for (const timer of cardTimers) clearTimeout(timer);
+    for (const timer of upkeepTimers) clearTimeout(timer);
     agentHost.close();
     closeStreams();
     stopInsight();
@@ -94,7 +89,7 @@ export async function createApplication(config: AppConfig, options: { runtimes?:
     store.close();
     await errors.flush();
   }
-  return { server, store, engine, connections, agentHost, backups, reports, errors, tripwire, courseAlerts, corrections, coordinator, ploegCompatibility, resumeRefinements, close, startCardSweeps, startVolumeRetention, recoveredSessions };
+  return { server, store, engine, connections, agentHost, backups, reports, errors, tripwire, courseAlerts, corrections, coordinator, ploegCompatibility, resumeRefinements, close, startVolumeRetention, recoveredSessions };
 }
 
 export const shutdownDeadlineMs = 10_000;
@@ -132,7 +127,6 @@ async function main() {
     await app.close();
     throw new Error('Set UNFOLD_ADMIN_PASSWORD to a password of at least 12 characters for the first launch, or create an account with npm run user:add.');
   }
-  app.startCardSweeps();
   app.startVolumeRetention();
   app.backups.start();
   app.tripwire.start();

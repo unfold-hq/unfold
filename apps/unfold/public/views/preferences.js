@@ -1,17 +1,17 @@
 import { state } from '../core/state.js';
-import { announce, escape } from '../core/dom.js';
+import { announce } from '../core/dom.js';
 import { configureFormat, dateTime, money } from '../core/format.js';
 import { prefs, applyAppearance } from '../core/prefs.js';
 import { live } from '../core/live.js';
 import { attention } from '../core/attention.js';
 import { keyLabel } from '../core/keys.js';
 import { language, offeredLanguages, openIn } from '../core/language.js';
-import { button, card, choices, cluster, controlRow, densityPicture, kbd, note, rows, stack, switchRow, themePicture } from '../components/index.js';
+import { button, card, choices, densityPicture, kbd, note, rows, stack, switchRow, themePicture } from '../components/index.js';
 import { render } from '../core/navigation.js';
 import { renderSettings } from './settings-page.js';
 
 const sample = new Date(2026, 8, 30, 21, 30);
-const spoken = { theme: { system: 'System theme', light: 'Light theme', dark: 'Dark theme' }, density: { comfortable: 'Comfortable density', compact: 'Compact density' }, format: { nl: 'Dutch number and date format', browser: 'Browser number and date format' }, cardMotion: { auto: 'Card motion follows your device', full: 'Full card motion', calm: 'Calm card motion', off: 'Card ceremonies off' } };
+const spoken = { theme: { system: 'System theme', light: 'Light theme', dark: 'Dark theme' }, density: { comfortable: 'Comfortable density', compact: 'Compact density' }, format: { nl: 'Dutch number and date format', browser: 'Browser number and date format' } };
 
 let watching = false;
 
@@ -69,25 +69,6 @@ function behaviour() {
   ]) });
 }
 
-function cardMotion() {
-  const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-  const options = [
-    ['auto', reduced ? 'Automatic (calm)' : 'Automatic (full)'],
-    ['full', 'Full'],
-    ['calm', 'Calm'],
-    ['off', 'Off'],
-  ].map(([value, label]) => `<option value="${value}"${prefs.get('cardMotion') === value ? ' selected' : ''}>${escape(label)}</option>`).join('');
-  return controlRow({ id: 'pref-cardMotion', label: 'Card motion', hint: 'How a Run card celebrates a merge, a release or a finish step. Automatic follows your device; Calm glows once without movement. Screen readers hear the news whatever you choose.', control: `<select id="pref-cardMotion" data-pref="cardMotion" aria-describedby="pref-cardMotion-hint">${options}</select>` });
-}
-
-function runCards() {
-  return card({ id: 'pref-cards', title: 'Run cards', flush: true, body: rows([
-    cardMotion(),
-    flip('cardSound', 'Card sound', 'Off by default. Short synthesised sounds for card ceremonies and pack openings; nothing is downloaded.'),
-    controlRow({ label: 'Your own cards', hint: 'Say which logins are yours so your binder finds your cards, or design how a card looks.', control: cluster([button({ label: 'Card logins', href: '#settings/cards', size: 'sm' }), button({ label: 'Card designer', href: '#settings/card-designer', size: 'sm' })]) }),
-  ]) });
-}
-
 function syncWithChrome() {
   if (state.view !== 'preferences' || !state.bootstrap) return;
   for (const input of document.querySelectorAll('#app [data-pref]')) {
@@ -107,7 +88,7 @@ function watchChrome() {
 function renderPreferences() {
   watchChrome();
   const guide = note({ icon: 'spark', html: 'Building Unfold? The <a href="#design">living style guide</a> shows every component and token in the current theme.' });
-  renderSettings([appearance(), behaviour(), runCards(), guide], { title: 'Preferences', subtitle: 'How Unfold looks and behaves in this browser. Stored here only.' });
+  renderSettings([appearance(), behaviour(), guide], { title: 'Preferences', subtitle: 'How Unfold looks and behaves in this browser. Stored here only.' });
 }
 
 async function changeNotifications(element) {
@@ -129,7 +110,7 @@ export function changePreference(element) {
   if (state.bootstrap && element.closest('#app')) render();
 }
 
-/** Preferences (`#settings/preferences`): language, theme, density, single-key shortcuts, live updates, desktop notifications, the number and date format, card motion and card sound, stored per browser, and a link to the style guide. */
+/** Preferences (`#settings/preferences`): language, theme, density, single-key shortcuts, live updates, desktop notifications, and the number and date format, stored per browser, and a link to the style guide. */
 export default {
   id: 'preferences',
   match: hash => hash === 'settings/preferences' ? {} : null,

@@ -1,7 +1,7 @@
-import { cardView } from '../../cards/card-model.js';
 import { figures, meter, section, stack } from '../../components/index.js';
 import { stepName } from '../../core/agent-steps.js';
 import { agentName } from '../../core/agents.js';
+import { deliveryFigures } from '../../core/delivery-figures.js';
 import { escape, safeUrl } from '../../core/dom.js';
 import { duration, money, plural } from '../../core/format.js';
 import { workCost } from '../../core/linked-handoff.js';
@@ -38,7 +38,7 @@ function rolesFact(detail, view) {
   const round = shift ? `Round ${shift.round}${detail.shifts?.length > 1 ? ` of attempt ${detail.shifts.length}` : ''}` : '';
   const roles = new Map();
   for (const run of detail.runs || []) roles.set(run.role || 'agent', (roles.get(run.role || 'agent') || 0) + 1);
-  const value = view && view.roles !== 'No agent Runs yet' ? view.roles : [...roles].map(([role, total]) => `${role} ×${total}`).join(' · ');
+  const value = view?.roles || [...roles].map(([role, total]) => `${role} ×${total}`).join(' · ');
   if (!value) return quiet('Roles', 'No Runs yet', round);
   return { label: 'Roles', value, means: round };
 }
@@ -54,31 +54,29 @@ function agentsFact({ item }) {
 }
 
 function pullRequestFact(detail, view) {
-  const url = safeUrl(view?.pr?.url || prLink(detail));
-  const number = view?.pr?.number ?? pullRequestPath.exec(url)?.[1];
+  const url = safeUrl(view?.pullRequest?.url || prLink(detail));
+  const number = view?.pullRequest?.number ?? pullRequestPath.exec(url)?.[1];
   if (!number && !url) return quiet('Pull request', 'None yet', detail.item.state === 'leased' ? 'The writer opens it' : '');
   const link = url ? outLink(url, 'View on the forge') : '';
-  return { label: 'Pull request', value: number ? `#${number}` : linkLabel(url), meansHtml: [view?.pr ? escape(view.pr.state.label) : '', link].filter(Boolean).join(' · ') };
+  return { label: 'Pull request', value: number ? `#${number}` : linkLabel(url), meansHtml: [view?.pullRequest ? escape(view.pullRequest.state.label) : '', link].filter(Boolean).join(' · ') };
 }
 
 function checksFact(detail, view) {
-  if (!view?.pr) return prLink(detail) ? quiet('Checks', 'Not reported', 'The forge sent no CI state') : quiet('Checks', 'No pull request yet');
-  if (!view.pr.ci) return quiet('Checks', 'Not reported', 'The forge sent no CI state');
-  return { label: 'Checks', value: view.pr.ci.label, tone: view.pr.ci.tone };
+  if (!view?.pullRequest) return prLink(detail) ? quiet('Checks', 'Not reported', 'The forge sent no CI state') : quiet('Checks', 'No pull request yet');
+  if (!view.pullRequest.ci) return quiet('Checks', 'Not reported', 'The forge sent no CI state');
+  return { label: 'Checks', value: view.pullRequest.ci.label, tone: view.pullRequest.ci.tone };
 }
 
 function changeFact(view) {
   if (!view) return quiet('Change', 'Not reported');
-  if (!view.diff.known) return quiet('Change', view.diff.value);
-  return { label: 'Change', value: `${view.diff.addText} ${view.diff.delText}`, means: [view.diff.filesText, view.diff.partial ? 'some pull requests not measured' : ''].filter(Boolean).join(' · ') };
+  if (!view.change.known) return quiet('Change', view.change.value);
+  return { label: 'Change', value: `${view.change.addText} ${view.change.delText}`, means: [view.change.filesText, view.change.partial ? 'some pull requests not measured' : ''].filter(Boolean).join(' · ') };
 }
 
 function approvalFact(view) {
-  if (!view?.steward.signed) return quiet('Approval', 'No person yet', 'Nobody merged or approved it');
-  return { label: 'Approval', value: view.steward.name, means: view.steward.detail };
+  if (!view?.approval) return quiet('Approval', 'No person yet', 'Nobody merged or approved it');
+  return { label: 'Approval', value: view.approval.name, means: view.approval.detail };
 }
-
-const flowKeys = new Set(['leadTime', 'cycleTime', 'timeToStart', 'firstFeedback', 'blocked', 'estimate', 'timeToProduction', 'openToMerge', 'complexity']);
 
 /**
  * Every figure of a Work Item, in three named groups: the agent work (spend, tokens, run time, Roles that ran), the
@@ -87,9 +85,9 @@ const flowKeys = new Set(['leadTime', 'cycleTime', 'timeToStart', 'firstFeedback
  * sends none; the agents' group then reads Ploeg's own records.
  */
 export function statusFacts(detail, card, { now = Date.now() } = {}) {
-  const view = card && String(card.workItemId) === detail.item.id ? cardView(card, { now }) : null;
+  const view = card && String(card.workItemId) === detail.item.id ? deliveryFigures(card, { now }) : null;
   const tokens = view?.tokens.known ? { label: 'Tokens', value: view.tokens.value, means: view.tokens.detail } : quiet('Tokens', detail.demo ? 'None' : view ? view.tokens.value : 'Not reported', detail.demo ? 'Demo · no model calls' : '');
-  const flow = (view?.kpis.headline || []).filter(entry => flowKeys.has(entry.key)).map(entry => ({ label: entry.label, value: entry.value, means: [entry.working ? `${entry.working} in working hours` : '', entry.detail].filter(Boolean).join(' · ') }));
+  const flow = (view?.flow || []).map(entry => ({ label: entry.label, value: entry.value, means: [entry.working ? `${entry.working} in working hours` : '', entry.detail].filter(Boolean).join(' · ') }));
   return [
     { id: 'agents', label: 'Agent work', facts: [spendFact(detail, card, now), tokens, runTimeFact(detail, view, now), rolesFact(detail, view), ...agentsFact(detail)] },
     { id: 'change', label: 'Change', facts: [pullRequestFact(detail, view), checksFact(detail, view), changeFact(view), approvalFact(view)] },
@@ -104,8 +102,8 @@ export function allFigures(detail, model) {
 }
 
 function changeSize(detail, model) {
-  const card = model.card && String(model.card.workItemId) === detail.item.id ? cardView(model.card, { now: model.now }) : null;
-  return card?.pr && card.diff.known ? { value: card.diff.filesText, means: `${card.diff.addText} and ${card.diff.delText} lines.` } : null;
+  const card = model.card && String(model.card.workItemId) === detail.item.id ? deliveryFigures(model.card, { now: model.now }) : null;
+  return card?.change.known ? { value: card.change.filesText, means: `${card.change.addText} and ${card.change.delText} lines.` } : null;
 }
 
 function ownSessionsCost(detail, linked) {

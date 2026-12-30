@@ -138,7 +138,7 @@ Illustrative numbers. Stat panels and tables, not time series, because each ques
 | Per-person views | off | tenant admin, after the works council notice |
 | Masked session replay | off | tenant admin, after the works council notice |
 
-The notice links the [works council and DPIA pack](../reference/run-cards-works-council-pack.md), which gains a section for these settings.
+The notice links the [works council and DPIA pack](../reference/works-council-pack.md), which gains a section for these settings.
 
 ## Rollout
 

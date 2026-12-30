@@ -4,7 +4,6 @@ import { cancelDialogMarkup, contextDialogMarkup, correctDialogMarkup, takeContr
 import { headingMeta } from '../screens/work/heading.js';
 import { answerDialogMarkup, answerField, resumeDialogMarkup } from '../screens/work/question.js';
 import { talkField } from '../screens/work/talk.js';
-import { stepDialogMarkup } from '../screens/work/trace.js';
 import { chooseVersionDialog, chosenNotice } from '../screens/work/versions.js';
 import { openInChoicesMarkup, openInDialogMarkup, openingNewsMarkup } from '../screens/work/open-in.js';
 import { contextErrors } from '../core/context-files.js';
@@ -29,7 +28,6 @@ import { shell } from '../shell.js';
 import { onCountsChange } from '../core/counts.js';
 import { fieldError } from './dialogs.js';
 import { enterPloegView, loadPloegTeams, onPloegReload, openPloegDialog } from './ploeg-common.js';
-import { stepOutcome, stepRequest } from '../core/attribution.js';
 import { transcriptEntryCap } from '../core/run-transcript.js';
 import { logText } from '../live/work-log.js';
 import { defaultLogView, logDownloadText } from '../core/run-log.js';
@@ -67,9 +65,9 @@ const logPanel = /^work-run-logs-([1-9][0-9]{0,19})$/;
 const transcriptInterval = 4000;
 const healthInterval = 30_000;
 const transcriptPages = 10;
-const work = { writeBusy: false, chosen: null, team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, sessionsLoaded: false, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), savedTeam: false, pickLane: null, card: null, cardRequest: 0, versions: null, versionsRequest: 0, versionsAt: 0, stream: null, streamRequest: 0, streamZoom: 'all', trace: null, traceRequest: 0, traceBusy: false, traceResult: null, context: null, contextRequest: 0, contextBusy: false, asks: null, askRequest: 0, linked: null, linkedRequest: 0, actions: null, actionsRequest: 0, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, talk: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, changeProof: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: 0, routineBusy: false, routineFire: null };
+const work = { writeBusy: false, chosen: null, team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, sessionsLoaded: false, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), savedTeam: false, pickLane: null, card: null, cardRequest: 0, versions: null, versionsRequest: 0, versionsAt: 0, stream: null, streamRequest: 0, streamZoom: 'all', context: null, contextRequest: 0, contextBusy: false, asks: null, askRequest: 0, linked: null, linkedRequest: 0, actions: null, actionsRequest: 0, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, talk: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, changeProof: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: 0, routineBusy: false, routineFire: null };
 
-onForget(() => { forgetChoice(); Object.assign(work, { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, sessionsLoaded: false, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, versions: null, versionsRequest: work.versionsRequest + 1, versionsAt: 0, stream: null, streamRequest: work.streamRequest + 1, streamZoom: 'all', trace: null, traceRequest: work.traceRequest + 1, traceBusy: false, traceResult: null, context: null, contextRequest: work.contextRequest + 1, contextBusy: false, asks: null, askRequest: work.askRequest + 1, linked: null, linkedRequest: work.linkedRequest + 1, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, talk: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, changeProof: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: work.routinesRequest + 1, routineBusy: false, routineFire: null }); });
+onForget(() => { forgetChoice(); Object.assign(work, { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, sessionsLoaded: false, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, versions: null, versionsRequest: work.versionsRequest + 1, versionsAt: 0, stream: null, streamRequest: work.streamRequest + 1, streamZoom: 'all', context: null, contextRequest: work.contextRequest + 1, contextBusy: false, asks: null, askRequest: work.askRequest + 1, linked: null, linkedRequest: work.linkedRequest + 1, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, talk: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, changeProof: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: work.routinesRequest + 1, routineBusy: false, routineFire: null }); });
 
 const laneOfState = { needs_human: 'needs_human', stale: 'stale', awaiting_review: 'awaiting_review', leased: 'leased', queued: 'queued', done: 'closed', withdrawn: 'closed' };
 const laneFor = item => laneOfState[item?.state] || 'open';
@@ -134,9 +132,6 @@ function model() {
     stream: work.stream?.id === work.detailId ? work.stream.data : null,
     publisher: Boolean(state.bootstrap?.deliveryPublisher),
     streamZoom: work.streamZoom,
-    trace: work.trace?.id === work.detailId ? work.trace.data : null,
-    traceBusy: work.traceBusy,
-    traceResult: work.traceResult?.id === work.detailId ? work.traceResult : null,
     context: work.context?.id === work.detailId ? work.context.data : null,
     contextBusy: work.contextBusy,
     canAddContext: canAddContext(),
@@ -433,20 +428,6 @@ function zoomStream(button) {
   renderWork();
 }
 
-async function loadTrace(id, { fresh = false } = {}) {
-  const request = ++work.traceRequest;
-  const query = fresh ? '?refresh=1' : '';
-  const base = `/api/ploeg/work-items/${encodeURIComponent(id)}`;
-  const [cracks, candidates] = await Promise.all([api(`${base}/cracks${query}`).catch(() => null), api(`${base}/crack-candidates${query}`).catch(() => null)]);
-  if (request !== work.traceRequest || work.detailId !== id) return;
-  const data = cracks ? { workItemId: id, cracks: cracks.cracks, viewer: cracks.viewer, demo: cracks.demo, candidates: candidates?.crackCandidates ?? null } : null;
-  if (!data && work.trace?.id === id && work.trace.data) return;
-  const next = signature(data);
-  if (work.trace?.id === id && work.trace.signature === next) return;
-  work.trace = { id, data, signature: next };
-  if (visible() && !state.ploegDetailLoading) renderWork();
-}
-
 async function loadContext(id, { fresh = false } = {}) {
   const request = ++work.contextRequest;
   let data;
@@ -685,7 +666,6 @@ function loadDetailParts(id, { fresh = false } = {}) {
   void loadContext(id, { fresh });
   void loadAsks(id);
   void loadActions(id);
-  void loadTrace(id, { fresh });
   void loadLinked(id);
 }
 
@@ -1824,75 +1804,6 @@ async function rereadVersions(id) {
   renderWork();
 }
 
-function traceData() {
-  return work.trace?.id === work.detailId ? work.trace.data : null;
-}
-
-function openTraceStep(step, target, bug) {
-  const trace = traceData();
-  if (!trace || !target) return;
-  openPloegDialog(stepDialogMarkup(step, target, { bug, viewer: trace.viewer, demo: trace.demo }));
-}
-
-function traceBug() {
-  const item = state.ploegDetail?.item;
-  return item && item.id === work.detailId ? { workItemId: item.id, title: item.title || `Work Item ${item.id}` } : null;
-}
-
-function openPropose(button) {
-  const candidate = traceData()?.candidates?.candidates.find(entry => entry.card.workItemId === button.dataset.card);
-  openTraceStep('propose', candidate, traceBug());
-}
-
-function openEvolved(button) {
-  const trace = traceData();
-  if (!trace) return;
-  const crack = trace.cracks.find(entry => entry.id === button.dataset.crack);
-  const candidate = trace.candidates?.candidates.find(entry => entry.card.workItemId === button.dataset.card);
-  const bug = crack ? crack.bug : traceBug();
-  const title = crack?.card.title || candidate?.card.title || '';
-  openTraceStep('evolved', { card: button.dataset.card, bug: button.dataset.bug, crack: button.dataset.crack, title }, bug ? { workItemId: bug.workItemId, title: bug.title } : null);
-}
-
-function openCrackStep(step) {
-  return button => {
-    const crack = traceData()?.cracks.find(entry => entry.id === button.dataset.id);
-    openTraceStep(step, crack, crack ? { workItemId: crack.bug.workItemId, title: crack.bug.title } : null);
-  };
-}
-
-async function submitTraceStep(data, form) {
-  const step = form.dataset.step;
-  const { body, errors } = stepRequest(step, data);
-  if (refuseAll(form, Object.fromEntries(Object.entries(errors).map(([name, message]) => [form.elements.namedItem(name)?.id || `trace-${name}`, message])))) return;
-  const id = work.detailId;
-  if (!id) return;
-  let path;
-  if (step === 'propose') path = `/api/ploeg/work-items/${encodeURIComponent(form.dataset.bug || id)}/cracks`;
-  else if (step === 'evolved') path = `/api/ploeg/work-items/${encodeURIComponent(form.dataset.bug || id)}/evolved`;
-  else path = `/api/ploeg/work-items/${encodeURIComponent(id)}/cracks/${encodeURIComponent(form.dataset.id)}/${step}`;
-  if (step === 'propose' || step === 'evolved') body.card = form.dataset.id;
-  form.closest('dialog')?.close();
-  work.traceBusy = true;
-  work.traceResult = null;
-  renderWork();
-  try {
-    const result = await api(path, { method: 'POST', body: JSON.stringify(body) });
-    work.traceResult = { id, ...stepOutcome(step, result) };
-    notify(work.traceResult.title);
-  } catch (error) {
-    work.traceResult = { id, tone: 'danger', title: 'Ploeg did not record this step', text: error.message };
-    notify(error.message, true);
-  } finally {
-    work.traceBusy = false;
-    if (visible() && work.detailId === id) {
-      await Promise.all([loadTrace(id, { fresh: true }), loadCard(id, { fresh: true }), loadStream(id, { fresh: true })]);
-      renderWork();
-      $('#work-trace-result')?.focus();
-    }
-  }
-}
-
 function motion() {
   return matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 }
@@ -2020,13 +1931,8 @@ export default {
     'work-ask-again': askAgain,
     'work-actions-retry': () => { if (work.detailId) { work.actions = null; renderWork(); void loadActions(work.detailId); } },
     'work-actions-export': exportActions,
-    'trace-propose': openPropose,
-    'trace-evolved': openEvolved,
-    'trace-confirm': openCrackStep('confirm'),
-    'trace-dispute': openCrackStep('dispute'),
-    'trace-resolve': openCrackStep('resolve'),
   },
-  forms: { 'work-cancel': confirmCancel, 'trace-step': submitTraceStep, 'work-context': submitContext, 'work-ask': submitAsk, 'work-steer': submitSteer, 'work-answer': submitAnswer, 'work-resume': submitResume, 'work-retry': submitRetry, 'work-choose-version': submitChooseVersion, 'work-send-back': submitSendBack, 'work-note': submitNote, 'work-correct': submitCorrect, 'work-take-control': submitTakeControl, 'work-hand-back': submitHandBack },
+  forms: { 'work-cancel': confirmCancel, 'work-context': submitContext, 'work-ask': submitAsk, 'work-steer': submitSteer, 'work-answer': submitAnswer, 'work-resume': submitResume, 'work-retry': submitRetry, 'work-choose-version': submitChooseVersion, 'work-send-back': submitSendBack, 'work-note': submitNote, 'work-correct': submitCorrect, 'work-take-control': submitTakeControl, 'work-hand-back': submitHandBack },
   inputs: { '[data-run-log-search]': searchRunLog },
   changes: {
     '#ploeg-team': changeTeam,

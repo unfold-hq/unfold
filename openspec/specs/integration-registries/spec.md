@@ -36,9 +36,9 @@ declares it.
 A tracker reference such as Vikunja's SHALL be built and recognised only from
 the reference format its adapter supplies.
 
-#### Scenario: A Vikunja Work Item on a card
+#### Scenario: A Vikunja Work Item by its reference
 
-- **WHEN** a Run Card names a Work Item from Vikunja with external id 2051
+- **WHEN** Unfold names a Work Item from Vikunja with external id 2051
 - **THEN** its reference is the Vikunja adapter's prefix followed by `-2051`
 
 ### Requirement: Every supported forge publishes

@@ -309,16 +309,7 @@ export const sessionStatuses = table({
   cancelled: ['Cancelled', 'neutral', 'stop'],
 });
 
-/** Run card states (Ploeg's card `state`). "Merged" here names a merged pull request, which a card state is about; a Work Item stays "Done". */
-export const cardStates = table({
-  drafting: ['Drafting', 'neutral', 'circle-dashed', { description: 'No pull request yet.' }],
-  in_review: ['In review', 'review', 'pull-request', { description: 'A pull request is open.' }],
-  merged: ['Merged', 'success', 'check-circle', { description: 'The latest pull request was merged.' }],
-  closed: ['Closed unmerged', 'neutral', 'x-circle', { description: 'The latest pull request was closed without a merge, and the Work Item is not done.' }],
-  withdrawn: ['Withdrawn', 'neutral', 'circle-slash', { description: 'A person took the mandate back.' }],
-});
-
-/** Pull request states on a Run card's plays. */
+/** Pull request states in a change's delivery facts (`card.plays`). */
 export const playStates = table({
   open: ['Open', 'review', 'pull-request'],
   merged: ['Merged', 'success', 'check-circle'],
@@ -340,7 +331,7 @@ export const humanReviews = table({
   commented: ['Commented', 'neutral', 'circle'],
 });
 
-const kinds = { workItem: workItemStates, run: runStates, outcome: runOutcomes, verdict: verdicts, failure: failureReasons, session: sessionStatuses, checkpoint: checkpointPhases, card: cardStates, play: playStates, ci: ciStates, review: humanReviews };
+const kinds = { workItem: workItemStates, run: runStates, outcome: runOutcomes, verdict: verdicts, failure: failureReasons, session: sessionStatuses, checkpoint: checkpointPhases, play: playStates, ci: ciStates, review: humanReviews };
 const lookupOrder = ['workItem', 'run', 'outcome', 'verdict', 'session'];
 const humanize = key => { const words = String(key ?? '').replaceAll('_', ' ').trim(); return words ? words[0].toUpperCase() + words.slice(1) : 'Unknown'; };
 
@@ -388,9 +379,7 @@ export function verdict(key) { return stateMeta(`verdict:${key || 'none'}`); }
 /** The meta of a Run failure reason, or null when the Run did not fail. */
 export function failureReason(key) { return key ? stateMeta(`failure:${key}`) : null; }
 
-/** The meta of a Run card state; an unknown state is humanized and neutral. */
-export function cardState(key) { return stateMeta(`card:${key}`); }
-/** The meta of a pull request state on a Run card. */
+/** The meta of the state of a pull request in `card.plays`. */
 export function playState(key) { return stateMeta(`play:${key}`); }
 /** The meta of a CI state, or null when no status was captured. */
 export function ciState(key) { return key ? stateMeta(`ci:${key}`) : null; }

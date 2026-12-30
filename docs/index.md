@@ -35,7 +35,7 @@ New here? [Get started](get-started/index.md) has one path each for evaluating U
 | Connect a repository and its board so a Team can work on it, and where that breaks today | [Connect a repository](concepts/connect-a-repository.md) |
 | Follow a whole path end to end: ticket to merge, release to production, stopping work, failures | [Journeys](concepts/journeys.md) |
 | See who Unfold is for and where it is heading | [Who Unfold is for](concepts/who-unfold-is-for.md) (the agency offering; not built yet) |
-| See how each delivered change is recorded on a card, and what that means for privacy | [Run Cards](concepts/run-cards.md) (mostly proposed) · [Works council and DPIA pack](reference/run-cards-works-council-pack.md) |
+| See what a delivered change cost, how long it took and what that means for privacy | [Delivery figures](concepts/delivery-figures.md) · [Works council and DPIA pack](reference/works-council-pack.md) |
 | Say in a project what should change, press what starts, and see all its work beside it | [Work with a project](how-to/work-with-a-project.md) |
 | Give real work to agents | [Assign work to an agent](how-to/assign-work-to-an-agent.md) |
 | Check an agent's pull request before merging | [Review an agent pull request](how-to/review-an-agent-pr.md) |

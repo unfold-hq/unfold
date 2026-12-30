@@ -32,7 +32,7 @@ No stable release exists yet. Until `0.4.0`, a candidate can change anything bel
 | Helm values | [values.yaml](../../apps/unfold/ops/helm/unfold/values.yaml), the release notes, and the startup log for everything under `config` | `values.schema.json`, and the names in `values.yaml` it does not list |
 | HTTP API under `/api/` ([contract](../../apps/unfold/docs/contracts/api.md)) | `deprecated: true` in [openapi.yaml](../../apps/unfold/docs/contracts/openapi.yaml) | Routes, parameters, request and response fields |
 | Webhook events ([guide](../../apps/unfold/docs/operations/outbound-events.md)) | The event's title starts with `Deprecated` in the file on the right | [events.asyncapi.yaml](../../apps/unfold/docs/contracts/events.asyncapi.yaml) |
-| Signed candidate provenance and Run card themes | `"deprecated": true` in the schema | [agent-candidate.v2.schema.json](../../apps/unfold/docs/contracts/agent-candidate.v2.schema.json), [card-theme.v1.schema.json](../../apps/unfold/docs/contracts/card-theme.v1.schema.json) |
+| Signed candidate provenance | `"deprecated": true` in the schema | [agent-candidate.v2.schema.json](../../apps/unfold/docs/contracts/agent-candidate.v2.schema.json) |
 | Tools of the MCP server | The tool's title starts with `Deprecated` | Tool names |
 | Settings and commands of the VS Code extension | VS Code shows the setting's deprecation message; a command's title starts with `Deprecated` | Names |
 

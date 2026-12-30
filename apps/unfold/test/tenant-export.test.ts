@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { Store } from '../src/store.ts';
-import { CardStore } from '../src/cards/card-store.ts';
 import { ChatStore } from '../src/chat/store.ts';
 import { LinkedSessionStore } from '../src/linked-sessions.ts';
 import { LinkedInboxStore } from '../src/linked-inbox.ts';
@@ -48,7 +47,7 @@ async function workspace(t: test.TestContext) {
   t.after(() => rm(dir, { recursive: true, force: true }));
   const store = new Store(join(dir, 'unfold.sqlite'));
   t.after(() => store.close());
-  new CardStore(store.db); new ChatStore(store.db);
+  new ChatStore(store.db);
   new LinkedSessionStore(store.db); new LinkedInboxStore(store.db); new LinkedPermissionStore(store.db);
   new CourseAlertStore(store);
   new CorrectionStore(store);
@@ -93,7 +92,8 @@ test('every table the code creates is either exported or excluded with a reason'
   const classified = new Set([...exportedTables, ...excluded]);
   const unclassified = [...created].filter(table => !classified.has(table));
   assert.deepEqual(unclassified, [], `classify each new table in src/tenant-export.ts: export it or list it in excludedTables with a reason`);
-  for (const table of classified) assert.ok(created.has(table) || table === 'sqlite_sequence', `${table} is still created somewhere`);
+  const retired = new Set([...tableEntities, ...excludedTables].filter(entry => entry.retired).map(entry => entry.table));
+  for (const table of classified) assert.ok(created.has(table) !== retired.has(table) || table === 'sqlite_sequence', `${table} is either created somewhere or marked as retired`);
 });
 
 test('a fully started workbench has no table the export does not classify', async t => {
@@ -125,7 +125,7 @@ test('the bundle carries no secret: no password hash, token, key, credential or 
   assert.equal(rows(bundle, 'task-sources')[0].project, 'acme/repo');
   assert.match(rows(bundle, 'session-events')[0].data.text, /\[redacted\]/);
   assert.equal(bundle.manifest.secrets.exported, false);
-  assert.deepEqual(bundle.manifest.excluded.map(entry => entry.table).sort(), ['audit_exports', 'card_import', 'editor_credentials', 'internal_state', 'jobs', 'linked_session_notice_snapshots', 'logins', 'notify_cursors', 'notify_handed_transitions', 'notify_incidents', 'notify_outbox', 'notify_shown', 'notify_slack_pending', 'outbound_cursors', 'scim_tokens', 'sqlite_sequence', 'tracker_connections']);
+  assert.deepEqual(bundle.manifest.excluded.map(entry => entry.table).sort(), ['audit_exports', 'editor_credentials', 'internal_state', 'jobs', 'linked_session_notice_snapshots', 'logins', 'notify_cursors', 'notify_handed_transitions', 'notify_incidents', 'notify_outbox', 'notify_shown', 'notify_slack_pending', 'outbound_cursors', 'scim_tokens', 'sqlite_sequence', 'tracker_connections']);
 });
 
 test('with Tenant checks enforced, the bundle holds only what the Tenant owns', async t => {
@@ -154,7 +154,8 @@ test('with Tenant checks enforced, the bundle holds only what the Tenant owns', 
     store.db.prepare('INSERT INTO agent_traces(id,session_id,revision,recorded_at,body) VALUES(?,?,?,?,?)').run(`tr-${id}`, `l-${id}`, 'r', '2026-10-30T00:00:00.000Z', '{}');
   }
   store.recordProductEvents([{ tenantId: 'acme', actor: 'p1', session: '', name: 'ui.view', screen: 'now', props: {}, at: '2026-10-30T00:00:00.000Z' }, { tenantId: 'globex', actor: 'p2', session: '', name: 'ui.view', screen: 'now', props: {}, at: '2026-10-30T00:00:00.000Z' }]);
-  for (const id of ['101', '202']) store.db.prepare('INSERT INTO card_work_items(work_item_id,provider,external_id,team,title,state,created_at,activity_at,seen_at) VALUES(?,?,?,?,?,?,?,?,?)').run(id, 'forgejo', `x-${id}`, 'team', 'Title', 'open', '2026-10-30T00:00:00.000Z', '2026-10-30T00:00:00.000Z', '2026-10-30T00:00:00.000Z');
+  store.db.exec('CREATE TABLE card_work_items(work_item_id TEXT PRIMARY KEY, title TEXT NOT NULL)');
+  for (const id of ['101', '202']) store.db.prepare('INSERT INTO card_work_items(work_item_id,title) VALUES(?,?)').run(id, 'Title');
   store.db.prepare('INSERT INTO flag_overrides(flag_key,variant,reason,set_by,set_at) VALUES(?,?,?,?,?)').run('trial.new-screen', 'on', 'r', 'admin', '2026-10-30T00:00:00.000Z');
   for (const [person, id] of [['alice', 's-acme'], ['bob', 's-globex']]) store.setReviewedFiles(person, id, new Map([['src/order.js', 'digest']]), true, '2026-10-30T00:00:00.000Z');
   const asked: string[] = [];
@@ -257,6 +258,7 @@ test('the manifest lists every file with its row count and SHA-256, and every ro
   store.addUser({ id: 'alice', name: 'alice@example.test', role: 'operator', passwordHash: 'x' });
   store.saveSession(session('s1', 'repo', 'alice'));
   for (let index = 0; index < 3; index++) store.db.prepare('INSERT INTO events(session_id,type,at,actor,run_id,data) VALUES(?,?,?,?,?,?)').run('s1', 'message', '2026-10-30T00:00:00.000Z', 'agent', index ? null : 'run-1', JSON.stringify({ index }));
+  store.db.exec('CREATE TABLE card_assets(id TEXT PRIMARY KEY, purpose TEXT NOT NULL, media_type TEXT NOT NULL, bytes INTEGER NOT NULL, created_at TEXT NOT NULL, created_by TEXT NOT NULL, content BLOB NOT NULL)');
   store.db.prepare('INSERT INTO card_assets(id,purpose,media_type,bytes,created_at,created_by,content) VALUES(?,?,?,?,?,?,?)').run('asset', 'art', 'image/png', 3, '2026-10-30T00:00:00.000Z', 'alice', Buffer.from([1, 2, 3]));
   store.recordAction({ at: '2026-10-30T00:00:00.000Z', userId: 'alice', userName: 'alice', role: 'operator', channel: 'browser', action: 'POST /api/sessions', method: 'POST', target: null, inputs: { title: 't' }, confirmation: null, status: 201, outcome: 'done' });
   const bundle = await exported(dir, base(store));
@@ -273,7 +275,7 @@ test('the manifest lists every file with its row count and SHA-256, and every ro
     assert.equal(content.length, file.bytes);
     if (file.rows !== undefined) assert.equal(content.toString('utf8').split('\n').filter(Boolean).length, file.rows, `${file.path} has ${file.rows} rows`);
   }
-  assert.equal(bundle.manifest.entities.length, tableEntities.length + 5);
+  assert.equal(bundle.manifest.entities.length, tableEntities.filter(entity => !entity.retired || entity.table === 'card_assets').length + 5, 'a table an earlier version made is exported from a database that has it');
   for (const entity of bundle.manifest.entities) {
     const schema = JSON.parse(bundle.members.get(entity.schema)!.toString('utf8'));
     assert.equal(schema.$schema, 'https://json-schema.org/draft/2020-12/schema');

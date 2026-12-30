@@ -49,8 +49,7 @@
     "extension:package": "npm --prefix extensions/vscode run package",
     "extension:verify": "node scripts/extension-verify.mjs",
     "shared:sync": "node scripts/shared-modules.mjs",
-    "vendor:three": "node scripts/vendor-three.mjs",
-    "vendor:check": "node scripts/vendor-three.mjs --check && node scripts/vendor-html-to-image.mjs --check",
+    "vendor:check": "node scripts/vendor-html-to-image.mjs --check",
     "icons:build": "node scripts/build-icons.mjs --png",
     "icons:check": "node scripts/build-icons.mjs --check",
     "vendor:html-to-image": "node scripts/vendor-html-to-image.mjs"
@@ -68,7 +67,6 @@
     "html-to-image": "1.11.13",
     "hyparquet": "1.32.0",
     "playwright": "1.64.1",
-    "three": "0.186.1",
     "typescript": "7.0.2",
     "vite": "8.4.6"
   },

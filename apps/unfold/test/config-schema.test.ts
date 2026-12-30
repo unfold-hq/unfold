@@ -74,11 +74,11 @@ test('a configuration file with several problems stops startup with one error li
 });
 
 test('a setting of a part that left Unfold stops startup and says what happened to it', () => {
-  assert.throws(() => assertConfigFile({ intake: {}, notifications: { teams: {} }, identity: { sharedSignals: {} }, cards: { rules: { rarity: true } }, flags: { providers: [{ kind: 'flagd' }], strategy: 'first-match', console: true } }, 'config.json'), (error: Error) => {
+  assert.throws(() => assertConfigFile({ intake: {}, notifications: { teams: {} }, identity: { sharedSignals: {} }, cardThemes: {}, ploeg: { forgeLogins: {} }, cards: { teams: {}, backfillPeriods: 1, publishPullRequestComment: false, rules: { rarity: true, repositories: { 'acme/shop': { style: { skin: 'forge' }, rarity: { sizeExclude: [] } } }, teams: { silver: { referees: [], hotfixLabels: [], pullRequestComment: true } } } }, flags: { providers: [{ kind: 'flagd' }], strategy: 'first-match', console: true } }, 'config.json'), (error: Error) => {
     assert.match(error.message, /\/intake: must not be set: Removed in/);
     assert.match(error.message, /\/notifications\/teams: must not be set: Removed in/);
     assert.match(error.message, /\/identity\/sharedSignals: must not be set: Removed in/);
-    assert.match(error.message, /\/cards\/rules\/rarity: must not be set: Removed in/);
+    for (const path of ['/cardThemes', '/ploeg/forgeLogins', '/cards/teams', '/cards/backfillPeriods', '/cards/publishPullRequestComment', '/cards/rules/rarity', '/cards/rules/repositories/acme~1shop/style', '/cards/rules/repositories/acme~1shop/rarity/sizeExclude', '/cards/rules/teams/silver/referees', '/cards/rules/teams/silver/hotfixLabels', '/cards/rules/teams/silver/pullRequestComment']) assert.ok(error.message.includes(`${path}: must not be set: Removed in`), path);
     for (const key of ['providers', 'strategy', 'console']) assert.match(error.message, new RegExp(`/flags/${key}: must not be set: Removed in`));
     return true;
   });

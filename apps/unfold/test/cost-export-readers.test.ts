@@ -95,8 +95,8 @@ function run(id: string, finished: number): FactsRun {
 function facts(id: string, team: string, target: [string, string] | null, finished: number): WorkItemFacts {
   return {
     workItem: { id, provider: 'vikunja', externalId: id, externalRef: `VIK-${id}`, url: '', title: `Work Item ${id}`, state: 'done', team, createdAt: iso(finished - 86_400_000), updatedAt: iso(finished), trackerCreatedAt: null, estimateSeconds: null, target: target ? { forge: 'forgejo', owner: target[0], repo: target[1], baseBranch: 'main' } : null, epics: [], withdrawals: [] },
-    activityAt: iso(finished), shifts: [], runs: [run(`${id}0`, finished)], liveUsage: [], pullRequests: [], statusTransitions: [], gateTransitions: [], deployEnvironments: [], roster: [], botLogins: [],
-    truncated: { shifts: false, runs: false, pullRequests: false, statusTransitions: false, gateTransitions: false },
+    activityAt: iso(finished), shifts: [], runs: [run(`${id}0`, finished)], liveUsage: [], pullRequests: [], statusTransitions: [], deployEnvironments: [], botLogins: [],
+    truncated: { shifts: false, runs: false, pullRequests: false, statusTransitions: false },
   };
 }
 

@@ -3,7 +3,8 @@ import { blockerNames, blockersOf } from '../../public/core/blockers.js';
 import { ownWorkOf } from '../../public/core/own-work.js';
 import { listReason, type Reason } from '../../public/core/reasons.js';
 import { costStatusWord } from '../../public/core/states.js';
-import type { RunCard, PloegCostStatus, PloegDetail, PloegRun, PloegState } from '../ploeg.ts';
+import type { PloegCostStatus, PloegDetail, PloegRun, PloegState } from '../ploeg.ts';
+import type { RunCard } from '../cards/assemble.ts';
 import type { Event, Session } from '../types.ts';
 
 /** How sure a brief's spend figure is: settled by Ploeg, still provisional, not reported, or a demo with no spend. */

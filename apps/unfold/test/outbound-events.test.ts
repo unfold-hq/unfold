@@ -16,6 +16,7 @@ import { OutboundEvents, OutboundError, httpTransport, maxAttempts, nextDelay, p
 import { asyncApiDocument, asyncApiYaml, cloudEventSchema, cloudEventSchemaJson, toYaml } from '../src/outbound/contracts.ts';
 import { hashPassword } from '../src/auth.ts';
 import { application, login, request } from './api-support.ts';
+import { deliveryFacts } from './facts-support.ts';
 
 type Json = Record<string, any>;
 
@@ -129,7 +130,7 @@ const repositories = [
 const tenancy = new TenantScope({ repositories, taskSources: [], tenancy: { enforce: true } });
 
 function facts(id: string, repo: string, extra: Partial<WorkItemFacts> = {}): WorkItemFacts {
-  const world = JSON.parse(readFileSync(new URL('./fixtures/cards/service/attribution-flow.json', import.meta.url), 'utf8')).world[0];
+  const world = deliveryFacts() as any;
   const [owner, name] = repo.split('/');
   world.workItem = { ...world.workItem, id, title: `Work ${id}`, state: 'needs_human', url: `https://tracker.example/${id}`, target: { forge: 'forgejo', owner, repo: name, baseBranch: 'main' } };
   world.pullRequests = world.pullRequests.map((pr: Json) => ({ ...pr, owner, repo: name, shiftId: '9', url: `https://forgejo.example/${repo}/pulls/4`, number: 4, state: 'open', mergedAt: null, openedAt: '2026-10-29T09:00:00Z', firstSeenAt: '2026-10-29T09:00:00Z' }));

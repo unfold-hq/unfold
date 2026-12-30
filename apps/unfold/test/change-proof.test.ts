@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { test, type TestContext } from 'node:test';
 import type { User } from '../src/types.ts';
@@ -12,13 +11,13 @@ import { ChangeProofService, type ChangeProofSource } from '../src/review/change
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import { hashPassword } from '../src/auth.ts';
 import { application, login, request } from './api-support.ts';
+import { deliveryFacts } from './facts-support.ts';
 
 type Json = Record<string, any>;
 const reader: User = { id: 'ada', name: 'Ada', role: 'viewer' };
 const commit = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
-const world = (JSON.parse(readFileSync(new URL('./fixtures/cards/service/proposal-refusals.json', import.meta.url), 'utf8')) as { world: Json[] }).world[0]!;
 const published = { pullRequest: 10, commit, state: 'made', since: '2026-12-29T10:00:00Z', settledAt: '2026-12-29T10:04:00Z', jobUrl: 'https://git.example/jobs/9', film: 'film', before: 'before', after: 'after', notChanged: 'The export', criteria: [{ doneWhen: 'An order can be saved', proof: '`saves an order`', where: '/orders, click **Save**', result: 'shown', seconds: 4.5, picture: 'criterion-1' }, { doneWhen: 'A locked order stays as it is', result: 'not_shown', note: '"Locked" was not on the page' }] };
-const factsWith = (extra: Json) => ({ ...structuredClone(world), ...extra });
+const factsWith = (extra: Json) => deliveryFacts(extra);
 const gone = (error: unknown) => error instanceof PloegError && error.status === 404 && error.code === 'change_proof_gone';
 
 test('the facts carry the proof as Ploeg published it, and none from a Ploeg that has no proofs', () => {

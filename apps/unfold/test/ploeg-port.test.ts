@@ -16,7 +16,6 @@ test('the demo adapter stores no context, serves no delivery facts and opens no 
   assert.equal(await port.factsSupported(true), false);
   await assert.rejects(port.workItemFacts('101'), refused(503, 'cards_facts_unavailable', demoFactsRefusal));
   await assert.rejects(port.factsPage({ limit: 1 }), refused(503, 'cards_facts_unavailable', demoFactsRefusal));
-  await assert.rejects(port.putPullRequestComment('101', 'unfold-card', { markdown: 'x', number: 1 }), refused(409, 'ploeg_demo'));
 });
 
 test('a demo-mode client answers context and delivery facts from the demo adapter, after its own checks', async () => {
