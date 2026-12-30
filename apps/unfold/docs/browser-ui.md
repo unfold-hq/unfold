@@ -447,7 +447,7 @@ Navigation ([`navigation.js`](../public/core/navigation.js)) gives views `render
 | To add | Do this | Checked by |
 | --- | --- | --- |
 | A screen | Create `views/<name>.js` with `id`, `match` and either `enter` or `render` (plus `load` when it is a page), and add it to `views/index.js`. Add a sidebar item in `shell.js` only for a top-level destination | `test/view-registry.test.mjs`: unique ids, one view per path |
-| A stylesheet for it | A screen built from shared components needs none, or a small one beside its markup in `screens/`. An older screen has its own file in `styles/`. Both are imported into the `views` layer by `styles.css`; the Settings pages share `settings.css`. A new file needs its own `@import … layer(views)` line | The browser check fails on a 404 or a CSP error |
+| A stylesheet for it | A screen built from shared components needs none, or a small one beside its markup in `screens/`. An older screen has its own file in `styles/`. Both are imported into the `views` layer by `styles.css`. A new file needs its own `@import … layer(views)` line | The browser check fails on a 404 or a CSP error |
 | An action or form | Put `data-action="x"` or `data-form="x"` in the view's markup, or pass `action: 'x'` to a component, and add `actions.x` or `forms.x` to the same view | `test/view-registry.test.mjs`: every name has exactly one handler, and every handler has markup (a literal attribute, or `action: 'x'` in a builder call) |
 | A field listener | Add a selector key to `inputs` or `changes` | `createRegistry` throws on a duplicate selector |
 | A shortcut | Add a row to `shortcuts` in [`keys.js`](../public/core/keys.js) so the `?` help lists it, mark a character-only key `single: true`, and gate its binding with `singleKeyAllowed(event)`. A row with `keys: ['g', '<letter>']` and a `route` becomes a `g` chord by itself. The other global keys (`?`, `/`, Ctrl or ⌘ K) live in `createGlobalKeys` | `test/keys.test.mjs` |
@@ -508,7 +508,7 @@ Rules for handlers:
 | --- | --- | --- |
 | `tokens` | `styles/tokens.css` | Custom properties only |
 | `base` | `styles/base.css` | Element defaults, focus, forms, text utilities, reduced motion, forced colours and print |
-| `components` | `components/<name>.css` | One file for each shared component, in the order `styles.css` lists them, and `styles/controls.css` |
+| `components` | `components/<name>.css` | One file for each shared component, in the order `styles.css` lists them, and `controls/time-picker.css` |
 | `shell` | `styles/shell.css` | Sidebar, top bar, status strip, drawer, bottom bar, skip link, toast, boot screen, and the print layout that leaves the chrome out |
 | `views` | `screens/<screen>/<screen>.css`, `styles/<view>.css` | What a screen places by itself. Now, Work, Tasks, Proposed, Runs, Activity, Insights and Take on need nothing |
 

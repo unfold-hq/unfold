@@ -99,6 +99,7 @@ export async function run({ page, assert, screenshot }) {
     await inside.first().waitFor({ state: 'detached' });
     await page.getByLabel('State', { exact: true }).selectOption('running');
     await page.locator('#runs-finished').waitFor({ state: 'detached' });
+    await lines.first().waitFor();
     assert.equal(await lines.count(), 1);
     const outcome = page.getByLabel('Outcome', { exact: true });
     assert.equal(await outcome.isDisabled(), true, 'Only finished Runs have an outcome');

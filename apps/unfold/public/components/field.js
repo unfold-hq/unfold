@@ -88,11 +88,12 @@ export function field({ id, label = '', name, hint, hintHtml, error, optional = 
  * @param {string} [options.error] Escaped.
  * @param {boolean} [options.legendHidden]
  * @param {boolean} [options.disabled]
+ * @param {boolean} [options.hidden] It waits for an answer to another field; the view shows it with that answer.
  * @param {string|string[]} options.body HTML.
  * @returns {string}
  */
-export function fieldset({ id, legend = '', hint, hintHtml, error, legendHidden = false, disabled = false, body } = {}) {
+export function fieldset({ id, legend = '', hint, hintHtml, error, legendHidden = false, disabled = false, hidden = false, body } = {}) {
   const words = present(hintHtml) ? html(hintHtml) : escape(hint ?? '');
   const describedBy = [words ? `${id}-hint` : '', present(error) ? `${id}-error` : ''].filter(Boolean).join(' ');
-  return `<fieldset class="fieldset"${idAttr(id)}${disabled ? ' disabled' : ''}${describedBy ? attr('aria-describedby', describedBy) : ''}><legend class="field-label${legendHidden ? ' sr-only' : ''}">${escape(legend)}</legend>${words ? `<p class="field-hint" id="${escape(id)}-hint">${words}</p>` : ''}<div class="fieldset-body">${html(body)}</div>${present(error) ? `<p class="field-error" id="${escape(id)}-error" role="alert">${escape(error)}</p>` : ''}</fieldset>`;
+  return `<fieldset class="fieldset"${idAttr(id)}${disabled ? ' disabled' : ''}${hidden ? ' hidden' : ''}${describedBy ? attr('aria-describedby', describedBy) : ''}><legend class="field-label${legendHidden ? ' sr-only' : ''}">${escape(legend)}</legend>${words ? `<p class="field-hint" id="${escape(id)}-hint">${words}</p>` : ''}<div class="fieldset-body">${html(body)}</div>${present(error) ? `<p class="field-error" id="${escape(id)}-error" role="alert">${escape(error)}</p>` : ''}</fieldset>`;
 }

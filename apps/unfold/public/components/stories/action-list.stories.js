@@ -1,5 +1,6 @@
 import { actionLines } from '../../core/action-lines.js';
 import { actionList, actionNow, actionPlan } from '../action-list.js';
+import { card } from '../card.js';
 
 const start = Date.parse('2026-12-30T09:12:04Z');
 const at = seconds => new Date(start + seconds * 1000).toISOString();
@@ -51,7 +52,7 @@ export default {
   render: ({ id, items, isWorking = false, end = [], withPlan = false }) => `${withPlan ? actionPlan(plan, { id: `${id}-plan` }) : ''}${actionList([...lines(items, isWorking), ...end], { id, now })}`,
   args: { id: 'finished', items: worked },
   argTypes: {},
-  decorators: [story => `<div class="lv lv-story"><section class="lv-panel"><div>${story()}</div></section></div>`],
+  decorators: [story => card({ body: story() })],
   parameters: {
     layout: 'padded',
     frame: 'panel',
