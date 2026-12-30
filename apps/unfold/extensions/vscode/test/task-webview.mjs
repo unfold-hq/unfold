@@ -35,7 +35,7 @@ const roles = [{ role: 'engineer', writes: true, runs: 3, costUsd: 0.4282, input
 const card = (extra = {}) => ({ workItemId: '42', state: 'in_review', roles, plays: [], totals: { costStatus: 'observed', usageComplete: true, costUsd: 0.5232, authorizedUsd: 5, runs: 5, failedRuns: 1, rounds: 2, shifts: 1 }, live: null, demo: false, ...extra });
 const play = { number: 77, url: 'https://forgejo.example/acme/unfold/pulls/77', state: 'open', branch: 'unfold/42-one-total', mergedAt: null, additions: 214, deletions: 37, changedFiles: 6, ci: { state: 'success', checks: [{ context: 'verify', state: 'success' }] }, reviews: [] };
 
-const files = { '/task.js': 'task.js', '/task.css': 'task.css', '/session.css': 'session.css', '/tokens.css': 'tokens.css', '/common.js': 'common.js', '/core/states.js': 'core/states.js', '/core/format.js': 'core/format.js', '/core/reasons.js': 'core/reasons.js', '/core/checkout.js': 'core/checkout.js', '/core/progress.js': 'core/progress.js', '/core/terms.js': 'core/terms.js' };
+const files = { '/task.js': 'task.js', '/task.css': 'task.css', '/tokens.css': 'tokens.css', '/common.js': 'common.js', '/core/states.js': 'core/states.js', '/core/format.js': 'core/format.js', '/core/reasons.js': 'core/reasons.js', '/core/checkout.js': 'core/checkout.js', '/core/progress.js': 'core/progress.js', '/core/terms.js': 'core/terms.js' };
 const fixture = JSON.parse(await readFile(new URL('../../../test/fixtures/session-059675b9.json', import.meta.url), 'utf8'));
 const surface = createServer(async (request, response) => {
   const file = files[request.url ?? ''];
@@ -46,7 +46,7 @@ const surface = createServer(async (request, response) => {
     response.setHeader('Content-Type', 'text/css'); response.end(theme);
   } else {
     response.setHeader('Content-Type', 'text/html');
-    response.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'nonce-unfold-browser-test'; connect-src 'none'; base-uri 'none'; form-action 'none'"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/session.css"><link rel="stylesheet" href="/task.css"></head><body data-task-key="unfold:1505"><main id="app"></main><div id="announcement" class="sr-only" role="status" aria-live="polite"></div><script nonce="unfold-browser-test" src="/common.js"></script><script type="module" nonce="unfold-browser-test" src="/task.js"></script></body></html>`);
+    response.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'nonce-unfold-browser-test'; connect-src 'none'; base-uri 'none'; form-action 'none'"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/task.css"></head><body data-task-key="unfold:1505"><main id="app"></main><div id="announcement" class="sr-only" role="status" aria-live="polite"></div><script nonce="unfold-browser-test" src="/common.js"></script><script type="module" nonce="unfold-browser-test" src="/task.js"></script></body></html>`);
   }
 });
 await new Promise(resolve => surface.listen(0, '127.0.0.1', resolve));

@@ -9,7 +9,7 @@ import { fitsWords, goesAfter } from '../../core/look-first.js';
 import { grafanaTeam } from '../../core/observability.js';
 import { workToOpen } from '../../core/open-in.js';
 import { ownWorkOf } from '../../core/own-work.js';
-import { reconcileDetail } from '../../core/progress.js';
+import { reconcileDetail } from '../../core/reconcile.js';
 import { reviewProof } from '../../core/review-proof.js';
 import { displayState } from '../../core/states.js';
 import { takeOverOf } from '../../core/take-over.js';

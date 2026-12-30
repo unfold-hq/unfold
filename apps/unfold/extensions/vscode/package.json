@@ -1,7 +1,7 @@
 {
   "name": "unfold-workbench",
   "displayName": "Unfold — Remote Agent Workbench",
-  "description": "Steer agent work from VS Code: review evidence and control sessions on your machine or a remote workbench.",
+  "description": "Follow and steer agent work from VS Code: what waits on you, what runs, and the pull requests to review, on your machine or a remote workbench.",
   "version": "0.4.0-rc.114",
   "publisher": "unfold-hq",
   "license": "Apache-2.0",
@@ -68,7 +68,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Session inspection works. Sending editor content requires a trusted workspace."
+      "description": "Following work works everywhere. Unfold reads Git history for the Timeline only in a trusted workspace."
     },
     "virtualWorkspaces": true,
     "agentsWindow": {
@@ -77,10 +77,8 @@
   },
   "activationEvents": [
     "onView:unfold.now",
-    "onView:unfold.sessions",
     "onView:unfold.tasks",
     "onView:unfold.ploeg",
-    "onWebviewPanel:unfold.session",
     "onStartupFinished",
     "onUri",
     "onAuthenticationRequest:unfold"
@@ -132,12 +130,6 @@
         "command": "unfold.openAgentsWindow",
         "title": "Open Agents Window",
         "category": "Unfold",
-        "icon": "$(remote)"
-      },
-      {
-        "command": "unfold.startInAgentsWindow",
-        "title": "Start a Session in the Agents Window",
-        "category": "Unfold",
         "icon": "$(unfold-mark)"
       },
       {
@@ -183,139 +175,16 @@
         "icon": "$(link-external)"
       },
       {
-        "command": "unfold.create",
-        "title": "New Session",
+        "command": "unfold.startWork",
+        "title": "Start Work",
         "category": "Unfold",
         "icon": "$(add)"
-      },
-      {
-        "command": "unfold.findSession",
-        "title": "Find Session",
-        "category": "Unfold",
-        "icon": "$(search)"
-      },
-      {
-        "command": "unfold.reviewNextDecision",
-        "title": "Review Next Decision",
-        "category": "Unfold",
-        "icon": "$(bell-dot)"
-      },
-      {
-        "command": "unfold.reviewDecision",
-        "title": "Review Decision",
-        "category": "Unfold",
-        "icon": "$(bell-dot)"
-      },
-      {
-        "command": "unfold.open",
-        "title": "Open Session",
-        "category": "Unfold",
-        "icon": "$(open-preview)"
-      },
-      {
-        "command": "unfold.openTab",
-        "title": "Open Session Tab",
-        "category": "Unfold"
-      },
-      {
-        "command": "unfold.openArtifact",
-        "title": "Open Evidence",
-        "category": "Unfold",
-        "icon": "$(file)"
-      },
-      {
-        "command": "unfold.start",
-        "title": "Start Session",
-        "category": "Unfold",
-        "icon": "$(play)"
-      },
-      {
-        "command": "unfold.pause",
-        "title": "Pause Session",
-        "category": "Unfold",
-        "icon": "$(debug-pause)"
-      },
-      {
-        "command": "unfold.resume",
-        "title": "Resume Session",
-        "category": "Unfold",
-        "icon": "$(debug-continue)"
-      },
-      {
-        "command": "unfold.cancel",
-        "title": "Cancel Session",
-        "category": "Unfold",
-        "icon": "$(close)"
-      },
-      {
-        "command": "unfold.retry",
-        "title": "Try Again",
-        "category": "Unfold",
-        "icon": "$(debug-restart)"
-      },
-      {
-        "command": "unfold.review",
-        "title": "Record Review",
-        "category": "Unfold",
-        "icon": "$(eye)"
-      },
-      {
-        "command": "unfold.acceptAndOpenPullRequest",
-        "title": "Accept and Open Pull Request",
-        "category": "Unfold",
-        "icon": "$(git-pull-request)"
-      },
-      {
-        "command": "unfold.sendInstruction",
-        "title": "Send Instruction to Session",
-        "category": "Unfold",
-        "icon": "$(comment)"
-      },
-      {
-        "command": "unfold.attachSelection",
-        "title": "Send Selection to Remote Session…",
-        "category": "Unfold"
-      },
-      {
-        "command": "unfold.attachFile",
-        "title": "Send Current File to Remote Session…",
-        "category": "Unfold"
-      },
-      {
-        "command": "unfold.addBudget",
-        "title": "Authorize Additional Budget",
-        "category": "Unfold",
-        "icon": "$(credit-card)"
-      },
-      {
-        "command": "unfold.setApproval",
-        "title": "Set Tool Approval",
-        "category": "Unfold",
-        "icon": "$(shield)"
-      },
-      {
-        "command": "unfold.history",
-        "title": "Open Durable Session History",
-        "category": "Unfold",
-        "icon": "$(history)"
       },
       {
         "command": "unfold.dashboard",
         "title": "Open Web Dashboard",
         "category": "Unfold",
         "icon": "$(link-external)"
-      },
-      {
-        "command": "unfold.copyLink",
-        "title": "Copy Session Link",
-        "category": "Unfold",
-        "icon": "$(link)"
-      },
-      {
-        "command": "unfold.openTracker",
-        "title": "Open Original Task in Tracker",
-        "category": "Unfold",
-        "icon": "$(issues)"
       },
       {
         "command": "unfold.browseTasks",
@@ -342,28 +211,10 @@
         "icon": "$(preview)"
       },
       {
-        "command": "unfold.importTask",
-        "title": "Start a Supervised Session from Task",
-        "category": "Unfold",
-        "icon": "$(cloud-upload)"
-      },
-      {
         "command": "unfold.openTaskLink",
         "title": "Open Task in Tracker",
         "category": "Unfold",
         "icon": "$(link-external)"
-      },
-      {
-        "command": "unfold.sourceTask",
-        "title": "Open Imported Task Snapshot",
-        "category": "Unfold",
-        "icon": "$(issues)"
-      },
-      {
-        "command": "unfold.downloadCandidate",
-        "title": "Download Review Candidate",
-        "category": "Unfold",
-        "icon": "$(cloud-download)"
       },
       {
         "command": "unfold.openPloeg",
@@ -413,19 +264,7 @@
           "minimum": 2,
           "maximum": 60,
           "scope": "application",
-          "description": "Refresh visible remote sessions; no agent work runs in this extension."
-        },
-        "unfold.liveUpdates": {
-          "type": "boolean",
-          "default": true,
-          "scope": "application",
-          "description": "Follow open session panels through the workbench event stream. Polling remains the fallback heartbeat."
-        },
-        "unfold.notifications.needsYou": {
-          "type": "boolean",
-          "default": true,
-          "scope": "application",
-          "markdownDescription": "Notify when a session you own needs you: a question or permission request (**Answer**), a result ready for review (**Review**), a stop with a recovery on offer (**Deliver** or **Open**) or a failure (**Open**). Each state change notifies once. Streamed tokens and tool completions never notify, and the demo raises none. VS Code shows extension notifications inside the window only; see the README for what happens while the window is in the background."
+          "description": "How often the visible Unfold views refresh, in seconds. No agent work runs in this extension."
         },
         "unfold.notifications.workItems": {
           "type": "string",
@@ -441,7 +280,7 @@
             "Never notify for Ploeg Work Items; the badge and status bar still update"
           ],
           "scope": "application",
-          "description": "Which Ploeg Work Items on Now raise a notification. A Work Item that one of your sessions drives notifies once, as that session."
+          "description": "Which Ploeg Work Items on Now raise a notification."
         },
         "unfold.notifications.handOffs": {
           "type": "boolean",
@@ -710,13 +549,6 @@
           "id": "unfold.ploeg",
           "name": "Work",
           "icon": "media/unfold.svg"
-        },
-        {
-          "id": "unfold.sessions",
-          "name": "Sessions",
-          "icon": "media/unfold.svg",
-          "when": "unfold.sessions",
-          "visibility": "collapsed"
         }
       ]
     },
@@ -727,11 +559,6 @@
         "contents": "See what waits on you across every Ploeg team: pull requests ready for your review, work that needs you, and what is running now. Agents, model calls and checkouts stay on your workbench server.\n[Connect to your workbench](command:unfold.connect)\n\nLocal files are sent only when you explicitly choose to share them."
       },
       {
-        "view": "unfold.sessions",
-        "when": "unfold.connected",
-        "contents": "No remote sessions yet.\n[Create a remote session](command:unfold.create)\n[Start from a linked task](command:unfold.browseTasks)\n\nA session is authorized when created and runs only when you start it."
-      },
-      {
         "view": "unfold.tasks",
         "contents": "Pick work from your team’s task boards. Open a task to read it, see what Ploeg is doing with it, and hand it to a Ploeg team.\n[Browse tasks](command:unfold.browseTasks)\n\nForgejo · GitHub · GitLab · ClickUp · Vikunja\nSources and repository routing are configured on the workbench server."
       }
@@ -739,24 +566,8 @@
     "menus": {
       "commandPalette": [
         {
-          "command": "unfold.openTab",
-          "when": "false"
-        },
-        {
-          "command": "unfold.reviewDecision",
-          "when": "unfold.connected"
-        },
-        {
           "command": "unfold.openTaskLink",
           "when": "false"
-        },
-        {
-          "command": "unfold.importTask",
-          "when": "unfold.connected"
-        },
-        {
-          "command": "unfold.setApproval",
-          "when": "unfold.connected"
         },
         {
           "command": "unfold.linkedAccounts",
@@ -792,7 +603,7 @@
         },
         {
           "command": "unfold.openInAgentsWindow",
-          "when": "unfold.connected"
+          "when": "false"
         },
         {
           "command": "unfold.refresh",
@@ -811,58 +622,34 @@
           "when": "!isSessionsWindow"
         },
         {
-          "command": "unfold.attachSelection",
-          "when": "!isSessionsWindow"
-        },
-        {
-          "command": "unfold.attachFile",
-          "when": "!isSessionsWindow"
-        },
-        {
           "command": "unfold.followHandOffsInTerminal",
           "when": "!isSessionsWindow"
+        },
+        {
+          "command": "unfold.startWork",
+          "when": "unfold.connected"
         }
       ],
       "view/title": [
         {
-          "command": "unfold.startInAgentsWindow",
+          "command": "unfold.startWork",
           "when": "view == unfold.now && unfold.connected",
           "group": "navigation@0"
         },
         {
-          "command": "unfold.startInAgentsWindow",
-          "when": "view == unfold.sessions && unfold.connected",
-          "group": "navigation@0"
+          "command": "unfold.openAgentsWindow",
+          "when": "view == unfold.now && unfold.connected && !isSessionsWindow",
+          "group": "navigation@1"
         },
         {
           "command": "unfold.refresh",
           "when": "view == unfold.now",
-          "group": "navigation@1"
+          "group": "navigation@2"
         },
         {
           "command": "unfold.openNow",
           "when": "view == unfold.now && unfold.connected",
-          "group": "navigation@2"
-        },
-        {
-          "command": "unfold.create",
-          "when": "view == unfold.sessions && unfold.connected",
-          "group": "navigation@1"
-        },
-        {
-          "command": "unfold.findSession",
-          "when": "view == unfold.sessions && unfold.connected",
-          "group": "navigation@2"
-        },
-        {
-          "command": "unfold.refresh",
-          "when": "view == unfold.sessions",
           "group": "navigation@3"
-        },
-        {
-          "command": "unfold.reviewNextDecision",
-          "when": "view == unfold.now && unfold.connected",
-          "group": "attention@1"
         },
         {
           "command": "unfold.connect",
@@ -878,11 +665,6 @@
           "command": "unfold.linkedAccounts",
           "when": "view == unfold.now && unfold.connected",
           "group": "connection@3"
-        },
-        {
-          "command": "unfold.dashboard",
-          "when": "view == unfold.sessions",
-          "group": "connection@1"
         },
         {
           "command": "unfold.browseTasks",
@@ -907,128 +689,8 @@
       ],
       "view/item/context": [
         {
-          "command": "unfold.start",
-          "when": "view == unfold.sessions && viewItem =~ /^session:queued(:isolated)?$/",
-          "group": "inline@1"
-        },
-        {
-          "command": "unfold.resume",
-          "when": "view == unfold.sessions && viewItem =~ /^session:(paused|interrupted)(:isolated)?$/",
-          "group": "inline@1"
-        },
-        {
-          "command": "unfold.pause",
-          "when": "view == unfold.sessions && viewItem =~ /^session:running(:isolated)?$/",
-          "group": "inline@1"
-        },
-        {
-          "command": "unfold.reviewDecision",
-          "when": "view == unfold.sessions && viewItem =~ /^session:waiting_input(:isolated)?$/",
-          "group": "inline@1"
-        },
-        {
-          "command": "unfold.open",
-          "when": "view == unfold.sessions && viewItem =~ /^session:/",
-          "group": "inline@2"
-        },
-        {
-          "command": "unfold.start",
-          "when": "view == unfold.sessions && viewItem =~ /^session:queued(:isolated)?$/",
-          "group": "lifecycle@1"
-        },
-        {
-          "command": "unfold.pause",
-          "when": "view == unfold.sessions && viewItem =~ /^session:(running|waiting_input)(:isolated)?$/",
-          "group": "lifecycle@2"
-        },
-        {
-          "command": "unfold.resume",
-          "when": "view == unfold.sessions && viewItem =~ /^session:(paused|interrupted)(:isolated)?$/",
-          "group": "lifecycle@3"
-        },
-        {
-          "command": "unfold.sendInstruction",
-          "when": "view == unfold.sessions && viewItem =~ /^session:(queued|running|waiting_input|paused|interrupted|failed)(:isolated)?$/",
-          "group": "lifecycle@4"
-        },
-        {
-          "command": "unfold.addBudget",
-          "when": "view == unfold.sessions && viewItem =~ /^session:(queued|running|waiting_input|paused|interrupted|failed)(:isolated)?$/",
-          "group": "lifecycle@5"
-        },
-        {
-          "command": "unfold.setApproval",
-          "when": "view == unfold.sessions && viewItem =~ /^session:(queued|running|waiting_input|paused|interrupted):isolated$/",
-          "group": "lifecycle@6"
-        },
-        {
-          "command": "unfold.cancel",
-          "when": "view == unfold.sessions && viewItem =~ /^session:(queued|running|exporting|waiting_input|paused|interrupted)(:isolated)?$/",
-          "group": "lifecycle@9"
-        },
-        {
-          "command": "unfold.retry",
-          "when": "view == unfold.sessions && viewItem =~ /^session:failed(:isolated)?$/",
-          "group": "lifecycle@10"
-        },
-        {
-          "command": "unfold.review",
-          "when": "view == unfold.sessions && viewItem =~ /^session:completed(:isolated)?$/",
-          "group": "lifecycle@11"
-        },
-        {
-          "command": "unfold.openArtifact",
-          "when": "view == unfold.sessions && viewItem =~ /^session:/",
-          "group": "evidence@1"
-        },
-        {
-          "command": "unfold.downloadCandidate",
-          "when": "view == unfold.sessions && viewItem =~ /^session:/",
-          "group": "evidence@2"
-        },
-        {
-          "command": "unfold.history",
-          "when": "view == unfold.sessions && viewItem =~ /^session:/",
-          "group": "evidence@3"
-        },
-        {
-          "command": "unfold.sourceTask",
-          "when": "view == unfold.sessions && viewItem =~ /^session:/",
-          "group": "evidence@4"
-        },
-        {
-          "command": "unfold.copyLink",
-          "when": "view == unfold.sessions && viewItem =~ /^session:/",
-          "group": "links@1"
-        },
-        {
-          "command": "unfold.dashboard",
-          "when": "view == unfold.sessions && viewItem =~ /^session:/",
-          "group": "links@2"
-        },
-        {
-          "command": "unfold.openTracker",
-          "when": "view == unfold.sessions && viewItem =~ /^session:/",
-          "group": "links@3"
-        },
-        {
-          "command": "unfold.openInAgentsWindow",
-          "when": "view == unfold.sessions && viewItem =~ /^session:/",
-          "group": "links@4"
-        },
-        {
           "command": "unfold.openTaskLink",
-          "when": "view == unfold.sessions && viewItem == task:linked",
-          "group": "inline"
-        },
-        {
-          "command": "unfold.importTask",
-          "when": "view == unfold.tasks && viewItem =~ /^task:interactive/",
-          "group": "inline@1"
-        },
-        {
-          "command": "unfold.openTaskLink",
-          "when": "view == unfold.tasks && viewItem =~ /^task:.*:linked$/",
+          "when": "view == unfold.tasks && viewItem == task:linked",
           "group": "inline@2"
         },
         {
@@ -1073,7 +735,7 @@
         },
         {
           "command": "unfold.openInAgentsWindow",
-          "when": "view == unfold.now && viewItem =~ /^now:(item|run|session)/",
+          "when": "view == unfold.now && viewItem =~ /^now:(item|run)/",
           "group": "navigation@4"
         },
         {
@@ -1085,13 +747,6 @@
           "command": "unfold.openInAgentsWindow",
           "when": "view == unfold.ploeg && viewItem == ploeg:item",
           "group": "navigation@2"
-        }
-      ],
-      "editor/context": [
-        {
-          "command": "unfold.attachSelection",
-          "when": "editorHasSelection && isWorkspaceTrusted && !isSessionsWindow",
-          "group": "unfold"
         }
       ],
       "timeline/item/context": [
@@ -1106,7 +761,7 @@
       {
         "id": "unfold.getStarted",
         "title": "Get started with Unfold",
-        "description": "Connect to your workbench, see what waits on you, hand a task to Ploeg and review its evidence without running agents on your laptop.",
+        "description": "Connect to your workbench, see what waits on you, hand a task to Ploeg and review its pull request without running agents on your laptop.",
         "steps": [
           {
             "id": "connect",
@@ -1122,50 +777,38 @@
           {
             "id": "agentsWindow",
             "title": "Use Unfold from the Agents window",
-            "description": "Signing in adds Unfold to VS Code's Agents window. Start a session there with the Unfold button at the top of the Now or Sessions view, or with Start an Unfold session in the status bar: pick a repository and the Agents window opens a new session on it. To jump to one session or Work Item, use Open in Agents Window on its row in the Now or Sessions view.\n[Start an Unfold session](command:unfold.startInAgentsWindow)",
+            "description": "Signing in adds Unfold to VS Code's Agents window, which then lists the work your Teams do. Open it with the Unfold button at the top of the Now view or in the status bar. To jump to one Work Item, use Open in Agents Window on its row in the Now or Work view.\n[Open the Agents window](command:unfold.openAgentsWindow)",
             "media": {
               "markdown": "media/walkthrough/agents-window.md"
             },
             "completionEvents": [
-              "onCommand:unfold.startInAgentsWindow",
               "onCommand:unfold.openAgentsWindow",
               "onCommand:unfold.connectAgentHost"
             ]
           },
           {
             "id": "task",
-            "title": "Start from a task",
-            "description": "Browse Forgejo, GitHub, GitLab, ClickUp or Vikunja sources configured on the server. Open a task to read it, hand it to a Ploeg team, or start a supervised session from it.\n[Browse tasks](command:unfold.browseTasks)",
+            "title": "Start work",
+            "description": "Browse the Forgejo, GitHub, GitLab, ClickUp or Vikunja tasks connected on the server, open one to read it and hand it to a Ploeg team. For work without a task, Start Work opens Unfold in your browser.\n[Browse tasks](command:unfold.browseTasks)\n[Start work](command:unfold.startWork)",
             "media": {
               "markdown": "media/walkthrough/tasks.md"
             },
             "completionEvents": [
               "onCommand:unfold.openTask",
-              "onCommand:unfold.importTask",
-              "onCommand:unfold.create"
-            ]
-          },
-          {
-            "id": "start",
-            "title": "Start the remote team",
-            "description": "A session is authorized when created and runs only when you start it. Watch the team live in the session panel.\n[Open a session](command:unfold.findSession)",
-            "media": {
-              "markdown": "media/walkthrough/start.md"
-            },
-            "completionEvents": [
-              "onCommand:unfold.start"
+              "onCommand:unfold.startWork"
             ]
           },
           {
             "id": "review",
-            "title": "Decide and review",
-            "description": "Answer permission requests inline, read per-file changes and check output as native documents, then download the review candidate.\n[Review next decision](command:unfold.reviewNextDecision)",
+            "title": "Answer and review",
+            "description": "Now lists what needs you and what is ready for your review. Open a row to read what happened, answer a question, check out its branch or open its pull request.\n[Open Now](command:unfold.now.focus)",
             "media": {
               "markdown": "media/walkthrough/review.md"
             },
             "completionEvents": [
-              "onCommand:unfold.openArtifact",
-              "onCommand:unfold.downloadCandidate"
+              "onCommand:unfold.openWorkItem",
+              "onCommand:unfold.openPullRequest",
+              "onCommand:unfold.answerHandOff"
             ]
           }
         ]

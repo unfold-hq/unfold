@@ -2,22 +2,20 @@ import * as vscode from 'vscode';
 import type { Core } from './core.js';
 import type { PloegNow } from './ploeg-types.js';
 import type { ProposalGuard } from './proposals.js';
-import { describeRun, describeSession, linkedWorkItems, nowGroup, type SessionRow } from './now.js';
+import { describeRun, nowGroup } from './now.js';
 import type { NowEntry } from './now-tree.js';
-import { budgetAlarms, type NowRules, chatStatus, decisiveLabel, glanceCommands, glanceMessage, targetCommand, todaySpend, waitingOn, whatWaitsNotice, type Notice, type Severity } from './what-waits.js';
+import { type NowRules, chatStatus, decisiveLabel, glanceCommands, glanceMessage, targetCommand, todaySpend, waitingOn, whatWaitsNotice, type Notice, type Severity } from './what-waits.js';
 
 /** What Now showed after the last refresh, for the Insiders surfaces that repeat it. */
-export type GlanceState = { now: PloegNow | undefined; rows: SessionRow[]; demo: boolean; message: string };
+export type GlanceState = { now: PloegNow | undefined; demo: boolean; message: string };
 
 /** The status bar hover as Markdown, read when it opens, or undefined to keep the plain tooltip. */
 export type HoverReader = () => Promise<string | undefined>;
 
-export const nowRules: NowRules = { nowGroup, linkedWorkItems, describeRun, describeSession };
+export const nowRules: NowRules = { nowGroup, describeRun };
 
 function decisive(entry: NowEntry): boolean {
-  if (entry.kind === 'session') return entry.row.group === 'needs' || entry.row.group === 'review';
-  if (entry.kind === 'item') return ['needs', 'review'].includes(nowGroup(entry.item) ?? '');
-  return false;
+  return entry.kind === 'item' && ['needs', 'review'].includes(nowGroup(entry.item) ?? '');
 }
 
 function labelText(item: vscode.TreeItem): string | undefined {
@@ -57,10 +55,10 @@ export class InsidersGlance implements vscode.Disposable {
   }
 
   update(state: GlanceState) {
-    const waiting = waitingOn(nowRules, state.now, state.rows);
+    const waiting = waitingOn(nowRules, state.now);
     const demo = state.demo || Boolean(state.now?.demo);
     const spend = todaySpend(state.now, demo);
-    this.paintNotice(whatWaitsNotice(waiting, budgetAlarms(state.rows), demo));
+    this.paintNotice(whatWaitsNotice(waiting, demo));
     this.proposals.use('treeViewMarkdownMessage', () => {
       const message = new vscode.MarkdownString(glanceMessage(this.core, waiting, spend, state.message));
       message.isTrusted = { enabledCommands: [...glanceCommands] };
@@ -110,6 +108,5 @@ export class InsidersGlance implements vscode.Disposable {
 }
 
 function severityOf(severity: Severity): vscode.ChatInputNotificationSeverity {
-  if (severity === 'error') return vscode.ChatInputNotificationSeverity.Error;
   return severity === 'warning' ? vscode.ChatInputNotificationSeverity.Warning : vscode.ChatInputNotificationSeverity.Info;
 }

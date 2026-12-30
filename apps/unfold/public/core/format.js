@@ -300,3 +300,11 @@ export function timeHtml(value, { display = 'relative', now = Date.now() } = {})
 export const clock = value => time(value, { seconds: true });
 /** The earlier name for `relative(value)`, kept for the views that still call it. */
 export const ago = value => relative(value);
+
+/** A running clock for elapsed seconds: "0:07", "12:05", "1:02:03". Empty for a missing value. */
+export function elapsedClock(seconds) {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return '';
+  const total = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+}

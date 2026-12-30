@@ -422,47 +422,26 @@ export function agentsWindowState(attached: readonly AttachedClient[] | undefine
   return client ? { status: 'connected', client } : { status: 'not-connected' };
 }
 
-/** The status bar text, tooltip and command for an Agents window state; undefined hides the item. Once attached, the item starts a session there. */
+/** The status bar text, tooltip and command for an Agents window state; undefined hides the item. Once attached, the item opens that window. */
 export function agentsWindowStatusText(state: AgentsWindowState, host: string): { text: string; tooltip: string; command: string } | undefined {
   if (state.status === 'unknown') return undefined;
-  if (state.status === 'connected') return { text: '$(unfold-mark) Start an Unfold session', tooltip: `Start an Unfold session in the Agents window. ${state.client.name === editorWindowClient ? 'A VS Code editor window' : 'The Agents window'} is attached to Unfold at ${host}${state.client.version ? ` (VS Code ${state.client.version})` : ''}.`, command: 'unfold.startInAgentsWindow' };
+  if (state.status === 'connected') return { text: '$(unfold-mark) Agents window', tooltip: `Open the Agents window. ${state.client.name === editorWindowClient ? 'A VS Code editor window' : 'The Agents window'} is attached to Unfold at ${host}${state.client.version ? ` (VS Code ${state.client.version})` : ''}.`, command: 'unfold.openAgentsWindow' };
   return { text: '$(debug-disconnect) Unfold · Agents window not connected', tooltip: `No Agents window is attached to Unfold at ${host} with this editor's token. Click to troubleshoot.`, command: 'unfold.agentsWindowStatus' };
-}
-
-/** A repository's folder on the workbench, as `GET /api/agent-host` lists it. */
-export type AgentHostFolder = { repositoryId: string; name: string; path: string };
-
-/** The URI scheme VS Code's Agents window gives a remote agent host's files and folders. */
-export const agentHostFolderScheme = 'vscode-agent-host';
-
-/** A workbench folder as the Agents window addresses it, `vscode-agent-host://<connection authority><path>`, or undefined when either part is unusable. */
-export function agentsWindowFolder(connectionAuthority: string | undefined, path: string | undefined): { scheme: string; authority: string; path: string } | undefined {
-  if (!connectionAuthority || !/^[a-z0-9._-]+$/.test(connectionAuthority) || !path || !/^\/[^?#]*$/.test(path)) return undefined;
-  return { scheme: agentHostFolderScheme, authority: connectionAuthority, path };
-}
-
-/** The folders in the order a picker offers them: the last one picked first, then as the workbench lists them. */
-export function foldersByLastPick(folders: readonly AgentHostFolder[], last: string | undefined): AgentHostFolder[] {
-  const picked = folders.find(folder => folder.repositoryId === last);
-  return picked ? [picked, ...folders.filter(folder => folder !== picked)] : [...folders];
 }
 
 /** What the Agents window link endpoints serve: the session URI in the person's Agents window spelling, whether one of theirs is attached, and the host address. */
 export type AgentsWindowLinkView = { session: string; attached: boolean; address: string };
 
-/** What an Agents window link opens: a session (`sessions`) or a Ploeg Work Item's session (`work-items`), by the id the workbench API uses. */
-export type AgentsWindowSubject = { kind: 'sessions' | 'work-items'; id: string };
+/** What an Agents window link opens: a Ploeg Work Item, by the id the workbench API uses. */
+export type AgentsWindowSubject = { id: string };
 
 const subjectId = (value: unknown) => typeof value === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value) ? value : undefined;
 
-/** The subject of a command argument: a session id, a Sessions or Now row for a session, or a Now or Ploeg row for a Work Item or its Run. */
+/** The Work Item a command argument names: a Now or Work row for a Work Item or its Run. */
 export function agentsWindowSubject(value: unknown): AgentsWindowSubject | undefined {
-  if (typeof value === 'string') { const id = subjectId(value); return id ? { kind: 'sessions', id } : undefined; }
-  const entry = value as { kind?: string; session?: { id?: unknown }; row?: { session?: { id?: unknown } }; item?: { id?: unknown }; run?: { workItemId?: unknown } } | undefined;
-  const sessionId = subjectId(entry?.row?.session?.id ?? entry?.session?.id);
-  if (sessionId && (entry?.kind === 'session' || entry?.kind === undefined)) return { kind: 'sessions', id: sessionId };
-  const workItemId = subjectId(entry?.kind === 'item' ? entry.item?.id : entry?.kind === 'run' ? entry.run?.workItemId : undefined);
-  return workItemId ? { kind: 'work-items', id: workItemId } : undefined;
+  const entry = value as { kind?: string; item?: { id?: unknown }; run?: { workItemId?: unknown } } | undefined;
+  const id = subjectId(entry?.kind === 'item' ? entry.item?.id : entry?.kind === 'run' ? entry.run?.workItemId : undefined);
+  return id ? { id } : undefined;
 }
 
 export type AgentsWindowPlan =

@@ -1,6 +1,5 @@
 import type { Core } from './core.js';
 import type * as Now from './now.js';
-import type { SessionRow } from './now.js';
 import type { PloegNow, PloegNowItem } from './ploeg-types.js';
 
 /** The chat session type Unfold Insiders contributes to VS Code's Sessions list, and the URI scheme of its items. */
@@ -10,16 +9,14 @@ export const workSessionType = 'unfold-work';
 export const sessionsListSetting = 'insiders.sessionsList';
 
 /**
- * `take-on` lists only proposed Work Items. `all` also lists the person's Work Items and sessions that need them or are
- * ready for review, which the workbench's agent host may already list in the same window.
+ * `take-on` lists only proposed Work Items. `all` also lists the person's Work Items that need them or are ready for
+ * review, which the workbench's agent host may already list in the same window.
  */
 export type WorkSessionScope = 'take-on' | 'all';
 
 export type WorkSessionStatus = 'needs-input' | 'completed' | 'failed';
 
-export type WorkSessionRef = { kind: 'work-item' | 'session'; id: string };
-
-export type WorkSessionChange = { file: string; insertions: number; deletions: number };
+export type WorkSessionRef = { kind: 'work-item'; id: string };
 
 /** One row of the Sessions list, free of VS Code types, so the mapping is tested without an editor. */
 export type WorkSessionEntry = {
@@ -32,15 +29,14 @@ export type WorkSessionEntry = {
   icon: string;
   created: number;
   updated: number;
-  changes: WorkSessionChange[];
   takeOn: boolean;
 };
 
-/** What the list is built from: the Now snapshot and the session rows the extension already reads, and who is signed in. */
-export type WorkSessionInput = { now?: PloegNow; rows: SessionRow[]; userId?: string; demo: boolean };
+/** What the list is built from: the Now snapshot the extension already reads. */
+export type WorkSessionInput = { now?: PloegNow; demo: boolean };
 
 /** Now's own grouping and wording, passed in so a row reads exactly as it does on Now. */
-export type WorkSessionRules = Pick<typeof Now, 'nowGroup' | 'linkedWorkItems' | 'describeItem' | 'describeSession'>;
+export type WorkSessionRules = Pick<typeof Now, 'nowGroup' | 'describeItem'>;
 
 export function workSessionScope(value: unknown): WorkSessionScope {
   return value === 'all' ? 'all' : 'take-on';
@@ -52,8 +48,8 @@ export function workSessionUri(ref: WorkSessionRef): string {
 
 export function workSessionRef(uri: { scheme: string; path: string }): WorkSessionRef | undefined {
   if (uri.scheme !== workSessionType) return undefined;
-  const found = /^\/(work-item|session)\/([A-Za-z0-9_-]{1,64})$/.exec(uri.path);
-  return found ? { kind: found[1] as WorkSessionRef['kind'], id: found[2] } : undefined;
+  const found = /^\/work-item\/([A-Za-z0-9_-]{1,64})$/.exec(uri.path);
+  return found ? { kind: 'work-item', id: found[1] } : undefined;
 }
 
 const time = (value: string | undefined) => { const parsed = Date.parse(value ?? ''); return Number.isFinite(parsed) ? parsed : 0; };
@@ -84,7 +80,6 @@ function workItemEntry(core: Core, rules: WorkSessionRules, item: PloegNowItem, 
     icon: rules.nowGroup(item) === 'review' ? 'git-pull-request' : 'bell-dot',
     created: time(item.createdAt),
     updated: time(item.updatedAt),
-    changes: [],
     takeOn: false,
   };
 }
@@ -101,47 +96,21 @@ function proposedEntry(core: Core, rules: WorkSessionRules, item: PloegNowItem, 
     icon: 'lightbulb',
     created: time(item.createdAt),
     updated: time(item.updatedAt),
-    changes: [],
     takeOn: true,
-  };
-}
-
-function sessionStatus(row: SessionRow): WorkSessionStatus {
-  if (row.group === 'review') return 'completed';
-  return row.progress.phase === 'asking' || row.session.status === 'waiting_input' ? 'needs-input' : 'failed';
-}
-
-function sessionEntry(core: Core, rules: WorkSessionRules, row: SessionRow): WorkSessionEntry {
-  const words = rules.describeSession(core, row);
-  return {
-    ref: { kind: 'session', id: row.session.id },
-    label: words.label,
-    description: words.description,
-    status: sessionStatus(row),
-    tooltip: words.lines.join('\n'),
-    icon: row.group === 'review' ? 'git-pull-request' : 'bell-dot',
-    created: time(row.session.createdAt),
-    updated: time(row.session.updatedAt),
-    changes: core.changedFiles(row.session).map(change => ({ file: change.file, insertions: change.added, deletions: change.removed })),
-    takeOn: false,
   };
 }
 
 /**
  * The rows of the Sessions list. Proposed Work Items are always listed, marked as work the person may take on. With
- * `all`, the Work Items that need the person or are ready for their review follow, and the person's own sessions that
- * do, each Work Item once: a Work Item a session drives is shown as that session, as on Now.
+ * `all`, the Work Items that need the person or are ready for their review come first, newest first.
  */
 export function workSessionEntries(core: Core, rules: WorkSessionRules, input: WorkSessionInput, scope: WorkSessionScope): WorkSessionEntry[] {
   const demo = input.demo || Boolean(input.now?.demo);
   const waiting = input.now?.waiting ?? [];
   const proposed = waiting.filter(item => rules.nowGroup(item) === 'proposed').map(item => proposedEntry(core, rules, item, demo));
   if (scope === 'take-on') return proposed;
-  const own = input.rows.filter(row => (row.group === 'needs' || row.group === 'review') && (!input.userId || row.session.ownerId === input.userId));
-  const linked = rules.linkedWorkItems(input.rows);
-  const items = waiting.filter(item => ['needs', 'review'].includes(rules.nowGroup(item) ?? '') && !linked.has(item.id)).map(item => workItemEntry(core, rules, item, demo));
-  const sessions = own.map(row => sessionEntry(core, rules, row));
-  return [...[...items, ...sessions].sort((a, b) => b.updated - a.updated), ...proposed];
+  const items = waiting.filter(item => ['needs', 'review'].includes(rules.nowGroup(item) ?? '')).map(item => workItemEntry(core, rules, item, demo));
+  return [...items.sort((a, b) => b.updated - a.updated), ...proposed];
 }
 
 /** What a reply in a session that takes no input is told: Unfold runs no model, so nothing typed there goes anywhere. */

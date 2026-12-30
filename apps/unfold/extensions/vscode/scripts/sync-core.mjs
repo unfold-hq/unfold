@@ -1,6 +1,6 @@
 import { copyFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 
-export const coreModules = ['states.js', 'format.js', 'reasons.js', 'blackboard.js', 'checkout.js', 'progress.js', 'terms.js', 'agents-window.js', 'tracker-registry.js', 'own-computer-rules.js', 'own-work.js'];
+export const coreModules = ['states.js', 'format.js', 'reasons.js', 'blackboard.js', 'checkout.js', 'reconcile.js', 'terms.js', 'agents-window.js', 'tracker-registry.js', 'own-computer-rules.js', 'own-work.js'];
 const source = new URL('../../../public/core/', import.meta.url);
 const target = new URL('../media/core/', import.meta.url);
 
