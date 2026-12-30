@@ -156,6 +156,10 @@
           "status": "experimental"
         },
         {
+          "name": "T3 Code",
+          "status": "experimental"
+        },
+        {
           "name": "Codex CLI",
           "note": "reporting",
           "status": "experimental"

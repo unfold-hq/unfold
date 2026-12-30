@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync, renameSync, openSync, readSync,
 import { homedir } from 'node:os';
 import { dirname, join, relative, isAbsolute } from 'node:path';
 import { addedLines, attribute, mainAgent, remember, traceRecord, writtenText } from './agent-trace.mjs';
+import { cockpitOf } from './cockpit.mjs';
 import { mentionsIn } from './mentions.mjs';
 import { deliver } from './inbox.mjs';
 import { pushAgentTrace } from './push-agent-trace.mjs';
@@ -25,6 +26,8 @@ const remoteApproval = process.env.UNFOLD_REMOTE_APPROVAL === '1';
 const inVsCode = process.argv.includes('--vscode');
 const harness = inVsCode ? 'vscode-copilot' : 'claude-code';
 const terminalTool = inVsCode ? 'run_in_terminal' : 'Bash';
+const cockpit = inVsCode ? null : cockpitOf();
+const titleRepeatsPrompt = cockpit?.app === 't3-code' && !shareTranscript;
 
 function stateDir() {
   const base = process.env.CLAUDE_PLUGIN_DATA || join(process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'unfold-claude-code');
@@ -81,7 +84,7 @@ function learn(input, state) {
   const facts = transcriptFacts(inVsCode ? '' : input.transcript_path);
   state.harnessVersion = facts.version || state.harnessVersion || '';
   state.model = String(input.model ?? '') || state.model || facts.model || '';
-  if (facts.title) state.title = facts.title.slice(0, 160);
+  if (facts.title && !titleRepeatsPrompt) state.title = facts.title.slice(0, 160);
   state.sentPulls ??= [];
   state.pendingPulls = facts.pullRequests.filter(url => !state.sentPulls.includes(url));
 }
@@ -110,6 +113,7 @@ async function report(input, state, event, extra = {}) {
     harness, sessionId: input.session_id, event, harnessVersion: state.harnessVersion, model: state.model,
     repository: repo?.remote ?? '', branch: repo && repo.branch !== 'HEAD' ? repo.branch : '', remoteUrl: remoteUrl(),
     ...(state.title ? { title: state.title } : {}),
+    ...(cockpit ? { cockpit } : {}),
     ...(process.env.UNFOLD_WORK_ITEM ? { workItem: process.env.UNFOLD_WORK_ITEM } : {}), ...extra,
     ...(state.pendingPulls?.length ? { pullRequests: [...new Set([...(extra.pullRequests ?? []), ...state.pendingPulls])] } : {}),
   });
@@ -191,7 +195,7 @@ async function handle(input) {
   switch (input.hook_event_name) {
     case 'SessionStart': {
       learn(input, state);
-      const { answer, repo } = await report(input, state, 'start', { remoteApproval, ...(input.session_title ? { title: input.session_title } : {}) });
+      const { answer, repo } = await report(input, state, 'start', { remoteApproval, ...(input.session_title && !titleRepeatsPrompt ? { title: input.session_title } : {}) });
       state.started = true;
       delete state.ended;
       if (repo) tracked(state, repo.top);

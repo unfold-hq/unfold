@@ -1197,8 +1197,8 @@ function waitingSessions(sessions: unknown): Json[] {
   const list = Array.isArray(sessions) ? sessions as Json[] : [];
   return list.filter(session => session?.mine === true && session.state === 'waiting').slice(0, 20).map(session => ({
     id: String(session.id ?? ''), harness: String(session.harness ?? ''), waitingFor: String(session.waitingFor ?? ''), since: session.lastSeenAt ?? null,
-    reason: `Your ${session.harness === 'claude-code' ? 'Claude Code' : 'agent'} session ${waitingWords[String(session.waitingFor)] ?? 'waits for you'}. Answer it where it runs; Unfold does not run it.`,
-    link: String(session.link ?? ''), resume: String(session.resume ?? ''), remoteUrl: String(session.remoteUrl ?? ''),
+    reason: `Your ${session.harness === 'claude-code' ? 'Claude Code' : 'agent'} session ${waitingWords[String(session.waitingFor)] ?? 'waits for you'}. Answer it ${session.cockpit?.name ? `in ${session.cockpit.name}` : 'where it runs'}; Unfold does not run it.`,
+    link: String(session.link ?? ''), resume: String(session.resume ?? ''), remoteUrl: String(session.remoteUrl || session.cockpit?.url || ''),
     workItems: (session.workItems ?? []).map((entry: Json) => String(entry.id)), untrusted: { title: clip(session.displayTitle || session.title, 300), branch: clip(session.branch, 200) },
   }));
 }

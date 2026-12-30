@@ -25,7 +25,7 @@ Without a command it speaks ACP on stdin and stdout. `login` runs Unfold's edito
 | `session/set_mode` | `ask` or `steer` |
 | `session/set_config_option` | `work-item`: binds the session to a Work Item, or `none` |
 
-What it sends the editor: `session/update` with `agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`, `plan`, `usage_update`, `available_commands_update`, `session_info_update` and `config_option_update`; `session/request_permission` before every spend or change; and `elicitation/create` in form mode for a question, only to a client that offered `elicitation.form`.
+What it sends the editor: `session/update` with `agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`, `plan`, `usage_update`, `available_commands_update`, `session_info_update` and `config_option_update`; and, before every spend or change and for a question, `elicitation/create` in form mode to a client that offered `elicitation.form`. Another client gets `session/request_permission` before a spend or change. The form comes first because T3 Code and Orca answer a permission request by themselves in full access, and no person sees it.
 
 The `usage_update` carries `cost` (`amount` in `USD`): what the followed Work Item's Shifts spent, or a workbench session without a Work Item. Unfold's chat holds no model context, so `used` and `size` are 0 and `_meta.unfold.contextWindow` is `false`. It is sent after the session binds and whenever the amount changes, never for the demo.
 
@@ -44,7 +44,7 @@ All of it is in the stable ACP schema v1.28.0. The agent has no dependencies and
 | `/watch`, with a workbench session | `GET /api/sessions/{id}/history?after=…` and `GET /api/sessions/{id}`, every second | no |
 | `/watch`, a Work Item Ploeg runs | `GET /api/ploeg/work-items/{id}` and `GET /api/ploeg/work-items/{id}/runs/{run}/transcript?after=…`, every second, until it waits for you, its pull request is ready or it settles | no |
 | A question the Work Item waits on, while watching | `POST /api/ploeg/work-items/{id}/questions/{question}/answer`, then `POST /api/ploeg/work-items/{id}/requeue` (with `resume` when Ploeg offers it) | yes: the form names what restarting spends; submitting it agrees |
-| `/answer <text>` | the same | yes, through the permission prompt |
+| `/answer <text>` | the same | yes |
 | A workbench session's question, while watching | `POST /api/sessions/{id}/permissions/{request}` with `answers` | yes: submitting the form sends them |
 | `/handoff <source>/<task> to <team>`, "hand off …" | `GET /api/task-sources/{source}/tasks/{task}` and `…/ploeg`, then `POST …/handoff`; `/watch` then waits on `…/ploeg` for the Work Item | yes |
 | `session/list` | `GET /api/ploeg/now`, `GET /api/actions?outcome=done`, `GET /api/task-sources/{source}/tasks/{task}/ploeg`, `GET /api/ploeg/work-items/{id}` | no |

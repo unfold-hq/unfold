@@ -98,6 +98,23 @@ export function orcaCommand(work) {
   return ['orca worktree create', ...options, '--no-parent --activate'].join(' ');
 }
 
+const t3CodeBranch = work => work.branchExists ? `Switch to the branch ${work.branch} first.` : `Work on a new branch ${work.branch}${work.baseBranch ? `, made from ${work.baseBranch}` : ''}.`;
+
+const t3CodePlace = work => work.pullRequest
+  ? 'It asks first, then adds a worktree for the branch of the pull request.'
+  : `${work.repository.url ? `It opens in your project for ${work.repository.slug}` : `Choose ${work.repository.slug} as the project there`}, and the prompt names the branch.`;
+
+/**
+ * The link that opens the T3 Code app with the prompt as a draft: on the branch of the pull request when there is one,
+ * else with the branch named in the prompt. It is the app's own scheme and not a link to T3 Code's website, so the
+ * text of the task stays on the person's computer.
+ */
+export function t3CodeLink(work) {
+  const at = work.pullRequest ? { pr: work.pullRequest.url } : work.repository.url ? { repo: work.repository.url } : {};
+  const prompt = work.pullRequest ? work.prompt : `${work.prompt}\n\n${t3CodeBranch(work)}`;
+  return `t3code://new?${Object.entries({ ...at, prompt }).map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join('&')}`;
+}
+
 /** The command that starts a new branch for the person in a worktree beside their clone; '' when the base branch is unknown. */
 export function startBranchCommand(work) {
   const folder = worktreeFolder(work.repository.slug.split('/').at(-1), work.branch);
@@ -129,6 +146,12 @@ export const openInApps = Object.freeze([
     offers: () => true,
     needs: work => `Needs ${work.repository.slug} as a project in Orca.`,
     command: orcaCommand,
+  },
+  {
+    id: 't3-code', name: 'T3 Code',
+    offers: () => true,
+    needs: work => `Needs the T3 Code app on this computer. It shows the prompt as a draft and sends nothing until you do. ${t3CodePlace(work)}`,
+    link: t3CodeLink,
   },
   {
     id: 'vscode', name: 'VS Code',
