@@ -6,6 +6,7 @@ import { asksRepository, chosenProject, chosenWhere, chosenWorkers, lateFiles, r
 import { startRequestId } from '../core/start-request.js';
 import { pickedAgents } from '../core/agent-picker.js';
 import { buildersOf } from '../core/agents.js';
+import { ownComputer } from '../core/own-computer.js';
 import { contextErrors } from '../ploeg.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { fieldError } from './dialogs.js';
@@ -264,7 +265,10 @@ function pickAgents(element) {
 }
 
 function pickStep({ value, dataset }) {
-  view.draft.steps = { ...view.draft.steps, [dataset.startStep]: value };
+  const own = value === ownComputer, wasOwn = view.draft.agents?.[0] === ownComputer && dataset.writes === 'true';
+  if (own) view.draft.agents = [ownComputer];
+  else if (wasOwn) view.draft.agents = [''];
+  view.draft.steps = { ...view.draft.steps, [dataset.startStep]: own ? '' : value };
   renderFacts();
 }
 

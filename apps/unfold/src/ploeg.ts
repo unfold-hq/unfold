@@ -50,8 +50,8 @@ export type PloegItem = { id: string; provider: string; externalId: string; revi
 export type PloegPremiseCheck = { verdict: string | null; question: string; reason: string; checkedAt: string | null };
 /** A tracker task a Work Item waits for that is not done (Ploeg ADR-0123). `workItemId` is Ploeg's own Work Item for it, or null. `title` is tracker text. */
 export type PloegBlocker = { provider: string; externalId: string; title: string; workItemId: string | null };
-/** A client-carried Run that waits for the person it acts for to start it from their own Claude Code (Ploeg ADR-0112). */
-export type PloegClientWait = { reason: 'start_from_claude_code'; message: string; actsFor: string | null; handedBy: string | null; runId: string; role: string; round: number; writes: boolean };
+/** A client-carried Run that waits for the person it acts for: to start it from their own Claude Code (Ploeg ADR-0112), or with `harness` `own-computer` to do it on their own computer (Ploeg ADR-0230). */
+export type PloegClientWait = { reason: 'start_from_claude_code'; harness?: string; message: string; actsFor: string | null; handedBy: string | null; runId: string; role: string; round: number; writes: boolean };
 /** A manual-origin Work Item to admit (Ploeg ADR-0102): the Team, the registered target key, and what it asks for. `budgetUsd` caps one attempt; it only ever lowers what Ploeg allows. `harness` names the agent the Roles that may use it work with (Ploeg ADR-0098); the others keep their own. `versionOf` makes it another version of that Work Item's task (Ploeg ADR-0215). `roles` holds what a person chose for single Roles, which wins from `harness` (Ploeg ADR-0216). */
 export type PloegAdmission = { requestId: string; team: string; target: string; title: string; description: string; budgetUsd?: number; harness?: string; roles?: RoleChoice[]; versionOf?: string };
 /** A `prepare_repository` Work Item to admit (Ploeg ADR-0194): no title or brief, which Ploeg owns, and the cap a person confirmed as `budgetUsd`. */
@@ -436,7 +436,7 @@ function premiseCheck(value: unknown): PloegPremiseCheck {
 function clientWait(value: unknown): PloegClientWait {
   const data = record(value);
   if (data.reason !== 'start_from_claude_code') throw invalid();
-  return { reason: 'start_from_claude_code', message: field(data.message, 4096), actsFor: nullable(data.actsFor, entry => field(entry, 256)), handedBy: nullable(data.handedBy, entry => field(entry, 256)), runId: identifier(typeof data.runId === 'number' ? String(data.runId) : data.runId), role: field(data.role, 100), round: numeric(data.round, true), writes: boolean(data.writes) };
+  return { reason: 'start_from_claude_code', ...(typeof data.harness === 'string' && data.harness ? { harness: field(data.harness, 128) } : {}), message: field(data.message, 4096), actsFor: nullable(data.actsFor, entry => field(entry, 256)), handedBy: nullable(data.handedBy, entry => field(entry, 256)), runId: identifier(typeof data.runId === 'number' ? String(data.runId) : data.runId), role: field(data.role, 100), round: numeric(data.round, true), writes: boolean(data.writes) };
 }
 const mergeStates: PloegMergeState[] = ['clean', 'conflicted', 'unknown'];
 const agentVerdicts = ['approve', 'request_changes', 'inconclusive'] as const;
@@ -595,7 +595,7 @@ function attributionOf(value: unknown): Record<string, string> {
 }
 function auditDetail(value: unknown): Record<string, unknown> {
   const data = record(value);
-  const parsers: Record<string, (value: unknown) => unknown> = { shiftId: identifier, round: value => numeric(value, true), role: value => field(value, 100), writes: boolean, authorizedUsd: numeric, phase: value => field(value, 100), reason: value => field(value, 4096), closed: value => value === true, infraFailures: value => numeric(value, true), attribution: attributionOf };
+  const parsers: Record<string, (value: unknown) => unknown> = { shiftId: identifier, round: value => numeric(value, true), role: value => field(value, 100), writes: boolean, authorizedUsd: numeric, phase: value => field(value, 100), reason: value => field(value, 4096), closed: value => value === true, infraFailures: value => numeric(value, true), attribution: attributionOf, harness: value => field(value, 64), actsFor: value => field(value, 256) };
   return Object.fromEntries(Object.entries(parsers).filter(([key]) => data[key] !== undefined).map(([key, parse]) => [key, parse(data[key])]));
 }
 function event(value: unknown): PloegEvent { const data = record(value); return { id: identifier(data.id), at: timestamp(data.at), actor: field(data.actor, 256), action: field(data.action, 256), workItemId: identifier(data.workItemId), team: field(data.team, 100), detail: record(auditDetail(data.detail)) }; }

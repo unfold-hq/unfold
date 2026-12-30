@@ -1,6 +1,7 @@
 import { escape } from './dom.js';
 import { button, callout, iconButton } from './ui.js';
 import { time } from './format.js';
+import { runOnOwnComputer } from './own-computer.js';
 
 /** The Harnesses whose Runs stop at a safe point when a person takes them over (Ploeg ADR-0142): every ACP profile. */
 export const yieldingHarnesses = Object.freeze(['acp']);
@@ -11,6 +12,7 @@ export const harnessRefusals = Object.freeze({
   'claude-environment': 'A Run in a Team’s Claude environment cannot stop between steps: Ploeg only follows it there.',
   openhands: 'OpenHands Runs cannot stop between steps.',
   exec: 'A command Run is not an agent, so it has no step to stop at.',
+  'own-computer': 'A person does this step on their own computer, so Ploeg has nothing to stop.',
 });
 
 const harnessFallback = 'This Run’s harness cannot stop at a safe point.';
@@ -89,7 +91,7 @@ export function takeControlOffer(detail, viewer) {
   const current = takeOverOf(detail);
   if (current && (current.state === 'yielding' || current.state === 'taken_over')) return null;
   const runs = runningRuns(detail);
-  if (!runs.length) return null;
+  if (!runs.length || runOnOwnComputer(detail)) return null;
   const open = (detail.shifts ?? []).find(shift => !shift.closedAt);
   const base = { runs, shiftId: open ? String(open.id) : null, actFor: null };
   if (detail.demo) return { ...base, enabled: false, code: 'demo', reason: 'The demo runs no agents, so nothing can be taken over.' };

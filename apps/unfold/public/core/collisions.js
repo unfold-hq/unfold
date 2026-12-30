@@ -1,4 +1,5 @@
 import { escape } from './dom.js';
+import { ownComputer } from './own-computer.js';
 import { callout } from './ui.js';
 
 /** The Linked Session states that still work a checkout: ended and stale sessions do not collide. */
@@ -48,7 +49,7 @@ export function repositoryKey(value) {
 }
 
 /**
- * The running Ploeg Runs of one Work Item detail as collision subjects: each with its Work Item, Role, repository
+ * The running Ploeg Runs of one Work Item detail as collision subjects, without one a person does on their own computer, because their session is that Run: each with its Work Item, Role, repository
  * (the Work Item's target), branch (its Shift's), when it started and when its Shift opened.
  * @param {object|null|undefined} detail A `GET /api/ploeg/work-items/<id>` response.
  * @returns {{ id: string, workItemId: string, role: string, repository: string, branch: string, startedAt: string|null, shiftOpenedAt: string|null }[]}
@@ -56,7 +57,7 @@ export function repositoryKey(value) {
 export function runningRunsOf(detail) {
   if (!detail?.item) return [];
   const shifts = new Map((detail.shifts ?? []).map(shift => [String(shift.id), shift]));
-  return (detail.runs ?? []).filter(run => run.state === 'running').map(run => ({
+  return (detail.runs ?? []).filter(run => run.state === 'running' && run.harness !== ownComputer).map(run => ({
     id: String(run.id),
     workItemId: String(run.workItemId ?? detail.item.id),
     role: String(run.role ?? ''),

@@ -2,6 +2,7 @@ import { escape } from './dom.js';
 import { button, callout, card, foldCard, stat } from './ui.js';
 import { compactCount, money, plural } from './format.js';
 import { icon } from './icons.js';
+import { runOnOwnComputer, waitsForOwnComputer } from './own-computer.js';
 import { harnessName, linkedHow, sessionTitle } from './linked-sessions.js';
 import { briefFacts } from '../start.js';
 
@@ -122,7 +123,7 @@ function linkedBillableStat(usage) {
 
 function startInClaudeMarkup(detail, model) {
   const wait = detail.item.waitingForClient;
-  if (!wait) return '';
+  if (!wait || waitsForOwnComputer(detail.item)) return '';
   const command = `/unfold:start ${detail.item.id}`;
   const yours = wait.actsFor && String(wait.actsFor) === String(model.userId);
   if (!yours) return callout({ tone: 'neutral', icon: 'info', title: 'Waits for its person’s Claude Code', body: `<p>${escape(wait.message || 'A Run of this Work Item waits for the person it acts for to start it from their own Claude Code.')}</p>` });
@@ -149,7 +150,7 @@ function startWithRoutineMarkup(detail, wait, model) {
 }
 
 function takeOverMarkup(detail, model) {
-  if (closedStates.has(detail.item.state) || model.userRole === 'viewer' || detail.demo) return '';
+  if (closedStates.has(detail.item.state) || model.userRole === 'viewer' || detail.demo || waitsForOwnComputer(detail.item) || runOnOwnComputer(detail)) return '';
   const branch = workItemBranch(detail);
   const command = takeOverCommand(detail);
   const where = detail.item.target ? ` in a clone of ${detail.item.target.owner}/${detail.item.target.repo}` : '';
@@ -167,7 +168,7 @@ export function linkedWorkMarkup(detail, model = {}) {
   const news = [cost, startInClaudeMarkup(detail, model)].filter(Boolean).join('');
   const takeOver = takeOverMarkup(detail, model);
   const body = news || takeOver ? `<div class="linked-handoff">${news}${takeOver}</div>` : '';
-  if (body && model.foldedHandoff) return foldCard({ id: 'work-linked-handoff', title: 'Your own Claude Code', icon: 'terminal', note: 'Go on with this work yourself', body, open: Boolean(detail.item.waitingForClient) });
+  if (body && model.foldedHandoff) return foldCard({ id: 'work-linked-handoff', title: 'Your own Claude Code', icon: 'terminal', note: 'Go on with this work yourself', body, open: Boolean(detail.item.waitingForClient) && !waitsForOwnComputer(detail.item) });
   if (body && !news && model.openSections) return foldCard({ id: 'work-linked-handoff', title: 'Your Claude Code', icon: 'terminal', note: 'Continue this work yourself', body, open: model.openSections.has('work-linked-handoff') });
   return body ? card({ id: 'work-linked-handoff', title: cost ? 'Cost and Claude Code' : 'Your Claude Code', subtitle: cost ? '' : 'Continue this work yourself', icon: 'terminal', body, region: true }) : '';
 }

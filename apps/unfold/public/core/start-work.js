@@ -7,6 +7,7 @@ import { preparedStartNote } from './prepared-start.js';
 import { briefCheck } from './linked-handoff.js';
 import { agentPicker, buildersBody, offeredBuilders } from './agent-picker.js';
 import { buildersOf } from './agents.js';
+import { ownComputer } from './own-computer.js';
 import { buildsAlone, chosenSteps, startSteps } from './start-steps.js';
 import { contextAccept, contextSize } from '../ploeg.js';
 
@@ -75,9 +76,11 @@ export function chosenBuilders(team, draft = {}, project = null, steps = []) {
 export function chosenWorkers(options, draft, where, project) {
   const team = options?.teams.find(entry => entry.id === where.team);
   const standing = (project ?? options)?.standing?.[where.team] ?? [];
-  const several = chosenBuilders(team, draft, project).length > 1;
-  const usual = standing.filter(({ role }) => !(several && team?.steps?.some(step => step.role === role && step.writes)));
-  const chosen = { steps: { ...Object.fromEntries(usual.map(({ role, agent }) => [role, agent])), ...draft.steps } };
+  const picked = chosenBuilders(team, draft, project), several = picked.length > 1, own = picked[0] === ownComputer;
+  const writes = role => team?.steps?.some(step => step.role === role && step.writes);
+  const usual = standing.filter(({ role }) => !((several || own) && writes(role)));
+  const mine = Object.fromEntries(Object.entries(draft.steps ?? {}).filter(([role]) => !(own && writes(role))));
+  const chosen = { steps: { ...Object.fromEntries(usual.map(({ role, agent }) => [role, agent])), ...mine } };
   const steps = chosenSteps(team, options?.agents, chosen, where.target, (draft.agents?.length ?? 0) > 1);
   const builders = chosenBuilders(team, draft, project, steps);
   return { builders, steps: builders.length > 1 ? chosenSteps(team, options?.agents, chosen, where.target, true) : steps, overrules: standing.length > 0 };
@@ -165,7 +168,7 @@ export function startWorkFacts({ options, error = '', draft, remembered = {} }) 
   if (!team || (!target && !asks)) return callout({ tone: 'neutral', title: 'Nothing to start work in', body: `<p>${escape(options.message)} <a href="#projects/new">Make a project</a></p>` });
   const { builders, steps } = chosenWorkers(options, draft, chosen, project);
   const usual = project ?? options;
-  const where = `<div class="field">${whereMarkup(options, chosen, team, project)}</div>${startSteps({ team, agents: options.agents, chosen: steps, target: chosen.target, builders, standing: usual?.standing?.[team?.id], trying: usual?.trying?.[team?.id] })}${buildsAlone(team, steps) ? '' : agentMarkup(team, builders, project)}`;
+  const where = `<div class="field">${whereMarkup(options, chosen, team, project)}</div>${startSteps({ team, agents: options.agents, chosen: steps, target: chosen.target, builders, standing: usual?.standing?.[team?.id], trying: usual?.trying?.[team?.id], offersOwn: Boolean(team.agents?.choices.some(({ key }) => key === ownComputer)) })}${buildsAlone(team, steps) ? '' : agentMarkup(team, builders, project)}`;
   if (asks) return where;
   return `${where}<section class="sheet-section" aria-labelledby="start-work-gets"><h3 class="sheet-label" id="start-work-gets">What the agents get</h3>${given(draft.brief, target, draft.files, project)}</section><section class="sheet-section" aria-labelledby="start-work-next"><h3 class="sheet-label" id="start-work-next">What happens</h3>${terms(draft.files, project, builders.length)}</section>`;
 }
