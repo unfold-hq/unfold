@@ -90,4 +90,4 @@ Do not add Unfold under Orca's own **Settings › MCP servers**. Orca signs in t
 ## Related
 
 * [The plugin and what it can reach](../../apps/unfold/extensions/orca/README.md)
-* [Unfold ADR 0100](../../apps/unfold/docs/adrs/0100-a-plugin-puts-unfold-beside-a-persons-own-agents-in-orca.md): why it is built this way
+* [Unfold ADR 0101](../../apps/unfold/docs/adrs/0101-a-plugin-puts-unfold-beside-a-persons-own-agents-in-orca.md): why it is built this way

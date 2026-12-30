@@ -62,9 +62,10 @@ function modelOf(run) {
 
 function harnessOf(run) {
   if (!run.harness) return null;
-  const name = run.harness === ownClaude ? 'Claude Code' : agentName(run.harnessProfile ? `${run.harness}/${run.harnessProfile}` : run.harness);
+  const key = run.harnessProfile ? `${run.harness}/${run.harnessProfile}` : run.harness;
+  const name = run.harness === ownClaude ? 'Claude Code' : agentName(key);
   const version = runAgent(run).match(/\s(\d+(?:\.\d+)+[\w.+-]*)$/)?.[1] ?? '';
-  return { name, version };
+  return { key, name, version };
 }
 
 /**
@@ -72,7 +73,7 @@ function harnessOf(run) {
  * null, never guessed. A Run in a person's own Claude Code uses the model that person chose on their own plan, so the
  * gateway model its Role names is left out.
  * @param {{ harness?: string|null, harnessProfile?: string|null, harnessVersion?: string|null, configuredModel?: string, insteadOf?: string, reservedModels?: string[], usage?: { inputTokens?: number|null, outputTokens?: number|null, models?: string[] }|null, agent?: { id: string, version: number, name: string } }} run
- * @returns {{ made: { id: string, version: number, name: string }|null, harness: { name: string, version: string }|null, model: { name: string, gatewayName: string, insteadOf: string, runsOn: string, ownHardware: boolean|null, ownPlan: boolean }|null }}
+ * @returns {{ made: { id: string, version: number, name: string }|null, harness: { key: string, name: string, version: string }|null, model: { name: string, gatewayName: string, insteadOf: string, runsOn: string, ownHardware: boolean|null, ownPlan: boolean }|null }}
  */
 export function runProfile(run) { return { made: run.agent ?? null, harness: harnessOf(run), model: modelOf(run) }; }
 
@@ -94,29 +95,4 @@ export function harnessWords(run) {
 export function profileWords(run) {
   const { made, harness, model } = runProfile(run);
   return [made?.name, harness?.name, model?.name, model?.runsOn].filter(Boolean).join(' · ');
-}
-
-/**
- * The Runs of a Work Item that started, together per agent, harness, model and machine: the one at work first, then the one that
- * worked last. Each holds what its Runs took and the Roles they had. Tokens and cost are null when no Run reported them.
- * @param {object[]} runs Runs of a `liveModel`, oldest first, each with its `profile`.
- * @returns {object[]}
- */
-export function lineups(runs) {
-  const found = new Map();
-  for (const run of runs) {
-    if (run.startedAt === null || (!run.profile?.made && !run.profile?.harness && !run.profile?.model)) continue;
-    const { made, harness, model } = run.profile;
-    const key = JSON.stringify([made?.id, harness?.name, model?.name, model?.runsOn, model?.insteadOf]);
-    const lineup = found.get(key) ?? { roles: new Map(), seconds: 0, tokens: null, costUsd: null };
-    const role = lineup.roles.get(run.role) ?? { role: run.role, runs: 0, seconds: 0, startedAt: null };
-    lineup.roles.set(run.role, { ...role, runs: role.runs + 1, seconds: role.seconds + run.seconds, startedAt: run.state === 'running' ? run.startedAt : role.startedAt });
-    const read = run.tokensIn === null && run.tokensOut === null ? null : (run.tokensIn ?? 0) + (run.tokensOut ?? 0);
-    found.set(key, {
-      ...lineup, made, harness: harness?.version || !lineup.harness ? harness : lineup.harness, model, seconds: lineup.seconds + run.seconds, lastAt: run.startedAt,
-      working: Boolean(lineup.working) || run.state === 'running',
-      tokens: read === null ? lineup.tokens : (lineup.tokens ?? 0) + read, costUsd: run.costUsd === null ? lineup.costUsd : (lineup.costUsd ?? 0) + run.costUsd,
-    });
-  }
-  return [...found.values()].map(lineup => ({ ...lineup, roles: [...lineup.roles.values()] })).sort((a, b) => Number(b.working) - Number(a.working) || b.lastAt - a.lastAt);
 }

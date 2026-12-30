@@ -15,7 +15,8 @@ import { workToOpen } from './core/open-in.js';
 import { agentsWindowButton } from './agents-window.js';
 import { traceMarkup } from './core/attribution.js';
 import { workSteps } from './core/work-steps.js';
-import { doingMarkup, stepsMarkup, totalTime } from './core/work-steps-view.js';
+import { openAgent, workAgents } from './core/work-agents.js';
+import { doingMarkup, doingOf, stepsMarkup, totalTime } from './core/work-steps-view.js';
 import { cardView } from './cards/card-model.js';
 import { deliveryStages, stageTime } from './core/delivery-track.js';
 import { streamChart, streamLanes } from './core/value-stream.js';
@@ -25,7 +26,7 @@ import { accountParts, writerAccount } from './core/writer-account.js';
 import { runAccount, unpushedReason } from './core/withdrawal.js';
 import { workView } from './live/work-view.js';
 import { clearPage } from './live/clear-page.js';
-import { runLineup } from './live/run-lineup.js';
+import { agentCard } from './live/agent-card.js';
 import { reviewProof } from './core/review-proof.js';
 import { progressTitle, reconcileDetail, sessionProgress } from './core/progress.js';
 import { askedForChanges, askedForChangesFate, askedForChangesTitle } from './core/session-outcome.js';
@@ -646,9 +647,17 @@ export function canStop(detail) {
  */
 const settledByItsTask = detail => waitsOnAPerson.has(detail.item.state) && heldByTracker(detail.item) && !canStop(detail);
 
+/** The state in the header of the page. While a Team has the work it says whether an agent works at this moment or it waits for one. */
+function standing(detail) {
+  const meta = workItemState(displayState(detail.item, detail.events));
+  if (detail.item.state !== 'leased') return meta;
+  if ((detail.runs || []).some(run => run.state === 'running')) return { ...meta, label: 'At work' };
+  return { ...meta, label: 'Waiting', tone: 'neutral', glyph: 'clock', live: false, description: 'No agent is working on it at this moment.' };
+}
+
 function headerMarkup(detail, model, reason) {
   const item = detail.item;
-  const meta = workItemState(displayState(item, detail.events));
+  const meta = standing(detail);
   const warning = routingWarning(item);
   const shift = latestShift(detail);
   const pr = safeUrl(prLink(detail));
@@ -1723,9 +1732,10 @@ function statusHeadline(detail, reason, plan) {
   }
   const running = (detail.runs || []).filter(run => run.state === 'running');
   if (item.state === 'leased' && running.length === 1) {
-    const run = running[0];
-    return `${state.heading || state.label} · ${run.role || 'Agent'}${run.round ? ` in Round ${run.round}` : ''}`;
+    const [run] = running;
+    return `The ${run.role || 'agent'} is at work${run.round ? ` · Round ${run.round}` : ''}`;
   }
+  if (item.state === 'leased' && running.length) return `${running.length} agents are at work`;
   if (unfundedSentence(detail)) return 'Waiting for budget';
   const forge = waitsForForge(detail);
   if (forge) return `Waiting for ${forge}`;
@@ -1866,8 +1876,11 @@ export function statusMarkup(detail, model, { reason = null, plan = null } = {})
   const primary = plan?.primary || '';
   const groups = statusFacts(detail, model.card, { now: model.now }).map(group => `<div class="work-status-group" role="group" aria-labelledby="work-status-${group.id}"><h4 class="work-status-label overline" id="work-status-${group.id}">${escape(group.label)}</h4><div class="stat-row work-status-stats">${group.facts.map(fact => ui.stat(fact)).join('')}</div></div>`).join('');
   const steps = workSteps(detail, model.card && String(model.card.workItemId) === detail.item.id ? model.card : null, model.now);
-  const row = stepsMarkup(steps, model.now);
-  return `<section class="work-status" id="work-status" aria-labelledby="work-status-headline"><div class="work-status-head"><div class="work-status-title"><h3 class="work-status-headline" id="work-status-headline">${escape(statusHeadline(detail, reason, plan))}</h3>${totalTime(steps, model.now)}</div>${primary ? `<div class="work-status-actions">${primary}</div>` : ''}</div>${keyFacts(detail, model.card, model.now)}${row}${row ? doingMarkup(detail.runs, model.runHealth, model.now) : ''}${ui.disclosure({ summary: 'All figures', id: 'work-figures', remembered: true, open: Boolean(model.openSections?.has('work-figures')), plain: true, body: `<div class="work-figures">${groups}</div>` })}</section>`;
+  const known = workAgents(steps.steps, detail, model.teamRoles);
+  const agent = openAgent(known, model.openAgent);
+  const run = agent ? detail.runs.find(entry => String(entry.id) === agent.runId) : null;
+  const row = `<div class="work-course">${stepsMarkup(steps, model.now, { agents: known, open: agent?.runId ?? null })}${agent ? agentCard(agent, { now: model.now, doing: doingOf(run, model.runHealth, model.now) }) : ''}</div>`;
+  return `<section class="work-status" id="work-status" aria-labelledby="work-status-headline"><div class="work-status-head"><div class="work-status-title"><h3 class="work-status-headline" id="work-status-headline">${escape(statusHeadline(detail, reason, plan))}</h3>${totalTime(steps, model.now)}</div>${primary ? `<div class="work-status-actions">${primary}</div>` : ''}</div>${keyFacts(detail, model.card, model.now)}${row}${doingMarkup(detail.runs, model.runHealth, model.now, agent?.runId ?? null)}${ui.disclosure({ summary: 'All figures', id: 'work-figures', remembered: true, open: Boolean(model.openSections?.has('work-figures')), plain: true, body: `<div class="work-figures">${groups}</div>` })}</section>`;
 }
 
 /**
@@ -1997,7 +2010,7 @@ export function clearPageMarkup(detail, model, { primary = '', reason = null, pl
     look, findings: `${disagreementsMarkup(detail)}${findingsMarkup(detail)}`,
     change: changeSize(detail, model), own: ownSessionsCost(detail, model.linkedSessions), demo: detail.demo, claudeCode,
     session: model.session ?? null, transcripts: model.runTranscripts, runTone: run => runResult(run, detail), runFacts: id => { const run = runs.get(id); return run ? runBody(run, context) : ''; },
-    filter: model.logFilter ?? 'all', intent: model.intentMode ?? undefined, reader: viewer,
+    filter: model.logFilter ?? 'all', intent: model.intentMode ?? undefined, reader: viewer, openAgent: model.openAgent, teamRoles: model.teamRoles,
   }, text => markdown(text, { baseLevel: 4 }));
 }
 
@@ -2059,7 +2072,6 @@ export function detailMarkup(recordedDetail, model) {
     model.runNotice ? `<p class="work-run-notice" role="alert">${icon('alert')}<span>${escape(model.runNotice)}</span></p>` : '',
     cancelResultMarkup(model),
     status,
-    runLineup(liveOf(detail, model), { demo: detail.demo }),
     accountMarkup(detail),
     decision,
     versionsMarkup(model.versions, item.id),

@@ -23,7 +23,21 @@ function run(id, shiftId, started, finished, extra = {}) {
   return { id, workItemId: '190', shiftId, team: 'bronze', role: 'builder', round: 1, writes: true, state: finished === null ? 'running' : 'finished', startedAt: at(started), finishedAt: finished === null ? null : at(finished), expiresAt: null, outcome: null, summary: '', stuckReason: '', links: [], findings: '', verdict: '', problem: '', solution: '', failureReason: null, authorizedUsd: 1, usage: null, costStatus: 'unknown', keyAlias: null, ...extra };
 }
 
-const ownHardwareBuilder = { harness: 'acp', harnessProfile: 'openhands', harnessVersion: '1.36.0', configuredModel: 'local-medium' };
+const ownHardwareBuilder = { harness: 'acp', harnessProfile: 'openhands', harnessVersion: '1.36.0', configuredModel: 'local-medium', keyAlias: 'run-builder' };
+
+/** What an agent was given when its prompt started, as Ploeg records it on a Run. */
+export const fixtureEquipment = {
+  skills: [
+    { name: 'ploeg-verify-before-handoff', source: 'ploeg' },
+    { name: 'test-first', source: 'registry', from: 'house-style' },
+    { name: 'release-notes', source: 'plugin', from: 'writing' },
+    { name: 'database-migrations', source: 'repository', from: '.agents/skills' },
+  ],
+  tools: [{ name: 'issue-tracker', source: 'registry' }, { name: 'documentation-search', source: 'gateway' }],
+  plugins: [{ name: 'writing', version: '1.4.0' }],
+  instructions: ['AGENTS.md', 'docs/AGENTS.md'],
+  omitted: 0,
+};
 
 /** The models `mixedAgents` works with, as the bootstrap's `knownModels` names them. */
 export const fixtureModels = [
@@ -346,9 +360,9 @@ export const scenarios = {
     label: 'Two agents on one task',
     description: 'OpenHands built the change on a model on own hardware, OpenCode reviewed it on a hosted model, and OpenHands is fixing what the review found.',
     input: () => ({ detail: { ...empty, item: item({ createdAt: at(-62), lease: { renewedAt: at(-1), expiresAt: at(14) } }), shifts: [shift('179', -58)], runs: [
-      run('1', '179', -57, -36, { ...ownHardwareBuilder, outcome: 'pr_opened', costStatus: 'settled', usage: { inputTokens: 2100000, outputTokens: 38000, costUsd: 0, models: ['openai/qwen4-35b-a3b'] } }),
-      run('2', '179', -35, -27, { harness: 'acp', harnessProfile: 'opencode', harnessVersion: '1.18.4', configuredModel: 'claude-sonnet-5-6', role: 'reviewer', writes: false, round: 2, verdict: 'request_changes', costStatus: 'settled', usage: { inputTokens: 520000, outputTokens: 8000, costUsd: 0.31, models: ['claude-sonnet-5-6'] } }),
-      run('3', '179', -6.2, null, { ...ownHardwareBuilder, round: 3 }),
+      run('1', '179', -57, -36, { ...ownHardwareBuilder, equipment: fixtureEquipment, outcome: 'pr_opened', costStatus: 'settled', usage: { inputTokens: 2100000, outputTokens: 38000, costUsd: 0, models: ['openai/qwen4-35b-a3b'] } }),
+      run('2', '179', -35, -27, { harness: 'acp', harnessProfile: 'opencode', harnessVersion: '1.18.4', configuredModel: 'claude-sonnet-5-6', keyAlias: 'run-reviewer', role: 'reviewer', writes: false, round: 2, verdict: 'request_changes', costStatus: 'settled', usage: { inputTokens: 520000, outputTokens: 8000, costUsd: 0.31, models: ['claude-sonnet-5-6'] } }),
+      run('3', '179', -6.2, null, { ...ownHardwareBuilder, equipment: fixtureEquipment, round: 3 }),
     ] }, transcript: steady(), now: fixtureNow, allowance }),
   },
   timeoutRetry: {

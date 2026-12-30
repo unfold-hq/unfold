@@ -78,7 +78,8 @@ function foldEarlier(steps, shown) {
   if (steps.length <= shown) return steps;
   const from = steps.length - shown + 1;
   const folded = steps.slice(0, from);
-  return [{ id: 'earlier', kind: 'earlier', label: plural(folded.filter(step => step.kind === 'agent').length, 'earlier agent'), status: 'done', note: '', startedAt: folded[0].startedAt, endedAt: folded.at(-1).endedAt }, ...steps.slice(from)];
+  const agents = folded.filter(step => step.kind === 'agent');
+  return [{ id: 'earlier', kind: 'earlier', label: plural(agents.length, 'earlier agent'), status: 'done', note: '', startedAt: folded[0].startedAt, endedAt: folded.at(-1).endedAt, folded: agents }, ...steps.slice(from)];
 }
 
 function waitsFor(detail, otherwise) {
@@ -126,18 +127,19 @@ function closingSteps(detail, shift, card, stages) {
 /** Where a deploy put the change, or nothing: Ploeg counts a merge as the release while no pipeline reports deploys. */
 const deployedTo = release => release?.environment && release.source !== 'merge' ? `Live in ${release.environment}` : '';
 
-const measured = (step, now) => ({ ...step, seconds: step.startedAt === null ? null : secondsBetween(step.startedAt, step.endedAt ?? (['current', 'stopped'].includes(step.status) ? now : null)) });
+const measured = (step, now) => ({ ...step, ...(step.folded ? { folded: step.folded.map(each => measured(each, now)) } : {}), seconds: step.startedAt === null ? null : secondsBetween(step.startedAt, step.endedAt ?? (['current', 'stopped'].includes(step.status) ? now : null)) });
 
 /**
  * The latest attempt of a Work Item as the steps it went through, each with the time it took: the wait for a worker,
  * every agent in the order it worked, then your review and the merge. Times come from Ploeg's records only; a step
  * without one has `seconds: null`. Runs of one job after each other are one step with its number of `tries`, a pause of a
- * minute or longer is a step of its own, and more than six steps up to the last agent fold the oldest into one.
+ * minute or longer is a step of its own, and more than six steps up to the last agent fold the oldest into one, which
+ * holds its agents in `folded`.
  * @param {object} detail A Ploeg Work Item detail.
  * @param {object | null} card The delivery facts of the Work Item, when they loaded.
  * @param {number} now
  * @param {{ longPause: number, shown: number }} [row]
- * @returns {{ steps: { id: string, kind: string, label: string, status: 'done'|'attention'|'failed'|'current'|'stopped'|'ahead', note: string, startedAt: number|null, endedAt: number|null, seconds: number|null, runId?: string, tries?: number }[], agents: { startedAt: number|null, endedAt: number|null, seconds: number|null } }}
+ * @returns {{ steps: { id: string, kind: string, label: string, status: 'done'|'attention'|'failed'|'current'|'stopped'|'ahead', note: string, startedAt: number|null, endedAt: number|null, seconds: number|null, runId?: string, tries?: number, folded?: object[] }[], agents: { startedAt: number|null, endedAt: number|null, seconds: number|null } }}
  */
 export function workSteps(detail, card, now, row = standardRow) {
   const { item } = detail;
