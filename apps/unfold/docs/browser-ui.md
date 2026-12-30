@@ -10,7 +10,13 @@ verified_by: "On 2026-12-30 the paragraphs on Sessions, a session, the delivery 
 
 This page is the contract for code in `apps/unfold/public/`: which routes exist, what each screen shows, how a screen plugs in, which shared module owns what, and the rules for CSS, themes, accessibility and the Content Security Policy. [ADR 0024](adrs/0024-unfold-opens-on-now-with-one-vocabulary-and-one-token-system.md) records why it is shaped this way; it is implemented and still proposed, waiting for the owner's decision. The [architecture](architecture.md) places these files among the server modules.
 
-The browser app has no build step and no npm runtime dependency ([ADR 0002](adrs/0002-native-node-and-single-writer-storage.md)). Every file is a native ES module or stylesheet that the Unfold server serves as it is.
+The browser app has no npm runtime dependency ([ADR 0002](adrs/0002-native-node-and-single-writer-storage.md)). Every file is a native ES module or stylesheet, and a server started from a checkout serves each one as it is, so a change shows after a reload.
+
+The release image serves a build of the same files ([ADR 0113](adrs/0113-the-release-carries-the-browser-app-as-a-few-built-files.md)). `npm run browser:build` writes it to `dist/` with [Vite](../vite.config.mjs), and `UNFOLD_BROWSER_DIR=dist` makes a local server use it. The entry page is asked again on every visit; every file it names carries the hash of its content, is kept by the browser for good and arrives compressed with Brotli or gzip. What to keep in mind while writing code:
+
+* Import a file by a literal path. The build follows `import('./x.js')` and `new URL('./x.css', import.meta.url)`, not a path put together at run time.
+* The build does not rewrite scripts or styles for older browsers. What a browser needs is what the source needs.
+* `npm run test:browser` builds first and drives the built app. [`test/browser-build.test.ts`](../test/browser-build.test.ts) holds the first page to a size; raise it only with a reason.
 
 ## Information architecture
 

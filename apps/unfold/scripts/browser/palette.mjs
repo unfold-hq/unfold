@@ -160,7 +160,7 @@ export async function run({ page, app, live, password, assert, screenshot }) {
   await close();
   failNow = false;
   await route('now');
-  assert.equal(await page.evaluate(async () => { const { state } = await import('/core/state.js'); for (let tries = 0; tries < 100 && !state.now.data; tries++) await new Promise(done => setTimeout(done, 50)); return Boolean(state.now.data?.waiting?.length); }), true, 'the Now page loaded');
+  await page.locator('[data-now-row]').first().waitFor();
   for (const query of ['dark', 'help', 'settings', 'rou']) {
     await search(query);
     await page.waitForFunction(() => document.querySelector('#palette-option-0'));
@@ -181,28 +181,27 @@ export async function run({ page, app, live, password, assert, screenshot }) {
     window.Notification = class { static permission = 'default'; static async requestPermission() { this.permission = 'granted'; return 'granted'; } constructor(title, options) { window.shownNotifications.push({ title, ...options }); } close() {} };
     document.hasFocus = () => false;
   });
-  assert.equal(await page.evaluate(async () => { const { state } = await import('/core/state.js'); for (let tries = 0; tries < 100 && !state.now.data; tries++) await new Promise(done => setTimeout(done, 50)); return Boolean(state.now.data?.waiting?.length); }), true, 'the Now page loaded what waits');
+  await page.locator('[data-now-row]').first().waitFor();
   await search('desktop notifications', 'Turn on desktop notifications');
   await page.keyboard.press('Enter');
   await page.locator('#toast').getByText(/^Desktop notifications are on\./).waitFor();
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('unfold.prefs')).notify), true, 'the choice is remembered in this browser');
-  const sent = await page.evaluate(async () => {
-    const { state } = await import('/core/state.js');
-    const { applyNowCounts } = await import('/core/counts.js');
-    const previous = state.now.data;
-    const next = { ...previous, waiting: [...previous.waiting, { id: '990', team: 'delivery', state: 'needs_human', title: 'A new item that needs you', updatedAt: new Date().toISOString(), closeReason: 'plan_exhausted', latestShift: { closeReason: 'plan_exhausted', closedAt: new Date().toISOString() } }] };
-    state.now.data = next;
-    applyNowCounts(next);
-    const empty = { ...previous, waiting: [], refused: [], offCourse: [] };
-    state.now.data = empty;
-    applyNowCounts(empty);
-    const plain = document.querySelector('link[rel~="icon"]').getAttribute('href');
-    state.now.data = previous;
-    applyNowCounts(previous);
-    return { shown: window.shownNotifications, plain };
-  });
+  let answered = data => data;
+  await page.route('**/api/ploeg/now*', async route => { const response = await route.fetch(); await route.fulfill({ response, json: answered(await response.json()) }); });
+  const readAgain = async change => {
+    answered = change;
+    const read = page.waitForResponse(response => response.url().includes('/api/ploeg/now?refresh=1'));
+    await page.locator('#now-refresh').click();
+    await read;
+    await page.waitForFunction(() => !document.querySelector('#now-refresh[aria-busy]'));
+  };
+  await readAgain(data => ({ ...data, waiting: [...data.waiting, { id: '990', team: 'delivery', state: 'needs_human', title: 'A new item that needs you', updatedAt: new Date().toISOString(), closeReason: 'plan_exhausted', latestShift: { closeReason: 'plan_exhausted', closedAt: new Date().toISOString() } }] }));
+  await readAgain(data => ({ ...data, waiting: [], refused: [], offCourse: [] }));
+  const sent = { shown: await page.evaluate(() => window.shownNotifications), plain: await favicon() };
+  await readAgain(data => data);
+  await page.unroute('**/api/ploeg/now*');
   assert.deepEqual(sent.shown.map(item => [item.title, item.tag]), [['A new item that needs you', 'unfold-waiting-990']], 'one notification for the item that started waiting');
-  assert.equal(sent.plain, 'favicon.svg', 'the plain favicon returns when nothing waits');
+  assert.match(sent.plain, /favicon[^/]*\.svg$/, 'the plain favicon returns when nothing waits');
   assert.match(await favicon(), /^data:image\/png;base64,/);
   await search('desktop notifications', 'Turn off desktop notifications');
   await page.keyboard.press('Enter');

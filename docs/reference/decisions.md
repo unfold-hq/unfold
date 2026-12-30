@@ -413,6 +413,7 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Unfold | [0110](../../apps/unfold/docs/adrs/0110-every-action-of-an-agent-is-one-quiet-line.md) | Every action of an agent is one quiet line | 2026-12-30 | unknown | — |
 | Unfold | [0111](../../apps/unfold/docs/adrs/0111-a-persons-own-computer-runs-the-clusters-agent-in-closed-containers.md) | A person's own computer runs the cluster's agent in closed containers | 2026-12-30 | unknown | — |
 | Unfold | [0112](../../apps/unfold/docs/adrs/0112-a-person-chooses-the-version-to-go-on-with-in-unfold.md) | A person chooses the version to go on with in Unfold | 2026-12-30 | unknown | — |
+| Unfold | [0113](../../apps/unfold/docs/adrs/0113-the-release-carries-the-browser-app-as-a-few-built-files.md) | The release carries the browser app as a few built files | 2026-12-30 | unknown | — |
 
 ## Other statuses
 
