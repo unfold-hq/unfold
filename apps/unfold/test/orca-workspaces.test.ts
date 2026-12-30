@@ -52,9 +52,9 @@ test('a branch that cannot open says what is missing', async t => {
   assert.equal((await workspaces.standing(null)).state, 'no-branch');
   await assert.rejects(workspaces.open(null), /No agent pushed a branch/);
   const elsewhere = { ...change, pullRequest: { number: 7, url: 'https://gitlab.com/example/order-service/-/merge_requests/7' } };
-  assert.deepEqual(await workspaces.standing(elsewhere), { state: 'no-project', note: 'Add example/order-service to Orca as a project to open this work here.' });
-  await assert.rejects(workspaces.open(elsewhere), /Add example\/order-service to Orca/);
-  await assert.rejects(workspaces.open({ ...change, branch: '--upload-pack=touch' }), /cannot open safely/);
+  assert.deepEqual(await workspaces.standing(elsewhere), { state: 'no-project', note: 'Add example/order-service to this app as a project to open this work here.' });
+  await assert.rejects(workspaces.open(elsewhere), /Add example\/order-service to this app/);
+  await assert.rejects(workspaces.open({ ...change, branch: '--upload-pack=touch' }), /cannot be opened safely/);
   git(forge, 'branch', '-D', branch);
   await assert.rejects(workspaces.open(change), /Git could not fetch agent\/round-half-cents from origin: fatal: couldn't find remote ref/);
   orca.projects.length = 0;
@@ -67,7 +67,7 @@ test('what Orca says about a worktree it could not make reaches the person', asy
     if (command !== 'git') throw Object.assign(new Error('Command failed'), { stdout: JSON.stringify({ ok: false, error: { code: 'busy', message: 'The disk is full.' } }) });
     return args.includes('--get-regexp') ? 'remote.origin.url https://github.com/example/order-service.git\n' : runProgram(command, args, options);
   };
-  await assert.rejects(new Workspaces(orca.host, run, 'orca').open(change), /Orca could not open agent\/round-half-cents: The disk is full\./);
+  await assert.rejects(new Workspaces(orca.host, run, 'orca').open(change), /agent\/round-half-cents could not be opened: The disk is full\./);
   assert.equal(git(clone, 'worktree', 'list').split('\n').length, 1);
 });
 
@@ -118,6 +118,6 @@ test('a branch that is checked out where Orca does not look opens under another 
   const { orca, clone } = await forgeAndClone(t);
   const run: Run = async (command, args, options) => command !== 'git' ? '{}' : args.includes('--get-regexp') ? 'remote.origin.url https://github.com/example/order-service.git\n' : runProgram(command, args, options);
   const { said } = await new Workspaces(orca.host, run, 'orca').open(change);
-  assert.match(said, /Orca gave it a branch name of its own, because agent\/round-half-cents is already checked out elsewhere\.$/);
+  assert.match(said, /It got a branch name of its own, because agent\/round-half-cents is already checked out elsewhere\.$/);
   assert.equal(git(clone, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main');
 });

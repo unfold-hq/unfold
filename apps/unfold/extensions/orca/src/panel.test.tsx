@@ -62,7 +62,7 @@ test('a finished change opens for review, and says what a branch needs to open h
   await view.press({ role: 'button', text: 'Review it' })
   assert.deepEqual(host.callsOf('shell.openExternal'), [{ url: 'https://github.com/example/order-service/pull/7' }])
   assert.equal(view.find({ role: 'button', text: 'Open as workspace' }), null)
-  assert.ok(view.find({ text: /^Add example\/order-service to Orca/ }))
+  assert.ok(view.find({ text: /^Add example\/order-service to this app/ }))
   await close()
 })
 

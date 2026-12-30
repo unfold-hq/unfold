@@ -37,7 +37,7 @@ export const asking: WorkView = {
 export const reviewable: WorkView = {
   ...asking, id: '105', title: 'Round half-cent totals consistently', page: `${server}/#work/105`, state: 'Ready for your review', tone: 'accent', branch: 'agent/rounding', sentence: 'The agents are done.', question: null, runs: [], actions: [asking.actions[1]!],
   change: 'Totals now round half cents to even, in one place.', pullRequest: { url: 'https://github.com/example/order-service/pull/7', label: 'Pull request #7' }, checks: { label: 'Checks passed', tone: 'success' }, reviewable: true,
-  workspace: { state: 'no-project', note: 'Add example/order-service to Orca as a project to open this branch here.' },
+  workspace: { state: 'no-project', note: 'Add example/order-service to this app as a project to open this branch here.' },
 }
 
 export const myTurn: WorkView = {
@@ -64,7 +64,7 @@ export const onIt: WorkView = {
     { kind: 'own-finish', label: 'It is done', tone: 'neutral', primary: false, text: null, why: '' },
     asking.actions[1]!,
   ],
-  ownWork: { mine: true, stage: 'working' }, workspace: { state: 'open', note: 'own/show-vat-per-line is open in Orca.' },
+  ownWork: { mine: true, stage: 'working' }, workspace: { state: 'open', note: 'own/show-vat-per-line is open in this app.' },
 }
 
 export const startForm: StartForm = {

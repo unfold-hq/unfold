@@ -39,7 +39,7 @@ function failureOf(error: unknown): string {
   for (const text of [stdout, stderr]) {
     try { const said = JSON.parse(text)?.error?.message; if (said) return String(said); } catch { continue; }
   }
-  return (stderr || message).trim().split('\n')[0] || 'Orca gave no reason.';
+  return (stderr || message).trim().split('\n')[0] || 'The app gave no reason.';
 }
 
 /** Whether Orca's command line says that the agent it started took its first message. */
@@ -78,15 +78,15 @@ export class Workspaces {
     if (!change) return { state: 'no-branch', note: '' };
     const { branch, baseBranch, branchExists, repository } = change;
     const { workspace, project } = await this.#placeOf(change);
-    if (workspace) return { state: 'open', note: `${branch} is open in Orca.` };
-    if (!project) return { state: 'no-project', note: `Add ${repository.slug} to Orca as a project to open this work here.` };
+    if (workspace) return { state: 'open', note: `${branch} is open in this app.` };
+    if (!project) return { state: 'no-project', note: `Add ${repository.slug} to this app as a project to open this work here.` };
     return { state: 'can-open', note: branchExists ? `Opens ${branch} in a worktree of its own.` : `${own ? 'Starts your branch' : 'No agent pushed a branch yet. Starts a new one for you'}, ${branch}${baseBranch ? `, from ${baseBranch}` : ''}.` };
   }
 
   /** Shows the workspace of a Work Item's branch, and makes it first when there is none. With `agent`, that agent starts there with the prompt of the work. */
   async open(change: Change | null, agent = ''): Promise<Opened> {
     if (!change) throw new WorkRefused('no_branch', 'No agent pushed a branch for this Work Item yet.');
-    if (!checkoutableBranch(change.branch) || (change.baseBranch && !checkoutableBranch(change.baseBranch))) throw new WorkRefused('branch_name', 'This branch has a name Orca cannot open safely. Check it out by hand.');
+    if (!checkoutableBranch(change.branch) || (change.baseBranch && !checkoutableBranch(change.baseBranch))) throw new WorkRefused('branch_name', 'This branch has a name that cannot be opened safely. Check it out by hand.');
     const { branch, workItem } = change;
     const { workspace, project, remote } = await this.#placeOf(change);
     const name = workItem.title.replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -99,7 +99,7 @@ export class Workspaces {
     if (!project) throw new WorkRefused('no_project', (await this.standing(change)).note);
     await this.#create(project, remote!, change, agent);
     const made = (await this.list()).find(entry => entry.branch === branch);
-    const note = !made ? ` Orca gave it a branch name of its own, because ${branch} is already checked out elsewhere.` : change.branchExists ? followed[await this.#follow({ branch, remote: remote!, path: made.path })] : '';
+    const note = !made ? ` It got a branch name of its own, because ${branch} is already checked out elsewhere.` : change.branchExists ? followed[await this.#follow({ branch, remote: remote!, path: made.path })] : '';
     if (made && name) await this.#orca.host.call('workspace.rename', { workspaceId: made.id, name }).catch(error => this.#orca.log(`The workspace kept its number as its name: ${failureOf(error)}`));
     return { said: `${agent ? `Opened ${branch} and started ${agent}.` : `Opened ${branch} in its own worktree.`}${note}`, workspace: name || branch };
   }
@@ -120,7 +120,7 @@ export class Workspaces {
   /** Starts an agent in a workspace that is there already, and answers what the person should know. Only Orca's command line takes a long first message. */
   async #launch({ id, path }: Workspace, agent: string, prompt: string): Promise<string> {
     if (prompt.length > longest.firstMessage) {
-      const answer = await this.#run(this.#command, ['agent', 'launch', '--agent', agent, '--worktree', `path:${path}`, '--prompt', prompt, '--surface', 'terminal', '--focus', '--json'], { timeoutMs: createTimeoutMs }).catch(error => { throw new WorkRefused('launch_failed', `Orca could not start ${agent}: ${failureOf(error)}`); });
+      const answer = await this.#run(this.#command, ['agent', 'launch', '--agent', agent, '--worktree', `path:${path}`, '--prompt', prompt, '--surface', 'terminal', '--focus', '--json'], { timeoutMs: createTimeoutMs }).catch(error => { throw new WorkRefused('launch_failed', `${agent} could not be started: ${failureOf(error)}`); });
       return messageArrived(answer) ? '' : ` It did not take its first message. Look at its terminal, for example whether it asks you to sign in, and start it again.`;
     }
     const { terminalId } = await this.#orca.host.call('agent.launch', { workspaceId: id, agent, prompt });
@@ -149,7 +149,7 @@ export class Workspaces {
     const { branch, workItem, prompt } = change;
     const start = await this.#startOf(project, remote, change);
     const args = ['worktree', 'create', '--repo', `path:${project.path}`, '--name', await this.#freeName(`work-item-${workItem.id}`), '--branch', branch, ...(start ? ['--base-branch', start] : []), '--no-parent', '--activate', '--json', ...(agent ? ['--agent', agent, '--prompt', prompt] : [])];
-    await this.#run(this.#command, args, { timeoutMs: createTimeoutMs }).catch(error => { throw new WorkRefused('open_failed', `Orca could not open ${branch}: ${failureOf(error)}`); });
+    await this.#run(this.#command, args, { timeoutMs: createTimeoutMs }).catch(error => { throw new WorkRefused('open_failed', `${branch} could not be opened: ${failureOf(error)}`); });
   }
 
   async #placeOf({ branch, repository, pullRequest }: Omit<Change, 'prompt'>): Promise<Place> {

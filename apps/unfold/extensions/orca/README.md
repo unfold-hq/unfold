@@ -1,6 +1,6 @@
-# Unfold for Orca
+# Unfold for Orca and Unfold Desktop
 
-What waits for you in [Unfold](https://unfoldhq.dev), beside your own agents in [Orca](https://orca.dev).
+What waits for you in [Unfold](https://unfoldhq.dev), beside your own agents in Orca and in [Unfold Desktop](https://unfoldhq.dev/desktop), which has this plugin inside from the start.
 
 - **See it.** The status bar counts what waits for you. The Unfold panel lists what needs you, what is ready for your review, what is proposed and what runs. Orca notifies you when something starts waiting.
 - **Talk in your project.** Say what should change in plain words, read the piece of work Unfold makes of each wish, and press **Start**. All work of the project stands beside it.
@@ -14,7 +14,7 @@ You need Orca 1.4.274 or newer and an account at an Unfold. To look around witho
 
 ## Start
 
-1. Install the plugin and open the Unfold panel in the right sidebar.
+1. In Orca, install the plugin. Open the Unfold panel in the right sidebar.
 2. Enter the address of your Unfold and choose **Connect**.
 3. Approve **Orca on your computer** in the browser, only when the page shows the same code as the panel.
 
@@ -29,7 +29,7 @@ The plugin runs on your computer with your rights, outside Orca's sandbox, as ev
 - It runs `docker` for a step you chose to run on this computer. The containers get no folder, sign-in, port or setting of your computer, and reach your Unfold's Ploeg and nothing else. The plugin starts nothing it cannot close off, and takes the containers away when the agent is done. Docker gets the images from the registry your Ploeg names.
 - It reads `~/.claude/settings.json` once at the start, only to offer the Unfold address your Claude Code already uses.
 
-No part of it uses an Orca account, relay, webhook or other service of Orca's makers. Orca itself does contact `orca.dev` while plugins are on, for its list of withdrawn plugins and its news, whatever plugins you have; the plugin works the same with that address blocked.
+No part of it uses an Orca account, relay, webhook or other service of Orca's makers. Orca itself does contact its makers while plugins are on, for its list of withdrawn plugins and its news, whatever plugins you have; the plugin works the same with their address blocked. Unfold Desktop contacts none of them.
 
 Your sign-in is kept in Orca's encrypted store. A computer without a key store keeps it in `~/.config/unfold/orca.json`, which only you can read. **Sign out** in the panel ends it at Unfold too, and so does **Settings › Signed-in editors** in Unfold.
 

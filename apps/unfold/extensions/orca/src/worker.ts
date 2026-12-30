@@ -234,7 +234,7 @@ export class UnfoldPlugin {
     const detail = await this.#detail(id), listed = this.#listed(id);
     const [ownStep, steps] = await Promise.all([this.#computer.view(this.#unfold, detail, this.#actingAs), this.#steps.read(this.#unfold, detail).catch(error => { this.#orca.log(`The agent's steps were not read: ${messageOf(error)}`); return []; })]);
     this.#watch(id, (detail.runs ?? []).some((run: Json) => run.state === 'running'));
-    const workspace = await this.#changeOf(id).then(found => this.#workspaces.standing(found, ownWorkIn(detail.item)?.mine)).catch(error => ({ state: 'no-project' as const, note: `Orca cannot open this work now. ${messageOf(error)}` }));
+    const workspace = await this.#changeOf(id).then(found => this.#workspaces.standing(found, ownWorkIn(detail.item)?.mine)).catch(error => ({ state: 'no-project' as const, note: `This work cannot open here now. ${messageOf(error)}` }));
     return workView(detail, listed, { viewer: this.#viewer, page: this.#unfold.workItemLink(id), workspace, ownStep, steps });
   }
 
@@ -302,7 +302,7 @@ export class UnfoldPlugin {
   #openingAfter({ message, perform }: WorkPlan, started = false): Planned {
     return { message: `${message} The branch opens here in a worktree of its own.`, confirm: confirms['do-myself'], perform: async (...agreed) => {
       const done = await perform(...agreed), id = String(done.result.workItem.id);
-      const opened = await this.#changeOf(id).then(change => this.#open(change)).then(({ said }) => said, error => `It is not open in Orca yet. ${messageOf(error)}`);
+      const opened = await this.#changeOf(id).then(change => this.#open(change)).then(({ said }) => said, error => `It is not open here yet. ${messageOf(error)}`);
       this.#asked = { view: 'work', id, started, at: Date.now() };
       return { ...done, said: `Work Item ${id} is yours. ${opened}` };
     } };
