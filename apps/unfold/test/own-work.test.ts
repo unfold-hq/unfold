@@ -61,6 +61,17 @@ test('the form starts on the Team and repository of the board, and offers those 
   assert.equal((await as.watcher('own-work/options')).status, 403);
 });
 
+test('own work that names a project stands there, and a project nobody may use starts nothing', async t => {
+  const { as, ploeg, server } = await setup(t);
+  const admin = await login(server.url), project = (await request(server.url, '/api/client-projects', { ...admin, method: 'POST', body: { name: 'Shop' } })).body.project.id;
+  const refused = await as.anna('own-work', { requestId: 'r1', task: { source: 'board', id: '1505' }, project: 'cp-unknown' });
+  assert.deepEqual([refused.status, ploeg.calls.length], [404, 0]);
+  await as.anna('own-work', { requestId: 'r2', task: { source: 'board', id: '1505' }, project });
+  await as.anna('own-work', { requestId: 'r3', title: 'Round half up', target: 'order-service', project });
+  const { work } = (await request(server.url, `/api/client-projects/${project}`, admin)).body;
+  assert.deepEqual(work.map(({ id, list, startedBy }: Record<string, string>) => [id, list, startedBy]).sort(), [['900', 'Board', 'Anna'], ['901', '', 'Anna']]);
+});
+
 test('a person takes on a task, a stopped Work Item and new work, each under their own name', async t => {
   const { as, ploeg, server } = await setup(t);
   const task = await as.anna('own-work', { requestId: 'r1', task: { source: 'board', id: '1505' }, branch: 'anna/half-up', reviewWhenOpened: true });

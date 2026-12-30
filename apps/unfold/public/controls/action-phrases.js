@@ -104,6 +104,7 @@ const phrases = [
   ['POST', `ploeg/work-items/${id}/runs/${id}/health/judgements/${id}/wrong`, 'marked a warning about a Run as wrong'],
   ['POST', `ploeg/work-items/${id}/runs/${id}/course/verdict`, 'judged a warning about a Run'],
   ['POST', `ploeg/work-items/${id}/tripwire/${id}/verdict`, 'judged a tripwire warning'],
+  ['POST', `task-sources/${id}/tasks`, 'made a task'],
   ['POST', `task-sources/${id}/tasks/${id}/handoff`, 'handed to a Team'],
   ['DELETE', `task-sources/${id}/tasks/${id}/handoff`, 'took back from a Team'],
   ['POST', 'task-imports', 'imported a task'],

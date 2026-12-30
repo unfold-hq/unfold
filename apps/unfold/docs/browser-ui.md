@@ -430,6 +430,13 @@ The first page does not wait for all of them. [`views/start.js`](../public/views
 
 Navigation ([`navigation.js`](../public/core/navigation.js)) gives views `render()`, `boot()` and `openPage(id)` without importing the entry. After a route change `renderHtml` moves focus to `#page-title` and announces the page name in `#announcement`, unless focus is already on an element that survived the render.
 
+A view always hands `renderHtml` its whole page. After a route change every element is new; when a page is drawn again, only what differs is changed, so the browser measures and paints that part alone. What follows for a view:
+
+* The page always ends as the markup says. What a script changed in it, such as a class, a style or an added element, is gone after the next draw, and a listener added to an element inside `#app` may meet the same element again. Use `actions`, `inputs` and `changes`, or a listener on the document.
+* A link, a button, a form, a fold and an element with `data-action` or `data-id` never becomes another one: with a different address or different `data-` attributes it is replaced, so a press that began on one line of a list never ends on the next.
+* A field a person changed is replaced by the one in the markup, unless the page draws with `keepTyped`.
+* A fold that is already open fires no new `toggle` event.
+
 `shell(content, options)` takes `{ title, subtitle, overline, actions, breadcrumbs: [{ label, href }], back: { label, href }, wide }`. `actions` is markup the view built and escaped. `back` puts a back link in place of the title on phones, as a session page does. The older `shell(content, title, subtitle)` still works.
 
 ### Extend the UI

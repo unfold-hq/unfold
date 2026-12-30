@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
+import { json } from 'node:stream/consumers';
 import type { TestContext } from 'node:test';
 import type { AppConfig } from '../src/types.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
@@ -14,16 +15,21 @@ const standing = (by: string, fields: Json = {}) => ({ by, branch: 'own/reject-n
 /** A pull request somebody opened on their own work. */
 export const ownPullRequest = { number: 57, url: 'https://forge.example.org/example/order-service/pulls/57' };
 
-async function listening(t: TestContext, server: Server): Promise<string> {
+export async function listening(t: TestContext, server: Server): Promise<string> {
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }));
   const address = server.address(); assert(address && typeof address !== 'string');
   return `http://127.0.0.1:${address.port}`;
 }
 
-/** The address of a Vikunja whose every task is open, in project 42 and called "Round half up". */
-export async function openTasks(t: TestContext): Promise<string> {
-  const tracker = createServer((req, res) => {
+/** The address of a Vikunja whose every task is open, in project 42 and called "Round half up". It keeps the tasks somebody makes in `made`. */
+export async function openTasks(t: TestContext, made: Json[] = []): Promise<string> {
+  const tracker = createServer(async (req, res) => {
+    if (req.method === 'PUT') {
+      made.push({ path: req.url, ...await json(req) as Json });
+      res.writeHead(201, { 'content-type': 'application/json' }).end(JSON.stringify({ id: 30 + made.length }));
+      return;
+    }
     const id = Number(new URL(req.url!, 'http://fixture.invalid').pathname.split('/').at(-1));
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ id, title: 'Round half up', description: '', done: false, updated: '2026-12-30T08:00:00Z', project_id: 42, identifier: `SHOP-${id}`, priority: 0, labels: [], assignees: [] }));
   });
@@ -41,9 +47,11 @@ export async function ploegWithOwnWork(t: TestContext, { older = false } = {}) {
   const keep = (id: string, by: string, fields: Json = {}) => { details[id].item.ownWork = standing(by, fields); };
   const answer = (id: string, created = false) => { const { item } = details[id]; return { ownWork: { ...item.ownWork, workItemId: id, team: item.team, state: item.state, target }, created, replayed: false }; };
 
+  let started = 900;
+  const nextId = () => String(started++);
   function start(by: string, body: Json) {
-    const id = body.workItemId ?? '900';
-    if (!body.workItemId) details[id] = { ...structuredClone(details['108']), shifts: [], runs: [], checkpoints: [], events: [], item: { ...structuredClone(details['108'].item), latestShift: null, target, id, title: body.title ?? 'Round half up', team: body.team, state: 'needs_human' } };
+    const id = body.workItemId ?? nextId(), source = body.task ? { provider: 'vikunja', externalId: body.task.externalId } : {};
+    if (!body.workItemId) details[id] = { ...structuredClone(details['108']), shifts: [], runs: [], checkpoints: [], events: [], item: { ...structuredClone(details['108'].item), ...source, latestShift: null, target, id, title: body.title ?? 'Round half up', team: body.team, state: 'needs_human' } };
     keep(id, by, { ...(body.branch ? { branch: body.branch } : {}), reviewWhenOpened: body.reviewWhenOpened === true });
     return answer(id, !body.workItemId);
   }
@@ -77,6 +85,12 @@ export async function ploegWithOwnWork(t: TestContext, { older = false } = {}) {
       const refused = refusals[step ?? 'start'];
       if (refused) return send(refused.status, { error: { code: refused.code, message: `Ploeg says ${refused.code}` } });
       return send(200, step ? command(id, step, body) : start(by, body));
+    }
+    const noted = /^work-items\/(\d+)\/notes$/.exec(path)?.[1];
+    if (noted && details[noted] && req.method === 'POST') {
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      calls.push({ path, actor: String(req.headers['x-ploeg-actor']), confirmation: req.headers['x-ploeg-confirmation'], body });
+      return send(200, { note: { id: '1', workItemId: noted, commandId: body.commandId, shiftId: null, replayed: false } });
     }
     const shown = /^work-items\/(\d+)$/.exec(path)?.[1];
     if (shown && details[shown]) return send(200, details[shown]);

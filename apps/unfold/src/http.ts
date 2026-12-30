@@ -19,7 +19,7 @@ import { ReadinessPrepare } from './readiness-prepare.ts';
 import { Auth, signedInUser, editorCredentialDays, editorLabel, localLoginEnabled, localLoginOff, type EditorRequestView } from './auth.ts';
 import type { Engine } from './engine.ts';
 import { publicSession, storeKeyFromEnvironment, type Store } from './store.ts';
-import { setupProject, setupProviders, setupScopes, testHeldSource, testSource } from './task-setup.ts';
+import { linkedSource, setupProject, setupProviders, setupScopes, testHeldSource, testSource } from './task-setup.ts';
 import { TrackerConnections } from './tracker-connections.ts';
 import { getTask, isHeld, listTasks, presentTask, publicTaskSource, sourceLinkProvider, TaskError, trackerName, withLinkedToken } from './tasks.ts';
 import { readCandidate, unavailableCandidate } from './candidates.ts';
@@ -129,6 +129,7 @@ import { RepositoryMaintainers } from './repository-maintainers.ts';
 import { ModelsUsedReader, answeredBy } from './models-used.ts';
 import { MyUsageService, UsageError } from './my-usage.ts';
 import { TakeOver, isTakeOverRoute, takeOverRoute } from './take-over.ts';
+import { makeTicket, newTicket } from './new-ticket.ts';
 import { OwnWorkDesk, isOwnWorkRoute, ownWorkRoute } from './own-work.ts';
 import { Cockpits, cockpitRoute, isCockpitRoute } from './cockpits.ts';
 import { ComputerRelay } from './computer-relay.ts';
@@ -462,7 +463,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const chatStore = new ChatStore(store.db);
   const usage = new MyUsageService({ asksBetween: (...args) => store.asksBetween(...args), sessionSpendSince: (...args) => store.sessionSpendSince(...args), linkedOwned: (ownerId, limit) => linked.store.owned(ownerId, limit), recordedUsage: id => linkedUsage.recorded(id), chatTurns: (...args) => chatStore.admitted(...args), chatRecord: (user, team, chatId) => ploeg.chatRecord(user, team, chatId), keepChatSettled: turn => chatStore.saveTurn(turn) }, config);
   const takeOver = new TakeOver(ploeg);
-  const ownWork = new OwnWorkDesk({ ploeg, tenants, registered: targets });
+  const ownWork = new OwnWorkDesk({ ploeg, tenants, registered: targets, projects: projectDesk });
   const cockpits = new Cockpits();
   const ownComputer = new OwnComputer(ploeg, Boolean(config.ploeg?.computerGateway));
   const computerRelay = new ComputerRelay(config.ploeg?.computerGateway);
@@ -1278,12 +1279,24 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             if (!tenants.mayAct(user, source!)) fault(403, 'forbidden', 'Handing off needs a Developer or Admin membership of the Tenant that owns this connection.');
             if (method === 'DELETE') return json(res, 200, sanitize(await handoff.takeBack(user, source!, handoffRoute[2], text(url.searchParams.get('team'), 'Team', 100))));
             const data = await body(req);
-            return json(res, 200, sanitize(await handoff.handOff(user, source!, handoffRoute[2], text(data.team, 'Team', 100), text(data.revision, 'Task revision', 128))));
+            const keep = data.project === undefined ? () => {} : projectDesk.keeping(user, text(data.project, 'Project', 128));
+            const status = await handoff.handOff(user, source!, handoffRoute[2], text(data.team, 'Team', 100), text(data.revision, 'Task revision', 128));
+            keep(status.workItems.map(({ id }) => id), source!.name);
+            return json(res, 200, sanitize(status));
           }
           fault(405, 'method', `This address does not take ${method}. The API reference at /api/openapi.yaml lists the methods it takes.`);
         }
         if (method === 'GET' && path === '/api/tasks/lookup') return json(res, 200, sanitize(await handoff.lookup(user, url.searchParams.get('provider'), url.searchParams.get('id'), tenants.sources(user))));
         const taskRoute = path.match(/^\/api\/task-sources\/([a-z0-9-]+)\/tasks(?:\/([a-zA-Z0-9_-]+))?$/);
+        if (method === 'POST' && taskRoute && !taskRoute[2]) {
+          if (user.role === 'viewer') fault(403, 'forbidden', 'Viewers cannot make tickets.');
+          const source = tenants.source(user, taskRoute[1]);
+          if (!source) fault(404, 'source_not_found', 'There is no such task connection. Choose one from the Tasks page.');
+          if (!tenants.mayAct(user, source!)) fault(403, 'forbidden', 'Making a ticket needs a Developer or Admin membership of the Tenant that owns this connection.');
+          const ticket = newTicket(await body(req));
+          const writing = isHeld(source!) ? { ...(await linkedSource(config, links, user.id, source.provider, source.project)).source, name: source.name } : await withUserToken(source!);
+          return json(res, 201, sanitize({ task: await makeTicket(writing, ticket) }));
+        }
         if (method === 'GET' && taskRoute) {
           const source = tenants.source(user, taskRoute[1]);
           if (!source) fault(404, 'source_not_found', 'There is no such task connection. Choose one from the Tasks page.');

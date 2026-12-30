@@ -395,6 +395,9 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `source_not_found` | 404 | There is no such task connection. | Choose a connection from the Tasks page. |
 | `source_unavailable` | 409 | The task connection is no longer configured for this repository. | Ask an administrator to configure it again. |
 | `source_owner_unavailable` | 403 | The person who imported the task no longer has tracker access. | Import the task again under your own linked account. |
+| `ticket_invalid` | 400 | The ticket has no title, or its title or text is too long. | Correct what the message names. |
+| `ticket_unsupported` | 422 | Unfold cannot make tickets in this tracker yet. | Make the ticket in the tracker, or choose a List in another one. |
+| `ticket_refused` | 502 | The tracker did not make the ticket. | Read the message: it names what the tracker asks for. |
 | `task_not_found` | 404 | The tracker has no such task, or the workbench token cannot see it. | Check the task id, or give the token access to the project. |
 | `task_id_invalid` | 400 | The task id is not in the tracker's own form. | Use the tracker's own task id or issue number. |
 | `task_page_invalid` | 400 | The task page is outside 1 to 1000. | Choose a page between 1 and 1000. |

@@ -41,7 +41,7 @@ export async function run({ page, app, assert, screenshot }) {
       assert.match(text, /Ploeg still lists its operator Run as running/);
       const whole = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
       assert.doesNotMatch(whole, /0 Rounds/, 'Rounds never read 0 beside Round 1');
-      assert.match(whole, /Stopped, for a reason Unfold does not know/);
+      assert.match(whole, /It stopped, for a reason Unfold does not know/);
       await behind.getByRole('link', { name: 'Open the session', exact: true }).focus();
       assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('href')), `#session/${fixture.session.id}`, 'the session link is reachable by keyboard');
       const [scrollWidth, innerWidth] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);

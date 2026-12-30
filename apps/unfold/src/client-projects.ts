@@ -228,6 +228,13 @@ export class ProjectDesk {
   /** A project the person may change, as Unfold stores it. */
   editableProject(user: User, id: string): ClientProject { return this.editable(user, id); }
 
+  /** Keeps Work Items as work of a project the person may edit, with the List their ticket stands in. Asked for before the work starts, so that a project nobody may use starts nothing. */
+  keeping(user: User, id: string): (workItemIds: string[], list?: string) => void {
+    const project = this.found(user, id);
+    if (!this.mayEdit(user, project.tenant)) throw new TaskError(403, 'forbidden', 'Viewers cannot start work in a project.');
+    return (workItemIds, list = '') => { for (const workItemId of workItemIds) this.projects.recordWork(id, workItemId, { by: starter(user), at: this.now(), list }); };
+  }
+
   /** The other projects of the Client a project belongs to, all of the same Tenant; none when it names no Client. */
   ofSameClient({ id, tenant, client }: ClientProject): ClientProject[] { return client ? this.projects.list(tenant).filter(other => other.id !== id && other.client === client) : []; }
 
