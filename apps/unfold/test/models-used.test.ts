@@ -46,14 +46,14 @@ test('a model costs nothing when the newest settled Run it answered alone used t
   ];
   const used = modelsUsed({ truncated: false, runs }, now);
   assert.deepEqual(used.models.filter(model => model.free).map(model => model.name), ['local/qwen3']);
-  const config = { ...configuration('/unused', 'live'), execution: { broker: 'ploeg' } } as unknown as AppConfig;
-  const read = (admin: boolean) => residencyReport({ config, sessions: [], now: new Date(now), admin, visible: () => true, models: used }).models?.models.map(model => model.free);
+  const config = configuration('/unused', 'live');
+  const read = (admin: boolean) => residencyReport({ config, admin, models: used }).models?.models.map(model => model.free);
   assert.deepEqual([read(true)?.includes(true), read(false)?.includes(true)], [true, false]);
 });
 
 test('Status says which models answered, that nothing ran, or that Ploeg knows no model, and never names a provider or region', () => {
-  const config = { ...configuration('/unused', 'live'), execution: { broker: 'ploeg' } } as unknown as AppConfig;
-  const report = (runs: PloegRunRow[], truncated = false) => residencyReport({ config, sessions: [], now: new Date(now), admin: true, visible: () => true, models: modelsUsed({ runs, truncated }, now) });
+  const config = configuration('/unused', 'live');
+  const report = (runs: PloegRunRow[], truncated = false) => residencyReport({ config, admin: true, models: modelsUsed({ runs, truncated }, now) });
   const one = report([row(1, 1, ['local/qwen3'])]);
   assert.deepEqual([one.state, one.models?.models.length], ['named', 1]);
   assert.equal(one.summary, 'One model, local/qwen3, answered one Run of the last 7 days. The gateway decides which provider and region serve a model, and Unfold cannot read that.');

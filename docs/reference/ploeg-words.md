@@ -157,7 +157,7 @@ MCP: unfold_get_work passes `closeReason` through on each Shift; unfold_now and 
 | `operator_admission_expired` | The Unfold session never started | — | same |  |
 | `operator_completed` | The Unfold session completed it | — | same |  |
 | `operator_cancelled` | The Unfold session was cancelled | — | same |  |
-| `operator_failed` | The Unfold session failed | Session failed | same |  |
+| `operator_failed` | The Unfold session failed | Left behind by a session | same |  |
 | `budget exhausted`… | The US$ 5,00 budget ran out | Budget ran out | budget exhausted: pool 5, spent 4, reserved 1 | Prefix; the label shown is for `budget exhausted: pool 5, spent 4, reserved 1`. |
 | `budget held by unsettled runs`… | The US$ 5,00 budget is still held, not spent | Budget held, not spent | budget held by unsettled runs: pool 5, spent 1, held 4 | Prefix; the label shown is for `budget held by unsettled runs: pool 5, spent 1, held 4`. |
 | `run stuck`… | The writer got stuck in Round 2 | Agent is stuck | run stuck: writer round 2 | Prefix; the label shown is for `run stuck: writer round 2`. |
@@ -190,32 +190,11 @@ MCP: `reason.code` and `reason.chip` in unfold_now and unfold_get_work.
 
 | Value | Needs-you chip | MCP | Note |
 |---|---|---|---|
-| `operator_paused` | Session paused | same |  |
-| `operator_interrupted` | Session interrupted | same |  |
-| `operator_waiting_input` | Session needs an answer | same |  |
-| `operator_failed` | Session failed | same |  |
-| `operator_expired` | Session lost contact | same |  |
-
-## Operator Execution state
-
-Ploeg term: [Operator Execution](glossary.md#operator-execution). Not in a published schema; the states are the Operator Execution lifecycle in Ploeg's domain model.
-
-Unfold accepts: apps/unfold/src/execution-authority.ts `executionStates`. Screen words: apps/unfold/public/core/states.js `executionStateText` (the session feed's `execution.authority` line).
-
-MCP: not exposed: unfold_sessions reports Unfold's own session status.
-
-| Value | Screen label | MCP | Note |
-|---|---|---|---|
-| `admitted` | Ploeg admitted this execution | not exposed |  |
-| `running` | Ploeg marked this execution running | not exposed |  |
-| `waiting_input` | Ploeg is holding this execution for your answer | not exposed |  |
-| `pause_requested` | Ploeg is pausing this execution | not exposed |  |
-| `paused` | Ploeg paused this execution | not exposed |  |
-| `cancel_requested` | Ploeg is cancelling this execution | not exposed |  |
-| `cancelled` | Ploeg cancelled this execution | not exposed |  |
-| `completed` | Ploeg recorded this execution as completed | not exposed |  |
-| `failed` | Ploeg recorded this execution as failed | not exposed |  |
-| `interrupted` | Ploeg recorded this execution as interrupted | not exposed |  |
+| `operator_paused` | Left behind by a session | same |  |
+| `operator_interrupted` | Left behind by a session | same |  |
+| `operator_waiting_input` | Left behind by a session | same |  |
+| `operator_failed` | Left behind by a session | same |  |
+| `operator_expired` | Left behind by a session | same |  |
 
 ## Run cost status
 

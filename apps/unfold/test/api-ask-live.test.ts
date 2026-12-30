@@ -58,7 +58,7 @@ async function live(t: TestContext, { exhausted = false } = {}) {
   const operatorId = 'operator-ryan';
   const api = await application('live', config => {
     config.ploeg = { url: ploegUrl, tokenEnv: env, userTeams: { [operatorId]: ['delivery'] } };
-    config.litellm = { baseUrl: gatewayUrl, adminUrl: gatewayUrl, masterKey: 'sk-master-never-used', models: ['coding'], ttl: '1h' };
+    config.litellm = { baseUrl: gatewayUrl, adminUrl: gatewayUrl };
   });
   t.after(() => api.close());
   api.app.store.addUser({ id: operatorId, name: 'ryan@example.test', role: 'viewer', passwordHash: hashPassword('viewer-password-1414') });

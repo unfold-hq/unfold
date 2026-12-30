@@ -63,9 +63,9 @@ function facts(id: string, repo: string, pull: Partial<FactsPullRequest> = {}): 
 }
 
 const repositories: Repository[] = [
-  { id: 'shop', name: 'Shop', description: '', url: 'https://forge.example/agency/shop.git', baseBranch: 'main', verify: [], tenant: 'agency', client: 'acme' },
-  { id: 'blog', name: 'Blog', description: '', url: 'https://forge.example/agency/blog.git', baseBranch: 'main', verify: [], tenant: 'agency', client: 'globex' },
-  { id: 'site', name: 'Site', description: '', url: 'https://forge.example/other/site.git', baseBranch: 'main', verify: [], tenant: 'other' },
+  { id: 'shop', name: 'Shop', description: '', url: 'https://forge.example/agency/shop.git', baseBranch: 'main', tenant: 'agency', client: 'acme' },
+  { id: 'blog', name: 'Blog', description: '', url: 'https://forge.example/agency/blog.git', baseBranch: 'main', tenant: 'agency', client: 'globex' },
+  { id: 'site', name: 'Site', description: '', url: 'https://forge.example/other/site.git', baseBranch: 'main', tenant: 'other' },
 ];
 
 const admin: User = { id: 'adam', name: 'adam', role: 'admin', memberships: [{ kind: 'tenant', tenant: 'agency', role: 'admin' }, { kind: 'tenant', tenant: 'other', role: 'admin' }] };
@@ -81,7 +81,7 @@ function credential(t: TestContext) {
 
 function world(t: TestContext, apiUrl: string, items: WorkItemFacts[], options: { enforce?: boolean; } = {}) {
   const token = credential(t);
-  const settings = billingSettings({ exporter: 'simplicate', simplicate: { apiUrl, tokenEnv: token.name } }, billingExporters, { env: process.env, dataDir: tmpdir(), agentEnvironment: [] })!;
+  const settings = billingSettings({ exporter: 'simplicate', simplicate: { apiUrl, tokenEnv: token.name } }, billingExporters, { env: process.env, dataDir: tmpdir() })!;
   const definition = billingExporters.get('simplicate')!;
   const db = new DatabaseSync(':memory:');
   const clock = { now: Date.parse('2026-10-22T12:00:00Z') };
@@ -321,7 +321,7 @@ test('the file exporter writes one UBL 2.1 JSON line and one CSV record per line
   const directory = await mkdtemp(join(tmpdir(), 'unfold-billing-files-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const definition = billingExporters.get('file')!;
-  const settings = definition.settings({ directory }, { env: {}, dataDir: directory, agentEnvironment: [] });
+  const settings = definition.settings({ directory }, { env: {}, dataDir: directory });
   const exporter = definition.create(settings, { fetch, env: {}, dataDir: directory, timeoutMs: 1000 });
   const line: BillingLine & { unitPriceCents: number } = { key: 'unfold:agency:41:acceptance:reversal', kind: 'reversal', tenant: 'agency', client: 'acme', workItemId: '41', externalRef: 'VIK-41', title: '=Fix, "checkout"', workItemUrl: null, acceptance: { kind: 'approved', at: '2026-10-20T09:00:00Z', pullRequestUrl: 'https://forge.example/pulls/41' }, size: 'M', quantity: -1, unitPriceCents: 45000, currency: 'EUR', reversal: { reverses: 'unfold:agency:41:acceptance', reason: 'Defect in AC 1', revertUrl: null, at: '2026-10-22T09:00:00Z', by: 'adam' } };
   await exporter.send(line, { reference: 'ACME-01' });
@@ -346,14 +346,13 @@ test('the file exporter writes one UBL 2.1 JSON line and one CSV record per line
 
 test('billing settings take the credential only from the environment, refuse unknown fields and never run in the demo', () => {
   const env = { BILLING_TOKEN: `${randomBytes(8).toString('hex')}:${randomBytes(8).toString('hex')}` } as NodeJS.ProcessEnv;
-  const context = { env, dataDir: '/data', agentEnvironment: [] as string[] };
+  const context = { env, dataDir: '/data' };
   assert.equal(billingSettings(undefined, billingExporters, context), undefined, 'off by default');
   const settings = billingSettings({ exporter: 'simplicate', simplicate: { domain: 'agency', tokenEnv: 'BILLING_TOKEN' } }, billingExporters, context) as BillingSettings;
   assert.deepEqual(settings, { exporter: 'simplicate', options: { apiUrl: 'https://agency.simplicate.nl/api/v2', tokenEnv: 'BILLING_TOKEN' }, currency: 'EUR', syncMinutes: 15 });
   assert.throws(() => billingSettings({ exporter: 'moneybird' }, billingExporters, context), /billing\.exporter must be one of simplicate, file/);
   assert.throws(() => billingSettings({ exporter: 'simplicate', simplicate: { domain: 'agency', tokenEnv: 'BILLING_TOKEN', key: 'k' } }, billingExporters, context), /does not take key/);
   assert.throws(() => billingSettings({ exporter: 'simplicate', simplicate: { domain: 'agency', tokenEnv: 'MISSING' } }, billingExporters, context), /key:secret/);
-  assert.throws(() => billingSettings({ exporter: 'simplicate', simplicate: { domain: 'agency', tokenEnv: 'BILLING_TOKEN' } }, billingExporters, { ...context, agentEnvironment: ['BILLING_TOKEN'] }), /never enter an agent workspace/);
   assert.throws(() => billingSettings({ exporter: 'simplicate', simplicate: { apiUrl: 'http://simplicate.example', tokenEnv: 'BILLING_TOKEN' } }, billingExporters, context), /https/);
   assert.throws(() => refuseDemoCredentials({ billing: { exporter: 'file' } }, {}), /Demo mode gives every visitor admin; it cannot use billing/);
   assert.throws(() => billingTarget({ projectId: 'p' }, billingExporters.get('simplicate')!.targetFields), /Simplicate service id is required/);
@@ -368,7 +367,7 @@ test('the billing routes are for administrators, answer the demo plainly, and do
   const token = credential(t);
   const server = await application('live', config => {
     config.repositories = [...config.repositories, ...repositories];
-    config.billing = billingSettings({ exporter: 'simplicate', simplicate: { apiUrl: simplicate.apiUrl, tokenEnv: token.name } }, billingExporters, { env: process.env, dataDir: config.dataDir, agentEnvironment: [] });
+    config.billing = billingSettings({ exporter: 'simplicate', simplicate: { apiUrl: simplicate.apiUrl, tokenEnv: token.name } }, billingExporters, { env: process.env, dataDir: config.dataDir });
   });
   t.after(() => server.close());
   const password = randomBytes(24).toString('hex');

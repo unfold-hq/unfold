@@ -31,7 +31,7 @@ const source = (id: string, connectionId: string, tenant: string) => ({ id, conn
 function configFor(dataDir: string): AppConfig {
   return {
     mode: 'live', host: '127.0.0.1', port: 0, dataDir, publicDir: dataDir, teams: [], models: [], taskSources: [], tenancy: { enforce: true },
-    repositories: [{ id: 'shop', name: 'Shop', description: '', url: 'https://forge.example.test/acme/shop.git', baseBranch: 'main', verify: [], tenant: 'acme' }],
+    repositories: [{ id: 'shop', name: 'Shop', description: '', url: 'https://forge.example.test/acme/shop.git', baseBranch: 'main', tenant: 'acme' }],
   } as unknown as AppConfig;
 }
 

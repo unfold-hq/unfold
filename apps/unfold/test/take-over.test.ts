@@ -154,7 +154,7 @@ test('Ploeg\'s own refusals of a take-over come back as plain sentences with the
   const cases: [number, string, string, RegExp][] = [
     [409, 'shift_changed', 'open shift is 21', /another attempt since you looked/],
     [409, 'run_client_carried', 'run 820 is client-carried', /own Claude Code/],
-    [409, 'operator_owned', 'operator-owned', /workbench session/],
+    [409, 'operator_owned', 'operator-owned', /session of an earlier Unfold/],
     [409, 'command_conflict', 'conflict', /different take-over under this command/],
     [403, 'person_forbidden', 'acts for someone', /Only they, or an administrator/],
     [409, 'yield_unsupported', 'run 820 uses harness exec', /command Run is not an agent/],

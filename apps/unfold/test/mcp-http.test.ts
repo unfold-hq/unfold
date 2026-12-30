@@ -160,10 +160,10 @@ test('a valid token runs the tools as the Unfold account its subject maps to; an
   assert.deepEqual(listed.json.result.tools.map((tool: { name: string }) => tool.name), listedTools);
   assert.equal(listed.headers.get('mcp-session-id'), null, 'a stateless server mints no session');
 
-  const sessions = await post(unfold.url, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'unfold_sessions', arguments: {} } }, { token: token() });
-  assert.equal(sessions.status, 200);
-  assert.equal(sessions.json.result.isError, undefined, sessions.text);
-  assert.equal(sessions.json.result.structuredContent.summary, '0 sessions.');
+  const linked = await post(unfold.url, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'unfold_linked_sessions', arguments: {} } }, { token: token() });
+  assert.equal(linked.status, 200);
+  assert.equal(linked.json.result.isError, undefined, linked.text);
+  assert.equal(linked.json.result.structuredContent.summary, '0 linked sessions; 0 working or waiting.');
 
   const stranger = await post(unfold.url, { jsonrpc: '2.0', id: 3, method: 'tools/list' }, { token: token({ sub: 'someone-new', email: 'new@example.com' }) });
   assert.equal(stranger.status, 403);
@@ -192,7 +192,7 @@ test('server/discover and the stateless 2026-07-28 rules: headers must match the
   assert.equal(mismatch.json.error.code, -32020);
   const wrongName = await post(unfold.url, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'unfold_now', arguments: {} } }, { token: token(), headers: { 'mcp-name': 'unfold_ask' } });
   assert.equal(wrongName.json.error.code, -32020);
-  const encodedName = await post(unfold.url, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'unfold_sessions', arguments: {} } }, { token: token(), headers: { 'mcp-name': `=?base64?${Buffer.from('unfold_sessions').toString('base64')}?=` } });
+  const encodedName = await post(unfold.url, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'unfold_linked_sessions', arguments: {} } }, { token: token(), headers: { 'mcp-name': `=?base64?${Buffer.from('unfold_linked_sessions').toString('base64')}?=` } });
   assert.equal(encodedName.status, 200, 'a Base64-encoded Mcp-Name is decoded before it is compared');
   const unsupported = await post(unfold.url, { jsonrpc: '2.0', id: 4, method: 'tools/list' }, { token: token(), version: '1900-01-01' });
   assert.equal(unsupported.status, 400);
@@ -274,7 +274,7 @@ test('the tools call Unfold with a short-lived credential of their own, never th
   const rsa = rsaSigner();
   const idp = await identityProvider([{ publicKey: rsa.publicKey, kid: 'rsa-1' }]);
   const seen: string[] = [];
-  const api = createServer((req: IncomingMessage, res) => { seen.push(String(req.headers.authorization)); res.setHeader('content-type', 'application/json'); res.end('[]'); });
+  const api = createServer((req: IncomingMessage, res) => { seen.push(String(req.headers.authorization)); res.setHeader('content-type', 'application/json'); res.end('{}'); });
   api.listen(0, '127.0.0.1'); await once(api, 'listening');
   const revoked: string[] = [];
   const actedAs: string[] = [];
@@ -290,14 +290,14 @@ test('the tools call Unfold with a short-lived credential of their own, never th
   front.listen(0, '127.0.0.1'); await once(front, 'listening');
   t.after(async () => { front.close(); api.close(); await idp.close(); });
   const access = jwt(rsa.signer, claimsFor(idp.issuer));
-  const answer = await post(`http://127.0.0.1:${(front.address() as { port: number }).port}`, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'unfold_sessions', arguments: {} } }, { token: access });
-  assert.equal(answer.json.result.structuredContent.summary, '0 sessions.', answer.text);
+  const answer = await post(`http://127.0.0.1:${(front.address() as { port: number }).port}`, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'unfold_linked_sessions', arguments: {} } }, { token: access });
+  assert.equal(answer.json.result.structuredContent.summary, '0 linked sessions; 0 working or waiting.', answer.text);
   assert.deepEqual(seen, [`Bearer vlm_${'x'.repeat(43)}`]);
   assert(!seen.some(value => value.includes(access)));
   assert.deepEqual(revoked, [`vlm_${'x'.repeat(43)}`], 'the credential is revoked when the request ends');
 
   const frontUrl = `http://127.0.0.1:${(front.address() as { port: number }).port}`;
-  const list = { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'unfold_sessions', arguments: {} } };
+  const list = { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'unfold_linked_sessions', arguments: {} } };
   actedAs.length = 0;
   stored = 'admin';
   await post(frontUrl, list, { token: jwt(rsa.signer, claimsFor(idp.issuer, { groups: ['unfold-viewers'] })) });
@@ -512,7 +512,7 @@ test('an ask through unfold-mcp over HTTPS is recorded as mcp:<client> with the 
     (config.auth as any).oidc = { issuer: browserIssuer, clientId: 'unfold', scopes: ['openid'], displayName: 'Authentik', roleClaim: 'unfold_role', groupsClaim: 'groups', roles: { admin: ['unfold-admins'], operator: ['unfold-operators'], viewer: ['unfold-viewers'] } };
     config.mcp = settingsFor(idp.issuer);
     config.ploeg = { url: ploegUrl, tokenEnv: env, userTeams: { [personId]: ['delivery'] } };
-    config.litellm = { baseUrl: gatewayUrl, adminUrl: gatewayUrl, masterKey: 'sk-master-never-used', models: ['coding'], ttl: '1h' };
+    config.litellm = { baseUrl: gatewayUrl, adminUrl: gatewayUrl };
   });
   t.after(() => unfold.close());
   unfold.app.store.addUser({ id: personId, name: 'person@example.com', role: 'operator', passwordHash: '' });
@@ -1016,7 +1016,7 @@ test('a 2025-11-25 client that declared elicitation confirms an action on a stre
   await initialize({ elicitation: { form: {}, url: {} } });
   const listed = await post(unfold.url, { jsonrpc: '2.0', id: 2, method: 'tools/list' }, { token: access(), version: '2025-11-25', headers: { 'user-agent': agent } });
   assert.match(listed.headers.get('content-type') ?? '', /^application\/json/, 'every other method stays plain JSON');
-  const reading = await post(unfold.url, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'unfold_sessions', arguments: {} } }, { token: access(), version: '2025-11-25', headers: { 'user-agent': agent } });
+  const reading = await post(unfold.url, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'unfold_linked_sessions', arguments: {} } }, { token: access(), version: '2025-11-25', headers: { 'user-agent': agent } });
   assert.match(reading.headers.get('content-type') ?? '', /^application\/json/, 'a tool that confirms nothing stays plain JSON');
   const jsonOnly = await post(unfold.url, { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'unfold_approve_work', arguments: { id: '106' } } }, { token: access(), version: '2025-11-25', headers: { 'user-agent': agent, accept: 'application/json' } });
   assert.match(jsonOnly.json.result.content[0].text, /cannot ask you to confirm/, 'a request that does not accept a stream is refused as before');
@@ -1121,7 +1121,7 @@ test('unfold_ask over a 2025-11-25 stream shows what it may spend before any mod
     (config.auth as any).oidc = { issuer: browserIssuer, clientId: 'unfold', scopes: ['openid'], displayName: 'Authentik', roleClaim: 'unfold_role', groupsClaim: 'groups', roles: { admin: ['unfold-admins'], operator: ['unfold-operators'], viewer: ['unfold-viewers'] } };
     config.mcp = settingsFor(idp.issuer);
     config.ploeg = { url: ploegUrl, tokenEnv: env, userTeams: { [personId]: ['delivery'] } };
-    config.litellm = { baseUrl: gatewayUrl, adminUrl: gatewayUrl, masterKey: 'sk-master-never-used', models: ['coding'], ttl: '1h' };
+    config.litellm = { baseUrl: gatewayUrl, adminUrl: gatewayUrl };
   });
   t.after(() => unfold.close());
   unfold.app.store.addUser({ id: personId, name: 'person@example.com', role: 'operator', passwordHash: '' });

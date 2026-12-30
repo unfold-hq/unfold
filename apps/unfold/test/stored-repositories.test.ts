@@ -28,8 +28,8 @@ function configFor(dataDir: string): AppConfig {
   return {
     mode: 'live', host: '127.0.0.1', port: 0, dataDir, publicDir: dataDir, teams: [], models: [], taskSources: [], tenancy: { enforce: true },
     repositories: [
-      { id: 'shop', name: 'Shop', description: '', url: 'https://forge.example.test/acme/shop.git', baseBranch: 'main', verify: [], tenant: 'acme' },
-      { id: 'portal', name: 'Portal', description: '', url: 'https://forge.example.test/globex/portal.git', baseBranch: 'main', verify: [], tenant: 'globex', client: 'initech' },
+      { id: 'shop', name: 'Shop', description: '', url: 'https://forge.example.test/acme/shop.git', baseBranch: 'main', tenant: 'acme' },
+      { id: 'portal', name: 'Portal', description: '', url: 'https://forge.example.test/globex/portal.git', baseBranch: 'main', tenant: 'globex', client: 'initech' },
     ],
   } as unknown as AppConfig;
 }
@@ -89,7 +89,7 @@ test('a store written by the schema before Integration Accounts is copied withou
 });
 
 const storedRepositoriesOn = (config: AppConfig) => {
-  config.repositories.push({ id: 'home', name: 'Home', description: '', url: 'https://forge.example.test/home/site.git', baseBranch: 'main', verify: [] });
+  config.repositories.push({ id: 'home', name: 'Home', description: '', url: 'https://forge.example.test/home/site.git', baseBranch: 'main' });
 };
 
 async function signIn(app: Awaited<ReturnType<typeof application>>, id: string, role: User['role'], memberships?: Membership[]) {
@@ -174,7 +174,7 @@ test('a repository added to the configuration later wins, and the stored one is 
   const { cookie } = await login(app.url);
   assert.equal((await request(app.url, '/api/repositories', { method: 'POST', cookie, body: { url: 'https://forge.example.test/acme/shop' } })).status, 201);
 
-  app.config.repositories = [...app.config.repositories.filter(entry => !entry.stored), { id: 'webshop', name: 'Webshop', description: '', url: 'git@forge.example.test:acme/shop.git', baseBranch: 'main', verify: [] }];
+  app.config.repositories = [...app.config.repositories.filter(entry => !entry.stored), { id: 'webshop', name: 'Webshop', description: '', url: 'git@forge.example.test:acme/shop.git', baseBranch: 'main' }];
   await app.restart();
   const { cookie: after } = await login(app.url);
   const listed = await request(app.url, '/api/repositories', { cookie: after });
@@ -208,7 +208,7 @@ test('only an Admin of the Tenant adds or changes its repositories; another Tena
 
   const agency = async () => (await request(app.url, '/api/client-projects', { cookie: owner })).body.tenants.find((entry: any) => entry.tenant === 'agency');
   assert.equal((await agency()).visible, false);
-  app.config.repositories = [...app.config.repositories.filter(entry => !entry.stored), { id: 'client-site', name: 'Client site', description: '', url: 'https://forge.example.test/initech/site', baseBranch: 'main', verify: [], tenant: 'agency', client: 'initech' }];
+  app.config.repositories = [...app.config.repositories.filter(entry => !entry.stored), { id: 'client-site', name: 'Client site', description: '', url: 'https://forge.example.test/initech/site', baseBranch: 'main', tenant: 'agency', client: 'initech' }];
   await app.restart();
   const projects = await agency();
   assert.equal(projects.visible, true, 'a Client makes the projects visible');

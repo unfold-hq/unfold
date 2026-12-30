@@ -7,7 +7,7 @@ import { lookFirst, type ChangeBeside, type ChangedFile, type LaterMerge, type R
 import { pathRules } from '../src/review/path-rules.ts';
 import type { WaitingChange } from '../src/review/same-files.ts';
 import { LookFirstService, runRemarks, type AlertedCourse, type LookFirstSource } from '../src/review/service.ts';
-import { findDeliveryPublisher } from '../src/delivery-publisher.ts';
+import { findForge } from '../src/forges.ts';
 import { laterChanges, laterChangesNote } from '../public/core/look-first.js';
 import { application, request } from './api-support.ts';
 import { lookFirstPart } from '../public/screens/work/look.js';
@@ -152,7 +152,7 @@ test('a place a person asked for later counts as asked for', async () => {
 
 test('every file a point names leads to its place in the changes, as each forge builds that address', () => {
   const path = 'apps/unfold/changes/health-fits-real-runs.md';
-  const diffLink = ({ forge, url }: { forge: string; url: string }, file: string) => findDeliveryPublisher(forge)!.changedFileUrl(url, file);
+  const diffLink = ({ forge, url }: { forge: string; url: string }, file: string) => findForge(forge)!.changedFileUrl(url, file);
   assert.equal(diffLink({ forge: 'github', url: 'https://github.com/example/shop/pull/5' }, path), 'https://github.com/example/shop/pull/5/files#diff-6576650c546191e9922fd686c9cd4949f5682c2595b10f4ca85f487616b05b10');
   assert.equal(diffLink({ forge: 'gitlab', url: 'https://git.example/a/shop/-/merge_requests/5' }, 'README.md'), 'https://git.example/a/shop/-/merge_requests/5/diffs#8ec9a00bfd09b3190ac6b22251dbb1aa95a0579d');
   assert.equal(diffLink({ forge: 'forgejo', url: 'https://git.example/a/shop/pulls/5' }, 'README.md'), 'https://git.example/a/shop/pulls/5/files#diff-8ec9a00bfd09b3190ac6b22251dbb1aa95a0579d');

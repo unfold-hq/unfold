@@ -726,7 +726,7 @@ const requeueFailures: Record<string, string> = {
   pool_above_limit: 'This restart may cost more than Unfold may ask of Ploeg. An administrator raises maxBudgetUsd of Unfold\'s consumer in Ploeg; a person can also assign the task to the Team again in the tracker.',
   not_requeueable: 'Ploeg restarts only a Work Item that needs you, went stale or waits for review, and has no open Shift. Refresh to see where it stands.',
   state_changed: 'The Work Item changed since you looked. Refresh to see where it stands.',
-  operator_owned: 'A workbench session drives this Work Item. Restart that session instead.',
+  operator_owned: 'A session of an earlier Unfold ran this Work Item, so it cannot go on. Cancel it and start the work again.',
   command_conflict: 'Ploeg already took a different restart under this command. Refresh to see where it stands.',
   question_unanswered: 'Another question of that Round still waits for an answer. Answer it too, then resume.',
   nothing_to_resume: 'Ploeg has no Round to resume for this Work Item any more. Refresh, then start it over instead.',
@@ -829,7 +829,7 @@ async function claimRefusal(response: Response): Promise<PloegError | null> {
 export const noteFailures = {
   shift_changed: (id: string) => `#${id} started a new attempt since you looked; your note was not saved. Look again and send it if you still want to.`,
   work_item_terminal: (id: string) => `#${id} is no longer running, so your note was not saved. Look again to see where it stands.`,
-  operator_owned: (id: string) => `A workbench session drives #${id}. Give your instruction there instead.`,
+  operator_owned: (id: string) => `A session of an earlier Unfold ran #${id}, so no agent reads your instruction. Cancel it and start the work again.`,
   command_conflict: (id: string) => `Ploeg already holds a different note for #${id} under this command, so this one was not saved. Send it again.`,
   not_found: () => 'Ploeg has no Work Item with this id in the Teams you can see.',
   invalid: () => 'Ploeg refused the note. A note is 1 to 4096 characters.',
@@ -867,7 +867,7 @@ async function answerRefusal(response: Response, id: string): Promise<PloegError
 async function cancelRefusal(response: Response, id: string): Promise<PloegError | null> {
   const code = await refusalCode(response);
   if (response.status === 409 && code === 'shift_changed') return new PloegError(409, code, cancelShiftChanged(id));
-  if (response.status === 409) return new PloegError(409, 'ploeg_decision_conflict', 'Ploeg did not cancel this Work Item: a workbench session drives it. Cancel that session instead.');
+  if (response.status === 409) return new PloegError(409, 'ploeg_decision_conflict', 'Ploeg did not cancel this Work Item: a session of an earlier Unfold still holds it. Ploeg lets go once that session is silent and shows the Work Item under Needs you. Cancel it then.');
   if (response.status === 400 && code === 'invalid_request') return new PloegError(400, 'ploeg_cancel_body', 'This Ploeg version takes no cancel body.');
   return null;
 }

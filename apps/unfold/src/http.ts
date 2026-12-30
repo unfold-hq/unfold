@@ -177,7 +177,7 @@ export function releasedAt(value: string | undefined): string | null {
 }
 const applicationReleasedAt = releasedAt(process.env.UNFOLD_RELEASED_AT);
 
-/** The addresses of the sessions Unfold ran itself until ADR 0117, which answer 410 with where work starts now. */
+/** The addresses of the sessions Unfold ran itself until ADR 0117, which answer 410 with where work starts now. Only the list still answers, empty: an installed VS Code extension reads it on every refresh. */
 const removedSessionRoute = /^\/api\/(?:sessions|task-imports)(?:\/|$)/;
 /** The paths of browser modules the server serves from `public/` besides its named assets; anything else is a 404. */
 export const browserModule = /^\/(?:(?:core|views|components|styles|live|controls|screens\/[a-z0-9][a-z0-9-]*)\/[a-z0-9][a-z0-9-]*\.(?:js|css)|components\/stories\/[a-z0-9][a-z0-9-]*(?:\.stories)?\.js|vendor\/html-to-image\/[a-z0-9][a-z0-9-]*\.js)$/;
@@ -1649,6 +1649,7 @@ export function buildServer(config: AppConfig, store: Store, agentHost?: AgentHo
             fault(404, 'not_found', 'Ploeg operator view not found.');
           } catch (error) { if (error instanceof PloegError) return json(res, error.status, { error: { code: error.code, message: error.message } }); throw error; }
         }
+        if (method === 'GET' && path === '/api/sessions') return json(res, 200, []);
         if (removedSessionRoute.test(path)) fault(410, 'sessions_removed', 'Unfold no longer runs agents in sessions of its own. Choose Start work: Ploeg runs the agents, and the work shows as a Work Item.');
         return fault(404, 'not_found', 'The API has no such address. The API reference at /api/openapi.yaml lists the addresses it has.');
       }

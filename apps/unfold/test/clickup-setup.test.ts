@@ -9,7 +9,7 @@ import { retryDelay } from '../src/task-providers/shared.ts';
 import type { Repository } from '../src/types.ts';
 
 const personal = 'pk_8812_TESTTOKENFORAFAKESERVER';
-const repositories: Repository[] = [{ id: 'shop', name: 'Shop', description: '', url: 'https://forge.example/acme/shop.git', baseBranch: 'main', verify: ['npm', 'test'] }];
+const repositories: Repository[] = [{ id: 'shop', name: 'Shop', description: '', url: 'https://forge.example/acme/shop.git', baseBranch: 'main' }];
 
 type Call = { method: string; path: string; authorization: string };
 

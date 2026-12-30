@@ -1,17 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { execFileSync } from 'node:child_process';
-import type { AddressInfo } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
-import { aiCommitTrailers, aiDisclosure, aiGeneratedLabel, aiGeneratedMarker, readAiMarking, withTrailers } from '../src/ai-marking.ts';
-import { ForgejoPublisher, pullRequestBody, type PublicationFacts } from '../src/delivery-publisher.ts';
-import { canonicalizeCandidate } from '../src/trusted-candidate.ts';
-import { deliveryFixture } from './delivery-fixture.ts';
+import { aiCommitTrailers, aiDisclosure, aiGeneratedMarker, readAiMarking } from '../src/ai-marking.ts';
 import { LinkedSessions, parseLinkedEvent, type LinkedPloeg } from '../src/linked-sessions.ts';
 import type { AppConfig, User } from '../src/types.ts';
-
-const shaA = 'a'.repeat(40);
 const traceId = '0f6c1c9e-1111-4222-8333-944445555666';
 
 test('the sentence names who reviewed the AI-written change, or says it awaits review', () => {
@@ -35,61 +27,6 @@ test('the marker is one HTML comment a reviewer name or session address cannot c
 test('commit trailers follow the kernel’s Assisted-by tag, Agent-Trace-Id and Unfold-Session, and never sign for the agent', () => {
   assert.deepEqual(aiCommitTrailers({ agent: 'opencode', model: 'qwen3 coder', agentTrace: 'run-42', session: 'https://unfold.example/#session/s1' }), ['Assisted-by: opencode:qwen3-coder', 'Agent-Trace-Id: run-42', 'Unfold-Session: https://unfold.example/#session/s1']);
   assert.deepEqual(aiCommitTrailers({ agent: 'claude-code\nSigned-off-by: x', agentTrace: 'bad id\n', session: 'javascript:alert(1)' }), ['Assisted-by: claude-code-Signed-off-by:-x']);
-  assert.equal(withTrailers('Subject\n\nArtifact: abc\nPolicy: def', ['Assisted-by: opencode']), 'Subject\n\nArtifact: abc\nPolicy: def\nAssisted-by: opencode\n');
-  assert.equal(withTrailers('Subject\n\nA paragraph of prose.', ['Assisted-by: opencode']), 'Subject\n\nA paragraph of prose.\n\nAssisted-by: opencode\n');
-  assert.equal(withTrailers('Subject', ['Assisted-by: opencode']), 'Subject\n\nAssisted-by: opencode\n');
-  assert.equal(withTrailers('Subject\n\nAssisted-by: opencode\n', ['Assisted-by: opencode']), 'Subject\n\nAssisted-by: opencode\n');
-});
-
-test('path: the canonical delivery commit carries the AI trailers git reads as trailers', async () => {
-  const f = await deliveryFixture();
-  try {
-    await f.fix(); await f.capture('marked');
-    const candidate = await canonicalizeCandidate(f.dataDir, 'marked', f.policy, { agent: 'opencode', model: 'qwen3-coder', session: 'https://unfold.example/#session/marked' });
-    const message = execFileSync('git', ['--git-dir', candidate.gitDirectory, 'log', '-1', '--format=%B', candidate.canonicalSha], { encoding: 'utf8' });
-    const trailers = execFileSync('git', ['interpret-trailers', '--parse'], { input: message, encoding: 'utf8' }).trim().split('\n');
-    assert.ok(message.startsWith('Verified delivery candidate marked\n'));
-    for (const line of ['Assisted-by: opencode:qwen3-coder', 'Unfold-Session: https://unfold.example/#session/marked']) assert.ok(trailers.includes(line), line);
-    assert.ok(trailers.some(line => line.startsWith('Artifact: ')) && trailers.some(line => line.startsWith('Policy: ')), 'the existing artifact and policy lines stay in the same trailer block');
-  } finally { await f.cleanup(); }
-});
-
-test('path: the delivery pull request body carries the marker and names the approver as reviewer', () => {
-  const facts: PublicationFacts = { workItemId: '1980', sessionId: 'publish', sessionUrl: 'https://unfold.example/#session/publish', title: 'Title', candidateId: 'b'.repeat(32), receiptId: 'c'.repeat(32), approvalId: 'd'.repeat(32), canonicalSha: shaA, baseSha: 'b'.repeat(40), treeSha: 'c'.repeat(40), policySha256: 'd'.repeat(64), verifierId: 'unfold-docker-v1', approver: 'ryan' };
-  const lines = pullRequestBody('pub-x', facts).split('\n');
-  assert.equal(lines[0], '<!-- unfold-publication: pub-x -->');
-  assert.equal(lines[1], '<!-- unfold:ai-generated v=1 subject=pull-request review=approved reviewer=ryan session=https://unfold.example/#session/publish -->');
-  assert.equal(lines[2], '_Written by an AI agent and reviewed by ryan._');
-});
-
-async function fakeLabelForge(options: { existing?: boolean; refuseCreate?: boolean; refuseList?: boolean }) {
-  const seen = { created: [] as unknown[], pullBodies: [] as Record<string, unknown>[] };
-  const read = async (req: IncomingMessage) => { const chunks: Buffer[] = []; for await (const chunk of req) chunks.push(chunk as Buffer); return JSON.parse(Buffer.concat(chunks).toString() || '{}'); };
-  const reply = (res: ServerResponse, status: number, value: unknown) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(value)); };
-  const server = createServer(async (req, res) => {
-    const url = new URL(req.url ?? '/', 'http://forge');
-    if (url.pathname === '/api/v1/repos/owner/repo/labels' && req.method === 'GET') return options.refuseList ? reply(res, 403, {}) : reply(res, 200, [{ id: 3, name: 'bug' }, ...(options.existing ? [{ id: 7, name: aiGeneratedLabel.name }] : [])]);
-    if (url.pathname === '/api/v1/repos/owner/repo/labels' && req.method === 'POST') { seen.created.push(await read(req)); return options.refuseCreate ? reply(res, 403, {}) : reply(res, 201, { id: 11, name: aiGeneratedLabel.name }); }
-    if (url.pathname === '/api/v1/repos/owner/repo/pulls' && req.method === 'POST') { const body = await read(req); seen.pullBodies.push(body); return reply(res, 201, { number: 1, html_url: 'x', body: body.body, state: 'open', head: { ref: body.head, sha: shaA }, base: { ref: body.base } }); }
-    reply(res, 404, {});
-  });
-  await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
-  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  process.env.AIMARK_PUBLISHER_TOKEN = 't'.repeat(40);
-  const publisher = new ForgejoPublisher({ kind: 'forgejo', apiUrl: `${origin}/api/v1`, tokenEnv: 'AIMARK_PUBLISHER_TOKEN' } as never, { plainHttp: true });
-  return { seen, publisher, repositoryUrl: `${origin}/owner/repo.git`, close: () => server.close() };
-}
-
-test('path: the delivery pull request gets the ai-generated label, created when missing, and still opens when the forge refuses it', async () => {
-  for (const [options, label, creates] of [[{ existing: true }, 7, 0], [{}, 11, 1], [{ refuseCreate: true }, undefined, 1], [{ refuseList: true }, undefined, 0]] as const) {
-    const forge = await fakeLabelForge(options);
-    try {
-      await forge.publisher.createPullRequest(forge.repositoryUrl, { head: 'h', base: 'main', title: 't', body: 'b' });
-      assert.deepEqual(forge.seen.pullBodies[0].labels, label === undefined ? undefined : [label], JSON.stringify(options));
-      assert.equal(forge.seen.created.length, creates);
-      if (creates) assert.deepEqual(forge.seen.created[0], { ...aiGeneratedLabel });
-    } finally { forge.close(); }
-  }
 });
 
 const startUpText = async (repository: string, repositories?: Partial<AppConfig['repositories'][number]>[]) => {

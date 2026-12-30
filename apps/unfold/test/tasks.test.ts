@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { getHandoffTask, getTask, handoffUnsupported, listTasks, presentTask, publicTaskSource, sourceTaskUrl, TaskError, validateTaskSources, type TaskSourceConfig, type TaskProvider } from '../src/tasks.ts';
 import type { Repository } from '../src/types.ts';
 
-const repositories: Repository[] = [{ id: 'order-service', name: 'Orders', description: '', url: 'https://forge.example/team/orders.git', baseBranch: 'main', verify: ['node', '--test'] }];
+const repositories: Repository[] = [{ id: 'order-service', name: 'Orders', description: '', url: 'https://forge.example/team/orders.git', baseBranch: 'main' }];
 const token = 'task-fixture-token-never-public';
 const date = '2026-09-09T12:00:00.000Z';
 
@@ -53,7 +53,6 @@ test('task source validation binds registered repositories, explicit authority a
     assert.throws(() => validateTaskSources([valid, valid], repositories, 'live'));
     assert.throws(() => validateTaskSources([valid, { ...valid, id: 'alias', executionOwner: 'ploeg' }], repositories, 'live'), /Aliases/);
     assert.equal(validateTaskSources([valid, { ...valid, id: 'alias' }], repositories, 'live').length, 2);
-    assert.throws(() => validateTaskSources([valid], [{ ...repositories[0], executionOwner: 'ploeg' }], 'live'), /Ploeg-owned/);
     assert.equal(validateTaskSources(undefined, repositories, 'live').length, 0);
     assert.throws(() => validateTaskSources({}, repositories, 'live'));
   } finally { if (previous === undefined) delete process.env[variable]; else process.env[variable] = previous; }
@@ -296,7 +295,7 @@ test('demo tasks are labeled fixtures, bound to the demo repository and unavaila
   assert.deepEqual(page.tasks.map(task => task.id), ['1', '2', '3', '4', '5', '6', '7', '8']);
   for (const task of page.tasks) {
     assert.match(task.title, /^\[Demo fixture\] /);
-    assert.match(task.description, /not a linked external tracker item[\s\S]*(without model calls or spend|makes no model calls and spends nothing)/);
+    assert.match(task.description, /not a linked external tracker item[\s\S]*(No model is called and nothing is spent|makes no model calls and spends nothing)/);
     assert.equal(task.repositoryId, 'order-service');
     assert.equal(task.url, `https://example.invalid/unfold-demo/tasks/${task.id}`);
   }

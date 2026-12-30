@@ -102,12 +102,6 @@ test('a selection sent with an Ask reaches the model as quoted context of the qu
   assert.equal(plain.selection, undefined);
 });
 
-test('an Ask never becomes a Session event, so no later Run can read it as an instruction', async () => {
-  const store = new Store(':memory:');
-  await service(store, workItems(), authority().value, gateway('Fine.').fetcher).ask(owner, '42', 'Please also delete the database');
-  assert.equal((store.db.prepare('SELECT COUNT(*) AS n FROM events').get() as { n: number }).n, 0);
-});
-
 test('a used-up allowance refuses the Ask before any model call and says when it resets', async () => {
   const store = new Store(':memory:');
   const auth = authority({ async admit() { throw new AskAllowanceUsedUp('2026-11-01T00:00:00Z'); } });
@@ -193,14 +187,6 @@ test('an Ask Ploeg reports as observed or unknown before it settles is refreshed
   assert.deepEqual((await asks.about(owner, '42')).asks.map(ask => [ask.costUsd, ask.costStatus]), [[0.004, 'observed']]);
   spend = { costUsd: 0.005, costStatus: 'settled' };
   assert.deepEqual((await asks.about(owner, '42')).asks.map(ask => [ask.costUsd, ask.costStatus]), [[0.005, 'settled']]);
-});
-
-test('a session stored with the retired `pending` cost status reads as `observed`', () => {
-  const store = new Store(':memory:');
-  const session = { id: 's-1', ownerId: 'owner', updatedAt: at, costStatus: 'pending', runs: [], artifacts: [] };
-  store.db.prepare('INSERT INTO sessions(id,owner_id,updated_at,body) VALUES(?,?,?,?)').run(session.id, session.ownerId, session.updatedAt, JSON.stringify(session));
-  assert.equal(store.getSession('s-1')!.costStatus, 'observed');
-  assert.equal(store.listSessions()[0].costStatus, 'observed');
 });
 
 test('the demo says work that is still going or done has not stopped', async () => {

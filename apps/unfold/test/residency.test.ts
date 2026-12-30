@@ -5,7 +5,7 @@ import { Store } from '../src/store.ts';
 import { StatusBoard } from '../src/status.ts';
 import type { AppConfig, User } from '../src/types.ts';
 
-const live = { mode: 'live', litellm: { baseUrl: 'https://gateway.example/v1', adminUrl: 'https://gateway.example', masterKey: '' }, ploeg: { url: 'http://ploeg.internal:8080', tokenEnv: 'PLOEG_TOKEN' } } as unknown as AppConfig;
+const live = { mode: 'live', litellm: { baseUrl: 'https://gateway.example/v1', adminUrl: 'https://gateway.example' }, ploeg: { url: 'http://ploeg.internal:8080', tokenEnv: 'PLOEG_TOKEN' } } as unknown as AppConfig;
 const demo = { mode: 'demo', ploeg: { url: 'http://demo', demo: true } } as unknown as AppConfig;
 
 test('without Ploeg’s own answer the report says the gateway decides and never guesses what answered', () => {

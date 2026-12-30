@@ -5,7 +5,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import { assertConfigFile, closestKey, configSchema, deprecatedSettings, schemaProblems, supportedKeywords, type Schema } from '../src/config-schema.ts';
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
-const environment = JSON.parse(read('docs/contracts/config.v1.environment.json')) as { variables: { name: string; type: string; description: string }[]; workspaceVariables: { names: string[] } };
+const environment = JSON.parse(read('docs/contracts/config.v1.environment.json')) as { variables: { name: string; type: string; description: string }[] };
 
 function sourceFiles(directory: string): string[] {
   return readdirSync(new URL(`../${directory}`, import.meta.url), { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? sourceFiles(`${directory}/${entry.name}`) : /\.(ts|mjs|js)$/.test(entry.name) ? [`${directory}/${entry.name}`] : []);
@@ -23,11 +23,9 @@ const invalid = [
   { port: 'eighty' },
   { port: 70000 },
   { mode: 'staging' },
-  { runtime: { backends: ['cloud'] } },
   { auth: { agentHostOriginMode: 'strict' } },
   { hsts: { subdomains: true } },
-  { repositories: [{ id: 'Orders', name: 'Orders', url: 'https://forge.example/o.git', baseBranch: 'main', verify: ['npm', 'test'] }] },
-  { kubernetes: { memoryRequest: 'a lot' } },
+  { repositories: [{ id: 'Orders', name: 'Orders', url: 'https://forge.example/o.git', baseBranch: 'main' }] },
 ];
 
 test('the configuration schema uses only the keywords the startup validator applies', () => {
@@ -106,7 +104,7 @@ test('a deprecated setting is reported where it is used, with what to set instea
   const used = { title: 'x', name: 'y' };
   assert.deepEqual(deprecatedSettings(schema, { entry: used, entries: [{ name: 'y' }, used], named: { one: used }, either: used }), ['/entry/title', '/entries/1/title', '/named/one/title', '/either/title'].map(path => ({ path, message: old.description })));
   assert.deepEqual(deprecatedSettings(schema, { entry: { name: 'y' }, either: 'title' }), []);
-  assert.deepEqual(deprecatedSettings(configSchema(), { crews: [], teams: [] }).map(found => found.path), ['/crews']);
+  assert.deepEqual(deprecatedSettings(configSchema(), { crews: [], maxBudgetUsd: 5 }).map(found => found.path), ['/crews']);
 });
 
 test('every environment variable src/ reads is in the environment reference, and the reference lists no variable src/ never reads', () => {
@@ -115,7 +113,7 @@ test('every environment variable src/ reads is in the environment reference, and
     const code = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
     for (const match of code.matchAll(/\b(?:process\.)?env\??\.([A-Z][A-Z0-9_]+)\b|\b(?:process\.)?env\[['"]([A-Z][A-Z0-9_]+)['"]\]/g)) read.add(match[1] ?? match[2]);
   }
-  const documented = new Set([...environment.variables.map(variable => variable.name), ...environment.workspaceVariables.names]);
+  const documented = new Set(environment.variables.map(variable => variable.name));
   assert.deepEqual([...read].filter(name => !documented.has(name)).sort(), [], 'read in src/ but missing from docs/contracts/config.v1.environment.json');
   assert.deepEqual([...documented].filter(name => !read.has(name)).sort(), [], 'listed in docs/contracts/config.v1.environment.json but never read in src/');
   for (const variable of environment.variables) assert(variable.type && variable.description, `${variable.name} needs a type and a description`);

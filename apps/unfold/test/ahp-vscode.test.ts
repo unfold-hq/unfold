@@ -161,7 +161,7 @@ test('the agent declares no protected resource, so VS Code 1.141 does not gate U
 });
 
 test('repository folders are named after their forge path and projects Unfold · <folder>, with the id only when two share a name', () => {
-  const repository = (id: string, url: string) => ({ id, name: id, description: '', url, baseBranch: 'main', verify: [] });
+  const repository = (id: string, url: string) => ({ id, name: id, description: '', url, baseBranch: 'main' });
   const repositories = [
     repository('unfold', 'https://forgejo.example.org/acme/unfold.git'),
     repository('api', 'ssh://git@forge.example/team/service/'),

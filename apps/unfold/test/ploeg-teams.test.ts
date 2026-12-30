@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readerPrincipal, withReaderTeams } from '../src/cost-export-readers.ts';
-import { ExecutionAuthority } from '../src/execution-authority.ts';
 import { PloegClient, validatePloeg } from '../src/ploeg.ts';
 import { teamsGiven } from '../src/ploeg-teams.ts';
 import type { AppConfig, User } from '../src/types.ts';
@@ -26,13 +25,6 @@ test('a person named in userTeams gets those Teams instead of the shared ones', 
   assert.equal(client.allows(person('suspended'), 'delivery'), false);
   assert.deepEqual(teamsGiven(ploeg(settings), person('anybody-else')), ['delivery']);
   assert.deepEqual(teamsGiven(ploeg({}), person('anybody-else')), [], 'nothing is shared unless the installation says so');
-});
-
-test('sharing a Team lets operators run work and viewers only read', () => {
-  const authority = new ExecutionAuthority({} as never, configured({ sharedTeams: ['delivery'] }));
-  assert.doesNotThrow(() => authority.authorize(person('first-day')));
-  assert.throws(() => authority.authorize(person('reads-along', 'viewer')), /may not run work/);
-  assert.throws(() => new ExecutionAuthority({} as never, configured({})).authorize(person('first-day')), /may not run work/);
 });
 
 test('a cost export reader never gets a shared Team', () => {

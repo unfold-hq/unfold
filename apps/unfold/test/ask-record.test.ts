@@ -1,18 +1,14 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { money } from '../public/core/format.js';
-import { sessionProgress } from '../public/core/progress.js';
-import { workItemBrief, briefText, type BriefSession } from '../src/ask/brief.ts';
+import { workItemBrief, briefText } from '../src/ask/brief.ts';
 import { dutchLead, matchIntent, matchQuestion, recordAnswer, type RecordIntent } from '../src/ask/record.ts';
 import { AskService, type AskAuthority, type AskGrant, type AskWorkItems } from '../src/ask/service.ts';
 import type { RunCard } from '../src/cards/assemble.ts';
 import type { PloegDetail, PloegItem, PloegRun } from '../src/ploeg.ts';
 import { Store } from '../src/store.ts';
-import type { Event, Session, User } from '../src/types.ts';
+import type { User } from '../src/types.ts';
 
-const fixture = JSON.parse(readFileSync(new URL('./fixtures/session-059675b9.json', import.meta.url), 'utf8'));
-const fixtureNow = Date.parse(fixture.now);
 const owner: User = { id: 'owner', name: 'Owner', role: 'operator' };
 const at = '2026-10-10T10:00:00Z';
 
@@ -103,7 +99,7 @@ function detail(item: Partial<PloegItem> = {}, runs: PloegRun[] = [run()]): Ploe
 
 const card = (costUsd: number, costStatus: 'observed' | 'not_reported' = 'observed') => ({ totals: { costStatus, usageComplete: true, costUsd } }) as unknown as RunCard;
 
-test('without a session, each intent answers from the brief alone', () => {
+test('each intent answers from the brief alone', () => {
   const leased = workItemBrief(detail(), card(0.42));
   assert.equal(recordAnswer('doing', leased, 'internal'), 'It is being worked on now. Running now: builder.');
   assert.equal(recordAnswer('stopped', leased, 'internal'), 'It has not stopped. It is being worked on now.');
@@ -177,48 +173,6 @@ test('the next step is never answered from the record for a Client', () => {
   assert.equal(recordAnswer('next', workItemBrief(detail()), 'client'), null);
 });
 
-function fixtureSession(): BriefSession {
-  return { session: fixture.session as Session, events: fixture.events as Event[], now: fixtureNow, viewer: false };
-}
-
-const fixtureDetail = (): PloegDetail => ({ ...fixture.ploeg, truncated: { shifts: false, runs: false, checkpoints: false, events: false } });
-
-test('on the 059675b9 session the record answers say what the progress statechart says', () => {
-  const brief = workItemBrief(fixtureDetail(), fixture.card, fixtureSession());
-  const progress = sessionProgress(fixture.session, { events: fixture.events, now: fixtureNow });
-  assert.equal(progress.phase, 'stopped');
-  assert.equal(brief.progress?.phase, 'stopped');
-  const doing = recordAnswer('doing', brief, 'internal')!;
-  assert.ok(doing.startsWith(`${progress.meta.label}: Reviewer approved the change`), doing);
-  assert.ok(doing.endsWith(progress.reason!.plain!), doing);
-  assert.equal(recordAnswer('stopped', brief, 'internal'), progress.reason!.plain!);
-  assert.match(progress.reason!.plain!, /Ploeg did not answer in time, so Unfold stopped the session\. Nothing runs again by itself\./);
-  assert.equal(recordAnswer('spend', brief, 'internal'), `Spend on the work so far: ${progress.spend.text} (${progress.spend.note}). Questions asked about it are counted apart.`);
-  assert.match(String(recordAnswer('spend', brief, 'internal')), /US\$\s0,03 \(observed, not settled · of US\$\s0,25\)/);
-  assert.equal(recordAnswer('who', brief, 'internal'), 'No Role is working on it now. Implementer: finished; Reviewer: interrupted, approved in its transcript, not recorded.');
-  const labels = progress.actions.filter((action: { id: string }) => !['open-session', 'cancel'].includes(action.id)).map((action: { label: string }) => action.label);
-  assert.ok(labels.includes('Investigate'));
-  assert.equal(recordAnswer('next', brief, 'internal'), `Nothing runs again by itself. From its session you can: ${labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(', ')} and ${labels.at(-1)}`}.`);
-  assert.ok(String(recordAnswer('done', brief, 'internal')).startsWith('No. Stopped: '));
-  assert.equal(recordAnswer('pull_request', brief, 'internal'), 'The record shows no pull request yet.');
-  assert.match(briefText(brief), /Progress as Unfold shows it: Stopped/);
-  assert.doesNotMatch(briefText(brief) + JSON.stringify(brief), /retains this stopped|git diff --check|VERDICT/);
-});
-
-test('a session\'s failure message, blocker and review note never reach a record answer', () => {
-  const base = fixture.session as Session;
-  const failed = { ...base, status: 'failed', failure: { stage: 'agent_execution', message: 'LEAK-failure /home/runner token' }, blocker: 'LEAK-blocker' } as unknown as Session;
-  const interrupted = { ...base, blocker: 'LEAK-blocker at /srv/secret' } as Session;
-  const accepted = { ...base, status: 'completed', review: { decision: 'accepted', byName: 'LEAK-person', note: 'LEAK-note' } } as unknown as Session;
-  for (const session of [failed, interrupted, accepted]) {
-    const brief = workItemBrief(fixtureDetail(), fixture.card, { session, events: [], now: fixtureNow, viewer: false });
-    for (const intent of Object.keys(standing) as RecordIntent[]) assert.doesNotMatch(String(recordAnswer(intent, brief, 'internal')), /LEAK/, `${session.status} ${intent}`);
-    assert.doesNotMatch(briefText(brief), /LEAK/);
-  }
-  const brief = workItemBrief(fixtureDetail(), fixture.card, { session: failed, events: [], now: fixtureNow, viewer: false });
-  assert.equal(recordAnswer('stopped', brief, 'internal'), 'It failed, and the record does not say why.');
-});
-
 const grant: AskGrant = { askId: 'p-1', key: 'sk-ask-key', models: ['glm-5.3-flash'], expiresAt: at, allowance: null };
 
 function harness({ withAuthority = true, demo = false, item = detail() }: { withAuthority?: boolean; demo?: boolean; item?: PloegDetail } = {}) {
@@ -239,7 +193,7 @@ function harness({ withAuthority = true, demo = false, item = detail() }: { with
     requests.push(String(init.body));
     return new Response(JSON.stringify({ choices: [{ message: { content: 'From the model.' } }] }), { status: 200, headers: { 'content-type': 'application/json' } });
   }) as unknown as typeof fetch;
-  const service = new AskService(store, items, withAuthority ? authority : undefined, { demo, gatewayUrl: withAuthority ? 'http://gateway.test/v1' : undefined, secrets: [], fetch: fetcher, now: () => new Date(fixtureNow) });
+  const service = new AskService(store, items, withAuthority ? authority : undefined, { demo, gatewayUrl: withAuthority ? 'http://gateway.test/v1' : undefined, secrets: [], fetch: fetcher, now: () => new Date(at) });
   return { store, calls, requests, service };
 }
 
@@ -303,19 +257,6 @@ test('the demo answers standing questions from the same rules, and says it has n
   assert.deepEqual([anyway.status, anyway.costStatus], ['refused', 'demo']);
   assert.match(anyway.failure ?? '', /no model to ask/);
   assert.deepEqual(requests, []);
-});
-
-test('the service finds the session that drives the Work Item and answers the 059675b9 fixture from it', async () => {
-  const { service, store, calls } = harness({ item: fixtureDetail() });
-  store.saveSession({ ...(fixture.session as Session), id: 'session-059675b9' });
-  const insert = store.db.prepare('INSERT INTO events(session_id,type,at,actor,run_id,data) VALUES(?,?,?,?,?,?)');
-  for (const event of fixture.events as Event[]) insert.run('session-059675b9', event.type, event.at, event.actor, event.runId ?? null, JSON.stringify(event.data));
-  const progress = sessionProgress(fixture.session, { events: fixture.events, now: fixtureNow });
-  const stopped = await service.ask(owner, '184', 'Why did it stop?');
-  assert.deepEqual([stopped.source, stopped.answer], ['record', progress.reason!.plain!]);
-  const who = await service.ask(owner, '184', 'Who is working on it?');
-  assert.equal(who.answer, 'No Role is working on it now. Implementer: finished; Reviewer: interrupted, approved in its transcript, not recorded.');
-  assert.deepEqual(calls, []);
 });
 
 test('Asks stored before record answers existed read as model or demo answers', async () => {

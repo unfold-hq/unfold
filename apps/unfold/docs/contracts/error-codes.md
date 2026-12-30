@@ -23,17 +23,14 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `body_too_large` | 413 | The request body is larger than this address accepts. | Send less at once, or split it into several requests. |
 | `invalid_input` | 400 | A field is missing or holds a value Unfold does not accept. | Correct the value the message names and send it again. |
 | `invalid_request` | 400 | The request does not have the shape this action needs. | Correct the value the message names and send it again. |
-| `invalid_state` | 409 | The thing you acted on is no longer in a state that allows this action. | Reload the page to see where it stands now, then decide again. |
 | `rate_limited` | 429 | Too many requests of this kind arrived in a short time. | Wait the time the message names, then try again. |
 | `page` | 400 | The page number is outside 1 to 1000. | Choose a page between 1 and 1000. |
 | `outcome` | 400 | The outcome filter holds a value Unfold does not know. | Filter by done, refused or failed. |
 | `period` | 400 | The period of a list of actions is not two ISO times in order. | Give from and to as ISO times, such as 2026-06-01T00:00:00Z, the earlier one first. |
-| `streams` | 429 | Unfold already sends live updates to as many pages as it can. | Close Unfold tabs you no longer watch, then reload this one. |
-| `shutting_down` | 503 | The workbench is restarting and refuses new work until it is back. | Wait a minute, reload, and do it again. |
+| `sessions_removed` | 410 | Unfold no longer runs agents in sessions of its own, so this address does nothing any more. | Choose Start work: Ploeg runs the agents, and the work shows as a Work Item. |
 | `insight_batch_too_large` | 413 | A batch of product events is larger than Unfold takes at once. | Send fewer events per batch. |
 | `agent_host_disabled` | 404 | This workbench does not serve an agent host, so VS Code cannot connect to it. | Ask an administrator to turn on the agent host, or use Unfold in the browser. |
 | `invalid_editor_window` | 400 | The editor did not name its protocol and window. | Update the Unfold extension; it sends the protocol and window id itself. |
-| `team_conflict` | 400 | The request names two different Teams in its two Team fields. | Send teamId only. |
 | `job_kind` | 400 | The job kind filter is not a job kind name. | Name a job kind such as outbound.delivery, or leave the filter out. |
 
 ## Sign-in and accounts
@@ -74,74 +71,17 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `link_profile` | 502 | The provider did not confirm which account the link belongs to. | Try again in a minute. If it keeps failing, check the token's permissions. |
 | `link_rejected` | 409 | The provider no longer accepts the link to your account. | Link the account again under Settings › Connections. |
 | `link_scope` | 409 | The token of your linked account may not read this. | Link the account again with a token that has the permissions the page names. |
+| `link_exchange` | 502 | The provider did not finish the link: it refused the code, or answered with something Unfold cannot use. | Start linking again. If it repeats, an administrator must check the OAuth application of this provider. |
+| `link_expired` | 409 | The link to your account at the provider ran out and cannot be renewed. | Link the account again under Settings › Connections. |
 | `link_unreachable` | 503 | The provider did not answer Unfold. | Try again in a minute. |
-| `link_required` | 409 | The repository is cloned with your own forge link, and your account has none. | Link the forge under Settings › Connections, then start again. |
 | `source_read_by_ploeg` | 409 | Ploeg holds this task connection, so Unfold has no token for its tracker and does not import its tasks. | Assign the task in its tracker to the member the Tasks page names; Ploeg then takes it in. |
 | `source_unlinked` | 409 | This task connection needs your own tracker account, and you have not linked one. | Link the tracker under Settings › Connections, then try again. |
-
-## Sessions
-
-| Code | HTTP | What happened | What to do next |
-| --- | --- | --- | --- |
-| `already_running` | 409 | The session is already starting or running. | Wait for it, or stop it before starting it again. |
-| `already_reviewed` | 409 | Someone already accepted or rejected this session's result. | Reload to read their decision. |
-| `session_finished` | 409 | The session has finished and takes no more changes. | Start a new session for further work. |
-| `session_stranded` | 409 | The session lost its link to Ploeg and cannot go on by itself. | Follow the steps the message names: reconnect it, or cancel it and start again. |
-| `capacity` | 409 | The workbench runs as many sessions at once as it may. | Wait until one finishes, or ask an administrator to raise the limit. |
-| `budget` | 400 | The budget is zero, negative or above what this workbench allows. | Choose an amount greater than zero and within the limit the message names. |
-| `invalid_budget` | 400 | The budget is outside what this workbench allows. | Choose an amount within the limit the message names. |
-| `budget_exhausted` | 409 | The session or attempt spent all the budget it was given. | Add budget if an administrator allows it, or start again with a larger budget. |
-| `authority_budget` | 409 | Ploeg holds this session's budget, so the workbench cannot raise it. | Raise the Team's budget in Ploeg, or start again with a larger Size. |
-| `pause_required` | 409 | A running session keeps the budget its model key was issued with. | Pause the session, add budget, then resume it; the new key carries the increase. |
-| `submission_unconfirmed` | 409 | Unfold cannot tell whether the agent received the first prompt of the failed attempt, so trying again could do the same work and spend twice. | Read the session's Activity to see what the agent did. Start a new session if the work still needs doing. |
-| `spend_unresolved` | 409 | Unfold does not yet know what the previous attempt spent, so its budget stays held. | Wait a few minutes for the spend to settle, then try again. |
-| `broker_required` | 503 | Paid work needs a credential broker, and none is configured. | Ask an administrator of this workbench to fix its configuration. |
-| `authority_required` | 503 | Ploeg manages this session and cannot be reached, so Unfold will not run it alone. | Wait until Ploeg is reachable again, or cancel the session. |
-| `new_authorization_required` | 409 | A session Ploeg ran and failed cannot start again. | Start a new session for the same work. |
-| `execution_generation` | 409 | Another copy of Unfold took over this session. | Reload the page to see where it stands now, then decide again. |
-| `execution_not_running` | 409 | Ploeg no longer runs this session, so it did not take the command. | Reload the page to see where it stands now, then decide again. |
-| `execution_scope` | 403 | Your account may not run work for this Team in Ploeg. | Ask an administrator to give you access to the Team. |
-| `execution_unconfirmed` | 409, 503 | Ploeg did not confirm the change, so Unfold holds the session where it is. | Wait until Ploeg answers again, reload, and check the session before you continue. |
-| `inference_blocked` | 409 | The session's model key was locked when it stopped, so it cannot continue. | Duplicate it as a new session to try again, or cancel it. |
-| `inference_unresolved` | 409 | No model key can be recovered for this session, and Unfold will not pay twice. | Wait for the previous attempt to settle, then start a new session. |
-| `interrupt_unconfirmed` | 409 | The agent has not confirmed that it stopped its last step. | Wait a moment and try again; the agent confirms when it stops. |
-| `input_unresolved` | 409 | The agent finished while a question to you was still open. | Reload the session and answer or dismiss the question. |
-| `request_expired` | 409 | The question or permission request no longer waits for an answer. | Reload the session to see what it waits for now. |
-| `start_superseded` | 409 | A stop or restart came in before this start went through, so nothing started. | Start it again if you still want it to run. |
-| `stopping` | 409 | The previous attempt is still stopping. | Wait until it has stopped, then try again. |
-| `unsupported` | 409 | This kind of workspace cannot answer questions while it runs. | Use a workspace placement that takes questions, or let the session finish. |
-| `runtime_response_failed` | 502 | The workspace did not take your answer. | Send the answer again. If it keeps failing, stop and restart the session. |
-| `candidate_unavailable` | 409 | Unfold could not take the change out of the workspace. | Keep the workspace and try again, or follow the recovery steps the session shows. |
-| `candidate_format` | 400 | The export format is not one Unfold offers. | Choose bundle, patch, manifest, attestation or trace. |
-| `not_capturable` | 409 | Only a session Ploeg runs can be captured this way. | Use Accept on the session page instead. |
-| `not_deliverable` | 409 | Only a session Ploeg runs can be delivered this way. | Use Accept on the session page instead. |
-| `review_incomplete` | 409 | The reviewer did not approve the change. | Read the review and decide the next step yourself. |
-| `note_required` | 400 | A rejection needs a reason. | Say why you reject the result, so the next attempt can use it. |
-| `objective_too_thin` | 400 | The brief is too short to work from. | Say what the Team should do and how you will know it is done. |
-| `invalid_answer` | 400 | The answer is not one the question offers. | Choose once, always or reject, or answer each question with text. |
-| `answers` | 400 | The answers to the agent's questions are not in the expected form. | Send at most 20 lists of texts, each text at most 4000 characters. |
-| `permission` | 400 | The answer to a permission request is not once, always or reject. | Answer with once, always or reject. |
-| `invalid_approval` | 400 | The approval mode is not manual or auto. | Choose manual or auto. |
-| `approval_requires_isolation` | 400 | Automatic approval needs an isolated workspace. | Choose a container or pod placement, or approve by hand. |
-| `invalid_decision` | 400 | The decision is not accepted or rejected. | Choose accepted or rejected. |
-| `invalid_supervision` | 400 | The supervision mode is not human or background. | Choose human or background. |
-| `invalid_model` | 400 | The model is not configured on this workbench. | Choose a model from the list. |
-| `invalid_placement` | 400 | The workspace placement is not enabled on this workbench. | Choose a placement from the list. |
-| `placement` | 400 | The workspace placement is not enabled on this workbench. | Choose a placement from the list. |
-| `invalid_runtime` | 400 | The runtime does not match how this workbench is deployed. | Choose a runtime from the list. |
-| `invalid_configuration` | 400 | The repository, Team or runtime is not configured here. | Choose each from the lists. |
-| `unknown_profile` | 400 | The repository, Team or runtime is not configured here. | Choose each from the lists. |
-| `invalid_team` | 400 | The Team's Roles are not set up the way a session needs. | Give the Team reviewers, optionally after one writer, each with its own id. |
-| `invalid_tracker` | 400 | The tracker link does not match the repository's tracker. | Use the tracker link the repository is configured with. |
-| `tracker_url` | 400 | The tracker link is not a plain web address. | Use an http or https link without a name or password in it. |
-| `policy_provider` | 409 | The model is served by a provider this workbench does not allow. | Choose another model, or ask an administrator to allow the provider. |
-| `repository_unavailable` | 409 | The repository is no longer configured on this workbench. | Ask an administrator to configure it again, or choose another repository. |
-| `ploeg_owned` | 403 | Ploeg runs the work for this repository or task connection, so it cannot start here. | Assign the task to the Team in its tracker instead. |
 
 ## Ploeg and Work Items
 
 | Code | HTTP | What happened | What to do next |
 | --- | --- | --- | --- |
+| `budget_exhausted` | 409 | The attempt spent all the budget it was given. | Add budget if an administrator allows it, or start again with a larger budget. |
 | `ploeg_unconfigured` | 503 | This workbench is not connected to Ploeg. | Ask an administrator of this workbench to fix its configuration. |
 | `ploeg_unavailable` | 503 | Ploeg could not be reached or sent incomplete data, so nothing was changed. | Try again in a minute. |
 | `ploeg_credential` | 503 | Unfold's credential for Ploeg is missing. | Ask an administrator of this workbench to fix its configuration. |
@@ -278,7 +218,7 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `pool_above_limit` | 409 | The restart may cost more than Unfold may ask of Ploeg. | Raise maxBudgetUsd of Unfold's consumer in Ploeg, or assign the task to the Team again in the tracker. |
 | `not_requeueable` | 409 | Ploeg restarts only a Work Item that needs you, went stale or waits for review, and has no open Shift. | Reload the page to see where it stands now, then decide again. |
 | `state_changed` | 409 | The Work Item changed since you looked. | Reload the page to see where it stands now, then decide again. |
-| `operator_owned` | 409 | A workbench session drives this Work Item. | Act on that session instead. |
+| `operator_owned` | 409 | A session of an earlier Unfold ran this Work Item, and Unfold has no sessions any more. | Cancel the Work Item and start the work again. |
 | `command_conflict` | 409 | Ploeg already took a different command under this id. | Reload the page to see where it stands now, then decide again. |
 | `question_unanswered` | 409 | Another question of the same Round still waits for an answer. | Answer it too, then resume. |
 | `nothing_to_resume` | 409 | Ploeg has no Round to resume for this Work Item. | Start it over instead. |
@@ -301,6 +241,8 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 
 | Code | HTTP | What happened | What to do next |
 | --- | --- | --- | --- |
+| `already_running` | 409 | This step runs on your computer already. | Stop it there before you start it again. |
+| `invalid_budget` | 400 | The budget is not an amount above zero, or it is above what this workbench allows. | Choose an amount within the limit the message names. |
 | `nothing_running` | 409 | Nothing of this Work Item runs now, so there is nothing to take over. | Reload the page to see where it stands now, then decide again. |
 | `run_client_carried` | 409 | This Run already runs in its person's own Claude Code. | Ask that person to stop it. |
 | `yield_unsupported` | 409 | The Run's harness cannot stop at a safe point. | Cancel the Work Item and start it again instead. |
@@ -393,8 +335,6 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | Code | HTTP | What happened | What to do next |
 | --- | --- | --- | --- |
 | `source_not_found` | 404 | There is no such task connection. | Choose a connection from the Tasks page. |
-| `source_unavailable` | 409 | The task connection is no longer configured for this repository. | Ask an administrator to configure it again. |
-| `source_owner_unavailable` | 403 | The person who imported the task no longer has tracker access. | Import the task again under your own linked account. |
 | `ticket_invalid` | 400 | The ticket has no title, or its title or text is too long. | Correct what the message names. |
 | `ticket_unsupported` | 422 | Unfold cannot make tickets in this tracker yet. | Make the ticket in the tracker, or choose a List in another one. |
 | `ticket_refused` | 502 | The tracker did not make the ticket. | Read the message: it names what the tracker asks for. |
@@ -409,14 +349,6 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `task_changed` | 409 | The task changed after you opened it. | Reload the task and review the current version. |
 | `task_moved` | 409 | Jira answered with a different issue key: the issue moved to another project or was renamed. | Open the task again from the task list. |
 | `task_closed` | 409 | The task is closed. | Reopen it in the tracker, or choose an open task. |
-| `task_in_use` | 409 | A session already works on this task. | Open that session, or finish it first. |
-| `tracked_task` | 409 | A task from a tracker runs again only after a fresh import. | Import the task again from its tracker. |
-| `tracked_execution_binding` | 409 | The task's link to Ploeg is out of date. | Reload the task before importing or starting it. |
-| `task_binding_changed` | 409 | The task or its Ploeg Work Item changed after you looked. | Reload the task and review it before you start. |
-| `task_binding_conflict` | 409 | The Ploeg Work Item for this task changed, is taken, or already ran. | Open the Work Item before you start a new session. |
-| `task_binding_missing` | 409 | Ploeg has no Work Item for this task in this connection's scope. | Check the task's assignment in the tracker. |
-| `task_binding_unavailable` | 503 | Ploeg could not confirm the task's Work Item. | Reload, then try again. |
-| `task_binding_unconfigured` | 409 | This task connection has no registered Ploeg tracker target; for a source saved from the screen, no Ploeg route covers its project. | Ask an administrator of this workbench to fix its configuration. |
 | `handoff_active` | 409 | The task is already handed to a Team. | Take it back from that Team first, or follow its work. |
 | `handoff_started` | 409 | Ploeg already started on the task. | Cancel it from the Work Item page instead. |
 | `handoff_team` | 404 | You cannot hand the task to that Team. | Choose a Team the Tasks page offers. |
@@ -731,7 +663,6 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `provider_decides` | 409 | The identity provider turned this account off. | Turn the person on at the identity provider; the account here follows. |
 | `person_still_on` | 409 | The account of this person is still on. | Turn the account off first. |
 | `provider_lists_person` | 409 | The identity provider still lists this person. | Remove the person at the identity provider first. |
-| `person_has_work` | 409 | An agent still works in a session of this person. | Stop the session or let it finish first. |
 | `person_access` | 400 | The request does not say whether the account goes on or off. | Correct the value the message names and send it again. |
 | `scim_unconfigured` | 409 | SCIM is not configured on this workbench. | Ask the operator to add an identity.scim block to the configuration. |
 | `scim_token_not_found` | 404 | This Tenant has no SCIM token. | Issue one first. |
@@ -747,10 +678,6 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `flag_choice` | 400 | The choice is not on, off or default. | Choose on, off or default. |
 | `flag_variant` | 400 | The variant is not one the flag offers. | Choose a variant the message lists. |
 | `flag_teams` | 400 | The Teams are not a list of one to fifty Team ids. | Correct the value the message names and send it again. |
-| `git_validation` | 409 | Git did not accept the captured change. | Capture the change again from the workspace. |
-| `publication_disabled` | 409 | Publishing pull requests is not turned on here. | Ask an administrator of this workbench to fix its configuration. |
-| `publication_binding_required` | 400 | Publishing needs the Work Item's Ploeg binding. | Reload the session and try again. |
-| `delivery_authority_rejected` | 409 | Ploeg did not allow this delivery. | Reload the page to see where it stands now, then decide again. |
 
 ## MCP
 

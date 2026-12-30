@@ -14,7 +14,7 @@ const spelled = (word: string): string => word.split(' ').join('[\\s-]+');
 const kubernetesSense: Record<string, { reason: string; screens: Record<string, string[]>; pages: boolean }> = {
   Workload: {
     reason: 'Kubernetes calls what a pod runs a workload, and workload identity is an industry term; neither means the retired name for a Work Item',
-    screens: { 'apps/unfold/src/config.ts': ['a Kata guest kernel already remaps the workload', 'sandboxed runtime such as Kata already remaps the workload in its guest kernel'] },
+    screens: {},
     pages: false,
   },
 };
@@ -26,23 +26,11 @@ const records = /(^|\/)(research|evidence|adr|adrs|openspec|landscape|vendor)(\/
 const sentenceRecords: Record<string, string> = {
   'apps/unfold/docs/design/2026-10-10-work-item-progress.md': 'its evidence table quotes what the screens said on 2026-10-10',
 };
-const compatibleText: Record<string, string> = {
-  'Set teams only: crews, its retired name, lists different Teams': 'names the retired configuration key crews, which configuration still reads until step 3 of the Team migration',
-};
-const unfold = 'apps/unfold/src';
 const extension = 'apps/unfold/extensions/vscode';
 const compatibleKeys: Record<string, { reason: string; files: string[] }> = {
-  crewId: {
-    reason: 'sessions stored before system ADR-0036 spell their Team crewId, so the store reads it as teamId; the API accepts it from older clients and serves it beside teamId for one release; the extension sends it beside teamId and reads it from older workbenches; Ploeg\'s admission API names the field, so execution-authority sends it until Ploeg renames it',
-    files: [`${unfold}/types.ts`, `${unfold}/store.ts`, `${unfold}/engine.ts`, `${unfold}/http.ts`, `${unfold}/execution-authority.ts`, `${extension}/src/types.ts`, `${extension}/src/client.ts`, `${extension}/src/tree.ts`, `${extension}/media/session.js`],
-  },
-  crews: {
-    reason: 'the configuration key and bootstrap field before system ADR-0036: configuration still reads it, bootstrap serves it beside teams for one release, and the extension reads it from older workbenches',
-    files: [`${unfold}/config.ts`, `${unfold}/http.ts`, `${extension}/src/client.ts`],
-  },
   crew: {
-    reason: 'the field older extensions read beside roles; and the AHP configuration key older clients send',
-    files: [`${unfold}/ahp/session-config.ts`, `${extension}/src/ploeg-types.ts`, `${extension}/media/task.js`],
+    reason: 'the field a workbench from before system ADR-0036 sends beside roles, which the extension still reads',
+    files: [`${extension}/src/ploeg-types.ts`, `${extension}/media/task.js`],
   },
 };
 const inputWords: Record<string, string> = {
@@ -119,7 +107,6 @@ test('no screen text says a retired word; stored keys, ids and class names that 
       const source = readFileSync(join(repository, file), 'utf8');
       for (const literal of file.endsWith('.html') || file.endsWith('.json') ? [source] : texts(source)) {
         const text = visible(literal);
-        if (compatibleText[text.trim()]) continue;
         if (otherSense[file]?.some(phrase => text.includes(phrase))) continue;
         if (/\s/.test(text.trim()) ? pattern.test(text) : new RegExp(`^${spelled(word)}s?$`).test(text.trim())) found.push(`${relative(repository, join(repository, file))}: ${text.trim().slice(0, 120)}`);
       }

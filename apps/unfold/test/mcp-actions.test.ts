@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { PassThrough } from 'node:stream';
 import { confirmationLedger, createMcpServer, serveStdio } from '../src/mcp.ts';
-import { application, createSession, login, request } from './api-support.ts';
+import { application, login, request } from './api-support.ts';
 import { credential, fakePloeg, listen } from './ploeg-actions-support.ts';
 
 type Json = Record<string, any>;
@@ -179,32 +179,6 @@ test('the demo says so in the confirmation and the result, and changes nothing r
   assert.match(noted.result.structuredContent.summary, /^The note was not stored\. This is the illustrative demo/);
   const record = demo.app.store.actionRecords({ limit: 10 }).find(entry => entry.action === 'POST /api/ploeg/work-items/:id/notes');
   assert.equal(record?.channel, 'browser (claude-code 2.1.296)');
-});
-
-test('unfold_steer_session messages and cancels the person\'s session only after they confirm, and names its budget', async t => {
-  const demo = await application(); t.after(() => demo.close());
-  const session = await createSession(demo.url);
-  const steer = (args: Json, decision: Decision | null) => overStdio(demo.url, undefined, 'unfold_steer_session', { id: session.id, ...args }, decision);
-
-  const declined = await steer({ action: 'message', text: 'Also cover negative totals.' }, { action: 'decline' });
-  assert.match(declined.elicited[0].message, new RegExp(`^Illustrative demo: nothing real changes\\. Send this message to the agent in session ${session.id} "Correct the order rounding"\\? The agent acts on it and may spend from the session's budget; \\$\\d+\\.\\d\\d of its \\$3\\.00 budget is used\\. Message: Also cover negative totals\\.$`));
-  assert.equal(declined.result.structuredContent.done, false);
-  assert.equal(demo.app.store.actionRecords({ limit: 50 }).filter(entry => entry.target?.id === session.id && entry.action !== 'POST /api/sessions').length, 0);
-
-  const refused = await steer({ action: 'cancel' }, null);
-  assert.equal(refused.result.content[0].text, `This client cannot ask you to confirm, so nothing was changed. Do it in Unfold instead: ${demo.url}/#session/${session.id}`);
-
-  const sent = await steer({ action: 'message', text: 'Also cover negative totals.' }, accept);
-  assert.equal(sent.result.structuredContent.done, true, JSON.stringify(sent.result));
-  const cancelled = await steer({ action: 'cancel' }, accept);
-  assert.match(cancelled.elicited[0].message, /Cancel session .*\? The agent stops for good and the session cannot be resumed; the \$\d+\.\d\d spent so far stays spent\.$/);
-  assert.match(cancelled.result.structuredContent.summary, /^Cancelled the session; it is cancelled\./);
-  const steps = demo.app.store.actionRecords({ limit: 50 }).filter(entry => entry.target?.id === session.id).map(entry => [entry.action, entry.outcome, entry.channel, /^[A-Za-z0-9_-]{16}:[0-9a-f]{64}$/.test(String(entry.confirmation))]);
-  assert.deepEqual(steps, [
-    ['POST /api/sessions/:id/cancel', 'done', 'browser (claude-code 2.1.296)', true],
-    ['POST /api/sessions/:id/messages', 'done', 'browser (claude-code 2.1.296)', true],
-  ]);
-  assert.match((await steer({ action: 'pause', text: 'x' }, accept)).result.content[0].text, /text goes only with action message/);
 });
 
 test('unfold_hand_off assigns the Team\'s tracker user only after the person confirms, through Unfold\'s hand-off route', async t => {

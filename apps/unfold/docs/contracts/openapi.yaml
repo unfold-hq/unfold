@@ -7,7 +7,7 @@ info:
     This document describes every route under `/api/` that [`src/http.ts`](../../src/http.ts) serves, and the
     routes it hands to `linked-handoff.ts`, `take-over.ts`, `own-work.ts`, `cockpits.ts`, `own-computer.ts`, `linked-permissions.ts`, `linked-conversation.ts`,
     `billing.ts`, `tenant-export-jobs.ts`, the notification, audit and outbound webhook
-    services and the workspace relay. The prose contract, [HTTP contract](api.md), carries the full behaviour of each route;
+    services. The prose contract, [HTTP contract](api.md), carries the full behaviour of each route;
     this document carries its shape. `test/openapi.test.ts` fails when a route exists in one and not the other, and
     every answer a test reads through `test/api-support.ts` or the route probe must have a status this document lists
     and a JSON body its schema accepts.
@@ -21,11 +21,10 @@ info:
       This is Unfold's own shape, not RFC 9457 problem details: the browser, the editor extensions and unfold-mcp
       read `error.code`. A route lists the error codes it answers with in its description.
     * Every route that needs a sign-in lists 401 and 403, every route that takes a body lists 415, and every route
-      under `/api/ploeg/`, `/api/task-sources/` and `/api/task-imports` lists 502 and 503.
+      under `/api/ploeg/` and `/api/task-sources/` lists 502 and 503.
     * JSON request bodies need `Content-Type: application/json`; an action without input sends `{}`.
     * Every `POST`, `PUT`, `PATCH` and `DELETE` needs `X-Unfold-Request: 1` (security scheme `unfoldRequest`) and
-      passes same-origin checks, except the editor sign-in under `/api/auth/editor` and the workspace
-      relay. A refused header or origin answers 403 `csrf` or `origin`.
+      passes same-origin checks, except the editor sign-in under `/api/auth/editor`. A refused header or origin answers 403 `csrf` or `origin`.
     * `x-unfold-role` is the lowest role that may call an operation: `viewer`, `operator` or `admin`. A route that
       also needs a Tenant membership or object access says so in its description.
     * `x-unfold-requires` names configuration a route needs: `oidc` (single sign-on configured) or
@@ -53,10 +52,8 @@ tags:
     description: 'Bootstrap, status, health, reports, product events and the API description.'
   - name: Flags
     description: 'Feature flags and Labs choices.'
-  - name: Sessions
-    description: 'Sessions Unfold executes, their events, candidates and delivery.'
   - name: Tasks
-    description: 'Tracker connections, task previews, imports and hand-offs to Ploeg.'
+    description: 'Tracker connections, task previews and hand-offs to Ploeg.'
   - name: Linked Sessions
     description: 'Agent sessions a person runs outside Unfold that report through a plugin.'
   - name: Ploeg
@@ -66,16 +63,13 @@ tags:
   - name: Linked accounts
     description: 'A person''s own GitLab and ClickUp links.'
   - name: Usage
-    description: 'What a person''s own Asks, sessions and Linked Sessions cost.'
+    description: 'What a person''s own Asks and Linked Sessions cost.'
   - name: Notifications
     description: 'A person''s own notifications over ntfy, Web Push and Slack.'
   - name: Billing
     description: 'One billing line per accepted Work Item, written into the Agency''s own billing tool.'
   - name: Administration
     description: 'The security audit, outbound webhooks and Tenant exports.'
-  - name: Workspace relay
-    description: 'Sandbox worker routes, authenticated by workspace and pod tokens; not part of the operator contract.'
-    x-internal: true
 security:
   - sessionCookie: []
   - editorBearer: []
@@ -453,7 +447,7 @@ paths:
       tags: [Workbench]
       operationId: getBootstrap
       summary: 'What the browser needs to start'
-      description: 'The current user, mode, running version, whether to land on the onboarding checklist, repositories, task sources, the trackers the registry knows, Teams (also as the deprecated `crews`), models, runtimes, placements, limits, report target, product-event switch and the browser-visible flag values.'
+      description: 'The current user, mode, running version, whether to land on the onboarding checklist, repositories, task sources, the trackers the registry knows, the models the Teams may use, the limit of one piece of work, report target, product-event switch and the browser-visible flag values.'
       x-unfold-role: viewer
       responses:
         '200':
@@ -466,12 +460,8 @@ paths:
                   user: { $ref: '#/components/schemas/User' }
                   mode: { type: string, enum: [demo, live] }
                   version: { type: string, description: 'The running version, which the browser compares with `/api/health` to notice a newer deploy.' }
-                  sharedExecution: { type: boolean }
                   agentHost: { type: boolean }
-                  deliveryRepositories: { type: array, items: { type: string } }
-                  deliveryPublisher: { type: boolean }
                   gateway: { type: string }
-                  gatewayPolicy: { type: [object, 'null'] }
                   observability: { type: [object, 'null'] }
                   insight: { type: object, properties: { events: { type: boolean } } }
                   onboarding:
@@ -505,13 +495,8 @@ paths:
                             oneIsHighest: { type: boolean }
                         handsOffByAssignment: { type: boolean }
                         fixture: { type: boolean }
-                  teams: { type: array, items: { type: object } }
-                  crews: { type: array, items: { type: object }, deprecated: true }
-                  models: { type: array, items: { type: object } }
-                  runtimes: { type: array, items: { type: object } }
-                  placements: { type: array, items: { type: object } }
+                  knownModels: { type: array, items: { type: object } }
                   maxBudgetUsd: { type: number }
-                  maxConcurrentSessions: { type: integer }
                   flags: { type: object, additionalProperties: true }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -520,7 +505,7 @@ paths:
       tags: [Workbench]
       operationId: getStatus
       summary: 'The Status page'
-      description: '`{generatedAt, overall, checks, waiting, failures, notes}`, with `tickets`, `brokenConnections`, `reading`, `ploegContract`, `personProof`, `residency`, `ownSilence` and, for an administrator, `alerts` and `silentChannels` when they apply. `detail` and other administrator-only fields are left out for other roles.'
+      description: '`{generatedAt, overall, checks, notes}`, with `tickets`, `brokenConnections`, `reading`, `ploegContract`, `personProof`, `residency`, `ownSilence` and, for an administrator, `alerts` and `silentChannels` when they apply. `detail` and other administrator-only fields are left out for other roles.'
       x-unfold-role: viewer
       responses:
         '200':
@@ -547,8 +532,6 @@ paths:
                       next: { type: string, description: 'Administrators only.' }
                       detail: { type: string, description: 'Administrators only.' }
                       checkedAt: { type: string, format: date-time }
-                  waiting: { type: array, items: { type: object } }
-                  failures: { type: object }
                   notes: { type: array, items: { $ref: '#/components/schemas/StatusNote' } }
                   ploegContract: { type: object }
                   personProof: { type: object }
@@ -582,9 +565,7 @@ paths:
                 overall: degraded
                 checks:
                   - { id: ploeg, title: Ploeg, checkedAt: '2026-10-30T09:00:00.000Z', state: ok, summary: 'Ploeg answered.' }
-                  - { id: gateway, title: 'Model gateway', checkedAt: '2026-10-30T09:00:00.000Z', state: down, summary: 'No model gateway is configured, so sessions cannot call a model.' }
-                waiting: []
-                failures: { since: '2026-10-29T09:00:00.000Z', total: 0, causes: [] }
+                  - { id: gateway, title: 'Model gateway', checkedAt: '2026-10-30T09:00:00.000Z', state: down, summary: 'No model gateway is configured, so agents cannot call a model.' }
                 notes: []
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -702,11 +683,8 @@ paths:
                       testedWith: { type: string }
                   releasedAt: { type: [string, 'null'], format: date-time, description: 'When this release was published; null for a build that is not a release.' }
                   startedAt: { type: string, format: date-time, description: 'When this server process started, which is when this instance was deployed or last restarted.' }
-                  runtimes: { type: array, items: { type: string } }
                   litellm: { type: boolean }
                   gateway: { type: string }
-                  workspaceBackend: { type: string }
-                  workspaceBackends: { type: array, items: { type: string } }
                   backup:
                     type: object
                     description: 'How the backups of Unfold''s own database stand, for administrators in live mode: `off` without a bucket, `none` before the first, `failed` when the last try did, `late` when administrators are told.'
@@ -740,39 +718,6 @@ paths:
                         type: { const: http }
                         url: { type: string, format: uri }
                         oauth: { type: object, properties: { clientId: { type: string } } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-  /api/models:
-    get:
-      tags: [Workbench]
-      operationId: listModels
-      summary: 'The configured models through the gateway''s catalogue'
-      x-unfold-role: viewer
-      responses:
-        '200':
-          description: 'Each model''s provider, and an auto-router''s tiers.'
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  models: { type: array, items: { type: object } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-  /api/attestations/public-key:
-    get:
-      tags: [Sessions]
-      operationId: getAttestationPublicKey
-      summary: 'The workbench''s attestation public key'
-      x-unfold-role: viewer
-      responses:
-        '200':
-          description: 'PEM Ed25519 public key; `X-Key-Id` carries its identifier.'
-          headers:
-            X-Key-Id: { schema: { type: string } }
-          content:
-            application/x-pem-file:
-              schema: { type: string }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /api/reports:
@@ -1541,20 +1486,6 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/agent-host/sessions/{sessionId}/link:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    get:
-      tags: [Agent host]
-      operationId: getAgentsWindowSessionLink
-      summary: 'The link that opens a session in the caller''s Agents window'
-      description: 'Its owner and administrators; anyone else gets 404 `not_found`. Viewers get 403.'
-      x-unfold-role: operator
-      responses:
-        '200': { $ref: '#/components/responses/AgentsWindowLink' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
   /api/agent-host/work-items/{workItemId}/link:
     parameters:
       - $ref: '#/components/parameters/WorkItemId'
@@ -4957,683 +4888,24 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
-  /api/task-imports:
-    post:
-      tags: [Tasks]
-      operationId: importTask
-      summary: 'Import a task as a queued session'
-      description: '201 for a new session, 200 for the existing one. 409 `task_changed` when the task changed after the preview; 403 `ploeg_owned` when Ploeg owns execution for the connection.'
-      x-unfold-role: operator
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [sourceId, taskId, revision, runtime, budgetUsd]
-              properties:
-                sourceId: { type: string, maxLength: 64 }
-                taskId: { type: string, maxLength: 128 }
-                revision: { type: string, maxLength: 128 }
-                teamId: { type: string, maxLength: 64 }
-                crewId: { type: string, maxLength: 64, deprecated: true }
-                runtime: { type: string, maxLength: 32 }
-                placement: { $ref: '#/components/schemas/Placement' }
-                budgetUsd: { type: number, exclusiveMinimum: 0 }
-                bindingRevision: { type: string }
-      responses:
-        '200': { $ref: '#/components/responses/Session' }
-        '201': { $ref: '#/components/responses/Session' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-        '502': { $ref: '#/components/responses/BadGateway' }
-        '503': { $ref: '#/components/responses/ServiceUnavailable' }
-
   /api/sessions:
     get:
-      tags: [Sessions]
+      tags: [Workbench]
       operationId: listSessions
-      summary: 'Sessions visible to the current user'
-      description: 'The caller''s own; every session for an administrator.'
+      deprecated: true
+      summary: 'An empty list, kept for older clients'
+      description: 'Unfold ran agents in sessions of its own until ADR 0117. This list is always empty now, so an installed VS Code extension from before keeps working. Every other address under `/api/sessions` and `/api/task-imports` answers 410 `sessions_removed`: start work with `POST /api/ploeg/work-items`.'
       x-unfold-role: viewer
       security:
-        - sessionCookie: []
-        - editorBearer: []
-        - mcpDelegated: []
+        - { sessionCookie: [] }
+        - { editorBearer: [] }
       responses:
         '200':
-          description: 'The sessions.'
+          description: 'Always empty.'
           content:
             application/json:
-              schema: { type: array, items: { $ref: '#/components/schemas/Session' } }
+              schema: { type: array, maxItems: 0 }
         '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-    post:
-      tags: [Sessions]
-      operationId: createSession
-      summary: 'Create a session'
-      description: '400 `unknown_profile`, `budget`, `tracker_url`, `objective_too_thin` or `team_conflict`; 409 `policy_provider` when a model the Team uses is served by a provider outside `gatewayPolicy`. Viewers get 403.'
-      x-unfold-role: operator
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [title, objective, repositoryId, runtime, budgetUsd]
-              properties:
-                title: { type: string, maxLength: 160 }
-                objective: { type: string, maxLength: 16000 }
-                repositoryId: { type: string, maxLength: 64 }
-                teamId: { type: string, maxLength: 64 }
-                crewId: { type: string, maxLength: 64, deprecated: true }
-                runtime: { type: string, maxLength: 32 }
-                placement: { $ref: '#/components/schemas/Placement' }
-                approval: { type: string, enum: [manual, auto], default: manual }
-                model: { type: string, maxLength: 64 }
-                budgetUsd: { type: number, exclusiveMinimum: 0 }
-                trackerUrl: { type: string, format: uri, maxLength: 2048 }
-      responses:
-        '201': { $ref: '#/components/responses/Session' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/sessions/{sessionId}:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    get:
-      tags: [Sessions]
-      operationId: getSession
-      summary: 'One session with its runs, artifacts and accounting'
-      description: '404 for a session the caller may not see.'
-      x-unfold-role: viewer
-      security:
-        - sessionCookie: []
-        - editorBearer: []
-        - mcpDelegated: []
-      responses:
-        '200': { $ref: '#/components/responses/Session' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-  /api/sessions/{sessionId}/history:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    get:
-      tags: [Sessions]
-      operationId: getSessionHistory
-      summary: 'Durable events after a cursor'
-      x-unfold-role: viewer
-      parameters:
-        - $ref: '#/components/parameters/AfterCursor'
-      responses:
-        '200':
-          description: 'The events, oldest first.'
-          content:
-            application/json:
-              schema: { type: array, items: { $ref: '#/components/schemas/SessionEvent' } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-  /api/sessions/{sessionId}/events:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    get:
-      tags: [Sessions]
-      operationId: streamSessionEvents
-      summary: 'Live session events as server-sent events'
-      description: 'Each event has a numeric `id` and a JSON `SessionEvent` in `data`. Resumes after the higher of `after` and `Last-Event-ID`. 429 `streams` beyond 100 live connections.'
-      x-unfold-role: viewer
-      parameters:
-        - $ref: '#/components/parameters/AfterCursor'
-        - { name: Last-Event-ID, in: header, required: false, schema: { type: string } }
-      responses:
-        '200':
-          description: 'The event stream.'
-          content:
-            text/event-stream:
-              schema: { type: string }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/sessions/{sessionId}/permissions:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    get:
-      tags: [Sessions]
-      operationId: listSessionPermissions
-      summary: 'Permission and question requests, without native credential state'
-      x-unfold-role: viewer
-      responses:
-        '200':
-          description: 'The requests.'
-          content:
-            application/json:
-              schema: { type: array, items: { type: object } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-  /api/sessions/{sessionId}/permissions/{requestId}:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-      - name: requestId
-        in: path
-        required: true
-        schema: { type: string }
-        example: perm-1
-    post:
-      tags: [Sessions]
-      operationId: answerSessionPermission
-      summary: 'Answer a permission or question request'
-      description: '400 `permission` or `answers` for an invalid answer. Viewers get 403.'
-      x-unfold-role: operator
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                decision: { type: string, enum: [once, always, reject] }
-                answers:
-                  type: array
-                  maxItems: 20
-                  items: { type: array, items: { type: string, maxLength: 4000 } }
-      responses:
-        '200': { $ref: '#/components/responses/Session' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/sessions/{sessionId}/investigation:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    get:
-      tags: [Sessions]
-      operationId: investigateSession
-      summary: 'A read-only first diagnosis of why the session stopped'
-      description: 'Sends no Ploeg command and records nothing.'
-      x-unfold-role: viewer
-      responses:
-        '200':
-          description: 'The diagnosis.'
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  class: { type: string, enum: [unfold_stall, ploeg_unreachable, ploeg_refused, unfold_restart, operator_stop, guard, unclear] }
-                  verdict: { type: string }
-                  rule: { type: string }
-                  facts: { type: array, items: { type: object, required: [label, value], properties: { label: { type: string }, value: { type: string } } } }
-                  timeline: { type: array, items: { type: object } }
-                  next: { type: array, items: { type: string } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-  /api/sessions/{sessionId}/recovery:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    get:
-      tags: [Sessions]
-      operationId: getSessionRecovery
-      summary: 'The next steps for a stopped session'
-      description: 'Reads Ploeg and sends it no command. Viewers get 403.'
-      x-unfold-role: operator
-      responses:
-        '200':
-          description: 'The recovery answer.'
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  sessionId: { type: string }
-                  status: { type: string }
-                  stranded: { type: boolean }
-                  summary: { type: string }
-                  review: { type: [object, 'null'] }
-                  execution: { type: [object, 'null'] }
-                  actions:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        id: { type: string, enum: [capture, deliver, resume, run_again, cancel, close_work_item] }
-                        label: { type: string }
-                        description: { type: string }
-                        method: { type: string }
-                        path: { type: string }
-                        available: { type: boolean }
-                        unavailableReason: { type: string }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-  /api/sessions/{sessionId}/candidate:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    get:
-      tags: [Sessions]
-      operationId: getCandidate
-      summary: 'Export availability and immutable snapshot metadata'
-      x-unfold-role: viewer
-      responses:
-        '200':
-          description: 'The candidate, or why it is unavailable.'
-          content:
-            application/json:
-              schema: { type: object, properties: { status: { type: string } } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-  /api/sessions/{sessionId}/candidate/download:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    get:
-      tags: [Sessions]
-      operationId: downloadCandidate
-      summary: 'Download the candidate in one format'
-      description: '400 `candidate_format` for another format; 409 `candidate_unavailable` without a complete export or without a signed attestation for `attestation` and `trace`.'
-      x-unfold-role: viewer
-      parameters:
-        - { name: format, in: query, required: true, schema: { type: string, enum: [bundle, patch, manifest, attestation, trace] } }
-      responses:
-        '200':
-          description: 'The file as an attachment; its media type follows the format.'
-          content:
-            application/octet-stream:
-              schema: { type: string, contentEncoding: binary }
-            application/json:
-              schema: { type: object }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/sessions/{sessionId}/delivery:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    get:
-      tags: [Sessions]
-      operationId: getDelivery
-      summary: 'Ploeg''s delivery record and the local verification'
-      x-unfold-role: viewer
-      responses:
-        '200':
-          description: 'The delivery view.'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/DeliveryView' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '503': { $ref: '#/components/responses/ServiceUnavailable' }
-  /api/sessions/{sessionId}/delivery/download:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    get:
-      tags: [Sessions]
-      operationId: downloadCanonicalCandidate
-      summary: 'The canonical Git bundle'
-      description: '409 `canonical_candidate_unavailable` before verification canonicalized it.'
-      x-unfold-role: viewer
-      responses:
-        '200':
-          description: '`canonical-candidate.git.bundle`'
-          content:
-            application/octet-stream:
-              schema: { type: string, contentEncoding: binary }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/sessions/{sessionId}/delivery/verify:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    post:
-      tags: [Sessions]
-      operationId: verifyDelivery
-      summary: 'Canonicalize, register and check the captured candidate'
-      description: 'A retry replays the retained result instead of running checks again. Viewers get 403.'
-      x-unfold-role: operator
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody: { $ref: '#/components/requestBodies/Empty' }
-      responses:
-        '200':
-          description: 'The delivery view after the local verification.'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/DeliveryView' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-        '503': { $ref: '#/components/responses/ServiceUnavailable' }
-  /api/sessions/{sessionId}/delivery/approve:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    post:
-      tags: [Sessions]
-      operationId: approveDelivery
-      summary: 'Record the candidate-bound approval in Ploeg'
-      description: 'Approval alone never publishes. Viewers get 403.'
-      x-unfold-role: operator
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody: { $ref: '#/components/requestBodies/DeliveryBinding' }
-      responses:
-        '200':
-          description: 'The delivery view after the approval.'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/DeliveryView' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-        '503': { $ref: '#/components/responses/ServiceUnavailable' }
-  /api/sessions/{sessionId}/delivery/publish:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    post:
-      tags: [Sessions]
-      operationId: publishDelivery
-      summary: 'Push the canonical commit and open one pull request'
-      description: '400 `publication_binding_required` for a missing identity; refusals include `publication_disabled` and `publication_refused`. Serialized per session and resumable. Viewers get 403.'
-      x-unfold-role: operator
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody: { $ref: '#/components/requestBodies/DeliveryBinding' }
-      responses:
-        '200':
-          description: 'The delivery view after publishing.'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/DeliveryView' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-        '503': { $ref: '#/components/responses/ServiceUnavailable' }
-  /api/sessions/{sessionId}/run-again:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    post:
-      tags: [Sessions]
-      operationId: runSessionAgain
-      summary: 'Create a new queued session with the same brief'
-      description: 'It never starts. A session imported from a tracker answers 409 `tracked_task`. Viewers get 403.'
-      x-unfold-role: operator
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody: { $ref: '#/components/requestBodies/Empty' }
-      responses:
-        '201': { $ref: '#/components/responses/Session' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/sessions/{sessionId}/start:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    post:
-      tags: [Sessions]
-      operationId: startSession
-      summary: 'Start queued work in the background'
-      x-unfold-role: operator
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody: { $ref: '#/components/requestBodies/Empty' }
-      responses: { '200': { $ref: '#/components/responses/Session' }, '400': { $ref: '#/components/responses/BadRequest' }, '401': { $ref: '#/components/responses/Unauthenticated' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { $ref: '#/components/responses/Conflict' }, '415': { $ref: '#/components/responses/UnsupportedMediaType' }, '429': { $ref: '#/components/responses/TooManyRequests' }, '503': { $ref: '#/components/responses/ServiceUnavailable' } }
-  /api/sessions/{sessionId}/pause:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    post:
-      tags: [Sessions]
-      operationId: pauseSession
-      summary: 'Deliberately stop active execution, keeping the session'
-      x-unfold-role: operator
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-        - { mcpDelegated: [], unfoldRequest: [] }
-      requestBody: { $ref: '#/components/requestBodies/Empty' }
-      responses: { '200': { $ref: '#/components/responses/Session' }, '400': { $ref: '#/components/responses/BadRequest' }, '401': { $ref: '#/components/responses/Unauthenticated' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { $ref: '#/components/responses/Conflict' }, '415': { $ref: '#/components/responses/UnsupportedMediaType' }, '429': { $ref: '#/components/responses/TooManyRequests' } }
-  /api/sessions/{sessionId}/resume:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    post:
-      tags: [Sessions]
-      operationId: resumeSession
-      summary: 'Continue paused or interrupted work, subject to spend reconciliation'
-      x-unfold-role: operator
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-        - { mcpDelegated: [], unfoldRequest: [] }
-      requestBody: { $ref: '#/components/requestBodies/Empty' }
-      responses: { '200': { $ref: '#/components/responses/Session' }, '400': { $ref: '#/components/responses/BadRequest' }, '401': { $ref: '#/components/responses/Unauthenticated' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { $ref: '#/components/responses/Conflict' }, '415': { $ref: '#/components/responses/UnsupportedMediaType' }, '429': { $ref: '#/components/responses/TooManyRequests' } }
-  /api/sessions/{sessionId}/cancel:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    post:
-      tags: [Sessions]
-      operationId: cancelSession
-      summary: 'Cancel intentionally, with no automatic replacement run'
-      x-unfold-role: operator
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-        - { mcpDelegated: [], unfoldRequest: [] }
-      requestBody: { $ref: '#/components/requestBodies/Empty' }
-      responses: { '200': { $ref: '#/components/responses/Session' }, '400': { $ref: '#/components/responses/BadRequest' }, '401': { $ref: '#/components/responses/Unauthenticated' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { $ref: '#/components/responses/Conflict' }, '415': { $ref: '#/components/responses/UnsupportedMediaType' }, '429': { $ref: '#/components/responses/TooManyRequests' } }
-  /api/sessions/{sessionId}/retry:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    post:
-      tags: [Sessions]
-      operationId: retrySession
-      summary: 'Retry a standalone session after spend is reconciled'
-      description: '409 `submission_unconfirmed` when the failed attempt''s prompt acceptance is unknown, `spend_unresolved` for open accounting, `new_authorization_required` for shared Ploeg execution.'
-      x-unfold-role: operator
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody: { $ref: '#/components/requestBodies/Empty' }
-      responses: { '200': { $ref: '#/components/responses/Session' }, '400': { $ref: '#/components/responses/BadRequest' }, '401': { $ref: '#/components/responses/Unauthenticated' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { $ref: '#/components/responses/Conflict' }, '415': { $ref: '#/components/responses/UnsupportedMediaType' }, '429': { $ref: '#/components/responses/TooManyRequests' } }
-  /api/sessions/{sessionId}/capture:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    post:
-      tags: [Sessions]
-      operationId: captureSession
-      summary: 'Capture the change of a stopped Ploeg-executed session for review'
-      description: '409 `not_capturable`, `interrupt_unconfirmed` or `candidate_unavailable`. Makes no model call and sends Ploeg no command.'
-      x-unfold-role: operator
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody: { $ref: '#/components/requestBodies/Empty' }
-      responses: { '200': { $ref: '#/components/responses/Session' }, '400': { $ref: '#/components/responses/BadRequest' }, '401': { $ref: '#/components/responses/Unauthenticated' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { $ref: '#/components/responses/Conflict' }, '415': { $ref: '#/components/responses/UnsupportedMediaType' }, '429': { $ref: '#/components/responses/TooManyRequests' } }
-  /api/sessions/{sessionId}/deliver:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    post:
-      tags: [Sessions]
-      operationId: deliverSession
-      summary: 'Deliver a stopped Ploeg-executed session whose last reviewer approved'
-      description: '409 `not_deliverable`, `interrupt_unconfirmed` or `candidate_unavailable`.'
-      x-unfold-role: operator
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody: { $ref: '#/components/requestBodies/Empty' }
-      responses: { '200': { $ref: '#/components/responses/Session' }, '400': { $ref: '#/components/responses/BadRequest' }, '401': { $ref: '#/components/responses/Unauthenticated' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { $ref: '#/components/responses/Conflict' }, '415': { $ref: '#/components/responses/UnsupportedMediaType' }, '429': { $ref: '#/components/responses/TooManyRequests' } }
-  /api/sessions/{sessionId}/close-work-item:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    post:
-      tags: [Sessions]
-      operationId: closeSessionWorkItem
-      summary: 'Close the Work Item of a failed or cancelled Ploeg session'
-      x-unfold-role: operator
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody: { $ref: '#/components/requestBodies/Empty' }
-      responses: { '200': { $ref: '#/components/responses/Session' }, '400': { $ref: '#/components/responses/BadRequest' }, '401': { $ref: '#/components/responses/Unauthenticated' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { $ref: '#/components/responses/Conflict' }, '415': { $ref: '#/components/responses/UnsupportedMediaType' }, '429': { $ref: '#/components/responses/TooManyRequests' } }
-  /api/sessions/{sessionId}/review:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    post:
-      tags: [Sessions]
-      operationId: reviewSession
-      summary: 'Record the human review once'
-      description: '`rejected` needs a note. 409 `already_reviewed` names the earlier decision.'
-      x-unfold-role: operator
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [decision]
-              properties:
-                decision: { type: string, enum: [accepted, rejected] }
-                note: { type: string }
-      responses: { '200': { $ref: '#/components/responses/Session' }, '400': { $ref: '#/components/responses/BadRequest' }, '401': { $ref: '#/components/responses/Unauthenticated' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { $ref: '#/components/responses/Conflict' }, '415': { $ref: '#/components/responses/UnsupportedMediaType' }, '429': { $ref: '#/components/responses/TooManyRequests' } }
-  /api/sessions/{sessionId}/messages:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    post:
-      tags: [Sessions]
-      operationId: messageSession
-      summary: 'Persist an operator instruction for the next execution'
-      description: 'A Ploeg-executed session that is stopped and cannot run again answers 409 `session_stranded`.'
-      x-unfold-role: operator
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-        - { mcpDelegated: [], unfoldRequest: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [text]
-              properties:
-                text: { type: string, minLength: 1, maxLength: 16000 }
-      responses: { '200': { $ref: '#/components/responses/Session' }, '400': { $ref: '#/components/responses/BadRequest' }, '401': { $ref: '#/components/responses/Unauthenticated' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { $ref: '#/components/responses/Conflict' }, '415': { $ref: '#/components/responses/UnsupportedMediaType' }, '429': { $ref: '#/components/responses/TooManyRequests' } }
-  /api/sessions/{sessionId}/supervision:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    post:
-      tags: [Sessions]
-      operationId: setSessionSupervision
-      summary: 'Change how closely the session is supervised'
-      x-unfold-role: operator
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [supervision]
-              properties:
-                supervision: { type: string }
-      responses: { '200': { $ref: '#/components/responses/Session' }, '400': { $ref: '#/components/responses/BadRequest' }, '401': { $ref: '#/components/responses/Unauthenticated' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { $ref: '#/components/responses/Conflict' }, '415': { $ref: '#/components/responses/UnsupportedMediaType' }, '429': { $ref: '#/components/responses/TooManyRequests' } }
-  /api/sessions/{sessionId}/approval:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    post:
-      tags: [Sessions]
-      operationId: setSessionApproval
-      summary: 'Switch a live session between manual and auto approval'
-      description: 'Switching to `auto` answers the permissions already waiting with `always`.'
-      x-unfold-role: operator
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [approval]
-              properties:
-                approval: { type: string, enum: [manual, auto] }
-      responses: { '200': { $ref: '#/components/responses/Session' }, '400': { $ref: '#/components/responses/BadRequest' }, '401': { $ref: '#/components/responses/Unauthenticated' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { $ref: '#/components/responses/Conflict' }, '415': { $ref: '#/components/responses/UnsupportedMediaType' }, '429': { $ref: '#/components/responses/TooManyRequests' } }
-  /api/sessions/{sessionId}/budget:
-    parameters:
-      - $ref: '#/components/parameters/SessionId'
-    post:
-      tags: [Sessions]
-      operationId: addSessionBudget
-      summary: 'Authorize additional budget for a standalone session'
-      description: '409 `pause_required`, `invalid_state` or `authority_budget`; 400 `budget` beyond `maxBudgetUsd`.'
-      x-unfold-role: admin
-      security:
-        - { sessionCookie: [], unfoldRequest: [] }
-        - { editorBearer: [], unfoldRequest: [] }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [amountUsd]
-              properties:
-                amountUsd: { type: number, exclusiveMinimum: 0 }
-      responses: { '200': { $ref: '#/components/responses/Session' }, '400': { $ref: '#/components/responses/BadRequest' }, '401': { $ref: '#/components/responses/Unauthenticated' }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { $ref: '#/components/responses/Conflict' }, '415': { $ref: '#/components/responses/UnsupportedMediaType' }, '429': { $ref: '#/components/responses/TooManyRequests' } }
-
   /api/actions:
     get:
       tags: [Workbench]
@@ -10709,7 +9981,7 @@ paths:
                 properties:
                   usage:
                     type: object
-                    required: [period, since, until, spent, asks, sessions, chats, linkedSessions, notAttributed]
+                    required: [period, since, until, spent, asks, chats, linkedSessions, notAttributed]
                     properties:
                       period: { type: string, enum: [month, 30d] }
                       since: { type: string, format: date-time }
@@ -10719,10 +9991,6 @@ paths:
                         allOf:
                           - { $ref: '#/components/schemas/UsageMoney' }
                           - { type: object, required: [demo, truncated], properties: { demo: { type: integer }, truncated: { type: boolean } } }
-                      sessions:
-                        allOf:
-                          - { $ref: '#/components/schemas/UsageMoney' }
-                          - { type: object, required: [budgetUsd, demo, truncated], properties: { budgetUsd: { type: number }, demo: { type: integer }, truncated: { type: boolean } } }
                       chats:
                         description: 'The person''s admitted Agents-window chat messages, each at the cost Ploeg''s chat record reports, never the per-message hold.'
                         allOf:
@@ -12096,86 +11364,6 @@ paths:
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
-  /api/relay/pool/claim:
-    get:
-      tags: [Workspace relay]
-      operationId: claimPoolAssignment
-      summary: 'A pooled worker pod claims its assignment'
-      description: 'Long-polls up to the relay limit. 401 `unauthorized` for a rejected pod token, 403 `pod` for another pod''s assignment, 503 `verifier_unavailable`.'
-      x-internal: true
-      security:
-        - podToken: []
-      parameters:
-        - { name: pod, in: query, required: false, schema: { type: string } }
-        - { name: wait, in: query, required: false, schema: { type: integer, minimum: 0 } }
-      responses:
-        '200':
-          description: '`{assignment}`, null when none waits.'
-          content:
-            application/json:
-              schema: { type: object, properties: { assignment: { type: [object, 'null'] } } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '503': { $ref: '#/components/responses/ServiceUnavailable' }
-  /api/relay/{relaySessionId}/requests:
-    parameters:
-      - $ref: '#/components/parameters/RelaySessionId'
-    get:
-      tags: [Workspace relay]
-      operationId: pollRelayRequests
-      summary: 'The workspace worker polls for relayed requests'
-      description: '401 `revoked` tells the worker to stop at once; 401 `unauthorized` otherwise.'
-      x-internal: true
-      security:
-        - relayToken: []
-      parameters:
-        - { name: wait, in: query, required: false, schema: { type: integer, minimum: 0 } }
-      responses:
-        '200':
-          description: '`{requests, cancelled}`, at most 32 requests.'
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  requests: { type: array, items: { type: object } }
-                  cancelled: { type: array, items: { type: string } }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '503': { $ref: '#/components/responses/ServiceUnavailable' }
-  /api/relay/{relaySessionId}/responses/{relayRequestId}:
-    parameters:
-      - $ref: '#/components/parameters/RelaySessionId'
-      - name: relayRequestId
-        in: path
-        required: true
-        schema: { type: string, pattern: '^[a-zA-Z0-9_-]{1,32}$' }
-        example: req-1
-    post:
-      tags: [Workspace relay]
-      operationId: postRelayResponse
-      summary: 'The workspace worker uploads one relayed response'
-      description: 'The body is the relayed response body; `X-Relay-Status` and `X-Relay-Headers` carry its status and headers. 400 `invalid_status`, 404 `unknown_request`.'
-      x-internal: true
-      security:
-        - relayToken: []
-      parameters:
-        - { name: X-Relay-Status, in: header, required: true, schema: { type: integer, minimum: 200, maximum: 599 } }
-        - { name: X-Relay-Headers, in: header, required: false, schema: { type: string } }
-      requestBody:
-        required: true
-        content:
-          application/octet-stream:
-            schema: { type: string, contentEncoding: binary }
-      responses:
-        '200':
-          description: '`{ok: true}`, with `cancelled: true` when the request was cancelled before the answer arrived.'
-          content:
-            application/json:
-              schema: { type: object, required: [ok], properties: { ok: { const: true }, cancelled: { type: boolean } } }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '404': { $ref: '#/components/responses/NotFound' }
-
 components:
   securitySchemes:
     sessionCookie:
@@ -12198,26 +11386,12 @@ components:
       scheme: bearer
       bearerFormat: vlm_ followed by 43 base64url characters
       description: 'A credential `unfold-mcp` over HTTP mints for at most five minutes to call this API for the person behind its access token. It reaches only the operations that list it, never more than the person''s role.'
-    relayToken:
-      type: http
-      scheme: bearer
-      description: 'A per-workspace relay credential held by that workspace''s worker.'
-    podToken:
-      type: http
-      scheme: bearer
-      description: 'A Kubernetes service account token of a pooled worker pod.'
     costExportReader:
       type: http
       scheme: bearer
       bearerFormat: a projected Kubernetes service account token (JWT)
       description: 'The projected service account token of a configured cost export reader (`costExportReaders`, ADR 0071), for the reader''s own audience. The workbench checks it by TokenReview and accepts it only for that exact service account. It reaches only the operations that list it; any other API route answers 403 `reader_route`.'
   parameters:
-    SessionId:
-      name: sessionId
-      in: path
-      required: true
-      schema: { type: string, pattern: '^[a-zA-Z0-9_-]+$' }
-      example: 6b1f0c2e-5d4a-4c3b-9a8e-7f6d5c4b3a21
     RefinementQuestionId:
       name: questionId
       in: path
@@ -12340,12 +11514,6 @@ components:
       required: true
       schema: { type: string, pattern: '^[a-zA-Z0-9_-]+$' }
       example: '2051'
-    RelaySessionId:
-      name: relaySessionId
-      in: path
-      required: true
-      schema: { type: string, pattern: '^[a-zA-Z0-9_-]{1,80}$' }
-      example: 6b1f0c2e-5d4a-4c3b-9a8e-7f6d5c4b3a21
     TeamQuery:
       name: team
       in: query
@@ -12357,11 +11525,6 @@ components:
       required: false
       description: '`1` bypasses the short cache.'
       schema: { type: string, enum: ['1'] }
-    AfterCursor:
-      name: after
-      in: query
-      required: false
-      schema: { type: integer, minimum: 0 }
     UntilTime:
       name: until
       in: query
@@ -12404,19 +11567,6 @@ components:
       content:
         application/json:
           schema: { type: object }
-    DeliveryBinding:
-      description: 'The candidate, receipt and policy as displayed.'
-      required: true
-      content:
-        application/json:
-          schema:
-            type: object
-            required: [candidateId, receiptId, policySha256]
-            additionalProperties: false
-            properties:
-              candidateId: { type: string }
-              receiptId: { type: string }
-              policySha256: { type: string }
   schemas:
     OwnWorkStarted:
       type: object
@@ -13954,60 +13104,6 @@ components:
             tried: { type: array, maxItems: 8, items: { type: string } }
             hypotheses: { type: array, maxItems: 8, items: { type: string } }
             left: { type: array, maxItems: 8, items: { type: string } }
-    Session:
-      type: object
-      description: 'A public session view. Every session carries both `teamId` and the deprecated `crewId`.'
-      required: [id, status]
-      properties:
-        id: { type: string }
-        title: { type: string }
-        objective: { type: string }
-        status: { type: string }
-        repositoryId: { type: string }
-        teamId: { type: string }
-        crewId: { type: string, deprecated: true }
-        runtime: { type: string }
-        placement: { type: string }
-        budgetUsd: { type: number }
-        spentUsd: { type: number }
-        observedUsd: { type: number }
-        runs: { type: array, items: { type: object } }
-        failure: { type: object }
-        review: { type: object }
-        candidate: { type: object }
-      examples:
-        - id: 8b3755c4-38fc-48e6-a48f-8934900ae27d
-          title: 'Correct the order rounding'
-          objective: 'Fix the order rounding regression and provide the actual verification result.'
-          repositoryId: order-service
-          teamId: delivery
-          crewId: delivery
-          runtime: demo
-          approval: manual
-          ownerId: demo-operator
-          ownerName: 'Demo operator'
-          status: queued
-          budgetUsd: 3
-          spentUsd: 0
-          costStatus: demo
-          createdAt: '2026-10-30T09:00:00.000Z'
-          updatedAt: '2026-10-30T09:00:00.000Z'
-          branch: operator/8b3755c4-38fc-48e6-a48f-8934900ae27d
-          runs:
-            - { id: 723da597-9bed-4fde-a106-10cc211f295a, sessionId: 8b3755c4-38fc-48e6-a48f-8934900ae27d, roleId: builder, roleName: Builder, mode: write, status: queued, costUsd: 0 }
-            - { id: d4bf8e87-a700-4280-a029-b64af1211179, sessionId: 8b3755c4-38fc-48e6-a48f-8934900ae27d, roleId: reviewer, roleName: Reviewer, mode: read, status: queued, costUsd: 0 }
-          artifacts: []
-    SessionEvent:
-      type: object
-      required: [id, sessionId, type, at]
-      properties:
-        id: { type: integer }
-        sessionId: { type: string }
-        type: { type: string }
-        at: { type: string, format: date-time }
-        actor: { type: string }
-        runId: { type: string }
-        data: { type: object }
     OwnSilence:
       type: object
       description: 'The notification channels the reader chose that carry nothing to them. Absent while each one works.'
@@ -14090,19 +13186,6 @@ components:
         user: { type: string }
         role: { type: string }
         credentialDays: { type: integer }
-    DeliveryView:
-      type: object
-      properties:
-        configured: { type: boolean }
-        policySha256: { type: string }
-        localPhase: { type: string }
-        checks: { type: array, items: { type: object } }
-        candidate: { type: [object, 'null'] }
-        receipt: { type: [object, 'null'] }
-        approval: { type: [object, 'null'] }
-        operation: { type: [object, 'null'] }
-        publication: { type: object }
-        publicationEnabled: { type: boolean }
     PloegContextAdded:
       type: object
       required: [context, created, demo]
@@ -14151,9 +13234,6 @@ components:
       properties:
         protocol: { type: string, enum: [vscode, vscode-insiders] }
         windowId: { type: [string, integer], pattern: '^[1-9][0-9]{0,8}$', description: 'The VS Code window id. A request may send it as a number; Unfold answers it as a string of digits.' }
-    Placement:
-      type: string
-      enum: [local, docker, kubernetes]
     Window:
       type: string
       enum: [24h, 7d, 30d]
@@ -14262,11 +13342,6 @@ components:
         role: { type: [string, 'null'], enum: [viewer, developer, admin, null] }
         clients: { type: array, maxItems: 50, items: { type: string } }
   responses:
-    Session:
-      description: 'The session.'
-      content:
-        application/json:
-          schema: { $ref: '#/components/schemas/Session' }
     LinkedSession:
       description: '`{session}`'
       content:

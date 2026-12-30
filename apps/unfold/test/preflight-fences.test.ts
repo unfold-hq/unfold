@@ -12,8 +12,8 @@ const addresses: Record<string, string[]> = {
 const resolve = async (host: string) => addresses[host] ?? [];
 const ploeg = (overrides: Partial<PloegFences> = {}): PloegFences => ({ policy: {}, workerNamespace: 'unfold', workerEgress: [], forgeUrls: [], callsKubernetes: false, ...overrides });
 const check = ({ uri, reach, ...fences }: Partial<FenceValues> & { uri?: string; reach?: Partial<ReachValues> }) => checkFences(
-  { namespace: 'unfold', workspaceNamespace: 'unfold-workspaces', workspaceEgress: [], connectedForgeUrls: [], ...fences },
-  { models: [], issuers: [], forges: [], repositories: [], gitRewrites: [], database: { namespace: 'unfold', name: 'ploeg-app', key: 'uri' }, ...reach },
+  { namespace: 'unfold', connectedForgeUrls: [], ...fences },
+  { models: [], issuers: [], forges: [], database: { namespace: 'unfold', name: 'ploeg-app', key: 'uri' }, ...reach },
   async () => uri, resolve);
 const fixes = (findings: Finding[]) => findings.filter(({ status }) => status === 'FAIL').map(({ fix }) => fix);
 const inNamespace = (name: string) => ({ namespaceSelector: { matchLabels: { 'kubernetes.io/metadata.name': name } } });
@@ -42,11 +42,10 @@ test('a database outside the cluster needs its address, and another port as well
 });
 
 test('a forge connected on screen needs its URL in the values, and a private address needs a peer', async () => {
-  const workspaceEgress = [{ to: [{ ipBlock: { cidr: '0.0.0.0/0' } }] }];
-  const [unlisted] = await check({ connectedForgeUrls: ['https://gitlab.example.com'], workspaceEgress, ploeg: ploeg() });
+  const [unlisted] = await check({ connectedForgeUrls: ['https://gitlab.example.com'], ploeg: ploeg() });
   assert.equal(unlisted.found, 'Ploeg and Ploeg\'s workers may not call gitlab.example.com (203.0.113.9) on port 443: no rule of these values covers it.');
   assert.equal(unlisted.fix, 'Add https://gitlab.example.com to ploeg.networkPolicy.runtimeForgeUrls.');
-  const listed = (url: string, more = {}) => check({ connectedForgeUrls: [url], workspaceEgress, ploeg: ploeg({ policy: { runtimeForgeUrls: [url], ...more }, callsKubernetes: true }) });
+  const listed = (url: string, more = {}) => check({ connectedForgeUrls: [url], ploeg: ploeg({ policy: { runtimeForgeUrls: [url], ...more }, callsKubernetes: true }) });
   assert.deepEqual(fixes(await listed('https://gitlab.example.com')), []);
   const [office] = await listed('https://gitlab.office.example');
   assert.match(office.found, /^Ploeg's workers may not call gitlab\.office\.example \(10\.20\.0\.8\)/, 'ploegd passes through its rule for the Kubernetes API, which opens port 443 everywhere');
@@ -55,7 +54,7 @@ test('a forge connected on screen needs its URL in the values, and a private add
 });
 
 test('one list of peers serves every forge, which the fix says when there are more', async () => {
-  const two = await check({ workspaceEgress: [{}], ploeg: ploeg({ forgeUrls: ['https://github.com', 'https://gitlab.office.example'] }) });
+  const two = await check({ ploeg: ploeg({ forgeUrls: ['https://github.com', 'https://gitlab.office.example'] }) });
   assert.deepEqual(fixes(two), ['Set ploeg.networkPolicy.forge.peers: [{ipBlock: {cidr: 10.20.0.8/32}}]. These peers replace the rule of every forge, so name one for each.']);
 });
 
@@ -67,14 +66,9 @@ test('the model gateway and the keys of the identity provider are checked for Pl
   assert.deepEqual(fixes(await check({ ploeg: ploeg({ personKeysUrl: 'https://idp.example.com/o/unfold/', policy: { ploegd: { extraEgress: [internet(443)] } } }) })), []);
 });
 
-test('an agent workspace needs the gateway and the address git clones from, after the rewrite', async () => {
-  const reach = { inferenceUrl: 'http://litellm.ai.svc:4000/v1', repositories: [{ id: 'shop', url: 'https://gitlab.example.com/shop.git', baseBranch: 'main' }] };
-  const closed = await check({ reach });
-  assert.deepEqual(closed.map(({ found }) => found), ['Agent workspaces may not call litellm.ai.svc (in namespace ai) on port 4000: no rule of these values covers it.', 'Agent workspaces may not call gitlab.example.com (203.0.113.9) on port 443: no rule of these values covers it.']);
-  const podPort = { to: [inNamespace('ai')], ports: [{ protocol: 'TCP', port: 8000 }] };
-  assert.deepEqual(fixes(await check({ reach, workspaceEgress: [podPort, internet(443)] })), [], 'a policy names the port of the pod, which can differ from the port of its Service');
-  const rewritten = { ...reach, gitRewrites: [{ url: 'http://litellm.ai.svc:3000/', insteadOf: 'https://gitlab.example.com/' }] };
-  assert.deepEqual(fixes(await check({ reach: rewritten, workspaceEgress: [podPort] })), []);
+test('a policy names the port of the pod, which can differ from the port of its Service', async () => {
+  const podPort = { to: [inNamespace('data')], ports: [{ protocol: 'TCP', port: 15432 }] };
+  assert.deepEqual(fixes(await check({ uri: uri('postgres.data'), ploeg: ploeg({ policy: { ploegd: { extraEgress: [podPort] } } }) })), []);
 });
 
 test('a rule this check cannot judge and a name without an address give no finding', async () => {

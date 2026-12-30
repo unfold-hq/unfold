@@ -52,9 +52,9 @@ test('unfold-mcp tells a client what waits, why, and what to do, from the demo w
   const listed = await server.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
   assert.deepEqual(listed?.result.tools.map((tool: { name: string }) => tool.name), listedTools);
   for (const tool of listed?.result.tools ?? []) {
-    const acts = tool.name === 'unfold_ask' || tool.name === 'unfold_link_session' || /^unfold_(hand_off|start_work|approve_work|reject_work|stop_work|retry_work|answer_question|add_note|take_over|hand_back|do_myself|own_work|steer_session|message_session|answer_permission)$/.test(tool.name);
+    const acts = tool.name === 'unfold_ask' || tool.name === 'unfold_link_session' || /^unfold_(hand_off|start_work|approve_work|reject_work|stop_work|retry_work|answer_question|add_note|take_over|hand_back|do_myself|own_work|message_session|answer_permission)$/.test(tool.name);
     assert.equal(tool.annotations.readOnlyHint, !acts, tool.name);
-    assert.equal(tool.annotations.destructiveHint === true, ['unfold_reject_work', 'unfold_stop_work', 'unfold_steer_session'].includes(tool.name), tool.name);
+    assert.equal(tool.annotations.destructiveHint === true, ['unfold_reject_work', 'unfold_stop_work'].includes(tool.name), tool.name);
     if (acts && !['unfold_ask', 'unfold_link_session'].includes(tool.name)) assert.match(tool.description, /confirm/, tool.name);
     assert.match(tool.name, /^[a-z][a-z0-9_]{0,29}$/);
     assert.equal(tool.outputSchema === undefined, tool.name === 'unfold_get_report', `${tool.name}: only a tool that answers with a picture has no output schema`);
@@ -87,7 +87,6 @@ test('unfold-mcp tells a client what waits, why, and what to do, from the demo w
   assert(now.structuredContent.teams.includes(stuck.team));
   const found = await call(server, 'unfold_find_work', { team: stuck.team, state: 'needs_human' });
   assert(found.structuredContent.items.length > 0 && found.structuredContent.items.every((item: { state: string }) => item.state === 'needs_human'));
-  assert.equal((await call(server, 'unfold_sessions')).structuredContent.sessions.length, 0);
   const demoSpend = await call(server, 'unfold_spend', { window: '24h' });
   assert.equal(demoSpend.isError, undefined, JSON.stringify(demoSpend));
   assert.equal(demoSpend.structuredContent.demo, true);
@@ -96,7 +95,7 @@ test('unfold-mcp tells a client what waits, why, and what to do, from the demo w
   const usage = await call(server, 'unfold_my_usage');
   assert.equal(usage.isError, undefined, JSON.stringify(usage));
   assert.match(usage.structuredContent.summary, /^Your usage this month: \$0\.00 spent through Unfold .*Work handed to Ploeg is not attributed to you yet\.$/);
-  assert.match(usage.structuredContent.summary, /; 0 chat messages: \$0\.00, paid from their Team's chat allowance\)\./, 'chat messages are counted beside Asks and sessions');
+  assert.match(usage.structuredContent.summary, /; 0 chat messages: \$0\.00, paid from their Team's chat allowance\)\./, 'chat messages are counted beside Asks');
   assert.deepEqual(usage.structuredContent.usage.chats, { count: 0, usd: 0, final: true, unknown: 0, truncated: false });
   assert.equal(usage.structuredContent.usage.period, 'month');
   assert.equal((await call(server, 'unfold_my_usage', { period: '1y' })).isError, true);
@@ -140,11 +139,11 @@ test('unfold-mcp reads as the person behind an editor credential and never repea
   live.app.store.createEditorCredential({ id: randomBytes(12).toString('hex'), tokenHash: createHash('sha256').update(token).digest('hex'), userId: admin.id, label: 'VS Code', scope: 'editor', createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 86_400_000).toISOString() });
 
   const signedIn = createMcpServer({ url: live.url, token });
-  const sessions = await call(signedIn, 'unfold_sessions');
-  assert.equal(sessions.isError, undefined, JSON.stringify(sessions));
+  const usage = await call(signedIn, 'unfold_my_usage');
+  assert.equal(usage.isError, undefined, JSON.stringify(usage));
 
   const wrong = `vle_${randomBytes(32).toString('base64url')}`;
-  const refused = await call(createMcpServer({ url: live.url, token: wrong }), 'unfold_sessions');
+  const refused = await call(createMcpServer({ url: live.url, token: wrong }), 'unfold_my_usage');
   assert.equal(refused.isError, true);
   assert.match(refused.content[0].text, /refused UNFOLD_TOKEN/);
   assert(!JSON.stringify(refused).includes(wrong));
@@ -155,7 +154,7 @@ test('unfold-mcp reads as the person behind an editor credential and never repea
 test('unfold-mcp turns an echoing, slow or unreachable Unfold into tool errors and keeps serving', async t => {
   const token = `vle_${'a'.repeat(43)}`;
   const echo = createServer((req, res) => {
-    if (req.url?.startsWith('/api/sessions')) { res.writeHead(500, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { message: `saw ${req.headers.authorization}` } })); return; }
+    if (req.url?.startsWith('/api/linked-sessions?workItemId=')) { res.writeHead(500, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { message: `saw ${req.headers.authorization}` } })); return; }
     if (req.url?.startsWith('/api/ploeg/now')) return;
     res.writeHead(302, { location: 'http://elsewhere.invalid/' }); res.end();
   });
@@ -164,7 +163,7 @@ test('unfold-mcp turns an echoing, slow or unreachable Unfold into tool errors a
   const address = echo.address();
   assert(address && typeof address !== 'string');
   const server = createMcpServer({ url: `http://127.0.0.1:${address.port}`, token, timeoutMs: scaledTimeout(200) });
-  const echoed = await call(server, 'unfold_sessions');
+  const echoed = await call(server, 'unfold_linked_sessions', { id: '7' });
   assert.equal(echoed.isError, true);
   assert(!echoed.content[0].text.includes(token), echoed.content[0].text);
   assert.match((await call(server, 'unfold_now')).content[0].text, /did not answer within/);
@@ -422,7 +421,6 @@ test('unfold_digest reports only what changed since the cutoff, and remembers it
     res.setHeader('content-type', 'application/json');
     if (req.url === '/api/ploeg/now') return res.end(JSON.stringify({ demo: false, teams: ['unfold'], waiting: [item('1', 'needs_human', at(9)), item('2', 'needs_human', at(5)), item('3', 'awaiting_review', at(10)), item('4', 'proposed', at(11))], active: [], refused: [{ provider: 'vikunja', externalId: '9', team: 'unfold', title: 'Unroutable', code: 'label_missing', reason: 'No repo/ label', refusedAt: at(8), url: '' }], running: [], recent: [{ id: '70', workItemId: '3', workItemTitle: 'Item 3', team: 'unfold', role: 'writer', outcome: 'pr_opened', verdict: '', failureReason: '', finishedAt: at(10), settledUsd: 0.12 }, { id: '60', workItemId: '2', workItemTitle: 'Item 2', team: 'unfold', role: 'writer', outcome: 'stuck', finishedAt: at(4), settledUsd: 0.5 }], runningTruncated: false, recentTruncated: false, truncatedStates: [], errors: {}, fetchedAt: at(12) }));
     if (req.url?.startsWith('/api/ploeg/summary?window=')) return res.end(JSON.stringify({ demo: false, window: req.url.split('=')[1], teams: [], totals: { spend: { settledUsd: 0.6212, reservedUsd: 0 } }, unsettled: { count: 0, heldUsd: 0, accounts: [] }, unsettledError: null }));
-    if (req.url === '/api/sessions') return res.end(JSON.stringify([{ id: 's1', status: 'completed', updatedAt: at(9), title: 'Fix login' }, { id: 's0', status: 'failed', updatedAt: at(2) }]));
     res.statusCode = 404; res.end('{}');
   });
   await new Promise<void>(resolve => fake.listen(0, '127.0.0.1', resolve));
@@ -441,10 +439,9 @@ test('unfold_digest reports only what changed since the cutoff, and remembers it
   assert.deepEqual(digest.readyForReview.map((entry: { id: string }) => entry.id), ['3']);
   assert.deepEqual(digest.proposed.map((entry: { id: string }) => entry.id), ['4']);
   assert.deepEqual(digest.finishedRuns.map((run: { id: string; costUsd: number }) => [run.id, run.costUsd]), [['70', 0.12]]);
-  assert.deepEqual(digest.sessions.map((session: { id: string }) => session.id), ['s1']);
   assert.deepEqual(digest.refused.map((task: { tracker: string }) => task.tracker), ['vikunja:9']);
   assert.equal(digest.counts.needsYou, 1);
-  assert.match(digest.summary, /^Since 2026-10-13 06:00 UTC: 1 started needing you \(1: [^)]+\), 1 ready for review, 1 proposed, 1 Runs finished, 1 sessions changed, 1 tasks refused\. \$0\.62 settled in the last 24h; no budget is stuck\.$/);
+  assert.match(digest.summary, /^Since 2026-10-13 06:00 UTC: 1 started needing you \(1: [^)]+\), 1 ready for review, 1 proposed, 1 Runs finished, 1 tasks refused\. \$0\.62 settled in the last 24h; no budget is stuck\.$/);
   assert.equal(JSON.parse(await readFile(stateFile, 'utf8'))[url], '2026-10-13T12:00:00.000Z');
 
   const later = createMcpServer({ url, token: `vle_${'e'.repeat(43)}`, stateFile, now: () => new Date('2026-10-13T12:30:00Z') });

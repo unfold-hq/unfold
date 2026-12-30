@@ -55,8 +55,8 @@ test('a watched decider answers and fails as the one inside it does, and remembe
 });
 
 test('Status turns degraded, the page says what nobody hears now, and administrators are told once it does not answer', async () => {
-  const live = { mode: 'live', runtime: { kind: 'opencode', backend: 'local', timeoutMs: 30_000 }, litellm: { adminUrl: 'http://gateway.test' } } as unknown as AppConfig;
-  const report = async (outcomes: string[], role = 'admin') => new StatusBoard(live, new Store(':memory:'), () => [], { gateway: async () => true, ploeg: async () => 'ok', reading: admin => readingCheck(attempts(outcomes), 'small', admin, now) }).report({ id: 'u', name: 'ann', role } as User, new Date(now));
+  const live = { mode: 'live', litellm: { adminUrl: 'http://gateway.test' } } as unknown as AppConfig;
+  const report = async (outcomes: string[], role = 'admin') => new StatusBoard(live, new Store(':memory:'), { gateway: async () => true, ploeg: async () => 'ok', reading: admin => readingCheck(attempts(outcomes), 'small', admin, now) }).report({ id: 'u', name: 'ann', role } as User, new Date(now));
   const silent = await report(times(3, 'timeout'));
   assert.equal(silent.overall, 'degraded', 'work goes on without it');
   assert.match(readingMarkup(silent), /Nobody reads along with the agents/);

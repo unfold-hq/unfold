@@ -92,7 +92,7 @@ test('a shutdown that fails rejects with its error', async () => {
   await assert.rejects(closeWithin(async () => { throw new Error('store busy'); }, 1_000), /store busy/);
 });
 
-test('the server logs how long it took to boot and how many sessions it recovered, and exits cleanly on SIGTERM', async () => {
+test('the server logs how long it took to boot, and exits cleanly on SIGTERM', async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'unfold-boot-'));
   const child = spawn(process.execPath, ['src/main.ts', '--demo'], { cwd: appRoot, env: { PATH: process.env.PATH, HOME: process.env.HOME, UNFOLD_HOST: '127.0.0.1', UNFOLD_PORT: '0', UNFOLD_DATA_DIR: dataDir }, stdio: ['ignore', 'pipe', 'pipe'] });
   try {
@@ -109,7 +109,6 @@ test('the server logs how long it took to boot and how many sessions it recovere
     });
     assert.equal(typeof ready.bootMs, 'number');
     assert.ok((ready.bootMs as number) > 0);
-    assert.equal(ready.recoveredSessions, 0);
     const exited = new Promise<number | null>(resolve => child.once('exit', code => resolve(code)));
     child.kill('SIGTERM');
     assert.equal(await exited, 0);
