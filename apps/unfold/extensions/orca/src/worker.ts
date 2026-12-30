@@ -12,7 +12,7 @@ import { ownWorkIn, plannedOwnWork } from './own-work.ts';
 import { decideIn, readProject, sayIn, stopIn } from './projects.ts';
 import { plannedStart, startForm } from './start.ts';
 import { Steps } from './steps.ts';
-import { giveTicket, messageOf as firstMessageOf, readTeams, readTicket, readTickets, takeTicket } from './tickets.ts';
+import { giveTicket, makeTicket, messageOf as firstMessageOf, readTeams, readTicket, readTickets, takeTicket } from './tickets.ts';
 import type { WorkPlan } from '../shared/src/work-plans.ts';
 import { confirms, planned, workView, type Planned } from './work.ts';
 import { runProgram, workItemOf, Workspaces, type Opened, type Run } from './workspaces.ts';
@@ -126,6 +126,7 @@ export class UnfoldPlugin {
     handle('project-tickets', async ({ id }) => ({ lists: await readTickets(this.#unfold, id, this.#standing) }));
     handle('ticket', ref => readTicket(this.#unfold, ref, this.#standing));
     handle('ticket-teams', ({ project, ...ref }) => readTeams(this.#unfold, ref, project));
+    handle('ticket-make', ticket => makeTicket(this.#unfold, ticket));
     handle('ticket-take', ({ project, ...ref }) => this.#take(ref, project));
     handle('ticket-give', ({ project, team, revision, doneWhen, ...ref }) => this.#give({ ref, project, team, revision, doneWhen: doneWhen.trim() }));
     handle('project-say', async ({ id, text }) => { await sayIn(this.#unfold, id, text); return this.#project(id); });

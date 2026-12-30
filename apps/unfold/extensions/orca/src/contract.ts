@@ -128,6 +128,7 @@ export type Requests = {
   'project-tickets': { input: { id: string }; output: { lists: TicketList[] } };
   ticket: { input: TicketRef; output: TicketView };
   'ticket-teams': { input: TicketRef & { project: string }; output: TicketTeams };
+  'ticket-make': { input: { source: string; title: string; text: string }; output: TicketRef & { url: string } };
   'ticket-take': { input: TicketRef & { project: string }; output: TakenTicket };
   'ticket-give': { input: TicketRef & { project: string; team: string; revision: string; doneWhen: string }; output: { said: string; workItemId: string } };
   'project-say': { input: { id: string; text: string }; output: ProjectView };

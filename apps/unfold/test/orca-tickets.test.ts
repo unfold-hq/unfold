@@ -24,7 +24,8 @@ async function atTheDemo(t: test.TestContext) {
 
 /** Unfold with a Vikunja List and a Ploeg that keeps own work, in front of a real clone. */
 async function atWork(t: test.TestContext) {
-  const code = await forgeAndClone(t), ploeg = await ploegWithOwnWork(t), tracker = await openTasks(t);
+  const filed: Record<string, unknown>[] = [];
+  const code = await forgeAndClone(t), ploeg = await ploegWithOwnWork(t), tracker = await openTasks(t, filed);
   const server = await application('live', config => {
     config.ploeg = ploeg.config;
     config.taskSources = [{ id: 'board', name: 'Board', provider: 'vikunja', baseUrl: tracker, project: '42', repositoryId: 'order-service', token: 'unused', executionOwner: 'ploeg' }];
@@ -35,7 +36,7 @@ async function atWork(t: test.TestContext) {
   const made = await request(server.url, '/api/client-projects', { ...await login(server.url), method: 'POST', body: { name: 'Shop', team: 'delivery', targets: ['order-service'] } });
   const started = await plugin(t, code.orca, { vault, run: code.run }), project = String(made.body.project.id);
   const work = async () => (await started.ask('project', { id: project })).groups.flatMap(({ rows }) => rows).map(({ id, title, holder, where }) => ({ id, title, by: holder.by, where }));
-  return { ...code, ...started, ploeg, me, project, work };
+  return { ...code, ...started, ploeg, me, project, work, filed };
 }
 
 test('a ticket is ready for agents once it says what must change and when it is done, in English or Dutch', () => {
@@ -94,6 +95,15 @@ test('a ticket that agents get without an Assignment is one Work Item that they 
   assert.deepEqual(ploeg.calls.map(({ path }) => path), ['own-work', 'work-items/900/own-work/hand-over', 'work-items/900/notes']);
   assert.equal(ploeg.calls.at(-1)!.body.text, 'Done when: A total of 0.125 becomes 0.13.');
   assert.deepEqual((await work()).map(({ id }) => id), ['900']);
+});
+
+test('something that comes up becomes a ticket in the List, and no agent starts on it', async t => {
+  const { ask, ploeg, filed } = await atWork(t);
+  const ticket = await ask('ticket-make', { source: 'board', title: 'Show the total on the button', text: 'Seen in **checkout**.' });
+  assert.deepEqual([ticket.source, ticket.id, ticket.url.endsWith('/tasks/31')], ['board', '31', true]);
+  assert.deepEqual(filed, [{ path: '/api/v1/projects/42/tasks', title: 'Show the total on the button', description: '<p>Seen in <strong>checkout</strong>.</p>' }]);
+  assert.deepEqual(ploeg.calls, []);
+  await assert.rejects(ask('ticket-make', { source: 'board', title: ' ', text: '' }), /Say in a few words what the ticket is about/);
 });
 
 test('a List that cannot be read says why and leaves the panel working', async t => {

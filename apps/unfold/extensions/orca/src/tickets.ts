@@ -101,6 +101,12 @@ export function messageOf({ title, identifier, url, text }: TicketView): string 
   return [`${identifier ? `${identifier}: ` : ''}${title}`, text.trim(), url ? `Ticket: ${url}` : ''].filter(Boolean).join('\n\n');
 }
 
+/** Makes a ticket in a List, in Markdown. No agent starts on it. */
+export async function makeTicket(unfold: Unfold, { source, title, text }: { source: string; title: string; text: string }): Promise<TicketRef & { url: string }> {
+  const { task } = await unfold.post(`/api/task-sources/${encodeURIComponent(source)}/tasks`, { title, description: text }) as Json;
+  return { source, id: String(task.id), url: String(task.url ?? '') };
+}
+
 /** Records that the person does a ticket of `project` themselves. Answers the Work Item that Unfold follows it with. */
 export async function takeTicket(unfold: Unfold, ref: TicketRef, project: string): Promise<string> {
   const task = await readTask(unfold, ref);

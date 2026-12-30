@@ -19,7 +19,7 @@ import { ReadinessPrepare } from './readiness-prepare.ts';
 import { Auth, signedInUser, editorCredentialDays, editorLabel, localLoginEnabled, localLoginOff, type EditorRequestView } from './auth.ts';
 import type { Engine } from './engine.ts';
 import { publicSession, storeKeyFromEnvironment, type Store } from './store.ts';
-import { setupProject, setupProviders, setupScopes, testHeldSource, testSource } from './task-setup.ts';
+import { linkedSource, setupProject, setupProviders, setupScopes, testHeldSource, testSource } from './task-setup.ts';
 import { TrackerConnections } from './tracker-connections.ts';
 import { getTask, isHeld, listTasks, presentTask, publicTaskSource, sourceLinkProvider, TaskError, trackerName, withLinkedToken } from './tasks.ts';
 import { readCandidate, unavailableCandidate } from './candidates.ts';
@@ -135,6 +135,7 @@ import { RepositoryMaintainers } from './repository-maintainers.ts';
 import { ModelsUsedReader, answeredBy } from './models-used.ts';
 import { MyUsageService, UsageError } from './my-usage.ts';
 import { TakeOver, isTakeOverRoute, takeOverRoute } from './take-over.ts';
+import { makeTicket, newTicket } from './new-ticket.ts';
 import { OwnWorkDesk, isOwnWorkRoute, ownWorkRoute } from './own-work.ts';
 import { Cockpits, cockpitRoute, isCockpitRoute } from './cockpits.ts';
 import { ComputerRelay } from './computer-relay.ts';
@@ -1299,6 +1300,15 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         }
         if (method === 'GET' && path === '/api/tasks/lookup') return json(res, 200, sanitize(await handoff.lookup(user, url.searchParams.get('provider'), url.searchParams.get('id'), tenants.sources(user))));
         const taskRoute = path.match(/^\/api\/task-sources\/([a-z0-9-]+)\/tasks(?:\/([a-zA-Z0-9_-]+))?$/);
+        if (method === 'POST' && taskRoute && !taskRoute[2]) {
+          if (user.role === 'viewer') fault(403, 'forbidden', 'Viewers cannot make tickets.');
+          const source = tenants.source(user, taskRoute[1]);
+          if (!source) fault(404, 'source_not_found', 'There is no such task connection. Choose one from the Tasks page.');
+          if (!tenants.mayAct(user, source!)) fault(403, 'forbidden', 'Making a ticket needs a Developer or Admin membership of the Tenant that owns this connection.');
+          const ticket = newTicket(await body(req));
+          const writing = isHeld(source!) ? { ...(await linkedSource(config, links, user.id, source.provider, source.project)).source, name: source.name } : await withUserToken(source!);
+          return json(res, 201, sanitize({ task: await makeTicket(writing, ticket) }));
+        }
         if (method === 'GET' && taskRoute) {
           const source = tenants.source(user, taskRoute[1]);
           if (!source) fault(404, 'source_not_found', 'There is no such task connection. Choose one from the Tasks page.');

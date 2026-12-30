@@ -120,6 +120,8 @@ Open a ticket and choose who does it:
 * **I’ll do it** keeps it as your own work, opens its branch as a workspace and starts a session with the ticket ready to send. This works for a ticket that is not ready too.
 * **Agents** gives it to the Team you choose. When the ticket does not say when it is done, the app asks you that first.
 
+Something else that comes up while you talk to your agent can become a ticket without leaving your session: the app makes it in the List of the project, with your own account in the tracker where you linked one, and no agent starts on it.
+
 Either way the work stands in the project in Unfold, for everybody who can see it. The app finds the project by the repository of your folder, and asks once when that is not enough.
 
 ## When it does not work
