@@ -27,6 +27,7 @@ describe('the privacy statement', () => {
   test('says what is counted, for how long, and how to be left out, in both locales', () => {
     const steps: Record<(typeof STEPS)[number], [english: string, dutch: string]> = {
       give: ['gave work away', 'werk weggaf'],
+      drawing: ['used the drawing', 'de tekening gebruikte'],
       film: ['started the film', 'de film startte'],
       demo: ['opened the demo', 'de demo opende'],
     };

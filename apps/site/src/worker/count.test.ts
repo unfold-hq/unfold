@@ -69,9 +69,14 @@ describe('counting', () => {
     assert.deepEqual(await counted({ page: '/' }), [['2026-12-31', 'page', '/']]);
   });
 
-  test('adds one to each step it knows', async () => {
+  test('adds one to each step it knows, under the page it was taken on', async () => {
     for (const step of STEPS)
-      assert.deepEqual(await counted({ step }), [['2026-12-31', 'step', step]]);
+      assert.deepEqual(await counted({ step, page: '/nl/try' }), [['2026-12-31', step, '/nl/try']]);
+  });
+
+  test('a step does not count its page as opened once more', async () => {
+    const step = await counted({ step: 'demo', page: '/', from: 'linkedin' });
+    assert.deepEqual(step, [['2026-12-31', 'demo', '/']]);
   });
 
   test('the Worker answers it at the address the pages use', async () => {
@@ -92,6 +97,9 @@ describe('what is never kept', () => {
       { page: 'https://evil.example/' },
       { page: '/fonts/archivo.woff2' },
       { step: 'jan@example.nl' },
+      { step: 'jan@example.nl', page: '/' },
+      { step: 'demo' },
+      { step: 'demo', page: '/nl/jan@example.nl' },
       { from: 'linkedin' },
     ];
     for (const fields of strangers)
@@ -147,5 +155,7 @@ describe('a request that is not from our pages', () => {
   test('can fill the table with no more names than the site has', () => {
     assert.equal(new Set(SOURCES).size, SOURCES.length);
     assert.ok(SOURCES.length < 25);
+    const kinds: string[] = ['page', 'from', ...STEPS];
+    assert.equal(new Set(kinds).size, kinds.length);
   });
 });

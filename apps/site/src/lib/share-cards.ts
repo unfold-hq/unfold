@@ -1,13 +1,14 @@
+import { AUDIENCES } from '../data/audiences.ts';
 import { FEATURES } from '../data/features.ts';
 import type { Locale } from '../i18n/config.ts';
 import { dictionary } from '../i18n/index.ts';
-import { articleKey, featureKey, type PageKey } from '../i18n/routes.ts';
+import { articleKey, audienceKey, featureKey, type PageKey } from '../i18n/routes.ts';
 import { articlesIn, cardOf, slugOf } from './articles.ts';
 import { shareImagePath, type ShareCard } from './share-image.ts';
 
 /** Every link preview of one language, from the words of the page it belongs to. */
 export async function shareCards(locale: Locale): Promise<ShareCard[]> {
-  const { meta, features, film, articles, changes } = dictionary(locale);
+  const { meta, features, audiences, film, articles, changes } = dictionary(locale);
   const card = (key: PageKey, title: string, text: string): ShareCard => ({
     image: shareImagePath(key, locale),
     title,
@@ -21,6 +22,9 @@ export async function shareCards(locale: Locale): Promise<ShareCard[]> {
     card('changes', changes.title, meta.changesDescription),
     ...FEATURES.map(({ id }) =>
       card(featureKey(id), features.pages[id].title, features.pages[id].name),
+    ),
+    ...AUDIENCES.map(({ id }) =>
+      card(audienceKey(id), audiences.pages[id].title, audiences.pages[id].name),
     ),
     ...(await articlesIn(locale)).map((article) => {
       const { title, description, counted } = cardOf(article, locale);

@@ -1,0 +1,202 @@
+---
+import type { Locale } from '../../i18n/config.ts';
+import { dictionary } from '../../i18n/index.ts';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const { question: t } = dictionary(locale).scenes;
+const { example } = dictionary(locale).merge;
+const CHOICES = ['back', 'late', 'return'] as const;
+const screens = [
+  { answer: undefined, ...t.before },
+  ...CHOICES.map((answer) => ({ answer, ...t.choices[answer] })),
+];
+---
+
+<div>
+  <form class="asked" autocomplete="off">
+    <div class="story">
+      <p class="kind type-small">{t.wrote}</p>
+      <p class="type-heading">{t.story}</p>
+      <div class="rules" aria-live="polite">
+        <p class="missing">{t.missing}</p>
+        {CHOICES.map((answer) => <p data-answer={answer}>{t.choices[answer].rule}</p>)}
+      </div>
+    </div>
+    <div class="result">
+      <p class="kind type-small">{t.gets}</p>
+      <p class="order"><strong>{t.order}</strong><span>{t.state}</span></p>
+      <div class="screens" aria-live="polite">
+        {screens.map(({ answer, button, result }) => <div class="screen" data-answer={answer}>
+          <span class="press">{button}</span>
+          <p>{result}</p>
+        </div>)}
+      </div>
+    </div>
+    <fieldset>
+      <legend>{t.asks}</legend>
+      <div class="choices">
+        {CHOICES.map((answer) => <label class="choice">
+          <input type="radio" name="answer" value={answer} />
+          <span>{t.choices[answer].choice}</span>
+        </label>)}
+      </div>
+    </fieldset>
+  </form>
+  <p class="caption">{example}</p>
+</div>
+
+<style is:global>
+  .asked:has([value='back']:checked) [data-answer='back'],
+  .asked:has([value='late']:checked) [data-answer='late'],
+  .asked:has([value='return']:checked) [data-answer='return'],
+  .asked:not(:has(:checked)) :is(.missing, .screen:not([data-answer])) {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+  }
+</style>
+
+<style>
+  .asked {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .story,
+  .result {
+    padding: var(--space-4) var(--inset);
+    border: var(--border-width) solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--bg-raised);
+  }
+
+  .kind {
+    margin-bottom: var(--space-1);
+    color: var(--fg-muted);
+  }
+
+  .rules,
+  .screens {
+    display: grid;
+  }
+
+  .rules {
+    min-height: 2lh;
+    margin-top: var(--space-3);
+  }
+
+  .rules > p {
+    place-self: start;
+    max-width: none;
+    padding: 0.35rem 0.75rem;
+    border: 1px dashed transparent;
+    background: var(--you);
+    color: var(--on-you);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-heading);
+  }
+
+  .rules > p,
+  .screen {
+    grid-area: 1 / 1;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(6px);
+    transition:
+      opacity var(--duration-base) var(--ease-out),
+      transform var(--duration-base) var(--ease-out);
+  }
+
+  .rules > .missing {
+    border-color: var(--border-control);
+    background: none;
+    color: var(--fg-muted);
+    font-weight: var(--weight-body);
+  }
+
+  fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    margin-bottom: var(--space-2);
+    padding: 0;
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-heading);
+  }
+
+  .order {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--space-4);
+    max-width: none;
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .order span {
+    color: var(--fg-muted);
+  }
+
+  .screens {
+    margin-top: var(--space-4);
+  }
+
+  .screen {
+    display: flex;
+    flex-wrap: wrap;
+    place-content: start;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+  }
+
+  .screen p {
+    flex: 1 1 14rem;
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-heading);
+  }
+
+  .press {
+    padding: 0.45rem 0.9rem;
+    border-radius: var(--radius-sm);
+    background: var(--fg);
+    color: var(--bg);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+  }
+
+  @media (max-width: 40rem) {
+    .asked {
+      gap: var(--space-3);
+    }
+
+    .story,
+    .result {
+      padding-block: var(--space-3);
+    }
+
+    .screens {
+      margin-top: var(--space-3);
+    }
+
+    .choice > span {
+      padding-inline: 0.875rem;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .rules > p,
+    .press {
+      border: 1px solid;
+    }
+  }
+</style>

@@ -1,3 +1,4 @@
+import type { AudienceId } from '../data/audiences.ts';
 import type { FeatureId } from '../data/features.ts';
 import { DEFAULT_LOCALE, LOCALES, LOCALE_TAGS, type Locale } from './config.ts';
 
@@ -19,7 +20,9 @@ export type ArticleKey = `article:${string}`;
 
 export type FeatureKey = `feature:${FeatureId}`;
 
-export type PageKey = RouteKey | ArticleKey | FeatureKey;
+export type AudienceKey = `audience:${AudienceId}`;
+
+export type PageKey = RouteKey | ArticleKey | FeatureKey | AudienceKey;
 
 export function articleKey(slug: string): ArticleKey {
   return `article:${slug}`;
@@ -29,20 +32,34 @@ export function featureKey(id: FeatureId): FeatureKey {
   return `feature:${id}`;
 }
 
+export function audienceKey(id: AudienceId): AudienceKey {
+  return `audience:${id}`;
+}
+
 function isRouteKey(key: PageKey): key is RouteKey {
   return Object.hasOwn(ROUTES, key);
 }
 
-/** The page in the menu that a page belongs to. */
+const FAMILIES = {
+  article: { section: 'articles', folder: ROUTES.articles },
+  feature: { section: 'features', folder: ROUTES.features },
+  audience: { section: 'home', folder: '/for' },
+} as const satisfies Record<string, { section: RouteKey; folder: string }>;
+
+function familyOf(key: Exclude<PageKey, RouteKey>) {
+  const [family, slug] = key.split(':') as [keyof typeof FAMILIES, string];
+  return { ...FAMILIES[family], slug };
+}
+
+/** The page that a page belongs to: one in the menu, or the home page. */
 export function sectionOf(key: PageKey): RouteKey {
-  if (isRouteKey(key)) return key;
-  return key.startsWith('article:') ? 'articles' : 'features';
+  return isRouteKey(key) ? key : familyOf(key).section;
 }
 
 function pagePath(key: PageKey): string {
   if (isRouteKey(key)) return ROUTES[key];
-  const [kind, slug] = key.split(':');
-  return `${kind === 'article' ? ROUTES.articles : ROUTES.features}/${slug}`;
+  const { folder, slug } = familyOf(key);
+  return `${folder}/${slug}`;
 }
 
 export function routePath(key: PageKey, locale: Locale): string {

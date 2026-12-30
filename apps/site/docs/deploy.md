@@ -115,7 +115,14 @@ mise exec -- corepack pnpm exec wrangler d1 execute unfold-site-signups --remote
   --command "select day, kind, name, total from counts where day >= date('now', '-7 days') order by day desc, kind, total desc"
 ```
 
-The number of arrivals on a day is the sum of its `from` rows. The totals hold no personal data, so they can be shared.
+The number of arrivals on a day is the sum of its `from` rows. A step (`give`, `drawing`, `film`, `demo`) is counted under the page it was taken on, so its total for the site is the sum of its rows. To compare the [pages for each audience](design/audiences-2026-12.md), put their sign-ups beside it:
+
+```sh
+mise exec -- corepack pnpm exec wrangler d1 execute unfold-site-signups --remote \
+  --command "select interest, count(*) as people from signups group by interest order by people desc"
+```
+
+The totals hold no personal data, so they can be shared.
 
 Cloudflare Web Analytics adds a script to every page of the zone. The Content Security Policy blocks it, so on this site it would measure nothing and leave an error in the visitor's console. One configuration rule in the zone (Rules › Configuration Rules, "Disable Real User Monitoring") keeps it off `unfoldhq.dev` and `staging.unfoldhq.dev`. The rules of Web Analytics itself have no effect on the free plan.
 

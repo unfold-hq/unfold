@@ -1,11 +1,11 @@
 ---
-import { RECOGNISED } from '../data/features.ts';
+import { AUDIENCES } from '../data/audiences.ts';
 import type { Locale } from '../i18n/config.ts';
 import { dictionary } from '../i18n/index.ts';
-import { routePath } from '../i18n/routes.ts';
+import { audienceKey, routePath } from '../i18n/routes.ts';
 import ComesBack from './ComesBack.astro';
-import FeatureLinks from './FeatureLinks.astro';
 import LimitQuestion from './LimitQuestion.astro';
+import MomentLinks from './MomentLinks.astro';
 import SignupForm from './SignupForm.astro';
 
 interface Props {
@@ -13,7 +13,12 @@ interface Props {
 }
 
 const { locale } = Astro.props;
-const { home: t, nav } = dictionary(locale);
+const { home: t, audiences, nav } = dictionary(locale);
+const moments = AUDIENCES.map(({ id }) => ({
+  href: routePath(audienceKey(id), locale),
+  title: audiences.pages[id].title,
+  name: audiences.pages[id].reader,
+}));
 ---
 
 <LimitQuestion locale={locale} />
@@ -22,7 +27,7 @@ const { home: t, nav } = dictionary(locale);
 <section class="section" aria-labelledby="more-title">
   <div class="container">
     <h2 id="more-title">{t.recognise}</h2>
-    <FeatureLinks locale={locale} ids={RECOGNISED} />
+    <MomentLinks moments={moments} />
     <div class="next">
       <a class="button button--primary" href="#signup">{nav.cta}</a>
       <a href={routePath('features', locale)}>{t.all}</a>

@@ -2,6 +2,7 @@ import { getCollection, type CollectionEntry } from 'astro:content';
 
 import type { Locale } from '../i18n/config.ts';
 import { articleKey, routePath } from '../i18n/routes.ts';
+import type { FeedItem } from './feed.ts';
 import { curly } from './typography.ts';
 
 export type Article = CollectionEntry<'articles'>;
@@ -28,6 +29,12 @@ export function cardOf(article: Article, locale: Locale): ArticleCard {
     published,
     counted,
   };
+}
+
+export function feedItemOf(article: Article, locale: Locale): FeedItem {
+  const html = article.rendered?.html;
+  if (!html) throw new Error(`${article.id} has no text for the feed`);
+  return { ...cardOf(article, locale), html };
 }
 
 export async function articlesIn(locale: Locale): Promise<Article[]> {

@@ -1,0 +1,139 @@
+---
+import type { FeatureId } from '../data/features.ts';
+import type { Locale } from '../i18n/config.ts';
+import { dictionary } from '../i18n/index.ts';
+import { routePath, type PageKey } from '../i18n/routes.ts';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import FeatureLinks from './FeatureLinks.astro';
+import Sentences from './Sentences.astro';
+import SignupForm from './SignupForm.astro';
+
+interface Props {
+  locale: Locale;
+  routeKey: PageKey;
+  words: {
+    name: string;
+    reader: string;
+    title: string;
+    description: string;
+    answer: string;
+    points: readonly { title: string; text: string }[];
+    limit: string;
+    ask: string;
+  };
+  also: readonly FeatureId[];
+  /** Where the reader came from, when that says for whom the page is; it goes along with their address and the form says so. */
+  from?: string;
+}
+
+const { locale, routeKey, words, also, from } = Astro.props;
+const { features: t, home } = dictionary(locale);
+---
+
+<BaseLayout locale={locale} routeKey={routeKey} title={words.name} description={words.description}>
+  <div data-drawing>
+    {Astro.slots.has('moment') ? (
+      <slot name="moment" />
+    ) : (
+      <section class="moment page-top" aria-labelledby="moment-title">
+        <div class="container split">
+          <div class="moment-words">
+            <p class="reader">{words.reader}</p>
+            <h1 id="moment-title">
+              <Sentences text={words.title} />
+            </h1>
+          </div>
+          <slot name="scene" />
+        </div>
+      </section>
+    )}
+  </div>
+
+  <section class="answer section--tight" aria-label={words.name}>
+    <div class="container">
+      <p class="answer-words type-statement">{words.answer}</p>
+      <slot name="proof" />
+    </div>
+  </section>
+
+  <section class="details section--tight" aria-label={t.toKnow}>
+    <div class="container">
+      <ul class="thirds points">
+        {words.points.map(({ title, text }) => <li>
+          <h2 class="type-heading">{title}</h2>
+          <p>{text}</p>
+        </li>)}
+      </ul>
+      <div class="split honest">
+        <h2 class="type-heading">{t.toKnow}</h2>
+        <p>{words.limit}</p>
+      </div>
+    </div>
+  </section>
+
+  <SignupForm locale={locale} title={words.ask} from={from} />
+
+  <section class="also section--tight" aria-labelledby="also-title">
+    <div class="container">
+      <h2 id="also-title">{t.also}</h2>
+      <FeatureLinks locale={locale} ids={also} />
+      <p class="type-lede">
+        <a href={routePath('features', locale)}>{home.all}</a>
+      </p>
+      <slot name="also" />
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .moment {
+    padding-bottom: var(--space-section-tight);
+  }
+
+  .moment .split {
+    align-items: center;
+  }
+
+  .reader {
+    margin-bottom: var(--space-5);
+  }
+
+  .answer {
+    background: var(--bg-sunken);
+  }
+
+  .answer-words {
+    max-width: 24em;
+    margin-bottom: var(--space-7);
+  }
+
+  .points {
+    padding: 0;
+    list-style: none;
+  }
+
+  .points .type-heading {
+    margin-bottom: var(--space-2);
+    font-size: var(--text-lg);
+  }
+
+  .honest {
+    row-gap: var(--space-2);
+    margin-top: var(--space-section-tight);
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--border-strong);
+  }
+
+  .honest .type-heading {
+    font-size: var(--text-lg);
+  }
+
+  .also h2 {
+    margin-bottom: var(--space-6);
+    font-size: var(--text-2xl);
+  }
+
+  .also .type-lede {
+    margin-top: var(--space-6);
+  }
+</style>
