@@ -3,6 +3,7 @@
 @import url('styles/base.css') layer(base);
 @import url('styles/components.css') layer(components);
 @import url('styles/controls.css') layer(components);
+@import url('components/action-list.css') layer(components);
 @import url('styles/shell.css') layer(shell);
 @import url('styles/now.css') layer(views);
 @import url('styles/work.css') layer(views);
