@@ -8886,7 +8886,7 @@ paths:
       tags: [Ploeg]
       operationId: takeAnswer
       summary: 'Finish a Work Item on the answer its agent gave'
-      description: 'For a Work Item whose agent changed nothing and answered instead (Ploeg ADR-0236). It becomes `done` under the caller''s name, and the task in its tracker is finished along with it. Taking the answer twice changes nothing. 409 `no_answer_to_take`; 501 `ploeg_answer_taken_unsupported` for an older Ploeg.'
+      description: 'For a Work Item whose agent changed nothing and answered instead (Ploeg ADR-0236). It becomes `done` under the caller''s name, and `taskDone` says whether Ploeg finished the task in its tracker along with it. Taking the answer twice changes nothing. 409 `no_answer_to_take`; 501 `ploeg_answer_taken_unsupported` for an older Ploeg.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
