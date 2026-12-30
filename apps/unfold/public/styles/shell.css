@@ -803,15 +803,7 @@
 }
 
 .nav-drawer[open] {
-  animation: app-drawer-in var(--duration-slow) var(--ease-enter);
-}
-
-.nav-drawer::backdrop {
-  background: rgb(8 12 14 / 0.55);
-}
-
-@keyframes app-drawer-in {
-  from { transform: translateX(-24px); opacity: 0; }
+  animation: slide-in-start var(--duration-slow) var(--ease-enter);
 }
 
 .app-drawer {
@@ -1179,7 +1171,7 @@
     scroll-padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + var(--space-3));
   }
 
-  :root:has(.work-sticky-actions:not([data-covered]), .session-review-bar) {
+  :root:has(.session-review-bar) {
     scroll-padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 4.5rem);
   }
 }
@@ -1194,7 +1186,7 @@
   }
 
   :root:has(.app-tabbar),
-  :root:has(.work-sticky-actions:not([data-covered]), .session-review-bar) {
+  :root:has(.session-review-bar) {
     scroll-padding-bottom: var(--space-3);
   }
 
@@ -1229,10 +1221,8 @@
   .nav-drawer,
   #toast,
   .skip-link,
-  .work-sticky-actions,
   .session-review-bar,
-  .activity-new,
-  .tasks-decision {
+  .activity-new {
     display: none !important;
   }
 

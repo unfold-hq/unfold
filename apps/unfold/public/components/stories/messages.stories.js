@@ -1,10 +1,9 @@
-import { button, callout, connectNotOffered, connectNotServed, connectionsRefused, emptyState, errorCodeNote, note, ploegUnconfigured, skeleton, stack } from '../index.js';
-import { icon } from '../../core/icons.js';
+import { button, callout, connectNotOffered, connectNotServed, connectionsRefused, emptyState, errorCodeNote, note, ploegUnconfigured, skeleton, stack, toast } from '../index.js';
 import { meta, story } from './shared.js';
 
 export default meta('Messages', {
   about: 'A note explains. A callout says what went wrong, or what a person must know before they act. An empty screen says what comes here and how.',
-  uses: ['note', 'callout', 'errorCodeNote', 'emptyState', 'skeleton', 'ploegUnconfigured', 'connectionsRefused', 'connectNotServed', 'connectNotOffered'],
+  uses: ['note', 'callout', 'errorCodeNote', 'emptyState', 'skeleton', 'toast', 'ploegUnconfigured', 'connectionsRefused', 'connectNotServed', 'connectNotOffered'],
 });
 
 export const Notes = story(() => stack([note({ text: 'These figures are a minute old.', icon: 'clock' }), note({ text: 'Spend reaches Unfold after the agent stops.' })]));
@@ -26,9 +25,9 @@ export const NothingInAPart = story(() => stack([
 export const Loading = story(() => stack(['list', 'text', 'table', 'cards'].map(variant => skeleton({ rows: 2, variant })), { gap: 'xl' }));
 
 export const Toasts = story(() => stack([
-  `<div class="toast" data-tone="success">${icon('check-circle')}<span class="toast-message">Approved. It is queued for delivery.</span></div>`,
-  `<div class="toast" data-tone="info">${icon('info')}<span class="toast-message">Auto-refresh paused.</span></div>`,
-  `<div class="toast" data-tone="danger">${icon('x-circle')}<span class="toast-message">Could not refresh. Ploeg did not answer.</span><div class="toast-actions">${button({ label: 'Try again', size: 'sm', variant: 'ghost' })}</div></div>`,
+  toast({ tone: 'success', text: 'Approved. It is queued for delivery.' }),
+  toast({ text: 'Auto-refresh paused.' }),
+  toast({ tone: 'danger', text: 'Could not refresh. Ploeg did not answer.', actions: button({ label: 'Try again', size: 'sm', variant: 'ghost' }) }),
 ]));
 
 export const PloegIsNotConfigured = story(() => ploegUnconfigured());

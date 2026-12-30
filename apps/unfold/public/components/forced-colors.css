@@ -1,5 +1,5 @@
 @media (forced-colors: active) {
-  :is(.badge, .chip, .count, .button, .kbd, .callout, .card, .stat, .round-cell) {
+  :is(.badge, .chip, .count, .button, .kbd, .callout, .card, .stat) {
     border: 1px solid CanvasText;
   }
 

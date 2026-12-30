@@ -59,5 +59,6 @@ export * from './tabs.js';
 export * from './text-change.js';
 export * from './time.js';
 export { timedSteps } from './timed-steps.js';
+export * from './toast.js';
 export * from './toggle.js';
 export * from './toolbar.js';

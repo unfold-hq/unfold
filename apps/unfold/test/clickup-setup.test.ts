@@ -35,6 +35,8 @@ async function fakeClickUp() {
     if (path === '/api/v2/team') return reply(200, { teams: [{ id: '9001', name: 'Acme agency' }] });
     if (path === '/api/v2/team/9001/space') return reply(200, { spaces: [{ id: '901', name: 'Clients' }, { id: '902', name: 'Old clients', archived: true }] });
     if (path === '/api/v2/space/901/folder') return reply(200, { folders: [{ id: '51', name: 'Webshop', hidden: false }, { id: '52', name: 'hidden', hidden: true }] });
+    if (path === '/api/v2/space/903/folder') return reply(200, { folders: Array.from({ length: 60 }, (_, index) => ({ id: String(1001 + index), name: `Client ${index + 1}`, hidden: index === 0 })) });
+    if (path === '/api/v2/space/903/list') return reply(200, { lists: [] });
     if (path === '/api/v2/space/901/list') return reply(200, { lists: [{ id: '701', name: 'Inbox' }] });
     if (path === '/api/v2/folder/51/list') return reply(200, { lists: [{ id: '777', name: 'Sprint 12' }, { id: '778', name: 'Sprint 1', archived: true }] });
     if (path === '/api/v2/list/777') return reply(200, { id: '777', name: 'Sprint 12', folder: { id: '51', name: 'Webshop', hidden: false }, space: { id: '901', name: 'Clients' }, archived: false, statuses: [{ status: 'to do', type: 'open' }, { status: 'in review', type: 'custom' }, { status: 'complete', type: 'closed' }] });
@@ -146,6 +148,8 @@ test('a person sets a ClickUp List up by name with their linked account: pickers
     'GET /api/v2/space/901/list?archived=false',
     'GET /api/v2/folder/51/list?archived=false',
   ], 'a repeated read inside a minute comes from memory');
+  const crowded = await request(app.url, '/api/task-setup/clickup/scopes?kind=space&id=903', { cookie });
+  assert.deepEqual([crowded.body.entries.length, crowded.body.entries.at(-1).name], [59, 'Client 60'], 'a Space offers all its folders');
   const bad = await request(app.url, '/api/task-setup/clickup/scopes?kind=list&id=777', { cookie });
   assert.equal(bad.status, 400);
   assert.equal(bad.body.error.code, 'setup_scope_invalid');
