@@ -74,8 +74,10 @@ export async function run({ page, app, assert, screenshot }) {
   await page.getByRole('button', { name: 'Open navigation' }).first().click();
   const drawer = page.getByRole('dialog', { name: 'Navigation' });
   const menu = drawer.getByRole('navigation', { name: 'Primary navigation' });
+  const more = menu.getByRole('button', { name: 'More' });
+  if (await more.getAttribute('aria-expanded') === 'true') await more.click();
   assert.equal(await menu.getByRole('link', { name: 'Insights', exact: true }).isVisible(), false, 'what people seldom open stands under More');
-  await menu.getByRole('button', { name: 'More' }).click();
+  await more.click();
   await menu.getByRole('link', { name: 'Insights', exact: true }).waitFor();
   await drawer.getByRole('group', { name: 'Theme' }).waitFor();
   await screenshot('navigation-drawer-390');
