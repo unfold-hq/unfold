@@ -30,15 +30,20 @@ const askAdmin = 'Ask an administrator to set this up.';
 
 function ploegCheck() {
   const refresh = refreshAction('Check again');
+  const manage = administers() ? button({ label: 'Open Ploegs', href: '#settings/ploegs', size: 'sm' }) : '';
   const cases = {
     demo: { status: 'info', label: 'Demo data', detail: 'Ploeg answers with illustrative Work Items and Runs. Nothing is dispatched and no model is called.' },
     connected: { status: 'ok', label: 'Connected', detail: 'Ploeg answered the last check. Now, Work, Runs and Activity read from it.' },
     partial: { status: 'setup', label: 'Partly unavailable', detail: 'Some of Ploeg’s data could not be read in the last check. Pages show what did load.', next: administers() ? 'Check Ploeg’s logs and the connection from Unfold, then check again.' : 'Try again in a minute. If it stays like this, tell an administrator.', action: refresh },
-    unavailable: { status: 'failing', label: 'Unreachable', detail: 'Ploeg did not answer. Nothing new was started, and pages show the last data they read.', next: administers() ? `Check that Ploeg is running and that ${code('ploeg.url')} points at it.` : 'Tell an administrator; nothing is lost while Ploeg is away.', action: refresh },
-    credential: { status: 'failing', label: 'Credential refused', detail: 'Ploeg runs, but Unfold has no credential that it accepts. Runs that Ploeg started go on; Unfold cannot read or start work.', next: administers() ? `Give the variable in ${code('ploeg.tokenEnv')} and this consumer’s token in Ploeg the same value, then restart both.` : askAdmin, action: refresh },
-    unconfigured: { status: 'setup', label: 'Not configured', detail: 'Unfold has no Ploeg connection, so Now, Work and Runs stay empty.', next: administers() ? `Set ${code('ploeg.url')} and ${code('ploeg.tokenEnv')} in the server configuration, then restart Unfold. ${code('docs/operations/live.md')} walks through it.` : askAdmin },
-    'no-access': { status: 'setup', label: 'No Teams for you', detail: 'Ploeg is connected, but your account may not read any of its Teams.', next: administers() ? `Add your account to ${code('ploeg.userTeams')} in the server configuration.` : 'Ask an administrator to give your account access to a Team.' },
+    unavailable: { status: 'failing', label: 'Unreachable', detail: 'Ploeg did not answer. Nothing new was started, and pages show the last data they read.', next: administers() ? 'Check that it runs and that its address is right.' : 'Tell an administrator; nothing is lost while Ploeg is away.', action: cluster([refresh, manage]) },
+    credential: { status: 'failing', label: 'Credential refused', detail: 'Ploeg runs, but Unfold has no credential that it accepts. Runs that Ploeg started go on; Unfold cannot read or start work.', next: administers() ? 'Give Unfold and Ploeg the same token.' : askAdmin, action: cluster([refresh, manage]) },
+    unconfigured: { status: 'setup', label: 'None connected', detail: 'Ploeg runs the agents. Without one, Now, Work and Runs stay empty.', next: administers() ? 'Connect one.' : askAdmin, action: manage },
+    'no-access': { status: 'setup', label: 'No Teams for you', detail: 'Ploeg is connected, but your account may not read any of its Teams.', next: administers() ? 'Choose there which Teams everybody may use.' : 'Ask an administrator to give your account access to a Team.', action: manage },
   };
+  const all = state.health?.ploeg?.connected ?? [];
+  const away = all.filter(ploeg => ploeg.state !== 'working');
+  const total = all.length, unusable = away.length;
+  if (unusable && unusable < total && ['connected', 'without'].includes(state.ploegStatus)) return { id: 'ploeg', title: 'Ploeg connection', status: 'setup', label: `${unusable} of ${total} cannot be used`, detail: `Unfold leaves out the work of ${escape(away.map(({ name }) => name).join(', '))} until it can read it again. The rest goes on.`, action: manage || refresh };
   return { id: 'ploeg', title: 'Ploeg connection', ...(cases[state.ploegStatus] || { status: 'info', label: 'Checking…', detail: 'Unfold has not heard from Ploeg yet.', action: refresh }) };
 }
 
@@ -127,6 +132,12 @@ export function ploegVersion(ploeg) {
   return `<span class="num">${escape(ploeg.version)}</span>${other ? ` <span class="muted">(this Unfold was tested with ${escape(ploeg.testedWith)})</span>` : ''}`;
 }
 
+/** The releases of all connected Ploegs, each with its name when there is more than one. */
+function ploegVersions(ploeg) {
+  if (!ploeg?.connected) return ploegVersion(ploeg);
+  return ploeg.connected.map(({ name, release }) => `${escape(name)}: ${release ? `<span class="num">${escape(release)}</span>` : 'no answer'}`).join('<br>');
+}
+
 function workbenchCard() {
   const boot = state.bootstrap;
   const facts = [
@@ -134,7 +145,7 @@ function workbenchCard() {
     ['Version', state.health?.version ? `<span class="num">${escape(state.health.version)}</span>` : null],
     ['Released', moment(state.health?.releasedAt, 'When this release was published')],
     ['Deployed', moment(state.health?.startedAt, 'When this server started: its last deploy or restart')],
-    ['Ploeg', ploegVersion(state.health?.ploeg)],
+    ['Ploeg', ploegVersions(state.health?.ploeg)],
     ['Highest budget Unfold asks for', `<span class="num">${escape(money(boot.maxBudgetUsd))}</span>`],
     ['Storage', 'Local database (SQLite) on one server'],
   ];

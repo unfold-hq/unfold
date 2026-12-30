@@ -44,7 +44,7 @@ export function projectsWaiting(input, snoozes = state.nowSnoozes, now = Date.no
 
 /**
  * Describes the Ploeg connection from a `GET /api/ploeg/now` response or the error it failed with:
- * `demo`, `connected`, `partial` (some groups failed), `unconfigured`, `no-access`, `credential`
+ * `demo`, `connected`, `partial` (some groups failed), `without` (one of several Ploegs is away), `unconfigured`, `no-access`, `credential`
  * (Unfold's credential is missing or refused) or `unavailable`.
  */
 export function ploegStatusFrom(data, error = null) {
@@ -52,7 +52,7 @@ export function ploegStatusFrom(data, error = null) {
   if (!data) return null;
   if (data.demo) return 'demo';
   const failed = Object.values(data.errors || {}).filter(Boolean).length;
-  return failed === 0 ? 'connected' : failed >= 3 ? 'unavailable' : 'partial';
+  return failed === 0 ? data.away?.length ? 'without' : 'connected' : failed >= 3 ? 'unavailable' : 'partial';
 }
 
 /**

@@ -22,8 +22,11 @@ export function chosenProject(options, draft = {}) {
   return projects.find(project => project.id === draft.project) ?? null;
 }
 
-/** The repositories a start can choose from: with a project only its own. */
-export const offeredTargets = (options, project) => (options?.targets ?? []).filter(target => !project || project.targets.includes(target.key));
+/** The repositories a start can choose from: with a project only its own, and with several Ploegs connected only what the Ploeg of the Team has. */
+export function offeredTargets(options, project, team) {
+  const ploeg = options?.teams.find(entry => entry.id === team)?.ploeg;
+  return (options?.targets ?? []).filter(target => (!project || project.targets.includes(target.key)) && (!ploeg || !target.ploegs || target.ploegs.includes(ploeg)));
+}
 
 const aboutRepository = (targets, { repository, baseBranch }) => {
   const same = targets.filter(target => target.repository === repository);
@@ -37,16 +40,19 @@ const holdsUnfold = target => /(?:^|\/)unfold$/i.test(target.repository);
  * first; empty when there is none. A project leaves only its own repositories. Work on a page of Unfold itself
  * (`ofUnfold`) takes the repository named after it, and work about one repository (`repository`, with its `baseBranch`)
  * takes that one, and none when it is not offered: another one would send an agent into code that has nothing to do
- * with it.
+ * with it. That is also why a Team that cannot work there is not the first choice.
  */
 export function chosenWhere(options, draft = {}, remembered = {}) {
   const wanted = (ids, ...choices) => choices.find(id => id && ids.includes(id)) ?? '';
   const project = chosenProject(options, draft);
   const teams = (options?.teams ?? []).map(team => team.id);
-  const targets = offeredTargets(options, project);
-  const usual = draft.repository ? aboutRepository(targets, draft) : draft.ofUnfold ? targets.find(holdsUnfold) : targets[0];
+  const usualOf = targets => draft.repository ? aboutRepository(targets, draft) : draft.ofUnfold ? targets.find(holdsUnfold) : targets[0];
+  const able = teams.filter(team => usualOf(offeredTargets(options, project, team)));
+  const team = wanted(teams, draft.team, project?.team) || wanted(able, remembered.team, able[0]) || wanted(teams, remembered.team, teams[0]);
+  const targets = offeredTargets(options, project, team);
+  const usual = usualOf(targets);
   return {
-    team: wanted(teams, draft.team, project?.team, remembered.team, teams[0]),
+    team,
     target: wanted(targets.map(target => target.key), draft.target, draft.repository ? '' : remembered.target, usual?.key),
   };
 }

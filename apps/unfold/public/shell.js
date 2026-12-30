@@ -2,7 +2,7 @@ import { administrator } from './core/administrators.js';
 import { state } from './core/state.js';
 import { $, escape, announce, notify } from './core/dom.js';
 import { icon } from './core/icons.js';
-import { relative } from './core/format.js';
+import { andList, relative } from './core/format.js';
 import { live } from './core/live.js';
 import { prefs, applyAppearance } from './core/prefs.js';
 import { keyLabel, openShortcuts, singleKeysEnabled } from './core/keys.js';
@@ -42,15 +42,21 @@ const rare = groups.find(({ id }) => id === 'more').items;
 const quick = ['now', 'projects', 'tasks', 'take-on'];
 const settingsSections = [
   { label: 'You', pages: [['preferences', '#settings/preferences', 'Preferences'], ['notifications', '#settings/notifications', 'Notifications'], ['linked-sessions', '#settings/agent-sessions', 'Agent sessions'], ['usage', '#settings/usage', 'Your usage'], ['labs', '#settings/labs', 'Labs']], within: [] },
-  { label: 'Connections', pages: [['connections', '#settings/connections', 'Connections']], within: ['connect-clickup', 'connect-forge', 'task-setup', 'account', 'editors', 'editor-sign-in', 'claude-code'] },
+  { label: 'Connections', pages: [['connections', '#settings/connections', 'Connections'], ['ploegs', '#settings/ploegs', 'Ploegs', 'admin']], within: ['connect-clickup', 'connect-forge', 'task-setup', 'account', 'editors', 'editor-sign-in', 'claude-code'] },
   { label: 'Workbench', pages: [['system', '#settings/environment', 'Environment'], ['admin', '#settings/admin', 'Administration', 'admin'], ['billing', '#settings/billing', 'Billing', 'admin'], ['webhooks', '#settings/webhooks', 'Webhooks', 'admin'], ['people', '#settings/people', 'People', 'admin'], ['scim', '#settings/scim', 'SCIM provisioning', 'admin']], within: [] },
 ];
-const areas = { 'new-project': 'projects', 'agent-team': 'agents', 'agent-results': 'agents', admin: 'settings', actions: 'activity', account: 'settings', system: 'settings', connections: 'settings', 'task-setup': 'settings', 'connect-clickup': 'settings', 'connect-forge': 'settings', webhooks: 'settings', people: 'settings', scim: 'settings', billing: 'settings', preferences: 'settings', notifications: 'settings', labs: 'settings', design: 'settings', editors: 'settings', 'editor-sign-in': 'settings', 'claude-code': 'settings', usage: 'settings' };
+const areas = { 'new-project': 'projects', 'agent-team': 'agents', 'agent-results': 'agents', admin: 'settings', actions: 'activity', account: 'settings', system: 'settings', connections: 'settings', ploegs: 'settings', 'task-setup': 'settings', 'connect-clickup': 'settings', 'connect-forge': 'settings', webhooks: 'settings', people: 'settings', scim: 'settings', billing: 'settings', preferences: 'settings', notifications: 'settings', labs: 'settings', design: 'settings', editors: 'settings', 'editor-sign-in': 'settings', 'claude-code': 'settings', usage: 'settings' };
 const groupOf = { settings: 'Settings' };
 const themes = [['system', 'monitor', 'System'], ['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']];
 const ploegStates = {
   demo: ['neutral', 'Ploeg: demo data', 'Illustrative Ploeg records. No Run executes and no model is called.'],
   connected: ['success', 'Ploeg connected', 'Ploeg answered the last check.'],
+  get without() {
+    const { away } = state.latestNow;
+    return away.length === 1
+      ? ['attention', `${away[0]} is away`, `Unfold cannot read the work of ${away[0]} now, so pages leave it out. The rest goes on.`]
+      : ['attention', `${away.length} Ploegs are away`, `Unfold cannot read the work of ${andList(away)} now, so pages leave it out. The rest goes on.`];
+  },
   partial: ['attention', 'Ploeg partly unavailable', 'Some of Ploeg’s data could not be read in the last check.'],
   unavailable: ['danger', 'Ploeg unreachable', 'Ploeg did not answer the last check. Pages show the last data they read.'],
   credential: ['danger', 'Ploeg refuses Unfold', 'Unfold has no credential that Ploeg accepts. Pages show the last data they read.'],

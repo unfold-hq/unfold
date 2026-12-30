@@ -1,4 +1,5 @@
 import { escape } from './dom.js';
+import { andList } from './format.js';
 import { icon } from './icons.js';
 import { button, callout, card, cluster, controlRow, disclosure, dl, row, rows, stack } from '../components/index.js';
 import { howItStands } from './check-row.js';
@@ -8,8 +9,6 @@ import { administrator, anAdministrator } from './administrators.js';
 const lineOf = (data, id) => data.stages.find(line => line.id === id);
 const toolsOf = data => Array.isArray(data.tools) ? data.tools : [];
 const isConnected = tool => tool.state !== 'absent';
-/** Names in one phrase, with “and” before the last. */
-export const andList = names => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 const unread = data => Boolean(data.reads?.connections && data.reads?.teams);
 const workArrived = data => ['ok', 'problem'].includes(lineOf(data, 'first-pull-request')?.status) || lineOf(data, 'first-task')?.status === 'ok';
 const settingUp = data => !data.demo && !unread(data) && !workArrived(data);
