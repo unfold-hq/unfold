@@ -11,6 +11,26 @@ function Start-Once($App) {
   Assert ($LASTEXITCODE -eq 0) 'the app starts and stays up'
 }
 
+function Show-Diagnosis($Folder) {
+  $app = Join-Path $Folder 'Unfold.exe'
+  $cli = Join-Path $Folder 'resources\app.asar.unpacked\out\cli\index.js'
+  $stock = Join-Path ([IO.Path]::GetTempPath()) 'stock-electron'
+  if (-not (Test-Path $stock)) {
+    curl.exe -fsSL --retry 3 -o "$stock.zip" https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-win32-x64.zip
+    Expand-Archive "$stock.zip" $stock
+  }
+  $env:ELECTRON_RUN_AS_NODE = '1'
+  foreach ($program in $app, "$stock\electron.exe") {
+    foreach ($arguments in @('-p', 'process.versions.electron'), @($cli, '--version')) {
+      $answer = & $program @arguments 2>&1 | Out-String
+      Write-Host "diagnosis: $program $arguments ends with $LASTEXITCODE and answers: $answer"
+    }
+  }
+  Remove-Item Env:ELECTRON_RUN_AS_NODE
+  Start-Sleep 5
+  Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1001 } -MaxEvents 6 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "diagnosis: $($_.Message)" }
+}
+
 function Test-Command($Command, $Version) {
   $answer = & $Command --version 2>&1 | Out-String
   Write-Host "$Command ends with $LASTEXITCODE and answers: $answer"
@@ -43,6 +63,7 @@ if ($With -eq 'installer') {
   $folder = Join-Path $env:LOCALAPPDATA 'Programs\Unfold'
   $app = Join-Path $folder 'Unfold.exe'
   Start-Once $app
+  Show-Diagnosis $folder
   Test-Command (Join-Path $folder 'resources\bin\orca.exe') $version
   Start-Process (Join-Path $folder 'Uninstall Unfold.exe') -ArgumentList '/S' -Wait
   Wait-UntilGone $app
