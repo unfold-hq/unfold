@@ -17,27 +17,31 @@ const folder = join(site, 'public/media/stills');
 const editor = fileURLToPath(
   new URL('../../unfold/docs/images/vscode-session.png', import.meta.url),
 );
-const EDITOR = { width: 1600, height: 1000 };
 const SCREENS = {
   wide: { width: 1000, height: 900 },
   narrow: { width: 390, height: 844 },
+} as const;
+const EDITOR = {
+  wide: { x: 0, y: 40, width: 1110, height: 650 },
+  narrow: { x: 52, y: 40, width: 336, height: 264 },
 } as const;
 const PIXEL_RATIO = 2;
 const AIR = 14;
 const WIDEST_PICTURE = 1200;
 const run = promisify(execFile);
 
-async function toWebp(from: string, to: string): Promise<void> {
-  await run('ffmpeg', [
-    ...['-hide_banner', '-loglevel', 'error', '-y', '-i', from],
-    ...['-vf', `scale='min(iw,${WIDEST_PICTURE})':-2:flags=lanczos`],
-    ...['-c:v', 'libwebp', '-compression_level', '6', '-quality', '50', to],
-  ]);
-}
-
 interface Box extends Size {
   x: number;
   y: number;
+}
+
+async function toWebp(from: string, to: string, part?: Box): Promise<void> {
+  const crop = part ? `crop=${part.width}:${part.height}:${part.x}:${part.y},` : '';
+  await run('ffmpeg', [
+    ...['-hide_banner', '-loglevel', 'error', '-y', '-i', from],
+    ...['-vf', `${crop}scale='min(iw,${WIDEST_PICTURE})':-2:flags=lanczos`],
+    ...['-c:v', 'libwebp', '-compression_level', '6', '-quality', '50', to],
+  ]);
 }
 
 /** Runs in the page: takes away what floats over it, such as the menu at the bottom of a phone. */
@@ -87,7 +91,7 @@ export async function walkStills(to?: string): Promise<Record<string, Still>> {
       const page = await openDemo(browser, viewport);
       for (const [id, { screen, narrow, ...wide }] of Object.entries(STILLS_ROUTE)) {
         await page.goto(`${base}/?still=${id}#${screen}`);
-        const { part, until } = (size === 'narrow' && narrow) || wide;
+        const { part, until, closed } = (size === 'narrow' && narrow) || wide;
         const start = page.locator(part).first();
         const end = until ? page.locator(until).first() : start;
         await Promise.all([start.waitFor(), end.waitFor()]).catch((error: unknown) => {
@@ -98,7 +102,11 @@ export async function walkStills(to?: string): Promise<Record<string, Still>> {
         });
         await page.waitForLoadState('networkidle');
         await page.evaluate(hideFloating);
-        const clip = around(await start.boundingBox(), await end.boundingBox(), until ? 0 : AIR);
+        const clip = around(
+          await start.boundingBox(),
+          await end.boundingBox(),
+          until && !closed ? 0 : AIR,
+        );
         (stills[id] ??= {})[size as keyof typeof SCREENS] = {
           width: clip.width,
           height: clip.height,
@@ -122,8 +130,12 @@ export async function walkStills(to?: string): Promise<Record<string, Still>> {
 export async function takeStills(version: string): Promise<number> {
   await mkdir(folder, { recursive: true });
   const stills = await walkStills(folder);
-  await toWebp(editor, join(folder, 'in-your-editor.webp'));
-  stills['in-your-editor'] = { wide: EDITOR };
+  await toWebp(editor, join(folder, 'in-your-editor.webp'), EDITOR.wide);
+  await toWebp(editor, join(folder, 'in-your-editor-narrow.webp'), EDITOR.narrow);
+  stills['in-your-editor'] = {
+    wide: { width: EDITOR.wide.width, height: EDITOR.wide.height },
+    narrow: { width: EDITOR.narrow.width, height: EDITOR.narrow.height },
+  };
   await writeFile(
     join(site, 'src/data/stills.json'),
     `${JSON.stringify({ unfoldVersion: version, stills }, null, 2)}\n`,
