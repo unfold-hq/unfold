@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { workNote } from '../public/core/refine.js';
+import { workNote } from '../public/screens/refine/steps.js';
 import { NtfyChannel, type Transport } from '../src/notify/channels.ts';
 import { Notifications } from '../src/notify/service.ts';
 import { notificationSettings } from '../src/notify/settings.ts';

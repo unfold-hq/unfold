@@ -62,6 +62,13 @@
 @import url('components/progress-steps.css') layer(components);
 @import url('components/setting-picture.css') layer(components);
 @import url('components/side-panel.css') layer(components);
+@import url('components/drop-zone.css') layer(components);
+@import url('components/latest-lines.css') layer(components);
+@import url('components/parts-bar.css') layer(components);
+@import url('components/pinned-bar.css') layer(components);
+@import url('components/quotation.css') layer(components);
+@import url('components/span-list.css') layer(components);
+@import url('components/text-change.css') layer(components);
 @import url('components/wait-note.css') layer(components);
 @import url('styles/shell.css') layer(shell);
 @import url('styles/now.css') layer(views);
@@ -95,7 +102,7 @@
 @import url('styles/projects.css') layer(views);
 @import url('styles/project-talk.css') layer(views);
 @import url('styles/agents.css') layer(views);
-@import url('styles/refine.css') layer(views);
+@import url('screens/refine/refine.css') layer(views);
 @font-face {
   font-family:Archivo;
   font-style:normal;

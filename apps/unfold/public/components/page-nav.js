@@ -1,10 +1,11 @@
 import { escape } from '../core/dom.js';
 import { icon } from '../core/icons.js';
+import { count } from './count.js';
 import { attr } from './markup.js';
 
-/** @typedef {{ href: string, label: string, current?: boolean|'page'|'true' }} PageLink `current` is 'true' on the page that holds the open one. */
+/** @typedef {{ href: string, label: string, current?: boolean|'page'|'true', count?: number|null }} PageLink `current` is 'true' on the page that holds the open one. `count` shows after the label of a tab. */
 
-const link = ({ href, label, current }) => `<li><a href="${escape(href)}"${attr('aria-current', current === true ? 'page' : current || undefined)}>${escape(label)}</a></li>`;
+const link = ({ href, label, current, count: total }) => `<li><a href="${escape(href)}"${attr('aria-current', current === true ? 'page' : current || undefined)}>${escape(label)}${count(total)}</a></li>`;
 const isCurrent = ({ current }) => Boolean(current);
 
 /**
@@ -36,7 +37,7 @@ export function withSideNav(nav, body) {
 }
 
 /**
- * Two to four pages that show the same thing from another side, on one line above the page.
+ * Two to six pages that show the same thing from another side, or its steps in their order, on one line above the page.
  * @param {object} options
  * @param {string} options.label Accessible name.
  * @param {PageLink[]} options.pages
