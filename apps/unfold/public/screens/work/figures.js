@@ -120,19 +120,21 @@ function ownSessionsCost(detail, linked) {
  * What a Work Item cost, as one amount and one sentence that says what the amount means. An amount of zero with tokens
  * behind it is named for what it is, and no reported cost is never shown as zero.
  * @param {object} live A `liveModel` result.
- * @param {{ demo?: boolean }} [options]
+ * @param {{ demo?: boolean, knownUsd?: number }} [options] `knownUsd`: what Ploeg itself counted, which holds when it is more than the Runs reported.
  * @returns {{ value: string, means: string }}
  */
-export function costWords(live, { demo = false } = {}) {
+export function costWords(live, { demo = false, knownUsd = 0 } = {}) {
   if (demo) return { value: 'Nothing', means: 'This is the demo: no model was called.' };
   const { spend } = live;
+  const spent = spend.usd === null && !(knownUsd > 0) ? null : Math.max(spend.usd ?? 0, knownUsd);
   const read = live.tokens.in === null ? '' : `${tokens(live.tokens.in)} tokens read, ${tokens(live.tokens.out)} written.`;
   const working = Boolean(live.running) || ['queued', 'ingested', 'leased'].includes(live.state);
-  const budget = spend.budgetUsd ? `${working ? 'This attempt may cost at most' : 'The limit was'} ${usd(spend.budgetUsd)}.` : '';
-  if (spend.usd === null) return { value: 'Not known', means: [live.runs.length ? 'No agent reported what it cost.' : 'No agent has worked yet.', budget].filter(Boolean).join(' ') };
-  if (spend.usd === 0) return { value: usd(0), means: ['The model charged nothing, which is normal for a model on your own hardware.', read].filter(Boolean).join(' ') };
-  const missing = spend.unreportedRuns ? `${spend.unreportedRuns} ${spend.unreportedRuns === 1 ? 'agent has' : 'agents have'} not reported yet.` : '';
-  return { value: usd(spend.usd), means: [spend.over ? `Over the budget of ${usd(spend.budgetUsd)}.` : budget, missing, read].filter(Boolean).join(' ') };
+  const budget = spend.budgetUsd ? `${working ? 'This attempt may cost at most' : live.attempts?.length > 1 ? 'The limit for one attempt was' : 'The limit was'} ${usd(spend.budgetUsd)}.` : '';
+  if (spent === null) return { value: 'Not known', means: [live.runs.length ? 'No agent reported what it cost.' : 'No agent has worked yet.', budget].filter(Boolean).join(' ') };
+  if (spent === 0) return { value: usd(0), means: ['The model charged nothing, which is normal for a model on your own hardware.', read].filter(Boolean).join(' ') };
+  const silent = live.runs.filter(run => run.startedAt !== null && run.costUsd === null).length;
+  const missing = spend.usd !== null && silent ? `${silent} ${silent === 1 ? 'agent has' : 'agents have'} not reported yet.` : '';
+  return { value: usd(spent), means: [spend.over ? `Over the budget of ${usd(spend.budgetUsd)}.` : budget, missing, read].filter(Boolean).join(' ') };
 }
 
 function agentTime(live) {
@@ -143,13 +145,20 @@ function agentTime(live) {
   return { value: span(live.time.agent), means: [agents, lost].filter(Boolean).join(' ') };
 }
 
+/** What Ploeg counted for all attempts together: what it settled, or its running total while an agent works. */
+function countedByPloeg(detail, card) {
+  const settled = (detail.shifts ?? []).reduce((sum, shift) => sum + (amount(shift.spentUsd) ? shift.spentUsd : 0), 0);
+  const soFar = card && String(card.workItemId) === detail.item.id && amount(card.live?.costUsd) ? card.live.costUsd : 0;
+  return Math.max(settled, soFar);
+}
+
 /** What the work took, in at most four figures: agent time, cost, the size of the change and the sessions of people. '' before anything happened. */
 export function tookPart(live, detail, model) {
   const change = changeSize(detail, model);
   const own = ownSessionsCost(detail, model.linkedSessions);
   const ran = live.runs.length > 0;
   const items = [
-    ran ? { label: 'Agent time', ...agentTime(live) } : null, ran ? { label: 'Cost', ...costWords(live, { demo: detail.demo }) } : null,
+    ran ? { label: 'Agent time', ...agentTime(live) } : null, ran ? { label: 'Cost', ...costWords(live, { demo: detail.demo, knownUsd: countedByPloeg(detail, model.card) }) } : null,
     change ? { label: 'Size of the change', ...change } : null, own ? { label: 'Claude Code of people', ...own } : null,
   ].filter(Boolean);
   return items.length ? figures(items, { label: 'What it took' }) : '';
