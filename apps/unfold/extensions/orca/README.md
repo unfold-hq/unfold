@@ -1,0 +1,46 @@
+# Unfold for Orca
+
+What waits for you in [Unfold](https://unfoldhq.dev), beside your own agents in [Orca](https://orca.dev).
+
+- **See it.** The status bar counts what waits for you. The Unfold panel lists what needs you, what is ready for your review, what is proposed and what runs. Orca notifies you when something starts waiting.
+- **Start it.** Give agents a task from the workspace you are in. Its repository is filled in.
+- **Steer it.** Answer a question, approve, reject, leave a note, take control, hand back, try again or stop. You read the whole change first, and nothing happens before your yes.
+- **Work on it.** Open the branch an agent made in a worktree of its own, from here or with **Open in…** in Unfold, with your own agent if you like. Agents you start there report to that Work Item when they have Unfold's plugin.
+
+You need Orca 1.4.274 or newer and an account at an Unfold. To look around without one, run the demo with `npm run demo` in [`apps/unfold`](https://github.com/unfold-hq/unfold/tree/development/apps/unfold) and connect to `http://localhost:4080`.
+
+## Start
+
+1. Install the plugin and open the Unfold panel in the right sidebar.
+2. Enter the address of your Unfold and choose **Connect**.
+3. Approve **Orca on your computer** in the browser, only when the page shows the same code as the panel.
+
+[Use Unfold in Orca](https://github.com/unfold-hq/unfold/blob/development/docs/how-to/use-unfold-in-orca.md) has the rest: how to install it, what each part does and what to do when something does not work.
+
+## What it can reach
+
+The plugin runs on your computer with your rights, outside Orca's sandbox, as every Orca plugin with a worker does. It uses that for three things:
+
+- It talks to your Unfold, and to nothing else. While you are signed in it keeps one request open there, to hear when you press **Open in Orca**.
+- It runs `git` and Orca's own command line to fetch an agent's branch and open it. It never changes a commit or an edit of yours.
+- It reads `~/.claude/settings.json` once at the start, only to offer the Unfold address your Claude Code already uses.
+
+Your sign-in is kept in Orca's encrypted store. A computer without a key store keeps it in `~/.config/unfold/orca.json`, which only you can read. **Sign out** in the panel ends it at Unfold too, and so does **Settings › Signed-in editors** in Unfold.
+
+## Develop
+
+`src/worker.ts` is the worker and `src/panel.tsx` the panel; `src/contract.ts` is all they say to each other. `shared/` holds copies of Unfold's own modules: change those in Unfold and run `npm run orca:sync` in `apps/unfold`.
+
+```sh
+npx tsc --noEmit && node --test test/orca-*.test.ts   # in apps/unfold: the worker, against the real server
+orca plugin dev watch extensions/orca --check         # the plugin in your own Orca, reloaded on every save
+orca plugin test extensions/orca                      # the panel
+```
+
+The last two need Orca on your computer, so CI does not run them. On Linux the command is `orca-ide`.
+
+To release a version:
+
+1. Raise `version` in `orca-plugin.json` and commit.
+2. Run `orca plugin release-entry extensions/orca` and put what it prints first under `releases` in [`orca-catalog.json`](../../../../orca-catalog.json).
+3. Check it with `orca plugin validate ../../orca-catalog.json` and commit it in the same pull request. The entry names the first commit, so do not rebase that branch afterwards.

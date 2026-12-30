@@ -264,6 +264,22 @@
     },
     {
       "group": "Agent and editor surfaces",
+      "integration": "Orca plugin",
+      "claims": ["extension:orca"],
+      "promise": "Shows what waits for a person beside their own agents in Orca, and starts, steers and opens that work",
+      "doc": "../../docs/how-to/use-unfold-in-orca.md",
+      "tests": [
+        { "file": "test/orca-plugin.test.ts", "names": ["every change waits for a yes to its whole text, and Unfold records that text and Orca", "the plugin ships the rules and texts of Unfold, copied and not changed", "Open in Orca in Unfold opens the work here, shows it in the panel and hears why it did not"] },
+        { "file": "test/orca-connection.test.ts", "names": [] },
+        { "file": "test/orca-workspaces.test.ts", "names": [] }
+      ],
+      "runs": [],
+      "live": [],
+      "desktop": [],
+      "gap": "Tried by hand in Orca 1.4.327 on Linux; the panel's own tests need an installed Orca, so CI does not run them."
+    },
+    {
+      "group": "Agent and editor surfaces",
       "integration": "VS Code extension",
       "claims": ["extension:vscode"],
       "promise": "Signs in from VS Code, shows Now, Sessions and tasks, and contributes read-only language model tools",

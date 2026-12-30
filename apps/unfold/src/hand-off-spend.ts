@@ -1,4 +1,4 @@
-import { capAmount, capLeft, capResets } from '../public/core/spend-cap.js';
+import { capAmount, capLeft, capResets } from '../public/core/spend-amounts.js';
 
 /** A Team's spend cap per calendar period in UTC and what is left of it, as Ploeg's Teams read reports it (Ploeg ADR-0162). Amounts are US dollars; settled and held spend are left out when Ploeg does not report them. */
 export type TeamSpendCap = { usd: number; period: 'day' | 'week' | 'month'; periodEnd: string; remainingUsd: number; settledUsd?: number; heldUsd?: number };
