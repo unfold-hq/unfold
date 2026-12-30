@@ -1,12 +1,12 @@
 import { actionList, actionPlan, button, disclosure, note, openRow, row, rows, section, segmented, stack } from '../../components/index.js';
-import { actionCounts, actionLines, latestAction } from '../../core/action-lines.js';
+import { actionCounts, actionLines, everyLine, latestAction } from '../../core/action-lines.js';
 import { opening } from '../../core/agent-text.js';
 import { escape } from '../../core/dom.js';
 import { dayKey, dayLabel, plural, time } from '../../core/format.js';
 import { handOverNote } from '../../core/hand-over.js';
 import { failureNote, runFailure, runFailureText } from '../../core/states.js';
 import { span } from '../../live/parts.js';
-import { foldTranscript } from '../../run-transcript.js';
+import { foldTranscript } from '../../core/run-transcript.js';
 
 const textLength = 180;
 const toMs = value => { const at = typeof value === 'number' ? value : Date.parse(value ?? ''); return Number.isFinite(at) ? at : null; };
@@ -30,25 +30,31 @@ function actionsOf(run, entry, now) {
   return { lines: actionLines(folded.items, working ? now : toMs(run.finishedAt), { working }), plan: folded.plan };
 }
 
-function notRead(run, error) {
-  return `${note({ text: `The log could not be read. ${error.message}` })}${button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'work-run-transcript-retry', data: { id: run.id } })}`;
+function notRead(run, { data: known, error }) {
+  return `${note({ text: `${known ? 'Newer lines could not be read.' : 'The log could not be read.'} ${error.message}` })}${button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'work-run-transcript-retry', data: { id: run.id } })}`;
 }
 
 function whyEmpty(run, entry, lines) {
   if (run.state === 'pending') return note({ text: 'This agent has not started yet.' });
-  if (!entry?.data) return entry?.error ? notRead(run, entry.error) : `<div aria-busy="true">${note({ text: 'Loading the log…' })}</div>`;
+  if (!entry?.data) return entry?.error ? notRead(run, entry) : `<div aria-busy="true">${note({ text: 'Loading the log…' })}</div>`;
   if (!entry.data.available) return note({ text: entry.data.message || 'This Ploeg records no log of what an agent does.' });
   if (!lines.length) return note({ text: run.state === 'running' ? 'Lines appear here as the agent works.' : 'Ploeg recorded nothing for this agent.' });
+  if (entry.error) return notRead(run, entry);
   return entry.trimmed ? note({ text: 'Only the newest lines are shown. Copy or download starts with these too.' }) : '';
 }
+
+const kept = Object.freeze({ trouble: line => line.trouble, change: line => line.change || line.type === 'end' });
+const noneLeft = Object.freeze({ trouble: 'No errors.', change: 'It changed nothing.' });
 
 function runDetails(run, entry, { lines, plan }, context) {
   const id = `work-log-${run.id}`;
   const all = [...lines, ...endOf(run, context)];
+  const shown = context.filter === 'all' ? all : everyLine(all).filter(kept[context.filter]);
   return stack([
     whyEmpty(run, entry, lines),
-    actionPlan(plan, { id: `${id}-plan` }),
-    all.length ? actionList(all, { id, label: `What ${run.role || 'the agent'} did`, now: context.now, whole: context.filter !== 'all' }) : '',
+    context.filter === 'all' ? actionPlan(plan, { id: `${id}-plan` }) : '',
+    shown.length ? actionList(shown, { id, label: `What ${run.role || 'the agent'} did`, now: context.now, whole: context.filter !== 'all' }) : '',
+    all.length && !shown.length ? note({ text: noneLeft[context.filter] }) : '',
     context.runFacts ? disclosure({ summary: 'Report, cost and machine log of this agent', plain: true, id: `work-run-facts-${run.id}`, body: context.runFacts(String(run.id)) }) : '',
   ]);
 }
@@ -158,5 +164,5 @@ export function logPart(view, { runs, transcripts = null, runTone, runFacts = nu
   const groups = groupsOf(shown, { attempts: live.attempts.length, now: live.now }).map(({ title, entries }) => section({
     title, level: 3, body: rows(entries.map(entry => entry.kind === 'run' ? agentRow(entry, context) : eventRow(entry)), { ordered: true, label: `Log, ${title}`, framed: true }),
   }));
-  return section({ id: 'work-log', title: 'Log', actions: runs.some(run => run.startedAt) ? tools(filter) : '', body: `<div class="work-log-entries" data-filter="${escape(filter)}">${stack(groups)}</div>` });
+  return section({ id: 'work-log', title: 'Log', actions: runs.some(run => run.startedAt) ? tools(filter) : '', body: stack(groups) });
 }

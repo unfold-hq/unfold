@@ -1,10 +1,11 @@
-import { badge, note, section, stack, stateBadge } from '../../components/index.js';
+import { badge, note, section, stack, stateBadge, table } from '../../components/index.js';
 import { changeRequest } from '../../core/change-request.js';
 import { escape, safeUrl } from '../../core/dom.js';
 import { duration, money, plural } from '../../core/format.js';
 import { ciStates, closeReasonLabel, playStates, workItemState } from '../../core/states.js';
 import { outLink } from './parts.js';
 
+const under = (value, small) => small ? `${value}<br><small>${escape(small)}</small>` : value;
 const unknown = '<span class="subtle">Not reported</span>';
 const wordOf = (states, key) => key && Object.hasOwn(states, key) ? states[key] : null;
 const moving = version => version.state === 'leased';
@@ -18,7 +19,7 @@ function pullRequest(version) {
   const address = safeUrl(found?.url);
   if (!address) return nothing(version);
   const stands = wordOf(playStates, found.state)?.label;
-  return `${outLink(address, escape(changeRequest(address, found.number).short))}${stands ? `<small>${escape(stands)}</small>` : ''}`;
+  return under(outLink(address, escape(changeRequest(address, found.number).short)), stands);
 }
 
 function checks(version) {
@@ -32,19 +33,21 @@ function size(version) {
   const { pullRequest: found } = version;
   if (!found) return nothing(version);
   if (found.files === null) return unknown;
-  const lines = found.additions === null || found.deletions === null ? '' : `<small>+${escape(found.additions)} −${escape(found.deletions)} lines</small>`;
-  return `${escape(plural(found.files, 'file'))}${lines}`;
+  return under(escape(plural(found.files, 'file')), found.additions === null || found.deletions === null ? '' : `+${found.additions} −${found.deletions} lines`);
 }
 
 function cost(version, demo) {
-  if (demo) return 'Nothing<small>The demo calls no model.</small>';
+  if (demo) return under('Nothing', 'The demo calls no model.');
   return version.costUsd === null ? unknown : `${escape(money(version.costUsd))}${soFar(!version.settled)}`;
 }
 
-const outcome = version => `${stateBadge(workItemState(version.state))}${version.closeReason && !moving(version) ? `<small>${escape(closeReasonLabel(version.closeReason))}</small>` : ''}`;
-const othersIn = version => version.kept.length ? version.kept.map(({ role, name }) => `<span class="versions-role">${escape(name)} as ${escape(role)}</span>`).join('') : '<span class="subtle">None</span>';
+const outcome = version => under(stateBadge(workItemState(version.state)), version.closeReason && !moving(version) ? closeReasonLabel(version.closeReason) : '');
+const othersIn = version => version.kept.length ? version.kept.map(({ role, name }) => `${escape(name)} as ${escape(role)}`).join('<br>') : '<span class="subtle">None</span>';
+
+const which = (version, { here }) => under(version.workItemId === here ? 'This page' : `<a href="#work/${encodeURIComponent(version.workItemId)}">Open #${escape(version.workItemId)}</a>`, version.onTrial ? 'On trial' : '');
 
 const compared = [
+  ['Version', which],
   ['Outcome', outcome],
   ['Pull request', pullRequest],
   ['Checks', checks],
@@ -75,14 +78,12 @@ const missing = unread => unread ? `${plural(unread, 'more version')} ${unread =
 export function versionsPart(found, id) {
   const versions = found?.versions ?? [];
   if (versions.length + (found?.unread ?? 0) < 2) return '';
-  const head = versions.map(version => {
-    const here = version.workItemId === String(id);
-    const name = escape(version.agent || 'Not started');
-    const tried = version.onTrial ? '<small>On trial</small>' : '';
-    return `<th scope="col"${here ? ' aria-current="page"' : ''}>${here ? `${name}${tried}<small>This page</small>` : `<a href="#work/${encodeURIComponent(version.workItemId)}">${name}</a>${tried}<small>#${escape(version.workItemId)}</small>`}</th>`;
-  }).join('');
-  const rows = compared.filter(([, , asked]) => !asked || asked(versions)).map(([label, cell]) => `<tr><th scope="row">${escape(label)}</th>${versions.map(version => `<td${version.workItemId === String(id) ? ' data-here' : ''}>${cell(version, found)}</td>`).join('')}</tr>`).join('');
   const title = `${plural(versions.length + found.unread, 'version')} of this task`;
-  const table = `<div class="table-wrap versions-table" role="region" tabindex="0" aria-label="${escape(title)}"><table class="table"><caption class="sr-only">${escape(title)}, one column for each agent</caption><thead><tr><td></td>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
-  return section({ id: 'work-versions', title, description: advice(versions), body: stack([table, note({ text: missing(found.unread) })]) });
+  const lines = compared.filter(([, , wanted]) => !wanted || wanted(versions));
+  const compare = table({
+    caption: `${title}, one column for each agent`, rowHeader: true,
+    columns: [{ key: 'what', label: '' }, ...versions.map(version => ({ key: version.workItemId, label: version.agent || 'Not started' }))],
+    rows: lines.map(([what, cell]) => ({ what: escape(what), ...Object.fromEntries(versions.map(version => [version.workItemId, cell(version, { demo: found.demo, here: String(id) })])) })),
+  });
+  return section({ id: 'work-versions', title, description: advice(versions), body: stack([compare, note({ text: missing(found.unread) })]) });
 }

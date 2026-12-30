@@ -2,7 +2,7 @@ import { actionWords, changedLines, shortPath, spokenLine } from './action-words
 import { activityOf } from './activity.js';
 import { plural } from './format.js';
 import { testResult } from './test-result.js';
-import { toolHeading } from '../run-transcript.js';
+import { toolHeading } from './run-transcript.js';
 
 const quietAtLeast = 3;
 const sameAtLeast = 2;

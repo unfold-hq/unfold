@@ -1,4 +1,4 @@
-import { button, callout, cluster, copyButton, disclosure, guidedSteps, note, openRow, row, rows, section, stack, timeAgo } from '../../components/index.js';
+import { button, callout, cluster, copyButton, disclosure, guidedSteps, note, printedText, openRow, row, rows, section, stack, timeAgo } from '../../components/index.js';
 import { answeredNotResumed, earlierAnswers, resumeOffer, waitingQuestion, waitingQuestions } from '../../core/blackboard.js';
 import { changeRequest } from '../../core/change-request.js';
 import { correcting } from '../../core/correction.js';
@@ -51,7 +51,7 @@ function evidenceRow(run, reason, detail) {
     meta: [result.title || result.label, failure && result.label !== failure.label ? failure.label : ''].filter(Boolean).map(escape), time: when ? timeAgo(when) : '',
   };
   if (!printed) return row({ ...line, controls: runJump(run) });
-  return openRow({ ...line, id: `work-evidence-${run.id}`, open: clone, body: stack([note({ text: split.outputLabel || (clone ? 'What git printed' : 'What the agent printed') }), `<pre class="work-printed" data-private>${escape(printed)}</pre>`, cluster([runJump(run)])]) });
+  return openRow({ ...line, id: `work-evidence-${run.id}`, open: clone, body: stack([note({ text: split.outputLabel || (clone ? 'What git printed' : 'What the agent printed') }), printedText(printed, { label: 'What it printed' }), cluster([runJump(run)])]) });
 }
 
 function lastReaderRun(detail) {

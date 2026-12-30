@@ -1,0 +1,146 @@
+.lane-chart {
+  --lane-label: 9rem;
+  --lane-height: 2.5rem;
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+
+.lane-axis {
+  display: block;
+  width: calc(100% - var(--lane-label));
+  height: 1.25rem;
+  margin-inline-start: var(--lane-label);
+  overflow: visible;
+  fill: var(--text-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.lane-body {
+  position: relative;
+}
+
+.lane-grid {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: var(--lane-label) 0;
+  width: calc(100% - var(--lane-label));
+  overflow: visible;
+  pointer-events: none;
+}
+
+.lane-grid line {
+  stroke: var(--border-subtle);
+}
+
+.lane-grid .lane-now {
+  stroke: var(--accent-graphic);
+  stroke-dasharray: 3 3;
+}
+
+.lane-now-label {
+  fill: var(--accent-fg);
+  font-weight: var(--weight-medium);
+}
+
+.lanes {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lane {
+  display: grid;
+  grid-template-columns: var(--lane-label) minmax(0, 1fr);
+  align-items: center;
+  min-height: var(--lane-height);
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.lane-label {
+  display: grid;
+  min-width: 0;
+  padding-inline-end: var(--space-2);
+}
+
+.lane-name {
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.lane-sub {
+  color: var(--text-subtle);
+  overflow-wrap: anywhere;
+}
+
+.lane-track {
+  display: block;
+  width: 100%;
+  height: var(--lane-height);
+  overflow: visible;
+}
+
+.lane-bar {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: calc(100% - var(--space-2));
+  margin: var(--space-1) 0 0;
+  padding: 0 var(--space-1);
+  overflow: hidden;
+  border: 1px solid var(--tone-border);
+  border-radius: var(--radius-sm);
+  background: var(--tone-bg);
+  color: var(--tone-fg);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.lane-bar[data-waiting] {
+  border-style: dashed;
+  background: repeating-linear-gradient(135deg, var(--tone-bg) 0 4px, transparent 4px 8px);
+}
+
+.lane-bar[data-running] {
+  border-inline-end: 2px solid var(--tone-solid);
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+button.lane-bar {
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+button.lane-bar:hover {
+  background: var(--tone-bg-hover);
+}
+
+.lane-bar-label {
+  padding-inline-start: var(--space-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lane-mark rect {
+  fill: var(--tone-solid);
+  stroke: var(--bg-surface);
+  stroke-width: 2;
+}
+
+@media (max-width: 40rem) {
+  .lane-chart {
+    --lane-label: 6.5rem;
+  }
+
+  .lane-axis text:nth-child(even) {
+    display: none;
+  }
+}

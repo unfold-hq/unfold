@@ -1,9 +1,6 @@
-import { escape } from './core/dom.js';
-
 const stderrMark = /(?:^| \| )stderr: /;
 const partSeparator = ' | ';
 const labelledPart = /^(last agent message|last agent output|stdout|stderr|error): /i;
-const errorLine = /(?:error|exception)\b|\b(?:traceback|failed|fatal|panic)\b/i;
 
 function expandEscapes(text) {
   return text.replace(/\\r\\n|\\n/g, '\n').replace(/\\t/g, '  ').replace(/\\"/g, '"');
@@ -39,20 +36,4 @@ export function consoleSections(text) {
   });
   if (stderr.trim()) sections.push({ label: 'stderr', text: stderr.replace(/\s+$/, '') });
   return sections;
-}
-
-function linesMarkup(text) {
-  return text.split('\n').map(line => `<span class="console-line"${errorLine.test(line) ? ' data-tone="danger"' : ''}>${escape(line) || ' '}</span>`).join('');
-}
-
-/**
- * A terminal-style block for text a program printed: dark in both themes, monospace, each section under a muted
- * label, lines that name an error in the danger colour. `label` names the block for assistive technology.
- * @param {{ label: string, text: string }[]} sections
- * @param {{ label: string }} options
- * @returns {string}
- */
-export function consoleMarkup(sections, { label }) {
-  const body = sections.map(section => `<div class="console-section">${section.label ? `<p class="console-label">${escape(section.label)}</p>` : ''}<pre data-private class="console-text">${linesMarkup(section.text)}</pre></div>`).join('');
-  return `<div class="console" data-private tabindex="0" role="region" aria-label="${escape(label)}">${body}</div>`;
 }

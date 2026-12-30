@@ -11,12 +11,13 @@ const prose = text => text ? `<div class="prose" data-private>${markdown(text, {
 const provenIs = Object.freeze({ proven: true, open: false });
 const conditionWords = Object.freeze({ proven: 'proven', claimed: 'said, not proven', running: 'being checked', open: 'not proven' });
 
-function conditions({ conditions: all, proofsReported }, unnamed) {
+function conditions({ text: task, conditions: all, proofsReported }, unnamed) {
   const list = all.filter(({ text }) => !unnamed || unnamed.includes(text));
   if (!list.length) return '';
   const words = ({ text, state, proofs, note: said }) => [text, proofsReported ? [conditionWords[state], ...proofs, said].filter(Boolean).join(' · ') : ''].filter(Boolean).join(': ');
-  const drawn = proofsReported ? factChecks(list.map(condition => ({ ok: provenIs[condition.state] ?? null, text: words(condition) }))) : `<ul class="work-conditions" data-private>${list.map(({ text }) => `<li>${escape(text)}</li>`).join('')}</ul>`;
+  const drawn = proofsReported ? factChecks(list.map(condition => ({ ok: provenIs[condition.state] ?? null, text: words(condition) }))) : `<div class="prose" data-private><ul>${list.map(({ text }) => `<li>${escape(text)}</li>`).join('')}</ul></div>`;
   const hint = list.length < all.length ? 'The pull request does not name these in the same words. Check them while you look.' : 'No agent proved these one by one. Check them while you look.';
+  if (!proofsReported && list.every(({ text }) => task.includes(text))) return note({ text: hint });
   return section({ title: 'Done when', level: 4, body: stack([drawn, proofsReported ? '' : note({ text: hint })], { gap: 'sm' }) });
 }
 
@@ -40,10 +41,10 @@ const askedPictures = ({ id, task }) => pictures((task.files ?? []).filter(file 
 function asked(view, { viewer, unnamed }) {
   const { text, conditions: list } = view.brief;
   const words = text ? prose(text) : note({ text: list.length ? 'The task says only when it is done.' : 'The task has no description. The agents had only its title.' });
-  return section({ title: 'Asked', level: 3, body: stack([
+  return stack([
     text.length > longTask ? disclosure({ summary: 'Read the whole task', plain: true, id: `work-task-${view.id}`, body: words }) : words,
     askedPictures(view), conditions(view.brief, unnamed), addedLater(view.task.notes ?? [], { viewer, now: view.live.now }),
-  ]) });
+  ]);
 }
 
 function caveatOf(account, { answered, undelivered }) {
@@ -93,7 +94,7 @@ export function judgePart(view, detail, { proof = [], shown = '', unnamed = null
   const done = delivered(detail);
   return section({ id: 'work-proof', title: !proof.length ? 'The task' : view.live.landed ? 'What went in' : 'Is it good?', body: stack([
     proof.length ? checks(proof.map(proofCheck), { label: 'What speaks for and against it' }) : '',
-    done ? columns([task, done], { min: 'lg' }) : task,
+    done ? columns([section({ title: 'Asked', level: 3, body: task }), done], { min: 'lg' }) : task,
     shown, look, findings,
   ], { gap: 'lg' }) });
 }

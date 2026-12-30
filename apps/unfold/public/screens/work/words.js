@@ -1,20 +1,15 @@
-import { badge, button, cluster, disclosure, note, row, rows, section, stack } from '../../components/index.js';
+import { badge, button, changedWords, cluster, disclosure, note, row, rows, section, stack } from '../../components/index.js';
 import { escape, safeUrl } from '../../core/dom.js';
 import { plural } from '../../core/format.js';
-import { icon } from '../../core/icons.js';
 import { linkData, nameOf } from '../../core/own-account.js';
 import { differs, kindOf, shownWords, subject, unlikeTheTask, valueOf, wordDifference } from '../../core/wording.js';
 import { outLink } from './parts.js';
 
-const gone = text => text ? `<del><span class="sr-only">Old: </span>${escape(text)}</del>` : '';
-const added = text => text ? `<ins><span class="sr-only">New: </span>${escape(text)}</ins>` : '';
-
 function difference(change) {
   const [before, after] = [change.before, change.after].map(value => value === null ? '' : valueOf(change, value));
   const between = change.kind === 'text' && before && after ? wordDifference(before, after) : null;
-  if (between) return [escape(between.start), gone(between.gone), added(between.added), escape(between.end)].filter(Boolean).join(' ');
-  const about = change.kind === 'text' ? '' : subject(change);
-  return [about ? `<span class="work-word-about">${escape(about)}</span>` : '', gone(before), before && after ? `<span class="work-word-to" aria-hidden="true">${icon('arrow')}</span>` : '', added(after)].filter(Boolean).join(' ');
+  if (between) return changedWords({ start: between.start, before: between.gone, after: between.added, end: between.end });
+  return changedWords({ about: change.kind === 'text' ? '' : subject(change), before, after });
 }
 
 function place({ path, url, places }) {
@@ -32,7 +27,7 @@ function unlike({ kind, task }) {
 function wordRow(change) {
   const other = differs(change);
   return row({
-    titleHtml: `<span class="work-word" data-kind="${kindOf(change)}" data-private>${difference(change)}</span>`, icon: other ? 'alert' : undefined, tone: other ? 'attention' : undefined,
+    titleHtml: difference(change), icon: other ? 'alert' : undefined, tone: other ? 'attention' : undefined,
     text: other ? unlike(change) : '', badge: change.task?.state === 'same' ? badge({ tone: 'success', glyph: 'check', label: 'In the task', size: 'sm' }) : '',
     meta: [kindOf(change) === 'gone' ? 'Taken away' : '', place(change)],
   });

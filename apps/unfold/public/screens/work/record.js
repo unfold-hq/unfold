@@ -1,17 +1,18 @@
-import { disclosure, dl, note, row, rows, section, stack, timeAgo, timeAt } from '../../components/index.js';
+import { disclosure, dl, note, printedText, row, rows, section, stack, timeAgo, timeAt } from '../../components/index.js';
 import { changeRequest } from '../../core/change-request.js';
 import { deliveryStages, stageTime } from '../../core/delivery-track.js';
 import { escape, safeUrl } from '../../core/dom.js';
 import { actorName, auditEvent } from '../../core/states.js';
 import { trackerName } from '../../core/trackers.js';
 import { prioritySource, priorityWord } from '../../core/urgency.js';
-import { streamChart, streamLanes } from '../../core/value-stream.js';
+import { streamLanes } from '../../core/value-stream.js';
 import { actionsPart } from './actions.js';
 import { claudeCodePart } from './claude-code.js';
 import { allFigures } from './figures.js';
 import { linkedSessionsPart } from './linked.js';
 import { outLink } from './parts.js';
 import { latestShift, newestFirst, prLink, pullRequestPath, repoName, runResult, shiftLine, shiftMeter } from './records.js';
+import { streamChart } from './stream.js';
 import { tracePart } from './trace.js';
 
 const visibleEvents = 8;
@@ -63,7 +64,7 @@ function activityPart(detail, model) {
     rows(drawn.slice(0, visibleEvents), { label: 'Activity', framed: true, empty: 'Ploeg returned no audit events for this Work Item.' }),
     earlier.length ? disclosure({ summary: `Show ${earlier.length} earlier events`, plain: true, id: `work-events-more-${id}`, body: rows(earlier, { label: 'Earlier activity', framed: true }) }) : '',
     detail.truncated?.events ? note({ text: 'Ploeg capped the audit history. Earlier events may be missing.' }) : '',
-    events.length ? disclosure({ summary: 'Show the raw events (JSON)', plain: true, id: `work-events-raw-${id}`, body: `<pre data-private class="work-printed" tabindex="0">${escape(JSON.stringify(events, null, 2))}</pre>` }) : '',
+    events.length ? disclosure({ summary: 'Show the raw events (JSON)', plain: true, id: `work-events-raw-${id}`, body: printedText(JSON.stringify(events, null, 2), { label: 'The raw events' }) }) : '',
   ]) });
 }
 

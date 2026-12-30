@@ -15,7 +15,7 @@ import { displayState } from '../../core/states.js';
 import { takeOverOf } from '../../core/take-over.js';
 import { liveModel } from '../../live/model.js';
 import { workView } from '../../live/work-view.js';
-import { foldTranscript } from '../../run-transcript.js';
+import { foldTranscript } from '../../core/run-transcript.js';
 import { alarmsPart } from './alarms.js';
 import { alsoOffCourse, correctButton, correctionNotice, takeControlButton } from './course.js';
 import { decisionPart, nextStep, withoutPrimary } from './decision.js';
@@ -112,7 +112,7 @@ function goodPart(detail, model, { view, live, landed, reviewing, sendsBack, jud
 }
 
 function whatHappened(detail, model, { view }) {
-  const facts = { demo: detail.demo, now: model.now, live: !stopped.has(detail.item.state), detail, attempts: runAttempts(detail.runs || []), grafanaUrl: model.grafanaUrl, logs: model.runLogs, transcripts: model.runTranscripts, health: model.runHealth, tripwire: model.tripwire, transcript: false };
+  const facts = { demo: detail.demo, now: model.now, live: !stopped.has(detail.item.state), detail, attempts: runAttempts(detail.runs || []), grafanaUrl: model.grafanaUrl, logs: model.runLogs, health: model.runHealth, tripwire: model.tripwire };
   const runs = new Map((detail.runs || []).map(run => [String(run.id), run]));
   return logPart(view, { runs: detail.runs || [], transcripts: model.runTranscripts, runTone: run => runResult(run, detail), runFacts: id => runs.has(id) ? runFactsPart(runs.get(id), facts) : '', filter: model.logFilter ?? 'all' });
 }

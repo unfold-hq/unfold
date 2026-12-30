@@ -47,10 +47,10 @@ function agentsFact({ item }) {
   if (!item.roles?.length) return [];
   const line = ({ role, harness, model, agent }) => {
     const made = [harness ? agentName(harness) : '', model ? modelLabel(model) : ''].filter(Boolean).join(' with ');
-    return `<li>${escape(stepName(role))}: ${agent ? `<a href="#agents/${escape(agent.id)}">${escape(agent.name)}</a>${made ? ` (${escape(made)})` : ''}` : escape(made)}</li>`;
+    return `${escape(stepName(role))}: ${agent ? `<a href="#agents/${escape(agent.id)}">${escape(agent.name)}</a>${made ? ` (${escape(made)})` : ''}` : escape(made)}`;
   };
   const named = [...new Set(item.roles.flatMap(({ agent }) => agent ? [agent.name] : []))];
-  return [{ label: 'Chosen for the steps', value: named.join(', ') || 'Another harness or model', meansHtml: `<ul class="work-step-agents">${item.roles.map(line).join('')}</ul>` }];
+  return [{ label: 'Chosen for the steps', value: named.join(', ') || 'Another harness or model', meansHtml: item.roles.map(line).join('<br>') }];
 }
 
 function pullRequestFact(detail, view) {

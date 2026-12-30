@@ -44,7 +44,7 @@ function ownAnswer(question, detailId, resumes) {
 
 const asked = (parts, { choose, chosen }) => parts.map(({ entry, ask }, index) => stack([
   parts.length > 1 ? note({ text: `Question ${index + 1} of ${parts.length}` }) : '',
-  `<p class="work-question-ask"${ask.length > 320 ? ' data-long' : ''} data-private>${escape(ask)}</p>`,
+  `<div class="prose" data-private><p>${escape(ask)}</p></div>`,
   entry.options && !chosen ? optionRows(entry.options, choose) : '',
 ])).join('');
 

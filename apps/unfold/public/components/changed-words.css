@@ -1,0 +1,30 @@
+.changed-words {
+  overflow-wrap: anywhere;
+}
+
+.changed-words del {
+  color: var(--text-muted);
+}
+
+.changed-words ins {
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+.changed-words:not([data-one-sided]) ins {
+  border-radius: var(--radius-sm);
+  background: var(--success-bg);
+  color: var(--success-fg);
+}
+
+.changed-words-about {
+  color: var(--text-muted);
+  font-weight: var(--weight-regular);
+}
+
+.changed-words-to .icon {
+  width: 0.875em;
+  height: 0.875em;
+  margin-inline: var(--space-1);
+  vertical-align: -0.1em;
+}

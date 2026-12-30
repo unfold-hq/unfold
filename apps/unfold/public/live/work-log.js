@@ -2,7 +2,7 @@ import { actionLines, everyLine } from '../core/action-lines.js';
 import { spokenLine } from '../core/action-words.js';
 import { handOverNote } from '../core/hand-over.js';
 import { runFailure } from '../core/states.js';
-import { foldTranscript } from '../run-transcript.js';
+import { foldTranscript } from '../core/run-transcript.js';
 
 const toMs = value => { const at = typeof value === 'number' ? value : Date.parse(value ?? ''); return Number.isFinite(at) ? at : null; };
 

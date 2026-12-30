@@ -1,11 +1,8 @@
-import { agentBuild } from '../../components/agent-build.js';
-import { button } from '../../components/button.js';
-import { timedSteps } from '../../components/timed-steps.js';
+import { agentBuild, button, disclosure, note, stack, timedSteps } from '../../components/index.js';
 import { escape } from '../../core/dom.js';
 import { elapsedTag } from '../../core/elapsed.js';
 import { compactDuration, dayKey, dayLabel, plural } from '../../core/format.js';
 import { harnessMark, modelMark } from '../../core/harnesses.js';
-import { icon } from '../../core/icons.js';
 import { starting } from '../../core/latest-output.js';
 import { openAgent, workAgents } from '../../core/work-agents.js';
 import { earlierAttempts, workSteps } from '../../core/work-steps.js';
@@ -44,27 +41,27 @@ function drawn(step, { agents = [], open = null } = {}) {
 
 const day = (at, now) => at === null || dayKey(at) === dayKey(now) ? '' : dayLabel(at, now);
 
-function head(name, facts) {
-  return `<p class="work-attempt-head"><strong>${escape(name)}</strong>${facts.filter(Boolean).map(fact => `<span>${fact}</span>`).join('')}</p>`;
-}
+const head = (name, facts) => note({ html: [name ? `<strong>${escape(name)}</strong>` : '', ...facts].filter(Boolean).join(' · ') });
 
-const inTotal = seconds => seconds === null ? '' : `<span class="num">${escape(compactDuration(seconds))}</span> in total`;
+const inTotal = seconds => seconds === null ? '' : `${escape(compactDuration(seconds))} in total`;
 
 function earlierRow(attempt, now) {
   const name = `Attempt ${attempt.n}`;
-  return `<div class="work-attempt">${head(name, [escape(day(attempt.startedAt, now)), inTotal(attempt.seconds)])}${timedSteps(attempt.steps.map(step => drawn(step)), { label: `Steps of attempt ${attempt.n}`, now, compact: true })}</div>`;
+  return stack([head(name, [escape(day(attempt.startedAt, now)), inTotal(attempt.seconds)]), timedSteps(attempt.steps.map(step => drawn(step)), { label: `Steps of attempt ${attempt.n}`, now, compact: true })], { gap: 'xs' });
 }
 
 function earlierRows(attempts, id, now) {
   const folded = attempts.slice(0, Math.max(0, attempts.length - shownEarlier));
-  const older = folded.length ? `<details class="work-older" id="work-older-${escape(id)}"><summary>${escape(plural(folded.length, 'older attempt'))}${icon('chevron-down')}</summary>${folded.map(attempt => earlierRow(attempt, now)).join('')}</details>` : '';
-  return `${older}${attempts.slice(folded.length).map(attempt => earlierRow(attempt, now)).join('')}`;
+  return [
+    folded.length ? disclosure({ summary: plural(folded.length, 'older attempt'), plain: true, id: `work-older-${id}`, body: stack(folded.map(attempt => earlierRow(attempt, now))) }) : '',
+    ...attempts.slice(folded.length).map(attempt => earlierRow(attempt, now)),
+  ];
 }
 
 function untilNow({ steps, agents }, now) {
   if (agents.seconds === null) return '';
   const moving = steps.some(step => step.status === 'current' && ['agent', 'wait'].includes(step.kind));
-  return moving ? `${elapsedTag(agents.startedAt, now)} so far` : `<span class="num">${escape(compactDuration(agents.seconds))}</span> until the agents were done`;
+  return moving ? `${elapsedTag(agents.startedAt, now)} so far` : `${escape(compactDuration(agents.seconds))} until the agents were done`;
 }
 
 /**
@@ -79,8 +76,7 @@ export function agentDoing(health, now) {
   if (!doing) return '';
   const { step, output } = doing;
   const said = [step ? `${step.number} of ${step.of}: ${step.text}` : '', output && !(step && output.what === starting) ? output.what : ''].filter(Boolean).join(' · ');
-  const silent = output ? `<span class="work-doing-age">${elapsedTag(output.at, now, 'Came')} since its last output</span>` : '';
-  return said || silent ? `<p class="work-doing"><span data-private>${escape(said)}</span>${silent}</p>` : '';
+  return note({ html: [said ? `<span data-private>${escape(said)}</span>` : '', output ? `${elapsedTag(output.at, now, 'Came')} since its last output` : ''].filter(Boolean).join(' · ') });
 }
 
 /**
@@ -98,8 +94,11 @@ export function stepRows(detail, { card = null, now, openAgent: chosen = null, r
   const agents = workAgents(work.steps, detail, roles);
   const agent = openAgent(agents, chosen);
   const earlier = earlierAttempts(ordered, now, row);
-  const name = earlier.length ? `Attempt ${earlier.length + 1}` : 'Steps';
   const latest = timedSteps(work.steps.map(step => drawn(step, { agents, open: agent?.runId ?? null })), { label: earlier.length ? `Steps of attempt ${earlier.length + 1}, the latest` : 'Steps', now });
   const log = agent && !agent.waiting ? button({ label: 'See what it did', icon: 'eye', size: 'sm', action: 'work-run', data: { id: agent.runId } }) : '';
-  return `${earlierRows(earlier, detail.item.id, now)}<div class="work-attempt is-latest">${head(name, [escape(day(work.steps[0]?.startedAt ?? null, now)), untilNow(work, now)])}<div>${latest}${agent ? agentBuild(agent, { id: buildId, now, doing: agent.status === 'current' ? agentDoing(health?.get(agent.runId), now) : '', actions: log }) : ''}</div></div>`;
+  const built = agent ? agentBuild(agent, { id: buildId, now, doing: agent.status === 'current' ? agentDoing(health?.get(agent.runId), now) : '', actions: log }) : '';
+  return stack([
+    ...earlierRows(earlier, detail.item.id, now),
+    stack([head(earlier.length ? `Attempt ${earlier.length + 1}` : '', [escape(day(work.steps[0]?.startedAt ?? null, now)), untilNow(work, now)]), `<div>${latest}${built}</div>`], { gap: 'xs' }),
+  ]);
 }

@@ -16,6 +16,10 @@
 @import url('components/empty-state.css') layer(components);
 @import url('components/skeleton.css') layer(components);
 @import url('components/callout.css') layer(components);
+@import url('components/changed-words.css') layer(components);
+@import url('components/console.css') layer(components);
+@import url('components/lane-chart.css') layer(components);
+@import url('components/log-viewer.css') layer(components);
 @import url('components/meter.css') layer(components);
 @import url('components/stat.css') layer(components);
 @import url('components/kbd.css') layer(components);

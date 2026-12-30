@@ -1,4 +1,4 @@
-import { button, callout, cluster, note, pictures, row, rows, section, stack } from '../../components/index.js';
+import { button, callout, cluster, film, note, pictures, row, rows, section, stack } from '../../components/index.js';
 import { notSeenWorking, proofOf } from '../../core/change-proof.js';
 import { escape, safeUrl } from '../../core/dom.js';
 import { outLink } from './parts.js';
@@ -15,11 +15,10 @@ const inline = text => escape(text).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</str
 const own = html => `<span data-private>${html}</span>`;
 const fileUrl = (id, proof, name) => `/api/ploeg/work-items/${encodeURIComponent(id)}/change-proof/${encodeURIComponent(proof.commit)}/${encodeURIComponent(name)}`;
 
-function film(id, proof) {
-  if (!proof.film) return '';
-  const poster = proof.after ? ` poster="${escape(fileUrl(id, proof, proof.after))}"` : '';
-  return `<video class="work-film" id="work-proof-film-${escape(id)}" data-film data-private controls muted playsinline preload="metadata" src="${escape(fileUrl(id, proof, proof.film))}"${poster} aria-label="Film of the change. It has no sound; the list below says what it shows."></video>`;
-}
+const filmOf = (id, proof) => proof.film ? film({
+  id: `work-proof-film-${id}`, src: fileUrl(id, proof, proof.film), poster: proof.after ? fileUrl(id, proof, proof.after) : '',
+  label: 'Film of the change. It has no sound; the list below says what it shows.',
+}) : '';
 
 function criterionRow(id, proof, criterion) {
   const { glyph, word, tone } = results[criterion.result] ?? claimed;
@@ -75,7 +74,7 @@ export function shownPart(entry, { id, canSendBack = false }) {
   return framed(proof.state === 'described' ? 'How to check it' : 'See it working', [
     introduction(proof),
     entry.data.current ? '' : callout({ tone: 'attention', body: `<p>This is about an earlier commit, <code>${escape(proof.commit.slice(0, 8))}</code>. The pull request changed after it.</p>` }),
-    film(id, proof),
+    filmOf(id, proof),
     rows(proof.criteria.map(criterion => criterionRow(id, proof, criterion)), { label: 'What was tried', framed: true }),
     canSendBack ? sendBack(entry, id) : '',
     beforeAndAfter(id, proof),

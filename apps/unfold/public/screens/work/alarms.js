@@ -26,8 +26,10 @@ const matchRow = ({ at, label, code, end, held }) => row({
 /** What the working agent did that matched a pattern of trying to break out, each as one line; '' while nothing did. */
 export function alarmsPart(live) {
   if (!needsContainment(live) || !isAlarmed(live)) return '';
+  const matches = whatMatched(live);
+  const [only] = matches;
   return callout({ tone: 'attention', title: containmentHeadline(live), body: stack([
-    rows(whatMatched(live).map(matchRow), { label: 'What matched' }),
+    matches.length === 1 ? `<p>${[only.code ? `<code data-private>${escape(only.code)}</code>` : escape(only.label), escape(only.end)].filter(Boolean).join(' · ')}</p>` : rows(matches.map(matchRow), { label: 'What matched', framed: true }),
     note({ text: 'A pattern in what the agent did matched. That is a reason to look, not proof. The agent goes on until you stop it.' }),
   ], { gap: 'sm' }) });
 }

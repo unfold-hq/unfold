@@ -1,18 +1,17 @@
-import { button, callout, cluster, disclosure, dl, emptyState, note, row, rows, section, stack, timeAt } from '../../components/index.js';
-import { consoleMarkup, consoleSections } from '../../console-view.js';
+import { button, callout, cluster, disclosure, dl, emptyState, logViewer, note, printedText, row, rows, section, stack, timeAt } from '../../components/index.js';
 import { checkLabel, isProgressCheck } from '../../core/checks.js';
+import { consoleSections } from '../../core/console-sections.js';
 import { escape, safeUrl } from '../../core/dom.js';
 import { count as formatCount, plural, time as clockTime } from '../../core/format.js';
 import { handOverNote } from '../../core/hand-over.js';
 import { markdown } from '../../core/markdown.js';
 import { runExplorer } from '../../core/observability.js';
 import { healthMeta } from '../../core/run-health.js';
+import { defaultLogView, podLabels } from '../../core/run-log.js';
 import { harnessWords, runProfile } from '../../core/run-profile.js';
 import { costStatuses, costStatusWord, failureNote, runFailure, runFailureText } from '../../core/states.js';
 import { tripwireScoreMeta } from '../../core/tripwire.js';
 import { runAccount, unpushedReason } from '../../core/withdrawal.js';
-import { defaultLogView, logViewerMarkup, podLabels } from '../../run-log-view.js';
-import { runTranscriptMarkup } from '../../run-transcript.js';
 import { logLike } from './decision.js';
 import { findingAnswersPart } from './findings.js';
 import { amount, capital, linkLabel, moneyText, neverStarted, overlaps, runTime } from './records.js';
@@ -48,11 +47,11 @@ function runLogsBody(run, entry) {
   const pods = [...new Set(data.pods.map(({ pod }) => pod))];
   const several = pods.length > 1;
   const labels = podLabels(pods);
-  const named = pods.map(pod => `${several && labels.get(pod) !== pod ? `<span class="log-stream">${escape(labels.get(pod))}</span> ` : ''}<code>${escape(pod)}</code>`).join(', ');
+  const named = pods.map(pod => `${several && labels.get(pod) !== pod ? `${escape(labels.get(pod))} ` : ''}<code>${escape(pod)}</code>`).join(', ');
   const from = [entry.truncated ? 'Newest lines shown' : '', `${several ? `${escape(plural(pods.length, 'pod'))}: ` : 'Pod '}${named}`, data.live ? 'live' : ''].filter(Boolean).join(' · ');
   return stack([
     cluster([note({ html: from }), grafana], { align: 'between' }),
-    logViewerMarkup(run, lines, entry.view || defaultLogView(), { several, truncated: Boolean(entry.truncated), pods: labels }),
+    logViewer(run, lines, entry.view || defaultLogView(), { several, truncated: Boolean(entry.truncated), pods: labels }),
     stale,
   ]);
 }
@@ -174,10 +173,10 @@ function whyItEnded(run, { live, attempts, runs }) {
   const stuck = run.outcome === 'stuck';
   const title = stuck ? handedOver ? 'Why it got stuck' : 'Why it is stuck' : failure ? failure.label : 'Why it failed';
   const { reason, output, outputLabel } = runFailureText(run);
-  const printed = output ? consoleMarkup(consoleSections(output), { label: `${outputLabel} in Run ${run.id}` }) : '';
+  const printed = output ? printedText(consoleSections(output), { label: `${outputLabel} in Run ${run.id}` }) : '';
   const next = handedOver || (failure ? [failureNote(failure, { live: live && !again }), again ? `Ploeg ran it again as Run ${again}.` : ''].filter(Boolean).join(' ') : '');
   return stack([
-    callout({ tone: stuck ? 'attention' : failure?.tone || 'danger', title, body: [reason ? logLike.test(reason) ? `<pre class="work-printed" data-private>${escape(reason)}</pre>` : text(reason) : '', text(next)] }),
+    callout({ tone: stuck ? 'attention' : failure?.tone || 'danger', title, body: [reason ? logLike.test(reason) ? printedText(reason, { label: 'Why it ended' }) : text(reason) : '', text(next)] }),
     output ? disclosure({ summary: outputLabel, body: printed, plain: true, open: !failure?.foldOutput }) : '',
   ]);
 }
@@ -207,13 +206,13 @@ function factsOf(run, { demo, now }) {
 }
 
 /** What Ploeg and Unfold recorded of one Run beside what it did: its report, why it ended, its findings, its cost and its pod's log. */
-export function runFactsPart(run, { demo, now, live, attempts, grafanaUrl, logs, transcripts, health, tripwire, detail = null, transcript = true }) {
+export function runFactsPart(run, { demo, now, live, attempts, grafanaUrl, logs, health, tripwire, detail = null }) {
   const unpushed = unpushedReason(run);
   const repeated = run.stuckReason && overlaps(run.summary, run.stuckReason);
   const grafana = runExplorer(run.keyAlias, grafanaUrl);
   return stack([
     run.summary && !repeated ? `<p data-private>${escape(runAccount(run, detail?.events))}</p>` : '',
-    unpushed ? disclosure({ summary: 'Why its last changes are not on the branch', body: `<pre class="work-printed" data-private>${escape(unpushed)}</pre>`, plain: true }) : '',
+    unpushed ? disclosure({ summary: 'Why its last changes are not on the branch', body: printedText(unpushed, { label: 'What git printed' }), plain: true }) : '',
     whyItEnded(run, { live, attempts, runs: detail?.runs }),
     run.shadow ? note({ icon: 'eye', text: 'A shadow reviewer: Ploeg records its verdict and findings and never acts on them. It opens no fix Round and posts nothing on the pull request.' }) : '',
     runHealthPart(run, health?.get(String(run.id)), { now }),
@@ -222,7 +221,6 @@ export function runFactsPart(run, { demo, now, live, attempts, grafanaUrl, logs,
     run.findings?.trim() ? section({ level: 4, title: 'Findings', body: `<div class="prose" data-private>${markdown(run.findings, { baseLevel: 5 })}</div>` }) : '',
     runLinks(run),
     dl(factsOf(run, { demo, now }).filter(([, value]) => value !== null), { rows: true }),
-    transcript ? runTranscriptMarkup(run, transcripts?.get(String(run.id))) : '',
     runLogsMarkup(run, logs?.get(String(run.id))),
     cluster([
       small({ label: 'Copy link to this Run', icon: 'copy', action: 'work-copy-run', data: { id: run.id, workItem: run.workItemId } }),
