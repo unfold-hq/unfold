@@ -1,7 +1,7 @@
 import { escape } from './dom.js';
 import { date } from './format.js';
 import { markdown } from './markdown.js';
-import { button } from './ui.js';
+import { button, toast } from './ui.js';
 
 /** Where every release, with its commits, is listed. */
 export const releasesUrl = 'https://github.com/unfold-hq/unfold/releases';
@@ -76,5 +76,9 @@ export function whatsNewMarkup(changelog, seen) {
 
 /** The notice that a newer version is deployed than the one this page runs. */
 export function updateNoticeMarkup(version) {
-  return `<span class="toast-message">Unfold <span class="num">${escape(version)}</span> is deployed. Reload to use it.</span><div class="toast-actions">${button({ label: 'Reload', size: 'sm', action: 'reload-app' })}${button({ label: 'Later', variant: 'ghost', size: 'sm', action: 'dismiss-update' })}</div>`;
+  return toast({
+    role: 'status',
+    html: `Unfold <span class="num">${escape(version)}</span> is deployed. Reload to use it.`,
+    actions: [button({ label: 'Reload', size: 'sm', action: 'reload-app' }), button({ label: 'Later', variant: 'ghost', size: 'sm', action: 'dismiss-update' })],
+  });
 }

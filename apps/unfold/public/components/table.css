@@ -108,20 +108,6 @@
   white-space: normal;
 }
 
-.table .row-actions {
-  visibility: hidden;
-}
-
-.table tr:is(:hover, :focus-within) .row-actions {
-  visibility: visible;
-}
-
 .table a:focus-visible {
   outline-offset: 0;
-}
-
-@media (pointer: coarse) {
-  .table .row-actions {
-    visibility: visible;
-  }
 }
