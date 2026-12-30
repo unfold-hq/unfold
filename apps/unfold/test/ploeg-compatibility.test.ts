@@ -224,7 +224,7 @@ function schemaFile(contract: string, version: number): string | undefined {
   return undefined;
 }
 
-const comesWithPloegAfterThePin = new Set(['GET /api/v1/operator/version']);
+const comesWithPloegAfterThePin = new Set(['GET /api/v1/operator/version', 'POST /api/v1/operator/work-items/{id}/take-answer']);
 
 test('every request and value the expectation set records exists in the pinned Ploeg\'s schemas', () => {
   type Node = Record<string, any>;
