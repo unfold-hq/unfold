@@ -1,4 +1,4 @@
-import { workMarkup, ploegReview, awaitsReviewer, canSendBack, askDialogMarkup, contextDialogMarkup, contextErrors, ploegLanes, activePloegLane, mergeOverviews, teamOverview, appendPage, refreshOverview, reviewFacts, cancelDialogMarkup, checkoutDialogMarkup, workItemRef, workRefreshButton, laneBackLabel } from '../ploeg.js';
+import { workMarkup, ploegReview, awaitsReviewer, canSendBack, askDialogMarkup, contextDialogMarkup, contextErrors, ploegLanes, activePloegLane, mergeOverviews, teamOverview, appendPage, refreshOverview, reviewFacts, cancelDialogMarkup, workItemRef, workRefreshButton, laneBackLabel } from '../ploeg.js';
 import { state, onForget } from '../core/state.js';
 import { openSections, rememberFold } from '../core/folds.js';
 import { api, unauthorized, uploadRefusal } from '../core/api.js';
@@ -18,6 +18,8 @@ import { logText } from '../live/work-log.js';
 import { defaultLogView, logDownloadText } from '../run-log-view.js';
 import { enabled, flagValues } from '../core/flags.js';
 import { agentsWindowAvailable, openAgentsWindow } from '../agents-window.js';
+import { workToOpen } from '../core/open-in.js';
+import { openInChoicesMarkup, openInDialogMarkup, openingNewsMarkup } from '../core/open-in-view.js';
 import { actionsCsv, actionsJson, workActionRows } from '../action-log.js';
 import { linkedChangedEvent } from './linked-sessions.js';
 import { answerDialogMarkup, answerField, noteDialogMarkup, resumeDialogMarkup } from '../blackboard-view.js';
@@ -56,6 +58,7 @@ onForget(() => { forgetChoice(); Object.assign(work, { writeBusy: false, team: '
 const laneOfState = { needs_human: 'needs_human', stale: 'stale', awaiting_review: 'awaiting_review', leased: 'leased', queued: 'queued', done: 'closed', withdrawn: 'closed' };
 const laneFor = item => laneOfState[item?.state] || 'open';
 const retiredLanes = { all: 'open' };
+let openIn = null;
 const canCancel = () => ['operator', 'admin'].includes(state.bootstrap?.user?.role);
 const canAddContext = () => Boolean(state.bootstrap?.user?.role) && state.bootstrap.user.role !== 'viewer';
 
@@ -1328,14 +1331,46 @@ async function copyRef(button) {
 
 function openCheckout() {
   const detail = state.ploegDetail;
-  const markup = detail ? checkoutDialogMarkup(detail, work.card?.id === work.detailId ? work.card.data : null, { origin: location.origin }) : '';
-  if (!markup) return;
+  const card = work.card?.id === work.detailId ? work.card.data : null;
+  const offered = detail && workToOpen(detail, { card });
+  if (!offered) return;
   const dialog = $('#confirm-dialog');
   const previousClass = dialog.className;
+  openIn = { work: offered, listening: undefined, opening: null };
   dialog.className = 'dialog work-checkout-dialog';
-  dialog.innerHTML = markup;
-  dialog.addEventListener('close', () => { dialog.className = previousClass; $('[data-action="work-checkout"]')?.focus(); }, { once: true });
+  dialog.innerHTML = openInDialogMarkup(offered, workItemRef(detail.item), { origin: location.origin });
+  dialog.addEventListener('close', () => { openIn = null; dialog.className = previousClass; $('[data-action="work-checkout"]')?.focus(); }, { once: true });
   dialog.showModal();
+  void findListeningApps(openIn);
+}
+
+function drawOpenIn(current) {
+  if (current !== openIn) return;
+  const { work: offered, listening, opening } = current;
+  $('[data-open-in-choices]').innerHTML = openInChoicesMarkup(offered, { origin: location.origin, listening, opening });
+}
+
+async function findListeningApps(current) {
+  try {
+    const { work: offered, listening } = await api(`/api/cockpits/work-items/${encodeURIComponent(current.work.workItem.id)}`);
+    Object.assign(current, { work: offered ?? current.work, listening });
+  } catch { current.listening = []; }
+  drawOpenIn(current);
+}
+
+async function openInApp(control) {
+  const current = openIn;
+  if (!current || current.opening) return;
+  const at = { app: control.dataset.app, machine: control.dataset.machine };
+  current.opening = at;
+  drawOpenIn(current);
+  const outcome = await api('/api/cockpits/opens', { method: 'POST', body: JSON.stringify({ ...at, workItemId: current.work.workItem.id }) })
+    .then(answer => answer.open, error => ({ state: 'refused', message: error.message, workspace: '' }));
+  current.opening = null;
+  if (current !== openIn) return;
+  drawOpenIn(current);
+  $('[data-open-in-news]').innerHTML = openingNewsMarkup(at, outcome);
+  $(`[data-action="work-open-in"][data-machine="${CSS.escape(at.machine)}"]`)?.focus();
 }
 
 async function copyCommand(button) {
@@ -1930,6 +1965,7 @@ export default {
     'work-checkout': () => openCheckout(),
     'work-agents-window': control => openAgentsWindow(control, state.ploegDetail?.item?.title),
     'work-copy-command': copyCommand,
+    'work-open-in': openInApp,
     'work-cancel': () => work.cancelBusy ? null : openCancel(),
     'work-session-close': control => sessionAction(control, 'close-work-item', 'Closed. The Work Item has left Needs you; its session and history stay.'),
     'work-brief': () => toggleBrief(),

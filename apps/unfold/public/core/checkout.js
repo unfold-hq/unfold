@@ -5,6 +5,9 @@ const amount = value => typeof value === 'number' && Number.isFinite(value);
 const text = value => typeof value === 'string' ? value.trim() : '';
 const newer = (a, b) => { try { const x = BigInt(a.id), y = BigInt(b.id); return x < y ? 1 : x > y ? -1 : 0; } catch { return 0; } };
 
+/** One shell argument in single quotes, safe for any text: `it's` becomes `'it'\''s'`. */
+export function shellQuote(text) { return `'${String(text).replace(/'/g, `'\\''`)}'`; }
+
 /**
  * Whether `name` is a branch Unfold offers to check out: a valid git branch name made of letters, digits and
  * `. _ - /` only, so the copied command never needs quoting and never reads as an option.
