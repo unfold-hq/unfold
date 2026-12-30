@@ -90,6 +90,10 @@ test('one message reaches every agent at work, and the project keeps it for the 
   assert.deepEqual([said, told, passed(ploeg, 'notes').map(({ path, body }) => [path, body.text])], ['', [workItemId], [[`work-items/${workItemId}/notes`, 'Money is in cents.']]]);
   assert.deepEqual((await ask('project', { id: project })).notes, ['Money is in cents.']);
   await assert.rejects(ask('project-tell', { id: project, text: 'x'.repeat(501) }), /under 500 characters/);
+  await ask('work-say', { id: workItemId, text: 'Round per line.', questionId: '' });
+  ploeg.parks(workItemId);
+  const groups = await until(async () => (await ask('project', { id: project })).groups.map(({ key, rows }) => [key, rows.map(({ id }) => id)]), () => ploeg.details[workItemId]!.item.state === 'needs_human');
+  assert.deepEqual(groups, [['working', [workItemId]]], 'an agent that stopped to take in your words does not wait for you');
 });
 
 test('words for work nobody is at wait for the next agent, and nobody can talk to finished work', async t => {
