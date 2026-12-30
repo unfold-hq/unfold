@@ -9,9 +9,49 @@ const pageTwo = {
   latestShift: { id: '99', workItemId: '999', team: 'delivery', branch: 'agent/demo-99', round: 2, budgetUsd: 3, spentUsd: 0, reservedUsd: 0, openedAt: '2026-09-30T08:01:00Z', closedAt: '2026-09-30T08:30:00Z', closeReason: 'fix_round_cap_reached' },
 };
 
+const isWorkItem109 = url => url.pathname === '/api/ploeg/work-items/109';
+const reported = {
+  harness: 'acp', harnessProfile: 'openhands', harnessVersion: '1.36.0', configuredModel: 'local-medium', keyAlias: 'run-key',
+  equipment: { skills: [{ name: 'test-first', source: 'registry', from: 'house-style' }], tools: [{ name: 'issue-tracker', source: 'registry' }], plugins: [], instructions: ['AGENTS.md'], omitted: 0 },
+};
+
+async function opensWhatEachAgentWasGiven({ page, origin, assert, screenshot }) {
+  await page.route(isWorkItem109, async route => {
+    const response = await route.fetch();
+    const detail = await response.json();
+    await route.fulfill({ response, json: { ...detail, demo: false, runs: detail.runs.map(run => ({ ...run, ...reported })) } });
+  });
+  await page.goto('about:blank');
+  await page.goto(`${origin}/#work/109?lane=needs_human`);
+  const row = page.getByRole('list', { name: 'The steps of this Work Item' });
+  const blocks = row.locator('[data-action="work-agent"]');
+  await blocks.first().waitFor();
+  const last = await blocks.last().getAttribute('data-id');
+  const open = page.locator('#work-agent');
+  assert.equal(await open.getAttribute('data-run'), last, 'the last agent is open when nobody works');
+  const first = await blocks.first().getAttribute('data-id');
+  assert.notEqual(first, last);
+  await blocks.first().click();
+  await page.waitForFunction(id => document.querySelector('#work-agent')?.dataset.run === id, first);
+  assert.equal(await page.evaluate(() => document.activeElement?.id), `work-step-${first}`, 'the focus stays on the block');
+  assert.match(await open.innerText(), /OpenHands[^]*Test first[^]*Issue tracker[^]*LiteLLM[^]*local-medium/);
+  await open.getByText('Everything it was given').click();
+  await open.getByText('From House style').waitFor();
+  await page.locator('.boot-curtain').waitFor({ state: 'detached' });
+  await screenshot('work-agents');
+  await open.getByRole('button', { name: 'See what it did' }).click();
+  await page.waitForFunction(id => document.getElementById(`work-run-${id}`)?.open === true, first);
+  await blocks.first().focus();
+  await page.keyboard.press('Enter');
+  await open.waitFor({ state: 'detached' });
+  assert.equal(await blocks.first().getAttribute('aria-expanded'), 'false', 'the same block closes it again');
+  await page.unroute(isWorkItem109);
+  await page.goto('about:blank');
+}
+
 /**
  * Work: lanes, the review decision and its phone action bar, master-detail at desktop width with the reason groups,
- * keys, the demo cancel dialog, re-opening a Work Item, the remembered Team changed from the keyboard, Load more
+ * keys, what each agent was given, the demo cancel dialog, re-opening a Work Item, the remembered Team changed from the keyboard, Load more
  * surviving a refresh, and the focus after a live cancel.
  */
 export async function run({ page, app, assert, screenshot }) {
@@ -172,6 +212,8 @@ export async function run({ page, app, assert, screenshot }) {
     await page.locator('#work-rounds[open]').waitFor();
     await page.locator('#work-rounds > summary').click();
     await page.waitForFunction(() => !document.getElementById('work-rounds').open);
+
+    await opensWhatEachAgentWasGiven({ page, origin: `http://127.0.0.1:${app.server.address().port}`, assert, screenshot });
 
     await page.goto(`http://127.0.0.1:${app.server.address().port}/#work/112`);
     await page.waitForFunction(() => document.activeElement?.id === 'ploeg-item-title');

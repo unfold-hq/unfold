@@ -131,6 +131,7 @@ import { RepositoryMaintainers } from './repository-maintainers.ts';
 import { ModelsUsedReader, answeredBy } from './models-used.ts';
 import { MyUsageService, UsageError } from './my-usage.ts';
 import { TakeOver, isTakeOverRoute, takeOverRoute } from './take-over.ts';
+import { Cockpits, cockpitRoute, isCockpitRoute } from './cockpits.ts';
 import { OwnComputer, isOwnComputerRoute, ownComputerRoute, reportLimit } from './own-computer.ts';
 import { LinkedInbox } from './linked-inbox.ts';
 import { LinkedConversation, conversationRoute, relayWantsRoute } from './linked-conversation.ts';
@@ -451,6 +452,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const chatStore = new ChatStore(store.db);
   const usage = new MyUsageService({ asksBetween: (...args) => store.asksBetween(...args), sessionSpendSince: (...args) => store.sessionSpendSince(...args), linkedOwned: (ownerId, limit) => linked.store.owned(ownerId, limit), recordedUsage: id => linkedUsage.recorded(id), chatTurns: (...args) => chatStore.admitted(...args), chatRecord: (user, team, chatId) => ploeg.chatRecord(user, team, chatId), keepChatSettled: turn => chatStore.saveTurn(turn) }, config);
   const takeOver = new TakeOver(ploeg);
+  const cockpits = new Cockpits();
   const ownComputer = new OwnComputer(ploeg);
   const inbox = new LinkedInbox(store.db, linked.store, ploeg);
   const conversation = new LinkedConversation(linked.store);
@@ -1372,6 +1374,12 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         if (isOwnComputerRoute(path)) return json(res, 200, sanitize(await ownComputerRoute(ownComputer, { method, path, user, body: () => body(req, 2 * reportLimit) })));
         if (isTakeOverRoute(path)) {
           const answer = await takeOverRoute(takeOver, { method, path, user, body: () => body(req) });
+          return json(res, answer.status, sanitize(answer.body));
+        }
+        if (isCockpitRoute(path)) {
+          const gone = new AbortController();
+          res.once('close', () => gone.abort());
+          const answer = await cockpitRoute(cockpits, ploeg, { method, path, query: url.searchParams, user, base: (config.baseUrl ?? `http://${req.headers.host}`).replace(/\/+$/, ''), gone: gone.signal, body: () => body(req) });
           return json(res, answer.status, sanitize(answer.body));
         }
         if (isPermissionRoute(path)) {

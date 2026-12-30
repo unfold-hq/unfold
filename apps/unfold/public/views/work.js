@@ -1,4 +1,4 @@
-import { workMarkup, ploegReview, awaitsReviewer, canSendBack, askDialogMarkup, contextDialogMarkup, contextErrors, ploegLanes, activePloegLane, mergeOverviews, teamOverview, appendPage, refreshOverview, reviewFacts, cancelDialogMarkup, checkoutDialogMarkup, workItemRef, workRefreshButton, laneBackLabel } from '../ploeg.js';
+import { workMarkup, ploegReview, awaitsReviewer, canSendBack, askDialogMarkup, contextDialogMarkup, contextErrors, ploegLanes, activePloegLane, mergeOverviews, teamOverview, appendPage, refreshOverview, reviewFacts, cancelDialogMarkup, workItemRef, workRefreshButton, laneBackLabel } from '../ploeg.js';
 import { state, onForget } from '../core/state.js';
 import { openSections, rememberFold } from '../core/folds.js';
 import { api, unauthorized, uploadRefusal } from '../core/api.js';
@@ -11,13 +11,15 @@ import { money, plural } from '../core/format.js';
 import { singleKeyAllowed, isTyping } from '../core/keys.js';
 import { shell } from '../shell.js';
 import { onCountsChange } from '../core/counts.js';
-import { enterPloegView, onPloegReload, openPloegDialog } from './ploeg-common.js';
+import { enterPloegView, loadPloegTeams, onPloegReload, openPloegDialog } from './ploeg-common.js';
 import { stepDialogMarkup, stepOutcome, stepRequest } from '../core/attribution.js';
 import { transcriptEntryCap } from '../run-transcript.js';
 import { logText } from '../live/work-log.js';
 import { defaultLogView, logDownloadText } from '../run-log-view.js';
 import { enabled, flagValues } from '../core/flags.js';
 import { agentsWindowAvailable, openAgentsWindow } from '../agents-window.js';
+import { workToOpen } from '../core/open-in.js';
+import { openInChoicesMarkup, openInDialogMarkup, openingNewsMarkup } from '../core/open-in-view.js';
 import { actionsCsv, actionsJson, workActionRows } from '../action-log.js';
 import { linkedChangedEvent } from './linked-sessions.js';
 import { answerDialogMarkup, answerField, noteDialogMarkup, resumeDialogMarkup } from '../blackboard-view.js';
@@ -31,6 +33,7 @@ import { correctDialogMarkup, correctionProblem } from '../core/correction.js';
 import { dictate } from '../core/dictation.js';
 import { takeControlDialogMarkup, takeControlOffer } from '../core/take-over.js';
 import { answerAlerts } from '../core/off-course.js';
+import { nextOpenAgent } from '../core/work-agents.js';
 import { laterChanges, laterChangesNote } from '../core/look-first.js';
 import { undoStart } from '../core/undo.js';
 import { linkOwnAccount } from '../core/own-account.js';
@@ -56,6 +59,7 @@ onForget(() => { forgetChoice(); Object.assign(work, { writeBusy: false, team: '
 const laneOfState = { needs_human: 'needs_human', stale: 'stale', awaiting_review: 'awaiting_review', leased: 'leased', queued: 'queued', done: 'closed', withdrawn: 'closed' };
 const laneFor = item => laneOfState[item?.state] || 'open';
 const retiredLanes = { all: 'open' };
+let openIn = null;
 const canCancel = () => ['operator', 'admin'].includes(state.bootstrap?.user?.role);
 const canAddContext = () => Boolean(state.bootstrap?.user?.role) && state.bootstrap.user.role !== 'viewer';
 
@@ -102,6 +106,8 @@ function model() {
     userName: state.bootstrap?.user?.name,
     session: onePage() ? sessionParts(sessionOf(work.detailId)?.id) : null,
     logFilter: work.logFilter?.id === work.detailId ? work.logFilter.value : 'all',
+    openAgent: work.agent?.id === work.detailId ? work.agent.value : null,
+    teamRoles: teamRoles(detail),
     intentMode: work.intent?.id === work.detailId ? work.intent.value : null,
     trackerUrl: state.ploeg?.trackerUrl,
     reviewFacts: Object.fromEntries(work.reviewFacts),
@@ -194,6 +200,7 @@ function renderWork() {
   loadUnreadWording();
   loadUnreadChangeProof();
   loadUnreadTripwire();
+  loadUnreadRoles();
   const list = $('.work-list-pane .work-list');
   if (list && listTop) list.scrollTop = listTop;
   if (target && (!document.activeElement || document.activeElement === document.body)) (document.querySelector(target) || (target.includes('ploeg-refresh') ? $('[data-action="ploeg-refresh"][data-id="toolbar"]') : null))?.focus({ preventScroll: true });
@@ -230,6 +237,26 @@ function keepLogFilter(element) {
   work.logFilter = { id: work.detailId, value: element.value };
   renderWork();
   document.querySelector(`#app .wp-filter-radio[value="${CSS.escape(element.value)}"]`)?.focus({ preventScroll: true });
+}
+
+/** Opens the build of the agent in the row of steps, or closes it when it was open, and keeps the focus on its block. */
+function showAgent(button) {
+  const { id } = button.dataset;
+  work.agent = { id: work.detailId, value: nextOpenAgent(id, button.getAttribute('aria-expanded') === 'true' ? id : null) };
+  renderWork();
+  document.getElementById(`work-step-${id}`)?.focus({ preventScroll: true });
+  document.getElementById('work-agent')?.scrollIntoView({ block: 'nearest', behavior: motion() });
+}
+
+/** The Roles of the Team that has the open Work Item, as far as they were read. */
+const teamRoles = detail => state.ploegTeams?.find(team => team.id === detail?.item.team)?.roles ?? [];
+
+/** Reads the Teams once an agent waits, because its Team says what it will start with. */
+function loadUnreadRoles() {
+  const detail = state.ploegDetail;
+  if (!detail || detail.demo || detail.item.id !== work.detailId || state.ploegTeams !== null || work.readingTeams || !detail.runs.some(run => run.state === 'pending')) return;
+  work.readingTeams = true;
+  void loadPloegTeams().finally(() => { work.readingTeams = false; renderWork(); });
 }
 
 function keepIntent(element) { work.intent = { id: work.detailId, value: element.value }; }
@@ -1349,14 +1376,46 @@ async function copyRef(button) {
 
 function openCheckout() {
   const detail = state.ploegDetail;
-  const markup = detail ? checkoutDialogMarkup(detail, work.card?.id === work.detailId ? work.card.data : null, { origin: location.origin }) : '';
-  if (!markup) return;
+  const card = work.card?.id === work.detailId ? work.card.data : null;
+  const offered = detail && workToOpen(detail, { card });
+  if (!offered) return;
   const dialog = $('#confirm-dialog');
   const previousClass = dialog.className;
+  openIn = { work: offered, listening: undefined, opening: null };
   dialog.className = 'dialog work-checkout-dialog';
-  dialog.innerHTML = markup;
-  dialog.addEventListener('close', () => { dialog.className = previousClass; $('[data-action="work-checkout"]')?.focus(); }, { once: true });
+  dialog.innerHTML = openInDialogMarkup(offered, workItemRef(detail.item), { origin: location.origin });
+  dialog.addEventListener('close', () => { openIn = null; dialog.className = previousClass; $('[data-action="work-checkout"]')?.focus(); }, { once: true });
   dialog.showModal();
+  void findListeningApps(openIn);
+}
+
+function drawOpenIn(current) {
+  if (current !== openIn) return;
+  const { work: offered, listening, opening } = current;
+  $('[data-open-in-choices]').innerHTML = openInChoicesMarkup(offered, { origin: location.origin, listening, opening });
+}
+
+async function findListeningApps(current) {
+  try {
+    const { work: offered, listening } = await api(`/api/cockpits/work-items/${encodeURIComponent(current.work.workItem.id)}`);
+    Object.assign(current, { work: offered ?? current.work, listening });
+  } catch { current.listening = []; }
+  drawOpenIn(current);
+}
+
+async function openInApp(control) {
+  const current = openIn;
+  if (!current || current.opening) return;
+  const at = { app: control.dataset.app, machine: control.dataset.machine };
+  current.opening = at;
+  drawOpenIn(current);
+  const outcome = await api('/api/cockpits/opens', { method: 'POST', body: JSON.stringify({ ...at, workItemId: current.work.workItem.id }) })
+    .then(answer => answer.open, error => ({ state: 'refused', message: error.message, workspace: '' }));
+  current.opening = null;
+  if (current !== openIn) return;
+  drawOpenIn(current);
+  $('[data-open-in-news]').innerHTML = openingNewsMarkup(at, outcome);
+  $(`[data-action="work-open-in"][data-machine="${CSS.escape(at.machine)}"]`)?.focus();
 }
 
 async function copyCommand(button) {
@@ -1951,10 +2010,12 @@ export default {
     'work-checkout': () => openCheckout(),
     'work-agents-window': control => openAgentsWindow(control, state.ploegDetail?.item?.title),
     'work-copy-command': copyCommand,
+    'work-open-in': openInApp,
     'work-cancel': () => work.cancelBusy ? null : openCancel(),
     'work-session-close': control => sessionAction(control, 'close-work-item', 'Closed. The Work Item has left Needs you; its session and history stay.'),
     'work-brief': () => toggleBrief(),
     'work-run': jumpToRun,
+    'work-agent': showAgent,
     'work-stream-zoom': zoomStream,
     'work-run-logs-retry': retryRunLogs,
     'work-run-log-level': setLogLevel,

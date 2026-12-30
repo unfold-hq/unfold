@@ -11,11 +11,12 @@ import * as ui from './core/ui.js';
 import { workItemState, runOutcome, outcomeOf, runState, verdict as verdictMeta, failureReason, failureNote, runFailure, runFailureText, auditEvent, actorName, displayState, unreportedOutcome, closeReasonLabel, withdrawnReason, costStatuses, costStatusWord } from './core/states.js';
 import { listReason, routingWarning, detailReason, needsYouBlocks, reasonGlyph, sessionReason, reviewHold, failingChecks, passedChecksText, retryable, undeliveredWork } from './core/reasons.js';
 import { grafanaTeam, runExplorer } from './core/observability.js';
-import { checkoutTarget, checkoutCommand, updateCommand, checkoutLink } from './core/checkout.js';
+import { workToOpen } from './core/open-in.js';
 import { agentsWindowButton } from './agents-window.js';
 import { traceMarkup } from './core/attribution.js';
 import { workSteps } from './core/work-steps.js';
-import { doingMarkup, stepsMarkup, totalTime } from './core/work-steps-view.js';
+import { openAgent, workAgents } from './core/work-agents.js';
+import { doingMarkup, doingOf, stepsMarkup, totalTime } from './core/work-steps-view.js';
 import { cardView } from './cards/card-model.js';
 import { deliveryStages, stageTime } from './core/delivery-track.js';
 import { streamChart, streamLanes } from './core/value-stream.js';
@@ -25,7 +26,7 @@ import { accountParts, writerAccount } from './core/writer-account.js';
 import { runAccount, unpushedReason } from './core/withdrawal.js';
 import { workView } from './live/work-view.js';
 import { clearPage } from './live/clear-page.js';
-import { runLineup } from './live/run-lineup.js';
+import { agentCard } from './live/agent-card.js';
 import { reviewProof } from './core/review-proof.js';
 import { progressTitle, reconcileDetail, sessionProgress } from './core/progress.js';
 import { askedForChanges, askedForChangesFate, askedForChangesTitle } from './core/session-outcome.js';
@@ -647,9 +648,17 @@ export function canStop(detail) {
  */
 const settledByItsTask = detail => waitsOnAPerson.has(detail.item.state) && heldByTracker(detail.item) && !canStop(detail);
 
+/** The state in the header of the page. While a Team has the work it says whether an agent works at this moment or it waits for one. */
+function standing(detail) {
+  const meta = workItemState(displayState(detail.item, detail.events));
+  if (detail.item.state !== 'leased') return meta;
+  if ((detail.runs || []).some(run => run.state === 'running')) return { ...meta, label: 'At work' };
+  return { ...meta, label: 'Waiting', tone: 'neutral', glyph: 'clock', live: false, description: 'No agent is working on it at this moment.' };
+}
+
 function headerMarkup(detail, model, reason) {
   const item = detail.item;
-  const meta = workItemState(displayState(item, detail.events));
+  const meta = standing(detail);
   const warning = routingWarning(item);
   const shift = latestShift(detail);
   const pr = safeUrl(prLink(detail));
@@ -663,8 +672,8 @@ function headerMarkup(detail, model, reason) {
   const tools = [`<button type="button" class="button ghost sm work-copy" data-action="work-copy-link" data-id="${escape(item.id)}" title="Copy a link to this Work Item">${icon('copy')}<span class="button-label">Copy link</span></button>`];
   const grafana = grafanaTeam(item.team, model.grafanaUrl);
   if (grafana) tools.push(ui.button({ label: 'Grafana', icon: 'activity', variant: 'ghost', size: 'sm', href: grafana, external: true, data: { linkOut: 'grafana' } }));
-  const checkout = checkoutTarget(detail, model.card);
-  if (checkout) tools.push(`<button type="button" class="button ghost sm work-checkout" data-action="work-checkout" title="${escape(`Check out ${checkout.branch}`)}">${icon('branch')}<span class="button-label">Check out branch</span></button>`);
+  const openable = workToOpen(detail, { card: model.card });
+  if (openable) tools.push(`<button type="button" class="button ghost sm work-checkout" data-action="work-checkout" title="${escape(openable.branchExists ? `Open ${openable.branch} in an app on your computer` : 'Start on this yourself in an app on your computer')}">${icon('branch')}<span class="button-label">Open in…</span></button>`);
   if (model.agentsWindow && !detail.demo) tools.push(agentsWindowButton('work-items', item.id));
   if (model.canCancel && (canStop(detail) || settledByItsTask(detail))) tools.push(`<button type="button" class="button ghost sm work-cancel" data-action="work-cancel" data-id="${escape(item.id)}"${model.cancelBusy ? ' aria-disabled="true" aria-busy="true"' : ''}>${model.cancelBusy ? '<span class="spinner" aria-hidden="true"></span>' : icon('x-circle')}<span class="button-label">Cancel Work Item</span></button>`);
   return `<header class="work-detail-header"><div class="work-detail-bar"><p class="work-detail-ref overline"><span class="work-detail-kind">Work Item · </span>Team ${escape(item.team)} · ${ref(item)}</p><div class="work-detail-actions"><div class="work-detail-tools">${tools.join('')}</div>${close}</div></div><h2 class="work-detail-title" id="ploeg-item-title" tabindex="-1">${escape(item.title || `Work Item ${item.id}`)}</h2><div class="work-detail-status">${ui.stateBadge(meta, reason ? { reason: reason.chip, reasonTone: reason.tone } : {})}${warning ? ui.chip({ label: warning.chip, tone: warning.tone, icon: warning.glyph, title: warning.sentence }) : ''}</div>${facts.length ? `<p class="work-detail-facts dots">${facts.join('')}</p>` : ''}</header>`;
@@ -1725,9 +1734,10 @@ function statusHeadline(detail, reason, plan) {
   }
   const running = (detail.runs || []).filter(run => run.state === 'running');
   if (item.state === 'leased' && running.length === 1) {
-    const run = running[0];
-    return `${state.heading || state.label} · ${run.role || 'Agent'}${run.round ? ` in Round ${run.round}` : ''}`;
+    const [run] = running;
+    return `The ${run.role || 'agent'} is at work${run.round ? ` · Round ${run.round}` : ''}`;
   }
+  if (item.state === 'leased' && running.length) return `${running.length} agents are at work`;
   if (unfundedSentence(detail)) return 'Waiting for budget';
   const forge = waitsForForge(detail);
   if (forge) return `Waiting for ${forge}`;
@@ -1868,8 +1878,11 @@ export function statusMarkup(detail, model, { reason = null, plan = null } = {})
   const primary = plan?.primary || '';
   const groups = statusFacts(detail, model.card, { now: model.now }).map(group => `<div class="work-status-group" role="group" aria-labelledby="work-status-${group.id}"><h4 class="work-status-label overline" id="work-status-${group.id}">${escape(group.label)}</h4><div class="stat-row work-status-stats">${group.facts.map(fact => ui.stat(fact)).join('')}</div></div>`).join('');
   const steps = workSteps(detail, model.card && String(model.card.workItemId) === detail.item.id ? model.card : null, model.now);
-  const row = stepsMarkup(steps, model.now);
-  return `<section class="work-status" id="work-status" aria-labelledby="work-status-headline"><div class="work-status-head"><div class="work-status-title"><h3 class="work-status-headline" id="work-status-headline">${escape(statusHeadline(detail, reason, plan))}</h3>${totalTime(steps, model.now)}</div>${primary ? `<div class="work-status-actions">${primary}</div>` : ''}</div>${keyFacts(detail, model.card, model.now)}${row}${row ? doingMarkup(detail.runs, model.runHealth, model.now) : ''}${ui.disclosure({ summary: 'All figures', id: 'work-figures', remembered: true, open: Boolean(model.openSections?.has('work-figures')), plain: true, body: `<div class="work-figures">${groups}</div>` })}</section>`;
+  const known = workAgents(steps.steps, detail, model.teamRoles);
+  const agent = openAgent(known, model.openAgent);
+  const run = agent ? detail.runs.find(entry => String(entry.id) === agent.runId) : null;
+  const row = `<div class="work-course">${stepsMarkup(steps, model.now, { agents: known, open: agent?.runId ?? null })}${agent ? agentCard(agent, { now: model.now, doing: doingOf(run, model.runHealth, model.now) }) : ''}</div>`;
+  return `<section class="work-status" id="work-status" aria-labelledby="work-status-headline"><div class="work-status-head"><div class="work-status-title"><h3 class="work-status-headline" id="work-status-headline">${escape(statusHeadline(detail, reason, plan))}</h3>${totalTime(steps, model.now)}</div>${primary ? `<div class="work-status-actions">${primary}</div>` : ''}</div>${keyFacts(detail, model.card, model.now)}${row}${doingMarkup(detail.runs, model.runHealth, model.now, agent?.runId ?? null)}${ui.disclosure({ summary: 'All figures', id: 'work-figures', remembered: true, open: Boolean(model.openSections?.has('work-figures')), plain: true, body: `<div class="work-figures">${groups}</div>` })}</section>`;
 }
 
 /**
@@ -1942,7 +1955,7 @@ function ownSessionsCost(detail, linked) {
 
 function clearMore(detail, model, { claudeCode, viewer }) {
   const parts = [];
-  if (latestShift(detail)?.branch) parts.push(ui.button({ label: 'Check out the branch', icon: 'branch', size: 'sm', action: 'work-checkout' }));
+  if (workToOpen(detail, { card: model.card })) parts.push(ui.button({ label: 'Open in…', icon: 'branch', size: 'sm', action: 'work-checkout' }));
   if (claudeCode) parts.push(ui.button({ label: 'Go on in Claude Code', icon: 'terminal', size: 'sm', action: 'work-section', data: { id: 'work-linked-handoff' } }));
   const correct = correctButton(detail, viewer, { busy: Boolean(model.writeBusy) });
   const control = boxControl(detail, model);
@@ -2000,7 +2013,7 @@ export function clearPageMarkup(detail, model, { primary = '', reason = null, pl
     look, findings: `${disagreementsMarkup(detail)}${findingsMarkup(detail)}`,
     change: changeSize(detail, model), own: ownSessionsCost(detail, model.linkedSessions), demo: detail.demo, claudeCode,
     session: model.session ?? null, transcripts: model.runTranscripts, runTone: run => runResult(run, detail), runFacts: id => { const run = runs.get(id); return run ? runBody(run, context) : ''; },
-    filter: model.logFilter ?? 'all', intent: model.intentMode ?? undefined, reader: viewer,
+    filter: model.logFilter ?? 'all', intent: model.intentMode ?? undefined, reader: viewer, openAgent: model.openAgent, teamRoles: model.teamRoles,
   }, text => markdown(text, { baseLevel: 4 }));
 }
 
@@ -2062,7 +2075,6 @@ export function detailMarkup(recordedDetail, model) {
     model.runNotice ? `<p class="work-run-notice" role="alert">${icon('alert')}<span>${escape(model.runNotice)}</span></p>` : '',
     cancelResultMarkup(model),
     status,
-    runLineup(liveOf(detail, model), { demo: detail.demo }),
     accountMarkup(detail),
     decision,
     versionsMarkup(model.versions, item.id),
@@ -2128,24 +2140,6 @@ export function workMarkup(model) {
  * so far, and that only the tracker can start it again. In the demo it explains that nothing runs and the confirm
  * button is disabled.
  */
-/**
- * The dialog that checks out a Work Item's branch: open it in VS Code through the Unfold extension, or copy the
- * git command, for a first look and for a later one. `origin` is this workbench, so the extension can refuse a link meant
- * for another one. '' without a branch.
- */
-export function checkoutDialogMarkup(detail, card, { origin = '' } = {}) {
-  const target = checkoutTarget(detail, card);
-  if (!target) return '';
-  const repo = `${target.owner}/${target.repo}`;
-  const clone = target.repo.split('/').at(-1);
-  const command = (purpose, value) => `<div class="work-checkout-part"><p>${escape(purpose)}</p><pre data-private class="work-checkout-command mono">${escape(value)}</pre>${ui.button({ label: 'Copy command', icon: 'copy', variant: 'secondary', action: 'work-copy-command', data: { value } })}</div>`;
-  const link = checkoutLink(detail.item.id, origin);
-  const facts = ui.dl([['Branch', `<span class="mono">${escape(target.branch)}</span>`], ['Repository', `${escape(repo)}${target.baseBranch ? ` <span class="subtle">→ ${escape(target.baseBranch)}</span>` : ''}`]], { rows: true });
-  const editor = `<div class="work-checkout-part"><a class="button primary" href="${escape(link)}">${icon('external')}<span class="button-label">Open in VS Code</span></a><p class="meta">${escape(`Needs the Unfold extension, connected to this workbench, and a clone of ${repo} open in VS Code. It asks first, then adds a worktree for the branch beside that clone and opens it in a new window. Your clone stays on its branch.`)}</p></div>`;
-  const terminal = `${command(`Or, in a terminal in your clone of ${repo}, to add a worktree beside it:`, checkoutCommand(target.branch, 'origin', clone))}${command('Checked it out before? This gets what the agent changed since and keeps your own commits:', updateCommand(target.branch, 'origin', clone))}`;
-  return `<form method="dialog" class="work-checkout-form"><header class="dialog-header"><h2 id="confirm-title">Check out this branch</h2><button type="submit" class="button ghost icon-only sm" value="close" aria-label="Close" title="Close">${icon('x')}</button></header><div class="dialog-body"><p><strong>${escape(detail.item.title || `Work Item ${detail.item.id}`)}</strong> <span class="subtle">${escape(workItemRef(detail.item))}</span></p>${facts}${editor}${terminal}</div><footer class="dialog-footer"><button type="submit" class="button secondary" value="close" autofocus>Close</button></footer></form>`;
-}
-
 function taskDecides(item, tracker) {
   const instead = item.state === 'stale' ? '' : ` Close the task in ${tracker} instead; that closes the Work Item too.`;
   return [

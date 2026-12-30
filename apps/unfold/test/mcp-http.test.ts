@@ -530,7 +530,7 @@ test('an ask through unfold-mcp over HTTPS is recorded as mcp:<client> with the 
   const pending = (await ask(3)).json.result;
   assert.equal(pending.resultType, 'input_required');
   const agreed = `:${createHash('sha256').update(pending.inputRequests.confirm_spend.params.message).digest('hex')}`;
-  const answered = await ask(4, { inputResponses: { confirm_spend: { action: 'accept', content: { confirm: 'Approve' } } }, requestState: pending.requestState });
+  const answered = await ask(4, { inputResponses: { confirm_spend: { action: 'accept', content: { confirm: true } } }, requestState: pending.requestState });
   assert.equal(answered.json.result.structuredContent.asked, true, answered.text);
   const [record] = records();
   assert.equal(records().length, 1);
@@ -594,7 +594,7 @@ test('an action through unfold-mcp over HTTPS asks with input_required, acts onc
   assert.equal(cancelled.json.result.structuredContent.done, false, cancelled.text);
   assert.match(cancelled.json.result.structuredContent.summary, /^Not done: the confirmation was closed without an answer, so nothing was changed\. If your client never showed it to you, do it in Unfold: http.*#work\/106$/);
   assert.equal(decided.length, 0, 'a client that closes the form unseen, as the VS Code extension does, changes nothing');
-  const accepted = { inputResponses: { confirm_action: { action: 'accept', content: { confirm: 'Approve' } } }, requestState: pending.requestState };
+  const accepted = { inputResponses: { confirm_action: { action: 'accept', content: { confirm: true } } }, requestState: pending.requestState };
   const done = await approve(3, accepted);
   assert.equal(done.json.result.structuredContent.done, true, done.text);
   const [record] = records();
@@ -657,7 +657,7 @@ test('work started from a project over HTTPS is the person\'s, carries what the 
   const { unfold, personId, cookie, project, admitted, item, start, follow } = await startingOverHttps(t);
   const pending = (await start(1)).json.result;
   assert.equal(admitted.length, 0);
-  const created = (await start(2, { inputResponses: { confirm_action: { action: 'accept', content: { confirm: 'Approve' } } }, requestState: pending.requestState })).json.result;
+  const created = (await start(2, { inputResponses: { confirm_action: { action: 'accept', content: { confirm: true } } }, requestState: pending.requestState })).json.result;
   assert.equal(created.resultType, 'task', JSON.stringify(created));
   assert.match(created.statusMessage, /^Started Work Item 109 "Round half up" in example\/order-service with Team delivery; it is queued\. Follow it in Unfold: .*#work\/109$/);
   const [record] = unfold.app.store.actionRecords({ userId: personId, limit: 1 });
@@ -764,7 +764,7 @@ test('an action through unfold-mcp over HTTPS proves the person to Ploeg with a 
   const pending = await approve(1);
   assert.equal(pending.json.result.resultType, 'input_required', pending.text);
   assert.equal(exchanged.length, 0, 'asking to confirm changes nothing and exchanges nothing');
-  const done = await approve(2, { inputResponses: { confirm_action: { action: 'accept', content: { confirm: 'Approve' } } }, requestState: pending.json.result.requestState });
+  const done = await approve(2, { inputResponses: { confirm_action: { action: 'accept', content: { confirm: true } } }, requestState: pending.json.result.requestState });
   assert.equal(done.json.result.structuredContent.done, true, done.text);
   assert.deepEqual(exchanged.map(form => ({ subject_token: form.subject_token, client_id: form.client_id, audience: form.audience })), [{ subject_token: access, client_id: 'unfold-exchange', audience: 'ploeg-for-unfold' }]);
   const [change] = posted.filter(call => call.method === 'POST');
@@ -1029,13 +1029,13 @@ test('a 2025-11-25 client that declared elicitation confirms an action on a stre
   assert.match(asked.id, /^unfold-[A-Za-z0-9_-]{24}$/);
   assert.match(asked.params.message, /^Approve Work Item 106 ".*"\? Ploeg queues it for Team delivery/);
   assert.deepEqual(asked.params.requestedSchema.required, ['confirm']);
-  assert.equal((await reply(asked.id, { action: 'accept', content: { confirm: 'Approve' } }, other())).status, 400, 'another person cannot answer it');
+  assert.equal((await reply(asked.id, { action: 'accept', content: { confirm: true } }, other())).status, 400, 'another person cannot answer it');
   assert.equal((await reply(asked.id, { action: 'decline' })).status, 202);
   const declined = await declining.next();
   assert.equal(declined.id, 5);
   assert.equal(declined.result.structuredContent.done, false);
   assert.equal(await declining.next(), undefined, 'the stream closes with the result');
-  assert.equal((await reply(asked.id, { action: 'accept', content: { confirm: 'Approve' } })).status, 400, 'an answer is used at most once');
+  assert.equal((await reply(asked.id, { action: 'accept', content: { confirm: true } })).status, 400, 'an answer is used at most once');
 
   const dismissing = await approve(6);
   const dismissed = await dismissing.next();
@@ -1047,7 +1047,7 @@ test('a 2025-11-25 client that declared elicitation confirms an action on a stre
   const accepting = await approve(7);
   const confirming = await accepting.next();
   assert.equal(decided.length, 0, 'asking changes nothing');
-  assert.equal((await reply(confirming.id, { action: 'accept', content: { confirm: 'Approve' } })).status, 202);
+  assert.equal((await reply(confirming.id, { action: 'accept', content: { confirm: true } })).status, 202);
   const done = await accepting.next();
   assert.equal(done.id, 7);
   assert.equal(done.result.structuredContent.done, true, JSON.stringify(done));
@@ -1056,14 +1056,14 @@ test('a 2025-11-25 client that declared elicitation confirms an action on a stre
   assert.equal(record.action, 'POST /api/ploeg/work-items/:id/approve');
   assert.ok(record.confirmation?.endsWith(`:${createHash('sha256').update(confirming.params.message).digest('hex')}`), String(record.confirmation));
   assert.deepEqual(decided, [{ confirmation: record.confirmation, actor: personId }]);
-  assert.equal((await reply(confirming.id, { action: 'accept', content: { confirm: 'Approve' } })).status, 400, 'a repeated answer is refused and applies nothing');
+  assert.equal((await reply(confirming.id, { action: 'accept', content: { confirm: true } })).status, 400, 'a repeated answer is refused and applies nothing');
   assert.equal(decided.length, 1);
 
   const closing = await approve(8);
   const abandoned = await closing.next();
   closing.abort();
   await new Promise(resolve => setTimeout(resolve, 100));
-  assert.equal((await reply(abandoned.id, { action: 'accept', content: { confirm: 'Approve' } })).status, 400, 'once the stream is gone, its answer is refused');
+  assert.equal((await reply(abandoned.id, { action: 'accept', content: { confirm: true } })).status, 400, 'once the stream is gone, its answer is refused');
 
   const restarting = await approve(9);
   const beforeRestart = await restarting.next();
@@ -1072,7 +1072,7 @@ test('a 2025-11-25 client that declared elicitation confirms an action on a stre
   const shutDown = await restarting.next();
   assert.equal(shutDown.id, 9);
   assert.match(shutDown.result.content[0].text, /^The confirmation did not come back, so nothing was changed\. Do it in Unfold instead: /, 'shutting down ends the waiting call without acting');
-  assert.equal((await reply(beforeRestart.id, { action: 'accept', content: { confirm: 'Approve' } })).status, 400, 'a restarted process refuses an answer to a question it did not ask');
+  assert.equal((await reply(beforeRestart.id, { action: 'accept', content: { confirm: true } })).status, 400, 'a restarted process refuses an answer to a question it did not ask');
   await initialize({ elicitation: {} });
   const expiring = await approve(10, access({ exp: Math.floor(Date.now() / 1000) + 7 }));
   const unanswered = await expiring.next();
@@ -1081,7 +1081,7 @@ test('a 2025-11-25 client that declared elicitation confirms an action on a stre
   assert.equal(timedOut.id, 10);
   assert.equal(timedOut.result.isError, true);
   assert.match(timedOut.result.content[0].text, /^The confirmation did not come back, so nothing was changed\. Do it in Unfold instead: http.*#work\/106$/, 'the wait never outlives the access token, and the refusal names the Unfold page');
-  assert.equal((await reply(unanswered.id, { action: 'accept', content: { confirm: 'Approve' } })).status, 400);
+  assert.equal((await reply(unanswered.id, { action: 'accept', content: { confirm: true } })).status, 400);
   assert.equal(decided.length, 1, 'nothing timed out, closed or restarted was ever applied');
 });
 
@@ -1141,7 +1141,7 @@ test('unfold_ask over a 2025-11-25 stream shows what it may spend before any mod
 
   const accepting = await ask(2);
   const confirming = await accepting.next();
-  await reply(confirming.id, { action: 'accept', content: { confirm: 'Approve' } });
+  await reply(confirming.id, { action: 'accept', content: { confirm: true } });
   const answered = await accepting.next();
   assert.equal(answered.result.structuredContent.asked, true, JSON.stringify(answered));
   assert.equal(admitted.length, 1);

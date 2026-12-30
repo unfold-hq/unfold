@@ -5,7 +5,7 @@ info:
   summary: 'The HTTP API of the Unfold workbench, where people define, follow and review the work Ploeg runs.'
   description: |
     This document describes every route under `/api/` that [`src/http.ts`](../../src/http.ts) serves, and the
-    routes it hands to `linked-handoff.ts`, `take-over.ts`, `own-computer.ts`, `linked-permissions.ts`, `linked-conversation.ts`,
+    routes it hands to `linked-handoff.ts`, `take-over.ts`, `cockpits.ts`, `own-computer.ts`, `linked-permissions.ts`, `linked-conversation.ts`,
     `billing.ts`, `tenant-export-jobs.ts`, the notification, audit and outbound webhook
     services and the workspace relay. The prose contract, [HTTP contract](api.md), carries the full behaviour of each route;
     this document carries its shape. `test/openapi.test.ts` fails when a route exists in one and not the other, and
@@ -6094,6 +6094,144 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+  /api/cockpits/opens:
+    get:
+      tags: [Linked Sessions]
+      operationId: pollCockpitOpens
+      summary: 'The poll of an app that opens Work Items on the person''s computer'
+      description: 'Held at most `wait` seconds and never longer than 25. Answers the work the person asked this app on this computer to open, each once, and counts as presence: the button is offered for a minute after the last poll. Only the signed-in person''s own openings. 400 `cockpit_app` for an app Unfold does not open work in and `cockpit_machine` for a computer it cannot name.'
+      x-unfold-role: viewer
+      parameters:
+        - { name: app, in: query, required: true, description: 'The app that listens.', schema: { type: string, enum: [orca] }, example: orca }
+        - { name: machine, in: query, required: true, description: 'The short name of the computer, as the person reads it on the button.', schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$' }, example: laptop }
+        - { name: wait, in: query, description: 'How many seconds to hold the poll when nothing waits; 25 without it.', schema: { type: number, minimum: 0, maximum: 25 }, example: 0 }
+      responses:
+        '200':
+          description: '`{opens}`: each `{id, workItem, repository, branch, baseBranch, branchExists, pullRequest, prompt}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [opens]
+                properties:
+                  opens:
+                    type: array
+                    items:
+                      allOf:
+                        - { type: object, required: [id], properties: { id: { type: string, format: uuid } } }
+                        - { $ref: '#/components/schemas/WorkToOpen' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Linked Sessions]
+      operationId: openInCockpit
+      summary: 'Open a Work Item in an app on the person''s computer'
+      description: 'Hands the work to the app''s poll and waits at most 20 seconds for its answer. Changes nothing in Ploeg and is no Action Record. 409 `cockpit_not_listening` when the app did not poll within the last minute, 409 `cockpit_nothing_to_open` while the Work Item has no branch and does not wait for a person, 429 `cockpit_busy` with 20 openings under way.'
+      x-unfold-role: viewer
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app, machine, workItemId]
+              properties:
+                app: { type: string }
+                machine: { type: string }
+                workItemId: { type: string }
+      responses:
+        '200':
+          description: '`{open: {id, state, message, workspace}}`. `opened` and `failed` are the app''s answer, `collected` means it still works on it, `waiting` that it has not collected it yet; it still may within a minute.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [open]
+                properties:
+                  open:
+                    type: object
+                    required: [id, state, message, workspace]
+                    properties:
+                      id: { type: string, format: uuid }
+                      state: { type: string, enum: [waiting, collected, opened, failed] }
+                      message: { type: string }
+                      workspace: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '501': { $ref: '#/components/responses/NotImplemented' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/cockpits/opens/{openingId}/result:
+    parameters:
+      - { name: openingId, in: path, required: true, description: 'The id the poll handed out.', schema: { type: string, format: uuid }, example: 0f0e0d0c-0b0a-4908-8706-050403020100 }
+    post:
+      tags: [Linked Sessions]
+      operationId: reportCockpitOpen
+      summary: 'The app says how opening the work went'
+      description: 'Taken once and for at most 10 minutes after the person asked. `message` and `workspace` are redacted and cut at 300 characters. 404 for an id that was answered, never collected or belongs to someone else. No Action Record.'
+      x-unfold-role: viewer
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [opened]
+              properties:
+                opened: { type: boolean }
+                workspace: { type: string }
+                message: { type: string }
+      responses:
+        '200':
+          description: '`{ok}`'
+          content:
+            application/json:
+              schema: { type: object, required: [ok], properties: { ok: { type: boolean } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/cockpits/work-items/{workItemId}:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    get:
+      tags: [Linked Sessions]
+      operationId: getWorkToOpen
+      summary: 'What an app would open for a Work Item, and the apps that listen on the person''s computers'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: '`{work, listening}`; `work` is null for a demo, without a repository, and while the Work Item has no branch and does not wait for a person'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [work, listening]
+                properties:
+                  work: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/WorkToOpen' }] }
+                  listening:
+                    type: array
+                    items: { type: object, required: [app, machine], properties: { app: { type: string }, machine: { type: string } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '501': { $ref: '#/components/responses/NotImplemented' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/linked-sessions/conversation/wants:
     post:
       tags: [Linked Sessions]
@@ -12598,6 +12736,21 @@ components:
               receiptId: { type: string }
               policySha256: { type: string }
   schemas:
+    WorkToOpen:
+      type: object
+      description: 'Everything an app on a person''s computer needs to open a Work Item. `prompt` holds tracker and agent text and says so; an app shows it to the person or their agent and never runs it.'
+      required: [workItem, repository, branch, baseBranch, branchExists, pullRequest, prompt]
+      properties:
+        workItem: { type: object, required: [id, title, url], properties: { id: { type: string }, title: { type: string }, url: { type: string } } }
+        repository: { type: object, required: [url, slug], properties: { url: { type: string, description: 'Empty when no pull request address names the forge.' }, slug: { type: string } } }
+        branch: { type: string }
+        baseBranch: { type: string }
+        branchExists: { type: boolean, description: 'False for a new branch the person starts from `baseBranch`.' }
+        pullRequest:
+          oneOf:
+            - { type: 'null' }
+            - { type: object, required: [number, url, provider], properties: { number: { type: integer }, url: { type: string }, provider: { type: string, enum: [github, gitlab, forgejo] } } }
+        prompt: { type: string, maxLength: 8000 }
     BackupReport:
       type: object
       required: [configured, restored]

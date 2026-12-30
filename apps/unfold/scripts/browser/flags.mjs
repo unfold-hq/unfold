@@ -74,7 +74,7 @@ async function clearPageAnswersWhatWaitsAndWhetherItIsGood({ origin, page, asser
   await page.getByRole('radio', { name: 'Everything' }).check({ force: true });
   const more = page.locator('.wp-more');
   await more.locator('summary').click();
-  await more.getByRole('button', { name: 'Check out the branch' }).waitFor();
+  await more.getByRole('button', { name: 'Cancel this work' }).waitFor();
   await page.getByRole('heading', { name: 'Log', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('.wp-more')?.open === false);
 
