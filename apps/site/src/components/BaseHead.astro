@@ -3,7 +3,14 @@ import brandCss from '../styles/brand.css?raw';
 import { SITE_INDEXABLE, SITE_NAME, SITE_URL } from '../config/site.ts';
 import { OG_LOCALES, LOCALES, type Locale } from '../i18n/config.ts';
 import { dictionary } from '../i18n/index.ts';
-import { absoluteUrl, alternatesFor, routePath, sectionOf, type PageKey } from '../i18n/routes.ts';
+import {
+  absoluteUrl,
+  alternatesFor,
+  routePath,
+  sectionOf,
+  type PageKey,
+  type RouteKey,
+} from '../i18n/routes.ts';
 import { brandFontUrls, brandToken } from '../lib/brand.ts';
 import { feedPath } from '../lib/feed.ts';
 import { articleSchema, softwareSchema, trailSchema, type ArticleFacts } from '../lib/jsonld.ts';
@@ -42,13 +49,18 @@ const shareImage = absoluteUrl(shareImagePath(routeKey, locale), SITE_URL);
 const shareImageAlt =
   shareImagePath(routeKey, locale) === shareImagePath('home', locale) ? meta.ogImageAlt : title;
 const section = sectionOf(routeKey);
+const sectionNames: Partial<Record<RouteKey, string>> = {
+  home: SITE_NAME,
+  articles: nav.blog,
+  features: nav.features,
+};
 const trail =
   section === routeKey
     ? []
     : [
         trailSchema([
           {
-            name: section === 'articles' ? nav.blog : nav.features,
+            name: sectionNames[section] ?? SITE_NAME,
             url: absoluteUrl(routePath(section, locale), SITE_URL),
           },
           { name: title, url: canonical },

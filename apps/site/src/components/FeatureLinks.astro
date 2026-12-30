@@ -3,6 +3,7 @@ import type { FeatureId } from '../data/features.ts';
 import type { Locale } from '../i18n/config.ts';
 import { dictionary } from '../i18n/index.ts';
 import { featureKey, routePath } from '../i18n/routes.ts';
+import MomentLinks from './MomentLinks.astro';
 
 interface Props {
   locale: Locale;
@@ -13,58 +14,10 @@ const { locale, ids } = Astro.props;
 const { pages } = dictionary(locale).features;
 ---
 
-<ul class="moments">
-  {ids.map((id) => <li>
-    <a class="split" href={routePath(featureKey(id), locale)}>
-      <strong>{pages[id].title}</strong>
-      <span>{pages[id].name}</span>
-    </a>
-  </li>)}
-</ul>
-
-<style>
-  .moments {
-    padding: 0;
-    border-bottom: 1px solid var(--border-strong);
-    list-style: none;
-  }
-
-  li {
-    max-width: none;
-    border-top: 1px solid var(--border-strong);
-  }
-
-  a {
-    row-gap: var(--space-1);
-    align-items: baseline;
-    padding-block: var(--space-5);
-    text-decoration: none;
-  }
-
-  strong {
-    font-size: var(--text-xl);
-    font-stretch: var(--stretch-display);
-    font-weight: var(--weight-heading);
-    line-height: var(--leading-heading);
-    letter-spacing: -0.022em;
-    text-wrap: balance;
-  }
-
-  span {
-    color: var(--fg-muted);
-    text-decoration-line: underline;
-    text-decoration-color: var(--border-strong);
-    text-decoration-thickness: 1px;
-    text-underline-offset: 0.22em;
-  }
-
-  a:hover {
-    color: var(--fg);
-  }
-
-  a:hover span {
-    color: var(--fg);
-    text-decoration-color: var(--accent-decor);
-    text-decoration-thickness: 2px;
-  }
-</style>
+<MomentLinks
+  moments={ids.map((id) => ({
+    href: routePath(featureKey(id), locale),
+    title: pages[id].title,
+    name: pages[id].name,
+  }))}
+/>

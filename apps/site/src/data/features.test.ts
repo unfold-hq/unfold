@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { en } from '../i18n/en.ts';
 import { nl } from '../i18n/nl.ts';
-import { FEATURES, LIMIT_GONE, RECOGNISED, proofOf } from './features.ts';
+import { FEATURES, LIMIT_GONE, proofOf } from './features.ts';
 import { STILLS, stillFile, themesOf, type StillId } from './stills.ts';
 
 const root = new URL('../../', import.meta.url);
@@ -21,7 +21,6 @@ test('every page points to two other pages', () => {
     assert.equal(new Set([id, ...also]).size, 3, id);
     for (const other of also) assert.ok(ids.includes(other), `${id} points to ${other}`);
   }
-  for (const id of RECOGNISED) assert.ok(ids.includes(id));
 });
 
 test('every page is one step away from another one', () => {

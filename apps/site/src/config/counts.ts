@@ -3,8 +3,8 @@ export const COUNT_PATH = '/api/count';
 
 export const COUNT_RETENTION_MONTHS = 24;
 
-/** What somebody can do on the site that is counted, besides opening a page. */
-export const STEPS = ['give', 'film', 'demo'] as const;
+/** What somebody can do on a page that is counted, besides opening it. */
+export const STEPS = ['give', 'drawing', 'film', 'demo'] as const;
 
 export type Step = (typeof STEPS)[number];
 

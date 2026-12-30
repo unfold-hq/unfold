@@ -1,15 +1,12 @@
 ---
-import { featureOf, proofOf, type FeatureId } from '../data/features.ts';
+import { featureOf, type FeatureId } from '../data/features.ts';
 import type { Locale } from '../i18n/config.ts';
 import { dictionary } from '../i18n/index.ts';
-import { featureKey, routePath } from '../i18n/routes.ts';
-import BaseLayout from '../layouts/BaseLayout.astro';
-import FeatureLinks from './FeatureLinks.astro';
+import { featureKey } from '../i18n/routes.ts';
 import FeatureScene from './FeatureScene.astro';
 import MergeQuestion from './MergeQuestion.astro';
-import Sentences from './Sentences.astro';
-import SignupForm from './SignupForm.astro';
-import Still from './Still.astro';
+import ProofPicture from './ProofPicture.astro';
+import StoryPage from './StoryPage.astro';
 import TaskPicker from './TaskPicker.astro';
 import WroteAbout from './WroteAbout.astro';
 
@@ -19,133 +16,24 @@ interface Props {
 }
 
 const { locale, id } = Astro.props;
-const t = dictionary(locale).features;
-const page = t.pages[id];
-const feature = featureOf(id);
-const proof = proofOf(feature);
+const words = dictionary(locale).features.pages[id];
+const page = { locale, routeKey: featureKey(id), words, also: featureOf(id).also };
 ---
 
-<BaseLayout
-  locale={locale}
-  routeKey={featureKey(id)}
-  title={page.name}
-  description={page.description}
->
-  {id === 'review' ? (
-    <MergeQuestion locale={locale} title={page.title} reader={page.reader} />
-  ) : (
-    <section class="moment page-top" aria-labelledby="moment-title">
-      <div class="container split">
-        <div class="moment-words">
-          <p class="reader">{page.reader}</p>
-          <h1 id="moment-title">
-            <Sentences text={page.title} />
-          </h1>
-        </div>
-        <FeatureScene locale={locale} id={id} />
-      </div>
-    </section>
-  )}
-
-  <section class="answer section--tight" aria-label={page.name}>
-    <div class="container">
-      <p class="answer-words type-statement">{page.answer}</p>
-      {id === 'hand-off' ? (
-        <TaskPicker locale={locale} />
-      ) : (
-        <figure>
-          <Still id={id} alt={page.still} />
-          <figcaption class="caption">
-            {t.proof}{' '}
-            <a href={proof.href}>{proof.kind === 'demo' ? t.openDemo : t.guide}</a>
-          </figcaption>
-        </figure>
-      )}
-    </div>
-  </section>
-
-  <section class="details section--tight" aria-label={t.toKnow}>
-    <div class="container">
-      <ul class="thirds points">
-        {page.points.map(({ title, text }) => <li>
-          <h2 class="type-heading">{title}</h2>
-          <p>{text}</p>
-        </li>)}
-      </ul>
-      <div class="split honest">
-        <h2 class="type-heading">{t.toKnow}</h2>
-        <p>{page.limit}</p>
-      </div>
-    </div>
-  </section>
-
-  <SignupForm locale={locale} title={page.ask} />
-
-  <section class="also section--tight" aria-labelledby="also-title">
-    <div class="container">
-      <h2 id="also-title">{t.also}</h2>
-      <FeatureLinks locale={locale} ids={feature.also} />
-      <p class="type-lede">
-        <a href={routePath('features', locale)}>{dictionary(locale).home.all}</a>
-      </p>
-      <WroteAbout locale={locale} id={id} />
-    </div>
-  </section>
-</BaseLayout>
-
-<style>
-  .moment {
-    padding-bottom: var(--space-section-tight);
-  }
-
-  .moment .split {
-    align-items: center;
-  }
-
-  .reader {
-    margin-bottom: var(--space-5);
-  }
-
-  .answer {
-    background: var(--bg-sunken);
-  }
-
-  .answer-words {
-    max-width: 24em;
-    margin-bottom: var(--space-7);
-  }
-
-  .points {
-    padding: 0;
-    list-style: none;
-  }
-
-  .points .type-heading {
-    margin-bottom: var(--space-2);
-    font-size: var(--text-lg);
-  }
-
-  .honest {
-    row-gap: var(--space-2);
-    margin-top: var(--space-section-tight);
-    padding-top: var(--space-5);
-    border-top: 1px solid var(--border-strong);
-  }
-
-  .honest .type-heading {
-    font-size: var(--text-lg);
-  }
-
-  .also h2 {
-    margin-bottom: var(--space-6);
-    font-size: var(--text-2xl);
-  }
-
-  .also .type-lede {
-    margin-top: var(--space-6);
-  }
-
-  figcaption a {
-    white-space: nowrap;
-  }
-</style>
+{id === 'review' ? (
+  <StoryPage {...page}>
+    <MergeQuestion slot="moment" locale={locale} title={words.title} reader={words.reader} />
+    <ProofPicture slot="proof" locale={locale} id={id} />
+    <WroteAbout slot="also" locale={locale} id={id} />
+  </StoryPage>
+) : (
+  <StoryPage {...page}>
+    <FeatureScene slot="scene" locale={locale} id={id} />
+    {id === 'hand-off' ? (
+      <TaskPicker slot="proof" locale={locale} />
+    ) : (
+      <ProofPicture slot="proof" locale={locale} id={id} />
+    )}
+    <WroteAbout slot="also" locale={locale} id={id} />
+  </StoryPage>
+)}

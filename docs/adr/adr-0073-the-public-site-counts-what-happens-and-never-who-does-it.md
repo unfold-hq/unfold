@@ -34,7 +34,7 @@ What may the site know about its visits, and who gets to see it?
 
 Chosen option: "A. Daily totals, kept by the site's own Worker", because it is the only option that shows the steps towards a sign-up without another party or anything that points to a person.
 
-* A page tells `POST /api/count` that it was opened, and once per page that a step was taken: work given away on the home page, the film started, the demo opened. An arrival from outside is counted under the name of a site on a fixed list, `other` or `direct`. The browser looks that name up, so the referring address is never sent.
+* A page tells `POST /api/count` that it was opened, and once per page that a step was taken on it: work given away, the drawing used, the film started, the demo opened. A step is counted under that page, so that pages can be compared. An arrival from outside is counted under the name of a site on a fixed list, `other` or `direct`. The browser looks that name up, so the referring address is never sent.
 * The Worker adds one to a total in the table `counts` of the EU database of ADR-0016. The table has four columns: day, kind, name and total. There is no row per visit, so there is nothing to connect, to leak or to hand over.
 * Only names on our own lists and addresses of our own pages are stored. A visitor cannot put anything of their own in the table, and it cannot grow beyond the pages and names we have.
 * A browser that sends Global Privacy Control or Do Not Track is not counted. The page checks it, and the Worker checks it again.
@@ -85,3 +85,4 @@ Chosen option: "A. Daily totals, kept by the site's own Worker", because it is t
 * Refines [ADR-0016](adr-0016-site-sign-ups-are-stored-in-cloudflare-d1-in-the-eu.md). What the Unfold application itself measures is [ADR-0023](adr-0023-unfold-measures-happiness-and-confusion-with-first-party-events-surveys-and-bug-reports.md).
 * [The site's architecture](../../apps/site/docs/architecture.md#the-counter) says how it works, and [the deploy guide](../../apps/site/docs/deploy.md#reading-the-totals) how to read the totals.
 * 2026-12-30 — The owner asked for this and chose option A. This record is proposed until he accepts its text.
+* 2026-12-30 — He asked for a page per audience, to see which one works ([design](../../apps/site/docs/design/audiences-2026-12.md)). Steps were totals for the whole site; they are now totals per page, and using the drawing is one of them.

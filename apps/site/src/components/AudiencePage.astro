@@ -1,0 +1,23 @@
+---
+import { audienceOf, type AudienceId } from '../data/audiences.ts';
+import type { Locale } from '../i18n/config.ts';
+import { dictionary } from '../i18n/index.ts';
+import { audienceKey } from '../i18n/routes.ts';
+import AudienceScene from './AudienceScene.astro';
+import ProofPicture from './ProofPicture.astro';
+import StoryPage from './StoryPage.astro';
+
+interface Props {
+  locale: Locale;
+  id: AudienceId;
+}
+
+const { locale, id } = Astro.props;
+const words = dictionary(locale).audiences.pages[id];
+const { still, also } = audienceOf(id);
+---
+
+<StoryPage locale={locale} routeKey={audienceKey(id)} words={words} also={also} from={words.name}>
+  <AudienceScene slot="scene" locale={locale} id={id} />
+  <ProofPicture slot="proof" locale={locale} id={still} />
+</StoryPage>

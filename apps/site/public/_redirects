@@ -1,12 +1,12 @@
 /integrations /try 301
-/for/agencies / 301
+/for/agencies /for/agency-owners 301
 /for/teams / 301
-/for/developers / 301
+/for/developers /for/software-developers 301
 /for/platform / 301
 /nl/integrations /nl/try 301
-/nl/for/agencies /nl 301
+/nl/for/agencies /nl/for/agency-owners 301
 /nl/for/teams /nl 301
-/nl/for/developers /nl 301
+/nl/for/developers /nl/for/software-developers 301
 /nl/for/platform /nl 301
 /articles/php-8-2-end-of-support /articles 301
 /articles/drupal-10-to-11 /articles 301
