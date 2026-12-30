@@ -10,7 +10,8 @@ import { offerOf, ownActionsOf, ownWorkChange, ownWorkIn, wordsOf } from './own-
 import type { ActionKind, OwnStep, WorkAction, WorkQuestion, WorkRun, WorkStep, WorkView } from './contract.ts';
 
 type Json = Record<string, any>;
-type Viewer = { id: string; role: string } | null;
+/** Who looks, with what they may do. */
+export type Viewer = { id: string; role: string } | null;
 type Act = (kind: ActionKind, label: string, more?: Partial<WorkAction>) => WorkAction;
 
 const taskShown = 6000;

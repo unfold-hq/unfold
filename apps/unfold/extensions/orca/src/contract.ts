@@ -109,6 +109,18 @@ export type TakenTicket = { workItemId: string; path: string; said: string; mess
 /** The project of Unfold that a project of the app is. `choices` are the projects it can be when Unfold cannot tell. */
 export type ProjectHere = { id: string; choices: { id: string; name: string }[]; repository: string };
 
+/** One line of what happened in a Run: what the agent `did` to `text`, what it `said`, what a person `told` it, or a `note` of Unfold. `did` is the verb, empty in the other kinds, and `by` is the person's name, empty for the reader. */
+export type LookLine = { id: string; at: number; kind: 'did' | 'said' | 'told' | 'note'; by: string; did: string; text: string; tone: Tone; running: boolean; lines: { added: number; removed: number } | null };
+/** What becomes of a person's words: the answer to its question, a correction the running agent goes on with, a note for the next Run, or what the next attempt has to do differently. '' where nobody would read them. */
+export type SayTo = 'answer' | 'correct' | 'note' | 'retry' | '';
+/** What an agent has in front of it: the `change` it made to a file, as lines that begin with + or -, or the `output` of a command. */
+export type LookScene = { id: string; kind: 'change' | 'output'; title: string; lines: string[]; tone: Tone };
+/** What the agents of a Work Item do now, or did last, for somebody who looks over their shoulder. `now` is what the working agent is at since `since`, and `plan` the step of its own plan. */
+export type WorkLook = Pick<WorkView, 'id' | 'title' | 'page' | 'state' | 'tone' | 'team' | 'sentence' | 'next' | 'change' | 'pullRequest' | 'checks' | 'reviewable' | 'question' | 'spent'> & {
+  working: boolean; role: string; since: number; now: string; plan: { number: number; of: number; text: string } | null;
+  lines: LookLine[]; scene: LookScene | null; changed: { files: string[]; added: number; removed: number } | null; say: SayTo;
+};
+
 /** Every request the panel makes of the worker, by name. */
 export type Requests = {
   state: { output: PanelState };
@@ -135,6 +147,11 @@ export type Requests = {
   'ticket-take': { input: TicketRef & { project: string }; output: TakenTicket };
   'ticket-give': { input: TicketRef & { project: string; team: string; revision: string; doneWhen: string; note?: string; work?: WorkSoFar }; output: { said: string; workItemId: string } };
   'work-bring-back': { input: { id: string }; output: { said: string } };
+  'work-look': { input: { id: string }; output: WorkLook };
+  /** Says something to the agents of a Work Item, as its `say` tells. `questionId` is the question that was on screen. */
+  'work-say': { input: { id: string; text: string; questionId: string }; output: { said: string } };
+  /** Tells every agent of a project something: those at work as a note, and every later one because the project keeps it. `told` are the Work Items that got the note. */
+  'project-tell': { input: { id: string; text: string }; output: { said: string; told: string[] } };
   'project-say': { input: { id: string; text: string }; output: ProjectView };
   'project-stop': { input: { id: string }; output: ProjectView };
   'project-decide': { input: { id: string; offer: string; yes: boolean; agreed: string }; output: ProjectView };
