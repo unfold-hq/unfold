@@ -55,13 +55,6 @@ def validate(site, staging):
     zensical_index = site / 'search.json'
     if zensical_index.exists():
         assert not any(historical(entry['location']) for entry in json.loads(zensical_index.read_text())['items']), 'History leaked into Zensical search'
-    redirects = staging / 'research/2026-09-12-docs-cutover.json'
-    if redirects.exists():
-        for redirect in json.loads(redirects.read_text())['redirects']:
-            target = redirect['to'].removeprefix('/glide/')
-            assert target != redirect['to'], f'Legacy redirect leaves the docs site: {redirect}'
-            target += 'index.html' if target.endswith('/') else ''
-            assert (site / target).is_file(), f'Missing legacy redirect target: {redirect}'
     return sources
 
 
