@@ -36,7 +36,7 @@ const { Content } = await render(article);
           · {t.updated} <time datetime={isoDay(updated)}>{longDate(updated, locale)}</time>
         </span>}
       </p>
-      <div class="article-body">
+      <div class="article-body prose">
         <Content />
       </div>
     </div>

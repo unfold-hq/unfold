@@ -63,7 +63,7 @@ Text needs 4.5:1; large text and graphics need 3:1.
 | Zwerk | Baken Nacht | 4.52:1 | text on a filled button, dark |
 | Vouw | Zwerk | 1.04:1 | never |
 
-Baken Diep and Baken Nacht clear the text threshold by a few hundredths on their own ground and on nothing darker or lighter. A surface that tints the ground towards the accent's lightness takes them below 4.5:1. The site keeps its raised dark surfaces at Zwerk for that reason.
+Baken Diep and Baken Nacht clear the text threshold by a few hundredths on their own ground and on nothing darker or lighter. A surface that tints the ground towards the accent's lightness takes them below 4.5:1. The site therefore sets small text on a raised or sunken surface in the text colour ([design system](../../apps/site/docs/design-system.md)).
 
 [`tokens.css`](tokens.css) defines the eight colours as `--unfold-*` variables and swaps `--unfold-accent` and `--unfold-mark` for the dark ground, under both `prefers-color-scheme` and `data-theme`.
 
@@ -75,9 +75,9 @@ Archivo by Héctor Gatti and Omnibus-Type, [SIL OFL 1.1](https://openfontlicense
 | --- | --- |
 | Wordmark | Archivo 800, wdth 110, tracking −1.4 %, outlined |
 | Display | Archivo 800, wdth 110 |
-| Heading | Archivo 700 |
-| Label | Archivo 600 |
-| Body | Archivo 400 |
+| Heading | Archivo 700, wdth 106 on the site |
+| Label | Archivo 600, wdth 104 on the site |
+| Body | Archivo 400, wdth 100 on the site |
 
 Fallback stack: `"Archivo", "Helvetica Neue", Arial, sans-serif`.
 

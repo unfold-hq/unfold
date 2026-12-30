@@ -1,0 +1,14 @@
+---
+import { opensWithQuote, sentencesOf } from '../lib/sentences.ts';
+
+interface Props {
+  text: string;
+}
+
+const sentences = sentencesOf(Astro.props.text);
+---
+
+{sentences.map((sentence) => <span
+  class:list={['sentence', { 'sentence--quote': opensWithQuote(sentence) }]}
+>{sentence}
+</span>)}
