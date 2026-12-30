@@ -35,9 +35,9 @@ export async function run({ page, app, assert, screenshot }) {
   assert.equal(await proposal.count(), 1, 'keeping it proposed changed nothing');
 
   await running.getByRole('button', { name: 'Stop', exact: true }).click();
-  const stop = page.getByRole('dialog', { name: 'Cancel this Work Item?' });
+  const stop = page.getByRole('dialog', { name: 'Cancel this work?' });
   await stop.getByText('Not available in the demo').waitFor();
-  assert.equal(await stop.getByRole('button', { name: 'Cancel Work Item', exact: true }).isDisabled(), true, 'the demo cannot stop anything');
+  assert.equal(await stop.getByRole('button', { name: 'Cancel the work', exact: true }).isDisabled(), true, 'the demo cannot stop anything');
   await screenshot('take-on-stop-360');
   await stop.getByRole('button', { name: 'Keep it', exact: true }).click();
   await stop.waitFor({ state: 'hidden' });

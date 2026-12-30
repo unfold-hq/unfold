@@ -38,7 +38,7 @@ export async function run({ page, app, assert, screenshot }) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(url('now'));
   await page.locator('.boot-curtain').waitFor({ state: 'detached' });
-  await page.locator('.now-group').first().waitFor();
+  await page.locator('#now-head').waitFor();
   await helpButton.click();
   await help.getByRole('heading', { name: 'Help', exact: true }).waitFor();
   assert.equal(await focused(), 'help-search', 'somebody who opens Help can type at once');
@@ -68,7 +68,7 @@ export async function run({ page, app, assert, screenshot }) {
   assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-help-button')), true, 'closing Help gives the focus back');
 
   await goTo('work/111');
-  await page.locator('#work-decision').waitFor();
+  await page.locator('#work-standing').waitFor();
   await helpButton.click();
   await help.getByText('About this Work Item', { exact: true }).waitFor();
   await help.locator('#help-answer[open]').getByText(/^The agent asks: “/).waitFor();
@@ -78,7 +78,7 @@ export async function run({ page, app, assert, screenshot }) {
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'work-answer-inline', 'Answer leads to the field below the question');
 
   await goTo('tasks');
-  await page.locator('.tasks-list-card').waitFor();
+  await page.locator('#task-list').waitFor();
   await helpButton.click();
   const giveAway = help.locator('#help-give-task[open]');
   await giveAway.getByText('Good ones to start with:', { exact: true }).waitFor();
@@ -101,10 +101,10 @@ export async function run({ page, app, assert, screenshot }) {
   await goTo('now');
   await page.reload();
   await page.locator('.boot-curtain').waitFor({ state: 'detached' });
-  const begin = page.locator('.now-begin');
-  await begin.getByText('Next step for Bakery', { exact: true }).waitFor();
+  const begin = page.locator('#now-begin-step');
+  await begin.getByText(/^Next step for Bakery\./).waitFor();
   await begin.getByRole('link', { name: 'Open the project', exact: true }).waitFor();
-  assert.equal(await page.locator('.now-stats, .now-card').count(), 0, 'the first day shows empty lists beside the one step to take');
+  assert.equal(await page.locator('#now-head, #now-work, #now-next').count(), 0, 'the first day shows empty lists beside the one step to take');
   await screenshot('now-first-day');
   await helpButton.click();
   await help.locator('#help-connect[open]').getByRole('link', { name: 'Open the project: Review and merge the guide', exact: true }).waitFor();
@@ -143,26 +143,26 @@ export async function run({ page, app, assert, screenshot }) {
   assert.equal(await focused(), 'guide', 'the panel takes the focus, so a screen reader reads it');
   await target.locator('a[href^="#work/"]').first().click();
   await walk.getByText('Step 2 of 3', { exact: true }).waitFor();
-  await page.locator('#work-status[data-guide-target]').waitFor();
+  await page.locator('#work-standing[data-guide-target]').waitFor();
   await page.reload();
   await walk.getByText('Step 2 of 3', { exact: true }).waitFor();
-  await page.locator('#work-status[data-guide-target]').waitFor();
+  await page.locator('#work-standing[data-guide-target]').waitFor();
   await goTo('runs');
   await walk.getByText('You see this when you open a Work Item.', { exact: true }).waitFor();
   await page.reload();
   await walk.getByText('Step 2 of 3', { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => location.hash), '#runs', 'a reload leaves the person on the page they opened');
   await walk.getByRole('button', { name: 'Back', exact: true }).click();
-  await page.locator('.now-group[data-group="review"][data-guide-target]').waitFor();
+  await page.locator('#now-row-w-105-row[data-guide-target]').waitFor();
   await walk.getByRole('button', { name: 'Next', exact: true }).focus();
   await page.keyboard.press('Enter');
-  await page.locator('#work-status[data-guide-target]').waitFor();
+  await page.locator('#work-standing[data-guide-target]').waitFor();
   await page.waitForFunction(() => document.activeElement?.id === 'guide-next', undefined, { timeout: 4000 });
   await page.keyboard.press('Escape');
   await walk.waitFor({ state: 'hidden' });
   assert.equal(await focused(), 'main', 'closing gives the focus back to the page');
   await page.reload();
-  await page.locator('#work-status').waitFor();
+  await page.locator('#work-standing').waitFor();
   assert(await walk.isHidden(), 'a closed walk stays closed');
 
   const practice = async ({ answer, sendBack, name }) => {
@@ -222,7 +222,7 @@ export async function run({ page, app, assert, screenshot }) {
   await practice({ answer: 'No, only full-price products', sendBack: true, name: 'practice on a phone' });
   await goTo('work/111');
   await page.reload();
-  await page.locator('#work-decision').waitFor();
+  await page.locator('#work-standing').waitFor();
   assert(await offer.isHidden(), 'the offer comes once');
 
   await page.setViewportSize({ width: 1440, height: 1040 });

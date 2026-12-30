@@ -23,26 +23,30 @@ export async function run({ page, app, assert, screenshot }) {
   await page.route(`**/api/ploeg/work-items/${id}?*`, detail);
   await page.route(`**/api/ploeg/work-items/${id}/card`, card);
   await page.route(`**/api/ploeg/work-items/${id}/runs/*/health`, health);
+  const transcript = async route => route.fulfill({ response: await route.fetch({ url: `${origin}/api/ploeg/work-items/${id}/runs/44/transcript?after=0` }) });
+  const unread = route => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'The session cannot be read right now.' } } });
   await page.route('**/api/sessions', sessions);
+  await page.route(`**/api/sessions/${fixture.session.id}**`, unread);
+  await page.route(`**/api/ploeg/work-items/${id}/runs/*/transcript*`, transcript);
   try {
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 1040 });
       await page.goto(`${origin}/#work/${id}?lane=all`);
       await page.reload();
-      const callout = page.locator('.callout', { hasText: 'Implementer finished · stopped: Ploeg holds it' });
-      await callout.waitFor();
-      const text = (await callout.innerText()).replace(/\s+/g, ' ');
-      assert.match(text, /Implementer finished · stopped: Ploeg holds it for reconciliation/, 'the browser reads the session through the same statechart as VS Code');
-      assert.match(text, /Reviewer reader · Interrupted/);
+      const behind = page.getByRole('list', { name: 'Unfold sessions', exact: true });
+      await behind.waitFor();
+      const text = (await behind.innerText()).replace(/\s+/g, ' ');
+      assert.match(text, /Stopped Implementer finished · stopped: Ploeg holds it for reconciliation/, 'the browser reads the session through the same statechart as VS Code');
+      assert.match(text, /Reviewer reader Interrupted/, 'the reader that was cut off reads as interrupted, never as running');
       assert.match(text, /Ploeg still lists its operator Run as running/);
-      const page2 = (await page.locator('.work-detail, main').first().innerText()).replace(/\s+/g, ' ');
-      assert.doesNotMatch(page2, /0 Rounds/, 'Rounds never read 0 beside Round 1');
-      assert.doesNotMatch(text, /Reviewer reader · Running/);
-      await callout.getByRole('link', { name: /Open the session/ }).focus();
+      const whole = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
+      assert.doesNotMatch(whole, /0 Rounds/, 'Rounds never read 0 beside Round 1');
+      assert.match(whole, /Stopped, for a reason Unfold does not know/);
+      await behind.getByRole('link', { name: 'Open the session', exact: true }).focus();
       assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('href')), `#session/${fixture.session.id}`, 'the session link is reachable by keyboard');
       const [scrollWidth, innerWidth] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
       assert.ok(scrollWidth <= innerWidth, `no horizontal overflow at ${width}px`);
-      await callout.scrollIntoViewIfNeeded();
+      await behind.scrollIntoViewIfNeeded();
       await screenshot(`work-progress-059675b9-${width}`);
     }
   } finally {
@@ -51,6 +55,8 @@ export async function run({ page, app, assert, screenshot }) {
     await page.unroute(`**/api/ploeg/work-items/${id}/card`, card);
     await page.unroute(`**/api/ploeg/work-items/${id}/runs/*/health`, health);
     await page.unroute('**/api/sessions', sessions);
+    await page.unroute(`**/api/sessions/${fixture.session.id}**`, unread);
+    await page.unroute(`**/api/ploeg/work-items/${id}/runs/*/transcript*`, transcript);
     await page.setViewportSize({ width: 1440, height: 1040 });
   }
 }

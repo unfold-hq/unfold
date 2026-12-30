@@ -54,24 +54,24 @@ export async function run({ page, app, assert }) {
   await menu.click();
   await page.waitForTimeout(300);
   await page.keyboard.press('Escape');
-  const text = page.locator('main p').first();
+  const text = page.locator('#now-head .standing-sub');
   await text.click({ clickCount: 3 });
   await page.evaluate(() => window.getSelection()?.removeAllRanges());
   await flush();
   assert.equal(named('ui.dead_click').length, deadBefore, 'a click that opens a menu is not a dead click');
   assert.equal(named('ui.rage_click').length, rageBefore, 'triple-click text selection is not a rage click');
 
-  const item = await page.evaluate(() => /#work\/(\d+)/.exec(document.querySelector('a[href^="#work/"]')?.getAttribute('href') ?? '')?.[1]);
+  const { item, title } = await page.locator('main a[href^="#work/"]').first().evaluate(link => ({ item: /#work\/(\d+)/.exec(link.getAttribute('href'))?.[1], title: link.textContent.trim() }));
   assert(item, 'the demo Now page links a Work Item');
   for (let visit = 0; visit < 2; visit++) {
-    await route(`work/${item}`, 'Work');
+    await route(`work/${item}`, title);
     await route('now', 'Now');
   }
   await flush();
   const turns = named('ui.u_turn');
   assert.equal(turns.length, 1, 'leaving a Work Item quickly twice is one U-turn');
   assert.equal(turns[0].workItemId, Number(item));
-  await route(`work/${item}?notice=question`, 'Work');
+  await route(`work/${item}?notice=question`, title);
   assert.doesNotMatch(new URL(page.url()).hash, /notice=/, 'a notice leaves no trace in the address');
   await flush();
   assert.deepEqual(named('notice.opened').map(({ workItemId, props }) => ({ workItemId, props })), [{ workItemId: Number(item), props: { trigger: 'question' } }], 'opening a notice is counted once');

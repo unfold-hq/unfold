@@ -1,3 +1,5 @@
+import { openSection } from './sections.mjs';
+
 /**
  * Gates, cracks and sets on the card page, and Trace this bug on a bug's Work Item page: the gates strip with its bounce marker
  * and right-first-time chip, the crack and set chips, the Gates, Condition and Set tabs, the epic's children grid, and
@@ -13,7 +15,8 @@ export async function run({ page, app, assert, screenshot }) {
   };
   const openWork = async id => {
     await page.goto(`${base}/#work/${id}?lane=all`);
-    await page.waitForFunction(() => document.activeElement?.id === 'ploeg-item-title');
+    await page.waitForFunction(() => document.activeElement?.id === 'page-title');
+    await openSection(page, 'work-trace');
   };
   const capture = async name => { await page.evaluate(() => window.scrollTo(0, 0)); await screenshot(name); };
   await page.setViewportSize({ width: 1440, height: 1040 });
@@ -49,7 +52,7 @@ export async function run({ page, app, assert, screenshot }) {
   await openWork('118');
   assert.equal(await page.locator('unfold-card').count(), 0, 'the Work Item page shows no card');
   const traced = page.locator('#work-trace');
-  assert.equal(await traced.getByRole('heading', { level: 3 }).innerText(), 'Bugs traced to this Work Item');
+  assert.match(await traced.locator('#work-trace-title').innerText(), /^Bugs traced to this Work Item/);
   assert.equal(await traced.getByRole('button', { name: 'Dispute' }).count(), 1, 'the card’s steward may dispute a confirmed crack within five working days');
 
   const epic = await open('125', 'Checkout and confirmation hardening');
@@ -65,10 +68,10 @@ export async function run({ page, app, assert, screenshot }) {
   await openWork('124');
   const panel = page.locator('#work-trace');
   await panel.waitFor();
-  assert.equal(await panel.getByRole('heading', { level: 3 }).innerText(), 'Trace this bug');
-  assert.match(await panel.innerText(), /These candidates and attributions are sample data/, 'the demo says it is one');
+  assert.match(await panel.locator('#work-trace-title').innerText(), /^Trace this bug/);
+  assert.match(await panel.innerText(), /Sample data\. The actions check Ploeg’s rules and record nothing\./, 'the demo says it is one');
   assert.match(await panel.innerText(), /Ploeg knows you as demo-operator/);
-  assert.equal(await panel.locator('.trace-candidate').count(), 3);
+  assert.equal(await panel.locator('#work-trace-candidates').getByText(/of 3 the fix touched/).count(), 3);
   assert.equal(await panel.getByRole('button', { name: 'Confirm' }).count(), 1, 'only the proposed crack on someone else’s card can be confirmed');
   assert.equal(await panel.getByRole('button', { name: 'Propose as cause' }).count(), 1, 'only the candidate nobody attributed yet can be proposed');
   await panel.locator('#work-trace-rules summary').click();
@@ -92,7 +95,7 @@ export async function run({ page, app, assert, screenshot }) {
   await dialog.getByRole('heading', { name: 'Propose a cause' }).waitFor();
   assert.match(await dialog.innerText(), /records the proposal as self-reported/, 'the person who merged the play is told it counts as self-reported');
   await dialog.getByRole('button', { name: 'Propose as cause' }).click();
-  assert.equal(await dialog.locator('[data-error-for="severity"]').innerText(), 'Choose a severity.', 'a proposal needs a severity before anything is sent');
+  assert.equal(await dialog.locator('#trace-severity-error').innerText(), 'Choose a severity.', 'a proposal needs a severity before anything is sent');
   assert.equal(await page.evaluate(() => document.activeElement?.name), 'severity');
   await dialog.getByRole('radio', { name: /S4 · cosmetic/ }).check();
   await dialog.getByLabel('Note').fill('The shared error handler swallowed the 422.');
@@ -102,7 +105,7 @@ export async function run({ page, app, assert, screenshot }) {
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
-  await page.locator('#work-trace').waitFor();
+  await openSection(page, 'work-trace');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, 'the trace panel fits a phone without sideways scrolling');
   await capture('work-trace-bug-phone');
   await page.setViewportSize({ width: 1440, height: 1040 });
