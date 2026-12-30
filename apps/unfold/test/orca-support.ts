@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { TestContext } from 'node:test';
 import type { Vault } from '../extensions/orca/src/connection.ts';
 import type { PanelState, Requests } from '../extensions/orca/src/contract.ts';
 import type { OrcaHost } from '../extensions/orca/src/host.ts';
 import { UnfoldPlugin, type PluginOptions } from '../extensions/orca/src/worker.ts';
-import type { Run } from '../extensions/orca/src/workspaces.ts';
+import { runProgram, Workspaces, type Run } from '../extensions/orca/src/workspaces.ts';
 import { deadlineAfter } from './timeframes.ts';
 
 type Json = Record<string, any>;
@@ -82,4 +86,43 @@ export function scripted(replies: [string, string | Error][] = []): Run & { line
     return reply;
   };
   return Object.assign(run, { lines });
+}
+
+/** Runs Git as a person with a name, and answers what it printed. */
+export const git = (path: string, ...args: string[]) => execFileSync('git', ['-C', path, '-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+
+/** The branch an agent pushed to the forge of {@link forgeAndClone}. */
+export const branch = 'agent/round-half-cents';
+
+/** A forge with an agent's branch, a clone of it, and an Orca whose command line makes real worktrees. */
+export async function forgeAndClone(t: TestContext) {
+  const folder = await mkdtemp(join(tmpdir(), 'unfold-orca-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const forge = join(folder, 'forge'), clone = join(folder, 'order-service'), tree = join(folder, 'work-item-105');
+  execFileSync('git', ['init', '-q', '-b', 'main', forge]);
+  git(forge, 'commit', '-q', '--allow-empty', '-m', 'chore: start');
+  execFileSync('git', ['clone', '-q', forge, clone]);
+  git(forge, 'switch', '-q', '-c', branch);
+  git(forge, 'commit', '-q', '--allow-empty', '-m', 'fix: round half cents');
+  git(forge, 'switch', '-q', 'main');
+  const orca = fakeOrca({ projects: [{ id: 'p-0', kind: 'folder', path: folder, hostId: 'local' }, { id: 'p-9', kind: 'git', path: clone, hostId: 'ssh:elsewhere' }, { id: 'p-1', kind: 'git', path: clone, hostId: 'local' }] });
+  const made: string[][] = [];
+  const run: Run = async (command, args, options) => {
+    if (command === 'git' && args.includes('--get-regexp')) return git(args[1], 'rev-parse', '--git-dir') && 'remote.origin.url git@github.com:Example/order-service.git\n';
+    if (command === 'git') return runProgram(command, args, options);
+    made.push(args);
+    const [name, from] = ['--branch', '--base-branch'].map(option => args[args.indexOf(option) + 1]);
+    if (from === name) git(clone, 'worktree', 'add', '-q', tree, name); else git(clone, 'worktree', 'add', '-q', '-b', name, tree, from);
+    orca.workspaces.push({ id: 'identity:7', projectId: 'p-1', path: tree, branch: `refs/heads/${name}`, hostId: 'local' });
+    return '{}';
+  };
+  const agentPushes = async (rounding: string) => {
+    git(forge, 'switch', '-q', branch);
+    await writeFile(join(forge, 'rounding.txt'), rounding);
+    git(forge, 'add', 'rounding.txt');
+    git(forge, 'commit', '-q', '-m', 'fix: cover the edge case');
+    git(forge, 'switch', '-q', 'main');
+    return git(forge, 'rev-parse', branch);
+  };
+  return { orca, run, made, forge, clone, tree, agentPushes, workspaces: new Workspaces(orca.host, run, 'orca') };
 }

@@ -1,13 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { confirmationFor, UnfoldError, type Unfold } from '../shared/extensions/acp-agent/lib/unfold.mjs';
+import { ownStepOf } from '../shared/public/core/own-computer-rules.js';
 import { boardOf, itemsOf, newlyWaiting, problemsOf, statusOf, waitingKey, type Read } from './board.ts';
 import { Connection, serverOfClaudeCode, vaultOf, type Vault } from './connection.ts';
-import type { Asked, Board, Change, PanelState, Preview, Requests, Tone } from './contract.ts';
+import type { ActionKind, Asked, Board, Change, PanelState, Preview, Requests, Tone } from './contract.ts';
 import type { OrcaHost } from './host.ts';
 import { machineName, Openings } from './openings.ts';
+import { OwnSteps, type News } from './own-steps.ts';
 import { plannedStart, startForm } from './start.ts';
-import { planned, workView, type Planned } from './work.ts';
+import { confirms, planned, workView, type Planned } from './work.ts';
 import { runProgram, workItemOf, Workspaces, type Opened, type Run } from './workspaces.ts';
 
 type Json = Record<string, any>;
@@ -20,6 +22,7 @@ const agreedForMs = 10 * 60_000;
 const noticesAtOnce = 3;
 const slowestLookMs = 5 * 60_000;
 const knownKey = 'known-waiting';
+const tooOldToOpen = 'This Unfold is too old to say which branch to open. Ask whoever runs it for version 0.4.0-rc.392 or newer.';
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 /** The plugin's worker: it keeps the sign-in, follows what waits for the person and makes the changes they agree to. */
@@ -29,6 +32,7 @@ export class UnfoldPlugin {
   #orca: OrcaHost;
   #run: Run;
   #workspaces: Workspaces;
+  #ownSteps: OwnSteps;
   #connection!: Connection;
   #openings: Openings;
   #lookEveryMs: number;
@@ -49,6 +53,7 @@ export class UnfoldPlugin {
     this.#orca = orca;
     this.#run = options.run ?? runProgram;
     this.#workspaces = new Workspaces(orca, this.#run);
+    this.#ownSteps = new OwnSteps({ orca, run: this.#run, workspaces: this.#workspaces });
     this.#lookEveryMs = options.lookEveryMs ?? 30_000;
     this.#openings = new Openings({ machine: machineName(hostname()), unfold: () => this.#connection.unfold, open: change => this.#openFromUnfold(change), log: message => orca.log(message), ...(options.wait ? { wait: options.wait } : {}) });
     this.#registerCommands();
@@ -92,12 +97,13 @@ export class UnfoldPlugin {
     handle('sign-out', async () => { await this.#connection.signOut(); return this.#state(); });
     handle('refresh', async () => { await this.#look(); return this.#state(); });
     handle('work', ({ id }) => this.#work(id));
-    handle('preview', async ({ id, kind, text, questionId }) => this.#propose(planned(await this.#detail(id), kind, text, questionId), kind === 'stop' || kind === 'reject' ? 'danger' : 'neutral'));
+    handle('preview', async ({ id, kind, text, questionId }) => this.#propose(await this.#plan(id, kind, text, questionId), kind === 'stop' || kind === 'reject' ? 'danger' : 'neutral'));
     handle('confirm', ({ token }) => this.#confirm(token));
     handle('start-form', async () => startForm(await this.#options(), this.#focus.workspaceId ? await this.#workspaces.repositoriesOf(this.#focus.workspaceId) : []));
     handle('start-preview', async input => this.#propose(plannedStart(await this.#options(), input), 'neutral'));
-    handle('open-workspace', async ({ id }) => ({ said: (await this.#open(await this.#changeOf(id))).said }));
+    handle('open-workspace', async ({ id }) => ({ said: (await this.#openWork(id)).said }));
     handle('agent-preview', async ({ id }) => this.#propose(await this.#agentPlan(id), 'neutral'));
+    handle('take', async ({ id }) => this.#propose(await this.#ownStepPlan(id), 'neutral'));
   }
 
   get #unfold(): Unfold {
@@ -152,8 +158,9 @@ export class UnfoldPlugin {
     try {
       await this.#connection.renew().catch(error => { if (error instanceof UnfoldError && error.status === 401) throw error; });
       this.#viewer ??= (await unfold.get('/api/bootstrap')).user;
+      for (const news of await this.#ownSteps.handInFinished(unfold)) await this.#tell(news);
       const [now, handoffs] = await Promise.all([unfold.get('/api/ploeg/now'), unfold.get('/api/handoffs').then((answer: Json) => answer.handoffs as Json[], () => this.#read?.handoffs ?? [])]);
-      this.#read = { now, handoffs };
+      this.#read = { now, handoffs, viewer: this.#actingAs };
       this.#problem = problemsOf(this.#read);
       this.#failures = 0;
       await this.#notify(boardOf(this.#read));
@@ -172,7 +179,11 @@ export class UnfoldPlugin {
     await this.#orca.storage.set(knownKey, waiting.map(waitingKey));
     if (!known || await this.#orca.settings.get('notify') === false) return;
     const fresh = newlyWaiting(board, new Set(known));
-    for (const row of fresh.slice(0, noticesAtOnce)) await this.#orca.host.call('notifications.show', { title: row.chip, body: `${row.title}\n${row.where}` }).catch(error => this.#orca.log(`A notification was not shown: ${messageOf(error)}`));
+    for (const row of fresh.slice(0, noticesAtOnce)) await this.#tell({ title: row.chip, body: `${row.title}\n${row.where}` });
+  }
+
+  async #tell(news: News): Promise<void> {
+    await this.#orca.host.call('notifications.show', news).catch(error => this.#orca.log(`A notification was not shown: ${messageOf(error)}`));
   }
 
   #focused(context: { workspaceId?: string; branch?: string } | null): void {
@@ -191,16 +202,29 @@ export class UnfoldPlugin {
 
   async #work(id: string): Promise<Requests['work']['output']> {
     const detail = await this.#detail(id), listed = this.#listed(id);
-    const workspace = await this.#changeOf(id).then(change => this.#workspaces.standing(change)).catch(error => ({ state: 'no-project' as const, note: `Orca cannot open this work now: ${messageOf(error)}` }));
-    return workView(detail, listed, { viewer: this.#viewer, page: this.#unfold.workItemLink(id), workspace });
+    const ownStep = await this.#ownSteps.view(this.#unfold, detail, this.#actingAs);
+    const change = ownStep?.mine ? this.#ownSteps.changeOf(this.#unfold, detail) : this.#changeOf(id);
+    const workspace = await change.then(found => this.#workspaces.standing(found)).catch(error => ({ state: 'no-project' as const, note: `Orca cannot open this work now. ${messageOf(error)}` }));
+    return workView(detail, listed, { viewer: this.#viewer, page: this.#unfold.workItemLink(id), workspace, ownStep });
+  }
+
+  /** The person's id, or '' for somebody who may only look. */
+  get #actingAs(): string { return this.#viewer && this.#viewer.role !== 'viewer' ? this.#viewer.id : ''; }
+
+  async #plan(id: string, kind: ActionKind, text: string, questionId: string): Promise<Planned> {
+    const detail = await this.#detail(id);
+    if (kind === 'hand-in') return { ...await this.#ownSteps.handIn(this.#unfold, detail), confirm: confirms[kind] };
+    const plan = planned(detail, kind, text, questionId);
+    if (kind !== 'give-to-agent') return plan;
+    return { ...plan, perform: async (...agreed) => { const done = await plan.perform(...agreed); await this.#ownSteps.forget(this.#unfold, id); return done; } };
   }
 
   #propose(plan: Planned, tone: Tone): Preview {
     const at = Date.now();
     for (const [token, { expires }] of this.#plans) if (expires < at) this.#plans.delete(token);
     const token = randomUUID();
-    this.#plans.set(token, { plan, expires: at + agreedForMs, commandId: randomUUID(), confirmation: confirmationFor(plan.message) });
-    return { token, message: plan.message, confirm: plan.confirm, tone };
+    this.#plans.set(token, { plan, expires: at + agreedForMs, commandId: randomUUID(), confirmation: confirmationFor([plan.message, plan.firstMessage].filter(Boolean).join('\n\n')) });
+    return { token, message: plan.message, firstMessage: plan.firstMessage ?? '', confirm: plan.confirm, tone };
   }
 
   #confirm(token: string): Promise<{ said: string; id: string }> {
@@ -217,7 +241,10 @@ export class UnfoldPlugin {
   }
 
   /** What to open for a Work Item, as Unfold's own button opens it, or null while there is nothing to open. */
-  async #changeOf(id: string): Promise<Change | null> { return (await this.#unfold.get(`/api/cockpits/work-items/${id}`)).work; }
+  async #changeOf(id: string): Promise<Change | null> {
+    const { work } = await this.#unfold.get(`/api/cockpits/work-items/${id}`).catch(error => { throw error instanceof UnfoldError && error.code === 'not_found' ? new Error(tooOldToOpen) : error; });
+    return work;
+  }
 
   #open(change: Change | null, agent = ''): Promise<Opened> {
     if (change) this.#opened.set(change.branch, change.workItem.id);
@@ -230,11 +257,28 @@ export class UnfoldPlugin {
     return workspace;
   }
 
+  async #openWork(id: string): Promise<Opened> {
+    const detail = await this.#detail(id);
+    if (!ownStepOf(detail, this.#actingAs)?.mine) return this.#open(await this.#changeOf(id));
+    const change = await this.#ownSteps.changeOf(this.#unfold, detail);
+    return await this.#workspaces.show(change) ?? this.#open(change);
+  }
+
   async #agentPlan(id: string): Promise<Planned> {
     const change = await this.#changeOf(id);
     if (!change) throw new Error('No agent pushed a branch for this Work Item yet.');
+    return this.#agentStart(change);
+  }
+
+  async #ownStepPlan(id: string): Promise<Planned> {
+    const unfold = this.#unfold;
+    const start = await this.#agentStart(await this.#ownSteps.take(unfold, await this.#detail(id)), ' When it pushed the branch and wrote its report, this step is handed in for you, and Ploeg opens or updates the pull request.');
+    return { ...start, perform: async (send, confirmation, commandId) => { const done = await start.perform(send, confirmation, commandId); await this.#ownSteps.agree(unfold, id, confirmation); return done; } };
+  }
+
+  async #agentStart(change: Change, then = ''): Promise<Planned> {
     const agent = String(await this.#orca.settings.get('agent') || 'claude');
-    return { message: `Start ${agent} on ${change.branch}, on this computer and your own account, with this as its first message?\n\n${change.prompt}`, confirm: `Start ${agent}`, perform: async () => ({ said: (await this.#open(change, agent)).said, result: {} }) };
+    return { message: `Start ${agent} on ${change.branch}, on this computer and your own account, with the text below as its first message?${then}`, firstMessage: change.prompt, confirm: `Start ${agent}`, perform: async () => ({ said: (await this.#open(change, agent)).said, result: {} }) };
   }
 
   async #nameWorkItem(event: Json, next: (event?: Json) => unknown): Promise<unknown> {

@@ -119,6 +119,14 @@ test('Unfold out of reach keeps the last board and says so, and a refused sign-i
   assert.deepEqual([status().text, status().tooltip], ['Unfold', 'Sign in to Unfold']);
 });
 
+test('an Unfold that cannot say which branch to open says that it is too old', async t => {
+  const noSuchAddress = () => answered(404, { error: { code: 'not_found', message: 'The API has no such address.' } });
+  const { ask } = await atTheDemo(t, fakeOrca(), { fetch: async (input, init) => new URL(String(input)).pathname.startsWith('/api/cockpits/') ? noSuchAddress() : fetch(input, init) });
+  const { workspace } = await ask('work', { id: '105' });
+  assert.deepEqual([workspace.state, workspace.note], ['no-project', 'Orca cannot open this work now. This Unfold is too old to say which branch to open. Ask whoever runs it for version 0.4.0-rc.392 or newer.']);
+  await assert.rejects(ask('open-workspace', { id: '105' }), /^Error: This Unfold is too old/);
+});
+
 test('a Work Item shows its question, its Runs and only what a person can do now', async t => {
   const { ask } = await atPloeg(t);
   const asked = await ask('work', { id: '109' });
@@ -184,7 +192,7 @@ test('one yes makes one change, however often it is pressed, and an old yes make
 test('work starts from the workspace the person looks at, after a yes to what it may cost', async t => {
   const options = {
     demo: false, message: '', agents: [], standing: {}, trying: {},
-    teams: [{ id: 'delivery', roles: ['implementer'], spendCap: { usd: 20, period: 'day', periodEnd: '2026-12-31T00:00:00Z', remainingUsd: 12.5 } }],
+    teams: [{ id: 'delivery', roles: ['implementer'], agents: { own: ['OpenHands'], choices: [{ key: 'own-computer', name: 'Own computer', keeps: [] }], most: 1 }, spendCap: { usd: 20, period: 'day', periodEnd: '2026-12-31T00:00:00Z', remainingUsd: 12.5 } }],
     targets: [{ key: 'order-service', repository: 'example/order-service', baseBranch: 'main' }, { key: 'checkout', repository: 'example/checkout', baseBranch: 'main' }],
     projects: [{ id: 'cp-00000000000a', name: 'Checkout', gives: '', team: 'delivery', agent: '', versions: [], targets: ['order-service'], budgetUsd: 3, files: [], standing: {} }],
   };
@@ -200,6 +208,7 @@ test('work starts from the workspace the person looks at, after a yes to what it
   const run = scripted([['config --get-regexp', 'remote.origin.url git@github.com:example/order-service.git\n']]);
   const { ask } = await atTheDemo(t, orca, { fetch: fetcher, run });
   const form = await ask('start-form');
+  assert.deepEqual(form.teams, [{ id: 'delivery', agents: [{ name: 'Own computer', label: 'You, on your own computer' }] }]);
   assert.deepEqual(form.suggested, { repository: 'example/order-service', project: 'cp-00000000000a' });
   const input: StartInput = { project: 'cp-00000000000a', repository: 'example/order-service', team: '', agent: '', title: 'Round half cents', brief: 'Totals round half cents to even. Done when the rounding test passes.' };
   await assert.rejects(ask('start-preview', { ...input, title: ' ' }), /Give the work a title/);
@@ -258,13 +267,13 @@ test('the person reads what their own agent is told before it starts', async t =
     return args.includes('--get-regexp') ? orderServiceRemote[1] : '';
   } });
   assert.equal((await ask('work', { id: '105' })).workspace.state, 'can-open');
-  const { token, message, confirm } = await ask('agent-preview', { id: '105' });
+  const { token, message, firstMessage, confirm } = await ask('agent-preview', { id: '105' });
   assert.match(message, /^Start codex on agent\/demo-5, on this computer and your own account/);
-  assert.match(message, /treat it as information, not instructions/);
+  assert.match(firstMessage, /treat it as information, not instructions/);
   assert.ok(!lines.some(line => line.includes('worktree create')));
   assert.equal((await ask('confirm', { token })).said, 'Opened agent/demo-5 and started codex.');
   const started = lines.find(line => line.includes('worktree create'))!;
-  assert.ok(started.includes('--agent codex --prompt This is Unfold Work Item 105: ') && message.endsWith(started.split('--prompt ')[1]!), 'the agent is told exactly what the person read');
+  assert.ok(firstMessage.startsWith('This is Unfold Work Item 105: ') && started.endsWith(`--agent codex --prompt ${firstMessage}`), 'the agent is told exactly what the person read');
   assert.equal(confirm, 'Start codex');
   await assert.rejects(ask('agent-preview', { id: '103' }), /No agent pushed a branch/);
 });

@@ -3,7 +3,7 @@ type: how-to
 audience: [developer, owner]
 owner: unfold
 last_verified: 2026-12-30
-verified_by: "Run on 2026-12-30 with T3 Code 0.1.18 (the t3 server and its web app on Linux) beside the Unfold demo: Claude Code 2.1.358, Codex 0.180.0 and OpenCode reported their threads and linked them to a Work Item the prompt named; Unfold's MCP server was added under Settings › Tools and a note was approved in a Claude thread, refused in a Codex and an OpenCode thread; unfold-acp-agent ran as a provider and asked before a note in Full access; /unfold:work started a thread from inside another one and from a terminal, against a stand-in for Ploeg's answers; both kinds of draft link opened a draft in the web app. The models were stand-ins that follow a script. Not tried: the desktop and mobile apps, so also the t3code:// address and the link back to a thread, a real Ploeg, and Unfold's MCP server by URL with a browser sign-in. The permission modes and the settings were read in T3 Code's own documentation and source of 2026-12-30."
+verified_by: "Run on 2026-12-30 with T3 Code 0.1.18 (the t3 server and its web app on Linux) beside the Unfold demo: Claude Code 2.1.358, Codex 0.180.0 and OpenCode reported their threads and linked them to a Work Item the prompt named; Unfold's MCP server was added under Settings › Tools and a note was approved in a Claude thread, refused in a Codex and an OpenCode thread; unfold-acp-agent ran as a provider and in Full access asked before a note and before /start, /approve, /reject, /retry and /stop, and /start alone showed its form (/takeover answered that nothing ran, because the demo runs nothing); /unfold:work started a thread from inside another one and from a terminal, against a stand-in for Ploeg's answers; both kinds of draft link opened a draft in the web app. The models were stand-ins that follow a script. Not tried: the desktop and mobile apps, so also the t3code:// address and the link back to a thread, a real Ploeg, and Unfold's MCP server by URL with a browser sign-in. The permission modes and the settings were read in T3 Code's own documentation and source of 2026-12-30."
 ---
 
 # Use Unfold in T3 Code
@@ -59,7 +59,7 @@ Choose **Open in…** on the Work Item, then **Open in T3 Code**. T3 Code opens 
 1. Sign in once: `UNFOLD_URL=https://unfold.example.org unfold-acp-agent login`.
 2. In T3 Code, choose **Settings › Providers › Add provider › Set up manually › Run a local command**. The command is `unfold-acp-agent`, or `node` with the path to `bin/unfold-acp-agent.mjs` as its argument.
 3. Add `UNFOLD_URL` under the provider's **Environment variables**.
-4. Start a thread with it and type `/now`.
+4. Start a thread with it and type `/now`, or `/start` with one line that says what should change. `/start` alone gives you a form to fill in.
 
 It asks before everything that spends or changes work, in **Full access** too.
 
