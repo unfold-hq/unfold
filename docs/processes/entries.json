@@ -394,6 +394,7 @@
       {"entries": "POST /api/v1/operator/work-items/{id}/cancel", "step": "steer.stop.cancel"},
       {"entries": "POST /api/v1/operator/work-items/{id}/requeue", "step": "steer.stop.try-again"},
       {"entries": "POST /api/v1/operator/work-items/{id}/choose", "step": "decide.judge.choose-version"},
+      {"entries": "POST /api/v1/operator/work-items/{id}/take-answer", "step": "decide.judge.take-answer"},
       {"entries": "POST /api/v1/operator/own-work", "step": "own-claude.whole.take-on"},
       {"entries": "POST /api/v1/operator/work-items/{id}/own-work/pull-request", "step": "own-claude.whole.have-it-read"},
       {"entries": "POST /api/v1/operator/work-items/{id}/own-work/review", "step": "own-claude.whole.have-it-read"},
