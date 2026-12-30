@@ -231,6 +231,8 @@ export function helpWhenStuck(signal) {
   if (signal === 'ui.u_turn' || pressingInVain) offerHelp('stuck');
 }
 
+const pageIsEmpty = () => Boolean(document.querySelector('#main .page-body > .empty-state:only-child'));
+
 /** Starts Help for the signed-in person, and offers it to somebody whose first page is not Now, as from a message, when something stands there. */
 export function startHelp() {
   const box = panel();
@@ -242,7 +244,7 @@ export function startHelp() {
   addEventListener('resize', placeOffer);
   onCountsChange(draw);
   onStatusSignal(draw);
-  if (['work', 'proposed', 'session'].includes(state.view) && !document.querySelector('#main .empty-state')) offerHelp('new');
+  if (['work', 'proposed', 'session'].includes(state.view) && !pageIsEmpty()) offerHelp('new');
 }
 
 async function copyRequest() {
