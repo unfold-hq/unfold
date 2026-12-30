@@ -5,6 +5,7 @@ import { dictionary } from '../i18n/index.ts';
 import { routePath } from '../i18n/routes.ts';
 import { HONEYPOT_FIELD } from '../worker/signup.ts';
 import { SIGNUP_PATH } from '../worker/app.ts';
+import Mark from './Mark.astro';
 
 interface Props {
   locale: Locale;
@@ -32,6 +33,7 @@ const mail = `mailto:${CONTROLLER.email}`;
         action={SIGNUP_PATH}
         data-signup
         data-sending={t.sending}
+        data-error-missing_email={t.errors.missing_email}
         data-error-invalid_email={t.errors.invalid_email}
         data-error-unavailable={`${t.errors.unavailable} ${CONTROLLER.email}.`}
         data-error-network={t.errors.network}
@@ -52,10 +54,12 @@ const mail = `mailto:${CONTROLLER.email}`;
               required
               maxlength="254"
               spellcheck="false"
+              aria-describedby="signup-error"
             />
             <button type="submit" class="button button--primary">
               <span data-signup-label>{t.submit}</span>
             </button>
+            <p id="signup-error" class="signup-error" role="alert" data-signup-error hidden></p>
           </div>
         </div>
 
@@ -71,15 +75,16 @@ const mail = `mailto:${CONTROLLER.email}`;
         </div>
 
         <p class="signup-picked" data-signup-picked data-lead={t.picked} hidden></p>
-        <p class="signup-error" role="alert" data-signup-error hidden></p>
-
         <p class="type-small">
           {t.consent} <a href={routePath('privacy', locale)}>{t.consentLink}</a>
         </p>
       </form>
 
       <div class="signup-done" data-signup-done hidden tabindex="-1">
-        <p class="signup-done-title">{t.success}</p>
+        <p class="signup-done-title">
+          <span class="sent"><Mark size={56} /></span>
+          <span class="type-statement">{t.success}</span>
+        </p>
         <div role="group" aria-labelledby="signup-interest" data-interests>
           <p id="signup-interest">{t.interest}</p>
           <div class="choices">
@@ -110,7 +115,7 @@ const mail = `mailto:${CONTROLLER.email}`;
   }
 
   .lede {
-    margin-top: var(--space-5);
+    margin-top: var(--space-6);
     max-width: 34ch;
   }
 
@@ -146,6 +151,10 @@ const mail = `mailto:${CONTROLLER.email}`;
     color: var(--brand-ink);
   }
 
+  .email-row input[aria-invalid='true'] {
+    box-shadow: 0 0 0 3px var(--accent-fill);
+  }
+
   .email-row .button {
     flex: 0 1 auto;
     min-height: 56px;
@@ -164,8 +173,8 @@ const mail = `mailto:${CONTROLLER.email}`;
   }
 
   .signup-error {
-    padding-inline-start: var(--space-3);
-    border-inline-start: 3px solid var(--accent-decor);
+    flex: 1 0 100%;
+    margin-block: var(--space-1);
     font-weight: var(--weight-semibold);
   }
 
@@ -181,22 +190,86 @@ const mail = `mailto:${CONTROLLER.email}`;
     outline: none;
   }
 
+  .signup-done {
+    position: relative;
+    gap: var(--space-5);
+  }
+
   .signup-done-title {
-    font-size: var(--text-xl);
-    font-stretch: var(--stretch-heading);
-    font-weight: var(--weight-heading);
-    line-height: var(--leading-heading);
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 56px;
+  }
+
+  .sent {
+    flex: none;
+    margin-inline-start: -8px;
   }
 
   .signup-next {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-3) var(--space-4);
+    display: grid;
+    gap: var(--space-4);
+    justify-items: start;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .signup-done {
+      --folding: 620ms;
+    }
+
+    .signup-done::before {
+      content: '';
+      position: absolute;
+      inset: 0 0 auto;
+      height: 56px;
+      background: var(--fg);
+      clip-path: polygon(2px 25px, 39px 9px, 18px 35px, 9px 30px);
+      opacity: 0;
+      pointer-events: none;
+      animation: fold var(--folding) cubic-bezier(0.45, 0.05, 0.2, 1);
+    }
+
+    .sent {
+      animation: land 700ms var(--folding) var(--ease-out) backwards;
+    }
+
+    .signup-done-title .type-statement,
+    .signup-done > :not(.signup-done-title) {
+      animation: arrive var(--duration-slow) var(--folding) var(--ease-out) backwards;
+    }
+  }
+
+  @keyframes fold {
+    from {
+      clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+      translate: 0 2.25rem;
+      opacity: 1;
+    }
+
+    to {
+      translate: 0 -1rem;
+      opacity: 1;
+    }
+  }
+
+  @keyframes land {
+    from {
+      translate: 0 -1rem;
+      visibility: hidden;
+    }
+  }
+
+  @keyframes arrive {
+    from {
+      translate: 0 0.5rem;
+      opacity: 0;
+    }
   }
 
   @media (max-width: 40rem) {
     .email-row .button {
+      order: 1;
       flex: 1 1 100%;
     }
   }

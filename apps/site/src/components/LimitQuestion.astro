@@ -11,16 +11,16 @@ interface Props {
 const t = dictionary(Astro.props.locale).home;
 ---
 
-<section class="ask" aria-labelledby="ask-title" data-limit-question>
+<section class="ask page-top" aria-labelledby="ask-title" data-limit-question>
   <div class="container">
     <h1 id="ask-title">
-      {t.title.map((sentence) => <span>{sentence} </span>)}
+      {t.title.map((sentence) => <span class="sentence">{sentence} </span>)}
     </h1>
     <div class="split">
       <div class="words">
         <p class="type-lede">{t.lede}</p>
-        <h2 id="ask-question" class="type-statement">{t.question} <span>{t.hint}</span></h2>
-        <p class="type-small note">{t.note}</p>
+        <h2 id="ask-question">{t.question} <span>{t.hint}</span></h2>
+        <p class="caption note">{t.note}</p>
       </div>
 
       <div class="limit" role="group" aria-labelledby="ask-question">
@@ -99,65 +99,40 @@ const t = dictionary(Astro.props.locale).home;
   }
 
   .ask {
-    padding-top: clamp(1.5rem, 3vw, 2.75rem);
     overflow: clip;
   }
 
   h1 {
-    margin-bottom: clamp(1.25rem, 2.6vw, 2.5rem);
-    font-size: clamp(2.35rem, 6vw, 5.75rem);
-    line-height: 0.98;
-    letter-spacing: -0.055em;
-  }
-
-  h1 span {
-    display: block;
-  }
-
-  .split {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--space-5) clamp(2rem, 5vw, 5rem);
+    margin-bottom: clamp(1.75rem, 1.2rem + 2.4vw, 3.25rem);
   }
 
   .words {
     display: flex;
     flex-direction: column;
-    gap: var(--space-5);
+    gap: var(--space-6);
     padding-bottom: var(--space-6);
   }
 
   .type-lede {
-    max-width: 38ch;
-    font-size: var(--text-lg);
-    line-height: 1.5;
+    max-width: 34ch;
   }
 
   h2 {
     max-width: 18ch;
-    font-size: clamp(1.4rem, 3.4vw, 3.1rem);
-    line-height: 1.05;
-    letter-spacing: -0.045em;
   }
 
   h2 span {
     display: block;
-    color: var(--accent);
+    color: var(--you);
   }
 
   .note {
     margin-top: auto;
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
   }
 
   .line {
     margin-bottom: var(--space-3);
     max-width: none;
-    font-size: clamp(1.4rem, 2.4vw, 2.1rem);
-    font-weight: var(--weight-display);
-    line-height: 1.1;
-    letter-spacing: -0.035em;
   }
 
   .stage {
@@ -247,8 +222,8 @@ const t = dictionary(Astro.props.locale).home;
     width: 100%;
     height: calc(var(--part) + 1px);
     translate: 0 calc(var(--used) * var(--row) + var(--nth) * var(--part));
-    background: var(--brand-accent-deep);
-    color: var(--brand-on-accent);
+    background: var(--you);
+    color: var(--on-you);
   }
 
   .kept li:nth-child(1) {
@@ -264,7 +239,7 @@ const t = dictionary(Astro.props.locale).home;
   }
 
   .kept li + li {
-    box-shadow: inset 0 1px 0 color-mix(in oklab, var(--brand-on-accent) 45%, transparent);
+    box-shadow: inset 0 1px 0 color-mix(in oklab, var(--on-you) 45%, transparent);
   }
 
   .kept button {
@@ -281,7 +256,7 @@ const t = dictionary(Astro.props.locale).home;
   }
 
   .kept button:focus-visible {
-    outline-color: var(--brand-on-accent);
+    outline-color: var(--on-you);
     outline-offset: -5px;
   }
 
@@ -300,7 +275,8 @@ const t = dictionary(Astro.props.locale).home;
     --flat: calc(1 - var(--fold));
     --drop: calc((1 - var(--in)) * (1 - var(--in)));
     z-index: calc(1 + 40 * var(--given) * var(--gone) + 20 * var(--drop));
-    width: calc(var(--gone) * var(--limit) + var(--given) * var(--slot));
+    --width: calc(var(--gone) * var(--limit) + var(--given) * var(--slot));
+    width: var(--width);
     height: calc(var(--gone) * var(--row) + var(--given) * (var(--plane) + 1.5rem));
     translate: calc(
         var(--ahead) * (var(--limit) + var(--gap) + (4 - var(--nth)) * var(--spread)) +
@@ -370,7 +346,7 @@ const t = dictionary(Astro.props.locale).home;
   }
 
   .flight {
-    --tip: calc(var(--gone) * (100% - var(--plane)) - var(--given) * 0.15 * var(--plane));
+    --tip: calc(var(--gone) * (var(--width) - var(--plane)) - var(--given) * 0.15 * var(--plane));
     position: absolute;
     inset: 0;
     rotate: calc(var(--given) * var(--gone) * -70deg);
@@ -398,7 +374,7 @@ const t = dictionary(Astro.props.locale).home;
 
   .plane {
     position: absolute;
-    inset: 0;
+    inset: 0 auto auto 0;
     translate: var(--tip);
     opacity: clamp(0, var(--given) * 8 - 3.6, 1);
   }
@@ -440,12 +416,7 @@ const t = dictionary(Astro.props.locale).home;
   }
 
   @media (max-width: 56rem) {
-    .split {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
     .words {
-      gap: var(--space-4);
       padding-bottom: 0;
     }
 
@@ -455,6 +426,10 @@ const t = dictionary(Astro.props.locale).home;
   }
 
   @media (max-width: 40rem) {
+    h1 {
+      font-size: min(var(--text-display), 9.9vw);
+    }
+
     .stage {
       --plane: 2.5rem;
       --limit: 58cqw;

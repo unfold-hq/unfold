@@ -19,7 +19,7 @@ const { home: t, nav } = dictionary(locale);
 <LimitQuestion locale={locale} />
 <SignupForm locale={locale} />
 <ComesBack locale={locale} />
-<section class="more" aria-labelledby="more-title">
+<section class="section" aria-labelledby="more-title">
   <div class="container">
     <h2 id="more-title">{t.recognise}</h2>
     <FeatureLinks locale={locale} ids={RECOGNISED} />
@@ -31,13 +31,8 @@ const { home: t, nav } = dictionary(locale);
 </section>
 
 <style>
-  .more {
-    padding-block: clamp(2.25rem, 5vw, 4rem);
-  }
-
   h2 {
-    margin-bottom: var(--space-5);
-    font-size: var(--text-2xl);
+    margin-bottom: var(--space-6);
   }
 
   .next {
