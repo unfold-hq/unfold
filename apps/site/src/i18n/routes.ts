@@ -1,7 +1,9 @@
+import type { FeatureId } from '../data/features.ts';
 import { DEFAULT_LOCALE, LOCALES, LOCALE_TAGS, type Locale } from './config.ts';
 
 export const ROUTES = {
   home: '',
+  features: '/features',
   articles: '/articles',
   changes: '/changes',
   privacy: '/privacy',
@@ -14,18 +16,26 @@ export type RouteKey = keyof typeof ROUTES;
 
 export type ArticleKey = `article:${string}`;
 
-export type PageKey = RouteKey | ArticleKey;
+export type FeatureKey = `feature:${FeatureId}`;
+
+export type PageKey = RouteKey | ArticleKey | FeatureKey;
 
 export function articleKey(slug: string): ArticleKey {
   return `article:${slug}`;
 }
 
-function isArticleKey(key: PageKey): key is ArticleKey {
-  return key.startsWith('article:');
+export function featureKey(id: FeatureId): FeatureKey {
+  return `feature:${id}`;
+}
+
+function isRouteKey(key: PageKey): key is RouteKey {
+  return Object.hasOwn(ROUTES, key);
 }
 
 function pagePath(key: PageKey): string {
-  return isArticleKey(key) ? `${ROUTES.articles}/${key.slice('article:'.length)}` : ROUTES[key];
+  if (isRouteKey(key)) return ROUTES[key];
+  const [kind, slug] = key.split(':');
+  return `${kind === 'article' ? ROUTES.articles : ROUTES.features}/${slug}`;
 }
 
 export function routePath(key: PageKey, locale: Locale): string {

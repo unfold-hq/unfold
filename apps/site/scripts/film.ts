@@ -1,7 +1,6 @@
 import { execFile } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -10,18 +9,20 @@ import { chromium, type Page } from 'playwright-core';
 
 import { candidateTags } from '../../unfold/scripts/changelog.ts';
 import { FILM_CHAPTERS } from '../src/data/film-chapters.ts';
+import { findChromium } from './chromium.ts';
 import { startDemo } from './demo.ts';
 import { FILM_ROUTE } from './film-route.ts';
 import { Stage } from './film-stage.ts';
+import { takeStills, walkStills } from './stills.ts';
 
 const site = fileURLToPath(new URL('..', import.meta.url));
 const media = join(site, 'public/media');
 const WINDOW = { width: 1024, height: 576 };
 const PIXEL_RATIO = 2;
 const FILM = { width: 1600, height: 900 };
+const POSTER_WIDTH = 1280;
 const FRAMES_PER_SECOND = 25;
 const MAX_FILE_BYTES = 6 * 1024 * 1024;
-const SYSTEM_CHROME = '/usr/bin/google-chrome';
 
 interface Frame {
   file: string;
@@ -33,25 +34,6 @@ interface Recording {
   starts: number[];
   posterAt: number;
   end: number;
-}
-
-function findChromium(): string {
-  const configured = process.env['CHROME_PATH'];
-  if (configured) return configured;
-  const cache = join(homedir(), '.cache/ms-playwright');
-  const builds = existsSync(cache)
-    ? readdirSync(cache)
-        .filter((name) => /^chromium-\d+$/.test(name))
-        .sort()
-        .reverse()
-    : [];
-  for (const build of builds)
-    for (const folder of ['chrome-linux64', 'chrome-linux']) {
-      const binary = join(cache, build, folder, 'chrome');
-      if (existsSync(binary)) return binary;
-    }
-  if (existsSync(SYSTEM_CHROME)) return SYSTEM_CHROME;
-  throw new Error('No Chromium found. Set CHROME_PATH or install one with playwright.');
 }
 
 const run = promisify(execFile);
@@ -152,12 +134,17 @@ export function frameList(frames: Frame[], from: number, end: number): string {
 
 const round = (seconds: number) => Math.round(seconds * 10) / 10;
 
-async function record(): Promise<void> {
+/** The Unfold release the film and the pictures show. */
+function shownVersion(): string {
   const version = candidateTags().at(-1)?.version;
   if (!version)
     throw new Error(
       'No Unfold release tag is reachable from this commit, so the film cannot say which version it shows. Fetch the tags (git fetch --tags --unshallow) and record again.',
     );
+  return version;
+}
+
+async function record(version: string): Promise<void> {
   const work = await mkdtemp(join(tmpdir(), 'unfold-film-'));
   try {
     const { frames, starts, posterAt, end } = await walk(work);
@@ -219,10 +206,14 @@ async function record(): Promise<void> {
       mp4,
       '-frames:v',
       '1',
+      '-vf',
+      `scale=${POSTER_WIDTH}:-2:flags=lanczos`,
       '-c:v',
       'libwebp',
+      '-compression_level',
+      '6',
       '-quality',
-      '82',
+      '65',
       join(media, 'unfold-film-poster.webp'),
     );
     const bytes = await Promise.all([webm, mp4].map(async (file) => (await stat(file)).size));
@@ -250,5 +241,12 @@ async function record(): Promise<void> {
 
 if (process.argv.includes('--check')) {
   await walk();
-  process.stdout.write(`The film's ${FILM_CHAPTERS.length} chapters still match Unfold.\n`);
-} else await record();
+  const stills = await walkStills();
+  process.stdout.write(
+    `The film's ${FILM_CHAPTERS.length} chapters and ${Object.keys(stills).length} pictures still match Unfold.\n`,
+  );
+} else {
+  const version = shownVersion();
+  if (!process.argv.includes('--stills')) await record(version);
+  process.stdout.write(`Took ${await takeStills(version)} pictures with Unfold ${version}.\n`);
+}

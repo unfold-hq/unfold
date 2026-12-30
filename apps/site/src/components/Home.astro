@@ -1,22 +1,42 @@
 ---
+import { RECOGNISED } from '../data/features.ts';
 import type { Locale } from '../i18n/config.ts';
-import Film from './Film.astro';
-import Hero from './Hero.astro';
-import Latest from './Latest.astro';
+import { dictionary } from '../i18n/index.ts';
+import { routePath } from '../i18n/routes.ts';
+import FeatureLinks from './FeatureLinks.astro';
+import LimitQuestion from './LimitQuestion.astro';
 import SignupForm from './SignupForm.astro';
-import TryIt from './TryIt.astro';
-import WorksWith from './WorksWith.astro';
 
 interface Props {
   locale: Locale;
 }
 
 const { locale } = Astro.props;
+const t = dictionary(locale).home;
 ---
 
-<Hero locale={locale} />
-<Film locale={locale} />
-<TryIt locale={locale} />
-<WorksWith locale={locale} />
-<Latest locale={locale} />
+<LimitQuestion locale={locale} />
 <SignupForm locale={locale} />
+<section class="more" aria-labelledby="more-title">
+  <div class="container">
+    <h2 id="more-title">{t.recognise}</h2>
+    <FeatureLinks locale={locale} ids={RECOGNISED} />
+    <p><a href={routePath('features', locale)}>{t.all}</a></p>
+  </div>
+</section>
+
+<style>
+  .more {
+    padding-block: clamp(2.25rem, 5vw, 4rem);
+  }
+
+  h2 {
+    margin-bottom: var(--space-5);
+    font-size: var(--text-2xl);
+  }
+
+  p {
+    margin-top: var(--space-5);
+    font-size: var(--text-lg);
+  }
+</style>

@@ -1,0 +1,71 @@
+---
+import type { Locale } from '../../i18n/config.ts';
+import { dictionary } from '../../i18n/index.ts';
+
+interface Props {
+  locale: Locale;
+}
+
+const t = dictionary(Astro.props.locale).scenes.months;
+const SHAPES = [
+  'M20 3a17 17 0 1 1 0 34 17 17 0 0 1 0-34z',
+  'M4 4h32v32H4z',
+  'M20 3 38 36H2z',
+  'M20 1 26 14 39 20 26 26 20 39 14 26 1 20 14 14z',
+];
+---
+
+<div role="img" aria-label={t.label}>
+  <ol class="months">
+    {t.months.map((month, index) => <li data-now={index === t.months.length - 1 ? '' : undefined}>
+      <strong>{month}</strong>
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <path d={SHAPES[index]} fill="currentColor"></path>
+      </svg>
+      <span>{t.best}</span>
+    </li>)}
+  </ol>
+</div>
+
+<style>
+  .months {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: grid;
+    gap: var(--space-4);
+    max-width: none;
+    padding: var(--space-4) var(--space-5);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--bg-raised);
+  }
+
+  svg {
+    width: clamp(2.75rem, 6vw, 4.25rem);
+  }
+
+  span {
+    font-size: var(--text-sm);
+  }
+
+  li:not([data-now]) svg,
+  li:not([data-now]) span {
+    color: var(--fg-muted);
+  }
+
+  li:not([data-now]) span {
+    text-decoration: line-through;
+  }
+
+  [data-now] {
+    border-color: var(--brand-accent-deep);
+    background: var(--brand-accent-deep);
+    color: var(--brand-on-accent);
+  }
+</style>

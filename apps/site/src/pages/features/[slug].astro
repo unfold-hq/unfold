@@ -1,0 +1,13 @@
+---
+import FeaturePage from '../../components/FeaturePage.astro';
+import { FEATURES, type FeatureId } from '../../data/features.ts';
+
+export const getStaticPaths = () =>
+  FEATURES.map(({ id }) => ({ params: { slug: id }, props: { id } }));
+
+interface Props {
+  id: FeatureId;
+}
+---
+
+<FeaturePage locale="en" id={Astro.props.id} />

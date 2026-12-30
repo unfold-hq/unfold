@@ -1,9 +1,9 @@
 ---
-import { CONTROLLER, DISCUSSIONS_URL } from '../config/site.ts';
+import { CONTROLLER } from '../config/site.ts';
 import type { Locale } from '../i18n/config.ts';
 import { dictionary } from '../i18n/index.ts';
 import { routePath } from '../i18n/routes.ts';
-import { HONEYPOT_FIELD, INTEREST_LIMIT } from '../worker/signup.ts';
+import { HONEYPOT_FIELD } from '../worker/signup.ts';
 import { SIGNUP_PATH } from '../worker/app.ts';
 
 interface Props {
@@ -15,7 +15,7 @@ const t = dictionary(locale).signup;
 const mail = `mailto:${CONTROLLER.email}`;
 ---
 
-<section id="signup" class="section signup on-accent" aria-labelledby="signup-title">
+<section id="signup" class="signup on-accent" aria-labelledby="signup-title">
   <div class="container signup-grid">
     <div>
       <h2 id="signup-title" class="section-title">{t.title}</h2>
@@ -32,26 +32,28 @@ const mail = `mailto:${CONTROLLER.email}`;
         data-error-invalid_email={t.errors.invalid_email}
         data-error-unavailable={`${t.errors.unavailable} ${CONTROLLER.email}.`}
         data-error-network={t.errors.network}
+        data-interest-thanks={t.interestSaved}
       >
         <input type="hidden" name="locale" value={locale} />
+        <input type="hidden" name="interest" value="" autocomplete="off" />
 
         <div class="field">
           <label for="signup-email">{t.email}</label>
-          <input
-            id="signup-email"
-            name="email"
-            type="email"
-            autocomplete="email"
-            inputmode="email"
-            required
-            maxlength="254"
-            spellcheck="false"
-          />
-        </div>
-
-        <div class="field">
-          <label for="signup-interest">{t.interest} <span>({t.optional})</span></label>
-          <input id="signup-interest" name="interest" type="text" maxlength={INTEREST_LIMIT} />
+          <div class="email-row">
+            <input
+              id="signup-email"
+              name="email"
+              type="email"
+              autocomplete="email"
+              inputmode="email"
+              required
+              maxlength="254"
+              spellcheck="false"
+            />
+            <button type="submit" class="button button--primary">
+              <span data-signup-label>{t.submit}</span>
+            </button>
+          </div>
         </div>
 
         <div class="honeypot" aria-hidden="true">
@@ -65,10 +67,7 @@ const mail = `mailto:${CONTROLLER.email}`;
           />
         </div>
 
-        <button type="submit" class="button button--primary">
-          <span data-signup-label>{t.submit}</span>
-        </button>
-
+        <p class="signup-picked" data-signup-picked data-lead={t.picked} hidden></p>
         <p class="signup-error" role="alert" data-signup-error hidden></p>
 
         <p class="signup-small">
@@ -78,54 +77,97 @@ const mail = `mailto:${CONTROLLER.email}`;
 
       <div class="signup-done" data-signup-done hidden tabindex="-1">
         <p class="signup-done-title">{t.success}</p>
-        <p>{t.successText} <a href={mail}>{CONTROLLER.email}</a>.</p>
+        <div role="group" aria-labelledby="signup-interest" data-interests>
+          <p id="signup-interest">{t.interest}</p>
+          <div class="interests">
+            {t.interests.map((interest) => <button type="button" data-interest={interest}>
+              {interest}
+            </button>)}
+          </div>
+        </div>
+        <p class="interest-saved" role="status" data-interest-saved>{''}</p>
+        <p class="signup-small">{t.successText} <a href={mail}>{CONTROLLER.email}</a>.</p>
       </div>
-
-      <p class="signup-github">{t.githubText} <a href={DISCUSSIONS_URL}>{t.github}</a></p>
     </div>
   </div>
 </section>
 
 <style>
+  .signup {
+    padding-block: clamp(2rem, 4.5vw, 3.75rem);
+  }
+
   .signup-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--space-6) clamp(2rem, 6vw, 6rem);
+    gap: var(--space-5) clamp(2rem, 5vw, 5rem);
     align-items: start;
   }
 
   .signup .lede {
-    margin-top: var(--space-4);
+    margin-top: var(--space-3);
     max-width: 40ch;
   }
 
-  .signup-form,
-  .field {
-    display: grid;
-    gap: var(--space-2);
-  }
-
   .signup-form {
+    display: grid;
     gap: var(--space-4);
   }
 
-  label {
+  .field label,
+  #signup-interest {
+    display: block;
+    margin-bottom: var(--space-2);
     font-weight: var(--weight-semibold);
   }
 
-  label span {
-    color: var(--fg-muted);
-    font-weight: 400;
+  .interests {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
   }
 
-  input {
-    width: 100%;
-    min-height: 48px;
+  .interests button {
+    min-height: 44px;
+    padding: 0.4rem 0.9rem;
+    border: 1px solid var(--brand-paper);
+    border-radius: var(--radius-sm);
+    background: none;
+    color: inherit;
+    font-size: 0.9375rem;
+    font-weight: var(--weight-semibold);
+  }
+
+  .interests button:hover,
+  .interests button[aria-pressed='true'] {
+    background: var(--brand-paper);
+    color: var(--brand-ink);
+  }
+
+  .interest-saved:empty {
+    display: none;
+  }
+
+  .email-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .email-row input {
+    flex: 1 1 14rem;
+    min-width: 0;
+    min-height: 52px;
     padding: var(--space-3);
     border: 1px solid var(--brand-paper);
     border-radius: var(--radius-sm);
     background: var(--bg);
     color: var(--brand-ink);
+  }
+
+  .email-row .button {
+    flex: 0 1 auto;
+    min-height: 52px;
   }
 
   .honeypot {
@@ -134,10 +176,6 @@ const mail = `mailto:${CONTROLLER.email}`;
     width: 1px;
     height: 1px;
     overflow: hidden;
-  }
-
-  .button {
-    justify-self: start;
   }
 
   .button[aria-busy='true'] {
@@ -150,21 +188,22 @@ const mail = `mailto:${CONTROLLER.email}`;
     font-weight: var(--weight-semibold);
   }
 
-  .signup-small,
-  .signup-github {
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
+  .signup-picked {
+    max-width: none;
   }
 
-  .signup-github {
-    margin-top: var(--space-5);
-    padding-top: var(--space-4);
-    border-top: 1px solid var(--border);
+  .signup-small {
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
   }
 
   .signup-done {
     display: grid;
     gap: var(--space-3);
+  }
+
+  .signup:has(.signup-done:not([hidden])) .lede {
+    display: none;
   }
 
   .signup-done:focus {
@@ -176,9 +215,24 @@ const mail = `mailto:${CONTROLLER.email}`;
     font-weight: var(--weight-display);
   }
 
-  @media (max-width: 52rem) {
+  @media (max-width: 56rem) {
     .signup-grid {
       grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-4);
+    }
+
+    .signup .section-title {
+      font-size: clamp(1.5rem, 6.4vw, 2.5rem);
+    }
+
+    .signup .lede {
+      margin-top: var(--space-2);
+    }
+  }
+
+  @media (max-width: 30rem) {
+    .email-row .button {
+      flex: 1 1 100%;
     }
   }
 </style>

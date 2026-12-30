@@ -1,0 +1,93 @@
+---
+import type { Locale } from '../../i18n/config.ts';
+import { dictionary } from '../../i18n/index.ts';
+
+interface Props {
+  locale: Locale;
+}
+
+const t = dictionary(Astro.props.locale).scenes.loop;
+---
+
+<div class="loop" role="img" aria-label={t.label}>
+  {Array.from({ length: 6 }, () => <p>
+    <span>$ npm test</span>
+    <b>1 failed</b>
+  </p>)}
+</div>
+
+<style>
+  .loop {
+    padding: clamp(1.25rem, 3vw, 2rem);
+    border-radius: var(--radius-md);
+    background: var(--brand-ink);
+    color: var(--brand-paper);
+    font: clamp(1rem, 1.5vw, 1.25rem)/1 var(--font-mono);
+  }
+
+  p {
+    display: flex;
+    justify-content: space-between;
+    max-width: none;
+    padding-block: 0.85rem;
+    animation: again 380ms calc(var(--time) * 260ms) var(--ease-out) both;
+  }
+
+  p + p {
+    border-top: 1px solid color-mix(in oklab, var(--brand-paper) 18%, var(--brand-ink));
+  }
+
+  b {
+    color: var(--brand-accent-night);
+    font-weight: 400;
+  }
+
+  p:last-child {
+    margin: 0.5rem -0.85rem -0.35rem;
+    padding: 0.95rem 0.85rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--brand-accent-deep);
+    color: var(--brand-on-accent);
+  }
+
+  p:last-child b {
+    color: inherit;
+  }
+
+  p:nth-child(1) {
+    --time: 1;
+  }
+
+  p:nth-child(2) {
+    --time: 2;
+  }
+
+  p:nth-child(3) {
+    --time: 3;
+  }
+
+  p:nth-child(4) {
+    --time: 4;
+  }
+
+  p:nth-child(5) {
+    --time: 5;
+  }
+
+  p:nth-child(6) {
+    --time: 6;
+  }
+
+  @keyframes again {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    p {
+      animation: none;
+    }
+  }
+</style>

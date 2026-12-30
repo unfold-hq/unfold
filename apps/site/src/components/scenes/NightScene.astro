@@ -1,0 +1,119 @@
+---
+import type { Locale } from '../../i18n/config.ts';
+import { dictionary } from '../../i18n/index.ts';
+
+interface Props {
+  locale: Locale;
+}
+
+const t = dictionary(Astro.props.locale).scenes.night;
+const HOURS = ['23:00', '01:00', '03:00', '05:00', '07:00'];
+---
+
+<div class="night" role="img" aria-label={t.label}>
+  <div class="chart">
+    <svg viewBox="0 0 400 220" preserveAspectRatio="none" aria-hidden="true">
+      <path
+        class="without"
+        d="M0 214 C 90 205 130 178 180 146 S 300 60 400 8"
+        pathLength="1"
+      ></path>
+      <path class="limit" d="M0 158H400"></path>
+      <path class="with" d="M0 214 C 80 206 120 185 160 158" pathLength="1"></path>
+    </svg>
+    <span class="stop"></span>
+    <p class="says without-label">{t.without}</p>
+    <p class="says limit-label">{t.limit}</p>
+    <p class="says stop-label">{t.stops}</p>
+  </div>
+  <ol>
+    {HOURS.map((hour) => <li>{hour}</li>)}
+  </ol>
+</div>
+
+<style>
+  .night {
+    padding: clamp(1rem, 2.5vw, 1.75rem);
+    border-radius: var(--radius-md);
+    background: var(--brand-ink);
+    color: var(--brand-paper);
+  }
+
+  .chart {
+    position: relative;
+    height: clamp(12rem, 24vw, 17rem);
+  }
+
+  svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 3;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .without {
+    opacity: 0.45;
+    stroke-width: 2.5;
+  }
+
+  .limit {
+    stroke: var(--brand-accent-night);
+    stroke-width: 1.5;
+    stroke-dasharray: 6 6;
+  }
+
+  .with {
+    stroke: var(--brand-accent-night);
+    stroke-width: 6;
+  }
+
+  .stop {
+    position: absolute;
+    top: calc(100% * 158 / 220);
+    left: 40%;
+    width: 1rem;
+    height: 1rem;
+    margin: -0.5rem 0 0 -0.5rem;
+    border-radius: 50%;
+    background: var(--brand-accent-night);
+  }
+
+  .says {
+    position: absolute;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    line-height: 1.2;
+  }
+
+  .without-label {
+    top: 12%;
+    right: 34%;
+  }
+
+  .limit-label {
+    top: 58%;
+    left: 0;
+    color: var(--brand-accent-night);
+  }
+
+  .stop-label {
+    top: 79%;
+    left: 44%;
+  }
+
+  ol {
+    display: flex;
+    justify-content: space-between;
+    padding: 0;
+    margin-top: var(--space-3);
+    list-style: none;
+    color: var(--brand-muted-light);
+    font: 0.8125rem var(--font-mono);
+  }
+</style>

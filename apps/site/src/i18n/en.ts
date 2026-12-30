@@ -1,8 +1,8 @@
 export const en = {
   meta: {
-    homeTitle: 'Unfold: from task to pull request',
+    homeTitle: 'Unfold: give the routine work away, keep the thinking',
     homeDescription:
-      'Give Unfold a task and AI agents build, test and review it. You get a pull request to read, and you step in when an agent gets stuck. Open source, on your own servers.',
+      'Unfold gives bugs, tests and updates to AI agents on a model you choose, so the limit of your own subscription is left for architecture and design. Open source, on your own servers.',
     privacyTitle: 'Privacy statement',
     privacyDescription:
       'What the Unfold sign-up form stores, why, for how long, and how to withdraw.',
@@ -12,9 +12,12 @@ export const en = {
     problemDescription: 'The sign-up form could not save your details.',
     notFoundTitle: 'Page not found',
     notFoundDescription: 'This page does not exist.',
-    shareTitle: 'From task to pull request',
-    shareText: 'AI agents do the work within a budget you set first. You review the change.',
-    ogImageAlt: 'Unfold: from task to pull request',
+    shareTitle: 'Give the routine work away',
+    shareText: 'Agents do it on a model you choose. You keep your limit for the thinking.',
+    ogImageAlt: 'Unfold: give the routine work away',
+    featuresTitle: 'What Unfold does for you',
+    featuresDescription:
+      'Twelve moments you may know from working with AI agents, and what Unfold does about each of them.',
     articlesTitle: 'Blog',
     articlesDescription:
       'What we learned while building Unfold with AI agents: problems we solved, numbers we measured and what we think comes next.',
@@ -22,12 +25,12 @@ export const en = {
     changesDescription: 'Everything added to Unfold lately, taken from its release notes.',
   },
   nav: {
-    film: 'What it does',
+    features: 'What it does',
     changes: 'What is new',
     blog: 'Blog',
     docs: 'Documentation',
     source: 'GitHub',
-    cta: 'Try it now',
+    cta: 'Keep me posted',
     menu: 'Menu',
   },
   a11y: {
@@ -37,13 +40,507 @@ export const en = {
     themeToggle: 'Dark theme',
     switchLocale: 'Lees deze pagina in het Nederlands',
   },
-  hero: {
-    title: 'From task to pull request',
-    lede: 'Give Unfold a task from your tracker. AI agents build, test and review it, and you get a pull request to read. When an agent gets stuck or takes a wrong turn, you step in.',
-    try: 'Try it now',
-    tryNote: 'One minute in your browser. No account, nothing to install.',
-    signup: 'Keep me posted',
-    status: 'Open source. Runs on your own servers. Still experimental.',
+  home: {
+    title: ['Give the routine work away.', 'Keep the thinking.'],
+    lede: 'Bugs, tests and updates eat up the limit of your AI subscription. Unfold gives that work to agents on a model you choose, so your limit is left for architecture and design.',
+    question: 'What did your limit go to this week?',
+    hint: 'Tap what fits.',
+    routine: {
+      bugs: 'Fixing bugs',
+      tests: 'Writing tests',
+      updates: 'Doing updates',
+      screens: 'Building screens',
+      docs: 'Updating docs',
+    },
+    thinking: {
+      architecture: 'Working out the architecture',
+      design: 'Making a design',
+      puzzle: 'Cracking a hard problem',
+    },
+    result: {
+      start: 'More room for the thinking.',
+      some: 'You can give {routine} of these {total} away.',
+      one: 'You can give that away.',
+      every: 'You can give all {total} away.',
+      thinking: 'That is thinking. Keep it.',
+    },
+    now: 'Your limit now',
+    then: 'Your limit with Unfold',
+    room: 'room to think',
+    note: 'One block for each thing you tap. What it saves you depends on your work.',
+    recognise: 'What else gets in your way?',
+    all: 'Everything Unfold does for you',
+  },
+  examples: {
+    pick: 'Pick a task',
+    actors: { you: 'You', agent: 'Agent', second: 'Second agent', unfold: 'Unfold' },
+    tasks: {
+      window: {
+        name: 'Show the delivery window with the order',
+        result: 'The mistake was fixed before you saw it.',
+        steps: [
+          'Hand the task over. The limit is already set.',
+          'Builds it and runs the tests.',
+          'Finds a mistake: it ignores the time zone.',
+          'Fixes it.',
+          'Approves it.',
+          'Read what changed, and merge.',
+        ],
+      },
+      rounding: {
+        name: 'Round half cents the same way everywhere',
+        result: 'You only look where it counts.',
+        steps: [
+          'Hand the task over. The limit is already set.',
+          'Makes one rule for rounding, with a test.',
+          'Reviews it and leaves the decision to you.',
+          'Shows you the risky part first: a test is gone.',
+          'Look there, and decide.',
+        ],
+      },
+      sources: {
+        name: 'Write the part about the size of the market',
+        result: 'One question, one line from you, and it goes on.',
+        steps: [
+          'Hand the task over. The limit is already set.',
+          'Lists the sources.',
+          'Stops and asks: the figures end in 2023. Is that all right?',
+          'Answer in one line.',
+          'Goes on where it stopped.',
+          'Read it, and merge.',
+        ],
+      },
+      cart: {
+        name: 'Refuse negative amounts in the cart',
+        result: 'It stops by itself, instead of trying all day.',
+        steps: [
+          'Hand the task over. The limit is already set.',
+          'Builds it and runs the tests.',
+          'Asks for changes.',
+          'Makes them.',
+          'Is still not happy.',
+          'Stops the work and says where it got stuck.',
+          'Decide what happens next.',
+        ],
+      },
+    },
+    example: 'A made-up task from our demo.',
+    demo: 'Open it there',
+  },
+  features: {
+    title: 'What Unfold does for you',
+    lede: 'Twelve moments you may know, and what changes. Pick yours.',
+    groups: {
+      building: 'You build software',
+      leading: 'You lead a team or an agency',
+      answering: 'You answer for security',
+    },
+    proof: 'This is Unfold, with made-up work.',
+    openDemo: 'Open it in the demo',
+    guide: 'Read how it works',
+    also: 'Also familiar?',
+    pages: {
+      'save-your-limit': {
+        name: 'Save your limit for thinking',
+        reader: 'For anyone who works with an AI subscription all day',
+        title: 'It is two o’clock. Your limit is gone.',
+        description:
+          'Give bugs, tests and updates to agents on a model you choose, and keep the limit of your own AI subscription for architecture and design.',
+        answer:
+          'It went to a broken test, an update and an export. Let agents do that, on a model you choose for it. Then at two o’clock you still have room for the design.',
+        points: [
+          {
+            title: 'Another model for the routine work',
+            text: 'You choose the model for each step. It can be an open model, or one you run yourself.',
+          },
+          {
+            title: 'Your best model for yourself',
+            text: 'Architecture, design and hard problems stay in your own subscription.',
+          },
+          {
+            title: 'You see whether it is good enough',
+            text: 'Unfold counts how often the work was right the first time. Disappointed? Put another agent there.',
+          },
+        ],
+        limit:
+          'The agents do not run on your subscription. You need access to a model, or you run one yourself.',
+        still:
+          'Choosing an agent and a model for building and for reviewing, with example numbers.',
+      },
+      'hand-off': {
+        name: 'Give tasks away',
+        reader: 'For anyone with more tasks than hours',
+        title: 'That task has been there since summer.',
+        description:
+          'Hand a task from your tracker to a team of AI agents and get back a pull request that is ready to read.',
+        answer:
+          'Give it to a team of agents. One builds it and runs the tests. A second one reviews it and sends back what is wrong. You get a pull request that is ready to read.',
+        points: [
+          {
+            title: 'From the tracker you have',
+            text: 'Assign the task in ClickUp or Vikunja, as you would to a colleague. Or start the work in Unfold itself.',
+          },
+          {
+            title: 'A vague task gets a question first',
+            text: 'Unfold checks whether the task is clear before an agent starts on it.',
+          },
+          {
+            title: 'You merge. Always.',
+            text: 'Unfold opens the pull request and never merges it.',
+          },
+        ],
+        limit: 'Not every task works out. Then the work stops and you read why.',
+        still: 'A task in Unfold: four turns by agents, then your review, then merged.',
+      },
+      'what-needs-you': {
+        name: 'See what waits on you',
+        reader: 'For anyone who runs several agents at once',
+        title: 'Five agents running. Which one waits on you?',
+        description:
+          'One list of everything that waits on you, and why: a question, a pull request or an agent that got stuck.',
+        answer:
+          'One list says what waits on you, and why. A question, a pull request, an agent that got stuck. Everything else goes on without you.',
+        points: [
+          {
+            title: 'Answer in one line',
+            text: 'The agent says what it cannot decide. You answer, and the work goes on where it stopped.',
+          },
+          {
+            title: 'A nudge when it matters',
+            text: 'In your browser or in VS Code, only when something waits on you.',
+          },
+          {
+            title: 'Back after a day?',
+            text: 'Unfold lists what got ready and what got stuck since your last visit.',
+          },
+        ],
+        limit: 'Messages in Slack and on your phone exist too, but we have not tried them widely.',
+        still: 'The list in Unfold: each piece of work that waits, with the reason beside it.',
+      },
+      steer: {
+        name: 'Steer and take over',
+        reader: 'For developers who see it go wrong halfway',
+        title: 'It is running that test for the sixth time.',
+        description:
+          'Unfold warns you when an AI agent goes round in circles. Correct it with one sentence, or take the work over in your own editor.',
+        answer:
+          'Unfold warns you when an agent goes round in circles or starts on something else. You say in one sentence what it should do. A fresh agent goes on with your words and the work that is already there.',
+        points: [
+          {
+            title: 'Or finish it yourself',
+            text: 'Take the task over in your own editor. The agent stops at a safe point, and you go on from its branch.',
+          },
+          {
+            title: 'Hand it back',
+            text: 'Leave a note, and the agents finish the rest.',
+          },
+          {
+            title: 'Read along',
+            text: 'See live what an agent thinks, runs and changes.',
+          },
+        ],
+        limit: 'Unfold only warns. Whether an agent stops is up to you.',
+        still: 'The warning in Unfold: the agent runs the same command again and again.',
+      },
+      review: {
+        name: 'Know where to look',
+        reader: 'For anyone who has to approve the work of agents',
+        title: 'All tests pass. Would you merge this?',
+        description:
+          'Unfold starts a review with what the task never asked for: a test that disappeared, a price that changed, code about money.',
+        answer:
+          'Unfold starts with what the task never asked for: a test that disappeared, a price that changed, code about money. After that you read the rest.',
+        points: [
+          {
+            title: 'A second agent looked first',
+            text: 'What it found and what was fixed is there for you to read.',
+          },
+          {
+            title: 'Words and amounts apart',
+            text: 'What your customers read or pay is in a list of its own, with the old and the new.',
+          },
+          {
+            title: 'Send it back in your own words',
+            text: 'Say what is missing, and the agents go on in the same pull request.',
+          },
+        ],
+        limit: 'These are fixed rules, not a guarantee. The judgement stays yours.',
+        still:
+          'A review in Unfold: a removed test, changed agent instructions and code about money first.',
+      },
+      'in-your-editor': {
+        name: 'Work from your own editor',
+        reader: 'For anyone who has enough tabs open',
+        title: 'Not another tab.',
+        description:
+          'Follow tasks, answer questions and review work from VS Code, Claude Code, Claude or ChatGPT.',
+        answer:
+          'Follow your tasks, answer questions and review the work in VS Code or Claude Code. Or ask Claude or ChatGPT how it is going.',
+        points: [
+          {
+            title: 'VS Code',
+            text: 'See what waits on you and open the branch of an agent to look at it yourself.',
+          },
+          {
+            title: 'Claude Code',
+            text: 'Give your half-finished change to a team, or take over what an agent was doing.',
+          },
+          {
+            title: 'Claude and ChatGPT',
+            text: 'Connect Unfold over MCP. Anything that costs money asks for your yes first.',
+          },
+        ],
+        limit:
+          'JetBrains, Zed and Neovim can connect too, but nobody has tried that in a real installation yet.',
+        still: 'Unfold in VS Code: the list of what waits on the left, a task on the right.',
+      },
+      budget: {
+        name: 'Set the limit first',
+        reader: 'For whoever pays the bill',
+        title: 'The agent ran all night.',
+        description:
+          'With Unfold the limit is fixed before an AI agent starts. When it is used up, the work stops and you hear why.',
+        answer:
+          'And so did the bill. With Unfold the limit is fixed before an agent starts. When it is used up, the work stops and you hear why.',
+        points: [
+          {
+            title: 'Per attempt and per team',
+            text: 'A limit for one attempt, and one for the whole team per day, week or month.',
+          },
+          {
+            title: 'No silent second round',
+            text: 'Trying again costs money, so Unfold says so and waits for your yes.',
+          },
+          {
+            title: 'A warning in time',
+            text: 'VS Code tells you when half, 80 percent and all of the limit is used.',
+          },
+        ],
+        limit: 'The limit covers what the models cost. You pay for your servers yourself.',
+        still: 'Unfold stopped a task because the limit was too low for the next step.',
+      },
+      results: {
+        name: 'Compare your agents',
+        reader: 'For whoever chooses the agents for a team',
+        title: 'Everybody has a favourite. Nobody has numbers.',
+        description:
+          'Unfold counts how often each AI agent gets your work right the first time, how long it takes and what it costs.',
+        answer:
+          'Unfold counts how often each agent gets the work right the first time, how long a task takes and what it costs. You choose by what your own tasks show.',
+        points: [
+          {
+            title: 'Cost per task and per client',
+            text: 'Every attempt counts, also the ones you turned down. You can take it along as a file for your books.',
+          },
+          {
+            title: 'No number before there is one',
+            text: 'Under five tasks Unfold shows no result for an agent.',
+          },
+          {
+            title: 'Put the best one to work',
+            text: 'Choose the better agent for a step, right from the results.',
+          },
+        ],
+        limit:
+          'The numbers are about your tasks. They say nothing about how a model does elsewhere.',
+        still:
+          'Results per agent in Unfold, with example numbers: right first time, time and cost.',
+      },
+      'switch-models': {
+        name: 'Switch models when you like',
+        reader: 'For anyone who does not want to be tied to one supplier',
+        title: 'Next month another model will be better.',
+        description:
+          'Put another AI model on one step and compare. Your tasks and results stay in Unfold, not in the subscription of one supplier.',
+        answer:
+          'Put it on one step and see how it does. Your tasks, agreements and results are in Unfold, not in the subscription of one supplier. The rest of your work stays as it is.',
+        points: [
+          {
+            title: 'Five tasks on trial',
+            text: 'Let a new agent do the next five tasks beside the one you have, and compare.',
+          },
+          {
+            title: 'A model for each step',
+            text: 'One agent builds, another one reviews, each with a model that suits it.',
+          },
+          {
+            title: 'Choose for one task',
+            text: 'Something difficult? Take a stronger agent for that task only.',
+          },
+        ],
+        limit: 'Each model needs its own access, and has its own costs. Unfold sells no models.',
+        still: 'Three agents with different models side by side, with example numbers.',
+      },
+      refine: {
+        name: 'From idea to tasks',
+        reader: 'For whoever talks to clients',
+        title: '“Could you have a quick look at this?”',
+        description:
+          'Drop a prototype, mails and notes. Unfold writes the stories, shows where each one comes from and asks what is still open.',
+        answer:
+          'Drop the prototype, the mails and your notes into Unfold. It writes the stories, shows where each one comes from and asks what is still open. You approve them one by one.',
+        points: [
+          {
+            title: 'What nobody asked for',
+            text: 'Unfold sets apart what is in the prototype but in none of the conversations.',
+          },
+          {
+            title: 'An estimate from your own work',
+            text: 'Approved stories add up to an amount, based on work you finished before.',
+          },
+          {
+            title: 'Straight on to building',
+            text: 'Start a team of agents on an approved story with one click.',
+          },
+        ],
+        limit: 'This part is new and has been used on few real projects.',
+        still: 'Stories in Unfold for an example prototype, waiting for approval.',
+      },
+      'your-own-servers': {
+        name: 'Keep it on your own servers',
+        reader: 'For whoever answers for security',
+        title: '“Where does our code go?”',
+        description:
+          'Unfold and its AI agents run on your own servers. You choose which model reads your code, including one you run yourself.',
+        answer:
+          'Nowhere you did not choose. Unfold and the agents run on your own servers. You decide which model reads along, and that can be one you run yourself.',
+        points: [
+          {
+            title: 'Every agent in a closed room',
+            text: 'It only gets the keys for that one task, and they stop working when the task is done.',
+          },
+          {
+            title: 'See who read along',
+            text: 'Unfold shows which models worked on your code and where every part runs.',
+          },
+          {
+            title: 'Open source',
+            text: 'All of the code is public under Apache-2.0. We keep nothing back.',
+          },
+        ],
+        limit: 'You need a Kubernetes cluster. A version that we run for you does not exist yet.',
+        still:
+          'Everything inside the line runs on your servers. Only the model may stand outside it, if you choose so.',
+      },
+      record: {
+        name: 'Look back who did what',
+        reader: 'For whoever has to explain it later',
+        title: 'Who approved this?',
+        description:
+          'Unfold records who gave a task away, which AI agent wrote the code, what the review found and who merged it.',
+        answer:
+          'Unfold records who gave the task away, which agent wrote the code, what the second agent found and who merged it. Each action of a person names the app they used and whether they confirmed it.',
+        points: [
+          {
+            title: 'You recognise AI work',
+            text: 'Pull requests, comments and commits say that an agent wrote them.',
+          },
+          {
+            title: 'Changing it afterwards shows',
+            text: 'The records form a chain. Whoever alters one breaks it.',
+          },
+          {
+            title: 'Take it along',
+            text: 'Download everything as CSV or JSON.',
+          },
+        ],
+        limit: 'A record proves who did what. It does not prove that the code is good.',
+        still: 'What agents and people did on a task, with the time of each step.',
+      },
+    },
+  },
+  scenes: {
+    limit: {
+      label: 'A limit that is used up: broken test, update, export. No room left for the design.',
+      used: ['Broken test', 'Update', 'Export', 'Broken test, again'],
+      left: 'The design',
+      message: 'You have reached your limit. Try again at 17:00.',
+    },
+    months: {
+      label: 'Four months, and each month another model is called the best.',
+      best: 'the best model',
+      months: ['September', 'October', 'November', 'December'],
+    },
+    boundary: {
+      yours: 'Your servers',
+      parts: ['Your code', 'Unfold', 'The agents'],
+      model: 'The model',
+      choice: 'Inside or outside: you choose.',
+    },
+    sprints: {
+      label: 'The same task moved from sprint to sprint, and then given to agents.',
+      task: 'Export the orders in the new format',
+      sprint: 'Sprint',
+      moved: 'moved on',
+      given: 'given to the agents',
+    },
+    terminals: {
+      label: 'Five terminals. Four are busy, one has been waiting for an answer.',
+      busy: 'busy',
+      waits: 'Go on? (y/n)',
+    },
+    loop: { label: 'A terminal where the same test fails six times in a row.' },
+    tabs: {
+      label: 'A browser with so many tabs open that none can be read.',
+      note: 'and one more for the agents',
+    },
+    night: {
+      label:
+        'The cost of one night: without a limit it climbs until morning, with a limit it stops.',
+      without: 'Without a limit',
+      limit: 'Your limit',
+      stops: 'The work stops here',
+    },
+    opinions: {
+      label: 'Four opinions in a team chat about which agent is best.',
+      lines: [
+        'The expensive one is just better.',
+        'That new one costs next to nothing.',
+        'Mine gets it right straight away.',
+      ],
+      question: 'Did anybody count?',
+    },
+    mail: {
+      label: 'A mail from a client with a prototype, notes and one more thing.',
+      subject: 'Re: Re: Re: quick question',
+      files: ['prototype-final-2.zip', 'notes-meeting.docx', 'one-more-thing.png'],
+      body: 'It is nearly done, I think. Can we see it on Thursday?',
+    },
+    questionnaire: {
+      label: 'A question from a security form with the answer: on our own servers.',
+      form: 'Security questions, page 4 of 11',
+      question: '23. Where is our source code processed?',
+      options: ['Not known', 'At a supplier', 'On our own servers'],
+    },
+    blame: {
+      label:
+        'A line of code with who gave the task, who wrote it, who reviewed it and who merged it.',
+      rows: [
+        { who: 'You', did: 'gave the task away' },
+        { who: 'Agent', did: 'wrote this line' },
+        { who: 'Second agent', did: 'approved it' },
+        { who: 'You', did: 'merged it' },
+      ],
+    },
+  },
+  merge: {
+    task: 'Give returning customers 10% off',
+    by: 'By an AI agent',
+    green: 'All tests pass',
+    yes: 'Yes, merge it',
+    no: 'No, let me check',
+    example: 'A made-up example.',
+    removed: 'Removed',
+    added: 'Added',
+    merged: 'Merged, with a surprise.',
+    checked: 'Good call.',
+    verdict: 'Shipping is now only free from {after}.',
+    why: 'It was {before}. Nobody asked for this, and every test stayed green. Unfold would have shown you.',
+    seen: 'What Unfold picks out',
+    shipping: 'Free shipping from',
+    discount: 'Discount for returning customers',
+    inTask: 'In the task',
+    again: 'Show the code again',
   },
   film: {
     title: 'See it work',
@@ -128,7 +625,6 @@ export const en = {
     older: 'Older releases are on GitHub',
   },
   blog: {
-    latest: 'From the blog',
     all: 'All posts',
   },
   articles: {
@@ -139,19 +635,19 @@ export const en = {
     updated: 'updated on',
   },
   signup: {
-    title: 'Want to use it on your own work?',
-    lead: 'Leave your email address, and we write to you about trying Unfold on your own work.',
+    title: 'Want to give that work away?',
+    lead: 'Leave your email address, and we write to you about how to start.',
     email: 'Email address',
-    interest: 'What would you give an agent first?',
-    optional: 'optional',
+    picked: 'We keep what you tapped with it:',
+    interest: 'One question: what would you give an agent first?',
+    interests: ['Fix bugs', 'Write tests', 'Do updates', 'Build features', 'Something else'],
     honeypot: 'Leave this field empty',
     submit: 'Keep me posted',
     sending: 'Sending…',
     consent:
       'We only use your address to write to you about Unfold. You can stop whenever you want.',
     consentLink: 'Privacy statement',
-    githubText: 'Rather use your GitHub account?',
-    github: 'Start a discussion',
+    interestSaved: 'Thanks, that helps us.',
     success: 'Thanks, you are on the list.',
     successText: 'To be removed later, send an email to',
     errors: {
@@ -184,7 +680,7 @@ export const en = {
       },
       {
         title: 'What we store',
-        text: 'Your email address, your answer to the question what you would give an agent first if you filled it in, the language of the page you used, the version of this statement you agreed to, and when you signed up. We do not store your IP address or anything about your browser or device.',
+        text: 'Your email address, what you told us about your work on this site: what you tapped on the home page, or your answer to the question after you signed up, the language of the page you used, the version of this statement you agreed to, and when you signed up. We do not store your IP address or anything about your browser or device.',
       },
       {
         title: 'Why',

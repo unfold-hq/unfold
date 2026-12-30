@@ -2,9 +2,9 @@ import type { Dictionary } from './en.ts';
 
 export const nl: Dictionary = {
   meta: {
-    homeTitle: 'Unfold: van taak naar pull request',
+    homeTitle: 'Unfold: geef het routinewerk weg, houd het denkwerk',
     homeDescription:
-      'Geef Unfold een taak en AI-agents bouwen, testen en beoordelen hem. Jij krijgt een pull request om te lezen en grijpt in als een agent vastloopt. Open source, op je eigen servers.',
+      'Unfold geeft bugs, tests en updates aan AI-agents op een model dat jij kiest. Zo houd je de limiet van je eigen abonnement voor architectuur en ontwerp. Open source, op je eigen servers.',
     privacyTitle: 'Privacyverklaring',
     privacyDescription:
       'Wat het aanmeldformulier van Unfold bewaart, waarom, hoe lang en hoe je je afmeldt.',
@@ -14,10 +14,12 @@ export const nl: Dictionary = {
     problemDescription: 'Het aanmeldformulier kon je gegevens niet opslaan.',
     notFoundTitle: 'Pagina niet gevonden',
     notFoundDescription: 'Deze pagina bestaat niet.',
-    shareTitle: 'Van taak naar pull request',
-    shareText:
-      'AI-agents doen het werk binnen een budget dat jij vooraf bepaalt. Jij beoordeelt de wijziging.',
-    ogImageAlt: 'Unfold: van taak naar pull request',
+    shareTitle: 'Geef het routinewerk weg',
+    shareText: 'Agents doen het, op een model dat jij kiest. Je houdt je limiet voor het denkwerk.',
+    ogImageAlt: 'Unfold: geef het routinewerk weg',
+    featuresTitle: 'Wat Unfold voor je doet',
+    featuresDescription:
+      'Twaalf momenten die je misschien kent van het werken met AI-agents, en wat Unfold eraan doet.',
     articlesTitle: 'Blog',
     articlesDescription:
       'Wat we leerden toen we Unfold met AI-agents bouwden: problemen die we oplosten, cijfers die we maten en wat er volgens ons aankomt.',
@@ -25,12 +27,12 @@ export const nl: Dictionary = {
     changesDescription: 'Alles wat er pas bij Unfold is gekomen, uit de releasenotes.',
   },
   nav: {
-    film: 'Wat het doet',
+    features: 'Wat het doet',
     changes: 'Nieuw',
     blog: 'Blog',
     docs: 'Documentatie',
     source: 'GitHub',
-    cta: 'Probeer het nu',
+    cta: 'Houd me op de hoogte',
     menu: 'Menu',
   },
   a11y: {
@@ -40,13 +42,509 @@ export const nl: Dictionary = {
     themeToggle: 'Donker thema',
     switchLocale: 'Read this page in English',
   },
-  hero: {
-    title: 'Van taak naar pull request',
-    lede: 'Geef Unfold een taak uit je tracker. AI-agents bouwen, testen en beoordelen hem, en jij krijgt een pull request om te lezen. Loopt een agent vast of gaat hij de verkeerde kant op, dan grijp je in.',
-    try: 'Probeer het nu',
-    tryNote: 'Eén minuut in je browser. Zonder account, zonder iets te installeren.',
-    signup: 'Houd me op de hoogte',
-    status: 'Open source. Draait op je eigen servers. Nog experimenteel.',
+  home: {
+    title: ['Geef het routinewerk weg.', 'Houd het denkwerk.'],
+    lede: 'Bugs, tests en updates vreten de limiet van je AI-abonnement op. Unfold geeft dat werk aan agents, op een model dat jij kiest. Zo houd je je limiet over voor architectuur en ontwerp.',
+    question: 'Waar ging jouw limiet deze week aan op?',
+    hint: 'Tik aan wat klopt.',
+    routine: {
+      bugs: 'Bugs oplossen',
+      tests: 'Tests schrijven',
+      updates: 'Updates doen',
+      screens: 'Schermen bouwen',
+      docs: 'Docs bijwerken',
+    },
+    thinking: {
+      architecture: 'Architectuur bedenken',
+      design: 'Een ontwerp maken',
+      puzzle: 'Een lastig probleem kraken',
+    },
+    result: {
+      start: 'Meer ruimte voor denkwerk.',
+      some: '{routine} van deze {total} kun je weggeven.',
+      one: 'Dat kun je weggeven.',
+      every: 'Alle {total} kun je weggeven.',
+      thinking: 'Dat is denkwerk. Houd het zelf.',
+    },
+    now: 'Jouw limiet nu',
+    then: 'Jouw limiet met Unfold',
+    room: 'ruimte om na te denken',
+    note: 'Eén blokje voor elk ding dat je aantikt. Hoeveel het jou scheelt, hangt af van je werk.',
+    recognise: 'Waar loop je nog meer tegenaan?',
+    all: 'Alles wat Unfold voor je doet',
+  },
+  examples: {
+    pick: 'Kies een taak',
+    actors: { you: 'Jij', agent: 'Agent', second: 'Tweede agent', unfold: 'Unfold' },
+    tasks: {
+      window: {
+        name: 'Toon het bezorgmoment bij de bestelling',
+        result: 'De fout was al hersteld voordat jij hem zag.',
+        steps: [
+          'Geeft de taak weg. De limiet staat al vast.',
+          'Bouwt het en draait de tests.',
+          'Vindt een fout: de tijdzone klopt niet.',
+          'Herstelt het.',
+          'Keurt het goed.',
+          'Leest wat er is veranderd en merget.',
+        ],
+      },
+      rounding: {
+        name: 'Rond halve centen overal hetzelfde af',
+        result: 'Jij kijkt alleen waar het erop aankomt.',
+        steps: [
+          'Geeft de taak weg. De limiet staat al vast.',
+          'Maakt één regel voor het afronden, met een test.',
+          'Kijkt het na en laat de beslissing aan jou.',
+          'Laat je eerst zien wat riskant is: er is een test weg.',
+          'Kijkt daar en beslist.',
+        ],
+      },
+      sources: {
+        name: 'Schrijf het stuk over de marktgrootte',
+        result: 'Eén vraag, één regel van jou, en het gaat door.',
+        steps: [
+          'Geeft de taak weg. De limiet staat al vast.',
+          'Zet de bronnen op een rij.',
+          'Stopt en vraagt: de cijfers gaan tot 2023. Mag dat?',
+          'Antwoordt in één regel.',
+          'Gaat verder waar het stopte.',
+          'Leest het en merget.',
+        ],
+      },
+      cart: {
+        name: 'Weiger negatieve aantallen in de winkelwagen',
+        result: 'Het stopt vanzelf, in plaats van de hele dag te proberen.',
+        steps: [
+          'Geeft de taak weg. De limiet staat al vast.',
+          'Bouwt het en draait de tests.',
+          'Vraagt om aanpassingen.',
+          'Past het aan.',
+          'Is nog niet tevreden.',
+          'Stopt het werk en zegt waar het op vastzit.',
+          'Beslist hoe het verder gaat.',
+        ],
+      },
+    },
+    example: 'Een verzonnen taak uit onze demo.',
+    demo: 'Bekijk hem daar',
+  },
+  features: {
+    title: 'Wat Unfold voor je doet',
+    lede: 'Twaalf momenten die je misschien kent, en wat er verandert. Kies het jouwe.',
+    groups: {
+      building: 'Jij bouwt software',
+      leading: 'Jij leidt een team of een bureau',
+      answering: 'Jij gaat over de veiligheid',
+    },
+    proof: 'Dit is Unfold, met verzonnen werk.',
+    openDemo: 'Bekijk het in de demo',
+    guide: 'Lees hoe het werkt',
+    also: 'Ook herkenbaar?',
+    pages: {
+      'save-your-limit': {
+        name: 'Je limiet bewaren voor denkwerk',
+        reader: 'Voor wie de hele dag met een AI-abonnement werkt',
+        title: 'Het is twee uur. Je limiet is op.',
+        description:
+          'Geef bugs, tests en updates aan agents op een model dat jij kiest, en houd de limiet van je eigen AI-abonnement voor architectuur en ontwerp.',
+        answer:
+          'Opgegaan aan een kapotte test, een update en een export. Laat agents dat doen, op een model dat je daarvoor kiest. Dan heb je om twee uur nog ruimte voor het ontwerp.',
+        points: [
+          {
+            title: 'Een ander model voor routinewerk',
+            text: 'Je kiest per stap welk model het doet. Een open model kan ook, of een dat je zelf draait.',
+          },
+          {
+            title: 'Je beste model voor jezelf',
+            text: 'Architectuur, ontwerp en lastige problemen blijven in je eigen abonnement.',
+          },
+          {
+            title: 'Je ziet of het goed genoeg is',
+            text: 'Unfold telt hoe vaak het werk in één keer goed was. Valt het tegen, dan zet je er een andere agent neer.',
+          },
+        ],
+        limit:
+          'De agents draaien niet op je abonnement. Je hebt toegang tot een model nodig, of je draait er zelf een.',
+        still: 'Een agent en een model kiezen voor bouwen en nakijken, met voorbeeldcijfers.',
+      },
+      'hand-off': {
+        name: 'Taken weggeven',
+        reader: 'Voor wie meer taken heeft dan uren',
+        title: 'Die taak staat er al sinds de zomer.',
+        description:
+          'Geef een taak uit je tracker aan een team van AI-agents en krijg een pull request terug die klaar is om te lezen.',
+        answer:
+          'Geef hem aan een team van agents. Eén bouwt het en draait de tests. Een tweede kijkt het na en stuurt terug wat niet klopt. Jij krijgt een pull request die klaar is om te lezen.',
+        points: [
+          {
+            title: 'Vanuit de tracker die je hebt',
+            text: 'Wijs de taak toe in ClickUp of Vikunja, zoals aan een collega. Of start het werk in Unfold zelf.',
+          },
+          {
+            title: 'Een vage taak krijgt eerst een vraag',
+            text: 'Unfold kijkt of de taak duidelijk is voordat er een agent aan begint.',
+          },
+          {
+            title: 'Jij merget. Altijd.',
+            text: 'Unfold opent de pull request en merget nooit zelf.',
+          },
+        ],
+        limit: 'Niet elke taak lukt. Dan stopt het werk en lees je waarom.',
+        still: 'Een taak in Unfold: vier beurten van agents, dan jouw review, dan gemerged.',
+      },
+      'what-needs-you': {
+        name: 'Zien wat op jou wacht',
+        reader: 'Voor wie meer agents tegelijk laat werken',
+        title: 'Vijf agents bezig. Welke wacht op jou?',
+        description:
+          'Eén lijst met alles wat op jou wacht, en waarom: een vraag, een pull request of een agent die vastloopt.',
+        answer:
+          'Eén lijst zegt wat op jou wacht, en waarom. Een vraag, een pull request, een agent die vastloopt. De rest gaat door zonder jou.',
+        points: [
+          {
+            title: 'Antwoord in één regel',
+            text: 'De agent zegt wat hij niet kan beslissen. Jij antwoordt en het werk gaat verder waar het stopte.',
+          },
+          {
+            title: 'Een seintje als het moet',
+            text: 'In je browser of in VS Code, alleen als er iets op jou wacht.',
+          },
+          {
+            title: 'Dagje weg geweest?',
+            text: 'Unfold zet op een rij wat klaar is en wat vastliep sinds je laatste bezoek.',
+          },
+        ],
+        limit:
+          'Berichten in Slack en op je telefoon bestaan ook, maar die hebben we nog niet breed geprobeerd.',
+        still: 'De lijst in Unfold: elk stuk werk dat wacht, met de reden erbij.',
+      },
+      steer: {
+        name: 'Bijsturen en overnemen',
+        reader: 'Voor developers die het halverwege mis zien gaan',
+        title: 'Hij draait die test nu voor de zesde keer.',
+        description:
+          'Unfold waarschuwt als een AI-agent in rondjes loopt. Stuur bij met één zin, of neem het werk over in je eigen editor.',
+        answer:
+          'Unfold waarschuwt je als een agent in rondjes loopt of aan iets anders begint. Jij zegt in één zin wat hij moet doen. Een verse agent gaat verder met jouw woorden en het werk dat er al ligt.',
+        points: [
+          {
+            title: 'Of maak het zelf af',
+            text: 'Neem de taak over in je eigen editor. De agent stopt op een veilig punt en jij gaat verder op zijn branch.',
+          },
+          {
+            title: 'Geef het terug',
+            text: 'Laat een notitie achter en de agents doen de rest.',
+          },
+          {
+            title: 'Lees mee',
+            text: 'Zie live wat een agent denkt, uitvoert en verandert.',
+          },
+        ],
+        limit: 'Unfold waarschuwt alleen. Of een agent stopt, bepaal jij.',
+        still: 'De waarschuwing in Unfold: de agent voert steeds hetzelfde commando uit.',
+      },
+      review: {
+        name: 'Weten waar je moet kijken',
+        reader: 'Voor wie het werk van agents moet goedkeuren',
+        title: 'Alle tests slagen. Merge jij dit?',
+        description:
+          'Unfold begint een review met wat de taak nooit vroeg: een test die verdween, een prijs die veranderde, code over geld.',
+        answer:
+          'Unfold begint met wat de taak nooit vroeg: een test die verdween, een prijs die veranderde, code over geld. Daarna lees je de rest.',
+        points: [
+          {
+            title: 'Een tweede agent keek al',
+            text: 'Wat die vond en wat er is hersteld, lees je erbij.',
+          },
+          {
+            title: 'Woorden en bedragen apart',
+            text: 'Wat je klanten lezen of betalen staat in een eigen lijst, met het oude en het nieuwe.',
+          },
+          {
+            title: 'Terugsturen in je eigen woorden',
+            text: 'Zeg wat er mist en de agents gaan verder in dezelfde pull request.',
+          },
+        ],
+        limit: 'Het zijn vaste regels, geen garantie. Het oordeel blijft van jou.',
+        still:
+          'Een review in Unfold: eerst een verdwenen test, gewijzigde instructies en code over geld.',
+      },
+      'in-your-editor': {
+        name: 'Werken vanuit je eigen editor',
+        reader: 'Voor wie al genoeg tabbladen open heeft',
+        title: 'Niet nóg een tabblad.',
+        description:
+          'Volg taken, beantwoord vragen en kijk werk na vanuit VS Code, Claude Code, Claude of ChatGPT.',
+        answer:
+          'Volg je taken, beantwoord vragen en kijk het werk na in VS Code of Claude Code. Of vraag Claude of ChatGPT hoe het ervoor staat.',
+        points: [
+          {
+            title: 'VS Code',
+            text: 'Zie wat op jou wacht en open de branch van een agent om zelf te kijken.',
+          },
+          {
+            title: 'Claude Code',
+            text: 'Geef je half afgemaakte wijziging aan een team, of neem over waar een agent mee bezig was.',
+          },
+          {
+            title: 'Claude en ChatGPT',
+            text: 'Verbind Unfold via MCP. Alles wat geld kost, vraagt eerst om jouw ja.',
+          },
+        ],
+        limit:
+          'JetBrains, Zed en Neovim kunnen ook verbinden, maar dat heeft nog niemand in een echte installatie geprobeerd.',
+        still: 'Unfold in VS Code: links wat er wacht, rechts een taak.',
+      },
+      budget: {
+        name: 'Vooraf een limiet zetten',
+        reader: 'Voor wie de rekening betaalt',
+        title: 'De agent liep de hele nacht door.',
+        description:
+          'Bij Unfold staat de limiet vast voordat een AI-agent begint. Is die op, dan stopt het werk en hoor je waarom.',
+        answer:
+          'En de rekening ook. Bij Unfold staat de limiet vast voordat een agent begint. Is die op, dan stopt het werk en hoor je waarom.',
+        points: [
+          {
+            title: 'Per poging en per team',
+            text: 'Een limiet voor één poging, en één voor het hele team per dag, week of maand.',
+          },
+          {
+            title: 'Geen stille tweede ronde',
+            text: 'Opnieuw proberen kost geld. Unfold zegt dat erbij en wacht op jouw ja.',
+          },
+          {
+            title: 'Op tijd een waarschuwing',
+            text: 'VS Code zegt het als de helft, 80 procent en alles van de limiet op is.',
+          },
+        ],
+        limit: 'De limiet gaat over wat de modellen kosten. Je servers betaal je zelf.',
+        still: 'Unfold stopte een taak omdat de limiet te laag was voor de volgende stap.',
+      },
+      results: {
+        name: 'Je agents vergelijken',
+        reader: 'Voor wie de agents voor een team kiest',
+        title: 'Iedereen heeft een favoriet. Niemand heeft cijfers.',
+        description:
+          'Unfold telt per AI-agent hoe vaak jouw werk in één keer goed was, hoe lang het duurde en wat het kostte.',
+        answer:
+          'Unfold telt per agent hoe vaak het werk in één keer goed was, hoe lang een taak duurde en wat die kostte. Je kiest op wat je eigen taken laten zien.',
+        points: [
+          {
+            title: 'Kosten per taak en per klant',
+            text: 'Elke poging telt mee, ook als je hem afkeurde. Neem het mee als bestand voor je boekhouding.',
+          },
+          {
+            title: 'Pas een cijfer als het er is',
+            text: 'Onder de vijf taken laat Unfold geen resultaat van een agent zien.',
+          },
+          {
+            title: 'Zet de beste aan het werk',
+            text: 'Kies vanuit de resultaten meteen de betere agent voor een stap.',
+          },
+        ],
+        limit:
+          'De cijfers gaan over jouw taken. Ze zeggen niets over hoe een model het elders doet.',
+        still:
+          'Resultaten per agent in Unfold, met voorbeeldcijfers: in één keer goed, tijd en kosten.',
+      },
+      'switch-models': {
+        name: 'Van model wisselen wanneer je wilt',
+        reader: 'Voor wie niet aan één leverancier vast wil zitten',
+        title: 'Volgende maand is een ander model beter.',
+        description:
+          'Zet een ander AI-model op één stap en vergelijk. Je taken en resultaten zitten in Unfold, niet in het abonnement van één leverancier.',
+        answer:
+          'Zet het op één stap en kijk hoe het gaat. Je taken, afspraken en resultaten zitten in Unfold, niet in het abonnement van één leverancier. De rest van je werk blijft zoals het is.',
+        points: [
+          {
+            title: 'Vijf taken op proef',
+            text: 'Laat een nieuwe agent de volgende vijf taken naast de oude doen, en vergelijk.',
+          },
+          {
+            title: 'Per stap een model',
+            text: 'De ene agent bouwt, de andere kijkt na. Elk met een model dat erbij past.',
+          },
+          {
+            title: 'Kies voor één taak',
+            text: 'Iets lastigs? Neem alleen voor die taak een sterkere agent.',
+          },
+        ],
+        limit:
+          'Elk model heeft eigen toegang nodig en eigen kosten. Unfold verkoopt geen modellen.',
+        still: 'Drie agents met verschillende modellen naast elkaar, met voorbeeldcijfers.',
+      },
+      refine: {
+        name: 'Van idee naar taken',
+        reader: 'Voor wie met klanten praat',
+        title: '“Kun je hier even naar kijken?”',
+        description:
+          'Sleep een prototype, mails en notities naar Unfold. Het schrijft de stories, laat zien waar elke vandaan komt en vraagt wat nog open staat.',
+        answer:
+          'Sleep het prototype, de mails en je notities naar Unfold. Het schrijft de stories, laat zien waar elke vandaan komt en vraagt wat nog open staat. Jij keurt ze één voor één goed.',
+        points: [
+          {
+            title: 'Waar niemand om vroeg',
+            text: 'Unfold zet apart wat wel in het prototype zit, maar in geen enkel gesprek.',
+          },
+          {
+            title: 'Een schatting uit je eigen werk',
+            text: 'Goedgekeurde stories tellen op tot een bedrag, op basis van werk dat je eerder afrondde.',
+          },
+          {
+            title: 'Meteen door naar bouwen',
+            text: 'Zet met één klik een team van agents op een goedgekeurde story.',
+          },
+        ],
+        limit: 'Dit onderdeel is nieuw en nog op weinig echte projecten gebruikt.',
+        still: 'Stories in Unfold bij een voorbeeldprototype, klaar om goed te keuren.',
+      },
+      'your-own-servers': {
+        name: 'Op je eigen servers houden',
+        reader: 'Voor wie over de veiligheid gaat',
+        title: '“Waar gaat onze code heen?”',
+        description:
+          'Unfold en de AI-agents draaien op je eigen servers. Jij kiest welk model je code leest, ook een model dat je zelf draait.',
+        answer:
+          'Nergens heen waar jij niet voor koos. Unfold en de agents draaien op je eigen servers. Jij bepaalt welk model meeleest, en dat mag er een zijn die je zelf draait.',
+        points: [
+          {
+            title: 'Elke agent in een afgesloten ruimte',
+            text: 'Hij krijgt alleen de sleutels voor die ene taak. Is de taak klaar, dan werken ze niet meer.',
+          },
+          {
+            title: 'Zien wie er meelas',
+            text: 'Unfold laat zien welke modellen aan je code werkten en waar elk onderdeel draait.',
+          },
+          {
+            title: 'Open source',
+            text: 'Alle code is openbaar onder Apache-2.0. We houden niets achter.',
+          },
+        ],
+        limit:
+          'Je hebt een Kubernetes-cluster nodig. Een versie die wij voor je draaien bestaat nog niet.',
+        still:
+          'Alles binnen de lijn draait op jouw servers. Alleen het model mag erbuiten staan, als jij dat kiest.',
+      },
+      record: {
+        name: 'Terugzien wie wat deed',
+        reader: 'Voor wie het later moet uitleggen',
+        title: 'Wie heeft dit goedgekeurd?',
+        description:
+          'Unfold legt vast wie een taak weggaf, welke AI-agent de code schreef, wat de review vond en wie mergede.',
+        answer:
+          'Unfold legt vast wie de taak weggaf, welke agent de code schreef, wat de tweede agent vond en wie het mergede. Bij elke actie van een mens staat met welke app en of die het bevestigde.',
+        points: [
+          {
+            title: 'AI-werk is herkenbaar',
+            text: 'Pull requests, reacties en commits zeggen dat een agent ze schreef.',
+          },
+          {
+            title: 'Achteraf wijzigen valt op',
+            text: 'De regels vormen een ketting. Wie er één aanpast, breekt hem.',
+          },
+          {
+            title: 'Neem het mee',
+            text: 'Download alles als CSV of JSON.',
+          },
+        ],
+        limit: 'Het bewijst wie wat deed. Het bewijst niet dat de code goed is.',
+        still: 'Wat agents en mensen aan een taak deden, met de tijd van elke stap.',
+      },
+    },
+  },
+  scenes: {
+    limit: {
+      label:
+        'Een limiet die op is: kapotte test, update, export. Geen ruimte meer voor het ontwerp.',
+      used: ['Kapotte test', 'Update', 'Export', 'Kapotte test, nog eens'],
+      left: 'Het ontwerp',
+      message: 'Je hebt je limiet bereikt. Probeer het om 17:00 weer.',
+    },
+    months: {
+      label: 'Vier maanden, en elke maand heet een ander model het beste.',
+      best: 'het beste model',
+      months: ['September', 'Oktober', 'November', 'December'],
+    },
+    boundary: {
+      yours: 'Jouw servers',
+      parts: ['Je code', 'Unfold', 'De agents'],
+      model: 'Het model',
+      choice: 'Erbinnen of erbuiten: jij kiest.',
+    },
+    sprints: {
+      label: 'Dezelfde taak schuift van sprint naar sprint en gaat dan naar de agents.',
+      task: 'Exporteer de orders in het nieuwe formaat',
+      sprint: 'Sprint',
+      moved: 'doorgeschoven',
+      given: 'naar de agents',
+    },
+    terminals: {
+      label: 'Vijf terminals. Vier zijn bezig, één wacht al een tijd op antwoord.',
+      busy: 'bezig',
+      waits: 'Doorgaan? (j/n)',
+    },
+    loop: { label: 'Een terminal waarin dezelfde test zes keer achter elkaar faalt.' },
+    tabs: {
+      label: 'Een browser met zoveel tabbladen dat er geen een te lezen is.',
+      note: 'en nog een voor de agents',
+    },
+    night: {
+      label:
+        'De kosten van één nacht: zonder limiet lopen ze op tot de ochtend, met een limiet stopt het.',
+      without: 'Zonder limiet',
+      limit: 'Jouw limiet',
+      stops: 'Hier stopt het werk',
+    },
+    opinions: {
+      label: 'Vier meningen in een teamchat over welke agent de beste is.',
+      lines: [
+        'De dure is gewoon beter.',
+        'Die nieuwe kost bijna niks.',
+        'Die van mij doet het meteen goed.',
+      ],
+      question: 'Heeft iemand het geteld?',
+    },
+    mail: {
+      label: 'Een mail van een klant met een prototype, notities en nog één ding.',
+      subject: 'Re: Re: Re: snel vraagje',
+      files: ['prototype-def-2.zip', 'notities-overleg.docx', 'nog-een-ding.png'],
+      body: 'Volgens mij is het bijna af. Kunnen we het donderdag zien?',
+    },
+    questionnaire: {
+      label: 'Een vraag uit een veiligheidsformulier met het antwoord: op onze eigen servers.',
+      form: 'Vragenlijst veiligheid, pagina 4 van 11',
+      question: '23. Waar wordt onze broncode verwerkt?',
+      options: ['Onbekend', 'Bij een leverancier', 'Op onze eigen servers'],
+    },
+    blame: {
+      label: 'Een regel code met wie de taak gaf, wie hem schreef, wie hem nakeek en wie mergede.',
+      rows: [
+        { who: 'Jij', did: 'gaf de taak weg' },
+        { who: 'Agent', did: 'schreef deze regel' },
+        { who: 'Tweede agent', did: 'keurde hem goed' },
+        { who: 'Jij', did: 'mergede hem' },
+      ],
+    },
+  },
+  merge: {
+    task: 'Geef vaste klanten 10% korting',
+    by: 'Door een AI-agent',
+    green: 'Alle tests slagen',
+    yes: 'Ja, mergen',
+    no: 'Nee, eerst nakijken',
+    example: 'Verzonnen voorbeeld.',
+    removed: 'Weg',
+    added: 'Nieuw',
+    merged: 'Gemerged, met een verrassing.',
+    checked: 'Goed dat je kijkt.',
+    verdict: 'Verzending is nu pas gratis vanaf {after}.',
+    why: 'Dat was {before}. Niemand vroeg erom en alle tests bleven groen. Unfold had het je laten zien.',
+    seen: 'Wat Unfold eruit haalt',
+    shipping: 'Gratis verzending vanaf',
+    discount: 'Korting voor vaste klanten',
+    inTask: 'Staat in de taak',
+    again: 'Toon de code weer',
   },
   film: {
     title: 'Zo werkt het',
@@ -131,7 +629,6 @@ export const nl: Dictionary = {
     older: 'Oudere releases staan op GitHub',
   },
   blog: {
-    latest: 'Uit het blog',
     all: 'Alle berichten',
   },
   articles: {
@@ -142,18 +639,24 @@ export const nl: Dictionary = {
     updated: 'bijgewerkt op',
   },
   signup: {
-    title: 'Wil je het op je eigen werk gebruiken?',
-    lead: 'Laat je e-mailadres achter, dan mailen we je over hoe je Unfold op je eigen werk probeert.',
+    title: 'Wil je dat werk weggeven?',
+    lead: 'Laat je e-mailadres achter, dan mailen we je hoe je begint.',
     email: 'E-mailadres',
-    interest: 'Wat zou je als eerste aan een agent geven?',
-    optional: 'mag leeg',
+    picked: 'Je antwoord gaat mee:',
+    interest: 'Eén vraag: wat zou je als eerste aan een agent geven?',
+    interests: [
+      'Bugs oplossen',
+      'Tests schrijven',
+      'Updates doen',
+      'Nieuwe functies',
+      'Iets anders',
+    ],
     honeypot: 'Laat dit veld leeg',
     submit: 'Houd me op de hoogte',
     sending: 'Versturen…',
     consent: 'We gebruiken je adres alleen om je over Unfold te mailen. Je kunt altijd stoppen.',
     consentLink: 'Privacyverklaring',
-    githubText: 'Liever met je GitHub-account?',
-    github: 'Begin een gesprek',
+    interestSaved: 'Dank je, daar hebben we wat aan.',
     success: 'Bedankt, je staat op de lijst.',
     successText: 'Wil je later weer van de lijst af, mail dan naar',
     errors: {
@@ -186,7 +689,7 @@ export const nl: Dictionary = {
       },
       {
         title: 'Wat we bewaren',
-        text: 'Je e-mailadres, je antwoord op de vraag wat je als eerste aan een agent zou geven als je dat invulde, de taal van de pagina die je gebruikte, de versie van deze verklaring waarmee je instemde en wanneer je je aanmeldde. We bewaren je IP-adres niet, en ook niets over je browser of apparaat.',
+        text: 'Je e-mailadres, wat je op deze site over je werk vertelde: wat je aantikte op de voorpagina, of je antwoord op de vraag na je aanmelding, de taal van de pagina die je gebruikte, de versie van deze verklaring waarmee je instemde en wanneer je je aanmeldde. We bewaren je IP-adres niet, en ook niets over je browser of apparaat.',
       },
       {
         title: 'Waarvoor',

@@ -63,6 +63,9 @@ jobs:
           smoke-paths: |
             /
             /nl
+            /features
+            /nl/features
+            /nl/features/save-your-limit
             /changes
             /nl/changes
             /articles

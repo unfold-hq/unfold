@@ -27,7 +27,6 @@ export const SITE_NAME = 'Unfold';
 
 export const SOURCE_URL = 'https://github.com/unfold-hq/unfold';
 export const RELEASES_URL = `${SOURCE_URL}/releases`;
-export const DISCUSSIONS_URL = `${SOURCE_URL}/discussions`;
 export const LICENSE_URL = `${SOURCE_URL}/blob/development/LICENSE`;
 export const DOCS_URL = 'https://docs.unfoldhq.dev/';
 export const SELF_HOST_GUIDE_URL = `${SOURCE_URL}/blob/development/docs/get-started/self-host.md`;
