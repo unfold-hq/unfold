@@ -820,14 +820,14 @@ export const nl: Dictionary = {
     title: 'Privacyverklaring',
     version: 'Versie van 30 december 2026',
     intro:
-      'We bewaren je e-mailadres en wat je over je werk vertelde, gebruiken dat alleen om je over Unfold te mailen, en verwijderen het zodra je dat zegt. Deze site plaatst geen cookies en gebruikt geen analytics of trackers.',
+      'We bewaren je e-mailadres en wat je over je werk vertelde, gebruiken dat alleen om je over Unfold te mailen, en verwijderen het zodra je dat zegt. We tellen hoe vaak een pagina wordt geopend, niet door wie. Deze site plaatst geen cookies en volgt je niet.',
     sections: [
       {
         title: 'Wie is verantwoordelijk',
         text: 'WebGrip, de onderneming van Ryan Grippeling in Enschede, is de verwerkingsverantwoordelijke. KvK-nummer 75281120. Contact: privacy@unfoldhq.dev.',
       },
       {
-        title: 'Wat we bewaren',
+        title: 'Wat we bewaren als je je aanmeldt',
         items: [
           'Je e-mailadres',
           'Wat je over je werk vertelde: wat je aantikte op de startpagina, of je antwoord op de vraag na je aanmelding',
@@ -842,16 +842,25 @@ export const nl: Dictionary = {
         text: 'Om je over Unfold te mailen: wat er nieuw is, wanneer er iets voor je te proberen is, en of je wilt meedenken. We gebruiken je adres nergens anders voor, en we verkopen of delen het niet.',
       },
       {
+        title: 'Wat we tellen',
+        items: [
+          'Hoe vaak een pagina is geopend',
+          'Via welke bekende site iemand binnenkwam, zoals LinkedIn of Google. Elke andere heet bij ons “een andere site”',
+          'Hoe vaak iemand op de startpagina werk weggaf, de film startte of de demo opende',
+        ],
+        text: 'Dit zijn losse totalen per dag, om te zien of de site doet wat hij moet doen. We bewaren niets waaraan we je kunnen herkennen en leggen geen verband tussen de pagina’s die je opent. Vraagt je browser om je niet te volgen, met Global Privacy Control of Do Not Track, dan tellen we je niet mee.',
+      },
+      {
         title: 'Grondslag',
-        text: 'Je toestemming, die je geeft door het formulier te versturen (artikel 6, lid 1, onder a AVG). Je kunt die altijd intrekken. Intrekken maakt eerder gebruik niet onrechtmatig.',
+        text: 'Je toestemming, die je geeft door het formulier te versturen (artikel 6, lid 1, onder a AVG). Je kunt die altijd intrekken. Intrekken maakt eerder gebruik niet onrechtmatig. Voor het tellen is het ons gerechtvaardigd belang om te weten of de site werkt (artikel 6, lid 1, onder f AVG).',
       },
       {
         title: 'Hoe lang we het bewaren',
-        text: 'Tot je je afmeldt, en hooguit 24 maanden na je laatste aanmelding. Elke dag draait een taak die oudere aanmeldingen verwijdert.',
+        text: 'Tot je je afmeldt, en hooguit 24 maanden na je laatste aanmelding. De totalen per dag bewaren we ook hooguit 24 maanden. Elke dag draait een taak die verwijdert wat ouder is.',
       },
       {
         title: 'Wie het voor ons verwerkt',
-        text: 'Deze site en het formulier draaien op Cloudflare, dat optreedt als onze verwerker. Je aanmelding wordt opgeslagen in een Cloudflare D1-database die beperkt is tot de EU-jurisdictie. De code die het formulier ontvangt, kan in elk datacenter van Cloudflare draaien, en zoals bij elke website ziet Cloudflare je IP-adres om de pagina te leveren. Het formulier bewaart dat adres niet, en het loggen van verzoeken staat voor het formulier uit.',
+        text: 'Deze site en het formulier draaien op Cloudflare, dat optreedt als onze verwerker. Je aanmelding en de totalen staan in een Cloudflare D1-database die beperkt is tot de EU-jurisdictie. De code die ze ontvangt, kan in elk datacenter van Cloudflare draaien, en zoals bij elke website ziet Cloudflare je IP-adres om de pagina te leveren. Wij bewaren dat adres niet, en het loggen van verzoeken staat voor die code uit.',
       },
       {
         title: 'Je rechten',
@@ -863,7 +872,7 @@ export const nl: Dictionary = {
       },
       {
         title: 'Op je eigen apparaat',
-        text: 'Wissel je tussen het lichte en donkere thema, dan onthoudt je browser die keuze in zijn lokale opslag. Die keuze blijft op je apparaat en wordt nooit naar ons gestuurd.',
+        text: 'Wissel je tussen het lichte en donkere thema, dan onthoudt je browser die keuze in zijn lokale opslag. De demo onthoudt daar ook je instellingen. Dat blijft op je apparaat en wordt nooit naar ons gestuurd.',
       },
     ],
   },
