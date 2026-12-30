@@ -22,6 +22,7 @@ const news: ReadonlySet<string> = new Set(['needs_human', 'stale', 'awaiting_rev
 const outcomes: Record<OfferState, string> = { open: 'not pressed yet', doing: 'being carried out', done: 'done', left: 'the person said no', failed: 'refused' };
 const interrupted = 'Unfold restarted while it was answering, so this answer is lost. Send your message again.';
 const unsure = 'Unfold restarted while it was doing this. Look under Work whether it happened before you ask for it again.';
+const newer = 'A newer one took its place.';
 const inTheDemo = 'This is the demo, so no model reads along and nothing is spent. Your words are ready below as one piece of work.';
 
 type Running = { turn: ChatTurn; abort: AbortController; doing: string };
@@ -36,6 +37,8 @@ export type ProjectConversationOptions = {
   now?: () => Date;
 };
 
+const alike = (one: Offer, other: Offer) => one.tool === other.tool && (one.title || one.text).trim().toLowerCase() === (other.title || other.text).trim().toLowerCase();
+const became = (offer: Offer) => offer.workItemId ? `Work Item ${offer.workItemId}` : offer.state === 'left' && offer.said ? 'replaced by a newer one' : outcomes[offer.state];
 const partsOf = (turn: ChatTurn) => turn.responseParts as Part[];
 const shownPart = (part: Part): ShownPart => {
   if (part.kind !== 'offer') return part;
@@ -133,7 +136,7 @@ export class ProjectConversations {
   private async answer(user: User, project: ClientProject, record: ChatRecord, running: Running): Promise<void> {
     const { chats, chat } = this.options;
     const { turn } = running;
-    const add = (part: Part) => { turn.responseParts.push(part); if (chats.get(record.id)) chats.saveTurn(turn); };
+    const add = (part: Part) => { if (part.kind === 'offer') this.replace(record.id, part); turn.responseParts.push(part); if (chats.get(record.id)) chats.saveTurn(turn); };
     let outcome: TurnOutcome;
     try { outcome = chat.demo ? { state: 'complete' } : await this.ask(user, project, record, running, add); }
     catch (error) {
@@ -167,7 +170,7 @@ export class ProjectConversations {
   private history(id: string, current: string): ChatHistoryEntry[] {
     const turns = this.options.chats.turns(id, scanned).filter(turn => turn.id !== current && turn.text && turn.state !== 'active').slice(-conversationLimits.history);
     return turns.flatMap(turn => {
-      const answer = partsOf(turn).flatMap(part => part.kind === 'said' ? [part.text] : part.kind === 'offer' ? [`[Offered "${part.title || part.text.slice(0, 200)}": ${part.workItemId ? `Work Item ${part.workItemId}` : outcomes[part.state]}]`] : []).join('\n');
+      const answer = partsOf(turn).flatMap(part => part.kind === 'said' ? [part.text] : part.kind === 'offer' ? [`[Offered "${part.title || part.text.slice(0, 200)}": ${became(part)}]`] : []).join('\n');
       return [{ role: 'user' as const, content: turn.text.slice(0, 2000) }, ...(answer ? [{ role: 'assistant' as const, content: answer.slice(0, 4000) }] : [])];
     });
   }
@@ -187,6 +190,12 @@ export class ProjectConversations {
     const turns = this.options.chats.turns(id, scanned).map(turn => turn.id === running?.id ? running : turn);
     for (const turn of turns) for (const part of partsOf(turn)) if (part.kind === 'offer' && part.id === offerId) return { turn, offer: part };
     return undefined;
+  }
+
+  private replace(id: string, offer: Offer): void {
+    const running = this.running.get(id)?.turn;
+    const before = this.options.chats.turns(id, scanned).flatMap(turn => partsOf(turn.id === running?.id ? running : turn));
+    for (const part of before) if (part.kind === 'offer' && part.state === 'open' && alike(part, offer)) this.change(id, part.id, { state: 'left', said: newer });
   }
 
   private change(id: string, offerId: string, change: Partial<Offer>): void {

@@ -20,7 +20,7 @@ Open **Projects** and choose the project. Type it, or say it when your installat
 
 Unfold answers with a card for each piece of work: a title, what the agents read, where it happens and the most one attempt may cost. Press **Start** on a card, or **Start all**. Nothing runs before you press.
 
-Is a card not what you meant? Press **No** and say what is different.
+Is a card not what you meant? Say what is different. The new card takes the place of the old one.
 
 ## See what waits for you
 

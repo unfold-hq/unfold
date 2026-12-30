@@ -26,7 +26,7 @@ const offerStates = {
   open: ({ id, label, said }) => `${said ? `<p class="meta">${escape(said)}</p>` : ''}<div class="talk-offer-actions">${button({ id: `offer-${id}`, label, size: 'sm', variant: 'primary', action: 'offer-yes', data: { offer: id } })}${button({ label: 'No', size: 'sm', variant: 'ghost', action: 'offer-no', data: { offer: id } })}</div>`,
   doing: ({ label }) => `<div class="talk-offer-actions">${button({ label, size: 'sm', variant: 'primary', busy: true })}</div>`,
   done: ({ said, workItemId }) => `<p class="talk-outcome" data-tone="success">${icon('check')}<span>${escape(said)}${workItemId ? ` <a href="#work/${escape(workItemId)}">Open it</a>` : ''}</span></p>`,
-  left: () => '<p class="talk-outcome">You said no.</p>',
+  left: ({ said }) => `<p class="talk-outcome">${escape(said || 'You said no.')}</p>`,
   failed: ({ said }) => `<p class="talk-outcome" data-tone="danger">${icon('alert')}<span>${escape(said || 'This did not happen.')}</span></p>`,
 };
 

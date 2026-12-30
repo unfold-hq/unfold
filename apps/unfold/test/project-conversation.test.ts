@@ -121,6 +121,22 @@ test('a decision for all later work is kept only when the person says so', async
   assert.deepEqual(notes, ['Prices always show VAT.']);
 });
 
+test('the same work offered again takes the place of the open card, so nobody starts it twice', async () => {
+  const { desk, replies, requests } = setup();
+  replies.push({ calls: [start('Round half up'), start('Gift wrapping')] }, { content: 'Ready.' });
+  desk.send(ann, project, { text: 'Round half up, and wrap gifts.' });
+  const [rounding] = offers(await answered(desk));
+  await desk.decide(ann, project, rounding!.id, { yes: true });
+  replies.push({ calls: [start('Gift wrapping', 'Wrap gifts in a box.'), start('Round half up', 'Also for refunds.')] }, { content: 'Ready.' });
+  desk.send(ann, project, { text: 'In a box. And refunds too.' });
+  assert.deepEqual(offers(await answered(desk)).map(({ title, state, said }) => [title, state, said]), [
+    ['Round half up', 'done', 'Work Item 7 started. You hear it here when it needs you.'], ['Gift wrapping', 'left', 'A newer one took its place.'], ['Gift wrapping', 'open', ''], ['Round half up', 'open', ''],
+  ]);
+  desk.send(ann, project, { text: 'What is left?' });
+  await answered(desk);
+  assert.match(JSON.stringify(requests.at(-1)), /Offered \\"Gift wrapping\\": replaced by a newer one/);
+});
+
 test('an offer that would do something else by now shows that first instead of doing it', async () => {
   let agent = 'OpenHands';
   const { desk, replies, performed } = setup({ plan: (_name, args) => ({ kind: 'confirm', message: `Start "${args.title}" with ${agent}? Brief: ${args.brief}`, requestState: '1' }) });
