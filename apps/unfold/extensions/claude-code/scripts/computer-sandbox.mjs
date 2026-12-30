@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 /** A refusal in words for the person: nothing runs, or what ran is gone again. */
@@ -225,19 +226,37 @@ async function engineOf(docker) {
   return { version, cpus, memory };
 }
 
-/** Gets an image that is not here yet. One that is not made for this processor runs as the other kind, slower. */
+const refusedSignIn = error => /denied|unauthorized|authentication required|no basic auth/i.test(error.said ?? '');
+const otherProcessor = error => /no matching manifest|does not match the specified platform/i.test(error.said ?? '');
+
+/** Gets an image and answers the platform it runs as when it is not made for this processor. Then it runs as the other kind, slower. */
+async function pullImage(docker, image, env) {
+  const pull = (...platform) => docker(['pull', '--quiet', ...platform, image], { env, timeoutMs: 30 * 60_000 });
+  try { await pull(); return ''; }
+  catch (error) {
+    if (!otherProcessor(error)) throw error;
+    await pull('--platform', 'linux/amd64');
+    return 'linux/amd64';
+  }
+}
+
+/** The variables that have Docker ask a registry as nobody. The context is a part of Docker's settings too, so its address goes along. */
+async function signedOut(docker) {
+  const host = (await docker(['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'])).trim();
+  return { DOCKER_CONFIG: join(tmpdir(), `unfold-signed-out-${randomUUID()}`), ...(host ? { DOCKER_HOST: host } : {}) };
+}
+
+/** Gets an image that is not here yet. A registry refuses a sign-in that ran out also for an image anyone may read. */
 async function fetchImage(docker, image) {
   const here = await docker(['image', 'inspect', '--format', '{{.Architecture}}', image]).catch(error => error.code === 'docker_failed' ? '' : Promise.reject(error));
   if (here) return '';
-  const pull = (...platform) => docker(['pull', '--quiet', ...platform, image], { timeoutMs: 30 * 60_000 });
-  try { await pull(); return ''; }
-  catch (error) {
+  try {
+    return await pullImage(docker, image, {}).catch(async error => refusedSignIn(error) ? pullImage(docker, image, await signedOut(docker)) : Promise.reject(error));
+  } catch (error) {
     if (error.code !== 'docker_failed') throw error;
     const name = image.split('@')[0], [host] = name.split('/');
-    if (/denied|unauthorized|authentication required|no basic auth/i.test(error.said)) refuse('image_sign_in', `Docker may not read ${name}. Sign it in once with: docker login ${host.includes('.') ? host : ''}`.trim());
-    if (!/no matching manifest|does not match the specified platform/i.test(error.said)) refuse('image', `Docker could not get ${name}. ${error.message}`);
-    await pull('--platform', 'linux/amd64');
-    return 'linux/amd64';
+    if (refusedSignIn(error)) refuse('image_sign_in', `Docker may not read ${name}. Sign it in once with: docker login ${host.includes('.') ? host : ''}`.trim());
+    refuse('image', `Docker could not get ${name}. ${error.message}`);
   }
 }
 

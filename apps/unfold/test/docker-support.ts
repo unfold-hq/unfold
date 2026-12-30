@@ -17,9 +17,10 @@ const failed = (said: string) => Object.assign(new SandboxError('docker_failed',
 
 /**
  * A stand-in for Docker's command line that keeps the containers, volumes and networks it was told to make, as the real
- * one lists them. `alter` changes what a made container turns out to be, as a setting of the computer can.
+ * one lists them. `alter` changes what a made container turns out to be, as a setting of the computer can. `signedOut`
+ * is what the registry says to a pull without the sign-in that `pulls` answers.
  */
-export function fakeDocker({ version = '29.5.3', system = 'linux', pulls = {}, alter = {}, fails = () => '', log = '' }: { version?: string; system?: string; pulls?: Record<string, string>; alter?: Json; fails?(args: string[]): string; log?: string } = {}) {
+export function fakeDocker({ version = '29.5.3', system = 'linux', pulls = {}, signedOut = pulls, alter = {}, fails = () => '', log = '' }: { version?: string; system?: string; pulls?: Record<string, string>; signedOut?: Record<string, string>; alter?: Json; fails?(args: string[]): string; log?: string } = {}) {
   const calls: Call[] = [];
   const things = new Map<string, Thing>();
   const images = new Set<string>();
@@ -37,7 +38,8 @@ export function fakeDocker({ version = '29.5.3', system = 'linux', pulls = {}, a
   const commands: Record<string, (args: string[], env: Call['env']) => string> = {
     info: () => JSON.stringify({ ServerVersion: version, NCPU: 8, MemTotal: 8e9, OSType: system }),
     'image inspect': args => { if (!images.has(args.at(-1)!)) throw failed('No such image'); return 'arm64\n'; },
-    pull: args => { const image = args.at(-1)!, refusal = args.includes('--platform') ? '' : pulls[image]; if (refusal) throw failed(refusal); images.add(image); return ''; },
+    'context inspect': () => 'unix:///Users/ada/.docker/run/docker.sock\n',
+    pull: (args, env) => { const image = args.at(-1)!, said = (env.DOCKER_CONFIG ? signedOut : pulls)[image], refusal = args.includes('--platform') && /manifest/.test(said ?? '') ? '' : said; if (refusal) throw failed(refusal); images.add(image); return ''; },
     'network create': (args, env) => { make('network', args.at(-1)!, args, env); return ''; },
     'volume create': (args, env) => { make('volume', args.at(-1)!, args, env); return ''; },
     run: () => '',
