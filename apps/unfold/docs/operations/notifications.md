@@ -91,7 +91,7 @@ Unfold finds who handed a Work Item off in the Action Records ([system ADR-0037]
 
 * **When their project is ready.** Once the guide they asked for is merged (`work_item.done`), they hear "Agents can start in your project", its name and what is left to do: start taking tasks from the Lists that wait, or give the project its first work. It names the project and its Lists, links to the project, comes once, does not wake the screen, and is dropped when the project no longer waits. The merge itself often happens at the forge, by somebody else, so nobody would otherwise come back for the last step.
 
-The person's own view of what they handed off is the **Handed off by you** card on Now, read from `GET /api/handoffs` ([Follow the work you handed off](../../../../docs/how-to/follow-handed-off-work.md)).
+Now lists what a person handed off first among the work of its kind, and `GET /api/handoffs` has the whole list ([Follow the work you handed off](../../../../docs/how-to/follow-handed-off-work.md)).
 
 ## Work a person does themselves
 
@@ -293,7 +293,7 @@ A notice opens the page that holds its decision, the deepest route the workbench
 | Work an AI client prepared and nobody started for ten minutes | `#start/<id>`, the Start work sheet with what the client wrote, or its Work Item once it started |
 | Your prototype is read, or its Stories are written | `#refine/<id>/questions` or `#refine/<id>/stories` |
 | More work stopped for the same reason | `#now`, which lists the Work Items under that reason with **Try all again** |
-| A Work Item needs you, a question waits, an agent goes off course, a pull request is ready for review, a budget threshold, and the hand-off notices | `#work/<id>`, the Work Item page, whose decision box holds the question with **Answer**, why it needs you with its budget meter, or **Look here first** and the **Before you merge** checklist |
+| A Work Item needs you, a question waits, an agent goes off course, a pull request is ready for review, a budget threshold, and the hand-off notices | `#work/<id>`, the Work Item page, which says at the top what waits for you and has the question with its answers, the steps to go on, or **Is it good?** with **Look here first** |
 | A tool permission waits for you | `#linked-session/<id>`, the session page that lists the prompt with **Approve** and **Deny** |
 | Agents stop starting, a spend cap, Ploeg, the gateway or the workspaces | `#status` |
 | A connection broke | Its page under Settings › Connections, which reconnects it |

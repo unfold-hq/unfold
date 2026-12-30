@@ -72,4 +72,6 @@ Chosen option: **one row of timed steps in the status panel, with the figures fo
 
 ## More Information
 
-[Browser UI](../browser-ui.md) describes the panel as built. ADR 0038 and ADR 0041 stand: the stages still name where a Work Item is on lists, and the figures of ADR 0041 are the ones under **All figures**.
+[Browser UI](../browser-ui.md) describes the row as built. ADR 0038 and ADR 0041 stand: the stages still name where a Work Item is on lists, and the figures of ADR 0041 are the ones under **All figures**.
+
+**Update, 2026-12-30.** There is no panel around the row any more ([ADR 0087](0087-the-work-item-page-answers-what-waits-for-you-and-whether-it-is-good.md)): it stands under the sentence at the top of the page, and **All figures** is folded at the end, under **On record**.

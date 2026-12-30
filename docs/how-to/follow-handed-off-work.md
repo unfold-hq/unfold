@@ -2,32 +2,31 @@
 type: how-to
 audience: [owner, operator]
 owner: unfold
-last_verified: 2026-12-25
+last_verified: 2026-12-30
 verified_by: "Written with the implementation: apps/unfold/public/core/handed-off.js, public/views/now.js, public/views/notifications.js, src/notify/ (handed-off.ts, service.ts, store.ts, preferences.ts, triggers.ts) and src/handoffs.ts. test/handed-off-view.test.mjs, test/notify-handed-off.test.ts and test/handoffs.test.ts cover the list, the notices and their dedupe; the browser flow scripts/browser/handed.mjs opens the card and answers a question at 390 px. Not checked: delivery to a real phone through a real push service or ntfy server."
 ---
 
 # Follow the work you handed off, on any device
 
-Use this when you start work or hand it to agents from more than one place, such as the Unfold browser app, VS Code, Claude Code, ChatGPT or claude.ai, and want one place that shows all of it and tells you when it needs you. Result: Now lists everything you started or handed off, and your phone tells you when an item needs you or its pull request is ready.
+Use this when you start work or hand it to agents from more than one place, such as the Unfold browser app, VS Code, Claude Code, ChatGPT or claude.ai, and want one place that shows all of it and tells you when it needs you. Result: Now shows how your work stands, and your phone tells you when an item needs you or its pull request is ready.
 
 Only Claude Code's terminal follows a hand-off itself, as an MCP task. The browser app works for every client, because Unfold records every start and hand-off with the person who made it and the app it came through ([system ADR-0037](../adr/adr-0037-people-act-on-work-through-either-mcp-server-and-every-action-names-its-person-channel-and-confirmation.md)).
 
 ## See what you handed off
 
-Open **Now**. The **Handed off by you** card lists your hand-offs, the work you started and the guides you let an agent write, newest first per task or Work Item, with what needs you on top and pull requests ready for review next. Each row shows:
+Open **Now**. What you started or handed off, and the guides you let an agent write, stand among the work of your Teams, yours first within each kind:
 
-* the app you handed it off from, such as "From ChatGPT" or "From the browser";
-* its project when you started it in one, its Team and state, or **Not picked up yet** while Ploeg has not made a Work Item of it;
-* why it waits, in the same words the rest of Now uses;
-* a **Pull request** button once there is one, and what it spent so far.
+* **What waits for you** has it when it needs you: the row says what is needed and has the button for it, such as **Answer** or **Pull request**. The arrow opens the facts, with the app you handed it off from.
+* **At work** has it while an agent works on it or it waits for one. Right after you handed it over the row has **Take back**, and while Ploeg has not made a Work Item of it the row says that it is not picked up yet.
+* **Finished lately** has it when it is done.
 
-Titles from the tracker and agents show as plain text. A task you took back, a task connection outside your Tenant and a Work Item outside your Teams are left out. The card stays hidden when you handed nothing off.
+A task you took back, a task connection outside your Tenant and a Work Item outside your Teams are left out.
 
 Work an AI client started for you counts as yours, also when you [allowed it to start without asking](serve-unfold-mcp-over-https.md#let-your-ai-clients-start-work-without-asking). An AI client reads the same list with `unfold_my_work`.
 
-Work your AI client asked for where it could not ask you to confirm has not started. It stands on its own card above, **Work waits for you to start it**: choose **Review**, read it and press **Start work** ([how it gets there](serve-unfold-mcp-over-https.md#start-work-from-a-client-that-cannot-ask-you)).
+Work your AI client asked for where it could not ask you to confirm has not started. It stands under **Also for you**: choose **Review**, read it and press **Start work** ([how it gets there](serve-unfold-mcp-over-https.md#start-work-from-a-client-that-cannot-ask-you)).
 
-A hand-off made in the tracker itself, such as a label or an assignment set there, is not yours in Unfold's records. It shows on Now under its Team, not on this card.
+A hand-off made in the tracker itself, such as a label or an assignment set there, is not yours in Unfold's records. It shows on Now after your own.
 
 ## Get notified on your phone
 
@@ -54,4 +53,4 @@ Nothing is sent until then. On the morning you are back, from eight, one notice 
 
 ## Answer from the notice
 
-Tap the notice. Unfold opens the Work Item. Choose **Answer** under **Why this needs you**, type your answer and send it; the page works the same at phone width. A pull request notice leads to the same page, with the **Pull request** button to review it on the forge.
+Tap the notice. Unfold opens the Work Item with the question at the top. Choose one of the answers or write your own, and send it; the page works the same at phone width. A pull request notice leads to the same page, with the button that opens the pull request on the forge.

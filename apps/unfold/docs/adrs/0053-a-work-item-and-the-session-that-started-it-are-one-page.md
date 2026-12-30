@@ -47,7 +47,7 @@ In the domain language ([domain model](../../../../docs/domain/model.yaml)): peo
 
 ## More Information
 
-**Update, 2026-12-26.** The page behind `work.unified` left Unfold ([ADR 0090](0090-an-unfinished-part-leaves-unfold-with-its-code.md)). What it decided stands on the clear Work Item page ([ADR 0087](0087-the-work-item-page-answers-what-waits-for-you-and-whether-it-is-good.md)): a session link opens its Work Item, and a Run opens where it stands.
+**Update, 2026-12-26.** The page behind `work.unified` left Unfold ([ADR 0090](0090-an-unfinished-part-leaves-unfold-with-its-code.md)). What it decided stands on the Work Item page ([ADR 0087](0087-the-work-item-page-answers-what-waits-for-you-and-whether-it-is-good.md)): a session link opens its Work Item, and a Run opens where it stands.
 
 ### Choices to re-check
 

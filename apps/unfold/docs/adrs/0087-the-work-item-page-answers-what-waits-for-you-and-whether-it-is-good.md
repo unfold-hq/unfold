@@ -54,7 +54,8 @@ The page uses the same records, buttons and boxes as the other two. Ploeg and th
 
 ### Confirmation
 
-* `test/clear-page.test.mjs` pins the sentence at the top, the four answers, the cost in words and the log.
+* `test/work-page.test.mjs` pins the sentence at the top, the four answers, the cost in words and the log.
+* The `work` browser flow opens the page in the demo at desktop and phone width.
 * `npm run test:workbench` checks the page in every state, width and theme.
 
 ## Pros and Cons of the Options
@@ -70,6 +71,15 @@ The page uses the same records, buttons and boxes as the other two. Ploeg and th
 * Bad, because a build has no reviewer, no task and no cost, and a review needs all three.
 
 ## More Information
+
+**Update, 2026-12-30.** This is now the only Work Item page. The owner asked for a complete front-end in one design, so the page moved to the shared components ([ADR 0109](0109-screens-arrange-shared-components-and-have-no-look-of-their-own.md)), the page beside it left Unfold and the flag `work.clear-page` is gone. What changed on the way:
+
+* The sentence at the top replaces every box that said where the work stands: why it waits, an agent off course, taking control, work a person does themselves. The page has one primary button.
+* The row of steps has the agents in it and stays in its place at the top ([ADR 0100](0100-the-steps-of-a-work-item-show-their-agents-and-what-each-was-given.md)).
+* The film, **Look here first**, the words that change and the reviewer's findings stand together under **Is it good?**
+* **Tell or ask** is one field that says who reads the words and what that costs.
+* What only the other page showed is folded at the end, under **On record**: every figure, the Value stream, delivery, sessions of people, who did what, activity and execution details.
+* The bar that kept the button at the bottom of a phone is gone, because the button now stands on the first screen.
 
 **Update, 2026-12-26.** `work.live-view` and `work.unified` left Unfold ([ADR 0090](0090-an-unfinished-part-leaves-unfold-with-its-code.md)), so this flag excludes nothing any more.
 

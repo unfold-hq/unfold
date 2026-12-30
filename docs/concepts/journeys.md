@@ -125,7 +125,7 @@ sequenceDiagram
 * **Admission.** Unfold asks Ploeg to admit an Operator Execution with its operator token ([`execution-authority.ts`](../../apps/unfold/src/execution-authority.ts)). Ploeg records a Work Item marked operator-owned, a Shift, an `operator` Run and a Lease, so its budget and audit cover the session. In production Unfold executes for the `unfold` Team, the `unfold` consumer's budget ceiling is US$0.25, and the `unfold`/`operator` key policy allows `deepseek-chat` for 10 minutes.
 * **Execution.** The Team then runs inside the Unfold application, not in a Ploeg worker. Moving it to `ploeg-worker` is the [proposed front-end migration](../../apps/unfold/docs/ploeg-front-end.md).
 * **No fallback.** A session Ploeg was asked to manage never runs standalone. If Ploeg is unreachable, Unfold interrupts it and tries to block the key ([`engine.ts`](../../apps/unfold/src/engine.ts)). A live Unfold without Ploeg execution refuses to start; the standalone broker code stays, unreachable from start-up, until ADR-0002 lands.
-* **Watching tracker work.** Unfold opens on **Now**, which lists what waits on you across your Teams. **Work**, **Proposed**, **Runs**, **Activity** and **Insights** read Teams, Work Items, Runs and events through the operator API ([`ploeg.ts`](../../apps/unfold/src/ploeg.ts)). On a Work Item's page, operators and administrators have **Cancel Work Item**. After a confirmation it calls journey D's operator cancel through Unfold's `POST /api/ploeg/work-items/{id}/cancel` and shows what Ploeg reports it stopped. The demo cancels nothing and says so ([HTTP contract](../../apps/unfold/docs/contracts/api.md#cancel)).
+* **Watching tracker work.** Unfold opens on **Now**, which lists what waits on you across your Teams. **Work**, **Proposed**, **Runs**, **Activity** and **Insights** read Teams, Work Items, Runs and events through the operator API ([`ploeg.ts`](../../apps/unfold/src/ploeg.ts)). On a Work Item's page, operators and administrators have **Cancel this work**. After a confirmation it calls journey D's operator cancel through Unfold's `POST /api/ploeg/work-items/{id}/cancel` and shows what Ploeg reports it stopped. The demo cancels nothing and says so ([HTTP contract](../../apps/unfold/docs/contracts/api.md#cancel)).
 
 The [managed execution guide](../workflows/managed-execution.md) sets this up, and the [local demo](../workflows/local-demo.md) runs it without spending anything.
 
@@ -148,8 +148,8 @@ sequenceDiagram
         You->>V: mark done
         V->>P: webhook: closed
         P->>P: withdraw (withdrawn_closed)
-    else Cancel Work Item in Unfold, or the operator API directly
-        You->>VL: Cancel Work Item
+    else Cancel this work in Unfold, or the operator API directly
+        You->>VL: Cancel this work
         VL->>P: POST /api/v1/operator/work-items/{id}/cancel
         P->>P: withdraw (withdrawn_by_operator)
         P->>V: comment: stopped, assign again to retry
@@ -164,7 +164,7 @@ sequenceDiagram
 | --- | --- | --- |
 | Unassign the Team on the ticket | Any time, if the removed assignee is the Work Item's Team | `withdrawn_unassigned` |
 | Close the ticket | While the Work Item is queued and no Run has started or been authorized to spend, or while it has stopped at needs you or ready for review with no Run running. A stopped item settles without a comment on the ticket, and an open pull request stays open. The sweep re-reads stopped tickets, so a missed close webhook settles too. Otherwise the close is ignored and the work finishes | `withdrawn_closed` |
-| Operator cancel, from Unfold's **Cancel Work Item** or `POST /api/v1/operator/work-items/{id}/cancel` | Any time, within the consumer's Teams. Posts a comment on the ticket | `withdrawn_by_operator` |
+| Operator cancel, from Unfold's **Cancel this work** or `POST /api/v1/operator/work-items/{id}/cancel` | Any time, within the consumer's Teams. Posts a comment on the ticket | `withdrawn_by_operator` |
 
 An operator-owned Work Item (journey C) ignores all three. Cancel its execution instead. Assigning the ticket again starts a new attempt.
 
