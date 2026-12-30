@@ -523,7 +523,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const chatSettings = { demo: config.mode === 'demo', gatewayUrl: config.litellm?.baseUrl, secrets };
   agentHost?.useChat(new ChatService(chatAuthority, chatTools, chatSettings));
   const conversations = new ProjectConversations({ chats: chatStore, projects: projectDesk, authority: chatAuthority, tools: chatTools, chat: chatSettings, startOptions: user => startWork.options(user) });
-  const flags = new FeatureFlags({ registry: loadRegistry(), settings: config.flags ?? { document: {}, unknown: [] }, store });
+  const flags = new FeatureFlags({ registry: config.flags?.registry ?? loadRegistry(), settings: config.flags ?? { document: {}, unknown: [] }, store });
   flags.watch();
   const usesRepository = (id: string) => trackerConnections.sources().filter(source => source.repositoryId === id).map(source => source.name);
   const github = new GithubConnections({

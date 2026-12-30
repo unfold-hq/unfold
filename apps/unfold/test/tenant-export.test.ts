@@ -155,7 +155,7 @@ test('with Tenant checks enforced, the bundle holds only what the Tenant owns', 
   }
   store.recordProductEvents([{ tenantId: 'acme', actor: 'p1', session: '', name: 'ui.view', screen: 'now', props: {}, at: '2026-10-30T00:00:00.000Z' }, { tenantId: 'globex', actor: 'p2', session: '', name: 'ui.view', screen: 'now', props: {}, at: '2026-10-30T00:00:00.000Z' }]);
   for (const id of ['101', '202']) store.db.prepare('INSERT INTO card_work_items(work_item_id,provider,external_id,team,title,state,created_at,activity_at,seen_at) VALUES(?,?,?,?,?,?,?,?,?)').run(id, 'forgejo', `x-${id}`, 'team', 'Title', 'open', '2026-10-30T00:00:00.000Z', '2026-10-30T00:00:00.000Z', '2026-10-30T00:00:00.000Z');
-  store.db.prepare('INSERT INTO flag_overrides(flag_key,variant,reason,set_by,set_at) VALUES(?,?,?,?,?)').run('work.clear-page', 'on', 'r', 'admin', '2026-10-30T00:00:00.000Z');
+  store.db.prepare('INSERT INTO flag_overrides(flag_key,variant,reason,set_by,set_at) VALUES(?,?,?,?,?)').run('trial.new-screen', 'on', 'r', 'admin', '2026-10-30T00:00:00.000Z');
   for (const [person, id] of [['alice', 's-acme'], ['bob', 's-globex']]) store.setReviewedFiles(person, id, new Map([['src/order.js', 'digest']]), true, '2026-10-30T00:00:00.000Z');
   const asked: string[] = [];
   const sources: ExportSources = { ...base(store, config), workItemsInTenant: async ids => { asked.push(...ids); return new Set(ids.filter(id => id === '101')); }, deliveryLedger: async () => ({ window: '30d', rows: [{ workItemId: '101' }, { workItemId: '202' }] as never }) };

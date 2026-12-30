@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
-import { application, login, request } from './api-support.ts';
+import { application, labsFlag, login, request } from './api-support.ts';
 import { hashPassword } from '../src/auth.ts';
 import { verifyExported } from '../src/audit/export.ts';
 import type { AppConfig } from '../src/types.ts';
@@ -23,12 +23,12 @@ function signIn(app: Awaited<ReturnType<typeof application>>, id: string, member
 }
 
 test('sign-ins, sign-outs, flag changes and Actions reach the audit as OCSF, read back as paged NDJSON that verifies', async t => {
-  const app = await application('live');
+  const app = await application('live', config => { config.flags = labsFlag(); });
   t.after(() => app.close());
   assert.equal((await request(app.url, '/api/login', { method: 'POST', body: { name: 'admin', password: 'wrong-password-123456' } })).status, 401);
   const admin = await login(app.url);
-  assert.equal((await request(app.url, '/api/admin/flags/work.clear-page/override', { method: 'PUT', cookie: admin.cookie, body: { variant: 'on', reason: 'Try it on homelab' } })).status, 200);
-  assert.equal((await request(app.url, '/api/flags/work.clear-page/choice', { method: 'PUT', cookie: admin.cookie, body: { choice: 'off' } })).status, 200);
+  assert.equal((await request(app.url, '/api/admin/flags/trial.new-screen/override', { method: 'PUT', cookie: admin.cookie, body: { variant: 'on', reason: 'Try it on homelab' } })).status, 200);
+  assert.equal((await request(app.url, '/api/flags/trial.new-screen/choice', { method: 'PUT', cookie: admin.cookie, body: { choice: 'off' } })).status, 200);
   const second = await login(app.url);
   assert.equal((await request(app.url, '/api/logout', { method: 'POST', cookie: second.cookie })).status, 200);
 
@@ -39,8 +39,8 @@ test('sign-ins, sign-outs, flag changes and Actions reach the audit as OCSF, rea
   for (const event of all.events) assert.deepEqual(ocsfErrors(event), [], JSON.stringify(event));
   const [failed, override, labs] = [all.events[2], all.events[4], all.events[5]];
   assert.deepEqual([failed.user.name, failed.status_detail, failed.src_endpoint.ip.endsWith('127.0.0.1'), failed.auth_protocol], ['admin', 'invalid_credentials', true, 'Password']);
-  assert.deepEqual([override.entity.uid, override.entity.data, override.actor.user.name], ['work.clear-page', { change: 'override_set', variant: 'on', reason: 'Try it on homelab' }, 'admin']);
-  assert.deepEqual([labs.api.operation, labs.api.response.code, labs.unmapped.channel, labs.unmapped.target], ['PUT /api/flags/:id/choice', 200, 'browser', { kind: 'flag', id: 'work.clear-page' }]);
+  assert.deepEqual([override.entity.uid, override.entity.data, override.actor.user.name], ['trial.new-screen', { change: 'override_set', variant: 'on', reason: 'Try it on homelab' }, 'admin']);
+  assert.deepEqual([labs.api.operation, labs.api.response.code, labs.unmapped.channel, labs.unmapped.target], ['PUT /api/flags/:id/choice', 200, 'browser', { kind: 'flag', id: 'trial.new-screen' }]);
   assert.equal(JSON.stringify(all.events).includes('wrong-password'), false, 'a password never reaches the audit');
   assert.equal(verifyExported(all.events).ok, true);
 
