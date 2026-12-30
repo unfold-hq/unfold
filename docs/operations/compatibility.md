@@ -27,12 +27,11 @@ No stable release exists yet. Until `0.4.0`, a candidate can change anything bel
 | What you use | How you see that it will go | What the check compares |
 | --- | --- | --- |
 | Configuration file ([keys](../../apps/unfold/docs/operations/configuration.md)) | Unfold logs `config.deprecated` at startup, with the key and what to set instead | [config.v1.schema.json](../../apps/unfold/docs/contracts/config.v1.schema.json) |
-| Environment variables of the server and of agent workspaces | The [configuration reference](../../apps/unfold/docs/operations/configuration.md#environment-variables) and the release notes | [config.v1.environment.json](../../apps/unfold/docs/contracts/config.v1.environment.json), names |
+| Environment variables of the server | The [configuration reference](../../apps/unfold/docs/operations/configuration.md#environment-variables) and the release notes | [config.v1.environment.json](../../apps/unfold/docs/contracts/config.v1.environment.json), names |
 | Settings file of a fresh installation ([settings](../../apps/unfold/docs/operations/installation-file.md)) | The release notes | [installation.v1.schema.json](../../apps/unfold/docs/contracts/installation.v1.schema.json) |
 | Helm values | [values.yaml](../../apps/unfold/ops/helm/unfold/values.yaml), the release notes, and the startup log for everything under `config` | `values.schema.json`, and the names in `values.yaml` it does not list |
 | HTTP API under `/api/` ([contract](../../apps/unfold/docs/contracts/api.md)) | `deprecated: true` in [openapi.yaml](../../apps/unfold/docs/contracts/openapi.yaml) | Routes, parameters, request and response fields |
 | Webhook events ([guide](../../apps/unfold/docs/operations/outbound-events.md)) | The event's title starts with `Deprecated` in the file on the right | [events.asyncapi.yaml](../../apps/unfold/docs/contracts/events.asyncapi.yaml) |
-| Signed candidate provenance | `"deprecated": true` in the schema | [agent-candidate.v2.schema.json](../../apps/unfold/docs/contracts/agent-candidate.v2.schema.json) |
 | Tools of the MCP server | The tool's title starts with `Deprecated` | Tool names |
 | Settings and commands of the VS Code extension | VS Code shows the setting's deprecation message; a command's title starts with `Deprecated` | Names |
 
@@ -54,7 +53,7 @@ Upgrade Unfold and Ploeg in any order, each when it suits you ([ADR-0074](../adr
 | Older than 0.2.0-rc.134 (19 November 2026) | Not tested. Unfold still tries, as long as Ploeg serves the same contract version. |
 | From 0.2.0-rc.134 up to the one in Unfold's chart | Works. What that Ploeg cannot do yet is refused before anything is sent, and the message names the release that adds it. |
 | Newer than the one in Unfold's chart | Works. Every night a check runs against Ploeg's newest release. Unfold ignores what it does not know. |
-| Serves another major version of the contract | Unfold sends it nothing and says so on every page, with both versions. Your own sessions and data stay readable. |
+| Serves another major version of the contract | Unfold sends it nothing and says so on every page, with both versions. Everything Unfold itself keeps stays readable. |
 
 The chart of Unfold installs a Ploeg by default. To upgrade Ploeg on its own, set `ploeg.enabled: false`, install [Ploeg's own chart](../../apps/ploeg/docs/index.md) and point `config.ploeg.url` at it.
 
@@ -79,7 +78,7 @@ Run `go get github.com/ploeg-hq/ploeg@v<release> && go mod tidy` in `scripts/plo
 3. Add a [release note](../../apps/unfold/docs/operations/release-notes.md) of type `deprecated`.
 4. Wait for a stable release that carries the mark, and then for the next minor.
 
-`crews`, `crewId` and `crew`, the [retired names of a Team](../../apps/unfold/docs/contracts/api.md#team-keys), are the first in line. They can go one minor after the first stable release.
+The settings of the agent engine that left Unfold ([ADR 0118](../../apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md)) are the first in line: `runtime`, `crews`, `teams`, `kubernetes` and the others the [configuration reference](../../apps/unfold/docs/operations/configuration.md) marks as without effect. Unfold can refuse them one minor after the first stable release.
 
 ## Remove it, or break something on purpose
 
