@@ -21,7 +21,7 @@ export const ownWorkRefusals = Object.freeze({
   pull_request_from_fork: 'That pull request comes from a fork, which Ploeg cannot read. Push the branch to the repository itself.',
   pull_request_not_found: 'The repository has no pull request with that number.',
   task_closed: 'The task is closed in its tracker. Open it there again first.',
-  operator_owned: 'A workbench session drives this Work Item. Go on in that session.',
+  operator_owned: 'A session of an earlier Unfold ran this Work Item, so it cannot go on. Cancel it and start the work again.',
   state_changed: 'The Work Item changed since you looked. Refresh to see where it stands.',
   request_conflict: 'Ploeg already took different work under this request. Send the form again.',
   unknown_target: 'Ploeg does not know that repository. An administrator adds it under Connections.',

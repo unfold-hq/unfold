@@ -51,7 +51,7 @@ test('a person takes on the Work Item the chat follows, and reads how to go on w
   assert.match(String(ploeg.calls[0]!.confirmation), new RegExp(`${sha(message)}$`), 'Ploeg records the text the person saw');
 
   assert.match(await say('/myself'), /You do Work Item 109 yourself already, on branch own\/reject-negative-quantities\. Nothing was changed/);
-  assert.match(await say('/steer Use the old name'), /You do it, so there is no agent to steer/);
+  assert.match(await say('/steer Use the old name'), /You do it, so your note would reach nobody/);
   assert.match(await say('/watch'), /You’re on it/);
   assert.equal(ploeg.calls.length, 1);
 });

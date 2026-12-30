@@ -64,28 +64,24 @@ test('each credential can come from its own Secret key while credentialsSecret s
   const deployment = workbench(rendered([
     ...live,
     '--set', 'credentialRefs.PLOEG_OPERATOR_UNFOLD_TOKEN.name=unfold-operator', '--set', 'credentialRefs.PLOEG_OPERATOR_UNFOLD_TOKEN.key=token',
-    '--set', 'credentialRefs.UNFOLD_VERIFIER_TOKEN.name=unfold-verifier', '--set', 'credentialRefs.UNFOLD_VERIFIER_TOKEN.key=token',
+    '--set', 'credentialRefs.UNFOLD_BILLING_TOKEN.name=unfold-billing', '--set', 'credentialRefs.UNFOLD_BILLING_TOKEN.key=token',
     '--set', 'credentialRefs.UNFOLD_SENTRY_DSN.name=unfold-sentry', '--set', 'credentialRefs.UNFOLD_SENTRY_DSN.key=dsn',
   ]));
   assert.match(deployment, secretRef('PLOEG_OPERATOR_UNFOLD_TOKEN', 'unfold-operator', 'token'));
-  assert.match(deployment, secretRef('UNFOLD_VERIFIER_TOKEN', 'unfold-verifier', 'token'));
+  assert.match(deployment, secretRef('UNFOLD_BILLING_TOKEN', 'unfold-billing', 'token'));
   assert.match(deployment, secretRef('UNFOLD_SENTRY_DSN', 'unfold-sentry', 'dsn'));
   assert.match(deployment, /envFrom:\n {12}- secretRef:\n {16}name: unfold-credentials\n/, 'credentialsSecret keeps working beside the references');
-  const publisher = ['--set', 'delivery.enabled=true', '--set', 'delivery.verifier.image=busybox@sha256:' + 'a'.repeat(64), '--set', 'delivery.publisher.enabled=true', '--set', 'delivery.publisher.apiUrl=https://forge.example/api/v1'];
-  refused([...live, ...publisher], /delivery\.publisher\.existingSecret must name the Secret holding the publisher token, or credentialRefs or externalSecrets\.credentials must hold UNFOLD_PUBLISHER_TOKEN/);
-  assert.match(workbench(rendered([...live, ...publisher, '--set', 'credentialRefs.UNFOLD_PUBLISHER_TOKEN.name=unfold-publisher', '--set', 'credentialRefs.UNFOLD_PUBLISHER_TOKEN.key=token'])), secretRef('UNFOLD_PUBLISHER_TOKEN', 'unfold-publisher', 'token'));
 });
 
-test('the chart refuses a credential reference that collides, reaches a workspace or sits in the demo', { skip }, () => {
+test('the chart refuses a credential reference that collides or sits in the demo', { skip }, () => {
   const operator = ['--set', 'credentialRefs.PLOEG_OPERATOR_UNFOLD_TOKEN.name=unfold-operator', '--set', 'credentialRefs.PLOEG_OPERATOR_UNFOLD_TOKEN.key=token'];
   refused(['--set', 'ploeg.enabled=false', ...operator], /mode demo gives every visitor admin; it cannot hold credentialRefs or externalSecrets\.credentials/);
   refused([...live, '--set', 'credentialRefs.UNFOLD_STORE_KEY.name=unfold-store-key', '--set', 'credentialRefs.UNFOLD_STORE_KEY.key=key'], /UNFOLD_STORE_KEY already comes from storeKey/);
   refused([...live, '--set', 'errorReports.sentry.existingSecret=unfold-sentry', '--set', 'credentialRefs.UNFOLD_SENTRY_DSN.name=other', '--set', 'credentialRefs.UNFOLD_SENTRY_DSN.key=dsn'], /UNFOLD_SENTRY_DSN already comes from errorReports\.sentry\.existingSecret/);
   refused([...live, ...operator, '--set', 'extraEnv[0].name=PLOEG_OPERATOR_UNFOLD_TOKEN', '--set', 'extraEnv[0].value=x'], /PLOEG_OPERATOR_UNFOLD_TOKEN already comes from extraEnv/);
-  refused([...live, ...operator, '--set', 'workspaceAgentSecrets[0]=unfold-operator'], /workspaceAgentSecrets must not list unfold-operator/);
   refused([...live, ...operator, ...store, '--set', 'externalSecrets.credentials.PLOEG_OPERATOR_UNFOLD_TOKEN.key=ploeg/unfold-operator'], /PLOEG_OPERATOR_UNFOLD_TOKEN is in both credentialRefs and externalSecrets\.credentials/);
   refused([...live, '--set', 'credentialRefs.lowercase.name=x', '--set', 'credentialRefs.lowercase.key=y'], /'lowercase' does not match pattern/);
-  refused([...live, '--set', 'credentialRefs.UNFOLD_VERIFIER_TOKEN.name=unfold-verifier'], /key/);
+  refused([...live, '--set', 'credentialRefs.UNFOLD_BILLING_TOKEN.name=unfold-billing'], /key/);
 });
 
 test('externalSecrets renders one ExternalSecret per credential and the store key, read from the named store', { skip }, () => {
@@ -93,7 +89,7 @@ test('externalSecrets renders one ExternalSecret per credential and the store ke
     ...strict, ...store,
     '--set', 'externalSecrets.storeKey.key=unfold/store-key', '--set', 'externalSecrets.storeKey.property=key',
     '--set', 'externalSecrets.credentials.PLOEG_OPERATOR_UNFOLD_TOKEN.key=ploeg/unfold-operator', '--set', 'externalSecrets.credentials.PLOEG_OPERATOR_UNFOLD_TOKEN.property=token',
-    '--set', 'externalSecrets.credentials.UNFOLD_VERIFIER_TOKEN.key=ploeg/unfold-verifier',
+    '--set', 'externalSecrets.credentials.UNFOLD_BILLING_TOKEN.key=ploeg/unfold-billing',
   ]);
   const externalSecrets = documents(output).filter(document => /^kind: ExternalSecret$/m.test(document));
   assert.equal(externalSecrets.length, 3);
@@ -120,16 +116,15 @@ spec:
       remoteRef:
         key: "unfold/store-key"
         property: "key"`);
-  const verifier = externalSecrets.find(document => /^ {2}name: unfold-verifier-token$/m.test(document)) ?? '';
-  assert.match(verifier, /data:\n {4}- secretKey: UNFOLD_VERIFIER_TOKEN\n {6}remoteRef:\n {8}key: "ploeg\/unfold-verifier"\n?$/);
+  const billing = externalSecrets.find(document => /^ {2}name: unfold-billing-token$/m.test(document)) ?? '';
+  assert.match(billing, /data:\n {4}- secretKey: UNFOLD_BILLING_TOKEN\n {6}remoteRef:\n {8}key: "ploeg\/unfold-billing"\n?$/);
   const deployment = workbench(output);
   assert.match(deployment, secretRef('UNFOLD_STORE_KEY', 'unfold-store-key', 'key'));
   assert.match(deployment, secretRef('PLOEG_OPERATOR_UNFOLD_TOKEN', 'unfold-ploeg-operator-unfold-token', 'PLOEG_OPERATOR_UNFOLD_TOKEN'));
-  assert.match(deployment, secretRef('UNFOLD_VERIFIER_TOKEN', 'unfold-verifier-token', 'UNFOLD_VERIFIER_TOKEN'));
+  assert.match(deployment, secretRef('UNFOLD_BILLING_TOKEN', 'unfold-billing-token', 'UNFOLD_BILLING_TOKEN'));
   for (const document of externalSecrets) assert.doesNotMatch(document, /^ *(value|stringData):[ \t]*\S/m, 'an ExternalSecret names where a secret lives, never the secret');
   assert.deepEqual(documents(rendered(live)).filter(document => /^kind: ExternalSecret$/m.test(document)), [], 'off by default');
   refused([...live, '--set', 'externalSecrets.enabled=true'], /externalSecrets\.enabled needs externalSecrets\.secretStoreRef\.name/);
-  refused([...live, ...store, '--set', 'externalSecrets.credentials.UNFOLD_VERIFIER_TOKEN.property=token'], /externalSecrets\.credentials\.UNFOLD_VERIFIER_TOKEN needs key/);
-  refused([...live, ...store, '--set', 'externalSecrets.credentials.UNFOLD_VERIFIER_TOKEN.key=x', '--set', 'workspaceAgentSecrets[0]=unfold-verifier-token'], /workspaceAgentSecrets must not list unfold-verifier-token/);
+  refused([...live, ...store, '--set', 'externalSecrets.credentials.UNFOLD_BILLING_TOKEN.property=token'], /externalSecrets\.credentials\.UNFOLD_BILLING_TOKEN needs key/);
   refused([...live, '--set', 'externalSecrets.secretStoreRef.kind=Vault'], /secretStoreRef/);
 });

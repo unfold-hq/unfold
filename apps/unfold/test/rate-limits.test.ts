@@ -9,9 +9,9 @@ const tight = (overrides: Partial<RateLimits>): RateLimits => ({ ...rateLimitSet
 
 test('each route counts against the limits its cost calls for', () => {
   const table: [string, string, string[]][] = [
-    ['GET', '/api/sessions', []],
+    ['GET', '/api/ploeg/now', []],
     ['GET', '/api/ploeg/work-items/42', []],
-    ['POST', '/api/sessions', ['mutation']],
+    ['POST', '/api/ploeg/work-items', ['mutation']],
     ['DELETE', '/api/now/snoozes', ['mutation']],
     ['PUT', '/api/flags/trial.new-screen/choice', ['mutation']],
     ['POST', '/api/ploeg/work-items/42/asks', ['mutation', 'ask']],
@@ -22,8 +22,6 @@ test('each route counts against the limits its cost calls for', () => {
     ['GET', '/api/admin/tenant-exports', []],
     ['GET', '/api/billing/lines', ['export']],
     ['POST', '/api/billing/sync', ['mutation', 'export']],
-    ['GET', '/api/sessions/abc/candidate/download', ['export']],
-    ['GET', '/api/sessions/abc/delivery/download', ['export']],
     ['GET', '/api/linked-sessions/abcdefgh/agent-trace', ['export']],
     ['POST', '/api/linked-sessions/abcdefgh/conversation/wants', []],
     ['POST', '/api/linked-sessions/conversation/wants', []],

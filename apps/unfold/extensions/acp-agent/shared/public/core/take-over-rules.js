@@ -26,7 +26,7 @@ export const takeOverRefusals = Object.freeze({
   yield_unsupported: `${harnessFallback} ${instead}`,
   take_over_pending: 'Someone already took this Work Item over. Refresh to see who holds it and where its work is.',
   shift_changed: 'Ploeg started another attempt since you looked. Refresh, then take it over again if you still want to.',
-  operator_owned: 'A workbench session drives this Work Item. Take it over from that session instead.',
+  operator_owned: 'A session of an earlier Unfold ran this Work Item, so it cannot be taken over. Cancel it and start the work again.',
   command_conflict: 'Ploeg already took a different take-over under this command. Refresh to see where it stands.',
   person_forbidden: 'This Work Item acts for another person. Only they, or an administrator acting for them, can take it over.',
   taken_over_by_another: 'Another person took this Work Item over. Only they, or an administrator acting for them, can hand it back or restart it.',

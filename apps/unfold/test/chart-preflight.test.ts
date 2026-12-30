@@ -26,21 +26,21 @@ const preflight = (args: string[]) => {
 
 test('install=false renders the check alone, without Unfold or Ploeg', { skip }, () => {
   const { manifests, pod } = preflight(live);
-  assert.deepEqual(manifests.map(({ kind, metadata }) => `${kind}/${metadata.name}`).sort(), ['ClusterRole/unfold-check-check', 'ClusterRoleBinding/unfold-check-check', 'NetworkPolicy/check-check-workspace', 'Pod/check-check', 'Pod/check-check-workspace-1', 'Role/check-check-workspace-1', 'Role/unfold-check-check', 'RoleBinding/check-check-workspace-1', 'RoleBinding/unfold-check-check', 'ServiceAccount/check-check']);
+  assert.deepEqual(manifests.map(({ kind, metadata }) => `${kind}/${metadata.name}`).sort(), ['ClusterRole/unfold-check-check', 'ClusterRoleBinding/unfold-check-check', 'NetworkPolicy/check-check-run', 'Pod/check-check', 'Pod/check-check-run-1', 'Role/check-check-run-1', 'Role/unfold-check-check', 'RoleBinding/check-check-run-1', 'RoleBinding/unfold-check-check', 'ServiceAccount/check-check']);
   assert.equal(pod.metadata.annotations?.['helm.sh/hook'], 'test');
   assert.deepEqual(pod.spec.containers[0].command, ['node', 'scripts/preflight.ts']);
 });
 
-test('the check may list classes and nodes and read the named namespaces, nothing else', { skip }, () => {
-  const { manifests } = preflight([...live, '--set', 'delivery.enabled=true']);
+test('the check may list classes and nodes, nothing else', { skip }, () => {
+  const { manifests } = preflight(live);
   const rules = manifests.find(({ kind }) => kind === 'ClusterRole')!.rules!;
   assert.deepEqual(rules.map(({ resources, verbs, resourceNames }) => [...resources, ...verbs, ...(resourceNames ?? [])]), [
-    ['ingressclasses', 'list'], ['storageclasses', 'list'], ['runtimeclasses', 'list'], ['nodes', 'list'], ['namespaces', 'get', 'unfold-workspaces', 'unfold-verifier'],
+    ['ingressclasses', 'list'], ['storageclasses', 'list'], ['runtimeclasses', 'list'], ['nodes', 'list'],
   ]);
 });
 
-test('without rights on the whole cluster the check renders nothing outside its namespaces', { skip }, () => {
-  const { manifests, passed } = preflight([...complete, '--set', 'preflight.clusterRights=false', '--set', 'createWorkspaceNamespace=false']);
+test('without rights on the whole cluster the check renders nothing outside its namespace', { skip }, () => {
+  const { manifests, passed } = preflight([...complete, '--set', 'preflight.clusterRights=false']);
   assert.deepEqual(manifests.filter(({ kind }) => kind.startsWith('Cluster')), []);
   assert.deepEqual(manifests.filter(({ kind, rules }) => kind === 'Role' && rules?.some(({ resources }) => resources.includes('secrets'))).map(({ metadata }) => metadata.namespace), [...new Set(passed.secrets.map(({ namespace }) => namespace))].sort());
   assert.equal(passed.clusterRights, false);
@@ -48,12 +48,6 @@ test('without rights on the whole cluster the check renders nothing outside its 
   assert.equal(documents(installed.stdout).find(({ kind }) => kind === 'ValidatingAdmissionPolicy')?.metadata.name, passed.ploeg.admissionPolicy);
   assert.equal(preflight([...complete, '--set', 'ploeg.security.workerAdmission.enabled=false']).passed.ploeg.admissionPolicy, '');
   assert.deepEqual(['P1', 'unsupported'].map(profile => preflight(['--set', 'mode=live', '--set', `ploeg.supportProfile=${profile}`]).passed.ploeg.admissionPolicy), ['ploeg-unfold-agent-security', '']);
-});
-
-test('the workbench gets rights on sandboxes only when agents run in them', { skip }, () => {
-  const groups = (...args: string[]) => documents(helm([...complete, ...args]).stdout).flatMap(({ kind, rules }) => kind === 'Role' ? (rules ?? []).flatMap(({ apiGroups }) => apiGroups) : []);
-  assert.equal(groups().some(group => group.endsWith('agents.x-k8s.io')), false);
-  assert.equal(groups('--set', 'workspaceProvisioner=sandbox').filter(group => group.endsWith('agents.x-k8s.io')).length, 2);
 });
 
 test('the check works before the values are complete, which the installation refuses', { skip }, () => {
@@ -64,9 +58,9 @@ test('the check works before the values are complete, which the installation ref
   assert.equal(passed.ploeg.enabled, true);
 });
 
-test('live values without a Ploeg address, token or Team are refused before anything changes, and the check names them', { skip }, () => {
+test('live values without a Ploeg address or token are refused before anything changes, and the check names them', { skip }, () => {
   assert.equal(helm(minimalLive).status, 0);
-  for (const setting of ['config.ploeg.url', 'config.ploeg.tokenEnv', 'config.execution.team']) {
+  for (const setting of ['config.ploeg.url', 'config.ploeg.tokenEnv']) {
     const without = setValues(minimalLiveValues.filter(value => !value.startsWith(`${setting}=`)));
     assert.match(helm(without).stderr, new RegExp(`set ${setting.replaceAll('.', '\\.')} \\(`));
     assert.deepEqual(preflight(without).passed.missingLiveSettings, [setting]);
@@ -122,13 +116,11 @@ test('the check knows every Secret key the installed pods read, Ploeg\'s default
 });
 
 test('credentials the configuration names come from the Secret that holds them', { skip }, () => {
-  const { passed } = preflight([...complete, '--set-json', 'config.auth={"oidc":{"clientSecretEnv":"UNFOLD_OIDC_SECRET"}}', '--set', 'config.ploeg.personTokens.clientSecretEnv=UNFOLD_EXCHANGE', '--set-json', 'credentialRefs={"UNFOLD_EXCHANGE":{"name":"unfold-exchange","key":"client-secret"}}', '--set', 'workspaceAgentSecrets={package-registry}']);
+  const { passed } = preflight([...complete, '--set-json', 'config.auth={"oidc":{"clientSecretEnv":"UNFOLD_OIDC_SECRET"}}', '--set', 'config.ploeg.personTokens.clientSecretEnv=UNFOLD_EXCHANGE', '--set-json', 'credentialRefs={"UNFOLD_EXCHANGE":{"name":"unfold-exchange","key":"client-secret"}}']);
   const at = (value: string) => passed.secrets.filter(reference => reference.value === value).map(({ namespace, name, key }) => [namespace, name, key].filter(Boolean).join('/'));
   assert.deepEqual(at('config.auth.oidc.clientSecretEnv'), ['unfold/unfold-credentials/UNFOLD_OIDC_SECRET']);
   assert.deepEqual(at('config.ploeg.personTokens.clientSecretEnv'), [], 'its own Secret replaces credentialsSecret');
   assert.deepEqual(at('credentialRefs.UNFOLD_EXCHANGE'), ['unfold/unfold-exchange/client-secret']);
-  assert.deepEqual(at('workspaceGitSecretName'), ['unfold-workspaces/repository-readonly/username', 'unfold-workspaces/repository-readonly/password']);
-  assert.deepEqual(at('workspaceAgentSecrets'), ['unfold-workspaces/package-registry']);
   assert.equal(passed.passwordSignIn, false);
 });
 
@@ -145,20 +137,16 @@ test('the check calls the addresses the values name with the credentials that be
     gateway: { url: 'http://litellm.ai.svc:4000', key: here('agent-litellm-master', 'LITELLM_MASTER_KEY') },
     inferenceUrl: 'https://gateway.internal.example/v1',
     models: [
-      { value: 'config.models[0].modelId', alias: 'replace-with-your-litellm-model-alias' },
       { value: 'ploeg.executor.teams[0].model', alias: 'coding' },
       { value: 'ploeg.executor.workerAuth.additionalLLMPolicies[0].models[0]', alias: 'review' },
     ],
     issuers: [{ value: 'config.auth.oidc.issuer', url: 'https://idp.example/o/unfold/' }, { value: 'ploeg.operator.personTokens.issuer', url: 'https://idp.example/o/ploeg/' }],
     forges: [{ value: 'ploeg.executor.forgejo.publicUrl', kind: 'forgejo', url: 'https://forge.example', token: here('agent-builder-token', 'FORGEJO_TOKEN') }],
-    repositories: [{ id: 'application', url: 'https://forge.example/organization/application.git', baseBranch: 'main' }],
-    repositoryCredential: { namespace: 'unfold-workspaces', name: 'repository-readonly' },
-    gitRewrites: [{ url: 'http://forgejo-http.forge.svc.cluster.local:3000/', insteadOf: 'https://forge.example/' }],
     database: here('ploeg-app', 'uri'),
     scaler: { host: 'ploeg-db-rw.unfold.svc', port: '5432', dbName: 'app' },
   });
   assert.equal(preflight([...complete, '--set', 'ploeg.executor.type=cronjob']).passed.reach.scaler, undefined, 'a CronJob asks no database whether work waits');
-  assert.deepEqual(preflight(['--set', 'ploeg.enabled=false']).passed.reach, { models: [], issuers: [], forges: [], repositories: [], gitRewrites: [] }, 'the demo reaches nothing');
+  assert.deepEqual(preflight(['--set', 'ploeg.enabled=false']).passed.reach, { models: [], issuers: [], forges: [] }, 'the demo reaches nothing');
 });
 
 const connectedGitlab = ['--set-json', 'ploeg.config.connections={"enabled":true,"requireClaims":{"groups":["admins"]},"allow":[{"port":"forge","kind":"gitlab","instance":"gitlab","methods":["token"]}],"instances":{"gitlab":{"kind":"gitlab","url":"https://gitlab.example.com/"},"clickup":{"kind":"clickup"}}}', '--set-json', 'ploeg.secretStore={"type":"kubernetes","kubernetes":{"namespace":"unfold-connections"}}'];
@@ -198,17 +186,17 @@ test('the check expects the network rules that Ploeg\'s chart renders', { skip }
 test('the check may read the Secrets the values name, one by one, and no other', { skip }, () => {
   const { manifests, passed } = preflight(complete);
   const roles = manifests.filter(({ kind, rules }) => kind === 'Role' && rules?.some(({ resources }) => resources.includes('secrets')));
-  assert.deepEqual(roles.map(({ metadata }) => metadata.namespace), ['unfold'], 'without a cluster the chart cannot see that the workspace namespace exists');
+  assert.deepEqual(roles.map(({ metadata }) => metadata.namespace), ['unfold']);
   assert.deepEqual(roles[0].rules, [{ apiGroups: [''], resources: ['secrets'], resourceNames: [...new Set(passed.secrets.filter(({ namespace }) => namespace === 'unfold').map(({ name }) => name))], verbs: ['get'] }]);
   const none = preflight(['--set', 'ploeg.enabled=false']);
   assert.deepEqual(none.passed.secrets, []);
   assert.deepEqual(none.manifests.filter(({ kind }) => kind === 'Role'), [], 'an empty resourceNames list would grant every Secret');
 });
 
-test('the stand-in for an agent workspace holds nothing and may be called on one port', { skip }, () => {
+test('the stand-in for a Run holds nothing and may be called on one port', { skip }, () => {
   const { manifests, passed, pod } = preflight(complete);
   const standIn = manifests.find(({ kind, metadata }) => kind === 'Pod' && metadata.name === passed.standIn?.name)!;
-  assert.deepEqual(passed.standIn, { namespace: 'unfold', name: 'check-check-workspace-1' }, 'without a cluster the chart cannot see that the RuntimeClass exists');
+  assert.deepEqual(passed.standIn, { namespace: 'unfold', name: 'check-check-run-1' }, 'without a cluster the chart cannot see that the RuntimeClass exists');
   assert.equal(standIn.spec.automountServiceAccountToken, false);
   assert.equal(standIn.spec.containers[0].env, undefined);
   for (const { spec } of [standIn, pod]) assert.deepEqual([spec.securityContext.runAsNonRoot, spec.containers[0].securityContext.readOnlyRootFilesystem, spec.containers[0].securityContext.capabilities.drop, spec.containers[0].image, spec.imagePullSecrets], [true, true, ['ALL'], pod.spec.containers[0].image, [{ name: 'registry-pull' }]]);
