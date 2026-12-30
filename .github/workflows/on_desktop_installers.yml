@@ -90,9 +90,8 @@ jobs:
           persist-credentials: false
       - name: Install the cask
         run: |
-          brew tap-new --no-git unfold-hq/unfold
-          mkdir -p "$(brew --repository unfold-hq/unfold)/Casks"
-          cp Casks/unfold-desktop.rb "$(brew --repository unfold-hq/unfold)/Casks/"
+          git checkout -q -B development
+          brew tap unfold-hq/unfold "$PWD"
           brew install --cask unfold-hq/unfold/unfold-desktop
           codesign --verify --deep --strict /Applications/Unfold.app
       - name: Allow the app once, as a person does in System Settings, and start it

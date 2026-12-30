@@ -12,7 +12,7 @@ Unfold Desktop is the app you run your own coding agents in, next to each other,
 
 | You use | Run |
 | --- | --- |
-| A Mac with an Apple chip and [Homebrew](https://brew.sh) | `brew tap unfold-hq/unfold https://github.com/unfold-hq/unfold`, then `brew install --cask unfold-desktop` |
+| A Mac with an Apple chip and [Homebrew](https://brew.sh) | `brew tap unfold-hq/unfold https://github.com/unfold-hq/unfold`, then `brew install --cask unfold-hq/unfold/unfold-desktop` |
 | Windows with [Scoop](https://scoop.sh) | `scoop bucket add unfold https://github.com/unfold-hq/unfold`, then `scoop install unfold-desktop` |
 | Debian or Ubuntu | download the `.deb` from the [download page](https://unfoldhq.dev/desktop), then `sudo apt install ./Unfold-Desktop-*-linux.deb` |
 | Fedora | download the `.rpm` there, then `sudo dnf install ./Unfold-Desktop-*-linux.rpm` |
@@ -20,6 +20,8 @@ Unfold Desktop is the app you run your own coding agents in, next to each other,
 There is no version for a Mac with an Intel chip.
 
 Apple does not know the app yet, so a Mac refuses the first start, also after Homebrew. Open the app once and choose **Done**, not **Move to Trash**. Then choose **Open Anyway** in **System Settings › Privacy & Security** within an hour. With Scoop, Windows shows no warning.
+
+Homebrew installs from another list than its own only after you say that you trust it. With the full name in the command you trust this one app and nothing else.
 
 ## Connect your Unfold
 

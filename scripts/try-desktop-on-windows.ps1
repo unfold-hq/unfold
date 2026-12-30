@@ -11,21 +11,6 @@ function Start-Once($App) {
   Assert ($LASTEXITCODE -eq 0) 'the app starts and stays up'
 }
 
-function Show-Diagnosis($Folder) {
-  $command = Join-Path $Folder 'resources\bin\orca.exe'
-  $debugger = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe', 'C:\Program Files\Windows Kits\10\Debuggers\x64\cdb.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-  Write-Host "diagnosis: debugger $debugger"
-  foreach ($arguments in @('--version'), @('--orca-administrator-status')) {
-    $null = & $command @arguments 2>&1
-    Write-Host "diagnosis: $arguments ends with $LASTEXITCODE"
-  }
-  if ($debugger) {
-    & $debugger.FullName -c 'g; .lastevent; r; k; u @rip-30 L20; !peb; lm; g; q' $command --version 2>&1 | Select-Object -First 220 | ForEach-Object { Write-Host "diagnosis: $_" }
-  }
-  Start-Sleep 5
-  Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error' } -MaxEvents 3 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "diagnosis: $($_.Message)" }
-}
-
 function Test-Command($Command, $Version) {
   $answer = & $Command --version 2>&1 | Out-String
   Write-Host "$Command ends with $LASTEXITCODE and answers: $answer"
@@ -58,7 +43,6 @@ if ($With -eq 'installer') {
   $folder = Join-Path $env:LOCALAPPDATA 'Programs\Unfold'
   $app = Join-Path $folder 'Unfold.exe'
   Start-Once $app
-  Show-Diagnosis $folder
   Test-Command (Join-Path $folder 'resources\bin\orca.exe') $version
   Start-Process (Join-Path $folder 'Uninstall Unfold.exe') -ArgumentList '/S' -Wait
   Wait-UntilGone $app
@@ -70,7 +54,9 @@ if ($With -eq 'scoop') {
   & $setup -RunAsAdmin
   $scoop = Join-Path $env:USERPROFILE 'scoop'
   $env:PATH = "$scoop\shims;$env:PATH"
-  scoop install $file
+  git -C (Split-Path $PSScriptRoot) checkout -q -B development
+  scoop bucket add unfold (Split-Path $PSScriptRoot)
+  scoop install unfold-desktop
   $app = "$scoop\apps\unfold-desktop\current\Unfold.exe"
   Assert (Test-Path $app) 'Scoop puts the app in its own folder'
   Start-Once $app
