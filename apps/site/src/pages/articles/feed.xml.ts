@@ -1,13 +1,13 @@
 import type { APIRoute } from 'astro';
 
-import { articlesIn, cardOf } from '../../lib/articles.ts';
+import { articlesIn, feedItemOf } from '../../lib/articles.ts';
 import { feedOf } from '../../lib/feed.ts';
 
 export const GET: APIRoute = async () => {
   const articles = await articlesIn('en');
   return new Response(
     feedOf(
-      articles.map((article) => cardOf(article, 'en')),
+      articles.map((article) => feedItemOf(article, 'en')),
       'en',
     ),
     { headers: { 'content-type': 'application/rss+xml; charset=utf-8' } },
