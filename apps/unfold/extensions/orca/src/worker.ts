@@ -7,6 +7,7 @@ import { Computer, type Docker, type News } from './computer.ts';
 import { Connection, serverOfClaudeCode, vaultOf, type Vault } from './connection.ts';
 import type { ActionKind, Asked, Board, Change, PanelState, Preview, ProjectHere, ProjectView, Requests, StartInput, TakenTicket, TicketRef, Tone } from './contract.ts';
 import { fitted, longest, type OrcaHost } from './host.ts';
+import { Looks, sayToAgents, tellProject } from './look.ts';
 import { machineName, Openings } from './openings.ts';
 import { ownWorkIn, plannedOwnWork } from './own-work.ts';
 import { decideIn, readProject, sayIn, stopIn } from './projects.ts';
@@ -42,6 +43,7 @@ export class UnfoldPlugin {
   #workspaces: Workspaces;
   #computer: Computer;
   #steps = new Steps();
+  #looks = new Looks();
   #connection!: Connection;
   #openings: Openings;
   #lookEveryMs: number;
@@ -130,6 +132,9 @@ export class UnfoldPlugin {
     handle('ticket-take', ({ project, ...ref }) => this.#take(ref, project));
     handle('ticket-give', ({ project, team, revision, doneWhen, note, work, ...ref }) => this.#give({ ref, project, team, revision, doneWhen: doneWhen.trim(), ...(note?.trim() ? { note: note.trim() } : {}), ...(work ? { work } : {}) }));
     handle('work-bring-back', ({ id }) => this.#andLook(bringBack(this.#unfold, id)));
+    handle('work-look', async ({ id }) => this.#looks.read(this.#unfold, await this.#detail(id), this.#listed(id), this.#viewer));
+    handle('work-say', ({ id, text, questionId }) => this.#andLook(sayToAgents(this.#unfold, id, text, questionId, this.#viewer)));
+    handle('project-tell', ({ id, text }) => tellProject(this.#unfold, id, text));
     handle('project-say', async ({ id, text }) => { await sayIn(this.#unfold, id, text); return this.#project(id); });
     handle('project-stop', async ({ id }) => { await stopIn(this.#unfold, id); return this.#project(id); });
     handle('project-decide', async ({ id, offer, yes, agreed }) => { await decideIn(this.#unfold, id, offer, yes, agreed); void this.#lookAgain(); return this.#project(id); });
