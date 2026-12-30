@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { choiceName } from '../shared/public/core/own-computer-rules.js';
 import { startRequestId } from '../shared/public/core/start-request.js';
 import { listedProjects, startChoice } from '../shared/src/mcp-start-work.ts';
 import { placeHere } from '../shared/src/start-place.ts';
@@ -15,7 +16,7 @@ export function startForm(options: Json, repositoriesHere: string[]): StartForm 
   const repositories = (options.targets as Json[]).map(target => String(target.repository));
   return {
     problem: String(options.message ?? ''),
-    projects, repositories, teams: (options.teams as Json[]).map(team => ({ id: String(team.id), agents: ((team.agents?.choices ?? []) as Json[]).map(agent => String(agent.name)) })),
+    projects, repositories, teams: (options.teams as Json[]).map(team => ({ id: String(team.id), agents: ((team.agents?.choices ?? []) as Json[]).map(choice => ({ name: String(choice.name), label: String(choiceName(choice as never)) })) })),
     suggested: placeHere(options as never, repositoriesHere),
   };
 }

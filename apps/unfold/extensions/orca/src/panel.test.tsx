@@ -1,7 +1,7 @@
 import { assert, mockHost, mount, test } from 'orca/testing'
 import type { PanelState, Preview, Requests } from './contract.ts'
 import * as panel from './panel.tsx'
-import { approving, asking, board, reviewable, signedIn, signedOut, startForm } from './samples.ts'
+import { approving, asking, board, myTurn, reviewable, signedIn, signedOut, startForm } from './samples.ts'
 
 type Sent = { name: string; input: unknown }
 
@@ -17,7 +17,7 @@ async function open(state: PanelState, answers: { [K in keyof Requests]?: Reques
   return { view, host, sent: (name: string) => sent.filter(entry => entry.name === name).map(entry => entry.input), close }
 }
 
-const agreement: Preview = { token: 't-1', message: 'Answer the question with "422" and go on?', confirm: 'Send answer', tone: 'neutral' }
+const agreement: Preview = { token: 't-1', message: 'Answer the question with "422" and go on?', firstMessage: '', confirm: 'Send answer', tone: 'neutral' }
 
 test('a person connects to the Unfold their Claude Code already uses', async () => {
   const { view, sent, close } = await open(signedOut, { connect: approving })
@@ -99,5 +99,16 @@ test('a command shows the form, and what Unfold says shows at once', async () =>
   assert.ok(view.find({ text: 'This workspace' }))
   await view.post('state', { ...signedIn, asked: { view: 'start', id: '', at: 1 } })
   assert.ok(view.find({ label: 'Brief' }))
+  await close()
+})
+
+test('a step of the person starts their agent only after they could read its task', async () => {
+  const { view, sent, close } = await open(signedIn, { work: myTurn, take: { ...agreement, message: 'Start claude on agent/vat-per-line?', firstMessage: 'Show VAT per line.\n\nPush the branch.', confirm: 'Start claude' }, confirm: { said: 'Opened agent/vat-per-line and started claude.', id: '' } }, { view: { name: 'work', id: '112' } })
+  assert.equal(view.find({ role: 'button', text: 'Open with my agent' }), null)
+  await view.press({ role: 'button', text: 'Take it' })
+  assert.deepEqual([sent('take'), sent('confirm')], [[{ id: '112' }], []])
+  assert.ok(view.find({ text: 'Show VAT per line.' }) && view.find({ text: 'Push the branch.' }))
+  await view.press({ role: 'button', text: 'Start claude' })
+  assert.deepEqual(sent('confirm'), [{ token: 't-1' }])
   await close()
 })

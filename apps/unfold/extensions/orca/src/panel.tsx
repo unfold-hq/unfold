@@ -1,5 +1,5 @@
 import { atom, Badge, Button, Callout, Card, Collapsible, EmptyState, Heading, IconButton, Input, Link, List, ListItem, Markdown, plugin, RadioGroup, read, RelativeTime, Row, Select, Separator, set, shell, Skeleton, Spinner, Stack, Text, Textarea, update, type OrcaNode, type PanelContext } from 'orca'
-import type { ActionKind, BoardGroup, BoardRow, ConnectionView, PanelState, Preview, StartForm, StartInput, WorkAction, WorkQuestion, WorkRun, WorkView } from './contract.ts'
+import type { ActionKind, BoardGroup, BoardRow, ConnectionView, OwnStep, PanelState, Preview, StartForm, StartInput, WorkAction, WorkQuestion, WorkRun, WorkView } from './contract.ts'
 
 type View = { name: 'board' } | { name: 'work'; id: string } | { name: 'start' }
 type Notice = { tone: 'success' | 'danger'; text: string }
@@ -120,6 +120,11 @@ const confirm = (agreed: Preview) => during(agreed.confirm, async () => {
 
 const askAgent = (id: string) => during('Reading the work', async () => set(preview, await plugin.request('agent-preview', { id }, { timeoutMs: 60_000 })))
 
+const take = (id: string) => during('Taking the step', async () => {
+  set(preview, await plugin.request('take', { id }, { timeoutMs: 90_000 }))
+  await fetchWork(id)
+})
+
 const openWorkspace = (id: string) => during('Opening the branch', async () => {
   const { said } = await plugin.request('open-workspace', { id }, { timeoutMs: 120_000 })
   await fetchWork(id)
@@ -231,16 +236,21 @@ function BoardView({ now }: { now: PanelState }) {
   )
 }
 
+function Paragraphs({ text }: { text: string }) {
+  return <Stack gap="sm">{text.split(/\n+/).filter(Boolean).map((line, index) => <Text key={index}>{line}</Text>)}</Stack>
+}
+
 function ConfirmCard({ agreed }: { agreed: Preview }) {
   return (
     <Card title="Is this what you want?">
       <Stack gap="md">
-        <Stack gap="sm">{agreed.message.split(/\n+/).filter(Boolean).map((line, index) => <Text key={index}>{line}</Text>)}</Stack>
+        <Paragraphs text={agreed.message} />
         <Row gap="sm" wrap>
           <Button variant="solid" tone={agreed.tone === 'danger' ? 'danger' : 'accent'} disabled={Boolean(read(busy))} onPress={() => confirm(agreed)}>{agreed.confirm}</Button>
           <Button variant="ghost" disabled={Boolean(read(busy))} onPress={() => set(preview, null)}>Go back</Button>
         </Row>
         <Busy />
+        {agreed.firstMessage ? <Stack gap="sm"><Separator /><Heading level={3}>What your agent is told first</Heading><Paragraphs text={agreed.firstMessage} /></Stack> : null}
       </Stack>
     </Card>
   )
@@ -313,6 +323,23 @@ function BranchCard({ item }: { item: WorkView }) {
   )
 }
 
+function OwnStepCard({ item, step }: { item: WorkView; step: OwnStep }) {
+  const { state: standing, note } = item.workspace
+  const missing = standing === 'no-project'
+  const opens = standing === 'open' || (standing === 'can-open' && step.state === 'taken')
+  return (
+    <Card title="On your own computer">
+      <Stack gap="sm">
+        <Row gap="sm" wrap>
+          {opens ? <Button size="sm" icon="branch" disabled={Boolean(read(busy))} onPress={() => openWorkspace(item.id)}>{standing === 'open' ? 'Show workspace' : 'Open as workspace'}</Button> : null}
+          <Button size="sm" variant={step.state === 'waiting' ? 'solid' : 'outline'} tone={step.state === 'waiting' ? 'accent' : 'neutral'} icon="agent" disabled={Boolean(read(busy)) || missing} onPress={() => take(item.id)}>{step.state === 'waiting' ? 'Take it' : 'Start my agent'}</Button>
+        </Row>
+        <Text muted size="xs">{missing ? note : step.state === 'waiting' ? 'You read the task before your agent starts on it, in a workspace of its own.' : 'Your agent goes on where the branch stands.'}</Text>
+      </Stack>
+    </Card>
+  )
+}
+
 function RunLine({ run }: { run: WorkRun }) {
   return (
     <Stack gap="xs">
@@ -352,7 +379,7 @@ function WorkBody({ item }: { item: WorkView }) {
           {item.question ? <QuestionCard item={item} question={item.question} action={answer} /> : null}
           {item.change ? <Card title="What changed"><Stack gap="sm"><Markdown content={item.change} />{item.notDone ? <Text muted>Not done: {item.notDone}</Text> : null}</Stack></Card> : null}
           {item.pullRequest ? <PullRequestCard item={item} pullRequest={item.pullRequest} /> : null}
-          <BranchCard item={item} />
+          {item.ownStep?.mine ? <OwnStepCard item={item} step={item.ownStep} /> : <BranchCard item={item} />}
           {item.actions.filter(action => action !== answer).map(action => <ActionButton key={action.kind} item={item} action={action} />)}
           <Busy />
         </Stack>
@@ -394,7 +421,7 @@ function StartFields({ offered }: { offered: StartForm }) {
       {offered.projects.length ? <Select label="Project" value={now.project || noProject} options={[{ value: noProject, label: 'No project' }, ...offered.projects.map(entry => ({ value: entry.id, label: entry.name }))]} onChange={value => choose({ project: value === noProject ? '' : value, repository: '', team: '', agent: '' })} /> : null}
       {repositories.length > 1 ? <Select label="Repository" value={now.repository} placeholder="Choose a repository" options={options(repositories)} onChange={repository => choose({ repository })} /> : null}
       {offered.teams.length > 1 && !project?.team ? <Select label="Team" value={now.team} placeholder="Choose a Team" options={options(offered.teams.map(entry => entry.id))} onChange={value => choose({ team: value, agent: '' })} /> : null}
-      {team?.agents.length ? <Select label="Agent" value={now.agent || teamsChoice} options={[{ value: teamsChoice, label: project ? "The project's choice" : "The Team's choice" }, ...options(team.agents)]} onChange={value => choose({ agent: value === teamsChoice ? '' : value })} /> : null}
+      {team?.agents.length ? <Select label="Agent" value={now.agent || teamsChoice} options={[{ value: teamsChoice, label: project ? "The project's choice" : "The Team's choice" }, ...team.agents.map(agent => ({ value: agent.name, label: agent.label }))]} onChange={value => choose({ agent: value === teamsChoice ? '' : value })} /> : null}
       {repositories.length === 1 ? <Text muted size="xs">In {repositories[0]}{team ? ` with Team ${team.id}` : ''}.</Text> : null}
       <Button variant="solid" tone="accent" disabled={Boolean(read(busy)) || !complete} onPress={askStart}>Review and start</Button>
       <Busy />

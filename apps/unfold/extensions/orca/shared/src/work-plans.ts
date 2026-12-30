@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { answerNote, resumeOffer, waitingQuestion, waitingQuestions } from '../public/core/blackboard.js';
+import { ownStepOf } from '../public/core/own-computer-rules.js';
 import { detailReason } from '../public/core/reasons.js';
 import { harnessRefusal, runningRuns, takeOverOf, takeOverRefusal } from '../public/core/take-over-rules.js';
 import { cents, clip, demoSays, plain, quoted, usd } from './action-text.ts';
@@ -151,5 +152,30 @@ export function handBackPlan(detail: Json, note: string, demo: boolean): WorkPla
   return { message: `${demoSays(demo)}Hand ${quoted(item)} back to Ploeg? It resumes on ${clip(held?.branch || 'the same branch', 200)} from the branch's head on the forge${cost}.${note ? ` Note: ${clip(note, 300)}` : ''}`, async perform(send, confirmation, commandId) {
     const result = await send(route(item.id, 'hand-back'), { commandId, ...(note ? { note } : {}) }, confirmation);
     return { said: `Handed Work Item ${item.id} back; Ploeg resumed Round ${result.fromRound ?? 1} and it is ${plain(result.state)}.`, result };
+  } };
+}
+
+const branchOf = ({ item, shifts }: Json): string => clip(item.latestShift?.branch || shifts?.[0]?.branch || 'its branch', 200);
+
+/** Hands in the step a person did on their own computer, with the report their agent wrote or ''. Ploeg reads on the forge what was delivered. */
+export function handInPlan(detail: Json, report: string, demo: boolean): WorkPlan {
+  const { item } = detail;
+  const step = ownStepOf(detail);
+  if (step?.state !== 'taken') refuse(`Nobody has a step of Work Item ${item.id} on their own computer now.`, 'not_taken');
+  return { message: `${demoSays(demo)}Hand in the ${step!.role || 'building'} step of ${quoted(item)}? Ploeg reads what is on ${branchOf(detail)} on the forge, opens or updates the pull request and starts the next step. ${report ? 'The report your agent wrote goes along.' : 'There is no report from your agent, so Ploeg goes by the commits alone.'}`, async perform(send, confirmation) {
+    const result = await send(route(item.id, 'hand-in'), { runId: step!.runId, ...(report ? { report } : {}) }, confirmation);
+    const said = result.outcome === 'stuck' ? `Handed in Work Item ${item.id}, and it is stuck. ${result.stuckReason || result.summary || ''}`.trim() : `Handed in Work Item ${item.id}. ${result.pullRequest ? `Its pull request: ${result.pullRequest}` : 'Ploeg goes on with the next step.'}`;
+    return { said, result };
+  } };
+}
+
+/** Gives the step a person would do on their own computer to the agent it normally has. */
+export function giveToAgentPlan(detail: Json, demo: boolean): WorkPlan {
+  const { item } = detail;
+  const step = ownStepOf(detail);
+  if (!step) refuse(`No step of Work Item ${item.id} is for a person's own computer.`, 'no_own_computer_run');
+  return { message: `${demoSays(demo)}Give the ${step!.role || 'building'} step of ${quoted(item)} to the agent of Team ${item.team}? It goes on from what is pushed to the branch, and spends from Team ${item.team}'s budget.`, async perform(send, confirmation) {
+    const result = await send(route(item.id, 'give-back'), { ...(step!.runId ? { runId: step!.runId } : {}), toAgent: true }, confirmation);
+    return { said: `The agent does this step of Work Item ${item.id} now.`, result };
   } };
 }
