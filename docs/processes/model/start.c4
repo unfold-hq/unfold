@@ -11,6 +11,20 @@ model {
 
     ticket = part 'Hand a ticket to a Team' {
 
+      compare = step 'Compare the open tickets' {
+        description '''
+          A model compares the open tickets of a List and names the ones that change the same part, with their own words. One click makes the later one wait in the tracker.
+
+          **Watch out:** It compares what tickets say, not the code.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/task-order/desk.ts#TaskOrderDesk'
+          test 'unfold:apps/unfold/test/task-order.test.ts#"one click puts two tasks that change the same part after each other in the tracker"'
+          behind 'projects.task-order'
+        }
+      }
+
       pick = step 'Choose the ticket and the Team' {
         description 'Unfold lists the open tickets of each connected board. It offers only Teams this person may use.'
         metadata {
@@ -187,6 +201,8 @@ model {
     }
   }
 
+  product-owner -[does]-> start.ticket.compare
+  start.ticket.compare -[uses]-> product.unfold
   developer -[does]-> start.ticket.pick
   start.ticket.pick -[uses]-> product.unfold
   product.unfold -[does]-> start.ticket.free
@@ -225,6 +241,9 @@ views {
   dynamic view start_ticket {
     title 'Hand a ticket to a Team'
     variant sequence
+    product-owner -> product.unfold 'Compare the open tickets' {
+      notes '[[start.ticket.compare]]'
+    }
     developer -> product.unfold 'Choose the ticket and the Team' {
       notes '[[start.ticket.pick]]'
     }

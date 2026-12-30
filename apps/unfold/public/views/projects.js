@@ -11,12 +11,14 @@ import { shell } from '../shell.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { canStartWork } from './start-work.js';
 import { decideAnswer, openCoordination, openTell, readCoordination, saveCoordination, saveTell, stopCoordination } from './coordination.js';
+import { checkOrder, readOrder, waitInOrder } from './task-order.js';
 import { endStartPermission, openStartPermission, readStartPermission, saveStartPermission } from './start-permission.js';
 import { confirmAction, fieldError } from './dialogs.js';
 import { pickedAgents } from '../core/agent-picker.js';
 
 const linksPace = 20000;
-const empty = () => ({ id: '', tenants: null, detail: null, links: null, notices: null, coordination: null, error: '', repositories: null, teams: null, agents: null, uploading: false, busy: '', busySince: 0, editing: null, telling: null, drafts: new Map(), read: 0 });
+const readingPace = 3000;
+const empty = () => ({ id: '', tenants: null, detail: null, links: null, notices: null, coordination: null, order: null, ordering: '', error: '', repositories: null, teams: null, agents: null, uploading: false, busy: '', busySince: 0, editing: null, telling: null, drafts: new Map(), read: 0 });
 const view = empty();
 onForget(() => Object.assign(view, empty(), { read: view.read + 1 }));
 
@@ -63,6 +65,37 @@ function showCoordination(id, coordination) {
   renderProjects();
 }
 
+async function loadOrder(id) {
+  const order = await readOrder(id);
+  if (order) showOrder(id, order);
+}
+
+function showOrder(id, order) {
+  if (!visible(id)) return;
+  const reading = order.checks.some(check => check.state === 'reading');
+  clearTimeout(view.orderSoon);
+  if (reading) view.orderSoon = setTimeout(() => void loadOrder(id), readingPace);
+  if (JSON.stringify(order) === JSON.stringify(view.order)) return;
+  view.order = order;
+  renderProjects();
+}
+
+/** Asks for one change to the order of the tasks, `busy` while it is on its way, and keeps the keyboard on the button. */
+async function orderStep(busy, focused, request) {
+  const { id } = view;
+  view.ordering = busy;
+  renderProjects();
+  const order = await request(id);
+  view.ordering = '';
+  if (order) showOrder(id, order);
+  if (!visible(id)) return;
+  renderProjects();
+  focus(focused);
+}
+
+const compareTasks = ({ id, dataset }) => orderStep('check', id, project => checkOrder(project, dataset.list));
+const putInOrder = ({ id, dataset }) => orderStep(dataset.group, id, project => waitInOrder(project, dataset));
+
 async function loadDetail(id) {
   const read = ++view.read;
   view.error = '';
@@ -72,6 +105,7 @@ async function loadDetail(id) {
   if (read === view.read && visible(id)) renderProjects();
   void loadNotices(id);
   void loadCoordination(id);
+  void loadOrder(id);
   const found = await links;
   if (read !== view.read || !found) return;
   view.links = found;
@@ -91,17 +125,17 @@ async function refreshList() {
 async function refreshDetail() {
   if (view.busy || view.uploading) return false;
   const { id } = view;
-  const [detail, links, read] = await Promise.all([api(address(id)), api(address(id, '/links')), readCoordination(id)]);
-  const coordination = read ?? view.coordination;
+  const [detail, links, read, ordered] = await Promise.all([api(address(id)), api(address(id, '/links')), readCoordination(id), readOrder(id)]);
+  const coordination = read ?? view.coordination, order = view.ordering ? view.order : ordered ?? view.order;
   if (!visible(id) || view.busy) return false;
-  const changed = JSON.stringify([detail, links, coordination]) !== JSON.stringify([view.detail, view.links, view.coordination]);
-  Object.assign(view, { detail, links, coordination });
+  const changed = JSON.stringify([detail, links, coordination, order]) !== JSON.stringify([view.detail, view.links, view.coordination, view.order]);
+  Object.assign(view, { detail, links, coordination, order });
   if (changed) renderProjects();
 }
 
 async function enterProjects({ id = '' } = {}) {
   disconnect(); state.session = null; state.view = 'projects';
-  if (id !== view.id) Object.assign(view, { id, detail: null, links: null, coordination: null, error: '', busy: '' });
+  if (id !== view.id) Object.assign(view, { id, detail: null, links: null, coordination: null, order: null, ordering: '', error: '', busy: '' });
   view.notices = null;
   renderProjects();
   if (!id) void loadRepositories();
@@ -342,6 +376,8 @@ export default {
     'project-repository-remove': removeRepository,
     'project-list-remove': removeList,
     'projects-reload': loadList,
+    'order-check': compareTasks,
+    'order-wait': putInOrder,
     'coordination-edit': editCoordination,
     'coordination-tell': tellAgents,
     'coordination-stop': () => stopCoordination(...coordinated()),

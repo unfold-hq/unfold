@@ -4196,6 +4196,92 @@ paths:
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/client-projects/{clientProjectId}/order:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+    get:
+      tags: [Tasks]
+      operationId: readTaskOrder
+      summary: 'Which open tasks of a project change the same part, and which goes first'
+      description: 'What the caller''s own last look at each List found, kept for a day (ADR 0104, proposed). `lists` is empty where nothing can be compared: no model is configured, the flag `projects.task-order` is off, the caller may not change the project, or no List is on a tracker that holds what a task waits on.'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: '`{lists, mayEdit, reader, checks}`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskOrder' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    post:
+      tags: [Tasks]
+      operationId: checkTaskOrder
+      summary: 'Compare the open tasks of a List'
+      description: 'Reads them with the caller''s own linked account (409 `setup_unlinked` without one) and asks the model once. Answers at once; read it again until the check is no longer `reading`. 409 `order_busy` while it runs. A browser session only (403 `browser_only`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [list]
+              properties:
+                list: { type: string, description: 'The id of one of `lists`.' }
+      responses:
+        '202':
+          description: 'The same as reading it, with this check `reading`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskOrder' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/client-projects/{clientProjectId}/order/waits:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+    post:
+      tags: [Tasks]
+      operationId: orderTasks
+      summary: 'Put the tasks of one group after each other in the tracker'
+      description: 'Sets what each task waits on, with the caller''s own linked account. A wait that is there already stays. 409 `order_started` when an agent has started on a task that would wait, and `order_turned` when the tracker holds the other order by now. A browser session only (403 `browser_only`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [list, group]
+              properties:
+                list: { type: string }
+                group: { type: string, description: 'The id of a group in the check of that List.' }
+      responses:
+        '200':
+          description: 'The same as reading it'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskOrder' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/client-projects/{clientProjectId}/files:
     parameters:
       - $ref: '#/components/parameters/ClientProjectId'
@@ -12745,6 +12831,50 @@ components:
               receiptId: { type: string }
               policySha256: { type: string }
   schemas:
+    TaskOrder:
+      type: object
+      required: [lists, mayEdit, reader, checks]
+      properties:
+        lists:
+          type: array
+          items:
+            type: object
+            required: [id, name, tracker, own]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              tracker: { type: string, description: 'The name of the tracker, such as ClickUp.' }
+              own: { type: object, description: 'How the caller''s own account there stands.', required: [provider, oauth, approval, linked], properties: { provider: { type: string }, oauth: { type: boolean }, approval: { type: boolean }, linked: { type: boolean } } }
+        mayEdit: { type: boolean }
+        reader:
+          type: [object, 'null']
+          description: 'The model that compares, and where the text goes.'
+          required: [name, goesTo]
+          properties: { name: { type: string }, goesTo: { type: string } }
+        checks:
+          type: array
+          items:
+            type: object
+            required: [list, state, at, read, more, groups, problem]
+            properties:
+              list: { type: string }
+              state: { type: string, enum: [reading, done, failed] }
+              at: { type: string, format: date-time }
+              read: { type: integer, description: 'How many open tasks were compared, at most 60.' }
+              more: { type: boolean, description: 'Whether the List holds other open tasks, which changed longer ago.' }
+              problem: { type: string, description: 'Why it failed, for a person to read.' }
+              groups:
+                type: array
+                items:
+                  type: object
+                  required: [id, part, because, advice, tasks, waits]
+                  properties:
+                    id: { type: string }
+                    part: { type: string, description: 'What the tasks all change, in the words of the model.' }
+                    because: { type: string }
+                    advice: { type: string, enum: [after, together] }
+                    tasks: { type: array, description: 'In the order to do them.', items: { type: object, required: [id, title, url, started, words], properties: { id: { type: string }, title: { type: string }, url: { type: string }, started: { type: boolean }, words: { type: string, description: 'Words of the task that show that it changes this part.' } } } }
+                    waits: { type: array, items: { type: object, required: [task, after, set], properties: { task: { type: string }, after: { type: string }, set: { type: boolean, description: 'Whether the tracker holds this wait.' } } } }
     WorkToOpen:
       type: object
       description: 'Everything an app on a person''s computer needs to open a Work Item. `prompt` holds tracker and agent text and says so; an app shows it to the person or their agent and never runs it.'

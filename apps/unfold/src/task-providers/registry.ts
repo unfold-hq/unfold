@@ -77,6 +77,8 @@ export interface TaskBoard {
   /** The ticket made since `since` whose text holds `mark`, for a create whose answer never came. */
   find(project: string, mark: string, since: string, request: TaskRequest): Promise<FiledIssue | undefined>;
   waitsOn(ticket: string, other: string, call: FileRequest): Promise<void>;
+  /** The tasks `ticket` already waits on. */
+  waits(ticket: string, request: TaskRequest): Promise<string[]>;
 }
 
 /** The app identity a source authenticates as instead of a static token: the app, its installation when configured, and where its private key is read. */
