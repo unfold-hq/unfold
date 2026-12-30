@@ -96,10 +96,16 @@ test('a person hears once about work that starts waiting, and not about what alr
   await ask('refresh');
   await ask('refresh');
   assert.deepEqual(orca.called('notifications.show').map(({ body }) => body), ['Which currency?\nexample/order-service · delivery']);
+  more = [{ id: '901', title: 'Round half-cent totals', state: 'awaiting_review', updatedAt: '2026-12-30T08:30:00Z' }];
+  await ask('refresh');
+  assert.deepEqual(orca.called('notifications.show').slice(1), [{ title: 'Ready for your review', body: 'Round half-cent totals' }], 'work without a reason of its own is named after its group');
+  more = [{ ...extra, id: '902', title: 'Which currency? '.repeat(100) }];
+  await ask('refresh');
+  assert.match(orca.called('notifications.show')[2].body, /^Which currency\? .*…$/, 'a long title is cut, and still told');
   more = [{ ...extra, updatedAt: '2026-12-30T09:00:00Z' }];
   orca.settings.set('notify', false);
   await ask('refresh');
-  assert.equal(orca.called('notifications.show').length, 1, 'a person can turn it off');
+  assert.equal(orca.called('notifications.show').length, 3, 'a person can turn it off');
 });
 
 test('Unfold out of reach keeps the last board and says so, and a refused sign-in asks for a new one', async t => {
@@ -117,6 +123,12 @@ test('Unfold out of reach keeps the last board and says so, and a refused sign-i
   assert.deepEqual([out.connection.phase, out.board, vault.value], ['signed-out', null, null]);
   assert.match((out.connection as Json).error, /needs a sign-in/);
   assert.deepEqual([status().text, status().tooltip], ['Unfold', 'Sign in to Unfold']);
+});
+
+test('a long reason why Unfold cannot be read still shows on the status bar', async t => {
+  const { status, ask } = await atPloeg(t, fakeOrca(), { fetch: async () => answered(503, { error: { code: 'unavailable', message: 'The database is away. '.repeat(20) } }) });
+  assert.equal((await ask('refresh')).connection.phase, 'ready');
+  assert.match(status().tooltip, /^The database is away\. .*…$/);
 });
 
 test('an Unfold that cannot say which branch to open says that it is too old', async t => {
@@ -210,7 +222,7 @@ test('work starts from the workspace the person looks at, after a yes to what it
   const form = await ask('start-form');
   assert.deepEqual(form.teams, [{ id: 'delivery', agents: [{ name: 'Own computer', label: 'You, on your own computer' }] }]);
   assert.deepEqual(form.suggested, { repository: 'example/order-service', project: 'cp-00000000000a' });
-  const input: StartInput = { project: 'cp-00000000000a', repository: 'example/order-service', team: '', agent: '', title: 'Round half cents', brief: 'Totals round half cents to even. Done when the rounding test passes.' };
+  const input: StartInput = { project: 'cp-00000000000a', repository: 'example/order-service', team: '', agent: '', title: 'Round half cents', brief: 'Totals round half cents to even. Done when the rounding test passes.', mine: false, target: '', read: false };
   await assert.rejects(ask('start-preview', { ...input, title: ' ' }), /Give the work a title/);
   await assert.rejects(ask('start-preview', { ...input, brief: '' }), /Say what must change/);
   await assert.rejects(ask('start-preview', { ...input, project: '', repository: '' }), /Name/);
@@ -223,12 +235,12 @@ test('work starts from the workspace the person looks at, after a yes to what it
 });
 
 test('an agent that starts on a Work Item\'s branch knows which Work Item it is', async t => {
-  const orca = fakeOrca({ workspaces: [{ id: 'identity:1', projectId: 'p-1', path: '/code/work-item-109', branch: 'refs/heads/agent/demo-9', hostId: 'local' }, { id: 'identity:2', projectId: 'p-1', path: '/code/order-service', branch: 'refs/heads/main', hostId: 'local' }, { id: 'identity:3', projectId: 'p-1', path: '/code/work-item-77', branch: 'refs/heads/agent/long-done', hostId: 'local' }] });
+  const orca = fakeOrca({ workspaces: [{ id: 'identity:1', projectId: 'p-1', path: '/code/work-item-109', branch: 'refs/heads/agent/demo-9', hostId: 'local' }, { id: 'identity:2', projectId: 'p-1', path: '/code/order-service', branch: 'refs/heads/main', hostId: 'local' }, { id: 'identity:3', projectId: 'p-1', path: '/code/work-item-77-2', branch: 'refs/heads/agent/long-done', hostId: 'local' }] });
   await atTheDemo(t, orca);
   const launch = (workspaceId?: string) => orca.hooks.get('agent.launch.before')!({ agent: 'claude', env: { LANG: 'C' }, workspaceId }, event => event);
   assert.deepEqual((await launch('p-1::/code/work-item-109')).env, { LANG: 'C', UNFOLD_WORK_ITEM: '109' });
   assert.deepEqual((await launch('p-1::/code/order-service')).env, { LANG: 'C' });
-  assert.equal((await launch('p-1::/code/work-item-77')).env.UNFOLD_WORK_ITEM, '77', 'work that left the board is known by its folder');
+  assert.equal((await launch('p-1::/code/work-item-77-2')).env.UNFOLD_WORK_ITEM, '77', 'work that left the board is known by its folder');
   assert.deepEqual((await launch()).env, { LANG: 'C' });
 });
 
@@ -291,7 +303,7 @@ test('an Unfold without Open in Orca is asked once, and one that is away is aske
   await waitFor(async () => asked.length > 2);
   assert.match(asked[0]!, /^\?app=orca&machine=[A-Za-z0-9][A-Za-z0-9-]*&wait=15$/);
   answer = () => answered(404, { error: { code: 'not_found', message: 'Not found' } });
-  await waitFor(async () => orca.logged.some(line => line.startsWith('Unfold cannot open work here')));
+  await waitFor(async () => orca.logged.some(line => line.startsWith('This Unfold is too old to send work here')));
   const heard = asked.length;
   await delay(50);
   assert.equal(asked.length, heard);

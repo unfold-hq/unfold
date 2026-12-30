@@ -13,7 +13,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
  */
 export const programs = {
   orca: { compiled: false, entries: ['src/work-plans.ts', 'src/start-plan.ts', 'src/start-place.ts', 'src/mcp-start-work.ts', 'public/core/states.js', 'public/core/reasons.js', 'public/core/start-request.js', 'public/core/take-over-rules.js', 'public/core/checkout.js', 'extensions/acp-agent/lib/unfold.mjs', 'extensions/vscode/src/git-remotes.ts'] },
-  'acp-agent': { compiled: true, entries: ['src/work-plans.ts', 'src/start-plan.ts', 'src/start-place.ts', 'src/mcp-start-work.ts', 'extensions/vscode/src/git-remotes.ts', 'public/core/start-request.js'] },
+  'acp-agent': { compiled: true, entries: ['src/work-plans.ts', 'src/start-plan.ts', 'src/start-place.ts', 'src/mcp-start-work.ts', 'extensions/vscode/src/git-remotes.ts', 'public/core/start-request.js', 'public/core/checkout.js'] },
 };
 
 const valueImport = /^(?:import|export)\s(?!type\b)[^;]*?from\s+'(\.[^']+)'/gm;

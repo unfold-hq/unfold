@@ -19,10 +19,10 @@ An editor may stop the agent between two messages, as Orca does after an interru
 | `initialize` | Protocol version 1. `agentInfo` is `unfold`. One authentication method, `unfold-sign-in` of type `terminal`, runs the agent with `login`. `sessionCapabilities` `list`, `resume` and `close`. No `loadSession`, no images, audio or embedded context. It reads the client's `elicitation.form` capability |
 | `authenticate` | Reads the credential again and checks it with Unfold |
 | `session/new` | A session that follows nothing yet, or the Work Item in `_meta.unfold.workItem` or `UNFOLD_WORK_ITEM`. Answers the modes `ask` and `steer` and a `work-item` select filled from Now. Without a credential Unfold accepts: error `-32000` |
-| `session/list` | The Work Items the person handed off on any channel (a tracker hand-off or an approval in Unfold's action record) and those that wait for them, newest first, at most 50. Each is the session `unfold-work-<id>`, titled with its id, state and title, under the `cwd` asked for; `_meta.unfold` has the Work Item, its state, Team and pull request |
+| `session/list` | The Work Items the person handed off on any channel (a tracker hand-off or an approval in Unfold's action record) those that wait for them and those they do themselves, newest first, at most 50. Each is the session `unfold-work-<id>`, titled with its id, state and title, under the `cwd` asked for; `_meta.unfold` has the Work Item, its state, Team and pull request |
 | `session/resume` | Follows the Work Item an `unfold-work-<id>` session names, or picks up a chat again and follows what it followed, also one from an earlier start of the agent. Ids the agent never gave out: `-32602` |
 | `session/close` | Ends the prompt turn and forgets the session. It never touches the work |
-| `session/prompt` | A command (`/now`, `/start`, `/work`, `/ask`, `/steer`, `/watch`, `/answer`, `/handoff`, `/approve`, `/reject`, `/retry`, `/takeover`, `/handback`, `/stop`), "hand off <task> to <Team>", or, in the current mode, a question or a steer |
+| `session/prompt` | A command (`/now`, `/start`, `/work`, `/ask`, `/steer`, `/watch`, `/answer`, `/handoff`, `/approve`, `/reject`, `/retry`, `/takeover`, `/handback`, `/myself`, `/pr`, `/review`, `/done`, `/stop`), "hand off <task> to <Team>", or, in the current mode, a question or a steer |
 | `session/cancel` | Ends the prompt turn with `cancelled`. It never pauses, cancels or retries the work |
 | `session/set_mode` | `ask` or `steer` |
 | `session/set_config_option` | `work-item`: binds the session to a Work Item, or `none` |
@@ -53,6 +53,9 @@ All of it is in the stable ACP schema v1.28.0. The agent has no dependencies and
 | A harness permission while watching | `GET /api/sessions/{id}/permissions`, `POST /api/sessions/{id}/permissions/{request}` with `once` or `reject` | yes: **Allow once** or **Deny**, the session's owner only |
 | `/start [in <project or repository>:] <title>`, with the brief on the lines below | `GET /api/ploeg/start-options`, then `POST /api/ploeg/work-items`, then watches. Without a place it reads the Git remotes of the session's `cwd`. When something is missing, a client with forms gets one to fill in | yes, naming the repository, the Team, the brief and what may be spent |
 | `/approve`, `/reject <why>`, `/retry [note]`, `/takeover`, `/handback [note]`, `/stop` | `POST /api/ploeg/work-items/{id}/approve`, `reject`, `requeue`, `take-over`, `hand-back` or `cancel` | yes |
+| `/myself` on the followed Work Item | `POST /api/ploeg/own-work` | yes |
+| `/myself [in <repository>:] <title>` or `<source>/<task>`, with a brief on the lines below | `GET /api/ploeg/own-work/options`, for a task `GET /api/task-sources/{source}/tasks/{task}`, then `POST /api/ploeg/own-work`. Without a place it reads the Git remotes of the session's `cwd`. When something is missing, a client with forms gets one to fill in | yes |
+| `/pr <number or link>`, `/review [number]`, `/done`, and `/handback` on your own work | `POST /api/ploeg/work-items/{id}/own-work/pull-request`, `review`, `finish` or `hand-over` | yes; a review and handing over say that they spend from the Team's budget |
 
 Every call carries `X-Unfold-Client: unfold-acp-agent`, and every confirmed action carries `X-Unfold-Confirmation` (`<id>:<SHA-256 of the text the person allowed>`), so Unfold's action record names the channel and the confirmation, as for `unfold-mcp`.
 

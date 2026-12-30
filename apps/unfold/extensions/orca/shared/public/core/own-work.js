@@ -39,6 +39,12 @@ export const ownWorkRefusals = Object.freeze({
 /** The plain sentence for one refusal code, or '' for a code Unfold does not know. */
 export function ownWorkRefusal(code) { return Object.hasOwn(ownWorkRefusals, code) ? ownWorkRefusals[code] : ''; }
 
+/** The pull request a person names by its number or its address, or 0 when they name none. */
+export function pullRequestNumberIn(text) {
+  const said = String(text ?? '').trim();
+  return Number(/^[#!]?([1-9][0-9]{0,9})$/.exec(said)?.[1] ?? /\/(?:pulls?|merge_requests)\/([1-9][0-9]{0,9})\/?$/.exec(said)?.[1] ?? 0);
+}
+
 const settled = new Set(['done', 'withdrawn']);
 const inPloegsHands = new Set(['ingested', 'queued', 'leased', 'active']);
 

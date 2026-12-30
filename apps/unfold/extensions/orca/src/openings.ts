@@ -10,7 +10,8 @@ const pauseMs = 1_000;
 const retryMs = 5_000;
 const slowestRetryMs = 5 * 60_000;
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
-const hasNoButton = (error: unknown) => error instanceof UnfoldError && [400, 403, 404].includes(error.status);
+const hasNoButton = (error: unknown): error is UnfoldError => error instanceof UnfoldError && [400, 403, 404].includes(error.status);
+const noButton = (error: UnfoldError) => error.status === 404 ? 'This Unfold is too old to send work here with Open in Orca. The rest of the plugin works.' : `Unfold cannot send work here with Open in Orca: ${messageOf(error)}`;
 
 /** This computer's name in the form Unfold takes, so its button says which computer it opens work on. */
 export const machineName = (host: string): string => host.split('.')[0].replace(/[^A-Za-z0-9-]+/g, '-').replace(/^-+/, '').slice(0, 63) || 'this-computer';
@@ -40,7 +41,7 @@ export class Openings {
         if (turn === this.#turn) for (const opening of opens) this.#opening = this.#opening.then(() => this.#open(unfold, opening));
         if (!opens.length) await this.#options.wait(pauseMs);
       } catch (error) {
-        if (hasNoButton(error)) return this.#options.log(`Unfold cannot open work here: ${messageOf(error)}`);
+        if (hasNoButton(error)) return this.#options.log(noButton(error));
         await this.#options.wait(Math.min(retryMs * 2 ** failures++, slowestRetryMs));
       }
     }

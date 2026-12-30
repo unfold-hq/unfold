@@ -173,6 +173,16 @@ export function ownWorkStartPlan({ named, body }: OwnWorkAsked, demo: boolean): 
 export const ownWorkActions = ['review', 'hand_over', 'finish'] as const;
 export type OwnWorkAction = typeof ownWorkActions[number];
 
+/** Says which pull request holds the person's own work, for one Ploeg did not find by its branch. */
+export function ownPullRequestPlan({ item }: Json, number: number, demo: boolean): WorkPlan {
+  const own = ownWorkOf(item);
+  if (!own?.mine) refuse(ownWorkRefusal(own ? 'another_persons_work' : 'not_own_work'), own ? 'another_persons_work' : 'not_own_work');
+  return { message: `${demoSays(demo)}Follow pull request #${number} for ${quoted(item)}${own!.pullRequest ? ` in place of #${own!.pullRequest.number}` : ''}? Merging it finishes the Work Item. Nothing is spent.`, async perform(send, confirmation) {
+    const { ownWork } = await send(route(item.id, 'own-work/pull-request'), { number }, confirmation);
+    return { said: `Unfold follows pull request #${number} for Work Item ${item.id} now.`, result: ownWork };
+  } };
+}
+
 /** Sends one command about the person's own work: read the pull request, give the work to agents, or say it is done. `number` names a pull request Ploeg did not find by its branch. */
 export function ownWorkPlan({ item }: Json, action: OwnWorkAction, number: number | null, demo: boolean): WorkPlan {
   const own = ownWorkOf(item);

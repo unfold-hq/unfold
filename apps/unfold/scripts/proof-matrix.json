@@ -238,10 +238,11 @@
       "group": "Agent and editor surfaces",
       "integration": "ACP agent (PhpStorm and other ACP editors)",
       "claims": ["extension:acp-agent"],
-      "promise": "An ACP editor starts, follows, asks about and hands off Unfold work as a chat agent",
+      "promise": "An ACP editor starts, follows, asks about and hands off Unfold work as a chat agent, and records work a person does themselves",
       "doc": "../../docs/how-to/use-unfold-from-an-acp-editor.md",
       "tests": [
-        { "file": "test/acp-agent.test.ts", "names": ["an ACP client follows, asks about and watches Unfold work against the demo", "without a credential the agent answers auth_required", "/start starts work in the repository the chat has open after a yes to the whole start, and follows it", "a person decides about the followed Work Item from the chat, and only after a yes", "a chat its editor opens again after it stopped the agent goes on with the Work Item it followed", "the ACP registry entry matches the registry schema rules and the package"] }
+        { "file": "test/acp-agent.test.ts", "names": ["an ACP client follows, asks about and watches Unfold work against the demo", "without a credential the agent answers auth_required", "/start starts work in the repository the chat has open after a yes to the whole start, and follows it", "a person decides about the followed Work Item from the chat, and only after a yes", "a chat its editor opens again after it stopped the agent goes on with the Work Item it followed", "the ACP registry entry matches the registry schema rules and the package"] },
+        { "file": "test/acp-own-work.test.ts", "names": ["a person takes on the Work Item the chat follows, and reads how to go on with it", "the person names their pull request, has it read, and gives it to the agents or ends it"] }
       ],
       "runs": [],
       "live": [],
@@ -266,13 +267,14 @@
       "group": "Agent and editor surfaces",
       "integration": "Orca plugin",
       "claims": ["extension:orca"],
-      "promise": "Shows what waits for a person beside their own agents in Orca, starts, steers and opens that work, and lets them do a step themselves",
+      "promise": "Shows what waits for a person beside their own agents in Orca, starts, steers and opens that work, and lets them do a step or a whole task themselves",
       "doc": "../../docs/how-to/use-unfold-in-orca.md",
       "tests": [
         { "file": "test/orca-plugin.test.ts", "names": ["every change waits for a yes to its whole text, and Unfold records that text and Orca", "the plugin ships the rules and texts of Unfold, copied and not changed", "Open in Orca in Unfold opens the work here, shows it in the panel and hears why it did not"] },
         { "file": "test/orca-connection.test.ts", "names": [] },
         { "file": "test/orca-workspaces.test.ts", "names": [] },
-        { "file": "test/orca-own-steps.test.ts", "names": ["a step of the person starts their agent in a workspace, and is handed in when the agent is done"] }
+        { "file": "test/orca-own-steps.test.ts", "names": ["a step of the person starts their agent in a workspace, and is handed in when the agent is done"] },
+        { "file": "test/orca-own-work.test.ts", "names": ["a person takes on work agents stopped on, and its branch opens with Unfold following it"] }
       ],
       "runs": [],
       "live": [],

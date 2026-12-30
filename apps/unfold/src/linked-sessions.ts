@@ -1,9 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { ownWorkOf } from '../public/core/own-work.js';
 import type { AppConfig, User } from './types.ts';
 import { presentedCockpit, reportedCockpit, type PresentedCockpit, type SessionCockpit } from './session-cockpit.ts';
 import { foreignTool, parseAgentTrace, traceLines, traceLinesByAgent, type AgentTraceRecord } from './agent-trace.ts';
 import { readSessionTelemetry, type SessionTelemetry } from './linked-telemetry.ts';
 import { linkedCharges, workItemUsage, type LinkedUsage, type RecordedUsage, type WorkItemUsage } from './linked-usage.ts';
+import type { OwnWork } from './ploeg-own-work.ts';
 import { repositoryKey, type Ownership } from './tenancy.ts';
 import { aiCommitTrailers, aiMarkingBlock } from './ai-marking.ts';
 import { referencePrefixes, trackerReference, type TaskCandidate } from './task-providers/index.ts';
@@ -75,9 +77,17 @@ export type LinkedEventInput = {
  */
 export type LinkedMentions = { refs: { provider: string; externalId: string; ref: string }[]; workItems: string[]; tasks: TaskCandidate[] };
 /** An open Work Item as Unfold's Now read returns it, enough to match a pull request or a repository. */
-export type LinkedNowItem = { id: string; title: string; state: string; updatedAt: string; target: { owner: string; repo: string } | null; pullRequestUrl?: string; pullRequest?: { url: string } | null };
+export type LinkedNowItem = { id: string; title: string; state: string; updatedAt: string; target: { owner: string; repo: string; baseBranch?: string } | null; pullRequestUrl?: string; pullRequest?: { url: string } | null; latestShift?: { branch: string } | null; ownWork?: OwnWork | null };
 /** An open Work Item on the session's repository that the session may be working on. */
 export type LinkedSuggestion = { id: string; title: string; state: string; updatedAt: string; reason: 'pull_request' | 'repository' };
+/** Whether a Work Item targets the repository that {@link repositoryPath} names, also one in a subgroup of a forge. */
+const isIn = ({ target }: LinkedNowItem, repository: string): boolean => target !== null && repositoryPath(`forge:${target.owner}/${target.repo}`) === repository;
+
+/** Whether `branch` of `repository` is the branch this Work Item is done on, by its agents or by its person. */
+function isWorkedOnAt(item: LinkedNowItem, repository: string, branch: string): boolean {
+  return isIn(item, repository) && branch !== item.target?.baseBranch && [item.latestShift?.branch, ownWorkOf(item)?.branch].includes(branch);
+}
+
 /** The reads of Ploeg a Linked Session needs: a Work Item the person may read, and the Work Items of one tracker task. */
 export type LinkedPloeg = {
   detail(user: User, id: string): Promise<{ item: { id: string; title: string; provider: string; externalId: string } }>;
@@ -330,6 +340,10 @@ export class LinkedSessions {
       if (known.has(id) || dismissed.has(id)) continue;
       if (await this.ploeg.detail(user, id).then(() => true, () => false)) attachments.push({ id, how: mentioned });
     }
+    if (branchChanged && branch !== 'HEAD') {
+      const repository = repositoryPath(input.repository || snapshot?.repository || '');
+      for (const item of repository ? await this.openWork(user) : []) if (isWorkedOnAt(item, repository, branch)) attachments.push({ id: item.id, how: 'branch' });
+    }
     const freshPulls = input.pullRequests.filter(url => !(snapshot?.pullRequests ?? []).includes(url));
     if (freshPulls.length && this.ploeg.now) {
       const keys = new Set(freshPulls.map(pullRequestKey).filter(Boolean));
@@ -415,7 +429,7 @@ export class LinkedSessions {
     const out = new Map<string, LinkedSuggestion>();
     const open = (await this.openWork(user)).filter(item => !session.workItems.some(entry => entry.id === item.id) && !session.dismissed.includes(item.id));
     for (const item of open) if ([item.pullRequest?.url, item.pullRequestUrl].some(url => url && pulls.has(pullRequestKey(url)))) out.set(item.id, { id: item.id, title: item.title, state: item.state, updatedAt: item.updatedAt, reason: 'pull_request' });
-    const sameRepo = repo ? open.filter(item => item.target && `${item.target.owner}/${item.target.repo}`.toLowerCase() === repo).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) : [];
+    const sameRepo = repo ? open.filter(item => isIn(item, repo)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) : [];
     for (const item of sameRepo) if (!out.has(item.id)) out.set(item.id, { id: item.id, title: item.title, state: item.state, updatedAt: item.updatedAt, reason: 'repository' });
     return [...out.values()].slice(0, 5);
   }

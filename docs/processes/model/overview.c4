@@ -35,6 +35,9 @@ views {
       steer with {
         navigateTo steer_answer
       },
+      parallel with {
+        navigateTo parallel_before
+      },
       money with {
         navigateTo money_reserve
       },

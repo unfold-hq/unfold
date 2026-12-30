@@ -37,6 +37,16 @@ test('an open branch is shown again with what the agents pushed since, but never
   assert.match((await workspaces.open(change)).said, /It holds commits of your own/);
 });
 
+test('a first message too long for the plugin API reaches the agent whole', async t => {
+  const { workspaces, orca, made, launches, tree } = await forgeAndClone(t);
+  await workspaces.open(change);
+  const prompt = `${change.prompt}\n${'Read the brief. '.repeat(400)}`;
+  assert.equal((await workspaces.open({ ...change, prompt }, 'claude')).said, `Started claude on ${branch}.`);
+  assert.deepEqual([made.at(-1), orca.called('agent.launch')], [['agent', 'launch', '--agent', 'claude', '--worktree', `path:${tree}`, '--prompt', prompt, '--surface', 'terminal', '--focus', '--json'], []]);
+  launches.outcome = 'not-delivered';
+  assert.match((await workspaces.open({ ...change, prompt }, 'claude')).said, /^Started claude on .*\. It did not take its first message\./);
+});
+
 test('a branch that cannot open says what is missing', async t => {
   const { workspaces, orca, forge } = await forgeAndClone(t);
   assert.equal((await workspaces.standing(null)).state, 'no-branch');
@@ -73,6 +83,23 @@ test('work no agent pushed a branch for opens on a new branch of the person, fro
   const mine = git(tree, 'rev-parse', 'HEAD');
   assert.equal((await workspaces.open(untouched)).said, `Showing ${own}.`);
   assert.deepEqual([made.length, git(tree, 'rev-parse', 'HEAD'), orca.called('workspace.open')], [1, mine, [{ workspaceId: 'identity:7' }]]);
+});
+
+test('a branch the person pushed from another computer opens with what is on it, before it has a pull request', async t => {
+  const { workspaces, made, forge, tree } = await forgeAndClone(t);
+  git(forge, 'switch', '-q', '-c', untouched.branch);
+  git(forge, 'commit', '-q', '--allow-empty', '-m', 'fix: mine, from elsewhere');
+  git(forge, 'switch', '-q', 'main');
+  assert.match((await workspaces.standing(untouched, true)).note, /^Starts your branch, own\//);
+  await workspaces.open(untouched);
+  assert.deepEqual([made[0]![9], git(tree, 'rev-parse', 'HEAD')], [`origin/${untouched.branch}`, git(forge, 'rev-parse', untouched.branch)]);
+});
+
+test('a second branch of a Work Item opens beside the first, in a folder of its own', async t => {
+  const { workspaces, made, orca, tree } = await forgeAndClone(t);
+  orca.workspaces.push({ id: 'identity:6', projectId: 'p-1', path: '/code/work-item-105', branch: 'refs/heads/agent/earlier', hostId: 'local' });
+  assert.equal((await workspaces.open(untouched)).said, `Opened ${untouched.branch} in its own worktree.`);
+  assert.deepEqual([made[0]![5], git(tree, 'branch', '--show-current')], ['work-item-105-2', untouched.branch], 'Orca adds a number to the branch when the folder is taken');
 });
 
 test('a branch whose worktree is gone opens again with the commits the person made on it', async t => {
