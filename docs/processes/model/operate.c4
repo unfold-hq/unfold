@@ -193,6 +193,14 @@ model {
           source 'ploeg:docs/how-to/drain-workers.md'
         }
       }
+
+      move-away = step 'Move the forge or the database' {
+        description 'A guide for each gives the order. The old address keeps working until open pull requests are closed, and no database takes writes twice.'
+        metadata {
+          certainty 'documented'
+          source ['ploeg:docs/how-to/move-the-forge-to-another-address.md', 'ploeg:docs/how-to/move-to-another-database.md']
+        }
+      }
     }
   }
 
@@ -229,6 +237,8 @@ model {
   administrator -[does]-> operate.settings.rotate
   operate.settings.rotate -[uses]-> secrets
   administrator -[does]-> operate.settings.drain
+  administrator -[does]-> operate.settings.move-away
+  operate.settings.move-away -[uses]-> cluster
   operate.settings.drain -[uses]-> product.ploeg
 }
 
@@ -315,6 +325,9 @@ views {
     }
     administrator -> product.ploeg 'Let the workers finish' {
       notes '[[operate.settings.drain]]'
+    }
+    administrator -> cluster 'Move the forge or the database' {
+      notes '[[operate.settings.move-away]]'
     }
   }
 }

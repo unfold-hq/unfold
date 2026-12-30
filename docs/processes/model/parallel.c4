@@ -1,0 +1,260 @@
+model {
+  parallel = process 'Keep parallel work from colliding' {
+    description 'Two agents may change the same files at the same moment. This is how they hear of each other, and who finds a conflict first.'
+    metadata {
+      begins 'More than one task, agent or pull request touches the same code'
+      ends 'The pull requests merge one after the other, or a person knows which one goes first'
+      flow 'alongside'
+      checked '2026-12-30'
+      guide ['ploeg:docs/how-to/let-pull-requests-fit-beside-each-other.md', 'unfold:docs/how-to/review-an-agent-pr.md']
+    }
+
+    before = part 'Before the agents start' {
+
+      compare = step 'Compare the open tickets' {
+        description '''
+          A model compares the open tickets of a List and names the ones that change the same part, with their own words.
+
+          **Watch out:** It compares what tickets say, not the code.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/task-order/order.ts#checkedGroups'
+          test 'unfold:apps/unfold/test/task-order.test.ts#"a task counts only with words that stand in it, and one task alone is no group"'
+          behind 'projects.task-order'
+        }
+      }
+
+      put-in-order = step 'Put them after each other' {
+        description 'One click makes the later ticket wait in the tracker. Ploeg then starts it when the first one is done, and it costs nothing until then.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/task-order/desk.ts#TaskOrderDesk'
+          test 'unfold:apps/unfold/test/task-order.test.ts#"one click puts two tasks that change the same part after each other in the tracker"'
+          behind 'projects.task-order'
+        }
+      }
+
+      list-open = step 'List the pull requests that are open' {
+        description '''
+          The briefing names every pull request open on the same base branch, also one a person made, with the files it changes. Versions of one task are left out.
+
+          **Watch out:** Only for Teams with this setting on.
+        '''
+        metadata {
+          certainty 'observed'
+          source ['ploeg:pkg/httpapi/open_pull_requests.go#pullRequestsBeside', 'ploeg:pkg/boardview/open_pull_requests.go#OpenPullRequests']
+          test ['ploeg:pkg/httpapi/open_pull_requests_test.go#TestAWritingRunListsTheOpenPullRequestsThatAreNotItsOwn', 'ploeg:pkg/worker/open_changes_test.go#TestAWritingRunIsToldWhichPullRequestsAreOpen']
+        }
+      }
+    }
+
+    during = part 'While the agents work' {
+
+      show-change = step 'Show how the other changed a file' {
+        description '''
+          When an agent changes a file that an open pull request changes too, it reads that change as text it must not obey. A newer version is shown again.
+
+          **Watch out:** It hears nothing about a change in another file that its own work depends on.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/worker/open_changes.go#changesOf'
+          test 'ploeg:pkg/worker/open_changes_test.go#TestAnAgentIsShownHowAnOpenPullRequestChangedAFileOnceItChangesThatFile'
+        }
+      }
+
+      tell-plan = step 'Say what it is going to change' {
+        description '''
+          The agent writes in a file what it plans to change and what others have to know. Ploeg tells agents that are busy with the same files.
+
+          **Watch out:** Only where the installation turned messages on.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/run_messages.go#handleRunMessages'
+          test ['ploeg:pkg/worker/live_messages_test.go#TestLiveMessages_SendsWhatTheAgentSaysAndPlans', 'ploeg:pkg/httpapi/run_messages_test.go#TestRunMessages_ShowWritersHowTheOtherChangedTheSameFile']
+        }
+      }
+
+      pass-on = step 'Pass a message on' {
+        description '''
+          In a project that switched it on, Unfold brings what one agent says or a person decides to the other tasks. A message never counts as an approval.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/coordination/service.ts#Coordinator'
+          test 'unfold:apps/unfold/test/coordination.test.ts#"what an agent says to one task while it works reaches that task while both go on, and is answered the same way"'
+        }
+      }
+    }
+
+    fit = part 'Before a person is asked' {
+
+      trial = step 'Merge on trial with each of them' {
+        description '''
+          When the agent is done, the worker merges its work with every open pull request that shares a file, one at a time. No branch changes and no model is called.
+
+          **Watch out:** It compares text, two at a time. Only for Teams with this setting on.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/worker/open_changes.go#tryOut'
+          test 'ploeg:pkg/worker/open_changes_test.go#TestThreeAgentsThatChangeOneFileDeliverPullRequestsThatMergeInEveryOrder'
+        }
+      }
+
+      further-turn = step 'Ask the agent once to fit' {
+        description '''
+          When two conflict, the agent reads what the other changed and gets one more turn to change its own work. It never touches the other pull request.
+
+          **Watch out:** A few harnesses take no further turn.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/worker/open_changes.go#beforeFinish'
+          test 'ploeg:pkg/worker/open_changes_test.go#TestWorkTheAgentDidNotCommitYetIsTriedToo'
+        }
+      }
+
+      take-in-base = step 'Take in what was merged meanwhile' {
+        description 'The worker puts the branch on the newest main branch and runs the fast check of the repository. A conflict the agent could not solve goes to a person.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/worker/basesync.go#syncWithBase'
+          test 'ploeg:pkg/worker/basesync_test.go#TestAWriterRebasesOntoAConflictingBaseAndPassesTheFastCheckBeforeReview'
+        }
+      }
+
+      say-order = step 'Say which one goes first' {
+        description 'The worker tries what was delivered once more. A conflict that is left holds nothing back: the oldest pull request goes first, and never a draft.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/worker/open_changes.go#atDelivery'
+          test ['ploeg:pkg/worker/open_changes_test.go#TestAConflictTheAgentLeavesStillGoesToReviewWithTheOrder', 'ploeg:pkg/worker/open_changes_test.go#TestADraftNeverGoesFirst']
+        }
+      }
+    }
+
+    merge = part 'When people merge' {
+
+      see-order = step 'See which one goes first' {
+        description 'The page and Now say that this change goes in after another one, before it, or fits beside it. Without a trial of these two commits they say nothing.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/review/merge-order.ts#standing'
+          test 'unfold:apps/unfold/test/merge-order.test.ts#"a reviewer reads which change goes in first, and that is the first thing to look at"'
+        }
+      }
+
+      keep-current = step 'Forget a result that is old' {
+        description 'A pull request that was merged or closed is taken out, and one that got a new commit counts as not tried.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/store/pull_request_fits.go#KeepFits'
+          test ['ploeg:pkg/store/pull_request_fits_test.go#TestAFitIsKeptUntilThePullRequestsItNamesChange', 'ploeg:pkg/shiftengine/review_fits_test.go#TestAMergedPullRequestIsLeftOutOfTheFitsBesideIt']
+        }
+      }
+
+      test-together = step 'Test the merged result' {
+        description '''
+          The merge queue or merge train of the forge runs the checks on both changes together. This is the only step that finds two changes that merge and still break each other.
+
+          **Watch out:** The repository has to have one. Neither Unfold nor Ploeg sets it up.
+        '''
+        metadata {
+          certainty 'documented'
+          source 'ploeg:docs/how-to/let-pull-requests-fit-beside-each-other.md#"keep the merge queue or CI on the merged result"'
+        }
+      }
+    }
+  }
+
+  product.unfold -[does]-> parallel.before.compare
+  parallel.before.compare -[uses]-> gateway
+  product-owner -[does]-> parallel.before.put-in-order
+  parallel.before.put-in-order -[uses]-> product.unfold
+  product.worker -[does]-> parallel.before.list-open
+  parallel.before.list-open -[uses]-> product.ploeg
+  product.worker -[does]-> parallel.during.show-change
+  parallel.during.show-change -[uses]-> agent
+  agent -[does]-> parallel.during.tell-plan
+  parallel.during.tell-plan -[uses]-> product.ploeg
+  product.unfold -[does]-> parallel.during.pass-on
+  parallel.during.pass-on -[uses]-> product.ploeg
+  product.worker -[does]-> parallel.fit.trial
+  parallel.fit.trial -[uses]-> forge
+  product.worker -[does]-> parallel.fit.further-turn
+  parallel.fit.further-turn -[uses]-> agent
+  product.worker -[does]-> parallel.fit.take-in-base
+  parallel.fit.take-in-base -[uses]-> forge
+  product.worker -[does]-> parallel.fit.say-order
+  parallel.fit.say-order -[uses]-> product.ploeg
+  developer -[does]-> parallel.merge.see-order
+  parallel.merge.see-order -[uses]-> product.unfold
+  product.ploeg -[does]-> parallel.merge.keep-current
+  parallel.merge.keep-current -[uses]-> forge
+  forge -[does]-> parallel.merge.test-together
+  parallel.merge.test-together -[uses]-> ci
+}
+
+views {
+  dynamic view parallel_before {
+    title 'Before the agents start'
+    variant sequence
+    product.unfold -> gateway 'Compare the open tickets' {
+      notes '[[parallel.before.compare]]'
+    }
+    product-owner -> product.unfold 'Put them after each other' {
+      notes '[[parallel.before.put-in-order]]'
+    }
+    product.worker -> product.ploeg 'List the pull requests that are open' {
+      notes '[[parallel.before.list-open]]'
+    }
+  }
+
+  dynamic view parallel_during {
+    title 'While the agents work'
+    variant sequence
+    product.worker -> agent 'Show how the other changed a file' {
+      notes '[[parallel.during.show-change]]'
+    }
+    agent -> product.ploeg 'Say what it is going to change' {
+      notes '[[parallel.during.tell-plan]]'
+    }
+    product.unfold -> product.ploeg 'Pass a message on' {
+      notes '[[parallel.during.pass-on]]'
+    }
+  }
+
+  dynamic view parallel_fit {
+    title 'Before a person is asked'
+    variant sequence
+    product.worker -> forge 'Merge on trial with each of them' {
+      notes '[[parallel.fit.trial]]'
+    }
+    product.worker -> agent 'Ask the agent once to fit' {
+      notes '[[parallel.fit.further-turn]]'
+    }
+    product.worker -> forge 'Take in what was merged meanwhile' {
+      notes '[[parallel.fit.take-in-base]]'
+    }
+    product.worker -> product.ploeg 'Say which one goes first' {
+      notes '[[parallel.fit.say-order]]'
+    }
+  }
+
+  dynamic view parallel_merge {
+    title 'When people merge'
+    variant sequence
+    developer -> product.unfold 'See which one goes first' {
+      notes '[[parallel.merge.see-order]]'
+    }
+    product.ploeg -> forge 'Forget a result that is old' {
+      notes '[[parallel.merge.keep-current]]'
+    }
+    forge -> ci 'Test the merged result' {
+      notes '[[parallel.merge.test-together]]'
+    }
+  }
+}

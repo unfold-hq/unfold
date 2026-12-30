@@ -5,7 +5,7 @@ model {
       begins 'A Run asks something, stops, or goes the wrong way'
       ends 'The work goes on with what the person said, or it stops'
       flow 'alongside'
-      checked '2026-12-24'
+      checked '2026-12-30'
       guide ['unfold:docs/how-to/assign-work-to-an-agent.md', 'unfold:docs/workflows/managed-execution.md']
     }
 
@@ -51,10 +51,11 @@ model {
     add = part 'Give the agent something extra' {
 
       note = step 'Leave a note' {
-        description 'One later Run reads it. It does not reach a Run that is already busy.'
+        description 'An agent that is busy finds it in its board file and reads it before it finishes. Where the installation turned messages on, it hears it at its next step. Otherwise the next Run reads it.'
         metadata {
-          certainty 'implemented'
-          source 'ploeg:pkg/httpapi/operator_notes.go#handleOperatorNote'
+          certainty 'observed'
+          source ['ploeg:pkg/httpapi/operator_notes.go#handleOperatorNote', 'ploeg:pkg/store/board.go#boardOperatorNotes']
+          test 'ploeg:pkg/httpapi/run_messages_test.go#TestRunMessages_CarryWordsBothWaysWhileARunWorks'
         }
       }
 

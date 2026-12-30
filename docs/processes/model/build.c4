@@ -5,7 +5,7 @@ model {
       begins 'A Work Item is queued'
       ends 'A pull request is open, or the Work Item says why there is none'
       flow 'in sequence'
-      checked '2026-12-24'
+      checked '2026-12-30'
       guide ['unfold:docs/concepts/how-work-flows.md', 'unfold:docs/concepts/inside-a-run.md', 'unfold:docs/concepts/how-agent-code-is-contained.md', 'unfold:docs/workflows/managed-execution.md']
     }
 

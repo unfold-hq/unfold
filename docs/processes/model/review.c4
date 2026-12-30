@@ -5,7 +5,7 @@ model {
       begins 'A writer opened or updated a pull request'
       ends 'The pull request is ready for a person, or the Work Item says what it needs'
       flow 'in sequence'
-      checked '2026-12-24'
+      checked '2026-12-30'
       guide ['unfold:docs/concepts/how-work-flows.md', 'unfold:docs/how-to/review-an-agent-pr.md']
     }
 
@@ -72,7 +72,7 @@ model {
         description 'The pull request gets a comment with what was spent. A person decides if it gets more.'
         metadata {
           certainty 'implemented'
-          source 'ploeg:pkg/shiftengine/publish.go#publishBudgetExhausted'
+          source 'ploeg:pkg/shiftengine/publish.go#budgetComment'
         }
       }
     }
@@ -110,6 +110,19 @@ model {
           certainty 'observed'
           source 'ploeg:pkg/shiftengine/forge_ci_gate.go#forgeCIFixRound'
           test 'ploeg:pkg/shiftengine/checks_gate_test.go#TestFailedChecksSendTheWriterBackEvenWhenTheReviewerApproves'
+        }
+      }
+
+      film = step 'Have the change shown' {
+        description '''
+          A job of the repository films the change and answers each acceptance criterion. A person is asked when it is done, or when the wait is over.
+
+          **Watch out:** Only on GitLab, and only where the repository has such a job. Without it nothing waits.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/shiftengine/change_proof.go#showChange'
+          test ['ploeg:pkg/shiftengine/change_proof_test.go#TestAPersonIsAskedOnceTheChangeIsShown', 'ploeg:pkg/shiftengine/change_proof_test.go#TestAMissingFilmNeverKeepsThePersonAway']
         }
       }
     }
@@ -163,6 +176,8 @@ model {
   product.ploeg -[does]-> review.checks.re-run
   review.checks.re-run -[uses]-> ci
   product.ploeg -[does]-> review.checks.fix-checks
+  product.ploeg -[does]-> review.checks.film
+  review.checks.film -[uses]-> ci
   product.ploeg -[does]-> review.close.settle
   product.ploeg -[does]-> review.close.tell
   review.close.tell -[uses]-> tracker
@@ -215,6 +230,9 @@ views {
     }
     product.ploeg -> product.ploeg 'Let the writer fix a red check' {
       notes '[[review.checks.fix-checks]]'
+    }
+    product.ploeg -> ci 'Have the change shown' {
+      notes '[[review.checks.film]]'
     }
   }
 
