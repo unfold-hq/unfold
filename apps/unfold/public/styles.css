@@ -81,7 +81,6 @@
 @import url('components/wait-note.css') layer(components);
 @import url('styles/shell.css') layer(shell);
 @import url('screens/report/report.css') layer(views);
-@import url('styles/activity.css') layer(views);
 @import url('styles/sessions.css') layer(views);
 @import url('styles/session.css') layer(views);
 @import url('styles/settings.css') layer(views);

@@ -1,6 +1,4 @@
 import { escape } from './core/dom.js';
-import { icon } from './core/icons.js';
-import { dateTime, namedDate, relativeWords, time } from './core/format.js';
 import { auditEvent } from './core/states.js';
 import * as ui from './core/ui.js';
 import { actionPhrase } from './controls/action-phrases.js';
@@ -127,62 +125,6 @@ export function targetLink(target) {
   if (target.kind === 'task') return { href: '#tasks', label: `Task ${target.id}` };
   if (target.kind) return { href: targetPages[target.kind]?.(target) ?? '', label: targetLabel(target) };
   return null;
-}
-
-function whenCell(at, now) {
-  const words = relativeWords(at, now);
-  return `<time class="num" datetime="${escape(at)}" title="${escape(dateTime(at))}">${escape(`${namedDate(at)} ${time(at)}`)}</time>${words ? `<span class="action-log-sub">${escape(words)}</span>` : ''}`;
-}
-
-function whoCell(row, userId) {
-  const you = row.userId && userId && row.userId === userId;
-  return `${escape(row.person)}${you ? ' <span class="subtle">(you)</span>' : ''}`;
-}
-
-function whatCell(row) {
-  const engine = row.source === 'engine' ? ` ${ui.badge({ tone: 'neutral', glyph: 'layers', label: 'From Ploeg', title: 'Recorded by the engine, Ploeg' })}` : '';
-  return `<span class="action-log-what">${escape(capital(row.what))}</span>${engine}${row.what === row.action ? '' : `<span class="action-log-sub mono">${escape(row.action)}</span>`}`;
-}
-
-function confirmationCell(row) {
-  const confirmed = Boolean(row.confirmation);
-  return `<span class="action-log-confirmation"${confirmed ? ` title="${escape(row.confirmation)}"` : ''}>${icon(confirmed ? 'shield' : row.channel === 'browser' ? 'monitor' : 'circle-slash')}<span>${escape(confirmationText(row))}</span></span>`;
-}
-
-function outcomeCell(row) {
-  const meta = outcomes[row.outcome] || outcomes.failed;
-  return ui.badge({ tone: meta.tone, glyph: meta.glyph, label: outcomeText(row) });
-}
-
-function onCell(row) {
-  const link = targetLink(row.target);
-  if (!link) return '<span class="subtle">—</span>';
-  return link.href ? `<a class="action-log-target" href="${escape(link.href)}">${escape(link.label)}</a>` : `<span class="action-log-target">${escape(link.label)}</span>`;
-}
-
-/**
- * The table of activity rows: when, who, what, through which channel, whether confirmed and the outcome, and with
- * `withTarget` the Work Item or session each row was about, as a link.
- * @param {object[]} rows Rows from `recordRow` and `engineRows`.
- * @param {{ caption: string, now?: number, userId?: string, withTarget?: boolean, empty?: string }} options
- */
-export function actionTable(rows, { caption, now = Date.now(), userId, withTarget = false, empty } = {}) {
-  const columns = [
-    { key: 'when', label: 'When' },
-    { key: 'who', label: 'Who' },
-    { key: 'what', label: 'What' },
-    ...(withTarget ? [{ key: 'on', label: 'On' }] : []),
-    { key: 'outcome', label: 'Outcome' },
-    { key: 'channel', label: 'Channel' },
-    { key: 'confirmation', label: 'Confirmation' },
-  ];
-  return ui.table({
-    caption,
-    columns,
-    className: 'action-log-table',
-    empty,
-    rows: rows.map(row => ({ when: whenCell(row.at, now), who: whoCell(row, userId), what: whatCell(row), on: onCell(row), channel: `<span class="action-log-channel">${escape(row.channel)}</span>`, confirmation: confirmationCell(row), outcome: outcomeCell(row) })),
-  });
 }
 
 /** The line that says whose actions a person sees: their own, or everyone's for an administrator. */

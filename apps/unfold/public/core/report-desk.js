@@ -1,14 +1,10 @@
 import { badge } from './ui.js';
 
 const kindWords = { broken: 'Something broke', confusing: 'Confusing', idea: 'Missing' };
-const saidHeadings = { broken: 'What went wrong', confusing: 'What was confusing', idea: 'Expected here' };
 const impactLooks = { blocks: ['Blocks them', 'danger'], slows: ['Slows them down', 'attention'], minor: ['Small thing', 'neutral'] };
 
 /** What kind of report it is, in words. */
 export const kindOf = ({ kind }) => kindWords[kind] ?? kindWords.broken;
-
-/** What stands above the words of the person who reported it. */
-export const saidHeading = ({ kind }) => saidHeadings[kind] ?? saidHeadings.broken;
 
 /** How much a report is in somebody's way, as a badge, or '' when they did not say. */
 export function impactBadge(impact) {
