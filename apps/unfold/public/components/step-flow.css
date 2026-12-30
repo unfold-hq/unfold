@@ -1,0 +1,99 @@
+.step-flow-frame {
+  container: step-flow / inline-size;
+  min-width: 0;
+}
+
+.step-flow {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--space-10);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step-flow-step {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  overflow-wrap: anywhere;
+}
+
+.step-flow-step + .step-flow-step::before {
+  content: "→" / "";
+  position: absolute;
+  inset-block-start: calc(50% - 0.75rem);
+  inset-inline-start: calc(-1 * var(--space-10) - 1px);
+  width: var(--space-10);
+  color: var(--text-muted);
+  font-size: var(--text-lg);
+  line-height: 1.5rem;
+  text-align: center;
+}
+
+.step-flow-step[data-wanted] {
+  outline: 2px dashed var(--border-control-strong);
+  outline-offset: 2px;
+}
+
+.step-flow-step[data-over] {
+  outline: 2px solid var(--text);
+  background: var(--bg-hover);
+}
+
+.step-flow-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+}
+
+.step-flow-head > h2 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-md);
+}
+
+.step-flow-head > p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+@container step-flow (max-width: 44rem) {
+  .step-flow {
+    grid-auto-flow: row;
+    gap: var(--space-8);
+  }
+
+  .step-flow-step + .step-flow-step::before {
+    content: "↓" / "";
+    inset-block-start: calc(-1 * var(--space-8) + 0.125rem);
+    inset-inline: 0;
+    width: auto;
+  }
+}
+
+@container step-flow (max-width: 64rem) {
+  .step-flow[data-many] {
+    grid-auto-flow: row;
+    gap: var(--space-8);
+  }
+
+  .step-flow[data-many] > .step-flow-step + .step-flow-step::before {
+    content: "↓" / "";
+    inset-block-start: calc(-1 * var(--space-8) + 0.125rem);
+    inset-inline: 0;
+    width: auto;
+  }
+}

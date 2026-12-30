@@ -62,7 +62,12 @@
 @import url('components/part-mark.css') layer(components);
 @import url('components/fact-checks.css') layer(components);
 @import url('components/timed-steps.css') layer(components);
+@import url('components/agent-pair.css') layer(components);
 @import url('components/agent-build.css') layer(components);
+@import url('components/pick-tile.css') layer(components);
+@import url('components/step-flow.css') layer(components);
+@import url('components/score-table.css') layer(components);
+@import url('components/field-row.css') layer(components);
 @import url('components/brand-panel.css') layer(components);
 @import url('components/code-change.css') layer(components);
 @import url('components/guide-panel.css') layer(components);
@@ -93,7 +98,6 @@
 @import url('styles/effects.css') layer(views);
 @import url('styles/live.css') layer(views);
 @import url('screens/projects/projects.css') layer(views);
-@import url('styles/agents.css') layer(views);
 @import url('screens/refine/refine.css') layer(views);
 @import url('screens/refine/proposal.css') layer(views);
 @font-face {

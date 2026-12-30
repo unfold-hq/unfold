@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lineEarlier, lineEarlierWords, lineGoneWords, lineReady, linesOf, linesSection, lineWith, lineWords } from '../public/core/agent-lines.js';
+import { lineEarlier, lineEarlierWords, lineGoneWords, lineReady, linesOf, lineWith, lineWords } from '../public/core/agent-lines.js';
+import { linesSection } from '../public/screens/agents/lines.js';
 
 const hostile = '"><img src=x onerror=alert(1)>';
 const claude = { key: 'claude-code', name: 'Claude Code' }, openhands = { key: 'openhands', name: 'OpenHands' };
@@ -15,7 +16,7 @@ const everywhere = (...lines) => ({ project: '', team: 'delivery', lines });
 const inShop = (...lines) => ({ project: shop.id, team: 'delivery', lines });
 const list = { project: shop.id };
 const section = (fields = {}) => linesSection({ at: at([everywhere(payments, text)]), steps: [build, review], agents: [house, strong], lists: [list], mayEdit: true, busy: false, demo: false, ...fields });
-const rows = html => html.split('<li class="team-line">').slice(1);
+const rows = html => html.split('<li class="field-row"').slice(1);
 const options = (html, id) => [...html.split(`id="${id}"`)[1].split('</select>')[0].matchAll(/<option value="([^"]*)"( selected)?( disabled)?>([^<]*)/g)].map(([, value, selected, disabled, name]) => [value, name, Boolean(selected), Boolean(disabled)]);
 
 test('a place has its own lines first, and below them those of every project for the labels it has none for', () => {
@@ -29,7 +30,7 @@ test('each line says its label and who does each step, with who cannot do a step
   const html = section(), [first, second] = rows(html);
   assert.match(first, /id="line-0-label"[^>]*value="payments"/);
   assert.deepEqual(options(first, 'line-0-builder'), [['', 'As above', false, false], [house.id, 'House builder', false, false], [strong.id, 'Strong builder', true, false]]);
-  assert.deepEqual(options(second, 'line-1-reviewer'), [['', 'As above', false, false], [strong.id, 'Strong builder', false, false], [house.id, 'House builder', false, true]]);
+  assert.deepEqual(options(second, 'line-1-reviewer'), [['', 'As above', true, false], [strong.id, 'Strong builder', false, false], [house.id, 'House builder', false, true]]);
   assert.doesNotMatch(first, /team-line-earlier/);
   assert.match(second, /aria-label="Try the line for Text earlier" data-action="team-line-earlier" data-index="1"/);
   assert.match(html, /The first line whose label a ticket carries decides\. All other work goes to the agents above\./);
@@ -68,7 +69,7 @@ test('nothing about labels shows before Ploeg can tell them apart, before there 
   const older = { ...build, byLabel: false };
   for (const fields of [{ steps: [older] }, { agents: [] }, { mayEdit: false, at: at() }, { steps: [{ ...build, team: 'docs' }] }]) assert.equal(section(fields), '');
   const reader = section({ mayEdit: false });
-  assert.match(reader, /<strong>payments<\/strong> Strong builder does Build and Review/);
+  assert.match(reader, /payments<[\s\S]*Strong builder does Build and Review/);
   assert.doesNotMatch(reader, /<input|<select|<button/);
 });
 

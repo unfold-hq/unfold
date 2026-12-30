@@ -3,11 +3,12 @@ import { elapsedTag } from '../core/elapsed.js';
 import { compactCount, duration, modelName, money, plural } from '../core/format.js';
 import { harnessMark, modelMark } from '../core/harnesses.js';
 import { icon } from '../core/icons.js';
+import { partTag } from './agent-pair.js';
+import { dataAttrs, html, present } from './markup.js';
 
 const shownSkills = 6;
 const sources = { ploeg: 'From Ploeg', repository: 'From the repository' };
 const span = seconds => seconds === null || seconds === undefined ? '' : duration(seconds) || '0 s';
-const tag = text => `<span class="agent-build-tag">${escape(text)}</span>`;
 
 /** A name an installation or a repository wrote for a machine, such as `ploeg-verify-before-handoff`, as words. */
 export function readableName(name) {
@@ -15,33 +16,62 @@ export function readableName(name) {
   return words ? `${words[0].toUpperCase()}${words.slice(1)}` : String(name);
 }
 
-function part(mark, name, note) {
-  return `<div class="agent-build-part">${mark}<span><strong>${escape(name)}</strong>${note ? `<span class="agent-build-note">${escape(note)}</span>` : ''}</span></div>`;
+const quiet = text => present(text) ? `<span class="agent-build-note">${escape(text)}</span>` : '';
+
+function drawnPart({ name, mark = '', note, missing }) {
+  return present(name) ? `<div class="agent-build-part">${mark}<span><strong>${escape(name)}</strong>${quiet(note)}</span></div>` : `<div class="agent-build-part is-unknown">${escape(missing ?? '')}</div>`;
 }
 
-const unknownPart = text => `<div class="agent-build-part is-unknown">${escape(text)}</div>`;
-const chip = name => `<li>${escape(readableName(name))}</li>`;
+const kind = (name, { about, change = '' }) => `<div class="agent-build-kind">${partTag(name)}${quiet(about)}${change}</div>`;
 
-function chips(label, names) {
-  const rest = names.length - shownSkills;
-  const list = names.length ? `<ul class="agent-build-chips">${names.slice(0, shownSkills).map(chip).join('')}${rest > 0 ? `<li class="is-more">${rest} more</li>` : ''}</ul>` : '<span class="agent-build-note">None</span>';
-  return `<div class="agent-build-inside"><span class="agent-build-inside-label">${label}</span>${list}</div>`;
+function drawnInside({ label, items = [], more = 0, note, data }) {
+  const list = items.length ? `<ul class="agent-build-chips">${items.map(({ name, take = '' }) => `<li>${escape(name)}${take}</li>`).join('')}${more > 0 ? `<li class="is-more">${more} more</li>` : ''}</ul>` : quiet(note ?? 'None');
+  return `<div class="agent-build-inside"${dataAttrs(data)}>${present(label) ? `<span class="agent-build-inside-label">${escape(label)}</span>` : ''}${list}</div>`;
+}
+
+function machine({ runsOn, ownHardware } = {}) {
+  if (!runsOn) return '';
+  return `<p class="agent-build-place">${icon(ownHardware ? 'monitor' : 'globe')}<span>on <strong>${escape(runsOn)}</strong></span>${quiet(ownHardware ? 'Your own hardware' : 'Outside your organisation')}</p>`;
+}
+
+const where = place => place?.runsOn ? place.ownHardware ? ' is-own' : ' is-outside' : '';
+
+/**
+ * @typedef {object} DrawnPart The harness or the model.
+ * @property {string} [name] Escaped.
+ * @property {string} [mark] HTML from `harnessMark` or `modelMark`.
+ * @property {string} [note] Escaped.
+ * @property {string} [missing] Said in place of a name; escaped.
+ * @property {string} [about] What such a part does, beside its kind; escaped.
+ * @property {string} [change] HTML of the button that changes it.
+ * @property {Record<string, string>} [data] `data-*` attributes on its box.
+ */
+
+/**
+ * How the parts of an agent are connected: the harness holds what it was given, LiteLLM is the line to the model, and
+ * the model stands on the machine it runs on. A box with `data-wanted` or `data-over` shows that it takes what a person
+ * drags.
+ * @param {object} drawing
+ * @param {DrawnPart} drawing.harness
+ * @param {DrawnPart} drawing.model
+ * @param {{ label?: string, items?: { name: string, take?: string }[], more?: number, note?: string, data?: Record<string, string> }[]} [drawing.inside] What the harness holds. `take` is the HTML of the button that takes an item out, `note` what to say without items.
+ * @param {{ runsOn: string, ownHardware: boolean }|null} [drawing.place] The machine of the model.
+ * @param {boolean} [drawing.gateway] Every call to the model goes through LiteLLM.
+ * @returns {string}
+ */
+export function agentParts({ harness, model, inside = [], place = null, gateway = true }) {
+  const wire = `<p class="agent-build-wire">${gateway ? `<span title="Every call to the model goes through this gateway">${icon('link')}LiteLLM</span>` : ''}</p>`;
+  return `<div class="agent-build-frame"><div class="agent-build-parts"><div class="agent-build-harness"${dataAttrs(harness.data)}>${kind('Harness', harness)}${drawnPart(harness)}${html(inside.map(drawnInside))}</div>${wire}<div class="agent-build-machine${where(place)}"><div class="agent-build-model"${dataAttrs(model.data)}>${kind('Model (LLM)', model)}${drawnPart(model)}</div>${machine(place ?? {})}</div></div></div>`;
 }
 
 const toolNames = equipment => [...new Set([...equipment.tools, ...equipment.plugins].map(entry => entry.name))];
+const given = (label, names) => ({ label, items: names.slice(0, shownSkills).map(name => ({ name: readableName(name) })), more: names.length - shownSkills });
 
-function inside(agent) {
+function insideOf(agent) {
   const { equipment } = agent;
-  if (agent.own) return '<p class="agent-build-inside agent-build-note">That person’s own agent, with its own skills and tools. Ploeg does not see them.</p>';
-  if (equipment) return `${chips('Skills', equipment.skills.map(skill => skill.name))}${chips('Tools', toolNames(equipment))}`;
-  if (agent.waiting) return '';
-  return '<p class="agent-build-inside agent-build-note">Which skills and tools it had was not recorded for this Run.</p>';
-}
-
-function harnessBox(agent) {
-  const { harness } = agent;
-  const what = harness ? part(harnessMark(harness.key), harness.name, harness.version ? `Version ${harness.version}` : '') : unknownPart(agent.waiting ? 'Known once it starts' : 'Not reported');
-  return `<div class="agent-build-harness">${tag('Harness')}${what}${inside(agent)}</div>`;
+  if (agent.own) return [{ note: 'That person’s own agent, with its own skills and tools. Ploeg does not see them.' }];
+  if (equipment) return [given('Skills', equipment.skills.map(skill => skill.name)), given('Tools', toolNames(equipment))];
+  return agent.waiting ? [] : [{ note: 'Which skills and tools it had was not recorded for this Run.' }];
 }
 
 function modelNote(model) {
@@ -50,20 +80,14 @@ function modelNote(model) {
   return modelName(model.gatewayName) === model.name ? '' : model.gatewayName;
 }
 
-function machine(model) {
-  if (!model?.runsOn) return '';
-  const own = model.ownHardware;
-  return `<p class="agent-build-place">${icon(own ? 'monitor' : 'globe')}<span>on <strong>${escape(model.runsOn)}</strong></span><span class="agent-build-note">${own ? 'Your own hardware' : 'Outside your organisation'}</span></p>`;
+function drawingOf(agent) {
+  const { harness, model } = agent, later = 'Known once it starts', silent = 'Not reported';
+  return agentParts({
+    harness: harness ? { name: harness.name, mark: harnessMark(harness.key), note: harness.version ? `Version ${harness.version}` : '' } : { missing: agent.waiting ? later : silent },
+    model: model ? { name: model.name, mark: modelMark(model.gatewayName || model.name), note: modelNote(model) } : { missing: agent.own ? 'Chosen in that person’s own app' : agent.waiting ? later : silent },
+    inside: insideOf(agent), place: model, gateway: agent.gateway,
+  });
 }
-
-function modelBox(agent) {
-  const { model } = agent;
-  const unknown = agent.own ? 'Chosen in that person’s own app' : agent.waiting ? 'Known once it starts' : 'Not reported';
-  const what = model ? part(modelMark(model.gatewayName || model.name), model.name, modelNote(model)) : unknownPart(unknown);
-  return `<div class="agent-build-machine${model?.runsOn ? model.ownHardware ? ' is-own' : ' is-outside' : ''}"><div class="agent-build-model">${tag('Model (LLM)')}${what}</div>${machine(model)}</div>`;
-}
-
-const wire = agent => `<p class="agent-build-wire">${agent.gateway ? `<span title="Every call to the model goes through this gateway">${icon('link')}LiteLLM</span>` : ''}</p>`;
 
 function figures(agent, now) {
   if (agent.waiting) return '';
@@ -116,5 +140,5 @@ export function agentBuild(agent, { id, now = Date.now(), doing = '', actions = 
   const name = agent.made ? `<a href="#agents/${escape(agent.made.id)}">${escape(agent.made.name)}</a>` : escape(agent.role);
   const about = [agent.made ? agent.role : '', agent.task, agent.round ? `Round ${agent.round}` : '', agent.tries > 1 ? plural(agent.tries, 'try', 'tries') : ''].filter(Boolean).join(' · ');
   const said = [agent.did ? `<strong>${escape(agent.did)}.</strong>` : '', agent.why ? escape(agent.why) : ''].filter(Boolean).join(' ');
-  return `<section class="agent-build" id="${escape(id)}" data-run="${escape(agent.runId)}" aria-labelledby="${own}"><header class="agent-build-head"><div><h3 class="agent-build-name" id="${own}">${name}</h3><p class="agent-build-note">${escape(about)}</p></div>${said ? `<p class="agent-build-did">${said}</p>` : ''}${actions ? `<div class="agent-build-actions">${actions}</div>` : ''}</header>${doing}<div class="agent-build-parts">${harnessBox(agent)}${wire(agent)}${modelBox(agent)}</div><footer class="agent-build-foot">${figures(agent, now)}${everything(agent, own)}</footer></section>`;
+  return `<section class="agent-build" id="${escape(id)}" data-run="${escape(agent.runId)}" aria-labelledby="${own}"><header class="agent-build-head"><div><h3 class="agent-build-name" id="${own}">${name}</h3><p class="agent-build-note">${escape(about)}</p></div>${said ? `<p class="agent-build-did">${said}</p>` : ''}${actions ? `<div class="agent-build-actions">${actions}</div>` : ''}</header>${doing}${drawingOf(agent)}<footer class="agent-build-foot">${figures(agent, now)}${everything(agent, own)}</footer></section>`;
 }

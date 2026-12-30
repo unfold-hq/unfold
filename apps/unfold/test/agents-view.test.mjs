@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { agentBody, agentDraft, agentFits, agentProblems, agentsPage, benchPart, copiedDraft, isChanged, offeredParts, stuckWords, withPart } from '../public/core/agent-bench.js';
+import { agentBody, agentDraft, agentFits, agentProblems, copiedDraft, isChanged, offeredParts, stuckWords, withPart } from '../public/core/agent-bench.js';
+import { agentsPage } from '../public/screens/agents/agents.js';
+import { benchPart } from '../public/screens/agents/bench.js';
 import { agentTruth, harnessFacts, harnessesNotOffered, modelFacts } from '../public/core/harnesses.js';
 import { setKnownModels } from '../public/core/run-profile.js';
 import { buildsAlone, chosenSteps } from '../public/core/start-steps.js';
@@ -83,8 +85,9 @@ test('the screen names the harness and the model of every agent and marks what i
   setKnownModels(known);
   const second = agent({ id: 'ag-ffffffffffff', name: 'Reviewer', harness: 'acp/pi', model: '' });
   const shown = page({ answer: answer([agent(), second]), drafts: new Map([['ag-0123456789ab', {}]]), changed: true });
-  assert.match(shown, /Harness<\/span>[\s\S]*OpenHands[\s\S]*Model<\/span>[\s\S]*GLM-5\.3 Flash[\s\S]*Not saved yet[\s\S]*Reviewer[\s\S]*No step takes it/);
-  assert.match(shown, /href="#agents\/ag-0123456789ab"[^>]*aria-current="true"/);
+  assert.match(shown, /Harness<\/span>[\s\S]*OpenHands[\s\S]*Model<\/span>[\s\S]*GLM-5\.3 Flash[\s\S]*Reviewer[\s\S]*No step takes it/);
+  assert.match(shown, /House builder[\s\S]*Not saved yet[\s\S]*Reviewer/);
+  assert.match(shown, /id="agent-row-ag-0123456789ab" aria-current="true"/);
   assert.match(shown, /data-action="agent-undo"/);
   assert.match(shown, /Version 2 · changed by Robin/);
   assert.doesNotMatch(page({ answer: answer([agent({ name: hostile, updatedBy: hostile })]), agent: agent({ name: hostile, updatedBy: hostile }), draft: agentDraft(agent({ name: hostile }), []) }), /<img/);
@@ -103,7 +106,7 @@ test('a person chooses who goes on when an agent gets stuck, and reads what that
   const both = answer([agent({ whenStuck: strong.id }), strong], { steps });
   assert.match(page({ answer: both, part: 'rules' }), /Hand over to Strong/);
   assert.doesNotMatch(page({ answer: both, part: 'rules' }), /Hand over to House builder/);
-  assert.match(page({ answer: { ...both, tenants: [{ ...both.tenants[0], mayEdit: false }] }, agent: both.tenants[0].agents[0] }), /<dt>When it gets stuck<\/dt><dd>Strong [^<]* goes on<\/dd>/);
+  assert.match(page({ answer: { ...both, tenants: [{ ...both.tenants[0], mayEdit: false }] }, agent: both.tenants[0].agents[0], draft: agentDraft(both.tenants[0].agents[0], steps) }), /<dt>When it gets stuck<\/dt><dd>Strong [^<]* goes on<\/dd>/);
 });
 
 test('who may not change agents reads them, and an empty list says who makes one', () => {

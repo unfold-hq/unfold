@@ -133,6 +133,10 @@
   line-height: var(--leading-sm);
 }
 
+.page-body > .page-tabs {
+  margin-bottom: 0;
+}
+
 .page-tabs ul {
   display: flex;
   flex-wrap: wrap;

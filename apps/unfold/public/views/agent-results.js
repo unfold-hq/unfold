@@ -1,10 +1,11 @@
 import { state, onForget, disconnect } from '../core/state.js';
 import { api } from '../core/api.js';
 import { renderHtml, notify } from '../core/dom.js';
-import { agentPages, placeAfter, placedWords, placeOf, seatsOf } from '../core/agent-team.js';
-import { resultsPage, resultsTitle } from '../core/agent-results.js';
+import { placeAfter, placedWords, placeOf, seatsOf } from '../core/agent-team.js';
+import { resultsTitle } from '../core/agent-results.js';
 import { triedWords } from '../core/agent-trials.js';
 import { readResults, resultsPath } from '../core/agent-scores.js';
+import { resultsPage } from '../screens/agents/results.js';
 import { shell } from '../shell.js';
 
 const empty = () => ({ answer: null, placed: null, results: null, error: '', place: { tenant: '', project: '', team: '' }, kind: 'agents', look: 'right', step: '', picked: '', said: '', undo: null, busy: false, read: 0 });
@@ -17,8 +18,8 @@ const shown = () => state.view === 'agent-results';
 /** Draws the screen again and keeps the keyboard on the control it was on. */
 function renderResults() {
   const { id, dataset } = document.activeElement ?? {};
-  const again = id ? `#${CSS.escape(id)}` : dataset?.action ? `.team [data-action="${CSS.escape(dataset.action)}"]${dataset.id ? `[data-id="${CSS.escape(dataset.id)}"]` : ''}` : '';
-  renderHtml(shell(agentPages('agent-results') + resultsPage(view), { title: resultsTitle(here()?.project), documentTitle: 'Results', subtitle: 'How the work went on each step. Press a square to see more, and to use it.' }));
+  const again = id ? `#${CSS.escape(id)}` : dataset?.action ? `#agent-results [data-action="${CSS.escape(dataset.action)}"]${dataset.id ? `[data-id="${CSS.escape(dataset.id)}"]` : ''}` : '';
+  renderHtml(shell(resultsPage(view), { title: resultsTitle(here()?.project), documentTitle: 'Results', subtitle: 'How the work went on each step. Press a square to see more, and to use it.' }));
   if (again) document.querySelector(again)?.focus({ preventScroll: true });
 }
 
@@ -84,7 +85,7 @@ async function change(send, done) {
   view.busy = false;
   if (!shown()) return;
   renderResults();
-  if (document.activeElement === document.body) document.querySelector('.team [data-action="result-undo"]')?.focus({ preventScroll: true });
+  if (document.activeElement === document.body) document.querySelector('[data-said] [data-action="result-undo"]')?.focus({ preventScroll: true });
 }
 
 function put(role, agent, { trial: again, undoable = true } = {}) {

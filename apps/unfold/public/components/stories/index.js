@@ -11,6 +11,7 @@ export const componentStories = {
   'steps': () => import('./steps.stories.js'),
   'timed-steps': () => import('./timed-steps.stories.js'),
   'agent-build': () => import('./agent-build.stories.js'),
+  'agents': () => import('./agents.stories.js'),
   'evidence': () => import('./evidence.stories.js'),
   'change': () => import('./change.stories.js'),
   'pictures': () => import('./pictures.stories.js'),

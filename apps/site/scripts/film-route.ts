@@ -18,7 +18,7 @@ export const FILM_ROUTE: Record<FilmChapterId, (stage: Stage) => Promise<void>> 
   agents: async (stage) => {
     const { page } = stage;
     await stage.open('agents/team');
-    const own = page.getByText('Strong builder', { exact: true }).first();
+    const own = page.getByRole('button', { name: 'Strong builder' }).first();
     await own.waitFor();
     await stage.hold(1500);
     await stage.click(own);

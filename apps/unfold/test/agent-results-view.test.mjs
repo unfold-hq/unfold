@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pairAxes, resultsPage, resultsTitle } from '../public/core/agent-results.js';
-import { agentScore, readResults, scoreWords, standingScore } from '../public/core/agent-scores.js';
+import { pairAxes, resultsTitle } from '../public/core/agent-results.js';
+import { agentScore, readResults, scoreWords } from '../public/core/agent-scores.js';
+import { resultsPage } from '../public/screens/agents/results.js';
+import { standingScore } from '../public/screens/agents/team.js';
 import { setKnownModels } from '../public/core/run-profile.js';
 
 setKnownModels([{ names: ['glm'], label: 'GLM-5.3 Flash', runsOn: 'Z.ai', ownHardware: false }, { names: ['kimi'], label: 'Kimi K3', runsOn: 'Moonshot AI', ownHardware: false }]);

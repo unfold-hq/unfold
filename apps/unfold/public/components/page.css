@@ -132,6 +132,10 @@
     display: none;
   }
 
+  .split:not([data-open]) > .split-list .row-list > .row-item[aria-current="true"] {
+    background: none;
+  }
+
   .app-main:has(> .page-body > .split[data-open]) > .page-header {
     position: absolute;
     width: 1px;

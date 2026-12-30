@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { agentPages, fitsSeat, listsNote, placedWords, placeOf, seatsOf, teamPage, teamTitle } from '../public/core/agent-team.js';
+import { fitsSeat, placedWords, placeOf, seatsOf, teamTitle } from '../public/core/agent-team.js';
+import { agentPages } from '../public/screens/agents/places.js';
+import { listsNote, teamPage } from '../public/screens/agents/team.js';
 import { setKnownModels } from '../public/core/run-profile.js';
 
 setKnownModels([{ names: ['glm'], label: 'GLM-5.3 Flash', runsOn: 'Z.ai', ownHardware: false }, { names: ['kimi'], label: 'Kimi K3', runsOn: 'Moonshot AI', ownHardware: false }]);
@@ -64,7 +66,7 @@ test('a step offers who can do it, what holds above it, and shows who cannot wit
 
 test('an agent somebody pressed can be put where it fits, and dragging takes the same steps', () => {
   const html = page({ picked: house.id });
-  assert.match(html, /aria-pressed="true"><strong class="agent-row-name">House builder/);
+  assert.match(html, /aria-pressed="true"><span class="pick-tile-name"><span><strong>House builder/);
   assert.match(html, /data-action="team-put" data-role="builder"/);
   assert.doesNotMatch(html, /data-action="team-put" data-role="reviewer"/);
   assert.match(html, /House builder cannot do this\. The Team does not offer OpenHands for this step\./);
@@ -74,8 +76,8 @@ test('an agent somebody pressed can be put where it fits, and dragging takes the
 
 test('Unfold can fill the steps in for somebody who may change them, once the results are read', () => {
   const results = { fewest: 5, agents: [], pairs: [] };
-  assert.match(page({ results }), /<select id="team-fill" data-team-fill><option value="">Choose what matters<\/option><option value="safe">Fewest mistakes/);
-  assert.match(page(), /data-team-fill disabled/);
+  assert.match(page({ results }), /<select id="team-fill" data-team-fill><option value="" selected>Choose what matters<\/option><option value="safe">Fewest mistakes/);
+  assert.match(page(), /id="team-fill" disabled/);
   assert.doesNotMatch(page({ results, placed: placed([], { mayEdit: false }) }) + page({ results, answer: answer({ tenants: [{ tenant: 'default', mayEdit: true, agents: [] }] }) }), /team-fill/);
 });
 
@@ -97,11 +99,11 @@ test('the Lists say whether their tasks get these agents, and why not', () => {
 });
 
 test('a change is said below the part of the page it is about, with one way back', () => {
-  const steps = [step({ byLabel: true })], parts = about => page({ answer: answer({ steps }), said: 'Somebody does it.', undo: () => {}, about }).split('<section class="team-lines"');
+  const steps = [step({ byLabel: true })], parts = about => page({ answer: answer({ steps }), said: 'Somebody does it.', undo: () => {}, about }).split('<section class="section" id="team-lines"');
   const [before, after] = parts('steps');
-  assert.match(before, /<div class="team-said" role="status"><p>Somebody does it\.<\/p>.*data-action="team-undo"/);
-  assert.match(after, /<div class="team-said" role="status"><\/div>/);
-  assert.match(parts('lines')[1], /<p>Somebody does it\.<\/p>.*data-action="team-undo"/);
+  assert.match(before, /<div role="status" data-said>.*Somebody does it\..*data-action="team-undo"/);
+  assert.match(after, /<div role="status" data-said><\/div>/);
+  assert.match(parts('lines')[1], /Somebody does it\..*data-action="team-undo"/);
   assert.doesNotMatch(parts('lines')[0], /team-undo/);
 });
 

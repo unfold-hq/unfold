@@ -1,10 +1,11 @@
 import { state, onForget, disconnect } from '../core/state.js';
 import { api } from '../core/api.js';
 import { $, renderHtml, notify } from '../core/dom.js';
-import { agentBody, agentDraft, agentFailure, agentProblems, agentsPage, copiedDraft, isChanged, withPart } from '../core/agent-bench.js';
-import { agentPages } from '../core/agent-team.js';
+import { agentBody, agentDraft, agentProblems, copiedDraft, isChanged, withPart } from '../core/agent-bench.js';
 import { dragCards } from '../core/dragging.js';
 import { listed } from '../core/format.js';
+import { agentsPage } from '../screens/agents/agents.js';
+import { agentFailure } from '../screens/agents/bench.js';
 import { shell } from '../shell.js';
 import { confirmAction, fieldError } from './dialogs.js';
 
@@ -33,8 +34,8 @@ function model() {
 /** Draws the screen again and keeps the keyboard where it was, on a control that has no id of its own too. */
 function renderAgents() {
   const { id, dataset } = document.activeElement ?? {};
-  const again = !id && dataset?.action ? `.agents [data-action="${CSS.escape(dataset.action)}"]${dataset.id ? `[data-id="${CSS.escape(dataset.id)}"]` : ''}` : '';
-  renderHtml(shell(agentPages('agents') + agentsPage(model()), { title: 'Agents', subtitle: 'An agent is a harness and a model, with what you give them. It does one step of a task.', ...(view.chosen ? { back: { label: 'Agents', href: '#agents' } } : {}) }));
+  const again = !id && dataset?.action ? `#agents [data-action="${CSS.escape(dataset.action)}"]${dataset.id ? `[data-id="${CSS.escape(dataset.id)}"]` : ''}` : '';
+  renderHtml(shell(agentsPage(model()), { title: 'Agents', subtitle: 'An agent is a harness and a model, with what you give them. It does one step of a task.', ...(view.chosen ? { back: { label: 'Agents', href: '#agents' } } : {}) }));
   if (again) document.querySelector(again)?.focus({ preventScroll: true });
 }
 
@@ -97,7 +98,7 @@ async function save(_, form) {
   const wrong = Object.keys(problems).find(id => problems[id]);
   if (wrong) {
     if (wrong !== 'agent-name' && view.part !== 'rules') { view.part = 'rules'; renderAgents(); }
-    const shown = $('.agent-bench') ?? form;
+    const shown = $('form[data-form="agent"]') ?? form;
     for (const [id, message] of Object.entries(problems)) fieldError(shown, id, message);
     document.getElementById(wrong)?.focus();
     return;
@@ -150,7 +151,7 @@ function remove() {
 }
 
 dragCards({
-  card: '.part-card', slot: '[data-slot]', when: () => state.view === 'agents',
+  card: '.pick-tile', slot: '[data-slot]', when: () => state.view === 'agents',
   fits: (held, slot) => held.kind === slot.dataset.slot, drop: held => use({ dataset: held }, { keep: true }),
 });
 

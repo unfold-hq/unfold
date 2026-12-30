@@ -1,12 +1,13 @@
 import { state, onForget, disconnect } from '../core/state.js';
 import { api } from '../core/api.js';
 import { renderHtml, notify } from '../core/dom.js';
-import { agentPages, fitsSeat, placeAfter, placedWords, placeOf, seatsOf, teamPage, teamTitle } from '../core/agent-team.js';
+import { fitsSeat, placeAfter, placedWords, placeOf, seatsOf, teamTitle } from '../core/agent-team.js';
 import { lineEarlier, lineEarlierWords, lineGoneWords, lineReady, linesOf, lineWith, lineWords } from '../core/agent-lines.js';
 import { fillIn, filledWords, placesOf } from '../core/agent-fill.js';
 import { triedWords } from '../core/agent-trials.js';
 import { readResults, resultsPath } from '../core/agent-scores.js';
 import { dragCards } from '../core/dragging.js';
+import { teamPage } from '../screens/agents/team.js';
 import { shell } from '../shell.js';
 
 const empty = () => ({ answer: null, placed: null, results: null, error: '', place: { tenant: '', project: '', team: '' }, picked: '', draft: null, said: '', about: 'steps', undo: null, busy: false, read: 0 });
@@ -21,12 +22,12 @@ const agentOf = id => view.answer.tenants.flatMap(tenant => tenant.agents).find(
 function heldControl() {
   const { id, dataset } = document.activeElement ?? {};
   const named = name => dataset[name] ? `[data-${name}="${CSS.escape(dataset[name])}"]` : '';
-  return id ? `#${CSS.escape(id)}` : dataset?.action ? `.team ${named('action')}${named('role')}${named('index')}` : '';
+  return id ? `#${CSS.escape(id)}` : dataset?.action ? `#agent-team ${named('action')}${named('role')}${named('index')}` : '';
 }
 
 /** Draws the screen again and keeps the keyboard on the control it was on. */
 function renderTeam(held = heldControl()) {
-  renderHtml(shell(agentPages('agent-team') + teamPage(view), { title: teamTitle(here()?.project), documentTitle: 'Team', subtitle: 'Who does each step of the work, unless you choose somebody else for one task.' }));
+  renderHtml(shell(teamPage(view), { title: teamTitle(here()?.project), documentTitle: 'Team', subtitle: 'Who does each step of the work, unless you choose somebody else for one task.' }));
   if (held) document.querySelector(held)?.focus({ preventScroll: true });
 }
 
@@ -73,7 +74,7 @@ async function change(send, done) {
   view.busy = false;
   if (state.view !== 'agent-team') return;
   renderTeam(held);
-  if (held && document.activeElement === document.body) (document.querySelector('.team [data-action="team-undo"]') ?? document.querySelector('#page-title'))?.focus({ preventScroll: true });
+  if (held && document.activeElement === document.body) (document.querySelector('[data-said] [data-action="team-undo"]') ?? document.querySelector('#page-title'))?.focus({ preventScroll: true });
 }
 
 /** Saves who does which steps as one change, with who stood there and who was tried there kept for Undo. */
@@ -161,7 +162,7 @@ function goTo(field) {
 }
 
 dragCards({
-  card: '.team-agent', slot: '[data-seat]', when: () => state.view === 'agent-team' && !view.busy,
+  card: '.pick-tile', slot: '[data-seat]', when: () => state.view === 'agent-team' && !view.busy,
   fits: (held, slot) => fitsSeat(seat(slot.dataset.seat), agentOf(held.id)), drop: (held, slot) => void place(slot.dataset.seat, held.id),
 });
 

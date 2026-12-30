@@ -1,12 +1,13 @@
 /**
  * Lets a person drag cards to the places that take them. A card is told apart by its `data-` attributes, which `fits`
  * and `drop` get together with the place. While a card is held, the places that take it have `data-wanted`, and the one
- * under the pointer has `data-over`. Everything a drag does must also have a control somebody can press.
+ * under the pointer has `data-over`. A place can lie inside another one: the innermost that takes the card gets it. Everything a drag does must also have a control somebody can press.
  * @param {{ card: string, slot: string, when: () => boolean, fits: (held: DOMStringMap, slot: HTMLElement) => boolean, drop: (held: DOMStringMap, slot: HTMLElement) => void }} options
  */
 export function dragCards({ card, slot, when, fits, drop }) {
   let held = null;
-  const under = event => { const place = held && when() ? event.target.closest?.(slot) : null; return place && fits(held, place) ? place : null; };
+  const taking = place => !place || fits(held, place) ? place ?? null : taking(place.parentElement?.closest(slot));
+  const under = event => held && when() ? taking(event.target.closest?.(slot)) : null;
   const marked = name => document.querySelectorAll(`${slot}[data-${name}]`);
   const over = place => { for (const each of marked('over')) if (each !== place) each.removeAttribute('data-over'); place?.setAttribute('data-over', ''); };
   globalThis.document?.addEventListener('dragstart', event => {

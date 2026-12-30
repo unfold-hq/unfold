@@ -1,11 +1,14 @@
-.agent-build {
+.agent-build,
+.agent-build-frame {
   container: agent-build / inline-size;
+  min-width: 0;
+}
+
+.agent-build {
   display: grid;
   gap: var(--space-4);
-  min-width: 0;
   padding: var(--space-5);
   background: var(--bg-selected);
-  overflow-wrap: anywhere;
 }
 
 .agent-build-note {
@@ -15,7 +18,7 @@
   line-height: var(--leading-sm);
 }
 
-.agent-build :is(ul, dl) {
+:is(.agent-build, .agent-build-frame) :is(ul, dl) {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -58,21 +61,10 @@
   margin-inline-start: auto;
 }
 
-.agent-build-tag {
-  justify-self: start;
-  align-self: start;
-  padding: 0 var(--space-1-5);
-  border-radius: var(--radius-xs);
-  background: var(--bg-inverse);
-  color: var(--text-inverse);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  line-height: 1.25rem;
-}
-
 .agent-build-parts {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) auto minmax(0, 1fr);
+  overflow-wrap: anywhere;
 }
 
 .agent-build-parts:not(:has(.agent-build-inside)) {
@@ -91,7 +83,15 @@
   background: var(--bg-surface);
 }
 
-.agent-build-harness > .agent-build-tag {
+.agent-build-kind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+}
+
+.agent-build-harness > .agent-build-kind {
   grid-column: 1;
 }
 
@@ -356,7 +356,73 @@
   font-weight: var(--weight-medium);
 }
 
-@container agent-build (max-width: 52rem) {
+.agent-build-kind > .button {
+  margin-block: calc((1.25rem - var(--control-sm)) / 2);
+  margin-inline-start: auto;
+}
+
+.agent-build-chips > li:has(> .button) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0-5);
+  padding-inline-end: 0;
+}
+
+.agent-build-chips .button {
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+}
+
+.agent-build-frame [data-wanted] {
+  outline: 2px dashed var(--border-control-strong);
+  outline-offset: 2px;
+  border-radius: var(--radius-lg);
+}
+
+.agent-build-inside[data-wanted] {
+  outline-offset: var(--space-1-5);
+}
+
+.agent-build-frame [data-over] {
+  outline: 2px solid var(--text);
+  background: var(--bg-hover);
+}
+
+@container agent-build (max-width: 60rem) {
+  .agent-build-parts,
+  .agent-build-parts:not(:has(.agent-build-inside)) {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .agent-build-wire::before,
+  .agent-build-wire::after {
+    width: 1rem;
+  }
+
+  .agent-build-harness {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .agent-build-harness > :is(.agent-build-kind, .agent-build-part, .agent-build-inside, .agent-build-inside:nth-child(3)) {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .agent-build-harness > .agent-build-inside {
+    padding-inline-start: 0;
+    padding-block-start: var(--space-3);
+    border-inline-start: 0;
+    border-block-start: 1px dashed var(--border-control);
+  }
+
+  .agent-build-inside:has(> .agent-build-inside-label) {
+    grid-template-columns: 3.25rem minmax(0, 1fr);
+    column-gap: var(--space-3);
+  }
+}
+
+@container agent-build (max-width: 40rem) {
   .agent-build-parts,
   .agent-build-parts:not(:has(.agent-build-inside)) {
     grid-template-columns: minmax(0, 1fr);
@@ -374,24 +440,14 @@
 }
 
 @container agent-build (max-width: 34rem) {
-  .agent-build-harness {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .agent-build-harness > :is(.agent-build-part, .agent-build-inside, .agent-build-inside:nth-child(3)) {
-    grid-column: 1;
-    grid-row: auto;
-  }
-
-  .agent-build-harness > .agent-build-inside {
-    padding-inline-start: 0;
-    padding-block-start: var(--space-3);
-    border-inline-start: 0;
-    border-block-start: 1px dashed var(--border-control);
-  }
-
   .agent-build-actions {
     margin-inline-start: 0;
+  }
+}
+
+@media (pointer: coarse) {
+  .agent-build-chips .button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
   }
 }
