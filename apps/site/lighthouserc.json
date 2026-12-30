@@ -10,6 +10,16 @@
         "http://localhost:4173/nl/features",
         "http://localhost:4173/try",
         "http://localhost:4173/nl/try",
+        "http://localhost:4173/for/agency-owners",
+        "http://localhost:4173/nl/for/agency-owners",
+        "http://localhost:4173/for/software-developers",
+        "http://localhost:4173/nl/for/software-developers",
+        "http://localhost:4173/for/product-owners",
+        "http://localhost:4173/nl/for/product-owners",
+        "http://localhost:4173/for/decision-makers",
+        "http://localhost:4173/nl/for/decision-makers",
+        "http://localhost:4173/for/sales",
+        "http://localhost:4173/nl/for/sales",
         "http://localhost:4173/features/save-your-limit",
         "http://localhost:4173/nl/features/save-your-limit",
         "http://localhost:4173/features/hand-off",
@@ -55,7 +65,9 @@
         "http://localhost:4173/articles/your-agent-can-read-your-git-token",
         "http://localhost:4173/nl/articles/your-agent-can-read-your-git-token",
         "http://localhost:4173/articles/what-if-nobody-reads-the-diff",
-        "http://localhost:4173/nl/articles/what-if-nobody-reads-the-diff"
+        "http://localhost:4173/nl/articles/what-if-nobody-reads-the-diff",
+        "http://localhost:4173/articles/json-schema-field-order-changes-the-answer",
+        "http://localhost:4173/nl/articles/json-schema-field-order-changes-the-answer"
       ],
       "numberOfRuns": 3,
       "settings": {

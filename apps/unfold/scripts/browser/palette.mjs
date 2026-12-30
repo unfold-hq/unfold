@@ -237,7 +237,7 @@ export async function run({ page, app, live, password, assert, screenshot }) {
   };
   const secret = { kind: 'work', id: '4242', title: 'Confidential acquisition of Acme', at: new Date().toISOString() };
   await page.goto(`${liveBase}/#settings/connections`);
-  await page.getByRole('heading', { name: 'Welcome back.' }).waitFor();
+  await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
   await page.evaluate(entry => localStorage.setItem('unfold.recent', JSON.stringify([entry])), secret);
   await signIn();
   await search('');
@@ -257,14 +257,14 @@ export async function run({ page, app, live, password, assert, screenshot }) {
   await input.fill('sign out');
   await first('Sign out');
   await page.keyboard.press('Enter');
-  await page.getByRole('heading', { name: 'Welcome back.' }).waitFor();
+  await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
   await signIn();
   await search('');
   await results.getByRole('group', { name: 'Recent' }).getByRole('option', { name: /^Work Item #4242/ }).waitFor();
   await input.fill('sign out');
   await first('Sign out');
   await page.keyboard.press('Enter');
-  await page.getByRole('heading', { name: 'Welcome back.' }).waitFor();
+  await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
   await page.goto(`${base}/#runs`);
   await page.getByRole('heading', { level: 1, name: 'Runs', exact: true }).waitFor();
 }

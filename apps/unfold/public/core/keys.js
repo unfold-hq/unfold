@@ -1,13 +1,11 @@
 import { prefs } from './prefs.js';
-import { escape } from './dom.js';
-import { kbd } from './ui.js';
-import { icon } from './icons.js';
+import { columns, controlRow, dialogFrame, kbd, keySequence, rows, section, switchRow } from './ui.js';
 
 /**
  * One keyboard shortcut. `keys` is the sequence to press (`Mod` is ⌘ on macOS and Ctrl elsewhere); `single`
  * marks a character-only shortcut, which obeys the single-key preference (WCAG 2.1.4); `route` is where a
  * `g` chord goes; `where` limits it to some pages; `also` is a second key sequence that does the same (it never
- * obeys the single-key preference); `proposed` marks a shortcut that is not implemented yet.
+ * obeys the single-key preference).
  * @typedef {object} Shortcut
  * @property {string} id
  * @property {string[]} keys
@@ -17,7 +15,6 @@ import { icon } from './icons.js';
  * @property {boolean} [single]
  * @property {string} [route]
  * @property {string} [where]
- * @property {boolean} [proposed]
  */
 
 /** Every shortcut, in the order the help dialog shows them. No single key approves, rejects or cancels anything. @type {Shortcut[]} */
@@ -102,14 +99,19 @@ export function createGlobalKeys({ dispatch, navigate = route => { location.hash
   };
 }
 
-/** Renders the help dialog body from the shortcut table. Proposed shortcuts are labelled as proposed. */
+function keyCaps(entry, mac) {
+  const caps = keys => kbd(keys.map(key => keyLabel(key, mac)));
+  const first = entry.keys.length > 1 ? keySequence(entry.keys.map(key => caps([key])), 'then') : caps(entry.keys);
+  return entry.also ? keySequence([first, caps(entry.also)], 'or') : first;
+}
+
+/** Renders the keyboard shortcuts window from the shortcut table. */
 export function shortcutsMarkup({ mac = isMac(), singleKeys = singleKeysEnabled() } = {}) {
   const groups = [...new Set(shortcuts.map(entry => entry.group))];
-  const caps = list => kbd(list.map(key => keyLabel(key, mac)));
-  const keys = entry => `${entry.keys.map((key, index) => `${index && ['g', 't'].includes(entry.keys[0]) ? '<span class="shortcut-then">then</span>' : ''}${kbd([keyLabel(key, mac)])}`).join('')}${entry.also ? `<span class="shortcut-then">or</span>${caps(entry.also)}` : ''}`;
-  const row = entry => `<div class="shortcut-row${entry.proposed ? ' is-proposed' : ''}"><dt>${keys(entry)}</dt><dd>${escape(entry.label)}${entry.where ? `<span class="shortcut-where"> · on ${escape(entry.where)}</span>` : ''}${entry.proposed ? ' <span class="shortcut-proposed">Proposed</span>' : ''}</dd></div>`;
-  const slug = group => escape(group.toLowerCase().replaceAll(' ', '-'));
-  return `<form method="dialog" class="shortcuts-form"><header class="dialog-header"><h2 id="shortcuts-title">Keyboard shortcuts</h2><button type="submit" class="button ghost icon-only sm" aria-label="Close keyboard shortcuts" title="Close">${icon('x')}</button></header><div class="dialog-body"><label class="shortcuts-toggle"><input type="checkbox" autofocus data-pref="singleKeyShortcuts" ${singleKeys ? 'checked' : ''}><span><strong>Single-key shortcuts</strong><small>When off, only ${escape(keyLabel('Mod', mac))} K, Enter and Esc work, so speech input never triggers a shortcut by accident.</small></span></label>${groups.map(group => `<section class="shortcut-group" aria-labelledby="shortcuts-${slug(group)}"><h3 id="shortcuts-${slug(group)}">${escape(group)}</h3><dl>${shortcuts.filter(entry => entry.group === group).map(row).join('')}</dl></section>`).join('')}</div></form>`;
+  const line = entry => controlRow({ label: entry.label, hint: entry.where ? `On ${entry.where}` : '', control: keyCaps(entry, mac) });
+  const table = group => section({ id: `shortcuts-${group.toLowerCase().replaceAll(' ', '-')}`, title: group, level: 3, body: rows(shortcuts.filter(entry => entry.group === group).map(line), { framed: true }) });
+  const choice = switchRow({ id: 'shortcuts-single-keys', label: 'Single-key shortcuts', hint: `When off, only ${keyLabel('Mod', mac)} K, Enter and Esc work, so speech input never triggers a shortcut by accident.`, checked: singleKeys, data: { pref: 'singleKeyShortcuts' }, attrs: { autofocus: true } });
+  return dialogFrame({ title: 'Keyboard shortcuts', titleId: 'shortcuts-title', body: `${rows([choice], { framed: true })}${columns(groups.map(table))}` });
 }
 
 /** Opens the `#shortcuts` dialog with the current table. */

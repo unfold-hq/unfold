@@ -1,0 +1,71 @@
+---
+import Sentences from './Sentences.astro';
+
+interface Props {
+  moments: readonly { href: string; title: string; name: string }[];
+}
+
+const { moments } = Astro.props;
+---
+
+<ul class="moments">
+  {moments.map(({ href, title, name }) => <li>
+    <a class="split" href={href}>
+      <strong><Sentences text={title} /></strong>
+      <span>{name}</span>
+    </a>
+  </li>)}
+</ul>
+
+<style>
+  .moments {
+    padding: 0;
+    border-bottom: 1px solid var(--border-strong);
+    list-style: none;
+  }
+
+  li {
+    max-width: none;
+    border-top: 1px solid var(--border-strong);
+  }
+
+  a {
+    row-gap: var(--space-1);
+    align-items: baseline;
+    padding-block: var(--space-5);
+    text-decoration: none;
+  }
+
+  strong {
+    font-size: var(--text-xl);
+    font-stretch: var(--stretch-display);
+    font-weight: var(--weight-heading);
+    line-height: var(--leading-heading);
+    letter-spacing: -0.022em;
+    text-wrap: balance;
+  }
+
+  span {
+    color: var(--fg-muted);
+    text-decoration-line: underline;
+    text-decoration-color: var(--border-strong);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.22em;
+  }
+
+  @media (min-width: 40.01rem) {
+    strong :global(.sentence) {
+      display: inline;
+    }
+  }
+
+  a:hover {
+    color: var(--fg);
+  }
+
+  a:hover span {
+    color: var(--fg);
+    text-decoration-color: var(--accent-decor);
+    text-decoration-thickness: 2px;
+  }
+</style>

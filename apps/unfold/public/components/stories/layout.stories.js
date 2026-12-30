@@ -1,9 +1,15 @@
-import { button, card, cluster, columns, figures, note, page, pageHeader, pageTabs, row, rows, section, sideNav, split, stack, withSideNav } from '../index.js';
+import { button, card, cluster, columns, figures, note, page, pageHeader, row, rows, section, split, stack, stateBadge } from '../index.js';
 import { meta, story, words } from './shared.js';
 
-export default meta('Layout', undefined, { page: true });
+export default meta('Page and sections', {
+  about: 'A screen is a title and a few sections. Distance shows what belongs together; a card is only for something that stands apart.',
+  uses: ['pageHeader', 'page', 'section', 'stack', 'cluster', 'columns', 'split', 'card'],
+  page: true,
+});
 
 const items = (count, selected) => Array.from({ length: count }, (_, index) => row({ title: index % 2 ? words.usual : words.short, href: '#work', text: words.sentence, selected: index === selected }));
+
+export const Heading = story(() => pageHeader({ title: words.usual, subtitle: words.repository, meta: stateBadge('awaiting_review'), actions: button({ label: 'Open pull request', external: true, href: 'https://example.org/pulls/42' }) }));
 
 export const Page = story(() => page([
   pageHeader({ title: 'Projects', subtitle: 'Everything your team works on.', actions: button({ label: 'New project', variant: 'primary' }) }),
@@ -38,16 +44,3 @@ export const Cluster = story(() => stack([
   cluster([button({ label: 'Merge', variant: 'primary' }), button({ label: 'Send back' })], { gap: 'sm' }),
   cluster([note({ text: 'Saved a minute ago' }), button({ label: 'Discard', variant: 'ghost' })], { align: 'between' }),
 ]));
-
-const settings = [
-  { label: 'You', pages: [{ href: '#settings/preferences', label: 'Preferences', current: true }, { href: '#settings/notifications', label: 'Notifications' }] },
-  { pages: [{ href: '#settings/connections', label: 'Connections' }] },
-  { label: 'Workbench', pages: [{ href: '#settings/environment', label: 'Environment' }, { href: '#settings/scim', label: 'SCIM provisioning' }] },
-];
-
-export const PagesBesideEachOther = story(() => withSideNav(sideNav({ id: 'story-nav', label: 'Settings', groups: settings }), stack([
-  pageHeader({ title: 'Preferences', subtitle: 'How Unfold looks and behaves in this browser.' }),
-  rows(items(2), { framed: true }),
-])));
-
-export const PagesOnOneLine = story(() => pageTabs({ label: 'Agents', pages: [{ href: '#agents', label: 'Agents', current: true }, { href: '#agents/team', label: 'Team' }, { href: '#agents/results', label: 'Results' }] }));

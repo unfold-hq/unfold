@@ -65,55 +65,6 @@
   min-width: 0;
 }
 
-.menu {
-  position: relative;
-}
-
-.menu > summary {
-  list-style: none;
-}
-
-.menu > summary::-webkit-details-marker {
-  display: none;
-}
-
-.menu > .menu-items {
-  position: absolute;
-  inset-block-start: calc(100% + var(--space-1));
-  z-index: var(--z-popover);
-  display: grid;
-  min-width: 12rem;
-  max-width: min(22rem, 80vw);
-  width: max-content;
-  padding: var(--space-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-overlay);
-  box-shadow: var(--shadow-md);
-}
-
-.menu[data-align="end"] > .menu-items {
-  inset-inline-end: 0;
-}
-
-.menu[data-align="start"] > .menu-items {
-  inset-inline-start: 0;
-}
-
-.menu-items > .button {
-  justify-content: flex-start;
-  width: 100%;
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-  text-align: start;
-  white-space: normal;
-}
-
-.menu-items > .button:hover:not(:disabled) {
-  background: var(--bg-hover);
-}
-
 .statusline {
   display: flex;
   flex-wrap: wrap;

@@ -1,0 +1,208 @@
+---
+import {
+  BY_RESULT,
+  BY_SUPPLIER,
+  SPENT_ON_NOTHING,
+  STATEMENT_TOTAL,
+  TASKS_MERGED,
+} from '../../data/statement-example.ts';
+import { LOCALE_TAGS, type Locale } from '../../i18n/config.ts';
+import { fill } from '../../i18n/fill.ts';
+import { dictionary } from '../../i18n/index.ts';
+import { euros } from '../../lib/euros.ts';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const { statement: t } = dictionary(locale).scenes;
+const { example } = dictionary(locale).merge;
+const amount = (cents: number) => euros(cents / 100, LOCALE_TAGS[locale], true);
+const startOf = (lines: readonly { cents: number }[], index: number) =>
+  lines.slice(0, index).reduce((total, { cents }) => total + cents, 0);
+const VIEWS = [
+  {
+    id: 'suppliers',
+    ...t.suppliers,
+    lines: BY_SUPPLIER.map(({ id, cents }, index) => ({
+      id,
+      name: t.suppliers.lines[id],
+      got: t.suppliers.got,
+      cents,
+      from: startOf(BY_SUPPLIER, index),
+    })),
+  },
+  {
+    id: 'results',
+    ...t.results,
+    lines: BY_RESULT.map(({ id, cents, tasks }, index) => ({
+      id,
+      name: t.results.lines[id],
+      got: fill(t.results.got[id], { tasks: String(tasks) }),
+      cents,
+      from: startOf(BY_RESULT, index),
+    })),
+  },
+];
+const sums = {
+  tasks: String(TASKS_MERGED),
+  nothing: amount(SPENT_ON_NOTHING),
+};
+const GAP = STATEMENT_TOTAL / 150;
+---
+
+<div>
+  <form class="statement" autocomplete="off">
+    <p class="heading">
+      <span class="type-heading">{t.title}</span>
+      <span class="type-heading">{amount(STATEMENT_TOTAL)}</span>
+    </p>
+    <div class="views" aria-live="polite">
+      {VIEWS.map(({ id, lines, verdict }) => <div class="view" data-view={id}>
+        <svg viewBox={`0 0 ${STATEMENT_TOTAL} 100`} preserveAspectRatio="none" aria-hidden="true">
+          {lines.map((line) => (
+            <rect data-line={line.id} x={line.from} width={line.cents - GAP} height="100" />
+          ))}
+        </svg>
+        <ul>
+          {lines.map((line) => <li data-line={line.id}>
+            <span class="name">{line.name}</span>
+            <span class="got">{line.got}</span>
+            <span class="cents">{amount(line.cents)}</span>
+          </li>)}
+        </ul>
+        <p class="verdict">{fill(verdict, sums)}</p>
+      </div>)}
+    </div>
+    <fieldset>
+      <legend>{t.question}</legend>
+      <div class="choices">
+        {VIEWS.map(({ id, choice }) => <label class="choice">
+          <input type="radio" name="view" value={id} checked={id === 'suppliers'} />
+          <span>{choice}</span>
+        </label>)}
+      </div>
+    </fieldset>
+  </form>
+  <p class="caption">{example}</p>
+</div>
+
+<style is:global>
+  .statement:has([value='suppliers']:checked) [data-view='suppliers'],
+  .statement:has([value='results']:checked) [data-view='results'] {
+    visibility: visible;
+    opacity: 1;
+  }
+</style>
+
+<style>
+  .statement {
+    padding: var(--inset);
+    border: var(--border-width) solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--bg-raised);
+  }
+
+  .heading {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--space-4);
+    max-width: none;
+    margin-bottom: var(--space-4);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .views {
+    display: grid;
+  }
+
+  .view {
+    grid-area: 1 / 1;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity var(--duration-base) var(--ease-out);
+  }
+
+  svg {
+    width: 100%;
+    height: 2.75rem;
+  }
+
+  rect {
+    fill: var(--border-control);
+  }
+
+  .view[data-view='results'] rect {
+    fill: var(--you);
+  }
+
+  .view[data-view='results'] rect[data-line='nothing'] {
+    fill: var(--border-control);
+  }
+
+  ul {
+    margin-top: var(--space-3);
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 var(--space-4);
+    max-width: none;
+    padding-block: 0.6rem;
+    border-bottom: 1px solid var(--border);
+    line-height: var(--leading-heading);
+  }
+
+  .name {
+    font-weight: var(--weight-semibold);
+  }
+
+  .got {
+    grid-area: 2 / 1;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+
+  .cents {
+    grid-area: 1 / 2 / span 2;
+    align-self: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .verdict {
+    margin-top: var(--space-4);
+    font-weight: var(--weight-semibold);
+  }
+
+  fieldset {
+    min-width: 0;
+    margin: var(--space-5) 0 0;
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  @media (max-width: 40rem) {
+    .choice > span {
+      padding-inline: 0.875rem;
+    }
+  }
+
+  @media (forced-colors: active) {
+    rect {
+      fill: CanvasText;
+    }
+  }
+</style>

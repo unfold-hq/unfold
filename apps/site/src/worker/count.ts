@@ -1,4 +1,4 @@
-import { COUNT_RETENTION_MONTHS, SOURCES, STEPS } from '../config/counts.ts';
+import { COUNT_RETENTION_MONTHS, SOURCES, STEPS, type Step } from '../config/counts.ts';
 import { ensureTable, monthsBefore, type D1Like } from './database.ts';
 import { readBodyWithin } from './signup.ts';
 
@@ -53,8 +53,20 @@ const asksToBeLeftAlone = ({ headers }: Request): boolean =>
 const answer = (status: number, headers: Record<string, string> = {}): Response =>
   new Response(null, { status, headers: { 'cache-control': 'no-store', ...headers } });
 
+type Counted = [kind: 'page' | 'from' | Step, name: string];
+
+/** A step is counted under the page it was taken on; any other message says that the page was opened. */
+function countedAs(fields: URLSearchParams, page: string): Counted[] {
+  if (fields.has('step')) {
+    const step = STEPS.find((name) => name === fields.get('step'));
+    return step ? [[step, page]] : [];
+  }
+  const from = SOURCES.find((name) => name === fields.get('from'));
+  return [['page', page], ...(from ? [['from', from] satisfies Counted] : [])];
+}
+
 /**
- * Handles POST /api/count: adds one to today's total of a page, of where an arrival came from, or of a step.
+ * Handles POST /api/count: adds one to today's total of a page, of where an arrival came from, or of a step on a page.
  * Only names from our own lists and addresses of our own pages are counted, so nothing a visitor sends is stored.
  */
 export async function handleCount(
@@ -69,15 +81,9 @@ export async function handleCount(
   if (body === undefined) return answer(413);
 
   const fields = new URLSearchParams(new TextDecoder().decode(body));
-  const step = STEPS.find((name) => name === fields.get('step'));
-  const from = SOURCES.find((name) => name === fields.get('from'));
   const page = fields.get('page') ?? '';
-  const counted: [kind: string, name: string][] = [];
-  if (step) counted.push(['step', step]);
-  if (await isPage(page, request, env)) {
-    counted.push(['page', page]);
-    if (from) counted.push(['from', from]);
-  }
+  if (!(await isPage(page, request, env))) return answer(204);
+  const counted = countedAs(fields, page);
   if (counted.length === 0) return answer(204);
 
   try {

@@ -1,3 +1,4 @@
+import { AUDIENCES } from '../data/audiences.ts';
 import { FEATURES } from '../data/features.ts';
 import type { Locale } from '../i18n/config.ts';
 import { ROUTES, type RouteKey } from '../i18n/routes.ts';
@@ -9,5 +10,5 @@ const UNLISTED: readonly RouteKey[] = ['thanks', 'signupProblem', 'notFound'];
 /** How many pages a visitor can find in one language. */
 export async function pageCount(locale: Locale): Promise<number> {
   const listed = Object.keys(ROUTES).length - UNLISTED.length;
-  return listed + FEATURES.length + (await articlesIn(locale)).length;
+  return listed + FEATURES.length + AUDIENCES.length + (await articlesIn(locale)).length;
 }

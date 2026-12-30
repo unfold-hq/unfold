@@ -1,6 +1,7 @@
 ---
 import { CONTROLLER } from '../config/site.ts';
 import type { Locale } from '../i18n/config.ts';
+import { fill } from '../i18n/fill.ts';
 import { dictionary } from '../i18n/index.ts';
 import { routePath } from '../i18n/routes.ts';
 import { HONEYPOT_FIELD } from '../worker/signup.ts';
@@ -13,11 +14,13 @@ interface Props {
   title?: string;
   lead?: string;
   submit?: string;
+  /** The page that says for whom it is, to go along with the address. */
+  from?: string | undefined;
 }
 
 const { locale } = Astro.props;
 const t = dictionary(locale).signup;
-const { title, lead = t.lead, submit = t.submit } = Astro.props;
+const { title, lead = t.lead, submit = t.submit, from } = Astro.props;
 const sentences = title ? [title] : t.title;
 const mail = `mailto:${CONTROLLER.email}`;
 ---
@@ -45,7 +48,7 @@ const mail = `mailto:${CONTROLLER.email}`;
         data-interest-thanks={t.interestSaved}
       >
         <input type="hidden" name="locale" value={locale} />
-        <input type="hidden" name="interest" value="" autocomplete="off" />
+        <input type="hidden" name="interest" value={from ?? ''} autocomplete="off" />
 
         <div class="field">
           <label for="signup-email">{t.email}</label>
@@ -80,7 +83,9 @@ const mail = `mailto:${CONTROLLER.email}`;
           />
         </div>
 
-        <p class="signup-picked" data-signup-picked data-lead={t.picked} hidden></p>
+        <p class="signup-picked" data-signup-picked data-lead={t.picked} hidden={!from}>
+          {from && fill(t.from, { page: from })}
+        </p>
         <p class="type-small">
           {t.consent} <a href={routePath('privacy', locale)}>{t.consentLink}</a>
         </p>
