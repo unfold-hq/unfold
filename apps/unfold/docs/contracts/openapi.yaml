@@ -4140,7 +4140,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [yes], properties: { yes: { type: boolean } } }
+            schema: { type: object, required: ['yes'], properties: { 'yes': { type: boolean } } }
       responses:
         '200':
           description: 'The conversation'
