@@ -122,6 +122,21 @@
         "client": false,
         "labs": false
       }
+    },
+    "projects.task-order": {
+      "state": "ENABLED",
+      "variants": { "on": true, "off": false },
+      "defaultVariant": "off",
+      "metadata": {
+        "kind": "release",
+        "owner": "Ryan Grippeling",
+        "created": "2026-12-30",
+        "expires": "2027-03-30",
+        "title": "Order of tasks in a project",
+        "description": "Lets a person have the open tasks of a project's List compared: which ones change the same part, which goes first, and which are better one task. One click puts the wait in the tracker, with that person's own account. It reads only when a person asks, with the model that Refine reads with, and shows nothing where none is configured. Evaluated per person: an administrator switches it on for everyone or for the people of a Team.",
+        "client": false,
+        "labs": false
+      }
     }
   }
 }

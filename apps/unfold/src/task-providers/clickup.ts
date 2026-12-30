@@ -150,6 +150,10 @@ export const clickupBoard: TaskBoard = {
     return clickupTaskId.test(id) ? { id, number: id, url: taskUrl(id) } : undefined;
   },
   async waitsOn(ticket, other, call) { await call('POST', `/task/${encodeURIComponent(ticket)}/dependency`, { depends_on: other }); },
+  async waits(ticket, request) {
+    const { dependencies } = record((await request(`/task/${encodeURIComponent(ticket)}`)).value);
+    return [...new Set(entries(dependencies).filter(entry => entry.task_id === ticket && typeof entry.depends_on === 'string' && clickupTaskId.test(entry.depends_on)).map(entry => String(entry.depends_on)))];
+  },
 };
 
 /**
