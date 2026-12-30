@@ -23,6 +23,9 @@ async function attached(t: { after: (fn: () => unknown) => void }) {
   return { server, address, open };
 }
 
+/** The host answers in order on one connection, so an answer means that all it sent before has arrived. */
+const everythingSentSoFar = (client: { rpc(method: string, params: Json): Promise<Json> }) => client.rpc('listSessions', { channel: 'ahp-root://' });
+
 async function runTurn(client: Awaited<ReturnType<Awaited<ReturnType<typeof attached>>['open']>>, extra: Json = {}) {
   const session = `ahp-session:/${randomUUID()}`;
   const chat = defaultChatOf(session);
@@ -31,6 +34,7 @@ async function runTurn(client: Awaited<ReturnType<Awaited<ReturnType<typeof atta
   const chatSnapshot = (await client.rpc('subscribe', { channel: chat })).snapshot;
   client.notify('dispatchAction', { channel: chat, clientSeq: 1, action: { type: 'chat/turnStarted', turnId: 'e2e-turn', startedAt: new Date().toISOString(), message: { text: objective, origin: { kind: 'user' } } } });
   await client.until(message => action(message, chat, 'chat/turnComplete') && message.params.action.turnId === 'e2e-turn');
+  await everythingSentSoFar(client);
   return { session, chat, sessionSnapshot, chatSnapshot };
 }
 
