@@ -3,6 +3,7 @@ import { plural } from './format.js';
 import { blockersOf } from './blockers.js';
 import { budgetWaitOf } from './budget-wait.js';
 import { waitsForForge } from './connection-words.js';
+import { waitsForOwnComputer } from './own-computer.js';
 import { takenOverBy } from './hand-over.js';
 import { readBeforeBuild, verdictOf } from './early-read.js';
 import { displayState, runFailure, outcomeOf, workItemState } from './states.js';
@@ -60,7 +61,7 @@ function agentStep(group, detail) {
   const base = { id: `run-${run.id}`, kind: 'agent', label: capital(run.role || 'agent'), runId: String(run.id), tries: group.length, startedAt: moment(group[0].startedAt) };
   if (run.state === 'finished' || run.state === 'stopped') return { ...base, ...ending(run, detail), endedAt: moment(run.finishedAt) };
   if (run.state === 'running') return { ...base, status: 'current', note: '', endedAt: null };
-  return { ...base, status: 'current', note: 'Waiting for a worker', endedAt: null };
+  return { ...base, status: 'current', note: waitsForOwnComputer(detail.item) ? 'Waits for its person' : 'Waiting for a worker', endedAt: null };
 }
 
 function withPauses(steps, longPause) {
