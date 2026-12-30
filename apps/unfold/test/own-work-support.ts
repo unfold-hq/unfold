@@ -52,6 +52,7 @@ export async function ploegWithOwnWork(t: TestContext, { older = false } = {}) {
   function start(by: string, body: Json) {
     const id = body.workItemId ?? nextId(), source = body.task ? { provider: 'vikunja', externalId: body.task.externalId } : {};
     if (!body.workItemId) details[id] = { ...structuredClone(details['108']), shifts: [], runs: [], checkpoints: [], events: [], item: { ...structuredClone(details['108'].item), ...source, latestShift: null, target, id, title: body.title ?? 'Round half up', team: body.team, state: 'needs_human' } };
+    details[id].item.state = 'needs_human';
     keep(id, by, { ...(body.branch ? { branch: body.branch } : {}), reviewWhenOpened: body.reviewWhenOpened === true });
     return answer(id, !body.workItemId);
   }
@@ -91,6 +92,12 @@ export async function ploegWithOwnWork(t: TestContext, { older = false } = {}) {
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       calls.push({ path, actor: String(req.headers['x-ploeg-actor']), confirmation: req.headers['x-ploeg-confirmation'], body });
       return send(200, { note: { id: '1', workItemId: noted, commandId: body.commandId, shiftId: null, replayed: false } });
+    }
+    const stopped = /^work-items\/(\d+)\/cancel$/.exec(path)?.[1];
+    if (stopped && details[stopped] && req.method === 'POST') {
+      calls.push({ path, actor: String(req.headers['x-ploeg-actor']), confirmation: req.headers['x-ploeg-confirmation'], body: {} });
+      details[stopped].item.state = 'withdrawn';
+      return send(200, { cancellation: { workItemId: stopped, state: 'withdrawn', withdrawn: true, shiftId: null, cancelledRuns: 0, stoppedRuns: 0, keysBlocked: true } });
     }
     const shown = /^work-items\/(\d+)$/.exec(path)?.[1];
     if (shown && details[shown]) return send(200, details[shown]);

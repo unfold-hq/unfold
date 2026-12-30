@@ -3,9 +3,9 @@ import { startRequestId } from '../shared/public/core/start-request.js';
 import { definitionOfReady } from '../shared/public/core/ticket-ready.js';
 import { confirmationFor, type Unfold } from '../shared/extensions/acp-agent/lib/unfold.mjs';
 import { startSpend, teamSpendCap } from '../shared/src/hand-off-spend.ts';
-import { notePlan, ownWorkPlan, ownWorkStartPlan, WorkRefused, type SendChange } from '../shared/src/work-plans.ts';
+import { notePlan, ownWorkPlan, ownWorkStartPlan, stopPlan, takeOverPlan, WorkRefused, type SendChange, type WorkPlan } from '../shared/src/work-plans.ts';
 import { holderOf, type Standing } from './holder.ts';
-import type { TicketList, TicketRef, TicketRow, TicketTeam, TicketTeams, TicketView } from './contract.ts';
+import type { TicketList, TicketRef, TicketRow, TicketTeam, TicketTeams, TicketView, WorkSoFar } from './contract.ts';
 
 type Json = Record<string, any>;
 
@@ -84,9 +84,9 @@ export async function readTicket(unfold: Unfold, ref: TicketRef, standing: Stand
   return { ...rowOf(task, standing), text: String(task.descriptionMarkdown ?? task.description ?? '').slice(0, taskShown), facts, conditions, revision: String(task.revision) };
 }
 
-/** The Teams that can take a ticket, and why there are none. The project's own Team comes first. */
+/** The Teams that can take a ticket, and why there are none. The project's own Team comes first. A ticket without an id is still to be made. */
 export async function readTeams(unfold: Unfold, ref: TicketRef, project: string): Promise<TicketTeams> {
-  const [status, options] = await Promise.all([unfold.get(`${taskPath(ref)}/ploeg`).catch(() => null), unfold.get('/api/ploeg/start-options')]) as [Json | null, Json];
+  const [status, options] = await Promise.all([ref.id ? unfold.get(`${taskPath(ref)}/ploeg`).catch(() => null) : null, unfold.get('/api/ploeg/start-options')]) as [Json | null, Json];
   const first = (options.projects as Json[]).find(({ id }) => id === project)?.team;
   const offered = (status?.handoff.allowed ? status.teams : options.teams) as Json[];
   const teams: TicketTeam[] = offered.map(({ id, spendCap }) => ({ id: String(id), spend: startSpend(String(id), teamSpendCap(spendCap), null, Boolean(options.demo)) }));
@@ -116,8 +116,8 @@ export async function takeTicket(unfold: Unfold, ref: TicketRef, project: string
 }
 
 type Given = { said: string; workItemId: string };
-/** A ticket somebody gives to agents: the project it is work of, the Team and the revision they read. `doneWhen` is what they added because the ticket does not say when it is done. */
-type Giving = { ref: TicketRef; project: string; team: string; revision: string; doneWhen: string };
+/** A ticket somebody gives to agents: the project it is work of, the Team and the revision they read. `doneWhen` is what they added because the ticket does not say when it is done, `note` is what else they tell the agents, and `work` is what they already did on it. */
+type Giving = { ref: TicketRef; project: string; team: string; revision: string; doneWhen: string; note?: string; work?: WorkSoFar };
 
 /** Gives a ticket to a Team by assigning it in the tracker, as a person would there. */
 async function assign(unfold: Unfold, { ref, project, team, revision }: Giving): Promise<Given> {
@@ -126,22 +126,33 @@ async function assign(unfold: Unfold, { ref, project, team, revision }: Giving):
 }
 
 /** Gives a ticket to a Team where nobody can be assigned in the tracker: Ploeg makes its Work Item and the agents start. */
-async function handOver(unfold: Unfold, { ref, project, team, doneWhen }: Giving): Promise<Given> {
+async function handOver(unfold: Unfold, { ref, project, team, doneWhen, note, work }: Giving): Promise<Given> {
   const task = await readTask(unfold, ref);
-  const start = ownWorkStartPlan({ named: named(task), body: { project, team, task: { source: ref.source, id: ref.id } } }, false);
+  const start = ownWorkStartPlan({ named: named(task), body: { project, team, task: { source: ref.source, id: ref.id }, ...(work ? { branch: work.branch } : {}) } }, false);
   const { result } = await start.perform(send(unfold), confirmationFor(start.message), startRequestId(String(task.title), randomUUID()));
   const workItemId = String(result.workItem.id), detail = () => unfold.get(`/api/ploeg/work-items/${workItemId}`) as Promise<Json>;
-  const over = ownWorkPlan(await detail(), 'hand_over', null, false);
+  const over = ownWorkPlan(await detail(), 'hand_over', work?.pullRequest || null, false);
   await over.perform(send(unfold), confirmationFor(over.message), randomUUID());
-  if (!doneWhen) return { said: `Team ${team} has it.`, workItemId };
-  const note = notePlan(await detail(), `Done when: ${doneWhen}`, false);
-  await note.perform(send(unfold), confirmationFor(note.message), randomUUID());
+  const words = [doneWhen && `Done when: ${doneWhen}`, note].filter(Boolean).join('\n\n');
+  if (!words) return { said: `Team ${team} has it.`, workItemId };
+  const told = notePlan(await detail(), words, false);
+  await told.perform(send(unfold), confirmationFor(told.message), randomUUID());
   return { said: `Team ${team} has it, with what you added.`, workItemId };
 }
 
-/** Gives a ticket to agents: assigned in the tracker where that starts them, or else as a Work Item they get at once. */
+/** Gives a ticket to agents: assigned in the tracker where that starts them, or else as a Work Item they get at once. An Assignment cannot name a branch, so work somebody already did always goes as a Work Item. */
 export async function giveTicket(unfold: Unfold, giving: Giving): Promise<Given> {
   const status = await unfold.get(`${taskPath(giving.ref)}/ploeg`) as Json;
   if (status.demo) throw new WorkRefused('ploeg_demo', 'This is the demo, so no agent starts.');
-  return status.handoff.allowed && !giving.doneWhen ? assign(unfold, giving) : handOver(unfold, giving);
+  return status.handoff.allowed && !giving.doneWhen && !giving.note && !giving.work ? assign(unfold, giving) : handOver(unfold, giving);
+}
+
+/** Takes work back from agents. A running agent stops at its next safe point, and then the work waits for the person. Work no agent is on yet is the person's own again at once, on the same branch. */
+export async function bringBack(unfold: Unfold, id: string): Promise<{ said: string }> {
+  const detail = await unfold.get(`/api/ploeg/work-items/${encodeURIComponent(id)}`) as Json, item = detail.item as Json;
+  const agree = ({ message, perform }: WorkPlan) => perform(send(unfold), confirmationFor(message), randomUUID());
+  if ((detail.runs ?? []).some((run: Json) => run.state === 'running')) return { said: (await agree(takeOverPlan(detail, false))).said };
+  await agree(stopPlan(detail, false));
+  await agree(ownWorkStartPlan({ named: named(item), body: { workItemId: id } }, false));
+  return { said: `Work Item ${id} is yours again, and no agent works on it.` };
 }
