@@ -117,7 +117,7 @@ mise exec -- corepack pnpm exec wrangler d1 execute unfold-site-signups --remote
 
 The number of arrivals on a day is the sum of its `from` rows. The totals hold no personal data, so they can be shared.
 
-Cloudflare can add its own analytics script to every page of a zone. The Content Security Policy blocks it, so on this site it measures nothing and leaves an error in the console of each visitor. Keep it switched off for the site's hostname under Analytics & Logs › Web Analytics.
+Cloudflare Web Analytics adds a script to every page of the zone. The Content Security Policy blocks it, so on this site it would measure nothing and leave an error in the visitor's console. One configuration rule in the zone (Rules › Configuration Rules, "Disable Real User Monitoring") keeps it off `unfoldhq.dev` and `staging.unfoldhq.dev`. The rules of Web Analytics itself have no effect on the free plan.
 
 ## Changing a domain
 
