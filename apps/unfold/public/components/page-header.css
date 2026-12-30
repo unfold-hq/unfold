@@ -24,7 +24,7 @@
   overflow-wrap: anywhere;
 }
 
-.page-header .page-title:focus:not(:focus-visible) {
+.page-header .page-title:focus {
   outline: none;
 }
 
