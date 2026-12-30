@@ -27,7 +27,7 @@ import { heldWorkMarkup } from '../../core/broken-connection.js';
 import { versionsMarkup } from '../../core/work-versions.js';
 import { stopped, latestShift, prLink, runAttempts, runResult, canStop, settledByItsTask, viewerOf } from './records.js';
 import { mergeStateView, proofPart, reviewPlan, canSendBack, sendBackButton, awaitsReviewer } from './review.js';
-import { toolbarMarkup, listMarkup, partialNotice, unavailableMarkup, listSkeleton } from './list.js';
+import { workList } from './list.js';
 import { needsYouBox, withoutPrimary, nextStep } from './decision.js';
 import { runBody } from './run.js';
 import { cancelResultMarkup, clearState } from './standing.js';
@@ -139,15 +139,9 @@ function detailError(model) {
   return `<div class="work-detail"><div class="card">${ui.emptyState({ icon: missing ? 'search' : 'x-circle', tone: missing ? 'neutral' : 'danger', title: missing ? 'This Work Item is not in your Teams' : 'Could not load this Work Item', body: `<p role="alert">${escape(missing ? `Ploeg has no Work Item ${model.detailId} in the Teams your account can read.` : model.detailError?.message || 'Ploeg did not answer.')}</p>`, actions: `${retry}${back}` })}</div></div>`;
 }
 
-function demoMarkup(model) {
-  const data = model.data;
-  if (!(data?.demo || model.detail?.demo || (!data && model.demoMode))) return '';
-  return ui.demoNote();
-}
-
 /**
- * The whole Work page body for `model`: the demo note, the toolbar (Team and lane), a partial-data notice,
- * the list, and the Work Item detail in place of it.
+ * The body of the Work page for `model`: the demo note, then the list, or the Work Item in place of it. The list stays
+ * in the page, hidden, so `j` and `k` go to the next Work Item.
  * `model` = { data, lane, lanePending (the lane waits for the open Work Item's state), team, teams, loading, refreshing,
  * loadingMore, detailId, detail, detailLoading, detailError, listHref, canCancel, agentsWindow, cancelBusy, cancelResult, briefOpen,
  * sessions, userId, trackerUrl, reviewFacts, demoMode, now, card, trace, traceBusy, traceResult }.
@@ -157,10 +151,7 @@ export function workMarkup(model) {
   const hasDetail = Boolean(model.detailId);
   const teams = model.teams || (data?.available ? (data.teams || []).map(team => team.id) : []);
   const current = { ...model, teams };
-  let list;
-  if (!data || (model.lanePending && data.available)) list = listSkeleton();
-  else if (!data.available) list = unavailableMarkup(current);
-  else list = `${partialNotice(data)}${listMarkup(current)}`;
   const detail = !hasDetail ? '' : model.detail ? detailMarkup(model.detail, current) : model.detailError ? detailError(current) : detailSkeleton();
-  return `<div class="work"${hasDetail ? ' data-detail' : ''}>${demoMarkup(current)}${toolbarMarkup(current)}<div class="work-layout"><div class="work-list-pane">${list}</div>${hasDetail ? `<div class="work-detail-pane">${detail}</div>` : ''}</div></div>`;
+  const list = `<div class="work-list-pane"${hasDetail ? ' hidden' : ''}>${workList(current)}</div>`;
+  return `${list}${detail}`;
 }

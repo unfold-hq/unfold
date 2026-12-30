@@ -1,19 +1,17 @@
 import { escape } from '../../core/dom.js';
-import { icon } from '../../core/icons.js';
-import { plural, dateTime } from '../../core/format.js';
-import * as ui from '../../core/ui.js';
-import { workItemState, verdict as verdictMeta, displayState } from '../../core/states.js';
+import { dateTime, plural } from '../../core/format.js';
+import { workItemState, displayState } from '../../core/states.js';
 import { listReason, routingWarning, needsYouBlocks, reasonGlyph } from '../../core/reasons.js';
-import { termTitle } from '../../core/terms.js';
-import { placeReason, placeWord } from '../../core/queue-line.js';
-import { blockedSentence, blockerNames } from '../../core/blockers.js';
+import { placeWord } from '../../core/queue-line.js';
+import { blockerNames } from '../../core/blockers.js';
 import { budgetSentence } from '../../core/budget-wait.js';
 import { urgentChip } from '../../core/urgency.js';
 import { administrator } from '../../core/administrators.js';
 import { changeRequest } from '../../core/change-request.js';
 import { retryTogetherButton } from '../../core/retry-together.js';
 import { agentName } from '../../core/agents.js';
-import { ploegLanes, newestFirstLane, spansStates } from './lanes.js';
+import { badge, button, callout, cluster, emptyState, field, iconButton, note, page, ploegUnconfigured, row, rows, section, segmented, skeleton, stack, timeAgo } from '../../components/index.js';
+import { ploegLanes, spansStates, newestFirstLane } from './lanes.js';
 import { amount, moneyText, repoName, workItemRef } from './records.js';
 import { mergeStateView } from './review.js';
 
@@ -27,71 +25,43 @@ const laneEmpty = {
   closed: ['check-circle', 'Nothing closed yet', 'Work Items that are done or withdrawn show up here, newest first.', 'neutral'],
 };
 
-function stateGlyph(meta) {
-  return meta.live ? '<span class="live-dot" aria-hidden="true"></span>' : icon(meta.glyph);
+const joined = words => words.filter(Boolean).join(' · ');
+
+function verdictWords(fact, item) {
+  const code = item.latestShift?.closeReason || item.closeReason || '';
+  if (code === 'review_failed') return 'no agent could review it';
+  if (fact) return { approve: 'an agent approved it', request_changes: 'an agent asked for changes', '': 'no agent verdict' }[fact.verdict] ?? 'no agent review';
+  return { review_approved: 'an agent approved it', plan_exhausted: 'no changes asked for' }[code] ?? '';
 }
 
-function spendMini(item, context) {
-  const shift = item.latestShift;
-  if (context.demo || !shift || !amount(shift.budgetUsd) || shift.budgetUsd <= 0) return '';
-  const running = item.state === 'leased';
-  if (!running && !(amount(shift.spentUsd) && shift.spentUsd > 0)) return '';
-  const text = amount(shift.spentUsd) ? `<span class="num">${moneyText(shift.spentUsd)}</span> of <span class="num">${moneyText(shift.budgetUsd)}</span>` : `Not reported of <span class="num">${moneyText(shift.budgetUsd)}</span>`;
-  return `<span class="work-row-spend"><span class="work-row-spend-text">${text}</span>${ui.meter({ settled: shift.spentUsd, reserved: shift.reservedUsd, authorized: shift.budgetUsd, size: 'sm', label: '' })}</span>`;
-}
-
-function reviewChip(item, facts) {
+function reviewWords(item, facts) {
   const fact = facts?.[item.id]?.updatedAt === item.updatedAt ? facts[item.id] : null;
   const merge = mergeStateView(item);
   const number = merge.number ?? fact?.pullRequestNumber ?? null;
-  const blocked = { conflicted: 'Conflicts', draft: 'Draft' }[merge.key];
-  const chip = blocked ? ui.chip({ label: `${changeRequest(item.pullRequest?.url, number).short} · ${blocked}`, tone: 'attention', icon: merge.glyph, title: `${merge.title}. ${merge.detail}` }) : '';
-  return chip + verdictChip(fact, item, chip ? '' : fact?.pullRequestNumber);
+  const pull = number === null ? '' : changeRequest(item.pullRequest?.url, number).short;
+  return joined([pull, { conflicted: 'conflicts with its base branch', draft: 'still a draft' }[merge.key], verdictWords(fact, item)]);
 }
 
-function verdictChip(fact, item, pullRequestNumber) {
-  const code = item.latestShift?.closeReason || item.closeReason || '';
-  if (code === 'review_failed') {
-    const pr = fact?.pullRequestNumber ? `${changeRequest(item.pullRequest?.url, fact.pullRequestNumber).short} · ` : '';
-    return ui.chip({ label: `${pr}Agent review unavailable`, tone: 'attention', icon: 'pull-request', title: 'The reviewer Run kept failing, so no agent reviewed this pull request. Review it yourself.' });
-  }
-  const verdict = fact ? fact.verdict : code === 'review_approved' ? 'approve' : undefined;
-  const verdictText = verdict === 'approve' ? 'Agent approved' : verdict === 'request_changes' ? 'Agent asked for changes' : verdict === '' ? 'No agent verdict' : verdict === null ? 'No agent review' : code === 'plan_exhausted' ? 'No changes requested' : '';
-  const pr = pullRequestNumber ? changeRequest(item.pullRequest?.url, pullRequestNumber).short : '';
-  const label = [pr, verdictText].filter(Boolean).join(' · ');
-  if (!label) return '';
-  const tone = verdict === 'approve' ? 'success' : verdict === 'request_changes' ? 'attention' : undefined;
-  const title = verdict === undefined || verdict === null ? (verdictText === 'No changes requested' ? 'Every planned Round ran and no reviewer asked for more changes.' : undefined) : `${verdictMeta(verdict).label}. Agent review is evidence, not a human review.`;
-  return ui.chip({ label, tone, icon: 'pull-request', title });
+function waitWords(item) {
+  if (item.state === 'queued' && item.nextEligibleAt && Date.parse(item.nextEligibleAt) > Date.now()) return `Tries again after ${dateTime(item.nextEligibleAt)}`;
+  if (blockerNames(item)) return `Waits for ${blockerNames(item)}`;
+  if (budgetSentence(item)) return 'Waiting for budget';
+  return placeWord(item);
 }
 
-function laneHint(item, context) {
-  if (item.state === 'awaiting_review' && context.lane === 'awaiting_review') return reviewChip(item, context.reviewFacts);
-  if (item.state === 'queued' && item.nextEligibleAt && Date.parse(item.nextEligibleAt) > Date.now()) return ui.chip({ label: 'Retrying later', icon: 'clock', title: `Retrying after ${dateTime(item.nextEligibleAt)}` });
-  if (blockerNames(item)) return ui.chip({ label: `Waits for ${blockerNames(item)}`, icon: 'clock', title: blockedSentence(item) });
-  if (budgetSentence(item)) return ui.chip({ label: 'Waiting for budget', tone: 'attention', icon: 'clock', title: budgetSentence(item) });
-  if (placeWord(item)) return ui.chip({ label: placeWord(item), title: placeReason(item) });
-  return '';
+function rowWords(item, reason, { lane, grouped, reviewFacts }) {
+  const state = spansStates(lane) ? workItemState(displayState(item)).label : '';
+  return joined([
+    state, grouped ? '' : reason?.chip, item.state === 'awaiting_review' && lane === 'awaiting_review' ? reviewWords(item, reviewFacts) : waitWords(item), routingWarning(item)?.chip,
+    amount(item.infraFailures) && item.infraFailures > 0 && item.state !== 'needs_human' ? plural(item.infraFailures, 'infrastructure failure') : '',
+  ]);
 }
 
-function rowMeta(item, context) {
-  const { allTeams, lane, grouped, demo } = context;
-  const reason = listReason(item, { demo });
-  const warning = routingWarning(item);
-  const chips = [];
-  const urgent = lane === 'closed' ? null : urgentChip(item);
-  if (urgent) chips.push(ui.chip(urgent));
-  if (spansStates(lane)) chips.push(`<span class="work-row-state"${reason ? ` title="${escape(`${reason.chip}: ${reason.sentence}`)}"` : ''}>${ui.stateBadge(workItemState(displayState(item)), reason ? { reason: reason.chip, reasonTone: reason.tone } : {})}</span>`);
-  else if (reason && !grouped) chips.push(ui.chip({ label: reason.chip, tone: reason.tone, title: `${reason.sentence} ${reason.fix}` }));
-  const hint = laneHint(item, context);
-  if (hint) chips.push(hint);
-  if (warning) chips.push(ui.chip({ label: warning.chip, tone: warning.tone, icon: warning.glyph, title: warning.sentence }));
-  if (amount(item.infraFailures) && item.infraFailures > 0 && item.state !== 'needs_human') chips.push(ui.chip({ label: plural(item.infraFailures, 'infrastructure failure'), tone: 'severe', icon: 'zap' }));
-  const facts = [`<span class="work-row-ref">${allTeams ? `${escape(item.team)} · ` : ''}${escape(workItemRef(item))}</span>`];
-  if (item.harness) facts.push(`<span>${escape(agentName(item.harness))}</span>`);
-  if (item.target) facts.push(`<span class="work-row-repo">${icon('branch')}${escape(repoName(item.target))}</span>`);
-  if (item.latestShift) facts.push(`<span title="${escape(termTitle('round'))}">Round ${escape(item.latestShift.round)}</span>`);
-  return `${chips.length ? `<span class="work-row-chips">${chips.join('')}</span>` : ''}<span class="work-row-facts dots">${facts.join('')}</span>`;
+function spendWords(item, demo) {
+  const shift = item.latestShift;
+  if (demo || !shift || !amount(shift.budgetUsd) || shift.budgetUsd <= 0) return '';
+  if (amount(shift.spentUsd) && shift.spentUsd > 0) return `${moneyText(shift.spentUsd)} of ${moneyText(shift.budgetUsd)}`;
+  return item.state === 'leased' ? `spend not reported, of ${moneyText(shift.budgetUsd)}` : '';
 }
 
 function rowHref(item, { lane, team }) {
@@ -99,125 +69,101 @@ function rowHref(item, { lane, team }) {
   return `#work/${encodeURIComponent(item.id)}${query.toString() ? `?${query}` : ''}`;
 }
 
-/** One Work Item row of the list: a glyph for its reason (or state), title, reason and warning chips (unless its group names the reason), reference, repository, counters, spend of budget when there is any, and age. */
+/**
+ * One Work Item of the list: what it is, why it is in this lane and what it belongs to. The mark in front has the
+ * colour of its reason, or of its state.
+ * @param {object} item
+ * @param {{ lane: string, team?: string, allTeams?: boolean, selectedId?: string, demo?: boolean, reviewFacts?: object, grouped?: boolean }} context `grouped`: the group around it says the reason.
+ * @returns {string}
+ */
 export function workRow(item, context) {
-  const meta = workItemState(displayState(item));
+  const state = workItemState(displayState(item));
   const reason = listReason(item, { demo: context.demo });
-  return `<li>${ui.listRow({
-    href: rowHref(item, context),
-    data: { workRow: true, id: item.id },
-    selected: context.selectedId === item.id,
-    tone: reason?.tone || meta.tone,
-    lead: `<span title="${escape(reason ? reason.chip : meta.label)}">${reason ? icon(reasonGlyph(reason)) : stateGlyph(meta)}</span>`,
-    title: item.title || `Work Item ${item.id}`,
-    meta: rowMeta(item, context),
-    trail: newestFirstLane(context.lane) ? `${spendMini(item, context)}<span class="work-row-age"><span class="sr-only">Created </span>${ui.timeAgo(item.createdAt)}</span>` : `${spendMini(item, context)}<span class="work-row-age"><span class="sr-only">Updated </span>${ui.timeAgo(item.updatedAt)}</span>`,
-  })}</li>`;
+  const urgent = context.lane === 'closed' ? null : urgentChip(item);
+  return row({
+    title: item.title || `Work Item ${item.id}`, href: rowHref(item, context), titleData: { workRow: true, id: item.id }, selected: context.selectedId === item.id,
+    tone: reason?.tone || state.tone, live: !reason && state.live, icon: reason ? reasonGlyph(reason) : state.glyph,
+    badge: urgent ? badge({ ...urgent, size: 'sm' }) : '', text: rowWords(item, reason, context),
+    meta: [
+      escape(workItemRef(item)), context.allTeams ? escape(item.team) : '', item.target ? escape(repoName(item.target)) : '', item.harness ? escape(agentName(item.harness)) : '',
+      item.latestShift ? `Round ${escape(item.latestShift.round)}` : '', spendWords(item, context.demo),
+    ],
+    time: timeAgo(newestFirstLane(context.lane) ? item.createdAt : item.updatedAt),
+  });
 }
 
-/**
- * The Needs-you list in blocks, by the one rule Now uses too (`needsYouBlocks`): flat rows with their own reason
- * chip, then one group per reason that two or more Work Items share, the largest first.
- * @returns {{ key: string, reason: object, grouped: boolean, items: object[] }[]}
- */
-export function reasonGroups(items, { demo = false } = {}) {
-  return needsYouBlocks(items, { demo });
+/** The Work Items that need a person: first each with a reason of its own, then one group per reason that several share, with the one fix for all of them. */
+function byReason(items, context) {
+  const blocks = needsYouBlocks(items, { demo: context.demo });
+  const alone = blocks.filter(block => !block.grouped).flatMap(block => block.items);
+  const shared = blocks.filter(block => block.grouped).map(({ reason, items: same }, index) => {
+    const id = `work-group-${index + 1}`;
+    return section({
+      id, level: 3, title: reason.chip, count: same.length, description: reason.fix, actions: context.canRetry ? retryTogetherButton(reason, same, { id: `${id}-again`, demo: context.demo }) : '',
+      body: rows(same.map(item => workRow(item, { ...context, grouped: true })), { framed: true }),
+    });
+  });
+  return stack([alone.length ? rows(alone.map(item => workRow(item, context)), { framed: true }) : '', ...shared], { gap: 'xl' });
 }
 
-/**
- * The band that heads a group of Work Items sharing one reason, on Now and Work: a sunken strip with the reason as an
- * overline, a small count, the one fix that clears the group and, as `action`, the markup of a button for all of them.
- * `id` labels the group.
- */
-function reasonBand(reason, total, id, { fix = true, action = '' } = {}) {
-  return `<div class="reason-band" data-tone="${reason.tone}" title="${escape(reason.fix)}"><span class="reason-band-icon" aria-hidden="true">${icon(reasonGlyph(reason))}</span><h3 class="reason-band-title" id="${escape(id)}">${escape(reason.chip)}<span class="reason-band-count num"><span class="sr-only">, </span>${escape(total)}<span class="sr-only"> ${total === 1 ? 'Work Item' : 'Work Items'}</span></span></h3>${fix ? `<p class="reason-band-fix" title="${escape(reason.fix)}">${escape(reason.fix)}</p>` : ''}${action}</div>`;
+function teamControl({ teams = [], team, data }) {
+  if (data && teams.length < 2) return '';
+  return field({ id: 'ploeg-team', label: 'Team', inline: true, type: 'select', value: team, disabled: !data, options: [{ value: '', label: 'All teams' }, ...(teams.length ? teams : [team].filter(Boolean)).map(name => ({ value: name, label: name }))] });
 }
 
-function needsMarkup(items, context) {
-  const blocks = reasonGroups(items, { demo: context.demo });
-  const flat = blocks.filter(block => !block.grouped).flatMap(block => block.items);
-  const groups = blocks.filter(block => block.grouped);
-  const rows = flat.length ? `<li class="work-flat"><ul class="list work-list-rows">${flat.map(item => workRow(item, context)).join('')}</ul></li>` : '';
-  const banded = groups.map((group, index) => { const id = `work-group-${index + 1}`; return `<li class="work-group" role="group" aria-labelledby="${id}">${reasonBand(group.reason, group.items.length, id, { action: context.canRetry ? retryTogetherButton(group.reason, group.items, { id: `${id}-again`, demo: context.demo }) : '' })}<ul class="list work-list-rows">${group.items.map(item => workRow(item, { ...context, grouped: true })).join('')}</ul></li>`; }).join('');
-  return `<ul class="work-groups">${rows}${banded}</ul>`;
-}
-
-function laneCount(page, errors) {
-  if (!page) return null;
-  return page.partial || errors ? `${page.items.length}+` : page.items.length;
-}
-
-function teamControl(model) {
-  const teams = model.teams || [];
-  if (teams.length >= 2) {
-    const options = [`<option value=""${model.team ? '' : ' selected'}>All teams</option>`, ...teams.map(team => `<option value="${escape(team)}"${team === model.team ? ' selected' : ''}>${escape(team)}</option>`)].join('');
-    return `<label class="field inline work-team"><span class="field-label">Team</span><select id="ploeg-team">${options}</select></label>`;
-  }
-  if (teams.length === 1) return `<span class="work-team-single"><span class="field-label">Team</span><span class="chip">${escape(teams[0])}</span></span>`;
-  if (!model.data) return `<label class="field inline work-team"><span class="field-label">Team</span><select id="ploeg-team-loading" disabled><option>${escape(model.team || 'All teams')}</option></select></label>`;
-  return '';
-}
-
-function laneControl(model) {
-  const lanes = model.data?.available ? model.data.lanes : null;
-  const errors = Boolean(model.data?.errors?.length);
-  const segments = ploegLanes.map(lane => {
-    const total = laneCount(lanes?.[lane.id], errors);
-    return `<button type="button" class="segment" data-action="ploeg-lane" data-id="${lane.id}" aria-pressed="${!model.lanePending && model.lane === lane.id}">${escape(lane.label)}${total === null ? '' : `<span class="count">${escape(total)}</span>`}</button>`;
-  }).join('');
-  return `<div class="segmented work-lanes" role="group" aria-label="Lane">${segments}</div>`;
+function laneControl({ data, lane, lanePending }) {
+  const failed = Boolean(data?.errors?.length);
+  const total = page => !page ? null : page.partial || failed ? `${page.items.length}+` : page.items.length;
+  return segmented({ label: 'Lane', action: 'ploeg-lane', items: ploegLanes.map(({ id, label }) => ({ id, label, count: total(data?.available ? data.lanes?.[id] : null), selected: !lanePending && lane === id })) });
 }
 
 /** The page-header Refresh button of Work, left out while Ploeg is unavailable (the page shows its own Try again). */
-export function workRefreshButton(model) {
-  if (model.data && !model.data.available) return '';
-  const busy = model.loading || model.refreshing;
-  return `<button type="button" class="button secondary icon-only work-refresh" data-action="ploeg-refresh" data-id="toolbar" aria-label="Refresh" title="Refresh"${busy ? ' aria-disabled="true" aria-busy="true"' : ''}>${busy ? '<span class="spinner" aria-hidden="true"></span>' : icon('refresh')}</button>`;
-}
-
-export function toolbarMarkup(model) {
-  if (model.data && !model.data.available) return '';
-  return `<div class="toolbar work-toolbar">${teamControl(model)}${laneControl(model)}</div>`;
-}
-
-export function listMarkup(model) {
-  const data = model.data;
-  const lane = model.lane;
-  const page = data.lanes?.[lane] || { items: [], partial: false };
-  const context = { lane, team: model.team, allTeams: data.allTeams, selectedId: model.detailId, demo: data.demo, reviewFacts: model.reviewFacts, canRetry: Boolean(model.canWrite) };
-  const label = ploegLanes.find(entry => entry.id === lane)?.label || 'Work';
-  const heading = `<h2 class="sr-only" id="work-list-title">${escape(label)}${data.allTeams ? ', all teams' : data.selectedTeam ? `, team ${escape(data.selectedTeam)}` : ''}</h2>`;
-  const note = refusedNote(lane, model.refused);
-  if (!page.items.length) {
-    const [glyph, title, body, tone] = data.teams.length ? laneEmpty[lane] || laneEmpty.all : ['lock', 'No Teams for your account', `Ask ${administrator()} to give your account access to a Ploeg Team.`, 'neutral'];
-    return `<section class="card work-list" aria-labelledby="work-list-title">${heading}${note}${ui.emptyState({ icon: glyph, title, body: `<p>${escape(body)}</p>`, tone })}</section>`;
-  }
-  const more = page.partial ? `<footer class="work-list-footer"><p class="meta">${data.allTeams ? 'Showing the loaded pages of each Team.' : 'Showing the loaded pages.'} Counts cover the loaded Work Items.</p><button type="button" class="button secondary sm" data-action="ploeg-more"${model.loadingMore ? ' aria-disabled="true" aria-busy="true"' : ''}>${model.loadingMore ? '<span class="spinner" aria-hidden="true"></span>' : icon('chevron-down')}<span class="button-label">Load more</span></button></footer>` : '';
-  const rows = ['needs_human', 'stale'].includes(lane)
-    ? needsMarkup(page.items, context)
-    : `<ul class="list work-list-rows">${page.items.map(item => workRow(item, context)).join('')}</ul>`;
-  return `<section class="card flush work-list" aria-labelledby="work-list-title" aria-busy="${model.loading ? 'true' : 'false'}">${heading}${note}${rows}${more}</section>`;
+export function workRefreshButton({ data }) {
+  return data && !data.available ? '' : iconButton({ icon: 'refresh', label: 'Refresh', action: 'ploeg-refresh', data: { id: 'toolbar' } });
 }
 
 function refusedNote(lane, refused) {
   if (lane !== 'needs_human' || !amount(refused) || refused < 1) return '';
   const one = refused === 1;
-  return `<p class="work-list-note">${icon('info')}<span>Now also counts ${escape(plural(refused, 'tracker task'))} Ploeg could not start. ${one ? 'It is' : 'They are'} not a Work Item yet, so ${one ? 'it shows' : 'they show'} on <a href="#now">Now</a> only.</span></p>`;
+  return note({ html: `Now also counts ${escape(plural(refused, 'tracker task'))} Ploeg could not start. ${one ? 'It is' : 'They are'} not a Work Item yet, so ${one ? 'it shows' : 'they show'} on <a href="#now">Now</a> only.`, icon: 'info' });
 }
 
-export function partialNotice(data) {
-  if (!data.errors?.length) return '';
-  const names = data.errors.map(error => error.team).join(', ');
-  const subject = data.errors.length === 1 ? `Team ${names}` : `Teams ${names}`;
-  return ui.callout({ tone: 'attention', title: `Could not read ${subject}`, body: `<p>${escape(`${data.errors[0].message} The list and its counts leave out ${subject}.`)}</p>`, actions: '<button type="button" class="button secondary sm" data-action="ploeg-refresh" data-id="partial">Try again</button>' });
+function laneList(model) {
+  const { data, lane } = model;
+  const loaded = data.lanes?.[lane] || { items: [], partial: false };
+  const context = { lane, team: model.team, allTeams: data.allTeams, selectedId: model.detailId, demo: data.demo, reviewFacts: model.reviewFacts, canRetry: Boolean(model.canWrite) };
+  if (!loaded.items.length) {
+    const [glyph, title, words, tone] = data.teams.length ? laneEmpty[lane] || laneEmpty.open : ['lock', 'No Teams for your account', `Ask ${administrator()} to give your account access to a Ploeg Team.`, 'neutral'];
+    return emptyState({ icon: glyph, title, body: `<p>${escape(words)}</p>`, tone });
+  }
+  return stack([
+    ['needs_human', 'stale'].includes(lane) ? byReason(loaded.items, context) : rows(loaded.items.map(item => workRow(item, context)), { framed: true }),
+    loaded.partial ? cluster([button({ label: model.loadingMore ? 'Loading…' : 'Load more', size: 'sm', action: 'ploeg-more', busy: model.loadingMore }), `<span class="meta">The counts cover the Work Items loaded so far.</span>`]) : '',
+  ], { gap: 'md' });
 }
 
-export function unavailableMarkup(model) {
-  const data = model.data;
-  if (!data.configured) return ui.ploegUnconfigured();
-  return `<div class="card">${ui.emptyState({ icon: 'x-circle', tone: 'danger', title: 'Could not load Work', body: `<p>${escape(data.message || 'Ploeg did not answer.')}</p>`, actions: '<button type="button" class="button secondary" data-action="ploeg-refresh" data-id="unavailable">Try again</button>' })}</div>`;
+function partialNotice({ errors = [] }) {
+  if (!errors.length) return '';
+  const names = errors.map(error => error.team).join(', ');
+  const subject = errors.length === 1 ? `Team ${names}` : `Teams ${names}`;
+  return callout({ tone: 'attention', title: `Could not read ${subject}`, body: `<p>${escape(`${errors[0].message} The list and its counts leave out ${subject}.`)}</p>`, actions: button({ label: 'Try again', size: 'sm', action: 'ploeg-refresh', data: { id: 'partial' } }) });
 }
 
-export function listSkeleton() {
-  return `<section class="card flush work-list work-list-loading" aria-busy="true" aria-label="Loading Work Items">${ui.skeleton({ rows: 6, variant: 'list' })}</section>`;
+/**
+ * The Work list: which Team, which lane and the Work Items in it.
+ * @param {object} model What `workMarkup` takes.
+ * @returns {string}
+ */
+export function workList(model) {
+  const { data, lane } = model;
+  if (data && !data.available) return data.configured
+    ? emptyState({ icon: 'x-circle', tone: 'danger', title: 'Could not load Work', body: `<p>${escape(data.message || 'Ploeg did not answer.')}</p>`, actions: button({ label: 'Try again', action: 'ploeg-refresh', data: { id: 'unavailable' } }) })
+    : ploegUnconfigured();
+  const loading = !data || model.lanePending;
+  const name = ploegLanes.find(({ id }) => id === lane)?.label || 'Work';
+  const scope = data?.allTeams ? ', all teams' : data?.selectedTeam ? `, team ${data.selectedTeam}` : '';
+  return page([
+    stack([cluster([teamControl(model), laneControl(model)]), ...(loading ? [] : [partialNotice(data), refusedNote(lane, model.refused)])], { gap: 'md' }),
+    `<section id="work-list" aria-label="${escape(`${name}${scope}`)}" aria-busy="${loading || model.loading ? 'true' : 'false'}">${loading ? skeleton({ rows: 6, variant: 'list' }) : laneList(model)}</section>`,
+  ]);
 }

@@ -1,7 +1,7 @@
 import { escape } from '../../core/dom.js';
 import { passesFilter, standingWords, taskFilters } from '../../core/handoff.js';
 import { providerLabels, repoName } from '../../core/lookup.js';
-import { button, callout, cluster, demoNote, demoSessionsText, emptyState, field, iconButton, row, rows, segmented, skeleton, stack, timeAgo } from '../../components/index.js';
+import { button, callout, cluster, emptyState, field, iconButton, row, rows, segmented, skeleton, stack, timeAgo } from '../../components/index.js';
 
 const closedWords = { closed: 'Closed in the tracker', unknown: 'Status not known' };
 
@@ -92,13 +92,10 @@ export function listSubtitle(source, { tasks, nextPage, page, loading, error }) 
 /** The buttons in the header of the page. */
 export const pageActions = ({ loading }) => `${iconButton({ icon: 'refresh', label: 'Refresh tasks', action: 'task-refresh', disabled: loading })}${button({ label: 'Connections', href: '#settings/connections' })}`;
 
-/** What stands above the list: that the person's own account is not linked, and that this is the demo. */
-export function listNotices({ source, links, errorCode, demo }) {
+/** What stands above the list: that the person's own account is not linked. */
+export function unlinkedNotice({ source, links, errorCode }) {
   const label = providerLabels[source?.needsLink] || source?.needsLink;
   const linked = (links || []).some(link => link.provider === source?.needsLink && link.linked);
-  const unlinked = source?.needsLink && errorCode !== 'source_unlinked' && !linked;
-  return [
-    unlinked ? callout({ tone: 'attention', icon: 'link', title: `${label} is not linked`, body: `<p>${escape(source.name)} reads tasks with your own ${escape(label)} account.</p>`, actions: linkAccount(source.needsLink) }) : '',
-    demo ? demoNote(demoSessionsText) : '',
-  ];
+  if (!source?.needsLink || errorCode === 'source_unlinked' || linked) return '';
+  return callout({ tone: 'attention', icon: 'link', title: `${label} is not linked`, body: `<p>${escape(source.name)} reads tasks with your own ${escape(label)} account.</p>`, actions: linkAccount(source.needsLink) });
 }

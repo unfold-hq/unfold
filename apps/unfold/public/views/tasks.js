@@ -15,7 +15,7 @@ import { canHandOff, followDelay, handoffTrack, offersNotify, standingFromStatus
 import { page, split } from '../components/index.js';
 import { taskDetail } from '../screens/tasks/detail.js';
 import { tasksFirstRun } from '../screens/tasks/first-run.js';
-import { listNotices, listSubtitle, pageActions, shownTasks, taskList } from '../screens/tasks/list.js';
+import { listSubtitle, pageActions, shownTasks, taskList, unlinkedNotice } from '../screens/tasks/list.js';
 import { shell } from '../shell.js';
 
 let requestedId = '';
@@ -114,8 +114,7 @@ function renderTasks() {
   const open = detailOpen();
   const alone = !open && !list.loading && (Boolean(list.error) || !shownTasks({ ...list, filter: list.owned ? list.filter : 'all' }).length);
   const body = alone ? taskList(list) : split({ id: 'tasks', open, list: taskList(list), detail: taskDetail(detailView(source)) });
-  const notices = listNotices({ source, links: state.links, errorCode: listErrorCode, demo: state.bootstrap.mode === 'demo' });
-  renderHtml(shell(page([...notices, body]), {
+  renderHtml(shell(page([unlinkedNotice({ source, links: state.links, errorCode: listErrorCode }), body]), {
     title: 'Tasks', subtitle: source ? listSubtitle(source, list) : '', actions: pageActions(list), ...(open ? { back: { label: 'All tasks', action: 'task-close', id: 'task-back' } } : {}),
   }));
 }

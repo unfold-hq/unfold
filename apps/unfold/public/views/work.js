@@ -187,8 +187,6 @@ function renderWork() {
   if (!visible() || filmFillsScreen()) return;
   const showFilmAgain = holdFilm();
   const open = new Map([...document.querySelectorAll('#app details[id]')].map(element => [element.id, element.open]));
-  const scroller = $('.work-list-pane .work-list');
-  const listTop = scroller ? scroller.scrollTop : 0;
   const target = focusTarget();
   const current = model();
   const logScroll = new Map([...document.querySelectorAll('#app [data-run-log]')].map(element => [element.dataset.runLog, { top: element.scrollTop, pinned: element.scrollHeight - element.scrollTop - element.clientHeight < 24 }]));
@@ -206,10 +204,7 @@ function renderWork() {
   loadUnreadChangeProof();
   loadUnreadTripwire();
   loadUnreadRoles();
-  const list = $('.work-list-pane .work-list');
-  if (list && listTop) list.scrollTop = listTop;
   if (target && (!document.activeElement || document.activeElement === document.body)) (document.querySelector(target) || (target.includes('ploeg-refresh') ? $('[data-action="ploeg-refresh"][data-id="toolbar"]') : null))?.focus({ preventScroll: true });
-  revealLane();
   observeActions();
   followSession();
 }
@@ -283,14 +278,6 @@ function revealPendingRun() {
   openRun(run);
   run.scrollIntoView({ block: 'start', behavior: motion() });
   run.querySelector('summary')?.focus({ preventScroll: true });
-}
-
-function revealLane() {
-  const lanes = $('.work-lanes');
-  const pressed = lanes?.querySelector('[aria-pressed="true"]');
-  if (!pressed || lanes.scrollWidth <= lanes.clientWidth) return;
-  const start = pressed.offsetLeft - lanes.offsetLeft;
-  if (start < lanes.scrollLeft || start + pressed.offsetWidth > lanes.scrollLeft + lanes.clientWidth) lanes.scrollLeft = Math.max(0, start - (lanes.clientWidth - pressed.offsetWidth) / 2);
 }
 
 function observeActions() {
@@ -1970,7 +1957,7 @@ function moveRow(step) {
   if (!rows.length) return false;
   if (work.detailId) return openSibling(rows, step);
   const current = rows.indexOf(document.activeElement);
-  const selected = rows.findIndex(row => row.getAttribute('aria-current') === 'true');
+  const selected = rows.findIndex(row => row.closest('[aria-current="true"]'));
   const from = current !== -1 ? current : selected;
   const next = from === -1 ? 0 : Math.min(rows.length - 1, Math.max(0, from + step));
   rows[next].focus();
