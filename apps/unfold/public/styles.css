@@ -33,8 +33,10 @@
 @import url('components/list.css') layer(components);
 @import url('components/pictures.css') layer(components);
 @import url('components/rows.css') layer(components);
+@import url('components/menu.css') layer(components);
 @import url('components/standing.css') layer(components);
 @import url('components/figures.css') layer(components);
+@import url('components/file-text.css') layer(components);
 @import url('components/chart.css') layer(components);
 @import url('components/guided-steps.css') layer(components);
 @import url('components/copy-line.css') layer(components);
@@ -66,6 +68,13 @@
 @import url('components/progress-steps.css') layer(components);
 @import url('components/setting-picture.css') layer(components);
 @import url('components/side-panel.css') layer(components);
+@import url('components/drop-zone.css') layer(components);
+@import url('components/latest-lines.css') layer(components);
+@import url('components/parts-bar.css') layer(components);
+@import url('components/pinned-bar.css') layer(components);
+@import url('components/quotation.css') layer(components);
+@import url('components/span-list.css') layer(components);
+@import url('components/text-change.css') layer(components);
 @import url('components/wait-note.css') layer(components);
 @import url('styles/shell.css') layer(shell);
 @import url('styles/feeds.css') layer(views);
@@ -88,7 +97,8 @@
 @import url('styles/live.css') layer(views);
 @import url('screens/projects/projects.css') layer(views);
 @import url('styles/agents.css') layer(views);
-@import url('styles/refine.css') layer(views);
+@import url('screens/refine/refine.css') layer(views);
+@import url('screens/refine/proposal.css') layer(views);
 @font-face {
   font-family:Archivo;
   font-style:normal;

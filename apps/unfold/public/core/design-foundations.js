@@ -29,7 +29,7 @@ const typeScale = [
   ['2xs', '12 / 16', 'Keys only', 'Ctrl K'],
   ['mono', '12 / 18', 'Branches, commands and ids', 'unfold/work-item-101', 'mono'],
   ['3xl', '28 / 34', 'A number that stands alone', 'US$ 12,40', 'semibold'],
-  ['4xl', '36 / 40', 'Signing in, and nowhere else', 'Welcome back', 'title'],
+  ['4xl', '36 / 40', 'Signing in, and nowhere else', 'You decide what ships.', 'title'],
 ];
 const spaces = ['space-0-5', 'space-1', 'space-1-5', 'space-2', 'space-2-5', 'space-3', 'space-4', 'space-5', 'space-6', 'space-8', 'space-10', 'space-12', 'space-16'];
 const radii = ['radius-xs', 'radius-sm', 'radius-md', 'radius-lg', 'radius-xl', 'radius-full'];

@@ -1,5 +1,5 @@
 {
-  "styles/shell.css": 219,
+  "styles/shell.css": 140,
   "styles/feeds.css": 2,
   "styles/proposed.css": 23,
   "styles/take-on.css": 15,
@@ -11,12 +11,12 @@
   "styles/sessions.css": 38,
   "styles/session.css": 223,
   "styles/login.css": 1,
-  "styles/palette.css": 96,
+  "styles/palette.css": 61,
   "styles/design.css": 33,
   "styles/collection.css": 162,
   "styles/effects.css": 22,
   "styles/designer.css": 31,
   "styles/live.css": 5,
   "styles/agents.css": 148,
-  "styles/refine.css": 221
+  "screens/refine/proposal.css": 41
 }

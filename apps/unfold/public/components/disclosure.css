@@ -59,6 +59,10 @@
   color: var(--text-muted);
 }
 
+.disclosure.plain > summary > .disclosure-summary {
+  flex: 0 1 auto;
+}
+
 .disclosure.plain > summary:hover {
   background: none;
   color: var(--text);

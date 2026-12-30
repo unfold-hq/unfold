@@ -66,3 +66,20 @@ export function columns(items, { min = 'md' } = {}) {
 export function split({ list, detail, open = false, id } = {}) {
   return `<div class="split"${idAttr(id)}${open ? ' data-open' : ''}><div class="split-list">${html(list)}</div><div class="split-detail">${html(detail)}</div></div>`;
 }
+
+/**
+ * What a person reads or writes in, with a narrower part beside it. On a narrow screen one of the two shows and
+ * `chooser` switches between them; set `data-shown` on the element to switch without drawing it again.
+ * @param {object} options
+ * @param {string|string[]} options.main HTML.
+ * @param {string} options.mainLabel Accessible name.
+ * @param {string|string[]} options.beside HTML.
+ * @param {string} options.besideLabel Accessible name.
+ * @param {string} options.chooser HTML from `segmented`.
+ * @param {'main'|'beside'} [options.shown] What a narrow screen shows.
+ * @param {string} [options.id]
+ * @returns {string}
+ */
+export function withBeside({ main, mainLabel, beside, besideLabel, chooser, shown = 'main', id } = {}) {
+  return `<div class="with-beside"${idAttr(id)} data-shown="${shown === 'beside' ? 'beside' : 'main'}"><div class="with-beside-chooser">${html(chooser)}</div><section class="with-beside-main"${attr('aria-label', mainLabel)}>${html(main)}</section><aside class="with-beside-aside"${attr('aria-label', besideLabel)}>${html(beside)}</aside></div>`;
+}

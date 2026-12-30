@@ -6,13 +6,13 @@ export const FILM_ROUTE: Record<FilmChapterId, (stage: Stage) => Promise<void>> 
   stories: async (stage) => {
     const { page } = stage;
     await stage.open('refine/rf-0000000de300');
-    await page.getByText('2 epics, 3 stories').waitFor();
+    await page.getByRole('heading', { name: '1 of 3 stories are approved' }).waitFor();
     await stage.hold(1900);
     await stage.click(page.getByText('Visits: give to a technician').first());
     await stage.scrollTo(page.getByText('Visits: give to a technician').first(), 130);
     await stage.hold(2300);
     await stage.click(page.getByRole('button', { name: 'Approve', exact: true }).first());
-    await page.getByText('2 approved').first().waitFor();
+    await page.getByRole('heading', { name: '2 of 3 stories are approved' }).waitFor();
     await stage.hold(1300);
   },
   agents: async (stage) => {

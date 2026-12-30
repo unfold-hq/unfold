@@ -3,7 +3,7 @@ import { dictationMarkup } from '../../core/dictation.js';
 import { markdown } from '../../core/markdown.js';
 import { waitsHere } from '../../core/project-work.js';
 import { workItemState } from '../../core/states.js';
-import { button, callout, composer, iconButton, message, messageList, note, row, rows, segmented, stack, standing, stateBadge, statusLine } from '../../components/index.js';
+import { button, callout, composer, iconButton, message, messageList, note, row, rows, segmented, stack, standing, stateBadge, statusLine, withBeside } from '../../components/index.js';
 import { isOpen, offerRow } from './offers.js';
 import { talkKnows, talkWork } from './beside.js';
 
@@ -90,5 +90,9 @@ export const talkTabs = ({ detail, coordination, tab = 'talk' }) => segmented({
  */
 export function projectTalk(model) {
   const { tab = 'talk', next = '' } = model;
-  return `<div class="talk" data-tab="${escape(tab)}"><div class="talk-tabs" id="talk-tabs">${talkTabs(model)}</div><section class="talk-main" aria-label="Conversation"><div id="talk-next">${next}</div><div id="talk-turns" role="log" aria-live="polite">${talkTurns(model)}</div>${model.conversation?.mayTalk ? messageField(model) : ''}</section><aside class="talk-beside" aria-label="Work and what agents know"><div id="talk-work">${talkWork(model)}</div><div id="talk-knows">${talkKnows(model)}</div></aside></div>`;
+  return withBeside({
+    id: 'project-talk', shown: tab === 'work' ? 'beside' : 'main', chooser: `<div id="talk-tabs">${talkTabs(model)}</div>`, mainLabel: 'Conversation', besideLabel: 'Work and what agents know',
+    main: [`<div id="talk-next">${next}</div>`, `<div id="talk-turns" role="log" aria-live="polite">${talkTurns(model)}</div>`, model.conversation?.mayTalk ? messageField(model) : ''],
+    beside: [`<div id="talk-work">${talkWork(model)}</div>`, `<div id="talk-knows">${talkKnows(model)}</div>`],
+  });
 }

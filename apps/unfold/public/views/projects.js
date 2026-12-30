@@ -65,7 +65,7 @@ function renderTalk() {
   const model = talkModel();
   if (!$(`[data-talk="${view.id}"]`)) { renderSettled(`<div data-talk="${view.id}">${projectTalk(model)}</div>`); if (view.conversation.turns.length && view.tab === 'talk') toTheEnd(); return; }
   const follows = atTheEnd();
-  $('.talk').dataset.tab = view.tab;
+  $('#project-talk').dataset.shown = view.tab === 'work' ? 'beside' : 'main';
   for (const [id, part] of Object.entries(talkParts)) { const place = document.getElementById(id); if (place) updateHtml(place, part(model)); }
   if (follows && view.tab === 'talk') toTheEnd();
 }

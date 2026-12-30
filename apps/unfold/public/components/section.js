@@ -17,7 +17,7 @@ import { dataAttrs, html, idAttr, present } from './markup.js';
  * @param {boolean} [options.fold]
  * @param {boolean} [options.open] For a `fold`.
  * @param {string} [options.note] HTML. What a person learns without opening the fold.
- * @param {string} [options.action] What opening the fold runs; defaults to `fold`, which remembers the choice under `id`.
+ * @param {string} [options.action] What opening the fold runs; defaults to `fold`, which remembers the choice under `id`. An empty string runs nothing, for a page that follows its folds itself.
  * @param {Record<string, string|number|boolean>} [options.data]
  * @returns {string}
  */
@@ -28,6 +28,6 @@ export function section({ id, title = '', count: total, description, actions, bo
   const name = `<h${heading} class="section-title"${idAttr(titleId)}>${escape(title)}${count(total)}</h${heading}>`;
   const about = present(description) ? `<p class="section-description">${escape(description)}</p>` : '';
   const buttons = present(html(actions)) ? `<div class="section-actions">${html(actions)}</div>` : '';
-  if (fold) return `<details class="section section-fold"${idAttr(id)}${open ? ' open' : ''}><summary data-action="${escape(action)}"${dataAttrs({ id, ...data })}>${name}${present(html(note)) ? `<span class="section-note">${html(note)}</span>` : ''}${icon('chevron-down')}</summary><div class="section-body">${about}${html(body)}${buttons}</div></details>`;
+  if (fold) return `<details class="section section-fold"${idAttr(id)}${open ? ' open' : ''}><summary${present(action) ? ` data-action="${escape(action)}"${dataAttrs({ id, ...data })}` : ''}>${name}${present(html(note)) ? `<span class="section-note">${html(note)}</span>` : ''}${icon('chevron-down')}</summary><div class="section-body">${about}${html(body)}${buttons}</div></details>`;
   return `<section class="section"${idAttr(id)}${labelled}><header class="section-header"><div class="section-heading">${name}${about}</div>${buttons}</header><div class="section-body">${html(body)}</div></section>`;
 }

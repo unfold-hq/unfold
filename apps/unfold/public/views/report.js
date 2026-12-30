@@ -548,7 +548,7 @@ export async function openReport(suggested = null, shared = null) {
   const dialog = $('#report-dialog');
   if (!dialog || dialog.open) return;
   for (const transient of document.querySelectorAll('#palette[open], #nav-drawer[open], #shortcuts[open]')) transient.close();
-  for (const menu of document.querySelectorAll('.app-user-trigger[aria-expanded="true"]')) menu.click();
+  for (const menu of document.querySelectorAll('details[data-menu][open]')) menu.open = false;
   await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
   const collected = buffers();
   const place = screenFields(state.view, parseHash(location.hash).path);

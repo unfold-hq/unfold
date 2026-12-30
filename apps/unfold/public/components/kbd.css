@@ -25,3 +25,15 @@
   text-align: center;
   white-space: nowrap;
 }
+
+.kbd-sequence {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.kbd-joint {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}

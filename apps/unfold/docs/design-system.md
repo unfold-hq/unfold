@@ -26,15 +26,19 @@ All of them are pure functions in [`public/components/`](../public/components/) 
 | A list of things that open | `rows` with `row`, or `openRow` when the screen need not know what is open | a grid of cards |
 | What an agent did | `actionList` | a table |
 | Pages that belong together, such as those of Settings | `sideNav` with `withSideNav`; `pageTabs` for two to four | a second menu bar |
+| Actions a person seldom needs | `menu`, with `groups` when it holds several kinds of things | a row of small buttons |
 | Settings | `card({ flush: true })` with `rows` of `switchRow` and `controlRow` | a form with one Save button for loose switches |
 | A question to a person | `field`, `fieldset`, `toggle`, `choices` in a `form` | a hand-written `label` and `input` |
 | Things to do one after the other | `guidedSteps` | a row of numbered cards |
 | What speaks for and against a change | `checks` | badges |
 | Two to four numbers | `figures`, each with what it means | a wall of tiles |
 | Amounts to compare | `barList`, `shareBar`, `trend` | a chart library |
+| What one amount is made of | `partsBar` | a pie chart |
+| When each part of the work happens | `spanList` | a drawing without the dates in words |
 | More than four numbers for each thing | `table` | `figures` |
 | Something a person can do without | `section({ fold: true, note })` with what they learn while it is closed | a tab |
 | A list beside what is open | `split` | two scrolling boxes |
+| Something to read or write in, with its facts beside it | `withBeside` | two columns that become one long page on a phone |
 | One sentence of explanation | `note` | a neutral `callout` |
 | Something that went wrong, or that a person must know before they act | `callout` with its tone | a toast |
 | A decision that interrupts | `dialogFrame` in a `<dialog>`, with the question as its title and the action in the button | "Are you sure?" with OK |
@@ -42,7 +46,18 @@ All of them are pure functions in [`public/components/`](../public/components/) 
 | A conversation | `messageList`, `message`, `composer` | |
 | Lines that were changed in a file | `codeChange`, with `changeCount` in the line above it | a `pre` with colours of your own |
 | One of a long list | `pickList`, with `pickTrail` for where in the list a person is | a `select` with hundreds of options |
+| Files a person brings | `dropZone` with `filePick` | a bare file input |
+| What a file says | `fileText`, with a `<mark>` around the words somebody points to; `filePicture` | a `pre` with colours of your own |
+| The words something rests on | `quotation`, under or beside each other with `quotes` | words in italics without the place where they stand |
+| What changed in a sentence | `textChanges` | the old and the new text under each other |
+| An amount or a few words before and after | `changedWords` | two columns |
+| The conditions of a task, and whether each is met | `factChecks` | a list with ticks of your own |
+| The screen before and after, or a recording of it | `pictures`, `film` | a bare `img` or `video` |
+| What a machine printed | `printedText`; many lines with a time each in `logViewer` | a `pre` with colours of your own |
+| Which agent worked when | `laneChart` | a table of start and end times |
 | How far something came that a person cannot speed up | `progressSteps` | `guidedSteps` |
+| What a model writes down while a person waits | `latestLines` | a spinner |
+| The answer of a long page while a person changes what it depends on | `pinnedBar` | a second header |
 | Something to see beside the work | `sidePanel` | a dialog |
 | Something new a person may ignore | `offer`, once per browser | a dialog |
 | Nothing yet | `emptyState` for a whole screen, `rows([], { empty })` in a part of one | an empty box |

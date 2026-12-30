@@ -23,12 +23,13 @@ export function rows(items = [], { empty, emptyHtml, label, ordered = false, fra
   return `<${tag} class="row-list"${framed ? ' data-framed' : ''}${attr('aria-label', label)}>${list.join('')}</${tag}>`;
 }
 
-function titleMarkup({ title, titleHtml, titleId, titleData, href, external, action, data, level }) {
+function titleMarkup({ title, titleHtml, titleId, titleData, href, external, action, data, level, check }) {
   const tag = [2, 3, 4].includes(level) ? `h${level}` : 'p';
   const target = linkTarget(href, external);
   const common = `${idAttr(titleId)}${dataAttrs(titleData)}`;
   const words = present(titleHtml) ? html(titleHtml) : escape(title);
-  const inner = target ? `<a class="row-link" href="${escape(target)}"${externalAttrs(external)}${common}${actionAttrs(action, data)}>${words}${external ? newTab : ''}</a>`
+  const inner = check ? `<label class="row-link" for="${escape(check.id)}"${common}>${words}</label>`
+    : target ? `<a class="row-link" href="${escape(target)}"${externalAttrs(external)}${common}${actionAttrs(action, data)}>${words}${external ? newTab : ''}</a>`
     : present(action) ? `<button type="button" class="row-link"${common}${actionAttrs(action, data)}>${words}</button>`
     : common ? `<span${common}>${words}</span>` : words;
   return `<${tag} class="row-title">${inner}</${tag}>`;
@@ -50,6 +51,7 @@ function titleMarkup({ title, titleHtml, titleId, titleData, href, external, act
  * @param {Record<string, string|number|boolean>} [options.data]
  * @param {string} [options.icon] Glyph name before the title.
  * @param {string} [options.lead] HTML in place of `icon`, such as an avatar.
+ * @param {{ id: string, name?: string, value?: string, checked?: boolean, disabled?: boolean, data?: Record<string, string|number|boolean> }} [options.check] A box to tick before the title, for a list to choose several from.
  * @param {boolean} [options.live] Shows the dot of something that runs.
  * @param {'neutral'|'live'|'attention'|'review'|'success'|'danger'|'severe'|'accent'} [options.tone] Colours the lead only.
  * @param {string} [options.badge] HTML beside the title.
@@ -66,18 +68,18 @@ function titleMarkup({ title, titleHtml, titleId, titleData, href, external, act
  * @param {boolean} [options.unread] Says that it is new since the last visit.
  * @returns {string}
  */
-export function row({ id, title = '', titleHtml, titleId, titleData, level, href, external = false, action, data, icon, lead, live = false, tone, badge, text, textHtml, meta, time, controls, extra, more, open = false, expand, selected = false, unread = false } = {}) {
+export function row({ id, title = '', titleHtml, titleId, titleData, level, href, external = false, action, data, icon, lead, check, live = false, tone, badge, text, textHtml, meta, time, controls, extra, more, open = false, expand, selected = false, unread = false } = {}) {
   const mark = live ? '<span class="live-dot" aria-hidden="true"></span>' : present(html(lead)) ? html(lead) : present(icon) ? draw(icon) : '';
   const sentence = present(textHtml) ? html(textHtml) : escape(text ?? '');
   const facts = [meta].flat().filter(present);
   const opens = present(expand?.action);
   const moreId = `${id ?? titleId ?? expand?.data?.id ?? 'row'}-more`;
   const shown = open && present(html(more));
-  const head = `<div class="row-head">${titleMarkup({ title, titleHtml, titleId, titleData, href, external, action, data, level })}${html(badge)}${unread ? '<span class="sr-only">New since your last visit.</span>' : ''}</div>`;
+  const head = `<div class="row-head">${titleMarkup({ title, titleHtml, titleId, titleData, href, external, action, data, level, check })}${html(badge)}${unread ? '<span class="sr-only">New since your last visit.</span>' : ''}</div>`;
   const main = `<div class="row-main">${head}${sentence ? `<p class="row-text">${sentence}</p>` : ''}${facts.length ? `<p class="row-meta">${facts.map(fact => `<span>${fact}</span>`).join('')}</p>` : ''}${present(html(extra)) ? `<div class="row-extra">${html(extra)}</div>` : ''}</div>`;
   const arrow = opens ? `<button type="button" class="row-expand" aria-expanded="${open ? 'true' : 'false'}"${shown ? ` aria-controls="${escape(moreId)}"` : ''} aria-label="${escape(expand.label ?? `More about ${title}`)}"${actionAttrs(expand.action, expand.data)}>${draw('chevron-down')}</button>` : '';
   const end = `${present(html(time)) ? `<span class="row-time">${html(time)}</span>` : ''}${present(html(controls)) ? `<div class="row-controls">${html(controls)}</div>` : ''}${arrow}`;
-  return `<li class="row-item"${idAttr(id)}${toneAttr(tone)}${selected ? ' aria-current="true"' : ''}${unread ? ' data-unread' : ''}${open ? ' data-open' : ''}>${mark ? `<span class="row-lead" aria-hidden="true">${mark}</span>` : ''}${main}${end}${shown ? `<div class="row-more" id="${escape(moreId)}">${html(more)}</div>` : ''}</li>`;
+  return `<li class="row-item"${idAttr(id)}${toneAttr(tone)}${selected ? ' aria-current="true"' : ''}${unread ? ' data-unread' : ''}${open ? ' data-open' : ''}>${check ? `<span class="row-lead">${toggleInput(check)}</span>` : mark ? `<span class="row-lead" aria-hidden="true">${mark}</span>` : ''}${main}${end}${shown ? `<div class="row-more" id="${escape(moreId)}">${html(more)}</div>` : ''}</li>`;
 }
 
 /**
@@ -86,6 +88,7 @@ export function row({ id, title = '', titleHtml, titleId, titleData, level, href
  * @param {object} options
  * @param {string} options.id
  * @param {string} options.title Escaped.
+ * @param {string} [options.titleHtml] Shown in place of `title`.
  * @param {string} [options.icon] Glyph name before the title.
  * @param {string} [options.lead] HTML in place of `icon`.
  * @param {'neutral'|'live'|'attention'|'review'|'success'|'danger'|'severe'|'accent'} [options.tone]
@@ -103,12 +106,12 @@ export function row({ id, title = '', titleHtml, titleId, titleData, level, href
  * @param {2|3|4} [options.level] Makes the title a heading.
  * @returns {string}
  */
-export function openRow({ id, title = '', icon, lead, tone, badge, text, textHtml, meta, time, body, open = false, remembered = false, name, data, count: total, level } = {}) {
+export function openRow({ id, title = '', titleHtml, icon, lead, tone, badge, text, textHtml, meta, time, body, open = false, remembered = false, name, data, count: total, level } = {}) {
   const tag = [2, 3, 4].includes(level) ? `h${level}` : 'span';
   const mark = present(html(lead)) ? html(lead) : present(icon) ? draw(icon) : '';
   const sentence = present(textHtml) ? html(textHtml) : escape(text ?? '');
   const facts = [meta].flat().filter(present);
-  return `<li class="row-fold"${toneAttr(tone)}><details${idAttr(id)}${attr('name', name)}${dataAttrs(data)}${open ? ' open' : ''}><summary class="row-item"${remembered ? ` data-action="fold" data-id="${escape(id)}"` : ''}>${mark ? `<span class="row-lead" aria-hidden="true">${mark}</span>` : ''}<span class="row-main"><span class="row-head"><${tag} class="row-title">${escape(title)}${count(total)}</${tag}>${html(badge)}</span>${sentence ? `<span class="row-text">${sentence}</span>` : ''}${facts.length ? `<span class="row-meta">${facts.map(fact => `<span>${fact}</span>`).join('')}</span>` : ''}</span>${present(html(time)) ? `<span class="row-time">${html(time)}</span>` : ''}<span class="row-expand" aria-hidden="true">${draw('chevron-down')}</span></summary><div class="row-fold-body">${html(body)}</div></details></li>`;
+  return `<li class="row-fold"${toneAttr(tone)}><details${idAttr(id)}${attr('name', name)}${dataAttrs(data)}${open ? ' open' : ''}><summary class="row-item"${remembered ? ` data-action="fold" data-id="${escape(id)}"` : ''}>${mark ? `<span class="row-lead" aria-hidden="true">${mark}</span>` : ''}<span class="row-main"><span class="row-head"><${tag} class="row-title">${present(titleHtml) ? html(titleHtml) : escape(title)}${count(total)}</${tag}>${html(badge)}</span>${sentence ? `<span class="row-text">${sentence}</span>` : ''}${facts.length ? `<span class="row-meta">${facts.map(fact => `<span>${fact}</span>`).join('')}</span>` : ''}</span>${present(html(time)) ? `<span class="row-time">${html(time)}</span>` : ''}<span class="row-expand" aria-hidden="true">${draw('chevron-down')}</span></summary><div class="row-fold-body">${html(body)}</div></details></li>`;
 }
 
 /**

@@ -1,9 +1,9 @@
-import { disclosure, field, iconButton, menu, button, note, pageHeader, pageTabs, row, rows, segmented, sideNav, stack, tabs, toolbar, withSideNav } from '../index.js';
+import { avatar, badge, disclosure, field, iconButton, menu, menuGroups, button, note, pageHeader, pageTabs, row, rows, segmented, cluster, sideNav, stack, tabs, toolbar, withSideNav } from '../index.js';
 import { meta, story, words } from './shared.js';
 
 export default meta('Getting around', {
   about: 'Pages that belong together stand in a side list, or on one line when there are two to four. A segmented control filters one list. Tabs switch parts that are of equal weight; what a person can do without is a folded section instead.',
-  uses: ['sideNav', 'withSideNav', 'pageTabs', 'segmented', 'tabs', 'menu', 'toolbar', 'disclosure'],
+  uses: ['sideNav', 'withSideNav', 'pageTabs', 'segmented', 'tabs', 'menu', 'menuGroups', 'toolbar', 'disclosure'],
   page: true,
 });
 
@@ -32,6 +32,20 @@ export const MoreToDo = {
   ...story(() => stack([menu({ items: more, align: 'start' }), menu({ items: more, label: 'More about Storefront', iconOnly: true, align: 'start' })])),
   play: ({ canvasElement }) => { canvasElement.querySelector('.menu').open = true; },
 };
+
+const account = [
+  { items: rows([row({ title: 'Robin Vermeer', text: 'operator', lead: avatar({ name: 'Robin Vermeer' }) })]) },
+  { items: segmented({ label: 'Menu theme', items: [{ id: 'system', label: 'System', icon: 'monitor', selected: true }, { id: 'light', label: 'Light', icon: 'sun' }, { id: 'dark', label: 'Dark', icon: 'moon' }] }) },
+  { label: 'Your cards', items: [button({ label: 'Binder', icon: 'cards', variant: 'ghost', href: '#binder' }), button({ label: 'Packs', icon: 'pack', variant: 'ghost', href: '#packs' })] },
+  { items: button({ label: 'Keyboard shortcuts', icon: 'keyboard', variant: 'ghost', kbd: '?' }) },
+];
+
+export const SeveralKindsInOneMenu = {
+  ...story(() => cluster([menu({ label: 'Demo', face: badge({ label: 'Demo', style: 'outline' }), groups: [{ items: `<p>${words.sentence}</p>` }], align: 'start' }), menu({ id: 'nav-account', label: 'Account, Robin Vermeer', face: avatar({ name: 'Robin Vermeer' }), groups: account, align: 'start' })])),
+  play: ({ canvasElement }) => { canvasElement.querySelector('#nav-account').open = true; },
+};
+
+export const TheSameWithoutAButton = story(() => menuGroups(account));
 
 export const TechnicalDetails = story(() => stack([
   disclosure({ summary: 'What the agents read', body: note({ text: words.long }), open: true }),

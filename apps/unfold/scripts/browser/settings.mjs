@@ -44,10 +44,10 @@ export async function run({ page, assert, screenshot }) {
   assert.equal(await page.getByRole('switch', { name: 'Refresh automatically', exact: true }).isChecked(), false, 'the pause button in the top bar left the Preferences switch on');
   await page.locator('.app-topbar [data-live-toggle]').click();
   assert.equal(await page.getByRole('switch', { name: 'Refresh automatically', exact: true }).isChecked(), true);
-  await page.getByRole('button', { name: /^Account and theme/ }).click();
-  await page.locator('.app-user-menu [data-action="theme-set"][data-value="light"]').click();
+  await page.locator('#account-menu > summary').click();
+  await page.locator('#account-menu > .menu-items [data-action="theme-set"][data-value="light"]').click();
   assert.equal(await page.getByRole('radio', { name: /^Light/ }).isChecked(), true, 'the account menu theme left the Preferences tiles on the old theme');
-  assert.equal(await page.locator('.app-user-menu').isVisible(), true, 'changing the theme from the account menu closed it');
+  assert.equal(await page.locator('#account-menu > .menu-items').isVisible(), true, 'changing the theme from the account menu closed it');
   await page.keyboard.press('Escape');
   await page.setViewportSize(viewport);
   await page.getByRole('radio', { name: /^System/ }).check();
@@ -68,8 +68,8 @@ export async function run({ page, assert, screenshot }) {
   await page.getByRole('heading', { level: 1, name: 'Preferences', exact: true }).waitFor();
   assert.deepEqual([await root('data-theme'), await root('data-density')], [null, null], 'leaving the style guide kept its preview instead of the saved preference');
 
-  await page.getByRole('button', { name: /^Account and theme/ }).click();
-  await page.locator('.app-user-menu').getByRole('link', { name: 'Connections', exact: true }).click();
+  await page.locator('#account-menu > summary').click();
+  await page.locator('#account-menu > .menu-items').getByRole('link', { name: 'Connections', exact: true }).click();
   await page.getByText('None is signed in as you', { exact: true }).waitFor();
   await page.locator('#settings-page:not(:has([aria-busy]))').waitFor();
   const connectionsWidth = await pageWidth();

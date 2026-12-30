@@ -1,7 +1,7 @@
 import { escape } from '../core/dom.js';
 import { icon } from '../core/icons.js';
 import { kbd } from './kbd.js';
-import { present, attr, idAttr, actionAttrs, desktopAppLink, linkTarget, externalAttrs, newTab } from './markup.js';
+import { html, present, attr, idAttr, actionAttrs, desktopAppLink, linkTarget, externalAttrs, newTab } from './markup.js';
 
 const variants = new Set(['primary', 'secondary', 'ghost', 'danger', 'danger-ghost']);
 const sizes = new Set(['xs', 'sm', 'md', 'lg']);
@@ -23,6 +23,7 @@ const sizes = new Set(['xs', 'sm', 'md', 'lg']);
  * @param {boolean} [options.disabled]
  * @param {boolean} [options.busy] Shows a spinner, sets `aria-busy` and disables the button.
  * @param {string|string[]} [options.kbd] Keyboard hint shown after the label, hidden from the accessible name.
+ * @param {string} [options.trail] HTML after the label, such as a mark that there is news.
  * @param {'button'|'submit'|'reset'} [options.type] Defaults to `button`.
  * @param {boolean} [options.pressed] For a button that switches something on or off; writes `aria-pressed`.
  * @param {string} [options.id]
@@ -32,20 +33,21 @@ const sizes = new Set(['xs', 'sm', 'md', 'lg']);
  * @param {boolean} [options.autofocus] Takes the focus when its dialog opens.
  * @returns {string}
  */
-export function button({ label = '', icon: glyph, variant = 'secondary', size = 'md', action, data = {}, href, external = false, opensApp = false, download, disabled = false, busy = false, kbd: keys, type = 'button', pressed, id, ariaLabel, title, value, autofocus = false } = {}) {
+export function button({ label = '', icon: glyph, variant = 'secondary', size = 'md', action, data = {}, href, external = false, opensApp = false, download, disabled = false, busy = false, kbd: keys, trail, type = 'button', pressed, id, ariaLabel, title, value, autofocus = false } = {}) {
   const labelled = present(label);
   const classes = ['button', variants.has(variant) ? variant : 'secondary', sizes.has(size) && size !== 'md' ? size : '', !labelled && glyph ? 'icon-only' : ''].filter(Boolean).join(' ');
   const lead = busy ? '<span class="spinner" aria-hidden="true"></span>' : glyph ? icon(glyph) : '';
   const hint = present(keys) ? kbd(keys).replace('<span class="kbd-group"', '<span class="kbd-group" aria-hidden="true"') : '';
+  const end = `${hint}${html(trail)}`;
   const opensTab = present(href) && external && !labelled && present(ariaLabel);
   const common = `${idAttr(id)}${attr('aria-label', opensTab ? `${ariaLabel} (opens in a new tab)` : ariaLabel)}${attr('title', title)}${actionAttrs(action, data)}`;
   if (present(href)) {
     const target = opensApp ? desktopAppLink(href) : linkTarget(href, external);
-    const inner = `${lead}${labelled ? `<span class="button-label">${escape(label)}</span>` : ''}${hint}${external && target && labelled ? `${icon('external', 'button-external')}${newTab}` : ''}`;
+    const inner = `${lead}${labelled ? `<span class="button-label">${escape(label)}</span>` : ''}${end}${external && target && labelled ? `${icon('external', 'button-external')}${newTab}` : ''}`;
     if (!target || disabled) return `<a class="${classes}" role="link" aria-disabled="true"${common}>${inner}</a>`;
     return `<a class="${classes}" href="${escape(target)}"${externalAttrs(external)}${attr('download', download)}${common}>${inner}</a>`;
   }
-  const inner = `${lead}${labelled ? `<span class="button-label">${escape(label)}</span>` : ''}${hint}`;
+  const inner = `${lead}${labelled ? `<span class="button-label">${escape(label)}</span>` : ''}${end}`;
   const safeType = ['button', 'submit', 'reset'].includes(type) ? type : 'button';
   return `<button type="${safeType}" class="${classes}"${pressed === undefined ? '' : ` aria-pressed="${pressed ? 'true' : 'false'}"`}${common}${attr('value', value)}${autofocus ? ' autofocus' : ''}${disabled || busy ? ' disabled' : ''}${busy ? ' aria-busy="true"' : ''}>${inner}</button>`;
 }
