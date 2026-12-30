@@ -7,7 +7,7 @@ generated_by: "mise run domain"
 
 # Unfold — Domain Overview
 
-Unfold turns units of work (Work Items) into pull requests that are ready for human review. Ploeg authorizes, budgets and executes every agent Run; Unfold is its front end (system ADR-0002). Without Ploeg, Unfold runs only its deterministic demo, which makes no model calls. Until Unfold's own engine is retired, a managed execution never falls back to it. This model includes intended product rules; it is not a feature inventory. Current behavior is documented in ../index.md and the application architecture guides. Execution terms such as Run, Shift, Lease, Team, Role and Outcome belong to Ploeg's model; this model imports them. The agency offering (system ADRs 0005 to 0010) is decided and not implemented; its terms are in the Offering and Billing contexts.
+Unfold turns units of work (Work Items) into pull requests that are ready for human review. Ploeg authorizes, budgets and executes every agent Run; Unfold is its front end (system ADR-0002). Without Ploeg, Unfold runs only its deterministic demo, which makes no model calls. This model includes intended product rules; it is not a feature inventory. Current behavior is documented in ../index.md and the application architecture guides. Execution terms such as Run, Shift, Lease, Team, Role and Outcome belong to Ploeg's model; this model imports them. The agency offering (system ADRs 0005 to 0010) is decided and not implemented; its terms are in the Offering and Billing contexts.
 
 *Model version 0.6. Generated from `model.yaml` — do not edit by hand.*
 

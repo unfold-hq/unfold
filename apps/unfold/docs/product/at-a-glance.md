@@ -70,10 +70,8 @@ Works with:
 
 ## Security and isolation
 
-- **Agents work in sandboxes.** Each workspace runs in a limited Docker container, a Kubernetes pod with egress rules, or a pre-warmed Kata sandbox (a lightweight virtual machine). `Available` · [Execution](../features.md#context-execution)
-- **No master keys inside a workspace.** A workspace gets a scoped model key from Ploeg that is blocked when the work ends, and never your Kubernetes or another person's credentials. `Available` · [Execution](../features.md#context-execution)
-- **Changes checked outside the agent.** Before publishing, the change is rebuilt outside the agent's workspace and its checks run in network-less containers from a pinned image. `Available` · [Execution](../features.md#context-execution)
-- **Signed changes.** Each captured change carries an in-toto attestation you can verify offline; changes touching secret files are refused. `Available` · [Participation](../features.md#context-participation)
+- **Agents work apart from Unfold.** Ploeg runs each agent in a pod of its own with limits on what it can reach, and Unfold has no rights on that cluster. `Available` · [Execution](../features.md#context-execution)
+- **No master keys near an agent.** Each Run gets a model key of its own from Ploeg, with a budget, that is blocked when the Run ends. `Available` · [Execution](../features.md#context-execution)
 - **Secrets stopped at hand-off.** Handing your own uncommitted change to a Team is refused on any secret-scanner hit. `Available` · [Participation](../features.md#context-participation)
 - **Editors sign in only with your approval.** An editor gets its own credential after you approve its code in the browser; AI apps get short-lived, route-limited tokens. `Available` · [Participation](../features.md#context-participation)
 - **The person is proven to Ploeg.** Each change made for you carries a token exchanged from your own sign-in, once configured. `Available` · [Participation](../features.md#context-participation)
@@ -140,7 +138,6 @@ Standards it speaks:
 Each item says why it matters and what the [market landscape](../research/market-landscape.md) and the fit records found. Where no record shows the idea is unusual, the item says only that it is built in.
 
 - **A budget before the spend.** It matters because a stuck agent cannot run up a bill. The surveys found [Fullsend](../../../../docs/research/2026-10-27-fullsend-fit.md) with no budget before spend, [Hive](../../../../docs/research/2026-10-27-hive-fit.md) with a soft weekly estimate, and LiteLLM's `agent()` reporting cost after the call. `Available`
-- **Changes verified outside the agent and signed.** It matters because the agent cannot mark its own homework. The [sandbox landscape](../research/2026-09-10-sandbox-landscape.md) found nobody combining agent provenance records with signing, and the market landscape counts signed changes among what no surveyed vendor carries. `Available`
 - **Forgejo as a first-class forge.** It matters for teams who host their own code. The October refresh found no large commercial vendor supporting Forgejo or Gitea; OpenHands does. `Available`
 - **Control plane and agents both on your infrastructure.** It matters when code and transcripts must stay in-house. Only Coder Agents and OpenHands do both among the products surveyed; the model labs keep the control plane in their cloud. `Available`
 - **Billing per accepted Work Item.** It matters because an agency charges for delivered work. The October refresh found every other product billing per seat, credit, token or ACU. `Experimental`

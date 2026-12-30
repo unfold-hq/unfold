@@ -36,7 +36,6 @@ class HistoryClassification(unittest.TestCase):
             'ploeg/design/',
             'ploeg/backlog.md',
             'unfold/operations/backlog/',
-            'unfold/operations/iteration-0.2.0.md',
             'migration-proposal.md',
             'ploeg/openspec/changes/x/design.md',
             'unfold/design/00-product-system-design.md',

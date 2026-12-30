@@ -93,8 +93,6 @@ A Model and Harness are implementation choices behind the working experience.
 
 **Why:** People should not have to change their way of organizing work merely to change an AI tool.
 
-**Also applies to:** Session
-
 ## Result
 
 ### R10
@@ -117,31 +115,21 @@ A person initially accepts Results; automatic acceptance requires a separately a
 
 ### R22
 
-A Work Item has one Review. Unfold records no verdict of its own on a Candidate; the person reviews the pull request.
+A Work Item has one Review. Unfold records no verdict of its own on the change; the person reviews the pull request.
 
 **Why:** Two places to accept the same change let them disagree, and only the pull request is what merges.
 
-**Also applies to:** Candidate, Work Item
+**Also applies to:** Work Item
 
 ## Run
 
 ### R8
 
-Ploeg is the Authority for every Run (system ADR-0002). Unfold requests Admission through Ploeg's API and never falls back to its own execution when Ploeg is unavailable, whatever the cause. Without Ploeg, Unfold runs only its deterministic demo, which makes no model calls. Current state — since 2026-10-14 a live Unfold refuses to start without Ploeg execution configured. Unfold's own engine, and its standalone broker code, remain until the migration to ploeg-worker is complete; no new execution features are added to that engine.
+Ploeg is the Authority for every Run (system ADR-0002). Unfold requests Admission through Ploeg's API and never falls back to its own execution when Ploeg is unavailable, whatever the cause. Without Ploeg, Unfold runs only its deterministic demo, which makes no model calls. A live Unfold refuses to start without a Ploeg connection, and Unfold holds no engine of its own (Unfold ADR 0118).
 
 **Why:** One authority, one budget path and one revocable credential per Run; runner location does not decide who authorizes work.
 
-**Also applies to:** Work Item, Session
-
-## Session
-
-### R21
-
-People see Work Items, never Sessions. A Session's questions, permission requests, controls and Evidence show on its Work Item's page, and "session" on screen names only a Linked Session.
-
-**Why:** One piece of work is one thing to the person following it; "session" already names a Linked Session, and Ploeg forbids the word for a Shift.
-
-**Also applies to:** Work Item, Linked Session
+**Also applies to:** Work Item
 
 ## Shift
 
@@ -173,11 +161,9 @@ A research Result may satisfy its Work Item with convincing Evidence and a concl
 
 ### R7
 
-Intended behavior — a Work Item may begin as an open conversation without a tracker or repository; repository-free conversation is not implemented in the current session API.
+Intended behavior — a Work Item may begin as an open conversation without a tracker or repository; starting one without a repository is not implemented.
 
 **Why:** Asking questions and exploring ideas are supported work in their own right.
-
-**Also applies to:** Session
 
 ### R9
 
@@ -194,3 +180,11 @@ Work can create work. A Run may produce new Work Items: it can split a Work Item
 **Why:** Refining and dividing work is itself work; agents should do it under the same authority, budget and review as code.
 
 **Also applies to:** Follow-Up, Ready, Run
+
+### R21
+
+A Work Item has one page, wherever it was started. Its questions, controls and Evidence show there, and "session" names only a Linked Session.
+
+**Why:** One piece of work is one thing to the person following it; Ploeg forbids the word "session" for a Shift.
+
+**Also applies to:** Linked Session

@@ -16,8 +16,8 @@ Do this before the first real repository reaches the cluster. On Talos, encrypti
 
 | Data | Where it lives | Holds |
 | --- | --- | --- |
-| Agent workspaces | Unfold's workspace PersistentVolumeClaims (`workspaceStorageClass`), Ploeg workers' and Unfold's `emptyDir` scratch on the node's ephemeral disk | Cloned source code, build output, anything an agent wrote, including secrets it found in a repository |
-| Unfold's state | `unfold.sqlite` on the application volume, with its `unfold.sqlite.key` next to it | Sessions, events, action records; linked-account tokens encrypted with AES-256-GCM under that key |
+| Agent workspaces | The `emptyDir` scratch of Ploeg's worker pods, on the node's ephemeral disk | Cloned source code, build output, anything an agent wrote, including secrets it found in a repository |
+| Unfold's state | `unfold.sqlite` on the application volume, with its `unfold.sqlite.key` next to it | People's decisions, notes, chats and action records; linked-account tokens encrypted with AES-256-GCM under that key |
 | Ploeg's state | Its PostgreSQL database | Runs, Shifts, outcomes, findings, budgets |
 | Kubernetes Secrets | etcd | Forge tokens, the gateway master key, database passwords |
 | Backups | Your object store | Copies of all of the above |
@@ -94,7 +94,7 @@ Talos encrypts Secrets in etcd by default (`secretbox`). On another distribution
 
 Disk encryption already covers every volume on that disk. Add per-volume encryption when backups leave the cluster, or when the storage nodes are not the nodes you control:
 
-* **Longhorn.** A StorageClass with `encrypted: "true"` and the `csi.storage.k8s.io/*-secret-name` and `-namespace` parameters encrypts each volume with LUKS, and Longhorn's backups of it are encrypted too. The Secret holds `CRYPTO_KEY_VALUE` and `CRYPTO_KEY_PROVIDER: secret`; `${pvc.name}` in the secret name gives each volume its own key. The node needs the `dm_crypt` module, which Talos has. Point Unfold's workspaces at it with `workspaceStorageClass`. Longhorn documents no key rotation, so a lost key is a lost volume: keep it in your vault, not only in the cluster.
+* **Longhorn.** A StorageClass with `encrypted: "true"` and the `csi.storage.k8s.io/*-secret-name` and `-namespace` parameters encrypts each volume with LUKS, and Longhorn's backups of it are encrypted too. The Secret holds `CRYPTO_KEY_VALUE` and `CRYPTO_KEY_PROVIDER: secret`; `${pvc.name}` in the secret name gives each volume its own key. The node needs the `dm_crypt` module, which Talos has. Make it the class of Unfold's data volume with `storage.className`. Longhorn documents no key rotation, so a lost key is a lost volume: keep it in your vault, not only in the cluster.
 * **Unfold's application volume.** Back up `unfold.sqlite.key` apart from the database copy, so one stolen backup is not both.
 * **PostgreSQL.** Encrypt the backup target or the backup tool's output; CloudNativePG's object-store backups support server-side encryption on S3-compatible stores.
 

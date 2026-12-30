@@ -2,19 +2,19 @@
 type: how-to
 audience: [operator]
 owner: unfold
-last_verified: 2026-12-25
-verified_by: "Run on 2026-12-25 on a kind cluster with Kubernetes 1.36 and Helm 4.3.1, as a ServiceAccount that held only the rights of step 1: the check, an installation, an upgrade and an uninstall of this chart with Ploeg 0.2.0-rc.213, with the restricted Pod Security level on all three namespaces; Helm 3.19.0 installed it with the extra rule. The Kyverno table comes from kyverno 1.20.0 apply with the CEL policies of kyverno-policies (baseline, restricted and best practices) over the chart rendered from the example settings file. The network policy of step 5 was applied with a namespace-wide deny under a running installation with a real GitLab, and a task went from ClickUp's stand-in to a merge request. No registry mirror was used; its values were rendered."
+last_verified: 2026-12-30
+verified_by: "On 2026-12-30 the workspace namespace and the second Unfold image left this page (Unfold ADR 0118); not tried again on a cluster. Before that: Run on 2026-12-25 on a kind cluster with Kubernetes 1.36 and Helm 4.3.1, as a ServiceAccount that held only the rights of step 1: the check, an installation, an upgrade and an uninstall of this chart with Ploeg 0.2.0-rc.213, with the restricted Pod Security level on all three namespaces; Helm 3.19.0 installed it with the extra rule. The Kyverno table comes from kyverno 1.20.0 apply with the CEL policies of kyverno-policies (baseline, restricted and best practices) over the chart rendered from the example settings file. The network policy of step 5 was applied with a namespace-wide deny under a running installation with a real GitLab, and a task went from ClickUp's stand-in to a merge request. No registry mirror was used; its values were rendered."
 ---
 
 # Install on a cluster other people run
 
-To install Unfold with its Ploeg on a shared cluster, you need three namespaces and the right to two named objects from the people who run it. This page has the manifest to send them, the check that lists what they have to look up for you, and what their own rules will say about these pods.
+To install Unfold with its Ploeg on a shared cluster, you need two namespaces and the right to two named objects from the people who run it. This page has the manifest to send them, the check that lists what they have to look up for you, and what their own rules will say about these pods.
 
 Use it next to [Install from one settings file](install-from-one-settings-file.md) or [Self-host the whole stack](self-host-the-whole-stack.md). Those pages assume you may do everything on the cluster.
 
 ## 1. Ask for namespaces and one admission policy
 
-Send this to whoever runs the cluster, with the name of your own group for `your-team`. The namespace `unfold` holds the installation, `unfold-workspaces` the agent workspaces of Unfold's sessions, and `unfold-connections` the credentials that people connect on the screen.
+Send this to whoever runs the cluster, with the name of your own group for `your-team`. The namespace `unfold` holds the installation, the agents included, and `unfold-connections` the credentials that people connect on the screen.
 
 ```yaml
 apiVersion: v1
@@ -28,11 +28,6 @@ items:
   - apiVersion: v1
     kind: Namespace
     metadata:
-      name: unfold-workspaces
-      labels: {pod-security.kubernetes.io/enforce: restricted}
-  - apiVersion: v1
-    kind: Namespace
-    metadata:
       name: unfold-connections
       labels: {pod-security.kubernetes.io/enforce: restricted}
   - apiVersion: rbac.authorization.k8s.io/v1
@@ -41,11 +36,6 @@ items:
     roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: admin}
     subjects: &installers
       - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: your-team}
-  - apiVersion: rbac.authorization.k8s.io/v1
-    kind: RoleBinding
-    metadata: {name: unfold-installers, namespace: unfold-workspaces}
-    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: admin}
-    subjects: *installers
   - apiVersion: rbac.authorization.k8s.io/v1
     kind: RoleBinding
     metadata: {name: unfold-installers, namespace: unfold-connections}
@@ -72,13 +62,18 @@ If they refuse the policy, set `ploeg.security.workerAdmission.enabled: false` a
 
 KEDA, External Secrets Operator, the Prometheus Operator and agent-sandbox bring their own kinds of objects, and the built-in role `admin` does not always cover those. When your values turn one of them on, ask first, for example with `kubectl auth can-i create scaledjobs.keda.sh -n unfold`.
 
-## 2. Say that the namespaces exist
+## 2. Keep what this cluster asks in a file of its own
+
+Make a file `shared-cluster.yaml` beside your values for what only this cluster needs, such as the registry addresses of step 4. With another name than `unfold-connections`, it says which one:
 
 ```yaml
-createWorkspaceNamespace: false
+ploeg:
+  secretStore:
+    kubernetes:
+      namespace: your-connections-namespace
 ```
 
-Put it in a file beside your values. With other names than the ones above, set `workspaceNamespace` and `ploeg.secretStore.kubernetes.namespace` too. Two installations on one cluster cannot share those two namespaces.
+Two installations on one cluster cannot share that namespace.
 
 ## 3. Let the check make the list of questions
 
@@ -116,7 +111,6 @@ There is no one setting for the registry; copy these images, keep the digests an
 
 ```yaml
 image: {repository: registry.example.com/unfold-hq/unfold}
-workspaceAgentImage: {repository: registry.example.com/unfold-hq/unfold-agent}
 imagePullSecrets: [{name: registry-pull}]
 ploeg:
   image: {repository: registry.example.com/ploeg-hq/ploegd}
@@ -159,7 +153,7 @@ spec:
     - ports: [{protocol: TCP, port: 443}, {protocol: TCP, port: 6443}]
 ```
 
-The last rule covers the API server, the identity provider and the forge. Add the port of your mail server when Unfold sends mail, and of your backup bucket when it is not 443. Agent sessions that run in `unfold-workspaces` also call the workbench on port 4080; admit that namespace when you use them.
+The last rule covers the API server, the identity provider and the forge. Add the port of your mail server when Unfold sends mail, and of your backup bucket when it is not 443.
 
 Without the policy people get no answer, and the workbench's log says `ploeg.unreachable` with the cause `EAI_AGAIN`: it cannot even look up a name.
 

@@ -6,7 +6,7 @@ model {
       ends 'A Work Item is queued for a Team, or the ticket says why not'
       flow 'in sequence'
       checked '2026-12-30'
-      guide ['unfold:docs/how-to/assign-work-to-an-agent.md', 'unfold:docs/concepts/how-work-flows.md', 'unfold:apps/unfold/docs/contracts/ploeg-tracker-binding.md']
+      guide ['unfold:docs/how-to/assign-work-to-an-agent.md', 'unfold:docs/concepts/how-work-flows.md']
     }
 
     ticket = part 'Hand a ticket to a Team' {

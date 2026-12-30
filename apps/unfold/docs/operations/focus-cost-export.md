@@ -61,7 +61,7 @@ Ploeg settles each Run at what the model gateway charged its key, so the total o
 
 - **A model without a price in the gateway** costs 0 in the file, whatever the provider charges. [Self-host the whole stack](../../../../docs/how-to/self-host-the-whole-stack.md) says how to give every alias a price.
 - **Runs the gateway booked nothing for** have no row. Usually they stopped before the model answered. When it is most of your Runs, check that the gateway keeps its spend log.
-- **Sessions and questions to Ask** use the same gateway and are on the invoice, but they are not part of a Work Item, so they are not in this file.
+- **Questions to Ask** use the same gateway and are on the invoice, but they are not part of a Work Item, so they are not in this file.
 - **The day a Run counts on** is the UTC day it finished. A Run that worked across midnight on the last day of a month is in the next month's file, while the provider splits it.
 - **Taxes, credits and discounts** of the provider are not in the gateway's prices.
 
@@ -192,7 +192,6 @@ People who run Claude Code on their own machine and link the session to a Work I
 - The day of a row is the UTC day Unfold read the figure: after each live read on the session or Work Item page, and a few minutes after the session stops working or ends. A session's cost before its first reading lands on that first day.
 - The row names the Work Item, Client and Tenant, never the session or the person. `ResourceType` is `Linked sessions`, `ServiceName` `Claude Code`, and the provider columns `Anthropic`.
 - `granularity` does not split Linked Session rows further: they are always per Work Item and day.
-
 
 Costs are recorded in US$. With `currency=EUR&usdToEur=0.9210`, every cost column is multiplied by that rate, `BillingCurrency` is `EUR`, and each row carries the rate in `x_UnfoldExchangeRate` and the US$ amount in `PricingCurrencyEffectiveCost`. Unfold never looks a rate up and never guesses one. Choose the rate your books use, such as the ECB reference rate on the last day of the month. FOCUS says `BillingCurrency` matches the currency of the invoice, so export euros only when you charge your Clients in euros.
 

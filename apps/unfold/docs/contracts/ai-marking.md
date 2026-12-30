@@ -1,13 +1,11 @@
 # AI output marking
 
-Everything an AI agent writes that Unfold puts on a forge carries two markings. People read a sentence. Machines read an HTML comment marker, a forge label and git trailers. [`src/ai-marking.ts`](../../src/ai-marking.ts) builds all of them, and every write path below uses it. [`test/ai-marking.test.ts`](../../test/ai-marking.test.ts) checks each path.
+What an AI agent writes in a session you run yourself carries two markings. People read a sentence. Machines read an HTML comment marker, a forge label and git trailers. [`src/ai-marking.ts`](../../src/ai-marking.ts) builds all of them. [`test/ai-marking.test.ts`](../../test/ai-marking.test.ts) checks them. Until 30 December 2026 Unfold also opened pull requests itself and marked those the same way ([ADR 0118](../adrs/0118-the-session-engine-leaves-unfold.md)), so an older pull request can carry the marking with the name of the person who approved it.
 
 ## What carries the marking
 
 | Write path | Code | Human-visible | Machine-readable |
 | --- | --- | --- | --- |
-| Pull request the trusted publisher opens (Accept), on every registered forge | [`delivery-publishers/shared.ts`](../../src/delivery-publishers/shared.ts) and each forge adapter beside it | The sentence, naming the person who approved the candidate | Marker with `session=`; `ai-generated` label |
-| Canonical commit of a delivered candidate | [`trusted-candidate.ts`](../../src/trusted-candidate.ts) | The `Assisted-by` trailer | `Assisted-by` and `Unfold-Session` trailers |
 | Commits and pull requests of a Linked Session | [`linked-sessions.ts`](../../src/linked-sessions.ts) | The session is told to write the sentence | The session is told to write `Assisted-by` and the marker; also `Unfold-Session` and `session=` where [`sessionLinks`](#session-addresses-in-a-repository) is on |
 
 A Linked Session runs in a person's own editor, so Unfold asks it to mark its work. It cannot enforce that. The start-up text the plugin gives the session ([API](api.md)) names the trailers and the two pull request lines. The session page shows which commits carry the `Unfold-Session` trailer.
@@ -25,14 +23,12 @@ repositories:
 
 Unfold compares the host and path of the repository the session reports with that `url`. For a repository without the setting, and for one Unfold does not know, the start-up text gives the marking without the address and asks the session to keep the address out of commits, pull requests and comments. For a repository somebody added on screen, an administrator or a Maintainer of it turns on **Link commits to Unfold** under **Connected** on the page of its project.
 
-The setting covers Linked Sessions only. A change the trusted publisher delivers still names its session in the commit and the pull request.
-
 ## The sentence
 
-The first visible line of a marked pull request body or comment is one of:
+The first visible line of a marked pull request body is one of:
 
-- *Written by an AI agent and reviewed by Ann.* Ann is the person who approved the candidate. At most three names are listed.
-- *Written by an AI agent and awaiting review by a person.*
+- *Written by an AI agent and awaiting review by a person.* This is what Unfold asks a Linked Session to write.
+- *Written by an AI agent and reviewed by Ann.* Only on pull requests that Unfold opened itself. Ann approved the change. At most three names are listed.
 
 Names are escaped for Markdown, and `@` never mentions anyone.
 
@@ -55,25 +51,25 @@ The marker is a single HTML comment. Forges keep it in the stored body and do no
 
 Every value is percent-encoded, so no value can contain a space or `>` and close the comment early. `readAiMarking` in `src/ai-marking.ts` reads a marker back. To find marked pull requests without code, search for the label, or for `unfold:ai-generated` in bodies and comments.
 
-The delivery pull request also keeps its older `<!-- unfold-publication: pub-<candidateId> -->` marker on its first line. That marker identifies the publication, not the AI marking ([candidate delivery](candidate-delivery.md)).
+A pull request that Unfold opened itself also has the older `<!-- unfold-publication: pub-<id> -->` marker on its first line. That marker identified the publication, not the AI marking.
 
 ## The label
 
-Unfold puts the label `ai-generated` (colour `#7c3aed`, description "Written by an AI agent. A person reviews it before merge.") on each pull request it opens. It uses the repository's label of that name, and creates it when it is missing. Forgejo's labels API needs the `read:issue` scope to find a label and `write:issue` to create one. The publisher's documented scope is `write:repository` only, so either create the label once by hand and add `read:issue`, or grant `write:issue`. GitHub adds the label after the pull request opens, through the issue labels API; GitLab names it on the new merge request. When the forge refuses, the pull request still opens, without the label. Ploeg's keyed comment cannot set labels, so the label is on delivery pull requests only.
+Unfold put the label `ai-generated` (colour `#7c3aed`, description "Written by an AI agent. A person reviews it before merge.") on each pull request it opened itself. It sets no labels since 30 December 2026.
 
 ## Commit trailers
 
-Unfold writes these [git trailers](https://git-scm.com/docs/git-interpret-trailers) on commits it creates, and asks Linked Sessions to write them:
+Unfold asks Linked Sessions to write these [git trailers](https://git-scm.com/docs/git-interpret-trailers):
 
 | Trailer | Value | Why this one |
 | --- | --- | --- |
 | `Assisted-by` | `<agent>` or `<agent>:<model>`, such as `opencode:qwen3-coder` | The Linux kernel's [guidelines for AI coding assistants](https://docs.kernel.org/process/coding-assistants.html) define `Assisted-by` as the tag that records AI involvement in a contribution, and other projects follow them. It is the most widely documented AI trailer. |
-| `Agent-Trace-Id` | The Run's trace alias, when the commit has one; a delivery commit has none | Ploeg already asks its workers for this trailer on every commit ([Ploeg contracts](../../../ploeg/docs/contracts/README.md), `run.trace`). |
+| `Agent-Trace-Id` | The Run's trace alias, when the commit has one | Ploeg already asks its workers for this trailer on every commit ([Ploeg contracts](../../../ploeg/docs/contracts/README.md), `run.trace`). |
 | `Unfold-Session` | The session's Unfold page; from a Linked Session only with [`sessionLinks`](#session-addresses-in-a-repository) | It leads from a commit to the session that made it ([ADR 0047](../adrs/0047-people-link-their-own-agent-sessions-through-a-plugin-agent-trace-and-telemetry-never-a-claude-sign-in.md)). |
 
-Unfold never writes `Signed-off-by` or `Co-authored-by` for an agent. The kernel's guidelines say an AI agent must not add `Signed-off-by`, because only a person can certify the Developer Certificate of Origin. GitHub's [`Co-authored-by`](https://docs.github.com/en/pull-requests/committing-changes-to-your-project/creating-and-editing-commits/creating-a-commit-with-multiple-authors) names a person by email address, and an agent run through Unfold has no address of its own. A harness that adds its own `Co-authored-by`, as Claude Code does, keeps it.
+Unfold never asks for `Signed-off-by` or `Co-authored-by` for an agent. The kernel's guidelines say an AI agent must not add `Signed-off-by`, because only a person can certify the Developer Certificate of Origin. GitHub's [`Co-authored-by`](https://docs.github.com/en/pull-requests/committing-changes-to-your-project/creating-and-editing-commits/creating-a-commit-with-multiple-authors) names a person by email address, and an agent run through Unfold has no address of its own. A harness that adds its own `Co-authored-by`, as Claude Code does, keeps it.
 
-The canonical delivery commit's message already ends with `Artifact:` and `Policy:` lines. The AI trailers join that block, so `git interpret-trailers --parse` reads all of them. List the AI-assisted commits of a repository with:
+List the AI-assisted commits of a repository with:
 
 ```sh
 git log --format='%h %(trailers:key=Assisted-by,valueonly,separator=%x2C)' | grep -v ' $'
@@ -97,9 +93,8 @@ Commits and pull requests that Ploeg's workers create are written by Ploeg, not 
 
 An agency that names this marking in its own AI Act transparency notice can point to:
 
-- the sentence at the top of each marked pull request body and comment;
+- the sentence at the top of each marked pull request body;
 - the marker string `unfold:ai-generated` and its fields above;
-- the `ai-generated` label;
 - the `Assisted-by` trailer on commits.
 
-Linking to this page from the notice lets readers find the format. This page describes what Unfold writes. It does not say whether that meets any party's obligations under the AI Act.
+Linking to this page from the notice lets readers find the format. This page describes what Unfold asks for and what it wrote. It does not say whether that meets any party's obligations under the AI Act.

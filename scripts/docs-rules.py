@@ -12,10 +12,8 @@ CURRENT_POLICY_PAGES = {'TRADEMARK'}
 HISTORY_PREFIXES = (
     'migration-proposal',
     'unfold/PRODUCT-DESIGN',
-    'unfold/contracts/implementation',
     'unfold/operations/backlog',
     'unfold/operations/implementation-progress',
-    'unfold/operations/iteration-',
     'unfold/product/go-to-market',
     'ploeg/backlog',
     'ploeg/history',

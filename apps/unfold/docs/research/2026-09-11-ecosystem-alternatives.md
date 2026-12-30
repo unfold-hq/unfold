@@ -125,7 +125,7 @@ These solve narrower problems. Reusing them can reduce custom code without repla
 
 **Problem solved.** CrewAI groups agents and tasks into sequential or manager-directed crews. Its Flows add state and control flow; persistence and checkpoints are documented capabilities. [Crews](https://docs.crewai.com/v1.15.21/en/concepts/crews), [Flows](https://docs.crewai.com/v1.15.21/en/concepts/flows)
 
-**Overlap and boundary.** It could supply a researcher/analyst/writer process inside an admitted Ploeg workload. Its use of the word “crew” does not make it the same object as a [Unfold crew](../architecture.md#sessions-runs-and-handoffs). Adopting it requires an explicit runtime and result contract; defining cooperating roles alone does not establish external ticket authority or trustworthy approval.
+**Overlap and boundary.** It could supply a researcher/analyst/writer process inside an admitted Ploeg workload. Its use of the word “crew” does not make it the same object as a [Unfold crew](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/docs/architecture.md#sessions-runs-and-handoffs). Adopting it requires an explicit runtime and result contract; defining cooperating roles alone does not establish external ticket authority or trustworthy approval.
 
 **Our status.** **Not adopted or tested**; previously an [A2A ecosystem mention](https://forgejo.webgrip.dev/webgrip/ploeg/src/branch/development/docs/research/2026-07-28-a2a-fit.md). **Confidence: high** on the documented concepts; **medium** on reuse for non-coding work. This review has not assessed CrewAI's separate commercial platform as a full replacement.
 

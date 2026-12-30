@@ -115,7 +115,7 @@ and is not restated here.
 - Any change inside `apps/ploeg` in this change (root ADR-0019).
 - Production desired state in `webgrip/homelab-cluster`.
 - Live attach to the worker (option S3 in the
-  [front-end proposal](../../../apps/unfold/docs/ploeg-front-end.md#options)),
+  [front-end proposal](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/docs/ploeg-front-end.md#options)),
   per-session budgets above the Team pool, moving the demo onto a Ploeg fixture.
 
 ## Decisions

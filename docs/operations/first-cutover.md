@@ -8,6 +8,8 @@ verified_by: "Updated on 2026-11-16 after the move to GitHub against the publish
 
 # First Unfold release and live test
 
+This page is the plan for the first release, kept as it was used. It speaks of sessions and of a second image, `unfold-agent`: both left Unfold on 30 December 2026 ([ADR 0118](../../apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md)).
+
 The project home moved from Forgejo to GitHub `unfold-hq/unfold` on 2026-11-16; [Move the home to GitHub](#move-the-home-to-github) at the end of this page records how. Releases come only from GitHub Actions, `UNFOLD_RELEASES_ENABLED` is `true`, and `unfold-v0.4.0-rc.132` is the first release published from GitHub.
 
 Use this playbook to qualify a published release and test it in a controlled environment. Sections 2 to 6 are the gates for publishing a release; rerun them when the release path changes, with `UNFOLD_RELEASES_ENABLED` set back to `false` until they pass again.

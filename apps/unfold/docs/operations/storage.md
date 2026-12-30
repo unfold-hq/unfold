@@ -92,7 +92,6 @@ What has to be done again:
 
 - **People** sign in again when Unfold proves them to Ploeg, link their accounts again and connect their editors again.
 - **An administrator** enters the tokens of the connections made on the screen again, and the secrets of webhooks.
-- **Sessions** that were working, or whose change was not delivered yet, cannot go on. Duplicate them.
 
 ## Backups
 
@@ -120,7 +119,7 @@ Before a backup leaves, Unfold turns the copy into one file and runs [`quick_che
 
 **Settings › Administration › Backups** shows the newest backup, the ones in the bucket and a button to make one now. Nobody has to look there: when the newest backup is 6 hours later than planned, administrators who ask for [notices about the platform](notifications.md#when-the-platform-needs-an-administrator) get one with the reason. In the logs, `backup.made` and `backup.failed` say the same, and `backup.prune_failed` or `backup.delete_refused` that old ones stay.
 
-A backup holds the database. It does not hold the changes of Unfold's own sessions that wait for a review (`candidates/` in the data directory), and it holds people who were [removed](personal-data.md) after it was made.
+A backup holds the database. It also holds people who were [removed](personal-data.md) after it was made.
 
 ### Coming back after the volume is lost
 

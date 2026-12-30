@@ -112,10 +112,10 @@ A new chat follows nothing yet; its first message lists what waits for you. Pick
 | You type | What happens |
 | --- | --- |
 | `/now` | The Work Items that wait for you and those you do yourself, with their state and Team |
-| `/work 105`, `/work <session id>` or an Unfold link | The chat follows that Work Item, or your workbench session and its Work Item |
+| `/work 105` or an Unfold link | The chat follows that Work Item |
 | a message, in **Ask** mode, or `/ask …` | An Unfold Ask about the Work Item. The team never reads it. From the record it is free; when the record does not answer, the editor asks you to allow a model call, naming the most it spends and what is left of the Team's Ask Allowance |
-| a message, in **Steer** mode, or `/steer …` | After you allow it: a message to your own workbench session for this Work Item, which may spend from its budget, or, when Ploeg runs it without one, a note for its next Run, which costs nothing |
-| `/watch` | Follows the work live. For a Work Item Ploeg runs: its Runs as the chat's plan, and each running Run's messages and tool calls, until it waits for you, its pull request is ready or it stops. For your workbench session: its feed |
+| a message, in **Steer** mode, or `/steer …` | After you allow it: a note for the agents, which the next Run of the Work Item reads and which costs nothing |
+| `/watch` | Follows the work live: its Runs as the chat's plan, and each running Run's messages and tool calls, until it waits for you, its pull request is ready or it stops |
 | `/answer …` | Answers the question the Work Item waits on, after you allow what restarting it spends |
 | `/handoff board/42 to shop`, or "hand off board/42 to shop" | Hands tracker task 42 of the `board` source to Team `shop`, after you allow it, as Unfold's **Tasks** page does. With one task source, `/handoff 42 shop` is enough. `/watch` then waits for Ploeg to pick it up and follows the Work Item it makes |
 | `/start …` | Starts new work, after you allow the whole of it, and follows it (see below) |
@@ -125,8 +125,6 @@ A new chat follows nothing yet; its first message lists what waits for you. Pick
 | `/myself`, `/myself …` | You do the work yourself: the Work Item the chat follows, a tracker task or something new (see below) |
 | `/stop` | Stops the Work Item for good, so nothing more is spent |
 
-While you watch, a tool permission the Run's harness asks for appears as a question with **Allow once** and **Deny**, and goes to Unfold as your answer. The request text is written by the agent, not checked by Unfold, so read it. Only the person who runs the session is asked; there is no "always allow". If you close the dialog without choosing, the request keeps waiting in Unfold.
-
 An editor that shows ACP forms gets every question as a form, because some answer a permission request without asking you: T3 Code and Orca do in full access. Any other editor shows its permission dialog.
 
 When the work waits on a question for you, an editor that shows ACP forms asks it in a form too. The form quotes the question (the agent's own words) and says what happens after your answer: whether Ploeg resumes the Round that asked or starts over, and the most that spends from the Team's budget. Submitting the form sends the answer and agrees to that; then the chat keeps following. Declining or closing the form answers nothing, and the question stays open in Unfold. In an editor without forms, the chat shows the question and you answer with `/answer`, which asks for your yes first.
@@ -135,7 +133,7 @@ When the pull request is ready, the chat says so with its link and what the work
 
 ### What it spent
 
-The chat reports what the Work Item spent so far, over all its Shifts, as ACP's session cost (`usage_update`, in US dollars), and again whenever it grows; an editor that shows an agent's cost shows it next to the chat. A chat that follows your workbench session without a Work Item reports that session's spend. The chat itself holds no model context, so its context counts are 0. The demo reports no cost.
+The chat reports what the Work Item spent so far, over all its Shifts, as ACP's session cost (`usage_update`, in US dollars), and again whenever it grows; an editor that shows an agent's cost shows it next to the chat. The chat itself holds no model context, so its context counts are 0. The demo reports no cost.
 
 Stopping a prompt in the editor (ACP `session/cancel`) only stops the chat from following. It never pauses, cancels or restarts the work; `/stop` does. When you go on with a chat after your editor stopped the agent, it still follows the same work.
 

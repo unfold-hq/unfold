@@ -4,8 +4,7 @@ description: >
   Unfold turns units of work (Work Items) into pull requests that are ready for human review.
   Ploeg authorizes, budgets and executes every agent Run; Unfold is its front end
   (system ADR-0002). Without Ploeg, Unfold runs only its deterministic demo, which
-  makes no model calls. Until Unfold's own engine is retired, a managed execution
-  never falls back to it. This model includes intended product rules; it is not a
+  makes no model calls. This model includes intended product rules; it is not a
   feature inventory. Current behavior is documented in ../index.md and the
   application architecture guides. Execution terms such as Run, Shift, Lease,
   Team, Role and Outcome belong to Ploeg's model; this model imports them.
@@ -62,8 +61,7 @@ terms:
       define work, follow it, steer agents and review evidence; Ploeg, a
       released dependency the monorepo pins, admits and runs every Run. Without Ploeg
       the application runs only a deterministic demo that makes no model calls.
-    examples: ["Current state: Unfold's own engine still executes delegated Steps until the system ADR-0002 migration is complete."]
-    see_also: [Ploeg, Session, Step]
+    see_also: [Ploeg, Workbench, Work Item]
   - name: Workbench
     context: System
     owner: unfold
@@ -71,16 +69,15 @@ terms:
       One running deployment of the Unfold application: its server, its
       configuration, credentials and storage, and the host or namespace it runs
       on. People sign in to a workbench, link accounts to it and connect the
-      VS Code extension to it; its Sessions and connections belong to it. The
-      workbench host runs its docker and local Placements, and the workbench
-      key signs its Candidates. Ploeg does not use the word.
+      VS Code extension to it; its connections belong to it. No agent runs on
+      the workbench host. Ploeg does not use the word.
     examples: ["No Ploeg connection is configured for this workbench."]
     not_to_be_confused_with:
       - term: Workspace
-        note: The files and tools of one Run or Session; a workbench runs many.
+        note: The files and tools of one Run, which Ploeg provides.
       - term: Unfold
         note: The product and its application; a workbench is one deployment of it.
-    see_also: [Unfold, Session, Placement, Candidate]
+    see_also: [Unfold, Workspace]
   - name: Ploeg
     context: System
     owner: ploeg
@@ -146,22 +143,6 @@ terms:
       - term: Evidence
         note: What a Review rests on, such as the diff and CI. A Walkthrough is the agent's own account and helps a person check; it proves nothing alone.
     see_also: [Review, Result, Evidence]
-  - name: Session
-    context: Participation
-    owner: unfold
-    definition: >
-      Unfold's internal record of a Work Item a person started in Unfold: its
-      brief, the person's instructions, their answers to the agents' questions
-      and permission requests, and the Candidate its Workspace produced. One
-      Session belongs to one Work Item and spans all of that Work Item's
-      Attempts and Runs. People never meet it as a thing of its own: it shows on
-      its Work Item's page, whose origin reads "Started in Unfold".
-    not_to_be_confused_with:
-      - term: Shift
-        note: Ploeg's whole attempt on a Work Item, which Unfold calls an Attempt; Ploeg avoids "session" for it.
-      - term: Linked Session
-        note: An agent session a person runs outside Unfold; the only thing Unfold's screens call a session.
-    see_also: [Work Item, Attempt, Team]
   - name: Attempt
     context: Participation
     owner: unfold
@@ -179,11 +160,11 @@ terms:
       their own machine, that reports to Unfold through its hooks and is linked
       to Work Items. Unfold never starts, steers or pays for it; it records the
       session's state, branch and commits, the Agent Trace of what it wrote, and
-      reads its telemetry.
+      reads its telemetry. It is the only thing Unfold calls a session.
     not_to_be_confused_with:
-      - term: Session
-        note: Unfold's internal record of a Work Item started in Unfold, shown only as that Work Item.
-    see_also: [Session, Work Item]
+      - term: Run
+        note: An agent Ploeg starts, budgets and stops. A Linked Session belongs to the person who runs it.
+    see_also: [Run, Work Item]
   - name: Unfold Chat
     context: Participation
     owner: unfold
@@ -195,56 +176,11 @@ terms:
       only after the person confirms each change. Unfold keeps the
       conversation; no Team reads it. Proposed (Unfold ADR 0049).
     not_to_be_confused_with:
-      - term: Session
-        note: Starting a Work Item in Unfold submits work to a Team; an Unfold Chat starts Team work only through a confirmed hand-off.
+      - term: Work Item
+        note: Starting one in Unfold submits work to a Team; an Unfold Chat starts Team work only through a confirmed hand-off.
       - term: Ask
         note: An Ask is one question about one Work Item, paid from the Ask Allowance.
-    see_also: [Chat, Session, Ask, Team]
-  - name: Step
-    context: Participation
-    owner: unfold
-    definition: >
-      A part of one Run that Unfold performs internally, such as one Team Role in
-      a delegated Run. A Step is not a separate Ploeg Run and has no Lease or
-      budget of its own.
-    avoid: [role run]
-    not_to_be_confused_with:
-      - term: Run
-        note: One Role executing against a Work Item, authorized by Ploeg.
-    see_also: [Run, Team, Unfold]
-  - name: Candidate
-    context: Participation
-    owner: unfold
-    definition: >
-      The reviewable change Unfold captures from a Session's Workspace when its
-      Team stops: a Git bundle, a binary patch and a manifest, signed when the
-      workbench key is available. It is ready, or unavailable with a reason.
-      Capturing it never publishes or merges anything.
-    not_to_be_confused_with:
-      - term: Delivery Candidate
-        note: Ploeg's immutable record of one canonical commit rebuilt from a Candidate on an approved base, used for verification and approval.
-      - term: Result
-        note: What a Work Item delivers with its Evidence; a Candidate is one piece of that Evidence.
-    see_also: [Session, Workspace, Evidence, Review]
-  - name: Placement
-    context: Participation
-    owner: unfold
-    definition: >
-      Where a Session's Workspace runs, chosen per Session from the backends a
-      deployment enables: a container on the workbench host (docker), a pod in
-      the cluster (kubernetes) or a working directory shared with the server
-      (local). Omitted, it takes the deployment default. A demonstration lists
-      no placements.
-    see_also: [Session, Workspace]
-  - name: Supervision
-    context: Participation
-    owner: unfold
-    definition: >
-      Whether a person is watching a Ploeg-authorized Session live (human) or
-      has handed it back to run on its own (background). Switching it changes
-      only who is paying attention; the same execution keeps running and no new
-      Run starts. Demo Sessions have no supervision setting.
-    see_also: [Session, Run, Authority]
+    see_also: [Chat, Work Item, Ask, Team]
   - name: Stage
     context: Participation
     owner: unfold
@@ -803,7 +739,7 @@ rules:
   - id: R2
     statement: A Model and Harness are implementation choices behind the working experience.
     rationale: People should not have to change their way of organizing work merely to change an AI tool.
-    applies_to: [Harness, Session]
+    applies_to: [Harness]
   - id: R3
     statement: A research Result may satisfy its Work Item with convincing Evidence and a conclusion not to build.
     rationale: A rejected business case should stop unnecessary implementation and design work.
@@ -821,18 +757,17 @@ rules:
     rationale: Missing cost data cannot justify more expenditure.
     applies_to: [Budget, Shift]
   - id: R7
-    statement: Intended behavior — a Work Item may begin as an open conversation without a tracker or repository; repository-free conversation is not implemented in the current session API.
+    statement: Intended behavior — a Work Item may begin as an open conversation without a tracker or repository; starting one without a repository is not implemented.
     rationale: Asking questions and exploring ideas are supported work in their own right.
-    applies_to: [Work Item, Session]
+    applies_to: [Work Item]
   - id: R8
     statement: >
       Ploeg is the Authority for every Run (system ADR-0002). Unfold requests Admission through Ploeg's API and never
       falls back to its own execution when Ploeg is unavailable, whatever the cause. Without Ploeg, Unfold runs only
-      its deterministic demo, which makes no model calls. Current state — since 2026-10-14 a live Unfold refuses to
-      start without Ploeg execution configured. Unfold's own engine, and its standalone broker code, remain until the
-      migration to ploeg-worker is complete; no new execution features are added to that engine.
+      its deterministic demo, which makes no model calls. A live Unfold refuses to start without a Ploeg connection,
+      and Unfold holds no engine of its own (Unfold ADR 0118).
     rationale: One authority, one budget path and one revocable credential per Run; runner location does not decide who authorizes work.
-    applies_to: [Run, Work Item, Session]
+    applies_to: [Run, Work Item]
   - id: R9
     statement: Intended behavior — in projects with automatic repair enabled, failed CI creates a Follow-Up Work Item and agents repair it before human Review, regardless of who wrote the change. This general workflow remains unimplemented.
     rationale: The repair must be visible without replacing the original requested outcome.
@@ -893,14 +828,14 @@ rules:
     applies_to: [Delivery Facts, Client]
   - id: R21
     statement: >
-      People see Work Items, never Sessions. A Session's questions, permission requests, controls and Evidence
-      show on its Work Item's page, and "session" on screen names only a Linked Session.
-    rationale: One piece of work is one thing to the person following it; "session" already names a Linked Session, and Ploeg forbids the word for a Shift.
-    applies_to: [Session, Work Item, Linked Session]
+      A Work Item has one page, wherever it was started. Its questions, controls and Evidence show there, and
+      "session" names only a Linked Session.
+    rationale: One piece of work is one thing to the person following it; Ploeg forbids the word "session" for a Shift.
+    applies_to: [Work Item, Linked Session]
   - id: R22
-    statement: A Work Item has one Review. Unfold records no verdict of its own on a Candidate; the person reviews the pull request.
+    statement: A Work Item has one Review. Unfold records no verdict of its own on the change; the person reviews the pull request.
     rationale: Two places to accept the same change let them disagree, and only the pull request is what merges.
-    applies_to: [Review, Candidate, Work Item]
+    applies_to: [Review, Work Item]
 ambiguities:
   - phrase: a CI failure with no original ticket
     issue: Repair subtickets require a parent, but a human-written change may not already have an external ticket.
@@ -971,13 +906,13 @@ dialogues:
         text: No. The Workspace holds the files. The Harness sends input to the Model Provider and runs permitted tools.
       - speaker: Developer
         text: So Model, Harness, and Workspace are separate choices for a Run.
-  - title: Run, Step and Shift
+  - title: Run and Shift
     context: Participation
     lines:
       - speaker: Developer
-        text: My Unfold session ran a planner, an implementer and a reviewer. Is that three Runs?
+        text: My Work Item had a planner, an implementer and a reviewer. Is that three Runs?
       - speaker: Platform engineer
-        text: Today it is one delegated Run with three Steps inside the Unfold application. After the system ADR-0002 migration each Role executes as its own Ploeg Run.
+        text: Yes. Each Role executes as its own Ploeg Run.
       - speaker: Developer
         text: And the whole attempt, with its branch and budget?
       - speaker: Platform engineer

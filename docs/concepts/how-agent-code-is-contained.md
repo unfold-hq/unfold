@@ -2,8 +2,8 @@
 type: explanation
 audience: [owner, operator, contributor]
 owner: unfold
-last_verified: 2026-10-29
-verified_by: "Chart values in apps/unfold/ops/helm/unfold/values.yaml and templates/config.yaml, and Ploeg's chart 0.2.0-rc.94 (values.yaml, templates/_sandbox.tpl, templates/_helpers.tpl) read on 2026-10-29; apps/unfold/src/runtime/kubernetes.ts and src/store.ts; the staging cluster's Talos workers read with talosctl (Kata 3.32.0, Cloud Hypervisor, virtio-fs, disable_guest_seccomp=true, no TPM on the three workers); sources in research/2026-10-24-sandbox-runtimes-and-encryption.md."
+last_verified: 2026-12-30
+verified_by: "On 2026-12-30 the pods Unfold started itself left this page (Unfold ADR 0118). Before that: Chart values in apps/unfold/ops/helm/unfold/values.yaml and templates/config.yaml, and Ploeg's chart 0.2.0-rc.94 (values.yaml, templates/_sandbox.tpl, templates/_helpers.tpl) read on 2026-10-29; apps/unfold/src/runtime/kubernetes.ts and src/store.ts; the staging cluster's Talos workers read with talosctl (Kata 3.32.0, Cloud Hypervisor, virtio-fs, disable_guest_seccomp=true, no TPM on the three workers); sources in research/2026-10-24-sandbox-runtimes-and-encryption.md."
 ---
 
 # How agent code is contained
@@ -18,13 +18,9 @@ Three terms first:
 
 ## Which pods run agent code
 
-| Pod | Created by | Runs | Setting for its runtime |
-| --- | --- | --- | --- |
-| Ploeg worker | Ploeg, one per Run ([Inside a Run](inside-a-run.md)) | The harness and every command it starts | `executor.runtimeClassName`, overridden per team and Role, under every executor |
-| Unfold workspace | Unfold, one per interactive session | OpenCode or another harness, with the person steering | `workspacePodRuntimeClassName` (pod provisioner) or `workspaceRuntimeClassName` (sandbox provisioner); in live mode the chart refuses an empty one unless `workspaceAllowUnsandboxed` is `true` |
-| Unfold verifier check | Unfold's delivery verifier, one per check ([candidate delivery](../../apps/unfold/docs/contracts/candidate-delivery.md)) | A policy check over an agent's candidate | `delivery.verifier.runtimeClassName`, default `kata` |
+Only Ploeg's worker pods do: one per Run, with the harness and every command it starts ([Inside a Run](inside-a-run.md)). `executor.runtimeClassName` names their runtime under every executor, and a Team or a Role can name another. Unfold starts no agent pods.
 
-A Ploeg worker pod that resolves no RuntimeClass at the Role, team or `executor` level runs under runc. Not implemented yet: a runtime chosen per Unfold session rather than per installation.
+A Ploeg worker pod that resolves no RuntimeClass at the Role, team or `executor` level runs under runc.
 
 ## The layers
 
@@ -51,7 +47,7 @@ Neither is cut off from the host. A Kata pod still reaches the host through KVM,
 
 The fit, in short:
 
-* **Bare metal:** Kata for workspaces and writers, where builds must work; gVisor beside it for light, short-lived pods such as the verifier's checks.
+* **Bare metal:** Kata for the Roles that write, where builds must work; gVisor beside it for light, short-lived pods such as a reviewer's.
 * **Cloud VMs without nested virtualization:** gVisor for everything, because Kata cannot start there.
 * **Managed Kubernetes:** the provider's own sandbox: GKE Sandbox, AKS Pod Sandboxing.
 
@@ -80,5 +76,5 @@ Disk encryption is only as strong as what holds its key. A TPM keeps the key in 
 
 ## What is not built yet
 
-* A runtime chosen per Unfold session or per Ploeg isolation class ([Ploeg ADR-0106](https://github.com/ploeg-hq/ploeg/blob/development/docs/adrs/0106-a-run-declares-an-isolation-floor-and-a-cell-runs-it-at-the-strictest-class-it-can-honour.md), proposed).
+* A runtime chosen per Ploeg isolation class ([Ploeg ADR-0106](https://github.com/ploeg-hq/ploeg/blob/development/docs/adrs/0106-a-run-declares-an-isolation-floor-and-a-cell-runs-it-at-the-strictest-class-it-can-honour.md), proposed).
 * Credentials kept outside the Run's pod entirely, in an egress gateway, so that even a compromised harness holds only placeholders.

@@ -37,7 +37,7 @@ Sources: [Connect GitHub as a forge](../../apps/ploeg/docs/how-to/connect-github
 
 **Several forges.** Since Ploeg 0.2.0-rc.109, one installation can serve repositories on Forgejo and on GitHub at once, as long as every active forge mints per-Run credentials ([Run Forgejo and GitHub side by side](../../apps/ploeg/docs/how-to/connect-github-as-a-forge.md#run-forgejo-and-github-side-by-side), [Ploeg ADR-0192](../../apps/ploeg/docs/adrs/0192-a-runs-forge-is-resolved-from-its-work-target-and-the-claim-carries-the-forge-and-a-credential-minted-for-that-run.md)). Configure the second forge in Ploeg's chart, or, on an installation that already pushes to Forgejo, add GitHub from Unfold's **Connect GitHub** screen. Unfold refuses that with `409 second_forge_unsupported` only when it is built against a Ploeg older than 0.2.0-rc.109.
 
-**Unfold's own forge reads.** Unfold reads GitHub issues and files reports with a credential of its own, separate from Ploeg's. Use a GitHub App you created, with Issues read and write, Metadata read and Contents read, or a fine-grained token ([Connect as a GitHub App](../../apps/unfold/docs/operations/task-connections.md#connect-as-a-github-app)). Workspace pods clone with a read credential you put in `repository-readonly` ([Create the Secrets](../how-to/self-host-the-whole-stack.md#3-create-the-secrets)).
+**Unfold's own forge reads.** Unfold reads GitHub issues and files reports with a credential of its own, separate from Ploeg's. Use a GitHub App you created, with Issues read and write, Metadata read and Contents read, or a fine-grained token ([Connect as a GitHub App](../../apps/unfold/docs/operations/task-connections.md#connect-as-a-github-app)).
 
 ## What you create for your tracker
 
@@ -52,7 +52,7 @@ Unfold reads tasks from six trackers, one adapter each in [`src/task-providers/`
 | GitLab issues | no | no | no |
 | Jira Cloud | no | no | yes, as an issue |
 
-A tracker whose work Ploeg does not take can still be browsed and previewed in Unfold. The scopes each token needs are in [Provider recipes](../../apps/unfold/docs/operations/task-connections.md#provider-recipes), and the hand-off rules in [Hand a task to Ploeg](../../apps/unfold/docs/operations/task-connections.md#hand-a-task-to-ploeg).
+A tracker whose work Ploeg does not take can still be browsed in Unfold, and **Start work on this** takes a task's text along. The scopes each token needs are in [Provider recipes](../../apps/unfold/docs/operations/task-connections.md#provider-recipes), and the hand-off rules in [Hand a task to Ploeg](../../apps/unfold/docs/operations/task-connections.md#hand-a-task-to-ploeg).
 
 ClickUp has no bot accounts, so you invite a member of your own for Unfold and use its token. That member acts as the person who made the token ([Add a connection from the screen](../../apps/unfold/docs/operations/task-connections.md#add-a-connection-from-the-screen)).
 
@@ -74,10 +74,10 @@ Once you have [opted Ploeg in to connection flows](../../apps/ploeg/docs/how-to/
 
 ## How you know it works
 
-* The Status page shows the workspaces, gateway and Ploeg as `ok` or `idle`, and `GET /healthz` reports a compatible `ploegContract`.
+* The Status page shows the gateway and Ploeg as `ok` or `idle`, and `GET /healthz` reports a compatible `ploegContract`.
 * **Settings → Connections** has nothing under **To fix**, and **All checks** lists each board and repository with its checks green ([Diagnose a connection](../../apps/unfold/docs/operations/task-connections.md#diagnose-a-connection)).
 * ploegd logs `per-run forge credentials enabled` for Forgejo and `per-run GitHub App installation tokens enabled` for GitHub, and a Run's worker logs `using a per-run forge credential minted for this run` ([Verify](../../apps/ploeg/docs/how-to/connect-github-as-a-forge.md#verify), [Credential flow](../../apps/ploeg/docs/security/credential-flow.md#how-the-broker-knows-a-forgejo-token-is-restricted)).
-* [First managed session](../../apps/unfold/docs/operations/live.md#first-managed-session) runs to its end on a small budget and shows the final spend.
+* The [first managed Work Item](../../apps/unfold/docs/operations/live.md#first-managed-work-item) runs to its end on a small budget and shows the final spend.
 * A test report from **Report a problem** appears in the tracker you chose.
 
 Read the [known gaps](../how-to/self-host-the-whole-stack.md#known-gaps) before you rely on the installation: no one has yet followed the whole path on a cluster other than the project owner's.
