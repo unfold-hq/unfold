@@ -162,7 +162,7 @@ test('the Renovate runner allows every command a rule runs after an update, and 
 
 test('a pull request runs the push\'s checks without write access or secrets, and builds and scans the image contexts from a fork too', () => {
   assert.deepEqual(Object.keys(pr.on).sort(), ['merge_group', 'pull_request', 'workflow_dispatch']);
-  assert.deepEqual(Object.keys(pr.jobs).sort(), ['agent-trace', 'agents-check', 'build-contexts', 'checks', 'checks-unfold', 'gate', 'gitleaks', 'opencode-contract', 'ploeg-docs', 'ploeg-pin', 'process-map', 'release-notes', 'release-policy', 'typecheck', 'vscode-integration', 'warnings']);
+  assert.deepEqual(Object.keys(pr.jobs).sort(), ['agent-trace', 'agents-check', 'build-contexts', 'checks', 'checks-unfold', 'gate', 'gitleaks', 'ploeg-docs', 'ploeg-pin', 'process-map', 'release-notes', 'release-policy', 'typecheck', 'vscode-integration', 'warnings']);
   const withoutCondition = ({ if: _, ...job }) => job;
   for (const name of ['checks', 'checks-unfold']) assert.deepEqual(withoutCondition(pr.jobs[name]), withoutCondition(source.jobs[name]), name);
   for (const name of ['warnings', 'ploeg-pin']) assert.deepEqual(pr.jobs[name], source.jobs[name], name);
@@ -281,13 +281,6 @@ test('the process map is checked on a pull request against the Ploeg it names, a
   assert.ok(onPullRequest.includes('mise exec node -- npm --prefix scripts/process-map test'));
   assert.ok(onPullRequest.includes('mise exec node -- npm --prefix scripts/process-map run check'));
   assert.ok(commands(workflows['on_schedule.yml'].jobs['process-map']).includes('mise exec node -- node scripts/process-map/build.mjs --check --pinned-ploeg'));
-});
-
-test('the weekly demo smoke installs Unfold\'s packages before it starts the demo', () => {
-  const steps = actions['tutorial-smoke'].runs.steps;
-  const install = steps.findIndex(step => (step.run ?? '').includes('mise -C apps/unfold exec -- npm ci'));
-  const smoke = steps.findIndex(step => step.run === 'bash scripts/tutorial-smoke.sh');
-  assert.ok(install >= 0 && install < smoke, 'npm ci runs in apps/unfold before the smoke script');
 });
 
 test('the pull request gate waits for every job except the advisory ones, and passes only when each that had to run succeeded', () => {

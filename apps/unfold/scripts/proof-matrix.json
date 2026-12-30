@@ -94,45 +94,45 @@
     },
     {
       "group": "Forges",
-      "integration": "Forgejo pull requests",
-      "claims": ["publisher:forgejo"],
-      "promise": "Pushes a verified commit with a lease and opens exactly one pull request, which a person merges",
-      "doc": "docs/contracts/candidate-delivery.md",
+      "integration": "Forgejo",
+      "claims": ["forge:forgejo"],
+      "promise": "Says whose account a connection works with, and links a person to each changed file of a pull request",
+      "doc": "../../docs/workflows/managed-execution.md",
       "tests": [
-        { "file": "test/delivery-publisher.test.ts", "names": ["happy path approves, reserves, pushes once, opens one pull request, verifies it and reports it published", "a crash after the push reconciles on startup", "an open pull request by another account on the reserved branch is never adopted"] }
-      ],
-      "runs": [],
-      "live": [{ "task": "script:scripts/qualify-delivery.ts", "note": "needs Docker and a verifier image; no model call" }],
-      "desktop": [],
-      "gap": "The live script has no mise task and no recorded run on this page. In production Ploeg's worker opens the pull requests, not this publisher."
-    },
-    {
-      "group": "Forges",
-      "integration": "GitHub pull requests",
-      "claims": ["publisher:github"],
-      "promise": "Publishes a verified commit as a GitHub pull request",
-      "doc": "docs/contracts/candidate-delivery.md",
-      "tests": [
-        { "file": "test/integration-registries.test.ts", "names": ["the GitHub publisher refuses a plain-HTTP API and a missing token before it calls the forge"] }
+        { "file": "test/forges.test.ts", "names": ["each forge links a person to the changed file on its own page of a pull request, and to nothing for another address", "each forge is asked for the account of a token at its own address, with the token only in a header"] }
       ],
       "runs": [],
       "live": [],
       "desktop": [],
-      "gap": "Only the configuration is checked: no test pushes or opens a pull request against a fake or real GitHub."
+      "gap": "Ploeg opens the pull requests; its own tests and qualifications cover that."
     },
     {
       "group": "Forges",
-      "integration": "GitLab merge requests",
-      "claims": ["publisher:gitlab"],
-      "promise": "Publishes a verified commit as a GitLab merge request",
-      "doc": "docs/contracts/candidate-delivery.md",
+      "integration": "GitHub",
+      "claims": ["forge:github"],
+      "promise": "Says whose account a connection works with, and links a person to each changed file of a pull request",
+      "doc": "../../docs/workflows/managed-execution.md",
       "tests": [
-        { "file": "test/integration-registries.test.ts", "names": ["every registry refuses a provider no adapter registered"] }
+        { "file": "test/forges.test.ts", "names": ["each forge links a person to the changed file on its own page of a pull request, and to nothing for another address", "each forge is asked for the account of a token at its own address, with the token only in a header"] }
       ],
       "runs": [],
       "live": [],
       "desktop": [],
-      "gap": "Only the configuration is checked: no test pushes or opens a merge request against a fake or real GitLab."
+      "gap": "Ploeg opens the pull requests; its own tests and qualifications cover that."
+    },
+    {
+      "group": "Forges",
+      "integration": "GitLab",
+      "claims": ["forge:gitlab"],
+      "promise": "Says whose account a connection works with, and links a person to each changed file of a merge request",
+      "doc": "../../docs/workflows/managed-execution.md",
+      "tests": [
+        { "file": "test/forges.test.ts", "names": ["each forge links a person to the changed file on its own page of a pull request, and to nothing for another address", "each forge is asked for the account of a token at its own address, with the token only in a header"] }
+      ],
+      "runs": [],
+      "live": [],
+      "desktop": [],
+      "gap": "Ploeg opens the merge requests; its own tests and qualifications cover that."
     },
     {
       "group": "Notifications",
@@ -352,9 +352,9 @@
         { "file": "test/linked-harnesses.test.ts", "names": ["the OpenCode plugin reports start, working, waiting, idle, commits with Agent Trace, and end"] }
       ],
       "runs": [],
-      "live": [{ "task": "mise:probe-opencode", "note": "the pinned OpenCode server, no model call" }, { "task": "mise:opencode-contract", "note": "permission round trip with a local fake model" }],
+      "live": [],
       "desktop": [],
-      "gap": "The live tasks check the OpenCode server Unfold drives, not the plugin inside a person's OpenCode."
+      "gap": "No repeatable check inside a person's OpenCode."
     },
     {
       "group": "Agent and editor surfaces",

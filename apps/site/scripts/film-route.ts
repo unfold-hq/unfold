@@ -29,15 +29,14 @@ export const FILM_ROUTE: Record<FilmChapterId, (stage: Stage) => Promise<void>> 
   },
   run: async (stage) => {
     const { page } = stage;
-    await stage.open('sessions');
-    await stage.click(page.getByRole('button', { name: 'Run the demonstration' }));
-    await page.getByText('Your review is next', { exact: true }).waitFor();
+    await stage.open('work/105');
+    await page.getByRole('heading', { name: 'Log', exact: true }).waitFor();
     await stage.hold(1500);
-    await stage.scrollTo(page.getByRole('tablist').first(), 78);
-    await stage.click(page.getByRole('tab', { name: /Changes/ }));
-    await stage.hold(2000);
-    await stage.click(page.getByRole('tab', { name: /Checks/ }));
-    await stage.hold(1800);
+    await stage.scrollTo(page.getByRole('heading', { name: 'Log', exact: true }), 90);
+    await stage.click(page.locator('#main summary', { hasText: 'PR opened' }).first());
+    await stage.hold(2300);
+    await stage.click(page.locator('#main summary', { hasText: 'Findings' }).first());
+    await stage.hold(2300);
   },
   correct: async (stage) => {
     const { page } = stage;

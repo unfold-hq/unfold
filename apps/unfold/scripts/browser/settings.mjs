@@ -10,9 +10,7 @@ export async function run({ page, assert, screenshot }) {
   await page.getByRole('heading', { name: 'Health checks', exact: true }).waitFor();
   const ploegCheck = page.locator('.row-item', { has: page.getByRole('heading', { name: 'Ploeg connection', exact: true }) });
   await ploegCheck.getByText('Demo data', { exact: true }).waitFor();
-  assert.equal(await page.locator('.row-item[id^="health-"]').count(), 6, 'the Environment page does not list every health check');
-  const runtimeCheck = page.locator('.row-item', { has: page.getByRole('heading', { name: 'Agent runtimes', exact: true }) });
-  await runtimeCheck.getByText('Registered', { exact: true }).waitFor();
+  assert.equal(await page.locator('.row-item[id^="health-"]').count(), 4, 'the Environment page does not list every health check');
   await screenshot('environment');
   const environmentWidth = await pageWidth();
   await settingsPage(page, 'Preferences');

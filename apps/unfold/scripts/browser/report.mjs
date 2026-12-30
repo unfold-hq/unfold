@@ -105,7 +105,7 @@ export async function run({ page, app, assert, screenshot }) {
   const [nothing, width] = await page.evaluate(() => {
     const view = document.querySelector('#report-dialog canvas').getBoundingClientRect();
     const ratio = view.width / document.documentElement.clientWidth;
-    const [last, settings] = ['sessions', 'settings'].map(place => document.querySelector(`.app-sidebar a[href^="#${place}"]`).getBoundingClientRect());
+    const [last, settings] = ['status', 'settings'].map(place => document.querySelector(`.app-sidebar a[href^="#${place}"]`).getBoundingClientRect());
     return [{ x: view.left + (last.left + last.width / 4) * ratio, y: view.top + (last.bottom + settings.top) / 2 * ratio }, last.width / 2 * ratio];
   });
   await page.mouse.move(nothing.x, nothing.y);

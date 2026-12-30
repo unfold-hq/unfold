@@ -18,7 +18,6 @@ on:
       - 'ops/docs/**'
       - 'scripts/docs*'
       - 'scripts/process-map/**'
-      - 'scripts/tutorial-smoke.*'
       - 'scripts/generate-domain.py'
       - 'scripts/validate_adr_consistency.py'
       - '.github/workflows/on_docs_change.yml'
