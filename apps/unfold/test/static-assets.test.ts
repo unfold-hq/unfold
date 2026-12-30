@@ -8,7 +8,7 @@ import { gunzipSync } from 'node:zlib';
 import type { IncomingHttpHeaders } from 'node:http';
 import { application } from './api-support.ts';
 import { testTimeout } from './timeframes.ts';
-import { acceptsGzip, matchesEtag } from '../src/static.ts';
+import { acceptsCoding, matchesEtag } from '../src/static.ts';
 
 function get(base: string, path: string): Promise<{ status: number; type: string | undefined; body: string }> {
   const { hostname, port } = new URL(base);
@@ -205,14 +205,14 @@ test('text assets are gzipped when the browser accepts it, with their own ETag a
 });
 
 test('Accept-Encoding and If-None-Match parsing is strict', () => {
-  assert.equal(acceptsGzip('gzip'), true);
-  assert.equal(acceptsGzip('deflate, GZIP ; q=0.5'), true);
-  assert.equal(acceptsGzip(['br', 'x-gzip']), true);
-  assert.equal(acceptsGzip('gzip;q=0'), false);
-  assert.equal(acceptsGzip('gzip;q=0.000'), false);
-  assert.equal(acceptsGzip('*'), false, 'only an explicit gzip is trusted');
-  assert.equal(acceptsGzip('gzipped, br'), false);
-  assert.equal(acceptsGzip(undefined), false);
+  assert.equal(acceptsCoding('gzip', 'gzip'), true);
+  assert.equal(acceptsCoding('deflate, GZIP ; q=0.5', 'gzip'), true);
+  assert.equal(acceptsCoding(['br', 'x-gzip'], 'gzip'), true);
+  assert.equal(acceptsCoding('gzip;q=0', 'gzip'), false);
+  assert.equal(acceptsCoding('gzip;q=0.000', 'gzip'), false);
+  assert.equal(acceptsCoding('*', 'gzip'), false, 'only an explicit gzip is trusted');
+  assert.equal(acceptsCoding('gzipped, br', 'gzip'), false);
+  assert.equal(acceptsCoding(undefined, 'gzip'), false);
   assert.equal(matchesEtag('"a", W/"b"', '"b"'), true);
   assert.equal(matchesEtag('"a-gzip"', '"a"'), false);
   assert.equal(matchesEtag(undefined, '"a"'), false);

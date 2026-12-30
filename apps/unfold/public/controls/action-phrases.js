@@ -84,6 +84,7 @@ const phrases = [
   ['POST', `ploeg/work-items/${id}/notes`, 'left a note for the next Run'],
   ['POST', `ploeg/work-items/${id}/correction`, 'corrected a running agent'],
   ['POST', `ploeg/work-items/${id}/choose`, 'chose the version to go on with'],
+  ['POST', `ploeg/work-items/${id}/take-answer`, 'took an agent’s answer and finished the work'],
   ['POST', `ploeg/work-items/${id}/take-over`, 'took over from an agent'],
   ['POST', `ploeg/work-items/${id}/hand-back`, 'handed back to the agents'],
   ['POST', `ploeg/work-items/${id}/computer-run`, 'ran a step on their own computer'],

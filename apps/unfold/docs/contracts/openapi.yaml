@@ -674,6 +674,8 @@ paths:
                         date: { type: [string, 'null'], format: date-time }
                         changes: { type: array, items: { $ref: '#/components/schemas/ReleaseNote' } }
                   unreleased: { type: array, items: { $ref: '#/components/schemas/ReleaseNote' } }
+        '304':
+          description: 'The changelog behind the `ETag` in `If-None-Match` has not changed.'
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /api/health:
@@ -8879,6 +8881,46 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/work-items/{workItemId}/take-answer:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    post:
+      tags: [Ploeg]
+      operationId: takeAnswer
+      summary: 'Finish a Work Item on the answer its agent gave'
+      description: 'For a Work Item whose agent changed nothing and answered instead (Ploeg ADR-0236). It becomes `done` under the caller''s name, and `taskDone` says whether Ploeg finished the task in its tracker along with it. Taking the answer twice changes nothing. 409 `no_answer_to_take`; 501 `ploeg_answer_taken_unsupported` for an older Ploeg.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: '`{answerTaken}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [answerTaken]
+                properties:
+                  answerTaken:
+                    type: object
+                    required: [workItemId, state, by, taskDone, replayed]
+                    properties:
+                      workItemId: { type: string }
+                      state: { type: string, enum: [done] }
+                      by: { type: [string, 'null'], description: 'Who took the answer; null when the Work Item was finished without one.' }
+                      taskDone: { type: boolean, description: 'Whether the task in the tracker is finished along with it. False for work without a task.' }
+                      replayed: { type: boolean, description: 'True when it was taken before, so nothing changed.' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '501': { $ref: '#/components/responses/NotImplemented' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/ploeg/work-items/{workItemId}/choose:

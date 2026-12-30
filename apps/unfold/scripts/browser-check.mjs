@@ -3,7 +3,9 @@ import { mkdtemp, rm, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { build } from 'vite';
 import { createApplication } from '../src/main.ts';
 import { loadConfig } from '../src/config.ts';
 import { startFakeArtModel } from './browser/fake-art-model.mjs';
@@ -21,7 +23,7 @@ const flows = [
   ['connect-forge', 'Connect GitLab from nothing to its repositories and back, and return from GitHub, against stand-ins for their routes: a refused token beside its field, a project as the way on, a repository its Lists still use kept with the reason, a repository removed, a broken connection beside a new one, and disconnecting, at desktop and 390px without horizontal scrolling'],
   ['take-on', 'Take on at 360px from the bottom bar: each row with its Team, what it is and its cost, 44px one-thumb actions, the demo approval and stop confirmations dismissed without a change and focus back on their buttons, no horizontal scroll and no clipped label'],
   ['guides', 'Help: the panel beside a page with that page\'s own questions, a search in English and Dutch, a question without an answer that becomes a report, an answer that presses the button on the page, the tasks to start with, the step that is left while no agent did anything yet, there and on Now instead of its lists, the page with every question, every step of every walk finding what it points at in the demo and keeping it clear of the panel, the walk surviving a reload and closing with Escape, the practice round caught and not caught, on a phone too, and the one offer to somebody whose first page is a Work Item'],
-  ['feeds', 'Insights from its first line to the figures for each Team, activity days with their Work Items and paging, Runs by Work Item with its filters, and proposed-work approval and rejection at desktop/mobile widths'],
+  ['feeds', 'Insights from its first line to the figures for each Team, activity days with their Work Items and paging, Runs by Work Item with its filters, proposed-work approval and rejection at desktop/mobile widths, and a note on Status that a refresh leaves as it was typed'],
   ['effects', 'the effects director: news since the person last saw a Run card plays once and not on reload (a merge seal on Unfold Native, a finish wipe-in on the forge), the calm swap under reduced motion with no overlay and no movement, and Off playing nothing while the news is still announced'],
   ['work', 'Work lanes, reason groups and master-detail, what a stopped demo Work Item asks for with Try again opened and confirmed by keyboard and focus back on its button, Try again as the quieter button with its caution in the dialog of a demo Work Item the cluster kept stopping, the steps with the build of an agent opened and closed, whether a change is good, the demo Run card on its own page turned over by More info, its keyboard tabs and Escape, the day chip, finish and pointer light of released demo cards, their Life tab with deployments and the merge fallback, the still finish under reduced motion, the demo cancel dialog, j/k and Esc, and the one next step on the first screen of a phone'],
   ['progress', 'a Work Item that an Unfold session drives, read through the shared progress statechart: the 059675b9 worst case as one stopped state with its Roles in order, the cut-off reviewer and Ploeg\'s unclosed Run as a fact, the session link by keyboard, at desktop and phone widths without horizontal overflow'],
@@ -62,7 +64,9 @@ const selected = only.length ? flows.filter(([name]) => only.includes(name)) : f
 const root = await mkdtemp(join(tmpdir(), 'unfold-browser-'));
 const previousDataDir = process.env.UNFOLD_DATA_DIR;
 process.env.UNFOLD_DATA_DIR = join(root, 'demo');
-const demoConfig = loadConfig(['--demo']);
+const browserDir = join(root, 'browser');
+await build({ configFile: fileURLToPath(new URL('../vite.config.mjs', import.meta.url)), logLevel: 'error', build: { outDir: browserDir } });
+const demoConfig = { ...loadConfig(['--demo']), browserDir };
 if (previousDataDir === undefined) delete process.env.UNFOLD_DATA_DIR;
 else process.env.UNFOLD_DATA_DIR = previousDataDir;
 const app = await createApplication(demoConfig);

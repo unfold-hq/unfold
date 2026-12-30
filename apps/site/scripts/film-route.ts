@@ -57,7 +57,7 @@ export const FILM_ROUTE: Record<FilmChapterId, (stage: Stage) => Promise<void>> 
   answer: async (stage) => {
     const { page } = stage;
     await stage.open('work/111');
-    await stage.click(page.getByRole('button', { name: 'Answer', exact: true }).first());
+    await page.getByLabel('Your answer').waitFor();
     await stage.hold(1500);
     await stage.type(
       page.getByLabel('Your answer'),

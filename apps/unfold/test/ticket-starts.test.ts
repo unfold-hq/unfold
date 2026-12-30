@@ -119,9 +119,9 @@ test('work that a person starts from their own agent waits for no worker', () =>
   assert.equal(workerWait({ ...detail, item: { ...item, waitingForClient: { reason: 'start_from_claude_code' } }, runs: [], events: [] }, now.getTime()), null);
 });
 
-type Fixture = { paused?: boolean; capped?: boolean; item?: object; runs?: PloegRunRow[]; finished?: PloegRunRow[]; summary?: string };
+type Fixture = { paused?: boolean; capped?: boolean; item?: object; runs?: PloegRunRow[]; finished?: PloegRunRow[]; summary?: string; pending?: PloegRunRow[]; seen?: string[] };
 
-async function ploeg(t: TestContext, { paused = false, capped = false, item = {}, runs = [], finished = runs, summary = '' }: Fixture) {
+async function ploeg(t: TestContext, { paused = false, capped = false, item = {}, runs = [], finished = runs, summary = '', pending = [], seen = [] }: Fixture) {
   const demo = structuredClone(ploegDemo.details['103']);
   const detail = { ...demo, item: { ...demo.item, state: 'queued', nextEligibleAt: null, createdAt: ago(60), updatedAt: ago(60), ...item }, events: [], runs: runs.filter(entry => entry.workItemId === demo.item.id).map(entry => ({ ...structuredClone(ploegDemo.details['101'].runs[0]), ...entry, summary })) };
   const team = { ...ploegDemo.teams.find(entry => entry.id === detail.item.team)!, paused, ...(capped ? { spendCap: { usd: 5, period: 'day', periodEnd: '2126-10-28T00:00:00.000Z', remainingUsd: 0.13, settledUsd: 4.87, heldUsd: 0 } } : {}) };
@@ -129,12 +129,13 @@ async function ploeg(t: TestContext, { paused = false, capped = false, item = {}
   const server = createServer((req, res) => {
     const url = new URL(req.url!, 'http://fixture.invalid');
     const state = url.searchParams.get('state');
+    seen.push(url.pathname.replace('/api/v1/operator/', ''));
     const answers: Record<string, object> = {
       teams: { teams: [team] },
       'work-items': { items: state === detail.item.state ? [detail.item] : [], nextCursor: null },
       'work-items/103': detail,
       events: { events: capped ? [refusal] : [], nextCursor: null },
-      runs: { runs: state === 'finished' ? finished : [], nextBefore: null },
+      runs: { runs: state === 'finished' ? finished : state === 'pending' ? pending : [], nextBefore: null },
     };
     const answer = answers[url.pathname.replace('/api/v1/operator/', '')];
     res.writeHead(answer ? 200 : 500, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', ...answer }));
@@ -164,6 +165,19 @@ test('Unfold reads from Ploeg which Role a waiting review needs', async t => {
   const review = { ...run('103', 0), team, role: 'reviewer', state: 'pending', outcome: null, startedAt: null, finishedAt: null } as unknown as PloegRunRow;
   const found = await (await ploeg(t, { item: { state: 'leased' }, runs: [built, review], finished: [built] })).ticketStarts(admin, now);
   assert.match(found!.teams[0].reason, /^A ticket waits for the reviewer, but no such worker has started\./);
+});
+
+test('Unfold does not read the Runs of a waiting Work Item whose Role worked a moment ago', async t => {
+  const team = ploegDemo.details['103'].item.team;
+  const built = { ...run('90', 1), team, role: 'builder' };
+  const waits = (role: string) => ({ ...run('103', 0), team, role, state: 'pending', outcome: null, startedAt: null, finishedAt: null }) as unknown as PloegRunRow;
+  const read = async (role: string) => {
+    const seen: string[] = [];
+    const found = await (await ploeg(t, { item: { state: 'leased' }, runs: [built, waits(role)], finished: [built], pending: [waits(role)], seen })).ticketStarts(admin, now);
+    return [found!.state, seen.includes('work-items/103')];
+  };
+  assert.deepEqual(await read('builder'), ['ok', false]);
+  assert.deepEqual(await read('reviewer'), ['degraded', true]);
 });
 
 test('a session that a person started in Unfold does not prove that a worker starts', async t => {

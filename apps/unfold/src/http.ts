@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { constants, createGzip, gzipSync } from 'node:zlib';
 import { type ActionContext, type ActionRecord, type ActionTarget, actionContext, channelOf, confirmationOf, describeAction, isAction, outcomeOf, recordedInputs } from './action-records.ts';
 import type { AppConfig, User, RuntimeKind, Session } from './types.ts';
 import { trackerDisplay } from './tracker-display.ts';
@@ -55,7 +56,7 @@ import { handedOffBy } from './notify/handed-off.ts';
 import { TenantScope } from './tenant-scope.ts';
 import { CostExportReaders, kubernetesTokenReviewer, readerReaches, withReaderTeams } from './cost-export-readers.ts';
 import { membershipsFromGroups, ownership } from './tenancy.ts';
-import { StaticFiles } from './static.ts';
+import { BuiltFiles, StaticFiles, acceptsCoding, builtAsset } from './static.ts';
 import { Collection, CollectionError } from './collection.ts';
 import { CardThemes, ThemeError } from './card-themes.ts';
 import { publicError } from './error-catalogue.ts';
@@ -171,15 +172,14 @@ import { JobWorker } from './jobs/worker.ts';
 import { jobsRoute } from './jobs/route.ts';
 import { loadChangelog, type Changelog } from './changelog.ts';
 import { requestUrl } from './request-url.ts';
+import { KeptAnswer } from './kept-answer.ts';
 
 export const applicationVersion = (() => { try { return String(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version); } catch { return 'unknown'; } })();
-let applicationChangelog: Changelog | null = null;
 function changelog(): Changelog {
-  if (applicationChangelog) return applicationChangelog;
-  try { applicationChangelog = loadChangelog(fileURLToPath(new URL('../changes', import.meta.url))); }
-  catch (error) { console.log(JSON.stringify({ level: 'warn', event: 'changelog.unreadable', error: error instanceof Error ? error.message : String(error) })); applicationChangelog = { releases: [], unreleased: [] }; }
-  return applicationChangelog;
+  try { return loadChangelog(fileURLToPath(new URL('../changes', import.meta.url))); }
+  catch (error) { console.log(JSON.stringify({ level: 'warn', event: 'changelog.unreadable', error: error instanceof Error ? error.message : String(error) })); return { releases: [], unreleased: [] }; }
 }
+const changelogAnswer = new KeptAnswer(() => ({ version: applicationVersion, ...changelog() }));
 export const applicationStartedAt = new Date().toISOString();
 export function releasedAt(value: string | undefined): string | null {
   const instant = Date.parse(value ?? '');
@@ -206,9 +206,21 @@ export function streamCursor(after: string | null, lastEventId: string | string[
 
 function fault(status: number, code: string, message: string): never { throw Object.assign(new Error(message), { status, code }); }
 
+const smallestCompressedAnswer = 1400;
+const largestAnswerCompressedAtOnce = 64 * 1024;
+const answerCompression = { level: constants.Z_BEST_SPEED };
+
 function json(res: ServerResponse, status: number, value: unknown): void {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(value));
+  const answer = Buffer.from(JSON.stringify(value) ?? '');
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
+  if (answer.length < smallestCompressedAnswer) { res.writeHead(status, headers); res.end(answer); return; }
+  res.setHeader('Vary', 'Accept-Encoding');
+  if (!acceptsCoding(res.req.headers['accept-encoding'], 'gzip')) { res.writeHead(status, headers); res.end(answer); return; }
+  res.writeHead(status, { ...headers, 'Content-Encoding': 'gzip' });
+  if (answer.length <= largestAnswerCompressedAtOnce) { res.end(gzipSync(answer, answerCompression)); return; }
+  const compressed = createGzip(answerCompression);
+  compressed.pipe(res);
+  compressed.end(answer);
 }
 
 /** Sends the browser of a failed single sign-on back to the sign-in page, which words the code, and logs why. */
@@ -482,6 +494,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   });
   const streams = new Set<ServerResponse>();
   const staticFiles = new StaticFiles(config.publicDir);
+  const built = config.browserDir ? { page: new StaticFiles(config.browserDir), files: new BuiltFiles(config.browserDir) } : undefined;
   const collection = new Collection(config, store, ploeg, config.mode === 'demo' && (!config.ploeg || config.ploeg.demo === true));
   const themes = new CardThemes(store, config);
   const cardArt = new CardArtGenerator(config);
@@ -1090,7 +1103,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         if (method === 'POST' && path === '/api/status/notes') return json(res, 201, sanitize(status.addNote(user, await body(req))));
         const statusNote = path.match(/^\/api\/status\/notes\/([0-9a-f-]{36})\/resolve$/);
         if (method === 'POST' && statusNote) return json(res, 200, sanitize(status.resolveNote(user, statusNote[1])));
-        if (method === 'GET' && path === '/api/changelog') return json(res, 200, { version: applicationVersion, ...changelog() });
+        if (method === 'GET' && path === '/api/changelog') return changelogAnswer.serve(req, res);
         if (method === 'GET' && path === '/api/health') return json(res, 200, { status: 'ok', mode: config.mode, version: applicationVersion, ploeg: ploegCompatibility ? { version: 'ploeg' in ploegCompatibility.status ? ploegCompatibility.status.ploeg : null, testedWith: testedPloeg } : undefined, releasedAt: applicationReleasedAt, startedAt: applicationStartedAt, runtimes: runtimeKinds, litellm: Boolean(config.litellm), gateway: config.litellm ? new URL(config.litellm.baseUrl).host : undefined, workspaceBackend: config.mode === 'demo' ? 'demo' : config.runtime.backend, workspaceBackends: placements(config).map(item => item.id), ...(user.role === 'admin' && config.mode === 'live' ? { backup: backups.standing() } : {}) });
         if (method === 'GET' && path === '/api/mcp-servers') return json(res, 200, { servers: config.mcpServers?.ploeg ? [{ id: 'ploeg', label: 'Ploeg', type: 'http', url: config.mcpServers.ploeg.url, oauth: { clientId: config.mcpServers.ploeg.clientId } }] : [] });
         const agentHostToken = path.match(/^\/api\/agent-host\/tokens\/([0-9a-f]{64})$/);
@@ -1516,6 +1529,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const course = /^\/api\/ploeg\/work-items\/([^/]+)\/course$/.exec(path);
           const correctionOf = /^\/api\/ploeg\/work-items\/([^/]+)\/correction$/.exec(path);
           const choiceOf = /^\/api\/ploeg\/work-items\/([^/]+)\/choose$/.exec(path);
+          const answerTakenOf = /^\/api\/ploeg\/work-items\/([^/]+)\/take-answer$/.exec(path);
           const lookFirstOf = /^\/api\/ploeg\/work-items\/([^/]+)\/look-first$/.exec(path);
           const changeProofOf = /^\/api\/ploeg\/work-items\/([^/]+)\/change-proof(?:\/([^/]+)\/([^/]+))?$/.exec(path);
           const wordingOf = /^\/api\/ploeg\/work-items\/([^/]+)\/wording$/.exec(path);
@@ -1618,11 +1632,12 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               throw error;
             }
           }
-          if (method !== 'GET' && !(method === 'POST' && (decision || attribution || crackStep || context || restart || answered || choiceOf))) fault(405, 'method', 'Ploeg operator views are read-only except Work Item decisions, restarts, notes, answers, context files and crack attributions.');
-          if (method === 'GET' && (restart || answered || choiceOf)) fault(405, 'method', 'Restart, leave a note, answer or choose a version with POST.');
+          if (method !== 'GET' && !(method === 'POST' && (decision || attribution || crackStep || context || restart || answered || choiceOf || answerTakenOf))) fault(405, 'method', 'Ploeg operator views are read-only except Work Item decisions, restarts, notes, answers, context files and crack attributions.');
+          if (method === 'GET' && (restart || answered || choiceOf || answerTakenOf)) fault(405, 'method', 'Restart, leave a note, answer, take an answer or choose a version with POST.');
           try {
-            if (method === 'POST' && (decision || attribution || crackStep || context || restart || answered || choiceOf)) {
+            if (method === 'POST' && (decision || attribution || crackStep || context || restart || answered || choiceOf || answerTakenOf)) {
               if (user.role === 'viewer') fault(403, 'forbidden', 'Viewers cannot change Ploeg work.');
+              if (answerTakenOf) return json(res, 200, sanitize({ answerTaken: await ploeg.takeAnswer(user, answerTakenOf[1]) }));
               if (choiceOf) {
                 const { commandId } = await body(req);
                 return json(res, 200, sanitize({ choice: await ploeg.chooseVersion(user, choiceOf[1], commandId === undefined ? randomUUID() : text(commandId, 'Command id', 128)) }));
@@ -1897,6 +1912,9 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         }
         return fault(404, 'not_found', 'The API has no such address. The API reference at /api/openapi.yaml lists the addresses it has.');
       }
+      const builtFile = built && method === 'GET' ? builtAsset.exec(path)?.[1] : undefined;
+      if (built && builtFile) return await built.files.serve(req, res, builtFile);
+      if (built && method === 'GET' && path === '/') return await built.page.serve(req, res, 'index.html', true);
       const assets: Record<string, string> = { '/': 'index.html', '/app.js': 'app.js', '/shell.js': 'shell.js', '/help.js': 'help.js', '/practice.js': 'practice.js', '/agents-window.js': 'agents-window.js', '/connections.js': 'connections.js', '/styles.css': 'styles.css', '/favicon.svg': 'favicon.svg', '/favicon.ico': 'favicon.ico', '/favicon-16x16.png': 'favicon-16x16.png', '/favicon-32x32.png': 'favicon-32x32.png', '/favicon-dark-32x32.png': 'favicon-dark-32x32.png','/apple-touch-icon.png': 'apple-touch-icon.png', '/android-chrome-192x192.png': 'android-chrome-192x192.png', '/android-chrome-512x512.png': 'android-chrome-512x512.png', '/site.webmanifest': 'site.webmanifest', '/og-image.png': 'og-image.png', '/fonts/archivo-latin-wght-wdth110.woff2': 'fonts/archivo-latin-wght-wdth110.woff2', '/fonts/archivo-latin-ext-wght-wdth110.woff2': 'fonts/archivo-latin-ext-wght-wdth110.woff2', '/fonts/OFL.txt': 'fonts/OFL.txt', '/action-log.js': 'action-log.js', '/sw.js': 'sw.js' };
       const file = assets[path] ?? (browserModule.test(path) ? path.slice(1) : undefined);
       if (method !== 'GET' || !file) return fault(404, 'not_found', 'Unfold has no page at this address. Open Unfold from its start page.');

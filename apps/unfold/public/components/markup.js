@@ -27,9 +27,9 @@ function inAppPath(text) {
   try { return new URL(text, `${inAppOrigin}/`).origin === inAppOrigin; } catch { return false; }
 }
 
-const desktopAppSchemes = new Set(['vscode:', 'vscode-insiders:', 't3code:', 'ntfy:']);
+const desktopAppSchemes = new Set(['claude:', 'claude-cli:', 'vscode:', 'vscode-insiders:', 't3code:', 'ntfy:']);
 
-/** The address when it opens VS Code, T3 Code or the ntfy app on the reader's device, otherwise null. */
+/** The address when it opens Claude Code, the Claude app, VS Code, T3 Code or the ntfy app on the reader's device, otherwise null. */
 export function desktopAppLink(href) {
   try { const url = new URL(href); return desktopAppSchemes.has(url.protocol) ? url.href : null; } catch { return null; }
 }

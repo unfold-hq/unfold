@@ -22,7 +22,7 @@ export type FactsUsage = Partial<Record<'inputTokens' | 'outputTokens' | 'costUs
  * `agent` the ref of the agent the Run was started with (Ploeg ADR-0218), empty for none, and `trial` the id of the trial it
  * is for (Ploeg ADR-0224); a field Ploeg does not know is left out.
  */
-export type FactsRun = { id: string; shiftId: string | null; role: string; round: number; writes: boolean; state: 'pending' | 'running' | 'finished'; startedAt: string | null; finishedAt: string | null; outcome: string | null; links: string[]; authorizedUsd: number; usage: FactsUsage | null; verdict?: string; failureReason?: string; harness?: string; model?: string; shadow?: boolean; agent?: string; trial?: string };
+export type FactsRun = { id: string; shiftId: string | null; role: string; round: number; writes: boolean; state: 'pending' | 'running' | 'finished'; startedAt: string | null; finishedAt: string | null; outcome: string | null; links: string[]; authorizedUsd: number; usage: FactsUsage | null; verdict?: string; failureReason?: string; harness?: string; model?: string; shadow?: boolean; agent?: string; trial?: string; /** A writer's own account of its change, as far as Ploeg sends it. */ problem?: string; solution?: string };
 /** What the gateway recorded so far for one running Run. */
 export type FactsLiveUsage = { runId: string; observedAt: string; costUsd: number; inputTokens: number; outputTokens: number };
 /** One job of a CI run. */
@@ -163,12 +163,13 @@ function usage(value: unknown, path: string): FactsUsage | null {
   for (const key of usageKeys) if (d[key] !== undefined && d[key] !== null) out[key] = key === 'costUsd' ? amount(d[key], `${path}.${key}`) : count(d[key], `${path}.${key}`);
   return out;
 }
+const accountHalf = (name: 'problem' | 'solution', value: unknown) => typeof value === 'string' ? { [name]: value.slice(0, 16_000) } : {};
 function runDetail(d: Json, path: string): Partial<FactsRun> {
   const known = (key: string, max: number) => maybeText(d[key], `${path}.${key}`, max) ?? '';
   const harness = known('harness', 64), profile = known('harnessProfile', 64);
   const agent = d.agent ? maybeText(object(d.agent, `${path}.agent`).ref, `${path}.agent.ref`, 256) ?? '' : '';
   const detail = { verdict: known('verdict', 64), failureReason: known('failureReason', 4096), harness: harness && profile ? `${harness}/${profile}` : harness, model: known('configuredModel', 256), trial: known('trial', 64) };
-  return { ...Object.fromEntries(Object.entries(detail).filter(([, value]) => value)), ...(d.shadow === true ? { shadow: true } : {}), ...(d.agent === undefined ? {} : { agent }) };
+  return { ...Object.fromEntries(Object.entries(detail).filter(([, value]) => value)), ...(d.shadow === true ? { shadow: true } : {}), ...(d.agent === undefined ? {} : { agent }), ...(d.writes === true ? { ...accountHalf('problem', d.problem), ...accountHalf('solution', d.solution) } : {}) };
 }
 function run(value: unknown, path: string): FactsRun {
   const d = object(value, path);

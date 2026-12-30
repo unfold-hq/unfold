@@ -50,7 +50,7 @@ Reading works the same with every agent. For something that changes work or spen
 
 ## 3. Open a Work Item in T3 Code
 
-Choose **Open in…** on the Work Item, then **Open in T3 Code**. T3 Code opens with a draft that says what the work is and where it stands; you read it and send it yourself. With a pull request it offers a worktree on that branch. [Open work in your own app](open-work-in-your-own-app.md) says which branch you get.
+Choose **Go on yourself** on the Work Item, then **Open in T3 Code**. T3 Code opens with a draft that says what the work is and where it stands; you read it and send it yourself. With a pull request it offers a worktree on that branch. [Open work in your own app](open-work-in-your-own-app.md) says which branch you get.
 
 ## 4. Talk to Unfold itself
 

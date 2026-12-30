@@ -2,16 +2,19 @@ import { callout, factChecks, stack, standing } from '../../components/index.js'
 import { filmBeingMade } from '../../core/change-proof.js';
 import { escape } from '../../core/dom.js';
 import { finishedByItsPerson, whoDoesIt } from '../../core/own-work.js';
-import { closeReasonLabel, displayState, runFailure, withdrawnReason, workItemState } from '../../core/states.js';
+import { actorName, closeReasonLabel, displayState, withdrawnReason, workItemState } from '../../core/states.js';
 import { heldByTracker } from '../../core/terms.js';
 import { trackerName } from '../../core/trackers.js';
 import { mergedChange } from '../../core/undo.js';
 import { currentMove, healthTone, healthWarning, liveSentence, moveWords } from '../../live/parts.js';
+import { answerPart, answersTask } from './answer.js';
 import { correctionStanding, offCourseStanding } from './course.js';
+import { askedNow } from './decision.js';
 import { betweenRuns, latestShift, viewerOf } from './records.js';
 import { linkButton, quote, trackerTarget } from './parts.js';
 import { ownComputerLine, ownComputerStanding, ownWorkHistory, ownWorkStanding, takeOverHistory, takeOverStanding } from './person.js';
 import { approvedOwnWork, yourTurn } from './review.js';
+import { stoppedStanding } from './stopped.js';
 import { revertLink, undoOffer } from './undo.js';
 import { choiceHeading } from './versions.js';
 import { waitsFor } from './waiting.js';
@@ -38,13 +41,6 @@ export function cancelResultMarkup({ cancelResult: result }) {
   return `<div id="work-cancel-result" tabindex="-1" role="status">${callout({ tone, title, body: factChecks(lines) })}</div>`;
 }
 
-function whatStopped(detail) {
-  const last = [...(detail.runs || [])].filter(run => run.finishedAt).sort((a, b) => Date.parse(b.finishedAt) - Date.parse(a.finishedAt))[0];
-  const failure = last ? runFailure(last) : null;
-  const small = text => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
-  return failure ? escape(`${(last.role || 'agent').replace(/^./, letter => letter.toUpperCase())}: ${small(failure.label)}. The log below shows where.`) : '';
-}
-
 const eventOf = (detail, action) => detail.events.find(entry => entry.action === action);
 const offerUndo = (detail, { canWrite }) => canWrite && mergedChange(detail) ? undoOffer(detail) : '';
 
@@ -58,8 +54,18 @@ function reverted(detail) {
   return { head: 'Reverted', tone: 'neutral', subHtml: `The pull request was merged, and ${revertLink(detail)} took the change out again. ${escape(`Nothing is needed if it should stay out. To have it done differently, ${again}.`)}` };
 }
 
+const answerTaken = detail => eventOf(detail, 'work_item.done')?.detail?.reason === 'answer taken';
+
+function answered(detail, model) {
+  const event = eventOf(detail, 'work_item.done');
+  const answers = answersTask(detail);
+  const who = answerTaken(detail) ? actorName(event.actor, { userId: model.userId, personName: event.actorName }) : '';
+  return { head: answers ? 'Answered' : 'Done', tone: 'success', subHtml: escape(`${who ? `${who} ${answers ? 'took the answer' : 'finished it'}.` : 'The task is finished.'} The code did not change.`) };
+}
+
 function finished(detail, model) {
   const { item } = detail;
+  if (answersTask(detail) || answerTaken(detail)) return answered(detail, model);
   const reason = latestShift(detail)?.closeReason;
   const merged = eventOf(detail, 'work_item.done')?.detail?.reason === 'pull request merged';
   const how = merged ? 'The pull request was merged.' : reason ? `${closeReasonLabel(reason)}.` : finishedByItsPerson(item) ? `${whoDoesIt(item.ownWork)} finished this Work Item.` : 'Ploeg finished this Work Item.';
@@ -82,12 +88,6 @@ function settled(detail, model, landed) {
   if (landed) return { head: 'Merged', tone: 'success', subHtml: 'Nothing is needed from you.', extra: offerUndo(detail, model) };
   if (item.state === 'done') return finished(detail, model);
   return item.state === 'withdrawn' ? withdrawn(detail, model) : null;
-}
-
-function stoppedFor(detail, reason) {
-  if (reason.code === 'approved_to_merge') return { head: 'Ready to merge', tone: reason.tone || 'review', subHtml: '' };
-  if (reason.code === 'unknown') return { head: 'Stopped, for a reason Unfold does not know', tone: 'attention', subHtml: whatStopped(detail) };
-  return { head: `Stopped: ${reason.chip.charAt(0).toLowerCase()}${reason.chip.slice(1)}`, tone: reason.tone || 'attention', subHtml: whatStopped(detail) };
 }
 
 function forReview(detail, plan, sendsBack) {
@@ -146,7 +146,7 @@ export function standingOf(detail, model, { reason = null, plan = null, sendsBac
   const own = ownWorkStanding(detail, { ...model.ownWork, approved: approvedOwnWork(detail) });
   const review = item.state === 'awaiting_review' && plan ? forReview(detail, plan, sendsBack) : null;
   if (own) return review && plan.hold ? { ...own, ...review } : own;
-  if (reason) return stoppedFor(detail, reason);
+  if (reason) return { ...stoppedStanding(detail, reason, model.sessions), extra: askedNow(detail, model, reason) };
   if (review) return review;
   const astray = offCourseStanding(detail, model);
   if (astray) return astray;
@@ -158,6 +158,6 @@ export function standingOf(detail, model, { reason = null, plan = null, sendsBac
 export const historyLines = (detail, model) => `${ownComputerLine(detail, model.userId)}${ownWorkHistory(detail.item)}${takeOverHistory(detail, viewerOf(model))}`;
 
 /** The sentence at the top of the page, with the page's own buttons beside those of where it stands. */
-export function standingPart(facts, { actions = '', more = '', notes = '' }) {
-  return standing({ ...facts, id: 'work-standing', actions: `${actions}${facts.actions ?? ''}`, more: `${facts.more ?? ''}${more}`, extra: stack([facts.extra ?? '', notes]) });
+export function standingPart(detail, facts, { actions = '', more = '', notes = '' }) {
+  return standing({ ...facts, id: 'work-standing', actions: `${actions}${facts.actions ?? ''}`, more: `${facts.more ?? ''}${more}`, extra: stack([facts.extra ?? '', answerPart(detail), notes]) });
 }

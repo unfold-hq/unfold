@@ -94,8 +94,8 @@ test('the Work Item page has a loading, an empty and an error state', () => {
   const empty = actionsPart(detail, { actions: { records: [], nextBefore: null, error: '' }, userRole: 'operator', now });
   assert.match(text(empty), /You have not acted on this Work Item yet/);
   assert.doesNotMatch(empty, /work-actions-export/, 'nothing listed, nothing to download');
-  const failed = actionsPart(detail, { actions: { records: [], nextBefore: null, error: 'Unfold did not answer.' }, now });
-  assert.match(failed, /role="alert">Unfold did not answer\./);
+  const failed = actionsPart(detail, { actions: { records: [], nextBefore: null, error: { message: 'Unfold did not answer.', code: '' } }, now });
+  assert.match(failed, /role="alert"[\s\S]*Unfold did not answer\./);
   assert.match(failed, /data-action="work-actions-retry"/);
 });
 
@@ -123,9 +123,9 @@ test('Who did what has a loading, an empty, a filtered-empty and an error state,
   assert.match(text(draw({})), /No actions in this period/);
   assert.match(draw({}), /data-action="actions-range-zoom-out"/);
   assert.match(text(draw({ outcome: 'failed' })), /No actions match these filters/);
-  const failed = draw({ records: null, error: 'Unfold did not answer.' });
+  const failed = draw({ records: null, error: { message: 'Unfold did not answer.', code: '' } });
   assert.match(failed, /role="alert"[\s\S]*Could not load who did what[\s\S]*Unfold did not answer\.[\s\S]*data-action="actions-retry"/);
-  assert.match(text(draw({ records, error: 'Unfold did not answer.' })), /Approved .*Could not load older actions Unfold did not answer\./);
+  assert.match(text(draw({ records, error: { message: 'Unfold did not answer.', code: '' } })), /Approved .*Could not load older actions Unfold did not answer\./);
 });
 
 test('the Activity page asks the API for the chosen person, outcome and channel, and a person only for themselves', () => {

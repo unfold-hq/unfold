@@ -4,7 +4,8 @@ import { runProfile } from './run-profile.js';
 import { outcomeOf } from './states.js';
 
 const isAmount = value => typeof value === 'number' && Number.isFinite(value);
-const closed = 'none';
+/** What `openAgent` is told when no agent shows what it is built from. */
+export const closedAgent = 'none';
 
 /** What an agent of a Role may do, in two words. */
 export const agentTask = run => run.writes === false ? 'Only reads' : 'Changes code';
@@ -53,12 +54,12 @@ export function workAgents(steps, detail, roles = []) {
  * @param {string|null} [chosen] The Run a person opened, or `none`.
  */
 export function openAgent(agents, chosen = null) {
-  if (chosen === closed) return null;
+  if (chosen === closedAgent) return null;
   return agents.find(agent => agent.runId === chosen) ?? agents.findLast(agent => agent.status === 'current') ?? agents.at(-1) ?? null;
 }
 
 /** What a click on an agent's block leaves open: that agent, or nothing when it was open already. */
-export const nextOpenAgent = (runId, open) => open === runId ? closed : runId;
+export const nextOpenAgent = (runId, open) => open === runId ? closedAgent : runId;
 
 /** The harness a Role starts with: the one a person chose for the whole task where the Role may use it, otherwise its own. */
 function harnessFor(item, role) {

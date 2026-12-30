@@ -7,14 +7,13 @@ export const escape = value => String(value ?? '').replace(/[&<>"']/g, char => (
 /** Returns the URL when it is http(s) without embedded credentials, otherwise null. */
 export function safeUrl(value) { try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : null; } catch { return null; } }
 
-const typedFields = () => [...document.querySelectorAll('#app form textarea[id]')].filter(field => field.value !== field.defaultValue).map(field => [field.id, field.value]);
+const drawnValue = field => field.tagName === 'SELECT' ? ([...field.options].find(option => option.defaultSelected) ?? field.options[0])?.value : field.defaultValue;
+const typedFields = () => [...document.querySelectorAll('#app form :is(textarea, select)[id]')].filter(field => field.value !== drawnValue(field)).map(field => [field.id, field.value]);
 
-/** Empties the text a person typed in `form` once it was sent, also in the copy of the form a render drew meanwhile. */
+/** Empties the text a person typed in `form` once it was sent, and puts its choices back, also in the copy of the form a render drew meanwhile. */
 export function clearTyped(form) {
-  for (const field of form?.querySelectorAll('textarea[id]') ?? []) {
-    field.value = '';
-    const drawn = document.getElementById(field.id);
-    if (drawn) drawn.value = '';
+  for (const field of form?.querySelectorAll(':is(textarea, select)[id]') ?? []) {
+    for (const each of [field, document.getElementById(field.id)]) if (each) each.value = each.tagName === 'SELECT' ? drawnValue(each) : '';
   }
 }
 
@@ -34,8 +33,8 @@ const foldsAsLeft = () => [...document.querySelectorAll('#main details[id]:not([
 /**
  * Replaces #app with `markup`, keeping focus, the menu that stands open and text selection. After a route change
  * (`state.focusHeading`) it moves focus to the page heading `#page-title` and announces its text. Two options are for a
- * page that redraws while an agent works: `keepTyped` keeps what a person typed in a form's text area and did not send
- * (`clearTyped` empties it), and `keepFolds` leaves each fold with an id open or closed as it stood, before the browser
+ * page that redraws while an agent works: `keepTyped` keeps what a person typed in a form's text area or chose in it and did
+ * not send (`clearTyped` empties it), and `keepFolds` leaves each fold with an id open or closed as it stood, before the browser
  * measures the page, so what a person reads stays where it is.
  */
 export function renderHtml(markup, { keepTyped = false, keepFolds = false } = {}) {

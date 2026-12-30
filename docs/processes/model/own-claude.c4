@@ -20,7 +20,7 @@ model {
       }
 
       open-app = step 'Open the work in their own app' {
-        description 'The developer presses **Open in…** on a Work Item. An app that listens on their computer, such as Orca, opens the branch and answers. Without one there is a command.'
+        description 'The developer presses **Go on yourself** on a Work Item. Claude Code opens with the task as a prompt. Unfold Desktop or Orca opens the branch and answers when it listens; otherwise there is a command.'
         metadata {
           certainty 'observed'
           source 'unfold:apps/unfold/src/cockpits.ts#cockpitRoute'

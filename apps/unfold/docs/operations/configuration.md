@@ -34,6 +34,7 @@ The chart renders `config:` from its values into the file, and its [values.schem
 | `UNFOLD_DATA_DIR` | path | `.unfold` | `dataDir` | Directory for the database, workspaces and candidates. |
 | `UNFOLD_HOST` | string | `127.0.0.1` | `host` | Address the HTTP server binds. |
 | `UNFOLD_PORT` | integer | `4080` | `port` | Port the HTTP server listens on. |
+| `UNFOLD_BROWSER_DIR` | path |  |  | Directory of the built browser application, which the release image sets to /app/dist. Unset, Unfold serves the source files of publicDir one by one, as a checkout does. |
 | `UNFOLD_BASE_URL` | URL |  | `baseUrl` | Public URL people reach Unfold at; https turns on secure cookies and HSTS. |
 | `UNFOLD_ADMIN_NAME` | string | `admin` |  | Name of the administrator created at first start; auth.bootstrapName wins over it. |
 | `UNFOLD_ADMIN_PASSWORD` | secret |  |  | Password of that administrator, at least 12 characters; creates the account only when it is absent and local sign-in is on. |

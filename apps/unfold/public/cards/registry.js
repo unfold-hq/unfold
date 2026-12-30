@@ -20,6 +20,15 @@ const artKinds = Object.freeze(['preset', 'shader', 'media']);
 const listItem = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const fileName = /^[a-z0-9][a-z0-9-]*\.(?:css|js)$/;
 const loaded = new Map();
+const skinScripts = Object.freeze({
+  'unfold-native': () => import('./skins/unfold-native/skin.js'),
+  forge: () => import('./skins/forge/skin.js'),
+  holo: () => import('./skins/holo/skin.js'),
+  loot: () => import('./skins/loot/skin.js'),
+  arcade: () => import('./skins/arcade/skin.js'),
+  ticker: () => import('./skins/ticker/skin.js'),
+  patch: () => import('./skins/patch/skin.js'),
+});
 
 /**
  * The skin to load for a card: the skin its resolved theme `extends` when it has one, otherwise its `style.skin`, and
@@ -47,10 +56,10 @@ function themeSection(value) {
   return Object.freeze({ ...lists, setSymbol: value.setSymbol === true, cardBack: value.cardBack === true });
 }
 
-/** Where a skin pack's files live. */
+/** Where a skin pack's manifest and stylesheet live. The address holds from this module and from a built file under `assets/`, because both sit one folder below the app. */
 export function skinBase(id) {
   if (!skinName.test(id)) throw new Error('Invalid skin name');
-  return new URL(`./skins/${id}/`, import.meta.url).href;
+  return new URL('../cards/skins/' + id + '/', import.meta.url).href;
 }
 
 /**
@@ -96,7 +105,7 @@ export function loadSkin(id) {
       .then(response => { if (!response.ok) throw new Error(`Skin ${id} is not available`); return response.json(); })
       .then(async data => {
         const manifest = validateManifest(data, id);
-        const module = manifest.script ? await import(`${base}${manifest.script}`) : id === defaultSkin ? null : await loadSkin(defaultSkin);
+        const module = manifest.script ? await skinScripts[id]() : id === defaultSkin ? null : await loadSkin(defaultSkin);
         const render = manifest.script ? module.render : module?.render;
         const attach = manifest.script ? module.attach : module?.attach;
         const onMoment = manifest.script ? module.onMoment : module?.onMoment;
