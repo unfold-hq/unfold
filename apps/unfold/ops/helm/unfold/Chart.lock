@@ -1,6 +1,6 @@
 dependencies:
 - name: ploeg
   repository: oci://ghcr.io/ploeg-hq/charts
-  version: 0.2.0-rc.290
-digest: sha256:a4784acea142ab26049c31f1f9c69b2e9fa7a62a76a6493520b1947b0717feaf
-generated: "2026-12-29T21:51:04.505183102Z"
+  version: 0.2.0-rc.294
+digest: sha256:96e46ea6e620610e4151da6c1b7ac0fc2723883eb523dba3766fcb21426530f0
+generated: "2026-12-30T09:23:19.368034782Z"

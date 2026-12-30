@@ -283,8 +283,8 @@ MCP: not exposed; unfold_get_work quotes the reason of the latest `work_item.<st
 | `run.expired` | [Run](glossary.md#run) | An agent stopped responding | not exposed |  |
 | `run.shared_forge_token` | [Run](glossary.md#run) | An agent pushes with the token all agents share | not exposed |  |
 | `run.reselected` | [Run](glossary.md#run) | Waiting work moved to the agent and model its Team uses now | not exposed |  |
-| `run.handed_in` | [Run](glossary.md#run) | Handed in from a person’s own computer | not exposed | Accepted ahead of Ploeg: Ploeg writes it from the first release with ploeg-hq/ploeg#733; the pinned Ploeg does not yet. Unfold already words it. |
-| `run.handed_back` | [Run](glossary.md#run) | Given back, so it waits for the person again | not exposed | Accepted ahead of Ploeg: Ploeg writes it from the first release with ploeg-hq/ploeg#733; the pinned Ploeg does not yet. Unfold already words it. |
+| `run.handed_in` | [Run](glossary.md#run) | Handed in from a person’s own computer | not exposed |  |
+| `run.handed_back` | [Run](glossary.md#run) | Given back, so it waits for the person again | not exposed |  |
 | `shift.closed` | [Shift](glossary.md#shift) | Attempt closed | not exposed |  |
 | `lease.acquired` | [Lease](glossary.md#lease) | A worker took the Work Item | not exposed |  |
 | `lease.expired` | [Lease](glossary.md#lease) | Worker stopped responding · Ploeg retries | not exposed |  |
