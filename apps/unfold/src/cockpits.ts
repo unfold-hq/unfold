@@ -48,6 +48,7 @@ export class Cockpits {
   private openings = new Map<string, Opening>();
   private polls = new Map<string, Poll[]>();
   private heard = new Map<string, Heard>();
+  private closed = false;
 
   constructor({ now = Date.now, holdMs = cockpitLimits.holdMs, answerMs = cockpitLimits.answerMs }: Timing = {}) {
     this.clock = now;
@@ -70,7 +71,7 @@ export class Cockpits {
       const leave = () => poll.hand([]);
       const timer = setTimeout(leave, Math.min(holdMs, this.holdMs));
       timer.unref?.();
-      if (gone?.aborted) return leave();
+      if (this.closed || gone?.aborted) return leave();
       gone?.addEventListener('abort', leave, { once: true });
       const polls = [...this.polls.get(key) ?? [], poll];
       this.polls.set(key, polls);
@@ -104,6 +105,12 @@ export class Cockpits {
     if (typeof body.opened !== 'boolean') return fail(400, 'cockpit_result', 'Say whether the work was opened with opened: true or false.');
     this.openings.delete(id);
     opening.settle({ id, state: body.opened ? 'opened' : 'failed', message: answerText(body.message), workspace: answerText(body.workspace) });
+  }
+
+  /** Ends every poll that is held open and holds no new one, so a server that stops does not wait for them. */
+  close(): void {
+    this.closed = true;
+    for (const poll of [...this.polls.values()].flat()) poll.hand([]);
   }
 
   private key(ownerId: string, { app, machine }: Listening): string { return JSON.stringify([ownerId, app, machine]); }

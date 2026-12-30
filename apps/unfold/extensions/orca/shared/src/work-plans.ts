@@ -1,0 +1,170 @@
+// @ts-nocheck
+import { answerNote, resumeOffer, waitingQuestion, waitingQuestions } from '../public/core/blackboard.js';
+import { detailReason } from '../public/core/reasons.js';
+import { harnessRefusal, runningRuns, takeOverOf, takeOverRefusal } from '../public/core/take-over-rules.js';
+
+type Json = Record<string, any>;
+
+/** Sends one change to Unfold's API as the person, with the confirmation they gave. */
+export type SendChange = (path: string, body: Json, confirmation: string) => Promise<Json>;
+
+/** What a finished change says to the person, and what Unfold answered. */
+export type WorkDone = { said: string; result: Json };
+
+/**
+ * One change to a Work Item before it happens: `message` is the whole text the person agrees to, and `perform` makes
+ * exactly that change. `commandId` lets Ploeg recognise a repeated request, so a retry never spends twice.
+ */
+export type WorkPlan = { message: string; perform(send: SendChange, confirmation: string, commandId: string): Promise<WorkDone> };
+
+/** Why a Work Item cannot take a change as it stands. Nothing was sent. */
+export class WorkRefused extends Error {
+  readonly code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/** A question a Work Item waits on, as {@link answerPlan} takes it. */
+export type AskedQuestion = { id: string; text: string; role?: string; round?: number | null; beforeStart?: 'ask' | 'too_big' };
+
+/** `value` cut after `max` characters. */
+export function clip(value: unknown, max: number): string {
+  const text = String(value ?? '').trim();
+  return text.length <= max ? text : `${text.slice(0, max)}…`;
+}
+
+/** An amount of US dollars, rounded to cents. */
+export function cents(value: unknown): number { return Math.round((Number(value) || 0) * 100) / 100; }
+/** An amount of US dollars as a confirmation writes it. */
+export function usd(value: number): string { return `$${value.toFixed(2)}`; }
+/** A state as people read it. */
+export const plain = (state: unknown): string => String(state ?? '').replaceAll('_', ' ');
+/** A Work Item by its number and title. */
+export const quoted = (item: Json): string => `Work Item ${item.id} "${clip(item.title, 120)}"`;
+/** What every confirmation starts with in the demo. */
+export const demoSays = (demo: boolean): string => demo ? 'Illustrative demo: nothing real changes. ' : '';
+/** What all attempts of a Work Item spent. */
+export const spentOf = (detail: Json): number => cents((detail.shifts ?? []).reduce((sum: number, shift: Json) => sum + (Number(shift.spentUsd) || 0), 0));
+
+const route = (id: unknown, action: string) => `/api/ploeg/work-items/${id}/${action}`;
+const refuse = (message: string, code = 'mcp_work_item_state'): never => { throw new WorkRefused(code, `${message} Nothing was changed.`); };
+const openShift = (detail: Json): Json | undefined => ((detail.shifts ?? []) as Json[]).find(shift => !shift.closedAt);
+const lastBudget = ({ item, shifts }: Json): unknown => item.latestShift?.budgetUsd ?? ((shifts ?? []) as Json[]).at(-1)?.budgetUsd;
+
+/** Approves a proposal, so Ploeg queues it. */
+export function approvePlan({ item }: Json, demo: boolean): WorkPlan {
+  if (item.state !== 'proposed') refuse(`Work Item ${item.id} is ${plain(item.state)}, not proposed, so there is nothing to approve.`);
+  return { message: `${demoSays(demo)}Approve ${quoted(item)}? Ploeg queues it for Team ${item.team}, and its Runs spend from Team ${item.team}'s budget.`, async perform(send, confirmation) {
+    const result = await send(route(item.id, 'approve'), {}, confirmation);
+    return { said: `Approved Work Item ${item.id}; it is ${plain(result.state)}.`, result };
+  } };
+}
+
+/** Rejects a proposal with a reason, so Ploeg withdraws it. */
+export function rejectPlan({ item }: Json, reason: string, demo: boolean): WorkPlan {
+  if (item.state !== 'proposed') refuse(`Work Item ${item.id} is ${plain(item.state)}, not proposed, so there is nothing to reject.`);
+  return { message: `${demoSays(demo)}Reject ${quoted(item)}? Ploeg withdraws the proposal with your reason; nothing runs and nothing is spent. Reason: ${clip(reason, 300)}`, async perform(send, confirmation) {
+    const result = await send(route(item.id, 'reject'), { reason }, confirmation);
+    return { said: `Rejected Work Item ${item.id}; it is ${plain(result.state)}.`, result };
+  } };
+}
+
+/** Stops a Work Item for good: Ploeg withdraws it and ends its Runs. */
+export function stopPlan(detail: Json, demo: boolean): WorkPlan {
+  const { item } = detail;
+  if (['done', 'withdrawn'].includes(item.state)) refuse(`Work Item ${item.id} is already ${plain(item.state)}.`);
+  return { message: `${demoSays(demo)}Stop ${quoted(item)}, now ${plain(item.state)}? Ploeg withdraws it, stops its running Runs and blocks their model keys, so nothing more is spent. The ${usd(spentOf(detail))} spent so far stays spent.`, async perform(send, confirmation) {
+    const result = await send(route(item.id, 'cancel'), {}, confirmation);
+    const stopped = typeof result.stoppedRuns === 'number' ? ` ${result.stoppedRuns} running Runs stopped.` : '';
+    return { said: `Stopped Work Item ${item.id}; it is ${plain(result.state)}.${stopped}`, result };
+  } };
+}
+
+/** Starts a Work Item over from Round 1, with an optional note for its Runs. */
+export function retryPlan(detail: Json, note: string, demo: boolean): WorkPlan {
+  const { item } = detail;
+  if (!['needs_human', 'stale'].includes(item.state)) refuse(`Work Item ${item.id} is ${plain(item.state)}; Ploeg restarts only one that needs you or went stale.`);
+  const budget = lastBudget(detail);
+  const cost = typeof budget === 'number' ? `, up to ${usd(cents(budget))} like the last attempt` : '';
+  return { message: `${demoSays(demo)}Restart ${quoted(item)} from Round 1${note ? ' with your note' : ''}? Ploeg opens a new attempt that spends from Team ${item.team}'s budget${cost}.${note ? ` Note: ${clip(note, 300)}` : ''}`, async perform(send, confirmation, commandId) {
+    const result = await send(route(item.id, 'requeue'), { commandId, expectedState: item.state, ...(note ? { note } : {}) }, confirmation);
+    return { said: `Restarted Work Item ${item.id} from Round ${result.fromRound ?? 1}; it is ${plain(result.state)}.`, result };
+  } };
+}
+
+/** The question an answer goes to: the one named by `wanted`, else the oldest. Null when the Work Item waits on none. */
+export function askedQuestion(detail: Json, wanted = ''): AskedQuestion | null {
+  const listed: AskedQuestion[] = waitingQuestions(detail);
+  if (wanted) return listed.find(entry => entry.id === wanted) ?? null;
+  return listed[0] ?? waitingQuestion(detail, detailReason(detail));
+}
+
+/** Answers one question of a Work Item. `next` says what that sets in motion and may spend, for a client that asks with a form of its own. */
+export type AnswerPlan = { next: string; message(text: string): string; perform(text: string, send: SendChange, confirmation: string, commandId: string): Promise<WorkDone> };
+
+/** Answers `question`, then resumes or restarts the Work Item once no other question waits. */
+export function answerPlan(detail: Json, question: AskedQuestion, demo: boolean): AnswerPlan {
+  const { item } = detail;
+  const id = item.id;
+  const remaining = waitingQuestions(detail).filter(entry => entry.id !== question.id);
+  const offer = resumeOffer(detail);
+  const resume = !remaining.length && question.id && offer?.readyAfter([question.id]) ? offer : null;
+  const budget = lastBudget(detail);
+  const next = remaining.length ? `${remaining.length} more ${remaining.length === 1 ? 'question waits' : 'questions wait'} after this one, so nothing restarts yet and nothing is spent.`
+    : resume ? `Then Ploeg resumes Round ${resume.fromRound} on the same branch: this Round up to ${usd(cents(resume.roundCapUsd))}, in total up to ${usd(cents(resume.poolUsd))}, from Team ${item.team}'s budget.`
+    : question.beforeStart ? `Then Ploeg starts it, spending from Team ${item.team}'s budget.`
+    : `Then Ploeg starts it over, spending from Team ${item.team}'s budget${typeof budget === 'number' ? `, up to ${usd(cents(budget))} like the last attempt` : ''}.`;
+  return { next, message: text => `${demoSays(demo)}Answer the question on ${quoted(item)}? ${next} Answer: ${clip(text, 300)}`, async perform(text, send, confirmation, commandId) {
+    if (question.id) {
+      try { await send(route(id, `questions/${encodeURIComponent(question.id)}/answer`), { commandId: `${commandId}-answer`, answer: text }, confirmation); }
+      catch (error) { if (!/already answered/i.test(error instanceof Error ? error.message : '')) throw error; }
+    }
+    if (remaining.length) return { said: `Answered question ${question.id} on Work Item ${id}; ${remaining.length} more ${remaining.length === 1 ? 'waits' : 'wait'}: ${remaining.map(entry => entry.id).join(', ')}.`, result: { waiting: remaining.map(entry => entry.id), state: item.state } };
+    const result = await send(route(id, 'requeue'), { commandId, expectedState: item.state, ...(resume ? { resume: true } : {}), ...(question.id ? {} : { note: answerNote(question, text) }) }, confirmation);
+    return { said: `Answered and ${result.resumed ? 'resumed' : 'restarted'} Work Item ${id} from Round ${result.fromRound ?? 1}; it is ${plain(result.state)}.`, result };
+  } };
+}
+
+/** Leaves a note for the next Run of a queued or running Work Item. */
+export function notePlan(detail: Json, text: string, demo: boolean): WorkPlan {
+  const { item } = detail;
+  if (!['queued', 'leased', 'active'].includes(item.state)) refuse(`Work Item ${item.id} is ${plain(item.state)}; a note reaches only queued or running work.`);
+  const open = openShift(detail);
+  return { message: `${demoSays(demo)}Leave this note on ${quoted(item)} for its next Run? The Run working now can read it before it finishes, and the note costs nothing by itself. Note: ${clip(text, 300)}`, async perform(send, confirmation, commandId) {
+    const result = await send(route(item.id, 'notes'), { commandId, text, ...(open?.id ? { expectedShiftId: String(open.id) } : {}) }, confirmation);
+    return { said: result.demo ? 'The note was not stored.' : `Saved the note for Work Item ${item.id}'s next Run.`, result };
+  } };
+}
+
+/** Asks the running Runs to stop at a safe point, so the person can finish the work. */
+export function takeOverPlan(detail: Json, demo: boolean): WorkPlan {
+  const { item } = detail;
+  const held = takeOverOf(detail);
+  if (held && ['yielding', 'taken_over'].includes(String(held.state))) refuse(takeOverRefusal('take_over_pending'), 'take_over_pending');
+  const runs: Json[] = runningRuns(detail);
+  if (!['leased', 'active'].includes(item.state) || !runs.length) refuse(takeOverRefusal('nothing_running'), 'nothing_running');
+  const harness = harnessRefusal(runs.map(run => run.harness));
+  if (harness) refuse(harness, 'yield_unsupported');
+  const open = openShift(detail);
+  const branch = clip(open?.branch || item.latestShift?.branch || 'its branch', 200);
+  const roles = runs.map(run => `the ${clip(run.role || 'agent', 40)} Run`).join(', ');
+  return { message: `${demoSays(demo)}Take control of ${quoted(item)}? Ploeg asks ${roles} to stop at its next safe point, commits what the agent left uncommitted to ${branch} and pushes it without forcing, which updates an open pull request. The Work Item then waits for you and nothing more is spent until you hand it back.`, async perform(send, confirmation, commandId) {
+    const result = await send(route(item.id, 'take-over'), { commandId, ...(open?.id ? { expectedShiftId: String(open.id) } : {}) }, confirmation);
+    return { said: result.takeOver?.replayed ? `Ploeg had already asked Work Item ${item.id}'s Runs to stop.` : `Asked Work Item ${item.id}'s Runs to stop at their next safe point.`, result };
+  } };
+}
+
+/** Gives a taken-over Work Item back to Ploeg, with an optional note for its next Run. */
+export function handBackPlan(detail: Json, note: string, demo: boolean): WorkPlan {
+  const { item } = detail;
+  const held = takeOverOf(detail);
+  if (!held || held.state !== 'taken_over' || item.state !== 'needs_human') refuse(`Nobody holds Work Item ${item.id} after a take-over, so there is nothing to hand back.`);
+  const offer = resumeOffer(detail);
+  const cost = offer ? `: Round ${offer.fromRound} up to ${usd(cents(offer.roundCapUsd))}, in total up to ${usd(cents(offer.poolUsd))}, from Team ${item.team}'s budget` : `, spending from Team ${item.team}'s budget`;
+  return { message: `${demoSays(demo)}Hand ${quoted(item)} back to Ploeg? It resumes on ${clip(held?.branch || 'the same branch', 200)} from the branch's head on the forge${cost}.${note ? ` Note: ${clip(note, 300)}` : ''}`, async perform(send, confirmation, commandId) {
+    const result = await send(route(item.id, 'hand-back'), { commandId, ...(note ? { note } : {}) }, confirmation);
+    return { said: `Handed Work Item ${item.id} back; Ploeg resumed Round ${result.fromRound ?? 1} and it is ${plain(result.state)}.`, result };
+  } };
+}
