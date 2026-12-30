@@ -4,6 +4,7 @@ import type { SourceApp } from './task-providers/registry.ts';
 
 const maxRuntimeSecrets = 1000;
 const runtimeSecrets = new Set<string>();
+let runtimeChanges = 0;
 
 /** Adds a secret Unfold obtained while running, such as a minted installation token or a private key read from a file, to every later redaction. */
 export function rememberSecret(value: string | undefined): void {
@@ -11,6 +12,7 @@ export function rememberSecret(value: string | undefined): void {
     runtimeSecrets.delete(part);
     if (runtimeSecrets.size >= maxRuntimeSecrets) runtimeSecrets.delete(runtimeSecrets.values().next().value!);
     runtimeSecrets.add(part);
+    runtimeChanges += 1;
   }
 }
 
@@ -59,10 +61,24 @@ export function knownSecrets(config: AppConfig): string[] {
   ].filter((value): value is string => Boolean(value));
 }
 
-/** Replaces every occurrence of each of `secrets`, and of every secret remembered while running, with `[redacted]`, longest first. */
+type Prepared = { size: number; runtime: number; longestFirst: string[]; shortest: number };
+const prepared = new WeakMap<readonly string[], Prepared>();
+
+function preparedSecrets(secrets: readonly string[]): Prepared {
+  const known = prepared.get(secrets);
+  if (known && known.size === secrets.length && known.runtime === runtimeChanges) return known;
+  const longestFirst = [...new Set([...secrets, ...runtimeSecrets])].filter(Boolean).sort((a, b) => b.length - a.length);
+  const fresh = { size: secrets.length, runtime: runtimeChanges, longestFirst, shortest: longestFirst.at(-1)?.length ?? Infinity };
+  prepared.set(secrets, fresh);
+  return fresh;
+}
+
+/** Replaces every occurrence of each of `secrets`, and of every secret remembered while running, with `[redacted]`, longest first. A list that is kept between calls may grow, but not change what it holds. */
 export function withoutKnownSecrets(value: string, secrets: readonly string[]): string {
+  const { longestFirst, shortest } = preparedSecrets(secrets);
+  if (value.length < shortest) return value;
   let cleaned = value;
-  for (const secret of [...new Set([...secrets, ...runtimeSecrets])].filter(Boolean).sort((a, b) => b.length - a.length)) cleaned = cleaned.split(secret).join('[redacted]');
+  for (const secret of longestFirst) if (cleaned.includes(secret)) cleaned = cleaned.split(secret).join('[redacted]');
   return cleaned;
 }
 

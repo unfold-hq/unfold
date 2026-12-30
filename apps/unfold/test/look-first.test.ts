@@ -18,6 +18,13 @@ const look = (files: ChangedFile[] | null, { task = 'Make the date readable', li
 const kinds = (points: { kind: string }[]) => points.map(point => point.kind);
 const tested = 'test/date.test.ts';
 
+test('the path rules of a repository are compiled once', () => {
+  const settings = { shape: { testPaths: ['checks/**'] } };
+  assert.equal(pathRules(settings), pathRules(settings));
+  assert.equal(pathRules(undefined), pathRules(undefined));
+  assert.deepEqual([pathRules(settings).test('checks/a.ts'), pathRules(undefined).test('checks/a.ts')], [true, false]);
+});
+
 test('a small change inside its task gives nothing to look at first', () => {
   assert.deepEqual(look(modified('src/date.ts', tested)), []);
   assert.deepEqual(look(modified('docs/guide.md')), [], 'documentation needs no test');
