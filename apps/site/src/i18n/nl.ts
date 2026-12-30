@@ -89,14 +89,14 @@ export const nl: Dictionary = {
     all: 'Alles wat Unfold voor je doet',
   },
   examples: {
-    pick: 'Kies een taak',
+    pick: 'Volg een taak',
     actors: { you: 'Jij', agent: 'Agent', second: 'Tweede agent', unfold: 'Unfold' },
     tasks: {
       window: {
         name: 'Toon het bezorgmoment bij de bestelling',
         result: 'De fout was al hersteld voordat jij hem zag.',
         steps: [
-          'Geeft de taak weg. De limiet staat al vast.',
+          'Geeft de taak weg. Het budget staat al vast.',
           'Bouwt het en draait de tests.',
           'Vindt een fout: de tijdzone klopt niet.',
           'Herstelt het.',
@@ -108,7 +108,7 @@ export const nl: Dictionary = {
         name: 'Rond halve centen overal hetzelfde af',
         result: 'Jij kijkt alleen waar het erop aankomt.',
         steps: [
-          'Geeft de taak weg. De limiet staat al vast.',
+          'Geeft de taak weg. Het budget staat al vast.',
           'Maakt één regel voor het afronden, met een test.',
           'Kijkt het na en laat de beslissing aan jou.',
           'Laat je eerst zien wat riskant is: er is een test weg.',
@@ -119,7 +119,7 @@ export const nl: Dictionary = {
         name: 'Schrijf het stuk over de marktgrootte',
         result: 'Eén vraag, één regel van jou, en het gaat door.',
         steps: [
-          'Geeft de taak weg. De limiet staat al vast.',
+          'Geeft de taak weg. Het budget staat al vast.',
           'Zet de bronnen op een rij.',
           'Stopt en vraagt: de cijfers gaan tot 2023. Mag dat?',
           'Antwoordt in één regel.',
@@ -131,7 +131,7 @@ export const nl: Dictionary = {
         name: 'Weiger negatieve aantallen in de winkelwagen',
         result: 'Het stopt vanzelf, in plaats van de hele dag te proberen.',
         steps: [
-          'Geeft de taak weg. De limiet staat al vast.',
+          'Geeft de taak weg. Het budget staat al vast.',
           'Bouwt het en draait de tests.',
           'Vraagt om aanpassingen.',
           'Past het aan.',
@@ -163,11 +163,11 @@ export const nl: Dictionary = {
         description:
           'Geef bugs, tests en updates aan agents op een model dat jij kiest, en houd de limiet van je eigen AI-abonnement voor architectuur en ontwerp.',
         answer:
-          'Opgegaan aan een kapotte test, een update en een export. Laat agents dat doen, op een model dat je daarvoor kiest. Dan heb je om twee uur nog ruimte voor het ontwerp.',
+          'Die ging op aan een bug, een update en een export. Geef dat werk aan agents, op een model dat je daarvoor kiest. Dan blijft jouw limiet over voor het ontwerp.',
         points: [
           {
             title: 'Een ander model voor routinewerk',
-            text: 'Je kiest per stap welk model het doet. Een open model kan ook, of een dat je zelf draait.',
+            text: 'Je kiest per stap welk model het doet. Een open model kan ook, of een model dat je zelf draait.',
           },
           {
             title: 'Je beste model voor jezelf',
@@ -179,7 +179,7 @@ export const nl: Dictionary = {
           },
         ],
         limit:
-          'De agents draaien niet op je abonnement. Je hebt toegang tot een model nodig, of je draait er zelf een.',
+          'De agents draaien niet op je abonnement: je hebt toegang tot een model nodig, of je draait er zelf een. Hoeveel het scheelt, hangt af van je werk.',
         ask: 'Wil je je limiet terug?',
         still: 'Een agent en een model kiezen voor bouwen en nakijken, met voorbeeldcijfers.',
       },
@@ -258,7 +258,7 @@ export const nl: Dictionary = {
             text: 'Zie live wat een agent denkt, uitvoert en verandert.',
           },
         ],
-        limit: 'Unfold waarschuwt alleen. Of een agent stopt, bepaal jij.',
+        limit: 'Unfold waarschuwt alleen. Stoppen doe jij, of het budget dat je vooraf zette.',
         ask: 'Wil je een seintje vóór de zesde keer?',
         still: 'De waarschuwing in Unfold: de agent voert steeds hetzelfde commando uit.',
       },
@@ -287,7 +287,7 @@ export const nl: Dictionary = {
         limit: 'Het zijn vaste regels, geen garantie. Het oordeel blijft van jou.',
         ask: 'Wil je weten waar je moet kijken?',
         still:
-          'Een review in Unfold: eerst een verdwenen test, gewijzigde instructies en code over geld.',
+          'Een review in Unfold: eerst een verdwenen test, gewijzigde instructies en code over geld, dan de woorden en bedragen die veranderen.',
       },
       'in-your-editor': {
         name: 'Werken vanuit je eigen editor',
@@ -481,11 +481,16 @@ export const nl: Dictionary = {
   },
   scenes: {
     limit: {
-      label:
-        'Een limiet die op is: kapotte test, update, export. Geen ruimte meer voor het ontwerp.',
-      used: ['Kapotte test', 'Update', 'Export', 'Kapotte test, nog eens'],
-      left: 'Het ontwerp',
+      legend: 'Welk werk mag een agent doen?',
+      you: 'Jij',
+      agents: 'Agents',
+      jobs: ['Bug', 'Update', 'Export', 'Weer die bug'],
+      hint: 'Tik een blok aan. Een agent doet het.',
       message: 'Je hebt je limiet bereikt. Probeer het om 17:00 weer.',
+      design: 'Het ontwerp',
+      none: 'Het ontwerp moet wachten.',
+      some: 'Er is ruimte voor het ontwerp.',
+      all: 'Om twee uur begin je aan het ontwerp.',
     },
     months: {
       label: 'Vier maanden, en elke maand heet een ander model het beste.',
@@ -499,21 +504,56 @@ export const nl: Dictionary = {
       choice: 'Erbinnen of erbuiten: jij kiest.',
     },
     sprints: {
-      label: 'Dezelfde taak schuift van sprint naar sprint en gaat dan naar de agents.',
-      task: 'Exporteer de orders in het nieuwe formaat',
-      sprint: 'Sprint',
-      moved: 'doorgeschoven',
-      given: 'naar de agents',
+      label: 'Eén taak die sinds juli elke maand doorschuift, tot de agents hem krijgen.',
+      first: 'Juli',
+      moved: [
+        { month: 'Augustus', why: 'Na de vakantie.' },
+        { month: 'September', why: 'Na de release.' },
+        { month: 'Oktober', why: 'Er kwam iets tussen.' },
+        { month: 'November', why: 'Volgende sprint. Echt.' },
+      ],
+      last: 'December',
+      given: 'Weggegeven aan de agents.',
     },
     terminals: {
-      label: 'Vijf terminals. Vier zijn bezig, één wacht al een tijd op antwoord.',
-      busy: 'bezig',
-      waits: 'Doorgaan? (j/n)',
+      legend: 'Vijf agents zijn bezig. Vind degene die op jou wacht.',
+      names: ['Kapotte test', 'Update', 'Facturen', 'Export', 'Docs'],
+      question: 'Oude kolom weg?',
+      keys: '(j/n)',
+      busy: 'gaat door',
+      ask: 'Tik aan welke op jou wacht.',
+      right: 'Gevonden.',
+      wrong: 'Nee, die is bezig.',
+      first: 'In één lijst staat hij bovenaan.',
+      again: 'Zet ze terug',
     },
-    loop: { label: 'Een terminal waarin dezelfde test zes keer achter elkaar faalt.' },
+    loop: {
+      busy: 'bezig',
+      warning: 'Unfold: steeds hetzelfde commando.',
+      question: 'Wat doe jij?',
+      correct: {
+        choice: 'Zeggen wat er mis is',
+        you: 'jij: Gebruik de klok van de test.',
+        fresh: 'verse agent, zelfde branch',
+      },
+      takeOver: {
+        choice: 'Zelf overnemen',
+        stops: 'agent stopt op een veilig punt',
+        branch: 'agent/bezorgmoment',
+        yours: 'jij bent aan zet',
+      },
+      leave: {
+        choice: 'Laten lopen',
+        stops: 'budget op, het werk stopt',
+      },
+    },
     tabs: {
-      label: 'Een browser met zoveel tabbladen dat er geen een te lezen is.',
       note: 'en nog een voor de agents',
+      legend: 'Waar werk jij?',
+      apps: { editor: 'VS Code', terminal: 'Claude Code', chat: 'Claude of ChatGPT' },
+      ask: 'Wat wacht er op mij in Unfold?',
+      question: 'Welke tijdzone geldt hier?',
+      answer: 'Die van de winkel.',
     },
     night: {
       label:
@@ -566,11 +606,12 @@ export const nl: Dictionary = {
     checked: 'Goed dat je kijkt.',
     verdict: 'Verzending is nu pas gratis vanaf {after}.',
     why: 'Dat was {before}. Niemand vroeg erom en alle tests bleven groen. Unfold had het je laten zien.',
-    seen: 'Wat Unfold eruit haalt',
+    seen: 'De onderste rij is wat Unfold eruit haalt.',
     shipping: 'Gratis verzending vanaf',
     discount: 'Korting voor vaste klanten',
     inTask: 'Staat in de taak',
-    again: 'Toon de code weer',
+    notInTask: 'Staat niet in de taak',
+    again: 'Vraag het me nog eens',
   },
   film: {
     title: 'Zie het werken',

@@ -11,24 +11,28 @@ interface Props {
 const t = dictionary(Astro.props.locale).examples;
 ---
 
-<div class="picker">
+<div class="picker split">
   <fieldset>
-    <legend>{t.pick}</legend>
-    {TASK_EXAMPLES.map(({ id }, index) => <label>
-      <input type="radio" name="example" value={id} checked={index === 0} />
-      <span>{t.tasks[id].name}</span>
-    </label>)}
+    <legend class="type-heading">{t.pick}</legend>
+    <div class="choices choices--stack">
+      {TASK_EXAMPLES.map(({ id }, index) => <label class="choice">
+        <input type="radio" name="example" value={id} checked={index === 0} />
+        <span>{t.tasks[id].name}</span>
+      </label>)}
+    </div>
   </fieldset>
   <div class="courses" aria-live="polite">
     {TASK_EXAMPLES.map(({ id, workItem, actors }) => <div class="course" data-example={id}>
       <h2>{t.tasks[id].result}</h2>
-      <ol>
-        {t.tasks[id].steps.map((step, index) => <li data-actor={actors[index]}>
+      <ol class="panel">
+        {t.tasks[id].steps.map((step, index) => <li class:list={{ yours: actors[index] === 'you' }}>
           <strong>{t.actors[actors[index] ?? 'agent']}</strong>
           <span>{step}</span>
         </li>)}
       </ol>
-      <p>{t.example} <a href={`${DEMO_REPLAY_PATH}#work/${workItem}`}>{t.demo}</a></p>
+      <p class="caption">
+        {t.example} <a href={`${DEMO_REPLAY_PATH}#work/${workItem}`}>{t.demo}</a>
+      </p>
     </div>)}
   </div>
 </div>
@@ -44,135 +48,90 @@ const t = dictionary(Astro.props.locale).examples;
 
 <style>
   .picker {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-    gap: var(--space-5) clamp(2rem, 5vw, 5rem);
     align-items: start;
   }
 
   fieldset {
-    display: grid;
-    gap: var(--space-2);
+    min-width: 0;
     margin: 0;
     padding: 0;
     border: 0;
   }
 
   legend {
-    margin-bottom: var(--space-3);
+    margin-bottom: var(--space-4);
     padding: 0;
-    font-size: var(--text-xl);
-    font-weight: var(--weight-display);
-    letter-spacing: -0.02em;
-  }
-
-  label {
-    position: relative;
-    display: block;
-    cursor: pointer;
-  }
-
-  input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    opacity: 0;
-    cursor: inherit;
-  }
-
-  label span {
-    display: flex;
-    align-items: center;
-    min-height: 52px;
-    padding: 0.6rem 1rem;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    font-weight: var(--weight-semibold);
-    line-height: 1.3;
-  }
-
-  label:hover span {
-    background: var(--bg-band);
-  }
-
-  input:checked + span {
-    border-color: var(--fg);
-    background: var(--fg);
-    color: var(--bg);
-  }
-
-  input:focus-visible + span {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
   }
 
   .course {
     display: none;
-    animation: course 280ms var(--ease-out) both;
   }
 
   h2 {
-    max-width: 22ch;
-    margin-bottom: var(--space-4);
-    font-size: clamp(1.6rem, 2.8vw, 2.4rem);
-    line-height: 1.08;
-    letter-spacing: -0.04em;
+    margin-bottom: var(--space-5);
+    font-size: var(--text-2xl);
   }
 
   ol {
     padding: 0;
     overflow: hidden;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-md);
-    background: var(--bg-raised);
     list-style: none;
   }
 
   li {
     display: grid;
-    grid-template-columns: 8.5rem minmax(0, 1fr);
+    grid-template-columns: 8rem minmax(0, 1fr);
     gap: var(--space-3);
     max-width: none;
     padding: 0.75rem var(--space-4);
     line-height: 1.4;
+    animation: turn 320ms calc(var(--turn) * 90ms) var(--ease-out) both;
   }
 
   li + li {
     border-top: 1px solid var(--border);
   }
 
-  [data-actor='you'] {
-    background: var(--brand-accent-deep);
-    color: var(--brand-on-accent);
+  li:nth-child(1) {
+    --turn: 0;
   }
 
-  .course p {
-    margin-top: var(--space-3);
-    max-width: none;
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
+  li:nth-child(2) {
+    --turn: 1;
   }
 
-  @keyframes course {
+  li:nth-child(3) {
+    --turn: 2;
+  }
+
+  li:nth-child(4) {
+    --turn: 3;
+  }
+
+  li:nth-child(5) {
+    --turn: 4;
+  }
+
+  li:nth-child(6) {
+    --turn: 5;
+  }
+
+  li:nth-child(7) {
+    --turn: 6;
+  }
+
+  strong {
+    font-weight: var(--weight-semibold);
+  }
+
+  @keyframes turn {
     from {
-      transform: translateY(8px);
+      opacity: 0;
+      transform: translateX(-0.75rem);
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .course {
-      animation: none;
-    }
-  }
-
-  @media (max-width: 52rem) {
-    .picker {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
+  @media (max-width: 40rem) {
     li {
       grid-template-columns: 6.75rem minmax(0, 1fr);
       padding-inline: var(--space-3);
