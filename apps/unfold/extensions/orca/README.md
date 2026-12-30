@@ -3,6 +3,7 @@
 What waits for you in [Unfold](https://unfoldhq.dev), beside your own agents in [Orca](https://orca.dev).
 
 - **See it.** The status bar counts what waits for you. The Unfold panel lists what needs you, what is ready for your review, what is proposed and what runs. Orca notifies you when something starts waiting.
+- **Talk in your project.** Say what should change in plain words, read the piece of work Unfold makes of each wish, and press **Start**. All work of the project stands beside it.
 - **Start it.** Give agents a task from the workspace you are in. Its repository is filled in.
 - **Steer it.** Answer a question, approve, reject, leave a note, take control, hand back, try again or stop. You read the whole change first, and nothing happens before your yes.
 - **Work on it.** Open the branch an agent made in a worktree of its own, from here or with **Open in…** in Unfold, with your own agent if you like. Agents you start there report to that Work Item when they have Unfold's plugin.
@@ -27,6 +28,8 @@ The plugin runs on your computer with your rights, outside Orca's sandbox, as ev
 - It runs `git` and Orca's own command line to fetch an agent's branch and open it. It never changes a commit or an edit of yours.
 - It reads the report your agent wrote about a step you took, which lies in the worktree's Git directory, hands it to your Unfold and then removes it.
 - It reads `~/.claude/settings.json` once at the start, only to offer the Unfold address your Claude Code already uses.
+
+No part of it uses an Orca account, relay, webhook or other service of Orca's makers. Orca itself does contact `orca.dev` while plugins are on, for its list of withdrawn plugins and its news, whatever plugins you have; the plugin works the same with that address blocked.
 
 Your sign-in is kept in Orca's encrypted store. A computer without a key store keeps it in `~/.config/unfold/orca.json`, which only you can read. **Sign out** in the panel ends it at Unfold too, and so does **Settings › Signed-in editors** in Unfold.
 

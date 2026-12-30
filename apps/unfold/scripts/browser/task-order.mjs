@@ -1,3 +1,5 @@
+import { projectSettings } from './navigate.mjs';
+
 const own = { provider: 'clickup', oauth: true, approval: false, linked: true };
 const task = (id, title, words, more = {}) => ({ id, title, url: `https://app.clickup.com/t/${id}`, started: false, words, ...more });
 const form = {
@@ -25,8 +27,9 @@ export async function run({ app, page, assert, screenshot }) {
 
   await page.setViewportSize({ width: 1440, height: 1040 });
   await page.goto(`${origin}/#projects`);
-  await page.getByRole('link', { name: /Order service \(example\)/ }).click();
-  await page.locator('#project-work').waitFor();
+  await page.locator('main').getByRole('link', { name: /Order service \(example\)/ }).click();
+  await projectSettings(page);
+  await page.locator('.project-side').first().waitFor();
   assert.equal(await part.count(), 0, 'nothing shows where nothing can be compared');
 
   await page.route(route, async call => {

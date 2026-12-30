@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { applyNowCounts, countsFromNow, onCountsChange, ploegStatusFrom, refreshCounts, sessionsNeedingYou, unknownCounts } from '../public/core/counts.js';
+import { applyNowCounts, countsFromNow, onCountsChange, ploegStatusFrom, projectsWaiting, refreshCounts, sessionsNeedingYou, unknownCounts } from '../public/core/counts.js';
 import { state, forgetUserData, onForget } from '../public/core/state.js';
 import { documentTitle } from '../public/shell.js';
 import { rememberReturnHash, takeReturnHash } from '../public/views/login.js';
@@ -23,6 +23,12 @@ test('the navigation counts come from the Now aggregate, and a failed group coun
   assert.deepEqual(countsFromNow(now({ errors: { running: 'no' } })).running, null);
   assert.deepEqual(countsFromNow(null), { waiting: null, review: null, needsYou: null, proposed: null, refused: null, offCourse: null, running: null });
   assert.deepEqual(Object.values(unknownCounts), [null, null, null, null, null, null, null, null]);
+});
+
+test('the menu counts per project what waits on you there, without what you set aside', () => {
+  const waiting = [{ id: '1', state: 'awaiting_review', project: 'cp-a' }, { id: '2', state: 'needs_human', project: 'cp-a' }, { id: '3', state: 'needs_human', project: 'cp-b' }, { id: '4', state: 'proposed' }];
+  assert.deepEqual([...projectsWaiting(now({ waiting }), null)], [['cp-a', 2], ['cp-b', 1]]);
+  assert.deepEqual([...projectsWaiting(null)], []);
 });
 
 test('a running agent that goes off course waits on you like the rest', () => {

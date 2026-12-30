@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 
 import AxeBuilder from '@axe-core/playwright';
-import { chromium } from 'playwright-core';
+import { chromium, type BrowserContext, type Page } from 'playwright-core';
 
 import { serveDist } from './serve-dist.ts';
 
@@ -27,6 +27,13 @@ const WCAG22_AA_RULES_AXE_SHIPS_DISABLED = [
   'td-has-header',
 ];
 
+const SCREENS = [
+  { name: 'desktop, light', viewport: { width: 1280, height: 720 }, colorScheme: 'light' },
+  { name: 'phone, dark', viewport: { width: 320, height: 640 }, colorScheme: 'dark' },
+] as const;
+
+const AT_ONCE = 4;
+
 const BLOCKING_IMPACTS = new Set(['serious', 'critical']);
 
 async function pageList(): Promise<string[]> {
@@ -47,7 +54,6 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome',
   args: ['--no-sandbox', '--disable-dev-shm-usage'],
 });
-const context = await browser.newContext();
 const rules = Object.fromEntries(
   WCAG22_AA_RULES_AXE_SHIPS_DISABLED.map((id) => [id, { enabled: true }]),
 );
@@ -55,47 +61,64 @@ const rules = Object.fromEntries(
 let blocking = 0;
 let advisory = 0;
 
-for (const path of pages) {
+const scrollsSideways = (page: Page): Promise<boolean> =>
+  page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+
+async function scan(context: BrowserContext, name: string, path: string): Promise<void> {
   const page = await context.newPage();
+  const lines: string[] = [];
   try {
     const response = await page.goto(`http://127.0.0.1:${port}${path}`, {
       waitUntil: 'load',
       timeout: 20_000,
     });
     if (!response?.ok()) {
-      process.stderr.write(`✗ ${path} — HTTP ${response?.status() ?? 'no response'}\n`);
+      process.stderr.write(`✗ ${path} (${name}): HTTP ${response?.status() ?? 'no response'}\n`);
       blocking += 1;
-      continue;
+      return;
     }
     const { violations } = await new AxeBuilder({ page }).options({ rules }).analyze();
     const bad = violations.filter((violation) => BLOCKING_IMPACTS.has(violation.impact ?? ''));
     advisory += violations.length - bad.length;
     blocking += bad.length;
-    if (violations.length === 0) {
-      process.stdout.write(`✓ ${path}\n`);
-      continue;
-    }
-    process.stdout.write(`${bad.length > 0 ? '✗' : '!'} ${path}\n`);
     for (const violation of violations) {
       const mark = BLOCKING_IMPACTS.has(violation.impact ?? '') ? '✗' : '!';
-      process.stdout.write(
-        `    ${mark} [${violation.impact}] ${violation.id}: ${violation.help}\n`,
-      );
-      for (const node of violation.nodes.slice(0, 3)) {
-        process.stdout.write(`        ${node.target.join(' ')}\n`);
-      }
-      process.stdout.write(`        ${violation.helpUrl}\n`);
+      lines.push(`    ${mark} [${violation.impact}] ${violation.id}: ${violation.help}`);
+      for (const node of violation.nodes.slice(0, 3))
+        lines.push(`        ${node.target.join(' ')}`);
+      lines.push(`        ${violation.helpUrl}`);
     }
+    if (await scrollsSideways(page)) {
+      blocking += 1;
+      lines.push('    ✗ [reflow] the page scrolls sideways');
+    }
+    const sign = lines.length === 0 ? '✓' : lines.some((line) => line.includes('✗')) ? '✗' : '!';
+    process.stdout.write([`${sign} ${path} (${name})`, ...lines].join('\n') + '\n');
   } finally {
     await page.close();
   }
 }
 
+const contexts = await Promise.all(
+  SCREENS.map(async ({ name, ...options }) => ({
+    name,
+    context: await browser.newContext({ ...options, reducedMotion: 'reduce' }),
+  })),
+);
+const queue = contexts.flatMap(({ context, name }) =>
+  pages.map((path) => () => scan(context, name, path)),
+);
+await Promise.all(
+  Array.from({ length: AT_ONCE }, async () => {
+    for (let job = queue.shift(); job; job = queue.shift()) await job();
+  }),
+);
+
 await browser.close();
 await new Promise<void>((done) => server.close(() => done()));
 
 process.stdout.write(
-  `\naxe: ${pages.length} page(s) · ${blocking} blocking (serious/critical) · ${advisory} advisory\n`,
+  `\naxe: ${pages.length} page(s) on ${SCREENS.length} screens · ${blocking} blocking (serious/critical) · ${advisory} advisory\n`,
 );
 
 if (blocking > 0) {

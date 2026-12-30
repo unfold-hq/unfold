@@ -1,3 +1,5 @@
+import { projectSettings } from './navigate.mjs';
+
 const at = '2026-12-26T09:00:00Z';
 const base = { to: '', toTitle: '', answer: '', quotes: [], reason: '', by: '', createdAt: at, settledAt: at };
 const question = { ...base, id: '00000000-0000-0000-0000-00000000000a', kind: 'question', from: '101', fromTitle: 'Plan an exam', text: 'How are dates written in the export?', state: 'proposed', answer: 'As ISO 8601, for example 2027-01-11.', quotes: [{ source: 'The brief of Order service (example)', words: 'Dates are written as ISO 8601.' }], by: 'coordinator' };
@@ -13,7 +15,8 @@ export async function run({ app, page, assert, screenshot }) {
   const part = page.locator('#project-together');
   await page.setViewportSize({ width: 1440, height: 1040 });
   await page.goto(`${origin}/#projects`);
-  await page.getByRole('link', { name: /Order service \(example\)/ }).click();
+  await page.locator('main').getByRole('link', { name: /Order service \(example\)/ }).click();
+  await projectSettings(page);
   await part.getByRole('button', { name: 'Let agents work together' }).click();
   assert.equal(await sheet.getByLabel(/Show me the answer first/).isChecked(), true);
   assert.ok(await noSidewaysScroll(), 'the sheet scrolls sideways');

@@ -272,6 +272,7 @@
       "tests": [
         { "file": "test/orca-plugin.test.ts", "names": ["every change waits for a yes to its whole text, and Unfold records that text and Orca", "the plugin ships the rules and texts of Unfold, copied and not changed", "Open in Orca in Unfold opens the work here, shows it in the panel and hears why it did not"] },
         { "file": "test/orca-connection.test.ts", "names": [] },
+        { "file": "test/orca-projects.test.ts", "names": [] },
         { "file": "test/orca-workspaces.test.ts", "names": [] },
         { "file": "test/orca-own-steps.test.ts", "names": ["a step of the person starts their agent in a workspace, and is handed in when the agent is done"] },
         { "file": "test/orca-own-work.test.ts", "names": ["a person takes on work agents stopped on, and its branch opens with Unfold following it"] }

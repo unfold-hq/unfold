@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
+import { setTimeout as pause } from 'node:timers/promises';
 import { confirmationFor, UnfoldError, type Unfold } from '../shared/extensions/acp-agent/lib/unfold.mjs';
 import { ownStepOf } from '../shared/public/core/own-computer-rules.js';
-import { boardOf, itemOn, itemsOf, newlyWaiting, problemsOf, statusOf, waitingKey, type Read } from './board.ts';
+import { boardOf, itemOn, itemsOf, newlyWaiting, problemsOf, projectsOf, statusOf, waitingKey, type Read } from './board.ts';
 import { Connection, serverOfClaudeCode, vaultOf, type Vault } from './connection.ts';
-import type { ActionKind, Asked, Board, Change, PanelState, Preview, Requests, Tone } from './contract.ts';
+import type { ActionKind, Asked, Board, Change, PanelState, Preview, ProjectView, Requests, Tone } from './contract.ts';
 import { fitted, longest, type OrcaHost } from './host.ts';
 import { machineName, Openings } from './openings.ts';
 import { OwnSteps, type News } from './own-steps.ts';
 import { ownWorkIn, plannedOwnWork } from './own-work.ts';
+import { decideIn, readProject, sayIn, stopIn } from './projects.ts';
 import { plannedStart, startForm } from './start.ts';
 import type { WorkPlan } from '../shared/src/work-plans.ts';
 import { confirms, planned, workView, type Planned } from './work.ts';
@@ -18,11 +20,12 @@ type Json = Record<string, any>;
 type Handler<K extends keyof Requests> = (input: Requests[K] extends { input: infer I } ? I : undefined) => Promise<Requests[K]['output']> | Requests[K]['output'];
 type Pending = { plan: Planned; expires: number; commandId: string; confirmation: string; done?: Promise<{ said: string; id: string }> };
 /** What a test replaces: the network, the programs, the place of the credential and the time between looks. */
-export type PluginOptions = { fetch?: typeof fetch; run?: Run; vault?: Vault; wait?(ms: number): Promise<void>; lookEveryMs?: number; claudeCodeServer?(): Promise<string> };
+export type PluginOptions = { fetch?: typeof fetch; run?: Run; vault?: Vault; wait?(ms: number): Promise<void>; lookEveryMs?: number; answerEveryMs?: number; claudeCodeServer?(): Promise<string> };
 
 const agreedForMs = 10 * 60_000;
 const noticesAtOnce = 3;
 const slowestLookMs = 5 * 60_000;
+const answerLookMs = 1500;
 const knownKey = 'known-waiting';
 const tooOldToOpen = 'This Unfold is too old to say which branch to open. Ask whoever runs it for version 0.4.0-rc.392 or newer.';
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -38,7 +41,9 @@ export class UnfoldPlugin {
   #connection!: Connection;
   #openings: Openings;
   #lookEveryMs: number;
+  #answerEveryMs: number;
   #read: Read | null = null;
+  #answering = new Set<string>();
   #viewer: { id: string; role: string } | null = null;
   #problem = '';
   #suggested = '';
@@ -57,6 +62,7 @@ export class UnfoldPlugin {
     this.#workspaces = new Workspaces(orca, this.#run);
     this.#ownSteps = new OwnSteps({ orca, run: this.#run, workspaces: this.#workspaces });
     this.#lookEveryMs = options.lookEveryMs ?? 30_000;
+    this.#answerEveryMs = options.answerEveryMs ?? answerLookMs;
     this.#openings = new Openings({ machine: machineName(hostname()), unfold: () => this.#connection.unfold, open: change => this.#openFromUnfold(change), log: message => orca.log(message), ...(options.wait ? { wait: options.wait } : {}) });
     this.#registerCommands();
     this.#registerPanel();
@@ -106,6 +112,10 @@ export class UnfoldPlugin {
     handle('open-workspace', async ({ id }) => ({ said: (await this.#openWork(id)).said }));
     handle('agent-preview', async ({ id }) => this.#propose(await this.#agentPlan(id), 'neutral'));
     handle('take', async ({ id }) => this.#propose(await this.#ownStepPlan(id), 'neutral'));
+    handle('project', ({ id }) => this.#project(id));
+    handle('project-say', async ({ id, text }) => { await sayIn(this.#unfold, id, text); return this.#project(id); });
+    handle('project-stop', async ({ id }) => { await stopIn(this.#unfold, id); return this.#project(id); });
+    handle('project-decide', async ({ id, offer, yes, agreed }) => { await decideIn(this.#unfold, id, offer, yes, agreed); void this.#look(); return this.#project(id); });
   }
 
   get #unfold(): Unfold {
@@ -117,7 +127,7 @@ export class UnfoldPlugin {
   get #board(): Board | null { return this.#read && boardOf(this.#read, this.#focus.branch); }
 
   #state(): PanelState {
-    return { connection: this.#connection.view, suggestedServer: this.#suggested, board: this.#board, problem: this.#problem, asked: this.#asked };
+    return { connection: this.#connection.view, suggestedServer: this.#suggested, board: this.#board, projects: this.#read ? projectsOf(this.#read) : [], problem: this.#problem, asked: this.#asked };
   }
 
   async #settledState(): Promise<PanelState> {
@@ -213,6 +223,26 @@ export class UnfoldPlugin {
     const change = ownStep?.mine ? this.#ownSteps.changeOf(this.#unfold, detail) : this.#changeOf(id);
     const workspace = await change.then(found => this.#workspaces.standing(found, ownWorkIn(detail.item)?.mine)).catch(error => ({ state: 'no-project' as const, note: `Orca cannot open this work now. ${messageOf(error)}` }));
     return workView(detail, listed, { viewer: this.#viewer, page: this.#unfold.workItemLink(id), workspace, ownStep });
+  }
+
+  async #project(id: string): Promise<ProjectView> {
+    const project = await readProject(this.#unfold, id);
+    if (project.answering) void this.#followAnswer(id);
+    return project;
+  }
+
+  /** Shows an open panel how the answer in a project comes along, until it is there. */
+  async #followAnswer(id: string): Promise<void> {
+    if (this.#answering.has(id)) return;
+    this.#answering.add(id);
+    try {
+      for (let answering = true; answering && !this.#stopped;) {
+        await pause(this.#answerEveryMs, undefined, { ref: false });
+        const project = await readProject(this.#unfold, id);
+        this.#orca.panels.post('project', project);
+        answering = project.answering;
+      }
+    } catch (error) { this.#orca.log(`The answer was not followed: ${messageOf(error)}`); } finally { this.#answering.delete(id); }
   }
 
   /** The person's id, or '' for somebody who may only look. */

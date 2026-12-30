@@ -16,30 +16,34 @@ The browser app has no build step and no npm runtime dependency ([ADR 0002](adrs
 
 The sidebar is the only navigation. [`shell.js`](../public/shell.js) draws it around every signed-in page.
 
-The groups carry no part names: the first group is the work itself, the second follows it, and Settings sits at the bottom ([ADR 0038](adrs/0038-the-application-shows-unfold-and-is-organised-around-work.md)).
+What people come for every day stands first: what waits, their projects, their tasks. Everything else is under **More**, and Settings sits at the bottom ([ADR 0108](adrs/0108-the-menu-holds-projects-and-tasks-and-the-rest-is-under-more.md)).
 
 | Group | Item | Route | What it holds | Count on the item |
 | --- | --- | --- | --- | --- |
 | (top) | Now | `#now` | Home: what waits on you, what runs, what finished | Items waiting on you |
-| Work | Projects | `#projects`, `#projects/new`, `#projects/<id>`, `#projects/<id>/code`, `#projects/<id>/tasks` | Where work is set up and run: each project's repositories, Lists and Team, its next step, what agents should know, and its work | — |
-| Work | Agents | `#agents`, `#agents/new`, `#agents/<id>` | Where people make agents from a harness and a model, to put on a step of the work | — |
-| Work | Agents: Team | `#agents/team`, `#agents/team/<project id>` | Which agent stands on each step, for every project or for one | — |
-| Work | Work | `#work`, `#work/<id>` | Work Items by lane, for one Team or all, and one Work Item's page | — |
-| Work | Proposed | `#proposed` | Work Items agents proposed, across Teams, with Approve and Reject | Proposed items |
-| Work | Take on | `#take-on` | Proposed, taken-over and running or queued work as one list for a phone, with Approve, Hand back and Stop | — |
-| Work | Tasks | `#tasks` | Tracker tasks to preview and import | — |
-| Follow | Runs | `#runs` | Run history | — |
-| Follow | Activity | `#activity`, `#activity/actions` | Ploeg's audit feed, and who did what: the Action Records of a person | — |
-| Follow | Insights | `#insights` | Per-Team counts and spend in a window, as stats and tables | — |
-| Follow | Status | `#status` | Whether agents pick up tickets, whether new sessions can start, what waits for a workspace, failures by cause and administrators' notes | A dot, red while new work cannot start and amber while it starts unreliably |
-| Follow | Sessions | `#sessions`, `#session/<id>` | Interactive sessions | Sessions that need you |
+| (top) | Projects | `#projects`, `#projects/new`, `#projects/<id>`, `#projects/<id>/settings` | Where work is asked for and followed. Under it the projects at hand, each with its own count | On a project: what waits on you there |
+| (top) | Tasks | `#tasks` | Tracker tasks to preview and import | — |
+| (top) | Refine | `#refine` | From a prototype and what was said about it to stories | — |
+| (top) | Reports | `#reports` | What people marked on a screen, for whoever answers it | Reports waiting for an answer |
+| More | Work | `#work`, `#work/<id>` | Work Items by lane, for one Team or all, and one Work Item's page | — |
+| More | Take on | `#take-on` | Proposed, taken-over and running or queued work as one list for a phone, with Approve, Hand back and Stop | — |
+| More | Proposed | `#proposed` | Work Items agents proposed, across Teams, with Approve and Reject | Proposed items |
+| More | Runs | `#runs` | Run history | — |
+| More | Agents | `#agents`, `#agents/new`, `#agents/<id>` | Where people make agents from a harness and a model, to put on a step of the work | — |
+| More | Agents: Team | `#agents/team`, `#agents/team/<project id>` | Which agent stands on each step, for every project or for one | — |
+| More | Activity | `#activity`, `#activity/actions` | Ploeg's audit feed, and who did what: the Action Records of a person | — |
+| More | Insights | `#insights` | Per-Team counts and spend in a window, as stats and tables | — |
+| More | Status | `#status` | Whether agents pick up tickets, whether new sessions can start, what waits for a workspace, failures by cause and administrators' notes | A dot, red while new work cannot start and amber while it starts unreliably |
+| More | Sessions | `#sessions`, `#session/<id>` | Interactive sessions | Sessions that need you |
 | (bottom) | Settings | `#settings/preferences`, or `#settings/environment` for an administrator | Your own settings and the workbench's, listed below | — |
 
-The groups are drawn without headings, separated by a rule. **Your cards** (Binder `#binder`, Packs `#packs`, `#packs/odds`, `#packs/<id>`, and Season `#season`) lives in the account menu, above Preferences; their breadcrumb reads "Your cards".
+The groups are drawn without headings, separated by a gap. **Your cards** (Binder `#binder`, Packs `#packs`, `#packs/odds`, `#packs/<id>`, and Season `#season`) lives in the account menu, above Preferences; their breadcrumb reads "Your cards".
 
+* **More** stays as the person left it (the `moreMenu` preference), and opens by itself on a page it holds. While it is closed, a dot says that a session needs the person or that new work cannot start, and its description says which.
+* The projects at hand are the six with the newest work, and every other one where something waits. `GET /api/ploeg/now` names them and says which waiting Work Item belongs to which, so a count there and on Now follow the same rules, snoozes included. The rail leaves them out.
 * Sessions shows only in demo mode, when shared execution is configured, when sessions exist, or while a session page is open ([`showsSessions`](../public/shell.js)).
 * A count is hidden when it is zero or unknown. Unknown is `null`, never `0`.
-* From 720 px to 1100 px of viewport the sidebar is a 4 rem icon rail. Below 720 px it is hidden: the top bar's menu button opens it as a `<dialog>` drawer, and a bottom bar holds Now, Work, Take on, Runs and More.
+* From 720 px to 1100 px of viewport the sidebar is a 4 rem icon rail. Below 720 px it is hidden: the top bar's menu button opens it as a `<dialog>` drawer, and a bottom bar holds Now, Projects, Tasks, Take on and More, which opens the same drawer.
 * `#design`, the [living style guide](#living-style-guide), is not in the navigation. Preferences and the command palette link to it.
 
 Every page also has:

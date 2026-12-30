@@ -2,7 +2,7 @@ import { ownStepOf } from '../shared/public/core/own-computer-rules.js';
 import { ownWorkOf, ownWorkWords } from '../shared/public/core/own-work.js';
 import { listReason, waitingGroup } from '../shared/public/core/reasons.js';
 import { workItemState } from '../shared/public/core/states.js';
-import type { Board, BoardGroup, BoardRow, Tone } from './contract.ts';
+import type { Board, BoardGroup, BoardRow, ProjectRow, Tone } from './contract.ts';
 
 type Json = Record<string, any>;
 
@@ -65,6 +65,9 @@ export function boardOf(read: Read, branch = '', at = Date.now()): Board {
   const groups = (Object.keys(rows) as BoardGroup['key'][]).filter(key => rows[key].length).map(key => ({ key, title: titles[key], rows: rows[key].slice(0, rowsShown), more: rows[key].length > rowsShown || (now.truncatedStates ?? []).includes(statesOf[key]) }));
   return { groups, needs: rows.needs.length, review: rows.review.length, running: rows.running.length, here: hereOf(read, branch) };
 }
+
+/** The projects at hand, as Unfold's own menu lists them, with how much waits there. An Unfold from before that names none. */
+export const projectsOf = ({ now }: Read): ProjectRow[] => ((now.projects ?? []) as Json[]).map(({ id, name }) => ({ id: String(id), name: String(name), waiting: ((now.waiting ?? []) as Json[]).filter(item => item.project === id).length }));
 
 /** What Unfold itself could not read for this board, in its own words. */
 export const problemsOf = ({ now }: Read): string => Object.values(now.errors ?? {}).map(String).join(' ');
