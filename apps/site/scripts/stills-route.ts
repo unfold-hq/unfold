@@ -4,6 +4,8 @@ interface Part {
   part: string;
   /** Where the picture ends, when the whole part is too long to read on a page. */
   until?: string;
+  /** Set when nothing goes on below the end, so that it gets the same air there as at the top. */
+  closed?: true;
 }
 
 /** Where in Unfold's demo each feature page's picture stands, and what a phone shows when that differs. */
@@ -24,7 +26,7 @@ export const STILLS_ROUTE: Readonly<Record<DemoStillId, Part & { screen: string;
       },
     },
     steer: { screen: 'work/102', part: 'section.work-off-course' },
-    review: { screen: 'work/105', part: '.work-look-first' },
+    review: { screen: 'work/105', part: '.work-look-first', until: '.work-words', closed: true },
     budget: { screen: 'work/110', part: '#work-decision' },
     results: { screen: 'agents/results', part: 'table.results' },
     'switch-models': {
