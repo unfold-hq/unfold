@@ -7,7 +7,11 @@ export async function run({ page, app, live, assert, screenshot }) {
   const open = path => page.evaluate(hash => { location.hash = hash; }, path);
   const heading = name => page.getByRole('heading', { level: 1, name, exact: true }).waitFor();
   const loaded = () => page.waitForFunction(() => ![...document.querySelectorAll('#app [aria-busy="true"], #app .skeleton')].some(part => part.checkVisibility()));
-  const fits = async path => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${path} in Dutch is wider than the screen`);
+  const holds = async path => {
+    await loaded();
+    assert.equal(await page.locator('#toast').textContent(), '', `${path} in Dutch reports an error`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${path} in Dutch is wider than the screen`);
+  };
   await page.setViewportSize({ width: 1440, height: 1040 });
   await page.goto(`http://127.0.0.1:${app.server.address().port}/#settings/preferences`);
   await heading('Preferences');
@@ -20,12 +24,11 @@ export async function run({ page, app, live, assert, screenshot }) {
   await screenshot('preferences-in-dutch');
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 1040 });
-    for (const [path, name] of pages) { await open(path); await heading(name); await loaded(); await fits(path); }
+    for (const [path, name] of pages) { await open(path); await heading(name); await holds(path); }
     for (const path of workItems) {
       await open(path);
       await page.getByRole('heading', { name: 'Vastgelegd', exact: true }).waitFor();
-      await loaded();
-      await fits(path);
+      await holds(path);
     }
     await screenshot(`work-item-in-dutch-${width}`);
   }
