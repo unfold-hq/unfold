@@ -37,6 +37,14 @@ test('the plugin ships the rules and texts of Unfold, copied and not changed', (
   assert.deepEqual(orcaDrift(), [], 'run npm run orca:sync');
 });
 
+test('the catalog people install from offers the version in this repository', () => {
+  const { plugins: [listed, ...others], name, owner } = JSON.parse(readFileSync(new URL('../../../orca-catalog.json', import.meta.url), 'utf8'));
+  assert.deepEqual([others, listed.id, name, owner], [[], `unfold-hq.${manifest.id}`, manifest.name, 'unfold-hq']);
+  assert.equal(listed.source.path, 'apps/unfold/extensions/orca');
+  assert.equal(listed.description, manifest.description);
+  assert.equal(listed.releases[0].version, manifest.version, 'list the new version as the plugin README says');
+});
+
 test('the manifest and the worker name the same commands, hooks, events and panel', async t => {
   const orca = fakeOrca();
   await plugin(t, orca);
