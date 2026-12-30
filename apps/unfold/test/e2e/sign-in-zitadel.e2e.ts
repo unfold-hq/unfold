@@ -25,7 +25,7 @@ async function signIn(person: Person): Promise<Page> {
   const page = await openUnfold();
   await submitCredentials(page, example, person);
   await page.waitForURL(url => url.origin === example.unfoldUrl);
-  await page.getByText(person.login).first().waitFor();
+  await page.getByLabel(`Account and theme, ${person.login}`).waitFor();
   return page;
 }
 
