@@ -285,8 +285,6 @@ MCP: not exposed; unfold_get_work quotes the reason of the latest `work_item.<st
 | `run.reselected` | [Run](glossary.md#run) | Waiting work moved to the agent and model its Team uses now | not exposed |  |
 | `run.started_on_own_computer` | [Run](glossary.md#run) | An agent goes to a person’s own computer | not exposed |  |
 | `run.moved_to_cluster` | [Run](glossary.md#run) | An agent runs on the cluster instead of a person’s own computer | not exposed |  |
-| `run.handed_in` | [Run](glossary.md#run) | Run: handed in | not exposed | **Gap:** true |
-| `run.handed_back` | [Run](glossary.md#run) | Run: handed back | not exposed | **Gap:** true |
 | `shift.closed` | [Shift](glossary.md#shift) | Attempt closed | not exposed |  |
 | `lease.acquired` | [Lease](glossary.md#lease) | A worker took the Work Item | not exposed |  |
 | `lease.expired` | [Lease](glossary.md#lease) | Worker stopped responding · Ploeg retries | not exposed |  |
@@ -340,5 +338,3 @@ MCP: not exposed; unfold_get_work quotes the reason of the latest `work_item.<st
 
 Values Ploeg sends that Unfold does not word yet. The test records them as they are; when one is fixed, remove its `gap` from the table.
 
-* Audit event `run.handed_in`: true
-* Audit event `run.handed_back`: true
