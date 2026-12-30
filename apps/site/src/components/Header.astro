@@ -15,8 +15,12 @@ interface Props {
 const { locale, routeKey } = Astro.props;
 const { a11y, nav: t } = dictionary(locale);
 const home = routePath('home', locale);
-const WITHOUT_FORM: readonly RouteKey[] = ['privacy', 'thanks', 'signupProblem', 'notFound'];
-const signup = WITHOUT_FORM.includes(sectionOf(routeKey)) ? `${home}#signup` : '#signup';
+const GIVES_A_TASK: Partial<Record<RouteKey, string>> = {
+  home: '#signup',
+  features: '#signup',
+  try: '#try-title',
+};
+const giveTask = GIVES_A_TASK[sectionOf(routeKey)] ?? `${home}#signup`;
 const currentFor = (key: RouteKey): 'page' | 'true' | undefined => {
   if (routeKey === key) return 'page';
   return sectionOf(routeKey) === key ? 'true' : undefined;
@@ -56,15 +60,13 @@ const nav = [
             <a href={item.href} aria-current={item.current}>{item.label}</a>
           </li>)}
         </ul>
-        <a class="button button--primary" href={signup}>{t.cta}</a>
+        <a class="button button--primary" href={giveTask}>{t.cta}</a>
       </nav>
     </details>
     <div class="header-actions">
       <LocaleSwitcher locale={locale} routeKey={routeKey} label={a11y.switchLocale} />
       <ThemeToggle label={a11y.themeToggle} />
-      {routeKey !== 'home' && <a class="button button--primary header-cta" href={signup}>
-        {t.cta}
-      </a>}
+      <a class="button button--primary header-cta" href={giveTask}>{t.cta}</a>
     </div>
   </div>
 </header>

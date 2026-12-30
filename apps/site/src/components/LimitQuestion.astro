@@ -8,7 +8,7 @@ interface Props {
   locale: Locale;
 }
 
-const t = dictionary(Astro.props.locale).home;
+const { home: t, nav } = dictionary(Astro.props.locale);
 ---
 
 <section class="ask page-top" aria-labelledby="ask-title" data-limit-question>
@@ -20,7 +20,6 @@ const t = dictionary(Astro.props.locale).home;
       <div class="words">
         <p class="type-lede">{t.lede}</p>
         <h2 id="ask-question">{t.question} <span>{t.hint}</span></h2>
-        <p class="caption note">{t.note}</p>
       </div>
 
       <div class="limit" role="group" aria-labelledby="ask-question">
@@ -57,6 +56,9 @@ const t = dictionary(Astro.props.locale).home;
           </ul>
         </div>
       </div>
+      <p class="then">
+        <a class="button button--primary" href="#signup">{nav.cta}</a>
+      </p>
     </div>
   </div>
 </section>
@@ -110,7 +112,27 @@ const t = dictionary(Astro.props.locale).home;
     display: flex;
     flex-direction: column;
     gap: var(--space-6);
+  }
+
+  .limit {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+    align-self: end;
+  }
+
+  .then {
     padding-bottom: var(--space-6);
+  }
+
+  .then .button {
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity var(--duration-slow) var(--ease-out);
+  }
+
+  .split:has(:checked) .then .button {
+    visibility: visible;
+    opacity: 1;
   }
 
   .type-lede {
@@ -124,10 +146,6 @@ const t = dictionary(Astro.props.locale).home;
   h2 span {
     display: block;
     color: var(--you);
-  }
-
-  .note {
-    margin-top: auto;
   }
 
   .line {
@@ -416,11 +434,11 @@ const t = dictionary(Astro.props.locale).home;
   }
 
   @media (max-width: 56rem) {
-    .words {
-      padding-bottom: 0;
+    .limit {
+      grid-area: auto;
     }
 
-    .note {
+    .then {
       display: none;
     }
   }

@@ -1,28 +1,33 @@
 ---
-import { CONTROLLER, DEMO_REPLAY_PATH } from '../config/site.ts';
+import { CONTROLLER } from '../config/site.ts';
 import type { Locale } from '../i18n/config.ts';
 import { dictionary } from '../i18n/index.ts';
 import { routePath } from '../i18n/routes.ts';
 import { HONEYPOT_FIELD } from '../worker/signup.ts';
 import { SIGNUP_PATH } from '../worker/app.ts';
 import Mark from './Mark.astro';
+import PracticeTask from './PracticeTask.astro';
 
 interface Props {
   locale: Locale;
   title?: string;
   lead?: string;
+  submit?: string;
 }
 
 const { locale } = Astro.props;
 const t = dictionary(locale).signup;
-const { title = t.title, lead = t.lead } = Astro.props;
+const { title, lead = t.lead, submit = t.submit } = Astro.props;
+const sentences = title ? [title] : t.title;
 const mail = `mailto:${CONTROLLER.email}`;
 ---
 
 <section id="signup" class="signup on-accent" aria-labelledby="signup-title">
   <div class="container split signup-grid">
     <div>
-      <h2 id="signup-title">{title}</h2>
+      <h2 id="signup-title">
+        {sentences.map((sentence) => <span class="sentence">{sentence} </span>)}
+      </h2>
       <p class="lede">{lead}</p>
     </div>
 
@@ -57,7 +62,8 @@ const mail = `mailto:${CONTROLLER.email}`;
               aria-describedby="signup-error"
             />
             <button type="submit" class="button button--primary">
-              <span data-signup-label>{t.submit}</span>
+              <span data-signup-label>{submit}</span>
+              <Mark size={20} />
             </button>
             <p id="signup-error" class="signup-error" role="alert" data-signup-error hidden></p>
           </div>
@@ -85,6 +91,7 @@ const mail = `mailto:${CONTROLLER.email}`;
           <span class="sent"><Mark size={56} /></span>
           <span class="type-statement">{t.success}</span>
         </p>
+        <PracticeTask locale={locale} />
         <div role="group" aria-labelledby="signup-interest" data-interests>
           <p id="signup-interest">{t.interest}</p>
           <div class="choices">
@@ -99,10 +106,6 @@ const mail = `mailto:${CONTROLLER.email}`;
           </div>
         </div>
         <p class="interest-saved" role="status" data-interest-saved>{''}</p>
-        <div class="signup-next">
-          <p>{t.next}</p>
-          <a class="button button--primary" href={DEMO_REPLAY_PATH}>{t.nextAction}</a>
-        </div>
         <p class="type-small">{t.successText} <a href={mail}>{CONTROLLER.email}</a>.</p>
       </div>
     </div>
@@ -172,6 +175,16 @@ const mail = `mailto:${CONTROLLER.email}`;
     cursor: progress;
   }
 
+  .button :global(.mark) {
+    --fg: var(--accent-fg);
+    --accent-decor: var(--you);
+    transition: translate var(--duration-base) var(--ease-out);
+  }
+
+  .button:hover :global(.mark) {
+    translate: 4px -5px;
+  }
+
   .signup-error {
     flex: 1 0 100%;
     margin-block: var(--space-1);
@@ -205,12 +218,6 @@ const mail = `mailto:${CONTROLLER.email}`;
   .sent {
     flex: none;
     margin-inline-start: -8px;
-  }
-
-  .signup-next {
-    display: grid;
-    gap: var(--space-4);
-    justify-items: start;
   }
 
   @media (prefers-reduced-motion: no-preference) {

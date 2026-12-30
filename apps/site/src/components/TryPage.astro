@@ -12,12 +12,12 @@ interface Props {
 }
 
 const { locale } = Astro.props;
-const { try: t, meta } = dictionary(locale);
+const { articles, try: t, meta } = dictionary(locale);
 ---
 
 <BaseLayout locale={locale} routeKey="try" title={meta.tryTitle} description={meta.tryDescription}>
   <Film locale={locale} />
   <TryIt locale={locale} />
   <WorksWith locale={locale} />
-  <SignupForm locale={locale} title={t.ask} />
+  <SignupForm locale={locale} title={t.ask} lead={t.lead} submit={articles.submit} />
 </BaseLayout>
