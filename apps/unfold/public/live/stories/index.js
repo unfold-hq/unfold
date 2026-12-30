@@ -11,5 +11,6 @@ export const storyFiles = {
   'run-health': () => import('./run-health.stories.js'),
   'clear-page': () => import('./clear-page.stories.js'),
   'agent-card': () => import('./agent-card.stories.js'),
+  'refine': () => import('./refine.stories.js'),
   'time-picker': () => import('../../controls/stories/time-picker.stories.js'),
 };

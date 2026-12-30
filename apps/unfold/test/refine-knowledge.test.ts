@@ -7,7 +7,8 @@ import { clientNamed } from '../src/refinement/knowledge.ts';
 import type { Refinement } from '../src/refinement/types.ts';
 import { rememberSignIn } from '../src/person-tokens.ts';
 import type { AppConfig, User } from '../src/types.ts';
-import { fileSheet, materialPage } from '../public/core/refine.js';
+import { fileSheet } from '../public/screens/refine/dialogs.js';
+import { materialPage } from '../public/screens/refine/material.js';
 import { noKnowledge } from '../public/core/refine-knowledge.js';
 import { storyMarkdown } from '../public/core/refine-text.js';
 import { application, login, request } from './api-support.ts';
@@ -282,7 +283,7 @@ test('the page shows what was found with its source, and escapes it', () => {
   assert.match(page({ source: { ...source, signedIn: true } }), /Only own-server may read/);
   const item = { id: 'k-1', title: '<b>Ledger</b>', text: 'Every night', kind: 'open_point', at: '2026-03-02T09:00:00Z', url: 'https://notes.example/k-1', taken: false };
   const shown = page({ source: { ...source, signedIn: true }, clients, client: 'bakery-north', items: [item, { ...item, id: 'k-2', url: 'javascript:alert(1)' }], picked: new Set(['k-1']) });
-  assert.match(shown, /&lt;b&gt;Ledger[^]*Open point · [^]*https:\/\/notes\.example\/k-1[^]*Add 1 item/);
+  assert.match(shown, /&lt;b&gt;Ledger[^]*Open point[^]*https:\/\/notes\.example\/k-1[^]*Add 1 item/);
   assert.doesNotMatch(shown, /javascript:|<b>Ledger/);
   const { taken: _, text: __, ...known } = item;
   assert.match(fileSheet({ path: 'Client notes/x.md', file: undefined, quote: '', error: '', source: { ...known, name: 'Client notes', client: 'bakery-north', clientName: 'Bakery North', until: '2026-04-01T09:00:00Z' } }), /href="https:\/\/notes\.example\/k-1"[^]*Open it where it came from[^]*Bakery North/);

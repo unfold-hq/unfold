@@ -9,7 +9,7 @@ const noLook = /^(?:0|none|inherit|initial|unset|revert|normal|transparent|curre
 /** The stylesheets that belong to one screen, or to the frame around them all. */
 export function screenStyles() {
   const manifest = readFileSync(new URL('styles.css', publicDir), 'utf8');
-  return [...manifest.matchAll(/@import url\('(styles\/[a-z-]+\.css)'\) layer\((?:shell|views)\)/g)].map(match => match[1]);
+  return [...manifest.matchAll(/@import url\('((?:styles|screens\/[a-z-]+)\/[a-z-]+\.css)'\) layer\((?:shell|views)\)/g)].map(match => match[1]);
 }
 
 /**

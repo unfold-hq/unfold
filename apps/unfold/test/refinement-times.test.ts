@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
-import { apartFromProgress, materialPage, questionsPage, tabName, workNote } from '../public/core/refine.js';
+import { apartFromProgress, tabName } from '../public/core/refine.js';
+import { materialPage } from '../public/screens/refine/material.js';
+import { questionsPage } from '../public/screens/refine/questions.js';
+import { workNote } from '../public/screens/refine/steps.js';
+import { wordsOn } from './words-support.mjs';
 import { RefinementDesk } from '../src/refinement/desk.ts';
 import { StructuredModel } from '../src/refinement/model.ts';
 import { RefinementStore } from '../src/refinement/store.ts';
@@ -119,20 +123,19 @@ test('before a person has it read or written, the page says how long that took b
   assert.match(materialPage(page()), /It writes in English\. Material of this size took 7 to 9 minutes the last 3 times\.</);
   assert.match(materialPage(page({ readAt: '2028-02-01T09:00:00Z', reader: 'Own' })), /Reading again replaces the questions and the stories\. Material of this size took 7 to 9 minutes the last 3 times\.</);
   assert.doesNotMatch(materialPage(page({}, [strong])), /took/);
-  assert.match(questionsPage(page({ readAt: '2028-02-01T09:00:00Z', reader: 'Own', essence })), /Every question is settled\. Stories for a prototype of this size took 14 minutes the last time\.</);
+  assert.match(questionsPage(page({ readAt: '2028-02-01T09:00:00Z', reader: 'Own', essence })), /Every question is settled<[^]*Stories for a prototype of this size took 14 minutes the last time\.</);
 
   const choice = materialPage(page({}, [own, strong]));
-  assert.match(choice, /Our own server<\/span><span class="meta">Material of this size took 7 to 9 minutes the last 3 times\.<\/span><\/span><\/label>/);
-  assert.match(choice, /A cloud model<\/span><\/span><\/label>/);
+  assert.match(wordsOn(choice), /Own Our own server Material of this size took 7 to 9 minutes the last 3 times\. Strong A cloud model/);
   assert.equal(choice.match(/Material of this size/g)?.length, 1, 'said beside the model, not once more beside the button');
 });
 
 test('while the model works, the page says that nobody has to stay, and the tab what it does', () => {
   const work = (kind: string) => ({ kind, step: kind === 'read' ? 'context' : 'divide', startedAt: '2028-02-01T09:00:00Z', done: 0, of: 1, latest: '', storyId: '' });
   const busy = (kind: string, readers = [own]) => page({ reader: 'Own', work: work(kind) }, readers);
-  assert.match(workNote(busy('read')), /Material of this size took 7 to 9 minutes the last 3 times\. You need not wait here: the model goes on when you close this page\./);
-  assert.match(workNote(busy('write')), /Stories for a prototype of this size took 14 minutes the last time\. You need not wait here/);
-  assert.match(workNote(busy('read', [strong])), /<p class="meta">You need not wait here/);
+  assert.match(wordsOn(workNote(busy('read'))), /Material of this size took 7 to 9 minutes the last 3 times\. You need not wait here: the model goes on when you close this page\./);
+  assert.match(wordsOn(workNote(busy('write'))), /Stories for a prototype of this size took 14 minutes the last time\. You need not wait here/);
+  assert.doesNotMatch(workNote(busy('read', [strong])), /took/);
   assert.doesNotMatch(workNote(busy('revise')), /You need not wait/, 'one Story takes less than a minute');
 
   assert.deepEqual(['read', 'write', 'wish'].map(kind => tabName(busy(kind).refinement, 'Ready')), ['Reading · Planner', 'Writing · Planner', 'Working · Planner']);

@@ -33,6 +33,8 @@ All of them are pure functions in [`public/components/`](../public/components/) 
 | What speaks for and against a change | `checks` | badges |
 | Two to four numbers | `figures`, each with what it means | a wall of tiles |
 | Amounts to compare | `barList`, `shareBar`, `trend` | a chart library |
+| What one amount is made of | `partsBar` | a pie chart |
+| When each part of the work happens | `spanList` | a drawing without the dates in words |
 | More than four numbers for each thing | `table` | `figures` |
 | Something a person can do without | `section({ fold: true, note })` with what they learn while it is closed | a tab |
 | A list beside what is open | `split` | two scrolling boxes |
@@ -44,7 +46,13 @@ All of them are pure functions in [`public/components/`](../public/components/) 
 | A conversation | `messageList`, `message`, `composer` | |
 | Lines that were changed in a file | `codeChange`, with `changeCount` in the line above it | a `pre` with colours of your own |
 | One of a long list | `pickList`, with `pickTrail` for where in the list a person is | a `select` with hundreds of options |
+| Files a person brings | `dropZone` with `filePick` | a bare file input |
+| What a file says | `fileText`, with a `<mark>` around the words somebody points to; `filePicture` | a `pre` with colours of your own |
+| The words something rests on | `quotation`, under or beside each other with `quotes` | words in italics without the place where they stand |
+| What changed in a sentence | `textChanges` | the old and the new text under each other |
 | How far something came that a person cannot speed up | `progressSteps` | `guidedSteps` |
+| What a model writes down while a person waits | `latestLines` | a spinner |
+| The answer of a long page while a person changes what it depends on | `pinnedBar` | a second header |
 | Something to see beside the work | `sidePanel` | a dialog |
 | Something new a person may ignore | `offer`, once per browser | a dialog |
 | Nothing yet | `emptyState` for a whole screen, `rows([], { empty })` in a part of one | an empty box |

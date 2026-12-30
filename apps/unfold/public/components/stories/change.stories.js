@@ -1,9 +1,9 @@
-import { button, changeCount, codeChange, progressSteps, stack } from '../index.js';
+import { button, changeCount, codeChange, latestLines, progressSteps, stack } from '../index.js';
 import { meta, story, words } from './shared.js';
 
 export default meta('Change and progress', {
-  about: 'The lines a change adds and takes away, how large it is, and how far something with a fixed number of parts has come.',
-  uses: ['codeChange', 'changeCount', 'progressSteps'],
+  about: 'The lines a change adds and takes away, how large it is, how far something with a fixed number of parts has come, and the last things a model wrote down.',
+  uses: ['codeChange', 'changeCount', 'progressSteps', 'latestLines'],
 });
 
 const lines = [
@@ -23,3 +23,4 @@ export const Progress = story(() => stack([
   progressSteps({ label: 'Practice', items: [{ title: 'Give a task', state: 'done' }, { title: 'Answer a question', state: 'now' }, { title: 'Decide on the result', state: 'todo' }] }),
   progressSteps({ label: 'This session', items: [{ title: 'Plan', state: 'done', meta: '2 min' }, { title: 'Build', state: 'now', tone: 'live', meta: '6 min' }, { title: 'Review', state: 'todo' }, { title: 'Merge', state: 'todo' }] }),
 ], { gap: 'lg' }));
+export const WhileAModelWorks = story(() => latestLines([words.usual, 'A message to the technician', 'Hours of a day', 'Visits of today'], { label: 'Written down so far' }));

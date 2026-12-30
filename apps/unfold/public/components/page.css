@@ -7,6 +7,10 @@
   min-width: 0;
 }
 
+.page-body > :empty {
+  display: none;
+}
+
 .page-body[data-width="reading"] {
   max-width: var(--page-reading);
 }
@@ -42,9 +46,11 @@
 
 .columns[data-min="lg"] {
   --column-min: 26rem;
+  gap: var(--space-8) var(--space-12);
 }
 
 .columns > * {
+  align-content: start;
   min-width: 0;
 }
 

@@ -1,0 +1,17 @@
+.latest-lines {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  min-height: 9rem;
+  margin: 0;
+  padding: 0;
+  color: var(--text-subtle);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.latest-lines > li:first-child {
+  color: var(--text);
+}

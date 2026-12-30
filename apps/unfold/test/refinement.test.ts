@@ -15,8 +15,18 @@ import { RefinementStore } from '../src/refinement/store.ts';
 import { sheetOf } from '../src/refinement/sheet.ts';
 import type { Refinement, Story, StorySheet } from '../src/refinement/types.ts';
 import type { AppConfig, User } from '../src/types.ts';
-import { changedLines, corrected, differences, materialPage, packFiles, pairNews, questionsPage, readyStories, storiesMarkdown, storiesPage, storyForm, summaryForm, workNote } from '../public/core/refine.js';
-import { comparePage, onlyIn } from '../public/core/refine-compare.js';
+import { differences, pairNews, readyStories } from '../public/core/refine.js';
+import { changedLines, corrected } from '../public/core/refine-changes.js';
+import { onlyIn } from '../public/core/refine-compare.js';
+import { storiesMarkdown } from '../public/core/refine-exports.js';
+import { packFiles } from '../public/core/refine-files.js';
+import { comparePage } from '../public/screens/refine/compare.js';
+import { storyForm, summaryForm } from '../public/screens/refine/dialogs.js';
+import { materialPage } from '../public/screens/refine/material.js';
+import { questionsPage } from '../public/screens/refine/questions.js';
+import { workNote } from '../public/screens/refine/steps.js';
+import { wordsOn } from './words-support.mjs';
+import { storiesPage } from '../public/screens/refine/stories.js';
 import { refinerSettings } from '../src/config.ts';
 import { knownSecrets } from '../src/redaction.ts';
 import { wrongDutch } from '../src/refinement/dutch.ts';
@@ -92,7 +102,7 @@ test('a dropped prototype becomes an essence, questions, and Epics with Stories 
   assert(after.stories.every(story => story.outdated));
   const busy = await call('POST', `/${id}/refresh`);
   assert.equal(busy.status, 202);
-  assert.match(storiesPage({ refinement: busy.body.refinement, mayEdit: true, filter: 'all', reads: true, open: new Set() }), /2 stories rest on an answer that changed[^]*The model is bringing them up to date · 0 of 2 done[^]*Changing now/);
+  assert.match(storiesPage({ refinement: busy.body.refinement, mayEdit: true, filter: 'all', reads: true, open: new Set() }), /2 stories rest on an answer that changed[^]*The model is bringing them up to date, 0 of 2 done[^]*Changing now/);
   const fresh = await rested(id);
   assert.deepEqual(fresh.stories.map(story => [story.outdated, story.state, story.version]), [[false, 'proposed', 2], [false, 'proposed', 2]]);
   assert.deepEqual(fresh.stories.map(story => story.lastApproved?.title), after.stories.map(story => story.title));
@@ -154,7 +164,8 @@ test('a person changes the summary that the offer opens with, and a line that go
 
   const page = (refinement: Refinement, mayEdit = true) => questionsPage({ refinement, mayEdit, mayStart: true, reads: true, open: new Set() });
   const now = (await call('GET', `/${id}`)).body.refinement as Refinement;
-  assert.match(page(now), /<li>The planner sees today<\/li><li>A technician works in a cellar<\/li><\/ol>[^]*data-action="refine-summary"/);
+  assert.match(wordsOn(page(now)), /What it is for Edit the summary .* The planner sees today A technician works in a cellar What we do not know yet/);
+  assert.match(page(now), /data-action="refine-summary"/);
   assert.doesNotMatch(page(now, false), /refine-summary/);
   assert.deepEqual([...summaryForm(now).matchAll(/<textarea [^>]*name="([^"]+)"/g)].map(([, name]) => name), ['purpose', 'c-1', 'c-3']);
 
@@ -742,7 +753,7 @@ test('what an answer asks for after all is in the first version, with that answe
   assert.deepEqual([divided.stories.map(story => story.covers), gaps(divided)], [[['c-1', 's-1'], ['x-2'], ['h-1']], []]);
   assert.match(model.asked.find(({ name }) => name === 'keeping')!.text, /^What was set aside:\nx-1 Weather widget \(It works without\)\nx-2 Visits as a PDF .+\nx-3 .+\n\nThe answers we go by:\nq-1 How does the office get the visits of a week\? We go by: Every visit can be saved as a PDF$/);
   const page = questionsPage({ refinement: divided, mayEdit: true, mayStart: true, reads: true, open: new Set() });
-  assert.match(page, /An answer asks for it:<\/span> How does the office get the visits of a week\? Every visit can be saved as a PDF</);
+  assert.match(wordsOn(page), /An answer asks for it: How does the office get the visits of a week\? Every visit can be saved as a PDF /);
   assert.equal(page.match(/An answer asks for it/g)!.length, 1);
 
   const out = (await call('POST', `/${id}/aside/x-2`, { keep: false })).body.refinement as Refinement;
@@ -1014,7 +1025,7 @@ test('a person sees what the model changed in a Story and can put it back as it 
     ['Done when', 'A visit without a technician stands at the top', 'A visit without a technician stands at the top of the list'], ['Done when', 'An empty day says so', ''], ['Done when', '', 'The list has a <filter>'],
     ['Not included', 'Planning by itself', ''], ['Size beside the others', 'Normal', 'Large'],
   ]);
-  assert.match(page(after), /1 story changed after a remark[^]*at the top <ins>of the list<\/ins>[^]*Done when<[^]*<del>An empty day says so<\/del>[^]*Done when, gone<[^]*<ins>The list has a &lt;filter&gt;<\/ins>[^]*Done when, new<[^]*Put it back as it was[^]*Changed after a remark · 6/);
+  assert.match(page(after), /1 story changed after a remark[^]*at the top <ins>of the list<\/ins>[^]*Done when<[^]*<del>An empty day says so<\/del>[^]*Done when, gone<[^]*<ins>The list has a &lt;filter&gt;<\/ins>[^]*Done when, new<[^]*Put it back as it was[^]*Changed after a remark \(6\)/);
   assert.doesNotMatch(page(after, false), /Put it back as it was/);
 
   const [twice] = (await changed(text('Visits: list with a filter', { worth: 'could', dependsOn: ['st-2'], systems: ['Calendar'] }))).stories;
@@ -1066,7 +1077,7 @@ test('every pair of Stories that does not go together can be changed with one pr
   assert.equal((await viewer.call('POST', `/${id}/clashes`)).status, 403);
   const busy = await call('POST', `/${id}/clashes`), working = busy.body.refinement as Refinement;
   assert.deepEqual([busy.status, working.work!.kind, working.work!.step, working.work!.of], [202, 'revise', 'pairs', 3]);
-  assert.match(page(working), /3 pairs of stories do not go together[^]*The model is changing these stories · 0 of 3 done/, 'the pairs stay where they are while the model works');
+  assert.match(page(working), /3 pairs of stories do not go together[^]*The model is changing these stories, 0 of 3 done/, 'the pairs stay where they are while the model works');
   assert.deepEqual([readyStories(before).length, readyStories(working).length], [2, 0], 'nobody approves a text that is about to change');
   assert.equal((await call('POST', `/${id}/clashes`)).body.error.code, 'refinement_working');
   waits.go!();
@@ -1122,7 +1133,7 @@ test('two Stories that do not go together are shown to a person, who changes one
   assert.match(clashes![0].because, /^“Ledger: hours every night” empties the day that “.*Visits: list of today” shows$/);
   const page = (more: object = {}, mayEdit = true) => storiesPage({ refinement: { ...refinement, clashes, ...more } as Refinement, mayEdit, filter: 'all', reads: true, open: new Set() });
   assert.match(page(), /3 pairs of stories do not go together[^]*They contradict each other[^]*Keep the visits of the day[^]*Change it like this[^]*Leave both as they are/);
-  assert.match(page(), /“Ledger” empties the day that “[^”:]+” shows[^]*Proposal for <span[^>]*>“Ledger”/);
+  assert.match(wordsOn(page()), /“Ledger” empties the day that “[^”:]+” shows Proposal for “Ledger”/);
   assert.doesNotMatch(page({}, false), /Change it like this|Leave both/);
   assert.match(page({ clashes: null }), /Nobody checked whether the stories contradict each other/);
   assert.doesNotMatch(page({ clashes: undefined }), /go together|contradict/);
@@ -1363,7 +1374,8 @@ test('an answer that no Story goes by is for a person to look at, until the answ
   assert.deepEqual(await placed(), ['q-2']);
   assert.doesNotMatch(page(await rested(id)), /in no story/, 'it is still open');
   const settled = await answer({ state: 'assumed' });
-  assert.match(page(settled), /1 answer is named in no story[^]*Who may change a visit\?<\/p><p class="refine-answer">Every planner<\/p>[^]*data-answer="q-2"[^]*data-action="refine-checked"/);
+  assert.match(wordsOn(page(settled)), /1 answer is named in no story .* Who may change a visit\? Every planner Add a story Nothing to add/);
+  assert.match(page(settled), /data-answer="q-2"[^]*data-action="refine-checked"/);
   assert.doesNotMatch(page(settled, false), /refine-checked/);
   assert.match(storyForm(settled, null, 'ep-1', [], ['q-2']), /name="acceptance"[^>]*>Every planner<\/textarea>[^]*open[^]*The answers it goes by[^]*name="assumes" value="q-2" checked>[^]*Who may change a visit\?[^]*name="assumes" value="q-1">/);
 
@@ -1412,7 +1424,7 @@ test('a checker finds the Stories behind the answers that no Story names, and sa
 
   const settled = (await call('POST', `/${id}/assume`, {})).body.refinement as Refinement;
   const page = (shown: Refinement, mayEdit = true) => storiesPage({ refinement: shown, mayEdit, mayStart: true, reads: true, open: new Set(), filter: 'all' });
-  assert.match(page(settled), /3 answers are named in no story[^]*Yes, every morning<\/p><p class="refine-finding">“Visits: list of today” prints nothing<\/p>[^]*1 answer asks for nothing to be built[^]*It is only how many people there are/);
+  assert.match(wordsOn(page(settled)), /3 answers are named in no story .* Yes, every morning “Visits: list of today” prints nothing .* 1 answer asks for nothing to be built .* It is only how many people there are/);
   const only = { ...settled, questions: settled.questions.filter(({ id }) => ['q-1', 'q-2', 'q-4'].includes(id)) };
   assert.match(page(only), /1 answer asks for work that is in no story[^]*Add a story for it, or change the answer/);
   const looked = (await call('POST', `/${id}/questions/q-4`, { checked: true })).body.refinement as Refinement;
@@ -1463,7 +1475,7 @@ test('work that an answer asks for and no Story builds is added after a second l
 
   const settled = (await call('POST', `/${id}/assume`, {})).body.refinement as Refinement;
   const page = storiesPage({ refinement: settled, mayEdit: true, mayStart: true, reads: true, open: new Set(), filter: 'all' });
-  assert.match(page, /1 answer asks for work that is in no story[^]*Who signs it off\?[^]*3 answers asked for work that was in no story, now added[^]*A print of the list<\/strong> <span class="meta">asked for in the answer to “Is the list printed\?”, now in Visits: list of today/);
+  assert.match(wordsOn(page), /1 answer asks for work that is in no story .* Who signs it off\? .* 3 answers asked for work that was in no story, now added A print of the list Asked for in the answer to “Is the list printed\?”, now in Visits: list of today/);
   assert.equal(checker.asked.filter(({ name }) => name === 'adding').length, 1);
 });
 
@@ -1526,7 +1538,7 @@ test('the Stories page opens with what is built and for whom, and many Epics sta
   const epics = Array.from({ length: 5 }, (_, index) => ({ id: `e-${index + 1}`, title: `Epic ${index + 1}`, outcome: 'It works' }));
   const refinement = { id: 'rf-1', language: 'en', work: null, joined: true, questions: [], epics, stories: [], essence: { purpose: 'Planners see every visit', people: [{ name: 'Planner', needs: 'a list' }], core: [], screens: [], hidden: [], setAside: [] } };
   const page = (open: Set<string>, few = 5) => storiesPage({ refinement: { ...refinement, epics: epics.slice(0, few) }, mayEdit: true, mayStart: true, reads: true, open, filter: 'all' });
-  const unfolded = (html: string) => html.match(/<details class="refine-epic"[^>]* open>/g)?.length ?? 0;
+  const unfolded = (html: string) => html.match(/<details [^>]*id="epic-[^>]* open>/g)?.length ?? 0;
   assert.match(page(new Set()), /Planners see every visit[^]*Planner[^]*Epic 1/);
   assert.equal(unfolded(page(new Set())), 0);
   assert.equal(unfolded(page(new Set(['epic-e-2']))), 1);
@@ -1627,7 +1639,7 @@ test('the page hears of a wait only when every question waits', async () => {
 test('a wait for the model says who it waits for and when it is asked again', () => {
   const now = Date.parse('2026-01-01T00:00:00Z');
   const work = { kind: 'write', step: 'divide', startedAt: '2026-01-01T00:00:00Z', done: 0, of: 1, latest: '', storyId: '', waiting: { code: 'provider_error', until: '2026-01-01T00:00:40Z' } };
-  assert.match(workNote({ refinement: { language: 'en', reader: 'Opus', work }, mayEdit: true }, now), /Opus is not answering right now\. Unfold tries again by itself<span aria-hidden="true"> in 40 seconds<\/span>/);
+  assert.match(workNote({ refinement: { language: 'en', reader: 'Opus', work }, mayEdit: true }, now), /Opus is not answering right now\.<\/strong> Unfold tries again by itself<span aria-hidden="true"> in 40 seconds<\/span>/);
   assert.match(workNote({ refinement: { language: 'en', reader: '', model: 'opus-model', work }, mayEdit: true }, now + 41_000), /opus-model [^]*<span aria-hidden="true"> now<\/span>/);
 });
 
@@ -1756,7 +1768,7 @@ test('the name of a person stands apart from their part in the work, and only wh
   await call('POST', `/${id}/read`);
   const refinement = await rested(id);
   assert.deepEqual(refinement.essence!.people, [{ name: 'Planner', who: ['Anna'], needs: 'one list of today' }, { name: 'Bookkeeper', needs: 'hours that are right' }, { name: 'Anna', needs: 'less to type' }, { name: 'Technician', needs: 'a route' }]);
-  assert.match(questionsPage({ refinement, mayEdit: true, mayStart: true, reads: true, open: new Set() }), /<strong>Planner<\/strong> <span class="meta">Anna<\/span> one list of today/);
+  assert.match(wordsOn(questionsPage({ refinement, mayEdit: true, mayStart: true, reads: true, open: new Set() })), /People 4 Planner one list of today Anna Bookkeeper/);
   await call('POST', `/${id}/write`, {});
   await rested(id);
   assert.match(model.asked.find(({ name }) => name === 'outline')!.text, /People:\n- Planner \(Anna\): one list of today\n- Bookkeeper: hours that are right\n/);
@@ -1870,7 +1882,7 @@ test('the prototype stands next to what was said where both have words, with the
   const refinement = { id: 'rf-1', language: 'en', work: null, stories: [], facts: [], materials: [{ path: 'app.tsx', origin: 'prototype' }, { path: 'talk.txt', origin: 'context' }], questions: [{ id: 'q-1', ask: 'How often?', why: 'It moves the work', proposal: 'Every quarter', options: [], weight: 'high', state: 'open', answer: '', evidence: [both[1]] }], essence: { purpose: 'Checks', people: [], core: [], screens: [], setAside: [], hidden: [{ id: 'h-1', what: 'Next check by size', why: 'Large ones go more often', evidence: both }, { id: 'h-2', what: 'Mail', why: 'It was said', evidence: [both[1]] }] } };
   assert.deepEqual(differences(refinement).map((entry: { id: string }) => entry.id), ['h-1']);
   const html = questionsPage({ refinement, mayEdit: true, open: new Set<string>() });
-  assert.match(html, /The prototype<[^]*a year later[^]*What was said<[^]*every quarter[^]*data-id="q-1"[^]*id="q-1"[^]*data-id="h-1"/);
+  assert.match(html, /id="q-1"[^]*data-id="h-1"[^]*See the prototype next to what was said[^]*The prototype<[^]*a year later[^]*What was said<[^]*every quarter[^]*data-id="q-1"[^]*Go to the question about this/);
   assert.equal(html.match(/id="h-1"/g)?.length, 2);
 });
 
@@ -2421,7 +2433,7 @@ test('the page shows what the check put right word for word, and which Stories n
   const page = (more = {}) => storiesPage({ refinement: { ...refinement, ...more }, mayEdit: true, filter: 'all', reads: true, open: new Set(['refine-checked', 'st-1']) });
   assert.match(page(), /1 sentence put right after a check[^]*Visits[^]*It is <del>red<\/del> <ins>green<\/ins>[^]*Anna said green/);
   assert.match(page(), /1 story was not checked against what was said[^]*<li>Hours<\/li><\/ul>/);
-  assert.match(page(), /Put right by the check · 1/);
+  assert.match(page(), /1 sentence put right after a check against what was said/);
   assert.doesNotMatch(page({ work: { kind: 'write' } }), /after a check/);
 });
 

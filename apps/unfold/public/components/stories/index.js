@@ -17,6 +17,7 @@ export const componentStories = {
   'settings': () => import('./settings.stories.js'),
   'dialogs': () => import('./dialogs.stories.js'),
   'panels': () => import('./panels.stories.js'),
+  'sources': () => import('./sources.stories.js'),
   'conversation': () => import('./conversation.stories.js'),
   'buttons': () => import('./buttons.stories.js'),
   'status': () => import('./status.stories.js'),
