@@ -1,4 +1,5 @@
-import { freshRuns, mergeRuns, runFilter, runsMarkup } from '../ploeg-activity.js';
+import { freshRuns, mergeRuns, runFilter } from '../core/runs-list.js';
+import { runsPage } from '../screens/runs/page.js';
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { announce, renderHtml } from '../core/dom.js';
@@ -10,7 +11,7 @@ import { shell } from '../shell.js';
 import { onCountsChange } from '../core/counts.js';
 import { autoPages, listStart, reachesEnd, reachesStart, runInRange, runSpan, topCursor } from '../controls/range-filter.js';
 import { listRangeControl } from './time-range-control.js';
-import { editing, enterPloegView, liveRefresh, loadPloegTeams, onPloegReload, ploegFailure, ploegHelpers, ploegVisible, refreshButton, settle, track } from './ploeg-common.js';
+import { editing, enterPloegView, liveRefresh, loadPloegTeams, onPloegReload, ploegFailure, ploegVisible, refreshButton, settle, track } from './ploeg-common.js';
 
 let range = null;
 const unfolded = new Set();
@@ -19,7 +20,7 @@ function renderRuns() {
   const view = state.ploegRuns;
   const actions = refreshButton({ busy: view.mode === 'reset' || view.mode === 'refresh', shown: Boolean(view.runs) || !view.error });
   const shown = { ...view, stopped: state.stoppedWork, unfolded, ...(range ? { range: range.resolved(), rangeControl: range.markup(), rangeFilling: view.filling } : {}) };
-  renderHtml(shell(runsMarkup(shown, state.ploegTeams || [], ploegHelpers()), { title: 'Runs', subtitle: 'Each Run is one Role working once on a Work Item. Running work first, then newest.', actions }));
+  renderHtml(shell(runsPage(shown, state.ploegTeams || []), { title: 'Runs', subtitle: 'Each Run is one Role working once on a Work Item.', actions }));
 }
 
 function query(view, { before = view.until ? topCursor(view.runs) : null, fresh } = {}) {
@@ -165,7 +166,7 @@ export default {
   match: hash => hash === 'runs' ? {} : null,
   enter: enterRuns,
   render: renderRuns,
-  actions: { 'ploeg-runs-older': loadOlder, 'runs-fold': toggleFold,'runs-range-zoom-out': () => range?.picker.dispatch({ type: 'zoom-out' }) },
+  actions: { 'ploeg-runs-older': loadOlder, 'runs-fold': toggleFold, 'runs-range-zoom-out': () => range?.picker.dispatch({ type: 'zoom-out' }) },
   changes: {
     '#ploeg-runs-team': element => filterRuns('team', element),
     '#ploeg-runs-state': element => filterRuns('state', element),

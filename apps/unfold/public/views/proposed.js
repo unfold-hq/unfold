@@ -1,19 +1,19 @@
-import { approveDialogMarkup, proposedMarkup, rejectDialogMarkup } from '../ploeg-activity.js';
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { $, renderHtml, notify } from '../core/dom.js';
 import { live } from '../core/live.js';
 import { refreshCounts } from '../core/counts.js';
+import { approveDialog, rejectDialog } from '../screens/proposed/dialogs.js';
+import { proposedPage } from '../screens/proposed/page.js';
 import { shell } from '../shell.js';
-import { enterPloegView, liveRefresh, loadPloegTeams, onPloegReload, openPloegDialog, ploegFailure, ploegHelpers, ploegVisible, refreshButton, settle, track } from './ploeg-common.js';
+import { enterPloegView, liveRefresh, loadPloegTeams, onPloegReload, openPloegDialog, ploegFailure, ploegVisible, refreshButton, settle, track } from './ploeg-common.js';
 
-const hint = 'proposal-reject-hint';
-const error = 'proposal-reject-error';
+const unfolded = new Set();
 
 function renderProposed() {
   const view = state.ploegProposed;
   const actions = refreshButton({ busy: view.mode === 'reset' || view.mode === 'refresh', shown: Boolean(view.items) || !view.error });
-  renderHtml(shell(proposedMarkup(view, state.bootstrap.user, ploegHelpers()), { title: 'Proposed', subtitle: 'Work that agents proposed while they worked. Nothing runs until someone approves it.', actions }));
+  renderHtml(shell(proposedPage({ ...view, unfolded }, state.bootstrap.user), { title: 'Proposed', subtitle: 'Work that agents proposed while they worked. Nothing runs until someone approves it.', actions }));
 }
 
 const signature = view => JSON.stringify([view.items, view.truncated, view.demo, view.error]);
@@ -67,7 +67,7 @@ function outcomeMessage(result, decision, entry) {
 function focusAfterDecision(index) {
   const items = state.ploegProposed.items || [];
   const next = items[Math.min(index, items.length - 1)];
-  const target = next ? document.getElementById(`proposal-approve-${next.id}`) || document.getElementById(`proposal-${next.id}-title`)?.querySelector('a') : document.getElementById('page-title');
+  const target = next ? document.getElementById(`ploeg-approve-${next.id}`) || document.getElementById(`proposal-${next.id}-title`) : document.getElementById('page-title');
   target?.focus();
 }
 
@@ -94,48 +94,49 @@ const proposal = id => state.ploegProposed.items?.find(item => item.id === id);
 function confirmApproval(button) {
   const entry = proposal(button.dataset.id);
   if (!entry) return;
-  const dialog = openPloegDialog(approveDialogMarkup(entry, state.ploegProposed.demo, ploegHelpers()));
+  const dialog = openPloegDialog(approveDialog(entry, state.ploegProposed.demo));
   dialog.addEventListener('close', () => { if (dialog.returnValue === 'confirm') void track('proposed', decide(entry.id, 'approve')); }, { once: true });
 }
 
 function openRejection(button) {
   const entry = proposal(button.dataset.id);
   if (!entry) return;
-  const dialog = openPloegDialog(rejectDialogMarkup(entry, state.ploegProposed.demo, ploegHelpers()));
-  const field = dialog.querySelector('#proposal-reject-reason');
-  field?.addEventListener('input', () => {
-    field.removeAttribute('aria-invalid');
-    field.setAttribute('aria-describedby', hint);
-    dialog.querySelector(`#${error}`)?.setAttribute('hidden', '');
-  });
+  openPloegDialog(rejectDialog(entry, state.ploegProposed.demo));
+}
+
+function askForReason(id) {
+  const dialog = $('#confirm-dialog'), entry = proposal(id);
+  if (!entry) return;
+  dialog.innerHTML = rejectDialog(entry, state.ploegProposed.demo, { error: 'Write a reason before you reject it.' });
+  dialog.querySelector('#proposal-reject-reason')?.focus();
+}
+
+function toggleFold(button) {
+  const { id } = button.dataset;
+  if (unfolded.has(id)) unfolded.delete(id); else unfolded.add(id);
+  renderProposed();
 }
 
 async function rejectProposal(data, form) {
   const reason = String(data.reason || '').trim();
-  if (!reason) {
-    const field = form.querySelector('#proposal-reject-reason');
-    form.querySelector(`#${error}`)?.removeAttribute('hidden');
-    field?.setAttribute('aria-invalid', 'true');
-    field?.setAttribute('aria-describedby', `${hint} ${error}`);
-    field?.focus();
-    return;
-  }
+  if (!reason) { askForReason(form.dataset.id); return; }
   $('#confirm-dialog').close();
   await track('proposed', decide(form.dataset.id, 'reject', reason));
 }
 
 function revealProposal(id) {
   if (!id || !ploegVisible('proposed')) return;
-  const card = document.getElementById(`proposal-${id}-title`)?.closest('.proposal');
-  if (!card) return;
-  const target = document.getElementById(`proposal-approve-${id}`) || card.querySelector('.proposal-title a');
-  card.scrollIntoView({ block: 'center' });
-  target?.focus({ preventScroll: true });
+  const title = document.getElementById(`proposal-${id}-title`);
+  if (!title) return;
+  title.scrollIntoView({ block: 'center' });
+  (document.getElementById(`ploeg-approve-${id}`) ?? title).focus({ preventScroll: true });
 }
 
 async function enterProposed({ query = {} } = {}) {
   enterPloegView('proposed');
   if (state.ploegTeams === null) void loadPloegTeams();
+  unfolded.clear();
+  if (query.id) unfolded.add(query.id);
   await loadProposed('reset');
   revealProposal(query.id);
 }
@@ -145,7 +146,7 @@ live.register('proposed', { interval: 30000, refresh: liveRefresh('proposed', po
 
 /**
  * Proposed: Work Items that agents proposed across your Teams, with Approve and Reject for operators and
- * administrators. `#proposed?id=<id>` scrolls to that proposal and focuses its Approve button (or its title for
+ * administrators. `#proposed?id=<id>` opens that proposal, scrolls to it and focuses its Approve button (or its title for
  * viewers). Refreshes every 30 seconds.
  */
 export default {
@@ -156,6 +157,7 @@ export default {
   actions: {
     'ploeg-approve': confirmApproval,
     'ploeg-reject': openRejection,
+    'proposal-fold': toggleFold,
   },
   forms: { 'ploeg-reject': rejectProposal },
 };

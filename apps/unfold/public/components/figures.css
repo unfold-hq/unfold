@@ -6,6 +6,10 @@
   margin: 0;
 }
 
+.figures:has(> :nth-child(4)) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+}
+
 .figure {
   position: relative;
   display: grid;

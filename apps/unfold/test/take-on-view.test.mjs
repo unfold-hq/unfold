@@ -1,7 +1,10 @@
 import './trackers-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { handBackDialogMarkup, mayTakeOn, proposalCost, takeOnLists, takeOnMarkup } from '../public/take-on.js';
+import { mayTakeOn, takeOnLists } from '../public/core/take-on.js';
+import { handBackDialog } from '../public/screens/take-on/hand-back.js';
+import { takeOnPage } from '../public/screens/take-on/page.js';
+import { wordsOn } from './words-support.mjs';
 
 const now = Date.parse('2026-11-20T10:00:00Z');
 const target = { forge: 'forgejo', owner: 'acme', repo: 'shop', baseBranch: 'main' };
@@ -38,73 +41,61 @@ test('Take on lists proposals to approve, taken-over work to hand back and runni
   assert.deepEqual(takeOnLists(null), { approve: [], handBack: [], stop: [] });
 });
 
-test('each row names its Team, what it is and its cost, with one full-width action wired to the existing confirmations', () => {
-  const html = takeOnMarkup({ data: data(), error: null }, operator, now);
-  assert.match(html, /Team research/);
-  assert.match(html, /Team delivery/);
-  assert.match(html, /Found while working on Define the research brief/);
-  assert.match(html, /Needs refinement/);
-  assert.match(html, /Spends from the research Team’s budget once approved\. Ploeg does not report that budget to Unfold yet, so no amount is shown\./);
-  assert.match(html, /id="take-on-approve-107" data-action="take-on-approve" data-id="107" aria-describedby="take-on-107-title take-on-107-cost"/);
-  assert.match(html, /id="take-on-hand-back-110" data-action="take-on-hand-back" data-id="110"/);
-  assert.match(html, /id="take-on-stop-102" data-action="take-on-stop" data-id="102"/);
-  assert.match(html, /id="take-on-stop-103" data-action="take-on-stop" data-id="103"/);
-  assert.match(html, /aria-valuetext="US\$\s0,40 settled of US\$\s2,50 authorized, US\$\s0,10 held"/);
-  assert.match(html, /data-unknown><div class="meter-label"><span class="meter-text"><span class="meter-caption">Spend<\/span> <span class="meter-value">Not reported<\/span>/, 'a queued row without a Shift reads Not reported, never zero');
+test('each row names its Team, what it is and its cost, with one action wired to the existing confirmations', () => {
+  const html = takeOnPage({ data: data(), error: null }, operator, now), words = wordsOn(html);
+  assert.match(words, /^2 Work Items wait for you 2 Work Items run or wait for an agent\. You can stop each of them\./);
+  assert.match(words, /Needs refinement/);
+  assert.match(words, /research .*found while working on “Define the research brief”/);
+  assert.match(html, /id="take-on-approve-107"[^>]*data-action="take-on-approve"[^>]*data-id="107"/);
+  assert.match(html, /id="take-on-hand-back-110"[^>]*data-action="take-on-hand-back"[^>]*data-id="110"/);
+  assert.match(html, /id="take-on-stop-102"[^>]*data-action="take-on-stop"[^>]*data-id="102"/);
+  assert.match(html, /id="take-on-stop-103"[^>]*data-action="take-on-stop"[^>]*data-id="103"/);
+  assert.match(words, /An agent works on it now delivery Vikunja VIK-102 US\$ 0,40 of US\$ 2,50/);
+  assert.match(words, /Waits for a worker delivery Vikunja VIK-103 [^U]*Stop/, 'a queued row that spent nothing names no amount');
   assert.doesNotMatch(html, /take-on-[a-z-]+-105|take-on-[a-z-]+-108/, 'review and other Needs you rows are not work to take on here');
-  assert.match(html, /<a href="#work\/107">/);
-  assert.match(html, /4 Work Items you can act on/);
+  assert.match(html, /href="#work\/107"/);
 });
 
 test('a viewer reads the list without buttons and is told who decides', () => {
-  const html = takeOnMarkup({ data: data(), error: null }, viewer, now);
+  const html = takeOnPage({ data: data(), error: null }, viewer, now);
   assert.doesNotMatch(html, /data-action="take-on-/);
-  assert.match(html, /An operator or administrator approves, hands back or stops it\./);
+  assert.match(wordsOn(html), /^You can read this work An operator or administrator approves it, hands it back or stops it\./);
   assert.equal(mayTakeOn(viewer), false);
   assert.equal(mayTakeOn({ role: 'admin' }), true);
   assert.equal(mayTakeOn(null), false);
 });
 
-test('the demo says it is one and shows no spend', () => {
-  const html = takeOnMarkup({ data: data({ demo: true }), error: null }, operator, now);
-  assert.match(html, /class="demo-note"/);
-  assert.match(html, /Nothing is dispatched and nothing is spent\./);
-  assert.match(html, /Demo · no model calls/);
-  assert.doesNotMatch(html, /US\$\s0,40/);
-  assert.equal(proposalCost({ team: 'delivery' }, true), 'Demo · nothing is dispatched and nothing is spent.');
+test('the demo shows no spend', () => {
+  assert.doesNotMatch(wordsOn(takeOnPage({ data: data({ demo: true }), error: null }, operator, now)), /US\$/);
 });
 
 test('nothing to take on, a failed first read and a failed part each say so', () => {
-  assert.match(takeOnMarkup({ data: data({ waiting: [], active: [] }), error: null }, operator, now), /Nothing to take on/);
-  const failed = takeOnMarkup({ data: null, error: { message: 'Ploeg did not answer.' } }, operator, now);
+  assert.match(takeOnPage({ data: data({ waiting: [], active: [] }), error: null }, operator, now), /Nothing to take on/);
+  const failed = takeOnPage({ data: null, error: { message: 'Ploeg did not answer.' } }, operator, now);
   assert.match(failed, /Could not load the work you can take on/);
   assert.match(failed, /data-action="ploeg-reload"/);
-  const partial = takeOnMarkup({ data: data({ active: [], errors: { active: 'Ploeg timed out.' } }), error: null }, operator, now);
-  assert.match(partial, /Could not read this part: Ploeg timed out\./);
-  assert.match(takeOnMarkup({ data: null, error: null }, operator, now), /aria-busy="true"/);
+  const partial = takeOnPage({ data: data({ active: [], errors: { active: 'Ploeg timed out.' } }), error: null }, operator, now);
+  assert.match(wordsOn(partial), /Could not read this part Ploeg timed out\./);
+  assert.match(takeOnPage({ data: null, error: null }, operator, now), /aria-busy="true"/);
 });
 
-test('labels are escaped and never clipped', () => {
-  const hostile = data({ waiting: [{ ...data().waiting[3], title: '<img src=x onerror=alert(1)>', team: '<b>x</b>' }], active: [] });
-  const html = takeOnMarkup({ data: hostile, error: null }, operator, now);
-  assert.doesNotMatch(html, /<img src=x/);
-  assert.doesNotMatch(html, /<b>x<\/b>/);
-  assert.doesNotMatch(html, /text-overflow|ellipsis|…<\//);
+test('labels are escaped', () => {
+  const html = takeOnPage({ data: data({ waiting: [{ ...data().waiting[3], title: '<img src=x onerror=alert(1)>', team: '<b>x</b>' }], active: [] }), error: null }, operator, now);
+  assert.doesNotMatch(html, /<img src=x|<b>x<\/b>/);
+  assert.match(wordsOn(html), /<img src=x onerror=alert\(1\)>/);
 });
 
 test('the hand-back dialog says what resumes and on which budget, and refuses without a live button when Ploeg would', () => {
   const detail = { demo: false, item: { id: '110', title: 'Finish the VAT rounding by hand', provider: 'vikunja', externalId: 'VIK-110', latestShift: { budgetUsd: 3, spentUsd: 1.25, reservedUsd: 0 } }, shifts: [] };
-  const open = handBackDialogMarkup(detail, { enabled: true, reason: '', actFor: null });
+  const submit = html => html.match(/<button[^>]*type="submit"[^>]*>/)[0];
+  const open = handBackDialog(detail, { enabled: true, reason: '', actFor: null });
   assert.match(open, /data-form="take-on-hand-back" data-id="110"/);
-  assert.match(open, /Ploeg resumes the Round that stopped on the same branch, from your latest commit, with the budget the attempt had left\./);
-  assert.match(open, /Spend so far/);
-  assert.match(open, /<button type="submit" class="button primary">/);
-  const refused = handBackDialogMarkup(detail, { enabled: false, reason: 'sam took this over.', actFor: null });
-  assert.match(refused, /You cannot hand this back/);
-  assert.match(refused, /sam took this over\./);
-  assert.match(refused, /<button type="submit" class="button primary" disabled>/);
-  const demo = handBackDialogMarkup({ ...detail, demo: true }, { enabled: false, reason: 'The demo restarts nothing.', actFor: null });
-  assert.match(demo, /Not available in the demo/);
-  assert.match(demo, /Demo · no model calls/);
-  assert.match(handBackDialogMarkup(detail, { enabled: true, reason: '', actFor: 'sam' }), /Hand back for sam\?/);
+  assert.match(wordsOn(open), /Ploeg resumes the Round that stopped on the same branch, from your latest commit, with the budget the attempt had left\./);
+  assert.match(wordsOn(open), /Spend so far US\$ 1,25/);
+  assert.doesNotMatch(submit(open), / disabled/);
+  const refused = handBackDialog(detail, { enabled: false, reason: 'sam took this over.', actFor: null });
+  assert.match(wordsOn(refused), /You cannot hand this back sam took this over\./);
+  assert.match(submit(refused), / disabled/);
+  assert.match(wordsOn(handBackDialog({ ...detail, demo: true }, { enabled: false, reason: 'The demo restarts nothing.', actFor: null })), /Not available in the demo The demo restarts nothing\./);
+  assert.match(wordsOn(handBackDialog(detail, { enabled: true, reason: '', actFor: 'sam' })), /Hand back for sam\?/);
 });

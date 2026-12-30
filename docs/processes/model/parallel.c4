@@ -175,8 +175,8 @@ model {
         '''
         metadata {
           certainty 'observed'
-          source 'unfold:apps/unfold/public/ploeg-activity.js#fitSection'
-          test 'unfold:apps/unfold/test/ploeg-activity.test.mjs'
+          source 'unfold:apps/unfold/public/screens/insights/went-wrong.js#sameFiles'
+          test 'unfold:apps/unfold/test/insights-screen.test.mjs'
         }
       }
     }

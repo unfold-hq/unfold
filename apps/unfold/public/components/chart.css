@@ -22,6 +22,15 @@
   overflow-wrap: anywhere;
 }
 
+.bar-name > a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.bar-name > a:hover {
+  text-decoration: underline;
+}
+
 .bar-value {
   color: var(--text);
   font-size: var(--text-sm);
