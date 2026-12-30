@@ -111,8 +111,8 @@ export type ProjectHere = { id: string; choices: { id: string; name: string }[];
 
 /** One line of what happened in a Run: what the agent `did` to `text`, what it `said`, what a person `told` it, or a `note` of Unfold. `did` is the verb, empty in the other kinds, and `by` is the person's name, empty for the reader. */
 export type LookLine = { id: string; at: number; kind: 'did' | 'said' | 'told' | 'note'; by: string; did: string; text: string; tone: Tone; running: boolean; lines: { added: number; removed: number } | null };
-/** What becomes of a person's words: the answer to its question, a correction the running agent goes on with, a note for the next Run, or what the next attempt has to do differently. '' where nobody would read them. */
-export type SayTo = 'answer' | 'correct' | 'note' | 'retry' | '';
+/** What becomes of a person's words: the answer to its question, a correction the running agent goes on with, a note for the next Run, or what the next attempt has to do differently. 'later' while the agent still takes in earlier words, and '' where nobody would read them. */
+export type SayTo = 'answer' | 'correct' | 'note' | 'retry' | 'later' | '';
 /** What an agent has in front of it: the `change` it made to a file, as lines that begin with + or -, or the `output` of a command. */
 export type LookScene = { id: string; kind: 'change' | 'output'; title: string; lines: string[]; tone: Tone };
 /** What the agents of a Work Item do now, or did last, for somebody who looks over their shoulder. `now` is what the working agent is at since `since`, and `plan` the step of its own plan. */

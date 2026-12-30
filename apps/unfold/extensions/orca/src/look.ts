@@ -102,7 +102,7 @@ function sayTo(detail: Json, { question, viewer }: { question: WorkView['questio
   const { state, ownWork } = detail.item;
   if (!viewer || viewer.role === 'viewer' || (ownWork && !ownWork.handedOverAt)) return '';
   if (question) return 'answer';
-  if (correcting(detail)) return '';
+  if (correcting(detail)) return 'later';
   if (['needs_human', 'stale'].includes(state)) return detail.takeOver?.state === 'taken_over' ? '' : 'retry';
   if (takeControlOffer(detail, viewer)?.enabled) return 'correct';
   return ['queued', 'leased', 'active'].includes(state) ? 'note' : '';
@@ -151,7 +151,7 @@ function planOf(detail: Json, say: SayTo, text: string, questionId: string): Wor
   if (say === 'correct') return correctPlan(detail, text, demo);
   if (say === 'note') return notePlan(detail, text, demo);
   if (say === 'answer' || say === 'retry') return planned(detail, say, text, questionId);
-  throw new Error('Nobody works on this now, so nobody would read it.');
+  throw new Error(say === 'later' ? 'The agent still takes in what you said before. Say this once it goes on.' : 'Nobody works on this now, so nobody would read it.');
 }
 
 /** Says something to the agents of a Work Item, in the way that reaches them as it stands now. */

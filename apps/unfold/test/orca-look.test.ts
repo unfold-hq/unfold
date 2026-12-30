@@ -64,7 +64,8 @@ test('looking over the shoulder of an agent reads on from the last look, and you
   await ask('work-say', { id: '102', text: ' Round per line. ', questionId: '' });
   assert.equal(passed(ploeg, 'take-over').length, 1);
   const stopping = await ask('work-look', { id: '102' });
-  assert.deepEqual([told(stopping), stopping.say, stopping.state], [[{ by: '', text: 'Round per line.' }], '', 'Takes in what you said'], 'one correction at a time');
+  assert.deepEqual([told(stopping), stopping.say, stopping.state], [[{ by: '', text: 'Round per line.' }], 'later', 'Takes in what you said']);
+  await assert.rejects(ask('work-say', { id: '102', text: 'And per order.', questionId: '' }), /still takes in what you said before/, 'one correction at a time');
   ploeg.parks('102');
   ploeg.works('102');
   const after = await until(() => ask('work-look', { id: '102' }), ({ role, now }) => role === 'implementer' && !now);
