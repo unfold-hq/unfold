@@ -15,5 +15,5 @@ export function skeleton({ rows = 3, variant = 'list' } = {}) {
     table: '<div class="skeleton-row"><span class="skeleton text"></span><span class="skeleton text"></span><span class="skeleton text"></span></div>',
     cards: '<span class="skeleton block"></span>',
   }[kind];
-  return `<div class="skeleton-wrap"><span class="sr-only">Loading…</span><div class="skeleton-group" data-variant="${kind}" aria-hidden="true">${kind === 'text' ? '<span class="skeleton title"></span>' : ''}${one.repeat(total)}</div></div>`;
+  return `<div><span class="sr-only">Loading…</span><div class="skeleton-group" data-variant="${kind}" aria-hidden="true">${kind === 'text' ? '<span class="skeleton title"></span>' : ''}${one.repeat(total)}</div></div>`;
 }

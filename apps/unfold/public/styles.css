@@ -41,8 +41,6 @@
 @import url('components/page.css') layer(components);
 @import url('components/toast.css') layer(components);
 @import url('components/dialog.css') layer(components);
-@import url('components/drawer.css') layer(components);
-@import url('components/reason-band.css') layer(components);
 @import url('components/field.css') layer(components);
 @import url('components/toggle.css') layer(components);
 @import url('components/form.css') layer(components);
@@ -51,7 +49,6 @@
 @import url('components/dots.css') layer(components);
 @import url('components/demo-note.css') layer(components);
 @import url('components/timeline.css') layer(components);
-@import url('components/round-ladder.css') layer(components);
 @import url('components/task-chip.css') layer(components);
 @import url('components/forced-colors.css') layer(components);
 @import url('components/motion.css') layer(components);
@@ -71,9 +68,6 @@
 @import url('components/side-panel.css') layer(components);
 @import url('components/wait-note.css') layer(components);
 @import url('styles/shell.css') layer(shell);
-@import url('styles/now.css') layer(views);
-@import url('styles/work.css') layer(views);
-@import url('styles/trace.css') layer(views);
 @import url('styles/feeds.css') layer(views);
 @import url('styles/proposed.css') layer(views);
 @import url('styles/take-on.css') layer(views);
@@ -84,7 +78,6 @@
 @import url('styles/insights.css') layer(views);
 @import url('styles/sessions.css') layer(views);
 @import url('styles/session.css') layer(views);
-@import url('styles/tasks.css') layer(views);
 @import url('styles/settings.css') layer(views);
 @import url('styles/login.css') layer(views);
 @import url('styles/palette.css') layer(views);
@@ -93,12 +86,6 @@
 @import url('styles/effects.css') layer(views);
 @import url('styles/designer.css') layer(views);
 @import url('styles/live.css') layer(views);
-@import url('styles/loop.css') layer(views);
-@import url('styles/own-work.css') layer(views);
-@import url('styles/clear-now.css') layer(views);
-@import url('styles/live-work.css') layer(views);
-@import url('styles/clear-page.css') layer(views);
-@import url('styles/projects.css') layer(views);
 @import url('screens/projects/projects.css') layer(views);
 @import url('styles/agents.css') layer(views);
 @import url('styles/refine.css') layer(views);

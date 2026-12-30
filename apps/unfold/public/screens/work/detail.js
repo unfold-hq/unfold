@@ -172,5 +172,5 @@ export function workMarkup(model) {
   const teams = model.teams || (data?.available ? (data.teams || []).map(team => team.id) : []);
   const current = { ...model, teams };
   const open = detail ? () => detailMarkup(detail, current) : model.detailError ? () => refused(current) : loading;
-  return `<div class="work-list-pane"${detailId ? ' hidden' : ''}>${workList(current)}</div>${detailId ? open() : ''}`;
+  return `<div id="work-list-pane"${detailId ? ' hidden' : ''}>${workList(current)}</div>${detailId ? open() : ''}`;
 }

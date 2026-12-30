@@ -110,7 +110,7 @@ export function pushOfferMarkup(kind, { moment = 'phone', busy = false, administ
   const accept = kind === 'push'
     ? button({ label: 'Turn on', icon: 'bell', variant: 'primary', size: 'sm', action: 'now-push-accept', busy })
     : button({ label: 'Choose how', icon: 'bell', variant: 'primary', size: 'sm', action: 'now-push-settings' });
-  return `<section class="now-push-offer" aria-label="${words.label}">${callout({
+  return `<section aria-label="${words.label}">${callout({
     tone: 'accent', icon: 'bell', title: words.title,
     body: `<p>${words.when}${administrator ? ' As an administrator you also hear when agents stop starting, a connection breaks or somebody is stuck and reported it.' : ''}${words.open} ${words[kind]}</p>`,
     actions: [accept, button({ label: 'Not now', variant: 'ghost', size: 'sm', action: 'now-push-dismiss', disabled: busy })],

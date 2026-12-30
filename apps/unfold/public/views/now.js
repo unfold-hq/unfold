@@ -526,8 +526,6 @@ async function openCancel(element) {
   finally { cancelling.delete(id); element.removeAttribute('aria-busy'); }
   if (dialog.open || !onNow()) return;
   const demo = Boolean(detail.demo || view.data?.demo || state.bootstrap?.mode === 'demo');
-  const previousClass = dialog.className;
-  dialog.className = 'dialog work-cancel-dialog';
   dialog.innerHTML = cancelDialogMarkup(detail, { demo });
   dialog.returnValue = '';
   dialog.addEventListener('close', () => {

@@ -377,3 +377,9 @@
   border-radius: var(--radius-md);
   background: var(--bg-surface-subtle);
 }
+
+.linked-conversation {
+  max-height: min(70vh, 48rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

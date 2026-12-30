@@ -834,47 +834,6 @@ button.result:hover {
   font-weight: var(--weight-semibold);
 }
 
-.start-steps {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.start-steps > legend {
-  margin-block-end: var(--space-2);
-}
-
-.start-step {
-  display: grid;
-  grid-template-columns: 8.5rem minmax(0, 1fr);
-  gap: var(--space-1) var(--space-3);
-  align-items: center;
-}
-
-.start-step > select {
-  width: 100%;
-  min-width: 0;
-}
-
-.start-step-trial {
-  grid-column: 1 / -1;
-  margin: 0;
-}
-
-.work-step-agent {
-  display: block;
-}
-
-.start-step-does {
-  display: block;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-regular);
-}
-
 @media (max-width: 64rem) {
   .agents-make {
     grid-template-columns: minmax(0, 1fr);
@@ -907,8 +866,8 @@ button.result:hover {
 
 @media (max-width: 40rem) {
   .agents[data-open="true"] .agents-nav:has(.agent-list),
-  .agents[data-open="false"] .agent-bench,
-  .team-agents {
+.agents[data-open="false"] .agent-bench,
+.team-agents {
     display: none;
   }
 

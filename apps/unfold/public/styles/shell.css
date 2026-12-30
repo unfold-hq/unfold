@@ -1613,7 +1613,7 @@
     overflow: visible !important;
   }
 
-  .app-main :is([class*="sticky"], .work-list-pane, .work-group-header, .activity-day-header, .tasks-list-card) {
+  .app-main :is([class*="sticky"], .activity-day-header) {
     position: static !important;
   }
 }

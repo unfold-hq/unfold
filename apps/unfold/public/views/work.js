@@ -1867,7 +1867,7 @@ function openSibling(rows, step) {
 }
 
 function moveRow(step) {
-  const rows = [...document.querySelectorAll('.work-list-pane [data-work-row]')];
+  const rows = [...document.querySelectorAll('#work-list-pane [data-work-row]')];
   if (!rows.length) return false;
   if (work.detailId) return openSibling(rows, step);
   const current = rows.indexOf(document.activeElement);

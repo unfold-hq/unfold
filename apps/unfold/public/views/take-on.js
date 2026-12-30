@@ -126,12 +126,9 @@ async function openStop(button) {
   if (!detail || !ploegVisible('take-on') || $('#confirm-dialog')?.open) return;
   const isDemo = Boolean(detail.demo) || demo();
   const dialog = $('#confirm-dialog');
-  const previous = dialog.className;
-  dialog.className = 'dialog work-cancel-dialog';
   dialog.innerHTML = cancelDialogMarkup(detail, { demo: isDemo });
   dialog.returnValue = '';
   dialog.addEventListener('close', () => {
-    dialog.className = previous;
     if (dialog.returnValue === 'cancel' && !isDemo) void track('take-on', stop(entry));
     else document.getElementById(button.id)?.focus();
   }, { once: true });
