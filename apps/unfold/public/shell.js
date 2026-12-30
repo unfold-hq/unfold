@@ -279,7 +279,8 @@ export const underConnections = title => ({ title, back: { label: 'Back', href: 
 
 function pageMarkup(page, content) {
   const body = `${headerMarkup(page)}${content}`;
-  return area() === 'settings' ? withSideNav(settingsNavMarkup(state.view, { admin: state.bootstrap?.user?.role === 'admin' }), body) : body;
+  const side = page.side ?? (area() === 'settings' ? settingsNavMarkup(state.view, { admin: state.bootstrap?.user?.role === 'admin' }) : '');
+  return side ? withSideNav(side, body) : body;
 }
 
 function tabbarMarkup() {
@@ -296,12 +297,13 @@ function options(titleOrOptions, subtitle) {
  * Wraps a view's `content` in the workbench: the dark sidebar with grouped navigation and counts, the top bar
  * with breadcrumbs, search, the status strip and the account menu, the page header with the page's only `<h1>`
  * (`#page-title`), and on phones a bottom bar. Sets `document.title`.
- * Called as `shell(content, { title, documentTitle, subtitle, actions, breadcrumbs: [{ label, href }], back, wide })`,
+ * Called as `shell(content, { title, documentTitle, subtitle, actions, breadcrumbs: [{ label, href }], back, wide, side })`,
  * where `actions` is markup the view built and escaped, `documentTitle` names the browser tab when it should say more
- * than the `<h1>` (a detail page), and `back: { label, href }` puts a back link in place of the title crumb on phones;
+ * than the `<h1>` (a detail page), `back: { label, href }` puts a back link in place of the title crumb on phones,
+ * and `side` is a `sideNav` that stands beside the page (the pages of Settings get theirs by themselves);
  * or as the older `shell(content, title, subtitle)`.
  * @param {string} content
- * @param {string | { title: string, documentTitle?: string, subtitle?: string, actions?: string, breadcrumbs?: { label: string, href?: string }[], back?: { label: string, href: string }, wide?: boolean }} [titleOrOptions]
+ * @param {string | { title: string, documentTitle?: string, subtitle?: string, actions?: string, breadcrumbs?: { label: string, href?: string }[], back?: { label: string, href: string }, wide?: boolean, side?: string }} [titleOrOptions]
  * @param {string} [subtitle]
  * @returns {string}
  */

@@ -1,6 +1,6 @@
 # Design system
 
-What Unfold looks like, why, and the parts every screen is built from. Read it before you change a screen. The brand itself (mark, colours, typeface) is in [docs/brand](../../../docs/brand/README.md); [ADR 0109](adrs/0109-screens-arrange-shared-components-and-have-no-look-of-their-own.md) records the decision.
+What Unfold looks like, why, and the parts every screen is built from. Read it before you change a screen. The brand itself (mark, colours, typeface) is in [docs/brand](../../../docs/brand/README.md); [ADR 0109](adrs/0109-screens-arrange-shared-components-and-have-no-look-of-their-own.md) records the decision. Unfold itself shows all of it at `#design`.
 
 ## The philosophy: quiet until it is your turn
 
@@ -60,7 +60,7 @@ The names and values are in [`tokens.css`](../public/styles/tokens.css) and expl
 | `severe` | something is wrong for more than one thing, such as a lost connection | an administrator has to act |
 | `success` | a check passed, in a list of checks | does nothing |
 
-The tone colours a glyph, or one short word. It colours a surface only in a `callout`. A colour never carries a meaning alone: the words say the same.
+The tone colours a glyph, or one short word. It colours a surface only in a `callout`, and in the toast of something that failed. A colour never carries a meaning alone: the words say the same.
 
 ## Type, space and shape
 
@@ -88,7 +88,7 @@ The names are in the [glossary](../../../docs/reference/glossary.md). For compon
 3. Add `public/components/<name>.css` and import it in [`styles.css`](../public/styles.css) with `layer(components)`. Class names start with the component's name. Use tokens for every colour, size, space, corner and duration.
 4. Give it a tone with `data-tone`, a state with an attribute such as `data-state` or `aria-current`, never with a second class.
 5. Make it answer to its own width with a container query, so it also fits in a `split` or a dialog.
-6. Add stories in `public/components/stories/<group>.stories.js`: the usual case, the longest words, nothing, and something wrong. Run `mise exec -- npm run test:workbench` and look at it at 390 px and in dark.
+6. Add stories in `public/components/stories/<group>.stories.js`: the usual case, the longest words, nothing, and something wrong. Name the component in the `uses` of that group, which puts it in the [style guide](browser-ui.md#living-style-guide). Run `mise exec -- npm run test:workbench` and look at it at 390 px and in dark.
 7. Export it from `components/index.js` and add it to the table above.
 
 ## Change a screen

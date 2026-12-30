@@ -49,7 +49,7 @@ Chosen option: **shared components with one design philosophy, and a check that 
 
 ### Confirmation
 
-`test/shared-components.test.mjs` checks that components escape text and wire labels, hints and errors. `test/live-stories.test.mjs` checks the markup of every story, and `npm run test:workbench` lays each of them out in a browser at three widths and in both themes.
+`test/shared-components.test.mjs` checks that components escape text and wire labels, hints and errors. `test/live-stories.test.mjs` checks the markup of every story, `test/style-guide.test.mjs` that every component is in the style guide, and `npm run test:workbench` lays each of them out in a browser at three widths and in both themes.
 
 ## Pros and Cons of the Other Options
 
