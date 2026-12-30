@@ -4,14 +4,12 @@ import { readFile } from 'node:fs/promises';
 import { afterEach, beforeEach, test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { api, forgetEarlyAnswers, onUnauthorized } from '../public/core/api.js';
-import { openPage, useNavigation } from '../public/core/navigation.js';
+import { useNavigation } from '../public/core/navigation.js';
 import { createArrivingRegistry, findRoute } from '../public/core/registry.js';
-import { state } from '../public/core/state.js';
 import { startViews } from '../public/views/start.js';
 import { views } from '../public/views/index.js';
 
 const answer = (body, status = 200) => new Response(JSON.stringify(body), { status });
-const settled = () => new Promise(resolve => { setImmediate(resolve); });
 const realFetch = globalThis.fetch;
 let asked;
 

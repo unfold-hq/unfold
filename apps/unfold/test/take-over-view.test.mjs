@@ -10,7 +10,6 @@ import { listReason } from '../public/core/reasons.js';
 
 const t0 = Date.parse('2026-10-24T08:00:00.000Z');
 const at = minutes => new Date(t0 + minutes * 60_000).toISOString();
-const now = t0 + 300 * 60_000;
 const head = 'b'.repeat(40), wip = 'c'.repeat(40);
 const me = { id: 'ryan', role: 'operator' };
 

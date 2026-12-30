@@ -4,7 +4,6 @@ import { createHash, randomBytes } from 'node:crypto';
 import { application, labsFlag, login, request } from './api-support.ts';
 import { hashPassword } from '../src/auth.ts';
 import { verifyExported } from '../src/audit/export.ts';
-import type { AppConfig } from '../src/types.ts';
 import { ocsfErrors } from './ocsf-schema.ts';
 
 

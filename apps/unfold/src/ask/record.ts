@@ -180,29 +180,31 @@ export function matchIntent(question: string): RecordIntent | null {
 
 const capital = (value: string) => value ? value[0].toUpperCase() + value.slice(1) : value;
 const list = (items: string[]) => items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+/** Each sentence of an answer stands on its own, so the answer can be said again in another language. */
+const sentences = (...parts: (string | null | false | undefined)[]) => parts.filter(Boolean).join(' ');
 
 function runningRoles(brief: WorkItemBrief): string[] {
   return brief.state === 'leased' ? brief.runs.filter(run => run.state === 'running').map(run => run.role) : [];
 }
 
 function blockedBy(brief: WorkItemBrief, audience: AskAudience): string {
-  return audience === 'internal' && brief.internal.waitsFor ? ` It waits for ${brief.internal.waitsFor}.` : '';
+  return audience === 'internal' && brief.internal.waitsFor ? `It waits for ${brief.internal.waitsFor}.` : '';
 }
 
 const answers: Record<RecordIntent, (brief: WorkItemBrief, audience: AskAudience) => string | null> = {
   doing(brief, audience) {
     const roles = runningRoles(brief);
-    return `It is ${brief.stateText}.${blockedBy(brief, audience)}${brief.stoppedBecause ? ` It stopped because ${brief.stoppedBecause}.` : ''}${roles.length ? ` Running now: ${list(roles)}.` : ''}`;
+    return sentences(`It is ${brief.stateText}.`, blockedBy(brief, audience), brief.stoppedBecause && `It stopped because ${brief.stoppedBecause}.`, roles.length > 0 && `Running right now: ${list(roles)}.`);
   },
   stopped(brief, audience) {
     if (brief.stoppedBecause) return `It stopped because ${brief.stoppedBecause}.`;
-    if (brief.state === 'needs_human' || brief.state === 'withdrawn') return `It is ${brief.stateText}. Its Work Item page shows what Ploeg recorded.`;
-    return `It has not stopped. It is ${brief.stateText}.${blockedBy(brief, audience)}`;
+    if (brief.state === 'needs_human' || brief.state === 'withdrawn') return sentences(`It is ${brief.stateText}.`, 'Its Work Item page shows what Ploeg recorded.');
+    return sentences('It has not stopped.', `It is ${brief.stateText}.`, blockedBy(brief, audience));
   },
   spend(brief) {
     if (brief.spend.status === 'demo') return 'This is a demo, so no model ran and nothing was spent.';
     if (brief.spend.deliveryUsd === null) return `Spend on the work is ${costStatusWord('unknown')}.`;
-    return `Spend on the work so far: ${money(brief.spend.deliveryUsd)} (${costStatusWord(brief.spend.status)}). Questions asked about it are counted apart.`;
+    return sentences(`Spend on the work so far: ${money(brief.spend.deliveryUsd)} (${costStatusWord(brief.spend.status)}).`, 'Questions asked about it are counted apart.');
   },
   next(brief, audience) {
     if (audience !== 'internal') return null;
@@ -219,7 +221,7 @@ const answers: Record<RecordIntent, (brief: WorkItemBrief, audience: AskAudience
     const roles = runningRoles(brief);
     if (roles.length) return `${capital(list(roles))} ${roles.length === 1 ? 'is' : 'are'} working on it now.`;
     const last = brief.runs.at(-1);
-    return `No Role is working on it now. It is ${brief.stateText}.${last ? ` The last Run was the ${last.role}, in round ${last.round}.` : ''}`;
+    return sentences('No Role is working on it now.', `It is ${brief.stateText}.`, last && `The last Run was the ${last.role}, in round ${last.round}.`);
   },
   done(brief) {
     const number = brief.pullRequest?.number;
@@ -227,7 +229,7 @@ const answers: Record<RecordIntent, (brief: WorkItemBrief, audience: AskAudience
     if (brief.state === 'done') return 'Yes, it is done.';
     if (brief.state === 'awaiting_review') return `The agents finished. It is waiting for a person to review ${pull}.`;
     if (brief.state === 'withdrawn') return 'No. It was withdrawn; no more work will happen on it.';
-    return `No. It is ${brief.stateText}.`;
+    return sentences('Not yet.', `It is ${brief.stateText}.`);
   },
   pull_request(brief) {
     if (brief.pullRequest) {

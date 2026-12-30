@@ -138,7 +138,7 @@ async function boot() {
   } catch (error) {
     if (state.bootstrap) notify(error.message, true);
     else if (outOfReach(error)) renderUnreachable(error);
-    else renderLogin(error.message.includes('Sign in') ? '' : error.message);
+    else renderLogin(error.code === 'unauthenticated' ? '' : error.message);
   } finally { forgetEarlyAnswers(); }
 }
 

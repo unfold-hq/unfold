@@ -35,7 +35,7 @@ export type WorkItemBrief = {
 
 const stateText: Record<PloegState, string> = {
   ingested: 'received, not queued yet',
-  queued: 'waiting to start',
+  queued: 'in the queue, waiting to start',
   leased: 'being worked on now',
   awaiting_review: 'finished by the agents and waiting for a person to review the pull request',
   needs_human: 'stopped and waiting for a person',
@@ -164,7 +164,7 @@ export function workItemBrief(detail: PloegDetail, card?: RunCard): WorkItemBrie
     title: clip(item.title, 300)[0],
     objective,
     state: item.state,
-    stateText: item.state === 'leased' && !runs.some(run => run.state === 'running') && runs.some(run => run.state === 'pending') ? 'waiting for a worker to start its next run' : waitsFor ? `waiting until ${blockersOf(item).length === 1 ? 'another task is' : 'other tasks are'} done` : ownWorkOf(item) && item.state === 'needs_human' ? 'being done by a person, without agents' : stateText[item.state],
+    stateText: item.state === 'leased' && !runs.some(run => run.state === 'running') && runs.some(run => run.state === 'pending') ? 'waiting for a worker to start its next run' : waitsFor ? blockersOf(item).length === 1 ? 'waiting until another task is done' : 'waiting until other tasks are done' : ownWorkOf(item) && item.state === 'needs_human' ? 'being done by a person, without agents' : stateText[item.state],
     stoppedBecause,
     internal: { nextStep: reason ? nextStep(reason) : null, waitsFor },
     pullRequest: pr ? { number: pr.number, status: pullRequestStatus(item, pullRequestState) } : null,

@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { ModelsUsedReader, modelsUsed } from '../src/models-used.ts';
 import { PloegClient, type PloegRunRow } from '../src/ploeg.ts';
 import { residencyReport } from '../src/residency.ts';
-import type { AppConfig, User } from '../src/types.ts';
+import type { User } from '../src/types.ts';
 import { configuration } from './api-support.ts';
 
 const now = Date.parse('2026-12-25T06:00:00Z');

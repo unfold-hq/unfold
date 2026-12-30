@@ -3,7 +3,6 @@ import { mkdtemp, rm, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { buildBrowser } from './build-browser.mjs';
 import { createApplication } from '../src/main.ts';

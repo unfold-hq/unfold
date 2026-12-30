@@ -101,12 +101,12 @@ const card = (costUsd: number, costStatus: 'observed' | 'not_reported' = 'observ
 
 test('each intent answers from the brief alone', () => {
   const leased = workItemBrief(detail(), card(0.42));
-  assert.equal(recordAnswer('doing', leased, 'internal'), 'It is being worked on now. Running now: builder.');
+  assert.equal(recordAnswer('doing', leased, 'internal'), 'It is being worked on now. Running right now: builder.');
   assert.equal(recordAnswer('stopped', leased, 'internal'), 'It has not stopped. It is being worked on now.');
   assert.equal(recordAnswer('spend', leased, 'internal'), `Spend on the work so far: ${money(0.42)} (final). Questions asked about it are counted apart.`);
   assert.equal(recordAnswer('next', leased, 'internal'), 'Nothing is needed now.');
   assert.equal(recordAnswer('who', leased, 'internal'), 'Builder is working on it now.');
-  assert.equal(recordAnswer('done', leased, 'internal'), 'No. It is being worked on now.');
+  assert.equal(recordAnswer('done', leased, 'internal'), 'Not yet. It is being worked on now.');
   assert.equal(recordAnswer('pull_request', leased, 'internal'), 'The record shows no pull request yet.');
   assert.equal(recordAnswer('preview', leased, 'internal'), 'There is no preview yet.');
   const waiting = workItemBrief(detail({}, [run({ state: 'pending', startedAt: null })]));

@@ -15,7 +15,6 @@ const owner: User = { id: 'u-ryan', name: 'ryan', role: 'operator' };
 const teammate: User = { id: 'u-sam', name: 'sam', role: 'operator' };
 const admin: User = { id: 'u-boss', name: 'boss', role: 'admin' };
 const base = 'https://unfold.example.org';
-const day = 86_400_000;
 const sessionId = '0f6c1c9e-1111-4222-8333-944445555666';
 const tokens = (input: number, output = 0) => ({ input, output, cacheRead: 0, cacheCreation: 0 });
 

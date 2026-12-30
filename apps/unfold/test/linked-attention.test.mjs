@@ -8,9 +8,6 @@ import { words } from './markup-support.mjs';
 import { linkedClashMarkup } from '../public/core/linked-sessions.js';
 import { linkedSessionPage } from '../public/screens/linked-session/page.js';
 
-import { workView } from '../public/live/work-view.js';
-import { workInputOf } from '../public/live/work-fixtures.js';
-
 const now = Date.parse('2026-10-24T10:00:00.000Z');
 const ago = minutes => new Date(now - minutes * 60_000).toISOString();
 const session = (id, fields = {}) => ({ id, harness: 'claude-code', ownerName: 'ryan', mine: true, title: `Session ${id}`, repository: 'https://forgejo.example.org/acme/unfold.git', branch: `feat/${id}`, state: 'working', waitingFor: '', remoteUrl: '', startedAt: ago(60), lastSeenAt: ago(2), workItems: [], commits: [], aiLines: 0, resume: `claude --resume ${id}`, ...fields });

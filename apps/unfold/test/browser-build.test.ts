@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { buildBrowser } from '../scripts/build-browser.mjs';
+import { spokenCatalogue } from '../scripts/languages/spoken.mjs';
 import { application } from './api-support.ts';
 import { testTimeout } from './timeframes.ts';
 
@@ -89,6 +90,11 @@ test('the image serves the browser app as a few files that browsers keep', { tim
     for (const cookie of ['unfold_language=en', 'unfold_language=xx', 'unfold_language=../nl', 'other=nl']) assert.equal((await get(server.url, '/', { cookie })).body.toString('utf8'), html, cookie);
   });
 
+  await t.test('the build holds what the server needs to answer in Dutch, and nobody can fetch it', async () => {
+    assert.deepEqual(JSON.parse(await readFile(join(browserDir, 'nl.server.json'), 'utf8')), spokenCatalogue('nl'));
+    assert.equal((await get(server.url, '/nl.server.json')).status, 404);
+  });
+
   await t.test('a file of another release is missing and nobody keeps that answer', async () => {
     for (const path of ['/assets/index-00000000.js', '/assets/../index.html', '/assets/%2e%2e/index.html', '/assets/', `/${scripts[0]}.br`]) {
       const answer = await get(server.url, path);
@@ -115,7 +121,9 @@ test('the image serves the browser app as a few files that browsers keep', { tim
 
 test('the release image builds the browser app and serves the build', async () => {
   const dockerfile = await readFile(join(root, 'Dockerfile'), 'utf8');
-  assert.match(dockerfile, /^RUN npm run browser:build$/m);
+  const browserStage = dockerfile.slice(dockerfile.indexOf('AS browser'), dockerfile.indexOf('AS stage'));
+  assert.match(browserStage, /^RUN npm run browser:build$/m);
+  for (const folder of ['public', 'src', 'languages', 'scripts/languages']) assert.match(browserStage, new RegExp(`^COPY ${folder} \\./${folder}$`, 'm'), 'the build reads the texts of the server too');
   assert.match(dockerfile, /^COPY --from=browser \/app\/dist \.\/dist$/m);
   assert.match(dockerfile, /\bUNFOLD_BROWSER_DIR=\/app\/dist\b/);
 });

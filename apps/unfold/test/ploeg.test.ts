@@ -1017,8 +1017,6 @@ test('the card route is scoped to the caller\'s Teams, read-only, and a demo car
   assert.equal((await request(demo.url, '/api/ploeg/work-items/999/card')).status, 404);
 });
 
-const settle = async (rounds = 12) => { for (let index = 0; index < rounds; index++) await new Promise(resolve => setImmediate(resolve)); };
-
 const routeRefusal = (externalId: string, extra: Record<string, unknown> = {}) => ({ provider: 'vikunja', externalId, externalScope: '10', team: 'delivery', title: `Refused task ${externalId}`, labels: ['do-next'], code: 'label_missing', reason: 'board rule "10" requires a repository label and the item has none; add one of: repo/infra, repo/unfold', allowedLabels: ['repo/infra', 'repo/unfold'], refusedAt: '2026-10-02T09:00:00Z', ...extra });
 const unfoldBoard = { id: 'unfold', name: 'Unfold', provider: 'vikunja' as const, baseUrl: 'https://vikunja.example.test/api/v1', project: '10', repositoryId: 'unfold', executionOwner: 'ploeg' as const };
 

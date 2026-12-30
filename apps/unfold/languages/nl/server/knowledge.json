@@ -1,0 +1,8 @@
+{
+  "You asked {name} a lot in a short time. Wait a minute and try again.": "Je vroeg {name} veel in korte tijd. Wacht een minuut en probeer het opnieuw.",
+  "too large": "te groot",
+  "{name} could not answer: {text}": "{name} kon niet antwoorden: {text}",
+  "{name} did not accept your sign-in. Sign out and sign in again.": "{name} accepteerde je inlog niet. Log uit en weer in.",
+  "{name} did not give a usable answer. Try again in a minute.": "{name} gaf geen bruikbaar antwoord. Probeer het over een minuut opnieuw.",
+  "{name} does not let your account in.": "{name} laat je account niet toe."
+}

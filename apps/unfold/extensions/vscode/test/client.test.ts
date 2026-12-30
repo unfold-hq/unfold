@@ -5,7 +5,7 @@ import { UnfoldClient, ApiError, gatewayFault, gatewayHeaderName, gatewayHeaderV
 import { application, request } from '../../../test/api-support.ts';
 import { signInForEditor, workbench } from '../../../test/oidc-support.ts';
 import { browserLogin } from '../src/browser-login.ts';
-import { editorLabel, hashPassword } from '../../../src/auth.ts';
+import { editorLabel } from '../../../src/auth.ts';
 import { hostname } from 'node:os';
 import { testTimeout } from '../../../test/timeframes.ts';
 

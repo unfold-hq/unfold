@@ -8,9 +8,7 @@ import { PloegClient, PloegContractIncompatible, PloegError } from '../src/ploeg
 import { PloegCompatibilityMonitor, legacyServed, missingContracts, ploegExpectationsUrl, ploegRequirements, type PloegContractGate, type PloegServed } from '../src/ploeg-compatibility.ts';
 import { LinkedHandoff } from '../src/linked-handoff.ts';
 import type { LinkedSessions } from '../src/linked-sessions.ts';
-import type { Store } from '../src/store.ts';
 import type { AppConfig } from '../src/types.ts';
-import type { TaskSnapshot } from '../src/tasks.ts';
 import { application, configuration, login, request } from './api-support.ts';
 
 const unfold = resolve(import.meta.dirname, '..');

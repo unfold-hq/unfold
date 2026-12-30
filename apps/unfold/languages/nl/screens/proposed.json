@@ -22,7 +22,6 @@
   "Proposed by": "Voorgesteld door",
   "Queued for": "In de wachtrij voor",
   "Readiness": "Hoe klaar het is",
-  "Reject": "Afwijzen",
   "Reject this proposal?": "Dit voorstel afwijzen?",
   "Say why, so the Team can learn from it.": "Zeg waarom, zodat het Team ervan leert.",
   "Source Work Item not reported": "Work Item waar het uit kwam is niet gemeld",
@@ -37,6 +36,5 @@
   "found while working on “{sourceTitle}": "gevonden bij het werk aan “{sourceTitle}",
   "proposal waits|proposals wait": "voorstel wacht|voorstellen wachten",
   "proposed work": "voorgesteld werk",
-  "unknown": "onbekend",
   "{More than |}{what} for {your answer|an answer}": "{Meer dan |}{what} op {jouw antwoord|een antwoord}"
 }
