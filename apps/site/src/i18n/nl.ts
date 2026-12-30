@@ -664,7 +664,7 @@ export const nl: Dictionary = {
   },
   signup: {
     title: 'Wil je dat werk weggeven?',
-    lead: 'Laat je e-mailadres achter, dan mailen we je hoe je begint.',
+    lead: 'Laat je e-mailadres achter. Je ziet meteen hoe je begint, en we mailen je als er iets nieuws te proberen is.',
     email: 'E-mailadres',
     picked: 'Dit sturen we mee met je adres:',
     interest: 'Eén vraag: wat zou je als eerste aan een agent geven?',
@@ -681,8 +681,8 @@ export const nl: Dictionary = {
     consent: 'We gebruiken je adres alleen om je over Unfold te mailen. Je kunt altijd stoppen.',
     consentLink: 'Privacyverklaring',
     interestSaved: 'Dank je, daar hebben we wat aan.',
-    success: 'Bedankt, je staat op de lijst.',
-    next: 'Kijk alvast rond in de demo. Je hoeft niets te installeren.',
+    success: 'Je staat op de lijst.',
+    next: 'Begin met rondkijken in de demo. Je hoeft niets te installeren.',
     nextAction: 'Open de demo',
     successText: 'Wil je later weer van de lijst af, mail dan naar',
     errors: {

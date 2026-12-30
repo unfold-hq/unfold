@@ -15,18 +15,18 @@ const t = home.story;
 const { workItem, actors } = TASK_EXAMPLES[0];
 ---
 
-<section class="back on-dark" aria-labelledby="back-title">
+<section class="section back on-dark" aria-labelledby="back-title">
   <div class="container">
     <div class="split head">
-      <h2 id="back-title" class="type-title">{t.title}</h2>
-      <p class="type-lede">{t.task}</p>
+      <h2 id="back-title">{t.title}</h2>
+      <p class="lede">{t.task}</p>
     </div>
   </div>
   <div class="container">
     <ol>
       {t.steps.map((step, index) => <li data-actor={actors[index]}>
-        <strong>{examples.actors[actors[index] ?? 'agent']}</strong>
-        <span>{step}</span>
+        <strong class="type-small">{examples.actors[actors[index] ?? 'agent']}</strong>
+        <span class="type-heading">{step}</span>
       </li>)}
     </ol>
   </div>
@@ -47,27 +47,16 @@ const { workItem, actors } = TASK_EXAMPLES[0];
   }
 
   .back {
-    padding-block: clamp(3rem, 6vw, 5.5rem);
     overflow: clip;
   }
 
   .split {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--space-4) clamp(2rem, 5vw, 5rem);
-    align-items: end;
+    row-gap: var(--space-5);
+    align-items: last baseline;
   }
 
-  h2 {
-    font-size: clamp(2rem, 3.5vw, 3.25rem);
-    letter-spacing: -0.045em;
-  }
-
-  .type-lede {
-    max-width: 38ch;
-    color: var(--fg-muted);
-    font-size: var(--text-lg);
-    line-height: 1.5;
+  .lede {
+    max-width: 34ch;
   }
 
   ol {
@@ -88,44 +77,31 @@ const { workItem, actors } = TASK_EXAMPLES[0];
     min-height: 15rem;
     margin-inline-end: -1px;
     padding: var(--space-5) var(--space-4);
-    background: var(--brand-paper);
-    color: var(--brand-ink);
+    background: var(--fg);
+    color: var(--bg);
     transform: skewY(var(--crease));
   }
 
   ol li:nth-child(even) {
-    background: color-mix(in oklab, var(--brand-paper) 88%, var(--brand-ink));
+    background: color-mix(in oklab, var(--fg) 88%, var(--bg));
     transform: skewY(calc(-1 * var(--crease)));
   }
 
   ol li[data-actor='you'] {
-    background: var(--brand-accent-deep);
-    color: var(--brand-on-accent);
+    background: var(--you);
+    color: var(--on-you);
   }
 
   ol li:nth-child(even)[data-actor='you'] {
-    background: color-mix(in oklab, var(--brand-accent-deep) 90%, var(--brand-ink));
+    background: color-mix(in oklab, var(--you) 90%, var(--bg));
   }
 
   ol strong {
-    font-size: var(--text-sm);
     font-weight: var(--weight-semibold);
-  }
-
-  ol span {
-    font-size: clamp(1.125rem, 1.65vw, 1.45rem);
-    font-weight: var(--weight-display);
-    line-height: 1.15;
-    letter-spacing: -0.02em;
-    text-wrap: balance;
   }
 
   .type-statement {
     max-width: 22ch;
-    font-size: clamp(1.4rem, 2.4vw, 2.1rem);
-    font-weight: var(--weight-display);
-    line-height: 1.1;
-    letter-spacing: -0.035em;
   }
 
   .end ul {
@@ -136,10 +112,6 @@ const { workItem, actors } = TASK_EXAMPLES[0];
   }
 
   @media (max-width: 56rem) {
-    .split {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
     ol {
       grid-template-columns: minmax(0, 1fr);
     }

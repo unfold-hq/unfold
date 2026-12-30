@@ -660,7 +660,7 @@ export const en = {
   },
   signup: {
     title: 'Want to give that work away?',
-    lead: 'Leave your email address, and we write to you about how to start.',
+    lead: 'Leave your email address. You see right away how to start, and we write when there is something new to try.',
     email: 'Email address',
     picked: 'We send this along with your address:',
     interest: 'One question: what would you give an agent first?',
@@ -672,8 +672,8 @@ export const en = {
       'We only use your address to write to you about Unfold. You can stop whenever you want.',
     consentLink: 'Privacy statement',
     interestSaved: 'Thanks, that helps us.',
-    success: 'Thanks, you are on the list.',
-    next: 'Have a look around the demo. Nothing to install.',
+    success: 'You are on the list.',
+    next: 'Start with a look around the demo. Nothing to install.',
     nextAction: 'Open the demo',
     successText: 'To be removed later, send an email to',
     errors: {
