@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { activePloegLane, appendPage, laneBackLabel, mergeOverviews, ploegLanes, refreshOverview, teamOverview } from '../public/screens/work/lanes.js';
 import { cancelDialogMarkup, contextDialogMarkup, contextReach } from '../public/screens/work/dialogs.js';
-import { cancelSummary } from '../public/screens/work/standing.js';
+import { cancelSummary } from '../public/screens/work/cancelled.js';
 import { canStop, linkLabel, runAttempts, runResult, workItemRef } from '../public/screens/work/records.js';
 import { decisionPlan } from '../public/screens/work/decision.js';
 import { detailMarkup, workMarkup } from '../public/screens/work/detail.js';

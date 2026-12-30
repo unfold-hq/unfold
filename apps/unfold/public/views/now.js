@@ -4,7 +4,7 @@ import { hasOtherWork, nowPage } from '../screens/now/page.js';
 import { firstRows } from '../screens/now/rows.js';
 import { openSections } from '../core/folds.js';
 import { cancelDialogMarkup } from '../screens/work/dialogs.js';
-import { cancelSummary } from '../screens/work/standing.js';
+import { cancelSummary } from '../screens/work/cancelled.js';
 import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { $, renderHtml, announce, notify } from '../core/dom.js';
