@@ -6818,6 +6818,62 @@ paths:
         '501': { $ref: '#/components/responses/NotImplemented' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/agents:
+    get:
+      tags: [Ploeg]
+      operationId: getPloegAgents
+      summary: 'How each agent did, per version and model'
+      description: 'Every Team together only for somebody who may read them all; 400 `ploeg_filter` names the Teams to choose from. `available: false` with `reason` and `message` when the demo runs or this Ploeg does not keep tool calls.'
+      x-unfold-role: viewer
+      security:
+        - sessionCookie: []
+        - editorBearer: []
+        - mcpDelegated: []
+      parameters:
+        - { name: window, in: query, required: false, schema: { $ref: '#/components/schemas/Window', default: 7d } }
+        - { name: team, in: query, required: false, schema: { type: string } }
+        - $ref: '#/components/parameters/Refresh'
+      responses:
+        '200':
+          description: '`{window, team, available, reason?, message?, agents, demo, fetchedAt}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [window, team, available, agents, demo, fetchedAt]
+                properties:
+                  window: { type: string }
+                  team: { type: [string, 'null'] }
+                  available: { type: boolean }
+                  reason: { type: string }
+                  message: { type: string }
+                  agents:
+                    type: array
+                    items:
+                      type: object
+                      required: [agent, version, model, runs, failedRuns, stuckRuns, calls, failedCalls, toolSeconds, runSeconds, failures, missingPrograms, skills]
+                      properties:
+                        agent: { type: string }
+                        version: { type: string }
+                        model: { type: string }
+                        runs: { type: integer }
+                        failedRuns: { type: integer }
+                        stuckRuns: { type: integer }
+                        calls: { type: integer }
+                        failedCalls: { type: integer }
+                        toolSeconds: { type: number }
+                        runSeconds: { type: number }
+                        failures: { type: array, items: { type: object } }
+                        missingPrograms: { type: array, items: { type: object } }
+                        skills: { type: array, items: { type: object } }
+                  demo: { type: boolean }
+                  fetchedAt: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/ploeg/economics:
     get:
       tags: [Ploeg]
@@ -9752,6 +9808,68 @@ paths:
                   hasMore: { type: boolean }
                   truncated: { type: boolean }
                   complete: { type: boolean }
+                  demo: { type: boolean }
+                  fetchedAt: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/work-items/{workItemId}/runs/{runId}/steps:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+      - $ref: '#/components/parameters/RunId'
+    get:
+      tags: [Ploeg]
+      operationId: getRunSteps
+      summary: 'The tool calls of one Run that failed, opened a skill, or all of them'
+      description: '`available: false` with `reason` and `message` when the demo runs or this Ploeg does not keep tool calls. `input` and `output` come only with `show=failed`, and only when the transcript may be read.'
+      x-unfold-role: viewer
+      security:
+        - sessionCookie: []
+        - editorBearer: []
+        - mcpDelegated: []
+      parameters:
+        - { name: show, in: query, required: false, schema: { type: string, enum: [failed, skills, all], default: failed } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - $ref: '#/components/parameters/Refresh'
+      responses:
+        '200':
+          description: '`{workItemId, runId, show, available, reason?, message?, steps, hasMore, upToDate, demo, fetchedAt}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [workItemId, runId, show, available, steps, hasMore, upToDate, demo, fetchedAt]
+                properties:
+                  workItemId: { type: string }
+                  runId: { type: string }
+                  show: { type: string }
+                  available: { type: boolean }
+                  reason: { type: string }
+                  message: { type: string }
+                  steps:
+                    type: array
+                    items:
+                      type: object
+                      required: [seq, startedAt, seconds, tool, program, skill, status, exitCode, failure, missingProgram, outputBytes]
+                      properties:
+                        seq: { type: integer }
+                        startedAt: { type: string }
+                        seconds: { type: [number, 'null'] }
+                        tool: { type: string }
+                        program: { type: string }
+                        skill: { type: string }
+                        status: { type: string }
+                        exitCode: { type: [integer, 'null'] }
+                        failure: { type: string }
+                        missingProgram: { type: string }
+                        outputBytes: { type: integer }
+                        input: { type: string }
+                        output: { type: string }
+                  hasMore: { type: boolean }
+                  upToDate: { type: boolean }
                   demo: { type: boolean }
                   fetchedAt: { type: string }
         '400': { $ref: '#/components/responses/BadRequest' }

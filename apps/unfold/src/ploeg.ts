@@ -28,6 +28,7 @@ import { valueStream, type ValueStream } from './value-stream.ts';
 import type { CardService, CommentRequest, CommentResult, FactsQuery } from './cards/service.ts';
 import { readRunLogs, RunLogsError, type RunLogs } from './run-logs.ts';
 import { askedSince, PersonNotesReader, type PersonNote } from './person-notes.ts';
+import { AgentWorkError, parseAgentsWork, parseRunSteps, runStepFilters, runStepLimits, unavailableAgents, unavailableSteps, withStepText, type AgentsWork, type RunStepFilter, type RunSteps } from './agent-work.ts';
 import { parseTranscriptPage, transcriptCursor, transcriptLimits, TranscriptError, unavailableTranscript, type RunTranscript } from './run-transcript.ts';
 import { budgetWait, hasSpend, type BudgetWait } from './budget-wait.ts';
 import { queuePlaces, type QueuePlace } from './queue-place.ts';
@@ -1776,15 +1777,64 @@ export class PloegClient {
     if (!/^[1-9][0-9]{0,18}$/.test(runId)) throw new PloegError(400, 'ploeg_id', 'A Run id is a whole number, as the Work Item page shows it.');
     const cursor = transcriptCursor(after);
     if (cursor === null) throw new PloegError(400, 'transcript_cursor', 'Use a cursor from an earlier read of this transcript.');
-    const view = await this.detail(user, id, fresh);
-    const found = view.runs.find(entry => entry.id === runId);
-    if (!found || found.workItemId !== id) throw new PloegError(404, 'ploeg_not_found', 'This Run is not part of the Work Item.');
+    await this.runOf(user, id, runId, fresh);
     if (this.demo) return unavailableTranscript(id, runId, 'demo', cursor, true);
+    return this.readTranscript(id, runId, cursor);
+  }
+  private async runOf(user: User, id: string, runId: string, fresh: boolean): Promise<PloegRun> {
+    const found = (await this.detail(user, id, fresh)).runs.find(entry => entry.id === runId);
+    if (!found || found.workItemId !== id) throw new PloegError(404, 'ploeg_not_found', 'This Run is not part of the Work Item.');
+    return found;
+  }
+  private async readTranscript(workItemId: string, runId: string, cursor: number): Promise<RunTranscript> {
     let data: unknown;
     try { data = await this.request(`runs/${runId}/transcript?${new URLSearchParams({ after: String(cursor), limit: String(transcriptLimits.page) })}`, true, { added: true }); }
-    catch (error) { if (error instanceof PloegError && error.code === 'ploeg_unsupported') return unavailableTranscript(id, runId, 'unsupported', cursor, false); throw error; }
-    try { return { workItemId: id, runId, available: true, ...parseTranscriptPage(data, runId, cursor), demo: false, fetchedAt: new Date().toISOString() }; }
+    catch (error) { if (error instanceof PloegError && error.code === 'ploeg_unsupported') return unavailableTranscript(workItemId, runId, 'unsupported', cursor, false); throw error; }
+    try { return { workItemId, runId, available: true, ...parseTranscriptPage(data, runId, cursor), demo: false, fetchedAt: new Date().toISOString() }; }
     catch (error) { if (error instanceof TranscriptError) throw new PloegError(502, 'ploeg_transcript_invalid', `Ploeg returned a Run transcript Unfold cannot read (${error.path}).`); throw error; }
+  }
+  /**
+   * Reads what the agent of one Run did, step by step, on a Work Item the caller may see (Ploeg ADR-0235): `failed` keeps
+   * the steps that failed or missed a program, with what was run and what came back; `skills` those that opened a skill.
+   * A Ploeg that does not keep steps answers `available: false` with reason `unsupported`, and the demo reason `demo`.
+   */
+  async runSteps(user: User, id: string, runId: string, show = 'failed', limit = '50', fresh = false): Promise<RunSteps> {
+    if (!(runStepFilters as readonly string[]).includes(show)) throw new PloegError(400, 'ploeg_filter', 'Show failed, skills or all.');
+    if (!/^[1-9][0-9]{0,2}$/.test(limit) || Number(limit) > runStepLimits.page) throw new PloegError(400, 'ploeg_filter', `Ask for 1 to ${runStepLimits.page} steps.`);
+    const filter = show as RunStepFilter;
+    if (!/^[1-9][0-9]{0,18}$/.test(runId)) throw new PloegError(400, 'ploeg_id', 'A Run id is a whole number, as the Work Item page shows it.');
+    await this.runOf(user, id, runId, fresh);
+    if (this.demo) return unavailableSteps(id, runId, filter, 'demo');
+    try {
+      const page = parseRunSteps(await this.request(`runs/${runId}/tool-calls?${new URLSearchParams({ show, limit })}`, true, { added: true }), runId);
+      const steps = filter === 'failed' ? await withStepText(page.steps, after => this.readTranscript(id, runId, after)).catch(error => { if (error instanceof PloegError) return page.steps; throw error; }) : page.steps;
+      return { workItemId: id, runId, show: filter, available: true, ...page, steps, demo: false, fetchedAt: new Date().toISOString() };
+    } catch (error) {
+      if (error instanceof PloegError && error.code === 'ploeg_unsupported') return unavailableSteps(id, runId, filter, 'unsupported');
+      if (error instanceof AgentWorkError) throw invalid();
+      throw error;
+    }
+  }
+  /**
+   * Reads how each agent did in a window (Ploeg ADR-0235): its Runs, what went wrong in its tool calls, programs its image
+   * lacks and the skills it opened. Without `team` it covers every Team, which only somebody who sees all of them may ask.
+   */
+  async agents(user: User, window: string, team: string | undefined, fresh = false): Promise<AgentsWork> {
+    this.connected(user);
+    if (!ploegWindows.includes(window as PloegWindow)) throw new PloegError(400, 'ploeg_filter', 'Choose a window of 24h, 7d or 30d.');
+    if (team !== undefined && !this.allowed(user, team)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no such Team, or it is not one of your Teams.');
+    if (this.demo) return unavailableAgents(window, team ?? null, 'demo');
+    const { teams, all } = await this.routing(user, fresh);
+    const only = team ?? (teams.length === 1 ? teams[0].id : undefined);
+    if (only === undefined && teams.length !== all.length) throw new PloegError(400, 'ploeg_filter', `Name one of your Teams: ${teams.map(entry => entry.id).join(', ')}.`);
+    try {
+      const agents = parseAgentsWork(await this.request(`agents?${new URLSearchParams({ window, ...(only ? { team: only } : {}) })}`, fresh, { added: true }), window);
+      return { window, team: only ?? null, available: true, agents, demo: false, fetchedAt: new Date().toISOString() };
+    } catch (error) {
+      if (error instanceof PloegError && error.code === 'ploeg_unsupported') return unavailableAgents(window, only ?? null, 'unsupported');
+      if (error instanceof AgentWorkError) throw invalid();
+      throw error;
+    }
   }
   /** Reads a Work Item's Run card, assembled by Unfold from Ploeg's delivery facts. Without those facts it refuses with 503 `cards_facts_unavailable`. */
   async card(user: User, id: string, fresh = false): Promise<RunCardView> {
@@ -1980,11 +2030,7 @@ export class PloegClient {
     if (!/^[1-9][0-9]{0,18}$/.test(runId) || !/^[1-9][0-9]{0,19}$/.test(workItemId)) throw new PloegError(400, 'ploeg_id', 'A Run id is a whole number, as the Work Item page shows it.');
     const cursor = transcriptCursor(String(after));
     if (cursor === null) throw new PloegError(400, 'transcript_cursor', 'Use a cursor from an earlier read of this transcript.');
-    let data: unknown;
-    try { data = await this.request(`runs/${runId}/transcript?${new URLSearchParams({ after: String(cursor), limit: String(transcriptLimits.page) })}`, true, { added: true }); }
-    catch (error) { if (error instanceof PloegError && error.code === 'ploeg_unsupported') return unavailableTranscript(workItemId, runId, 'unsupported', cursor, false); throw error; }
-    try { return { workItemId, runId, available: true, ...parseTranscriptPage(data, runId, cursor), demo: false, fetchedAt: new Date().toISOString() }; }
-    catch (error) { if (error instanceof TranscriptError) throw new PloegError(502, 'ploeg_transcript_invalid', `Ploeg returned a Run transcript Unfold cannot read (${error.path}).`); throw error; }
+    return this.readTranscript(workItemId, runId, cursor);
   }
   /** Reads one Work Item with its Runs for the course watch, in the same scope as {@link PloegClient.followRunning} and for no viewer. */
   async followWorkItem(workItemId: string): Promise<PloegDetail> {

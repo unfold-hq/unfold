@@ -155,6 +155,55 @@
     {
       "contract": "operator-api",
       "method": "GET",
+      "path": "/api/v1/operator/runs/{id}/tool-calls",
+      "response": "toolCallsResponse",
+      "reads": [
+        {"pointer": "/schemaVersion", "types": ["string"], "required": true},
+        {"pointer": "/runId", "types": ["string"], "required": true},
+        {"pointer": "/toolCalls", "types": ["array"], "required": true},
+        {"pointer": "/toolCalls/*/seq", "types": ["integer"], "required": true},
+        {"pointer": "/toolCalls/*/startedAt", "types": ["string"], "required": true},
+        {"pointer": "/toolCalls/*/finishedAt", "types": ["string", "null"], "required": true},
+        {"pointer": "/toolCalls/*/tool", "types": ["string"], "required": true},
+        {"pointer": "/toolCalls/*/kind", "types": ["string"], "required": true},
+        {"pointer": "/toolCalls/*/program", "types": ["string"], "required": true},
+        {"pointer": "/toolCalls/*/missingProgram", "types": ["string"], "required": true},
+        {"pointer": "/toolCalls/*/skill", "types": ["string"], "required": true},
+        {"pointer": "/toolCalls/*/status", "types": ["string"], "required": true},
+        {"pointer": "/toolCalls/*/exitCode", "types": ["integer", "null"], "required": true},
+        {"pointer": "/toolCalls/*/failure", "types": ["string"], "required": true},
+        {"pointer": "/toolCalls/*/outputBytes", "types": ["integer"], "required": true},
+        {"pointer": "/hasMore", "types": ["boolean"], "required": true},
+        {"pointer": "/upToDate", "types": ["boolean"], "required": true}
+      ]
+    },
+    {
+      "contract": "operator-api",
+      "method": "GET",
+      "path": "/api/v1/operator/agents",
+      "response": "agentsResponse",
+      "reads": [
+        {"pointer": "/schemaVersion", "types": ["string"], "required": true},
+        {"pointer": "/window", "types": ["string"], "required": true},
+        {"pointer": "/agents", "types": ["array"], "required": true},
+        {"pointer": "/agents/*/agent", "types": ["string"], "required": true},
+        {"pointer": "/agents/*/version", "types": ["string"], "required": true},
+        {"pointer": "/agents/*/model", "types": ["string"], "required": true},
+        {"pointer": "/agents/*/runs", "types": ["integer"], "required": true},
+        {"pointer": "/agents/*/failedRuns", "types": ["integer"], "required": true},
+        {"pointer": "/agents/*/stuckRuns", "types": ["integer"], "required": true},
+        {"pointer": "/agents/*/calls", "types": ["integer"], "required": true},
+        {"pointer": "/agents/*/failedCalls", "types": ["integer"], "required": true},
+        {"pointer": "/agents/*/toolSeconds", "types": ["number"], "required": true},
+        {"pointer": "/agents/*/runSeconds", "types": ["number"], "required": true},
+        {"pointer": "/agents/*/failures", "types": ["array"], "required": true},
+        {"pointer": "/agents/*/missingPrograms", "types": ["array"], "required": true},
+        {"pointer": "/agents/*/skills", "types": ["array"], "required": true}
+      ]
+    },
+    {
+      "contract": "operator-api",
+      "method": "GET",
       "path": "/api/v1/operator/runs/{id}/briefing",
       "response": "briefingResponse",
       "reads": [
