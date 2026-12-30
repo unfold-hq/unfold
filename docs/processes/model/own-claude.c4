@@ -163,6 +163,19 @@ model {
         }
       }
 
+      own-computer = step 'Or do it on their own computer' {
+        description '''
+          The person takes the step, their agent pushes the branch and they hand it in. Ploeg opens the pull request.
+
+          **Watch out:** Their own subscription pays, and Ploeg cannot see or limit that.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/own-computer.ts#take'
+          test 'unfold:apps/unfold/test/own-computer.test.ts#"a person takes the step that waits for them, hands it in and gives it back, each as themselves"'
+        }
+      }
+
       fire-routine = step 'Or start their Claude routine' {
         description '''
           The routine runs in Claude's cloud. When it cannot start, the Run stops with the reason.
@@ -217,6 +230,8 @@ model {
   product.ploeg -[does]-> own-claude.carry.wait-person
   developer -[does]-> own-claude.carry.start-mine
   own-claude.carry.start-mine -[uses]-> product.unfold
+  developer -[does]-> own-claude.carry.own-computer
+  own-claude.carry.own-computer -[uses]-> product.unfold
   developer -[does]-> own-claude.carry.fire-routine
   own-claude.carry.fire-routine -[uses]-> product.unfold
   claude -[does]-> own-claude.carry.report-result
@@ -289,6 +304,9 @@ views {
     }
     developer -> product.unfold 'Start it from Claude Code' {
       notes '[[own-claude.carry.start-mine]]'
+    }
+    developer -> product.unfold 'Or do it on their own computer' {
+      notes '[[own-claude.carry.own-computer]]'
     }
     developer -> product.unfold 'Or start their Claude routine' {
       notes '[[own-claude.carry.fire-routine]]'

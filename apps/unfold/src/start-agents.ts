@@ -3,7 +3,8 @@ import type { PloegTeam } from './ploeg.ts';
 /** Who builds a task: the first agent, '' for the Team's own, and the others that each make a version of it. */
 export type Builders = { agent?: string; versions?: string[] };
 
-const names = await import(new URL('../public/core/agents.js', import.meta.url).href) as { agentName(key: string): string; buildersOf(chosen: Builders): string[]; builderNames(builders: string[], own?: string[]): string; versionsCost(count: number, budgetUsd: number | null, money: (usd: number) => string): string; runAgentName(run: { harness?: string | null; harnessProfile?: string | null }): string };
+const names = await import(new URL('../public/core/agents.js', import.meta.url).href) as { agentName(key: string): string; buildersOf(chosen: Builders): string[]; builderNames(builders: string[], own?: string[]): string; versionsCost(count: number, budgetUsd: number | null, money: (usd: number) => string, free?: number): string; runAgentName(run: { harness?: string | null; harnessProfile?: string | null }): string };
+export const { ownComputer } = await import(new URL('../public/core/own-computer-rules.js', import.meta.url).href) as { ownComputer: string };
 export const { agentName, buildersOf, builderNames, versionsCost, runAgentName } = names;
 
 /** An agent a person can choose for work they start. `key` is what Ploeg takes; `keeps` are the Roles that may not use it, each with the agent it keeps. */

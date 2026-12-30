@@ -32,6 +32,7 @@ const toolNames = equipment => [...new Set([...equipment.tools, ...equipment.plu
 
 function inside(agent) {
   const { equipment } = agent;
+  if (agent.own) return '<p class="agent-inside meta">That person’s own agent, with its own skills and tools. Ploeg does not see them.</p>';
   if (equipment) return `${chips('Skills', equipment.skills.map(skill => skill.name))}${chips('Tools', toolNames(equipment))}`;
   if (agent.waiting) return '';
   return '<p class="agent-inside meta">Which skills and tools it had was not recorded for this Run.</p>';
@@ -57,7 +58,8 @@ function machine(model) {
 
 function modelBox(agent) {
   const { model } = agent;
-  const what = model ? part(modelMark(model.gatewayName || model.name), model.name, modelNote(model)) : unknownPart(agent.waiting ? 'Known once it starts' : 'Not reported');
+  const unknown = agent.own ? 'Chosen in that person’s own app' : agent.waiting ? 'Known once it starts' : 'Not reported';
+  const what = model ? part(modelMark(model.gatewayName || model.name), model.name, modelNote(model)) : unknownPart(unknown);
   return `<div class="${cx('agent-machine', model?.runsOn ? model.ownHardware ? 'is-own' : 'is-outside' : '')}"><div class="agent-model">${tag('Model (LLM)')}${what}</div>${machine(model)}</div>`;
 }
 

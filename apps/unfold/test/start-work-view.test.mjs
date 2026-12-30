@@ -157,6 +157,7 @@ test('a file that reached Ploeg after the first Run started is named, and so is 
   assert.deepEqual(lateFiles(stored, undefined), []);
   assert.deepEqual(lateFiles(stored, [{ startedAt: '2026-12-24T10:30:00Z' }, { startedAt: '2026-12-24T10:00:05Z' }]), ['late.md']);
   assert.deepEqual(startedNotice({ id: '109', team: 'delivery' }), { text: 'Ploeg queued Work Item 109 for delivery.', problem: false });
+  assert.equal(startedNotice({ id: '109', team: 'delivery', yours: true }).text, 'Work Item 109 waits for you.');
   const notice = startedNotice({ id: '109', team: 'delivery', failed: [{ name: 'big.zip', message: 'Too large.' }], late: ['late.md'] });
   assert.equal(notice.problem, true);
   assert.match(notice.text, /big\.zip was not added: Too large\. Add it again under Context\./);
