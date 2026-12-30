@@ -13,7 +13,6 @@ import { afterClosed, afterOffered, afterOpened, keepOfferMemory, mayOffer, read
 import { readAccounts, readStartTasks, startSources, withBriefs } from '../core/start-tasks.js';
 import { helpBody, helpFacts, helpPanelMarkup } from '../help.js';
 import { closeGuide, guideContext } from './walk.js';
-import { openReport } from './report.js';
 import { administrator } from '../core/administrators.js';
 
 const narrow = '(max-width: 719.98px)';
@@ -272,7 +271,6 @@ export default {
     'help-close': () => closeHelp(),
     'help-press': press,
     'help-copy-request': copyRequest,
-    'help-ask': control => { closeHelp({ refocus: false }); return openReport({ kind: 'idea', happened: `I looked in Help for “${control.dataset.typed}” and found no answer.` }); },
     'help-offer-take': () => openHelp({ from: view.offered }),
     'help-offer-close': () => { keepOfferMemory(afterClosed(readOfferMemory())); withdrawOffer(); },
   },

@@ -3,7 +3,7 @@ import { approveDialog } from '../screens/proposed/dialogs.js';
 import { handBackDialog } from '../screens/take-on/hand-back.js';
 import { takeOnPage } from '../screens/take-on/page.js';
 import { cancelDialogMarkup } from '../screens/work/dialogs.js';
-import { cancelSummary } from '../screens/work/standing.js';
+import { cancelSummary } from '../screens/work/cancelled.js';
 import { handBackOffer } from '../core/take-over.js';
 import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';

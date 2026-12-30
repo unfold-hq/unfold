@@ -245,7 +245,6 @@ export async function run({ page, app, assert, screenshot }) {
   await page.evaluate(() => { location.hash = 'now'; });
   await page.waitForSelector('#now-head-title');
   await page.waitForLoadState('networkidle');
-  await page.waitForSelector('.boot-curtain', { state: 'detached' });
   const difference = screen => page.evaluate(async png => {
     const image = new Image();
     image.src = `data:image/png;base64,${png}`;

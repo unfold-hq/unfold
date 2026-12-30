@@ -32,7 +32,7 @@ import { nameTab, shell } from '../shell.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { canStartWork, startWorkFrom } from './start-work.js';
 import { confirmAction, fieldError } from './dialogs.js';
-import { followHere, pushSupported } from './notifications.js';
+import { followHere, pushSupported } from '../core/own-notices.js';
 
 const workingPace = 1500;
 const awayPace = 10000;
