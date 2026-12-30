@@ -3,7 +3,7 @@ import { compactDuration, count, listed, money, plural } from './format.js';
 const link = (href, text) => `<a href="${href}">${text}</a>`;
 
 function mergedSentence(economics, windowName) {
-  if (!economics.merged) return `Nothing was merged in the last ${windowName}.`;
+  if (!economics.merged) return `Nothing ${economics.ownWork?.merged ? 'agents made ' : ''}was merged in the last ${windowName}.`;
   const open = economics.unsettled.runs + economics.unknown.runs > 0;
   return `<strong>${plural(economics.merged, 'piece of work was', 'pieces of work were')} merged</strong> in the last ${windowName}, for ${open ? 'at least ' : ''}<strong>${money(economics.settledUsd)}</strong> in model use, failed attempts included.${undoneSentence(economics)}`;
 }

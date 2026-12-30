@@ -32,6 +32,7 @@ test('it never claims more than was measured', () => {
 test('it says what people did themselves, apart from the figures about agents, and that nobody waits for it', () => {
   const people = (ownWork, workItems) => said({ ownWork: { merged: 0, working: 0, settledUsd: 0, ...ownWork } }, workItems);
   assert.match(people({ merged: 2 }), /People finished 2 themselves\. Those are not in the figures about agents\./);
+  assert.match(said({ merged: 0, pace: undefined, ownWork: { merged: 1, working: 0, settledUsd: 0 } }), /Nothing agents made was merged in the last 7 days\. People finished 1 themselves\./);
   assert.match(people({ merged: 2, working: 1 }), /People finished 2 themselves and work on 1 now\./);
   assert.match(people({ working: 1 }), /People themselves work on 1 now\./);
   assert.doesNotMatch(people({}), /People/);
