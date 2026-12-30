@@ -10,6 +10,8 @@
         "http://localhost:4173/nl/features",
         "http://localhost:4173/desktop",
         "http://localhost:4173/nl/desktop",
+        "http://localhost:4173/desktop/privacy",
+        "http://localhost:4173/nl/desktop/privacy",
         "http://localhost:4173/try",
         "http://localhost:4173/nl/try",
         "http://localhost:4173/for/agency-owners",

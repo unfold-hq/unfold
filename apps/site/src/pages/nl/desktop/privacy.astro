@@ -1,0 +1,16 @@
+---
+import Privacy from '../../../components/Privacy.astro';
+import { dictionary } from '../../../i18n/index.ts';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+
+const t = dictionary('nl');
+---
+
+<BaseLayout
+  locale="nl"
+  routeKey="desktopPrivacy"
+  title={t.meta.desktopPrivacyTitle}
+  description={t.meta.desktopPrivacyDescription}
+>
+  <Privacy words={t.desktopPrivacy} />
+</BaseLayout>

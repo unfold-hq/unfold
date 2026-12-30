@@ -33,6 +33,7 @@ describe('routes', () => {
   test('a page belongs to the part of the site it is listed in', () => {
     assert.equal(sectionOf('try'), 'try');
     assert.equal(sectionOf(articleKey('some-article')), 'articles');
+    assert.equal(sectionOf('desktopPrivacy'), 'desktop');
     assert.equal(sectionOf(featureKey('steer')), 'features');
     assert.equal(sectionOf(audienceKey('sales')), 'home');
   });

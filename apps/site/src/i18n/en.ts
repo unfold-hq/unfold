@@ -21,6 +21,9 @@ export const en = {
     tryTitle: 'See Unfold work, and try it yourself',
     tryDescription:
       'Watch how an idea becomes a change that you approve. Then try Unfold in your browser or on your own computer, with made-up work and at no cost.',
+    desktopPrivacyTitle: 'Privacy of Unfold Desktop Remote',
+    desktopPrivacyDescription:
+      'What the phone app of Unfold Desktop does with your data. It has no account, keeps no usage statistics and talks to no server of ours.',
     desktopTitle: 'Unfold Desktop, the cockpit of Unfold',
     desktopDescription:
       'Your own AI agents and the work you gave away, in one window on your own computer.',
@@ -655,6 +658,16 @@ export const en = {
     still:
       'Unfold Desktop: three tasks for your own agents on the left, a conversation with one of them in the middle, and on the right a task that is ready to give away for at most $5.00.',
     proof: 'This is Unfold Desktop, with made-up work.',
+    phone: {
+      title: 'You are on the couch. Your agent has a question.',
+      text: 'Unfold Desktop Remote is the app for your phone. You read what the agent asks and answer it, and it goes on working on your computer.',
+      how: 'The app talks to your own computer, over your own network. There is no account and no server in between. An alert reaches you only while the app is connected.',
+      state: 'It is coming. As soon as you can get it, it says so here.',
+      privacy: 'What the app does with your data',
+      still:
+        'Unfold Desktop Remote on a phone: the agent wants to know whether the delivery fee goes back too, and the answer is typed below it: “No, the delivery fee stays with us.”',
+      proof: 'This is Unfold Desktop Remote, with made-up work.',
+    },
     soon: {
       state: 'You cannot download it yet.',
       action: 'Tell me when I can',
@@ -1192,6 +1205,49 @@ export const en = {
     text: 'Check that the email address is complete. Then try again.',
     retry: 'Back to the form',
     contact: 'If it keeps failing, send an email to',
+  },
+  desktopPrivacy: {
+    title: 'Privacy: Unfold Desktop Remote',
+    version: 'Version of 30 December 2026',
+    intro:
+      'Unfold Desktop Remote is the phone app that goes with Unfold Desktop. We do not receive your data: the app has no account, no usage statistics and no server of ours to talk to.',
+    sections: [
+      {
+        title: 'What stays between your phone and your computer',
+        text: [
+          'Everything you see and type in the app comes from your own computer or goes to it: project names, conversations with agents, terminal output, code, photos you attach and text you dictate. It travels over your own network, encrypted from your phone to your computer.',
+          'Your phone keeps the pairing with each computer and your settings. Remove a computer in the app, or remove the app, and they are gone from your phone. On your computer you can remove a paired phone under Settings, Mobile.',
+        ],
+      },
+      {
+        title: 'What the app asks permission for',
+        items: [
+          'Camera: to scan the pairing code. The pictures are not kept.',
+          'Microphone: to dictate a message, only while you hold a dictation open. The speech becomes text on your phone or on your own computer.',
+          'Photos: to attach a picture that you choose, or to save one.',
+          'Notifications: to tell you that an agent is done or needs you.',
+        ],
+      },
+      {
+        title: 'Crash reports',
+        text: [
+          'When the app stops by accident, it writes a report on your phone. Nobody gets it unless you press Share and choose who.',
+        ],
+      },
+      {
+        title: 'Other companies',
+        text: [
+          'Google’s software inside the app reads the pairing code and can turn speech into text on the phone. We left out the part that sends usage statistics to Google. If you use dictation, Android can download a language model from Google. The agents on your computer have their own suppliers, and their terms apply there.',
+          'If you install the app from a store, that store handles your download under its own privacy terms.',
+        ],
+      },
+      {
+        title: 'Contact',
+        text: [
+          'WebGrip, Ryan Grippeling, Enschede, the Netherlands, KvK 75281120, privacy@unfoldhq.dev. If you have a complaint, you can also go to the Dutch data protection authority, the Autoriteit Persoonsgegevens.',
+        ],
+      },
+    ],
   },
   privacy: {
     title: 'Privacy statement',

@@ -1,0 +1,73 @@
+---
+import type { Locale } from '../i18n/config.ts';
+import { dictionary } from '../i18n/index.ts';
+import { routePath } from '../i18n/routes.ts';
+import Sentences from './Sentences.astro';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = dictionary(locale).desktop.phone;
+---
+
+<section id="phone" class="section--tight" aria-labelledby="phone-title">
+  <div class="container split">
+    <div class="words">
+      <h2 id="phone-title">
+        <Sentences text={t.title} />
+      </h2>
+      <p class="type-lede">{t.text}</p>
+      <p>{t.how}</p>
+      <p class="state">{t.state}</p>
+      <p>
+        <a href={routePath('desktopPrivacy', locale)}>{t.privacy}</a>
+      </p>
+    </div>
+    <figure>
+      <div class="phone">
+        <img
+          src="/media/desktop/phone.avif"
+          width="336"
+          height="309"
+          alt={t.still}
+          loading="lazy"
+          decoding="async"
+        />
+      </div>
+      <figcaption class="caption">{t.proof}</figcaption>
+    </figure>
+  </div>
+</section>
+
+<style>
+  .split {
+    align-items: center;
+  }
+
+  .words > * + * {
+    margin-top: var(--space-4);
+  }
+
+  .words > h2 {
+    margin-bottom: var(--space-5);
+  }
+
+  .state {
+    font-weight: var(--weight-semibold);
+  }
+
+  .phone {
+    width: fit-content;
+    padding: 0 var(--space-2) var(--space-2);
+    border: var(--border-width) solid var(--ink-panel-edge);
+    border-top: 0;
+    border-radius: 0 0 2.3rem 2.3rem;
+    background: var(--ink-panel);
+  }
+
+  .phone img {
+    border-radius: 0 0 1.8rem 1.8rem;
+  }
+</style>
