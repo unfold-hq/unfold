@@ -36,8 +36,7 @@
   pointer-events: auto;
 }
 
-.toast > svg.icon,
-.toast-icon {
+.toast > svg.icon {
   flex: none;
   margin-top: 0.125rem;
   color: var(--tone-fg, var(--text-muted));

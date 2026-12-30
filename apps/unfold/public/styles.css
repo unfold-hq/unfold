@@ -39,7 +39,6 @@
 @import url('components/page.css') layer(components);
 @import url('components/toast.css') layer(components);
 @import url('components/dialog.css') layer(components);
-@import url('components/drawer.css') layer(components);
 @import url('components/reason-band.css') layer(components);
 @import url('components/field.css') layer(components);
 @import url('components/toggle.css') layer(components);

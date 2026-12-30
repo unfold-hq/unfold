@@ -1,7 +1,6 @@
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { prefs } from '../core/prefs.js';
-import { icon } from '../core/icons.js';
 import { opensByItself, unseenReleases, updateNoticeMarkup, whatsNewMarkup } from '../core/changelog.js';
 
 const updateCheckMs = 5 * 60_000;
@@ -43,7 +42,7 @@ async function loadChangelog() {
 function showUpdate(version) {
   const notice = document.getElementById('update-notice');
   if (!notice) return;
-  notice.innerHTML = `<div class="toast" data-tone="info" role="status">${icon('info')}${updateNoticeMarkup(version)}</div>`;
+  notice.innerHTML = updateNoticeMarkup(version);
   notice.hidden = false;
 }
 

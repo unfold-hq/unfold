@@ -663,7 +663,6 @@ meter:-moz-meter-sub-sub-optimum::-moz-meter-bar {
   .page-actions,
   .toolbar,
   .button,
-  .icon-button,
   dialog:not([open]),
   [data-print="hide"] {
     display: none !important;
