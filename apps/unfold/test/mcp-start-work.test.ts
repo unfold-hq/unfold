@@ -123,7 +123,7 @@ function served(options: StartOptions, refuse?: { status: number; code: string; 
   return { posted, left, call };
 }
 
-const accept = (requestState: string) => ({ inputResponses: { confirm_action: { action: 'accept', content: { confirm: 'Approve' } } }, requestState });
+const accept = (requestState: string) => ({ inputResponses: { confirm_action: { action: 'accept', content: { confirm: true } } }, requestState });
 const work = { title: 'Round half up', brief: 'Make totals round half up.', project: 'Checkout' };
 
 test('unfold_start_work states the exact start, starts it once the person agrees, and tells which files stayed behind', async () => {

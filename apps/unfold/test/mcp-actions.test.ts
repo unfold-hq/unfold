@@ -125,7 +125,7 @@ test('each Work Item action over stdio calls Unfold\'s route only after the pers
     assert.equal(done.result.isError, undefined, JSON.stringify(done.result));
     assert.match(done.elicited[0].message, entry.message);
     assert.deepEqual(done.elicited[0].requestedSchema.required, ['confirm']);
-    assert.deepEqual(done.elicited[0].requestedSchema.properties.confirm.enum, ['Approve', 'Decline'], 'a cockpit can answer it with its own Approve button');
+    assert.deepEqual(done.elicited[0].requestedSchema.properties.confirm.enum, ['Approve', 'Decline'], 'Claude Code may answer with the Approve button of the cockpit around it');
     assert.equal(done.result.structuredContent.done, true);
     assert.equal(done.result.structuredContent.demo, false);
     const [call] = ploeg.posted.slice(before.posts);
@@ -201,7 +201,7 @@ test('over 2026-07-28 an action returns input_required, runs once when the seale
   assert.match(pending.inputRequests.confirm_action.params.message, /^Stop Work Item 102 /);
   assert.equal(ploeg.posted.length, 0, 'asking posts nothing');
 
-  const inputResponses = { confirm_action: accept };
+  const inputResponses = { confirm_action: { action: 'accept', content: { confirm: true } } };
   assert.match((await act(3, { id: '101' }, { inputResponses, requestState: pending.requestState })).content[0].text, /^The confirmation was for another action\. Nothing was changed; call unfold_stop_work again/);
   const done = await act(4, { id: '102' }, { inputResponses, requestState: pending.requestState });
   assert.equal(done.resultType, 'complete');

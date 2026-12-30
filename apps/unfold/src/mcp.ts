@@ -99,7 +99,7 @@ const instructions = 'Unfold is where people follow, review and act on the agent
 
 const string = (description: string, extra: Json = {}) => ({ type: 'string', description, ...extra });
 const object = (properties: Json, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false });
-const actionSchema = confirmationForm('Do it?', 'Approve carries out exactly what the message says');
+const actionForm = (client: string | undefined) => confirmationForm(client, 'Do it', 'Carry out exactly what the message says');
 const actionOutput = object({ summary: { type: 'string' }, done: { type: 'boolean', description: 'Whether Unfold carried out the action' }, demo: { type: 'boolean' }, link: { type: 'string', description: 'Where to see it, or to do it, in Unfold' }, result: { type: ['object', 'null'] } }, ['summary', 'done', 'demo', 'link', 'result']);
 const untrustedTitle = object({ title: { type: 'string' }, question: { type: 'string', description: 'The question the item waits on, as the agent wrote it' } }, ['title']);
 const disagreementSchema = { type: ['object', 'null'], description: 'The latest Round where a shadow reviewer gave another verdict than the acting reviewer; Ploeg followed the acting one', properties: { round: { type: 'number' }, acting: { type: 'string' }, shadow: { type: 'string' } } };
@@ -438,12 +438,12 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
         }
         const notConfirmed = { summary: 'Not asked: the spend was not confirmed. Nothing was spent.', asked: false, needsModel: true, source: null, costUsd: null, costStatus: null, failureCode: null, retryable: false, link: page, untrusted: { question } };
         const refusedBy = (decision: Json | undefined) => decision?.action === 'cancel' ? { ...notConfirmed, summary: `Not asked: the confirmation was closed without an answer, so nothing was spent. If your client never showed it to you, ask in Unfold: ${page}` } : notConfirmed;
-        const requestedSchema = confirmationForm('Spend from the Ask Allowance?', 'Approve asks a model and pays from the allowance');
+        const requestedSchema = confirmationForm(call.client, 'Spend from the Ask Allowance', 'Ask a model and pay from the allowance');
         const subject = createHash('sha256').update(JSON.stringify(['unfold_ask', id, question])).digest('base64url');
         if (call.modern && call.requestState !== undefined && elicitAnswer(call.inputResponses?.confirm_spend)) {
           const agreed = redeemConfirmation(confirmations, call.requestState, principal, subject, clock());
           const decision = call.inputResponses!.confirm_spend;
-          if (!isApproved(decision)) return refusedBy(decision);
+          if (!isApproved(call.client, decision)) return refusedBy(decision);
           return answered(await get(`/api/ploeg/work-items/${id}/asks`, { question, askModel: true }, agreed));
         }
         if (call.modern ? !formElicitation(call.capabilities) : !clientCapabilities.elicitation || !outbound) throw new UnfoldAnswer(409, 'mcp_confirmation_unsupported', `This client cannot ask you to confirm a spend, so no model was asked. Ask in Unfold instead: ${page}`);
@@ -454,7 +454,7 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
         let decision: Json;
         try { decision = await outbound!('elicitation/create', { message, requestedSchema }); }
         catch { throw new UnfoldAnswer(409, 'mcp_confirmation_missing', `The confirmation did not come back, so no model was asked and nothing was spent. Ask in Unfold instead: ${page}`); }
-        if (!isApproved(decision)) return refusedBy(decision);
+        if (!isApproved(call.client, decision)) return refusedBy(decision);
         return answered(await get(`/api/ploeg/work-items/${id}/asks`, { question, askModel: true }, `${randomBytes(12).toString('base64url')}:${createHash('sha256').update(message).digest('hex')}`));
       },
     },
@@ -818,7 +818,7 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
     if (call.modern && call.requestState !== undefined && elicitAnswer(call.inputResponses?.confirm_action)) {
       const agreed = redeemConfirmation(confirmations, call.requestState, principal, subject, clock(), { other: 'another action', after: `Nothing was changed; call ${tool} again to be asked to confirm.` });
       const decision = call.inputResponses!.confirm_action;
-      if (!isApproved(decision)) return refusedBy(decision);
+      if (!isApproved(call.client, decision)) return refusedBy(decision);
       const planned = await plan(await mayAct());
       const [nonce, hash] = agreed.split(':');
       if (createHash('sha256').update(planned.message).digest('hex') !== hash) throw new UnfoldAnswer(409, 'mcp_plan_changed', `What ${tool} would do changed since you confirmed, so nothing was changed. Call it again to see what it would do now.`);
@@ -829,14 +829,14 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
       throw new UnfoldAnswer(409, 'mcp_confirmation_unsupported', `This client cannot ask you to confirm, so nothing was changed. Do it in Unfold instead: ${page}`);
     }
     const planned = await plan(await mayAct());
-    if (call.modern) return new InputRequired({ confirm_action: { method: 'elicitation/create', params: { mode: 'form', message: planned.message, requestedSchema: actionSchema } } }, sealConfirmation(confirmations, principal, subject, planned.message, clock()));
+    if (call.modern) return new InputRequired({ confirm_action: { method: 'elicitation/create', params: { mode: 'form', message: planned.message, requestedSchema: actionForm(call.client) } } }, sealConfirmation(confirmations, principal, subject, planned.message, clock()));
     let decision: Json;
-    try { decision = await outbound!('elicitation/create', { message: planned.message, requestedSchema: actionSchema }); }
+    try { decision = await outbound!('elicitation/create', { message: planned.message, requestedSchema: actionForm(call.client) }); }
     catch {
       if (unasked) return unasked();
       throw new UnfoldAnswer(409, 'mcp_confirmation_missing', `The confirmation did not come back, so nothing was changed. Do it in Unfold instead: ${page}`);
     }
-    if (!isApproved(decision)) return refusedBy(decision);
+    if (!isApproved(call.client, decision)) return refusedBy(decision);
     const nonce = randomBytes(12).toString('base64url');
     return planned.perform(`${nonce}:${createHash('sha256').update(planned.message).digest('hex')}`, nonce);
   }

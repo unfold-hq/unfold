@@ -56,7 +56,7 @@ export function mcpToolbox(options: McpToolboxOptions): ChatToolbox {
       return { kind: 'confirm', message: String(request?.params?.message ?? `Run ${name}?`), requestState: String(result.requestState) };
     },
     async perform(user, name, args, requestState) {
-      const result = await call(user, name, args, { _meta: meta, requestState, inputResponses: { confirm_action: approvedConfirmation } });
+      const result = await call(user, name, args, { _meta: meta, requestState, inputResponses: { confirm_action: approvedConfirmation() } });
       return answerOf(result);
     },
   };
