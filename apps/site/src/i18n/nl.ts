@@ -140,6 +140,7 @@ export const nl: Dictionary = {
     proof: 'Dit is Unfold, met verzonnen werk.',
     openDemo: 'Bekijk het in de demo',
     guide: 'Lees hoe het werkt',
+    toKnow: 'Goed om te weten',
     also: 'Ook herkenbaar?',
     pages: {
       'save-your-limit': {
@@ -166,6 +167,7 @@ export const nl: Dictionary = {
         ],
         limit:
           'De agents draaien niet op je abonnement. Je hebt toegang tot een model nodig, of je draait er zelf een.',
+        ask: 'Wil je je limiet terug?',
         still: 'Een agent en een model kiezen voor bouwen en nakijken, met voorbeeldcijfers.',
       },
       'hand-off': {
@@ -191,6 +193,7 @@ export const nl: Dictionary = {
           },
         ],
         limit: 'Niet elke taak lukt. Dan stopt het werk en lees je waarom.',
+        ask: 'Wil je die taak weggeven?',
         still: 'Een taak in Unfold: vier beurten van agents, dan jouw review, dan gemerged.',
       },
       'what-needs-you': {
@@ -217,6 +220,7 @@ export const nl: Dictionary = {
         ],
         limit:
           'Berichten in Slack en op je telefoon bestaan ook, maar die hebben we nog niet breed geprobeerd.',
+        ask: 'Wil je één lijst van wat op jou wacht?',
         still: 'De lijst in Unfold: elk stuk werk dat wacht, met de reden erbij.',
       },
       steer: {
@@ -242,6 +246,7 @@ export const nl: Dictionary = {
           },
         ],
         limit: 'Unfold waarschuwt alleen. Of een agent stopt, bepaal jij.',
+        ask: 'Wil je een seintje vóór de zesde keer?',
         still: 'De waarschuwing in Unfold: de agent voert steeds hetzelfde commando uit.',
       },
       review: {
@@ -267,6 +272,7 @@ export const nl: Dictionary = {
           },
         ],
         limit: 'Het zijn vaste regels, geen garantie. Het oordeel blijft van jou.',
+        ask: 'Wil je weten waar je moet kijken?',
         still:
           'Een review in Unfold: eerst een verdwenen test, gewijzigde instructies en code over geld.',
       },
@@ -294,6 +300,7 @@ export const nl: Dictionary = {
         ],
         limit:
           'JetBrains, Zed en Neovim kunnen ook verbinden, maar dat heeft nog niemand in een echte installatie geprobeerd.',
+        ask: 'Wil je in je editor blijven?',
         still: 'Unfold in VS Code: links wat er wacht, rechts een taak.',
       },
       budget: {
@@ -320,6 +327,7 @@ export const nl: Dictionary = {
         ],
         limit:
           'Het budget gaat over wat de modellen kosten, niet over je servers. Een verzoek dat al loopt wordt nog afgemaakt, dus het kan iets hoger uitkomen.',
+        ask: 'Wil je slapen terwijl ze werken?',
         still: 'Unfold stopte een taak omdat de limiet te laag was voor de volgende stap.',
       },
       results: {
@@ -346,6 +354,7 @@ export const nl: Dictionary = {
         ],
         limit:
           'De cijfers gaan over jouw taken. Ze zeggen niets over hoe een model het elders doet.',
+        ask: 'Wil je je eigen cijfers?',
         still:
           'Resultaten per agent in Unfold, met voorbeeldcijfers: in één keer goed, tijd en kosten.',
       },
@@ -373,6 +382,7 @@ export const nl: Dictionary = {
         ],
         limit:
           'Elk model heeft eigen toegang nodig en eigen kosten. Unfold verkoopt geen modellen.',
+        ask: 'Wil je kunnen wisselen?',
         still: 'Drie agents met verschillende modellen naast elkaar, met voorbeeldcijfers.',
       },
       refine: {
@@ -398,6 +408,7 @@ export const nl: Dictionary = {
           },
         ],
         limit: 'Dit onderdeel is nieuw en nog op weinig echte projecten gebruikt.',
+        ask: 'Wil je van die mail taken maken?',
         still: 'Stories in Unfold bij een voorbeeldprototype, klaar om goed te keuren.',
       },
       'your-own-servers': {
@@ -424,6 +435,7 @@ export const nl: Dictionary = {
         ],
         limit:
           'Je hebt een Kubernetes-cluster nodig. Je repositories blijven waar ze nu staan, op GitHub, GitLab of Forgejo. Een versie die wij voor je draaien bestaat nog niet.',
+        ask: 'Wil je je code in huis houden?',
         still:
           'Alles binnen de lijn draait op jouw servers. Alleen het model mag erbuiten staan, als jij dat kiest.',
       },
@@ -451,6 +463,7 @@ export const nl: Dictionary = {
         ],
         limit:
           'Het bewijst niet dat de code goed is. En bewaar elders een kopie: alleen die verraadt iemand die de hele ketting overschrijft.',
+        ask: 'Wil je het antwoord klaar hebben?',
         still: 'Wat agents en mensen aan een taak deden, met de tijd van elke stap.',
       },
     },
@@ -699,7 +712,7 @@ export const nl: Dictionary = {
     title: 'Wil je dat werk weggeven?',
     lead: 'Laat je e-mailadres achter, dan mailen we je hoe je begint.',
     email: 'E-mailadres',
-    picked: 'Je antwoord gaat mee:',
+    picked: 'Dit sturen we mee met je adres:',
     interest: 'Eén vraag: wat zou je als eerste aan een agent geven?',
     interests: [
       'Bugs oplossen',
@@ -715,6 +728,8 @@ export const nl: Dictionary = {
     consentLink: 'Privacyverklaring',
     interestSaved: 'Dank je, daar hebben we wat aan.',
     success: 'Bedankt, je staat op de lijst.',
+    next: 'Kijk alvast rond in de demo. Je hoeft niets te installeren.',
+    nextAction: 'Open de demo',
     successText: 'Wil je later weer van de lijst af, mail dan naar',
     errors: {
       invalid_email: 'Controleer het e-mailadres; het lijkt niet compleet.',

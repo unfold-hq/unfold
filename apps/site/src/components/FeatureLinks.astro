@@ -15,7 +15,7 @@ const { pages } = dictionary(locale).features;
 
 <ul class="moments">
   {ids.map((id) => <li>
-    <a href={routePath(featureKey(id), locale)}>
+    <a class="split" href={routePath(featureKey(id), locale)}>
       <strong>{pages[id].title}</strong>
       <span>{pages[id].name}</span>
     </a>
@@ -25,8 +25,8 @@ const { pages } = dictionary(locale).features;
 <style>
   .moments {
     padding: 0;
-    list-style: none;
     border-bottom: 1px solid var(--border-strong);
+    list-style: none;
   }
 
   li {
@@ -35,35 +35,36 @@ const { pages } = dictionary(locale).features;
   }
 
   a {
-    display: grid;
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-    gap: var(--space-1) var(--space-5);
+    row-gap: var(--space-1);
     align-items: baseline;
-    padding-block: var(--space-4);
-    color: var(--fg);
+    padding-block: var(--space-5);
     text-decoration: none;
   }
 
   strong {
-    font-size: clamp(1.3rem, 2.3vw, 1.9rem);
-    line-height: 1.15;
-    letter-spacing: -0.035em;
+    font-size: var(--text-xl);
+    font-stretch: var(--stretch-display);
+    font-weight: var(--weight-heading);
+    line-height: var(--leading-heading);
+    letter-spacing: -0.022em;
+    text-wrap: balance;
   }
 
   span {
     color: var(--fg-muted);
-    text-decoration: underline;
+    text-decoration-line: underline;
     text-decoration-color: var(--border-strong);
-    text-underline-offset: 0.2em;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.22em;
   }
 
-  a:hover strong {
-    color: var(--accent);
+  a:hover {
+    color: var(--fg);
   }
 
-  @media (max-width: 48rem) {
-    a {
-      grid-template-columns: minmax(0, 1fr);
-    }
+  a:hover span {
+    color: var(--fg);
+    text-decoration-color: var(--accent-decor);
+    text-decoration-thickness: 2px;
   }
 </style>

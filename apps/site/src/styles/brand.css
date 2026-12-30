@@ -1,8 +1,8 @@
 @font-face {
   font-family: 'Archivo';
   font-style: normal;
-  font-weight: 400 800;
-  font-stretch: 110%;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
   font-display: swap;
   src: url('/fonts/archivo-latin-wght-wdth110.woff2') format('woff2');
   unicode-range:
@@ -13,14 +13,46 @@
 @font-face {
   font-family: 'Archivo';
   font-style: normal;
-  font-weight: 400 800;
-  font-stretch: 110%;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
   font-display: swap;
   src: url('/fonts/archivo-latin-ext-wght-wdth110.woff2') format('woff2');
   unicode-range:
     U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
     U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
     U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Archivo Fallback';
+  font-weight: 100 599;
+  src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Roboto');
+  size-adjust: 98.2%;
+  ascent-override: 89.4%;
+  descent-override: 21.4%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Archivo Fallback';
+  font-weight: 600 699;
+  src:
+    local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Roboto Bold');
+  size-adjust: 98.9%;
+  ascent-override: 88.8%;
+  descent-override: 21.2%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Archivo Fallback';
+  font-weight: 700 900;
+  src:
+    local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Roboto Bold');
+  size-adjust: 111%;
+  ascent-override: 79.1%;
+  descent-override: 18.9%;
+  line-gap-override: 0%;
 }
 
 :root {
@@ -34,6 +66,6 @@
   --brand-accent-night: #d65162;
   --brand-on-accent: #ffffff;
   --brand-surface: #ffffff;
-  --brand-font: 'Archivo', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --brand-font: 'Archivo', 'Archivo Fallback', system-ui, sans-serif;
   --brand-font-stretch: 110%;
 }
