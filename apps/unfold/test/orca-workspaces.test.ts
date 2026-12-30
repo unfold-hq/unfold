@@ -37,6 +37,16 @@ test('an open branch is shown again with what the agents pushed since, but never
   assert.match((await workspaces.open(change)).said, /It holds commits of your own/);
 });
 
+test('a first message too long for the plugin API reaches the agent whole', async t => {
+  const { workspaces, orca, made, launches, tree } = await forgeAndClone(t);
+  await workspaces.open(change);
+  const prompt = `${change.prompt}\n${'Read the brief. '.repeat(400)}`;
+  assert.equal((await workspaces.open({ ...change, prompt }, 'claude')).said, `Started claude on ${branch}.`);
+  assert.deepEqual([made.at(-1), orca.called('agent.launch')], [['agent', 'launch', '--agent', 'claude', '--worktree', `path:${tree}`, '--prompt', prompt, '--surface', 'terminal', '--focus', '--json'], []]);
+  launches.outcome = 'not-delivered';
+  assert.match((await workspaces.open({ ...change, prompt }, 'claude')).said, /^Started claude on .*\. It did not take its first message\./);
+});
+
 test('a branch that cannot open says what is missing', async t => {
   const { workspaces, orca, forge } = await forgeAndClone(t);
   assert.equal((await workspaces.standing(null)).state, 'no-branch');

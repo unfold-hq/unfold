@@ -92,8 +92,8 @@ export function statusOf(board: Board): { text: string; tooltip: string; tone: T
 }
 
 /** What to notify a person about: what waits for them now and did not at the last look, the most urgent first. */
-export function newlyWaiting(board: Board, known: Set<string>): BoardRow[] {
-  return board.groups.filter(group => group.key === 'needs' || group.key === 'review').flatMap(group => group.rows).filter(row => !known.has(waitingKey(row)));
+export function newlyWaiting(board: Board, known: Set<string>): { title: string; body: string }[] {
+  return board.groups.filter(group => group.key === 'needs' || group.key === 'review').flatMap(group => group.rows.filter(row => !known.has(waitingKey(row))).map(row => ({ title: row.chip || group.title, body: [row.title, row.where].filter(Boolean).join('\n') })));
 }
 
 /** What tells one wait of a Work Item from the next one. */
