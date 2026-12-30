@@ -1,7 +1,7 @@
 import { assert, mockHost, mount, test } from 'orca/testing'
 import type { PanelState, Preview, Requests } from './contract.ts'
 import * as panel from './panel.tsx'
-import { approving, asking, board, myTurn, reviewable, signedIn, signedOut, startForm } from './samples.ts'
+import { approving, asking, board, myTurn, onIt, ownDraft, reviewable, signedIn, signedOut, startForm } from './samples.ts'
 
 type Sent = { name: string; input: unknown }
 
@@ -72,7 +72,7 @@ test('work starts with the project of this workspace filled in, and then shows t
   await view.type({ label: 'What must be done' }, 'Round half cents')
   await view.type({ label: 'Brief' }, 'Done when the rounding test passes.')
   await view.press({ role: 'button', text: 'Review and start' })
-  assert.deepEqual(sent('start-preview'), [{ project: 'cp-1', repository: 'example/order-service', team: '', agent: '', title: 'Round half cents', brief: 'Done when the rounding test passes.' }])
+  assert.deepEqual(sent('start-preview'), [{ project: 'cp-1', repository: 'example/order-service', team: '', agent: '', title: 'Round half cents', brief: 'Done when the rounding test passes.', mine: false, target: 'orders', read: false }])
   await view.press({ role: 'button', text: 'Start' })
   assert.deepEqual(sent('work'), [{ id: '105' }])
   assert.ok(view.find({ text: 'Round half-cent totals consistently' }))
@@ -81,7 +81,7 @@ test('work starts with the project of this workspace filled in, and then shows t
 
 test('work opened from Unfold shows here, and the person\'s own agent starts only after its first message was read', async () => {
   const { view, sent, close } = await open(signedIn, { work: asking, 'open-workspace': { said: 'Showing agent/cart-quantities.' }, 'agent-preview': { ...agreement, message: 'Start claude on agent/cart-quantities with this as its first message?', confirm: 'Start claude' }, confirm: { said: 'Started claude on agent/cart-quantities.', id: '' } })
-  await view.post('state', { ...signedIn, asked: { view: 'work', id: '109', at: 1 } })
+  await view.post('state', { ...signedIn, asked: { view: 'work', id: '109', started: false, at: 1 } })
   assert.ok(view.find({ text: asking.title }))
   await view.press({ role: 'button', text: 'Open as workspace' })
   assert.deepEqual(sent('open-workspace'), [{ id: '109' }])
@@ -97,7 +97,7 @@ test('a command shows the form, and what Unfold says shows at once', async () =>
   const { view, close } = await open(signedIn, { 'start-form': startForm })
   await view.post('state', { ...signedIn, board: { ...board, here: board.groups[1]!.rows[0]! } })
   assert.ok(view.find({ text: 'This workspace' }))
-  await view.post('state', { ...signedIn, asked: { view: 'start', id: '', at: 1 } })
+  await view.post('state', { ...signedIn, asked: { view: 'start', id: '', started: false, at: 1 } })
   assert.ok(view.find({ label: 'Brief' }))
   await close()
 })
@@ -110,5 +110,45 @@ test('a step of the person starts their agent only after they could read its tas
   assert.ok(view.find({ text: 'Show VAT per line.' }) && view.find({ text: 'Push the branch.' }))
   await view.press({ role: 'button', text: 'Start claude' })
   assert.deepEqual(sent('confirm'), [{ token: 't-1' }])
+  await close()
+})
+
+test('a person takes work on themselves without a brief, and asks for a review of it at once', async () => {
+  const taken = { ...agreement, message: 'Do it yourself?', confirm: 'I’ll do it' }
+  const { view, sent, close } = await open(signedIn, { 'start-form': startForm, 'start-preview': taken, confirm: { said: 'Work Item 115 is yours.', id: '115' }, work: onIt }, { view: { name: 'start' } })
+  await view.type({ label: 'What must be done' }, 'Round half cents')
+  await view.select({ label: 'Who does it' }, 'myself')
+  assert.equal(view.find({ label: 'Agent' }), null)
+  await view.select({ label: 'Repository' }, 'shop')
+  await view.toggle({ label: 'Have an agent read my pull request when I open it' })
+  await view.press({ role: 'button', text: 'Review and take it on' })
+  assert.deepEqual(sent('start-preview'), [{ ...ownDraft, project: 'cp-1', repository: 'example/order-service', target: 'shop', read: true }])
+  await view.press({ role: 'button', text: 'I’ll do it' })
+  assert.ok(view.find({ text: 'You do this yourself. No agent works on it.' }) && view.find({ type: 'Card', text: /Your branch/ }))
+  await close()
+})
+
+test('a panel that starts again in the new workspace shows the work that was just taken on, with an empty form behind it', async () => {
+  const { view, close } = await open({ ...signedIn, asked: { view: 'work', id: '115', started: true, at: 2 } }, { 'start-form': startForm, work: onIt }, { view: { name: 'start' }, draft: ownDraft })
+  assert.ok(view.find({ text: onIt.title }))
+  await view.press({ role: 'button', text: 'Back to all work' })
+  await view.press({ role: 'button', text: 'Start work' })
+  assert.equal(view.valueOf({ label: 'What must be done' }), '')
+  await close()
+})
+
+test('a pull request Unfold did not find is named by its number', async () => {
+  const { view, sent, close } = await open(signedIn, { work: onIt, preview: { ...agreement, confirm: 'Use this one' }, confirm: { said: 'Unfold follows pull request #57.', id: '' } }, { view: { name: 'work', id: '115' } })
+  await view.press({ role: 'button', text: 'Name the pull request' })
+  await view.type({ label: 'Pull request number' }, '57')
+  await view.press({ role: 'button', text: 'Name the pull request' })
+  assert.deepEqual(sent('preview'), [{ id: '115', kind: 'own-pull-request', text: '57', questionId: '' }])
+  await close()
+})
+
+test('where agents cannot start yet, a person can still do work themselves', async () => {
+  const { view, close } = await open(signedIn, { 'start-form': { ...startForm, problem: 'No repository is ready for agents yet.' } }, { view: { name: 'start' } })
+  assert.ok(view.find({ type: 'Callout', text: /No repository is ready for agents yet\./ }) && view.find({ role: 'button', text: 'Review and take it on' }))
+  assert.equal(view.find({ label: 'Who does it' }), null)
   await close()
 })

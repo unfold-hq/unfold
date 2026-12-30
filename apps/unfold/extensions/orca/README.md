@@ -7,6 +7,7 @@ What waits for you in [Unfold](https://unfoldhq.dev), beside your own agents in 
 - **Steer it.** Answer a question, approve, reject, leave a note, take control, hand back, try again or stop. You read the whole change first, and nothing happens before your yes.
 - **Work on it.** Open the branch an agent made in a worktree of its own, from here or with **Open in…** in Unfold, with your own agent if you like. Agents you start there report to that Work Item when they have Unfold's plugin.
 - **Do a step yourself.** Take the building step you chose for your own computer. Your agent starts on it in a worktree, and the step is handed in when it is done.
+- **Do a whole task yourself.** Say so on work that stopped or in **Start work**. You get a branch in a worktree, and Unfold follows your pull request, has an agent read it when you ask, and closes the work once it is merged.
 
 You need Orca 1.4.274 or newer and an account at an Unfold. To look around without one, run the demo with `npm run demo` in [`apps/unfold`](https://github.com/unfold-hq/unfold/tree/development/apps/unfold) and connect to `http://localhost:4080`.
 

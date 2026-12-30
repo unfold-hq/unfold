@@ -70,14 +70,14 @@ export class Workspaces {
     return remotes.flatMap(remote => parseRemote(remote.url)?.path ?? []);
   }
 
-  /** Whether the branch of a Work Item is open as a workspace, can be opened as one, or why not. */
-  async standing(change: Change | null): Promise<WorkView['workspace']> {
+  /** Whether the branch of a Work Item is open as a workspace, can be opened as one, or why not. `own` says the person does the work themselves. */
+  async standing(change: Change | null, own = false): Promise<WorkView['workspace']> {
     if (!change) return { state: 'no-branch', note: '' };
     const { branch, baseBranch, branchExists, repository } = change;
     const { workspace, project } = await this.#placeOf(change);
     if (workspace) return { state: 'open', note: `${branch} is open in Orca.` };
     if (!project) return { state: 'no-project', note: `Add ${repository.slug} to Orca as a project to open this work here.` };
-    return { state: 'can-open', note: branchExists ? `Opens ${branch} in a worktree of its own.` : `No agent pushed a branch yet. Starts a new one for you, ${branch}${baseBranch ? `, from ${baseBranch}` : ''}.` };
+    return { state: 'can-open', note: branchExists ? `Opens ${branch} in a worktree of its own.` : `${own ? 'Starts your branch' : 'No agent pushed a branch yet. Starts a new one for you'}, ${branch}${baseBranch ? `, from ${baseBranch}` : ''}.` };
   }
 
   /** Where the branch is checked out in Orca, or null when no workspace has it. */
@@ -135,16 +135,25 @@ export class Workspaces {
 
   /** Where a new worktree starts. Orca opens a branch this clone has under its own name only when it starts from that branch itself, and else adds a number. */
   async #startOf({ path }: Project, remote: string, { branch, baseBranch, branchExists }: Change): Promise<string> {
-    const pushed = branchExists ? branch : baseBranch;
+    const asked = (...args: string[]) => this.#run('git', ['-C', path, ...args]).then(said => said.trim(), () => '');
+    const kept = await asked('rev-parse', '--verify', '--quiet', `refs/heads/${branch}`);
+    const pushed = branchExists || (!kept && await asked('ls-remote', remote, `refs/heads/${branch}`)) ? branch : baseBranch;
     if (pushed) await this.#fetch({ branch: pushed, remote, path });
-    const kept = await this.#run('git', ['-C', path, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).catch(() => '');
-    return kept.trim() ? branch : pushed && `${remote}/${pushed}`;
+    return kept ? branch : pushed && `${remote}/${pushed}`;
+  }
+
+  /** A folder name no workspace has. For one that is taken Orca adds a number to the branch too, and then nobody finds the branch. */
+  async #freeName(wanted: string): Promise<string> {
+    const taken = new Set((await this.list()).map(({ path }) => path.split(/[\\/]/).at(-1)));
+    let name = wanted;
+    for (let number = 2; taken.has(name); number += 1) name = `${wanted}-${number}`;
+    return name;
   }
 
   async #create(project: Project, remote: string, change: Change, agent: string): Promise<void> {
     const { branch, workItem, prompt } = change;
     const start = await this.#startOf(project, remote, change);
-    const args = ['worktree', 'create', '--repo', `path:${project.path}`, '--name', `work-item-${workItem.id}`, '--branch', branch, ...(start ? ['--base-branch', start] : []), '--no-parent', '--activate', '--json', ...(agent ? ['--agent', agent, '--prompt', prompt] : [])];
+    const args = ['worktree', 'create', '--repo', `path:${project.path}`, '--name', await this.#freeName(`work-item-${workItem.id}`), '--branch', branch, ...(start ? ['--base-branch', start] : []), '--no-parent', '--activate', '--json', ...(agent ? ['--agent', agent, '--prompt', prompt] : [])];
     await this.#run(this.#command, args, { timeoutMs: createTimeoutMs }).catch(error => { throw new WorkRefused('open_failed', `Orca could not open ${branch}: ${failureOf(error)}`); });
   }
 
@@ -183,5 +192,5 @@ export class Workspaces {
   }
 }
 
-/** The Work Item a worktree was made for, which its folder still says after Orca restarted. */
-export const workItemOf = (path: string): string | undefined => /(?:^|[\\/])work-item-([1-9][0-9]{0,19})$/.exec(path)?.[1];
+/** The Work Item a worktree was made for, which its folder still says after Orca restarted. Orca adds a number to the folder of a second one. */
+export const workItemOf = (path: string): string | undefined => /(?:^|[\\/])work-item-([1-9][0-9]{0,19})(?:-[0-9]+)?$/.exec(path)?.[1];

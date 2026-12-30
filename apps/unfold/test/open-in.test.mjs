@@ -57,6 +57,19 @@ test('work that waits for a person and has no branch opens on a new one, and wor
   assert.equal(workToOpen(null), null);
 });
 
+test('an agent on a person\'s own work is told where to push it, until its pull request is open', () => {
+  const ownWork = { by: 'ada', name: 'Ada', mine: true, branch: 'own/show-the-delivery-date', startedAt: '2026-12-30T08:00:00Z', pullRequest: null, reviewWhenOpened: false, reviewRequestedAt: null, handedOverAt: null, canReview: true };
+  const withOwn = extra => ({ ...untouched(), item: item({ state: 'needs_human', ownWork: { ...ownWork, ...extra } }) });
+  assert.match(workToOpen(withOwn()).prompt, /before you change anything\. Once I agree, do it on own\/show-the-delivery-date, push that branch and open a pull request against main\. Unfold finds it by its branch\.$/);
+  for (const other of [{ pullRequest: { number: 9, url: 'https://github.com/acme/shop/pull/9' } }, { mine: false }]) assert.doesNotMatch(workToOpen(withOwn(other)).prompt, /open a pull request/);
+});
+
+test('an agent reads a task as text, not as the HTML of its tracker', () => {
+  const task = untouched();
+  Object.assign(task.item, { description: '<p>Show it <strong>twice</strong>.</p>', descriptionMarkdown: 'Show it **twice**.' });
+  assert.match(workToOpen(task).prompt, /\n\nShow it \*\*twice\*\*\.\n\n/);
+});
+
 test('a new branch names the task the way trackers link on, else the Work Item, and is safe in a command', () => {
   assert.equal(ownBranch(item(), 'CU-86c0abc12'), 'own/cu-86c0abc12-show-the-delivery-date');
   assert.equal(ownBranch(item(), '$(rm -rf ~)'), 'own/work-item-42-show-the-delivery-date');

@@ -43,7 +43,7 @@ export async function ploegWithOwnWork(t: TestContext, { older = false } = {}) {
 
   function start(by: string, body: Json) {
     const id = body.workItemId ?? '900';
-    if (!body.workItemId) details[id] = { ...structuredClone(details['108']), item: { ...structuredClone(details['108'].item), id, title: body.title ?? 'Round half up', team: body.team, state: 'needs_human' } };
+    if (!body.workItemId) details[id] = { ...structuredClone(details['108']), shifts: [], runs: [], checkpoints: [], events: [], item: { ...structuredClone(details['108'].item), latestShift: null, target, id, title: body.title ?? 'Round half up', team: body.team, state: 'needs_human' } };
     keep(id, by, { ...(body.branch ? { branch: body.branch } : {}), reviewWhenOpened: body.reviewWhenOpened === true });
     return answer(id, !body.workItemId);
   }

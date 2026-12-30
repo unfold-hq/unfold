@@ -2,13 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { confirmationFor, UnfoldError, type Unfold } from '../shared/extensions/acp-agent/lib/unfold.mjs';
 import { ownStepOf } from '../shared/public/core/own-computer-rules.js';
-import { boardOf, itemsOf, newlyWaiting, problemsOf, statusOf, waitingKey, type Read } from './board.ts';
+import { boardOf, itemOn, itemsOf, newlyWaiting, problemsOf, statusOf, waitingKey, type Read } from './board.ts';
 import { Connection, serverOfClaudeCode, vaultOf, type Vault } from './connection.ts';
 import type { ActionKind, Asked, Board, Change, PanelState, Preview, Requests, Tone } from './contract.ts';
 import type { OrcaHost } from './host.ts';
 import { machineName, Openings } from './openings.ts';
 import { OwnSteps, type News } from './own-steps.ts';
+import { ownWorkIn, plannedOwnWork } from './own-work.ts';
 import { plannedStart, startForm } from './start.ts';
+import type { WorkPlan } from '../shared/src/work-plans.ts';
 import { confirms, planned, workView, type Planned } from './work.ts';
 import { runProgram, workItemOf, Workspaces, type Opened, type Run } from './workspaces.ts';
 
@@ -99,8 +101,8 @@ export class UnfoldPlugin {
     handle('work', ({ id }) => this.#work(id));
     handle('preview', async ({ id, kind, text, questionId }) => this.#propose(await this.#plan(id, kind, text, questionId), kind === 'stop' || kind === 'reject' ? 'danger' : 'neutral'));
     handle('confirm', ({ token }) => this.#confirm(token));
-    handle('start-form', async () => startForm(await this.#options(), this.#focus.workspaceId ? await this.#workspaces.repositoriesOf(this.#focus.workspaceId) : []));
-    handle('start-preview', async input => this.#propose(plannedStart(await this.#options(), input), 'neutral'));
+    handle('start-form', async () => startForm(await this.#options(), this.#focus.workspaceId ? await this.#workspaces.repositoriesOf(this.#focus.workspaceId) : [], await this.#ownWorkOptions()));
+    handle('start-preview', async input => this.#propose(input.mine ? this.#openingAfter(plannedOwnWork(await this.#ownWorkOptions(), input), true) : plannedStart(await this.#options(), input), 'neutral'));
     handle('open-workspace', async ({ id }) => ({ said: (await this.#openWork(id)).said }));
     handle('agent-preview', async ({ id }) => this.#propose(await this.#agentPlan(id), 'neutral'));
     handle('take', async ({ id }) => this.#propose(await this.#ownStepPlan(id), 'neutral'));
@@ -200,11 +202,16 @@ export class UnfoldPlugin {
 
   #options(): Promise<Json> { return this.#unfold.get('/api/ploeg/start-options'); }
 
+  /** Where the person can do work themselves, or null from an Unfold that cannot keep it. */
+  #ownWorkOptions(): Promise<Json | null> {
+    return this.#unfold.get('/api/ploeg/own-work/options').catch(error => { this.#orca.log(`Unfold did not say where you can do work yourself: ${messageOf(error)}`); return null; });
+  }
+
   async #work(id: string): Promise<Requests['work']['output']> {
     const detail = await this.#detail(id), listed = this.#listed(id);
     const ownStep = await this.#ownSteps.view(this.#unfold, detail, this.#actingAs);
     const change = ownStep?.mine ? this.#ownSteps.changeOf(this.#unfold, detail) : this.#changeOf(id);
-    const workspace = await change.then(found => this.#workspaces.standing(found)).catch(error => ({ state: 'no-project' as const, note: `Orca cannot open this work now. ${messageOf(error)}` }));
+    const workspace = await change.then(found => this.#workspaces.standing(found, ownWorkIn(detail.item)?.mine)).catch(error => ({ state: 'no-project' as const, note: `Orca cannot open this work now. ${messageOf(error)}` }));
     return workView(detail, listed, { viewer: this.#viewer, page: this.#unfold.workItemLink(id), workspace, ownStep });
   }
 
@@ -215,8 +222,19 @@ export class UnfoldPlugin {
     const detail = await this.#detail(id);
     if (kind === 'hand-in') return { ...await this.#ownSteps.handIn(this.#unfold, detail), confirm: confirms[kind] };
     const plan = planned(detail, kind, text, questionId);
+    if (kind === 'do-myself') return this.#openingAfter(plan);
     if (kind !== 'give-to-agent') return plan;
     return { ...plan, perform: async (...agreed) => { const done = await plan.perform(...agreed); await this.#ownSteps.forget(this.#unfold, id); return done; } };
+  }
+
+  /** Work the person takes on themselves, with its branch opened here right after. The work is theirs also when Orca cannot open it. Orca starts the panel again in a new workspace, so that hears here what to show. */
+  #openingAfter({ message, perform }: WorkPlan, started = false): Planned {
+    return { message: `${message} The branch opens here in a worktree of its own.`, confirm: confirms['do-myself'], perform: async (...agreed) => {
+      const done = await perform(...agreed), id = String(done.result.workItem.id);
+      const opened = await this.#changeOf(id).then(change => this.#open(change)).then(({ said }) => said, error => `It is not open in Orca yet. ${messageOf(error)}`);
+      this.#asked = { view: 'work', id, started, at: Date.now() };
+      return { ...done, said: `Work Item ${id} is yours. ${opened}` };
+    } };
   }
 
   #propose(plan: Planned, tone: Tone): Preview {
@@ -284,7 +302,7 @@ export class UnfoldPlugin {
   async #nameWorkItem(event: Json, next: (event?: Json) => unknown): Promise<unknown> {
     if (!event.workspaceId) return next(event);
     const workspace = (await this.#workspaces.list()).find(entry => [entry.id, entry.launchId].includes(event.workspaceId));
-    const id = workspace && (this.#opened.get(workspace.branch) ?? (this.#read ? itemsOf(this.#read).find(item => item.latestShift?.branch === workspace.branch)?.id : undefined) ?? workItemOf(workspace.path));
+    const id = workspace && (this.#opened.get(workspace.branch) ?? (this.#read ? itemOn(this.#read, workspace.branch)?.id : undefined) ?? workItemOf(workspace.path));
     return next(id ? { ...event, env: { ...event.env, UNFOLD_WORK_ITEM: String(id) } } : event);
   }
 
@@ -294,7 +312,7 @@ export class UnfoldPlugin {
   }
 
   async #show(view: Asked['view'], id = ''): Promise<string> {
-    this.#asked = { view, id, at: Date.now() };
+    this.#asked = { view, id, started: false, at: Date.now() };
     this.#publish();
     const command = process.env.ORCA_CLI_COMMAND || 'orca';
     const { result } = JSON.parse(await this.#run(command, ['plugin', 'list', '--json']));
