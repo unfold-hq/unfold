@@ -27,6 +27,13 @@ function inAppPath(text) {
   try { return new URL(text, `${inAppOrigin}/`).origin === inAppOrigin; } catch { return false; }
 }
 
+const desktopAppSchemes = new Set(['vscode:', 'vscode-insiders:', 't3code:']);
+
+/** The address when it opens VS Code or T3 Code on the reader's computer, otherwise null. */
+export function desktopAppLink(href) {
+  try { const url = new URL(href); return desktopAppSchemes.has(url.protocol) ? url.href : null; } catch { return null; }
+}
+
 export function linkTarget(href, external) {
   if (!present(href)) return null;
   const text = String(href);

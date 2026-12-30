@@ -71,6 +71,9 @@ test('links only render for in-app paths and safe http(s) URLs, and external lin
   assert(!ui.listRow({ title: 'x', href: 'javascript:alert(1)' }).includes('<a'));
   assert(!ui.stat({ label: 'x', value: 1, href: '//evil.example' }).includes('<a'));
   assert(!ui.button({ label: 'x', href: '//evil.example' }).includes('href='));
+  assert(!ui.button({ label: 'x', href: 'vscode://a.b/c' }).includes('href='), 'an address that opens an app needs opensApp');
+  assert.match(ui.button({ label: 'x', href: 'vscode://a.b/c?d=1&e=2', opensApp: true }), /href="vscode:\/\/a\.b\/c\?d=1&amp;e=2"/);
+  assert(!ui.button({ label: 'x', href: 'javascript:alert(1)', opensApp: true }).includes('href='));
   const pr = ui.button({ label: 'Open pull request', href: 'https://forge.example/pulls/4', external: true });
   assert.match(pr, /href="https:\/\/forge\.example\/pulls\/4" target="_blank" rel="noopener noreferrer"/);
   assert.match(pr, /opens in a new tab/);

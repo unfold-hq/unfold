@@ -3,7 +3,7 @@ import { escape } from '../../core/dom.js';
 import { openInApps, openingNews, terminalCommands } from '../../core/open-in.js';
 
 const commandPart = ({ purpose, command }) => stack([`<p>${escape(purpose)}</p>`, copyLine({ text: command, multiline: true })], { gap: 'xs' });
-const linkPart = (app, work, origin) => stack([cluster([button({ label: `Open in ${app.name}`, icon: 'external', href: app.link(work, origin) })]), note({ text: app.needs(work) })], { gap: 'xs' });
+const linkPart = (app, work, origin) => stack([cluster([button({ label: `Open in ${app.name}`, icon: 'external', href: app.link(work, origin), opensApp: true })]), note({ text: app.needs(work) })], { gap: 'xs' });
 
 function listeningPart(app, work, { machines, opening }) {
   const buttons = machines.map(machine => button({ label: machines.length === 1 ? `Open in ${app.name}` : `Open in ${app.name} on ${machine}`, icon: 'external', variant: 'primary', action: 'work-open-in', data: { app: app.id, machine }, busy: opening?.app === app.id && opening.machine === machine, disabled: Boolean(opening), title: `Opens it on ${machine}` }));
