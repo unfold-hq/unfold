@@ -5,7 +5,7 @@ import { ownStepOf } from '../shared/public/core/own-computer-rules.js';
 import { boardOf, itemOn, itemsOf, newlyWaiting, problemsOf, statusOf, waitingKey, type Read } from './board.ts';
 import { Connection, serverOfClaudeCode, vaultOf, type Vault } from './connection.ts';
 import type { ActionKind, Asked, Board, Change, PanelState, Preview, Requests, Tone } from './contract.ts';
-import type { OrcaHost } from './host.ts';
+import { fitted, longest, type OrcaHost } from './host.ts';
 import { machineName, Openings } from './openings.ts';
 import { OwnSteps, type News } from './own-steps.ts';
 import { ownWorkIn, plannedOwnWork } from './own-work.ts';
@@ -132,7 +132,8 @@ export class UnfoldPlugin {
   }
 
   #publish(): void {
-    void this.#orca.host.call('statusBar.update', { id: 'waiting', ...this.#status() }).catch(error => this.#orca.log(`The status bar was not updated: ${messageOf(error)}`));
+    const status = this.#status();
+    void this.#orca.host.call('statusBar.update', { id: 'waiting', ...status, tooltip: fitted(status.tooltip, longest.tooltip) }).catch(error => this.#orca.log(`The status bar was not updated: ${messageOf(error)}`));
     this.#orca.panels.post('state', this.#state());
   }
 
@@ -180,12 +181,11 @@ export class UnfoldPlugin {
     const known = await this.#orca.storage.get(knownKey) as string[] | null;
     await this.#orca.storage.set(knownKey, waiting.map(waitingKey));
     if (!known || await this.#orca.settings.get('notify') === false) return;
-    const fresh = newlyWaiting(board, new Set(known));
-    for (const row of fresh.slice(0, noticesAtOnce)) await this.#tell({ title: row.chip, body: `${row.title}\n${row.where}` });
+    for (const news of newlyWaiting(board, new Set(known)).slice(0, noticesAtOnce)) await this.#tell(news);
   }
 
   async #tell(news: News): Promise<void> {
-    await this.#orca.host.call('notifications.show', news).catch(error => this.#orca.log(`A notification was not shown: ${messageOf(error)}`));
+    await this.#orca.host.call('notifications.show', { title: fitted(news.title, longest.noticeTitle), body: fitted(news.body, longest.noticeBody) }).catch(error => this.#orca.log(`A notification was not shown: ${messageOf(error)}`));
   }
 
   #focused(context: { workspaceId?: string; branch?: string } | null): void {

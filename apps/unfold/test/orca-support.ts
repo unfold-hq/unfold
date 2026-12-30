@@ -15,7 +15,21 @@ import { deadlineAfter } from './timeframes.ts';
 type Json = Record<string, any>;
 type Call = { method: string; params: Json };
 
-/** A stand-in for the `orca` object Orca hands a worker. It answers with `workspaces` and `projects`, and keeps every call and message. */
+/** Refuses the texts Orca 1.4.327 refuses, in its words. */
+function refuseUnfit(method: string, params: Json): void {
+  const sizes: Record<string, Record<string, [number, number]>> = {
+    'notifications.show': { title: [1, 120], body: [0, 1_000] },
+    'statusBar.update': { text: [0, 64], tooltip: [0, 256] },
+    'agent.launch': { prompt: [1, 4_096] },
+  };
+  for (const [name, [least, most]] of Object.entries(sizes[method] ?? {})) {
+    const { length } = String(params[name] ?? 'x');
+    if (length < least) throw new Error(`${name}: Too small: expected string to have >=${least} characters`);
+    if (length > most) throw new Error(`${name}: Too big: expected string to have <=${most} characters`);
+  }
+}
+
+/** A stand-in for the `orca` object Orca hands a worker. It answers with `workspaces` and `projects`, and keeps every call it took and every message. */
 export function fakeOrca({ workspaces = [], projects = [], settings = {}, focus = null, protection = 'encrypted' }: { workspaces?: Json[]; projects?: Json[]; settings?: Json; focus?: Json | null; protection?: string } = {}) {
   const calls: Call[] = [];
   const posted: { event: string; payload: any }[] = [];
@@ -36,7 +50,7 @@ export function fakeOrca({ workspaces = [], projects = [], settings = {}, focus 
   };
   const registered = <T>(map: Map<string, T>) => (name: string, handler: T) => { map.set(name, handler); return { dispose: () => { map.delete(name); } }; };
   const host: OrcaHost = {
-    host: { async call(method, params = {}) { calls.push({ method, params }); return answers[method]?.(params); }, has: () => true },
+    host: { async call(method, params = {}) { refuseUnfit(method, params); calls.push({ method, params }); return answers[method]?.(params); }, has: () => true },
     commands: { register: registered(commands) },
     events: { on: registered(events) },
     hooks: { on: registered(hooks) },
@@ -107,10 +121,12 @@ export async function forgeAndClone(t: TestContext) {
   git(forge, 'switch', '-q', 'main');
   const orca = fakeOrca({ projects: [{ id: 'p-0', kind: 'folder', path: folder, hostId: 'local' }, { id: 'p-9', kind: 'git', path: clone, hostId: 'ssh:elsewhere' }, { id: 'p-1', kind: 'git', path: clone, hostId: 'local' }] });
   const made: string[][] = [];
+  const launches = { outcome: 'handed-to-terminal' };
   const run: Run = async (command, args, options) => {
     if (command === 'git' && args.includes('--get-regexp')) return git(args[1], 'rev-parse', '--git-dir') && 'remote.origin.url git@github.com:Example/order-service.git\n';
     if (command === 'git') return runProgram(command, args, options);
     made.push(args);
+    if (args[0] === 'agent') return JSON.stringify({ ok: true, result: { prompt: { delivery: 'submit', outcome: launches.outcome } } });
     const [name, from] = ['--branch', '--base-branch'].map(option => args[args.indexOf(option) + 1]);
     if (from === name) git(clone, 'worktree', 'add', '-q', tree, name); else git(clone, 'worktree', 'add', '-q', '-b', name, tree, from);
     orca.workspaces.push({ id: 'identity:7', projectId: 'p-1', path: tree, branch: `refs/heads/${name}`, hostId: 'local' });
@@ -124,5 +140,5 @@ export async function forgeAndClone(t: TestContext) {
     git(forge, 'switch', '-q', 'main');
     return git(forge, 'rev-parse', branch);
   };
-  return { orca, run, made, forge, clone, tree, agentPushes, workspaces: new Workspaces(orca.host, run, 'orca') };
+  return { orca, run, made, launches, forge, clone, tree, agentPushes, workspaces: new Workspaces(orca.host, run, 'orca') };
 }

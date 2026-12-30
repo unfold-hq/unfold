@@ -4,7 +4,7 @@ import { checkoutableBranch } from '../shared/public/core/checkout.js';
 import { expectedRepository, followUpstream, parseRemote, remoteMatches, type FollowResult } from '../shared/extensions/vscode/src/git-remotes.ts';
 import { WorkRefused } from '../shared/src/work-plans.ts';
 import type { Change, WorkView } from './contract.ts';
-import type { OrcaHost } from './host.ts';
+import { longest, type OrcaHost } from './host.ts';
 
 type Json = Record<string, any>;
 /** Runs a program and answers what it printed. */
@@ -42,6 +42,11 @@ function failureOf(error: unknown): string {
     try { const said = JSON.parse(text)?.error?.message; if (said) return String(said); } catch { continue; }
   }
   return (stderr || message).trim().split('\n')[0] || 'Orca gave no reason.';
+}
+
+/** Whether Orca's command line says that the agent it started took its first message. */
+function messageArrived(answer: string): boolean {
+  try { return JSON.parse(answer).result.prompt.outcome !== 'not-delivered'; } catch { return true; }
 }
 
 /** The person's own workspaces in Orca, and how a Work Item's branch becomes one. */
@@ -104,8 +109,8 @@ export class Workspaces {
     if (workspace) {
       const note = change.branchExists ? await this.#update({ branch, remote: remote!, path: workspace.path }) : '';
       await this.#orca.host.call('workspace.open', { workspaceId: workspace.id });
-      if (agent) await this.#launch(workspace.id, agent, change.prompt);
-      return { said: `${agent ? `Started ${agent} on ${branch}.` : `Showing ${branch}.`}${note}`, workspace: name || branch };
+      const unheard = agent ? await this.#launch(workspace, agent, change.prompt) : '';
+      return { said: `${agent ? `Started ${agent} on ${branch}.` : `Showing ${branch}.`}${unheard}${note}`, workspace: name || branch };
     }
     if (!project) throw new WorkRefused('no_project', (await this.standing(change)).note);
     await this.#create(project, remote!, change, agent);
@@ -128,9 +133,15 @@ export class Workspaces {
     return followUpstream((...args) => this.#run('git', ['-C', path, ...args]), `${remote}/${branch}`);
   }
 
-  async #launch(workspaceId: string, agent: string, prompt: string): Promise<void> {
-    const { terminalId } = await this.#orca.host.call('agent.launch', { workspaceId, agent, prompt });
+  /** Starts an agent in a workspace that is there already, and answers what the person should know. Only Orca's command line takes a long first message. */
+  async #launch({ id, path }: Workspace, agent: string, prompt: string): Promise<string> {
+    if (prompt.length > longest.firstMessage) {
+      const answer = await this.#run(this.#command, ['agent', 'launch', '--agent', agent, '--worktree', `path:${path}`, '--prompt', prompt, '--surface', 'terminal', '--focus', '--json'], { timeoutMs: createTimeoutMs }).catch(error => { throw new WorkRefused('launch_failed', `Orca could not start ${agent}: ${failureOf(error)}`); });
+      return messageArrived(answer) ? '' : ` It did not take its first message. Look at its terminal, for example whether it asks you to sign in, and start it again.`;
+    }
+    const { terminalId } = await this.#orca.host.call('agent.launch', { workspaceId: id, agent, prompt });
     await this.#orca.host.call('terminal.focus', { terminalId }).catch(error => this.#orca.log(`The agent started in the background: ${failureOf(error)}`));
+    return '';
   }
 
   /** Where a new worktree starts. Orca opens a branch this clone has under its own name only when it starts from that branch itself, and else adds a number. */

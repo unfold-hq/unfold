@@ -96,10 +96,16 @@ test('a person hears once about work that starts waiting, and not about what alr
   await ask('refresh');
   await ask('refresh');
   assert.deepEqual(orca.called('notifications.show').map(({ body }) => body), ['Which currency?\nexample/order-service · delivery']);
+  more = [{ id: '901', title: 'Round half-cent totals', state: 'awaiting_review', updatedAt: '2026-12-30T08:30:00Z' }];
+  await ask('refresh');
+  assert.deepEqual(orca.called('notifications.show').slice(1), [{ title: 'Ready for your review', body: 'Round half-cent totals' }], 'work without a reason of its own is named after its group');
+  more = [{ ...extra, id: '902', title: 'Which currency? '.repeat(100) }];
+  await ask('refresh');
+  assert.match(orca.called('notifications.show')[2].body, /^Which currency\? .*…$/, 'a long title is cut, and still told');
   more = [{ ...extra, updatedAt: '2026-12-30T09:00:00Z' }];
   orca.settings.set('notify', false);
   await ask('refresh');
-  assert.equal(orca.called('notifications.show').length, 1, 'a person can turn it off');
+  assert.equal(orca.called('notifications.show').length, 3, 'a person can turn it off');
 });
 
 test('Unfold out of reach keeps the last board and says so, and a refused sign-in asks for a new one', async t => {
@@ -117,6 +123,12 @@ test('Unfold out of reach keeps the last board and says so, and a refused sign-i
   assert.deepEqual([out.connection.phase, out.board, vault.value], ['signed-out', null, null]);
   assert.match((out.connection as Json).error, /needs a sign-in/);
   assert.deepEqual([status().text, status().tooltip], ['Unfold', 'Sign in to Unfold']);
+});
+
+test('a long reason why Unfold cannot be read still shows on the status bar', async t => {
+  const { status, ask } = await atPloeg(t, fakeOrca(), { fetch: async () => answered(503, { error: { code: 'unavailable', message: 'The database is away. '.repeat(20) } }) });
+  assert.equal((await ask('refresh')).connection.phase, 'ready');
+  assert.match(status().tooltip, /^The database is away\. .*…$/);
 });
 
 test('an Unfold that cannot say which branch to open says that it is too old', async t => {
@@ -291,7 +303,7 @@ test('an Unfold without Open in Orca is asked once, and one that is away is aske
   await waitFor(async () => asked.length > 2);
   assert.match(asked[0]!, /^\?app=orca&machine=[A-Za-z0-9][A-Za-z0-9-]*&wait=15$/);
   answer = () => answered(404, { error: { code: 'not_found', message: 'Not found' } });
-  await waitFor(async () => orca.logged.some(line => line.startsWith('Unfold cannot open work here')));
+  await waitFor(async () => orca.logged.some(line => line.startsWith('This Unfold is too old to send work here')));
   const heard = asked.length;
   await delay(50);
   assert.equal(asked.length, heard);

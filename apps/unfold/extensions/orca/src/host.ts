@@ -1,6 +1,12 @@
 type Json = Record<string, any>;
 type Disposable = { dispose(): void };
 
+/** The longest texts Orca takes. It refuses a call with a longer one, or with a notification without a title. */
+export const longest = { noticeTitle: 120, noticeBody: 1_000, tooltip: 256, firstMessage: 4_096 };
+
+/** A text Orca takes: whole when it fits, else its start. */
+export const fitted = (text: string, most: number): string => text.length > most ? `${text.slice(0, most - 1).replace(/[\uD800-\uDBFF]$/, '')}…` : text;
+
 /** The part of the `orca` object a worker gets that this plugin uses, written out so Unfold's own type check covers the worker without Orca's typings. */
 export interface OrcaHost {
   host: { call(method: string, params?: Json): Promise<any>; has(method: string): boolean };
