@@ -37,6 +37,7 @@
     "replay:record": "node scripts/record-replay.ts",
     "replay:conformance": "node scripts/replay-conformance.mjs",
     "design:build": "node scripts/build-design.mjs",
+    "look:lower": "node scripts/screen-look.mjs",
     "design:check": "node scripts/build-design.mjs --check",
     "license:check": "node scripts/license-check.mjs",
     "notice": "node scripts/notice.mjs --write",

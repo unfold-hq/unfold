@@ -18,6 +18,7 @@ Before delivery, run `mise run verify` from the repository root: it adds `design
 - Durable events survive disconnects. An intentional pause or cancel never becomes an automatic retry, and a restart never silently repeats paid work.
 - Native harness session state is opaque. Portable hand-offs use repository changes and structured evidence.
 - The tracker owns priority. Ploeg owns dispatch and execution.
+- A screen arranges the components in `public/components/` and has no look of its own. Read the [design system](https://github.com/unfold-hq/unfold/blob/development/apps/unfold/docs/design-system.md) before you change one: a colour, size, line or corner goes into a component, and `npm test` fails when a screen's stylesheet sets more of them than before.
 - Never clip a label Unfold writes with an ellipsis; wrap or reword it, as [Browser UI](https://github.com/unfold-hq/unfold/blob/development/apps/unfold/docs/browser-ui.md#accessibility) explains.
 
 ## Where things live

@@ -94,3 +94,5 @@ The names are in the [glossary](../../../docs/reference/glossary.md). For compon
 ## Change a screen
 
 Start from the question the screen answers and write its first line. Then pick components, in the order a person needs them. When you are about to write CSS for a screen, one of these is true: the component misses an argument (add it), the thing is new (make a component), or the screen says too much (take something away).
+
+A test counts what each screen still decides about its own look: the colours, lines, corners, shadows, type and breakpoints in its stylesheet. [`test/screen-look.json`](../test/screen-look.json) holds what each of them may have. A new screen may have none, and a screen that has more than its number fails `npm test`. When you moved a screen onto components, run `mise exec -- npm run look:lower`; it writes the lower numbers and never a higher one. Where things stand, such as a grid or a gap between two components, does not count.
