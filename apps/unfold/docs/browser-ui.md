@@ -16,7 +16,7 @@ The release image serves a build of the same files ([ADR 0113](adrs/0113-the-rel
 
 * Import a file by a literal path. The build follows `import('./x.js')` and `new URL('./x.css', import.meta.url)`, not a path put together at run time.
 * The build does not rewrite scripts or styles for older browsers. What a browser needs is what the source needs.
-* The build runs once for each language, and this is where Unfold gets its Dutch. Write each text as a whole English sentence, then run `npm run dutch` and fill in what it lists ([Languages](languages.md)).
+* The build runs once for each language, and this is where Unfold gets its Dutch. Write each text as a whole English sentence, then run `npm run dutch` and fill in what it lists ([Languages](languages.md)). The server says its own sentences in the same language.
 * `npm run test:browser` builds first and drives the built app. [`test/browser-build.test.ts`](../test/browser-build.test.ts) holds the first page to a size, in each language; raise it only with a reason.
 
 ## Information architecture

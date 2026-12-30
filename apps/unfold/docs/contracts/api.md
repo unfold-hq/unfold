@@ -6,6 +6,8 @@ This guide describes routes implemented by [HTTP handlers](../../src/http.ts) an
 
 A JSON answer of 1,400 bytes or more is gzipped when `Accept-Encoding` accepts `gzip`, and then carries `Vary: Accept-Encoding`. JSON answers are `Cache-Control: no-store`, except the changelog: it stays the same while the server runs, so it carries an `ETag` and answers 304 to a matching `If-None-Match` ([`kept-answer.ts`](../../src/kept-answer.ts)).
 
+A `message` and every other sentence in an answer is for a person, and in English. A browser that chose Dutch sends the cookie `unfold_language=nl` and gets those sentences in Dutch from an installation that serves the browser build ([Languages](../languages.md)). Codes, ids, states and names are the same in every language, so a program goes by those.
+
 ## Identity and mutation requests
 
 Live API access requires a login cookie, or an editor credential as a bearer token (see [Single sign-on](#single-sign-on)). Every `POST`, `PUT`, `PATCH` or `DELETE`, including login, requires `X-Unfold-Request: 1` and passes same-origin checks: a present `Origin` must match the configured base URL, and `Sec-Fetch-Site: cross-site` is refused with 403 `csrf` or `origin`. The one exception is the editor sign-in under `/api/auth/editor`, which an editor extension calls without a browser; it is exempt from the header and origin checks and is protected by its one-time code and secret instead (see [Single sign-on](#single-sign-on)). JSON request bodies require `Content-Type: application/json`, so an action that takes no input still sends `{}`. Cross-origin access is not enabled. Login cookies are HttpOnly and SameSite Strict; an HTTPS base URL enables secure cookies. Configure the public base URL accurately behind a reverse proxy.
