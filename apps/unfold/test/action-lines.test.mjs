@@ -59,3 +59,12 @@ test('what did not reach Ploeg is said in its place', () => {
   const lines = actionLines([{ type: 'gap', key: 'g', missing: 1 }, { type: 'truncated', key: 't', text: '' }], null);
   assert.deepEqual(lines.map(line => line.text), ['1 entry did not reach Ploeg here.', 'The recording reached its limit and stopped here.']);
 });
+
+test('an input its line does not say in full is kept to open, and a path is not', () => {
+  const inputOf = (kind, input, extra) => actionLines([tool(1, kind, input, extra)], ms(2))[0].command;
+  assert.equal(inputOf('search', '^class ', { title: 'List test classes' }), '^class');
+  assert.equal(inputOf('fetch', 'https://www.example.org/docs/a', { title: 'WebFetch' }), 'https://www.example.org/docs/a');
+  assert.equal(inputOf('search', 'total', { title: 'Grep' }), '');
+  assert.equal(inputOf('other', '{}', { title: 'TodoWrite' }), '');
+  assert.equal(inputOf('read', '/workspace/shop/src/a.js', { paths: ['src/a.js'] }), '');
+});

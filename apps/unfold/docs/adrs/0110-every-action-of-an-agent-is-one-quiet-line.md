@@ -31,7 +31,7 @@ Claude shows the same information as a list that reads at a glance: a dim verb, 
 Chosen option: **one line per action in Unfold's words**, because the call itself holds what is needed. The titles of a harness differ per harness and are often only the name of a tool. A model costs money for every action, takes time and can be wrong about what happened.
 
 * **A verb and an object.** "Read `cart/total.js`", "Ran tests `npm test`", "Searched for roundHalf". The verb is dim and the object bright. While the agent works, the last line is in the present tense.
-* **The agent's own label leads** where it wrote one. A label that starts with a verb which claims a result, such as "Fix" or "Verify", stays as the agent wrote it.
+* **The agent's own label leads** where it wrote one for a command or a search. A file is named by its path. A label that starts with a verb which claims a result, such as "Fix" or "Verify", stays as the agent wrote it.
 * **The most telling command leads** when one call holds several, and the others are counted: "Committed fix: round up and 2 more".
 * **An arrow only where something opens.** The whole command, the output, the clock time and how long it took are inside.
 * **Failures stand open** and say Failed. A failed line never disappears in a group, and folded earlier lines say how many errors they hold.
