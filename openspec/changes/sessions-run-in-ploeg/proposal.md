@@ -1,5 +1,7 @@
 # Sessions run in Ploeg, with a harness chosen per session and interaction kept
 
+Overtaken on 30 December 2026: Unfold's sessions left together with its engine, so nothing has to move to Ploeg first ([ADR 0118](../../../apps/unfold/docs/adrs/0118-the-session-engine-leaves-unfold.md)). Sections 3 to 7 of the tasks are done by that or no longer needed. This plan stays as a record.
+
 ## Why
 
 A "managed" session still executes inside Unfold: `Engine.execute`
