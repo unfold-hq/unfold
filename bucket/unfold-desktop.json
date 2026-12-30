@@ -1,0 +1,34 @@
+{
+  "version": "1.4.327-2",
+  "description": "Desktop app to run coding agents next to each other",
+  "homepage": "https://unfoldhq.dev/desktop",
+  "license": {
+    "identifier": "Proprietary",
+    "url": "https://unfoldhq.dev/desktop"
+  },
+  "architecture": {
+    "64bit": {
+      "url": "https://unfoldhq.dev/desktop/download/Unfold-Desktop-1.4.327-2-windows.exe#/installer.7z",
+      "hash": "b1917545456c609ca0eda47f4e9ac389125786717c2017b9a0b1f5a9294346a6",
+      "installer": {
+        "script": [
+          "Expand-7zipArchive \"$dir\\`$PLUGINSDIR\\app-64.7z\" \"$dir\"",
+          "Remove-Item \"$dir\\`$*\", \"$dir\\Uninstall*\" -Force -Recurse"
+        ]
+      }
+    }
+  },
+  "bin": "resources\\bin\\orca.exe",
+  "shortcuts": [
+    [
+      "Unfold.exe",
+      "Unfold Desktop"
+    ]
+  ],
+  "checkver": {
+    "url": "https://unfoldhq.dev/desktop/download/release.json",
+    "jsonpath": "$.build",
+    "regex": "(\\d+)",
+    "replace": "1.4.327-$1"
+  }
+}
