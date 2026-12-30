@@ -54,7 +54,7 @@ Choose **Open in…** on the Work Item, then **Open in T3 Code**. T3 Code opens 
 
 ## 4. Talk to Unfold itself
 
-[`unfold-acp-agent`](use-unfold-from-an-acp-editor.md) is Unfold as an agent in T3 Code's list: it lists what waits for you, follows a Work Item, answers its questions and hands tasks to a Team.
+[`unfold-acp-agent`](use-unfold-from-an-acp-editor.md) is Unfold as an agent in T3 Code's list: it lists what waits for you, starts and follows work, answers its questions, approves or stops it and hands tasks to a Team.
 
 1. Sign in once: `UNFOLD_URL=https://unfold.example.org unfold-acp-agent login`.
 2. In T3 Code, choose **Settings › Providers › Add provider › Set up manually › Run a local command**. The command is `unfold-acp-agent`, or `node` with the path to `bin/unfold-acp-agent.mjs` as its argument.

@@ -73,6 +73,8 @@ claude mcp add --scope user --transport http --client-id unfold-mcp unfold https
 
 Do not add Unfold under Orca's own **Settings › MCP servers**. Orca signs in to those with a client of its own, which most identity providers refuse. Unfold's confirmations reach you as a form in the chat, also when Orca lets the agent run without asking.
 
+In a version of Orca newer than 1.4.327 you can also [chat with Unfold itself](use-unfold-from-an-acp-editor.md#orca): start work with `/start`, follow it and decide about it, without a model in between.
+
 ## When it does not work
 
 | You see | Do this |

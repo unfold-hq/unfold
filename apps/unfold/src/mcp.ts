@@ -12,7 +12,8 @@ import { myWork, myWorkEntry, myWorkLimit, preparedEntry, withoutPreparedStarts 
 import { coveringPermission, listedProjects, startChoice, type StartChoice } from './mcp-start-work.ts';
 import { chosenAgents, startPlan, type StartPlan } from './start-plan.ts';
 import { handOffSpend, teamSpendCap } from './hand-off-spend.ts';
-import { answerPlan, approvePlan, askedQuestion, cents, clip, demoSays, handBackPlan, notePlan, plain, quoted, rejectPlan, retryPlan, stopPlan, takeOverPlan, usd, WorkRefused, type AskedQuestion, type WorkDone, type WorkPlan } from './work-plans.ts';
+import { cents, clip, demoSays, plain, quoted, usd } from './action-text.ts';
+import { answerPlan, approvePlan, askedQuestion, handBackPlan, notePlan, rejectPlan, retryPlan, stopPlan, takeOverPlan, WorkRefused, type AskedQuestion, type WorkDone, type WorkPlan } from './work-plans.ts';
 import type { McpIcon } from './mcp-icons.ts';
 import { catalogueMessage, errorCatalogue } from './error-catalogue.ts';
 import { completion, completionTarget, contextTask, promptList, promptMessages, PromptRefusal, teamChoices, workItemChoices, type McpPromptOptions } from './mcp-prompts.ts';

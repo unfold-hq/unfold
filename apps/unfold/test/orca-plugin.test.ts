@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { StartInput } from '../extensions/orca/src/contract.ts';
 import { machineName } from '../extensions/orca/src/openings.ts';
-import { orcaDrift } from '../scripts/orca-shared.mjs';
+import { sharedDrift } from '../scripts/shared-modules.mjs';
 import { application, request } from './api-support.ts';
 import { fakeOrca, plugin, scripted, told } from './orca-support.ts';
 import { credential, fakePloeg } from './ploeg-actions-support.ts';
@@ -34,7 +34,7 @@ async function atPloeg(t: test.TestContext, orca = fakeOrca(), options: Paramete
 }
 
 test('the plugin ships the rules and texts of Unfold, copied and not changed', () => {
-  assert.deepEqual(orcaDrift(), [], 'run npm run orca:sync');
+  assert.deepEqual(sharedDrift('orca'), [], 'run npm run shared:sync');
 });
 
 test('the catalog people install from offers the version in this repository', () => {
