@@ -35,8 +35,8 @@ const runShell = (script, env) => {
 };
 const KEYLESS_SIGNER = '^https://github\\.com/unfold-hq/unfold/\\.github/workflows/on_release_published\\.yml@refs/tags/unfold-v0\\.[0-9]+\\.[0-9]+(-rc\\.[0-9]+)?$';
 
-test('the repository runs CI only on GitHub Actions, through the fourteen entry points this test knows', () => {
-  assert.deepEqual(Object.keys(workflows).sort(), ['on_agent_standards.yml', 'on_dns_change.yml', 'on_docs_change.yml', 'on_nightly.yml', 'on_ploeg_pin.yml', 'on_pull_request.yml', 'on_release_preview.yml', 'on_release_published.yml', 'on_release_train.yml', 'on_renovate.yml', 'on_schedule.yml', 'on_source_change.yml', 'on_stable_promotion.yml', 'on_weekly_overview.yml']);
+test('the repository runs CI only on GitHub Actions, through the fifteen entry points this test knows', () => {
+  assert.deepEqual(Object.keys(workflows).sort(), ['on_agent_standards.yml', 'on_dns_change.yml', 'on_docs_change.yml', 'on_nightly.yml', 'on_ploeg_pin.yml', 'on_pull_request.yml', 'on_release_preview.yml', 'on_release_published.yml', 'on_release_train.yml', 'on_renovate.yml', 'on_schedule.yml', 'on_site_refresh.yml', 'on_source_change.yml', 'on_stable_promotion.yml', 'on_weekly_overview.yml']);
   assert.ok(!fs.existsSync(path.join(root, '.forgejo')), 'no second CI system runs from .forgejo');
 });
 
@@ -119,7 +119,7 @@ test('the workflows read exactly the secrets the credentials page describes, the
   assert.deepEqual([...new Set(secretsIn(workflows))].sort(), credentials(text(CREDENTIALS)).map(({ name }) => name).sort());
   for (const { file, name, job } of allJobs()) {
     const secrets = secretsIn(job);
-    if (secrets.includes('CLOUDFLARE_API_TOKEN')) assert.ok((file === 'on_release_published.yml' && name.startsWith('site-')) || (file === 'on_docs_change.yml' && name === 'deploy'), `${file}: ${name} holds the deploy token`);
+    if (secrets.includes('CLOUDFLARE_API_TOKEN')) assert.ok((file === 'on_release_published.yml' && name.startsWith('site-')) || (file === 'on_docs_change.yml' && name === 'deploy') || (file === 'on_site_refresh.yml' && name === 'refresh'), `${file}: ${name} holds the deploy token`);
     if (secrets.includes('CLOUDFLARE_DNS_WRITE_TOKEN')) assert.ok(file === 'on_dns_change.yml' && name === 'apply' && job.environment === 'dns', `${file}: ${name} holds the DNS write token outside the dns environment's apply job`);
     if (secrets.some(secret => secret.startsWith('RENOVATE_APP_'))) assert.ok(file === 'on_renovate.yml' && name === 'renovate', `${file}: ${name} holds the Renovate App key`);
   }
@@ -600,9 +600,30 @@ test('a site or Unfold release candidate deploys to staging and a stable site re
     const edge = job.steps.at(-1);
     assert.equal(edge.uses, './.github/actions/edge-verify');
     assert.equal(edge.with.origin, origin);
-    assert.deepEqual(edge.with['smoke-paths'].trim().split('\n'), ['/', '/nl', '/robots.txt', '/sitemap-index.xml', '/favicon.svg', '/demo/', '/demo/replay/replay.json', '/privacy', '/nl/privacy']);
+    assert.deepEqual(edge.with['smoke-paths'].trim().split('\n'), ['/', '/nl', '/changes', '/robots.txt', '/sitemap-index.xml', '/favicon.svg', '/demo/', '/demo/replay/replay.json', '/privacy', '/nl/privacy']);
     assert.equal(edge.with['not-found-path'], '/this-page-does-not-exist');
+    assert.equal(job.steps[0].with['fetch-depth'], 0, `${name}: the build reads the release tags to say what is new`);
   }
+});
+
+test('every day the public site is rebuilt from trunk with a new film, the newest releases and the demo as it is now', () => {
+  const refresh = workflows['on_site_refresh.yml'];
+  assert.deepEqual(Object.keys(refresh.on).sort(), ['schedule', 'workflow_dispatch']);
+  assert.match(refresh.on.schedule[0].cron, /^\d+ \d+ \* \* \*$/);
+  const job = refresh.jobs.refresh;
+  for (const [ref, runs] of [['refs/heads/development', true], ['refs/heads/main', false], ['refs/heads/feat/site', false], ['refs/tags/unfold-site-v1.0.0', false]]) {
+    assert.equal(evaluate(job.if, { github: { repository: 'unfold-hq/unfold', ref } }), runs, ref);
+  }
+  assert.deepEqual(job.concurrency, workflows['on_release_published.yml'].jobs['site-deploy-production'].concurrency, 'a refresh and a stable release never deploy at the same time');
+  assert.equal(job.steps[0].with['fetch-depth'], 0);
+  const names = job.steps.map(step => step.name);
+  const [record, build, deploy] = ['Record the film in Unfold as it is now', 'Build the site with the newest releases and demo', 'Deploy with wrangler'].map(name => names.indexOf(name));
+  assert.ok(record > 0 && record < build && build < deploy, 'nothing goes live before the film and the build passed');
+  assert.equal(job.steps[build].env.UNFOLD_SITE_URL, 'https://unfoldhq.dev');
+  assert.equal(job.steps[build].run, 'mise exec -- corepack pnpm run build:release');
+  assert.equal(job.steps[deploy].run, 'mise exec -- corepack pnpm exec wrangler deploy');
+  assert.equal(job.steps.at(-1).uses, './.github/actions/edge-verify');
+  assert.equal(job.steps.at(-1).with.origin, 'https://unfoldhq.dev');
 });
 
 test('the unfoldhq.dev zone is previewed and checked for drift with the read-only DNS token alone', () => {
@@ -674,7 +695,7 @@ test('Ploeg\'s pin pull request merges itself once green: the newest gets auto-m
 
 test('every scheduled workflow reports its scheduled run in one issue, and only that job and the weekly overview may write issues', () => {
   const scheduled = Object.entries(workflows).filter(([, workflow]) => workflow.on.schedule).map(([file]) => file).sort();
-  assert.deepEqual(scheduled, ['on_agent_standards.yml', 'on_dns_change.yml', 'on_nightly.yml', 'on_release_train.yml', 'on_renovate.yml', 'on_schedule.yml', 'on_weekly_overview.yml']);
+  assert.deepEqual(scheduled, ['on_agent_standards.yml', 'on_dns_change.yml', 'on_nightly.yml', 'on_release_train.yml', 'on_renovate.yml', 'on_schedule.yml', 'on_site_refresh.yml', 'on_weekly_overview.yml']);
   const condition = `${guard} && github.event_name == 'schedule' && !cancelled()`;
   for (const file of scheduled) {
     const { report, ...others } = workflows[file].jobs;

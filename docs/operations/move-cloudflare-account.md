@@ -33,7 +33,7 @@ You need Super Administrator rights in both accounts, access to the registrar of
 
 ## 2. Move, in a quiet hour
 
-1. Stop what deploys: `gh workflow disable on_docs_change.yml --repo unfold-hq/unfold`, the same for `on_dns_change.yml` and `on_release_train.yml`. Wait for running jobs.
+1. Stop what deploys: `gh workflow disable on_docs_change.yml --repo unfold-hq/unfold`, the same for `on_dns_change.yml`, `on_site_refresh.yml` and `on_release_train.yml`. Wait for running jobs.
 2. In the old account, turn off DNSSEC and any zone hold. If DNSSEC was on, remove the DS record at the registrar and wait until it has expired everywhere.
 3. At the registrar, replace the nameservers with the two the new account names. In the new account, choose **Re-check now** and wait until the zone is active. The old zone stops by itself; do not delete it.
 4. Turn on Email Routing in the new account, with a rule from `privacy@unfoldhq.dev` to the mailbox. Send it a test mail.

@@ -85,3 +85,4 @@ Use MADR 4.0 for new system decisions. Application decisions remain in their exi
 | [ADR-0069](adr-0069-a-project-is-the-one-thing-a-person-makes-to-set-unfold-up.md) | A project is the one thing a person makes to set Unfold up | proposed | 2026-12-24 |
 | [ADR-0070](adr-0070-a-person-lets-the-ai-clients-they-connected-start-work-in-one-project-within-limits-they-set.md) | A person lets the AI clients they connected start work in one project, within limits they set | proposed | 2026-12-25 |
 | [ADR-0071](adr-0071-whoever-maintains-a-repository-connects-it-to-a-project.md) | Whoever maintains a repository connects it to a project | accepted | 2026-12-25 |
+| [ADR-0072](adr-0072-the-public-site-rebuilds-itself-every-day-from-what-unfold-is-now.md) | The public site rebuilds itself every day from what Unfold is now | proposed | 2026-12-30 |
