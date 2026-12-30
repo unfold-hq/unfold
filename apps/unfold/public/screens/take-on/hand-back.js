@@ -1,6 +1,6 @@
 import { escape } from '../../core/dom.js';
 import { button, callout, dialogFrame, dl, field, meter } from '../../core/ui.js';
-import { workItemRef } from '../../ploeg.js';
+import { workItemRef } from '../work/records.js';
 
 /**
  * The question before a Work Item is handed back: what Ploeg resumes, from where and on which budget, with a note for

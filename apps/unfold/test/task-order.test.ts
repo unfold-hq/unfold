@@ -9,7 +9,7 @@ import { ModelError } from '../src/refinement/model.ts';
 import { TaskOrderDesk, taskOrderRoute, type ShownOrder } from '../src/task-order/desk.ts';
 import { arranged, checkedGroups, orderQuestion, waitsFor, waitsOf, type ComparedTask } from '../src/task-order/order.ts';
 import type { AppConfig, User } from '../src/types.ts';
-import { taskOrderSection } from '../public/core/task-order-view.js';
+import { orderSection } from '../public/screens/projects/order.js';
 
 const ann: User = { id: 'ann', name: 'Ann', role: 'operator' };
 const bob: User = { id: 'bob', name: 'Bob', role: 'operator' };
@@ -224,23 +224,23 @@ test('the routes answer only their own paths', async t => {
 });
 
 test('the page shows nothing where nothing can be compared, and says what waits on what', () => {
-  assert.equal(taskOrderSection(null), '');
-  assert.equal(taskOrderSection({ lists: [], mayEdit: true, reader: null, checks: [] }), '');
+  assert.equal(orderSection(null), '');
+  assert.equal(orderSection({ lists: [], mayEdit: true, reader: null, checks: [] }), '');
   const list = { id: 'shop-list', name: 'Shop', tracker: 'ClickUp', own: { provider: 'clickup', oauth: true, approval: false, linked: true } };
   const group = { id: 'g1', part: 'the order <form>', because: 'The field comes first.', advice: 'after', tasks: [{ id: 'a', title: 'Discount', url: 'https://app.clickup.com/t/a', started: true, words: 'Discount' }, { id: 'b', title: 'VAT number', url: 'javascript:alert(1)', started: false, words: 'on the order form' }], waits: [{ task: 'b', after: 'a', set: false }] };
   const check = { list: 'shop-list', state: 'done', at: '2026-12-30T09:00:00Z', read: 60, more: true, groups: [group], problem: '' };
   const order = { lists: [list], mayEdit: true, reader: { name: 'Reader', goesTo: 'Stays in the office.' }, checks: [check] };
-  const page = taskOrderSection(order);
+  const page = orderSection(order);
   assert.match(page, /Starts after “Discount”/);
   assert.match(page, /Put them in this order in ClickUp/);
   assert.match(page, /60 open tasks compared, the ones that changed last/);
   assert.match(page, /the order &lt;form&gt;/);
   assert.doesNotMatch(page, /javascript:|<form>/);
-  const set = taskOrderSection({ ...order, checks: [{ ...check, groups: [{ ...group, waits: [{ task: 'b', after: 'a', set: true }] }] }] });
+  const set = orderSection({ ...order, checks: [{ ...check, groups: [{ ...group, waits: [{ task: 'b', after: 'a', set: true }] }] }] });
   assert.match(set, /Waits on “Discount” in ClickUp/);
   assert.doesNotMatch(set, /data-action="order-wait"/);
-  assert.match(taskOrderSection({ ...order, checks: [{ ...check, groups: [{ ...group, advice: 'together' }] }] }), /Better one task[^]*Merge them in ClickUp/);
-  assert.match(taskOrderSection({ ...order, checks: [{ ...check, groups: [] }] }), /No two tasks change the same part/);
-  assert.match(taskOrderSection({ ...order, checks: [{ ...check, state: 'reading' }] }), /role="status"/);
-  assert.match(taskOrderSection({ ...order, lists: [{ ...list, own: { ...list.own, linked: false } }], checks: [] }), /Link ClickUp/);
+  assert.match(orderSection({ ...order, checks: [{ ...check, groups: [{ ...group, advice: 'together' }] }] }), /Better one task[^]*Merge them in ClickUp/);
+  assert.match(orderSection({ ...order, checks: [{ ...check, groups: [] }] }), /No two tasks change the same part/);
+  assert.match(orderSection({ ...order, checks: [{ ...check, state: 'reading' }] }), /role="status"/);
+  assert.match(orderSection({ ...order, lists: [{ ...list, own: { ...list.own, linked: false } }], checks: [] }), /Link ClickUp/);
 });

@@ -9,8 +9,7 @@ export { renderStory, storyNames } from '../../components/stories/render.js';
 export const storyFiles = {
   ...componentStories,
   'run-health': () => import('./run-health.stories.js'),
-  'clear-page': () => import('./clear-page.stories.js'),
-  'agent-card': () => import('./agent-card.stories.js'),
+  'work-page': () => import('./work-page.stories.js'),
   'refine': () => import('./refine.stories.js'),
   'insights': () => import('./insights.stories.js'),
   'runs': () => import('./runs.stories.js'),

@@ -1,9 +1,9 @@
-import { inView, button, card, cluster, columns, figures, note, page, pageHeader, row, rows, section, split, stack, stateBadge } from '../index.js';
+import { button, card, cluster, columns, figures, inView, note, page, pageHeader, row, rows, section, segmented, split, stack, stateBadge, withBeside } from '../index.js';
 import { meta, story, words } from './shared.js';
 
 export default meta('Page and sections', {
   about: 'A screen is a title and a few sections. Distance shows what belongs together; a card is only for something that stands apart.',
-  uses: ['pageHeader', 'page', 'section', 'stack', 'cluster', 'columns', 'split', 'inView', 'card'],
+  uses: ['pageHeader', 'page', 'section', 'stack', 'cluster', 'columns', 'split', 'withBeside', 'inView', 'card'],
   page: true,
 });
 
@@ -45,3 +45,8 @@ export const Cluster = story(() => stack([
   cluster([button({ label: 'Merge', variant: 'primary' }), button({ label: 'Send back' })], { gap: 'sm' }),
   cluster([note({ text: 'Saved a minute ago' }), button({ label: 'Discard', variant: 'ghost' })], { align: 'between' }),
 ]));
+export const WithSomethingBeside = story(() => withBeside({
+  main: section({ title: 'Conversation', level: 3, body: note({ text: 'What a person reads or writes in keeps the width of a line of text.' }) }), mainLabel: 'Conversation',
+  beside: section({ title: 'Work', level: 3, body: rows(items(3)) }), besideLabel: 'Work',
+  chooser: segmented({ label: 'Show', items: [{ id: 'talk', label: 'Conversation', selected: true }, { id: 'work', label: 'Work', count: 3 }] }),
+}));

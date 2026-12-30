@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { setTrackers, taskChip, taskIdText, trackerName, trackerOr, openTaskLabel } from '../public/core/trackers.js';
 import { errorCodeNote } from '../public/core/ui.js';
-import { workItemRef } from '../public/ploeg.js';
-import { handedNotice, priorityOf, sheetMarkup, startBody } from '../public/start.js';
+import { workItemRef } from '../public/screens/work/records.js';
+import { handedNotice, sheetMarkup } from '../public/screens/now/hand-off.js';
+import { priorityOf } from '../public/core/start-queue.js';
+import { startBody } from '../public/screens/now/up-next.js';
 import { taskIdText as serverTaskIdText, trackerDisplay } from '../src/tracker-display.ts';
 
 const registry = trackerDisplay();
@@ -86,7 +88,8 @@ test('priority words come from the registry', () => {
 });
 
 test('daily-use screens do not branch on a tracker name', () => {
-  const files = ['now.js', 'start.js', 'ploeg.js', 'core/reasons.js', 'core/states.js', 'live/model.js', 'live/work-view.js'];
+  const parts = ['now', 'work', 'start-work'].flatMap(screen => readdirSync(new URL(`../public/screens/${screen}/`, import.meta.url)).filter(name => name.endsWith('.js')).map(name => `screens/${screen}/${name}`));
+  const files = [...parts, 'views/now.js', 'views/work.js', 'views/start-work.js', 'core/reasons.js', 'core/states.js', 'live/model.js', 'live/work-view.js'];
   for (const file of files) {
     const source = readFileSync(new URL(`../public/${file}`, import.meta.url), 'utf8').replace(/\/\*\*[\s\S]*?\*\//g, '');
     assert.doesNotMatch(source, /provider\s*===?\s*'(clickup|vikunja|jira|github|gitlab|forgejo)'|'(ClickUp|Vikunja)'/, `${file} names a tracker`);

@@ -1079,7 +1079,7 @@
     scroll-padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + var(--space-3));
   }
 
-  :root:has(.work-sticky-actions:not([data-covered]), .session-review-bar) {
+  :root:has(.session-review-bar) {
     scroll-padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 4.5rem);
   }
 }
@@ -1094,7 +1094,7 @@
   }
 
   :root:has(.app-tabbar),
-  :root:has(.work-sticky-actions:not([data-covered]), .session-review-bar) {
+  :root:has(.session-review-bar) {
     scroll-padding-bottom: var(--space-3);
   }
 
@@ -1129,10 +1129,8 @@
   .nav-drawer,
   #toast,
   .skip-link,
-  .work-sticky-actions,
   .session-review-bar,
-  .activity-new,
-  .tasks-decision {
+  .activity-new {
     display: none !important;
   }
 
@@ -1154,7 +1152,7 @@
     overflow: visible !important;
   }
 
-  .app-main :is([class*="sticky"], .work-list-pane, .activity-day-header, .tasks-list-card) {
+  .app-main :is([class*="sticky"], .activity-day-header) {
     position: static !important;
   }
 }

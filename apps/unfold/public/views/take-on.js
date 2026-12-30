@@ -2,7 +2,8 @@ import { mayTakeOn, takeOnLists } from '../core/take-on.js';
 import { approveDialog } from '../screens/proposed/dialogs.js';
 import { handBackDialog } from '../screens/take-on/hand-back.js';
 import { takeOnPage } from '../screens/take-on/page.js';
-import { cancelDialogMarkup, cancelSummary } from '../ploeg.js';
+import { cancelDialogMarkup } from '../screens/work/dialogs.js';
+import { cancelSummary } from '../screens/work/standing.js';
 import { handBackOffer } from '../core/take-over.js';
 import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
@@ -125,12 +126,9 @@ async function openStop(button) {
   if (!detail || !ploegVisible('take-on') || $('#confirm-dialog')?.open) return;
   const isDemo = Boolean(detail.demo) || demo();
   const dialog = $('#confirm-dialog');
-  const previous = dialog.className;
-  dialog.className = 'dialog work-cancel-dialog';
   dialog.innerHTML = cancelDialogMarkup(detail, { demo: isDemo });
   dialog.returnValue = '';
   dialog.addEventListener('close', () => {
-    dialog.className = previous;
     if (dialog.returnValue === 'cancel' && !isDemo) void track('take-on', stop(entry));
     else document.getElementById(button.id)?.focus();
   }, { once: true });

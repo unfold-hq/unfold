@@ -359,7 +359,8 @@ test('news about a report is announced once per stage', async () => {
 });
 
 test('the Reports page puts who waits longest first and closed reports away, and names people and pages as text', async () => {
-  const { placeName, reportsCard } = await import('../public/core/report-desk.js');
+  const { placeName } = await import('../public/core/report-desk.js');
+  const { alsoRows } = await import('../public/screens/now/also.js');
   const { reportsPage } = await import('../public/screens/reports/list.js');
   const { reportPage } = await import('../public/screens/reports/report.js');
   const report = { id: 'a1', title: 'No <b>button</b>', status: 'kept', kind: 'idea', createdAt: '2026-12-25T08:00:00.000Z', reporter: 'Iris', mine: false, happened: '<img src=x onerror=alert(1)>', expected: '', page: { route: '#work/42', marked: ['1. inside article “Claude Code”', '2. <b>heading</b>'] }, screenshot: true, stage: 'kept', words: 'Waits for an answer', waiting: true, waitingSince: '2026-12-25T08:00:00.000Z', notes: [] };
@@ -389,8 +390,11 @@ test('the Reports page puts who waits longest first and closed reports away, and
   assert.doesNotMatch(ticket, /desk-answer"|desk-close|desk-file|waits for an answer/, 'a ticket is answered where it is');
 
   assert.deepEqual(['#now', '#work/42', '#settings/task-setup', '#', '#projects'].map(placeName), ['Now', 'Work Item 42', 'Settings: task setup', 'Now', 'Projects']);
-  assert.equal(reportsCard({ waiting: 0, total: 3, next: [] }), '', 'no card while nobody waits');
-  assert.match(reportsCard({ waiting: 4, total: 5, next: [{ id: 'a1', title: 'No <b>button</b>', reporter: 'Iris', mine: false, impact: 'blocks', waitingSince: '2026-12-25T08:00:00.000Z' }] }), /href="#reports\/a1"[\s\S]*Iris[\s\S]*Blocks them/);
+  const onNow = reports => alsoRows({ reports }, { now: Date.parse('2026-12-25T10:00:00Z') });
+  const report1 = { id: 'a1', title: 'No <b>button</b>', reporter: 'Iris', mine: false, impact: 'blocks', waitingSince: '2026-12-25T08:00:00.000Z' };
+  assert.deepEqual(onNow({ waiting: 0, total: 3, next: [] }), [], 'no row while nobody waits');
+  assert.match(onNow({ waiting: 1, total: 3, next: [report1] })[0], /href="#reports\/a1"[^>]*>No &lt;b&gt;button&lt;\/b&gt;<[\s\S]*Iris reported this and waits for an answer\./);
+  assert.match(onNow({ waiting: 4, total: 5, next: [report1] })[0], />4 reports wait for an answer<[\s\S]*The oldest is “No &lt;b&gt;button&lt;\/b&gt;”\./);
 });
 
 test('without a tracker a page of Unfold goes to an administrator first, and an agent comes first for an administrator and for another application', async () => {

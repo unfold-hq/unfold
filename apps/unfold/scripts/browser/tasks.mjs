@@ -1,23 +1,20 @@
 import { readFile } from 'node:fs/promises';
 
-/** Tasks: connections dialog, task preview, import with an explicit start, candidate downloads, duplicate import and a changed revision. */
+/** Tasks: task preview, import with an explicit start, candidate downloads, duplicate import and a changed revision. */
 export async function run({ page, app, assert, screenshot }) {
+  await page.goto(`http://127.0.0.1:${app.server.address().port}/#now`);
   await page.getByRole('link', { name: 'Tasks', exact: true }).click();
   await page.locator('[data-action="task-preview"]').first().waitFor();
   await page.getByRole('heading', { name: 'Import this task as a session' }).waitFor();
   assert.equal(new URL(page.url()).hash, '#tasks?source=demo-tasks&task=1', 'a wide screen does not open the first task beside the list');
   assert.equal(await page.getByLabel('Session budget', { exact: true }).inputValue(), '5,00', 'the budget is not prefilled with cents in the number format');
-  await page.getByRole('button', { name: 'Connections', exact: true }).click();
-  const connections = page.getByRole('dialog', { name: 'Your tasks, connected' });
-  for (const provider of ['Forgejo', 'GitHub', 'GitLab', 'ClickUp', 'Vikunja']) await connections.getByText(provider, { exact: true }).waitFor();
-  await connections.getByRole('button', { name: 'Done', exact: true }).click();
   await page.locator('[data-action="task-preview"]').first().click();
   await page.getByRole('heading', { name: 'Import this task as a session' }).waitFor();
   assert.equal(new URL(page.url()).hash, '#tasks?source=demo-tasks&task=1', 'the selected task is not in the address');
-  assert.equal(await page.locator('.tasks-brief li').count(), 3, 'the task brief is not rendered as Markdown');
+  assert.equal(await page.locator('#task-brief li').count(), 3, 'the task brief is not rendered as Markdown');
   await page.reload();
   await page.getByRole('heading', { name: 'Import this task as a session' }).waitFor();
-  assert.equal(await page.locator('#task-row-1').getAttribute('aria-current'), 'true', 'a reload lost the selected task');
+  assert.equal(await page.locator('.row-item', { has: page.locator('#task-row-1') }).getAttribute('aria-current'), 'true', 'a reload lost the selected task');
   await page.locator('#task-search').fill('no such task');
   await page.getByText('No tasks match', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Clear search', exact: true }).click();

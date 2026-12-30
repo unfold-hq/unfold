@@ -8,8 +8,9 @@ import { pathRules } from '../src/review/path-rules.ts';
 import type { WaitingChange } from '../src/review/same-files.ts';
 import { LookFirstService, runRemarks, type AlertedCourse, type LookFirstSource } from '../src/review/service.ts';
 import { findDeliveryPublisher } from '../src/delivery-publisher.ts';
-import { laterChanges, laterChangesNote, lookFirstPart } from '../public/core/look-first.js';
+import { laterChanges, laterChangesNote } from '../public/core/look-first.js';
 import { application, request } from './api-support.ts';
+import { lookFirstPart } from '../public/screens/work/look.js';
 
 const modified = (...paths: string[]): ChangedFile[] => paths.map(path => ({ path, status: 'modified' }));
 const remark = (problem: string, extra: Partial<RunRemark> = {}): RunRemark => ({ runId: '7', role: 'implementer', round: 1, problem, at: '2026-12-20T09:00:00Z', ...extra });
@@ -175,7 +176,7 @@ test('changes that wait next to this one in the same file are named after what a
   const [one] = look(modified('src/date.ts', tested), { beside: [{ change: change('7'), same: ['src/date.ts'] }] });
   assert.deepEqual([one.title, one.detail], ['1 other change waits for review in the same file', 'Merge one, and the other may conflict with it or no longer be needed. Decide which goes in first.']);
   const html = lookFirstPart({ data: { points: [{ ...one, paths: [], changes: [{ ...one.changes[0], says: '<b>4.20.0</b>' }] }], files: 1, truncated: false }, error: null }, { id: '42', canSendBack: true });
-  assert.match(html, /data-tone="attention"[^]*href="#work\/7"[^]*pull request #7[^]*“&lt;b&gt;4\.20\.0&lt;\/b&gt;”/);
+  assert.match(html, /data-tone="attention"[^]*href="#work\/7"[^]*“&lt;b&gt;4\.20\.0&lt;\/b&gt;”[^]*pull request #7/);
   assert.doesNotMatch(html, /work-send-back-later/, 'the agents have nothing to repair before one of them goes in');
 });
 
@@ -202,8 +203,8 @@ test('the part names the later changes, three at most, and escapes their titles'
   const entry = { data: { points: [{ kind: 'later_merges', title: 'Later', detail: '', asked: null, paths: [], files: 0, changes, runId: null, role: '', round: null, at: null }], files: 2, truncated: false }, error: null };
   const html = lookFirstPart(entry, { id: '42' });
   assert.match(html, /data-tone="attention"/);
-  assert.match(html, /<a href="#work\/1" data-private>&lt;b&gt;Prices&lt;\/b&gt;<\/a> <span class="meta">pull request #5<\/span>/);
-  assert.match(html, /and 1 more change/);
+  assert.match(html, /href="#work\/1"><span data-private>&lt;b&gt;Prices&lt;\/b&gt;<\/span><\/a>[^]*pull request #5</);
+  assert.match(html, /And 1 more change/);
   assert.doesNotMatch(html, /Dates/);
   assert.doesNotMatch(html, /Send back/, 'a reader cannot send work back');
   assert.match(lookFirstPart(entry, { id: '42', canSendBack: true }), /data-action="work-send-back-later"[^>]*data-id="42"[^]*Send back and name them/);

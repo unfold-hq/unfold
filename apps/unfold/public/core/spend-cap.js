@@ -1,6 +1,4 @@
-import { escape } from './dom.js';
 import { money } from './format.js';
-import { meter } from './ui.js';
 import { capAmount, capLeft, capResets } from './spend-amounts.js';
 
 export * from './spend-amounts.js';
@@ -24,8 +22,8 @@ export function spendCapLine(cap, { demo = false } = {}) {
 }
 
 /**
- * The few words a Team's pill shows for its spend cap, such as `US$ 12,34 left`: '' when the limit is not known or in
- * the demo, because the line under the picker says why.
+ * The few words a Team's line shows for its spend cap, such as `US$ 12,34 left`: '' when the limit is not known or in
+ * the demo, because `spendCapLine` says why.
  * @param {object|null|undefined} cap
  * @param {{ demo?: boolean }} [options]
  * @returns {string}
@@ -34,19 +32,4 @@ export function spendCapShort(cap, { demo = false } = {}) {
   if (demo) return '';
   if (cap === null) return 'no spend cap';
   return isCap(cap) ? `${money(capLeft(cap.remainingUsd))} left` : '';
-}
-
-/**
- * The chosen Team's spend limit as a block: a small meter of settled and held spend against the cap when Ploeg
- * reported both, then the line of `spendCapLine` with the reset as a `<time>`.
- * @param {object|null|undefined} cap
- * @param {{ demo?: boolean, id?: string }} [options]
- * @returns {string}
- */
-export function spendCapMarkup(cap, { demo = false, id = 'spend-cap' } = {}) {
-  const capped = !demo && isCap(cap);
-  const line = escape(spendCapLine(cap, { demo }));
-  const text = capped ? line.replace(escape(capResets(cap.periodEnd)), `<time datetime="${escape(cap.periodEnd)}">${escape(capResets(cap.periodEnd))}</time>`) : line;
-  const bar = capped && isAmount(cap.settledUsd) ? meter({ settled: cap.settledUsd, reserved: isAmount(cap.heldUsd) ? cap.heldUsd : 0, authorized: cap.usd, label: cap.period === 'day' ? 'Spent today' : `Spent this ${cap.period}`, size: 'sm' }) : '';
-  return `<div class="spend-cap" id="${escape(id)}"${capped ? '' : ` data-cap="${demo ? 'demo' : cap === null ? 'none' : 'unknown'}"`}>${bar}<p class="spend-cap-line">${text}.</p></div>`;
 }

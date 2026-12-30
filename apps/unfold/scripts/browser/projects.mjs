@@ -1,4 +1,5 @@
 import { projectSettings } from './navigate.mjs';
+import { openSection } from './sections.mjs';
 
 /** Projects: the demo's labelled example shows what agents get, a new project asks one question at a time and refuses a taken name, editing keeps its text when the sheet closes, a file is added, a Team that leaves a choice asks for the harness, and work started from the project carries it all, which against a stubbed admission sends the project and names a file Ploeg refused; removing asks first, at desktop and phone widths. */
 export async function run({ app, page, assert, screenshot }) {
@@ -8,7 +9,7 @@ export async function run({ app, page, assert, screenshot }) {
   await page.goto(`${origin}/#now`);
   await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Projects' }).first().click();
   const example = page.locator('main').getByRole('link', { name: /Order service \(example\)/ });
-  await example.getByText('example/order-service').waitFor();
+  await page.locator('main .row-item').filter({ has: page.getByRole('link', { name: /Order service \(example\)/ }) }).getByText('example/order-service').waitFor();
   await screenshot('projects');
   await example.click();
   await page.getByRole('heading', { name: 'Order service (example)', level: 1 }).waitFor();
@@ -19,7 +20,7 @@ export async function run({ app, page, assert, screenshot }) {
   await page.getByText('The exact text agents read').click();
   await page.getByText(/Where it and the task above disagree, follow the task\./).waitFor();
   await page.getByRole('link', { name: 'terms.md' }).waitFor();
-  await page.getByText(/At most \D+5[.,]00 for one attempt/).first().waitFor();
+  await page.locator('#project-team-part').getByText(/^At most \D+5[.,]00$/).waitFor();
   await screenshot('project-settings');
 
   await page.goto(`${origin}/#projects`);
@@ -40,14 +41,14 @@ export async function run({ app, page, assert, screenshot }) {
   await projectSettings(page);
 
   const sheet = page.locator('dialog.sheet-dialog[open]');
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('button', { name: 'Write the brief' }).click();
   await sheet.getByLabel('What should every agent know?').fill('- Retries never charge twice.\n\n<img src=x onerror=alert(1)>');
   assert.equal(await sheet.getByLabel('Only looks or wording').isVisible(), false, 'the proofs show before the project chooses them');
   await sheet.getByLabel('Choose how agents prove their work').check();
   await sheet.getByLabel('Only looks or wording').selectOption({ label: 'Only the description' });
   await sheet.getByLabel('Budget for one attempt').fill('nothing');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('button', { name: 'Write the brief' }).click();
   await sheet.getByText('Your unsaved text is back').waitFor();
   assert.match(await sheet.getByLabel('What should every agent know?').inputValue(), /Retries never charge twice/);
   assert.equal(await sheet.getByLabel('Only looks or wording').inputValue(), 'none', 'the chosen proof is lost when the sheet closes');
@@ -107,7 +108,7 @@ export async function run({ app, page, assert, screenshot }) {
   await page.getByRole('link', { name: 'terms.md' }).waitFor();
   assert.ok(await noSidewaysScroll(), 'the project page widens at 390px');
   await screenshot('project-phone');
-  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Edit what every agent gets' }).click();
   await sheet.getByLabel('Goal').fill('Nobody pays twice');
   assert.equal(await sheet.getByLabel('Harness', { exact: true }).count(), 0, 'a Team with one harness asks which');
   await sheet.getByLabel('Team', { exact: true }).selectOption('delivery');
@@ -124,6 +125,7 @@ export async function run({ app, page, assert, screenshot }) {
   await page.getByRole('button', { name: 'Remove terms.md' }).click();
   await page.getByRole('button', { name: 'Remove file' }).click();
   await page.getByText('No files yet.').waitFor();
+  await openSection(page, 'project-removal');
   await page.getByRole('button', { name: 'Remove project' }).click();
   await page.locator('dialog[open]').getByRole('button', { name: 'Remove project' }).click();
   await page.waitForURL(/#projects$/);

@@ -9,11 +9,22 @@ import { deadlineAfter, scaledTimeout } from './timeframes.ts';
 import { createApplication } from '../src/main.ts';
 import { assertDocumentedResponse } from './openapi-responses.ts';
 import { DemoRuntime } from '../src/runtime/demo.ts';
+import type { FlagSettings } from '../src/flags.ts';
 import type { AgentRuntime, AppConfig, Event, RuntimeKind, Session } from '../src/types.ts';
 
 export const repositoryRoot = fileURLToPath(new URL('../', import.meta.url));
 
 const testDemoStepMs = 100;
+
+/** The settings of an installation with one flag in Labs, `trial.new-screen`, for tests of what a flag does; Unfold itself may ship none. */
+export const labsFlag = (defaultVariant?: 'on' | 'off'): FlagSettings => ({
+  document: defaultVariant ? { flags: { 'trial.new-screen': { defaultVariant } } } : {},
+  unknown: [],
+  registry: {
+    $evaluators: { 'labs-choice': { if: [{ in: [{ var: '$flagd.flagKey' }, { var: 'labsOff' }] }, 'off', { in: [{ var: '$flagd.flagKey' }, { var: 'labs' }] }, 'on', null] } },
+    flags: { 'trial.new-screen': { state: 'ENABLED', variants: { on: true, off: false }, defaultVariant: 'off', targeting: { $ref: 'labs-choice' }, metadata: { kind: 'release', owner: 'Ada', created: '2026-12-01', expires: '2099-01-01', title: 'New screen', description: 'A screen people try first.', client: true, labs: true } } },
+  },
+});
 
 export function configuration(dataDir: string, mode: 'demo' | 'live' = 'demo'): AppConfig {
   return {

@@ -1,25 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hearsBack, permissionAgreement, permissionBody, permissionCard, permissionForm, permissionProblems, permissionValues } from '../public/core/start-permission-view.js';
 import { amountText } from '../public/core/format.js';
 import { startPermissionText } from '../public/core/start-permission.js';
+import { hearsBack, permissionBody, permissionProblems, permissionValues } from '../public/core/start-permission-form.js';
+import { permissionAgreement, permissionForm, permissionSection } from '../public/screens/projects/permissions.js';
 
 const now = Date.parse('2026-12-25T10:00:00Z');
 const offer = { project: 'Checkout', team: 'delivery', repositories: ['example/orders', 'example/checkout'], budgetUsd: 3 };
 const permission = fields => ({ id: 'sp-00000000000a', person: 'Robin', mine: true, mayEnd: true, team: 'delivery', repositories: offer.repositories, perDay: 1, budgetUsd: 2, until: '2027-01-24', startedToday: 1, givenAt: '', statement: '', ...fields });
 const hostile = '"><img src=x onerror=alert(1)>';
 
-test('the card says what the person allows, what colleagues allow, and is absent where no AI client can connect', () => {
-  assert.equal(permissionCard({ permissions: null, mayEdit: true }), '');
-  assert.equal(permissionCard({ permissions: [], mayEdit: false }), '', 'a viewer has nothing to do or read here');
-  assert.match(permissionCard({ permissions: [], mayEdit: true }), /asks you to confirm each job it starts here\.[\s\S]*Start without asking/);
-  const own = permissionCard({ permissions: [permission()], mayEdit: true });
+test('the settings say what the person allows, what colleagues allow, and is absent where no AI client can connect', () => {
+  assert.equal(permissionSection({ permissions: null, mayEdit: true }), '');
+  assert.equal(permissionSection({ permissions: [], mayEdit: false }), '', 'a viewer has nothing to do or read here');
+  assert.match(permissionSection({ permissions: [], mayEdit: true }), /asks you to confirm each job it starts here\.[\s\S]*Start without asking/);
+  const own = permissionSection({ permissions: [permission()], mayEdit: true });
   assert.match(own, /Yours start work here without asking: at most 1 job a day, each at most [^.]*2[.,]00 for one attempt, up to and including 24 Jan 2027\./);
   assert.match(own, /1 of 1 started today\.[\s\S]*Change[\s\S]*data-permission="sp-00000000000a" data-person=""/);
   const colleague = permission({ person: hostile, mine: false, mayEnd: false });
-  const seen = permissionCard({ permissions: [colleague], mayEdit: false });
+  const seen = permissionSection({ permissions: [colleague], mayEdit: false });
   assert.doesNotMatch(seen, /<img|start-permission-end|Start without asking/);
-  assert.match(permissionCard({ permissions: [{ ...colleague, person: 'Kim', mayEnd: true }], mayEdit: true }), /Stop the AI clients of Kim from starting work here without asking/);
+  assert.match(permissionSection({ permissions: [{ ...colleague, person: 'Kim', mayEnd: true }], mayEdit: true }), /Stop the AI clients of Kim from starting work here without asking/);
 });
 
 test('the person reads whether they hear about work their AI clients start', () => {
@@ -27,11 +28,11 @@ test('the person reads whether they hear about work their AI clients start', () 
   assert.equal(hearsBack(notices({ channels: ['ntfy'] })), 'yes');
   for (const preferences of [{}, { channels: ['web-push'] }, { channels: ['ntfy'], handedOff: false }]) assert.equal(hearsBack(notices(preferences)), 'no', JSON.stringify(preferences));
   for (const silent of [null, notices({}, { demo: true }), notices({}, { channels: [] })]) assert.equal(hearsBack(silent), null);
-  const card = found => permissionCard({ permissions: [permission()], mayEdit: true, notices: found });
+  const card = found => permissionSection({ permissions: [permission()], mayEdit: true, notices: found });
   assert.match(card(notices({ channels: ['ntfy'] })), /You get a notice when their work needs you or its pull request is ready\./);
   assert.match(card(notices({})), /nothing tells you when it needs you\. <a href="#settings\/notifications">Turn on notifications<\/a>/);
   assert.match(card(null), /Their work shows on Now under Handed off by you\./);
-  assert.doesNotMatch(permissionCard({ permissions: [], mayEdit: true, notices: notices({}) }), /Turn on notifications/, 'someone who allows nothing has nothing to hear about');
+  assert.doesNotMatch(permissionSection({ permissions: [], mayEdit: true, notices: notices({}) }), /Turn on notifications/, 'someone who allows nothing has nothing to hear about');
 });
 
 test('the form offers careful limits, or the ones that hold now, and names each one that cannot be saved', () => {

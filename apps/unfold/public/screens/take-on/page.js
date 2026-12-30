@@ -2,7 +2,7 @@ import { escape } from '../../core/dom.js';
 import { money, plural, timeHtml } from '../../core/format.js';
 import { mayTakeOn, takeOnLists } from '../../core/take-on.js';
 import { button, callout, emptyState, page, row, rows, section, skeleton, standing } from '../../core/ui.js';
-import { workItemRef } from '../../ploeg.js';
+import { workItemRef } from '../work/records.js';
 import { readFailure, staleNotice } from '../feeds/notices.js';
 import { proposalRow } from '../proposed/proposal.js';
 

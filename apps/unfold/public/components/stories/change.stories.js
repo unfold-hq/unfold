@@ -1,9 +1,9 @@
-import { button, changeCount, codeChange, latestLines, progressSteps, stack } from '../index.js';
+import { button, changeCount, changedWords, codeChange, latestLines, progressSteps, row, rows, stack } from '../index.js';
 import { meta, story, words } from './shared.js';
 
 export default meta('Change and progress', {
-  about: 'The lines a change adds and takes away, how large it is, how far something with a fixed number of parts has come, and the last things a model wrote down.',
-  uses: ['codeChange', 'changeCount', 'progressSteps', 'latestLines'],
+  about: 'What a change does, for someone who reads the code and for someone who does not, how far something with a fixed number of parts has come, and the last things a model wrote down.',
+  uses: ['codeChange', 'changeCount', 'changedWords', 'progressSteps', 'latestLines'],
 });
 
 const lines = [
@@ -23,4 +23,9 @@ export const Progress = story(() => stack([
   progressSteps({ label: 'Practice', items: [{ title: 'Give a task', state: 'done' }, { title: 'Answer a question', state: 'now' }, { title: 'Decide on the result', state: 'todo' }] }),
   progressSteps({ label: 'This session', items: [{ title: 'Plan', state: 'done', meta: '2 min' }, { title: 'Build', state: 'now', tone: 'live', meta: '6 min' }, { title: 'Review', state: 'todo' }, { title: 'Merge', state: 'todo' }] }),
 ], { gap: 'lg' }));
+export const WordsAndAmounts = story(() => rows([
+  row({ titleHtml: changedWords({ about: 'Free delivery from', before: '€ 50,00', after: '€ 40,00' }), meta: ['<code>delivery.ts</code>'] }),
+  row({ titleHtml: changedWords({ start: 'Your order comes', before: 'tomorrow', after: 'on Tuesday', end: 'before 17:00.' }), meta: ['<code>mail.ts</code>'] }),
+  row({ titleHtml: changedWords({ before: 'Call us' }), meta: ['Taken away'] }),
+], { label: 'What changes', framed: true }));
 export const WhileAModelWorks = story(() => latestLines([words.usual, 'A message to the technician', 'Hours of a day', 'Visits of today'], { label: 'Written down so far' }));

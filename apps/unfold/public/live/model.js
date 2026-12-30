@@ -4,7 +4,7 @@ import { othersFirst, placeReason, placeWord } from '../core/queue-line.js';
 import { roleWaitOf, roleWaitSentence } from '../core/role-wait.js';
 import { waitsForForge } from '../core/connection-words.js';
 import { readBeforeBuild } from '../core/early-read.js';
-import { waitsForOwnComputer } from '../core/own-computer.js';
+import { waitsForOwnComputer } from '../core/own-computer-rules.js';
 import { waitsForClaudeCode } from '../core/reasons.js';
 import { heldByTracker } from '../core/terms.js';
 import { taskIdText, trackerOf } from '../core/trackers.js';

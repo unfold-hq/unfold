@@ -30,43 +30,6 @@
     }
   },
   "flags": {
-    "work.clear-page": {
-      "state": "ENABLED",
-      "variants": {
-        "on": true,
-        "off": false
-      },
-      "defaultVariant": "off",
-      "targeting": {
-        "$ref": "labs-choice"
-      },
-      "metadata": {
-        "kind": "release",
-        "owner": "Ryan Grippeling",
-        "created": "2026-12-26",
-        "expires": "2027-03-26",
-        "title": "Clear Work Item page",
-        "description": "The Work Item page built again around two questions: what waits for you, and is this good. One sentence says where the work stands with the one button that fits. Under it a row of steps, each as wide as the time it took, also for earlier attempts. Then what was asked next to what was delivered, with what the checks, the agent reviewer and the merge say. What it took in time, money and changed files, in plain words. And one log with clock times where an error stands open at the place it happened; a click on a step goes there.",
-        "client": true,
-        "labs": true
-      }
-    },
-    "now.clear-page": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "targeting": { "$ref": "labs-choice" },
-      "metadata": {
-        "kind": "release",
-        "owner": "Ryan Grippeling",
-        "created": "2026-12-26",
-        "expires": "2027-03-26",
-        "title": "Clear Now page",
-        "description": "Now built again around one question: what waits for you. One sentence says how many things wait, the same number as the Now badge. Under it one list with each thing once, the first five open: what it needs from you in one sentence, one button, and the rest behind the arrow of the row. Work that stopped on one shared cause is one row. Then what agents have in hand, without anything you have to do. Tasks that could start next and work that finished lately stay folded until you open them. No spend on this page.",
-        "client": true,
-        "labs": true
-      }
-    },
     "cards.health.judge": {
       "state": "ENABLED",
       "variants": { "on": true, "off": false },

@@ -60,11 +60,14 @@ const pageNames = {
   'projects/new': 'New project',
 };
 
-const needsYou = ['[data-group="needs"] a.list-row[href^="#work/"]', '.loop-unstick a.list-row[href^="#work/"]'];
+const waitingWith = button => `[id^="now-row-w-"]:has([id^="${button}"])`;
+const restOfNow = '#now-rest';
+const stoppedWork = [...['now-retry-item-', 'now-status-', 'now-session-'].map(waitingWith), restOfNow];
+const projectList = ['[id^="row-cp-"]', '#page-title'];
 
 const readsTasks = context => !context.hiddenTasks;
 const pickTask = {
-  page: 'tasks', target: ['.tasks-list-card'], when: readsTasks,
+  page: 'tasks', target: ['#task-list'], when: readsTasks,
   text: context => `**Tasks** lists the tasks from ${context.tracker} that you can give to agents. Open one.`,
   none: 'There is no task list yet. It is chosen when somebody makes a project.',
 };
@@ -75,26 +78,26 @@ const handOverText = {
   either: ({ tracker }) => `Open the task and choose **Hand to** with the name of a Team. Is that button not there? Then assign the task in ${tracker} to the account it names.`,
 };
 const handOver = {
-  page: 'tasks', target: ['[data-form="task-handoff"]', '.tasks-ploeg', '#task-brief'], when: readsTasks,
+  page: 'tasks', target: ['[data-form="task-handoff"]', '#task-agents', '#task-brief'], when: readsTasks,
   text: context => context.handOver === 'assign' ? `${assignTask(context)} You see here which account that is.` : handOverText[context.handOver](context),
   none: 'Open a task in the list first.',
   demo: 'The demo runs no agents, so it has no **Hand to** button.',
 };
 const findAccount = {
-  page: 'projects', target: ['.projects'], when: context => context.hiddenTasks,
+  page: 'projects', target: projectList, when: context => context.hiddenTasks,
   text: 'Open your project. Under **Tasks** it names the List and the account to assign a task to.',
 };
 const readyForReview = {
-  page: 'now', target: ['[data-group="review"]'],
-  text: 'Finished work waits on **Now** under **Ready for your review**. Open it.',
+  page: 'now', target: [waitingWith('now-pr-'), restOfNow],
+  text: 'Finished work waits on **Now**, with a button to its pull request. Open it.',
   none: 'Is it not there? Then no pull request waits for you.',
 };
 const readResult = {
-  page: anyWorkItem, target: ['#work-status', '#work-decision'],
-  text: 'Here you see whether the checks pass and what it cost. Open the pull request to read the change.',
+  page: anyWorkItem, target: ['#work-standing'],
+  text: 'Open the pull request here to read the change. **Is it good?**, further down, says whether the checks pass and what to look at first.',
 };
 const decideReview = {
-  page: anyWorkItem, target: ['[data-action="work-send-back"]', '#work-decision'],
+  page: anyWorkItem, target: ['[data-action="work-send-back"]', '#work-standing'],
   text: 'Do you agree? Merge the pull request as you always do. Is something missing? Choose **Send back** and say what.',
 };
 
@@ -110,14 +113,14 @@ export const guideGroups = [
     { id: 'follow', title: 'see what agents are doing', keywords: 'progress running follow watch status live busy volgen voortgang bezig zien',
       answer: 'You do not have to watch. If you want to, open the Work Item to see who works on it, for how long and what comes next.',
       steps: [
-        { page: 'now', target: ['[aria-labelledby="now-running-title"]'], text: '**In flight** shows what the agents work on now, for how long and what it costs. Open one to follow it.', none: 'Is it not there? Then nothing is running or waiting.' },
-        { page: anyWorkItem, target: ['#work-rounds', '[id^="lv-unified-flight"]', '.wp-latest'], text: 'A Work Item shows which agents worked on it, when, and what comes next.' },
+        { page: 'now', target: ['#now-work'], text: '**At work** shows what the agents work on now and for how long. Open one to follow it.', none: 'Is it not there? Then nothing is running or waiting.' },
+        { page: anyWorkItem, target: ['#work-log', '#work-standing'], text: 'A Work Item shows which agents worked on it, when, and what comes next.' },
       ] },
     { id: 'answer', title: 'answer an agent’s question', keywords: 'question reply unclear waiting needs you vraag antwoord beantwoorden reageren onduidelijk', when: acts,
       answer: 'Choose **Answer** and type what the agent needs to know. The work continues with your answer.',
       steps: [
-        { page: 'now', target: ['[id^="now-answer-"]'], text: 'An agent that misses information stops and asks you. Its question is on **Now** with an **Answer** button.', none: 'Is it not there? Then no agent has a question for you.' },
-        { page: anyWorkItem, target: ['#work-question', '#work-decision'], text: 'Read the question. Choose one of the answers, or write your own. Below it you see where the work continues and what that may cost.' },
+        { page: 'now', target: ['[id^="now-answer-"]', restOfNow], text: 'An agent that misses information stops and asks you. Its question is on **Now** with an **Answer** button.', none: 'Is it not there? Then no agent has a question for you.' },
+        { page: anyWorkItem, target: ['#work-decision', '#work-standing'], text: 'Read the question. Choose one of the answers, or write your own. Below it you see where the work continues and what that may cost.' },
       ] },
     { id: 'review', title: 'review a pull request', keywords: 'merge approve accept send back change request code check speak voice microphone beoordelen goedkeuren samenvoegen terugsturen controleren inspreken stem microfoon', when: acts,
       answer: 'Read the change in the pull request. Do you agree? Merge it as you always do. Is something missing? Choose **Send back** and the agents continue on the same pull request.',
@@ -127,23 +130,23 @@ export const guideGroups = [
       steps: [{ page: 'proposed', target: ['[data-action="ploeg-approve"]'], text: '**Proposed** lists follow-up work that agents suggest. Nothing runs until you choose.', none: 'Is the list empty? Then there is nothing to decide.' }] },
     { id: 'update', title: 'tell a client what was done', keywords: 'update report weekly status progress colleague mail summary client customer klant klanten bijwerken verslag rapport weekoverzicht stand van zaken', when: acts,
       answer: 'Open the project and choose **Write an update**. Unfold gathers what was done and what waits, without prices or code. You read it and send it yourself.',
-      steps: [{ page: 'projects', target: ['.projects'], text: 'Open the project of this client and choose **Write an update**. The button is there as soon as agents worked on it.' }] },
+      steps: [{ page: 'projects', target: projectList, text: 'Open the project of this client and choose **Write an update**. The button is there as soon as agents worked on it.' }] },
   ] },
   { id: 'trouble', label: 'When something is wrong', guides: [
     { id: 'stopped', title: 'get stopped work going again', keywords: 'stuck failed blocked retry try again budget needs you error vastgelopen gestopt mislukt opnieuw proberen fout', when: acts,
       answer: 'Open the Work Item. It says why the work stopped and what to do. After that you choose **Try again**.',
       steps: [
-        { page: 'now', target: needsYou, text: 'Work that stopped is on **Now**, with the reason under its name. Open it.', none: 'Is it not there? Then no work needs you.' },
-        { page: anyWorkItem, target: ['#work-decision'], text: '**Why this needs you** says what happened and what to do about it. Then choose **Try again** or **Answer**.' },
+        { page: 'now', target: stoppedWork, text: 'Work that stopped is on **Now**, with the reason under its name. Open it.', none: 'Is it not there? Then no work needs you.' },
+        { page: anyWorkItem, target: ['#work-decision', '#work-standing'], text: 'Here you read what happened and what you can do about it. Then choose **Try again** or **Answer**.' },
       ] },
     { id: 'not-started', title: 'find out why a task did not start', keywords: 'refused nothing happens label repository not picked up waiting queued start niet gestart gebeurt niets wachten geweigerd',
-      answer: 'A task that agents cannot take is on **Now** under **Could not start**, with the reason. Correct the task, take it off the Team and assign it again.',
+      answer: 'A task that agents cannot take is on **Now**, with the reason. Correct the task, take it off the Team and assign it again.',
       steps: [
-        { page: 'now', target: ['.now-refused'], text: 'A task that agents could not take is on **Now** under **Could not start**, with the reason. Correct the task, take it off the Team and assign it again.', none: 'Is it not there? Then no task was refused.' },
+        { page: 'now', target: ['[id^="now-row-x-"]', restOfNow], text: 'A task that agents could not take is on **Now**, with the reason. Correct the task, take it off the Team and assign it again.', none: 'Is it not there? Then no task was refused.' },
         { page: 'status', target: ['#status-tickets', '#status-verdict'], text: '**Status** tells you if agents pick up new work at all.' },
       ] },
     { id: 'stop', title: 'stop work', keywords: 'cancel halt abort end running stoppen annuleren afbreken intrekken', when: acts,
-      answer: 'Open the Work Item and choose **Cancel Work Item**. The agents stop and the pull request stays as it is.',
+      answer: 'Open the Work Item, choose **More** and then **Cancel this work**. The agents stop and the pull request stays as it is.',
       steps: [{ page: 'take-on', target: ['[data-action="take-on-stop"]'], text: '**Take on** lists everything that is running or waiting. **Stop** ends it. You are asked to confirm first.', none: 'Is there no **Stop** button? Then nothing is running or waiting.' }] },
     { id: 'report', title: 'report a problem with Unfold', keywords: 'bug broken feedback issue flag wrong missing expect idea screenshot marker draw share android phone probleem melden kapot werkt niet idee schermfoto delen telefoon',
       answer: 'Choose the flag at the top of the page where something is wrong or missing. Draw round it on the screenshot and say what you expect. On Android, share a screenshot of any other app to Unfold.',

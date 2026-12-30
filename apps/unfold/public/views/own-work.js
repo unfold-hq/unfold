@@ -2,7 +2,8 @@ import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { $, notify } from '../core/dom.js';
 import { branchToGoOnWith, ownWorkOf } from '../core/own-work.js';
-import { ownWorkBody, ownWorkFailure, ownWorkHandOverMarkup, ownWorkNameMarkup, ownWorkPlace, ownWorkRequestId, ownWorkSendable, ownWorkStarted, ownWorkStartMarkup, ownWorkWhere } from '../core/own-work-start.js';
+import { ownWorkBody, ownWorkRequestId, ownWorkSendable, ownWorkStarted, ownWorkWhere } from '../core/own-work-start.js';
+import { ownWorkFailure, ownWorkHandOverMarkup, ownWorkNameMarkup, ownWorkPlace, ownWorkStartMarkup } from '../screens/own-work/dialogs.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { fieldError } from './dialogs.js';
 

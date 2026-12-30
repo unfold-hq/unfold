@@ -12,9 +12,9 @@ import { askedSince } from '../src/person-notes.ts';
 import { PloegError, detail as readDetail, type PloegDetail, type PloegQuestion, type PloegSaid } from '../src/ploeg.ts';
 import type { Refinement } from '../src/refinement/types.ts';
 import type { User } from '../src/types.ts';
-import { coordinationSection, tellForm } from '../public/core/coordination-view.js';
 import { Auth } from '../src/auth.ts';
 import { application, login, request } from './api-support.ts';
+import { tellForm, togetherSection } from '../public/screens/projects/together.js';
 
 const ann: User = { id: 'ann', name: 'Ann', role: 'operator' };
 const project = { id: 'cp-000000000001', tenant: 'default', name: 'Exam planner', goal: 'Teachers plan exams.', brief: 'Dates are written as ISO 8601.' } as unknown as ClientProject;
@@ -457,18 +457,18 @@ test('what a person tells every agent reaches another project of the same client
 test('the page shows who said what to whom, escapes their words and offers a choice only to who may make it', () => {
   const message = { id: 'm', kind: 'question', from: '10', fromTitle: 'List <b>', to: '', toTitle: '', text: '<script>', state: 'proposed', answer: 'ISO', quotes: [{ source: 'Brief', words: 'ISO 8601' }], reason: '', by: 'coordinator', createdAt: '2026-12-26T10:00:00Z', settledAt: null };
   const model = { on: { mode: 'propose', until: '2027-01-25', person: 'Ann' }, mayEdit: true, answers: true, demo: false, introduced: 2, messages: [message], hidden: 0 };
-  const shown = coordinationSection(model);
+  const shown = togetherSection(model);
   assert.match(shown, /List &lt;b&gt;/);
   assert.doesNotMatch(shown, /<script>/);
   assert.match(shown, /Send the answer/);
-  assert.doesNotMatch(coordinationSection({ ...model, mayEdit: false }), /Send the answer|coordination-stop/);
-  assert.equal(coordinationSection(null), '');
+  assert.doesNotMatch(togetherSection({ ...model, mayEdit: false }), /Send the answer|coordination-stop/);
+  assert.equal(togetherSection(null), '');
   const said = { ...message, kind: 'said', text: 'exam_slots', answer: '', state: 'shared' };
-  assert.match(coordinationSection({ ...model, messages: [{ ...said, toTitle: 'Exams <i>' }] }), /tells every agent of the Epic Exams &lt;i&gt;/);
-  assert.match(coordinationSection({ ...model, messages: [said] }), /tells every agent of this project/);
-  assert.match(coordinationSection({ ...model, messages: [{ ...said, kind: 'tell', toTitle: '#99', state: 'missed', reason: 'No task.' }] }), /tells #99 [^]*Not passed on\. No task\./);
-  assert.match(coordinationSection({ ...model, live: true }), /while they work\./);
-  assert.match(coordinationSection({ ...model, live: false }), /when a Run ends/);
+  assert.match(togetherSection({ ...model, messages: [{ ...said, toTitle: 'Exams <i>' }] }), /tells every agent of the Epic Exams &lt;i&gt;/);
+  assert.match(togetherSection({ ...model, messages: [said] }), /tells every agent of this project/);
+  assert.match(togetherSection({ ...model, messages: [{ ...said, kind: 'tell', toTitle: '#99', state: 'missed', reason: 'No task.' }] }), /tells #99<[^]*Not passed on\. No task\./);
+  assert.match(togetherSection({ ...model, live: true }), /while they work\./);
+  assert.match(togetherSection({ ...model, live: false }), /when a Run ends/);
   assert.match(tellForm(['Grades', 'A & B']), /Also tell the agents of Grades and A &amp; B/);
   assert.doesNotMatch(tellForm([]), /type="checkbox"/);
 });

@@ -13067,7 +13067,7 @@ components:
       in: path
       required: true
       schema: { type: string, pattern: '^[a-z][a-z0-9.-]{2,100}$' }
-      example: now.clear-page
+      example: projects.task-order
     LinkProvider:
       name: provider
       in: path

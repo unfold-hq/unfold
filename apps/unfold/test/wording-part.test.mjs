@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { amountWords, shownWords, unlikeTheTask, unlikeTheTaskNote, wordDifference, wordingPart } from '../public/core/wording.js';
+import { amountWords, shownWords, unlikeTheTask, unlikeTheTaskNote, wordDifference } from '../public/core/wording.js';
 import { configureFormat } from '../public/core/format.js';
+import { wordingPart } from '../public/screens/work/words.js';
 
 configureFormat({ locale: 'nl' });
 const change = extra => ({ kind: 'text', name: '', of: '', before: null, after: 'Baked fresh today', path: 'src/texts.js', places: 1, task: null, url: 'https://git.example/shop/7/diffs#a', ...extra });

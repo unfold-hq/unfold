@@ -60,7 +60,8 @@ export function briefOf(text) {
   return { text: [lines.slice(0, start), lines.slice(end)].map(part => part.join('\n').trim()).filter(Boolean).join('\n\n'), conditions };
 }
 
-function origin(detail, session) {
+/** Where a Work Item came from: a tracker task, a person's session or a proposal. */
+export function originOf(detail, session = null) {
   const item = detail.item;
   if (session) return { kind: 'unfold', label: `Started in Unfold${session.ownerName ? ` by ${session.ownerName}` : ''}`, by: session.ownerName || '', initials: initial(session.ownerName || 'Unfold'), sessionId: session.id };
   if (item.parentId || item.followUpOf) return { kind: 'follow-up', label: `Follow-Up of #${item.parentId ?? item.followUpOf}`, by: '', initials: 'F', sessionId: null };
@@ -165,7 +166,7 @@ function entriesOf(live, { detail, brief, asks, context, linked, messages, origi
  */
 export function workView({ live, detail, asks = null, context = null, linked = null, sessions = [], messages = [], proofs = [], canOperate = true }) {
   const session = (sessions ?? []).find(each => String(each.execution?.workItemId ?? '') === String(detail.item.id)) ?? null;
-  const from = origin(detail, session);
+  const from = originOf(detail, session);
   const url = safeUrl(detail.item.url);
   const brief = briefOf(detail.item.descriptionMarkdown ?? detail.item.description ?? session?.objective ?? '');
   const sentence = liveSentence(live);
@@ -175,7 +176,7 @@ export function workView({ live, detail, asks = null, context = null, linked = n
     id: live.id,
     title: live.title,
     origin: from,
-    task: { url, openLabel: openTaskLabel(detail.item.provider), files: context?.items ?? [], notes: detail.personNotes ?? [] },
+    task: { url, openLabel: openTaskLabel(detail.item.provider), files: context?.items ?? [], filesError: context?.error ?? '', notes: detail.personNotes ?? [] },
     session: session ? { id: session.id, status: session.status } : null,
     sentence,
     brief: { text: brief.text, conditions: conditionsOf(brief, proofs), proofsReported: proofs.length > 0 },
@@ -184,7 +185,7 @@ export function workView({ live, detail, asks = null, context = null, linked = n
     canSteer: Boolean(session) && !closed && canOperate,
     canNote: !session && canOperate && takesNotes(detail.item),
     canAddContext: !closed && canOperate,
-    steerReason: closed ? 'This Work Item is closed.' : !canOperate ? 'Your role reads this Work Item; a developer steers it.' : session ? '' : 'No agent works on this now. Leave a note once it runs again, or say what is missing in the box at the top.',
+    steerReason: closed ? 'This Work Item is closed.' : !canOperate ? 'Your role reads this Work Item; a developer steers it.' : session ? '' : 'No agent works on this now. What the next one should know goes with Send back, Try again or your answer, at the top of the page.',
     canAsk: Boolean(asks) && !asks.error,
     closed,
   };

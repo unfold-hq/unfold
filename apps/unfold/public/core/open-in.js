@@ -177,3 +177,17 @@ export const openInApps = Object.freeze([
 
 /** The name of an app that opens Work Items, or its id for one this Unfold does not know. */
 export const openInAppName = id => openInApps.find(app => app.id === id)?.name ?? id;
+
+/**
+ * What the person reads after a press: how the app on their computer answered, or why Unfold refused.
+ * @param {{ app: string, machine: string }} at
+ * @param {{ state: 'opened' | 'failed' | 'collected' | 'waiting' | 'refused', message: string, workspace: string }} outcome
+ */
+export function openingNews({ app, machine }, { state, message, workspace }) {
+  const where = `${openInAppName(app)} on ${machine}`;
+  if (state === 'opened') return { tone: 'success', text: `Opened in ${where}${workspace ? `, workspace ${workspace}` : ''}.` };
+  if (state === 'collected') return { tone: 'success', text: `${where} is opening it. A large repository takes longer; look there.` };
+  if (state === 'refused') return { tone: 'danger', text: message };
+  if (state === 'failed') return { tone: 'danger', text: `${where} could not open it${message ? `: ${message}` : '.'}` };
+  return { tone: 'attention', text: `${where} did not answer. Check that it is still open, or use the command under Terminal.` };
+}

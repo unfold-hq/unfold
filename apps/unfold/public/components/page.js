@@ -22,23 +22,25 @@ export function page(body, { width = 'full', id, label } = {}) {
 }
 
 /**
- * Parts below each other with one distance between them.
+ * Parts below each other with one distance between them; '' without parts.
  * @param {string|string[]} items HTML; empty parts leave no gap.
  * @param {{ gap?: 'xs'|'sm'|'md'|'lg'|'xl' }} [options]
  * @returns {string}
  */
 export function stack(items, { gap } = {}) {
-  return `<div class="stack${gapClass(gap)}">${html(parts(items))}</div>`;
+  const inside = html(parts(items));
+  return inside ? `<div class="stack${gapClass(gap)}">${inside}</div>` : '';
 }
 
 /**
- * Parts next to each other that wrap when they no longer fit.
+ * Parts next to each other that wrap when they no longer fit; '' without parts.
  * @param {string|string[]} items HTML; empty parts leave no gap.
  * @param {{ gap?: 'xs'|'sm'|'md'|'lg'|'xl', align?: 'start'|'center'|'end'|'between' }} [options]
  * @returns {string}
  */
 export function cluster(items, { gap, align } = {}) {
-  return `<div class="cluster${gapClass(gap)}"${alignments.has(align) ? ` data-align="${align}"` : ''}>${html(parts(items))}</div>`;
+  const inside = html(parts(items));
+  return inside ? `<div class="cluster${gapClass(gap)}"${alignments.has(align) ? ` data-align="${align}"` : ''}>${inside}</div>` : '';
 }
 
 /**
@@ -52,7 +54,8 @@ export function columns(items, { min = 'md' } = {}) {
 }
 
 /**
- * A list beside the item that is open. On a narrow screen only one of the two shows: the detail while `open`, else the list.
+ * A list beside the item that is open. The list stays in view and scrolls by itself. On a phone only one of the two
+ * shows: the detail while `open`, else the list; give the page a `back` for the way to the list.
  * @param {object} options
  * @param {string|string[]} options.list HTML.
  * @param {string|string[]} options.detail HTML.
@@ -62,6 +65,23 @@ export function columns(items, { min = 'md' } = {}) {
  */
 export function split({ list, detail, open = false, id } = {}) {
   return `<div class="split"${idAttr(id)}${open ? ' data-open' : ''}><div class="split-list">${html(list)}</div><div class="split-detail">${html(detail)}</div></div>`;
+}
+
+/**
+ * What a person reads or writes in, with a narrower part beside it. On a narrow screen one of the two shows and
+ * `chooser` switches between them; set `data-shown` on the element to switch without drawing it again.
+ * @param {object} options
+ * @param {string|string[]} options.main HTML.
+ * @param {string} options.mainLabel Accessible name.
+ * @param {string|string[]} options.beside HTML.
+ * @param {string} options.besideLabel Accessible name.
+ * @param {string} options.chooser HTML from `segmented`.
+ * @param {'main'|'beside'} [options.shown] What a narrow screen shows.
+ * @param {string} [options.id]
+ * @returns {string}
+ */
+export function withBeside({ main, mainLabel, beside, besideLabel, chooser, shown = 'main', id } = {}) {
+  return `<div class="with-beside"${idAttr(id)} data-shown="${shown === 'beside' ? 'beside' : 'main'}"><div class="with-beside-chooser">${html(chooser)}</div><section class="with-beside-main"${attr('aria-label', mainLabel)}>${html(main)}</section><aside class="with-beside-aside"${attr('aria-label', besideLabel)}>${html(beside)}</aside></div>`;
 }
 
 /**

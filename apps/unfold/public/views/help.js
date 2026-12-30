@@ -37,8 +37,11 @@ const isOpen = () => Boolean(panel()) && !panel().hidden;
 const here = () => parseHash(location.hash).path || state.view;
 const track = (name, props) => insight.track(name, { ...screenFields(state.view, here()), props });
 
+const shutMenuOf = element => element.closest('[data-menu]:not([open])');
+const inReach = element => (shutMenuOf(element) ?? element).getClientRects().length > 0;
+
 function onPage(selector) {
-  return [...document.querySelectorAll(selector)].some(element => element.getClientRects().length > 0 && !element.closest('[inert], #help') && !element.disabled);
+  return [...document.querySelectorAll(selector)].some(element => inReach(element) && !element.closest('[inert], #help') && !element.disabled);
 }
 
 /** What Help knows about the person's own work, from what Unfold read last. */
@@ -172,10 +175,11 @@ function search(input) {
 }
 
 function press(control) {
-  const target = [...document.querySelectorAll(control.dataset.press)].find(element => !element.closest('#help') && element.getClientRects().length > 0);
+  const target = [...document.querySelectorAll(control.dataset.press)].find(element => !element.closest('#help') && inReach(element));
   track('help.followed', { guide: control.dataset.guide });
   closeHelp({ refocus: false });
   if (!target) return;
+  shutMenuOf(target)?.setAttribute('open', '');
   target.scrollIntoView({ block: 'center', behavior: 'instant' });
   if (target.matches('button, a[href]')) { target.focus({ preventScroll: true }); target.click(); return; }
   if (!target.hasAttribute('tabindex')) target.tabIndex = -1;

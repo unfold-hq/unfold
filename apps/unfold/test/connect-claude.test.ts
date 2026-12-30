@@ -11,7 +11,7 @@ import { claimFailures, PloegClient } from '../src/ploeg.ts';
 import { personTokenHeader, type PersonProof } from '../src/person-proof.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import type { User } from '../src/types.ts';
-import { linkedWorkMarkup } from '../public/core/linked-handoff.js';
+import { claudeCodePart } from '../public/screens/work/claude-code.js';
 import { application, login, request } from './api-support.ts';
 
 const fireUrl = 'https://api.anthropic.com/v1/claude_code/routines/trig_01AbCdEf/fire';
@@ -246,15 +246,15 @@ test('every routine refusal Unfold words is in the error catalogue with its stat
 
 test('the Work Item offers Start with my Claude only to its person, once their routine for the Team is connected', () => {
   const detail = { item: { id: '109', team: 'delivery', state: 'needs_human', target: { owner: 'example', repo: 'order-service' }, latestShift: null, waitingForClient: { reason: 'start_from_claude_code', message: 'Start this, op.', actsFor: 'op', runId: '9001', role: 'implementer', round: 1, writes: true } }, shifts: [], runs: [] };
-  const connected = linkedWorkMarkup(detail, { userId: 'op', claudeRoutines: ['delivery'] });
+  const connected = claudeCodePart(detail, { userId: 'op', claudeRoutines: ['delivery'] });
   assert.match(connected, /Start with my Claude/);
   assert.match(connected, /data-action="work-fire-routine"/);
   assert.doesNotMatch(connected, /\/unfold:start 109/, 'a routine Team does not offer the Claude Code command');
-  const notConnected = linkedWorkMarkup(detail, { userId: 'op', claudeRoutines: [] });
+  const notConnected = claudeCodePart(detail, { userId: 'op', claudeRoutines: [] });
   assert.doesNotMatch(notConnected, /work-fire-routine/);
   assert.match(notConnected, /#settings\/accounts\/claude/, 'the person is pointed to their own Claude account');
-  assert.doesNotMatch(linkedWorkMarkup(detail, { userId: 'someone-else', claudeRoutines: ['delivery'] }), /work-fire-routine/, 'nobody starts a colleague’s Run');
-  const refused = linkedWorkMarkup(detail, { userId: 'op', claudeRoutines: ['delivery'], routineFire: { id: '109', error: 'Your routine was started as often this hour as Anthropic allows.', code: 'routine_rate_limited' } });
+  assert.doesNotMatch(claudeCodePart(detail, { userId: 'someone-else', claudeRoutines: ['delivery'] }), /work-fire-routine/, 'nobody starts a colleague’s Run');
+  const refused = claudeCodePart(detail, { userId: 'op', claudeRoutines: ['delivery'], routineFire: { id: '109', error: 'Your routine was started as often this hour as Anthropic allows.', code: 'routine_rate_limited' } });
   assert.match(refused, /as often this hour[^<]*\(routine_rate_limited\)/);
 });
 

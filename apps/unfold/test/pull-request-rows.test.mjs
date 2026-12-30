@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import { onePerPullRequest } from '../public/core/pull-request-rows.js';
 import { snoozeFingerprint, snoozeKey, sortOut } from '../public/core/snoozes.js';
 import { countsFromNow } from '../public/core/counts.js';
-import { nowMarkup, shownIds, visibleNow } from '../public/now.js';
+import { shownIds, visibleNow } from '../public/screens/now/reading.js';
+import { nowPage } from '../public/screens/now/page.js';
+import { words } from './markup-support.mjs';
 
 const at = Date.parse('2026-12-24T12:00:00Z');
 const target = { forge: 'gitlab', owner: 'acme', repo: 'webshop', baseBranch: 'main' };
@@ -53,9 +55,9 @@ test('work that asks a question keeps its own row', () => {
 test('the Now badge, the list and a snooze all count the pull request once', () => {
   const data = now([task, repair, rebase]);
   assert.deepEqual({ waiting: countsFromNow(data, [], at).waiting, review: countsFromNow(data, [], at).review, needsYou: countsFromNow(data, [], at).needsYou }, { waiting: 1, review: 1, needsYou: 0 });
-  const html = nowMarkup({ data, error: null, since: null, summary: null }, {}, at);
-  assert.equal(html.match(/id="now-row-w-/g).length, 1);
-  assert.match(html, /Newest work on this pull request\. Earlier: Work Items #44 and #30\./);
+  const html = nowPage({ data, error: null, summary: null }, { openRow: 'w-53' }, at);
+  assert.equal(html.match(/data-now-row/g).length, 1);
+  assert.match(words(html), /Newest work on this pull request\. Earlier: Work Items #44 and #30\./);
   assert.match(html, /merge_requests\/16/);
 
   const stopped = { ...repair, latestShift: { ...repair.latestShift, closedAt: '2026-12-24T11:45:00Z' } };

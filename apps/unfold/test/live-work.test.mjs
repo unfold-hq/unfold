@@ -5,7 +5,8 @@ import { workInputOf } from '../public/live/work-fixtures.js';
 import { scenarios } from '../public/live/fixtures.js';
 import { liveModel } from '../public/live/model.js';
 import { liveSentence } from '../public/live/parts.js';
-import { intentBar } from '../public/live/work-parts.js';
+import { talkPart } from '../public/screens/work/talk.js';
+import { words } from './markup-support.mjs';
 
 test('a brief lists the items under its acceptance heading as conditions and keeps every other line of its text', () => {
   const brief = briefOf('Make it fast.\n\n## Acceptance\n- under 60 min\n* no test skipped\n1. profile attached\n\n## Notes\n- not a condition');
@@ -88,19 +89,21 @@ test('a Work Item started in Unfold takes a steering message, one from a tracker
   const unfold = workView(workInputOf('running', { origin: 'unfold' }));
   const tracker = workView(workInputOf('running', { origin: 'tracker' }));
   const landed = workView(workInputOf('landed', { origin: 'unfold' }));
+  const talk = (view, options) => talkPart(view, { asks: { items: [] }, ...options });
   assert.equal(unfold.canSteer, true);
-  assert.match(intentBar(unfold), /data-form="work-steer"[^>]*data-session="session-/);
+  assert.match(talk(unfold), /data-form="work-steer"[^>]*data-session="session-/);
   assert.equal(tracker.canSteer, false);
-  assert.doesNotMatch(intentBar(tracker), /data-form="work-steer"/);
+  assert.doesNotMatch(talk(tracker), /data-form="work-steer"/);
   assert.equal(tracker.canNote, true);
-  assert.match(intentBar(tracker), /value="steer" checked[^]*data-form="work-note" data-id="[^"]+"[^]*The agents read this[^]*<textarea[^>]*name="text"[^>]*maxlength="4096"[^]*Leave note/, 'the note form is what a person sees first');
+  assert.match(talk(tracker), /data-form="work-note" data-id="[^"]+"[^]*<textarea[^>]*maxlength="4096"[^]*Leave note/, 'the note is what a person sees first');
+  assert.match(words(talk(tracker)), /Tell the agents Ask about it .* The next agent starts with this/);
   assert.equal(unfold.canNote, false, 'one form per Work Item');
-  const reader = workView({ ...workInputOf('running', { origin: 'tracker' }), canOperate: false });
-  assert.doesNotMatch(intentBar(reader), /data-form="work-note"/);
-  assert.match(intentBar(reader), /Your role reads this Work Item/);
-  assert.match(intentBar(workView(workInputOf('review', { origin: 'tracker' }))), /No agent works on this now/);
+  const reader = talk(workView({ ...workInputOf('running', { origin: 'tracker' }), canOperate: false }));
+  assert.doesNotMatch(reader, /data-form="work-note"|Tell the agents/);
+  assert.match(reader, /Your role reads this Work Item/);
+  assert.match(talk(workView(workInputOf('review', { origin: 'tracker' }))), /No agent works on this now/);
   assert.equal(landed.canSteer, false);
-  assert.match(intentBar(tracker), /data-form="work-ask"/, 'Asks stay open for any Work Item');
+  assert.match(talk(tracker, { mode: 'ask' }), /data-form="work-ask"/, 'a question stays open for any Work Item');
 });
 
 test('an open pull request with queued reviewers sits at the pull request, and attempts that never started a Run are not numbered', () => {

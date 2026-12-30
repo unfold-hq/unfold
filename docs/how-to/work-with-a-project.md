@@ -18,9 +18,9 @@ Choose the project in the menu, where a number says how much waits for you there
 
 > People can wrap a gift. They can also add a message, and support must see that message on the order.
 
-Unfold answers with a card for each piece of work: a title, what the agents read, where it happens and the most one attempt may cost. Press **Start** on a card, or **Start all**. Nothing runs before you press.
+Unfold answers with a row for each piece of work: a title, what the agents read, where it happens and the most one attempt may cost. Press **Start** on a row, or **Start all**. Nothing runs before you press.
 
-Is a card not what you meant? Say what is different. The new card takes the place of the old one.
+Is it not what you meant? Say what is different. The new piece of work takes the place of the old one.
 
 ## See what waits for you
 
@@ -49,7 +49,7 @@ The project, its work and what every agent knows are shared. Your conversation i
 
 ## What it costs
 
-One message costs a little of the chat allowance of the project's Team, or of a Team of yours when you are not in that one. An administrator sets that allowance in Ploeg. The work itself comes out of the budget on the card.
+One message costs a little of the chat allowance of the project's Team, or of a Team of yours when you are not in that one. An administrator sets that allowance in Ploeg. The work itself comes out of the budget on its row.
 
 Without a model for chat, or with the allowance used up, your message becomes one piece of work, word for word. Everything else on the page works the same.
 

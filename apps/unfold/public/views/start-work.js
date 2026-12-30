@@ -2,12 +2,13 @@ import { state, onForget } from '../core/state.js';
 import { api, unauthorized, uploadRefusal } from '../core/api.js';
 import { $, notify } from '../core/dom.js';
 import { button } from '../core/ui.js';
-import { asksRepository, chosenProject, chosenWhere, chosenWorkers, lateFiles, requestFor, startBody, startWorkCheck, startWorkFacts, startWorkFailure, startWorkFiles, startWorkMarkup, startWorkProject, startedNotice, titleFrom } from '../core/start-work.js';
+import { asksRepository, chosenProject, chosenWhere, chosenWorkers, lateFiles, requestFor, startBody, startedNotice, titleFrom } from '../core/start-work.js';
+import { startWorkCheck, startWorkFacts, startWorkFailure, startWorkFiles, startWorkMarkup, startWorkProject } from '../screens/start-work/sheet.js';
 import { startRequestId } from '../core/start-request.js';
 import { pickedAgents } from '../core/agent-picker.js';
 import { buildersOf } from '../core/agents.js';
 import { ownComputer } from '../core/own-computer-rules.js';
-import { contextErrors } from '../ploeg.js';
+import { contextErrors } from '../core/context-files.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { fieldError } from './dialogs.js';
 import { openOwnWork } from './own-work.js';
@@ -25,7 +26,7 @@ export const canStartWork = () => Boolean(state.bootstrap?.user) && state.bootst
 export const preparedStartsChanged = 'unfold:prepared-starts';
 
 /** The Start work button of a page header, or '' when the person cannot start work. */
-export const startWorkButton = () => canStartWork() ? button({ label: 'Start work', icon: 'plus', variant: 'primary', action: 'start-work' }) : '';
+export const startWorkButton = ({ quiet = false } = {}) => canStartWork() ? button({ label: 'Start work', icon: 'plus', variant: quiet ? 'secondary' : 'primary', action: 'start-work' }) : '';
 
 function remembered() {
   try { const saved = JSON.parse(globalThis.localStorage?.getItem(whereKey()) ?? 'null'); return saved && typeof saved === 'object' ? saved : {}; } catch { return {}; }

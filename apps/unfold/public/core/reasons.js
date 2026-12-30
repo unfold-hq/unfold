@@ -210,12 +210,12 @@ const copy = {
   unrecognised: {
     chip: 'Unrecognised reason',
     sentence: 'Ploeg recorded a reason code this version of Unfold does not recognise.',
-    fix: 'Open the Work Item and read its history. A newer Unfold may explain this reason.',
+    fix: 'Read its history to see what happened. A newer Unfold may explain this reason.',
   },
   unknown: {
     chip: 'Stopped; open for details',
     sentence: 'Ploeg stopped this Work Item without a reason Unfold recognises.',
-    fix: 'Open the Work Item and read its history.',
+    fix: 'Read its history to see what happened.',
   },
   ci_failed: {
     chip: 'CI did not pass',

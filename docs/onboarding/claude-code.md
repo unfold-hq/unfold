@@ -51,10 +51,10 @@ Before you start:
 2. **Sign in once.** Start a session. It shows `Unfold: approve the sign-in in your browser to link this session. Check that it shows BCDF-GHJK.` On the **Approve an app** page, check the code and press **Approve**. Nobody pastes a token. The plugin renews itself and asks again about every 90 days.
 3. **Link the session to a Work Item.** Work on a branch that names the ticket, such as `feat/vik-123-login`, or name the ticket or Work Item in a prompt. You can also ask for it with `/unfold:link-work-item`, or press **Link** on the session's page.
 4. **Hand work to Ploeg.** Run `/unfold:handoff` in the session. It shows a preview of the Team, the spend, the branch and the diff, and sends nothing until you say yes. On the session's page, **Let Ploeg finish this** and **Start a Work Item from this session** do the same without the diff.
-5. **Take work from Ploeg.** On the Work Item's **Your Claude Code** card, **Continue in my Claude Code** gives a command to copy and run in a clone of the repository. When a Run waits for your own Claude Code, the card shows `/unfold:start <id>`, or **Start with my Claude** once you connected your routine under **Your own accounts** on **Settings › Connections** (only when your Ploeg installation starts Runs through routines). Taking control of a running Run (**Take control**, then `/unfold:takeover <id>` and `/unfold:handback <id>`) is proposed in Ploeg and refused for Claude Code Runs: "Claude Code Runs cannot stop between steps yet."
+5. **Take work from Ploeg.** On the Work Item page, under **On record**, **Your own Claude Code** gives a command to copy and run in a clone of the repository. When a Run waits for your own Claude Code, the page shows `/unfold:start <id>`, or **Start with my Claude** once you connected your routine under **Your own accounts** on **Settings › Connections** (only when your Ploeg installation starts Runs through routines). Taking control of a running Run (**Take control**, then `/unfold:takeover <id>` and `/unfold:handback <id>`) is proposed in Ploeg and refused for Claude Code Runs: "Claude Code Runs cannot stop between steps yet."
 6. **Hand over for review.** `/unfold:brief` writes a Delivery Brief of what changed and how it was checked, and adds its link to the Work Item.
 
-**When it works,** your session is listed under **Settings › Agent sessions**, and the Work Item's **Agent sessions** card shows it with its state, branch and AI-written lines.
+**When it works,** your session is listed under **Settings › Agent sessions**, and the Work Item page shows it under **On record**, in **Agent sessions of people**, with its state, branch and AI-written lines.
 
 **When it fails,** run `/unfold:login status`, then `/unfold:login`. Run one session with `UNFOLD_HOOK_DEBUG=1` to see the hook's errors.
 
@@ -62,8 +62,8 @@ More: [Link your Claude Code sessions to Work Items](../how-to/link-claude-code-
 
 ## Product owner: see who works on a Work Item
 
-1. Open the Work Item. The **Agent sessions** card lists every session people run on their own machines that is linked to it, with its owner, state, branch and AI-written lines.
-2. A warning at the top of the card means two sessions, or a session and a running Ploeg Run, work the same Work Item at once. Ask the developer to stop one or move it to its own branch.
+1. Open the Work Item and, under **On record**, **Agent sessions of people**. It lists every session people run on their own machines that is linked to it, with its owner, state, branch and AI-written lines.
+2. A warning at the top of the page means two sessions, or a session and a running Ploeg Run, work the same Work Item at once. Ask the developer to stop one or move it to its own branch.
 
 You see the cost only of your own sessions; administrators see the total. More: [Link your Claude Code sessions](../how-to/link-claude-code-sessions.md#4-work-as-usual).
 

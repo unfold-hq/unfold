@@ -28,7 +28,7 @@ Ploeg reports each Role's Harness but not its carrier, so the card offers the Te
 
 ## 3. Start a Work Item with your Claude
 
-On a Work Item whose Run waits for you, the **Your Claude Code** card shows **Start with my Claude** once your routine for its Team is connected. Ploeg claims the Run, fires your routine with the Work Item's prompt, and records the session it started; the card links to it in claude.ai. Without a connected routine the card shows the `/unfold:start` command and a link to your own Claude account under Connections.
+On a Work Item whose Run waits for you, the page shows **Start with my Claude** once your routine for its Team is connected. Ploeg claims the Run, fires your routine with the Work Item's prompt, and records the session it started; the page links to it in claude.ai. Without a connected routine it shows the `/unfold:start` command and a link to your own Claude account under Connections.
 
 ## When Ploeg refuses
 

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { stepWidths, workSteps } from '../public/core/work-steps.js';
-import { doingMarkup, stepsMarkup, totalTime } from '../public/core/work-steps-view.js';
+import { workSteps } from '../public/core/work-steps.js';
+import { stepWidths } from '../public/components/timed-steps.js';
+import { agentDoing, stepRows } from '../public/screens/work/steps.js';
 
 const zero = Date.parse('2026-12-24T21:00:00Z');
 const at = seconds => new Date(zero + seconds * 1000).toISOString();
@@ -10,6 +11,7 @@ const shift = (extra = {}) => ({ id: '1', openedAt: at(0), closedAt: null, round
 const detail = (state, runs, { shifts = [shift()], events = [{ action: 'work_item.queued', at: at(0) }], updatedAt = at(0) } = {}) => ({ item: { id: '7', state, createdAt: at(-60), updatedAt }, shifts, runs, events, checkpoints: [] });
 const brief = ({ steps }) => steps.map(step => `${step.label}:${step.status}${step.seconds === null ? '' : `:${step.seconds}`}`);
 const now = seconds => zero + seconds * 1000;
+const text = markup => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
 test('a finished attempt shows the wait, every agent with its own time, your review and the merge ahead', () => {
   const work = workSteps(detail('awaiting_review', [run(3, 'reviewer', 55, 72, { verdict: 'approve' }), run(2, 'builder', 18, 54), run(1, 'tests', 1, 17)], { shifts: [shift({ closedAt: at(72) })], events: [{ action: 'work_item.queued', at: at(0) }, { action: 'work_item.awaiting_review', at: at(72) }] }), null, now(192));
@@ -20,14 +22,15 @@ test('a finished attempt shows the wait, every agent with its own time, your rev
 });
 
 test('while an agent works its step runs on and the total with it', () => {
-  const work = workSteps(detail('leased', [run(1, 'tests', 1, 17), run(2, 'builder', 18, null)]), null, now(30));
+  const working = detail('leased', [run(1, 'tests', 1, 17), run(2, 'builder', 18, null)]);
+  const work = workSteps(working, null, now(30));
   assert.deepEqual(brief(work), ['Waiting:done:1', 'Tests:done:16', 'Builder:current:12', 'Your review:ahead', 'Merged:ahead']);
   assert.equal(work.agents.endedAt, null);
   assert.equal(work.agents.seconds, 30);
-  const html = stepsMarkup(work, now(30));
-  assert.match(html, /aria-current="step"><button type="button" class="step-box-body" id="work-step-2" data-action="work-run" data-id="2"/);
+  const html = stepRows(working, { now: now(30) });
+  assert.match(html, /aria-current="step"><button type="button" class="timed-steps-body" id="work-step-2" data-action="work-run" data-id="2"/);
   assert.match(html, new RegExp(`data-elapsed-since="${now(18)}"[^>]*>12 s<`));
-  assert.match(totalTime(work, now(30)), new RegExp(`data-elapsed-since="${zero}"[^>]*>30 s<`));
+  assert.match(html, new RegExp(`data-elapsed-since="${zero}"[^>]*>30 s</time> so far`));
   assert.doesNotMatch(html, /style=/);
 });
 
@@ -58,13 +61,14 @@ test('work that was sent back waits from that moment, not from the first time it
 });
 
 test('tries of one job are one step, and a shadow reviewer or a Run that never started is none', () => {
-  const work = workSteps(detail('leased', [run(1, 'builder', 1, 4, { round: 1, outcome: null, failureReason: 'lease_expired' }), run(2, 'builder', 8, 40, { round: 1 }), run(3, 'reviewer', 41, 50, { round: 2, shadow: true }), run(4, 'reviewer', null, 41, { round: 2 })]), null, now(60));
+  const tried = detail('leased', [run(1, 'builder', 1, 4, { round: 1, outcome: null, failureReason: 'lease_expired' }), run(2, 'builder', 8, 40, { round: 1 }), run(3, 'reviewer', 41, 50, { round: 2, shadow: true }), run(4, 'reviewer', null, 41, { round: 2 })]);
+  const work = workSteps(tried, null, now(60));
   const builder = work.steps.find(step => step.label === 'Builder');
   assert.equal(builder.tries, 2);
   assert.equal(builder.seconds, 39);
   assert.equal(builder.runId, '2', 'the step opens the newest try');
   assert(!work.steps.some(step => step.label === 'Reviewer'));
-  assert.match(stepsMarkup(work, now(60)), /2 tries/);
+  assert.match(stepRows(tried, { now: now(60) }), /2 tries/);
 });
 
 test('a step that another agent took over is a step of each of them, and only the last one waits for a person', () => {
@@ -127,45 +131,40 @@ test('merged work ends on the merge with where it is live, and work without a ch
 test('work that was merged and taken out again ends on Reverted, not on where it was live', () => {
   const card = { plays: [{ state: 'merged', mergedAt: at(400) }], release: { environment: 'production', source: 'deploy' } };
   const events = [{ id: '1', action: 'work_item.queued', at: at(0) }, { id: '2', action: 'work_item.awaiting_review', at: at(100) }, { id: '3', action: 'work_item.done', at: at(400) }, { id: '4', action: 'pull_request.reverted', at: at(700) }];
-  const work = workSteps(detail('done', [run(1, 'builder', 1, 100)], { shifts: [shift({ closedAt: at(100) })], events }), card, now(900));
-  assert.deepEqual(brief(work), ['Waiting:done:1', 'Builder:done:99', 'Your review:done:300', 'Merged:done', 'Reverted:done']);
-  assert.doesNotMatch(stepsMarkup(work, now(900)), /Live in/);
+  const reverted = detail('done', [run(1, 'builder', 1, 100)], { shifts: [shift({ closedAt: at(100) })], events });
+  assert.deepEqual(brief(workSteps(reverted, card, now(900))), ['Waiting:done:1', 'Builder:done:99', 'Your review:done:300', 'Merged:done', 'Reverted:done']);
+  assert.doesNotMatch(stepRows(reverted, { card, now: now(900) }), /Live in/);
 });
 
 test('proposed work waits for a person, and missing times never become a zero', () => {
   assert.deepEqual(brief(workSteps(detail('proposed', [], { shifts: [] }), null, now(0))), ['Your approval:current:60', 'Agents:ahead', 'Your review:ahead', 'Merged:ahead']);
-  const bare = workSteps({ item: { id: '7', state: 'withdrawn' }, shifts: [], runs: [], events: [] }, null, now(0));
-  assert.deepEqual(brief(bare), ['Withdrawn:stopped']);
-  assert.equal(totalTime(bare, now(0)), '');
-  assert.doesNotMatch(stepsMarkup(bare, now(0)), /0 s|NaN|undefined/);
+  const bare = { item: { id: '7', state: 'withdrawn' }, shifts: [], runs: [], events: [] };
+  assert.deepEqual(brief(workSteps(bare, null, now(0))), ['Withdrawn:stopped']);
+  assert.doesNotMatch(stepRows(bare, { now: now(0) }), /0 s|NaN|undefined|so far|until/);
 });
 
 test('start times name the day once, and the seconds only while the attempt is short', () => {
-  const times = (work, moment) => [...stepsMarkup(work, moment).matchAll(/class="step-box-at num"[^>]*>([^<]*)</g)].map(match => match[1]);
+  const times = (work, moment) => [...stepRows(work, { now: moment }).matchAll(/class="timed-steps-at num"[^>]*>([^<]*)</g)].map(match => match[1]);
   const yesterday = detail('awaiting_review', [run(1, 'builder', 1, 100), run(2, 'reviewer', 101, 200)], { shifts: [shift({ closedAt: at(200) })] });
-  const [first, ...rest] = times(workSteps(yesterday, null, now(90000)), now(90000));
+  const [first, ...rest] = times(yesterday, now(90000));
   assert.match(first, /^\d\d-\d\d-\d{4} \d\d:\d\d$/);
   for (const time of rest) assert.match(time, /^\d\d:\d\d:\d\d$/);
   const long = detail('leased', [run(1, 'builder', 1, 4000), run(2, 'reviewer', 4001, null)]);
-  for (const time of times(workSteps(long, null, now(4005)), now(4005))) assert.match(time, /^\d\d:\d\d$/);
+  for (const time of times(long, now(4005))) assert.match(time, /^\d\d:\d\d$/);
 });
 
 test('a step shorter than a second reads as such', () => {
-  const quick = workSteps(detail('leased', [run(1, 'tests', 0.3, 0.8), run(2, 'builder', 1, null)]), null, now(5));
-  assert.match(stepsMarkup(quick, now(5)), /&lt; 1 s/);
+  const quick = detail('leased', [run(1, 'tests', 0.3, 0.8), run(2, 'builder', 1, null)]);
+  assert.match(stepRows(quick, { now: now(5) }), /&lt; 1 s/);
 });
 
 test('a working agent shows its step, its last output and how long it has been silent', () => {
-  const builder = run(2, 'builder', 10, null);
-  const health = (doing, error = null) => new Map([['2', { data: { doing }, error }]]);
   const doing = { step: { number: 2, of: 4, text: 'Write <the> function' }, output: { at: at(20), what: 'npm test' } };
-  const text = markup => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-  const line = doingMarkup([run(1, 'tests', 0, 9), builder], health(doing), now(32));
-  assert.equal(text(line), '2 of 4: Write &lt;the&gt; function npm test 12 s since its last output');
-  assert.match(line, /data-elapsed-since=/);
-  assert.equal(doingMarkup([builder], health(doing, { message: 'gone' }), now(32)), '', 'no clock runs on while Unfold cannot read');
-  assert.equal(text(doingMarkup([builder], health({ ...doing, output: { at: at(20), what: 'Starting' } }), now(32))), '2 of 4: Write &lt;the&gt; function 12 s since its last output', 'an agent with a plan started already');
-  assert.equal(doingMarkup([builder], health({ step: null, output: null }), now(32)), '');
-  assert.equal(doingMarkup([builder], null, now(32)), '');
-  assert.match(text(doingMarkup([builder, run(3, 'reviewer', 10, null)], health(doing), now(32))), /^Builder 2 of 4/, 'with several at work, each line names its agent');
+  const said = (what, error = null) => agentDoing({ data: { doing: what }, error }, now(32));
+  assert.equal(text(said(doing)), '2 of 4: Write &lt;the&gt; function · npm test · 12 s since its last output');
+  assert.match(said(doing), /data-elapsed-since=/);
+  assert.equal(said(doing, { message: 'gone' }), '', 'no clock runs on while Unfold cannot read');
+  assert.equal(text(said({ ...doing, output: { at: at(20), what: 'Starting' } })), '2 of 4: Write &lt;the&gt; function · 12 s since its last output', 'an agent with a plan started already');
+  assert.equal(said({ step: null, output: null }), '');
+  assert.equal(agentDoing(null, now(32)), '');
 });

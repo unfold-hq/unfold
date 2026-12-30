@@ -2,12 +2,14 @@ import './trackers-support.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ploegDemo } from '../src/ploeg-demo.ts';
-import { detailMarkup } from '../public/ploeg.js';
+import { detailMarkup } from '../public/screens/work/detail.js';
+import { ownComputerLine, ownComputerStanding } from '../public/screens/work/person.js';
 import { runningRunsOf } from '../public/core/collisions.js';
-import { linkedWorkMarkup } from '../public/core/linked-handoff.js';
-import { ownComputerMarkup, runsOnComputerOf } from '../public/core/own-computer.js';
+import { claudeCodePart } from '../public/screens/work/claude-code.js';
+import { runsOnComputerOf } from '../public/core/own-computer-rules.js';
 import { listReason, waitsForClaudeCode } from '../public/core/reasons.js';
-import { chosenWorkers, startBody, startWorkMarkup } from '../public/core/start-work.js';
+import { chosenWorkers, startBody } from '../public/core/start-work.js';
+import { startWorkMarkup } from '../public/screens/start-work/sheet.js';
 import { takeControlOffer } from '../public/core/take-over.js';
 
 const words = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -30,30 +32,31 @@ function working(events = [startedBy('op')]) {
   return detail;
 }
 const op = { userId: 'op', userRole: 'operator' };
+const said = (detail, viewer) => Object.values(ownComputerStanding(detail, viewer) ?? {}).join(' ');
 
 test('the page tells the person how to start the step on their computer, and keeps the cluster one click away', () => {
-  const offered = ownComputerMarkup(waiting(), op);
-  assert.match(words(offered), /The builder step runs on your computer\. Press “Run it here” in the Unfold panel of Orca, or type: \/unfold:work 109/);
+  const offered = said(waiting(), op);
+  assert.match(words(offered), /The builder step runs on your computer\. Press “Run it here” in the Unfold panel of Orca, or type this.* \/unfold:work 109/);
   assert.match(offered, /data-action="work-own-to-cluster"[^>]*data-id="109"/);
   assert.match(words(offered), /reaches what it reaches on the cluster, and nothing of yours/);
-  assert.match(ownComputerMarkup(waiting(), { ...op, own: { busy: true } }), /work-own-to-cluster"[^>]*disabled/);
-  assert.match(ownComputerMarkup(waiting(), { ...op, own: { error: 'Ploeg <said> no.' } }), /role="alert">Ploeg &lt;said&gt; no\./);
-  assert.equal(ownComputerMarkup({ item: { id: '1', state: 'leased' }, runs: [run] }, op), '', 'a Run on the cluster has none of this');
+  assert.match(said(waiting(), { ...op, own: { busy: true } }), /work-own-to-cluster"[^>]*disabled/);
+  assert.match(said(waiting(), { ...op, own: { error: 'Ploeg <said> no.' } }), /role="alert">Ploeg &lt;said&gt; no\./);
+  assert.equal(ownComputerStanding({ item: { id: '1', state: 'leased' }, runs: [run] }, op), null, 'a Run on the cluster has none of this');
 });
 
 test('others read whose computer it waits for and get no button, unless nobody knows whose it is', () => {
   for (const viewer of [{ userId: 'sam', userRole: 'operator' }, { userId: 'op', userRole: 'viewer' }]) {
-    assert.match(words(ownComputerMarkup(waiting(), viewer)), /The builder step runs on the computer of op\./);
-    assert.doesNotMatch(ownComputerMarkup(waiting(), viewer), /data-action/);
+    assert.match(words(said(waiting(), viewer)), /The builder step runs on the computer of op\./);
+    assert.doesNotMatch(said(waiting(), viewer), /data-action/);
   }
   const unknown = waiting({ actsFor: null, message: 'Ploeg does not know whose this is.' });
-  assert.match(ownComputerMarkup(unknown, op), /work-own-to-cluster/);
-  assert.doesNotMatch(ownComputerMarkup(unknown, { userId: 'op', userRole: 'viewer' }), /data-action/);
+  assert.match(said(unknown, op), /work-own-to-cluster/);
+  assert.doesNotMatch(said(unknown, { userId: 'op', userRole: 'viewer' }), /data-action/);
 });
 
 test('while the agent works, the page says on whose computer, from what Ploeg wrote down last', () => {
-  assert.match(words(ownComputerMarkup(working(), op)), /The agent works on your computer, in closed containers\. Keep it awake and online\./);
-  assert.match(words(ownComputerMarkup(working(), { userId: 'sam', userRole: 'operator' })), /The agent works on the computer of op, in closed containers\./);
+  assert.match(words(ownComputerLine(working(), 'op')), /The agent works on your computer, in closed containers\. Keep it awake and online\./);
+  assert.match(words(ownComputerLine(working(), 'sam')), /The agent works on the computer of op, in closed containers\./);
   assert.equal(runsOnComputerOf(working([movedAway, startedBy('op')])), '', 'given to the cluster afterwards');
   assert.equal(runsOnComputerOf(working([entry('1', 0, 'run.started_on_own_computer', { run: '8000', actsFor: 'op' })])), '', 'an earlier Run says nothing about this one');
   const over = working();
@@ -61,22 +64,20 @@ test('while the agent works, the page says on whose computer, from what Ploeg wr
   assert.equal(runsOnComputerOf(over), '');
 });
 
-test('both pages of the Work Item put the turn first and hide what is for a step from Claude Code', () => {
-  for (const flags of [{}, { 'work.clear-page': true }]) {
-    const model = { ...op, flags, now: Date.parse('2026-12-30T08:05:00Z'), canCancel: true, canAddContext: true, canWrite: true, listHref: '#work', claudeRoutines: null };
-    const before = detailMarkup(waiting(), model);
-    assert.match(before, /work-own-to-cluster/);
-    assert.match(before, /\/unfold:work 109/);
-    assert.doesNotMatch(before, /\/unfold:start|Continue in my Claude Code/);
-    assert.match(words(detailMarkup(working(), model)), /The agent works on your computer, in closed containers/);
-  }
+test('the page of the Work Item puts the turn first and hides what is for a step from Claude Code', () => {
+  const model = { ...op, now: Date.parse('2026-12-30T08:05:00Z'), canCancel: true, canAddContext: true, canWrite: true, listHref: '#work', claudeRoutines: null };
+  const before = detailMarkup(waiting(), model);
+  assert.match(before, /work-own-to-cluster/);
+  assert.match(before, /\/unfold:work 109/);
+  assert.doesNotMatch(before, /\/unfold:start|Continue in my Claude Code/);
+  assert.match(words(detailMarkup(working(), model)), /The agent works on your computer, in closed containers/);
 });
 
 test('a Run on a person’s computer is a Run of Ploeg: it counts for collisions and can be taken over', () => {
   const { item } = waiting();
   assert.equal(listReason(item).code, 'run_on_own_computer');
   assert.equal(waitsForClaudeCode(item), false);
-  assert.equal(linkedWorkMarkup(waiting(), op).includes('unfold:start'), false);
+  assert.equal(claudeCodePart(waiting(), op).includes('unfold:start'), false);
   const onCluster = working([]), onComputer = working();
   assert.deepEqual(runningRunsOf(onComputer), runningRunsOf(onCluster));
   assert.equal(runningRunsOf(onComputer).length, 1);

@@ -58,8 +58,8 @@ The page uses the same records, buttons and counts as the other layouts. Ploeg a
 
 ### Confirmation
 
-* `test/clear-now.test.mjs` pins the count, the order, one row per Work Item, one primary button and a page without money.
-* The `clear-now` browser flow checks the page in the demo at desktop and phone width.
+* `test/now-page.test.mjs` pins the count, the order, one row per Work Item, one primary button and a page without money.
+* The `now` browser flow checks the page in the demo at desktop and phone width.
 
 ## Pros and Cons of the Options
 
@@ -74,6 +74,13 @@ The page uses the same records, buttons and counts as the other layouts. Ploeg a
 * Bad, because everybody starts with too much and has to work to make it less.
 
 ## More Information
+
+**Update, 2026-12-30.** This is now the only Now page. The owner asked for a complete front-end in one design, so the page moved to the shared components ([ADR 0109](0109-screens-arrange-shared-components-and-have-no-look-of-their-own.md)), the page beside it left Unfold and the flag `now.clear-page` is gone. What changed on the way:
+
+* The first row that waits has the primary button of the page. **Start work** is a secondary button while something waits.
+* Snooze is a small menu in the opened row. **Dismiss** is gone, because putting a row off does the same and brings it back.
+* Rows somebody put off and refusals older than a week are folds at the end.
+* Somebody whose agents did nothing yet reads the one step to take, and one row to practise.
 
 **Update, 2026-12-26.** `now.loop` and `now.fleet` left Unfold ([ADR 0090](0090-an-unfinished-part-leaves-unfold-with-its-code.md)), so this flag excludes nothing any more. Up next and the hand-off sheet of the loop are on this page.
 

@@ -13,17 +13,19 @@ import { html, present } from './markup.js';
  * @param {boolean} [options.compact]
  * @param {boolean} [options.contained] Scrolls vertically inside the region so the header stays in view.
  * @param {boolean} [options.rowHeader] Renders the first column as row headers (`<th scope="row">`).
+ * @param {boolean} [options.firstStays] With `rowHeader`: the first column stays in view while the table scrolls
+ *   sideways, so a comparison of many columns stays readable on a phone.
  * @param {boolean} [options.region] Makes a captioned table a focusable scroll region; defaults to true. Pass false
  *   when the table never scrolls sideways, so it adds no tab stop.
  * @param {string} [options.className] Extra classes on the wrapper.
  * @returns {string}
  */
-export function table({ caption = '', columns = [], rows = [], empty, compact = false, contained = false, rowHeader = false, region: scrolls = true, className } = {}) {
+export function table({ caption = '', columns = [], rows = [], empty, compact = false, contained = false, rowHeader = false, firstStays = false, region: scrolls = true, className } = {}) {
   const head = columns.map(column => `<th scope="col"${column.numeric ? ' class="num"' : ''}>${escape(column.label)}</th>`).join('');
   const cell = (column, index, value) => rowHeader && index === 0 ? `<th scope="row"${column.numeric ? ' class="num"' : ''}>${value}</th>` : `<td${column.numeric ? ' class="num"' : ''}>${value}</td>`;
   const body = rows.length
     ? rows.map(row => `<tr>${columns.map((column, index) => cell(column, index, html(row?.[column.key]))).join('')}</tr>`).join('')
     : `<tr><td class="table-empty" colspan="${Math.max(1, columns.length)}">${present(html(empty)) ? html(empty) : 'Nothing to show.'}</td></tr>`;
   const region = present(caption) && scrolls ? ` role="region" tabindex="0" aria-label="${escape(caption)}"` : '';
-  return `<div class="table-wrap${contained ? ' contained' : ''}${present(className) ? ` ${escape(className)}` : ''}"${region}><table class="table${compact ? ' compact' : ''}">${present(caption) ? `<caption class="sr-only">${escape(caption)}</caption>` : ''}<thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+  return `<div class="table-wrap${contained ? ' contained' : ''}${present(className) ? ` ${escape(className)}` : ''}"${region}><table class="table${compact ? ' compact' : ''}${rowHeader && firstStays ? ' first-stays' : ''}">${present(caption) ? `<caption class="sr-only">${escape(caption)}</caption>` : ''}<thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
 }

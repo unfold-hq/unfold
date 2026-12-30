@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { agentsWindowAvailable, agentsWindowButton, agentsWindowDialogMarkup } from '../public/agents-window.js';
-import { detailMarkup } from '../public/ploeg.js';
+import { detailMarkup } from '../public/screens/work/detail.js';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 
 const link = attached => ({

@@ -1,4 +1,5 @@
 import { projectSettings } from './navigate.mjs';
+import { openSection } from './sections.mjs';
 
 const own = { provider: 'clickup', oauth: true, approval: false, linked: true };
 const task = (id, title, words, more = {}) => ({ id, title, url: `https://app.clickup.com/t/${id}`, started: false, words, ...more });
@@ -29,7 +30,7 @@ export async function run({ app, page, assert, screenshot }) {
   await page.goto(`${origin}/#projects`);
   await page.locator('main').getByRole('link', { name: /Order service \(example\)/ }).click();
   await projectSettings(page);
-  await page.locator('.project-side').first().waitFor();
+  await page.locator('#project-gives').waitFor();
   assert.equal(await part.count(), 0, 'nothing shows where nothing can be compared');
 
   await page.route(route, async call => {
@@ -41,12 +42,14 @@ export async function run({ app, page, assert, screenshot }) {
     return call.fulfill({ status: request.url().endsWith('/waits') ? 200 : 202, json: order });
   });
   await page.reload();
+  await openSection(page, 'project-order');
   await part.getByRole('button', { name: 'Link ClickUp' }).waitFor();
   list.own = own;
   await page.reload();
+  await openSection(page, 'project-order');
   await part.getByText('It runs on a computer in the office.').waitFor();
   await part.getByRole('button', { name: 'Check Shop' }).click();
-  await part.getByRole('status').getByText('Comparing the open tasks of Shop.').waitFor();
+  await part.getByRole('status').getByText('Comparing the open tasks of Shop', { exact: true }).waitFor();
   await screenshot('task-order-reading');
   await part.getByRole('heading', { name: 'The order form' }).waitFor();
   await part.getByText('Starts after “Enter a discount code with an order”').waitFor();

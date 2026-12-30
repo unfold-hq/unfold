@@ -32,7 +32,6 @@ model {
           certainty 'implemented'
           source ['unfold:apps/unfold/src/ploeg.ts#detail', 'unfold:apps/unfold/src/review/look-first.ts#lookFirst', 'unfold:apps/unfold/src/review/wording.ts#wordingOf', 'unfold:apps/unfold/src/work-versions.ts#workVersions']
           test 'unfold:apps/unfold/test/look-first.test.ts#"the open pull request is read with the rules of its repository"'
-          changes-with 'work.clear-page'
         }
       }
 
@@ -40,7 +39,7 @@ model {
         description 'When several agents built the task, their pull requests are drafts until a person chooses one. That one becomes ready for review and the others are closed. Another choice is possible until the merge.'
         metadata {
           certainty 'implemented'
-          source ['unfold:apps/unfold/src/ploeg.ts#chooseVersion', 'unfold:apps/unfold/public/core/work-versions.js#chooseVersionDialog']
+          source ['unfold:apps/unfold/src/ploeg.ts#chooseVersion', 'unfold:apps/unfold/public/screens/work/versions.js#chooseVersionDialog']
         }
       }
 

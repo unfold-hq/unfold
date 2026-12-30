@@ -13,7 +13,7 @@ test('each route counts against the limits its cost calls for', () => {
     ['GET', '/api/ploeg/work-items/42', []],
     ['POST', '/api/sessions', ['mutation']],
     ['DELETE', '/api/now/snoozes', ['mutation']],
-    ['PUT', '/api/flags/now.clear-page/choice', ['mutation']],
+    ['PUT', '/api/flags/trial.new-screen/choice', ['mutation']],
     ['POST', '/api/ploeg/work-items/42/asks', ['mutation', 'ask']],
     ['GET', '/api/ploeg/work-items/42/asks', []],
     ['POST', '/api/card-art/generate', ['mutation', 'ask']],

@@ -169,8 +169,8 @@ export function checkDocument(raw: unknown, registry: FlagRegistry, where = 'fla
   return { document: { flags, ...(raw.$evaluators ? { $evaluators: raw.$evaluators as Record<string, unknown> } : {}) }, unknown };
 }
 
-/** The deployment's flag settings: an inline flagd document and an optional watched flagd file. */
-export interface FlagSettings { document: FlagDocument; file?: string; unknown: string[] }
+/** The deployment's flag settings: an inline flagd document and an optional watched flagd file. `registry` stands in for the flags of the code, for a test of flags Unfold does not ship. */
+export interface FlagSettings { document: FlagDocument; file?: string; unknown: string[]; registry?: FlagRegistry }
 
 /** Reads `config.flags` and `UNFOLD_FLAGS_FILE`. The file, when named, wins over the inline document and is watched. */
 export function flagSettings(raw: unknown, registry: FlagRegistry, env: NodeJS.ProcessEnv = process.env): FlagSettings {

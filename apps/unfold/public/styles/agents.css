@@ -116,56 +116,6 @@
   color: var(--text-muted);
 }
 
-.part-mark {
-  --mark-bg: light-dark(oklch(91% 0.008 217), oklch(38% 0.014 222));
-  --mark-fg: light-dark(oklch(33% 0.016 220), oklch(94% 0.008 205));
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 1.375rem;
-  height: 1.375rem;
-  border-radius: var(--radius-xs);
-  background: var(--mark-bg);
-  color: var(--mark-fg);
-  font-size: 0.625rem;
-  font-weight: var(--weight-bold);
-  line-height: 1;
-}
-
-.part-mark.is-model {
-  border-radius: var(--radius-full);
-}
-
-.part-mark:is([data-maker="OH"], [data-maker="GLM"]) {
-  --mark-bg: light-dark(oklch(94% 0.05 85), oklch(40% 0.07 85));
-  --mark-fg: light-dark(oklch(42% 0.09 75), oklch(93% 0.06 85));
-}
-
-.part-mark:is([data-maker="OC"], [data-maker="DeepSeek"]) {
-  --mark-bg: light-dark(oklch(91.5% 0.035 210), oklch(39% 0.06 215));
-  --mark-fg: light-dark(oklch(40% 0.075 215), oklch(93% 0.04 210));
-}
-
-.part-mark:is([data-maker="CC"], [data-maker="CE"], [data-maker="Claude"]) {
-  --mark-bg: light-dark(oklch(92% 0.04 45), oklch(41% 0.09 42));
-  --mark-fg: light-dark(oklch(43% 0.12 40), oklch(94% 0.04 45));
-}
-
-.part-mark:is([data-maker="CX"], [data-maker="GPT"]) {
-  --mark-bg: light-dark(oklch(91% 0.04 285), oklch(41% 0.09 285));
-  --mark-fg: light-dark(oklch(39% 0.13 285), oklch(94% 0.03 285));
-}
-
-.part-mark:is([data-maker="QC"], [data-maker="Qwen"]) {
-  --mark-bg: light-dark(oklch(92% 0.045 320), oklch(41% 0.09 320));
-  --mark-fg: light-dark(oklch(40% 0.14 320), oklch(94% 0.04 320));
-}
-
-.part-mark:is([data-maker="PI"], [data-maker="Kimi"]) {
-  --mark-bg: light-dark(oklch(93% 0.04 145), oklch(40% 0.07 145));
-  --mark-fg: light-dark(oklch(40% 0.09 145), oklch(94% 0.05 145));
-}
-
 .agent-tag {
   justify-self: start;
   align-self: start;
@@ -884,47 +834,6 @@ button.result:hover {
   font-weight: var(--weight-semibold);
 }
 
-.start-steps {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.start-steps > legend {
-  margin-block-end: var(--space-2);
-}
-
-.start-step {
-  display: grid;
-  grid-template-columns: 8.5rem minmax(0, 1fr);
-  gap: var(--space-1) var(--space-3);
-  align-items: center;
-}
-
-.start-step > select {
-  width: 100%;
-  min-width: 0;
-}
-
-.start-step-trial {
-  grid-column: 1 / -1;
-  margin: 0;
-}
-
-.work-step-agent {
-  display: block;
-}
-
-.start-step-does {
-  display: block;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-regular);
-}
-
 @media (max-width: 64rem) {
   .agents-make {
     grid-template-columns: minmax(0, 1fr);
@@ -957,8 +866,8 @@ button.result:hover {
 
 @media (max-width: 40rem) {
   .agents[data-open="true"] .agents-nav:has(.agent-list),
-  .agents[data-open="false"] .agent-bench,
-  .team-agents {
+.agents[data-open="false"] .agent-bench,
+.team-agents {
     display: none;
   }
 

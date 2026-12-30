@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { channelLabel } from '../public/core/channel-label.js';
-import { preparedStartNote, preparedStartsCard } from '../public/core/prepared-start.js';
-import { startBody, startWorkMarkup } from '../public/core/start-work.js';
+import { preparedStartNote } from '../public/core/prepared-start.js';
+import { alsoRows } from '../public/screens/now/also.js';
+import { words } from './markup-support.mjs';
+import { startBody } from '../public/core/start-work.js';
+import { startWorkMarkup } from '../public/screens/start-work/sheet.js';
 
 const start = (fields = {}) => ({ id: 'ps-00000000000a', title: 'Round <half> up', brief: 'Make totals round half up.', project: { id: 'cp-00000000000a', name: 'Checkout & co' }, repository: 'example/order-service', channel: 'mcp:claude-code 2.1.296', preparedAt: '2026-12-25T10:00:00Z', ...fields });
 const now = Date.parse('2026-12-25T10:12:00Z');
@@ -12,14 +15,13 @@ test('a known client goes by the name people know, without its version', () => {
 });
 
 test('Now lists what waits for the person to start, with who asked and a link to read it', () => {
-  assert.equal(preparedStartsCard(null), '');
-  assert.equal(preparedStartsCard([]), '');
-  const one = preparedStartsCard([start()], { now });
-  assert.match(one, /Work waits for you to start it/);
-  assert.match(one, /Round &lt;half&gt; up/);
-  assert.match(one, /Claude Code · Checkout &amp; co · /);
+  const rowsOf = prepared => alsoRows({ prepared }, { now });
+  assert.deepEqual([rowsOf(null), rowsOf([])], [[], []]);
+  const [one, two] = rowsOf([start(), start({ id: 'ps-00000000000b', channel: 'mcp:unnamed client' })]);
+  assert.equal(words(one), 'Round <half> up Claude Code prepared this. Nothing starts until you say so. 12 min ago Review');
+  assert.doesNotMatch(one, /<half>/);
   assert.match(one, /href="#start\/ps-00000000000a"/);
-  assert.match(preparedStartsCard([start(), start({ id: 'ps-00000000000b', project: null })], { now }), /2 pieces of work wait for you to start them[\s\S]*Claude Code · example\/order-service/);
+  assert.match(words(two), /An MCP client prepared this\./);
 });
 
 test('the sheet says who prepared the work, that nothing runs yet and how to refuse it', () => {

@@ -16,7 +16,6 @@ import { render } from '../core/navigation.js';
 import { shell, showConnection } from '../shell.js';
 import { openNew, confirmAction, openReviewDialog, openBudgetDialog, fieldError } from './dialogs.js';
 import { agentsWindowAvailable, agentsWindowButton, openAgentsWindow } from '../agents-window.js';
-import { enabled } from '../core/flags.js';
 
 const evidenceTabs = [
   { id: 'stream', icon: 'activity', label: 'Activity' },
@@ -50,10 +49,10 @@ let host = pageHost;
 const shown = () => state.view === 'session' || state.view === host.view;
 const workItemOf = session => { const id = String(session?.execution?.workItemId ?? ''); return /^[1-9][0-9]{0,19}$/.test(id) ? id : null; };
 
-/** The Work Item page that shows `session` in place of its own page, or null while the session has no Work Item or the one page is off. */
+/** The Work Item page that shows `session` in place of its own page, or null while the session has no Work Item. */
 export function onePageFor(session) {
   const id = workItemOf(session);
-  return id && enabled('work.clear-page') ? `work/${id}` : null;
+  return id ? `work/${id}` : null;
 }
 
 function renderSession() {

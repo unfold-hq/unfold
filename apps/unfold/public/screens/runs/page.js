@@ -8,7 +8,7 @@ import { runFailure } from '../../core/states.js';
 import { button, cluster, emptyState, note, page, row, rows, section, skeleton, toolbar } from '../../core/ui.js';
 import { choiceFilter, listEnd, teamFilter } from '../feeds/filters.js';
 import { readFailure, staleNotice } from '../feeds/notices.js';
-import { sinceLabel } from '../../now.js';
+import { sinceLabel } from '../now/reading.js';
 import { asks, runCost, runFacts, runMark, runSentence, runTime, runWho } from './run.js';
 
 const titleOf = run => run.workItemTitle || `Work Item ${run.workItemId}`;

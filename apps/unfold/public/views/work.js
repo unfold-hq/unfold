@@ -1,4 +1,16 @@
-import { workMarkup, ploegReview, awaitsReviewer, canSendBack, askDialogMarkup, contextDialogMarkup, contextErrors, ploegLanes, activePloegLane, mergeOverviews, teamOverview, appendPage, refreshOverview, reviewFacts, cancelDialogMarkup, workItemRef, workRefreshButton, laneBackLabel } from '../ploeg.js';
+import { workMarkup } from '../screens/work/detail.js';
+import { ploegReview, awaitsReviewer, canSendBack, reviewFacts } from '../screens/work/review.js';
+import { cancelDialogMarkup, contextDialogMarkup, correctDialogMarkup, takeControlDialogMarkup } from '../screens/work/dialogs.js';
+import { headingMeta } from '../screens/work/heading.js';
+import { answerDialogMarkup, answerField, resumeDialogMarkup } from '../screens/work/question.js';
+import { talkField } from '../screens/work/talk.js';
+import { stepDialogMarkup } from '../screens/work/trace.js';
+import { chooseVersionDialog, chosenNotice } from '../screens/work/versions.js';
+import { openInChoicesMarkup, openInDialogMarkup, openingNewsMarkup } from '../screens/work/open-in.js';
+import { contextErrors } from '../core/context-files.js';
+import { ploegLanes, activePloegLane, mergeOverviews, teamOverview, appendPage, refreshOverview, laneBackLabel } from '../screens/work/lanes.js';
+import { workItemRef } from '../screens/work/records.js';
+import { workRefreshButton } from '../screens/work/list.js';
 import { state, onForget } from '../core/state.js';
 import { openSections, rememberFold } from '../core/folds.js';
 import { api, unauthorized, uploadRefusal } from '../core/api.js';
@@ -11,29 +23,26 @@ import { money, plural } from '../core/format.js';
 import { singleKeyAllowed, isTyping } from '../core/keys.js';
 import { shell } from '../shell.js';
 import { onCountsChange } from '../core/counts.js';
+import { fieldError } from './dialogs.js';
 import { enterPloegView, loadPloegTeams, onPloegReload, openPloegDialog } from './ploeg-common.js';
-import { stepDialogMarkup, stepOutcome, stepRequest } from '../core/attribution.js';
-import { transcriptEntryCap } from '../run-transcript.js';
+import { stepOutcome, stepRequest } from '../core/attribution.js';
+import { transcriptEntryCap } from '../core/run-transcript.js';
 import { logText } from '../live/work-log.js';
-import { defaultLogView, logDownloadText } from '../run-log-view.js';
-import { enabled, flagValues } from '../core/flags.js';
+import { defaultLogView, logDownloadText } from '../core/run-log.js';
 import { agentsWindowAvailable, openAgentsWindow } from '../agents-window.js';
 import { workToOpen } from '../core/open-in.js';
-import { openInChoicesMarkup, openInDialogMarkup, openingNewsMarkup } from '../core/open-in-view.js';
 import { actionsCsv, actionsJson, workActionRows } from '../action-log.js';
 import { linkedChangedEvent } from './linked-sessions.js';
-import { answerDialogMarkup, answerField, noteDialogMarkup, resumeDialogMarkup } from '../blackboard-view.js';
 import { answerLimit, answerNote, answeredNotResumed, optionAnswer, resumeOffer, waitingQuestion, waitingQuestions, writeError, noteLimit } from '../core/blackboard.js';
 import { detailReason, retryable } from '../core/reasons.js';
-import { retryMarkup, retryNotice, sendBackMarkup, sendBackNotice } from '../start.js';
+import { retryMarkup, retryNotice, sendBackMarkup, sendBackNotice } from '../screens/now/again.js';
 import { attachSession, sessionParts } from './session.js';
 import { startWorkButton, startWorkFrom } from './start-work.js';
 import { ownWorkChanged, ownWorkProgress } from './own-work.js';
 import { announcesTripwire, tripwireCheckLabel } from '../core/tripwire.js';
-import { correctDialogMarkup, correctionProblem } from '../core/correction.js';
+import { correctionProblem } from '../core/correction.js';
 import { dictate } from '../core/dictation.js';
-import { takeControlDialogMarkup, takeControlOffer } from '../core/take-over.js';
-import { chooseVersionDialog, chosenNotice } from '../core/work-versions.js';
+import { takeControlOffer } from '../core/take-over.js';
 import { answerAlerts } from '../core/off-course.js';
 import { nextOpenAgent } from '../core/work-agents.js';
 import { laterChanges, laterChangesNote } from '../core/look-first.js';
@@ -49,14 +58,14 @@ const runPath = /^[1-9][0-9]{0,19}$/;
 const reviewFactLimit = 12;
 const logInterval = 5000;
 const logLineCap = 2000;
+const longestQuestion = 2000;
 const logPanel = /^work-run-logs-([1-9][0-9]{0,19})$/;
 const transcriptInterval = 4000;
 const healthInterval = 30_000;
 const transcriptPages = 10;
-const transcriptPanel = /^work-run-transcript-([1-9][0-9]{0,19})$/;
-const work = { writeBusy: false, chosen: null, team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), stickyObserver: null, savedTeam: false, pickLane: null, card: null, cardRequest: 0, versions: null, versionsRequest: 0, versionsAt: 0, stream: null, streamRequest: 0, streamZoom: 'all', trace: null, traceRequest: 0, traceBusy: false, traceResult: null, context: null, contextRequest: 0, contextBusy: false, contextResult: null, asks: null, askRequest: 0, linked: null, linkedRequest: 0, actions: null, actionsRequest: 0, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, changeProof: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: 0, routineBusy: false, routineFire: null };
+const work = { writeBusy: false, chosen: null, team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, sessionsLoaded: false, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), savedTeam: false, pickLane: null, card: null, cardRequest: 0, versions: null, versionsRequest: 0, versionsAt: 0, stream: null, streamRequest: 0, streamZoom: 'all', trace: null, traceRequest: 0, traceBusy: false, traceResult: null, context: null, contextRequest: 0, contextBusy: false, asks: null, askRequest: 0, linked: null, linkedRequest: 0, actions: null, actionsRequest: 0, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, talk: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, changeProof: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: 0, routineBusy: false, routineFire: null };
 
-onForget(() => { forgetChoice(); Object.assign(work, { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, versions: null, versionsRequest: work.versionsRequest + 1, versionsAt: 0, stream: null, streamRequest: work.streamRequest + 1, streamZoom: 'all', trace: null, traceRequest: work.traceRequest + 1, traceBusy: false, traceResult: null, context: null, contextRequest: work.contextRequest + 1, contextBusy: false, contextResult: null, asks: null, askRequest: work.askRequest + 1, linked: null, linkedRequest: work.linkedRequest + 1, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, changeProof: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: work.routinesRequest + 1, routineBusy: false, routineFire: null }); });
+onForget(() => { forgetChoice(); Object.assign(work, { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, sessionsLoaded: false, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, versions: null, versionsRequest: work.versionsRequest + 1, versionsAt: 0, stream: null, streamRequest: work.streamRequest + 1, streamZoom: 'all', trace: null, traceRequest: work.traceRequest + 1, traceBusy: false, traceResult: null, context: null, contextRequest: work.contextRequest + 1, contextBusy: false, asks: null, askRequest: work.askRequest + 1, linked: null, linkedRequest: work.linkedRequest + 1, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, talk: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, changeProof: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: work.routinesRequest + 1, routineBusy: false, routineFire: null }); });
 
 const laneOfState = { needs_human: 'needs_human', stale: 'stale', awaiting_review: 'awaiting_review', leased: 'leased', queued: 'queued', done: 'closed', withdrawn: 'closed' };
 const laneFor = item => laneOfState[item?.state] || 'open';
@@ -100,17 +109,16 @@ function model() {
     agentsWindow: agentsWindowAvailable(state.bootstrap),
     cancelBusy: work.cancelBusy,
     cancelResult: work.cancelResult?.id === work.detailId ? work.cancelResult : null,
-    briefOpen: work.briefOpen.has(work.detailId),
     openSections: openSections(),
     sessions: state.sessions,
     linkedSessions: work.linked?.id === work.detailId ? work.linked.data : null,
     userId: state.bootstrap?.user?.id,
     userName: state.bootstrap?.user?.name,
-    session: onePage() ? sessionParts(sessionOf(work.detailId)?.id) : null,
+    session: sessionParts(sessionOf(work.detailId)?.id),
     logFilter: work.logFilter?.id === work.detailId ? work.logFilter.value : 'all',
     openAgent: work.agent?.id === work.detailId ? work.agent.value : null,
     teamRoles: teamRoles(detail),
-    intentMode: work.intent?.id === work.detailId ? work.intent.value : null,
+    talkMode: work.talk?.id === work.detailId ? work.talk.value : null,
     trackerUrl: state.ploeg?.trackerUrl,
     reviewFacts: Object.fromEntries(work.reviewFacts),
     demoMode: state.bootstrap?.mode === 'demo',
@@ -120,7 +128,6 @@ function model() {
     card: work.card?.id === work.detailId ? work.card.data : null,
     versions: work.versions?.id === work.detailId ? work.versions.data : null,
     stream: work.stream?.id === work.detailId ? work.stream.data : null,
-    flags: flagValues(),
     publisher: Boolean(state.bootstrap?.deliveryPublisher),
     streamZoom: work.streamZoom,
     trace: work.trace?.id === work.detailId ? work.trace.data : null,
@@ -128,13 +135,11 @@ function model() {
     traceResult: work.traceResult?.id === work.detailId ? work.traceResult : null,
     context: work.context?.id === work.detailId ? work.context.data : null,
     contextBusy: work.contextBusy,
-    contextResult: work.contextResult?.id === work.detailId ? work.contextResult : null,
     canAddContext: canAddContext(),
     canWrite: canAddContext(),
     writeBusy: work.writeBusy,
     chosen: work.chosen?.id === work.detailId ? work.chosen : null,
     asks: work.asks?.id === work.detailId ? work.asks.data : null,
-    askBusy: work.askBusy,
     askDraft: work.askDraft,
     runLogs: work.logs?.id === work.detailId ? work.logs.runs : null,
     runTranscripts: work.transcripts?.id === work.detailId ? work.transcripts.runs : null,
@@ -162,12 +167,14 @@ function tabTitle(item) {
 }
 
 function shellOptions(current) {
-  const title = 'Work';
-  const subtitle = 'Work Items of your Teams by lane. Open one to see why it waits and what to do.';
   const actions = workRefreshButton(current);
-  if (!current.detailId) return { title, subtitle, actions: `${actions}${startWorkButton()}` };
-  const item = current.detail?.item;
-  return { title, subtitle, actions, documentTitle: item ? tabTitle(item) : undefined, back: { label: laneBackLabel(current.lanePending ? '' : current.lane), href: current.listHref }, breadcrumbs: [{ label: 'Work', href: current.listHref }, { label: item ? workItemRef(item) : `#${current.detailId}` }] };
+  if (!current.detailId) return { title: 'Work', subtitle: 'Work Items of your Teams by lane. Open one to see why it waits and what to do.', actions: `${actions}${startWorkButton()}` };
+  const item = current.detail?.item ?? knownItem(current.detailId);
+  const title = item?.title || `Work Item ${current.detailId}`;
+  return {
+    title, meta: item ? headingMeta(current.detail ?? { item }, sessionOf(item.id)) : undefined, actions, documentTitle: item ? tabTitle(item) : undefined,
+    back: { label: laneBackLabel(current.lanePending ? '' : current.lane), href: current.listHref }, breadcrumbs: [{ label: 'Work', href: current.listHref }, { label: item ? workItemRef(item) : `#${current.detailId}` }],
+  };
 }
 
 function focusTarget() {
@@ -185,8 +192,6 @@ function renderWork() {
   if (!visible() || filmFillsScreen()) return;
   const showFilmAgain = holdFilm();
   const open = new Map([...document.querySelectorAll('#app details[id]')].map(element => [element.id, element.open]));
-  const scroller = $('.work-list-pane .work-list');
-  const listTop = scroller ? scroller.scrollTop : 0;
   const target = focusTarget();
   const current = model();
   const logScroll = new Map([...document.querySelectorAll('#app [data-run-log]')].map(element => [element.dataset.runLog, { top: element.scrollTop, pinned: element.scrollHeight - element.scrollTop - element.clientHeight < 24 }]));
@@ -204,15 +209,9 @@ function renderWork() {
   loadUnreadChangeProof();
   loadUnreadTripwire();
   loadUnreadRoles();
-  const list = $('.work-list-pane .work-list');
-  if (list && listTop) list.scrollTop = listTop;
   if (target && (!document.activeElement || document.activeElement === document.body)) (document.querySelector(target) || (target.includes('ploeg-refresh') ? $('[data-action="ploeg-refresh"][data-id="toolbar"]') : null))?.focus({ preventScroll: true });
-  revealLane();
-  observeActions();
   followSession();
 }
-
-const onePage = () => enabled('work.clear-page');
 
 function sessionOf(workItemId) {
   if (!workItemId) return null;
@@ -220,7 +219,7 @@ function sessionOf(workItemId) {
 }
 
 function followSession() {
-  const session = onePage() ? sessionOf(work.detailId) : null;
+  const session = sessionOf(work.detailId);
   if (!session || (state.session?.id === session.id && state.stream) || work.attaching === session.id || work.sessionFailed === session.id) return;
   const id = work.detailId;
   work.attaching = session.id;
@@ -230,16 +229,15 @@ function followSession() {
 }
 
 function showEvidence() {
-  const fold = document.getElementById(`wp-session-${work.detailId}`);
+  const fold = document.getElementById(`work-session-${work.detailId}`);
   if (!fold) return;
   fold.open = true;
   fold.scrollIntoView({ block: 'start', behavior: motion() });
 }
 
-function keepLogFilter(element) {
-  work.logFilter = { id: work.detailId, value: element.value };
+function keepLogFilter({ dataset }) {
+  work.logFilter = { id: work.detailId, value: dataset.id };
   renderWork();
-  document.querySelector(`#app .wp-filter-radio[value="${CSS.escape(element.value)}"]`)?.focus({ preventScroll: true });
 }
 
 /** Opens the build of the agent in the row of steps, or closes it when it was open, and keeps the focus on its block. */
@@ -262,7 +260,10 @@ function loadUnreadRoles() {
   void loadPloegTeams().finally(() => { work.readingTeams = false; renderWork(); });
 }
 
-function keepIntent(element) { work.intent = { id: work.detailId, value: element.value }; }
+function chooseTalk({ dataset }) {
+  work.talk = { id: work.detailId, value: dataset.id };
+  renderWork();
+}
 
 function openRun(run) {
   for (let parent = run.parentElement?.closest('details'); parent; parent = parent.parentElement?.closest('details')) parent.open = true;
@@ -285,26 +286,8 @@ function revealPendingRun() {
   run.querySelector('summary')?.focus({ preventScroll: true });
 }
 
-function revealLane() {
-  const lanes = $('.work-lanes');
-  const pressed = lanes?.querySelector('[aria-pressed="true"]');
-  if (!pressed || lanes.scrollWidth <= lanes.clientWidth) return;
-  const start = pressed.offsetLeft - lanes.offsetLeft;
-  if (start < lanes.scrollLeft || start + pressed.offsetWidth > lanes.scrollLeft + lanes.clientWidth) lanes.scrollLeft = Math.max(0, start - (lanes.clientWidth - pressed.offsetWidth) / 2);
-}
-
-function observeActions() {
-  work.stickyObserver?.disconnect();
-  work.stickyObserver = null;
-  const bar = $('.work-sticky-actions');
-  const primary = $('.work-status-actions .button') || $('#work-decision .button.primary');
-  if (!bar || !primary || typeof IntersectionObserver !== 'function') return;
-  work.stickyObserver = new IntersectionObserver(entries => { for (const entry of entries) bar.toggleAttribute('data-covered', entry.isIntersecting); }, { rootMargin: '0px 0px -96px 0px' });
-  work.stickyObserver.observe(primary);
-}
-
 function focusTitle() {
-  const title = $('#ploeg-item-title') || $('.work-detail-layout .lv-page-title');
+  const title = $('#page-title');
   if (!title || !state.ploegDetail) return;
   title.focus({ preventScroll: true });
   if (title.getBoundingClientRect().top < 0) window.scrollTo({ top: 0 });
@@ -565,22 +548,11 @@ async function loadAsks(id) {
   if (visible() && !state.ploegDetailLoading) renderWork();
 }
 
-function openAsk(question = '') {
-  const detail = state.ploegDetail;
-  if (!detail || detail.item.id !== work.detailId || work.askBusy) return;
-  const allowance = work.asks?.id === work.detailId ? work.asks.data?.allowance : null;
-  const dialog = openPloegDialog(askDialogMarkup(detail, { question, recordOnly: allowance?.asksEnabled === false }));
-  dialog.querySelector('#work-ask-question')?.focus();
-  dialog.addEventListener('close', () => { if (!work.askBusy) $('[data-action="work-ask-open"]')?.focus(); }, { once: true });
-}
-
 async function submitSteer(data, form) {
   const session = form.dataset.session;
   const text = String(data.text ?? '').trim();
-  const field = form.querySelector('[name="text"]');
-  if (!text) { field?.setAttribute('aria-invalid', 'true'); field?.focus(); return; }
+  if (refuse(form, talkField, text ? '' : 'Type what the agents should know.')) return;
   if (!session || form.dataset.id !== work.detailId) return;
-  field?.removeAttribute('aria-invalid');
   try {
     await api(`/api/sessions/${encodeURIComponent(session)}/messages`, { method: 'POST', body: JSON.stringify({ text }) });
     clearTyped(form);
@@ -593,25 +565,20 @@ async function submitSteer(data, form) {
 async function submitAsk(data, form) {
   const id = form.dataset.id;
   const question = String(data.question ?? '').trim();
-  const askModel = data.askModel === 'true';
-  const error = form.querySelector('[data-error-for="question"]');
-  const field = form.querySelector('[name="question"]');
-  if (error) { error.hidden = true; error.textContent = ''; }
-  field?.removeAttribute('aria-invalid');
-  if (!question || question.length > 2000) {
-    if (error) { error.textContent = question ? 'Keep the question under 2000 characters.' : 'Type a question.'; error.hidden = false; }
-    field?.setAttribute('aria-invalid', 'true');
-    field?.focus();
-    return;
-  }
+  if (refuse(form, talkField, writeError(question, longestQuestion, 'Type a question.'))) return;
   if (!id || id !== work.detailId || work.askBusy) return;
-  form.closest('dialog')?.close();
-  await postAsk(id, question, askModel, form);
+  await postAsk(id, question, false, form);
 }
 
 function askAgain(button) {
   const ask = work.asks?.id === work.detailId ? work.asks.data?.items?.find(entry => entry.id === button.dataset.id) : null;
-  if (ask) openAsk(ask.question);
+  if (!ask) return;
+  work.talk = { id: work.detailId, value: 'ask' };
+  renderWork();
+  const field = document.getElementById(talkField);
+  if (!field) return;
+  field.value = ask.question;
+  field.focus();
 }
 
 function askModelAnyway(button) {
@@ -654,22 +621,10 @@ async function submitContext(data, form) {
   const file = data.file && typeof data.file === 'object' ? data.file : null;
   const note = String(data.note ?? '').trim();
   const errors = contextErrors(file, note);
-  for (const element of form.querySelectorAll('[data-error-for]')) { element.hidden = true; element.textContent = ''; }
-  for (const element of form.querySelectorAll('[aria-invalid]')) element.removeAttribute('aria-invalid');
-  const invalid = Object.keys(errors);
-  if (invalid.length) {
-    for (const key of invalid) {
-      const element = form.querySelector(`[data-error-for="${CSS.escape(key)}"]`);
-      if (element) { element.textContent = errors[key]; element.hidden = false; }
-      form.querySelector(`[name="${CSS.escape(key)}"]`)?.setAttribute('aria-invalid', 'true');
-    }
-    form.querySelector(`[name="${CSS.escape(invalid[0])}"]`)?.focus();
-    return;
-  }
+  if (refuseAll(form, { 'work-context-file': errors.file, 'work-context-note': errors.note })) return;
   if (!id || id !== work.detailId) return;
   form.closest('dialog')?.close();
   work.contextBusy = true;
-  work.contextResult = null;
   renderWork();
   try {
     const query = new URLSearchParams({ name: file.name, ...(note ? { note } : {}) });
@@ -679,18 +634,16 @@ async function submitContext(data, form) {
       if (response.status === 401) unauthorized();
       throw new Error(uploadRefusal(response.status, result, 'Ploeg did not store the file.'));
     }
-    work.contextResult = result.created
-      ? { id, tone: 'success', title: 'Context added', text: `Ploeg stored ${result.context?.name || file.name}. The next Run that starts on this Work Item gets it.` }
-      : { id, tone: 'neutral', title: 'Already attached', text: `Ploeg already holds this file for this Work Item, so nothing changed.` };
-    notify(work.contextResult.title);
+    const name = result.context?.name || file.name;
+    notify(result.created ? `Ploeg stored ${name}. The next Run that starts on this Work Item gets it.` : `Ploeg already has ${name} for this Work Item, so nothing changed.`);
   } catch (error) {
-    work.contextResult = { id, tone: 'danger', title: 'Ploeg did not store the file', text: error.message };
+    notify(`Ploeg did not store the file. ${error.message}`, true);
   } finally {
     work.contextBusy = false;
     if (visible() && work.detailId === id) {
       await loadContext(id, { fresh: true });
       renderWork();
-      $('#work-context-result')?.focus();
+      $('[data-action="work-context-add"]')?.focus();
     }
   }
 }
@@ -815,7 +768,7 @@ async function loadRunLogs(runId, { fresh = false } = {}) {
 }
 
 function openLogPanels() {
-  return [...document.querySelectorAll('#app details[id^="work-run-logs-"][open]')].filter(element => element.closest('details.work-run')?.open !== false).map(element => logPanel.exec(element.id)?.[1]).filter(Boolean);
+  return [...document.querySelectorAll('#app details[id^="work-run-logs-"][open]')].filter(element => element.closest('details[data-log-run]')?.open !== false).map(element => logPanel.exec(element.id)?.[1]).filter(Boolean);
 }
 
 function runIsLive(runId) {
@@ -937,15 +890,10 @@ async function loadRunTranscript(runId) {
   return true;
 }
 
-function openTranscriptPanels() {
-  return [...document.querySelectorAll('#app details[id^="work-run-transcript-"][open]')].filter(element => element.closest('details.work-run')?.open !== false).map(element => transcriptPanel.exec(element.id)?.[1]).filter(Boolean);
-}
-
 const openLogRuns = () => [...document.querySelectorAll('#app details[data-log-run][open]')].map(element => element.dataset.logRun);
 
 function followedTranscripts() {
-  if (enabled('work.clear-page')) return [...new Set([...openLogRuns(), ...runningRuns().slice(-1)])];
-  return openTranscriptPanels();
+  return [...new Set([...openLogRuns(), ...runningRuns().slice(-1)])];
 }
 
 function transcriptIsLive(runId) {
@@ -1051,7 +999,6 @@ async function pollRunHealth() {
   return true;
 }
 
-const drawsCourse = () => onePage() || runningRuns().length > 0;
 const courseStamp = () => (state.ploegDetail?.runs || []).map(run => `${run.id}:${run.state}`).join(' ');
 const courseShape = entry => JSON.stringify([(entry.data?.runs || []).map(run => [run.runId, run.share, run.trend, run.points.length, run.problems.length, run.reason, run.judgements.length, (run.alerts || []).map(alert => [alert.problem, alert.endedAt])]), entry.data?.reading, entry.data?.judging]);
 
@@ -1077,7 +1024,7 @@ async function loadCourse() {
 }
 
 function loadUnreadCourse() {
-  if (!visible() || !work.detailId || !drawsCourse() || String(state.ploegDetail?.item?.id) !== String(work.detailId)) return;
+  if (!visible() || !work.detailId || String(state.ploegDetail?.item?.id) !== String(work.detailId)) return;
   if (work.course?.id !== work.detailId || work.course.stamp !== null && work.course.stamp !== courseStamp()) void loadCourse();
 }
 
@@ -1142,7 +1089,7 @@ function linkForWording(control) {
 }
 
 async function pollCourse() {
-  if (!visible() || !work.detailId || !drawsCourse() || (!runningRuns().length && !work.course?.error)) return false;
+  if (!visible() || !work.detailId || (!runningRuns().length && !work.course?.error)) return false;
   return loadCourse();
 }
 
@@ -1248,7 +1195,6 @@ function registerLive() {
   live.register('work-course', { interval: pace, refresh: pollCourse, scope: 'global' });
   live.register('work-tripwire', { interval: healthInterval, refresh: pollTripwire, scope: 'global' });
   document.addEventListener('toggle', loadOpenedTranscripts, true);
-  document.addEventListener('click', closeMoreMenu);
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) renderWork(); });
 }
 
@@ -1376,25 +1322,14 @@ async function copyRunLink(button) {
   catch { notify(`Copy did not work. The link is ${url}`, true); }
 }
 
-async function copyRef(button) {
-  const value = button.dataset.value || '';
-  if (!value) return;
-  try { await navigator.clipboard.writeText(value); notify(`Copied ${value}`); }
-  catch { notify(`Copy did not work. The task is ${value}`, true); }
-}
-
 function openCheckout() {
   const detail = state.ploegDetail;
   const card = work.card?.id === work.detailId ? work.card.data : null;
   const offered = detail && workToOpen(detail, { card });
   if (!offered) return;
-  const dialog = $('#confirm-dialog');
-  const previousClass = dialog.className;
   openIn = { work: offered, listening: undefined, opening: null };
-  dialog.className = 'dialog work-checkout-dialog';
-  dialog.innerHTML = openInDialogMarkup(offered, workItemRef(detail.item), { origin: location.origin });
-  dialog.addEventListener('close', () => { openIn = null; dialog.className = previousClass; $('[data-action="work-checkout"]')?.focus(); }, { once: true });
-  dialog.showModal();
+  const dialog = openPloegDialog(openInDialogMarkup(offered, workItemRef(detail.item), { origin: location.origin }));
+  dialog.addEventListener('close', () => { openIn = null; }, { once: true });
   void findListeningApps(openIn);
 }
 
@@ -1427,28 +1362,19 @@ async function openInApp(control) {
   $(`[data-action="work-open-in"][data-machine="${CSS.escape(at.machine)}"]`)?.focus();
 }
 
-async function copyCommand(button) {
-  const value = button.dataset.value || '';
-  if (!value) return;
-  try { await navigator.clipboard.writeText(value); notify('Command copied'); }
-  catch { notify(`Copy did not work. The command is ${value}`, true); }
+function openCancel() {
+  const detail = currentDetail();
+  if (!detail || !canCancel()) return;
+  const dialog = openPloegDialog(cancelDialogMarkup(detail, { demo: Boolean(detail.demo || state.bootstrap?.mode === 'demo') }));
+  dialog.querySelector('[data-action="close-dialog"].button')?.focus();
+  dialog.addEventListener('close', () => { if (!work.cancelBusy) $('[data-action="work-cancel"]')?.focus(); }, { once: true });
 }
 
-function openCancel() {
-  const detail = state.ploegDetail;
-  if (!detail || !canCancel()) return;
-  const dialog = $('#confirm-dialog');
-  const previousClass = dialog.className;
-  const demo = Boolean(detail.demo || state.bootstrap?.mode === 'demo');
-  dialog.className = 'dialog work-cancel-dialog';
-  dialog.innerHTML = cancelDialogMarkup(detail, { demo });
-  dialog.returnValue = '';
-  dialog.addEventListener('close', () => {
-    dialog.className = previousClass;
-    if (dialog.returnValue === 'cancel' && !demo) void submitCancel(detail.item.id);
-    else $('[data-action="work-cancel"]')?.focus();
-  }, { once: true });
-  dialog.showModal();
+function confirmCancel(_data, form) {
+  const { id } = form.dataset;
+  const demo = Boolean(currentDetail()?.demo || state.bootstrap?.mode === 'demo');
+  if (id === work.detailId && !demo && !work.cancelBusy) void submitCancel(id);
+  form.closest('dialog')?.close();
 }
 
 async function submitCancel(id) {
@@ -1545,20 +1471,19 @@ function useAnswer(control) {
   field.focus();
 }
 
-function openNote() {
-  const detail = currentDetail();
-  if (!detail || work.writeBusy || !canAddContext()) return;
-  const dialog = openPloegDialog(noteDialogMarkup(detail, { demo: Boolean(detail.demo || state.bootstrap?.mode === 'demo') }));
-  dialog.querySelector('#work-note-text')?.focus();
-  dialog.addEventListener('close', () => { if (!work.writeBusy) $('[data-action="work-note-open"]')?.focus(); }, { once: true });
+/** Shows what is wrong with one field and puts the cursor there; true when something is. */
+function refuse(form, id, message) {
+  const field = fieldError(form, id, message);
+  if (message) field?.focus();
+  return Boolean(message);
 }
 
-function fieldError(form, name, message) {
-  const error = form.querySelector(`[data-error-for="${name}"]`);
-  const field = form.querySelector(`[name="${name}"]`);
-  if (error) { error.textContent = message; error.hidden = !message; }
-  if (message) { field?.setAttribute('aria-invalid', 'true'); field?.focus(); } else field?.removeAttribute('aria-invalid');
-  return Boolean(message);
+/** The same for a whole form, `{ fieldId: message }`: every wrong field says so and the first one gets the cursor. */
+function refuseAll(form, problems) {
+  const marked = Object.entries(problems).map(([id, message]) => ({ field: fieldError(form, id, message ?? ''), wrong: Boolean(message) }));
+  const wrong = marked.filter(entry => entry.wrong);
+  wrong[0]?.field?.focus();
+  return wrong.length > 0;
 }
 
 async function sendWrite(id, path, body, settled, { refused = message => message, sent = () => {} } = {}) {
@@ -1587,7 +1512,8 @@ async function submitAnswer(data, form, event) {
   const id = form.dataset.id;
   const detail = currentDetail();
   const questions = detail ? pendingQuestions(detail) : [];
-  for (const question of questions) if (fieldError(form, answerField(question), writeError(data[answerField(question)], answerLimit, 'Type your answer.'))) return;
+  const controls = questions.map(question => form.elements.namedItem(answerField(question))?.id);
+  if (refuseAll(form, Object.fromEntries(questions.map((question, index) => [controls[index], writeError(data[answerField(question)], answerLimit, 'Type your answer.')])))) return;
   if (!id || !questions.length || id !== detail.item.id || work.writeBusy || work.chosen) return;
   const resume = event?.submitter?.value === 'resume' && resumeOffer(detail);
   const answers = questions.map(question => String(data[answerField(question)]).trim());
@@ -1754,9 +1680,8 @@ async function requeueFrom(data, form, { dialogOf, field: noteField, notice }) {
 async function submitNote(data, form) {
   const id = form.dataset.id;
   const detail = currentDetail();
-  if (fieldError(form, 'text', writeError(data.text, noteLimit, 'Type the note.'))) return;
+  if (refuse(form, talkField, writeError(data.text, noteLimit, 'Type the note.'))) return;
   if (!id || !detail || id !== detail.item.id || work.writeBusy) return;
-  form.closest('dialog')?.close();
   const open = (detail.shifts || []).find(shift => !shift.closedAt);
   await sendWrite(id, 'notes', { commandId: crypto.randomUUID(), text: String(data.text).trim(), ...(open?.id ? { expectedShiftId: String(open.id) } : {}) }, result => result.demo ? result.message || 'This is the demo: the note was not stored.' : 'Saved. The next Run of this Work Item reads your note.', { sent: () => clearTyped(form) });
 }
@@ -1771,7 +1696,7 @@ function openCorrect() {
 
 async function submitCorrect(data, form) {
   const id = form.dataset.id;
-  if (fieldError(form, 'note', correctionProblem(data.note)) || !id || work.writeBusy) return;
+  if (refuse(form, 'work-correct-note', correctionProblem(data.note)) || !id || work.writeBusy) return;
   const send = form.querySelector('[type="submit"]');
   work.writeBusy = true;
   send.disabled = true;
@@ -1780,7 +1705,7 @@ async function submitCorrect(data, form) {
     form.closest('dialog')?.close();
     notify(result.demo ? 'This is the demo: no agent runs, so nothing stopped.' : 'Sent. The agent stops at its next safe point and a fresh one goes on with your words.');
   } catch (error) {
-    fieldError(form, 'note', error.message);
+    refuse(form, 'work-correct-note', error.message);
   } finally {
     work.writeBusy = false;
     send.disabled = false;
@@ -1831,7 +1756,7 @@ async function submitTakeControl(_data, form) {
 async function submitHandBack(data, form) {
   const id = form.dataset.id;
   const note = String(data.note ?? '').trim();
-  if (fieldError(form, 'note', note.length > 4096 ? 'A note is at most 4096 characters.' : '')) return;
+  if (refuse(form, `work-hand-back-note-${id}`, note.length > 4096 ? 'A note is at most 4096 characters.' : '')) return;
   if (!id || work.takeOverBusy) return;
   await sendTakeOver(id, 'hand-back', { commandId: crypto.randomUUID(), ...(note ? { note } : {}) }, result => result.demo ? 'This is the demo: nothing restarted.' : `Handed back. Ploeg resumes Round ${result.fromRound} on the same branch.`);
 }
@@ -1910,18 +1835,7 @@ function openCrackStep(step) {
 async function submitTraceStep(data, form) {
   const step = form.dataset.step;
   const { body, errors } = stepRequest(step, data);
-  for (const element of form.querySelectorAll('[data-error-for]')) { element.hidden = true; element.textContent = ''; }
-  for (const element of form.querySelectorAll('[aria-invalid]')) element.removeAttribute('aria-invalid');
-  const invalid = Object.keys(errors);
-  if (invalid.length) {
-    for (const key of invalid) {
-      const element = form.querySelector(`[data-error-for="${CSS.escape(key)}"]`);
-      if (element) { element.textContent = errors[key]; element.hidden = false; }
-      for (const control of form.querySelectorAll(`[name="${CSS.escape(key)}"]`)) control.setAttribute('aria-invalid', 'true');
-    }
-    form.querySelector(`[name="${CSS.escape(invalid[0])}"]`)?.focus();
-    return;
-  }
+  if (refuseAll(form, Object.fromEntries(Object.entries(errors).map(([name, message]) => [form.elements.namedItem(name)?.id || `trace-${name}`, message])))) return;
   const id = work.detailId;
   if (!id) return;
   let path;
@@ -1950,14 +1864,6 @@ async function submitTraceStep(data, form) {
   }
 }
 
-function toggleBrief() {
-  const id = work.detailId;
-  if (!id) return;
-  if (work.briefOpen.has(id)) work.briefOpen.delete(id); else work.briefOpen.add(id);
-  renderWork();
-  $('[data-action="work-brief"]')?.focus();
-}
-
 function motion() {
   return matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 }
@@ -1968,10 +1874,6 @@ function jumpToRun(button) {
   openRun(run);
   run.scrollIntoView({ block: 'start', behavior: motion() });
   run.querySelector('summary')?.focus({ preventScroll: true });
-}
-
-function closeMoreMenu(event) {
-  for (const menu of document.querySelectorAll('#app .wp-more[open]')) if (!menu.contains(event.target) || event.target.closest('button')) menu.open = false;
 }
 
 function jumpToSection(button) {
@@ -1986,7 +1888,7 @@ function jumpToSection(button) {
 function openLinkOut() {
   const detail = state.ploegDetail;
   if (!detail || detail.item.id !== work.detailId) return false;
-  const link = document.querySelector('.work-detail [data-link-out="pr"][href]') || document.querySelector('.work-detail [data-link-out="tracker"][href]');
+  const link = document.querySelector('#app [data-link-out="pr"][href]') || document.querySelector('#app [data-link-out="tracker"][href]');
   const url = link && safeUrl(link.href);
   if (!url) return false;
   window.open(url, '_blank', 'noopener,noreferrer');
@@ -2002,11 +1904,11 @@ function openSibling(rows, step) {
 }
 
 function moveRow(step) {
-  const rows = [...document.querySelectorAll('.work-list-pane [data-work-row]')];
+  const rows = [...document.querySelectorAll('#work-list-pane [data-work-row]')];
   if (!rows.length) return false;
   if (work.detailId) return openSibling(rows, step);
   const current = rows.indexOf(document.activeElement);
-  const selected = rows.findIndex(row => row.getAttribute('aria-current') === 'true');
+  const selected = rows.findIndex(row => row.closest('[aria-current="true"]'));
   const from = current !== -1 ? current : selected;
   const next = from === -1 ? 0 : Math.min(rows.length - 1, Math.max(0, from + step));
   rows[next].focus();
@@ -2043,20 +1945,16 @@ export default {
   render: renderWork,
   actions: {
     'ploeg-refresh': () => state.ploegLoading || work.refreshing ? null : Promise.all([loadOverview({ fresh: true, quiet: Boolean(state.ploeg?.available), spinner: true }).catch(error => notify(error.message, true)), work.detailId ? loadDetail(work.detailId, { fresh: true, quiet: Boolean(state.ploegDetail) }).catch(error => notify(error.message, true)) : null]),
-    'ploeg-close': () => closeDetail(),
     'ploeg-lane': selectLane,
     'ploeg-more': () => loadMore(),
     'work-detail-retry': () => work.detailId && loadDetail(work.detailId, { fresh: true }),
     'work-copy-link': copyLink,
     'work-copy-run': copyRunLink,
-    'work-copy-ref': copyRef,
     'work-checkout': () => openCheckout(),
     'work-agents-window': control => openAgentsWindow(control, state.ploegDetail?.item?.title),
-    'work-copy-command': copyCommand,
     'work-open-in': openInApp,
     'work-cancel': () => work.cancelBusy ? null : openCancel(),
     'work-session-close': control => sessionAction(control, 'close-work-item', 'Closed. The Work Item has left Needs you; its session and history stay.'),
-    'work-brief': () => toggleBrief(),
     'work-run': jumpToRun,
     'work-agent': showAgent,
     'work-stream-zoom': zoomStream,
@@ -2071,11 +1969,12 @@ export default {
     'work-tripwire-verdict': tripwireVerdict,
     'work-course-fine': sayFine,
     'work-section': jumpToSection,
+    'work-log-filter': keepLogFilter,
+    'work-talk-mode': chooseTalk,
     'work-log-copy': copyLog,
     'work-log-download': downloadLog,
     fold: rememberFold,
     'work-context-add': () => openContext(),
-    'work-ask-open': () => openAsk(),
     'work-answer-open': () => { if (!focusQuestion()) openAnswer(); },
     'work-answer-own': () => openAnswer(),
     'work-answer-use': useAnswer,
@@ -2083,7 +1982,6 @@ export default {
     'work-choose-undo': undoChoice,
     'work-resume': control => openResume(control),
     'work-retry': openRetry, 'work-send-back': control => openSendBack(control), 'work-send-back-later': openSendBackLater, 'work-undo': openUndo, 'work-send-back-unlike': openSendBackUnlike, 'work-send-back-unseen': openSendBackUnseen, 'work-film-at': control => playFilmAt(Number(control.dataset.id)), 'work-own-account': linkForWording,
-    'work-note-open': () => openNote(),
     'work-correct-open': () => openCorrect(),
     dictate,
     'work-take-control': () => openTakeControl(),
@@ -2100,12 +1998,10 @@ export default {
     'trace-dispute': openCrackStep('dispute'),
     'trace-resolve': openCrackStep('resolve'),
   },
-  forms: { 'trace-step': submitTraceStep, 'work-context': submitContext, 'work-ask': submitAsk, 'work-steer': submitSteer, 'work-answer': submitAnswer, 'work-resume': submitResume, 'work-retry': submitRetry, 'work-send-back': submitSendBack, 'work-note': submitNote, 'work-correct': submitCorrect, 'work-take-control': submitTakeControl, 'work-choose-version': submitChooseVersion, 'work-hand-back': submitHandBack },
+  forms: { 'work-cancel': confirmCancel, 'trace-step': submitTraceStep, 'work-context': submitContext, 'work-ask': submitAsk, 'work-steer': submitSteer, 'work-answer': submitAnswer, 'work-resume': submitResume, 'work-retry': submitRetry, 'work-choose-version': submitChooseVersion, 'work-send-back': submitSendBack, 'work-note': submitNote, 'work-correct': submitCorrect, 'work-take-control': submitTakeControl, 'work-hand-back': submitHandBack },
   inputs: { '[data-run-log-search]': searchRunLog },
   changes: {
     '#ploeg-team': changeTeam,
-    '#app .wp .lv-intent-radio': keepIntent,
-    '#app .wp .wp-filter-radio': keepLogFilter,
   },
   keys: [workKeys],
 };

@@ -259,7 +259,7 @@ function topbarMarkup(page) {
 }
 
 function headerMarkup(page) {
-  return pageHeader({ id: 'page-title', title: page.title, subtitle: page.subtitle, actions: page.actions });
+  return pageHeader({ id: 'page-title', title: page.title, subtitle: page.subtitle, actions: page.actions, meta: page.meta });
 }
 
 /**
@@ -301,12 +301,12 @@ function options(titleOrOptions, subtitle) {
  * with breadcrumbs, search, the status strip and the account menu, the page header with the page's only `<h1>`
  * (`#page-title`), and on phones a bottom bar. Sets `document.title`.
  * Called as `shell(content, { title, documentTitle, subtitle, actions, breadcrumbs: [{ label, href }], back, wide, side })`,
- * where `actions` is markup the view built and escaped, `documentTitle` names the browser tab when it should say more
+ * where `actions` and `meta` (quiet facts under the title) are markup the view built and escaped, `documentTitle` names the browser tab when it should say more
  * than the `<h1>` (a detail page), `back: { label, href }` puts a back link in place of the title crumb on phones,
  * and `side` is a `sideNav` that stands beside the page (the pages of Settings get theirs by themselves);
  * or as the older `shell(content, title, subtitle)`.
  * @param {string} content
- * @param {string | { title: string, documentTitle?: string, subtitle?: string, actions?: string, breadcrumbs?: { label: string, href?: string }[], back?: { label: string, href: string }, wide?: boolean, side?: string }} [titleOrOptions]
+ * @param {string | { title: string, documentTitle?: string, subtitle?: string, actions?: string, meta?: string | string[], breadcrumbs?: { label: string, href?: string }[], back?: { label: string, href: string }, wide?: boolean, side?: string }} [titleOrOptions]
  * @param {string} [subtitle]
  * @returns {string}
  */
@@ -424,6 +424,14 @@ export function handleChromeFocusOut(event) {
   const left = event.target?.closest?.('details[data-menu][open]');
   const next = event.relatedTarget;
   if (left && next && !left.contains(next)) left.open = false;
+}
+
+/** Lets a menu that opens past the side of the window open to the other side of its button, so that a narrow screen cuts nothing off. */
+export function keepMenuInWindow({ target }) {
+  if (!target.matches?.('details[data-menu][open]')) return;
+  const { left, right } = target.querySelector('.menu-items').getBoundingClientRect();
+  if (left < 0) target.dataset.align = 'start';
+  else if (right > document.documentElement.clientWidth) target.dataset.align = 'end';
 }
 
 /** Escape hides the tooltip of the hovered or focused rail item until the pointer or focus leaves it (WCAG 1.4.13). */

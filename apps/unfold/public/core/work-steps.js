@@ -213,10 +213,3 @@ export function earlierAttempts(detail, now, row = standardRow) {
       return { n: index + 1, id: String(shift.id), startedAt, endedAt, seconds: secondsBetween(startedAt, endedAt), steps };
     });
 }
-
-/** The width of every step in twelfths of the longest one, so a long step looks long and a short one stays readable. The time a person takes counts for nothing: it would push every agent aside. */
-export function stepWidths(steps) {
-  const weight = step => ['agent', 'wait', 'earlier'].includes(step.kind) ? step.seconds ?? 0 : 0;
-  const longest = Math.max(0, ...steps.map(weight));
-  return steps.map(step => longest ? Math.max(1, Math.round(weight(step) / longest * 12)) : 1);
-}

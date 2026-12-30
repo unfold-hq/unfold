@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { commonFields, defaultLogView, logDownloadText, logExtent, logLineShown, logViewerMarkup, logVolume, levelOf, parseLogLine, podLabels } from '../public/run-log-view.js';
+import { logViewer } from '../public/components/index.js';
+import { commonFields, defaultLogView, logDownloadText, logExtent, logLineShown, logVolume, levelOf, parseLogLine, podLabels } from '../public/core/run-log.js';
 
 const slog = (at, level, msg, extra = '') => ({ at, text: `time=${at} level=${level} msg="${msg}" trace=ploeg-f8a5bb14e4a6 role=reviewer${extra}` });
 const lines = [
@@ -29,7 +30,7 @@ test('fields every line carries show once, not on each line', () => {
   assert.deepEqual(commonFields(parsed), [['trace', 'ploeg-f8a5bb14e4a6'], ['role', 'reviewer']]);
   assert.deepEqual(commonFields(parsed.slice(0, 1)), [], 'one line has nothing in common to lift out');
   assert.deepEqual(commonFields([...parsed, parseLogLine('plain output from the agent')]), [['trace', 'ploeg-f8a5bb14e4a6'], ['role', 'reviewer']], 'a plain line among them does not stop the lift');
-  const html = logViewerMarkup(run, lines, defaultLogView());
+  const html = logViewer(run, lines, defaultLogView());
   assert.match(html, /Every line with fields carries<\/span> <span class="log-field"><span class="log-field-key">trace=<\/span>ploeg-f8a5bb14e4a6<\/span>/);
   assert.doesNotMatch(html.slice(html.indexOf('class="log-lines"')).replace(/<div class="log-detail">[^]*?<\/pre><\/div>/g, ''), /trace=/, 'rows leave the shared fields to their detail');
 });
@@ -41,11 +42,11 @@ test('level, search and time range filter the lines', () => {
   assert.equal(shown({ level: 'info' }), 2);
   assert.equal(shown({ query: 'CLAIM target' }), 1);
   assert.equal(shown({ range: { from: Date.parse('2026-10-10T23:24:00Z'), to: Date.parse('2026-10-10T23:25:00Z') } }), 2);
-  const html = logViewerMarkup(run, lines, { ...defaultLogView(), level: 'error', query: 'exited' });
+  const html = logViewer(run, lines, { ...defaultLogView(), level: 'error', query: 'exited' });
   assert.match(html, /<span class="num">1 of 4 lines<\/span> shown/);
   assert.match(html, /harness <mark>exited<\/mark>/);
   assert.match(html, /aria-pressed="true" data-action="work-run-log-level" data-id="error">Errors<span class="count">1<\/span>/);
-  assert.match(logViewerMarkup(run, lines, { ...defaultLogView(), query: 'nothing like it' }), /No line matches\.[^]*data-action="work-run-log-clear" data-id="31"/);
+  assert.match(logViewer(run, lines, { ...defaultLogView(), query: 'nothing like it' }), /No line matches\.[^]*data-action="work-run-log-clear" data-id="31"/);
 });
 
 test('the volume chart counts lines per level over the Run and each bar picks its time', () => {
@@ -56,17 +57,17 @@ test('the volume chart counts lines per level over the Run and each bar picks it
   assert.deepEqual(slices.map(slice => slice.total), [2, 0, 1, 0, 0, 0, 1]);
   assert.deepEqual(slices[0].counts, { error: 0, warn: 1, info: 1, debug: 0, other: 0 });
   assert.equal(slices.reduce((sum, slice) => sum + slice.total, 0), lines.length, 'every line lands in a bar');
-  const html = logViewerMarkup(run, lines, defaultLogView());
+  const html = logViewer(run, lines, defaultLogView());
   assert.match(html, /<rect class="log-bar" data-level="error"/);
   assert.match(html, /<button type="button" class="log-bin" data-action="work-run-log-range" data-id="31" data-from="\d+" data-to="\d+" aria-pressed="false" title="[^"]*1 line, 1 error"/);
   assert.doesNotMatch(html, /style=/, 'the page forbids inline styles');
 });
 
 test('lines open to their fields and raw text; wrap and times can be switched off', () => {
-  const html = logViewerMarkup(run, lines, { ...defaultLogView(), wrap: false, times: false });
+  const html = logViewer(run, lines, { ...defaultLogView(), wrap: false, times: false });
   assert.match(html, /<details class="log-line" id="work-run-log-line-31-20261010233000000Z?-0" data-level="error">/);
   assert.match(html, /<dt>code<\/dt><dd><span class="mono">1<\/span><\/dd>/);
-  assert.match(html, /<pre class="work-log log-raw" data-private>time=2026-10-10T23:30:00.000Z level=ERROR/);
+  assert.match(html, /<pre class="log-raw" data-private>time=2026-10-10T23:30:00.000Z level=ERROR/);
   assert.match(html, /data-wrap="false"/);
   assert.doesNotMatch(html, /class="log-time/);
 });
@@ -83,7 +84,7 @@ test('a logfmt line cut off inside a quoted value still reads as logfmt', () => 
 test('a line that continues the one before it hides its repeated time and pod', () => {
   const at = '2026-10-18T19:59:27.732Z';
   const printed = [{ at, stream: 'sbx-w', text: 'RuntimeError: Conversation run failed' }, { at, stream: 'sbx-w', text: '  To help debug this issue, please' }, { at: '2026-10-18T19:59:27.754Z', stream: 'sbx-w', text: 'next' }];
-  const html = logViewerMarkup(run, printed, defaultLogView(), { several: true });
+  const html = logViewer(run, printed, defaultLogView(), { several: true });
   assert.equal(html.match(/data-continued/g).length, 1);
   assert.match(html, /data-level="none" data-continued><summary>[^]*To help debug/);
 });

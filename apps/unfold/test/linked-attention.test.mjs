@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { collisionCallout, collisionSentence, collisions, collisionsOf, isLiveSession, repositoryKey, runningRunsOf } from '../public/core/collisions.js';
-import { linkedWaitReason, linkedWaitingCard, waitedSeconds, waitingLinked } from '../public/core/linked-waiting.js';
-import { linkedSessionPage, linkedSessionsMarkup } from '../public/core/linked-sessions.js';
-import { nowMarkup } from '../public/now.js';
+import { linkedWaitSentence, waitingLinked } from '../public/core/linked-waiting.js';
+import { alsoRows } from '../public/screens/now/also.js';
+import { nowPage } from '../public/screens/now/page.js';
+import { words } from './markup-support.mjs';
+import { linkedClashMarkup, linkedSessionPage } from '../public/core/linked-sessions.js';
+
 import { workView } from '../public/live/work-view.js';
 import { workInputOf } from '../public/live/work-fixtures.js';
 
@@ -12,15 +15,11 @@ const ago = minutes => new Date(now - minutes * 60_000).toISOString();
 const session = (id, fields = {}) => ({ id, harness: 'claude-code', ownerName: 'ryan', mine: true, title: `Session ${id}`, repository: 'https://forgejo.example.org/acme/unfold.git', branch: `feat/${id}`, state: 'working', waitingFor: '', remoteUrl: '', startedAt: ago(60), lastSeenAt: ago(2), workItems: [], commits: [], aiLines: 0, resume: `claude --resume ${id}`, ...fields });
 
 test('a waiting session says in plain words what it waits for, and an unknown ask still reads', () => {
-  assert.deepEqual(linkedWaitReason({ harness: 'claude-code', waitingFor: 'permission_prompt' }), { code: 'permission_prompt', chip: 'Approve a tool', sentence: 'Your Claude Code session waits for you to approve a tool.', fix: 'Approve or deny the tool in your terminal.' });
-  assert.equal(linkedWaitReason({ harness: 'claude-code', waitingFor: 'idle_prompt' }).sentence, 'Your Claude Code session waits for your next prompt.');
-  assert.equal(linkedWaitReason({ harness: 'claude-code', waitingFor: 'elicitation_dialog' }).sentence, 'Your Claude Code session asks you a question.');
-  assert.equal(linkedWaitReason({ harness: 'claude-code', waitingFor: 'something_new' }).code, 'waiting');
-  const cockpit = { app: 't3-code', name: 'T3 Code', url: '' };
-  assert.equal(linkedWaitReason({ harness: 'codex', waitingFor: 'permission_prompt', cockpit }).fix, 'Approve or deny the tool in T3 Code.');
-  assert.equal(linkedWaitReason({ harness: 'codex', waitingFor: 'agent_needs_input', cockpit }).fix, 'Answer it in T3 Code.');
-  assert.equal(waitedSeconds({ lastSeenAt: ago(12) }, now), 720);
-  assert.equal(waitedSeconds({ lastSeenAt: 'never' }, now), null);
+  const said = waitingFor => linkedWaitSentence({ harness: 'claude-code', waitingFor });
+  assert.equal(said('permission_prompt'), 'Your Claude Code session waits for you to approve a tool.');
+  assert.equal(said('idle_prompt'), 'Your Claude Code session waits for your next prompt.');
+  assert.equal(said('elicitation_dialog'), 'Your Claude Code session asks you a question.');
+  assert.equal(said('something_new'), 'Your Claude Code session waits for you.');
 });
 
 test('Now lists only your own waiting sessions, longest wait first, never stale or someone else’s', () => {
@@ -33,32 +32,30 @@ test('Now lists only your own waiting sessions, longest wait first, never stale 
   ];
   assert.deepEqual(waitingLinked(sessions, now).map(entry => entry.id), ['aaaaaaaa2', 'aaaaaaaa1']);
   assert.equal(waitingLinked(null, now).length, 0);
-  assert.equal(linkedWaitingCard(sessions.slice(2), { now }), '');
+  assert.deepEqual(alsoRows({ linked: sessions.slice(2) }, { now }), []);
+  assert.deepEqual(waitingLinked([session('aaaaaaaa6', { state: 'waiting', lastSeenAt: 'never' }), sessions[0]], now).map(entry => entry.id), ['aaaaaaaa1', 'aaaaaaaa6'], 'a session without a report time comes last');
 });
 
-test('the Now card names why each session waits, how long, and offers its page, the resume command and Claude', () => {
-  const html = linkedWaitingCard([
+test('a row on Now names why the session waits and how long, and offers its page, the resume command or its app', () => {
+  const [asks, idle, inCockpit] = alsoRows({ linked: [
     session('bbbbbbbb1', { state: 'waiting', waitingFor: 'permission_prompt', lastSeenAt: ago(12), title: '<b>x</b>', workItems: [{ id: '184', how: 'branch' }] }),
-    session('bbbbbbbb2', { state: 'waiting', waitingFor: 'idle_prompt', lastSeenAt: ago(1), displayTitle: 'Fix the login', remoteUrl: 'https://claude.ai/code/session_0123456789' }),
-  ], { now });
-  assert.match(html, /Your sessions wait/);
-  assert.match(html, /Your Claude Code session waits for you to approve a tool\./);
-  assert.match(html, /Waiting <\/span><time[^>]*>12 min<\/time>/);
-  assert.match(html, /href="#linked-session\/bbbbbbbb1"/);
-  assert.match(html, /data-action="linked-session-copy"[^>]*data-text="claude --resume bbbbbbbb1"/);
-  assert.match(html, /href="https:\/\/claude\.ai\/code\/session_0123456789"[^>]*>[\s\S]*Open in Claude/);
-  const inCockpit = linkedWaitingCard([session('bbbbbbbb3', { state: 'waiting', waitingFor: 'permission_prompt', cockpit: { app: 't3-code', name: 'T3 Code', url: 'https://app.t3.codes/threads/env-1/thread-1' } })], { now });
+    session('bbbbbbbb2', { state: 'waiting', waitingFor: 'idle_prompt', lastSeenAt: ago(4), displayTitle: 'Fix the login', remoteUrl: 'https://claude.ai/code/session_0123456789' }),
+    session('bbbbbbbb3', { state: 'waiting', waitingFor: 'permission_prompt', cockpit: { app: 't3-code', name: 'T3 Code', url: 'https://app.t3.codes/threads/env-1/thread-1' } }),
+  ] }, { now });
+  assert.equal(words(asks), '<b>x</b> Your Claude Code session waits for you to approve a tool. 12 min ago Copy resume command');
+  assert.match(asks, /href="#linked-session\/bbbbbbbb1"/);
+  assert.match(asks, /data-action="linked-session-copy"[^>]*data-text="claude --resume bbbbbbbb1"/);
+  assert.doesNotMatch(asks, /<b>x<\/b>/);
+  assert.match(words(idle), /^Fix the login Your Claude Code session waits for your next prompt\./, 'a display title wins over the raw title');
+  assert.match(idle, /href="https:\/\/claude\.ai\/code\/session_0123456789"[^>]*>[\s\S]*Open in Claude/);
   assert.match(inCockpit, /href="https:\/\/app\.t3\.codes\/threads\/env-1\/thread-1"[^>]*>[\s\S]*Open in T3 Code/);
-  assert.match(html, /Fix the login/, 'a display title wins over the raw title');
-  assert.match(html, /Work Item 184/);
-  assert.doesNotMatch(html, /<b>x<\/b>/);
 });
 
-test('Now puts your waiting sessions above Ploeg work, and leaves them out while loading', () => {
+test('your waiting sessions stand on Now apart from Ploeg’s work, and not while the page loads', () => {
   const data = { demo: false, waiting: [], running: [], active: [], recent: [], refused: [], errors: {} };
-  const yours = '<section id="probe-yours"></section>';
-  assert.match(nowMarkup({ data, since: null }, { yours }, now), /<div class="now-main"><section id="probe-yours">/);
-  assert.doesNotMatch(nowMarkup({ loading: true }, { yours }, now), /probe-yours/);
+  const linked = [session('bbbbbbbb4', { state: 'waiting', waitingFor: 'idle_prompt' })];
+  assert.match(words(nowPage({ data }, { linked }, now)), /^No agent waits for you .* Also for you Session bbbbbbbb4 Your Claude Code session waits for your next prompt\./);
+  assert.doesNotMatch(nowPage({ loading: true }, { linked }, now), /bbbbbbbb4/);
 });
 
 test('repositories compare by owner and name whatever the address form', () => {
@@ -111,17 +108,17 @@ test('two live sessions, or a session and a running Run, collide on a Work Item 
   assert.deepEqual(collisionsOf(found, { sessionId: 'nobody' }), []);
 });
 
-test('the Agent sessions card and the session page warn about a collision with links to the others', () => {
+test('the Work Item page and the session page warn about a collision with links to the others', () => {
   const linked = { sessions: [session('gggggggg1', { workItems: [{ id: '184', how: 'branch' }] }), session('gggggggg2', { mine: false, ownerName: 'sam', workItems: [{ id: '184', how: 'explicit' }] })] };
-  const card = linkedSessionsMarkup(detail, linked, { now });
+  const card = linkedClashMarkup(detail, linked);
   assert.match(card, /Another agent works the same thing/);
   assert.match(card, /href="#work\/184">builder Run</);
   assert.match(card, /href="#linked-session\/gggggggg2">sam’s session: Session gggggggg2</);
-  assert.doesNotMatch(linkedSessionsMarkup(detail, { sessions: [{ ...linked.sessions[0], state: 'ended' }] }, { now }), /collision-warning/);
+  assert.equal(linkedClashMarkup(detail, { sessions: [{ ...linked.sessions[0], state: 'ended' }] }), '');
   const clashes = collisionsOf(collisions({ sessions: linked.sessions, runs: runningRunsOf(detail) }), { sessionId: 'gggggggg1' });
   const page = linkedSessionPage(linked.sessions[0], { now, clashes });
   assert.match(page, /This session, sam’s Claude Code session and Ploeg’s builder Run all work Work Item 184\./);
   assert.doesNotMatch(page, /href="#linked-session\/gggggggg1"/, 'the page does not link to itself');
-  assert.doesNotMatch(linkedSessionPage(linked.sessions[0], { now }), /collision-warning/);
+  assert.doesNotMatch(linkedSessionPage(linked.sessions[0], { now }), /Another agent works the same thing/);
 });
 

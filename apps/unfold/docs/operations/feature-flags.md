@@ -12,15 +12,15 @@ A feature flag lets Unfold ship a change switched off, then turn it on without a
 
 ## The flags in this version
 
+None of them is in Labs at the moment, so Settings › Labs says that there is nothing to try.
+
 | Key | Kind | Default | Labs | Remove by | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `work.clear-page` | release | off | yes | 2027-03-26 | **Clear Work Item page** (`public/live/clear-page.js` `clearPage`): the Work Item page built around two questions, what waits for you and is this good ([ADR 0087](../adrs/0087-the-work-item-page-answers-what-waits-for-you-and-whether-it-is-good.md)). One sentence with the button that fits, a row of steps as wide as the time they took for every attempt (`public/live/step-row.js`), what was asked next to what was delivered with what the checks, the agent reviewer, the course and the merge say (`public/core/review-proof.js`), what it took in plain words, and one log with clock times where a failed command stands open (`public/live/work-log.js`). The same records, buttons and boxes as the other page. `#session/<id>` opens the session's Work Item. Tracks the `work.clear-page` exposure |
-| `now.clear-page` | release | off | yes | 2027-03-26 | **Clear Now page** (`public/live/clear-now.js` `clearNowMarkup`): Now built around one question, what waits for you ([ADR 0088](../adrs/0088-now-is-one-list-of-what-waits-for-you.md)). One sentence with the number the Now badge shows, then one list with each thing once and the first five open: a sentence that says what is needed, one button, and the rest behind the arrow of the row. Work Items that stopped on one shared cause are one row. **At work** lists what agents have in hand without anything to do. **Up next** and **Finished lately** stay folded until opened, and a fold a person opens stays open for them. There is no spend on the page. Snooze, dismiss, held-back new rows and `j`, `k`, `o` and `h` work as on the desk. Tracks the `now.clear-page` exposure |
 | `cards.health.judge` | permission | off | no | — | Lets a model judge, while a Run runs, whether it is still working on its Work Item ([RFC-0007](../../../../docs/design/rfc-0007-run-health.md), [ADR 0046](../adrs/0046-a-running-runs-health-is-computed-from-its-own-facts-and-a-judge-only-advises.md)). Each judgement is a Ploeg Ask paid from the Team's Ask Allowance, on the models `runHealth.judgeModels` lists (Hetzner's free EU-hosted inference by default) and never another. Shadow only: the verdict can raise the Run's health badge, never lower it, and it never stops, requeues, steers or grades a Run. Evaluated on the server with the Run's `team` in the context, so target it per Team, for example `"targeting": {"if": [{"in": [{"var": "team"}, ["bronze"]]}, "on", null]}`. A viewer's read never starts a judgement, and the demo never judges |
 | `mcp.tasks` | permission | off | no | — | Lets `unfold-mcp` over HTTPS answer a confirmed `unfold_hand_off` or `unfold_start_work` with an MCP task ([Tasks extension 2026-07-28](https://github.com/modelcontextprotocol/ext-tasks/blob/main/specification/2026-07-28/tasks.md), `src/mcp-tasks.ts`) to a client that declares `io.modelcontextprotocol/tasks` on that request. Claude Code then follows the work in its tasks panel: `working` with why it waits, the agent's questions to answer there, and the pull request or the end as the result ([Follow a hand-off as a task](../../../../docs/how-to/ask-from-an-ai-client.md#follow-a-hand-off-as-a-task)). Cancelling the task only stops following; the Work Item keeps running. `server/discover` advertises the extension and `tasks/get`, `tasks/update` and `tasks/cancel` answer only while it is on. Evaluated per person on the server. Stdio and 2025 clients always get the synchronous result |
-| `runs.tripwire` | permission | off | no | — | Lets the decider tripwire screen every new tool call of the Team's running Runs ([RFC-0008](../../../../docs/design/rfc-0008-decision-models.md), [ADR-0042](../../../../docs/adr/adr-0042-a-self-hosted-decider-reads-what-agents-do-and-starts-as-a-shadow-tripwire.md)): five checks scored 0 to 3 by the configured `decider`, off the Run's path. Hits scoring 2 or more show in the Run's Tripwire list and the clear Work Item page's warning, with Right and Wrong controls. Shadow only: it never stops, cancels, steers or notes a Run. Needs a `decider` block ([live operation](live.md#decider-tripwire)); without one the route says `no_decider`. Evaluated on the server by the reader, for no person, with only the Run's `team` in the context, so target it per Team: `"targeting": {"if": [{"in": [{"var": "team"}, ["bronze"]]}, "on", null]}`. The demo never screens |
+| `runs.tripwire` | permission | off | no | — | Lets the decider tripwire screen every new tool call of the Team's running Runs ([RFC-0008](../../../../docs/design/rfc-0008-decision-models.md), [ADR-0042](../../../../docs/adr/adr-0042-a-self-hosted-decider-reads-what-agents-do-and-starts-as-a-shadow-tripwire.md)): five checks scored 0 to 3 by the configured `decider`, off the Run's path. Hits scoring 2 or more show in the Run's Tripwire list and the Work Item page's warning, with Right and Wrong controls. Shadow only: it never stops, cancels, steers or notes a Run. Needs a `decider` block ([live operation](live.md#decider-tripwire)); without one the route says `no_decider`. Evaluated on the server by the reader, for no person, with only the Run's `team` in the context, so target it per Team: `"targeting": {"if": [{"in": [{"var": "team"}, ["bronze"]]}, "on", null]}`. The demo never screens |
 | `runs.progress-checks` | permission | off | no | — | Lets the decider read what the Team's running agents write ([RFC-0009](../../../../docs/design/rfc-0009-judging-a-run-by-its-kind-of-work.md)): three checks scored 0 to 3 on each thought or message (already done, asks for a person, off the brief), and a Work Kind guessed from the title of a Run no rule recognises. Hits scoring 2 or more list under Progress checks in the Run's Decider list with Right and Wrong; a 3 raises the Run's health to Watch for ten minutes at most and pulls its course down ([ADR 0080](../adrs/0080-the-plane-flies-as-high-as-a-run-is-on-course-and-the-flight-stays.md)). The decider reads the title, the first 700 characters of the task and what a person asked for since next to what the agent writes. Same `decider` block, key and rate as the tripwire; never stops, cancels, steers or notes a Run. Evaluated on the server by the reader with only the Run's `team` in the context. The demo never reads |
-| `projects.task-order` | release | off | no | 2027-03-30 | **Order of tasks** (`src/task-order/desk.ts`, `public/core/task-order-view.js`): on the page of a project, a person has the open tasks of a List compared and sets in the tracker which one waits on which ([ADR 0104](../adrs/0104-a-person-has-the-open-tasks-of-a-list-compared-and-sets-their-order-in-the-tracker.md)). It needs the model that Refine reads with and the person's own linked account, and shows nothing without a model. Nothing is read until a person asks. Evaluated on the server for the person, so an administrator switches it on for everyone or for the people of a Team. It stays off until it was tried on a real List. |
+| `projects.task-order` | release | off | no | 2027-03-30 | **Order of tasks** (`src/task-order/desk.ts`, `public/screens/projects/order.js`): on the page of a project, a person has the open tasks of a List compared and sets in the tracker which one waits on which ([ADR 0104](../adrs/0104-a-person-has-the-open-tasks-of-a-list-compared-and-sets-their-order-in-the-tracker.md)). It needs the model that Refine reads with and the person's own linked account, and shows nothing without a model. Nothing is read until a person asks. Evaluated on the server for the person, so an administrator switches it on for everyone or for the people of a Team. It stays off until it was tried on a real List. |
 
 `npm run check` fails when this table misses a registered flag.
 
@@ -37,14 +37,14 @@ A deployment may change a known flag's `state`, `variants`, `defaultVariant` and
 
 ## Rolling a flag out on a deployment
 
-Set `featureFlags` in the deployment's HelmRelease values. For the staging cluster that is the operator's cluster repository, changed by a pull request there. These examples use the clear Work Item page.
+Set `featureFlags` in the deployment's HelmRelease values. For the staging cluster that is the operator's cluster repository, changed by a pull request there. These examples use `projects.task-order`; the ones that read a Labs choice only do something for a flag that is in Labs.
 
 Everyone, while each person can still opt out under Labs:
 
 ```yaml
 featureFlags:
   flags:
-    work.clear-page:
+    projects.task-order:
       defaultVariant: "on"
 ```
 
@@ -53,7 +53,7 @@ One Team, keeping each person's Labs choice. `labs-choice` returns `off` or `on`
 ```yaml
 featureFlags:
   flags:
-    work.clear-page:
+    projects.task-order:
       targeting:
         or:
           - $ref: labs-choice
@@ -65,7 +65,7 @@ Administrators only:
 ```yaml
 featureFlags:
   flags:
-    work.clear-page:
+    projects.task-order:
       targeting:
         if: [{ "==": [{ var: role }, admin] }, "on", null]
 ```
@@ -75,7 +75,7 @@ Switched off for everyone, whatever people chose:
 ```yaml
 featureFlags:
   flags:
-    work.clear-page:
+    projects.task-order:
       state: DISABLED
 ```
 

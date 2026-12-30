@@ -14,7 +14,7 @@ import { createRegistry, findRoute } from './core/registry.js';
 import { buildHash, parseHash, redirect } from './core/route.js';
 import { views } from './views/index.js';
 import { loginFailure, renderLogin, takeReturnHash } from './views/login.js';
-import { updateChrome, updateLiveState, closeTransientChrome, handleChromeClick, handleChromeFocusOut, dismissRailTip } from './shell.js';
+import { updateChrome, updateLiveState, closeTransientChrome, handleChromeClick, handleChromeFocusOut, keepMenuInWindow, dismissRailTip } from './shell.js';
 import { refreshCounts, onCountsChange } from './core/counts.js';
 import { refreshStatusSignal, onStatusSignal } from './core/status-signal.js';
 import { refreshReports, onReportUpdates } from './core/report-follow.js';
@@ -145,6 +145,7 @@ document.addEventListener('click', async event => {
   catch (error) { button.disabled = false; notify(error.message, true); }
 });
 document.addEventListener('focusout', handleChromeFocusOut);
+document.addEventListener('toggle', keepMenuInWindow, true);
 document.addEventListener('keydown', dismissRailTip, true);
 document.addEventListener('input', event => dispatchField(registry.inputs, event));
 const dates = typedDates(event => dispatchField(registry.changes, event));

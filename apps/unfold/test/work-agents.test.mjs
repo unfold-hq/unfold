@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { setKnownModels } from '../public/core/run-profile.js';
 import { nextOpenAgent, openAgent, workAgents } from '../public/core/work-agents.js';
-import { stepsMarkup } from '../public/core/work-steps-view.js';
 import { workSteps } from '../public/core/work-steps.js';
-import { agentCard, readableName } from '../public/live/agent-card.js';
+import { agentBuild, readableName } from '../public/components/agent-build.js';
+import { stepRows } from '../public/screens/work/steps.js';
 import { fixtureEquipment, fixtureModels, scenarios } from '../public/live/fixtures.js';
 
 const openhands = { harness: 'acp', harnessProfile: 'openhands', harnessVersion: '1.36.0', configuredModel: 'local-medium', keyAlias: 'run-builder' };
@@ -16,7 +16,7 @@ function course(scenario, change = {}, { roles, demo = false, item = {} } = {}) 
   const changed = { ...detail, demo, item: { ...detail.item, ...item }, runs: detail.runs.map(run => ({ ...run, ...(typeof change === 'function' ? change(run) : change) })) };
   const work = workSteps(changed, null, now);
   const agents = workAgents(work.steps, changed, roles);
-  return { work, now, agents, row: open => stepsMarkup(work, now, { agents, open }), card: agent => agentCard(agent, { now }) };
+  return { work, now, agents, row: open => stepRows(changed, { now, roles, openAgent: open }), card: agent => agentBuild(agent, { id: 'work-agent', now }) };
 }
 
 afterEach(() => setKnownModels([]));
@@ -58,7 +58,7 @@ test('the open agent shows its harness with its skills and tools, the gateway, t
 
 test('everything it was given says where each skill came from and which rules it read', () => {
   const { agents, card } = course('mixedAgents');
-  const record = text(card(agents[0]).split('class="agent-record"')[1]);
+  const record = text(card(agents[0]).split('class="agent-build-record"')[1]);
   assert.match(record, /Verify before handoff From Ploeg Test first From House style Release notes From the plugin Writing Database migrations From the repository/);
   assert.match(record, /Issue tracker From your Team Documentation search From the model gateway/);
   assert.match(record, /Writing Version 1\.4\.0 Rules AGENTS\.md docs\/AGENTS\.md At most US\$ 1,00 for one Run/);
@@ -69,7 +69,7 @@ test('everything it was given says where each skill came from and which rules it
 test('a Run from before Ploeg kept this says so, and an agent that got nothing says None', () => {
   const before = course('firstTry', openhands);
   assert.match(text(before.card(before.agents[0])), /Which skills and tools it had was not recorded for this Run\./);
-  assert.doesNotMatch(before.card(before.agents[0]), /agent-everything/);
+  assert.doesNotMatch(before.card(before.agents[0]), /agent-build-everything/);
   const bare = course('firstTry', { ...openhands, equipment: { skills: [], tools: [], plugins: [], instructions: [], omitted: 0 } });
   assert.match(text(bare.card(bare.agents[0])), /Skills None Tools None/);
 });
@@ -95,7 +95,7 @@ test('without the Team the build of an agent that waits is not guessed', () => {
 
 test('the agent people made is named in its block and leads to its page, with every name escaped', () => {
   const { agents, row, card } = course('firstTry', { ...openhands, configuredModel: '<img src=x>', agent: { id: 'ag-000000000001', version: 2, name: 'Careful <b>builder' }, equipment: { ...fixtureEquipment, skills: [{ name: '<script>', source: 'repository' }], instructions: ['<svg onload=x>'] } });
-  assert.match(row(null), /<span class="step-box-made">Careful &lt;b&gt;builder<\/span>/);
+  assert.match(row(null), /<span class="timed-steps-by">Careful &lt;b&gt;builder<\/span>/);
   assert.match(card(agents[0]), /<a href="#agents\/ag-000000000001">Careful &lt;b&gt;builder<\/a>/);
   assert.doesNotMatch(`${row(null)}${card(agents[0])}`, /<img|<script|<svg onload|<b>/);
 });
@@ -114,7 +114,7 @@ test('the demo and Runs that say nothing about their agent keep the plain blocks
   for (const { agents, row } of [course('review', openhands, { demo: true }), course('review')]) {
     assert.deepEqual(agents, []);
     assert.match(row(null), /data-action="work-run"/);
-    assert.doesNotMatch(row(null), /work-agent|step-box-parts/);
+    assert.doesNotMatch(row(null), /work-agent|timed-steps-parts/);
   }
 });
 

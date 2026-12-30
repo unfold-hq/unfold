@@ -1,0 +1,3 @@
+.fieldset:not(:has([name="delivery"]:checked)) .project-proof {
+  display: none;
+}

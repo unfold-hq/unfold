@@ -4,8 +4,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { openInApps, orcaCommand, ownBranch, pullRequestAt, startBranchCommand, t3CodeLink, terminalCommands, workToOpen } from '../public/core/open-in.js';
-import { openInChoicesMarkup, openInDialogMarkup, openingNews } from '../public/core/open-in-view.js';
+import { openInApps, orcaCommand, ownBranch, pullRequestAt, startBranchCommand, t3CodeLink, terminalCommands, workToOpen, openingNews } from '../public/core/open-in.js';
+import { openInChoicesMarkup, openInDialogMarkup } from '../public/screens/work/open-in.js';
+import { byId, words } from './markup-support.mjs';
 
 const item = (extra = {}) => ({ id: '42', title: 'Show the delivery date', description: 'Customers ask when it arrives.', state: 'awaiting_review', provider: 'vikunja', externalId: '624', url: 'https://tasks.example/tasks/624', target: { forge: 'github', owner: 'acme', repo: 'shop', baseBranch: 'main' }, latestShift: null, ...extra });
 const delivered = () => ({
@@ -132,11 +133,11 @@ test('the dialog offers a button for each computer Orca listens on, and the comm
   assert.match(waiting, /href="vscode:\/\/unfold-hq\.unfold-workbench\/checkout\?workItem=42&amp;origin=https%3A%2F%2Funfold\.example"/);
   assert.match(waiting, /a clone of acme\/shop open in VS Code/);
   assert.match(waiting, /href="t3code:\/\/new\?pr=https%3A%2F%2Fgithub\.com%2Facme%2Fshop%2Fpull%2F9&amp;prompt=[^"]*"[^]*?Open in T3 Code<[^]*?sends nothing until you do\. It asks first/);
-  assert.match(waiting, /git fetch origin agent\/vik-624 &amp;&amp; git worktree add/);
-  assert.match(waiting, /Checked it out before\?[^<]*<\/p><pre data-private class="work-checkout-command mono">cd \.\.\/shop-agent-vik-624 &amp;&amp; git pull --rebase origin agent\/vik-624<\/pre>/, 'an agent replaces its commits when it corrects them');
+  assert.match(words(waiting), /git fetch origin agent\/vik-624 && git worktree add/);
+  assert.match(words(byId(waiting, 'open-in-terminal')), /Checked it out before\?.* cd \.\.\/shop-agent-vik-624 && git pull --rebase origin agent\/vik-624/, 'an agent replaces its commits when it corrects them');
 
   const silent = openInChoicesMarkup(work, { listening: [] });
-  assert.match(silent, /Orca is not connected to Unfold now\.[^<]*in a terminal on your computer:<\/p><pre[^>]*>orca worktree create --project github:acme\/shop /);
+  assert.match(words(silent), /Orca is not connected to Unfold now\..* in a terminal on your computer: orca worktree create --project github:acme\/shop /);
   assert.doesNotMatch(silent, /data-action="work-open-in"/);
 
   const one = openInChoicesMarkup(work, { listening: [{ app: 'orca', machine: 'laptop' }] });
@@ -151,7 +152,7 @@ test('the dialog offers a button for each computer Orca listens on, and the comm
 
 test('without a pushed branch the dialog says the branch is new and leaves VS Code out', () => {
   const markup = openInChoicesMarkup(workToOpen(untouched()), { listening: [] });
-  assert.match(markup, /new, no agent has pushed one/);
+  assert.match(markup, /new: no agent has pushed one/);
   assert.doesNotMatch(markup, /vscode:/);
   assert.match(markup, /Choose acme\/shop as the project there, and the prompt names the branch\./);
   assert.match(markup, /git worktree add --no-track -b own\/work-item-42-show-the-delivery-date/);

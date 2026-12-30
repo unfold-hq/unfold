@@ -1,21 +1,21 @@
 import './trackers-support.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { changeProofPart, filmBeingMade, filmFillsScreen, holdFilm, notNamed, notSeenWorking, notSeenWorkingNote, playFilmAt } from '../public/core/change-proof.js';
+import { filmBeingMade, filmFillsScreen, holdFilm, notNamed, notSeenWorking, notSeenWorkingNote, playFilmAt } from '../public/core/change-proof.js';
+import { shownPart } from '../public/screens/work/shown.js';
+import { words } from './markup-support.mjs';
 
 const commit = 'a1b2c3d4e5f6';
 const saved = { doneWhen: 'An order can be **saved**', proof: '`saves an order`', where: '/orders, click **Save**, "Order <saved>"', result: 'shown', seconds: 64.5, picture: 'criterion-1' };
 const locked = { doneWhen: 'A locked order stays as it is', where: '/orders/7', result: 'not_shown', note: '"Locked" was not on the page' };
 const entry = (extra = {}, current = true) => ({ data: { workItemId: '42', current, proof: { pullRequest: 7, commit, state: 'made', since: '', settledAt: null, criteria: [saved, locked], film: 'film', before: 'before', after: 'after', ...extra } }, error: null });
-const part = (extra, options = {}, current) => changeProofPart(entry(extra, current), { id: '42', ...options });
-const words = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+const part = (extra, options = {}, current) => shownPart(entry(extra, current), { id: '42', ...options });
 
 test('a film jumps to each criterion, and each says whether a browser saw it work', () => {
   const html = part();
   assert.match(html, /<video[^>]*src="\/api\/ploeg\/work-items\/42\/change-proof\/a1b2c3d4e5f6\/film"[^>]*poster="[^"]*\/after"/);
-  assert.match(html, /data-result="shown"[^]*data-action="work-film-at"[^>]*data-id="64.5"[^]*At 1:04/);
-  assert.match(html, /data-result="not_shown"/);
-  assert.match(words(html), /1 of 2 points was seen working in a browser\..*Seen working.*Not seen working: &quot;Locked&quot; was not on the page/);
+  assert.match(html, /data-action="work-film-at"[^>]*data-id="64.5"[^]*At 1:04/);
+  assert.match(words(html), /1 of 2 points was seen working in a browser\..*Seen working.*Not seen working: "Locked" was not on the page/);
   assert.match(html, /An order can be <strong>saved<\/strong>/);
   assert.match(html, /click <strong>Save<\/strong>, &quot;Order &lt;saved&gt;&quot;/, 'what an agent wrote stays text');
   assert.match(html, /alt="The screen before the change"[^]*alt="The screen after the change"/);
@@ -43,7 +43,7 @@ test('without a film the page says why, and never calls the agent’s word a pro
 test('while the film is being made nobody is asked anything', () => {
   const html = part({ state: 'making', film: undefined }, { canSendBack: true });
   assert.match(words(html), /The film of this change is being made\. You are asked to review when it is ready\./);
-  assert.doesNotMatch(html, /proof-list|<video|work-send-back/);
+  assert.doesNotMatch(html, /<video|<ul|work-send-back/);
   assert.equal(filmBeingMade(entry({ state: 'making' })), true);
   assert.equal(filmBeingMade(entry()), false);
 });
@@ -54,7 +54,7 @@ test('a proof of an earlier commit says so', () => {
 });
 
 test('nothing shows before it loads and where the pull request names no proof', () => {
-  for (const none of [null, undefined, { data: null, error: { message: 'x' } }, { data: { proof: null, current: true } }]) assert.equal(changeProofPart(none, { id: '42' }), '');
+  for (const none of [null, undefined, { data: null, error: { message: 'x' } }, { data: { proof: null, current: true } }]) assert.equal(shownPart(none, { id: '42' }), '');
 });
 
 test('a condition of the task that the pull request does not name stays on the list', () => {

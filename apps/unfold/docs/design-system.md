@@ -38,6 +38,7 @@ All of them are pure functions in [`public/components/`](../public/components/) 
 | More than four numbers for each thing | `table` | `figures` |
 | Something a person can do without | `section({ fold: true, note })` with what they learn while it is closed | a tab |
 | A list beside what is open | `split` | two scrolling boxes |
+| Something to read or write in, with its facts beside it | `withBeside` | two columns that become one long page on a phone |
 | A card that stays in view beside what changes it | `inView` | a sticky column of your own |
 | One sentence of explanation | `note` | a neutral `callout` |
 | Something that went wrong, or that a person must know before they act | `callout` with its tone | a toast |
@@ -56,6 +57,11 @@ All of them are pure functions in [`public/components/`](../public/components/) 
 | A pack of cards to open | `packStage` with `packTitle` and `packTrayItem` | |
 | The words something rests on | `quotation`, under or beside each other with `quotes` | words in italics without the place where they stand |
 | What changed in a sentence | `textChanges` | the old and the new text under each other |
+| An amount or a few words before and after | `changedWords` | two columns |
+| The conditions of a task, and whether each is met | `factChecks` | a list with ticks of your own |
+| The screen before and after, or a recording of it | `pictures`, `film` | a bare `img` or `video` |
+| What a machine printed | `printedText`; many lines with a time each in `logViewer` | a `pre` with colours of your own |
+| Which agent worked when | `laneChart` | a table of start and end times |
 | How far something came that a person cannot speed up | `progressSteps` | `guidedSteps` |
 | What a model writes down while a person waits | `latestLines` | a spinner |
 | The answer of a long page while a person changes what it depends on | `pinnedBar` | a second header |

@@ -18,8 +18,20 @@ export function clearTyped(form) {
   }
 }
 
+/** A selector that finds the same control in the page once it is drawn again: its id, the fold it opens, or its link and data. */
+function sameControl(element) {
+  if (element?.id) return `#${CSS.escape(element.id)}`;
+  if (!element?.attributes || !$('#app')?.contains(element)) return '';
+  const tag = element.tagName.toLowerCase();
+  if (tag === 'summary' && element.parentElement.id) return `#${CSS.escape(element.parentElement.id)} > summary`;
+  const marks = [...element.attributes].filter(({ name }) => name === 'href' || name.startsWith('data-'));
+  return marks.length ? `#app ${tag}${marks.map(({ name, value }) => `[${name}="${CSS.escape(value)}"]`).join('')}` : '';
+}
+
+const openMenus = () => [...document.querySelectorAll('#app [data-menu][open][id]')].map(({ id }) => id);
+
 /**
- * Replaces #app with `markup`, keeping focus, text selection and each evidence panel's scroll position. After a
+ * Replaces #app with `markup`, keeping focus, the menu that stands open, text selection and each evidence panel's scroll position. After a
  * route change (`state.focusHeading`) it moves focus to the page heading `#page-title` and announces its text. With
  * `keepTyped` it also keeps what a person typed in a form's text area and did not send, for a page that redraws while
  * an agent works; `clearTyped` empties it.
@@ -27,7 +39,8 @@ export function clearTyped(form) {
 export function renderHtml(markup, { keepTyped = false } = {}) {
   const typed = keepTyped ? typedFields() : [];
   const active = document.activeElement;
-  const focusId = active?.id;
+  const focused = sameControl(active);
+  const menus = openMenus();
   const selection = active && 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null;
   const oldPanel = $('[role="tabpanel"][data-session-id]:not([hidden])');
   if (oldPanel && oldPanel.dataset.sessionId === state.session?.id) {
@@ -35,8 +48,9 @@ export function renderHtml(markup, { keepTyped = false } = {}) {
   }
   $('#app').innerHTML = markup;
   for (const [id, value] of typed) { const field = document.getElementById(id); if (field) field.value = value; }
-  if (focusId) {
-    const replacement = document.getElementById(focusId);
+  for (const id of menus) document.getElementById(id)?.setAttribute('open', '');
+  if (focused) {
+    const replacement = $(focused);
     replacement?.focus({ preventScroll: true });
     if (selection && replacement?.setSelectionRange) try { replacement.setSelectionRange(...selection); } catch {}
   }
@@ -48,7 +62,7 @@ export function renderHtml(markup, { keepTyped = false } = {}) {
   const heading = state.focusHeading && document.getElementById('page-title');
   if (heading) {
     state.focusHeading = false;
-    if (!focusId || !document.getElementById(focusId)) heading.focus({ preventScroll: true });
+    if (!focused || !$(focused)) heading.focus({ preventScroll: true });
     announce(heading.textContent.trim());
   }
 }

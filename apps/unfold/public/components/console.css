@@ -1,0 +1,55 @@
+.console {
+  --console-bg: oklch(17% 0.008 230);
+  --console-fg: oklch(93% 0.008 200);
+  --console-muted: oklch(70% 0.014 200);
+  --console-danger: oklch(78% 0.13 25);
+  display: grid;
+  gap: var(--space-2);
+  max-height: 28rem;
+  margin: 0;
+  padding: var(--space-2-5) var(--space-3);
+  overflow: auto;
+  border: var(--border-width) solid oklch(30% 0.012 230);
+  border-radius: var(--radius-sm);
+  background: var(--console-bg);
+  color: var(--console-fg);
+  color-scheme: dark;
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  line-height: var(--leading-mono);
+  overscroll-behavior: contain;
+}
+
+.console-section + .console-section {
+  padding-block-start: var(--space-2);
+  border-block-start: var(--border-width) dashed oklch(32% 0.012 230);
+}
+
+.console-label {
+  margin: 0 0 var(--space-1);
+  color: var(--console-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  letter-spacing: 0.04em;
+}
+
+.console-text {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.console-line {
+  display: block;
+  min-height: 1lh;
+}
+
+.console-line[data-tone="danger"] {
+  color: var(--console-danger);
+}
+
+.console:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent-emphasis));
+  outline-offset: 2px;
+}

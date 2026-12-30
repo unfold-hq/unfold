@@ -12,7 +12,7 @@ Use this when you want to look at what an agent made, or go on with it yourself,
 
 ## Open it
 
-1. Open the Work Item and choose **Open in…** in its header. On the clear page it is under **More**.
+1. Open the Work Item, open **More** at the top and choose **Open in…**.
 2. Choose your app:
 
 | App | What it needs | What happens |

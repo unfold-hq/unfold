@@ -58,6 +58,15 @@ const howWords = { branch: 'by its branch', commit: 'by a commit message', menti
 /** How a Work Item came to be linked, in words: `by its branch`, `named in a prompt`, or `by <person>`. */
 export function linkedHow(entry) { return howWords[entry?.how] ?? `by ${entry?.linkedBy ?? 'a person'}`; }
 
+/** How a session came to be linked to one Work Item, in words, or '' when a person linked it. */
+export const howLinked = (session, workItemId) => howWords[session.workItems?.find(entry => entry.id === String(workItemId))?.how] ?? '';
+
+/** The warning that two live sessions, or a live session and a running Run, work one Work Item at once; '' without one. */
+export function linkedClashMarkup(detail, linked) {
+  if (!linked?.sessions?.length) return '';
+  return collisionCallout(collisionsOf(collisions({ sessions: linked.sessions, runs: runningRunsOf(detail) }), { workItemId: detail.item.id }));
+}
+
 const badgeOf = session => stateBadge(linkedStates[session.state] ?? linkedStates.idle);
 
 /**
@@ -67,23 +76,6 @@ const badgeOf = session => stateBadge(linkedStates[session.state] ?? linkedState
  */
 export function sessionRow(session, { now = Date.now(), facts, controls = '' }) {
   return row({ id: `linked-${session.id}`, level: 3, title: sessionTitle(session), href: `#linked-session/${encodeURIComponent(session.id)}`, text: facts.filter(Boolean).join(' · '), badge: badgeOf(session), meta: escape(heardLine(session, now)), controls });
-}
-
-function linkedRow(session, { now, canChange, workItemId }) {
-  const how = howWords[session.workItems?.find(entry => entry.id === String(workItemId))?.how];
-  const unlink = canChange && session.mine ? button({ label: 'Unlink', variant: 'ghost', size: 'sm', action: 'linked-session-unlink', data: { id: session.id, workItem: workItemId } }) : '';
-  return sessionRow(session, { now, controls: unlink, facts: [`${sessionPlace(session)}${session.model ? ` · ${session.model}` : ''}`, session.mine ? 'you' : session.ownerName, session.branch ? `branch ${session.branch}` : '', attributionLine(session), how ? `linked ${how}` : ''] });
-}
-
-/**
- * The Work Item page's Agent sessions card: the sessions people run outside Unfold that are linked to this Work Item,
- * each with its state, owner, branch and AI-written lines. Empty when none is linked and the person has none to offer.
- * A warning leads it when two live sessions, or a live session and a running Run of this Work Item, work it at once.
- */
-export function linkedSessionsMarkup(detail, linked, { now = Date.now(), canChange = true } = {}) {
-  if (!linked || linked.error || !linked.sessions?.length) return '';
-  const clash = collisionCallout(collisionsOf(collisions({ sessions: linked.sessions, runs: runningRunsOf(detail) }), { workItemId: detail.item.id }));
-  return card({ id: 'work-linked-sessions', title: 'Agent sessions', subtitle: 'Sessions people run on their own machines that report to Unfold and are linked here.', icon: 'bot', flush: true, body: `${clash}${rows(linked.sessions.map(session => linkedRow(session, { now, canChange, workItemId: detail.item.id })))}`, region: true });
 }
 
 function recordedFigure(recorded) {

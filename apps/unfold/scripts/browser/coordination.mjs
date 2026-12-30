@@ -1,4 +1,5 @@
 import { projectSettings } from './navigate.mjs';
+import { openSection } from './sections.mjs';
 
 const at = '2026-12-26T09:00:00Z';
 const base = { to: '', toTitle: '', answer: '', quotes: [], reason: '', by: '', createdAt: at, settledAt: at };
@@ -17,6 +18,7 @@ export async function run({ app, page, assert, screenshot }) {
   await page.goto(`${origin}/#projects`);
   await page.locator('main').getByRole('link', { name: /Order service \(example\)/ }).click();
   await projectSettings(page);
+  await openSection(page, 'project-together');
   await part.getByRole('button', { name: 'Let agents work together' }).click();
   assert.equal(await sheet.getByLabel(/Show me the answer first/).isChecked(), true);
   assert.ok(await noSidewaysScroll(), 'the sheet scrolls sideways');

@@ -87,8 +87,7 @@ test('a deployment document may change a known flag but not its metadata, and an
 test('the registry rejects a release flag without a removal date and a key that is not area.feature-name', () => {
   assert.throws(() => checkRegistry({ flags: { 'work.x': { state: 'ENABLED', variants: { on: true }, defaultVariant: 'on', metadata: meta({ expires: undefined }) } } }), /expires is required for a release flag/);
   assert.throws(() => checkRegistry({ flags: { Work: { state: 'ENABLED', variants: { on: true }, defaultVariant: 'on', metadata: meta() } } }), /area.feature-name/);
-  const shipped = loadRegistry();
-  assert.equal(shipped.flags['work.clear-page'].defaultVariant, 'off', 'the clear page ships off');
+  assert.ok(Object.keys(loadRegistry().flags).length, 'the registry Unfold ships passes its own check');
   assert.throws(() => checkRegistry({ flags: { 'work.x': { state: 'ENABLED', variants: { ink: 'ink' }, defaultVariant: 'ink', metadata: meta() } } }), /must be true or false/);
   assert.throws(() => checkRegistry({ flags: { 'work.x': { state: 'ENABLED', variants: { on: true }, defaultVariant: 'on', metadata: meta({ kind: 'experiment' }) } } }), /kind must be one of release, ops, permission/);
 });
@@ -157,13 +156,13 @@ test('a database from before Team overrides keeps its overrides, gains the Teams
   t.after(() => rm(dir, { recursive: true, force: true }));
   const file = join(dir, 'unfold.db');
   const old = new DatabaseSync(file);
-  old.exec("CREATE TABLE flag_overrides (flag_key TEXT PRIMARY KEY, variant TEXT NOT NULL, reason TEXT NOT NULL, set_by TEXT NOT NULL, set_at TEXT NOT NULL); INSERT INTO flag_overrides VALUES ('work.clear-page','on','Trial','ada','2026-12-01T00:00:00.000Z'); CREATE TABLE flag_rollouts (flag_key TEXT PRIMARY KEY, spec TEXT NOT NULL, set_by TEXT NOT NULL, set_at TEXT NOT NULL); INSERT INTO flag_rollouts VALUES ('now.clear-page','{}','ada','2026-12-01T00:00:00.000Z');");
+  old.exec("CREATE TABLE flag_overrides (flag_key TEXT PRIMARY KEY, variant TEXT NOT NULL, reason TEXT NOT NULL, set_by TEXT NOT NULL, set_at TEXT NOT NULL); INSERT INTO flag_overrides VALUES ('trial.new-screen','on','Trial','ada','2026-12-01T00:00:00.000Z'); CREATE TABLE flag_rollouts (flag_key TEXT PRIMARY KEY, spec TEXT NOT NULL, set_by TEXT NOT NULL, set_at TEXT NOT NULL); INSERT INTO flag_rollouts VALUES ('trial.gone','{}','ada','2026-12-01T00:00:00.000Z');");
   old.close();
   const store = new Store(file);
   t.after(() => store.close());
-  assert.deepEqual(store.flagOverrides(), { 'work.clear-page': { variant: 'on', reason: 'Trial', by: 'ada', at: '2026-12-01T00:00:00.000Z' } });
-  assert.deepEqual(store.storedFlagRollouts(), ['now.clear-page']);
+  assert.deepEqual(store.flagOverrides(), { 'trial.new-screen': { variant: 'on', reason: 'Trial', by: 'ada', at: '2026-12-01T00:00:00.000Z' } });
+  assert.deepEqual(store.storedFlagRollouts(), ['trial.gone']);
   const override = { variant: 'on', teams: ['bronze'], reason: 'Bronze', by: 'ada', at: '2026-12-26T00:00:00.000Z' };
-  store.setFlagOverride('work.clear-page', override, 'ada');
-  assert.deepEqual(store.flagOverrides()['work.clear-page'], override);
+  store.setFlagOverride('trial.new-screen', override, 'ada');
+  assert.deepEqual(store.flagOverrides()['trial.new-screen'], override);
 });

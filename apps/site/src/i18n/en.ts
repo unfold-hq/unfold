@@ -1080,7 +1080,7 @@ export const en = {
       },
       review: {
         title: 'Read what matters first',
-        text: 'You start with the problem and the solution. Then the risky parts: a test that disappeared, a price that changed, code about money.',
+        text: 'You start with the checks, and with what you asked beside what you got. Then the risky parts: a test that disappeared, a price that changed, code about money.',
       },
       results: {
         title: 'See who does it best',

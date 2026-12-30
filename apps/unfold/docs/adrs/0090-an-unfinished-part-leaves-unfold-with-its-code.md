@@ -38,8 +38,8 @@ Chosen option: **remove the part with its code, settings, documents and flag**, 
 | Shared Signals receiver (`identity.shared-signals`) | SCIM turns an account off and ends its credentials |
 | MCP events (`mcp.events`) | Webhooks, or asking again |
 | Skills over MCP (`mcp.skills`) | The plugin installs its skills |
-| Live Work Item view and Unified Work Item page (`work.live-view`, `work.unified`) | The Work Item page, and the clear page of [ADR 0087](0087-the-work-item-page-answers-what-waits-for-you-and-whether-it-is-good.md) while its flag is on |
-| The loop and the Fleet board on Now (`now.loop`, `now.fleet`) | Now, and the clear page of [ADR 0088](0088-now-is-one-list-of-what-waits-for-you.md) while its flag is on |
+| Live Work Item view and Unified Work Item page (`work.live-view`, `work.unified`) | The Work Item page of [ADR 0087](0087-the-work-item-page-answers-what-waits-for-you-and-whether-it-is-good.md) |
+| The loop and the Fleet board on Now (`now.loop`, `now.fleet`) | Now, as [ADR 0088](0088-now-is-one-list-of-what-waits-for-you.md) describes it |
 | Team builder, a demo (`teams.builder`) | Ploeg's Teams, chosen per List under Connections; the [design](../design/2026-11-01-agent-team-builder.md) stays proposed |
 | Rarity of a Run card (`cards.rarity`) | The grade says how well a change was done, the finish how long it has lasted |
 

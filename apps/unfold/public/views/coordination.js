@@ -1,7 +1,7 @@
 import { api } from '../core/api.js';
 import { $, escape, notify } from '../core/dom.js';
 import { callout } from '../core/ui.js';
-import { coordinationForm, tellForm } from '../core/coordination-view.js';
+import { coordinationForm, tellForm } from '../screens/projects/together.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { confirmAction, fieldError } from './dialogs.js';
 

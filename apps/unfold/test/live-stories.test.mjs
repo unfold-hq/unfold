@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { renderStory, storyFiles, storyNames } from '../public/live/stories/index.js';
 import { scenarioNames } from '../public/live/stories/shared.js';
+import { elements } from './markup-support.mjs';
 
 const all = [];
 for (const [file, load] of Object.entries(storyFiles)) {
@@ -34,7 +35,7 @@ test('every story renders markup the app’s Content Security Policy and screen 
     assert.doesNotMatch(html, /<script|\son[a-z]+=/i, `${id}: no inline script or handlers`);
     assert.doesNotMatch(html, /undefined|NaN|\[object |Infinity/, `${id}: a value leaked into the markup`);
     assert.doesNotMatch(html, /US\$\s?\d+\.\d\d/, `${id}: money is formatted for nl-NL`);
-    for (const svg of html.match(/<svg[^>]*>/g) ?? []) assert.ok(/aria-hidden="true"/.test(svg) || (/role="img"/.test(svg) && /aria-label="[^"]+"/.test(svg)), `${id}: ${svg}`);
+    for (const svg of elements(html, 'svg').map(drawing => drawing.slice(0, drawing.indexOf('>') + 1))) assert.ok(/aria-hidden="true"/.test(svg) || (/role="(?:img|group)"/.test(svg) && /aria-label="[^"]+"/.test(svg)), `${id}: ${svg}`);
     for (const button of html.match(/<button[^>]*>/g) ?? []) assert.match(button, /type="(button|submit|reset)"/, `${id}: ${button}`);
     const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
     assert.equal(new Set(ids).size, ids.length, `${id}: duplicate ids ${ids}`);
@@ -42,7 +43,7 @@ test('every story renders markup the app’s Content Security Policy and screen 
 });
 
 test('the scenario control re-renders a story from another fixture', () => {
-  const { module } = all.find(entry => entry.file === 'clear-page');
+  const { module } = all.find(entry => entry.file === 'work-page');
   const queued = renderStory(module, 'Running', { scenario: 'queued' }).html;
   assert.match(queued, /Waiting for a worker/);
   assert.doesNotMatch(renderStory(module, 'Running').html, /Waiting for a worker/);

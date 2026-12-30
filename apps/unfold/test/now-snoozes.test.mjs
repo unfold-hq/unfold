@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { olderRefusalAfter, snoozeFingerprint, snoozeKey, sortOut } from '../public/core/snoozes.js';
 import { countsFromNow } from '../public/core/counts.js';
-import { loopCounts, nowMarkup } from '../public/now.js';
+import { loopCounts } from '../public/screens/now/reading.js';
+import { nowPage } from '../public/screens/now/page.js';
+import { byId, words } from './markup-support.mjs';
+import { refusedKey } from '../public/screens/now/refused.js';
 
 const at = Date.parse('2026-10-18T12:00:00Z');
 const stuck = (id, extra = {}) => ({ id, team: 'bronze', state: 'needs_human', title: `Stuck ${id}`, url: '', createdAt: '2026-10-18T08:00:00Z', updatedAt: '2026-10-18T09:00:00Z', provider: 'vikunja', externalId: id, latestShift: null, pullRequestUrl: '', ...extra });
@@ -13,6 +16,7 @@ const nowData = (extra = {}) => ({
   refused: [refusal('25'), refusal('26')],
   ...extra,
 });
+const draw = (data, options) => nowPage({ data, error: null, summary: null }, options, at);
 const snoozeOf = (entry, kind, extra = {}) => ({ key: snoozeKey(entry, kind), fingerprint: snoozeFingerprint(entry, kind), kind: 'snooze', untilAt: null, createdAt: '2026-10-18T10:00:00Z', ...extra });
 
 test('a snooze keys a Work Item by id and a refusal by provider and task, and remembers what would change', () => {
@@ -54,49 +58,40 @@ test('refusals older than a week fold away and stop counting, and the badge equa
   const straying = { ...view, data: { ...view.data, offCourse: [{ runId: '9', workItemId: '5', problems: [{ problem: 'repeat' }] }] } };
   assert.equal(loopCounts(straying).needYou, counts.waiting + 1, 'and an agent that goes off course');
 
-  const html = nowMarkup({ data, error: null, since: null, summary: null }, { snoozes }, at);
-  assert.match(html, /id="now-snoozed-toggle"[^>]*aria-expanded="false"[^>]*>.*1 snoozed · Show/);
-  assert.match(html, /id="now-older-toggle"[^>]*aria-expanded="false"[^>]*>.*1 older refusal · Show/);
-  assert.doesNotMatch(html, /Refused 30/, 'a folded refusal is not listed until it is unfolded');
-  assert.doesNotMatch(html, /Stuck 7/);
-
-  const open = nowMarkup({ data, error: null, since: null, summary: null }, { snoozes, showSnoozed: true, showOlder: true }, at);
-  assert.match(open, /Stuck 7<\/a><span class="now-snoozed-until">Snoozed until it changes<\/span>/);
-  assert.match(open, /data-action="now-unsnooze" data-key="work:7" aria-label="Unsnooze “Stuck 7”"/);
-  assert.match(open, /Refused 30/);
+  const html = draw(data, { snoozes });
+  assert.match(html, /<details class="[^"]*" id="now-snoozed"><summary/, 'what was put off stays folded');
+  assert.match(html, /<details class="[^"]*" id="now-older"><summary/);
+  assert.match(words(byId(html, 'now-snoozed')), /^Put off 1 Stuck 7 Snoozed until it changes/);
+  assert.match(byId(html, 'now-snoozed'), /data-action="now-unsnooze" data-key="work:7"/);
+  assert.match(words(byId(html, 'now-older')), /^Could not start, over a week ago 1 Refused 30/);
+  assert.doesNotMatch(html.replace(byId(html, 'now-snoozed'), '').replace(byId(html, 'now-older'), ''), /Stuck 7|Refused 30/);
+  assert.match(draw(data, { snoozes, sections: new Set(['now-snoozed']) }), /id="now-snoozed" open>/);
 });
 
-test('Snooze is a labelled button on Needs-you and refused rows that opens a group of choices, and Dismiss is for refusals only', () => {
+test('work that stopped and tasks that could not start can be put off from their open row, a review cannot', () => {
   const data = nowData();
-  const closed = nowMarkup({ data, error: null, since: null, summary: null }, { snoozes: [] }, at);
-  assert.match(closed, /data-action="now-snooze-menu" data-key="work:7" data-target="work" aria-expanded="false" aria-label="Snooze “Stuck 7”"/);
-  assert.match(closed, /data-key="task:vikunja:25" data-target="task" aria-expanded="false" aria-label="Snooze or dismiss “Refused 25”"/);
-  assert.doesNotMatch(closed, /data-key="work:9"/, 'a pull request ready for review has no Snooze');
-  assert.doesNotMatch(closed, /now-snooze-options/);
-  assert.doesNotMatch(nowMarkup({ data, error: null, since: null, summary: null }, {}, at), /now-snooze-menu/, 'without the person’s snoozes there is no Snooze');
-
-  const work = nowMarkup({ data, error: null, since: null, summary: null }, { snoozes: [], snoozeOpen: 'work:7' }, at);
-  assert.match(work, /aria-expanded="true" aria-controls="now-snooze-options-work-7"/);
-  assert.match(work, /role="group" aria-label="Snooze “Stuck 7” on your Now"/);
-  assert.match(work, /data-until="1d">1 day<[\s\S]*data-until="1w">1 week<[\s\S]*data-until="change">Until it changes</);
-  assert.doesNotMatch(work, /id="now-dismiss-work-7"/);
-  const task = nowMarkup({ data, error: null, since: null, summary: null }, { snoozes: [], snoozeOpen: 'task:vikunja:25' }, at);
-  assert.match(task, /id="now-dismiss-task-vikunja-25" data-action="now-dismiss"/);
+  const openRow = (key, options = {}) => draw(data, { snoozes: [], openRow: key, ...options });
+  const work = openRow('w-7');
+  assert.match(work, /data-key="work:7"[^>]*data-until="1d"[\s\S]*For a day[\s\S]*data-until="1w"[\s\S]*For a week[\s\S]*data-until="change"[\s\S]*Until it changes/);
+  assert.match(openRow(`x-${refusedKey(data.refused[0])}`), /data-key="task:vikunja:25"[^>]*data-until="1d"/);
+  assert.doesNotMatch(openRow('w-9'), /data-action="now-snooze"/, 'a pull request ready for review has no Snooze');
+  assert.doesNotMatch(draw(data, { snoozes: [] }), /data-action="now-snooze"/, 'a closed row does not offer it');
+  assert.doesNotMatch(openRow('w-7', { snoozes: undefined }), /data-action="now-snooze"/, 'without the person’s snoozes there is no Snooze');
 });
 
-test('when everything that waits is snoozed Now says so and still offers the snoozed rows', () => {
+test('when everything that waits is put off Now says so and still offers those rows', () => {
   const data = nowData({ waiting: [stuck('7')], refused: [refusal('25')] });
   const snoozes = [snoozeOf(data.waiting[0], 'work'), snoozeOf(data.refused[0], 'task', { kind: 'dismiss' })];
-  const html = nowMarkup({ data, error: null, since: null, summary: null }, { snoozes }, at);
-  assert.match(html, /Nothing waits on you/);
-  assert.match(html, /2 snoozed or dismissed · Show/);
+  const html = draw(data, { snoozes });
+  assert.match(words(html), /^Nothing waits for you/);
+  assert.match(words(byId(html, 'now-snoozed')), /^Put off 2/);
   assert.equal(countsFromNow(data, snoozes, at).waiting, 0);
 });
 
 test('snoozed text is escaped', () => {
   const entry = stuck('7', { title: '<img src=x onerror=alert(1)>' });
   const data = nowData({ waiting: [entry] });
-  const html = nowMarkup({ data, error: null, since: null, summary: null }, { snoozes: [snoozeOf(entry, 'work')], showSnoozed: true }, at);
+  const html = draw(data, { snoozes: [snoozeOf(entry, 'work')] });
   assert.doesNotMatch(html, /<img src=x/);
   assert.match(html, /&lt;img src=x/);
 });

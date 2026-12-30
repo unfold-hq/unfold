@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { byTurn, handOverNote, takenOverBy } from '../public/core/hand-over.js';
-import { runAttempts } from '../public/ploeg.js';
+import { runAttempts } from '../public/screens/work/records.js';
 
 const run = (id, fields = {}) => ({ id: String(id), shiftId: '1', round: 1, role: 'builder', writes: true, shadow: false, state: 'finished', outcome: 'pr_opened', failureReason: null, ...fields });
 const stuck = (id, fields) => run(id, { outcome: 'stuck', ...fields });

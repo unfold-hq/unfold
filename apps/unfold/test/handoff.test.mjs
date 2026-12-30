@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { followDelay, followTarget, handoffTrack, offersNotify, passesFilter, standingBadge, standingFromStatus, taskStandings, trackKey, trackMarkup } from '../public/handoff.js';
-import { trackSentence } from '../public/views/tasks.js';
+import { followDelay, followTarget, handoffTrack, offersNotify, passesFilter, standingFromStatus, standingWords, taskStandings, trackKey, trackSentence } from '../public/core/handoff.js';
+import { earlierWork, withAgents } from '../public/screens/tasks/with-agents.js';
+import { elements, words } from './markup-support.mjs';
 
 const teams = [{ id: 'bronze', assignee: 'bronze', queueDepth: 3, paused: null, roles: ['builder', 'reviewer'] }];
 const status = (overrides = {}) => ({ available: true, demo: false, handoff: { allowed: true }, teams, assignedTeams: [], workItems: [], fetchedAt: '2026-10-11T12:00:00Z', ...overrides });
@@ -17,7 +18,7 @@ test('a task nobody handed over has no track, so the card offers the hand-off in
 
 test('right after the hand-off the track says the baton is passed and Ploeg is picking it up', () => {
   const track = handoffTrack(status({ assignedTeams: ['bronze'] }));
-  assert.deepEqual(steps(track), ['Handed over:done', 'Queued:current', 'Running:todo', 'Ready for review:todo']);
+  assert.deepEqual(steps(track), ['Handed over:done', 'Queued:current', 'Running:ahead', 'Ready for review:ahead']);
   assert.equal(track.steps[0].detail, 'To bronze');
   assert.equal(track.steps[1].detail, 'Waiting for Ploeg to pick up the assignment');
   assert.equal(followTarget(status({ assignedTeams: ['bronze'] })), null, 'nothing to follow before Ploeg lists a Work Item');
@@ -36,7 +37,7 @@ test('a queued task says which worker it waits for and how long the queue is, an
 test('running work moves the mark to Running and slows the reads down', () => {
   const running = status({ assignedTeams: ['bronze'], workItems: [item('leased')] });
   const track = handoffTrack(running);
-  assert.deepEqual(steps(track), ['Handed over:done', 'Queued:done', 'Running:current', 'Ready for review:todo']);
+  assert.deepEqual(steps(track), ['Handed over:done', 'Queued:done', 'Running:current', 'Ready for review:ahead']);
   assert.equal(track.tone, 'live');
   assert.equal(followDelay(running), 15000);
 });
@@ -83,16 +84,44 @@ test('the track key changes only when the work moves on', () => {
   assert.equal(trackKey(null), '');
 });
 
-test('the track is an ordered list a screen reader can follow, with the mark on the current step', () => {
-  const html = trackMarkup(handoffTrack(status({ workItems: [item('leased')] })), { arrived: true });
-  assert.match(html, /^<ol class="handoff-track" id="handoff-track" data-tone="live" data-reached="2" aria-label="Where this task is with Ploeg">/);
-  assert.equal(html.match(/aria-current="step"/g).length, 1);
-  assert.match(html, /aria-current="step" data-arrived><span class="handoff-dot" aria-hidden="true"><svg class="handoff-mark"/);
-  assert.match(html, /Handed over<span class="sr-only">, done<\/span>/);
-  assert.match(html, /Running<span class="sr-only">, now<\/span>/);
-  assert.match(html, /Ready for review<span class="sr-only">, next<\/span>/);
-  assert.doesNotMatch(trackMarkup(handoffTrack(status({ workItems: [item('leased')] }))), /data-arrived/, 'a repeated render does not replay the arrival');
-  assert.equal(trackMarkup(null), '');
+const task = { id: '1', status: 'open', provider: 'vikunja', title: 'Plan the route' };
+const page = (reported, view = {}) => withAgents({ task, status: reported, loading: false, error: null, busy: '', team: '', role: 'operator', offersNotify: false, asking: false, singleKeys: false, ...view });
+
+test('the steps are an ordered list a screen reader can follow, with the mark on the current step', () => {
+  const html = page(status({ workItems: [item('leased')] }));
+  const [steps] = elements(html, 'ol');
+  assert.match(steps, /aria-label="Where this task is with the agents"/);
+  assert.equal(steps.match(/aria-current="step"/g).length, 1);
+  assert.match(elements(steps, 'li').find(step => step.includes('aria-current')), /Running/);
+  assert.match(words(steps), /Handed over .*Queued .*Running .*Ready for review/);
+  assert.deepEqual(elements(page(status()), 'ol'), [], 'a task nobody handed over has no steps');
+});
+
+test('the page offers what a person can do now: hand it over, follow it, take it back or review it', () => {
+  assert.match(page(status()), /data-form="task-handoff"[\s\S]*Hand to bronze[\s\S]*I’ll do this myself/);
+  const queued = page(status({ assignedTeams: ['bronze'], workItems: [item('queued')] }));
+  assert.match(queued, /href="#work\/186"[\s\S]*Follow Work Item #186[\s\S]*data-action="task-take-back" data-team="bronze"/);
+  assert.doesNotMatch(queued, /data-form="task-handoff"/);
+  assert.match(page(status({ workItems: [item('awaiting_review', { prUrl: 'https://forge.test/pulls/9' })] })), /class="button primary" href="https:\/\/forge\.test\/pulls\/9"[^>]*id="task-review-pr"|id="task-review-pr"/);
+  const viewer = page(status({ handoff: { allowed: false, reason: 'Viewers cannot hand tasks to Ploeg.' } }), { role: 'viewer' });
+  assert.match(words(viewer), /Not with Ploeg yet Viewers cannot hand tasks to Ploeg\./);
+  assert.doesNotMatch(viewer, /<button/);
+});
+
+test('a failed change says so beside where the task stands, and a failed read offers to try again', () => {
+  const refused = page(status(), { error: { code: 'task_changed', message: 'The task <b>changed</b>.' } });
+  assert.match(refused, /role="alert"[\s\S]*Ploeg did not take that change[\s\S]*The task &lt;b&gt;changed/);
+  assert.match(page(null, { error: { message: 'Down' } }), /Could not read where this task stands[\s\S]*task-ploeg-refresh/);
+  assert.equal(page(null), '');
+});
+
+test('earlier Work Items of the task stand folded below, without the one that says where it stands', () => {
+  const history = status({ workItems: [item('done', { id: '7', spentUsd: 1, budgetUsd: 2 }), item('queued', { id: '9' })] });
+  const html = earlierWork(history);
+  assert.match(html, /<details/);
+  assert.match(html, /href="#work\/7"/);
+  assert.doesNotMatch(html, /#work\/9/);
+  assert.equal(earlierWork(status({ workItems: [item('queued')] })), '');
 });
 
 test('the spoken update names the task, the step and what happens next', () => {
@@ -119,9 +148,9 @@ test('a task’s own status is the freshest standing, including the moment befor
   assert.deepEqual(standingFromStatus(status({ workItems: [item('queued')] })), { id: '186', state: 'queued', team: 'bronze' });
   assert.equal(standingFromStatus(status({ workItems: [item('done')] })), null);
   assert.equal(standingFromStatus(status()), null);
-  assert.match(standingBadge({ state: 'handed', team: 'bronze' }), /Handed to bronze/);
-  assert.match(standingBadge({ state: 'leased', team: 'bronze' }), /live-dot[\s\S]*Running/);
-  assert.equal(standingBadge(null), '');
+  assert.deepEqual(standingWords({ state: 'handed', team: 'bronze' }), { words: 'Handed over', team: 'bronze', icon: 'arrow' });
+  assert.deepEqual([standingWords({ state: 'leased', team: 'bronze' }).words, standingWords({ state: 'leased', team: 'bronze' }).live], ['Running', true]);
+  assert.equal(standingWords(null), null);
 });
 
 test('the list filters split tasks into not started and with Ploeg', () => {

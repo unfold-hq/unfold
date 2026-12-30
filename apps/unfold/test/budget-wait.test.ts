@@ -7,10 +7,11 @@ import { ploegDemo } from '../src/ploeg-demo.ts';
 import { PloegClient, validatePloeg } from '../src/ploeg.ts';
 import { budgetAdvice, budgetSentence } from '../public/core/budget-wait.js';
 import { workerWait } from '../public/core/slow-start.js';
-import { detailMarkup } from '../public/ploeg.js';
+import { detailMarkup } from '../public/screens/work/detail.js';
+import { nowPage } from '../public/screens/now/page.js';
 import { liveModel } from '../public/live/model.js';
 import { liveSentence } from '../public/live/parts.js';
-import { nowMarkup } from '../public/now.js';
+
 import { configuration } from './api-support.ts';
 
 const admin = { id: 'admin', name: 'admin', role: 'admin' as const };
@@ -57,7 +58,7 @@ const page = (detail: any) => detailMarkup(detail, { lane: 'queued', team: '', d
 test('the Work Item page names the budget, its reset and who can raise it', () => {
   for (const detail of [waiting('queued'), waiting('leased', waits, [run('pending')])]) {
     const html = page(detail);
-    assert.match(html, /id="work-status-headline">Waiting for budget</);
+    assert.match(html, /id="work-standing-title">Waiting for budget</);
     assert.match(html, /US\$\s0,13 is left and the next Run sets aside US\$\s0,20\. It starts when the budget resets at 2026-10-28 00:00 UTC\./);
     assert.match(html, /an administrator raises the Team’s spend cap/);
     assert.doesNotMatch(html, /worker of the Team is free|waiting for a worker\.|No worker has picked this up/);
@@ -93,8 +94,8 @@ test('the live view and Now say the same, and Now explains it once per Team', ()
   assert.equal(liveSentence(liveModel({ detail: waiting('leased', waits, [run('pending')]), now })).head, 'Waiting for budget.');
   const first = waiting('queued').item;
   const active = [first, { ...first, id: '104' }, { ...first, id: '105', team: 'research' }];
-  const html = nowMarkup({ data: { demo: false, waiting: [], running: [], recent: [], active, errors: {}, fetchedAt: first.createdAt }, error: null, loading: false, summary: { data: null, error: null } } as any, { userName: 'op' } as any, now);
-  assert.equal(html.match(/now-flight-state">Waiting for budget/g)?.length, 3);
+  const html = nowPage({ data: { demo: false, waiting: [], running: [], recent: [], active, errors: {}, fetchedAt: first.createdAt }, error: null, summary: { data: null, error: null } } as any, { snoozes: [] } as any, now);
+  assert.equal(html.match(/Waiting for budget\./g)?.length, 3);
   assert.equal(html.match(/It starts when the budget resets/g)?.length, 2);
 });
 
@@ -137,7 +138,7 @@ test('Now explains each reason of a Team once, and Status leads with the one onl
   const small = waiting('queued', { ...waits, usd: 0.1, neededUsd: 0.05, remainingUsd: 0 }).item;
   const large = { ...small, id: '104', budgetWait: { ...small.budgetWait, neededUsd: 0.2 } };
   const data = { demo: false, waiting: [], running: [], recent: [], active: [small, large, { ...large, id: '105' }], errors: {}, fetchedAt: small.createdAt };
-  const html = nowMarkup({ data, error: null, loading: false, summary: { data: null, error: null } } as any, { userName: 'op' } as any, now);
+  const html = nowPage({ data, error: null, summary: { data: null, error: null } } as any, { snoozes: [] } as any, now);
   assert.equal(html.match(/It starts when the budget resets/g)?.length, 1);
   assert.equal(html.match(/It cannot start until an administrator raises the spend cap/g)?.length, 1);
 

@@ -10,7 +10,7 @@ const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
 const scripts = directory => readdirSync(directory).flatMap(name => { const path = join(directory, name); return name === 'stories' ? [] : statSync(path).isDirectory() ? scripts(path) : path.endsWith('.js') ? [path] : []; });
 const builders = {
   'data-action': [/\b(?:action|[a-z]+Action|retry): '([a-z][a-z-]*)'/g, /\baction: [^'\n]+\? '([a-z][a-z-]*)' : '[a-z]/g, /\baction: [^'\n]+\? '[a-z][a-z-]*' : '([a-z][a-z-]*)'/g],
-  'data-form': [/\bform\(\{\s*name: '([a-z][a-z-]*)'/g, /\b(?:dialogFrame|composer|sheet)\(\{[^}]*?\bform: '([a-z][a-z-]*)'/g],
+  'data-form': [/\bform\(\{\s*name: '([a-z][a-z-]*)'/g, /\bform(?::| =) '([a-z][a-z-]*)'/g],
 };
 const named = attribute => new Set(scripts(publicDir).flatMap(path => {
   const text = readFileSync(path, 'utf8');

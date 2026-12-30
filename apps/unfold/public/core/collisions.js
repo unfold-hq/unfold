@@ -172,8 +172,8 @@ export function collisionSentence(group, { sessionId } = {}) {
  */
 export function collisionCallout(found, { sessionId } = {}) {
   if (!found.length) return '';
-  const links = group => group.members.filter(member => member.id !== String(sessionId ?? '') || member.kind !== 'session').map(member => `<a class="work-inline-link" href="${escape(member.href)}">${escape(member.kind === 'run' ? `${member.role} Run` : member.mine ? member.title : `${member.who}’s session: ${member.title}`)}</a>`).join(' · ');
-  const rows = found.map(group => `<li class="collision-row"><span>${escape(collisionSentence(group, { sessionId }))}</span> <span class="meta">${links(group)}</span></li>`).join('');
+  const links = group => group.members.filter(member => member.id !== String(sessionId ?? '') || member.kind !== 'session').map(member => `<a href="${escape(member.href)}">${escape(member.kind === 'run' ? `${member.role} Run` : member.mine ? member.title : `${member.who}’s session: ${member.title}`)}</a>`).join(' · ');
   const title = found.length === 1 ? 'Another agent works the same thing' : `Other agents work the same thing in ${found.length} places`;
-  return `<div class="collision-warning" data-collisions="${found.length}">${callout({ tone: 'attention', icon: 'alert', title, body: `<ul class="collision-list">${rows}</ul><p class="meta">Their edits and pushes can overwrite each other. Stop or pause one, or move it to its own branch.</p>` })}</div>`;
+  const each = found.map(group => `<p>${escape(collisionSentence(group, { sessionId }))} ${links(group)}</p>`).join('');
+  return callout({ tone: 'attention', icon: 'alert', title, body: `${each}<p>Their edits and pushes can overwrite each other. Stop or pause one, or move it to its own branch.</p>` });
 }

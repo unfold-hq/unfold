@@ -19,6 +19,23 @@
   width: min(var(--dialog-lg), 100vw - var(--space-8));
 }
 
+.dialog.sheet-dialog {
+  width: min(32rem, 100vw);
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0 0 0 auto;
+  border-width: 0 0 0 var(--border-width);
+  border-radius: 0;
+}
+
+.dialog.sheet-dialog > :is(form, .dialog-frame) {
+  height: 100%;
+}
+
+.dialog.sheet-dialog .dialog-body {
+  align-content: start;
+}
+
 .dialog.full {
   container: dialog / inline-size;
   width: min(92rem, 100vw - var(--space-6));

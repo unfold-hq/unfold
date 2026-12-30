@@ -478,12 +478,6 @@ export function ploegRunActive(item, run) {
   return run?.state === 'running' && item?.state === 'leased';
 }
 
-/** The phase and the headline as one line for a surface that shows no separate status: "Ready for your review · Reviewer approved". */
-export function progressTitle(progress) {
-  const label = progress.meta.label;
-  return progress.headline === label || progress.headline.startsWith(`${label} · `) ? progress.headline : `${label} · ${progress.headline}`;
-}
-
 /** Which Now group a session belongs to by its progress: waiting on you, ready for review, running, or none. */
 export function progressGroup(progress) {
   if (['asking', 'stopped', 'failed', 'changes_requested'].includes(progress?.phase)) return 'needs';

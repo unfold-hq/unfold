@@ -6,8 +6,9 @@ import { standing, type PullRequestBeside, type PullRequestFit } from '../src/re
 import { changesBeside, type WaitingChange } from '../src/review/same-files.ts';
 import { fitsBeside } from '../src/review/service.ts';
 import { lookFirst } from '../src/review/look-first.ts';
-import { fitsWords, goesAfter, lookFirstPart } from '../public/core/look-first.js';
+import { fitsWords, goesAfter } from '../public/core/look-first.js';
 import { reviewProof } from '../public/core/review-proof.js';
+import { lookFirstPart } from '../public/screens/work/look.js';
 
 const beside = (number: number, extra: Partial<PullRequestBeside> = {}): PullRequestBeside => ({ number, url: `https://git.example/shop/pulls/${number}`, head: `head-${number}`, shared: ['src/cart.ts'], conflicts: [], goesFirst: false, ...extra });
 const fit = (number: number, others: PullRequestBeside[], extra: Partial<PullRequestFit> = {}): PullRequestFit => ({ headSha: `head-${number}`, checkedAt: '2026-12-30T08:00:00Z', untried: 0, beside: others, ...extra });

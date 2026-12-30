@@ -26,12 +26,12 @@ export async function run({ page, app, assert, screenshot }) {
   const { id } = await app.reports.submit(iris, said());
 
   await page.reload();
-  const card = page.getByRole('region', { name: /Reports that wait for an answer/ });
+  const card = page.locator('#now-row-reports-row');
   await card.waitFor();
   const nav = page.locator('.app-sidebar a[href="#reports"]');
   assert.match(await nav.textContent(), /Reports.*1/s, 'the sidebar counts who waits');
   await screenshot('report-desk-now');
-  await card.getByRole('link', { name: /a search box/ }).click();
+  await card.getByRole('link', { name: 'Missing on Now: a search box', exact: true }).click();
   await page.waitForFunction(() => document.getElementById('page-title')?.textContent === 'Missing on Now: a search box');
   const picture = page.locator('#report-words .picture img');
   await picture.waitFor();

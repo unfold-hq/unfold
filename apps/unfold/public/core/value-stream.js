@@ -1,13 +1,10 @@
-import { escape, safeUrl } from './dom.js';
-import { dateTime, dayKey, duration, formatLocale, time } from './format.js';
-import * as ui from './ui.js';
+import { dayKey, formatLocale, time } from './format.js';
 
 const minute = 60_000;
 const hour = 60 * minute;
 const day = 24 * hour;
 const steps = [minute, 5 * minute, 15 * minute, 30 * minute, hour, 2 * hour, 3 * hour, 6 * hour, 12 * hour, day, 2 * day, 7 * day, 14 * day, 30 * day, 90 * day];
 const groupOrder = ['ticket', 'status', 'shift', 'run', 'people', 'pullRequest', 'ci', 'environment'];
-const labelledShare = 9;
 const shortDay = at => new Intl.DateTimeFormat(formatLocale() === 'nl' ? 'nl-NL' : undefined, { day: 'numeric', month: 'short' }).format(at);
 const toMs = value => { const at = Date.parse(value ?? ''); return Number.isFinite(at) ? at : null; };
 
@@ -91,7 +88,7 @@ export function agentExtent(lanes, now) {
 }
 
 /** A moment as a short day and a clock time, as the first tick of a day reads. */
-export function dayAndTime(at) {
+function dayAndTime(at) {
   return `${shortDay(at)} ${time(new Date(at).toISOString())}`;
 }
 
@@ -135,93 +132,4 @@ export function streamStats(lanes, { stream, now }) {
     review: sum('pullRequest', bar => bar.label === 'In review'),
     deploy: sum('environment', bar => bar.end !== null),
   };
-}
-
-function statsMarkup(stats) {
-  const figure = (label, seconds, detail) => seconds === null ? '' : ui.stat({ label, value: duration(seconds), detail, quiet: true });
-  const parts = [
-    figure(stats.closed ? 'Lead time' : 'Since created', stats.total, stats.closed ? 'Created to done' : 'Still open'),
-    figure('Before the first Run', stats.beforeFirstRun, 'Waiting for an agent'),
-    figure('Agents', stats.agents, 'Run time, summed'),
-    figure('CI', stats.ci, 'Run time, summed'),
-    figure('In review', stats.review, 'Ready until merged'),
-    figure('Merge to deploy', stats.deploy, 'Summed per environment'),
-  ].filter(Boolean);
-  return parts.length ? `<div class="stat-row stream-stats">${parts.join('')}</div>` : '';
-}
-
-/**
- * Where `at` falls across a chart window, from 0 to 100: straight along the window, or through `window.place` when the
- * window folds idle stretches away.
- * @param {{ from: number, to: number, place?: (at: number) => number }} window
- * @param {number} at
- */
-export function placeIn(window, at) {
-  return window.place ? window.place(at) : ((at - window.from) / (window.to - window.from)) * 100;
-}
-
-const clamp = share => Math.min(100, Math.max(0, share));
-const pct = share => `${share.toFixed(3)}%`;
-const minimumWidth = 0.4;
-
-function itemMarkup(bar, window, now) {
-  const start = toMs(bar.start);
-  const end = bar.end === null ? now : toMs(bar.end);
-  if (start === null || end === null || end < window.from || start > window.to) return '';
-  const from = clamp(placeIn(window, start));
-  const width = Math.max(minimumWidth, clamp(placeIn(window, end)) - from);
-  const running = bar.end === null;
-  const spoken = `${bar.label}${bar.detail && bar.detail !== bar.label ? ` (${bar.detail})` : ''}: ${dateTime(bar.start)} to ${running ? 'now' : dateTime(bar.end)}, ${duration((end - start) / 1000) || '0 s'}`;
-  const text = width >= labelledShare ? `<span class="stream-bar-label" aria-hidden="true">${escape(bar.label)}</span>` : '';
-  const attrs = `class="stream-bar" data-tone="${escape(bar.tone)}"${bar.waiting ? ' data-waiting' : ''}${running ? ' data-running' : ''} title="${escape(spoken)}"`;
-  const inner = `${text}<span class="sr-only">${escape(spoken)}</span>`;
-  const href = bar.href && /^#[A-Za-z0-9/_%-]+$/.test(bar.href) ? bar.href : '';
-  const element = bar.runId ? `<button type="button" ${attrs} data-action="work-run" data-id="${escape(bar.runId)}">${inner}</button>` : href ? `<a ${attrs} href="${escape(href)}">${inner}</a>` : `<span ${attrs}>${inner}</span>`;
-  return `<foreignObject x="${pct(Math.min(from, 100 - minimumWidth))}" y="0" width="${pct(width)}" height="100%">${element}</foreignObject>`;
-}
-
-function markMarkup(mark, window) {
-  const at = toMs(mark.at);
-  if (at === null || at < window.from || at > window.to) return '';
-  const share = placeIn(window, at);
-  const spoken = `${mark.label}: ${dateTime(mark.at)}`;
-  const shape = mark.shape === 'dot' ? '<circle r="5"/>' : '<rect x="-5" y="-5" width="10" height="10" transform="rotate(45)"/>';
-  return `<svg x="${pct(share)}" y="50%" width="1" height="1" overflow="visible" class="stream-mark" data-tone="${escape(mark.tone)}"${mark.by ? ` data-by="${escape(mark.by)}"` : ''} role="img" aria-label="${escape(spoken)}"><title>${escape(spoken)}</title>${shape}</svg>`;
-}
-
-/**
- * One lane of a value-stream chart over `window`: its name and sublabel, then its bars and marks. A bar with a `runId`
- * opens that Run, one with an in-page `href` links there; a mark with `shape: 'dot'` is a circle, otherwise a diamond.
- * @param {{ key: string, group: string, label: string, sublabel: string, url?: string|null, bars: object[], marks: object[] }} lane
- * @param {{ from: number, to: number }} window
- * @param {number} now
- * @returns {string}
- */
-export function laneMarkup(lane, window, now) {
-  const url = safeUrl(lane.url);
-  const name = url ? `<a class="stream-name" href="${escape(url)}" target="_blank" rel="noopener noreferrer">${escape(lane.label)}</a>` : `<span class="stream-name">${escape(lane.label)}</span>`;
-  const items = [...lane.bars.map(bar => itemMarkup(bar, window, now)), ...lane.marks.map(mark => markMarkup(mark, window))].filter(Boolean).join('');
-  return `<li class="stream-lane" data-group="${escape(lane.group)}"><div class="stream-label">${name}<span class="stream-sub">${escape(lane.sublabel)}</span></div><svg class="stream-track" width="100%" height="100%" role="group" aria-label="${escape(lane.label)}">${items}</svg></li>`;
-}
-
-/**
- * The value-stream chart: headline figures, then one lane per row on a shared time axis, with a now line while
- * anything still runs. `zoom` is `all` (the whole stream) or `agents` (from the first Shift on); the zoom control shows
- * only when the agents' window is less than half the stream. Every bar and mark carries its times as text for screen
- * readers and as a tooltip.
- */
-export function streamChart({ lanes, stream, now, zoom = 'all', label = 'Value stream' }) {
-  const whole = streamExtent(lanes, now);
-  if (!whole) return '';
-  const agents = agentExtent(lanes, now);
-  const zoomable = agents && agents.to - agents.from < (whole.to - whole.from) / 2;
-  const window = zoomable && zoom === 'agents' ? agents : whole;
-  const ticks = streamTicks(window);
-  const live = lanes.some(lane => lane.bars.some(bar => bar.end === null)) && now >= window.from && now <= window.to;
-  const control = zoomable ? ui.segmented({ label: 'Time range', action: 'work-stream-zoom', items: [{ id: 'all', label: 'Whole stream', selected: window === whole }, { id: 'agents', label: 'Agent work', selected: window !== whole }] }) : '';
-  const share = at => pct(((at - window.from) / (window.to - window.from)) * 100);
-  const axis = `<svg class="stream-axis" width="100%" height="100%" overflow="visible" aria-hidden="true">${ticks.map((tick, index) => `<text x="${pct(tick.share)}" y="70%" text-anchor="${index === 0 && tick.share < 5 ? 'start' : 'middle'}">${escape(tick.label)}</text>`).join('')}</svg>`;
-  const grid = `<svg class="stream-grid" width="100%" height="100%" overflow="visible" aria-hidden="true">${ticks.map(tick => `<line class="stream-gridline" x1="${pct(tick.share)}" x2="${pct(tick.share)}" y1="0" y2="100%"/>`).join('')}${live ? `<line class="stream-now" x1="${share(now)}" x2="${share(now)}" y1="0" y2="100%"/><text class="stream-now-label" x="${share(now)}" y="-4" text-anchor="middle">Now</text>` : ''}</svg>`;
-  const notes = (stream?.notes || []).map(note => `<li>${escape(note)}</li>`).join('');
-  return `<div class="stream">${statsMarkup(streamStats(lanes, { stream, now }))}${control ? `<div class="stream-tools">${control}</div>` : ''}<div class="stream-chart" role="group" aria-label="${escape(label)}">${axis}<div class="stream-body">${grid}<ol class="stream-lanes">${lanes.map(lane => laneMarkup(lane, window, now)).join('')}</ol></div></div>${notes ? `<ul class="stream-notes meta">${notes}</ul>` : ''}</div>`;
 }

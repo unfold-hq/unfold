@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { effortText, glossary, termTitle, trackerReference } from '../public/core/terms.js';
+import { glossary, termTitle, trackerReference } from '../public/core/terms.js';
 
 test('a tracker reference is the ticket key a person knows, never a machine identifier', () => {
   assert.equal(trackerReference({ provider: 'vikunja', externalId: '1505' }), 'VIK-1505');
@@ -15,14 +15,6 @@ test('a tracker reference is the ticket key a person knows, never a machine iden
   assert.equal(trackerReference({ provider: 'ploeg', externalId: 'run-53-1' }), '', 'agent-proposed work has no ticket');
   assert.equal(trackerReference({ provider: 'vikunja', externalId: '' }), '');
   assert.equal(trackerReference(null), '');
-});
-
-test('agent effort reads in plain words', () => {
-  assert.equal(effortText({ runs: 2, attempts: 1 }), '2 agent runs in 1 attempt');
-  assert.equal(effortText({ runs: 1, attempts: 3 }), '1 agent run in 3 attempts');
-  assert.equal(effortText({ runs: 4 }), '4 agent runs');
-  assert.equal(effortText({ runs: 0, attempts: 0 }), '');
-  assert.equal(effortText(), '');
 });
 
 test('the Round and Shift tooltips say what the glossary says', () => {

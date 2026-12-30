@@ -75,7 +75,7 @@ function runtimeCheck() {
 
 function sourcesCheck() {
   const sources = state.bootstrap.taskSources || [];
-  const how = button({ label: 'How connections work', size: 'sm', action: 'connections' });
+  const how = button({ label: 'Open Connections', href: '#settings/connections', size: 'sm' });
   const hidden = state.bootstrap.administratorTaskSources;
   if (!sources.length && hidden) return { id: 'sources', title: 'Task connections', status: 'listed', label: plural(hidden, 'connection'), detail: administratorSourcesText(hidden), action: how };
   if (!sources.length) return { id: 'sources', title: 'Task connections', status: 'setup', label: 'None yet', detail: 'Tasks stays empty until a tracker project is connected.', next: administers() ? `Add a ${code('taskSources')} entry for each tracker project. ${code('docs/operations/task-connections.md')} has examples for every tracker.` : askAdmin, action: how };

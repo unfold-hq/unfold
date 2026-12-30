@@ -1,8 +1,14 @@
+import './storage-support.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { projectBody, projectFacts, projectFailure, projectFileError, projectForm, projectList, projectProblems, projectSettings, projectTeams, projectValues, targetFacts } from '../public/core/projects.js';
-import { chosenProject, chosenWhere, requestFor, startBody, startWorkFacts, startWorkMarkup } from '../public/core/start-work.js';
+import { projectBody, projectFacts, projectFileError, projectProblems, projectValues, targetFacts } from '../public/core/projects.js';
+import { chosenProject, chosenWhere, requestFor, startBody } from '../public/core/start-work.js';
 import { actionPhrase } from '../public/controls/action-phrases.js';
+import { projectFailure, projectForm, projectTeams } from '../public/screens/projects/form.js';
+import { projectList } from '../public/screens/projects/list.js';
+import { projectSettings } from '../public/screens/projects/settings.js';
+import { startWorkFacts, startWorkMarkup } from '../public/screens/start-work/sheet.js';
+import { elements, words } from './markup-support.mjs';
 
 const repositories = [{ key: 'orders', owner: 'example', repo: 'order-service', readiness: 'ready' }, { key: 'shop', owner: 'example', repo: 'webshop', readiness: 'blocked' }];
 const file = fields => ({ id: 'pf-0123456789ab', name: 'terms.md', bytes: 1200, addedBy: 'Sam', addedAt: '2026-12-24T10:00:00Z', ...fields });
@@ -27,7 +33,7 @@ test('a row says what the project sets and leaves out what it does not', () => {
 
 test('a row says when agents cannot work in the project yet, and only when Ploeg says so', () => {
   const ready = [{ key: 'orders', owner: 'example', repo: 'order-service', readiness: 'ready' }, { key: 'shop', owner: 'example', repo: 'webshop', readiness: 'not_ready' }, { key: 'docs', owner: 'example', repo: 'docs', readiness: 'unknown' }];
-  const said = (targets, known = ready) => /class="badge[^>]*>([\s\S]*?)<\/a>/.exec(projectList({ tenants: [{ tenant: 'default', mayEdit: true, projects: [project({ targets })] }], repositories: known }))?.[1].replace(/<[^>]*>/g, '') ?? '';
+  const said = (targets, known = ready) => words(elements(projectList({ tenants: [{ tenant: 'default', mayEdit: true, projects: [project({ targets })] }], repositories: known }), 'span').find(part => part.startsWith('<span class="badge')) ?? '');
   assert.equal(said(['shop']), 'Not ready for agents yet');
   assert.equal(said(['orders', 'shop', 'docs']), '1 of 3 repositories not ready yet');
   for (const quiet of [['orders'], ['docs'], ['gone'], []]) assert.equal(said(quiet), '', String(quiet));
@@ -40,7 +46,7 @@ test('the list explains itself while it is empty, and offers a new project only 
   assert.doesNotMatch(viewer, /#projects\/new/);
   assert.match(viewer, /An operator or administrator makes the first one/);
   assert.match(projectList({ tenants: null, error: 'Unfold did not answer.' }), /Unfold did not answer\.[\s\S]*projects-reload/);
-  const two = projectList({ tenants: [{ tenant: 'north', mayEdit: true, projects: [project()] }, { tenant: 'south', mayEdit: true, projects: [project({ name: 'Shop' })] }] });
+  const two = projectList({ tenants: [{ tenant: 'north', mayEdit: true, projects: [project()] }, { tenant: 'south', mayEdit: true, projects: [project({ name: 'Shop' })] }] }).join('');
   assert.match(two, /north[\s\S]*Payments[\s\S]*south[\s\S]*Shop/);
   const own = projectList({ tenants: [{ tenant: 'default', mayEdit: true, projects: [project({ name: 'Own work', goal: '', isDefault: true }), project()] }] });
   assert.match(own, /Payments[\s\S]*Own work[\s\S]*Work that belongs to no other project\./, 'the projects people made come first');
