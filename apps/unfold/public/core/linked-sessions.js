@@ -19,6 +19,19 @@ const waitingWords = { permission_prompt: 'asks for a permission', idle_prompt: 
 /** The name of a harness, such as `Claude Code` for `claude-code`. */
 export function harnessName(harness) { return harnessNames[harness] ?? String(harness ?? 'Agent'); }
 
+/** The harness and the cockpit a session runs in, such as `Claude Code in T3 Code`, or the harness alone in a terminal. */
+export function sessionPlace(session) { return `${harnessName(session.harness)}${session.cockpit ? ` in ${session.cockpit.name}` : ''}`; }
+
+/**
+ * Where a session opens from Unfold: in Claude when it runs under Remote Control, else its thread in the cockpit it runs
+ * in. Null when neither has an address for it.
+ * @returns {{ app: string, url: string } | null}
+ */
+export function sessionOpens(session) {
+  if (session.remoteUrl) return { app: 'Claude', url: session.remoteUrl };
+  return session.cockpit?.url ? { app: session.cockpit.name, url: session.cockpit.url } : null;
+}
+
 /** One line saying what a Linked Session is doing: its state, what it waits for, and when it last reported. */
 export function linkedStatusLine(session, now = Date.now()) {
   return `${(linkedStates[session.state] ?? linkedStates.idle).label} · ${heardLine(session, now)}`;
@@ -49,7 +62,7 @@ export function linkedHow(entry) { return howWords[entry?.how] ?? `by ${entry?.l
 function linkedRow(session, { now, canChange, workItemId }) {
   const state = linkedStates[session.state] ?? linkedStates.idle;
   const facts = [
-    `${harnessName(session.harness)}${session.model ? ` · ${session.model}` : ''} · ${session.mine ? 'you' : session.ownerName}`,
+    `${sessionPlace(session)}${session.model ? ` · ${session.model}` : ''} · ${session.mine ? 'you' : session.ownerName}`,
     session.branch ? `branch ${session.branch}` : '',
     attributionLine(session),
   ].filter(Boolean).map(entry => `<li>${escape(entry)}</li>`).join('');
@@ -111,6 +124,7 @@ export function linkedFacts(session, now = Date.now()) {
   const when = value => `<time datetime="${escape(value)}" title="${escape(dateTime(value))}">${escape(relativeWords(value, now))}</time>`;
   return [
     ['Harness', escape(`${harnessName(session.harness)}${session.harnessVersion ? ` ${session.harnessVersion}` : ''}`)],
+    ...(session.cockpit ? [['Runs in', escape(session.cockpit.name)]] : []),
     ['Model', session.model ? escape(session.model) : '<span class="meta">Not reported</span>'],
     ['Person', escape(session.mine ? 'You' : session.ownerName)],
     ['Repository', session.repository ? `<span class="mono">${escape(session.repository)}</span>` : '<span class="meta">Not reported</span>'],
@@ -137,12 +151,13 @@ function sessionHeader(session, { now, workItems }) {
   const known = [live, session.recordedUsage?.costUsd].filter(value => typeof value === 'number');
   const cost = known.length ? `≈ ${money(Math.max(...known))} API-price estimate` : '';
   const facts = [
-    `<li>${escape(`${harnessName(session.harness)}${session.model ? ` · ${session.model}` : ''} · ${session.mine ? 'you' : session.ownerName}`)}</li>`,
+    `<li>${escape(`${sessionPlace(session)}${session.model ? ` · ${session.model}` : ''} · ${session.mine ? 'you' : session.ownerName}`)}</li>`,
     where ? `<li class="mono">${escape(where)}</li>` : '',
     cost ? `<li>${escape(cost)}</li>` : '',
   ].filter(Boolean).join('');
   const items = (session.workItems ?? []).map(entry => chip({ label: workItems[entry.id] ? `${entry.id} · ${workItems[entry.id]}` : `Work Item ${entry.id}`, href: `#work/${encodeURIComponent(entry.id)}`, icon: 'work' })).join(' ');
-  const resume = session.mine && session.resume ? `<div class="linked-session-resume"><p class="field-label">Resume it on your machine</p><p><code class="mono">${escape(session.resume)}</code> ${button({ label: 'Copy', icon: 'copy', size: 'sm', action: 'linked-session-copy', data: { text: session.resume } })}${session.remoteUrl ? ` ${button({ label: 'Open in Claude', icon: 'external', href: session.remoteUrl, external: true, size: 'sm' })}` : ''}</p></div>` : '';
+  const opens = sessionOpens(session);
+  const resume = session.mine && session.resume ? `<div class="linked-session-resume"><p class="field-label">Resume it on your machine</p><p><code class="mono">${escape(session.resume)}</code> ${button({ label: 'Copy', icon: 'copy', size: 'sm', action: 'linked-session-copy', data: { text: session.resume } })}${opens ? ` ${button({ label: `Open in ${opens.app}`, icon: 'external', href: opens.url, external: true, size: 'sm' })}` : ''}</p></div>` : '';
   return card({ body: `<div class="linked-session-header"><div class="linked-session-header-main"><p class="linked-session-title">${stateBadge(state)} <span class="meta">${escape(heardLine(session, now))}</span></p><ul class="linked-session-facts">${facts}</ul>${items ? `<p class="linked-session-header-work">${items}</p>` : ''}</div>${resume}</div>` });
 }
 

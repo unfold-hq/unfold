@@ -5510,6 +5510,7 @@ paths:
                 pullRequests: { type: array, items: { type: string } }
                 commit: { type: object, properties: { sha: { type: string }, subject: { type: string }, trailer: { type: string } } }
                 mentions: { type: object, properties: { refs: { type: array, maxItems: 10, items: { type: string } }, workItems: { type: array, maxItems: 10, items: { type: string } } } }
+                cockpit: { type: object, required: [app], properties: { app: { type: string, enum: [t3-code, orca] }, url: { type: string } } }
                 remoteApproval: { type: boolean }
       responses:
         '200':
@@ -5895,6 +5896,7 @@ paths:
                       branch: { type: string }
                       model: { type: string }
                       remoteUrl: { type: string }
+                      cockpit: { type: object, properties: { app: { type: string }, name: { type: string }, url: { type: string } } }
                       status: { type: string }
                       waitingFor: { type: string }
                       startedAt: { type: string }

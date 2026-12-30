@@ -52,12 +52,13 @@ async function exists(path) {
  * version, the repository, branch and commit subjects; never prompt text, tool output or file contents.
  */
 export class UnfoldReporter {
-  /** @param {{ url: string, token: string, timeoutMs?: number, workItem?: string, debug?: boolean }} options */
-  constructor({ url, token, timeoutMs = 3000, workItem = '', debug = false }) {
+  /** @param {{ url: string, token: string, timeoutMs?: number, workItem?: string, cockpit?: { app: string, url?: string } | null, debug?: boolean }} options */
+  constructor({ url, token, timeoutMs = 3000, workItem = '', cockpit = null, debug = false }) {
     this.url = url.replace(/\/+$/, '');
     this.token = token;
     this.timeoutMs = timeoutMs;
     this.workItem = workItem;
+    this.cockpit = cockpit;
     this.debug = debug;
     this.info = { name: '', title: '', version: '' };
     this.sessions = new Map();
@@ -164,7 +165,7 @@ export class UnfoldReporter {
     const answer = await this.post('/api/linked-sessions/events', {
       harness: 'acp', sessionId: state.id, event, harnessVersion: this.info.version, model: state.model,
       repository: repo?.remote ?? '', branch: repo && repo.branch !== 'HEAD' ? repo.branch : '',
-      ...(this.workItem ? { workItem: this.workItem } : {}), ...extra,
+      ...(this.workItem ? { workItem: this.workItem } : {}), ...(this.cockpit ? { cockpit: this.cockpit } : {}), ...extra,
     });
     if (answer.session) { state.link = String(answer.session.link ?? ''); state.workItems = (answer.session.workItems ?? []).map(item => ({ id: String(item.id), url: `${this.url}/#work/${encodeURIComponent(item.id)}` })); }
   }

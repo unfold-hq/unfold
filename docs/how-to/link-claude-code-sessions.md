@@ -331,7 +331,8 @@ Only administrators see the total of everyone's sessions on a Work Item; anyone 
 
 The plugin sends:
 
-* the session id, title, model and Claude Code version;
+* the session id, title, model and Claude Code version. A title that repeats the start of your prompt, as T3 Code gives its threads, stays on your machine unless you set `UNFOLD_SHARE_TRANSCRIPT=1`;
+* the app the session runs in when that is T3 Code or Orca, and the address of the thread in T3 Code, which only you see in Unfold;
 * the repository address without credentials, and the branch;
 * its state: working, waiting for you, idle or ended;
 * commit ids and subjects;
