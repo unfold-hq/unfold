@@ -44,7 +44,6 @@ async function standIn(page, kind, approval = false, perRepository = false) {
 export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   const viewport = page.viewportSize();
-  const focused = () => page.evaluate(() => document.activeElement?.id ?? '');
   const press = name => page.getByRole('button', { name, exact: true }).click();
   const confirm = name => page.locator('#confirm-dialog').getByRole('button', { name, exact: true }).click();
   const heading = name => page.getByRole('heading', { name, exact: true });

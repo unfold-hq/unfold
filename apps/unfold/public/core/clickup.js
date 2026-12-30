@@ -1,6 +1,5 @@
 import { escape } from './dom.js';
 import { waitNote } from './elapsed.js';
-import { icon } from './icons.js';
 import { button, callout, card, connectNotOffered, connectNotServed, connectionsRefused, disclosure, emptyState, field, form, guidedSteps, iconButton, note, row, rows, skeleton, stack } from '../components/index.js';
 import { howItStands } from './check-row.js';
 import { administrator } from './administrators.js';

@@ -1,5 +1,5 @@
 import { escape } from '../../core/dom.js';
-import { count, money, percent, plural, timeHtml } from '../../core/format.js';
+import { count, money, percent, timeHtml } from '../../core/format.js';
 import { demoOutcome, mergeRate } from '../../core/insights.js';
 import { tileDetail } from '../../core/states.js';
 import { barList, figures, section, stack, table } from '../../core/ui.js';

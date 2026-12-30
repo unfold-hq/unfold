@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { guardSignals, policyDrift } from '../public/live/guard.js';
+import { guardSignals, policyDrift } from '../public/core/guard.js';
 
 const call = (extra = {}) => ({ id: 'c1', at: 0, title: 'Run', kind: 'execute', input: '', output: '', paths: [], ...extra });
 const rules = calls => guardSignals(calls, { allowedHosts: ['forgejo.example.org', 'registry.npmjs.org'] }).map(signal => `${signal.rule}${signal.blocked ? ':blocked' : ''}`);

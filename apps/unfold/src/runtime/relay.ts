@@ -290,4 +290,3 @@ export class WorkerRelay {
   }
 }
 
-export const relayLimits = { maxRequestBody, maxPollMs, pickupTimeoutMs };

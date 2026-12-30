@@ -523,13 +523,13 @@ Use tokens, never literal colours or sizes. The families in [`tokens.css`](../pu
 | Space and size | `--space-*` (4 px base), `--control-*`, `--row*`, `--icon-*`, `--sidebar-width`, `--prose-max`, `--tabbar-height`, `--bottombar-height` | `--bottombar-height` is the phone bottom bar's height and 0 elsewhere; sticky action bars and the toast sit above it |
 | Shape and depth | `--radius-*`, `--shadow-*`, `--z-*` | Pills use `--radius-sm`. Modal dialogs live in the top layer and need no `z-index` |
 | Motion | `--duration-*`, `--ease-*`, `--motion-distance` | Multiply every translate by `--motion-distance`, which is 0 under reduced motion |
-| Density | `--density-row`, `--density-pad-y`, `--density-pad-x`, `--density-gap` | Row height and padding that the compact density tightens |
+| Density | `--density-row`, `--density-pad-y`, `--density-pad-x` | Row height and padding that the compact density tightens |
 
 The tones mean: `live` running, `attention` needs you, `review` ready for review, `success` done, `danger` failed, `severe` stale or interrupted, `neutral` everything else. The [brand book](../../../docs/brand/README.md#colour) explains the choices.
 
 ## Theming and density
 
-* Every colour that changes with the theme is a `light-dark()` pair, so `color-scheme` picks the value. The solid fills (`--accent-solid` with its `-hover` and `-active`, and every `-emphasis` token) and the text on them (`--text-on-solid`, `--text-inverse`, `--text-inverse-muted`) keep one value in both themes, as do the brand primitives. The default follows the operating system. `data-theme="light"` or `"dark"` on `<html>` overrides it, and `data-density="compact"` tightens rows.
+* Every colour that changes with the theme is a `light-dark()` pair, so `color-scheme` picks the value. The solid fills (`--accent-solid` with its `-hover` and `-active`, and every `-emphasis` token) and the text on them (`--text-on-solid`, `--text-inverse`) keep one value in both themes, as do the brand primitives. The default follows the operating system. `data-theme="light"` or `"dark"` on `<html>` overrides it, and `data-density="compact"` tightens rows.
 * The theme and density preferences are set per browser from the account menu or Preferences. [`theme.js`](../public/core/theme.js) applies them before the stylesheet loads, so there is no flash, and `applyAppearance()` also updates the two `theme-color` metas.
 * An element can pin its own scheme with `color-scheme`. The sidebar and navigation drawer use `color-scheme: dark`, so they stay dark (Hal) in both themes.
 * Coarse pointers get larger controls and taller rows automatically.

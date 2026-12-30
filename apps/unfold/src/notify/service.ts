@@ -160,7 +160,7 @@ export class Notifications {
     const channels = options.channels ?? [
       new NtfyChannel(this.store, options.settings?.ntfy, options.transport),
       new WebPushChannel(this.store, options.demo ? undefined : webPushSettings(options.settings, options.baseUrl), options.transport, process.env, this.clock),
-      new SlackChannel(this.store, options.settings?.slack, { permissions: options.permissions, baseUrl: options.baseUrl, clock: this.clock }),
+      new SlackChannel(this.store, options.settings?.slack, { permissions: options.permissions, clock: this.clock }),
     ];
     for (const channel of channels) this.registry.register(channel);
     this.jobs = options.jobs ?? new JobWorker(this.store.jobs, { clock: this.clock });

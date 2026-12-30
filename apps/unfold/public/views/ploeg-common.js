@@ -1,15 +1,11 @@
 import { state, disconnect } from '../core/state.js';
 import { api } from '../core/api.js';
-import { $, escape, safeUrl } from '../core/dom.js';
-import { money, ago } from '../core/format.js';
+import { $ } from '../core/dom.js';
 import { icon } from '../core/icons.js';
 import { render } from '../core/navigation.js';
 
 const reloaders = new Map();
 const flights = new Map();
-
-/** The helpers the Ploeg markup modules expect. */
-export function ploegHelpers() { return { escape, icon, money, safeUrl, ago }; }
 
 /** Keeps a failed Ploeg read as `{ message, code }` for the notices. */
 export const ploegFailure = error => ({ message: error.message, code: error.code || '' });

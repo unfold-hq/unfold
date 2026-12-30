@@ -4,8 +4,6 @@ import { changeRequest } from '../core/change-request.js';
 import { compactCount, duration, money, notReported, time } from '../core/format.js';
 import { slowStartAdvice, slowStartSeconds } from '../core/slow-start.js';
 
-export { escape };
-
 /** Money for a live figure: `Not reported` when Ploeg did not report it, never zero. */
 export const usd = value => value === null || value === undefined ? notReported : money(value);
 

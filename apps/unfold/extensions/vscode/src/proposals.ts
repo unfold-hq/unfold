@@ -1,4 +1,3 @@
-export const extensionId = 'unfold-hq.unfold-workbench';
 export const insidersExtensionId = 'unfold-hq.unfold-workbench-insiders';
 
 export const insidersProposals = [

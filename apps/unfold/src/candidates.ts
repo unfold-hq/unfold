@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
-import { mkdir, mkdtemp, readFile, writeFile, rename, rm, lstat, realpath, open, readlink, access, readdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile, rename, rm, lstat, realpath, open, readlink, access, readdir } from 'node:fs/promises';
 import { join, resolve, relative, isAbsolute, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { deflateSync } from 'node:zlib';

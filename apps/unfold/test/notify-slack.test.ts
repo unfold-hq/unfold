@@ -74,7 +74,7 @@ async function fixture(t: test.TestContext, options: { permissionAnswers?: boole
       workItemFacts: async (id: string) => facts[id],
     },
     channels: [
-      new SlackChannel(notifyStore, settings.slack, { permissions, baseUrl: 'https://unfold.example.org', clock: () => clock.now, env }),
+      new SlackChannel(notifyStore, settings.slack, { permissions, clock: () => clock.now, env }),
     ],
   });
   const user = (id: string) => { const entry = { id, name: `${id}@agency.example`, role: 'operator' as const }; store.addUser({ ...entry, passwordHash: 'unused' }); return entry; };

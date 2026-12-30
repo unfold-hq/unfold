@@ -5,8 +5,6 @@ import type { Delivery } from './project-delivery.ts';
 import type { AppConfig, User } from './types.ts';
 import { defaultTenant } from './tenancy.ts';
 
-/** What an Integration Account is used for (system ADR-0048): reading a tracker or pushing to a forge. */
-export type IntegrationRole = 'tracker' | 'forge';
 /**
  * What people wrote on a Client Project for the work started from it. `targets` are the Ploeg Work Targets it is meant
  * for, none meaning any; they are a choice offered to a person and grant nothing. `budgetUsd` is the most one attempt

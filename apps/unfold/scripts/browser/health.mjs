@@ -9,7 +9,6 @@ export async function run({ app, page, assert, screenshot }) {
     const standing = page.locator('#work-standing');
     await standing.getByRole('heading', { name: 'The agent runs the same command again and again', exact: true }).waitFor();
     assert.match(await standing.innerText(), /The same command ran \d+ times in the last \d+ tool calls\./, 'the page does not open with what is wrong with the agent at work');
-    const row = page.locator('#work-run-51');
     await openSection(page, 'work-run-facts-51');
     const health = page.locator('#work-run-course-51');
     await health.waitFor();

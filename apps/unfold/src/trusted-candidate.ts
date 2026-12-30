@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
-import { mkdir, mkdtemp, readFile, writeFile, rename, rm, open, realpath } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile, rename, rm, open, realpath } from 'node:fs/promises';
 import { join, dirname, resolve } from 'node:path';
 import { readCandidate, type CandidateManifest } from './candidates.ts';
 import { digest, deliveryPath, policyDigest, type DeliveryPolicy } from './delivery-config.ts';

@@ -337,7 +337,6 @@ function actionsFor(phase, session, { reason, change, approved, unrecorded, view
   const recovery = recoveryActions(listed);
   const list = [];
   const add = (id, label, extra = {}) => list.push({ id, label, ...extra });
-  const team = session?.execution?.team ? `team ${session.execution.team}` : 'the team';
   const deliver = recovery.get('deliver');
   const again = recovery.get('run_again');
   const capture = recovery.get('capture');

@@ -45,9 +45,6 @@ const scopedIndexes = `
   CREATE UNIQUE INDEX IF NOT EXISTS scim_groups_scope_display_name ON scim_groups(ifnull(tenant, ''), display_name COLLATE NOCASE);
 `;
 
-/** The tables `IdentityAccounts` keeps, for the Tenant export's classification. */
-export const identityTables = ['account_states', 'scim_users', 'scim_groups', 'scim_group_members', 'scim_tokens', 'scim_group_mappings', 'idp_user_ids'] as const;
-
 const scoped = " ifnull(tenant, '')=?";
 const scopeValue = (scope: ScimScope) => scope ?? '';
 const tenantOf = (value: unknown): ScimScope => value === null || value === undefined ? null : String(value);

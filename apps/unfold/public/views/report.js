@@ -1,6 +1,5 @@
 import { state } from '../core/state.js';
 import { $, announce, notify } from '../core/dom.js';
-import { icon } from '../core/icons.js';
 import { isTyping, singleKeyAllowed } from '../core/keys.js';
 import { browserName, buffers, captureScreen, rememberRequest } from '../core/report-capture.js';
 import { applyReports, markReportsSeen, filing, refreshReports } from '../core/report-follow.js';

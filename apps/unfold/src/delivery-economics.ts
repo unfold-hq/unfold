@@ -35,8 +35,6 @@ export type DeliveryEconomics = {
   cleanMerge: CleanMerge; pace: DeliveryPace; teams: TeamEconomics[]; ownWork: OwnWorkFigures;
   scanned: number; truncated: boolean; runsTruncated: number;
 };
-/** The demo answer: it measures nothing and invents no model call or spend. */
-export type DemoEconomics = { demo: true; window: EconomicsWindow };
 /** The source of facts pages, as `PloegClient.factsPage` reads them. */
 export type FactsSource = { factsPage(query: FactsQuery, fresh?: boolean): Promise<FactsPage> };
 /** Whether the reader may see one Work Item's facts, such as the Tenant and Client check on its target repository. */

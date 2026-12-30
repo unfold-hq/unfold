@@ -1,4 +1,4 @@
-import { button, callout, emptyState, note, rows, section, skeleton, stack } from '../../components/index.js';
+import { callout, emptyState, note, rows, section, skeleton, stack } from '../../components/index.js';
 import { exportButtons, visibilityHint, workActionRows } from '../../action-log.js';
 import { escape } from '../../core/dom.js';
 import { failureCallout, notRecorded } from '../../core/failure.js';

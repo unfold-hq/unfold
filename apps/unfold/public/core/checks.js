@@ -39,9 +39,6 @@ export function progressCheck(key) { return progressByKey.get(key) ?? null; }
 /** The words of any check the decider answers: a progress check's label, otherwise the tripwire's. */
 export function checkLabel(key) { return progressByKey.get(key)?.label ?? tripwireCheckLabel(key); }
 
-/** Every check key the decider can answer, tripwire first. */
-export const deciderCheckKeys = Object.freeze([...tripwireChecks.map(check => check.key), ...progressChecks.map(check => check.key)]);
-
 /** The Work Kinds the decider may guess: Repair and Review come from the Run's Round and Role, never from a guess. */
 export const guessableKinds = Object.freeze(workKinds.filter(entry => !['repair', 'review'].includes(entry.key)));
 
