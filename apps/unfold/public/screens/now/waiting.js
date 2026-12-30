@@ -1,7 +1,6 @@
 import { escape } from '../../core/dom.js';
-import { icon } from '../../core/icons.js';
 import * as format from '../../core/format.js';
-import { button, note, rows } from '../../components/index.js';
+import { badge, button, cluster, note, rows, stack } from '../../components/index.js';
 import { asksAPerson, listReason, needsYouBlocks, reasonGlyph, routingWarning, sharedCause, waitingGroup } from '../../core/reasons.js';
 import { verdict as verdictMeta, workItemState } from '../../core/states.js';
 import { mergeStateView } from '../work/review.js';
@@ -11,7 +10,7 @@ import { lasting, tellMe, toldSentence, toNobody } from '../../core/off-course.j
 import { channelLabel } from '../../core/channel-label.js';
 import { changeLines, infraLine, lastRunLine, leftoverLine, openTarget, origin, questionText, quoted, reference, repository, samePullRequestLine, wholeQuestion } from './words.js';
 import { byWaitingSince, latestVerdict } from './reading.js';
-import { snoozeSlot } from './snoozed.js';
+import { snoozeMenu } from './snoozed.js';
 import { refusalSentence, refusedButton, refusedKey } from './refused.js';
 import { retryHere, waitingButtons } from './buttons.js';
 import { first, firstRows, openedRow, sentence, thingRow } from './rows.js';
@@ -64,12 +63,12 @@ function waitingRow(entry, context) {
   const group = waitingGroup(entry);
   const asked = Boolean(entry.question?.text);
   const meta = workItemState(entry.state);
-  const { primary, more, snooze } = waitingButtons(entry, context, reason);
+  const { primary, more } = waitingButtons(entry, context, reason);
   const urgent = urgentChip(entry);
   const when = entry.state === 'proposed' ? entry.createdAt : entry.updatedAt;
   return thingRow({
-    key: `w-${entry.id}`, id: `now-row-w-${entry.id}`, href: workHref(entry.id), title: titleOf(entry), tone: reason?.tone || meta.tone, lead: icon(reason ? reasonGlyph(reason) : meta.glyph),
-    badge: urgent ? urgent.label : '',
+    key: `w-${entry.id}`, id: `now-row-w-${entry.id}`, href: workHref(entry.id), title: titleOf(entry), tone: reason?.tone || meta.tone, icon: reason ? reasonGlyph(reason) : meta.glyph,
+    badge: urgent ? badge({ label: urgent.label, tone: 'severe', size: 'sm' }) : '',
     ...(asked ? { textHtml: questionText(entry) } : { text: neededWords(entry, reason, context) }),
     time: when ? format.timeHtml(when, { now: context.now }) : '',
     action: primary || button({ id: `now-look-${entry.id}`, label: 'Open', size: 'sm', variant: leading(context), href: workHref(entry.id), ariaLabel: `Open “${titleOf(entry)}”` }),
@@ -82,7 +81,7 @@ function waitingRow(entry, context) {
         lastRunLine(entry, context), infraLine(entry, context, reason), samePullRequestLine(entry), leftoverLine(entry, context),
       ],
       facts: [escape(entry.team), reference(entry), repository(entry.target), entry.latestShift?.round ? `Round ${escape(entry.latestShift.round)}` : ''],
-      buttons: more, snooze,
+      buttons: more,
     }),
   }, context);
 }
@@ -91,7 +90,7 @@ function sameCauseRow({ reason, items }, context) {
   const id = `now-row-s-${reason.code}`;
   const again = context.retryTogether ? retryTogetherButton(reason, items, { id: `${id}-again`, demo: context.demo }) : '';
   return thingRow({
-    key: `s-${reason.code}`, id, href: '#work?lane=needs_human', title: `${format.plural(items.length, 'Work Item')} stopped for the same reason`, tone: reason.tone, lead: icon(reasonGlyph(reason)), text: `${reason.chip}. ${reason.fix}`,
+    key: `s-${reason.code}`, id, href: '#work?lane=needs_human', title: `${format.plural(items.length, 'Work Item')} stopped for the same reason`, tone: reason.tone, icon: reasonGlyph(reason), text: `${reason.chip}. ${reason.fix}`,
     action: again || button({ id: `${id}-status`, label: 'Check Status', size: 'sm', variant: leading(context), href: '#status' }),
     more: openedRow({ lines: [sentence(reason.sentence), rows(items.map(entry => thingRow({ key: '', id: `${id}-${entry.id}`, href: workHref(entry.id), title: titleOf(entry) }, context)), { label: 'Stopped for this reason' })] }),
   }, context);
@@ -103,12 +102,12 @@ function courseRow(run, context) {
   const href = workHref(run.workItemId);
   const told = toldSentence(run.told);
   return thingRow({
-    key: `c-${run.runId}`, id: `now-row-c-${run.runId}`, href, title, tone: 'danger', lead: icon('alert'), text: `${problem.title}. ${problem.ask}`, time: lasting(problem, context.now), insight: 'now.row.off-course',
+    key: `c-${run.runId}`, id: `now-row-c-${run.runId}`, href, title, tone: 'danger', icon: 'alert', text: `${problem.title}. ${problem.ask}`, time: lasting(problem, context.now), insight: 'now.row.off-course',
     action: button({ id: `now-course-look-${run.runId}`, label: 'Look', size: 'sm', variant: leading(context), href, ariaLabel: `Look at “${title}”` }),
     more: openedRow({
       lines: [quoted('It wrote', problem.wrote), rest.length ? sentence(`Also: ${rest.map(each => each.title.toLowerCase()).join('; ')}.`) : '', told ? `<p>${escape(told)}${toNobody(run.told) ? ` ${tellMe}` : ''}</p>` : ''],
       facts: [escape(run.team), escape(run.role ?? ''), run.round ? `Round ${escape(run.round)}` : ''],
-      buttons: [button({ id: `now-course-fine-${run.runId}`, label: 'It is fine', icon: 'check', size: 'sm', action: 'now-course-fine', data: { id: run.workItemId, run: run.runId }, ariaLabel: `The agent on “${title}” is fine` })],
+      buttons: [button({ id: `now-course-fine-${run.runId}`, label: 'It is fine', size: 'sm', action: 'now-course-fine', data: { id: run.workItemId, run: run.runId }, ariaLabel: `The agent on “${title}” is fine` })],
     }),
   }, context);
 }
@@ -118,8 +117,8 @@ export function refusedRow(entry, context) {
   const title = entry.title || `Task ${entry.externalId}`;
   const key = refusedKey(entry);
   return thingRow({
-    key: `x-${key}`, id: `now-row-x-${key}`, title, tone: 'attention', lead: icon('alert'), text: refusalSentence(entry), time: entry.refusedAt ? format.timeHtml(entry.refusedAt, { now: context.now }) : '', action: refusedButton(entry, context),
-    more: openedRow({ facts: [escape(entry.team), entry.externalId ? reference(entry) : ''], snooze: snoozeSlot(entry, 'task', title, context) }),
+    key: `x-${key}`, id: `now-row-x-${key}`, title, tone: 'attention', icon: 'alert', text: refusalSentence(entry), time: entry.refusedAt ? format.timeHtml(entry.refusedAt, { now: context.now }) : '', action: refusedButton(entry, context),
+    more: openedRow({ facts: [escape(entry.team), entry.externalId ? reference(entry) : ''], buttons: [snoozeMenu(entry, 'task', context)] }),
   }, context);
 }
 
@@ -148,20 +147,25 @@ export function waitingThings(view, context) {
 }
 
 function restWords(things) {
-  const total = things.reduce((sum, { size }) => sum + size, 0);
-  const parts = kinds.map(({ id, counted }) => ({ counted, size: things.filter(({ kind }) => kind === id).reduce((sum, { size }) => sum + size, 0) })).filter(({ size }) => size);
-  return `Show ${format.count(total)} more: ${format.listed(parts.map(({ size, counted }) => `${format.count(size)} ${counted}`))}`;
+  const parts = kinds.map(({ id, counted }) => ({ counted, size: sizeOf(things.filter(({ kind }) => kind === id)) })).filter(({ size }) => size);
+  return format.listed(parts.map(({ size, counted }) => `${format.count(size)} ${counted}`));
 }
 
-const restToggle = label => button({ id: 'now-clear-rest', label, icon: 'chevron-down', size: 'sm', variant: 'ghost', action: 'now-show-rest' });
+const sizeOf = things => things.reduce((sum, { size }) => sum + size, 0);
+const restToggle = label => button({ id: 'now-rest', label, size: 'sm', action: 'now-show-rest' });
+const gaveUp = stale => button({ id: 'now-stale', label: `${format.count(stale)} stopped retrying`, size: 'sm', variant: 'ghost', href: '#work?lane=stale', ariaLabel: `${format.plural(stale, 'Work Item')} stopped retrying after repeated failures` });
 
-/** The list of `waitingThings` as parts of a stack: the first rows, the button for the rest and the work that gave up. */
-export function waitingParts(things, context, { stale = 0, label }) {
+/** The list of `waitingThings`: the first rows, the button for the rest and the way to the work that gave up. */
+export function waitingList(things, context, { stale = 0, label }) {
   const shown = context.showAll ? things : first(things);
   const rest = things.slice(shown.length);
-  return [
-    shown.length ? rows(shown.map(({ draw }, index) => draw({ ...context, leads: index === 0 })), { label }) : '',
-    rest.length ? restToggle(restWords(rest)) : context.showAll && things.length > first(things).length ? restToggle(`Show only the first ${format.count(firstRows)}`) : '',
-    stale ? note({ html: `<a href="#work?lane=stale">${escape(`${format.plural(stale, 'Work Item')} stopped retrying after repeated failures`)}</a>` }) : '',
-  ];
+  const long = things.length > first(things).length;
+  return stack([
+    shown.length ? rows(shown.map(({ draw }, index) => draw({ ...context, leads: index === 0 })), { label, framed: true }) : '',
+    long || stale ? cluster([
+      rest.length ? restToggle(`Show ${format.count(sizeOf(rest))} more`) : long ? restToggle(`Show only the first ${format.count(firstRows)}`) : '',
+      rest.length ? note({ text: restWords(rest) }) : '',
+      stale ? gaveUp(stale) : '',
+    ]) : '',
+  ]);
 }

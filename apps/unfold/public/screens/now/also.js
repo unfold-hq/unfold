@@ -1,4 +1,3 @@
-import { icon } from '../../core/icons.js';
 import * as format from '../../core/format.js';
 import { button } from '../../components/index.js';
 import { linkedAnswer, linkedWaitReason, waitingLinked } from '../../core/linked-waiting.js';
@@ -16,12 +15,12 @@ function linkedRows({ permissions, linked }, context) {
   return waitingLinked(linked, context.now).map(session => {
     const prompts = asked.get(String(session.id)) ?? [];
     const { key, title, href, primary, more } = linkedAnswer(session, prompts);
-    return thingRow({ key: `l-${key}`, id: `now-row-l-${key}`, href, title, tone: 'attention', lead: icon('terminal'), text: linkedWaitReason(session, prompts).sentence, time: timed(session.lastSeenAt, context), action: primary, insight: 'now.row.linked-session', more: more.length ? openedRow({ buttons: more }) : '' }, context);
+    return thingRow({ key: `l-${key}`, id: `now-row-l-${key}`, href, title, tone: 'attention', icon: 'terminal', text: linkedWaitReason(session, prompts).sentence, time: timed(session.lastSeenAt, context), action: primary, insight: 'now.row.linked-session', more: openedRow({ buttons: more }) }, context);
   });
 }
 
 const preparedRow = (start, context) => thingRow({
-  key: `p-${start.id}`, id: `now-row-p-${start.id}`, href: `#start/${start.id}`, title: start.title, lead: icon('play'), text: `${askedBy(start)} prepared this. Nothing starts until you say so.`, time: timed(start.preparedAt, context),
+  key: `p-${start.id}`, id: `now-row-p-${start.id}`, href: `#start/${start.id}`, title: start.title, icon: 'play', text: `${askedBy(start)} prepared this. Nothing starts until you say so.`, time: timed(start.preparedAt, context),
   action: button({ label: 'Review', size: 'sm', href: `#start/${start.id}`, ariaLabel: `Review and start “${start.title}”` }),
 }, context);
 
@@ -30,14 +29,14 @@ function reportsRow(reports, context) {
   if (!report || !reports.waiting) return '';
   const alone = reports.waiting === 1;
   return thingRow({
-    key: 'reports', id: 'now-row-reports', href: '#reports', title: alone ? report.title : `${format.count(reports.waiting)} reports wait for an answer`, tone: 'attention', lead: icon('flag'),
+    key: 'reports', id: 'now-row-reports', href: '#reports', title: alone ? report.title : `${format.count(reports.waiting)} reports wait for an answer`, tone: 'attention', icon: 'flag',
     text: alone ? `${report.mine ? 'You reported' : `${report.reporter} reported`} this and waits for an answer.` : `The oldest is “${report.title}”.`, time: timed(report.waitingSince, context),
     action: button({ label: 'Answer', size: 'sm', href: '#reports', ariaLabel: 'Answer the reports' }),
   }, context);
 }
 
 const unfinishedRow = ({ id, name, step }, context) => thingRow({
-  key: `u-${id}`, id: `now-row-u-${id}`, href: `#projects/${id}`, title: name, lead: icon('folder'), text: `Not finished yet. Next: ${step}`,
+  key: `u-${id}`, id: `now-row-u-${id}`, href: `#projects/${id}`, title: name, icon: 'folder', text: `Not finished yet. Next: ${step}`,
   action: button({ label: 'Continue', size: 'sm', href: `#projects/${id}`, ariaLabel: `Continue with ${name}: ${step}` }),
 }, context);
 
@@ -58,7 +57,7 @@ export function ownRows(items, context) {
     const pull = item.ownWork.pullRequest;
     const title = item.title || `Work Item ${item.id}`;
     return thingRow({
-      key: `m-${item.id}`, id: `now-row-m-${item.id}`, href: `#work/${encodeURIComponent(item.id)}`, title, tone, lead: icon(glyph), text: `${chip}${item.target ? ` in ${item.target.owner}/${item.target.repo}` : ''}.`, time: timed(item.ownWork.startedAt, context),
+      key: `m-${item.id}`, id: `now-row-m-${item.id}`, href: `#work/${encodeURIComponent(item.id)}`, title, tone, icon: glyph, text: `${chip}${item.target ? ` in ${item.target.owner}/${item.target.repo}` : ''}.`, time: timed(item.ownWork.startedAt, context),
       action: pull ? button({ label: 'Pull request', size: 'sm', href: pull.url, external: true, ariaLabel: `Open the pull request for “${title}” (opens in a new tab)` }) : '',
     }, context);
   });

@@ -1,7 +1,6 @@
 import { escape } from '../../core/dom.js';
-import { icon } from '../../core/icons.js';
 import { money } from '../../core/format.js';
-import { button, callout } from '../../core/ui.js';
+import { button, callout, dialogFrame, field } from '../../components/index.js';
 import { dictationMarkup } from '../../core/dictation.js';
 
 function attemptCost(entry, demo) {
@@ -9,7 +8,9 @@ function attemptCost(entry, demo) {
   return demo ? 'This is the demo: nothing restarts and nothing is spent.' : `A new attempt spends from Team ${entry.team}’s budget${typeof budget === 'number' ? `, up to ${money(budget)} like the last one` : ''}.`;
 }
 
-const retryForms = { 'loop-retry': '<form data-form="loop-retry"', 'work-retry': '<form data-form="work-retry"', 'work-send-back': '<form data-form="work-send-back"' };
+const retryForms = new Set(['loop-retry', 'work-retry']);
+
+const refused = (title, error) => error ? `<div role="alert">${callout({ tone: 'danger', title, body: `<p>${escape(error)}</p>` })}</div>` : '';
 
 /**
  * The Try again dialog of a stopped Work Item: what it costs, an optional note for the next Runs and one button.
@@ -23,8 +24,16 @@ const retryForms = { 'loop-retry': '<form data-form="loop-retry"', 'work-retry':
 export function retryMarkup(entry, { demo = false, busy = false, error = '', form = 'loop-retry', caution = '' } = {}) {
   const title = entry.title || `Work Item ${entry.id}`;
   const cost = attemptCost(entry, demo);
-  const failure = error ? `<div role="alert">${callout({ tone: 'danger', title: 'Ploeg did not restart it', body: `<p>${escape(error)}</p>` })}</div>` : '';
-  return `${retryForms[form] || retryForms['loop-retry']} novalidate aria-labelledby="confirm-title"><input type="hidden" name="id" value="${escape(entry.id)}"><header class="dialog-header"><h2 id="confirm-title">Try “${escape(title)}” again?</h2><button type="button" class="button ghost icon-only" data-action="close-dialog" aria-label="Close" title="Close">${icon('x')}</button></header><div class="dialog-body"><p>Ploeg starts it over from Round 1 with Team ${escape(entry.team)}, as a new attempt of the same Work Item. Its history stays. ${escape(cost)}</p>${caution ? `<p>${escape(caution)}</p>` : ''}<div class="field"><label class="field-label" for="loop-retry-note">What should the next attempt know? <span class="subtle">Optional</span></label><textarea id="loop-retry-note" name="note" maxlength="4096" rows="4" placeholder="For example: the file moved to docs/operate/observability.md"></textarea></div>${failure}</div><footer class="dialog-footer">${button({ label: 'Cancel', action: 'close-dialog', variant: 'ghost' })}${button({ type: 'submit', variant: 'primary', icon: 'refresh', label: busy ? 'Starting…' : 'Try again', busy, disabled: busy, id: 'loop-retry-submit' })}</footer></form>`;
+  return dialogFrame({
+    title: `Try “${title}” again?`, form: retryForms.has(form) ? form : 'loop-retry',
+    body: [
+      `<input type="hidden" name="id" value="${escape(entry.id)}"><p>Ploeg starts it over from Round 1 with Team ${escape(entry.team)}, as a new attempt of the same Work Item. Its history stays. ${escape(cost)}</p>`,
+      caution ? `<p>${escape(caution)}</p>` : '',
+      field({ id: 'loop-retry-note', name: 'note', label: 'What should the next attempt know?', optional: true, type: 'textarea', rows: 4, maxlength: 4096, placeholder: 'For example: the file moved to docs/operate/observability.md' }),
+      refused('Ploeg did not restart it', error),
+    ],
+    actions: [button({ label: 'Cancel', action: 'close-dialog', variant: 'ghost' }), button({ type: 'submit', variant: 'primary', label: busy ? 'Starting…' : 'Try again', busy, id: 'loop-retry-submit' })],
+  });
 }
 
 const noteColumns = 66;
@@ -41,9 +50,17 @@ const rowsFor = note => Math.min(14, Math.max(4, note.split('\n').reduce((rows, 
  */
 export function sendBackMarkup(entry, { demo = false, busy = false, error = '', missing = '', pullRequest = '', note = '', dictation = null } = {}) {
   const title = entry.title || `Work Item ${entry.id}`;
-  const failure = error ? `<div role="alert">${callout({ tone: 'danger', title: 'Ploeg did not take it back', body: `<p>${escape(error)}</p>` })}</div>` : '';
   const effect = `The agents of Team ${entry.team} read what you write here and continue on pull request${pullRequest ? ` ${pullRequest}` : ''}. ${attemptCost(entry, demo)}`;
-  return `${retryForms['work-send-back']} novalidate aria-labelledby="confirm-title"><input type="hidden" name="id" value="${escape(entry.id)}"><header class="dialog-header"><h2 id="confirm-title">Send “${escape(title)}” back?</h2><button type="button" class="button ghost icon-only" data-action="close-dialog" aria-label="Close" title="Close">${icon('x')}</button></header><div class="dialog-body"><p>${escape(effect)}</p><div class="field"><label class="field-label" for="work-send-back-note">What is not right yet?</label><textarea id="work-send-back-note" name="note" maxlength="4096" rows="${rowsFor(note)}" required${missing ? ' aria-invalid="true" aria-describedby="work-send-back-missing"' : ''} placeholder="For example: also show the amount in the e-mail">${escape(note)}</textarea>${missing ? `<p class="field-error" id="work-send-back-missing" role="alert">${escape(missing)}</p>` : ''}${busy ? '' : dictationMarkup('work-send-back-note', dictation)}</div>${failure}</div><footer class="dialog-footer">${button({ label: 'Cancel', action: 'close-dialog', variant: 'ghost' })}${button({ type: 'submit', variant: 'primary', icon: 'undo', label: busy ? 'Sending…' : 'Send back', busy, disabled: busy, id: 'work-send-back-submit' })}</footer></form>`;
+  return dialogFrame({
+    title: `Send “${title}” back?`, form: 'work-send-back',
+    body: [
+      `<input type="hidden" name="id" value="${escape(entry.id)}"><p>${escape(effect)}</p>`,
+      field({ id: 'work-send-back-note', name: 'note', label: 'What is not right yet?', type: 'textarea', rows: rowsFor(note), maxlength: 4096, required: true, value: note, error: missing, placeholder: 'For example: also show the amount in the e-mail' }),
+      busy ? '' : dictationMarkup('work-send-back-note', dictation),
+      refused('Ploeg did not take it back', error),
+    ],
+    actions: [button({ label: 'Cancel', action: 'close-dialog', variant: 'ghost' }), button({ type: 'submit', variant: 'primary', label: busy ? 'Sending…' : 'Send back', busy, id: 'work-send-back-submit' })],
+  });
 }
 
 /**

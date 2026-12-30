@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { beginningMarkup } from '../public/core/beginning.js';
+import { beginningMarkup } from '../public/screens/now/beginning.js';
 
 const words = html => html.replace(/<svg.*?<\/svg>/gs, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const assignStep = { stage: 'task', id: 'cp-1', name: 'Bakery', title: 'Hand over the first task', text: 'Assign a task in Bakery shop to Ploeg.' };

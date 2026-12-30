@@ -1,11 +1,10 @@
-import { icon } from '../../core/icons.js';
 import * as format from '../../core/format.js';
 import { button } from '../../components/index.js';
 import { profileWords } from '../../core/run-profile.js';
 import { handedStanding } from '../../core/handed-off.js';
 import { budgetExplainers, queuedWords } from './words.js';
 import { waitingToRun } from './reading.js';
-import { atWorkNow, thingRow } from './rows.js';
+import { thingRow } from './rows.js';
 
 const list = value => Array.isArray(value) ? value : [];
 const workHref = id => `#work/${encodeURIComponent(id)}`;
@@ -17,12 +16,12 @@ function runningText(run, context) {
   return `${run.role ? `The ${run.role}` : 'An agent'} works on it${run.round && run.round > 1 ? `, Round ${run.round}` : ''}.${profile ? ` ${profile}` : ''}`;
 }
 
-const runningRow = (run, context) => thingRow({ key: `r-${run.id}`, id: `now-row-r-${run.id}`, href: workHref(run.workItemId), title: run.workItemTitle || `Work Item ${run.workItemId}`, tone: 'live', lead: atWorkNow, text: runningText(run, context), time: run.startedAt ? timed(run.startedAt, context) : '' }, context);
+const runningRow = (run, context) => thingRow({ key: `r-${run.id}`, id: `now-row-r-${run.id}`, href: workHref(run.workItemId), title: run.workItemTitle || `Work Item ${run.workItemId}`, tone: 'live', live: true, text: runningText(run, context), time: run.startedAt ? timed(run.startedAt, context) : '' }, context);
 
 function handedRow({ sourceId, taskId, title, team, at, busy }, context) {
   const key = `${sourceId}-${taskId}`;
   return thingRow({
-    key: `h-${key}`, id: `now-row-h-${key}`, title, lead: icon('arrow'), text: `You handed this to ${team}. It starts when a worker is free.`, time: timed(at, context),
+    key: `h-${key}`, id: `now-row-h-${key}`, title, icon: 'arrow', text: `You handed this to ${team}. It starts when a worker is free.`, time: timed(at, context),
     action: button({ id: `start-take-back-${key}`, label: busy ? 'Taking back…' : 'Take back', size: 'sm', variant: 'ghost', action: 'start-take-back', data: { source: sourceId, task: taskId, team }, busy: Boolean(busy) }),
   }, context);
 }
@@ -30,7 +29,7 @@ function handedRow({ sourceId, taskId, title, team, at, busy }, context) {
 function queuedRow(entry, explainsBudget, context) {
   const { what, why } = queuedWords(entry, { explainsBudget });
   const leased = entry.state === 'leased';
-  return thingRow({ key: `q-${entry.id}`, id: `now-row-q-${entry.id}`, href: workHref(entry.id), title: entry.title || `Work Item ${entry.id}`, lead: icon(leased ? 'circle-half' : 'circle-dashed'), text: why || `${what}.`, time: leased ? '' : timed(entry.updatedAt ?? entry.createdAt, context) }, context);
+  return thingRow({ key: `q-${entry.id}`, id: `now-row-q-${entry.id}`, href: workHref(entry.id), title: entry.title || `Work Item ${entry.id}`, icon: leased ? 'circle-half' : 'circle-dashed', text: why || `${what}.`, time: leased ? '' : timed(entry.updatedAt ?? entry.createdAt, context) }, context);
 }
 
 function notPickedUp(entry, pending, now) {
@@ -57,7 +56,7 @@ export function workRows(view, options, context) {
   const waiting = [
     ...pending.map(entry => handedRow(entry, context)),
     ...queue.map(entry => queuedRow(entry, explainsBudget, context)),
-    ...unlisted.map(entry => thingRow({ key: `o-${entry.id}`, id: `now-row-o-${entry.id}`, title: unlistedTitle(entry), lead: icon('circle-dashed'), text: entry.note || 'Ploeg has not picked it up yet.', time: timed(entry.at, context) }, context)),
+    ...unlisted.map(entry => thingRow({ key: `o-${entry.id}`, id: `now-row-o-${entry.id}`, title: unlistedTitle(entry), icon: 'circle-dashed', text: entry.note || 'Ploeg has not picked it up yet.', time: timed(entry.at, context) }, context)),
   ];
   return { rows: [...running, ...waiting], agents: running.length, waits: waiting.length, ids };
 }

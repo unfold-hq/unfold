@@ -25,7 +25,7 @@ export const canStartWork = () => Boolean(state.bootstrap?.user) && state.bootst
 export const preparedStartsChanged = 'unfold:prepared-starts';
 
 /** The Start work button of a page header, or '' when the person cannot start work. */
-export const startWorkButton = () => canStartWork() ? button({ label: 'Start work', icon: 'plus', variant: 'primary', action: 'start-work' }) : '';
+export const startWorkButton = ({ quiet = false } = {}) => canStartWork() ? button({ label: 'Start work', icon: 'plus', variant: quiet ? 'secondary' : 'primary', action: 'start-work' }) : '';
 
 function remembered() {
   try { const saved = JSON.parse(globalThis.localStorage?.getItem(whereKey()) ?? 'null'); return saved && typeof saved === 'object' ? saved : {}; } catch { return {}; }

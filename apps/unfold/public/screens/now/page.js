@@ -1,5 +1,6 @@
+import { escape } from '../../core/dom.js';
 import * as format from '../../core/format.js';
-import { demoNote, note, page, rows, section, skeleton, standing } from '../../components/index.js';
+import { demoNote, note, page, rows, section, skeleton, stack, standing } from '../../components/index.js';
 import { sortOut } from '../../core/snoozes.js';
 import { answeredAlerts, offCourseRuns } from '../../core/off-course.js';
 import { waitingLinked } from '../../core/linked-waiting.js';
@@ -8,7 +9,7 @@ import { startBody } from './up-next.js';
 import { failures, loopCounts, splitRunning, staleCount, stateTruncated, unsnoozed, visibleNow, waitingStates } from './reading.js';
 import { errorState, failureMarkup, showNew, staleBanner, unsettledBanner } from './trouble.js';
 import { quietFolds } from './snoozed.js';
-import { waitingParts, waitingThings } from './waiting.js';
+import { waitingList, waitingThings } from './waiting.js';
 import { alsoRows, ownRows } from './also.js';
 import { calmLine, workRows } from './at-work.js';
 import { endedBody, endedRuns } from './ended.js';
@@ -23,7 +24,7 @@ function headline(needYou, { capped, also }) {
   return `${format.count(needYou)}${capped ? '+' : ''} ${needYou === 1 && !capped ? 'thing waits' : 'things wait'} for you`;
 }
 
-const fold = (context, { id, title, about, body }) => section({ fold: true, id, title, note: about, open: context.sections.has(id), action: 'fold', data: { id }, body });
+const fold = (context, { id, title, about, body }) => section({ fold: true, id, title, note: escape(about), open: context.sections.has(id), body });
 
 function nextFold(start, context) {
   if (!start?.sources.length) return '';
@@ -44,10 +45,8 @@ function workSection(work, errors) {
   if (!work.rows.length) return '';
   const shown = first(work.rows);
   const all = work.rows.length > shown.length ? note({ html: `<a href="#work">See all ${format.count(work.rows.length)} in Work</a>` }) : '';
-  return section({ id: 'now-work', title: 'At work', body: [rows(shown, { label: 'At work' }), all] });
+  return section({ id: 'now-work', title: 'At work', body: stack([rows(shown, { label: 'At work', framed: true }), all]) });
 }
-
-const screen = (parts, busy = false) => page(parts.filter(Boolean), { id: 'now', width: 'full', busy });
 
 /**
  * Whether something waits or runs that Ploeg's own answer does not hold: a linked agent session, prepared work, a report,
@@ -90,28 +89,29 @@ function readNow(input, options, now) {
  * @returns {string}
  */
 export function nowPage(input, options = {}, now = Date.now()) {
-  if (!input?.data) return input?.error ? screen([failureMarkup(input.error)]) : screen([skeleton({ rows: 1, variant: 'text' }), skeleton({ rows: 5 })], true);
+  if (!input?.data) return input?.error ? page(failureMarkup(input.error)) : page([skeleton({ rows: 1, variant: 'text' }), skeleton({ rows: 5 })]);
   const { quiet, errors, data, offCourse, context, state } = readNow(input, options, now);
   const { data: visible, held } = visibleNow(data, input.shown ?? null);
   const { needYou } = loopCounts(state);
+  const stale = errors.waiting ? 0 : staleCount(state);
   const things = waitingThings({ waiting: errors.waiting ? [] : visible.waiting, refused: errors.refused ? [] : data.refused, offCourse }, context);
   const also = alsoRows(options, context);
   const own = ownRows(data.own, context);
   const work = workRows({ running: errors.running ? [] : data.running, active: data.active }, options, context);
-  return screen([
+  return page([
     data.demo ? demoNote('Illustrative records · no model calls, no spend') : '',
     staleBanner(state, now),
     standing({ id: headId, head: headline(needYou, { capped: waitingStates.some(name => stateTruncated(data, name)), also: also.length }), sub: errors.running ? 'Unfold cannot tell which agents are at work.' : calmLine(work, needYou === 0) }),
     errors.waiting ? errorState('waiting', 'Could not load what waits on you', errors.waiting) : '',
     errors.refused ? errorState('refused', 'Could not load tasks Ploeg could not start', errors.refused) : '',
     held.waiting ? showNew(format.plural(held.waiting, 'new Work Item')) : '',
-    ...waitingParts(things, context, { stale: errors.waiting ? 0 : staleCount(state), label: 'What waits for you' }),
-    also.length ? section({ id: 'now-also', title: 'Also for you', body: rows(also, { label: 'Also for you' }) }) : '',
-    own.length ? section({ id: 'now-own', title: 'You’re on it', description: 'Work you do yourself. No agent is on it.', body: rows(own, { label: 'Your own work' }) }) : '',
+    things.length || stale ? waitingList(things, context, { stale, label: 'What waits for you' }) : '',
+    also.length ? section({ id: 'now-also', title: 'Also for you', body: rows(also, { label: 'Also for you', framed: true }) }) : '',
+    own.length ? section({ id: 'now-own', title: 'You’re on it', description: 'Work you do yourself. No agent is on it.', body: rows(own, { label: 'Your own work', framed: true }) }) : '',
     workSection(work, errors),
     nextFold(options.start, context),
     endedFold(data.recent, work.ids, context),
     ...quietFolds(quiet, context),
     unsettledBanner(state, now),
-  ], Boolean(input.loading));
+  ]);
 }
