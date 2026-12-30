@@ -1,6 +1,6 @@
 # IDE and operator experience
 
-> Design baseline: September 2026. This chapter preserves proposals and the original audit; some gaps have since closed. Check [current architecture](../architecture.md), [contracts](../contracts/ploeg-execution.md) and [open product choices](../../../../docs/landscape/questions.md) before treating a statement as current behavior.
+> Design baseline: September 2026. This chapter preserves proposals and the original audit; some gaps have since closed. Check [current architecture](../architecture.md), [contracts](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/docs/contracts/ploeg-execution.md) and [open product choices](https://github.com/unfold-hq/unfold/blob/3670ecc3d/docs/landscape/questions.md) before treating a statement as current behavior.
 
 ## 0.3.0 implementation update
 

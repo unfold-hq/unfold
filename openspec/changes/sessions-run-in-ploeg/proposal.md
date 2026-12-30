@@ -3,13 +3,13 @@
 ## Why
 
 A "managed" session still executes inside Unfold: `Engine.execute`
-([engine.ts:1049](../../../apps/unfold/src/engine.ts#L1049)) takes a key from
-Ploeg ([:1063](../../../apps/unfold/src/engine.ts#L1063)) and runs OpenCode in a
-Workspace Unfold builds itself ([runtime/opencode.ts](../../../apps/unfold/src/runtime/opencode.ts),
-[runtime/kubernetes.ts](../../../apps/unfold/src/runtime/kubernetes.ts)) from the
-`unfold-agent` image ([ops/agent/Dockerfile](../../../apps/unfold/ops/agent/Dockerfile));
+([engine.ts:1049](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/engine.ts#L1049)) takes a key from
+Ploeg ([:1063](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/engine.ts#L1063)) and runs OpenCode in a
+Workspace Unfold builds itself ([runtime/opencode.ts](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/runtime/opencode.ts),
+[runtime/kubernetes.ts](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/runtime/kubernetes.ts)) from the
+`unfold-agent` image ([ops/agent/Dockerfile](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/ops/agent/Dockerfile));
 Ploeg only admits and budgets it
-([ploeg-execution.md:10-15](../../../apps/unfold/docs/contracts/ploeg-execution.md)).
+([ploeg-execution.md:10-15](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/docs/contracts/ploeg-execution.md)).
 The New-session dialog therefore offers one Runtime, "OpenCode"
 ([dialogs.js:75](../../../apps/unfold/public/views/dialogs.js#L75)), because
 Unfold registers exactly one runtime from `config.runtime.kind`

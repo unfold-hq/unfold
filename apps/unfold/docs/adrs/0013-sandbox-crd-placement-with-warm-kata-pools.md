@@ -10,7 +10,7 @@ The hand-rolled pod provisioner creates a Secret, a claim, a Service, a network 
 
 Add a `sandbox` provisioner for the Kubernetes backend, available only with the pull transport. Cold mode creates a `Sandbox` whose pod template is the existing hardened agent pod with `runtimeClassName` set, a volume claim template for the workspace and no Service. Warm mode creates a `SandboxClaim` against an administrator-managed `SandboxWarmPool`, reads the bound pod's name, and assigns the session to that pod through the relay's pool endpoint: the pod's worker receives the repository, branch, environment and relay token, clones, starts OpenCode on loopback and relays. Candidates are captured in place through the relay's control channel. Each warm pod proves which pod it is with a projected service account token that the workbench verifies (amended 2026-10-25; see History).
 
-The warm template lives with the cluster, as an example under [ops/cluster/agent-sandbox](../../ops/cluster/agent-sandbox/README.md), because it names the image, the RuntimeClass and the egress policy of one cluster.
+The warm template lives with the cluster, as an example under [ops/cluster/agent-sandbox](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/ops/cluster/agent-sandbox/README.md), because it names the image, the RuntimeClass and the egress policy of one cluster.
 
 ## Consequences
 

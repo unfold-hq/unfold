@@ -1,26 +1,26 @@
 ## Context
 
 Today a session runs in Unfold. `Engine.execute`
-([engine.ts:1049](../../../apps/unfold/src/engine.ts#L1049)) verifies the
+([engine.ts:1049](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/engine.ts#L1049)) verifies the
 Operator Execution and takes its key from Ploeg
-([:1062-1063](../../../apps/unfold/src/engine.ts#L1062-L1063)), or mints one
+([:1062-1063](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/engine.ts#L1062-L1063)), or mints one
 through Unfold's own LiteLLM broker for a standalone session, then calls
 `runtime.prepare` and drives each Role through OpenCode's HTTP server
-([runtime/opencode.ts](../../../apps/unfold/src/runtime/opencode.ts)) in a
-Docker container or a pod ([runtime/kubernetes.ts](../../../apps/unfold/src/runtime/kubernetes.ts))
-built from `unfold-agent` ([ops/agent/Dockerfile](../../../apps/unfold/ops/agent/Dockerfile),
+([runtime/opencode.ts](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/runtime/opencode.ts)) in a
+Docker container or a pod ([runtime/kubernetes.ts](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/runtime/kubernetes.ts))
+built from `unfold-agent` ([ops/agent/Dockerfile](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/ops/agent/Dockerfile),
 OpenCode 1.18.35). That driver is what gives Unfold its interaction today:
 `permission.asked` and `question.asked` events become session requests
-([opencode.ts:222-230](../../../apps/unfold/src/runtime/opencode.ts#L222-L230)),
-`respond` answers them ([engine.ts:773](../../../apps/unfold/src/engine.ts#L773)),
+([opencode.ts:222-230](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/runtime/opencode.ts#L222-L230)),
+`respond` answers them ([engine.ts:773](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/engine.ts#L773)),
 `setApproval` switches the permission rules
-([engine.ts:158](../../../apps/unfold/src/engine.ts#L158),
-[opencode.ts:178-181](../../../apps/unfold/src/runtime/opencode.ts#L178-L181)),
+([engine.ts:158](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/engine.ts#L158),
+[opencode.ts:178-181](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/runtime/opencode.ts#L178-L181)),
 and `pause`, `resume` and `setSupervision` act on the local process
-([engine.ts:283](../../../apps/unfold/src/engine.ts#L283),
-[:321](../../../apps/unfold/src/engine.ts#L321),
-[:578](../../../apps/unfold/src/engine.ts#L578)). Ploeg only admits and budgets
-([ploeg-execution.md, Ownership](../../../apps/unfold/docs/contracts/ploeg-execution.md#ownership)).
+([engine.ts:283](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/engine.ts#L283),
+[:321](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/engine.ts#L321),
+[:578](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/engine.ts#L578)). Ploeg only admits and budgets
+([ploeg-execution.md, Ownership](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/docs/contracts/ploeg-execution.md#ownership)).
 
 Ploeg's worker runs four adapters: `openhands` (default), `acp` with the
 profiles `opencode`, `qwen-code`, `goose` and `openhands`, `claude-code`, and
@@ -94,7 +94,7 @@ automatically" maps to Ploeg's per-Run `autoApprove` flag (owner decision of
 ### Session execution migration (`specs/session-execution-migration`)
 
 All behaviour in this spec is proposed. The Operator Execution protocol it drains is
-defined in [ploeg-execution.md](../../../apps/unfold/docs/contracts/ploeg-execution.md)
+defined in [ploeg-execution.md](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/docs/contracts/ploeg-execution.md)
 and is not restated here.
 
 ## Goals / Non-Goals
@@ -334,7 +334,7 @@ The owner answered these on 2026-10-13; they were Open Questions 8 and 10.
    publication path serves every Work Item. Trade-off: no Unfold-signed
    candidates.
 7. **Pre-flight brief check.** Today it calls the gateway from Unfold
-   ([engine.ts:875](../../../apps/unfold/src/engine.ts#L875)).
+   ([engine.ts:875](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/engine.ts#L875)).
    Recommendation: move it to Ploeg's admission as an optional cheap check;
    until then, drop it. Trade-off: a vague brief can spend a Run's budget.
 8. **Ticket.** No VIK ticket exists; one must be created before implementation.

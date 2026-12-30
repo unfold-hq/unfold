@@ -52,7 +52,7 @@ What exists on `development` (read on 2026-11-17):
   ([tracker-connections.ts, `sync`](../../../apps/unfold/src/tracker-connections.ts#L113)),
   and `lookupTaskBinding` refuses any source without one with
   `409 task_binding_unconfigured`
-  ([task-binding.ts](../../../apps/unfold/src/task-binding.ts#L20)). A List
+  ([task-binding.ts](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/task-binding.ts#L20)). A List
   saved on the screen can be read and handed off but never imported into
   shared execution.
 - **No repository entity.** `Repository` exists only as configuration
@@ -62,7 +62,7 @@ What exists on `development` (read on 2026-11-17):
   sources as an App from `privateKeyEnv` or `privateKeyFile`
   ([github-app.ts](../../../apps/unfold/src/task-providers/github-app.ts)).
   Unfold also holds a forge write token for publishing
-  (`delivery.publisher.tokenEnv`, [delivery-config.ts](../../../apps/unfold/src/delivery-config.ts)).
+  (`delivery.publisher.tokenEnv`, [delivery-config.ts](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/delivery-config.ts)).
 - **The wiring check.** Settings → Connections
   ([views/connections.js](../../../apps/unfold/public/views/connections.js))
   reads Ploeg's `GET /api/v1/operator/connections` (Ploeg ADR-0129) and shows

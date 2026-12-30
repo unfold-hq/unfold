@@ -44,8 +44,8 @@ The operator surface is meant to be `ploegctl` with `status`, `queue ls`, `needs
 
 - One Ploeg call in the codebase: `GET {ploeg.url}/api/v1/queue/depth?team=` per configured team, four-second timeout, result validated as a non-negative integer and discarded after the response ([src/http.ts](../../src/http.ts#L187-L200)).
 - One nav item and one panel of tiles, fetched once per navigation, no polling ([public/app.js](../../public/app.js#L199-L202)). The VS Code extension shows lane labels only; the AHP host has no Ploeg projection.
-- `executionOwner: 'ploeg'` is a string in Unfold's own config. Its only effect is that Unfold refuses to run that repository or import from that source ([src/engine.ts](../../src/engine.ts#L108-L112)). Ploeg neither sets nor sees it.
-- Unfold mints its own LiteLLM keys and runs `opencode serve` itself in every placement. It never pushes, never opens a merge request, and the candidate manifest hardcodes verification and publication as not performed and rejects a manifest that claims otherwise ([src/candidates.ts](../../src/candidates.ts#L230)).
+- `executionOwner: 'ploeg'` is a string in Unfold's own config. Its only effect is that Unfold refuses to run that repository or import from that source ([src/engine.ts](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/engine.ts#L108-L112)). Ploeg neither sets nor sees it.
+- Unfold mints its own LiteLLM keys and runs `opencode serve` itself in every placement. It never pushes, never opens a merge request, and the candidate manifest hardcodes verification and publication as not performed and rejects a manifest that claims otherwise ([src/candidates.ts](https://github.com/unfold-hq/unfold/blob/3670ecc3d/apps/unfold/src/candidates.ts#L230)).
 
 ### Intended
 
