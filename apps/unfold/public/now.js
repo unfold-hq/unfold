@@ -6,7 +6,7 @@ import { modelLabel, profileWords } from './core/run-profile.js';
 import { elapsedTag } from './core/elapsed.js';
 import { outcomeOf, verdict as verdictMeta, runFailure, runFailureText, workItemState, tileDetail, unreportedOutcome, stoppedWorkIds } from './core/states.js';
 import { listReason, reasonGlyph, routingWarning, needsYouBlocks, waitingGroup, sessionDriven, sessionReason, failedRunsFault, infraFault, retryCaution } from './core/reasons.js';
-import { changeRequest } from './core/change-request.js';
+import { changeRequest, siblingRequest } from './core/change-request.js';
 import { workItemRef, reasonBand, mergeStateView } from './ploeg.js';
 import { agentName } from './core/agents.js';
 import { taskChip, trackerName } from './core/trackers.js';
@@ -247,11 +247,23 @@ export function questionLine(entry) {
 
 const agentWords = (text, title) => text ? `<span class="now-why now-change" title="${title}"><span class="sr-only">The agent says: </span><span data-private>${escape(`“${text}”`)}</span></span>` : '';
 
-function sameFilesRow({ sameFiles = [] }) {
-  if (!sameFiles.length) return '';
-  const others = sameFiles.length - 1;
-  const title = `Merge one, and the ${others ? 'others' : 'other'} may conflict with it or no longer be needed. Same files: ${sameFiles.map(change => `“${change.title}” (pull request #${change.number})`).join(', ')}.`;
-  return `<span class="now-why now-same-files" title="${escape(title)}">${icon('branch')}<span>Changes the same file as <span data-private>${escape(`“${sameFiles[0].title}”`)}</span>${others ? ` and ${format.plural(others, 'other')}` : ''}</span></span>`;
+const besideRows = {
+  after: { lead: 'Goes in after', tail: '', glyph: 'alert', title: one => `${one ? 'It conflicts' : 'They conflict'} with this one. Merge ${one ? 'it' : 'them'} first; then this one has to be brought up to date.` },
+  before: { lead: 'Goes in before', tail: '', glyph: 'branch', title: one => `${one ? 'It conflicts' : 'They conflict'} with this one. Once this one is in, the ${one ? 'other has' : 'others have'} to be brought up to date.` },
+  unknown: { lead: 'Changes the same file as', tail: '', glyph: 'branch', title: one => `Merge one, and the ${one ? 'other' : 'others'} may conflict with it or no longer be needed.` },
+  fits: { lead: 'Fits with', tail: ' in the same file', glyph: 'check', title: one => `Ploeg merged them on trial: ${one ? 'both' : 'they all'} go in in any order.` },
+};
+
+function sameFilesRow({ sameFiles = [], pullRequestUrl = '' }) {
+  const order = Object.keys(besideRows).find(key => sameFiles.some(change => (change.order ?? 'unknown') === key));
+  if (!order) return '';
+  const those = sameFiles.filter(change => (change.order ?? 'unknown') === order);
+  const row = besideRows[order];
+  const others = those.length - 1;
+  const request = ({ url, number }) => siblingRequest(url || pullRequestUrl, number).name;
+  const names = those.map(change => change.title ? `“${change.title}”` : request(change));
+  const title = `${row.title(!others)} Same files: ${those.map((change, index) => change.title ? `${names[index]} (${request(change)})` : names[index]).join(', ')}.`;
+  return `<span class="now-why now-same-files" data-order="${order}" title="${escape(title)}">${icon(row.glyph)}<span>${row.lead} <span data-private>${escape(names[0])}</span>${others ? ` and ${format.plural(others, 'other')}` : ''}${row.tail}</span></span>`;
 }
 
 export function changeRow(entry) {

@@ -11,13 +11,16 @@ import { watchLevel } from '../../public/core/run-health.js';
 import { askedSince, taskNow, type PersonNote } from '../person-notes.ts';
 import { deliveries } from '../../public/core/work-kind.js';
 import { lookFirst, type ChangeBeside, type ChangedFile, type LaterMerge, type LookPoint, type PathRules, type RunRemark } from './look-first.ts';
+import { fitNow, type PullRequestFit } from './merge-order.ts';
 import { pathRulesOf } from './path-rules.ts';
 import { changedFiles, changesBeside, sameDestination, type WaitingChange } from './same-files.ts';
 
 /** A point with, for every file it names, the address of that file in the pull request's changes. */
 export type LinkedPoint = Omit<LookPoint, 'paths'> & { paths: { path: string; url: string | null }[] };
-/** What to look at first in a Work Item's open pull request. `files` is null while Ploeg does not know which files it changes at its newest commit, or whether there is one. */
-export type WorkLookFirst = { workItemId: string; points: LinkedPoint[]; files: number | null; truncated: boolean; headSha: string; capturedAt: string | null; demo: boolean };
+/** That a pull request fits beside every open change in the same files, tried `at` on its newest commit. `beside` counts them. */
+export type FitsBeside = { beside: number; at: string };
+/** What to look at first in a Work Item's open pull request. `files` is null while Ploeg does not know which files it changes at its newest commit, or whether there is one. `fits` is null when it conflicts with an open change or when that is not known. */
+export type WorkLookFirst = { workItemId: string; points: LinkedPoint[]; fits: FitsBeside | null; files: number | null; truncated: boolean; headSha: string; capturedAt: string | null; demo: boolean };
 /** The courses of a Work Item's Runs, with the alerts on them. */
 export type AlertedCourse = Omit<WorkCourse, 'runs'> & { runs: (WorkCourse['runs'][number] & { alerts?: CourseAlertView[] })[] };
 export type LookFirstSource = {
@@ -73,6 +76,12 @@ export function runRemarks(detail: Pick<PloegDetail, 'runs'>, course: Pick<Alert
 
 const linked = (points: LookPoint[], pullRequest: FactsPullRequest | null): LinkedPoint[] => points.map(point => ({ ...point, paths: point.paths.map(path => ({ path, url: pullRequest && (findDeliveryPublisher(pullRequest.forge)?.changedFileUrl(pullRequest.url, path) ?? null) })) }));
 
+/** That a pull request fits beside all the open changes `beside` it, or null when it conflicts with one or when nothing is known of one. */
+export function fitsBeside(pullRequest: FactsPullRequest, tried: PullRequestFit | null | undefined, beside: readonly ChangeBeside[]): FitsBeside | null {
+  const fit = fitNow({ headSha: pullRequest.headSha, fit: tried });
+  return fit && !fit.untried && beside.every(({ order }) => order === 'fits') ? { beside: fit.beside.length, at: fit.checkedAt } : null;
+}
+
 /** When the agents last finished writing in this Work Item, or null while no writer did. */
 const writtenAt = (detail: Pick<PloegDetail, 'runs'>) => detail.runs.filter(run => run.writes && run.finishedAt).map(run => run.finishedAt!).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? null;
 
@@ -100,16 +109,17 @@ export class LookFirstService {
     const notes = await this.source.personNotes?.(detail) ?? [];
     const since = askedSince(notes, detail.questions);
     const task = `${detail.item.title}\n${taskNow(detail.item.description ?? '', since)}`;
-    if (demo) return { workItemId, points: linked(lookFirst({ task, files: [...sampleFiles], lines: 60, ci: 'success', remarks: [], rules: pathRulesOf(null, undefined) }), null), files: sampleFiles.length, truncated: false, headSha: '', capturedAt: null, demo };
+    if (demo) return { workItemId, points: linked(lookFirst({ task, files: [...sampleFiles], lines: 60, ci: 'success', remarks: [], rules: pathRulesOf(null, undefined) }), null), fits: null, files: sampleFiles.length, truncated: false, headSha: '', capturedAt: null, demo };
     const [facts, course] = await Promise.all([this.source.workItemFacts(workItemId), this.source.course(user, workItemId).catch(error => { this.missed('course', workItemId, error); return null; })]);
     const pullRequest = openPullRequest(facts.pullRequests);
     const old = pullRequest !== null && readBeforeTheRepair(detail.runs, pullRequest);
     const files = pullRequest && !old ? changedFiles(pullRequest) : null;
     const lines = pullRequest && pullRequest.additions !== null && pullRequest.deletions !== null ? pullRequest.additions + pullRequest.deletions : null;
     const rules = pathRulesOf(pullRequest, this.options.repositories);
-    const [later, beside] = await Promise.all([this.later(detail, pullRequest), files?.length ? this.beside(user, detail, pullRequest!, rules) : []]);
+    const [later, beside] = await Promise.all([this.later(detail, pullRequest), pullRequest && !old && (files?.length || detail.item.pullRequest?.fit) ? this.beside(user, detail, pullRequest, rules) : null]);
     return {
-      workItemId, points: linked(lookFirst({ task, files, lines, ci: old ? '' : pullRequest?.commitStatus?.state ?? '', remarks: runRemarks(detail, course, notes[0]?.at ?? null), rules, later, beside }), pullRequest),
+      workItemId, points: linked(lookFirst({ task, files, lines, ci: old ? '' : pullRequest?.commitStatus?.state ?? '', remarks: runRemarks(detail, course, notes[0]?.at ?? null), rules, later, beside: beside ?? [] }), pullRequest),
+      fits: beside && fitsBeside(pullRequest!, detail.item.pullRequest?.fit, beside),
       files: files?.length ?? null, truncated: files !== null && pullRequest!.changedPaths!.truncated, headSha: pullRequest?.headSha ?? '', capturedAt: files ? pullRequest!.changedPaths!.capturedAt : null, demo,
     };
   }
@@ -121,9 +131,9 @@ export class LookFirstService {
     catch (error) { this.missed('later_merges', detail.item.id, error); return []; }
   }
 
-  private async beside(user: User, detail: PloegDetail, pullRequest: FactsPullRequest, rules: PathRules): Promise<ChangeBeside[]> {
-    try { return changesBeside(pullRequest, await this.source.waitingBeside?.(user, detail) ?? [], rules); }
-    catch (error) { this.missed('same_files', detail.item.id, error); return []; }
+  private async beside(user: User, detail: PloegDetail, pullRequest: FactsPullRequest, rules: PathRules): Promise<ChangeBeside[] | null> {
+    try { return changesBeside(pullRequest, await this.source.waitingBeside?.(user, detail) ?? [], rules, detail.item.pullRequest?.fit); }
+    catch (error) { this.missed('same_files', detail.item.id, error); return null; }
   }
 
   private missed(what: 'course' | 'later_merges' | 'same_files', workItemId: string, error: unknown): void {

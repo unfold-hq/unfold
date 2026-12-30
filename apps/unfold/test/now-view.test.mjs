@@ -702,6 +702,12 @@ test('a row says which waiting changes touch the same file, why the agents stopp
   assert.doesNotMatch(row.slice(0, row.indexOf('</a>')), /<a /, 'the row itself is the link, so nothing inside it is one');
   assert.match(html([{ ...review, sameFiles: same('7') }]), /“Update &lt;express&gt; 7”<\/span><\/span>/);
   assert.doesNotMatch(html([{ ...review, sameFiles: undefined }]), /Changes the same file/);
+  const ordered = (...orders) => html([{ ...review, pullRequestUrl: 'https://git.example/acme/shop/-/merge_requests/5', sameFiles: same('7', '8', '9').slice(0, orders.length).map((change, index) => ({ ...change, order: orders[index] })) }]);
+  assert.match(ordered('fits', 'after', 'before'), /data-order="after"[^]*Goes in after <span data-private>“Update &lt;express&gt; 8”<\/span></, 'the change that has to go in first is what a person must know');
+  assert.match(ordered('fits', 'before', 'before'), /Goes in before <span data-private>“Update &lt;express&gt; 8”<\/span> and 1 other</);
+  assert.match(ordered('fits'), /title="Ploeg merged them on trial: both go in in any order\. Same files: “Update &lt;express&gt; 7” \(merge request !7\)\."[^]*Fits with <span data-private>“Update &lt;express&gt; 7”<\/span> in the same file</);
+  const colleague = { workItemId: '', title: '', number: 12, url: 'https://git.example/acme/shop/-/merge_requests/12', order: 'after' };
+  assert.match(html([{ ...review, sameFiles: [colleague] }]), /Goes in after <span data-private>merge request !12<\/span></);
   assert.match(html([parked('21', 'nothing_changed', { change: 'The shop does not use lodash.' })]), /The agent says: <\/span><span data-private>“The shop does not use lodash\.”/);
   const stopped = html([parked('22', 'run stuck: builder round 2', { stopped: 'The builder opened a pull request in Round 2 without a change in it.' })]);
   assert.match(stopped, /now-why-fix"[^>]*>The builder opened a pull request in Round 2 without a change in it\.</);
