@@ -71,14 +71,30 @@ function settle(): void {
   window.scrollTo(0, 0);
 }
 
-/** The part of the page from the top of one element to the bottom of another, with a little air around it. */
-function around(start: Box | null, end: Box | null, below: number): Box {
+/** Runs in the page: hides what stands wholly outside the part, so that no edge of a neighbour shows in the air around it. */
+function hideNeighbours({ x, y, width, height }: Box): void {
+  for (const element of document.querySelectorAll<HTMLElement>('body *')) {
+    const box = element.getBoundingClientRect();
+    if (!box.width || !box.height) continue;
+    const beside = box.right <= x || box.left >= x + width;
+    const aboveOrBelow = box.bottom <= y || box.top >= y + height;
+    if (beside || aboveOrBelow) element.style.visibility = 'hidden';
+  }
+}
+
+/** The part of the page from the top of one element to the bottom of another, from its left to its right. */
+function between(start: Box | null, end: Box | null): Box {
   if (!start || !end) throw new Error('A part of the demo that a picture shows is not visible.');
+  return { ...start, height: end.y + end.height - start.y };
+}
+
+/** The part with a little air around it. */
+function withAir(part: Box, below: number): Box {
   return {
-    x: Math.round(start.x - AIR),
-    y: Math.round(start.y - AIR),
-    width: Math.round(start.width + 2 * AIR),
-    height: Math.round(end.y + end.height - start.y + AIR + below),
+    x: Math.round(part.x - AIR),
+    y: Math.round(part.y - AIR),
+    width: Math.round(part.width + 2 * AIR),
+    height: Math.round(part.height + AIR + below),
   };
 }
 
@@ -124,7 +140,9 @@ async function walkScreen(
     await page.waitForLoadState('networkidle');
     await page.evaluate(settle);
     const below = until && !closed ? 0 : AIR;
-    const clip = around(await start.boundingBox(), await end.boundingBox(), below);
+    const shown = between(await start.boundingBox(), await end.boundingBox());
+    await page.evaluate(hideNeighbours, shown);
+    const clip = withAir(shown, below);
     sizes[id] = { width: clip.width, height: clip.height };
     if (!to) continue;
     const photos: Photo[] = [];

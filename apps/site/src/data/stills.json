@@ -4,11 +4,11 @@
     "save-your-limit": {
       "wide": {
         "width": 900,
-        "height": 288
+        "height": 302
       },
       "narrow": {
         "width": 386,
-        "height": 288
+        "height": 302
       }
     },
     "what-needs-you": {
@@ -43,8 +43,8 @@
     },
     "budget": {
       "wide": {
-        "width": 626,
-        "height": 192
+        "width": 900,
+        "height": 311
       },
       "narrow": {
         "width": 386,
