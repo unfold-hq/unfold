@@ -2,10 +2,11 @@ import type { AppConfig, User } from './types.ts';
 import type { TeamSpendCap } from './hand-off-spend.ts';
 import { handOverGuide, type HeldTasks } from './held-tasks.ts';
 import { PloegError, type PloegClient, type PloegItem, type PloegTeam } from './ploeg.ts';
+import type { OwnWork } from './ploeg-own-work.ts';
 import { assigneeHandles, commentOnTask, findTrackerUser, getHandoffTask, handoffNoteFormat, handoffUnsupported, isFixtureSource, lookupProvider, isHeld, setTrackerAssignee, taskProject, TaskError, trackerName, type HeldSource, type TaskSnapshot, type TaskSourceConfig } from './tasks.ts';
 
 export type TaskPloegTeam = { id: string; assignee: string; queueDepth: number; paused: boolean | null; roles: string[]; spendCap?: TeamSpendCap | null };
-export type TaskPloegWorkItem = { id: string; team: string; state: string; attempts: number; updatedAt: string; closeReason?: string; prUrl?: string; branch?: string; spentUsd?: number; budgetUsd?: number };
+export type TaskPloegWorkItem = { id: string; team: string; state: string; attempts: number; updatedAt: string; closeReason?: string; prUrl?: string; branch?: string; spentUsd?: number; budgetUsd?: number; /** Who does the task themselves, when somebody does. */ ownWork?: OwnWork };
 export type TaskPloegStatus = { available: boolean; message?: string; demo: boolean; handoff: { allowed: boolean; reason?: string }; teams: TaskPloegTeam[]; assignedTeams: string[]; workItems: TaskPloegWorkItem[]; fetchedAt: string; warnings?: string[] };
 
 const notStarted = ['queued', 'withdrawn', 'done', 'stale'];
@@ -76,7 +77,7 @@ export class TaskHandoff {
       const link = detail?.checkpoints.filter(checkpoint => checkpoint.prUrl).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.prUrl;
       if (link) links.set(entry.id, link);
     }));
-    const project = (entry: PloegItem): TaskPloegWorkItem => ({ id: entry.id, team: entry.team, state: entry.state, attempts: entry.attempts, updatedAt: entry.updatedAt, ...(links.has(entry.id) ? { prUrl: links.get(entry.id) } : {}), ...(entry.latestShift?.branch ? { branch: entry.latestShift.branch } : {}), ...(entry.latestShift?.closeReason ? { closeReason: entry.latestShift.closeReason } : {}), ...(entry.latestShift ? { spentUsd: entry.latestShift.spentUsd, budgetUsd: entry.latestShift.budgetUsd } : {}) });
+    const project = (entry: PloegItem): TaskPloegWorkItem => ({ id: entry.id, team: entry.team, state: entry.state, attempts: entry.attempts, updatedAt: entry.updatedAt, ...(links.has(entry.id) ? { prUrl: links.get(entry.id) } : {}), ...(entry.latestShift?.branch ? { branch: entry.latestShift.branch } : {}), ...(entry.latestShift?.closeReason ? { closeReason: entry.latestShift.closeReason } : {}), ...(entry.latestShift ? { spentUsd: entry.latestShift.spentUsd, budgetUsd: entry.latestShift.budgetUsd } : {}), ...(entry.ownWork ? { ownWork: entry.ownWork } : {}) });
     return { items: ordered.map(project), supported: found.supported, ...(found.message ? { message: found.message } : {}) };
   }
 

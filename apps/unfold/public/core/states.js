@@ -1,4 +1,5 @@
 import { trackerName, trackerOf } from './tracker-registry.js';
+import { ownWorkStage } from './own-work.js';
 import { money, plural } from './format.js';
 import { ownComputer } from './own-computer-rules.js';
 
@@ -39,6 +40,7 @@ export const workItemStates = table({
   withdrawn: ['Withdrawn', 'neutral', 'circle-slash', { description: 'A person took the mandate back.' }],
   done: ['Done', 'success', 'check-circle', { description: 'Finished: merged, no change needed, follow-up created, or a rejected proposal.' }],
   rejected: ['Rejected', 'neutral', 'circle-slash', { description: 'A person rejected the proposal, so it never ran. Ploeg keeps it as Done.', derived: true }],
+  own_work: ['With a person', 'live', 'user', { description: 'A person does this themselves; no agent works on it.', derived: true }],
   reverted: ['Reverted', 'neutral', 'undo', { description: 'The pull request was merged and later taken out again. Ploeg keeps it as Done.', derived: true }],
 });
 
@@ -47,12 +49,14 @@ export const workItemStates = table({
  * `rejected` (neutral), never a green Done, because it never ran. Rejection shows as the latest
  * `work_item.rejected` event when `events` are known, or, in a list without events, as a Done Ploeg proposal that
  * never opened a Shift or used an attempt. Merged work that a later pull request took out reads `reverted`, when
- * `events` are known. The data keeps the state `done`.
- * @param {{ state?: string, provider?: string, latestShift?: object|null, attempts?: number }} item
+ * `events` are known. The data keeps the state `done`. Work a person does themselves reads `own_work` while Ploeg
+ * keeps it `needs_human`, unless a review sent the reader's own work back: that needs them.
+ * @param {{ state?: string, provider?: string, latestShift?: object|null, attempts?: number, ownWork?: import('./own-work.js').OwnWork | null }} item
  * @param {{ action: string, id?: string }[]} [events]
  * @returns {string}
  */
 export function displayState(item, events) {
+  if (item?.state === 'needs_human' && ownWorkStage(item) && !(ownWorkStage(item) === 'turn' && item.ownWork.mine)) return 'own_work';
   if (item?.state !== 'done') return item?.state ?? '';
   if (Array.isArray(events) && events.length) {
     const newest = [...events].sort((a, b) => { try { const x = BigInt(a.id), y = BigInt(b.id); return x < y ? 1 : x > y ? -1 : 0; } catch { return 0; } }).find(entry => /^(work_item\.(done|rejected|approved)|pull_request\.reverted)$/.test(entry.action));
@@ -586,6 +590,10 @@ export function auditEvent(entry) {
     case 'work_item.done': return event('Done', 'success', 'check-circle', reason === 'pull request merged' ? 'The pull request was merged' : said);
     case 'work_item.stale': return event('Stopped retrying', 'severe', 'clock', said);
     case 'work_item.requeued': return event('Queued for a new attempt', 'neutral', 'refresh', [Number.isInteger(detail.from_round) && detail.from_round > 1 ? `From Round ${detail.from_round}` : '', sentence(detail.note)].filter(Boolean).join(' · '));
+    case 'work_item.own_work_started': return event('A person does it themselves', 'live', 'user', said);
+    case 'work_item.own_pull_request_bound': return event('Found the person’s own pull request', 'review', 'pull-request', said);
+    case 'work_item.own_review_requested': return event('Asked Ploeg to read their own pull request', 'neutral', 'eye', said);
+    case 'work_item.own_work_handed_over': return event('Handed their own work to the agents', 'neutral', 'bot', said);
     case 'work_item.route_refused': return event('The task could not be routed to a repository', 'attention', 'alert', said);
     case 'work_item.epics_seen': { const epics = epicList(detail.epics); return event('The task’s epics changed', 'neutral', 'tag', epics === null ? '' : epics.length ? `Now under ${epics.join(', ')}` : 'No longer under an epic'); }
     case 'work_item.dependencies_seen': { const blockers = epicList(detail.waiting_for); return event('The task’s blockers changed', 'neutral', 'clock', blockers === null ? '' : blockers.length ? `Waiting for ${blockers.join(', ')}` : 'No longer waiting for another task'); }

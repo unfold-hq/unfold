@@ -213,7 +213,7 @@ export function startWorkMarkup(model) {
     <div class="field"><label class="field-label" for="start-work-file">Files</label><input id="start-work-file" type="file" multiple accept="${escape(contextAccept)}" aria-describedby="start-work-file-hint start-work-file-error"><p class="field-hint" id="start-work-file-hint">Optional: a specification, a log, a screenshot. At most 20 MiB each.</p><p class="field-error" id="start-work-file-error" data-error-for="start-work-file" hidden></p><div id="start-work-files">${startWorkFiles(draft.files)}</div></div>
     <div class="start-work-facts" id="start-work-facts">${startWorkFacts(model)}</div></div>
     <div id="start-work-failure" role="alert"></div>
-    <footer class="dialog-footer">${button({ label: 'Cancel', action: 'close-dialog' })}${button({ label: 'Start work', icon: 'send', type: 'submit', variant: 'primary', id: 'start-work-submit' })}</footer></form>`;
+    <footer class="dialog-footer">${demo || draft.prepared ? '' : button({ label: 'I’ll do this myself', icon: 'user', variant: 'ghost', action: 'start-work-own', id: 'start-work-own' })}${button({ label: 'Cancel', action: 'close-dialog' })}${button({ label: 'Start work', icon: 'send', type: 'submit', variant: 'primary', id: 'start-work-submit' })}</footer></form>`;
 }
 
 /** Why Ploeg did not take the work, above the buttons. */

@@ -37,6 +37,7 @@ test('a builder is right the first time when the next step sends nothing back, w
     task([builds(0), reviews(1, '')], { pullRequests: [pull()] }),
   ], 'builder');
   assert.deepEqual(counted(builder), { tasks: 3, right: 2, waiting: 1 });
+  assert.deepEqual(pair([task([builds(0, { harness: 'own-computer' }), reviews(1, 'approve')])], 'builder'), [], 'a step a person did on their own computer is no result of an agent');
 });
 
 test('the last step is judged by what people do up to the merge', () => {
@@ -53,6 +54,13 @@ test('the last step is judged by what people do up to the merge', () => {
   assert.deepEqual(outcome(task(reviewed, { pullRequests: [pull()] })), waiting, 'nobody merged it yet');
   assert.deepEqual(outcome(task(reviewed, { pullRequests: [pull({ state: 'closed' })] })), unknown, 'closed without a merge says nothing');
   assert.deepEqual(outcome(task([builds(0), reviews(1, 'request_changes')], { shifts: [shift('1', 1100, 100), shift('2', 90, null)] })), unknown, 'the reviewer never approved');
+});
+
+test('an agent whose work a person finished was not right the first time, and one that only read a person’s pull request is judged by the merge', () => {
+  const own = (facts: WorkItemFacts, startedMinutesAgo: number) => { facts.workItem.ownWork = { startedAt: minutesAgo(startedMinutesAgo), handedOverAt: null }; return facts; };
+  const outcome = (facts: WorkItemFacts) => counted(pair([facts], 'reviewer')[0]);
+  assert.deepEqual(outcome(own(task([builds(0), reviews(1, 'approve')]), 200)), { tasks: 1, right: 0, waiting: 0 }, 'a person took over after the review');
+  assert.deepEqual(outcome(own(task([reviews(1, 'approve')], { shifts: [shift('1', 1100, 100), shift('2', 90, 50)] }), 1050)), { tasks: 1, right: 1, waiting: 0 }, 'a second reading of their own pull request is no repair');
 });
 
 test('a step between two others is judged by the step after it, not by an earlier one that runs again', () => {

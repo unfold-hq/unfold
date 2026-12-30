@@ -93,6 +93,14 @@ Unfold finds who handed a Work Item off in the Action Records ([system ADR-0037]
 
 The person's own view of what they handed off is the **Handed off by you** card on Now, read from `GET /api/handoffs` ([Follow the work you handed off](../../../../docs/how-to/follow-handed-off-work.md)).
 
+## Work a person does themselves
+
+While somebody [does a Work Item themselves](../../../../docs/how-to/do-a-work-item-yourself.md), only that person is told what the review of their pull request came to: "The reader asks for changes on your pull request", "CI did not pass on your pull request", "Your pull request is approved by its reader" or "Your pull request was closed without merging". The notice names the Work Item and never what the reader wrote.
+
+* It goes to whoever ticked **Work needs you** or has **Notify me about work I started or handed off** on.
+* Colleagues are not asked to go on with it. Once the reader approved the pull request, they hear that it is ready for review, as with an agent's.
+* Work that waits for them this way counts in the reminder of late work for that person only.
+
 ## Who hears that the work of a project waits
 
 A notice goes to whoever ticked its moment, so work can wait while everybody thinks a colleague hears it. Most of all with tasks from a tracker: nobody started those in Unfold, so nobody hears about them as [work they handed off](#work-a-person-handed-off).

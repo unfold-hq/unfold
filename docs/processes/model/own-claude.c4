@@ -6,7 +6,7 @@ model {
       ends 'The session, its commits and its cost show up at the Work Item, and a Team can take over'
       flow 'alongside'
       checked '2026-12-24'
-      guide ['unfold:docs/how-to/link-claude-code-sessions.md', 'unfold:docs/onboarding/claude-code.md', 'unfold:docs/how-to/connect-your-claude-routine.md']
+      guide ['unfold:docs/how-to/link-claude-code-sessions.md', 'unfold:docs/onboarding/claude-code.md', 'unfold:docs/how-to/connect-your-claude-routine.md', 'unfold:docs/how-to/do-a-work-item-yourself.md']
     }
 
     join = part 'Follow a session' {
@@ -144,6 +144,40 @@ model {
       }
     }
 
+    whole = part 'Do a whole task yourself' {
+
+      take-on = step 'Say that they do it' {
+        description 'The person takes a ticket, a stopped Work Item or an idea of their own. They get a branch. No agent starts and nothing is spent.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/own-work.ts#start'
+          test 'unfold:apps/unfold/test/own-work.test.ts#"a person takes on a task, a stopped Work Item and new work, each under their own name"'
+        }
+      }
+
+      have-it-read = step 'Have the pull request read' {
+        description '''
+          Unfold shows the pull request on the Work Item. When the person asks, an agent of the Team reads it and writes its findings there.
+
+          **Watch out:** That review spends from the Team's budget.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/own-work.ts#command'
+          test 'unfold:apps/unfold/test/own-work.test.ts#"the person names their pull request, has it read, hands it over or finishes it, and the page and Now follow"'
+        }
+      }
+
+      end-it = step 'Finish it or let agents go on' {
+        description 'Merging the pull request finishes the work. Without one the person says that it is done. Or agents go on from what they pushed.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/work-plans.ts#ownWorkPlan'
+          test 'unfold:apps/unfold/test/mcp-own-work.test.ts#"unfold_own_work has the pull request read, hands the work over or finishes it, and refuses what cannot be"'
+        }
+      }
+    }
+
     carry = part "Run a Team's work on your own Claude" {
 
       wait-person = step 'Wait for the developer' {
@@ -227,6 +261,12 @@ model {
   own-claude.hand-over.confirm-handover -[uses]-> product.unfold
   product.unfold -[does]-> own-claude.hand-over.start-team
   own-claude.hand-over.start-team -[uses]-> product.ploeg
+  developer -[does]-> own-claude.whole.take-on
+  own-claude.whole.take-on -[uses]-> product.unfold
+  developer -[does]-> own-claude.whole.have-it-read
+  own-claude.whole.have-it-read -[uses]-> product.unfold
+  developer -[does]-> own-claude.whole.end-it
+  own-claude.whole.end-it -[uses]-> product.unfold
   product.ploeg -[does]-> own-claude.carry.wait-person
   developer -[does]-> own-claude.carry.start-mine
   own-claude.carry.start-mine -[uses]-> product.unfold
@@ -293,6 +333,20 @@ views {
     }
     product.unfold -> product.ploeg 'Start the Team on that branch' {
       notes '[[own-claude.hand-over.start-team]]'
+    }
+  }
+
+  dynamic view own-claude_whole {
+    title 'Do a whole task yourself'
+    variant sequence
+    developer -> product.unfold 'Say that they do it' {
+      notes '[[own-claude.whole.take-on]]'
+    }
+    developer -> product.unfold 'Have the pull request read' {
+      notes '[[own-claude.whole.have-it-read]]'
+    }
+    developer -> product.unfold 'Finish it or let agents go on' {
+      notes '[[own-claude.whole.end-it]]'
     }
   }
 

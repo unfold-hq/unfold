@@ -10,6 +10,7 @@ import { ownComputer } from '../core/own-computer.js';
 import { contextErrors } from '../ploeg.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { fieldError } from './dialogs.js';
+import { openOwnWork } from './own-work.js';
 
 const whereKey = () => view.draft.ofUnfold ? 'unfold.startWork.unfold' : 'unfold.startWork';
 const pictureWidth = 960;
@@ -228,16 +229,39 @@ async function submit(data, form) {
   try { await start(form); } finally { view.sending = false; renderSubmit(); }
 }
 
+function unwritten(form, { title, brief }) {
+  return [
+    fieldError(form, 'start-work-brief', brief ? '' : 'Say what should be done.'),
+    fieldError(form, 'start-work-title', title || !brief ? '' : 'Give the work a title.'),
+  ].find(control => control?.getAttribute('aria-invalid') === 'true');
+}
+
+async function keepWithOwnWork(draft, id) {
+  if (view.draft === draft) nextDraft();
+  const { failed } = await sendToEach([{ workItem: { id } }], draft.files);
+  if (failed.length) notify(`These files did not go along: ${failed.map(file => file.name).join(', ')}.`, true);
+  await draft.started?.(id).catch(error => notify(`It is not linked to the report: ${error.message}`, true));
+}
+
+function doItMyself({ form }) {
+  if (view.sending) return;
+  const draft = view.draft;
+  const text = { title: draft.title.trim(), brief: draft.brief.trim() };
+  const missing = unwritten(form, text);
+  if (missing) { missing.focus(); return; }
+  const { team, target } = chosenWhere(view.options, draft, remembered());
+  const dialog = form.closest('dialog');
+  dialog.addEventListener('close', () => openOwnWork({ kind: 'text', ...text, team, target }, { started: id => void keepWithOwnWork(draft, id) }), { once: true });
+  dialog.close();
+}
+
 async function start(form) {
   const draft = view.draft;
   const where = chosenWhere(view.options, draft, remembered());
   const project = chosenProject(view.options, draft);
   const { builders, steps, overrules } = chosenWorkers(view.options, draft, where, project);
   const body = startBody(draft, where, project, builders, steps, overrules);
-  const invalid = [
-    fieldError(form, 'start-work-brief', body.brief ? '' : 'Say what should be done.'),
-    fieldError(form, 'start-work-title', body.title || !body.brief ? '' : 'Give the work a title.'),
-  ].find(control => control?.getAttribute('aria-invalid') === 'true');
+  const invalid = unwritten(form, body);
   if (invalid) { invalid.focus(); return; }
   if (body.team && asksRepository(view.options, draft, remembered())) { fieldError(form, 'start-work-target', 'Choose a repository first.')?.focus(); return; }
   if (!body.team || !body.target) return;
@@ -282,7 +306,7 @@ export default {
   id: 'start-work',
   match(path) { const found = /^start\/(ps-[0-9a-f]{12})$/.exec(path); return found ? { id: found[1] } : null; },
   enter: openPrepared,
-  actions: { 'start-work': openStartWork, 'start-work-put-away': putAway, 'start-work-retry': () => void loadOptions(), 'start-work-done-when': addDoneWhen, 'start-work-file-remove': removeFile },
+  actions: { 'start-work': openStartWork, 'start-work-own': doItMyself, 'start-work-put-away': putAway, 'start-work-retry': () => void loadOptions(), 'start-work-done-when': addDoneWhen, 'start-work-file-remove': removeFile },
   inputs: { '#start-work-brief': writeBrief, '#start-work-title': writeTitle },
   changes: { '#start-work-project-choice': element => { pickProject(element.value); renderFacts(); }, '#start-work-team': keepWhere('team'), '#start-work-target': keepWhere('target'), '[data-agents="start-work-agent"]': pickAgents, '[data-start-step]': pickStep, '#start-work-file': addFiles },
   forms: { 'start-work': submit },

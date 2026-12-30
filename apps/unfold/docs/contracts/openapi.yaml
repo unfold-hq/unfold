@@ -5,7 +5,7 @@ info:
   summary: 'The HTTP API of the Unfold workbench, where people define, follow and review the work Ploeg runs.'
   description: |
     This document describes every route under `/api/` that [`src/http.ts`](../../src/http.ts) serves, and the
-    routes it hands to `linked-handoff.ts`, `take-over.ts`, `cockpits.ts`, `own-computer.ts`, `linked-permissions.ts`, `linked-conversation.ts`,
+    routes it hands to `linked-handoff.ts`, `take-over.ts`, `own-work.ts`, `cockpits.ts`, `own-computer.ts`, `linked-permissions.ts`, `linked-conversation.ts`,
     `billing.ts`, `tenant-export-jobs.ts`, the notification, audit and outbound webhook
     services and the workspace relay. The prose contract, [HTTP contract](api.md), carries the full behaviour of each route;
     this document carries its shape. `test/openapi.test.ts` fails when a route exists in one and not the other, and
@@ -6681,7 +6681,7 @@ paths:
         - $ref: '#/components/parameters/Refresh'
       responses:
         '200':
-          description: '`{demo, window, since, until, merged, undone, settledUsd, costPerMergedUsd, sampleTooSmall, minimumSample, unsettled, unknown, openSpend, openSpendTruncated, cleanMerge, pace, teams, scanned, truncated, runsTruncated}`'
+          description: '`{demo, window, since, until, merged, undone, settledUsd, costPerMergedUsd, sampleTooSmall, minimumSample, unsettled, unknown, openSpend, openSpendTruncated, cleanMerge, pace, teams, ownWork, scanned, truncated, runsTruncated}`'
           content:
             application/json:
               schema:
@@ -6715,6 +6715,7 @@ paths:
                       agentSeconds: { type: [integer, 'null'] }
                       personSeconds: { type: [integer, 'null'] }
                   teams: { type: array, items: { type: object } }
+                  ownWork: { type: object, description: 'Work people did themselves (Ploeg ADR-0227), which no other figure counts and which names nobody.', required: [merged, working, settledUsd], properties: { merged: { type: integer }, working: { type: integer }, settledUsd: { type: number } } }
                   scanned: { type: integer }
                   truncated: { type: boolean }
                   runsTruncated: { type: integer }
@@ -6802,8 +6803,8 @@ paths:
                       silentAfterWorkingDays: { type: integer }
                       timeZone: { type: string }
                   readyForReview: { type: string }
-                  rows: { type: array, items: { type: object, required: [workItemId, team, state], properties: { workItemId: { type: string }, externalRef: { type: [string, 'null'] }, title: { type: string }, team: { type: string }, state: { type: string }, readyForReviewAt: { type: [string, 'null'] }, silentDueAt: { type: [string, 'null'] }, tokenChargeBaseUsd: { type: number }, unknownRuns: { type: integer }, runsTruncated: { type: boolean }, undoneAt: { type: [string, 'null'], description: 'When a later merged pull request took the change out again.' } } } }
-                  totals: { type: object, properties: { kinds: { type: object }, tokenChargeBaseUsd: { type: number }, unsettledUsd: { type: number }, unsettledRuns: { type: integer }, unknownRuns: { type: integer } } }
+                  rows: { type: array, items: { type: object, required: [workItemId, team, state], properties: { workItemId: { type: string }, externalRef: { type: [string, 'null'] }, title: { type: string }, team: { type: string }, state: { type: string }, readyForReviewAt: { type: [string, 'null'] }, silentDueAt: { type: [string, 'null'] }, tokenChargeBaseUsd: { type: number }, unknownRuns: { type: integer }, runsTruncated: { type: boolean }, undoneAt: { type: [string, 'null'], description: 'When a later merged pull request took the change out again.' }, doneBy: { type: string, enum: [agents, person], description: 'Whether a person did the Work Item themselves (Ploeg ADR-0227). Such a row is never billed.' } } } }
+                  totals: { type: object, properties: { kinds: { type: object }, ownWork: { type: integer }, tokenChargeBaseUsd: { type: number }, unsettledUsd: { type: number }, unsettledRuns: { type: integer }, unknownRuns: { type: integer } } }
                   scanned: { type: integer }
                   truncated: { type: boolean }
             text/csv:
@@ -8263,6 +8264,86 @@ paths:
                   fetchedAt: { type: string }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/own-work/options:
+    parameters:
+      - { name: source, in: query, required: false, schema: { type: string }, description: 'A connection of the Tasks page; its Team and repositories come first.' }
+    get:
+      tags: [Ploeg]
+      operationId: getOwnWorkOptions
+      summary: 'Teams and repositories a person can work in themselves'
+      description: 'A repository need not be ready for agents. `target` is empty when Unfold cannot tell which repository a task is about.'
+      x-unfold-role: operator
+      security:
+        - sessionCookie: []
+        - editorBearer: []
+        - mcpDelegated: []
+      responses:
+        '200':
+          description: '`{demo, teams, targets, team, target, message}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [demo, teams, targets, team, target, message]
+                properties:
+                  demo: { type: boolean }
+                  teams: { type: array, items: { type: string } }
+                  targets:
+                    type: array
+                    items: { type: object, required: [key, repository, baseBranch], properties: { key: { type: string }, repository: { type: string }, baseBranch: { type: string } } }
+                  team: { type: string }
+                  target: { type: string }
+                  message: { type: string, description: 'Why there is nothing to choose, or empty.' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/own-work:
+    post:
+      tags: [Ploeg]
+      operationId: startOwnWork
+      summary: 'Record that the caller does work themselves'
+      description: 'No agent starts and nothing is spent. Names a Work Item (`workItemId`), a tracker task (`task`) or new work (`title`). 400 `own_work_input` or `own_work_target`; 403 `team_forbidden`; 404 `source_not_found` or `unknown_target`; 409 `own_work_nowhere`, `agents_work_on_it`, `awaits_review`, `another_persons_work`, `task_closed`, `request_conflict` or `ploeg_demo`; 501 `ploeg_own_work_unsupported` with an older Ploeg.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                requestId: { type: string, description: 'Sending the same one again answers the same work.' }
+                workItemId: { type: [string, integer] }
+                task: { type: object, required: [source, id], properties: { source: { type: string, description: 'The connection in Unfold.' }, id: { type: string, description: 'The id of the task in the tracker.' } } }
+                title: { type: string, maxLength: 200 }
+                brief: { type: string, maxLength: 20000 }
+                team: { type: string }
+                target: { type: string, description: 'A `key` from the options.' }
+                branch: { type: string, maxLength: 200, description: 'Without it Ploeg names one, or goes on with the branch the work was on.' }
+                reviewWhenOpened: { type: boolean, description: 'Have the Team''s reading Roles read the pull request once it is open.' }
+      responses:
+        '200':
+          description: 'The work was there already: the same body as 201 with `created: false`'
+          content: { application/json: { schema: { $ref: '#/components/schemas/OwnWorkStarted' } } }
+        '201':
+          description: 'Ploeg made a Work Item for it'
+          content: { application/json: { schema: { $ref: '#/components/schemas/OwnWorkStarted' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '501': { $ref: '#/components/responses/NotImplemented' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/ploeg/start-options:
@@ -10208,6 +10289,146 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '501': { $ref: '#/components/responses/NotImplemented' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/work-items/{workItemId}/own-work/pull-request:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    post:
+      tags: [Ploeg]
+      operationId: nameOwnPullRequest
+      summary: 'Name the pull request of the callers own work'
+      description: 'For one Ploeg did not find by the branch. 404 `pull_request_not_found`; 409 `pull_request_not_open` or `pull_request_taken`; 422 `pull_request_from_fork`; 502 `forge_unavailable`. 409 `another_persons_work`, `not_own_work` or `state_changed`.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [number]
+              properties: { number: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: 'Where the work stands now'
+          content: { application/json: { schema: { type: object, required: [ownWork], properties: { ownWork: { $ref: '#/components/schemas/OwnWorkStanding' } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '501': { $ref: '#/components/responses/NotImplemented' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/work-items/{workItemId}/own-work/review:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    post:
+      tags: [Ploeg]
+      operationId: reviewOwnWork
+      summary: 'Have the Team''s reading agents read the caller''s pull request'
+      description: 'Nothing writes to the branch. 409 `no_pull_request` or `review_running`; 422 `team_cannot_review`. 409 `another_persons_work`, `not_own_work` or `state_changed`.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { budgetUsd: { type: number, exclusiveMinimum: 0, description: 'At most what Ploeg allows Unfold; its own maximum without it.' } }
+      responses:
+        '200':
+          description: 'Where the work stands now'
+          content: { application/json: { schema: { type: object, required: [ownWork], properties: { ownWork: { $ref: '#/components/schemas/OwnWorkStanding' } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '501': { $ref: '#/components/responses/NotImplemented' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/work-items/{workItemId}/own-work/hand-over:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    post:
+      tags: [Ploeg]
+      operationId: handOverOwnWork
+      summary: 'Let the Team''s agents finish the caller''s own work'
+      description: 'They go on with the callers branch when it has a pull request, and on a branch of their own otherwise. 409 `another_persons_work`, `not_own_work` or `state_changed`.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { budgetUsd: { type: number, exclusiveMinimum: 0, description: 'At most what Ploeg allows Unfold; its own maximum without it.' } }
+      responses:
+        '200':
+          description: 'Where the work stands now'
+          content: { application/json: { schema: { type: object, required: [ownWork], properties: { ownWork: { $ref: '#/components/schemas/OwnWorkStanding' } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '501': { $ref: '#/components/responses/NotImplemented' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/work-items/{workItemId}/own-work/finish:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    post:
+      tags: [Ploeg]
+      operationId: finishOwnWork
+      summary: 'Say that own work without a pull request is done'
+      description: 'Settles the Work Item as done. 409 `another_persons_work`, `not_own_work` or `state_changed`.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: 'Where the work stands now'
+          content: { application/json: { schema: { type: object, required: [ownWork], properties: { ownWork: { $ref: '#/components/schemas/OwnWorkStanding' } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '501': { $ref: '#/components/responses/NotImplemented' }
         '502': { $ref: '#/components/responses/BadGateway' }
@@ -12831,6 +13052,30 @@ components:
               receiptId: { type: string }
               policySha256: { type: string }
   schemas:
+    OwnWorkStarted:
+      type: object
+      required: [workItem, team, branch, repository, baseBranch, created, replayed]
+      properties:
+        workItem: { type: object, required: [id, url], properties: { id: { type: string }, url: { type: string } } }
+        team: { type: string }
+        branch: { type: string, description: 'The branch to push. Ploeg finds the pull request by it.' }
+        repository: { type: string, description: '`owner/name`' }
+        baseBranch: { type: string }
+        created: { type: boolean, description: 'Ploeg made a Work Item for it.' }
+        replayed: { type: boolean }
+    OwnWorkStanding:
+      type: object
+      required: [workItemId, team, state, branch, pullRequest, reviewRequestedAt, handedOverAt, canReview, replayed]
+      properties:
+        workItemId: { type: string }
+        team: { type: string }
+        state: { type: string }
+        branch: { type: string }
+        pullRequest: { type: [object, 'null'], properties: { number: { type: integer }, url: { type: string } } }
+        reviewRequestedAt: { type: [string, 'null'] }
+        handedOverAt: { type: [string, 'null'], description: 'Set once agents have the work.' }
+        canReview: { type: boolean, description: 'The Team has a Role that reads.' }
+        replayed: { type: boolean }
     TaskOrder:
       type: object
       required: [lists, mayEdit, reader, checks]

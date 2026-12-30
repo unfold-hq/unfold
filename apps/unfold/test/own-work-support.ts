@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { createServer, type Server } from 'node:http';
+import type { TestContext } from 'node:test';
+import type { AppConfig } from '../src/types.ts';
+import { ploegDemo } from '../src/ploeg-demo.ts';
+
+type Json = Record<string, any>;
+export type OwnWorkCall = { path: string; actor: unknown; confirmation: unknown; body: Json };
+
+const target = { forge: 'forgejo', owner: 'example', repo: 'order-service', baseBranch: 'main' };
+const standing = (by: string, fields: Json = {}) => ({ by, branch: 'own/reject-negative-quantities', startedAt: '2026-12-30T08:00:00Z', pullRequest: null, reviewWhenOpened: false, reviewRequestedAt: null, handedOverAt: null, canReview: true, ...fields });
+
+/** A pull request somebody opened on their own work. */
+export const ownPullRequest = { number: 57, url: 'https://forge.example.org/example/order-service/pulls/57' };
+
+async function listening(t: TestContext, server: Server): Promise<string> {
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }));
+  const address = server.address(); assert(address && typeof address !== 'string');
+  return `http://127.0.0.1:${address.port}`;
+}
+
+/** The address of a Vikunja whose every task is open, in project 42 and called "Round half up". */
+export async function openTasks(t: TestContext): Promise<string> {
+  const tracker = createServer((req, res) => {
+    const id = Number(new URL(req.url!, 'http://fixture.invalid').pathname.split('/').at(-1));
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ id, title: 'Round half up', description: '', done: false, updated: '2026-12-30T08:00:00Z', project_id: 42, identifier: `SHOP-${id}`, priority: 0, labels: [], assignees: [] }));
+  });
+  return `${await listening(t, tracker)}/api/v1`;
+}
+
+/** A Ploeg that keeps own work on its Work Items as the real one does (Ploeg ADR-0227), without agents. Work Item 109 is one agents stopped on; `keep` puts own work of `by` on any of them. */
+export async function ploegWithOwnWork(t: TestContext, { older = false } = {}) {
+  const env = `UNFOLD_OWN_WORK_${randomBytes(6).toString('hex').toUpperCase()}`, bearer = randomBytes(24).toString('hex');
+  process.env[env] = bearer;
+  const details = structuredClone(ploegDemo.details) as Record<string, Json>;
+  for (const { item } of Object.values(details)) item.ownWork = null;
+  const calls: OwnWorkCall[] = [];
+  const refusals: Record<string, { status: number; code: string }> = {};
+  const keep = (id: string, by: string, fields: Json = {}) => { details[id].item.ownWork = standing(by, fields); };
+  const answer = (id: string, created = false) => { const { item } = details[id]; return { ownWork: { ...item.ownWork, workItemId: id, team: item.team, state: item.state, target }, created, replayed: false }; };
+
+  function start(by: string, body: Json) {
+    const id = body.workItemId ?? '900';
+    if (!body.workItemId) details[id] = { ...structuredClone(details['108']), item: { ...structuredClone(details['108'].item), id, title: body.title ?? 'Round half up', team: body.team, state: 'needs_human' } };
+    keep(id, by, { ...(body.branch ? { branch: body.branch } : {}), reviewWhenOpened: body.reviewWhenOpened === true });
+    return answer(id, !body.workItemId);
+  }
+  function command(id: string, step: string, body: Json) {
+    const { item } = details[id];
+    if (step === 'pull-request') { item.state = 'awaiting_review'; item.ownWork.pullRequest = { ...ownPullRequest, number: body.number }; }
+    if (step === 'review') { item.state = 'queued'; item.ownWork.reviewRequestedAt = '2026-12-30T09:00:00Z'; }
+    if (step === 'hand-over') { item.state = 'queued'; item.ownWork.handedOverAt = '2026-12-30T09:00:00Z'; }
+    if (step === 'finish') item.state = 'done';
+    return answer(id);
+  }
+
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    if (req.headers.authorization !== `Bearer ${bearer}`) { res.writeHead(401).end(); return; }
+    const url = new URL(req.url!, 'http://fixture.invalid'), path = url.pathname.replace('/api/v1/operator/', '');
+    const send = (status: number, data: Json) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', ...data }));
+    if (path === 'teams') return send(200, { teams: ploegDemo.teams });
+    if (path === 'targets') return send(200, { targets: [] });
+    if (path === 'connections') return send(200, { ...structuredClone(ploegDemo.connections), generatedAt: '2026-12-30T08:00:00Z', boards: [{ ...structuredClone(ploegDemo.connections.boards[0]), tracker: 'vikunja', projectId: '42', team: 'delivery', repository: 'order-service', default: null, allow: [] }] });
+    if (path === 'runs') return send(200, { runs: [], nextAfter: null });
+    if (path === 'work-items' && req.method === 'GET') {
+      const items = Object.values(details).map(detail => detail.item).filter(item => item.team === url.searchParams.get('team') && (!url.searchParams.get('state') || item.state === url.searchParams.get('state')));
+      return send(200, { items, nextCursor: null });
+    }
+    const [, id, step] = /^work-items\/(\d+)\/own-work\/([a-z-]+)$/.exec(path) ?? [];
+    if (!older && req.method === 'POST' && (path === 'own-work' || step)) {
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'), by = String(req.headers['x-ploeg-actor']);
+      calls.push({ path, actor: by, confirmation: req.headers['x-ploeg-confirmation'], body });
+      const refused = refusals[step ?? 'start'];
+      if (refused) return send(refused.status, { error: { code: refused.code, message: `Ploeg says ${refused.code}` } });
+      return send(200, step ? command(id, step, body) : start(by, body));
+    }
+    const shown = /^work-items\/(\d+)$/.exec(path)?.[1];
+    if (shown && details[shown]) return send(200, details[shown]);
+    res.writeHead(404).end();
+  });
+  const config: NonNullable<AppConfig['ploeg']> = { url: await listening(t, server), tokenEnv: env };
+  t.after(() => { delete process.env[env]; });
+  return { config, details, calls, refusals, keep };
+}

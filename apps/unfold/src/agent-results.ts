@@ -1,6 +1,6 @@
 import type { FactsRun, WorkItemFacts } from './cards/facts.ts';
 import type { AgentReach } from './agents.ts';
-import { at, changedByPeople, economicsWindows, median, neverStarted, readInsightsFacts, runSpend, type FactsSource } from './delivery-economics.ts';
+import { at, changedByPeople, doneByPerson, economicsWindows, median, neverStarted, ranByPerson, readInsightsFacts, runSpend, type FactsSource } from './delivery-economics.ts';
 import { trialCounts, type TrialCount } from './agent-trials.ts';
 import type { ClientProjects } from './integration-store.ts';
 import type { PloegClient } from './ploeg.ts';
@@ -37,7 +37,7 @@ export type AgentResults = { demo: boolean; days: number; fewest: number; trunca
 const machineFailures = new Set(['infra_node', 'infra_llm', 'lease_lost', 'shared_budget_spent']);
 const gaveUp = new Set(['stuck', 'failed']);
 
-const finishedByAgent = (run: FactsRun): boolean => run.state === 'finished' && !run.shadow && !neverStarted(run) && Boolean(run.outcome) && run.outcome !== 'yielded' && !machineFailures.has(run.failureReason ?? '');
+const finishedByAgent = (run: FactsRun): boolean => run.state === 'finished' && !run.shadow && !ranByPerson(run) && !neverStarted(run) && Boolean(run.outcome) && run.outcome !== 'yielded' && !machineFailures.has(run.failureReason ?? '');
 
 type Judgement = 'right' | 'sent back' | 'waiting' | 'cannot say' | 'before the change';
 
@@ -47,8 +47,10 @@ function byPeople(run: FactsRun, item: WorkItemFacts, now: number): Judgement {
   const from = Math.max(...own.map(other => at(other.finishedAt) ?? 0));
   const pulls = item.pullRequests.filter(pr => pr.shiftId !== null), merged = pulls.map(pr => at(pr.mergedAt)).filter(ms => ms !== null);
   const until = merged.length ? Math.min(...merged) : now;
-  const startedAgain = item.shifts.some(shift => { const opened = at(shift.openedAt); return shift.id !== run.shiftId && opened !== null && opened > from && opened <= until; });
-  if (startedAgain || pulls.some(pr => changedByPeople(pr, item, from, until))) return 'sent back';
+  const readForPerson = doneByPerson(item, at(run.startedAt) ?? from);
+  const takenOver = !readForPerson && doneByPerson(item, until);
+  const startedAgain = !readForPerson && item.shifts.some(shift => { const opened = at(shift.openedAt); return shift.id !== run.shiftId && opened !== null && opened > from && opened <= until; });
+  if (takenOver || startedAgain || pulls.some(pr => changedByPeople(pr, item, from, until))) return 'sent back';
   if (merged.length) return 'right';
   return pulls.some(pr => pr.state !== 'closed') || item.shifts.some(shift => shift.id === run.shiftId && !shift.closedAt) ? 'waiting' : 'cannot say';
 }

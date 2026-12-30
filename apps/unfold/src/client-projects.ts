@@ -4,6 +4,8 @@ import type { ClientProject, ClientProjects, ProjectFile, ProjectSettings } from
 import type { WorkAudience } from './notify/service.ts';
 import { buildersOf } from './start-agents.ts';
 import type { ShownPermission, StandingPermission } from './start-permissions.ts';
+import { displayState } from '../public/core/states.js';
+import { waitsOnReader } from './ploeg-own-work.ts';
 import { PloegError, contextInput, type PloegClient, type PloegConnectionRepository } from './ploeg.ts';
 import { deliveryText, readDelivery, type Delivery } from './project-delivery.ts';
 import { projectUpdate, updateDays, updateReads, type ProjectUpdate } from './project-update.ts';
@@ -227,7 +229,7 @@ export class ProjectDesk {
     try {
       const teams = await this.ploeg.teams(user);
       const pages = await Promise.all(teams.flatMap(team => [...waitingStates].map(state => this.ploeg.items(user, team.id, state))));
-      return { ids: pages.flatMap(page => page.items.map(item => item.id)), complete: pages.every(page => page.nextCursor === null) };
+      return { ids: pages.flatMap(page => page.items.filter(waitsOnReader).map(item => item.id)), complete: pages.every(page => page.nextCursor === null) };
     } catch { return { ids: [], complete: false }; }
   }
 
@@ -240,7 +242,7 @@ export class ProjectDesk {
     const read = await Promise.allSettled(items.map(async entry => {
       const { item, versions = [] } = await this.ploeg.detail(user, entry.workItemId);
       for (const version of versions) if (version.trial) this.projects.recordWork(id, version.workItemId, { by: entry.startedBy, list: entry.list, at: entry.startedAt });
-      return { id: item.id, title: item.title, state: item.state, team: item.team, repository: item.target ? `${item.target.owner}/${item.target.repo}` : '', pullRequestUrl: item.pullRequest?.url ?? '', agent: item.harness ?? '', versionOf: item.versionOf ?? '', startedAt: entry.startedAt, startedBy: entry.startedBy, list: entry.list };
+      return { id: item.id, title: item.title, state: displayState(item) === 'own_work' ? 'own_work' : item.state, team: item.team, repository: item.target ? `${item.target.owner}/${item.target.repo}` : '', pullRequestUrl: item.pullRequest?.url ?? '', agent: item.harness ?? '', versionOf: item.versionOf ?? '', startedAt: entry.startedAt, startedBy: entry.startedBy, list: entry.list };
     }));
     const unread = read.some(entry => entry.status === 'rejected' && !(entry.reason instanceof PloegError && entry.reason.status === 404));
     const work = read.flatMap(entry => entry.status === 'fulfilled' ? [entry.value] : []);

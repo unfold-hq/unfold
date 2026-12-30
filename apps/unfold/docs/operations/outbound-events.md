@@ -45,7 +45,7 @@ Entries are host names, addresses or CIDR ranges, at most 100.
 | `dev.unfold.work_item.done` | Ploeg closed it as done | `work_item.done` |
 | `dev.unfold.pull_request.opened` | A writing Run opened the pull request | `checkpoint.written` with phase `pr_opened` |
 | `dev.unfold.run.finished` | A Run reported its Outcome | `outcome.<outcome>` |
-| `dev.unfold.delivery.accepted` | Acceptance: a merge, an approval or ten working days of silence | The Delivery read model |
+| `dev.unfold.delivery.accepted` | Acceptance of what agents did: a merge, an approval or ten working days of silence. Work [a person did themselves](../../../../docs/how-to/do-a-work-item-yourself.md) sends `work_item.done` only | The Delivery read model |
 | `dev.unfold.webhook.test` | An administrator sent a test | **Send test event** |
 
 Each event names its owner: `source` is `/tenants/<tenant>` or `/tenants/<tenant>/clients/<client>`, and the extension attributes `tenant` and `client` repeat it. `subject` is `work-items/<id>`. A Tenant subscription gets all of its Tenant's events; a Client subscription only that Client's. A subscription never receives an event that happened before it was created. The demo reads no Ploeg, so it sends only test events.

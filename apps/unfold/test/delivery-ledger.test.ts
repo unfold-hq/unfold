@@ -105,7 +105,20 @@ test('a revert keeps the Acceptance and its cost, and says when the change was t
   const revert = { forge: 'forgejo', owner: 'acme', repo: 'unfold', number: 9, mergeCommitSha: 'fff', mergedAt: '2026-10-06T09:00:00Z', mergedBy: 'ryan', matchedBy: 'title', detectedAt: '2026-10-06T09:01:00Z' };
   const undone = row(item('41', { state: 'done', pullRequests: [pr({ state: 'merged', mergedAt: '2026-10-05T09:00:00Z', reverts: [revert] })] }));
   assert.deepEqual([undone.acceptance.kind, undone.acceptance.at, undone.undoneAt], ['merged', '2026-10-05T09:00:00.000Z', '2026-10-06T09:00:00.000Z']);
-  assert.match(deliveriesCsv([undone]), /,2026-10-06T09:00:00\.000Z\r\n$/);
+  assert.match(deliveriesCsv([undone]), /,2026-10-06T09:00:00\.000Z,agents\r\n$/);
+});
+
+test('work a person did themselves is told apart, is never accepted by silence, and what was spent on it still counts', () => {
+  const own = (facts: WorkItemFacts, handedOverAt: string | null = null) => { facts.workItem.ownWork = { startedAt: '2026-10-01T08:00:00Z', handedOverAt }; return facts; };
+  const byHand = own(item('50', { state: 'done', pullRequests: [pr({ state: 'merged', mergedAt: '2026-10-05T09:00:00Z' })] }));
+  assert.deepEqual([row(byHand).doneBy, row(byHand).acceptance.kind], ['person', 'merged']);
+  assert.match(deliveriesCsv([row(byHand)]), /,person\r\n$/);
+  const open = own(item('51'));
+  assert.deepEqual([row(open).doneBy, row(open).acceptance.kind, row(open).silentDueAt], ['person', 'open', null], 'nobody handed it over, so silence says nothing');
+  const byAgents = own(item('52', { state: 'done', pullRequests: [pr({ state: 'merged', mergedAt: '2026-10-05T09:00:00Z' })] }), '2026-10-02T08:00:00Z');
+  assert.equal(row(byAgents).doneBy, 'agents', 'agents took it over before the merge');
+  const { totals } = deliveryLedger([byHand, open, byAgents], { window: '30d', since, until });
+  assert.deepEqual([totals.ownWork, totals.kinds.merged, totals.kinds.open, totals.tokenChargeBaseUsd], [2, 1, 0, 3]);
 });
 
 test('a Run cancelled before it started does not read as a cost that is missing', () => {
@@ -154,7 +167,7 @@ test('the CSV export quotes text, defuses formulas and keeps amounts as plain nu
   const csv = deliveriesCsv([row(hostile)]);
   const [header, line, end] = csv.split('\r\n');
   assert.equal(header, deliveryCsvColumns.join(','));
-  assert.equal(line, '40,VIK-40,bronze,"\'=HYPERLINK(""x""), then more",done,merged,2026-10-05T09:00:00.000Z,https://forge.example/pulls/1,2026-10-02T10:00:00.000Z,,0.123457,0,0,0,false,');
+  assert.equal(line, '40,VIK-40,bronze,"\'=HYPERLINK(""x""), then more",done,merged,2026-10-05T09:00:00.000Z,https://forge.example/pulls/1,2026-10-02T10:00:00.000Z,,0.123457,0,0,0,false,,agents');
   assert.equal(end, '');
   assert.equal(deliveriesCsv([]), `${deliveryCsvColumns.join(',')}\r\n`);
 });

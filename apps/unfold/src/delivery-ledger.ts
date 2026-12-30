@@ -1,5 +1,5 @@
 import type { FactsPullRequest, WorkItemFacts } from './cards/facts.ts';
-import { economicsPageBound, economicsWindows, handedOverAt, neverStarted, readInsightsFacts, runSpend, undoneAt, type EconomicsWindow, type FactsReach, type FactsSource } from './delivery-economics.ts';
+import { doneByPerson, economicsPageBound, economicsWindows, handedOverAt, neverStarted, readInsightsFacts, runSpend, undoneAt, type EconomicsWindow, type FactsReach, type FactsSource } from './delivery-economics.ts';
 
 /** How a Work Item stands against ADR-0006's Acceptance: accepted by merge, by approval or by silence, closed without it, or still open. */
 export type AcceptanceKind = 'merged' | 'approved' | 'silent' | 'closed_without_acceptance' | 'open';
@@ -13,12 +13,14 @@ export type AcceptanceCalendar = { nonWorkingDates: string[] };
 /** The calendar with no extra non-working dates. */
 export const defaultAcceptanceCalendar: AcceptanceCalendar = { nonWorkingDates: [] };
 
+/** Who did the work: agents, or a person who did it themselves (Ploeg ADR-0227) and whom nothing here names. */
+export type DoneBy = 'agents' | 'person';
 /** One Work Item's line in the ledger. Amounts are US$; nothing here is a charge. */
 export type DeliveryRow = {
   workItemId: string; externalRef: string; title: string; team: string; state: string;
   acceptance: { kind: AcceptanceKind; at: string | null; pullRequestUrl: string | null };
   readyForReviewAt: string | null; silentDueAt: string | null; undoneAt: string | null;
-  tokenChargeBaseUsd: number; unsettled: { runs: number; usd: number }; unknownRuns: number; runsTruncated: boolean;
+  tokenChargeBaseUsd: number; unsettled: { runs: number; usd: number }; unknownRuns: number; runsTruncated: boolean; doneBy: DoneBy;
 };
 /** The Delivery read model for a window: phase 1 of billing per accepted Work Item, figures only, never a charge. */
 export type DeliveryLedger = {
@@ -26,7 +28,7 @@ export type DeliveryLedger = {
   calendar: { workingDays: 'monday-friday'; nonWorkingDates: string[]; silentAfterWorkingDays: number; timeZone: 'UTC' };
   readyForReview: 'last_writing_run';
   rows: DeliveryRow[];
-  totals: { kinds: Record<AcceptanceKind, number>; tokenChargeBaseUsd: number; unsettledUsd: number; unsettledRuns: number; unknownRuns: number };
+  totals: { kinds: Record<AcceptanceKind, number>; ownWork: number; tokenChargeBaseUsd: number; unsettledUsd: number; unsettledRuns: number; unknownRuns: number };
   scanned: number; truncated: boolean;
 };
 /** The demo answer: it measures nothing and invents no model call or spend. */
@@ -102,7 +104,8 @@ function silence(pr: FactsPullRequest, facts: WorkItemFacts, until: number, cale
  * Work Item that is done or withdrawn, or whose pull requests all closed while no Run works on it, is closed without
  * acceptance; any other is open. The Token Charge base adds the settled cost of every Run of its Shifts, failed Runs
  * included; open and unreported spend is counted apart and never added. A revert changes neither: `undoneAt` only says when
- * a later merged pull request took the change out again.
+ * a later merged pull request took the change out again. Work a person did themselves says so in `doneBy`; silence never
+ * accepts it, because nobody handed it over.
  */
 export function deliveryRow(facts: WorkItemFacts, { until, calendar = defaultAcceptanceCalendar }: { until: number; calendar?: AcceptanceCalendar }): DeliveryRow {
   const prs = facts.pullRequests.filter(pr => pr.shiftId !== null);
@@ -114,6 +117,7 @@ export function deliveryRow(facts: WorkItemFacts, { until, calendar = defaultAcc
     if (merged !== null && merged <= until) accepted.push({ kind: 'merged', at: merged, pr });
     const approvals = decisions(pr, facts, until).filter(entry => entry.kind === 'approved').map(entry => entry.at);
     if (approvals.length) accepted.push({ kind: 'approved', at: Math.min(...approvals), pr });
+    if (doneByPerson(facts, merged ?? until)) continue;
     const quiet = silence(pr, facts, until, calendar);
     if (quiet.readyAt !== null) ready = Math.max(ready ?? quiet.readyAt, quiet.readyAt);
     if (quiet.reached) accepted.push({ kind: 'silent', at: quiet.dueAt!, pr });
@@ -142,6 +146,7 @@ export function deliveryRow(facts: WorkItemFacts, { until, calendar = defaultAcc
     workItemId: facts.workItem.id, externalRef: facts.workItem.externalRef, title: facts.workItem.title, team: facts.workItem.team, state: facts.workItem.state,
     acceptance, readyForReviewAt: iso(ready), silentDueAt: acceptance.kind === 'open' ? iso(due) : null, undoneAt: iso(undoneAt(facts, until)),
     tokenChargeBaseUsd: rounded(settled), unsettled: { runs: unsettledRuns, usd: rounded(unsettledUsd) }, unknownRuns, runsTruncated: facts.truncated.runs,
+    doneBy: doneByPerson(facts, first?.at ?? until) ? 'person' : 'agents',
   };
 }
 
@@ -151,7 +156,7 @@ const sortKey = (row: DeliveryRow) => at(row.acceptance.at) ?? Number.POSITIVE_I
 /**
  * The Delivery read model over the facts of a window: one row per Work Item that Ploeg attempted (it has a Shift, a
  * Shift's Run or a Ploeg pull request), newest Acceptance or close first and open Work Items last, with totals per
- * Acceptance kind. `truncated` passes on that the facts or a Work Item's Runs were cut.
+ * Acceptance kind. A row a person did themselves counts in `ownWork` instead of its kind. `truncated` passes on that the facts or a Work Item's Runs were cut.
  */
 export function deliveryLedger(facts: WorkItemFacts[], { window, since, until, calendar = defaultAcceptanceCalendar, truncated = false }: { window: EconomicsWindow; since: number; until: number; calendar?: AcceptanceCalendar; truncated?: boolean }): DeliveryLedger {
   const seen = new Set<string>();
@@ -168,13 +173,13 @@ export function deliveryLedger(facts: WorkItemFacts[], { window, since, until, c
     return left < right ? 1 : left > right ? -1 : 0;
   });
   const kinds = Object.fromEntries(acceptanceKinds.map(kind => [kind, 0])) as Record<AcceptanceKind, number>;
-  let charge = 0, unsettledUsd = 0, unsettledRuns = 0, unknownRuns = 0;
-  for (const row of rows) { kinds[row.acceptance.kind]++; charge += row.tokenChargeBaseUsd; unsettledUsd += row.unsettled.usd; unsettledRuns += row.unsettled.runs; unknownRuns += row.unknownRuns; }
+  let ownWork = 0, charge = 0, unsettledUsd = 0, unsettledRuns = 0, unknownRuns = 0;
+  for (const row of rows) { if (row.doneBy === 'person') ownWork++; else kinds[row.acceptance.kind]++; charge += row.tokenChargeBaseUsd; unsettledUsd += row.unsettled.usd; unsettledRuns += row.unsettled.runs; unknownRuns += row.unknownRuns; }
   return {
     demo: false, window, since: new Date(since).toISOString(), until: new Date(until).toISOString(),
     calendar: { workingDays: 'monday-friday', nonWorkingDates: [...calendar.nonWorkingDates], silentAfterWorkingDays: silentAcceptanceWorkingDays, timeZone: 'UTC' },
     readyForReview: 'last_writing_run',
-    rows, totals: { kinds, tokenChargeBaseUsd: rounded(charge), unsettledUsd: rounded(unsettledUsd), unsettledRuns, unknownRuns },
+    rows, totals: { kinds, ownWork, tokenChargeBaseUsd: rounded(charge), unsettledUsd: rounded(unsettledUsd), unsettledRuns, unknownRuns },
     scanned: seen.size, truncated: truncated || rows.some(row => row.runsTruncated),
   };
 }
@@ -190,7 +195,7 @@ export async function readDeliveryLedger(source: FactsSource, { window, teams, r
 }
 
 /** The CSV export's columns, in order. */
-export const deliveryCsvColumns = ['work_item_id', 'external_ref', 'team', 'title', 'state', 'acceptance_kind', 'acceptance_at', 'pull_request_url', 'ready_for_review_at', 'silent_due_at', 'token_charge_base_usd', 'unsettled_usd', 'unsettled_runs', 'unknown_runs', 'runs_truncated', 'undone_at'] as const;
+export const deliveryCsvColumns = ['work_item_id', 'external_ref', 'team', 'title', 'state', 'acceptance_kind', 'acceptance_at', 'pull_request_url', 'ready_for_review_at', 'silent_due_at', 'token_charge_base_usd', 'unsettled_usd', 'unsettled_runs', 'unknown_runs', 'runs_truncated', 'undone_at', 'done_by'] as const;
 
 const cell = (value: string | number | boolean | null): string => {
   if (value === null) return '';
@@ -205,6 +210,6 @@ const cell = (value: string | number | boolean | null): string => {
  */
 export function deliveriesCsv(rows: readonly DeliveryRow[]): string {
   const lines = [deliveryCsvColumns.join(',')];
-  for (const row of rows) lines.push([row.workItemId, row.externalRef, row.team, row.title, row.state, row.acceptance.kind, row.acceptance.at, row.acceptance.pullRequestUrl, row.readyForReviewAt, row.silentDueAt, row.tokenChargeBaseUsd, row.unsettled.usd, row.unsettled.runs, row.unknownRuns, row.runsTruncated, row.undoneAt].map(cell).join(','));
+  for (const row of rows) lines.push([row.workItemId, row.externalRef, row.team, row.title, row.state, row.acceptance.kind, row.acceptance.at, row.acceptance.pullRequestUrl, row.readyForReviewAt, row.silentDueAt, row.tokenChargeBaseUsd, row.unsettled.usd, row.unsettled.runs, row.unknownRuns, row.runsTruncated, row.undoneAt, row.doneBy].map(cell).join(','));
   return `${lines.join('\r\n')}\r\n`;
 }
