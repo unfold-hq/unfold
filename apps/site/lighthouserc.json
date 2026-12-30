@@ -67,7 +67,9 @@
         "http://localhost:4173/articles/what-if-nobody-reads-the-diff",
         "http://localhost:4173/nl/articles/what-if-nobody-reads-the-diff",
         "http://localhost:4173/articles/json-schema-field-order-changes-the-answer",
-        "http://localhost:4173/nl/articles/json-schema-field-order-changes-the-answer"
+        "http://localhost:4173/nl/articles/json-schema-field-order-changes-the-answer",
+        "http://localhost:4173/articles/three-ai-agents-as-our-users",
+        "http://localhost:4173/nl/articles/three-ai-agents-as-our-users"
       ],
       "numberOfRuns": 3,
       "settings": {
